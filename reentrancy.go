@@ -1,0 +1,1878 @@
+package main
+
+// A call through an interface can do anything an exported entry point
+// can do.
+//
+// Viper's permissions are linear, so a callee given none provably
+// cannot touch what the caller holds, and an invariant across the call
+// comes out PROVED. For a STATIC cross-package call that conclusion is
+// earned outside the model, and by a theorem: Gno forbids import
+// cycles, so the callee cannot name its caller and has no way back in.
+// That is why a proof across `avl.Tree.Set` needs no apology.
+//
+// An interface value is the exception. It holds whatever realm
+// registered it, and that realm can call an exported function here and
+// change exactly the state the invariant is about. Reporting that was
+// not enough -- the proof still came out verified, and a reader who
+// skipped the line got a false one. So the model says it instead: at a
+// dynamic call site, every permission an exported function could reach
+// is exhaled and inhaled again, which is Viper for "this may now be
+// anything". A postcondition that depended on it fails, as it should.
+
+import (
+	"fmt"
+	"go/types"
+	"maps"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/gnolang/gno/gnovm/pkg/gnolang"
+)
+
+var reMethodHead = regexp.MustCompile(`(?m)^method (\w+)\(`)
+
+// accTerms pulls the whole of each `acc(...)` out of a contract,
+// parentheses balanced, so the term can be exhaled verbatim.
+func accTerms(src string) []string {
+	var out []string
+	for i := 0; ; {
+		at := strings.Index(src[i:], "acc(")
+		if at < 0 {
+			return out
+		}
+		open := i + at + len("acc(")
+		shut := closeParen(src, open)
+		if shut <= open {
+			return out
+		}
+		out = append(out, "acc("+src[open:shut-1]+")")
+		i = shut
+	}
+}
+
+// exported reports whether Gno code outside this package can call it.
+func exported(gnoName string) bool {
+	name := gnoName
+	if i := strings.LastIndex(name, "."); i >= 0 {
+		name = name[i+1:]
+	}
+	name = strings.TrimPrefix(name, "*")
+	for _, r := range name {
+		return unicode.IsUpper(r)
+	}
+	return false
+}
+
+type reentrantFn struct {
+	held   []string // acc terms its precondition asks for
+	pre    []string // the precondition's lines, for a guard to be read off
+	called []string // what its body calls
+	body   bool
+}
+
+// reentrancyScan reads every method out of the emitted Viper: what its
+// precondition asks permission for, and what its body calls.
+func reentrancyScan(vpr string) map[string]reentrantFn {
+	src := reComment.ReplaceAllString(vpr, "")
+	out := map[string]reentrantFn{}
+	heads := reMethodHead.FindAllStringSubmatchIndex(src, -1)
+	for i, m := range heads {
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		at := strings.Index(src[m[0]:end], "\n{")
+		if at < 0 {
+			// No body: a stub, or an assumed contract. Kept only for a
+			// latch to read its requires; nothing here calls anything.
+			out[src[m[2]:m[3]]] = reentrantFn{pre: requiresOf(src[m[1]:end])}
+			continue
+		}
+		at += m[0]
+		var called []string
+		for _, c := range reCallStmt.FindAllStringSubmatch(src[at:end], -1) {
+			called = append(called, c[1])
+		}
+		out[src[m[2]:m[3]]] = reentrantFn{
+			held:   heldTerms(src[m[1]:at]),
+			pre:    requiresOf(src[m[1]:at]),
+			called: called,
+			body:   true,
+		}
+	}
+	return out
+}
+
+// quantPrefix marks a held term that is a whole quantified permission,
+// `(forall q: Int :: ... ==> acc(aloc(s.slice_arr, q).elem_F, p))`: a
+// slice's elements, havocked as one by exhaling and inhaling the quantifier.
+const quantPrefix = "forall:"
+
+// keepPrefix marks a held term that is exhaled and immediately inhaled back:
+// the deep reach through a slice element or map value, which the caller must
+// keep permission to (its own top-level structure) but with unknown values.
+const keepPrefix = "keep:"
+
+// grantPrefix marks a held term that was once inhaled back unexhaled. Such a
+// term is now dropped rather than emitted: an inhale with no exhale holds the
+// cell twice, which makes every later claim provable.
+const grantPrefix = "grant:"
+
+// arrayLenPrefix marks a static-length fact for an array field: the length of
+// a [N]T field is fixed by its type, so re-aiming the field must re-assert it
+// (|f| == N), or a later read of f[i] is undefined.
+const arrayLenPrefix = "arrlen:"
+
+// heldTerms is accTerms, but a quantified permission over slice elements
+// comes back whole, as one quantPrefix term.
+func heldTerms(head string) []string {
+	var rest strings.Builder
+	var quant []string
+	for i := 0; i < len(head); {
+		at := strings.Index(head[i:], "(forall ")
+		if at < 0 {
+			rest.WriteString(head[i:])
+			break
+		}
+		open := i + at
+		shut := closeParen(head, open+1)
+		grp := head[open:shut]
+		// A quantified permission is havocked whole: its terms name the bound
+		// variable. avl/objects' own is havocked by its stub (objectsHavoc).
+		if strings.Contains(grp, "acc(aloc(") || strings.Contains(grp, "acc(") && !strings.Contains(grp, "obj(") {
+			rest.WriteString(head[i:open])
+			// One quantifier, whatever its bound variable is called. Erasing
+			// the name is only for this comparison: the term is emitted as is.
+			if !slices.ContainsFunc(quant, func(x string) bool {
+				return quantShape(strings.TrimPrefix(x, quantPrefix)) == quantShape(grp)
+			}) {
+				quant = append(quant, quantPrefix+grp)
+			}
+		} else {
+			rest.WriteString(head[i:shut])
+		}
+		i = shut
+	}
+	return append(accTerms(rest.String()), quant...)
+}
+
+// quantElemField names the element field of a quantified element permission,
+// whatever parentheses and whitespace a spelling puts around it (T254). ""
+// when the line holds none; a quantified predicate permission is not this.
+func quantElemField(line string) string {
+	for i := 0; ; {
+		at := strings.Index(line[i:], "acc")
+		if at < 0 {
+			return ""
+		}
+		at += i
+		j := at + len("acc")
+		for j < len(line) && (line[j] == ' ' || line[j] == '\t') {
+			j++
+		}
+		if j >= len(line) || line[j] != '(' {
+			i = j
+			continue
+		}
+		shut := closeParen(line, j+1)
+		if shut <= j+1 {
+			return ""
+		}
+		loc := indexOperand(line[j+1 : shut-1])
+		if strings.HasPrefix(loc, "aloc(") {
+			if k := closeParen(loc, len("aloc(")); k > 0 {
+				rest := indexOperand(loc[k:])
+				if n := strings.IndexAny(rest, ", \t"); n >= 0 {
+					rest = rest[:n]
+				}
+				if strings.HasPrefix(rest, ".elem_") {
+					return rest[len("."):]
+				}
+			}
+		}
+		i = shut
+	}
+}
+
+var reQuantBound = regexp.MustCompile(`\((?:forall|exists) (\w+):`)
+
+// quantShape erases every bound-variable name in a quantified permission, so
+// two spellings of one quantifier compare equal. Comparison only.
+func quantShape(s string) string {
+	for _, m := range reQuantBound.FindAllStringSubmatch(s, -1) {
+		s = regexp.MustCompile(`\b`+regexp.QuoteMeta(m[1])+`\b`).ReplaceAllString(s, "q")
+	}
+	return s
+}
+
+// emitHeld is the spelling to emit for held term h: accLocation is for
+// comparison and rewrites a quantifier's binder, which must stay fresh.
+func emitHeld(h, loc string) string {
+	if strings.HasPrefix(loc, quantPrefix) {
+		return h
+	}
+	return loc
+}
+
+// spelledHeld recovers the original spelling of an erased loc.
+func spelledHeld(held []string, loc string) string {
+	for _, h := range held {
+		if accLocation(h) == loc {
+			return emitHeld(h, loc)
+		}
+	}
+	return loc
+}
+
+func requiresOf(head string) []string {
+	var pre []string
+	for _, l := range strings.Split(head, "\n") {
+		if l = strings.TrimSpace(l); strings.HasPrefix(l, "requires") {
+			pre = append(pre, l)
+		}
+	}
+	return pre
+}
+
+var reCallStmt = regexp.MustCompile(`(?m)^\s*(?:[\w, ]+:=\s*)?([A-Za-z_]\w*)\(`)
+
+// accLocation is what an acc term is ABOUT, with the share dropped:
+// `acc(x.f, 1/2)` and `acc(x.f)` name one location. Matching whole
+// terms missed the fractional case, and a caller holding a share then
+// kept its value across a dynamic call -- which is the false proof
+// this whole file exists to prevent, just quieter.
+func accLocation(term string) string {
+	if strings.HasPrefix(term, quantPrefix) {
+		return quantPrefix + quantShape(strings.TrimPrefix(term, quantPrefix))
+	}
+	inner := strings.TrimSuffix(strings.TrimPrefix(term, "acc("), ")")
+	// The share is the last argument outside every bracket: a location may itself be a
+	// call, acc(f(g, p).x), whose commas are not the share's.
+	nest, cut := 0, -1
+	for i, r := range inner {
+		switch r {
+		case '(':
+			nest++
+		case ')':
+			nest--
+		case ',':
+			if nest == 0 {
+				cut = i
+			}
+		}
+	}
+	if cut >= 0 {
+		inner = inner[:cut]
+	}
+	return inner
+}
+
+// reachableFromOutside is what a call back in could ask permission for:
+// every acc term an exported method's precondition names.
+func (t *translator) reachableFromOutside(methods map[string]reentrantFn) map[string]bool {
+	out := map[string]bool{}
+	for name, f := range methods {
+		if !t.isEntry(name) {
+			continue
+		}
+		// A refused entry still runs on chain: what it may touch comes from
+		// its Gno source (the global closure), not its translated contract.
+		for _, g := range t.globalNeed[name] {
+			out[globalLoc(g)] = true
+		}
+		if !f.body {
+			continue
+		}
+		for _, h := range f.held {
+			out[accLocation(h)] = true
+		}
+	}
+	return out
+}
+
+var rePredHead = regexp.MustCompile(`(?m)^predicate (\w+)\(`)
+var rePredInst = regexp.MustCompile(`^(\w+)\(`)
+
+// predicateBodies maps each predicate with a body to the acc terms in it.
+func predicateBodies(vpr string) map[string][]string {
+	out := map[string][]string{}
+	for name, body := range predicateBodyText(vpr) {
+		out[name] = accTerms(body)
+	}
+	return out
+}
+
+// predicateBodyText is each bodied predicate's body, braces included.
+func predicateBodyText(vpr string) map[string]string {
+	src := reComment.ReplaceAllString(vpr, "")
+	out := map[string]string{}
+	for _, m := range rePredHead.FindAllStringSubmatchIndex(src, -1) {
+		at := closeParen(src, m[1])
+		open := strings.IndexAny(src[at:], "{\n")
+		if open < 0 || src[at+open] != '{' {
+			continue // abstract: known only by its name
+		}
+		i, nest := at+open+1, 1
+		for ; i < len(src) && nest > 0; i++ {
+			switch src[i] {
+			case '{':
+				nest++
+			case '}':
+				nest--
+			}
+		}
+		out[src[m[2]:m[3]]] = src[at+open : i]
+	}
+	return out
+}
+
+// locKeys names what a location can alias, whatever variable spells it:
+// a field by its name (any object of the type may be passed back in), a
+// predicate by its name and, transitively, by every field in its body.
+func locKeys(loc string, preds map[string][]string, seen map[string]bool) []string {
+	if strings.HasPrefix(loc, quantPrefix) {
+		if f := quantElemField(loc); f != "" {
+			return []string{"field " + f}
+		}
+		return []string{"quant " + loc}
+	}
+	// `globals().glob_x` is a field of a call, not a predicate instance.
+	m := rePredInst.FindStringSubmatch(loc)
+	if m == nil || !strings.HasSuffix(loc, ")") {
+		if i := strings.LastIndex(loc, "."); i >= 0 {
+			loc = loc[i+1:]
+		}
+		return []string{"field " + loc}
+	}
+	out := []string{"pred " + m[1]}
+	if seen[m[1]] {
+		return out
+	}
+	seen[m[1]] = true
+	for _, h := range preds[m[1]] {
+		out = append(out, locKeys(accLocation(h), preds, seen)...)
+	}
+	return out
+}
+
+// reachableKeys is reachableFromOutside by alias key rather than spelling.
+func reachableKeys(outside map[string]bool, preds map[string][]string) map[string]bool {
+	out := map[string]bool{}
+	for loc := range outside {
+		for _, k := range locKeys(loc, preds, map[string]bool{}) {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+// reentrantState is, per method, the permissions a dynamic call inside
+// it could reach by calling back into this package. Those are what the
+// next pass havocs at the call site.
+func (t *translator) reentrantState(vpr string) (map[string][]string, []string) {
+	methods := reentrancyScan(vpr)
+	outside := t.reachableFromOutside(methods)
+	preds := predicateBodies(vpr)
+	keys := reachableKeys(outside, preds)
+
+	// A latch the realm declares and upholds rules re-entry out, so a
+	// function that sets it keeps what it knows across a dynamic
+	// call. A latch it declares and does NOT uphold is refused: the
+	// claim would otherwise be the one thing standing between a
+	// reader and a false proof.
+	var guardErrs []string
+	kept := map[string]map[string]bool{} // method -> locations its latch protects
+	for _, l := range t.latchChecks(methods, outside, preds) {
+		if !l.upheld() {
+			guardErrs = append(guardErrs, fmt.Sprintf(
+				"0: `noreentry %s` is not upheld: %s", l.guard, l.why()))
+			continue
+		}
+		for name := range l.latched {
+			if kept[name] == nil {
+				kept[name] = map[string]bool{}
+			}
+			for _, loc := range l.protects {
+				kept[name][loc] = true
+			}
+		}
+	}
+
+	out := map[string][]string{}
+	for name, f := range methods {
+		dynamic := false
+		for _, c := range f.called {
+			if t.dynamic[c] {
+				dynamic = true
+				break
+			}
+		}
+		if !dynamic {
+			continue
+		}
+		var reach []string
+		for _, h := range f.held {
+			// Through ANY exported door, including this method itself:
+			// nothing stops the callee calling the function it is
+			// already inside -- on this object or on any alias of it.
+			loc := accLocation(h)
+			if kept[name][loc] {
+				continue
+			}
+			for _, k := range locKeys(loc, preds, map[string]bool{}) {
+				if keys[k] {
+					reach = append(reach, emitHeld(h, loc))
+					break
+				}
+			}
+		}
+		// what left the realm with a /p/ or unnamed type: any holder writes it
+		for _, loc := range t.ewHeld(f.held) {
+			if !kept[name][loc] {
+				reach = append(reach, spelledHeld(f.held, loc))
+			}
+		}
+		// every held term, reachable from outside or not: the opaque-call
+		// forget takes all of them (A4)
+		var all []string
+		for _, h := range f.held {
+			all = append(all, emitHeld(h, accLocation(h)))
+		}
+		if len(all) > 0 {
+			out[heldAllKey(name)] = uniq(all)
+		}
+		if len(reach) > 0 {
+			out[name] = uniq(reach)
+			// a predicate's share, as the contract holds it: with several,
+			// Silicon splits a constant over aliased instances, not perm()
+			for _, loc := range out[name] {
+				if sh := heldShare(accTerms(strings.Join(f.pre, "\n")), loc); sh != "" && rePredInst.MatchString(loc) {
+					out[shareKey(name, loc)] = []string{sh}
+				}
+			}
+		}
+	}
+	return out, guardErrs
+}
+
+func shareKey(method, loc string) string { return "\x00share " + method + " " + loc }
+
+// heldAllKey keys, in reentrantHavoc, every location method's contract holds.
+func heldAllKey(method string) string { return "\x00held " + method }
+
+// heldShare sums the shares a contract's acc terms hold of loc, as a
+// Viper permission; "" when one is not a constant fraction.
+func heldShare(held []string, loc string) string {
+	num, den := 0, 1
+	for _, h := range held {
+		if accLocation(h) != loc {
+			continue
+		}
+		inner := strings.TrimSuffix(strings.TrimPrefix(h, "acc("), ")")
+		n, d := 1, 1
+		if i := strings.LastIndex(inner, ", "); i >= 0 && inner[:i] == loc {
+			a, b, ok := strings.Cut(strings.TrimSpace(inner[i+2:]), "/")
+			x, err1 := strconv.Atoi(a)
+			y, err2 := strconv.Atoi(b)
+			if !ok || err1 != nil || err2 != nil || y == 0 {
+				return ""
+			}
+			n, d = x, y
+		}
+		num, den = num*d+n*den, den*d
+	}
+	if num == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d/%d", num, den)
+}
+
+// latchChecks checks every declared latch against the emitted Viper.
+func (t *translator) latchChecks(methods map[string]reentrantFn, outside map[string]bool, preds map[string][]string) []latchCheck {
+	var out []latchCheck
+	for _, g := range t.guards {
+		out = append(out, t.guardHolds(g, methods, outside, preds))
+	}
+	return out
+}
+
+// latchReport is the LATCH line per declared latch, upheld or not.
+func (t *translator) latchReport(vpr string) []string {
+	methods := reentrancyScan(vpr)
+	var out []string
+	for _, l := range t.latchChecks(methods, t.reachableFromOutside(methods), predicateBodies(vpr)) {
+		out = append(out, l.line())
+	}
+	return out
+}
+
+func uniq(xs []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, x := range xs {
+		if !seen[x] {
+			seen[x] = true
+			out = append(out, x)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// sliceHeaderLoc: l is one of the four cells a slice header is read through.
+func sliceHeaderLoc(l string) bool {
+	for _, s := range []string{".slice_arr", ".slice_off", ".slice_len", ".slice_cap"} {
+		if strings.HasSuffix(l, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// havocReachable is emitted after a dynamic call: the callee may have
+// re-entered through an exported function and changed anything that
+// function can reach, so the model stops knowing those values.
+func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]string, indent string, caps map[string]string) {
+	if !t.dynamic[callee] {
+		return
+	}
+	// Whatever share is held, all of it: forgetting part of a share
+	// leaves the rest, and the value with it.
+	locs := slices.Clone(t.reentrantHavoc[t.inMethod])
+	for _, l := range extra {
+		if !slices.Contains(locs, l) {
+			locs = append(locs, l)
+		}
+	}
+	// A path read through a cell the opaque forget captured is read through
+	// the capture, so it is not re-read after that cell was forgotten (R2).
+	covered := t.invCovered(callee)
+	if t.noInvBack(orig) {
+		covered = map[string]bool{} // nothing gives it back: take each location back havocked
+	}
+	if len(caps) > 0 {
+		ps := make([]string, 0, len(caps))
+		for p := range caps {
+			ps = append(ps, p)
+		}
+		sort.Slice(ps, func(i, j int) bool { return len(ps[i]) > len(ps[j]) })
+		rename := func(s string) string {
+			for _, p := range ps {
+				s = replacePath(s, p, caps[p])
+			}
+			return s
+		}
+		for i, l := range locs {
+			locs[i] = rename(l)
+		}
+		// the covered keys were renamed with them, or the take-back misreads.
+		// A captured slice header names the pre-call value; invAfter names the
+		// post-call path, so its cells are restored here for the shape inhale.
+		renamed := map[string]bool{}
+		for k := range covered {
+			rk := rename(k)
+			if rk != k && !strings.HasPrefix(rk, quantPrefix) && sliceHeaderLoc(rk) {
+				continue
+			}
+			renamed[rk] = true
+		}
+		covered = renamed
+	}
+	if t.litDepth > 0 {
+		// A literal's body cannot name the enclosing method's parameters:
+		// what it holds is package state or its own env.
+		locs = slices.DeleteFunc(slices.Clone(locs), func(l string) bool {
+			return !strings.Contains(l, "globals()") && !strings.Contains(l, "glob_") && !strings.Contains(l, "fval")
+		})
+	}
+	if t.sibling[callee] {
+		// It may write any global, not only what an exported door reaches.
+		locs = slices.Clone(locs)
+		for _, g := range t.globalNeed[t.inMethod] {
+			if loc := globalLoc(g); !slices.Contains(locs, loc) {
+				locs = append(locs, loc)
+			}
+		}
+		sort.Strings(locs)
+	}
+	// What the invariant grants is given back by invAfter's inhale of it;
+	// taking it back here as well would hold it twice, a contradiction.
+	t.havocLocList(locs, covered, pre, indent,
+		"a call through an interface can re-enter and change this")
+}
+
+// havocLocList forgets and re-assumes the given locations: each is exhaled
+// then inhaled back over an arbitrary value, so the model stops knowing it.
+// covered marks locations the invariant already grants back, so they are not
+// re-inhaled here. forget/quant-prefixed slice and map terms are exhaled and
+// inhaled whole; a nested location is handled by havocNested. why is the
+// comment on each emitted line.
+func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[]string, indent, why string) {
+	// Grant terms are dropped: an unexhaled inhale would hold a cell twice.
+	locs = slices.DeleteFunc(slices.Clone(locs), func(l string) bool {
+		return strings.HasPrefix(l, grantPrefix)
+	})
+	var arrLen map[string]int64
+	locs = slices.DeleteFunc(slices.Clone(locs), func(l string) bool {
+		if !strings.HasPrefix(l, arrayLenPrefix) {
+			return false
+		}
+		rest := strings.TrimPrefix(l, arrayLenPrefix)
+		if nStr, expr, ok := strings.Cut(rest, ":"); ok {
+			if n, err := strconv.ParseInt(nStr, 10, 64); err == nil {
+				if arrLen == nil {
+					arrLen = map[string]int64{}
+				}
+				arrLen[expr] = n
+			}
+		}
+		return true
+	})
+	var keep []string
+	locs = slices.DeleteFunc(slices.Clone(locs), func(l string) bool {
+		if strings.HasPrefix(l, keepPrefix) {
+			keep = append(keep, strings.TrimPrefix(l, keepPrefix))
+			return true
+		}
+		return false
+	})
+	var quant []string
+	var quantBack []bool
+	locs = slices.DeleteFunc(slices.Clone(locs), func(l string) bool {
+		if strings.HasPrefix(l, quantPrefix) {
+			quant = append(quant, strings.TrimPrefix(l, quantPrefix))
+			quantBack = append(quantBack, !covered[accLocation(l)])
+			return true
+		}
+		return false
+	})
+	// A quantified element forget takes what the function holds, not full
+	// permission: the cells are frozen first, so the take-back is the same set.
+	quantEx := make([]string, len(quant))
+	quantIn := make([]string, len(quant))
+	// A predicate on a field, Tree(x.f), is read through x.f: it too is
+	// given up before the fields and taken back after them.
+	var preds, held []string
+	locs = slices.DeleteFunc(locs, func(l string) bool {
+		if rePredInst.MatchString(l) && strings.HasSuffix(l, ")") && !strings.HasPrefix(l, "globals()") {
+			preds = append(preds, l)
+			return true
+		}
+		return false
+	})
+	// The deep reach is forgotten then taken straight back, before the elements
+	// it reads through are re-aimed, so the caller keeps its own top-level
+	// structure (the element or map value) with unknown values.
+	for _, k := range keep {
+		*pre = append(*pre, indent+"exhale "+k+" // "+why)
+		*pre = append(*pre, indent+"inhale "+k+" // "+why)
+	}
+	for i, q := range quant {
+		snap, ex, in, label, g, ok := t.freezeQuant(pre, indent, q)
+		if ok {
+			// The guarded arm takes the snapshot amount; the other keeps the
+			// full term, whose exhale fails safe when the header is not held
+			// (a caller holding arr/off/len but not cap must not keep every
+			// element value across the call).
+			*pre = append(*pre, indent+"if ("+g+") {")
+			if snap != "" {
+				*pre = append(*pre, indent+"  inhale "+snap)
+			}
+			*pre = append(*pre, indent+"  label "+label+" // "+why)
+			*pre = append(*pre, indent+"  exhale "+ex+" // "+why)
+			if quantBack[i] {
+				*pre = append(*pre, indent+"  inhale "+in)
+			}
+			*pre = append(*pre, indent+"} else {")
+			*pre = append(*pre, indent+"  exhale "+q+" // "+why)
+			if quantBack[i] {
+				*pre = append(*pre, indent+"  inhale "+q)
+			}
+			*pre = append(*pre, indent+"}")
+		} else {
+			ex, in = q, q
+			*pre = append(*pre, indent+"exhale "+ex+" // "+why)
+			if quantBack[i] {
+				*pre = append(*pre, indent+"inhale "+in)
+			}
+		}
+		quantEx[i], quantIn[i] = ex, in
+	}
+	// one at a time: two instances may be one (a predicate may be held
+	// twice over), and the second then reads what the first left
+	for _, l := range preds {
+		p := fmt.Sprintf("held%d", t.tmp)
+		t.tmp++
+		held = append(held, p)
+		amount := "perm(" + l + ")"
+		if sh := t.reentrantHavoc[shareKey(t.inMethod, l)]; len(sh) == 1 && len(preds) > 1 {
+			amount = sh[0]
+		}
+		*pre = append(*pre, indent+"var "+p+": Perm", indent+p+" := "+amount,
+			indent+"exhale acc("+l+", "+p+") // "+why)
+	}
+	// a slice header taken back is still a slice header
+	var shapes, shapeBase []string
+	for _, l := range locs {
+		if base, ok := strings.CutSuffix(l, ".slice_off"); ok {
+			shapeBase = append(shapeBase, base)
+			shapes = append(shapes, fmt.Sprintf("%s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap", base, base, base, base))
+		}
+	}
+	defer func() {
+		for i, l := range preds {
+			if !covered[l] {
+				*pre = append(*pre, indent+"if ("+held[i]+" > none) { inhale acc("+l+", "+held[i]+") }")
+			}
+		}
+		for i, sh := range shapes {
+			if covered[shapeBase[i]+".slice_off"] {
+				// its header comes back with the invariant: read it after
+				t.pendingShapes = append(t.pendingShapes, indent+"inhale "+sh)
+				continue
+			}
+			*pre = append(*pre, indent+"inhale "+sh)
+		}
+		_ = quantIn
+	}()
+	if nestedLocs(locs) {
+		t.havocNested(locs, arrLen, covered, pre, indent, why)
+		return
+	}
+	for _, loc := range locs {
+		p := fmt.Sprintf("held%d", t.tmp)
+		t.tmp++
+		*pre = append(*pre, indent+"var "+p+": Perm", indent+p+" := perm("+loc+")")
+		*pre = append(*pre, indent+"exhale acc("+loc+", "+p+") // "+why)
+		if !covered[loc] {
+			*pre = append(*pre, indent+"inhale acc("+loc+", "+p+")")
+			if n, ok := arrLen[loc]; ok {
+				*pre = append(*pre, fmt.Sprintf("%sinhale |%s| == %d // %s", indent, loc, n, why))
+			}
+		}
+	}
+}
+
+// freezeQuant captures the slice header a quantified forget ranges over, so
+// the exhale and its take-back name the same cells; it returns the exhaled and
+// inhaled texts and a fresh label. ok is false for a term whose range is not
+// one slice header (a map, or a nested quantifier): it is emitted as today.
+func (t *translator) freezeQuant(pre *[]string, indent, term string) (snap, ex, in, label, g string, ok bool) {
+	// A snapshot inside any loop crashes or hangs the prover, whatever
+	// permission the function or loop carries. Refuse the forget, always and
+	// before any parse: no shape of the term makes a snapshot safe there.
+	if t.loopQuant > 0 {
+		t.errorf(t.havocSpan, "an opaque call inside a loop with a quantified invariant: this is unsupported")
+		return "", "", "", "", "", false
+	}
+	at := strings.Index(term, "(forall ")
+	if at < 0 || strings.Count(term, "forall ") != 1 {
+		return "", "", "", "", "", false
+	}
+	after := term[at+len("(forall "):]
+	colon := strings.Index(after, ": Int :: ")
+	if colon <= 0 {
+		return "", "", "", "", "", false
+	}
+	v := after[:colon]
+	body := after[colon+len(": Int :: "):]
+	arrow := strings.Index(body, " ==> ")
+	if arrow < 0 {
+		return "", "", "", "", "", false
+	}
+	sa := strings.Index(body, ".slice_arr,")
+	if sa < 0 {
+		return "", "", "", "", "", false
+	}
+	open := strings.LastIndex(body[:sa], "aloc(")
+	if open < 0 {
+		return "", "", "", "", "", false
+	}
+	base := body[open+len("aloc(") : sa]
+	if base == "" || strings.Contains(base, "aloc(") || strings.ContainsAny(base, "[]{},") ||
+		regexp.MustCompile(`\b`+regexp.QuoteMeta(v)+`\b`).MatchString(base) ||
+		!strings.Contains(body[:arrow], base+".slice_") {
+		return "", "", "", "", "", false
+	}
+	// A relative index (aloc(A, OFFSET + q)) is what makes the snapshot
+	// fragile: inside a loop invariant that itself carries a quantified
+	// element permission it crashes the prover, and with an explicit amount
+	// it cannot take the held amount at all. Refuse both, never crash.
+	elemTerm := body[arrow+len(" ==> "):]
+	rel, explicit := relativeIndexed(elemTerm, base, v)
+	if rel && explicit {
+		t.errorf(t.havocSpan, "an opaque call over a quantified permission with a relative index and an explicit amount: this is unsupported")
+		return "", "", "", "", "", false
+	}
+	a := t.freshNamed("opqh", "Ref")
+	o := t.freshNamed("opqh", "Int")
+	n := t.freshNamed("opqh", "Int")
+	c := t.freshNamed("opqh", "Int")
+	g = t.freshNamed("opqg", "Bool")
+	*pre = append(*pre,
+		indent+"var "+a+": Ref",
+		indent+"var "+o+": Int",
+		indent+"var "+n+": Int",
+		indent+"var "+c+": Int",
+		indent+"var "+g+": Bool",
+		indent+"if ("+base+" != null) {",
+		indent+"  if (perm("+base+".slice_arr) > none && perm("+base+".slice_off) > none && perm("+base+".slice_len) > none && perm("+base+".slice_cap) > none) {",
+		indent+"    "+g+" := true",
+		indent+"    "+a+" := "+base+".slice_arr",
+		indent+"    "+o+" := "+base+".slice_off",
+		indent+"    "+n+" := "+base+".slice_len",
+		indent+"    "+c+" := "+base+".slice_cap",
+		indent+"  } else {",
+		indent+"    "+g+" := false",
+		indent+"    "+a+" := null",
+		indent+"    "+o+" := 0",
+		indent+"    "+n+" := 0",
+		indent+"    "+c+" := 0",
+		indent+"  }",
+		indent+"} else {",
+		indent+"  "+g+" := false",
+		indent+"  "+a+" := null",
+		indent+"  "+o+" := 0",
+		indent+"  "+n+" := 0",
+		indent+"  "+c+" := 0",
+		indent+"}",
+	)
+	// A union term's own header guard is the capture's guard now: keeping
+	// it would ask permission to a local, not the cells the term names.
+	guard := "perm(" + base + ".slice_arr) > none && perm(" + base + ".slice_off) > none && perm(" + base + ".slice_len) > none && perm(" + base + ".slice_cap) > none ==> "
+	frozen := strings.Replace(term, guard, "", 1)
+	for _, f := range []struct{ field, name string }{
+		{"arr", a}, {"off", o}, {"len", n}, {"cap", c},
+	} {
+		re := regexp.MustCompile(`(^|[^A-Za-z0-9_.])` + regexp.QuoteMeta(base) + `\.slice_` + f.field + `\b`)
+		frozen = re.ReplaceAllString(frozen, "${1}"+f.name)
+	}
+	if !regexp.MustCompile(`^[A-Za-z_]\w*$`).MatchString(base) {
+		frozen = regexp.MustCompile(`(^|[^A-Za-z0-9_.])`+regexp.QuoteMeta(base)+` != null`).
+			ReplaceAllString(frozen, "${1}"+a+" != null")
+	}
+	label = fmt.Sprintf("opq_l%d", t.tmp)
+	sk := fmt.Sprintf("opqs%d", t.tmp)
+	fn := "opqP_" + label
+	t.tmp++
+	snap, ex, in = snapQuant(frozen, v, sk, fn)
+	if snap == "" {
+		// An explicit amount is the one the contract hands over: frozen like
+		// any other term, but taken as written rather than read from a cell.
+		ex, in = frozen, frozen
+	} else {
+		t.opqPFns = append(t.opqPFns, fn)
+		*pre = append(*pre, indent+"var "+sk+": Ref", indent+sk+" := new()")
+	}
+	return snap, ex, in, label, g, true
+}
+
+// snapQuant takes the amount a quantified forget gives up from an
+// uninterpreted function of a fresh per-execution token, so the take-back is
+// the same amount at the same cells and two executions cannot contradict.
+func snapQuant(term, bound, sk, fn string) (snap, ex, in string) {
+	reBound := regexp.MustCompile(`\b` + regexp.QuoteMeta(bound) + `\b`)
+	var sb, eb strings.Builder
+	any := false
+	for i := 0; i < len(term); {
+		j := strings.Index(term[i:], "acc(")
+		if j < 0 {
+			sb.WriteString(term[i:])
+			eb.WriteString(term[i:])
+			break
+		}
+		j += i
+		sb.WriteString(term[i:j])
+		eb.WriteString(term[i:j])
+		open := j + len("acc(")
+		shut := closeParen(term, open)
+		if shut <= open {
+			sb.WriteString(term[j:])
+			eb.WriteString(term[j:])
+			break
+		}
+		args := term[open : shut-1]
+		loc, amount := args, ""
+		if k := topComma(args); k >= 0 {
+			loc, amount = args[:k], strings.TrimSpace(args[k+1:])
+		}
+		if !reBound.MatchString(loc) || amount != "" {
+			// Not under the quantifier (a plain cell), or an explicit amount
+			// the term already knows: left exactly as it is written.
+			sb.WriteString(term[j:shut])
+			eb.WriteString(term[j:shut])
+			i = shut
+			continue
+		}
+		// The index identifies the cell within one term (one array, one
+		// field), and unlike the cell ref it keeps the amount a plain Int.
+		key, ok := alocIndex(loc)
+		if !ok {
+			sb.WriteString(term[j:shut])
+			eb.WriteString(term[j:shut])
+			i = shut
+			continue
+		}
+		if any {
+			// Two cells under one key would assume their amounts are equal:
+			// keep the whole term as written (full amount, fails safely).
+			return "", "", ""
+		}
+		amount = fn + "(" + sk + ", " + key + ")"
+		eb.WriteString("acc(" + loc + ", " + amount + ")")
+		sb.WriteString(amount + " == perm(" + loc + ")")
+		any = true
+		i = shut
+	}
+	if !any {
+		return "", "", ""
+	}
+	return sb.String(), eb.String(), eb.String()
+}
+
+// alocIndex is the index argument of a location that is one array cell's
+// field, aloc(a, i).f: the key a forget's snapshot is stored under.
+func alocIndex(loc string) (string, bool) {
+	open := len("aloc(")
+	if !strings.HasPrefix(loc, "aloc(") {
+		return "", false
+	}
+	shut := closeParen(loc, open)
+	if shut <= open || shut > len(loc) {
+		return "", false
+	}
+	args := loc[open : shut-1]
+	k := topComma(args)
+	if k < 0 {
+		return "", false
+	}
+	idx := strings.TrimSpace(args[k+1:])
+	return idx, idx != ""
+}
+
+// relativeIndexed reports a quantified element permission written over a
+// relative index, aloc(A, O + q), and whether its amount is explicit. Those
+// are the terms the held-amount snapshot cannot take without a second domain
+// function, which crashes the prover here.
+func relativeIndexed(acc, base, v string) (rel, explicit bool) {
+	at := strings.Index(acc, "acc(")
+	if at < 0 {
+		return false, false
+	}
+	open := at + len("acc(")
+	shut := closeParen(acc, open)
+	if shut <= open || shut > len(acc) {
+		return false, false
+	}
+	inner := acc[open : shut-1]
+	if k := topComma(inner); k >= 0 {
+		inner, explicit = inner[:k], true
+	}
+	return alocRelative("acc("+inner+")", base, v), explicit
+}
+
+// alocArgs is the text between aloc( and its closing parenthesis.
+func alocArgs(loc string) (string, bool) {
+	open := len("aloc(")
+	shut := closeParen(loc, open)
+	if shut <= open || shut > len(loc) {
+		return "", false
+	}
+	return loc[open : shut-1], true
+}
+
+// alocRelative reports aloc(A, O + q) or aloc(A, q + O), whatever the
+// spacing and however the operands are parenthesized.
+func alocRelative(acc, base, v string) bool {
+	loc := accLocation(acc)
+	args, ok := alocArgs(loc)
+	if !ok {
+		return false
+	}
+	k := topComma(args)
+	if k < 0 || strings.TrimSpace(args[:k]) != base+".slice_arr" {
+		return false
+	}
+	return relativeSum(indexOperand(args[k+1:]), base+".slice_off", v)
+}
+
+func relativeSum(idx, off, v string) bool {
+	depth := 0
+	for i, r := range idx {
+		switch r {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case '+':
+			if depth != 0 {
+				continue
+			}
+			l, r := indexOperand(idx[:i]), indexOperand(idx[i+1:])
+			return (l == off && r == v) || (l == v && r == off)
+		}
+	}
+	return false
+}
+
+// indexOperand drops outer parentheses and whitespace from one side of a sum.
+func indexOperand(s string) string {
+	s = strings.TrimSpace(s)
+	for len(s) >= 2 && s[0] == '(' && closeParen(s, 1) == len(s) {
+		s = strings.TrimSpace(s[1 : len(s)-1])
+	}
+	return s
+}
+
+// topComma is the index of the first comma outside every bracket, or -1.
+func topComma(s string) int {
+	depth := 0
+	for i, r := range s {
+		switch r {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// nestedLocs: some location is read through another (x.f and x.f.g).
+func nestedLocs(locs []string) bool {
+	for _, a := range locs {
+		for _, b := range locs {
+			if strings.HasPrefix(b, a+".") || strings.HasPrefix(b, a+"[") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// havocNested forgets locations read through one another: every share is
+// read while all are held, the deepest is given up first, and each is
+// taken back outermost first, so x.f.g is the field of x.f's new value.
+// One whose parent is not held is not even read: x.f could not be.
+func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered map[string]bool, pre *[]string, indent, why string) {
+	held := make([]string, len(locs))
+	guard := make([]string, len(locs))
+	for i, loc := range locs {
+		held[i] = fmt.Sprintf("held%d", t.tmp)
+		t.tmp++
+		*pre = append(*pre, indent+"var "+held[i]+": Perm")
+		for j := i - 1; j >= 0; j-- {
+			if strings.HasPrefix(loc, locs[j]+".") || strings.HasPrefix(loc, locs[j]+"[") {
+				guard[i] = held[j] + " > none"
+				break
+			}
+		}
+		read := "perm(" + loc + ")"
+		if guard[i] != "" {
+			read = "(" + guard[i] + " ? " + read + " : none)"
+		}
+		*pre = append(*pre, indent+held[i]+" := "+read)
+	}
+	wrap := func(i int, stmt string) string {
+		if guard[i] == "" {
+			return indent + stmt
+		}
+		return indent + "if (" + guard[i] + ") {\n" + indent + "  " + stmt + "\n" + indent + "}"
+	}
+	for i := len(locs) - 1; i >= 0; i-- {
+		*pre = append(*pre, wrap(i, "exhale acc("+locs[i]+", "+held[i]+") // "+why))
+	}
+	for i, loc := range locs {
+		if !covered[loc] {
+			// one line: a bare re-inhale line would sit between the batch's
+			// other inhales, not beside its own exhale
+			g := guard[i]
+			if g == "" {
+				g = held[i] + " > none"
+			}
+			*pre = append(*pre, indent+"if ("+g+") { inhale acc("+loc+", "+held[i]+") }")
+			if n, ok := arrLen[loc]; ok {
+				*pre = append(*pre, wrap(i, fmt.Sprintf("inhale |%s| == %d", loc, n)))
+			}
+		}
+	}
+}
+
+// noInvBack: after a call to callee the invariant is not assumed again. A
+// sibling file's function owes no invariant of this file, and any dynamic
+// call (value, interface, callback) may run one once sibling code can be
+// reached indirectly: a value, a method, or any exported function (T256).
+func (t *translator) noInvBack(callee string) bool {
+	return t.sibling[callee] || t.sibFuncs
+}
+
+// invCovered is what invAfter's inhale of the invariant will grant after a
+// call to callee: its acc terms, by location, as held terms name them.
+func (t *translator) invCovered(callee string) map[string]bool {
+	out := map[string]bool{}
+	if t.noInvBack(callee) || t.lifting > 0 && (len(t.litDyn) == 0 || t.litDyn[len(t.litDyn)-1] < 0) {
+		return out
+	}
+	for _, h := range heldTerms(strings.Join(t.invAtCall(), " && ")) {
+		out[accLocation(h)] = true
+	}
+	return out
+}
+
+// dynamicHavocs is what a run and a certificate say about it: where a
+// call through an interface made the model forget state, and what it
+// forgot. This is no longer a caveat -- the proof already accounts for
+// it -- but it is the difference between a postcondition that survived
+// a re-entrant callee and one that was never tested by one.
+func (t *translator) dynamicHavocs(vpr string) []string {
+	var out []string
+	state, _ := t.reentrantState(vpr)
+	methods := reentrancyScan(vpr)
+	for name, locs := range state {
+		if strings.HasPrefix(name, "\x00") {
+			continue
+		}
+		gno := t.gnoNames[name]
+		if gno == "" {
+			gno = name
+		}
+		if hooks := t.ifaceCallees(methods[name].called); len(hooks) > 0 {
+			gno += " at " + strings.Join(hooks, ", ")
+		}
+		var terms []string
+		objects := false
+		for _, l := range locs {
+			// An objects tree is forgotten by its own stub, with its invariants.
+			if t.objectsLoc(l) || t.ownObjectLoc(name, l) {
+				objects = true
+				continue
+			}
+			if q, ok := strings.CutPrefix(l, quantPrefix); ok {
+				if m := regexp.MustCompile(`aloc\(([^,]+)\.slice_arr`).FindStringSubmatch(q); m != nil {
+					l = "each element of " + m[1]
+				}
+				terms = append(terms, l)
+				continue
+			}
+			terms = append(terms, "acc("+l+")")
+		}
+		if objects {
+			terms = append(terms, "each tree of *"+t.tinv.objT+" and its objects, by havoc_<tree> (only the tree's invariants survive)")
+		}
+		out = append(out, gno+": "+strings.Join(terms, ", "))
+	}
+	if len(t.sibling) > 0 {
+		out = append(out, "calls to sibling-file functions re-enter: "+strings.Join(slices.Sorted(maps.Keys(t.sibling)), ", "))
+	}
+	for p, site := range t.escInto {
+		if p == everyPkg {
+			out = append(out, "calls into every imported package re-enter: any may hold "+site)
+			continue
+		}
+		out = append(out, "calls into "+p+" re-enter: it holds "+site)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ---------- functions that escape ----------
+
+// A function whose value leaves for a place with no contract -- an
+// imported router, a map of handlers, a result -- can be called by anyone
+// holding it, so it is proved as an exported entry is: it assumes and owes
+// the package invariant and the type invariants of its *T slots. Every
+// dynamic call site asserts those invariants before the call and assumes
+// them after, which is what makes the entries' assumption sound.
+
+// ownFuncValue is the Viper name of the package function x names, or "".
+// Declared in a sibling file the measure does not translate, it is proved
+// as an entry there (escapesElsewhere): here it is only a value.
+func (t *translator) ownFuncValue(x *gnolang.NameExpr) string {
+	name := ident(string(x.Name))
+	if t.locals[string(x.Name)] || t.pure[name] || t.ti == nil {
+		return ""
+	}
+	if _, ok := nonNil(t.ti.at(x.GetSpan())).(*types.Signature); !ok {
+		return ""
+	}
+	// A same-package sibling body is walked by opaqueReach, so its writes are
+	// recorded and it is a static target; a foreign-package function's are not.
+	f := t.ti.externFuncAt(x.GetSpan(), string(x.Name))
+	if f != nil && f.Pkg() != t.ti.pkg || f == nil && !t.declared[name] {
+		return ""
+	}
+	return name
+}
+
+// ownMethodValue is the Viper name of the method x.M names, when this
+// package declares it on a named, non-interface receiver, or "".
+func (t *translator) ownMethodValue(x *gnolang.SelectorExpr, m *types.Func) string {
+	sig, _ := m.Type().(*types.Signature)
+	if sig == nil || sig.Recv() == nil || types.IsInterface(sig.Recv().Type()) ||
+		len(t.ti.embedPath(x.GetSpan(), string(x.Sel))) > 0 || m.Pkg() != t.ti.pkg {
+		return ""
+	}
+	name := methodName(t.typeNameOf(sig.Recv().Type()), string(x.Sel))
+	if t.pure[name] {
+		return ""
+	}
+	return name
+}
+
+// noteElsewhere marks as entries the functions sibling files use as values.
+func (t *translator) noteElsewhere(tis []*typeIndex) {
+	for _, ti := range tis {
+		if ti == nil {
+			continue
+		}
+		for p, site := range ti.escapedInto {
+			if _, seen := t.escInto[p]; !seen {
+				t.escInto[p] = site
+			}
+		}
+		for _, f := range ti.escapesElsewhere {
+			name := ident(f.Name())
+			if sig, _ := f.Type().(*types.Signature); sig != nil && sig.Recv() != nil {
+				name = methodName(t.typeNameOf(sig.Recv().Type()), f.Name())
+			}
+			t.escapes[name] = true
+		}
+	}
+}
+
+// inInit: the method being translated is one of the package's init functions.
+func (t *translator) inInit() bool {
+	for _, n := range t.initNames {
+		if n == t.inMethod {
+			return true
+		}
+	}
+	return false
+}
+
+// escape is g's value leaving for an uncontracted place: g joins the
+// entries, and the value is a fresh closure that promises nothing.
+func (t *translator) escape(g string, at gnolang.Expr, pre *[]string, indent string) string {
+	if len(t.invariants) > 0 && t.inInit() {
+		t.errorf(at.GetSpan(), "using %s as a value in init is unsupported: the package invariant is owed only at init's exit, "+
+			"and a function that escapes before it may be called with it broken", t.displayOf(g))
+		return "0"
+	}
+	if t.declared[g] {
+		t.escapes[g] = true
+	}
+	return t.namedClosure(pre, indent)
+}
+
+// displayOf is g's Gno name where one is known.
+func (t *translator) displayOf(g string) string {
+	if n := t.gnoNames[g]; n != "" {
+		return n
+	}
+	return g
+}
+
+// isEntry: code outside the package can call the method named m, because
+// it is exported or its value escapes.
+func (t *translator) isEntry(m string) bool {
+	return exported(t.gnoNames[m]) || t.escapes[m]
+}
+
+// isEntryDecl is isEntry for a declaration, before its Gno name is noted.
+func (t *translator) isEntryDecl(fd *gnolang.FuncDecl) bool {
+	return exported(gnoDisplayName(fd)) || t.escapes[t.declName(fd)]
+}
+
+// findInitEscapes records the package functions a package-level variable's
+// initializer holds as values (`var handlers = map[string]func(){"a": a}`),
+// which no body translation reaches. Handed to a call there, with an
+// invariant declared, the value may run before init establishes it.
+func (t *translator) findInitEscapes(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
+	for i, fn := range files {
+		t.lines, t.ti = srcs[i], tis[i]
+		for _, d := range fn.Decls {
+			vd, ok := d.(*gnolang.ValueDecl)
+			if !ok || vd.Const {
+				continue
+			}
+			for _, v := range vd.Values {
+				gnolang.Transcribe(v, func(ns []gnolang.Node, ftype gnolang.TransField, _ int,
+					n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+					if stage != gnolang.TRANS_ENTER || ftype == gnolang.TRANS_CALL_FUNC || ftype == gnolang.TRANS_SELECTOR_X {
+						return n, gnolang.TRANS_CONTINUE
+					}
+					g := ""
+					switch x := n.(type) {
+					case *gnolang.NameExpr:
+						g = t.ownFuncValue(x)
+						if g == "" && t.globalFuncValue(x) {
+							g = "the function value in " + string(x.Name) // may hold one of ours
+						}
+					case *gnolang.SelectorExpr:
+						if !t.ti.isPackage(x.X.GetSpan()) {
+							if m := t.ti.methodOf(x.GetSpan(), string(x.Sel)); m != nil {
+								g = t.ownMethodValue(x, m)
+							}
+						}
+					}
+					if g == "" {
+						return n, gnolang.TRANS_CONTINUE
+					}
+					for _, a := range ns {
+						if _, call := a.(*gnolang.CallExpr); call && len(t.invariants) > 0 {
+							t.errorf(n.(gnolang.Expr).GetSpan(), "passing %s to a call in a package-level initializer is unsupported: "+
+								"the package invariant is not yet established, and the callee may call it", g)
+							return n, gnolang.TRANS_CONTINUE
+						}
+					}
+					if !strings.HasPrefix(g, "the function value in ") {
+						t.escapes[g] = true
+					}
+					return n, gnolang.TRANS_CONTINUE
+				})
+			}
+		}
+	}
+}
+
+// globalFuncValue: x names a package-level variable of function type.
+func (t *translator) globalFuncValue(x *gnolang.NameExpr) bool {
+	if t.ti == nil || !t.ti.isGlobal(x.GetSpan()) {
+		return false
+	}
+	typ := t.ti.at(x.GetSpan())
+	if typ == nil {
+		return false
+	}
+	_, ok := typ.Underlying().(*types.Signature)
+	return ok
+}
+
+// passesOwnFunc: call hands one of this package's functions to a callee of
+// another package, which may run it before returning.
+func (t *translator) passesOwnFunc(call *gnolang.CallExpr) bool {
+	sel, ok := call.Func.(*gnolang.SelectorExpr)
+	if !ok || t.ti == nil {
+		return false
+	}
+	if !t.ti.isPackage(sel.X.GetSpan()) {
+		m := t.ti.methodOf(sel.GetSpan(), string(sel.Sel))
+		if m == nil || m.Pkg() == t.ti.pkg {
+			return false
+		}
+	}
+	for _, a := range call.Args {
+		switch v := a.(type) {
+		case *gnolang.NameExpr:
+			if t.ownFuncValue(v) != "" || t.fnAlias[string(v.Name)] != "" {
+				return true
+			}
+		case *gnolang.SelectorExpr:
+			if t.ti.isPackage(v.X.GetSpan()) {
+				continue
+			}
+			if m := t.ti.methodOf(v.GetSpan(), string(v.Sel)); m != nil && t.ownMethodValue(v, m) != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// invAtCall is what a re-entered entry assumes and the call site owes: the
+// package invariant, and an entry's type invariants on its own slots.
+func (t *translator) invAtCall() []string {
+	if t.callInv != nil || t.invFd == nil {
+		return t.callInv
+	}
+	t.callInv = []string{}
+	for _, inv := range t.invariants {
+		out := t.specClause("requires "+renameBoundK(inv, t.invFd), t.invScope, t.invFd)
+		if r, ok := strings.CutPrefix(strings.TrimSpace(out), "requires "); ok {
+			t.callInv = append(t.callInv, strings.TrimSpace(r))
+		} else {
+			t.errorf(t.invFd.GetSpan(), "unsupported in %s: the invariant `%s` at a call that may re-enter, because it does not translate there",
+				gnoDisplayName(t.invFd), inv)
+		}
+	}
+	t.callInv = append(t.callInv, t.callTypeInv...)
+	return t.callInv
+}
+
+// reentryOwes marks the assert, so an error there names its method.
+const reentryOwes = "a call that may re-enter owes the invariant"
+
+// invBefore asserts the invariants before a call that may re-enter: the
+// entry it re-enters through assumes them.
+func (t *translator) invBefore(name string, call *gnolang.CallExpr, pre *[]string, indent string) {
+	if n := len(t.litCon); n > 0 && t.litCon[n-1] != "" {
+		c := t.litCon[n-1]
+		if t.litCallees[c] == nil {
+			t.litCallees[c] = map[string]bool{}
+		}
+		t.litCallees[c][name] = true
+	}
+	if !t.reenters(name, call) {
+		return
+	}
+	t.dynCallers[t.inMethod] = true
+	if t.lifting > 0 {
+		if len(t.litDyn) == 0 {
+			return
+		}
+		if t.litDyn[len(t.litDyn)-1] < 0 {
+			// Checked against a contract: the call through it owes the invariant.
+			t.litReenter[t.litCon[len(t.litCon)-1]] = true
+			return
+		}
+		t.litDyn[len(t.litDyn)-1] = 1
+	}
+	for _, c := range t.invAtCall() {
+		*pre = append(*pre, fmt.Sprintf("%sassert %s // %s", indent, c, reentryOwes))
+	}
+}
+
+// invAfter assumes them again once the havoc is done: every entry owes them.
+func (t *translator) invAfter(pre *[]string, indent string) {
+	if t.lifting > 0 && (len(t.litDyn) == 0 || t.litDyn[len(t.litDyn)-1] < 0) {
+		return
+	}
+	for _, c := range t.invAtCall() {
+		*pre = append(*pre, fmt.Sprintf("%sinhale %s // every entry re-establishes it", indent, c))
+	}
+}
+
+// invRequirers are the unexported functions that assume the invariant
+// without owing it: each reaches a call that may re-enter, or an entry,
+// directly or through another of them. Their callers establish it. init is
+// left out: nothing establishes the invariant before it runs.
+func (t *translator) invRequirers(touches map[string][]string) map[string]bool {
+	out := map[string]bool{}
+	if len(t.invariants) == 0 {
+		return out
+	}
+	// Where a function value of ours was made an interface, a helper touching
+	// a global the invariant names keeps the invariant, as it did when its
+	// library calls were doors back in: its callers hold it or owe it.
+	inv := t.invariantGlobals()
+	if _, every := t.escInto[everyPkg]; !every {
+		inv = nil
+	}
+	isInit := map[string]bool{}
+	for _, n := range t.initNames {
+		isInit[n] = true
+	}
+	can := func(m string) bool { return !t.isEntry(m) && !isInit[m] && !out[m] }
+	for m := range t.dynCallers {
+		if can(m) {
+			out[m] = true
+		}
+	}
+	for m, gs := range touches {
+		for _, g := range inv {
+			if slices.Contains(gs, g) && can(m) && !strings.HasPrefix(m, "lit") {
+				out[m] = true
+			}
+		}
+	}
+	for m, callees := range t.globalCalls {
+		for c := range t.reContract {
+			if callees[c+"_call"] && can(m) {
+				out[m] = true
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for caller, callees := range t.globalCalls {
+			if !can(caller) {
+				continue
+			}
+			for callee := range callees {
+				if t.isEntry(callee) || out[callee] {
+					out[caller], changed = true, true
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+// callsInto is the imported package a call goes into, when one of this
+// package's function values escaped into it: that package may run the
+// value now, so the call may re-enter. "" otherwise.
+func (t *translator) callsInto(call *gnolang.CallExpr) string {
+	return t.callsIntoFor("", call)
+}
+
+// callsIntoFor is callsInto for the callee name. Exempt from the every-package
+// rule: an assumed contract into a non-realm package whose arguments are basic
+// values or pointers to this package's structs (no function, no interface).
+func (t *translator) callsIntoFor(name string, call *gnolang.CallExpr) string {
+	sel, ok := call.Func.(*gnolang.SelectorExpr)
+	if !ok || t.ti == nil {
+		return ""
+	}
+	var f *types.Func
+	if t.ti.isPackage(sel.X.GetSpan()) {
+		f = t.ti.externFuncAt(sel.GetSpan(), string(sel.Sel))
+	} else {
+		f = t.ti.methodOf(sel.GetSpan(), string(sel.Sel))
+	}
+	if f == nil || f.Pkg() == nil || f.Pkg() == t.ti.pkg {
+		return ""
+	}
+	if t.realmReentry(f.Pkg().Path(), call) {
+		return f.Pkg().Path()
+	}
+	if _, ok := t.escInto[f.Pkg().Path()]; ok {
+		return f.Pkg().Path()
+	}
+	if _, ok := t.escInto[everyPkg]; ok {
+		if name != "" && (t.assumedLib[name] || t.assumedVariadic[strings.TrimRight(strings.TrimRight(name, "0123456789"), "_")]) && !strings.Contains(f.Pkg().Path(), "/r/") && t.inertArgs(call) {
+			return ""
+		}
+		return f.Pkg().Path()
+	}
+	return ""
+}
+
+// realmReentry: the three-realm rule (gnoprove-realms.md §3). A third realm that
+// imports us can leave code in any realm we call, so every static call into a
+// /r/ package re-enters; skipped in code known not to be a realm, and in init
+// (no realm imports us yet) unless we left code in a realm, which any other may reach.
+func (t *translator) realmReentry(pkg string, call *gnolang.CallExpr) bool {
+	if own := t.ownPath(); !isRealmPath(pkg) || own != "" && !isRealmPath(own) || t.inInit() && !t.leftCodeInRealm() {
+		return false
+	}
+	_, every := t.escInto[everyPkg] // already printed as "every imported package"
+	if _, seen := t.escInto[pkg]; !seen && !every {
+		t.escInto[pkg] = fmt.Sprintf("whatever code a third realm left there (a realm; first called at line %d)", call.GetSpan().Pos.Line)
+	}
+	return true
+}
+
+// funcCarries reports whether typ holds a function type anywhere: a bare
+// signature, or one inside a pointer, slice, array, map, channel or struct.
+func (t *translator) funcCarries(typ types.Type, seen map[types.Type]bool) bool {
+	if typ == nil {
+		return false
+	}
+	if seen == nil {
+		seen = map[types.Type]bool{}
+	}
+	if seen[typ] {
+		return false
+	}
+	seen[typ] = true
+	switch u := typ.Underlying().(type) {
+	case *types.Signature:
+		return true
+	case *types.Pointer:
+		return t.funcCarries(u.Elem(), seen)
+	case *types.Slice:
+		return t.funcCarries(u.Elem(), seen)
+	case *types.Array:
+		return t.funcCarries(u.Elem(), seen)
+	case *types.Map:
+		return t.funcCarries(u.Key(), seen) || t.funcCarries(u.Elem(), seen)
+	case *types.Chan:
+		return t.funcCarries(u.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if t.funcCarries(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	case *types.Interface:
+		return true // any may hold a function, so it never has a static target
+	}
+	return false
+}
+
+// staticFuncValue: e is a function value whose body this translation walks
+// and whose body makes no opaque call: a literal, a package function, or a
+// method value. A body with an opaque call has an unbounded write set, so the
+// value is not a static target (F6/F6b/F7).
+func (t *translator) staticFuncValue(e gnolang.Expr) bool {
+	switch x := e.(type) {
+	case *gnolang.FuncLitExpr:
+		return !t.opaqueBody(t.litKey(x))
+	case *gnolang.NameExpr:
+		if l := t.litAlias[string(x.Name)]; l != nil {
+			return !t.opaqueBody(t.litKey(l))
+		}
+		n := t.ownFuncValue(x)
+		if n == "" {
+			n = t.fnAlias[string(x.Name)]
+		}
+		return n != "" && t.ownBodies[n] && !t.opaqueBody(n)
+	case *gnolang.SelectorExpr:
+		if t.ti.isPackage(x.X.GetSpan()) {
+			return false
+		}
+		if m := t.ti.methodOf(x.GetSpan(), string(x.Sel)); m != nil {
+			n := t.ownMethodValue(x, m)
+			return n != "" && t.ownBodies[n] && !t.opaqueBody(n)
+		}
+	}
+	return false
+}
+
+// opaqueBody: the value's body makes a call whose write set is unbounded --
+// a function value or an interface method -- so it is not a static target.
+// A contract-less callee taking no function value is not one (F6/F6b/F7).
+func (t *translator) opaqueBody(key string) bool {
+	why := t.opaqueSet[key]
+	return strings.Contains(why, "(a function value)") || strings.Contains(why, "(an interface method)")
+}
+
+// refuseDynamicFuncArgs refuses a function value with no static target handed
+// to a contract-less library call or to a function value: its captures are
+// unknown, so no forget can name what the callee may run. A realm callee is
+// exempt: its reentry model already forgets what the value could reach.
+func (t *translator) refuseDynamicFuncArgs(call *gnolang.CallExpr, name string) bool {
+	if len(call.Args) == 0 || !(t.noContract[name] || t.sibling[name] ||
+		strings.HasPrefix(name, "fnvalue_") || t.localIface[name]) {
+		return false
+	}
+	for _, a := range call.Args {
+		typ := t.ti.at(a.GetSpan())
+		// A realm token is not a function value, though its interface type
+		// carries one: passing cur to an interface method is not a hand-off.
+		if isRealmType(typ) || isRuntimeRealmType(typ) {
+			continue
+		}
+		if !t.funcCarries(typ, nil) {
+			continue
+		}
+		// Only a bare function value whose body this translation walks is a
+		// safe hand-off: every other carrier (struct, pointer, slice, map,
+		// interface, &H{F:f}) reaches a function the forget cannot name.
+		if _, bare := nonNil(typ).(*types.Signature); bare && t.staticFuncValue(a) {
+			continue
+		}
+		t.errorf(a.GetSpan(), "passing %s to %s is unsupported: it is a function value with no static target, "+
+			"so the callee may run what the forget cannot name", exprSrc(a), callText(call.Func))
+		return true
+	}
+	return false
+}
+
+// inertArgs: no argument of call can carry a function value back out: each is
+// a basic value (of a type with no methods of ours) or a pointer to a struct
+// this package declares whose fields are such values. A library could call
+// back through anything else (a func, an interface, a method of ours).
+func (t *translator) inertArgs(call *gnolang.CallExpr) bool {
+	for _, a := range call.Args {
+		typ := t.ti.at(a.GetSpan())
+		if r, ok := a.(*gnolang.RefExpr); ok && typ == nil {
+			if x := t.ti.at(r.X.GetSpan()); x != nil {
+				typ = types.NewPointer(x)
+			}
+		}
+		if typ == nil || !t.inertType(typ, map[types.Type]bool{}) {
+			return false
+		}
+	}
+	return true
+}
+
+func (t *translator) inertType(typ types.Type, seen map[types.Type]bool) bool {
+	if seen[typ] {
+		return true
+	}
+	seen[typ] = true
+	if n, ok := types.Unalias(typ).(*types.Named); ok && n.Obj().Pkg() == t.ti.pkg {
+		if _, isStruct := n.Underlying().(*types.Struct); !isStruct && n.NumMethods() > 0 {
+			return false
+		}
+	}
+	switch u := typ.Underlying().(type) {
+	case *types.Basic:
+		return true
+	case *types.Pointer:
+		n, ok := types.Unalias(u.Elem()).(*types.Named)
+		if !ok || n.Obj().Pkg() != t.ti.pkg {
+			return false
+		}
+		st, ok := n.Underlying().(*types.Struct)
+		if !ok {
+			return false
+		}
+		for i := 0; i < st.NumFields(); i++ {
+			if f := st.Field(i).Type(); !t.inertField(f, seen) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// inertField: a field of an inert struct, a basic or a pointer to another.
+func (t *translator) inertField(f types.Type, seen map[types.Type]bool) bool {
+	if _, ok := f.Underlying().(*types.Basic); ok {
+		return true
+	}
+	if _, ok := f.Underlying().(*types.Pointer); ok {
+		return t.inertType(f, seen)
+	}
+	return false
+}
+
+// refuseFuncIface refuses a function value made an interface: the value is
+// a closure with no type tag, so asserting it back has nothing to test.
+func (t *translator) refuseFuncIface(e gnolang.Expr) bool {
+	if t.ti == nil || !t.ti.ok {
+		return false
+	}
+	sp := e.GetSpan()
+	if !t.ti.funcIface[[4]int{sp.Pos.Line, sp.Pos.Column, sp.End.Line, sp.End.Column}] {
+		return false
+	}
+	t.errorf(sp, "converting a function value to an interface is unsupported: a closure carries no type tag, so asserting it back has nothing to test")
+	return true
+}
+
+// reenters: call may come back into this package.
+func (t *translator) reenters(name string, call *gnolang.CallExpr) bool {
+	return t.dynamic[name] || t.reenterCalls[call] || t.passesOwnFunc(call) || t.callsIntoFor(name, call) != "" ||
+		t.invReq[name] || t.opaqueCall(name) ||
+		t.reContract[strings.TrimSuffix(name, "_call")] && strings.HasSuffix(name, "_call")
+}
+
+// reenteringContracts are the contracts some value fitted to them re-enters
+// through: a literal with a re-entering call, or a function reaching one.
+// Every call through such a contract is a re-entering call.
+func (t *translator) reenteringContracts() map[string]bool {
+	out := map[string]bool{}
+	for c := range t.litReenter {
+		out[c] = true
+	}
+	// reach: methods reaching a re-entering call, through own calls and
+	// calls through contracts already found re-entering; to a fixed point,
+	// so a contract fitted by a body calling through another one is too.
+	reach := map[string]bool{}
+	for m := range t.dynCallers {
+		reach[m] = true
+	}
+	hits := func(callees map[string]bool) bool {
+		for c := range callees {
+			if reach[c] || strings.HasSuffix(c, "_call") && out[strings.TrimSuffix(c, "_call")] {
+				return true
+			}
+		}
+		return false
+	}
+	for changed := true; changed; {
+		changed = false
+		for m, callees := range t.globalCalls {
+			if !reach[m] && hits(callees) {
+				reach[m], changed = true, true
+			}
+		}
+		for c, callees := range t.litCallees {
+			if !out[c] && hits(callees) {
+				out[c], changed = true, true
+			}
+		}
+		for _, f := range t.fits {
+			if !out[f.contract] && reach[f.fn] {
+				out[f.contract], changed = true, true
+			}
+		}
+	}
+	return out
+}
+
+// litInvClauses are what an uncontracted literal with a re-entering call
+// assumes and gives back: a read share of the invariant's globals, and it.
+func (t *translator) litInvClauses() []string { return t.litInvClausesShare(", 1/2") }
+
+// litInvClausesShare is litInvClauses with the cells at share (", 1/2", or "" for all).
+func (t *translator) litInvClausesShare(share string) []string {
+	inv := t.invAtCall()
+	if len(t.invariants) == 0 || len(inv) == 0 {
+		return nil
+	}
+	var acc []string
+	for _, g := range t.invariantGlobals() {
+		acc = append(acc, "acc("+globalLoc(g)+share+")")
+	}
+	var out []string
+	if len(acc) > 0 {
+		all := strings.Join(acc, " && ")
+		out = append(out, "requires "+all, "ensures  "+all)
+	}
+	for _, c := range inv[:min(len(inv), len(t.invariants))] {
+		out = append(out, "requires "+c, "ensures  "+c)
+	}
+	return out
+}
+
+// invKeepers are the invariant requirers that write none of its globals,
+// through every callee except an entry, which owes the invariant itself.
+func (t *translator) invKeepers() map[string]bool {
+	inv := t.invariantGlobals()
+	out := map[string]bool{}
+	for m := range t.invReq {
+		seen, stack, keeps := map[string]bool{m: true}, []string{m}, true
+		for len(stack) > 0 && keeps {
+			c := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			for _, g := range inv {
+				keeps = keeps && !t.globalWrite[c][g]
+			}
+			for callee := range t.globalCalls[c] {
+				if !seen[callee] && !t.isEntry(callee) {
+					seen[callee] = true
+					stack = append(stack, callee)
+				}
+			}
+		}
+		out[m] = keeps
+	}
+	return out
+}
+
+// ifaceCallees names, as Iface.Method, the dynamic calls among called that
+// go through an interface this package declares: the hooks that re-enter.
+func (t *translator) ifaceCallees(called []string) []string {
+	var out []string
+	for _, c := range called {
+		typ, m, ok := strings.Cut(c, "_")
+		if !ok || !t.dynamic[c] || t.ti == nil || t.ti.pkg == nil {
+			continue
+		}
+		tn, ok := t.ti.pkg.Scope().Lookup(typ).(*types.TypeName)
+		if !ok || !types.IsInterface(tn.Type()) {
+			continue
+		}
+		if h := typ + "." + m; !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// leftCodeInRealm: a function value of ours escaped into a realm package, or
+// into an interface (any package may hold it).
+func (t *translator) leftCodeInRealm() bool {
+	for p := range t.escInto {
+		if p == everyPkg || isRealmPath(p) {
+			return true
+		}
+	}
+	return false
+}

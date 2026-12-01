@@ -1,0 +1,895 @@
+package main
+
+import (
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"runtime/debug"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// A certificate is what a proof run leaves behind: enough for someone else
+// to re-run it, and enough to see what it did not cover. The second half is
+// the point -- a record that drops the premises is a sticker, not evidence.
+// v2: measures lists every Viper method and function; premisesTested lists
+// the clauses an oracle runs on the VM, and premises only those nothing checks.
+const certSchema = "gnoprove/cert/v2"
+
+// schemaRows says which result rows a record of this schema can be compared
+// on today, and why the others cannot. An unknown schema is an error.
+func schemaRows(schema string) (skip []string, reason string, err error) {
+	switch schema {
+	case certSchema:
+		return nil, "", nil
+	case "gnoprove/cert/v1":
+		return []string{"premises", "premisesTested", "measures"}, "meaning changed in v2", nil
+	}
+	return nil, "", fmt.Errorf("certificate schema %q, expected %q", schema, certSchema)
+}
+
+type cert struct {
+	Schema  string      `json:"schema"`
+	Package certPackage `json:"package"`
+	Prover  certProver  `json:"prover"`
+	Backend certBackend `json:"backend"`
+	// Backends records every engine that produced a verdict for this source,
+	// keyed by engine name ("silicon", "carbon"). Backend stays the engine
+	// that produced Result, for v2 records that predate the second checker.
+	Backends map[string]certBackend `json:"backends,omitempty"`
+	Result   certResult             `json:"result"`
+}
+
+// certPackage binds the claim to source text. Scope is "package" or
+// "excerpt": an excerpt is byte-identical to lines of the package it names
+// and is still not that package, so it can never certify a deployed one.
+type certPackage struct {
+	Path string `json:"path"`
+	// Source lists the command-line paths this certificate was run on, so
+	// check-backends.sh can reconstruct them for -recheck.
+	Source  []string   `json:"source,omitempty"`
+	Scope   string     `json:"scope"`
+	SrcHash string     `json:"srcHash"`
+	Files   []certFile `json:"files"`
+	// For a source check-verbatim.sh pairs with an on-chain package: how
+	// many of that package's exported functions this run proves.
+	Coverage string `json:"coverage,omitempty"`
+}
+
+// certPackageFor records the source of a certificate: the command-line
+// paths, the canonical hash over them, and each file's hash.
+func certPackageFor(pkgPath, scope string, paths []string) certPackage {
+	return certPackage{
+		Path:    pkgPath,
+		Source:  append([]string{}, paths...),
+		Scope:   scope,
+		SrcHash: hashFiles(paths),
+		Files:   fileHashes(paths),
+	}
+}
+
+type certFile struct {
+	Name  string `json:"name"`
+	Hash  string `json:"hash"`
+	Lines int    `json:"lines"`
+}
+
+type certProver struct {
+	Name    string   `json:"name"`
+	Version string   `json:"version"`
+	Commit  string   `json:"commit"`
+	Args    []string `json:"args"`
+}
+
+// certBackend pins what answered the question. Nothing above Z3 changed
+// between a proof that finished in 17s and one that crashed after 1h54m,
+// so a certificate that does not name the solver cannot be re-run.
+type certBackend struct {
+	Image   string `json:"image"`
+	Z3      string `json:"z3"`
+	Timeout string `json:"timeout"`
+}
+
+// certResult is the claim and, in every other field, its price. Verdict is
+// the weakest link, never the headline.
+type certResult struct {
+	Verdict    string   `json:"verdict"`
+	Summary    string   `json:"summary"`
+	Proved     []string `json:"proved"`
+	Assumed    []string `json:"assumed"`
+	NotCovered []string `json:"notCovered"`
+	// Premises nothing checks; PremisesTested, those whose shipped clause
+	// an oracle (check-premises.sh) runs on the VM. The prover assumes both.
+	Premises       []string `json:"premises"`
+	PremisesTested []string `json:"premisesTested"`
+	// Weaker than a premise: assumed to give the same answer for the
+	// same argument, and nothing else. A frame read is one of these.
+	Reads []string `json:"reads"`
+	// Where the proof rests on a dynamic call not calling back. Each
+	// entry names the function, the call, and the exported way in.
+	Reentrancy []string `json:"reentrancy"`
+	// T107c: a /p/ or stdlib call that may write through a possibly foreign
+	// pointer, slice or map argument, so the call asserts it is this realm's.
+	WritesThrough []string `json:"writesThrough,omitempty"`
+	// What bounds the work, per function: a `decreases` measure is a
+	// quantity over the inputs that falls each time round, so it is
+	// also the number of times round. The honest answer to a gas
+	// question, in the function's own terms.
+	Measures []string `json:"measures"`
+	// A realm invariant and the package state it covers. It holds
+	// between transactions because every exported entry point owes
+	// it; what it cannot reach is said beside it.
+	Invariants []string `json:"invariants"`
+	// What a caller owes before each entry: its author's requires clauses
+	// beyond permission. Obligations checked at every in-package call, not premises.
+	Requires []certRequire `json:"requires"`
+	// The owned clauses no author wrote (T110): "F: requires owned(p) (inferred)".
+	Inferred []string `json:"inferred,omitempty"`
+	// The functions carrying `// @ nopanic` that this run proved to return
+	// whenever their requires hold (T287c, N7).
+	Nopanic   []string    `json:"nopanic"`
+	Callbacks []string    `json:"callbacks"`
+	Refused   []string    `json:"refused"`
+	Vacuity   certVacuity `json:"vacuity"`
+	Model     []string    `json:"model"`
+	// Optional, still v2: -recheck ignores it, since a model is one witness
+	// among many and another solver run may pick another.
+	Counterexamples []certCounterexample `json:"counterexamples,omitempty"`
+	// Per listed function, the flagged speclib stubs it rests on (T307b):
+	// "F: (*avl.Tree).Get if t != nil". Absent when none does.
+	NopanicPremises []string `json:"nopanicPremises,omitempty"`
+}
+
+// certRequire is one precondition of an entry, as its author wrote it.
+type certRequire struct {
+	Func   string `json:"func"`
+	Clause string `json:"clause"`
+}
+
+// certCounterexample is the where: line -counterexample prints under one
+// failing assertion, keyed by file.gno:LINE of the Gno declaration and the
+// backend's message without its .vpr position, so -o does not change it.
+type certCounterexample struct {
+	Assertion string `json:"assertion"`
+	Where     string `json:"where"`
+}
+
+// certVacuity carries both probes separately: a contradictory loop
+// invariant passes the first and fails the second, and collapsing them
+// would hide exactly that case.
+type certVacuity struct {
+	Contracts string   `json:"contracts"`
+	Bodies    string   `json:"bodies"`
+	Vacuous   []string `json:"vacuous"`
+	Unread    []string `json:"unread"`
+}
+
+// Verdicts, worst first. The verdict is computed from the lists, never
+// asserted: a run that proves eight functions on seven assumed premises is
+// PARTIAL, whatever the backend said.
+const (
+	verdictFailed       = "FAILED"
+	verdictVacuous      = "VACUOUS"
+	verdictInconclusive = "INCONCLUSIVE"
+	verdictNothing      = "NOTHING-PROVED"
+	verdictPartial      = "PARTIAL"
+	verdictProved       = "PROVED"
+)
+
+// modelCaveats is what no run of this translator can establish, so it is
+// recorded on every certificate rather than left for a reader to remember.
+var modelCaveats = []string{
+	"the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+	"realms, gas and persistence are not modelled at all",
+	"a proof is only as good as its specification",
+}
+
+// notNilSuffix ends the premise the translator records for a package-level
+// `var ErrX = errors.New(...)` (calls.go); oracle/errors_new tests the class.
+const notNilSuffix = " is not nil (errors.New never returns it)"
+
+const errorsNewClause = "assume func errors.New(text string) error\nensures result != nil"
+
+func notNilPremise(name string) string { return name + notNilSuffix }
+
+// splitPremises moves to tested each premise whose class an oracle runs.
+func splitPremises(premises, checked []string) (untested, tested []string) {
+	tested = append([]string{}, checked...)
+	untested = []string{}
+	byOracle := oracleClauses()[errorsNewClause]
+	for _, p := range premises {
+		// A ghost premise in a body translated twice (init) is one premise.
+		if slices.Contains(untested, p) || slices.Contains(tested, p) {
+			continue
+		}
+		if byOracle && strings.HasSuffix(p, notNilSuffix) {
+			tested = append(tested, p)
+		} else {
+			untested = append(untested, p)
+		}
+	}
+	return untested, tested
+}
+
+// emitCert runs the backend and both vacuity probes and records all three
+// answers. It is deliberately not reachable without running them: a
+// certificate written from a translation alone would claim a proof that
+// never happened.
+func emitCert(engine, input, target, z3dir, pkgPath string, excerpt bool, paths []string, t *translator, vpr string, args []string) *cert {
+	scope := "package"
+	if excerpt {
+		scope = "excerpt"
+	}
+	if pkgPath == "" {
+		pkgPath = "(unnamed source at " + filepath.ToSlash(input) + ")"
+	}
+
+	if !hasDigest(backendImage()) {
+		fatal("image %s has no digest; pass -image or -image-carbon <ref@sha256:...>", backendImage())
+	}
+	rec := certBackend{Image: backendImage(), Z3: z3Label(z3dir), Timeout: siliconLimit().String()}
+	c := &cert{
+		Schema:   certSchema,
+		Package:  certPackageFor(pkgPath, scope, paths),
+		Prover:   certProver{Name: "gnoprove", Version: proverVersion(), Commit: buildCommit(), Args: args},
+		Backend:  rec,
+		Backends: map[string]certBackend{engine: rec},
+	}
+
+	r := &c.Result
+	r.Proved = gnoNamesOf(t, t.emitted)
+	r.Assumed = gnoNamesOf(t, t.assumed)
+	r.NotCovered = gnoNamesOf(t, t.notCovered)
+	r.Premises, r.PremisesTested = splitPremises(t.premises, t.oracleChecked)
+	r.Reads = append([]string{}, t.reads...)
+	r.Reentrancy = t.dynamicHavocs(vpr)
+	r.WritesThrough = append([]string{}, t.launderWrites...)
+	sort.Strings(r.WritesThrough)
+	r.Measures = measuresOf(vpr)
+	r.Invariants = t.invariantReport()
+	r.Requires = t.entryRequires(paths, vpr)
+	r.Inferred = t.inferredClauses()
+	if cov, _ := excerptCoverage(paths, r.Proved); cov != "" {
+		c.Package.Coverage = cov
+	}
+	r.Callbacks = append([]string{}, t.bindings...)
+	r.Refused = t.refusals()
+	r.Model = append([]string{}, modelCaveats...)
+	if excerpt {
+		r.Model = append(r.Model,
+			"this source is an excerpt of "+pkgPath+", not the package as deployed")
+	}
+	for _, s := range [][]string{r.Proved, r.Assumed, r.NotCovered, r.Premises, r.PremisesTested, r.Callbacks, r.Refused} {
+		sort.Strings(s)
+	}
+
+	proof := backendOutput(target, z3dir)
+	verified := strings.Contains(proof, "successfully")
+	// runSilicon's blocked rule: a successful verdict or a positioned line
+	// is a report; a timeout, crash or unattributed failure is not (N4).
+	blocked := !(verified || backendReported(proof)) || exceptionLine(proof) != "" || unattributedFailure(proof, vpr)
+	r.Nopanic = t.nopanicNames(failedMethods(proof, vpr), blocked)
+	r.NopanicPremises = t.nopanicStubPremises(failedMethods(proof, vpr), blocked)
+	if len(r.Nopanic) > 0 && t.nopanicSmokeVerified(target, z3dir, vpr) {
+		fmt.Println("NOPANIC: none (encoding proves false)")
+		r.Nopanic, r.NopanicPremises = []string{}, nil
+	}
+	sort.Strings(r.Nopanic)
+	if !verified && cxPaths != nil {
+		// A second run, so the verdict comes from the same backend
+		// arguments -recheck uses.
+		c.Result.Counterexamples = counterexamples(backendOutput(target, z3dir, cxArgs...), vpr, cxScopeOf(cxPaths))
+	}
+	// Mark vacuous nopanic-if conditions before the body gate: a vacuous
+	// clause must not discharge an always-panicking body (T269 fix2).
+	npifVac, _, npifWhy := npifVacuity(t, target, z3dir, vpr)
+	c.Result.Vacuity = runVacuityProbes(t, target, z3dir, vpr)
+	// A `nopanic if C` whose C cannot hold is an empty promise: marked as a
+	// vacuous contract is, under its listed entry.
+	if vac, why := npifVac, npifWhy; why != "" {
+		if c.Result.Vacuity.Contracts == "PASS" {
+			c.Result.Vacuity.Contracts = "INCONCLUSIVE"
+		}
+	} else if len(vac) > 0 {
+		for _, v := range vac {
+			c.Result.Vacuity.Vacuous = append(c.Result.Vacuity.Vacuous, gnoNameOr(t, v)+" if "+t.nopanicCond[v])
+		}
+		sort.Strings(c.Result.Vacuity.Vacuous)
+		c.Result.Vacuity.Contracts = "VACUOUS"
+	}
+	c.Result.Verdict, c.Result.Summary = verdictOf(c, verified)
+	return c
+}
+
+// counterexamples pairs each backend error with its where: line.
+func counterexamples(text, vpr string, sc *cxScope) []certCounterexample {
+	var out []certCounterexample
+	lines := strings.Split(text, "\n")
+	ranges := methodRanges(vpr)
+	for i, line := range lines {
+		if !strings.Contains(line, ".vpr@") || strings.Contains(line, "warning") {
+			continue
+		}
+		if w := sc.whereFor(line, lines[i+1:], ranges); w != "" {
+			out = append(out, certCounterexample{sc.assertionKey(line, ranges), strings.TrimPrefix(w, "  where: ")})
+		}
+	}
+	return out
+}
+
+// runVacuityProbes asks both questions and records each answer on its own.
+// An INCONCLUSIVE probe is a gap, not a pass: reading silence as a result
+// is the mistake the vacuity check exists to catch.
+func runVacuityProbes(t *translator, target, z3dir, vpr string) certVacuity {
+	v := certVacuity{Vacuous: []string{}, Unread: []string{}}
+
+	probeText, probes := vacuityProbe(vpr, t.pureEmitted())
+	probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
+	if err := os.WriteFile(probePath, []byte(probeText), 0o644); err != nil {
+		return certVacuity{Contracts: "INCONCLUSIVE", Bodies: "INCONCLUSIVE"}
+	}
+	vacuous, unread, why := vacuityVerdict(backendOutput(probePath, z3dir), probes, nil)
+	v.Contracts = probeStatus(vacuous, unread, why)
+	v.Vacuous = append(v.Vacuous, vacuous...)
+	v.Unread = append(v.Unread, unread...)
+
+	bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
+	br := bodyVacuity(vpr, func(text string) string {
+		if err := os.WriteFile(bodyPath, []byte(text), 0o644); err != nil {
+			return ""
+		}
+		return backendOutput(bodyPath, z3dir)
+	})
+	if br.why != "" {
+		v.Bodies = "INCONCLUSIVE"
+		return v
+	}
+	bVac := br.vacuous
+	bUnread := append([]string{}, br.unread...)
+	for _, name := range br.always {
+		if !t.nopanic[name] || t.nopanicVacuous[name] {
+			bUnread = append(bUnread, name)
+		}
+	}
+	v.Bodies = probeStatus(bVac, bUnread, "")
+	v.Vacuous = append(v.Vacuous, bVac...)
+	v.Unread = append(v.Unread, bUnread...)
+	sort.Strings(v.Vacuous)
+	sort.Strings(v.Unread)
+	return v
+}
+
+func probeStatus(vacuous, unread []string, why string) string {
+	switch {
+	case why != "":
+		return "INCONCLUSIVE"
+	case len(vacuous) > 0:
+		return "VACUOUS"
+	case len(unread) > 0:
+		return "NOT-CHECKED"
+	}
+	return "PASS"
+}
+
+// verdictOf takes the worst of everything the run found. The summary says
+// the same thing in one line, and says the premises out loud: "8 functions
+// proved" is true of grc20 and useless without "on 7 assumed premises".
+func verdictOf(c *cert, verified bool) (string, string) {
+	r := c.Result
+	total := len(r.Proved) + len(r.Assumed) + len(r.NotCovered)
+	tail := fmt.Sprintf("; vacuity %s/%s", r.Vacuity.Contracts, r.Vacuity.Bodies)
+	if c.Package.Scope == "excerpt" {
+		tail += "; an excerpt of " + c.Package.Path + ", not the package"
+	}
+	count := fmt.Sprintf("%d of %d functions proved", len(r.Proved), total)
+
+	switch {
+	case !verified:
+		return verdictFailed, "the backend did not verify this file" + tail
+	case len(r.Proved) == 0:
+		return verdictNothing, "no function translated, so nothing is covered" + tail
+	case r.Vacuity.Contracts == "VACUOUS" || r.Vacuity.Bodies == "VACUOUS":
+		return verdictVacuous, count + ", but " + strings.Join(r.Vacuity.Vacuous, ", ") +
+			" cannot be satisfied, so nothing proved under them means anything" + tail
+	case r.Vacuity.Contracts != "PASS" || r.Vacuity.Bodies != "PASS":
+		return verdictInconclusive, count + ", vacuity could not be read" + tail
+	}
+
+	var costs []string
+	if n := len(r.Assumed); n > 0 {
+		costs = append(costs, fmt.Sprintf("%d contracts assumed, not checked", n))
+	}
+	if n := len(r.Premises); n > 0 {
+		costs = append(costs, fmt.Sprintf("%d %s assumed that nothing checks", n, plural(n, "premise")))
+	}
+	if n := len(r.PremisesTested); n > 0 {
+		costs = append(costs, fmt.Sprintf("%d %s assumed and tested on the VM by an oracle (check-premises.sh)", n, plural(n, "premise")))
+	}
+	if n := len(r.Reentrancy); n > 0 {
+		word := "places where a dynamic call made the model forget state"
+		if n == 1 {
+			word = "place where a dynamic call made the model forget state"
+		}
+		costs = append(costs, fmt.Sprintf("%d %s", n, word))
+	}
+	if n := len(r.Reads); n > 0 {
+		word := "reads assumed to be functions"
+		if n == 1 {
+			word = "read assumed to be a function"
+		}
+		costs = append(costs, fmt.Sprintf("%d %s", n, word))
+	}
+	if n := len(r.NotCovered); n > 0 {
+		costs = append(costs, fmt.Sprintf("%d functions not covered", n))
+	}
+	if n := len(r.Callbacks); n > 0 {
+		costs = append(costs, fmt.Sprintf("%d callback contracts bound", n))
+	}
+	if n := len(r.Refused); n > 0 {
+		costs = append(costs, fmt.Sprintf("%d constructs refused", n))
+	}
+	if len(costs) == 0 && c.Package.Scope == "package" {
+		return verdictProved, count + ", nothing assumed" + tail
+	}
+	if len(costs) == 0 {
+		return verdictPartial, count + ", nothing assumed" + tail
+	}
+	return verdictPartial, count + " on " + strings.Join(costs, ", ") + tail
+}
+
+// recheckCert re-runs a certificate over source and reports every way the
+// answer differs. This is the whole trust model: the registry stores a
+// claim, and anyone with Docker can falsify it.
+func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
+	data, err := os.ReadFile(certPath)
+	check(err)
+	var want cert
+	check(json.Unmarshal(data, &want))
+	skip, reason, err := schemaRows(want.Schema)
+	if err != nil {
+		fatal("%v", err)
+	}
+	if len(skip) > 0 {
+		fmt.Printf("schema %s: not compared: %s (%s)\n",
+			strings.TrimPrefix(want.Schema, "gnoprove/cert/"), strings.Join(skip, ", "), reason)
+	}
+
+	paths, err := inputFiles(input)
+	check(err)
+	if got := hashFiles(paths); got != want.Package.SrcHash {
+		fmt.Printf("SOURCE DIFFERS: certificate is for %s, %s hashes to %s\n",
+			want.Package.SrcHash, input, got)
+		return 1
+	}
+	// The record that governs this run: the engine's own entry when the
+	// certificate has one, else its single Backend (always Silicon in v2).
+	rec := certBackendFor(want, backend)
+	if rec.Image == "" {
+		rec = want.Backend
+	}
+	if backend == "carbon" && certBackendFor(want, "carbon").Image == "" {
+		// Carbon is the second checker: running it against a Silicon record
+		// before any Carbon entry exists is a cross-check, not an image move.
+		rec = certBackend{}
+	}
+	if rec.Image != "" {
+		if err := recheckImage(rec.Image, backendImage(), anyImage); err != nil {
+			fmt.Println(err)
+			return 1
+		}
+	}
+
+	vpr, t, err := translatePackage(paths, false)
+	check(err)
+	if len(t.errs) > 0 && !partial {
+		fmt.Printf("TRANSLATION FAILED: %s\n", strings.Join(t.refusals(), "; "))
+		return 1
+	}
+	// A re-check writes its Viper to a temporary directory: it must not
+	// overwrite the golden files it is checking against.
+	dir, err := os.MkdirTemp("", "gnoprove-recheck")
+	check(err)
+	defer os.RemoveAll(dir)
+	target := filepath.Join(dir, "recheck.vpr")
+	check(os.WriteFile(target, []byte(vpr), 0o644))
+	got := emitCert(backend, input, target, z3dir, want.Package.Path,
+		want.Package.Scope == "excerpt", paths, t, vpr, want.Prover.Args)
+
+	if backend == "carbon" {
+		// One .vpr, two engines: Carbon's verdict must agree with the
+		// Silicon record the certificate carries.
+		if diffs := compareResults(want.Result, got.Result, skip); len(diffs) > 0 {
+			fmt.Printf("BACKENDS DISAGREE from %s (silicon record vs carbon run):\n", certPath)
+			fmt.Printf("  silicon: %s -- %s\n", want.Result.Verdict, want.Result.Summary)
+			fmt.Printf("  carbon:  %s -- %s\n", got.Result.Verdict, got.Result.Summary)
+			for _, d := range diffs {
+				fmt.Println("  " + d)
+			}
+			return 1
+		}
+		fmt.Printf("backends agree (silicon record vs carbon): %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
+		return 0
+	}
+
+	if diffs := compareResults(want.Result, got.Result, skip); len(diffs) > 0 {
+		fmt.Printf("RESULT DIFFERS from %s:\n", certPath)
+		for _, d := range diffs {
+			fmt.Println("  " + d)
+		}
+		return 1
+	}
+	fmt.Printf("reproduced: %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
+	return 0
+}
+
+// compareResults compares what the two runs claim, field by field, except
+// the rows in skip. The model caveats are fixed text and never compared.
+func compareResults(want, got certResult, skip []string) []string {
+	var out []string
+	if want.Verdict != got.Verdict {
+		out = append(out, fmt.Sprintf("verdict: %s -> %s", want.Verdict, got.Verdict))
+	}
+	for _, f := range []struct {
+		name      string
+		want, got []string
+	}{
+		{"proved", want.Proved, got.Proved},
+		{"assumed", want.Assumed, got.Assumed},
+		{"notCovered", want.NotCovered, got.NotCovered},
+		{"premises", want.Premises, got.Premises},
+		{"premisesTested", want.PremisesTested, got.PremisesTested},
+		{"reads", want.Reads, got.Reads},
+		{"reentrancy", want.Reentrancy, got.Reentrancy},
+		{"writesThrough", want.WritesThrough, got.WritesThrough},
+		{"measures", want.Measures, got.Measures},
+		{"invariants", want.Invariants, got.Invariants},
+		{"callbacks", want.Callbacks, got.Callbacks},
+		{"refused", want.Refused, got.Refused},
+		{"nopanic", want.Nopanic, got.Nopanic},
+	} {
+		if slices.Contains(skip, f.name) {
+			continue
+		}
+		if !reflect.DeepEqual(orEmpty(f.want), orEmpty(f.got)) {
+			out = append(out, fmt.Sprintf("%s: %v -> %v", f.name, f.want, f.got))
+		}
+	}
+	// A record written before requires existed has none to compare.
+	if want.Requires != nil && !slices.Contains(skip, "requires") && !reflect.DeepEqual(want.Requires, orNone(got.Requires)) {
+		out = append(out, fmt.Sprintf("requires: %v -> %v", want.Requires, got.Requires))
+	}
+	if want.NopanicPremises != nil && !slices.Contains(skip, "nopanicPremises") && !reflect.DeepEqual(want.NopanicPremises, orEmpty(got.NopanicPremises)) {
+		out = append(out, fmt.Sprintf("nopanicPremises: %v -> %v", want.NopanicPremises, got.NopanicPremises))
+	}
+	// A record written before T110 has no inferred clauses to compare.
+	if want.Inferred != nil && !slices.Contains(skip, "inferred") && !reflect.DeepEqual(want.Inferred, orEmpty(got.Inferred)) {
+		out = append(out, fmt.Sprintf("inferred: %v -> %v", want.Inferred, got.Inferred))
+	}
+	if want.Vacuity.Contracts != got.Vacuity.Contracts || want.Vacuity.Bodies != got.Vacuity.Bodies {
+		out = append(out, fmt.Sprintf("vacuity: %s/%s -> %s/%s",
+			want.Vacuity.Contracts, want.Vacuity.Bodies, got.Vacuity.Contracts, got.Vacuity.Bodies))
+	}
+	return out
+}
+
+func orNone(s []certRequire) []certRequire {
+	if s == nil {
+		return []certRequire{}
+	}
+	return s
+}
+
+func orEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// hashFiles is the canonical hash of a package's source: every file in
+// name order, each as name, byte length and bytes. The length is what stops
+// two different splits of the same text hashing alike.
+func hashFiles(paths []string) string {
+	names := append([]string{}, paths...)
+	sort.Strings(names)
+	h := sha256.New()
+	for _, p := range names {
+		src, err := os.ReadFile(p)
+		check(err)
+		fmt.Fprintf(h, "%s\n%d\n", filepath.Base(p), len(src))
+		h.Write(src)
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+func fileHashes(paths []string) []certFile {
+	out := make([]certFile, 0, len(paths))
+	for _, p := range paths {
+		src, err := os.ReadFile(p)
+		check(err)
+		sum := sha256.Sum256(src)
+		out = append(out, certFile{
+			Name:  filepath.Base(p),
+			Hash:  "sha256:" + hex.EncodeToString(sum[:]),
+			Lines: strings.Count(string(src), "\n"),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// gnoNamesOf maps the Viper names a run reports back to the Gno
+// declarations they came from. A name with no mapping is a generated one --
+// a lifted function literal -- and is reported as it is rather than hidden.
+func gnoNamesOf(t *translator, names []string) []string {
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		if gno, ok := t.gnoNames[n]; ok {
+			out = append(out, gno)
+			continue
+		}
+		out = append(out, n+" (generated)")
+	}
+	return out
+}
+
+// version is set by `-ldflags -X main.version=v...` for a tagged build;
+// otherwise the release version in version.go is recorded.
+var version string
+
+func proverVersion() string {
+	if version != "" {
+		return version
+	}
+	return Version
+}
+
+// buildCommit is the revision go build stamped in. A certificate naming no
+// revision cannot be re-run against the prover that wrote it.
+func buildCommit() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "unknown"
+	}
+	for _, s := range info.Settings {
+		if s.Key == "vcs.revision" {
+			if len(s.Value) > 12 {
+				return s.Value[:12]
+			}
+			return s.Value
+		}
+	}
+	return "unknown"
+}
+
+// certBackendFor is the record for engine in c, or the single v2 Backend when
+// the engine is silicon and no per-engine entries exist.
+func certBackendFor(c cert, engine string) certBackend {
+	if c.Backends != nil {
+		if b, ok := c.Backends[engine]; ok {
+			return b
+		}
+	}
+	if engine == "silicon" && c.Backend.Image != "" {
+		return c.Backend
+	}
+	return certBackend{}
+}
+
+// certImage is the image a certificate runs and records: a digest, never a
+// tag, so whoever re-runs it gets the same backend. A tag with no local
+// digest is refused rather than recorded.
+func certImage(ref string, inspect func(string) string) (string, error) {
+	if hasDigest(ref) {
+		return ref, nil
+	}
+	if d := inspect(ref); hasDigest(d) {
+		return d, nil
+	}
+	return "", fmt.Errorf("image %s has no digest here, so a certificate could not name it: docker pull it, or pass -image/-image-carbon <ref@sha256:...>", ref)
+}
+
+// imageIDRe is the Id docker reports for a locally built image: it has no
+// RepoDigests until pushed, so the Id is the only digest a certificate can pin.
+var imageIDRe = regexp.MustCompile(`^sha256:[0-9a-fA-F]{64}$`)
+
+func hasDigest(ref string) bool {
+	return strings.Contains(ref, "@sha256:") || imageIDRe.MatchString(ref)
+}
+
+func digestOf(ref string) string {
+	if i := strings.LastIndex(ref, "@"); i >= 0 && strings.HasPrefix(ref[i+1:], "sha256:") {
+		return ref[i+1:]
+	}
+	return ref
+}
+
+// dockerDigest is the repo digest docker holds for ref, or the image's Id for
+// a locally built image, or "".
+func dockerDigest(ref string) string {
+	out, err := exec.Command("docker", "image", "inspect",
+		"--format", "{{if .RepoDigests}}{{index .RepoDigests 0}}{{end}}", ref).Output()
+	if err != nil {
+		return ""
+	}
+	if d := strings.TrimSpace(string(out)); hasDigest(d) {
+		return d
+	}
+	out, err = exec.Command("docker", "image", "inspect", "--format", "{{.Id}}", ref).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// recheckImage refuses a re-run on another backend than the one recorded,
+// unless the caller asked for exactly that.
+func recheckImage(recorded, running string, anyImage bool) error {
+	if anyImage || (hasDigest(recorded) && digestOf(recorded) == digestOf(running)) {
+		return nil
+	}
+	return fmt.Errorf("IMAGE DIFFERS: certificate names %s, this run would use %s; pass -image or -image-carbon %s, or -recheck-any-image to compare anyway", recorded, running, recorded)
+}
+
+// z3Version is the solver's version, if it can be determined at all. The
+// empty directory means the image's own Z3, which the image digest pins.
+func z3Version(z3dir string) (string, bool) {
+	if z3dir == "" {
+		return "image default", true
+	}
+	// get-z3.sh's VERSION first: its Linux binary does not run on a Mac host.
+	for _, v := range []string{filepath.Join(z3dir, "..", "VERSION"), filepath.Join(z3dir, "VERSION")} {
+		if b, err := os.ReadFile(v); err == nil && len(strings.TrimSpace(string(b))) > 0 {
+			return strings.TrimSpace(string(b)), true
+		}
+	}
+	out, err := exec.Command(filepath.Join(z3dir, "z3"), "--version").Output()
+	if err != nil || strings.TrimSpace(string(out)) == "" {
+		return "", false
+	}
+	return strings.TrimSpace(string(out)), true
+}
+
+func z3Label(z3dir string) string {
+	if v, ok := z3Version(z3dir); ok {
+		return v
+	}
+	return filepath.ToSlash(z3dir)
+}
+
+// printCallArgs emits the gnokey call that files a certificate. The order
+// is AttestFields' parameter order: MsgCall builds only primitive
+// arguments, so a certificate reaches the chain as its fields.
+func printCallArgs(certPath, realmPath string) int {
+	fmt.Printf("gnokey maketx call -pkgpath %s -func AttestFields \\\n", realmPath)
+	for _, a := range callArgs(certPath) {
+		fmt.Printf("  -args %s \\\n", shellQuote(a))
+	}
+	fmt.Println("  -gas-fee 1000000ugnot -gas-wanted 20000000 -broadcast -chainid gnoland-1 <key>")
+	return 0
+}
+
+// callArgs reads a certificate into AttestFields' arguments, in order.
+func callArgs(certPath string) []string {
+	data, err := os.ReadFile(certPath)
+	check(err)
+	var c cert
+	check(json.Unmarshal(data, &c))
+	if _, _, err := schemaRows(c.Schema); err != nil {
+		fatal("%v", err)
+	}
+	r := c.Result
+	return []string{
+		c.Package.Path,
+		c.Package.Scope,
+		c.Package.SrcHash,
+		fmt.Sprintf("%s %s (%s)", c.Prover.Name, c.Prover.Version, c.Prover.Commit),
+		fmt.Sprintf("%s, z3 %s", c.Backend.Image, c.Backend.Z3),
+		r.Verdict,
+		r.Summary,
+		r.Vacuity.Contracts + "/" + r.Vacuity.Bodies,
+		fmt.Sprint(len(r.Proved)),
+		fmt.Sprint(len(r.Assumed)),
+		fmt.Sprint(len(r.NotCovered)),
+		// The registry field means "premises assumed", as in v1; v2 splits
+		// them into untested and oracle-tested, and the prover assumes both,
+		// so counting Premises alone would under-report a v2 certificate.
+		fmt.Sprint(len(r.Premises) + len(r.PremisesTested)),
+	}
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func writeCert(path string, c *cert) {
+	data, err := json.MarshalIndent(c, "", "  ")
+	check(err)
+	check(os.WriteFile(path, append(data, '\n'), 0o644))
+	fmt.Printf("%s: %s\n  %s\n", path, c.Result.Verdict, c.Result.Summary)
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
+}
+
+// verbatimPairs is check-verbatim.sh's list of excerpts and the packages,
+// under gno.land/ of a gno checkout's examples, each is drawn from.
+//
+//go:embed check-verbatim.sh
+var verbatimScript string
+
+var pairRe = regexp.MustCompile(`\("([^"]+)",\s*"([^"]+)"\)`)
+
+// excerptOf is the package check-verbatim.sh pairs every one of paths
+// with, as a directory under examples/gno.land/ and as a package path.
+func excerptOf(paths []string) (dir, pkgPath string) {
+	for _, p := range paths {
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			return "", ""
+		}
+		abs = filepath.ToSlash(abs)
+		found := ""
+		for _, m := range pairRe.FindAllStringSubmatch(verbatimScript, -1) {
+			if strings.HasSuffix(abs, "/"+m[1]) {
+				found = m[2]
+			}
+		}
+		if found == "" || (dir != "" && found != dir) {
+			return "", ""
+		}
+		dir = found
+	}
+	return dir, "gno.land/" + strings.TrimPrefix(dir, "../quarantined/gno.land/")
+}
+
+// excerptCoverage is "N of M exported functions of <pkgpath>": N of proved
+// among the M the on-chain package declares. Empty for an unpaired source.
+func excerptCoverage(paths, proved []string) (string, bool) {
+	dir, pkgPath := excerptOf(paths)
+	if dir == "" {
+		return "", false
+	}
+	root := gnoRoot(filepath.Dir(paths[0]))
+	files, _ := filepath.Glob(filepath.Join(root, "examples", "gno.land", filepath.FromSlash(dir), "*.gno"))
+	upstream := map[string]bool{}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.gno") {
+			continue
+		}
+		af, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.SkipObjectResolution)
+		if err != nil {
+			continue
+		}
+		for _, d := range af.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && exported(astDisplayName(fd)) {
+				upstream[astDisplayName(fd)] = true
+			}
+		}
+	}
+	if root == "" || len(upstream) == 0 {
+		return fmt.Sprintf("? of ? exported functions of %s (no gno checkout here to count them)", pkgPath), false
+	}
+	n := 0
+	for _, g := range proved {
+		if upstream[g] {
+			n++
+		}
+	}
+	return fmt.Sprintf("%d of %d exported functions of %s", n, len(upstream), pkgPath), n == len(upstream)
+}

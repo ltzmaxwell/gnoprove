@@ -1,0 +1,72 @@
+# T103 claims diff: the eight certificates that carried the gap-2 premise, re-issued under the three-realm rule
+# (every static call into a /r/ package re-enters, outside init). Old: dd6b995. `-`/`+` per certificate field.
+# Clause level (the field diff lists functions only): one source lost clauses, kept as comments in place.
+## testdata/real/grc20factory.gno (grc20factory.json): grc20reg.Register in NewWithAdmin re-enters; these no longer prove:
+- New (:35): ensures held(instances, symbol) && tokName(object(instances, symbol).token) == name && tokSymbol(object(instances, symbol).token) == symbol
+- NewWithAdmin (:41): ensures held(instances, symbol)  (kept: ensures !old(held(instances, symbol)))
+- NewWithAdmin (:42): ensures tokName(object(instances, symbol).token) == name && tokSymbol(object(instances, symbol).token) == symbol
+- NewWithAdmin (:43): ensures forall k string :: {object(instances, k)} old(held(instances, k)) ==> object(instances, k) == old(object(instances, k)) && held(instances, k)
+# What survives: the invariants (:20-21, every listed token carries its symbol), Bank's tokSymbol(result) == symbol (:66),
+# and NewWithAdmin refusing a listed symbol (:41). The other seven lose no clause.
+
+## testdata/certs/dao-memberstore.json
+claims that no longer prove: none
+- premises: the static call into gno.land/r/gov/dao runs no foreign code (gap 2)
++ reentrancy: Get: acc(globals().glob_members), acc(globals().glob_members.MembersByTier_BPTree)
++ reentrancy: calls into gno.land/r/gov/dao re-enter: it holds whatever code a third realm left there (a realm; first called at line 46)
+- summary: 18 of 18 functions proved on 9 premises assumed that nothing checks, 10 premises assumed and tested on the VM by an oracle (check-premises.sh), 3 places where a dynamic call made the model forget state, 6 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/gov/dao/memberstore/v0, not the package
++ summary: 18 of 18 functions proved on 8 premises assumed that nothing checks, 10 premises assumed and tested on the VM by an oracle (check-premises.sh), 5 places where a dynamic call made the model forget state, 6 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/gov/dao/memberstore/v0, not the package
+
+## testdata/certs/grc20factory.json
+claims that no longer prove: none
+- premises: the static call into gno.land/r/nt/grc20reg/v0 runs no foreign code (gap 2)
++ reentrancy: NewWithAdmin: acc(globals().glob_nextTokenID), acc(globals().glob_nextTokenID.ptr_Int), each tree of *instance and its objects, by havoc_<tree> (only the tree's invariants survive)
++ reentrancy: calls into gno.land/r/nt/grc20reg/v0 re-enter: it holds whatever code a third realm left there (a realm; first called at line 63)
+- summary: 14 of 14 functions proved on 2 premises assumed that nothing checks, 23 premises assumed and tested on the VM by an oracle (check-premises.sh), 1 read assumed to be a function, 8 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/r/demo/defi/grc20factory, not the package
++ summary: 14 of 14 functions proved on 1 premise assumed that nothing checks, 23 premises assumed and tested on the VM by an oracle (check-premises.sh), 2 places where a dynamic call made the model forget state, 1 read assumed to be a function, 8 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/r/demo/defi/grc20factory, not the package
+
+## testdata/certs/names-namereg.json
+claims that no longer prove: none
+- premises: the static call into gno.land/r/sys/users runs no foreign code (gap 2)
++ reentrancy: Register: each element of glob_reservedPrefixes(), acc(glob_reservedPrefixes().slice_arr), acc(glob_reservedPrefixes().slice_cap), acc(glob_reservedPrefixes().slice_len), acc(glob_reservedPrefixes().slice_off), acc(globals().glob_paused), acc(globals().glob_registerPrice), acc(globals().glob_reservedSet), acc(globals().glob_reservedSet.map_Str_Ref)
++ reentrancy: calls into gno.land/r/sys/users re-enter: it holds whatever code a third realm left there (a realm; first called at line 97)
+- summary: 12 of 12 functions proved on 2 premises assumed that nothing checks, 13 premises assumed and tested on the VM by an oracle (check-premises.sh), 6 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/sys/namereg/v0, not the package
++ summary: 12 of 12 functions proved on 1 premise assumed that nothing checks, 13 premises assumed and tested on the VM by an oracle (check-premises.sh), 2 places where a dynamic call made the model forget state, 6 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/sys/namereg/v0, not the package
+
+## testdata/certs/names-preregister.json
+claims that no longer prove: none
+- premises: the static call into gno.land/r/sys/users runs no foreign code (gap 2)
+- summary: 2 of 2 functions proved on 1 premise assumed that nothing checks; vacuity PASS/PASS; an excerpt of gno.land/r/sys/namereg/v0, not the package
++ summary: 2 of 2 functions proved, nothing assumed; vacuity PASS/PASS; an excerpt of gno.land/r/sys/namereg/v0, not the package
+
+## testdata/certs/names-verifier.json
+claims that no longer prove: none
+- premises: the static call into gno.land/r/sys/users runs no foreign code (gap 2)
++ reentrancy: calls into gno.land/r/sys/users re-enter: it holds whatever code a third realm left there (a realm; first called at line 46)
++ reentrancy: resolveCurrentName: acc(globals().glob_admin)
+- summary: 8 of 8 functions proved on 3 premises assumed that nothing checks, 4 premises assumed and tested on the VM by an oracle (check-premises.sh), 1 place where a dynamic call made the model forget state, 7 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/sys/names, not the package
++ summary: 8 of 8 functions proved on 2 premises assumed that nothing checks, 4 premises assumed and tested on the VM by an oracle (check-premises.sh), 3 places where a dynamic call made the model forget state, 7 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/sys/names, not the package
+
+## testdata/certs/users-init.json
+claims that no longer prove: none
+- premises: the static call into gno.land/r/sys/users runs no foreign code (gap 2)
++ reentrancy: calls into gno.land/r/sys/users re-enter: it holds whatever code a third realm left there (a realm; first called at line 19)
+- summary: 2 of 2 functions proved on 6 premises assumed that nothing checks, 8 premises assumed and tested on the VM by an oracle (check-premises.sh), 1 read assumed to be a function; vacuity PASS/PASS; an excerpt of gno.land/r/sys/users/init, not the package
++ summary: 2 of 2 functions proved on 5 premises assumed that nothing checks, 8 premises assumed and tested on the VM by an oracle (check-premises.sh), 1 place where a dynamic call made the model forget state, 1 read assumed to be a function; vacuity PASS/PASS; an excerpt of gno.land/r/sys/users/init, not the package
+
+## testdata/certs/dao-govdao.json
+claims that no longer prove: none
+- premises: the static call into gno.land/r/gov/dao runs no foreign code (gap 2)
++ reentrancy: (*GovDAO).PostCreateProposal: acc(g.GovDAO_pss), acc(g.GovDAO_pss.ProposalsStatuses_BPTree), acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority)
++ reentrancy: (ProposalsStatuses).GetStatus: acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority)
++ reentrancy: StringifyProposal: acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority)
++ reentrancy: calls into gno.land/r/gov/dao re-enter: it holds whatever code a third realm left there (a realm; first called at line 66)
+- summary: 24 of 24 functions proved on 15 premises assumed that nothing checks, 10 premises assumed and tested on the VM by an oracle (check-premises.sh), 9 places where a dynamic call made the model forget state, 6 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/gov/dao/impl/v0, not the package
++ summary: 24 of 24 functions proved on 14 premises assumed that nothing checks, 10 premises assumed and tested on the VM by an oracle (check-premises.sh), 13 places where a dynamic call made the model forget state, 6 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/gov/dao/impl/v0, not the package
+
+## replay/wugnot/wugnot.cert.json
+claims that no longer prove: none
+- premises: the static call into gno.land/r/nt/grc20reg/v0 runs no foreign code (gap 2)
+- summary: 12 of 12 functions proved on 7 premises assumed that nothing checks, 16 premises assumed and tested on the VM by an oracle (check-premises.sh), 3 places where a dynamic call made the model forget state, 7 reads assumed to be functions; vacuity PASS/PASS
++ summary: 12 of 12 functions proved on 6 premises assumed that nothing checks, 16 premises assumed and tested on the VM by an oracle (check-premises.sh), 3 places where a dynamic call made the model forget state, 7 reads assumed to be functions; vacuity PASS/PASS
+

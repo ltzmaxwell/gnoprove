@@ -1,0 +1,1980 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/constant"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/gnolang/gno/gnovm/pkg/gnolang"
+)
+
+// The ghost language's EXPRESSIONS: one Gno expression at a time, out of
+// the go/ast the clause was parsed into. spec.go holds the scope and the
+// clauses around them.
+
+func (s *specTrans) expr(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return s.ident(x)
+	case *ast.ParenExpr:
+		return "(" + s.expr(x.X) + ")"
+	case *ast.BasicLit:
+		return s.literal(x)
+	case *ast.SelectorExpr:
+		return s.selector(x)
+	case *ast.UnaryExpr:
+		return s.unary(x)
+	case *ast.BinaryExpr:
+		return s.binary(x)
+	case *ast.CallExpr:
+		return s.call(x)
+	case *ast.CompositeLit:
+		return s.compositeLit(x)
+	case *ast.IndexExpr:
+		return s.index(x)
+	case *ast.StarExpr:
+		return s.deref(x)
+	case *ast.TypeAssertExpr:
+		return s.unbox(x)
+	}
+	return s.fail("%T is not in the ghost language yet; use `// @raw`", e)
+}
+
+// constantText renders a compile-time constant as Viper writes it.
+func constantText(v constant.Value) string {
+	switch v.Kind() {
+	case constant.Int:
+		return v.ExactString()
+	case constant.Bool:
+		return fmt.Sprintf("%t", constant.BoolVal(v))
+	case constant.String:
+		return stringLiteral(v.ExactString())
+	}
+	return ""
+}
+
+func (s *specTrans) ident(x *ast.Ident) string {
+	switch x.Name {
+	case "nil":
+		return "null"
+	case "true", "false":
+		return x.Name
+	}
+	if s.sc.bound[x.Name] {
+		return ident(x.Name)
+	}
+	if local, ok := s.t.loopNames[x.Name]; ok && s.inBody {
+		return ident(local)
+	}
+	gnoName := x.Name
+	if gno, ok := s.sc.renamed[x.Name]; ok {
+		gnoName = gno
+	}
+	// A ghost statement reads a celled variable through its cell, and a
+	// literal reads a capture through its closure.
+	if ba, ok := s.t.boxedArr[gnoName]; ok && s.inBody {
+		hdr := cellName(gnoName)
+		if loc, captured := s.t.arrCell[gnoName]; captured {
+			hdr = loc
+		}
+		return s.t.arrView(hdr, ba) // a sliced local array: its buffer, read now
+	}
+	if field, ok := s.t.boxed[gnoName]; ok && s.inBody {
+		return cellName(gnoName) + "." + field
+	}
+	if local, ok := s.t.rename[gnoName]; ok && s.inBody && strings.HasPrefix(local, envParam+".") {
+		return local
+	}
+	if gno, ok := s.sc.renamed[x.Name]; ok {
+		if local, renamed := s.t.rename[gno]; renamed && s.inBody {
+			return local
+		}
+		return ident(gno)
+	}
+	if _, ok := s.sc.names[x.Name]; ok {
+		// Viper's `result` is the return value only in a postcondition. A
+		// body ghost (loop invariant, assert) reads the result variable, so
+		// a named result `result` resolves to its mangled local (R93).
+		if !s.inBody && (x.Name == "result" || (s.sc.resultName != "" && x.Name == s.sc.resultName)) {
+			if s.sc.resultAlias != "" {
+				return s.sc.resultAlias
+			}
+			return "result"
+		}
+		// A ghost STATEMENT is about the body's state, so a parameter the
+		// body assigns is named by the local copy the body uses. A
+		// contract clause is not: there the parameter means the value that
+		// was passed in, which is the whole point of keeping the name.
+		if s.inBody {
+			if local, renamed := s.t.rename[x.Name]; renamed {
+				return local
+			}
+		}
+		return ident(x.Name)
+	}
+	// A package-level variable the package assigns to lives in a field,
+	// and the contract has to name the same location the body writes.
+	if _, written := s.t.globals[x.Name]; written {
+		return s.t.globalSlot(x.Name)
+	}
+	if s.sc.pkg != nil {
+		if obj := s.sc.pkg.Scope().Lookup(x.Name); obj != nil {
+			// One nothing assigns is the bodiless function the body calls.
+			if v, isVar := obj.(*types.Var); isVar {
+				return s.t.constGlobal(x.Name, v.Type())
+			}
+			// A package-level constant has no Viper declaration -- the code
+			// translator inlines its value -- so a specification naming one
+			// has to inline it too, or it reads as an undeclared variable.
+			if c, isConst := obj.(*types.Const); isConst {
+				if inexactVal(c.Val()) || s.t.ti != nil && s.t.ti.badConst[c] {
+					return s.fail("%s", inexactConstMsg)
+				}
+				if lit := constantText(c.Val()); lit != "" {
+					if c.Val().Kind() == constant.String {
+						s.t.nameString(c.Val().ExactString())
+						// The body names a long constant by its strLit_
+						// helper; so does the contract, or == compares bytes.
+						return s.t.specStringConst(c.Val().ExactString())
+					}
+					return lit
+				}
+			}
+			return ident(x.Name)
+		}
+	}
+	if x.Name == "result" && s.sc.noResult != "" {
+		return s.fail("%s", s.sc.noResult)
+	}
+	// A ghost declaration from a /*@ ... @*/ block is not in the program's
+	// scope, so an unknown name is passed through rather than rejected.
+	return ident(x.Name)
+}
+
+func (s *specTrans) literal(x *ast.BasicLit) string {
+	switch x.Kind.String() {
+	case "STRING":
+		s.t.nameString(x.Value)
+		return stringLiteral(x.Value)
+	case "FLOAT":
+		// Named after its text, exactly as the code translator names it, so
+		// 1.5 in a specification is 1.5 in the body.
+		return s.t.floatConst(x.Value)
+	case "CHAR":
+		if r, _, _, err := strconv.UnquoteChar(strings.Trim(x.Value, "'"), 0); err == nil {
+			return strconv.Itoa(int(r))
+		}
+	}
+	// Viper reads decimal only, so 0xC2 and 1_000 have to be spelled out.
+	if n, err := strconv.ParseInt(strings.ReplaceAll(x.Value, "_", ""), 0, 64); err == nil {
+		return strconv.FormatInt(n, 10)
+	}
+	return x.Value
+}
+
+// typeOfSpec gives the Go type of a spec expression, which is what decides
+// whether a field is a heap location or an ADT destructor.
+func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		// A literal in a spec is untyped until the context names its type:
+		// address("") is a conversion, and its operand is an untyped string.
+		switch x.Kind {
+		case token.STRING:
+			return types.Typ[types.UntypedString]
+		case token.INT:
+			return types.Typ[types.UntypedInt]
+		case token.FLOAT:
+			return types.Typ[types.UntypedFloat]
+		case token.CHAR:
+			return types.Typ[types.UntypedRune]
+		case token.IMAG:
+			return types.Typ[types.UntypedComplex]
+		}
+	case *ast.Ident:
+		if typ, ok := s.sc.names[x.Name]; ok {
+			return typ
+		}
+		if s.inBody && !s.sc.bound[x.Name] {
+			if typ := s.t.localGoType(s.fd, x.Name); typ != nil {
+				return typ
+			}
+		}
+		if x.Name == "true" || x.Name == "false" {
+			return types.Typ[types.Bool]
+		}
+		// A package-level variable is typed by its declaration, but only
+		// where ident reads the global: a shadowing local is not it.
+		if _, written := s.t.globals[x.Name]; written && s.sc.pkg != nil && s.ident(x) == s.t.globalSlot(x.Name) {
+			if v, ok := s.sc.pkg.Scope().Lookup(x.Name).(*types.Var); ok {
+				return v.Type()
+			}
+		}
+		if _, written := s.t.globals[x.Name]; !written && s.sc.pkg != nil {
+			if v, ok := s.sc.pkg.Scope().Lookup(x.Name).(*types.Var); ok && s.ident(x) == s.t.constGlobal(x.Name, v.Type()) {
+				return v.Type()
+			}
+		}
+		return nil
+	case *ast.ParenExpr:
+		return s.typeOfSpec(x.X)
+	case *ast.SelectorExpr:
+		base := s.typeOfSpec(x.X)
+		if base == nil {
+			return nil
+		}
+		if ptr, ok := base.Underlying().(*types.Pointer); ok {
+			base = ptr.Elem()
+		}
+		st, ok := base.Underlying().(*types.Struct)
+		if !ok {
+			return nil
+		}
+		for i := 0; i < st.NumFields(); i++ {
+			if st.Field(i).Name() == x.Sel.Name {
+				return st.Field(i).Type()
+			}
+		}
+	case *ast.BinaryExpr:
+		// Arithmetic and concatenation keep their operands' type; a typed
+		// operand wins over an untyped constant (Go's rule), on either side.
+		switch x.Op.String() {
+		case "+", "-", "*", "/", "%":
+			lt, rt := s.typeOfSpec(x.X), s.typeOfSpec(x.Y)
+			if lt == nil || (isUntyped(lt) && rt != nil && !isUntyped(rt)) {
+				return rt
+			}
+			return lt
+		}
+	case *ast.UnaryExpr:
+		return s.typeOfSpec(x.X)
+	case *ast.StarExpr:
+		if ptr, ok := nonNilType(s.typeOfSpec(x.X)).(*types.Pointer); ok {
+			return ptr.Elem()
+		}
+	case *ast.IndexExpr:
+		// s[i] and a[i]: the element, so that a field of it can be named.
+		switch base := nonNilType(s.typeOfSpec(x.X)).(type) {
+		case *types.Slice:
+			return base.Elem()
+		case *types.Array:
+			return base.Elem()
+		}
+	case *ast.TypeAssertExpr:
+		// v.(T): T, so any(v.(address)) boxes as an address
+		if name, ok := x.Type.(*ast.Ident); ok {
+			return s.t.resolveTypeName(name.Name)
+		}
+		// v.(*T) and v.(*pkg.T): the pointer, so v.(*T).f names a field
+		if st, ok := x.Type.(*ast.StarExpr); ok {
+			if typ := s.t.resolveTypeName(exprText(st.X)); typ != nil {
+				return types.NewPointer(typ)
+			}
+		}
+	case *ast.CompositeLit:
+		// T{} and T{...}: the type the literal names, so a clause may
+		// compare a value against it or read a field of it.
+		return s.t.resolveTypeName(exprText(x.Type))
+	case *ast.CallExpr:
+		// old(e) and view(s) have e's and s's type: view(s)[k].f names a field.
+		if fn, ok := x.Fun.(*ast.Ident); ok && (fn.Name == "old" || fn.Name == "view") && len(x.Args) == 1 {
+			return s.typeOfSpec(x.Args[0])
+		}
+		if fn, ok := x.Fun.(*ast.Ident); ok && (fn.Name == "unfolding" || fn.Name == "oldAt") && len(x.Args) == 2 {
+			return s.typeOfSpec(x.Args[1])
+		}
+		// len and cap are int, so C of nopanic if wraps len(s) + k like the VM.
+		if fn, ok := x.Fun.(*ast.Ident); ok && (fn.Name == "len" || fn.Name == "cap") && len(x.Args) == 1 && s.builtinName(fn.Name) {
+			return types.Typ[types.Int]
+		}
+		// a conversion T(e) has type T
+		if fn, ok := x.Fun.(*ast.Ident); ok && len(x.Args) == 1 && !ghostWords[fn.Name] && s.t.ghostResult[fn.Name] == nil {
+			if _, isVar := s.sc.names[fn.Name]; !isVar {
+				if tn, ok := s.lookupTypeName(fn.Name); ok {
+					return tn
+				}
+			}
+		}
+		// A ghost function declared in a /*@ ... @*/ block: its result type
+		// is not in go/types, so the block records it.
+		if fn, ok := x.Fun.(*ast.Ident); ok {
+			if rt, known := s.t.ghostResult[fn.Name]; known {
+				return rt
+			}
+		}
+		// recv.M(...): the method's own result. Without this a chained
+		// call -- rlm.Previous().Address() -- cannot be typed, so the
+		// outer call has no receiver it can name.
+		if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+			if _, f := s.importedFunc(sel); f != nil {
+				return soleResult(f)
+			}
+			recv := s.typeOfSpec(sel.X)
+			if recv == nil {
+				return nil
+			}
+			return soleResult(lookupMethod(recv, s.sc.pkg, sel.Sel.Name))
+		}
+		// A function the package declares, which a specification may call
+		// when it is marked `// @ pure`.
+		if fn, ok := x.Fun.(*ast.Ident); ok && s.sc.pkg != nil {
+			f, _ := s.sc.pkg.Scope().Lookup(fn.Name).(*types.Func)
+			return soleResult(f)
+		}
+	}
+	return nil
+}
+
+// lookupMethod finds a method on a type, through a pointer and through
+// an embedded field, the way a call site reaches it.
+func lookupMethod(recv types.Type, pkg *types.Package, name string) *types.Func {
+	obj, _, _ := types.LookupFieldOrMethod(recv, true, pkg, name)
+	f, _ := obj.(*types.Func)
+	return f
+}
+
+// soleResult is the type a function returns, when it returns exactly one.
+// A specification is an expression, so nothing else can be used in it.
+func soleResult(f *types.Func) types.Type {
+	if f == nil {
+		return nil
+	}
+	sig, ok := f.Type().(*types.Signature)
+	if !ok || sig.Results().Len() != 1 {
+		return nil
+	}
+	return sig.Results().At(0).Type()
+}
+
+func (s *specTrans) selector(x *ast.SelectorExpr) string {
+	base := s.typeOfSpec(x.X)
+	if base == nil {
+		return s.fail("cannot tell what `%s` is", exprText(x.X))
+	}
+	owner := s.t.typeNameOf(base)
+	if owner == "" {
+		return s.fail("`%s` is not a struct", exprText(x.X))
+	}
+	// A promoted field belongs to the embedded struct that declares it, so
+	// the contract has to walk down to it exactly as the code does.
+	if obj, idx, _ := types.LookupFieldOrMethod(base, true, s.sc.pkg, x.Sel.Name); obj != nil {
+		if path := embedFields(base, idx); len(path) > 0 {
+			projected, ptyp, penc, ok := s.t.projectEmbedded(s.expr(x.X), base, s.t.viperOf(base), path)
+			inner := ""
+			if ok {
+				inner = s.t.ownerOfType(ptyp, penc)
+			}
+			if inner == "" {
+				return s.fail("`%s` is promoted through an embedded field this cannot read out", x.Sel.Name)
+			}
+			if penc != "Ref" && isStructValue(ptyp) {
+				return fmt.Sprintf("%s.%s", projected, destructor(inner, x.Sel.Name))
+			}
+			s.t.heapFieldsFor(inner, ptyp)
+			return fmt.Sprintf("%s.%s_%s", projected, inner, x.Sel.Name)
+		}
+	}
+	if m := s.t.objModelAt(base); m != nil && m.opaque && s.hasField(base, x.Sel.Name) {
+		return s.opaqueField(x.Sel.Name, base, m, s.expr(x.X))
+	}
+	if !s.hasField(base, x.Sel.Name) {
+		return s.fail("`%s` has no field %s", owner, x.Sel.Name)
+	}
+	text := s.expr(x.X)
+	// o.a.n where o.a is a struct field held as a heap object: a.n is a
+	// location in it, as it is in the code, not a destructor on a value.
+	cell := s.cellOf(x)
+	if inner, ok := x.X.(*ast.SelectorExpr); ok && s.refStructOf(inner) != "" {
+		s.t.heapFieldsFor(owner, base)
+		return fmt.Sprintf("%s.%s_%s%s", text, owner, x.Sel.Name, dot(cell))
+	}
+	// A struct global held as an object (see globalStructFields) keeps its
+	// fields on the heap, as the code reads them, though Go holds a value.
+	if id, ok := x.X.(*ast.Ident); ok && isStructValue(base) && s.t.globals[id.Name] == "Ref" {
+		if _, local := s.sc.names[id.Name]; !local {
+			if key := strings.TrimSuffix(s.t.adtFor(base), "_v"); key != "" {
+				owner := s.t.heapOwner(key)
+				s.t.heapFieldsFor(owner, base)
+				return fmt.Sprintf("%s.%s_%s%s", text, owner, x.Sel.Name, dot(cell))
+			}
+		}
+	}
+	// A struct behind a pointer keeps its fields on the heap; a struct value
+	// is an ADT, whose fields are read with a destructor -- and the ADT holds
+	// the value itself, since copying a struct copies the field.
+	if isStructValue(base) {
+		s.t.heapOrAdt(base)
+		return fmt.Sprintf("%s.%s", text, destructor(owner, x.Sel.Name))
+	}
+	s.t.heapFieldsFor(owner, base)
+	return fmt.Sprintf("%s.%s_%s%s", text, owner, x.Sel.Name, dot(cell))
+}
+
+func (s *specTrans) hasField(typ types.Type, name string) bool {
+	if ptr, ok := typ.Underlying().(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	st, ok := typ.Underlying().(*types.Struct)
+	if !ok {
+		return false
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		if st.Field(i).Name() == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *specTrans) unary(x *ast.UnaryExpr) string {
+	switch x.Op.String() {
+	case "!":
+		return "!(" + s.expr(x.X) + ")"
+	case "-":
+		return s.wrapped(x.X, "-("+s.expr(x.X)+")")
+	}
+	return s.fail("unary %s is not in the ghost language", x.Op)
+}
+
+func (s *specTrans) binary(x *ast.BinaryExpr) string {
+	op := x.Op.String()
+	// Short-circuit: the right side's tests are owed only where it is read.
+	if op == "&&" || op == "||" {
+		left, dl := s.sub(x.X)
+		right, dr := s.sub(x.Y)
+		s.owe(dl)
+		if dr != "" {
+			if op == "&&" && strings.Contains(left, "acc(") {
+				s.owe(dr) // a permission is no guard: the test is owed outright
+			} else if op == "&&" {
+				s.owe(fmt.Sprintf("(%s ==> %s)", left, dr))
+			} else {
+				s.owe(fmt.Sprintf("(!(%s) ==> %s)", left, dr))
+			}
+		}
+		return fmt.Sprintf("%s %s %s", left, op, right)
+	}
+	left, right := s.expr(x.X), s.expr(x.Y)
+	switch op {
+	case "&&", "||", "+", "-", "*", "==", "!=", "<=", ">=", "<", ">":
+		if s.t.specWrap && (op == "+" || op == "-" || op == "*") && !s.isStringOperand(x.X) && !s.isStringOperand(x.Y) &&
+			!isFloaty(s.typeOfSpec(x.X)) && !isFloaty(s.typeOfSpec(x.Y)) {
+			return s.wrapped(x, fmt.Sprintf("(%s %s %s)", left, op, right))
+		}
+	case "/":
+		if isFloaty(s.typeOfSpec(x.X)) || isFloaty(s.typeOfSpec(x.Y)) {
+			return fmt.Sprintf("fDiv(%s, %s)", left, right)
+		}
+		if s.t.specWrap {
+			// MinInt / -1 wraps on the VM, as the body's division does.
+			v := fmt.Sprintf("gnoQuo(%s, %s)", left, right)
+			return fmt.Sprintf("(%s == -1 ? %s : %s)", right, s.wrapped(x, "-("+left+")"), v)
+		}
+		// Not Viper's \\: that one is Euclidean. See gnoQuo in the prelude.
+		return fmt.Sprintf("gnoQuo(%s, %s)", left, right)
+	case "%":
+		return fmt.Sprintf("gnoRem(%s, %s)", left, right)
+	default:
+		return s.fail("operator %s is not in the ghost language", op)
+	}
+	// A float is an uninterpreted value, so an operator on one is the
+	// domain's function -- Viper would otherwise read `+` on it as
+	// permission arithmetic. Equality is Viper's own and means what it says.
+	if isFloaty(s.typeOfSpec(x.X)) || isFloaty(s.typeOfSpec(x.Y)) {
+		switch op {
+		case "==", "!=":
+			return fmt.Sprintf("%s %s %s", left, op, right)
+		case "<":
+			return fmt.Sprintf("fLt(%s, %s)", left, right)
+		case ">":
+			return fmt.Sprintf("fLt(%s, %s)", right, left)
+		case "<=":
+			return fmt.Sprintf("fLe(%s, %s)", left, right)
+		case ">=":
+			return fmt.Sprintf("fLe(%s, %s)", right, left)
+		case "+":
+			return fmt.Sprintf("fAdd(%s, %s)", left, right)
+		case "-":
+			return fmt.Sprintf("fSub(%s, %s)", left, right)
+		case "*":
+			return fmt.Sprintf("fMul(%s, %s)", left, right)
+		}
+		return s.fail("operator %s on a float is not in the ghost language", op)
+	}
+	// Comparing strings means comparing byte sequences, and Viper has no
+	// ordering on those: the prelude defines one. Joining them is ++, not
+	// +, which on a sequence means something else.
+	if s.isStringOperand(x.X) || s.isStringOperand(x.Y) {
+		switch op {
+		case "+":
+			return fmt.Sprintf("(%s ++ %s)", left, right)
+		case "<":
+			return fmt.Sprintf("strLt(%s, %s)", left, right)
+		case ">":
+			return fmt.Sprintf("strLt(%s, %s)", right, left)
+		case "<=":
+			return fmt.Sprintf("!strLt(%s, %s)", right, left)
+		case ">=":
+			return fmt.Sprintf("!strLt(%s, %s)", left, right)
+		}
+	}
+	return fmt.Sprintf("%s %s %s", left, op, right)
+}
+
+// wrapped is v under the VM's wrap when the translator reads C of nopanic if
+// (specWrap); an operand of unknown type there is refused, not left exact.
+func (s *specTrans) wrapped(x ast.Expr, v string) string {
+	if !s.t.specWrap {
+		return v
+	}
+	typ := s.typeOfSpec(x)
+	if isUntyped(typ) {
+		return v
+	}
+	if typ == nil {
+		return s.fail("arithmetic on an operand of unknown type: %s", types.ExprString(x))
+	}
+	return wrapTo(typ, v)
+}
+
+// builtinName reports that name is not shadowed by a spec binder or the package.
+func (s *specTrans) builtinName(name string) bool {
+	if _, ok := s.sc.names[name]; ok {
+		return false
+	}
+	return s.sc.pkg == nil || s.sc.pkg.Scope().Lookup(name) == nil
+}
+
+func isUntyped(typ types.Type) bool {
+	b, ok := typ.(*types.Basic)
+	return ok && b.Info()&types.IsUntyped != 0
+}
+
+// isFloaty reports whether a type is a float, whose operators go to the
+// uninterpreted domain rather than to Viper's own.
+func isFloaty(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	b, ok := typ.Underlying().(*types.Basic)
+	return ok && b.Info()&types.IsFloat != 0
+}
+
+func isStringy(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	b, ok := typ.Underlying().(*types.Basic)
+	return ok && b.Info()&types.IsString != 0
+}
+
+// isStringOperand: a string-typed expression or a string literal.
+func (s *specTrans) isStringOperand(e ast.Expr) bool {
+	if lit, ok := ast.Unparen(e).(*ast.BasicLit); ok {
+		return lit.Kind.String() == "STRING"
+	}
+	return isStringy(s.typeOfSpec(e))
+}
+
+// opaqueField names a field of an imported object held opaque. The package
+// that declares the type owns the field, so no fact about it is ours: the
+// claim reads an uninterpreted function minted per call site, so two reads
+// -- an old one and a current one -- are never assumed equal. The other
+// package may change the field between transactions.
+func (s *specTrans) opaqueField(name string, base types.Type, m *objModel, recv string) string {
+	st := m.structType()
+	f := fieldNamed(st, name)
+	if f == nil {
+		return s.fail("`%s` has no field %s", m.arg, name)
+	}
+	res := s.t.viperOf(f.Type())
+	if res == "" {
+		return s.fail("the field %s of %s has no Viper type", name, m.arg)
+	}
+	fn := fmt.Sprintf("unsupported_field_%s_%s_opaque%d", m.suffix, name, s.t.tmp)
+	s.t.tmp++
+	s.t.declared[fn], s.t.pure[fn], s.t.results[fn] = true, true, 1
+	s.t.sigs[fn] = res
+	s.t.extern[fn] = fmt.Sprintf("// the field %s of %s, which that package declares: held opaque, so nothing is known of it\nfunction %s(a0: Ref): %s\n",
+		name, m.arg, fn, res)
+	s.t.externOrder = append(s.t.externOrder, fn)
+	return fmt.Sprintf("%s(%s)", fn, recv)
+}
+
+// Another package owns the object and changes it between transactions, so
+// the call is a fresh unknown: a Viper function with no contract, minted per
+// call site, which keeps two evaluations -- an old one and a current one --
+// from being assumed equal. A method call in a body is the same call, but as
+// a method stub it is unconstrained on every invocation already.
+func (s *specTrans) opaqueMethodCall(sel *ast.SelectorExpr, args []ast.Expr) string {
+	recv := s.typeOfSpec(sel.X)
+	m := s.t.objModelAt(recv)
+	if m == nil || !m.opaque {
+		return ""
+	}
+	obj, _, _ := types.LookupFieldOrMethod(recv, true, s.sc.pkg, sel.Sel.Name)
+	f, ok := obj.(*types.Func)
+	if !ok {
+		return ""
+	}
+	sig, ok := f.Type().(*types.Signature)
+	if !ok || sig.Results().Len() != 1 {
+		return s.fail("calling %s on the opaque %s: only a one-result method may appear in a specification", sel.Sel.Name, m.arg)
+	}
+	res := s.t.viperOf(sig.Results().At(0).Type())
+	if res == "" {
+		return s.fail("the result of %s on the opaque %s has no Viper type", sel.Sel.Name, m.arg)
+	}
+	params := []string{"a0: " + map[bool]string{true: "Ref", false: s.t.viperOf(recv)}[s.t.viperOf(recv) == ""]}
+	vals := []string{s.expr(sel.X)}
+	for i, a := range args {
+		typ := s.t.viperOf(s.typeOfSpec(a))
+		if typ == "" {
+			return s.fail("argument %d of %s on the opaque %s has no Viper type", i+1, sel.Sel.Name, m.arg)
+		}
+		params = append(params, fmt.Sprintf("a%d: %s", i+1, typ))
+		vals = append(vals, s.expr(a))
+	}
+	name := fmt.Sprintf("%s_opaque%d", methodName(s.t.typeNameOf(recv), sel.Sel.Name), s.t.tmp)
+	s.t.tmp++
+	decl := fmt.Sprintf("// a call through a %s, held opaque: a fresh unknown every time\nfunction %s(%s): %s\n",
+		m.arg, name, strings.Join(params, ", "), res)
+	s.t.declared[name], s.t.pure[name], s.t.results[name] = true, true, 1
+	s.t.sigs[name] = res
+	s.t.extern[name] = decl
+	s.t.externOrder = append(s.t.externOrder, name)
+	return fmt.Sprintf("%s(%s)", name, strings.Join(vals, ", "))
+}
+
+// realmFrameCall maps a realm method to its frame reading in a specification,
+// the same expression a call site in the body gets (gnoprove-realms.md §2).
+// It returns "" for a realm method the frame model does not read.
+func (s *specTrans) realmFrameCall(name, recv string) string {
+	t := s.t
+	switch name {
+	case "IsCurrent":
+		// A crossing function's contract runs before it mints its own frame,
+		// and the caller's cur is not that frame: refuse rather than equate them.
+		if t.topEntry != "" {
+			return s.fail("IsCurrent in a crossing function's contract is not modelled (the callee's frame is not the caller's)")
+		}
+		t.declareFrameOf()
+		return fmt.Sprintf("(frameOf(%s) == %s)", recv, t.top)
+	case "Previous":
+		t.declareFrameOf()
+		t.declareFrameHelp("framePrev")
+		return fmt.Sprintf("framePrev(frameOf(%s))", recv)
+	case "PkgPath":
+		t.declareFrameHelp("frameRealmPath")
+		return fmt.Sprintf("frameRealmPath(%s)", recv)
+	case "Address":
+		t.declareFrameHelp("frameRealmAddr")
+		return fmt.Sprintf("frameRealmAddr(%s)", recv)
+	case "IsUser":
+		t.declareFrameHelp("frameIsUser")
+		return fmt.Sprintf("frameIsUser(%s)", recv)
+	case "IsUserCall":
+		t.declareFrameHelp("frameIsUserCall")
+		return fmt.Sprintf("frameIsUserCall(%s)", recv)
+	case "IsUserRun":
+		t.declareFrameHelp("frameIsUserRun")
+		return fmt.Sprintf("frameIsUserRun(%s)", recv)
+	case "IsCode":
+		t.declareFrameHelp("frameIsCode")
+		return fmt.Sprintf("frameIsCode(%s)", recv)
+	}
+	return ""
+}
+
+// compositeLit is a struct value written in a clause, T{} or T{Field: e}:
+// Viper builds a struct value with its ADT constructor, and a field left out
+// takes its zero, which is what Go gives it.
+func (s *specTrans) compositeLit(x *ast.CompositeLit) string {
+	typ := s.t.resolveTypeName(exprText(x.Type))
+	if typ == nil {
+		return s.fail("cannot tell what type `%s` names", exprText(x.Type))
+	}
+	st, ok := typ.Underlying().(*types.Struct)
+	if !ok {
+		return s.fail("a composite literal of `%s` in a specification: only a struct value is a term here", exprText(x.Type))
+	}
+	key := s.t.structKeyOf(typ)
+	if s.t.adtFor(typ) == "" {
+		return s.fail("a composite literal of `%s` in a specification: its value has no encoding here", exprText(x.Type))
+	}
+	fields := s.t.fields[key]
+	if len(fields) < st.NumFields() {
+		return s.fail("a composite literal of `%s` in a specification: its fields are not known here", exprText(x.Type))
+	}
+	vals := make([]string, len(fields))
+	done := make([]bool, len(fields))
+	for i, el := range x.Elts {
+		if kv, isKV := el.(*ast.KeyValueExpr); isKV {
+			id, isID := kv.Key.(*ast.Ident)
+			if !isID {
+				return s.fail("a composite literal of `%s` in a specification: a key must name a field", exprText(x.Type))
+			}
+			at := -1
+			for j, f := range fields {
+				if f.name == id.Name {
+					at = j
+				}
+			}
+			if at < 0 {
+				return s.fail("a composite literal of `%s` in a specification: it has no field `%s`", exprText(x.Type), id.Name)
+			}
+			vals[at], done[at] = s.expr(kv.Value), true
+			continue
+		}
+		if i >= len(fields) {
+			return s.fail("a composite literal of `%s` in a specification: more values than fields", exprText(x.Type))
+		}
+		vals[i], done[i] = s.expr(el), true
+	}
+	for i, f := range fields {
+		if done[i] {
+			continue
+		}
+		if vals[i] = s.t.fieldZero(f); vals[i] == "" {
+			return s.fail("a composite literal of `%s` in a specification: the zero of field `%s` has no literal", exprText(x.Type), f.name)
+		}
+	}
+	return fmt.Sprintf("%s(%s)", ctorName(key), strings.Join(vals, ", "))
+}
+
+// importedFunc resolves pkg.F, pkg an import rather than a name in scope, to
+// the Viper name a call site in the body gets, and F's go/types object.
+func (s *specTrans) importedFunc(sel *ast.SelectorExpr) (string, *types.Func) {
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok || s.sc.names[pkg.Name] != nil || s.t.ti == nil || s.t.ti.pkg == nil {
+		return "", nil
+	}
+	for _, imp := range s.t.ti.pkg.Imports() {
+		if imp.Name() == pkg.Name {
+			f, _ := imp.Scope().Lookup(sel.Sel.Name).(*types.Func)
+			return ident(pkg.Name + "_" + sel.Sel.Name), f
+		}
+	}
+	return "", nil
+}
+
+// pureOwnedBy refuses a pure name a foreign f's call resolves to when no
+// contract bound to f declared it: names are not one-to-one with Go
+// functions, so a local `globalread_ReadPlus` must not stand in for f.
+func (t *translator) pureOwnedBy(name string, f *types.Func) string {
+	if f == nil || t.isLocalPkg(f.Pkg()) || !t.pure[name] {
+		return ""
+	}
+	if slices.ContainsFunc(t.assumeObj[name], func(o *types.Func) bool { return foreignObjKey(o) == foreignObjKey(f) }) {
+		return ""
+	}
+	return "shares its Viper name " + name + " with another declaration"
+}
+
+func (s *specTrans) call(x *ast.CallExpr) string {
+	// pkg.F(a): an imported function, named as the body names a call to it.
+	// Only a pure one (an `assume pure func`) is a Viper function.
+	if sel, isSel := x.Fun.(*ast.SelectorExpr); isSel {
+		if name, f := s.importedFunc(sel); name != "" {
+			if !s.t.pure[name] && s.t.useGnoSpec(f) {
+				if !s.t.declareGnoSpecCall(f, name) {
+					why := s.t.gnoSpecReason(f)
+					if why == "" {
+						why = "it has no shape a pure function may carry"
+					}
+					return s.fail("`%s` %s, so it is not a pure function a specification may call", exprText(x.Fun), why)
+				}
+			}
+			if !s.t.pure[name] {
+				return s.fail("`%s` has no pure contract, so a specification cannot call it", exprText(x.Fun))
+			}
+			if why := s.t.pureOwnedBy(name, f); why != "" {
+				return s.fail("`%s` %s, so a specification cannot call it", exprText(x.Fun), why)
+			}
+			args := make([]string, len(x.Args))
+			for i, a := range x.Args {
+				args[i] = s.expr(a)
+			}
+			return fmt.Sprintf("%s(%s)", name, strings.Join(args, ", "))
+		}
+	}
+	// x.M(a): a method, named the way the code translator names it. Only a
+	// pure function may appear in a Viper expression, so M had better be
+	// marked `// @ pure`. A method on an opaque imported object is the
+	// exception: it is a fresh unknown at every call site.
+	if sel, isSel := x.Fun.(*ast.SelectorExpr); isSel {
+		recv := s.typeOfSpec(sel.X)
+		if recv == nil {
+			return s.fail("cannot tell what `%s` is", exprText(sel.X))
+		}
+		if s.t.frameMode() && isRealmType(recv) {
+			if out := s.realmFrameCall(sel.Sel.Name, s.expr(sel.X)); out != "" {
+				return out
+			}
+		}
+		if out := s.opaqueMethodCall(sel, x.Args); out != "" {
+			return out
+		}
+		// The method's own receiver decides the name, as it does at a call
+		// site: an aliased or promoted method belongs to the type that
+		// declares it, not to the one written here.
+		recvName := s.t.typeNameOf(recv)
+		base := s.expr(sel.X)
+		obj, idx, _ := types.LookupFieldOrMethod(recv, true, s.sc.pkg, sel.Sel.Name)
+		var fn *types.Func
+		if obj != nil {
+			if f, isFunc := obj.(*types.Func); isFunc {
+				fn = f
+				if sig, isSig := f.Type().(*types.Signature); isSig && sig.Recv() != nil {
+					recvName = s.t.typeNameOf(deref(sig.Recv().Type()))
+				}
+			}
+		}
+		// The std/realm module declares its methods on the ghost `realm`
+		// type, not on runtime.Realm, so name the receiver that way.
+		if isRealmType(recv) || isRuntimeRealmType(recv) {
+			if ghost := s.t.typeNameOf(s.t.resolveTypeName("realm")); ghost != "" {
+				recvName = ghost
+			}
+		}
+		// A promoted method's receiver is the embedded field. Naming the
+		// method after the type that declares it but passing the struct
+		// that embeds it states the contract about the wrong object.
+		if path := embedFields(recv, idx); len(path) > 0 {
+			projected, _, _, ok := s.t.projectEmbedded(base, recv, s.t.viperOf(recv), path)
+			if !ok {
+				return s.fail("`%s` is promoted through an embedded field this cannot read out", sel.Sel.Name)
+			}
+			base = projected
+		}
+		// A value-map tree has no method a specification may call: Viper
+		// takes a pure function as a term there, so Get reads treeStored
+		// and Has is its null test. Set writes the tree, so a contract
+		// cannot name it at all.
+		if s.t.tinv.pkgMap && isAvlTree(recv) {
+			switch sel.Sel.Name {
+			case "Get":
+				if len(x.Args) == 1 {
+					return fmt.Sprintf("treeStored(%s, %s)", base, s.expr(x.Args[0]))
+				}
+			case "Has":
+				if len(x.Args) == 1 {
+					return fmt.Sprintf("(treeStored(%s, %s) != null)", base, s.expr(x.Args[0]))
+				}
+			case "Set":
+				return s.fail("calling Set in a specification is unsupported: a contract cannot write the value-map tree")
+			}
+		}
+		name := methodName(recvName, sel.Sel.Name)
+		// A Gno package's generated spec declares its API where a clause
+		// calls it, unless a spec module already did. A method that reads
+		// heap or has no explicit pure contract is refused.
+		if !s.t.pure[name] && fn != nil && s.t.useGnoSpec(fn) {
+			if !s.t.declared[name] {
+				s.t.declareGnoSpecCall(fn, name)
+			}
+			if !s.t.pure[name] {
+				why := s.t.gnoSpecReason(fn)
+				if why == "" {
+					why = "it has no shape a pure function may carry"
+				}
+				return s.fail("`%s` %s, so a specification cannot call it", exprText(x.Fun), why)
+			}
+		}
+		if fn != nil && !isRealmType(recv) && !isRuntimeRealmType(recv) {
+			if why := s.t.pureOwnedBy(name, fn); why != "" {
+				return s.fail("`%s` %s, so a specification cannot call it", exprText(x.Fun), why)
+			}
+		}
+		args := []string{base}
+		for _, a := range x.Args {
+			args = append(args, s.expr(a))
+		}
+		return fmt.Sprintf("%s(%s)", name, strings.Join(args, ", "))
+	}
+	fn, ok := x.Fun.(*ast.Ident)
+	if !ok {
+		return s.fail("only a function or a method may be called in a specification")
+	}
+	// glob_X(): the field of a global the package writes. A spec ghost with
+	// that name shadows it package-wide, and a package-scope function shadows
+	// it, while a non-func object does not (T179). A ghost whose Viper name is
+	// the field's own name cannot be declared beside it: refuse, never read
+	// the field in its place (T179 fix5).
+	if len(x.Args) == 0 {
+		var obj types.Object
+		if s.sc.pkg != nil {
+			obj = s.sc.pkg.Scope().Lookup(fn.Name)
+		}
+		_, isFunc := obj.(*types.Func)
+		ghost := s.t.ghostNames[fn.Name] || s.t.pkgGhostNames[fn.Name]
+		// Independent of t.declared: a global this clause read earlier
+		// declared the field's name, and the ghost still collides (T179 fix7).
+		if ghost {
+			if _, ok := s.t.ghostCollision(string(fn.Name)); ok {
+				s.t.refuseGhostCollision(string(fn.Name), lineSpan(1))
+				return "false"
+			}
+		}
+		if !s.t.declared[ident(fn.Name)] && !isFunc && !ghost {
+			for name := range s.t.globals {
+				if fn.Name == globalField(name) {
+					return s.t.globalSlot(name)
+				}
+			}
+		}
+	}
+	if g := s.guardedCall(fn.Name, x.Args); g != "" {
+		return g
+	}
+	args := make([]string, len(x.Args))
+	for i, a := range x.Args {
+		args[i] = s.expr(a)
+	}
+	// any(e): a value stored in an interface, the same bridge the translator
+	// emits at an assignment into one. A struct value boxes, like an int.
+	if fn.Name == "any" && len(args) == 1 {
+		typ := s.typeOfSpec(x.Args[0])
+		if lit, ok := x.Args[0].(*ast.BasicLit); ok && typ == nil {
+			typ = map[token.Token]types.Type{token.INT: types.Typ[types.Int], token.STRING: types.Typ[types.String],
+				token.FLOAT: types.Typ[types.Float64], token.CHAR: types.Typ[types.Int32]}[lit.Kind]
+		}
+		if s.t.isNilRef(typ) {
+			return s.t.boxPtr(args[0], typ)
+		}
+		if op := s.t.basicBox(typ); op != "" {
+			return fmt.Sprintf("%s(%s)", op, args[0])
+		}
+		if isStructValue(typ) {
+			return s.t.box(args[0], typ)
+		}
+		return args[0]
+	}
+	switch fn.Name {
+	case "owned":
+		// owned(p): p is stamped by the realm proved (gnoprove-realms.md §1).
+		if len(args) != 1 || s.t.declared["owned"] {
+			break // the package's own owned
+		}
+		if s.t.stampMode() == "" {
+			return s.fail("owned(p) needs the package path: a `// PKGPATH:` line or a gnomod.toml")
+		}
+		if typ := s.typeOfSpec(x.Args[0]); typ != nil && isSliceType(typ) {
+			return fmt.Sprintf("rlm(%s.slice_arr) == %s", args[0], s.t.ctxExpr())
+		}
+		return fmt.Sprintf("rlm(%s) == %s", args[0], s.t.ctxExpr())
+	case "implies":
+		if len(args) != 2 {
+			return s.fail("an implication needs both sides")
+		}
+		return fmt.Sprintf("(%s ==> %s)", args[0], args[1])
+	case "old":
+		if len(args) != 1 {
+			return s.fail("old takes one argument")
+		}
+		return fmt.Sprintf("old(%s)", args[0])
+	case "strLtIrreflF":
+		if len(args) != 1 {
+			return s.fail("strLtIrreflF takes one string argument")
+		}
+		if !s.isStringOperand(x.Args[0]) {
+			return s.fail("strLtIrreflF takes a string argument")
+		}
+		return fmt.Sprintf("strLtIrreflF(%s)", args[0])
+	case "strLtTransF":
+		if len(args) != 3 {
+			return s.fail("strLtTransF takes three string arguments")
+		}
+		for _, a := range x.Args {
+			if !s.isStringOperand(a) {
+				return s.fail("strLtTransF takes string arguments")
+			}
+		}
+		return fmt.Sprintf("strLtTransF(%s, %s, %s)", args[0], args[1], args[2])
+	case "strLtTotalF":
+		if len(args) != 2 {
+			return s.fail("strLtTotalF takes two string arguments")
+		}
+		for _, a := range x.Args {
+			if !s.isStringOperand(a) {
+				return s.fail("strLtTotalF takes string arguments")
+			}
+		}
+		return fmt.Sprintf("strLtTotalF(%s, %s)", args[0], args[1])
+	case "acc":
+		return s.access(x, args)
+	case "accAll":
+		return s.accessAll(x, args)
+	case "len":
+		if len(args) != 1 {
+			return s.fail("len takes one argument")
+		}
+		return s.length(x.Args[0], args[0])
+	case "cap":
+		// a slice's capacity is its header's: what its elements are held up to
+		if typ := s.typeOfSpec(x.Args[0]); len(args) == 1 && typ != nil && !isSequence(x.Args[0]) && isSliceType(typ) {
+			return args[0] + ".slice_cap"
+		}
+		return s.fail("cap takes one slice")
+	case "has":
+		// has(t, key) on a tree is avl/objects' own function, not this one.
+		if typ := s.typeOfSpec(x.Args[0]); len(args) == 2 && typ != nil && isAvlTree(typ) {
+			break
+		}
+		// A map read gives the zero value for a key that is not there, so
+		// "the value is zero" and "the key is missing" are not the same
+		// claim and a contract needs a word for the second.
+		if len(args) != 2 {
+			return s.fail("has takes a map and a key")
+		}
+		typ := nonNil(s.typeOfSpec(x.Args[0]))
+		if !isMapType(typ) {
+			return s.fail("has needs a map")
+		}
+		field := s.t.mapField(typ)
+		if field == "" {
+			return s.fail("a map with this key or value type is not in the ghost language")
+		}
+		k, ok := s.t.blankCanon(typ.Underlying().(*types.Map).Key(), args[1])
+		if !ok {
+			return s.fail("a map key holding a blank field is not in the ghost language here")
+		}
+		return fmt.Sprintf("(%s in domain(%s.%s))", k, args[0], field)
+	case "ite":
+		if len(args) != 3 {
+			return s.fail("ite takes a condition and two results")
+		}
+		return fmt.Sprintf("(%s ? %s : %s)", args[0], args[1], args[2])
+	case "view":
+		if len(args) != 1 {
+			return s.fail("view takes one slice")
+		}
+		typ := s.typeOfSpec(x.Args[0])
+		fn := viewFunc(typ)
+		// A slice of struct values has its view declared beside its append.
+		if sl, ok := nonNilType(typ).(*types.Slice); ok && isStructValue(sl.Elem()) {
+			if field := s.t.sliceElem(typ); field != "" {
+				elem := strings.TrimPrefix(field, "elem_")
+				s.t.viewHelper(elem)
+				fn = "view" + elem
+			}
+		}
+		if fn == "" {
+			return s.fail("view needs a slice")
+		}
+		return fmt.Sprintf("%s(%s)", fn, args[0])
+	}
+	// A realm-context model function (T199): the frame expression a body's
+	// read gets, not a Viper call. Only an unbound name is the builtin; a
+	// local, parameter, package-level or user declaration of it wins.
+	if s.t.realmContext[fn.Name] && !s.t.declared[fn.Name] {
+		if s.realmWordBound(fn.Name) {
+			return s.fail("`%s()` names a binding that shadows the realm-context builtin: a specification cannot call a function value", fn.Name)
+		}
+		if out := s.realmContextCall(fn.Name); out != "" {
+			return out
+		}
+	}
+	// A contract names the shape of a function value, not a function: a call
+	// to it has no Viper target, so refuse rather than emit an unknown call
+	// (T199 fix 6).
+	if s.t.contracts[fn.Name] {
+		return s.fail("`%s` names a contract, not a function: a specification cannot call it", fn.Name)
+	}
+	// T(e) between string, bool, int and int64 kinds keeps the value: the
+	// encoding is the same, and no narrowing happens.
+	if len(args) == 1 && fn.Name != "any" && s.t.ghostResult[fn.Name] == nil {
+		if _, isVar := s.sc.names[fn.Name]; !isVar {
+			if tt, ok := s.lookupTypeName(fn.Name); ok {
+				if !sameKindConv(tt, s.typeOfSpec(x.Args[0])) {
+					return s.fail("the conversion %s is unsupported: only between string, bool, int and int64 kinds of the same encoding", types.ExprString(x))
+				}
+				return args[0]
+			}
+		}
+	}
+	// Tree(f) on an avl/map field is that model's state: MapTree.
+	if fn.Name == "Tree" && len(args) == 1 {
+		if sel, ok := x.Args[0].(*ast.SelectorExpr); ok && s.t.avlMapField(s.typeOfSpec(sel.X), sel.Sel.Name) {
+			return fmt.Sprintf("MapTree(%s)", args[0])
+		}
+	}
+	// A name a shipped module declares is a call to that module's ghost
+	// declaration; without the `use`, nothing declares it.
+	if mod, ok := shippedModuleNames()[fn.Name]; ok && !s.t.ghostNames[fn.Name] {
+		return s.fail("`%s` is declared by the specification module %q, which this file does not use", fn.Name, mod)
+	}
+	s.t.noteSpecCall(ident(fn.Name))
+	return fmt.Sprintf("%s(%s)", ident(fn.Name), strings.Join(args, ", "))
+}
+
+// realmWordBound reports whether the program binds name in this scope: a
+// parameter or local, a package-level declaration, or a ghost declaration.
+// ident resolves a body's renames, lifted captures and heap cells, so every
+// map it reads counts too (T199). Such a name is the author's.
+func (s *specTrans) realmWordBound(name string) bool {
+	if _, bound := s.sc.names[name]; bound {
+		return true
+	}
+	if s.t.locals[name] {
+		return true
+	}
+	if s.t.loopVars[name] {
+		return true
+	}
+	if s.inBody {
+		// A lifted literal's spec may name an enclosing binding that its
+		// code never reads, so it never became a capture (T199 fix 4).
+		if s.t.lifting > 0 && s.t.litOuter[name] {
+			return true
+		}
+		gno := name
+		if renamed, ok := s.sc.renamed[name]; ok {
+			gno = renamed
+		}
+		// A boxed local keeps its name in these maps while t.locals holds
+		// only its cell, and its rename was dropped (T199 fix 3).
+		for _, m := range []map[string]string{s.t.rename, s.t.loopNames, s.t.boxed, s.t.boxCell, s.t.boxedStruct} {
+			if _, bound := m[name]; bound {
+				return true
+			}
+			if _, bound := m[gno]; bound {
+				return true
+			}
+		}
+		if _, bound := s.t.boxedArr[name]; bound {
+			return true
+		}
+		if _, bound := s.t.boxedArr[gno]; bound {
+			return true
+		}
+	}
+	return s.sc.pkg != nil && s.sc.pkg.Scope().Lookup(name) != nil
+}
+
+// realmContextCall maps a realm-context spec-model function (std/realm, T199)
+// to the frame expression a body's read of the same builtin gets. The frame id
+// is the ghost top of the enclosing declaration; one that takes no top -- a
+// pure function, or a module declaration read outside a body -- has none.
+func (s *specTrans) realmContextCall(name string) string {
+	t := s.t
+	if !t.frameMode() {
+		return s.fail("`%s()` needs the frame model: a `// PKGPATH:` line or a gnomod.toml", name)
+	}
+	if t.top == "" || !t.locals[t.top] || t.curFD != nil && t.pure[t.declName(t.curFD)] {
+		return s.fail("`%s()` reads the caller's frame, and this declaration takes no ghost top", name)
+	}
+	switch name {
+	case "currentRealm":
+		t.declareFrameHelp("frameCurrent")
+		return fmt.Sprintf("frameCurrent(%s)", t.top)
+	case "previousRealm":
+		t.declareFrameHelp("framePrev")
+		return fmt.Sprintf("framePrev(%s)", t.top)
+	case "originCaller":
+		t.declareFrameHelp("frameOrigin")
+		t.declareFrameHelp("frameRealmAddr")
+		return fmt.Sprintf("frameRealmAddr(frameOrigin(%s))", t.top)
+	}
+	return ""
+}
+
+// accessAll is acc() for a whole slice: the header, its bounds, and every
+// element up to the capacity. acc(s) gives the header alone, because an
+// author who also names elements would otherwise ask for them twice and
+// make the contract unsatisfiable -- so the two are separate words rather
+// than one that sometimes means more.
+func (s *specTrans) accessAll(x *ast.CallExpr, args []string) string {
+	if len(args) == 0 || len(args) > 2 || len(x.Args) != len(args) {
+		return s.fail("accAll takes a slice and an optional fraction")
+	}
+	typ := s.typeOfSpec(x.Args[0])
+	if typ == nil {
+		return s.fail("cannot tell what `%s` is", exprText(x.Args[0]))
+	}
+	// An array field the package slices is a slice header here, so it
+	// takes the same permission and the same elements.
+	_, isSlice := typ.Underlying().(*types.Slice)
+	if !isSlice {
+		_, isSlice = s.heapArrayOf(x.Args[0])
+	}
+	if !isSlice {
+		return s.fail("accAll is for a slice")
+	}
+	field := s.t.sliceElem(typ)
+	if field == "" {
+		return s.fail("a slice of this element type is not supported")
+	}
+	perm := ""
+	if len(args) == 2 {
+		perm = s.permission(x.Args[1])
+	}
+	h := args[0]
+	k := s.t.bound()
+	// Over the backing array's own index: a trigger may hold no arithmetic.
+	return fmt.Sprintf("%s && (forall %s: Int :: { aloc(%s.slice_arr, %s) } %s.slice_off <= %s && %s < %s.slice_off + %s.slice_cap ==> %s)",
+		s.access(&ast.CallExpr{Fun: x.Fun, Args: x.Args}, args), k, h, k, h, k, k, h, h,
+		accTerm(fmt.Sprintf("aloc(%s.slice_arr, %s).%s", h, k, field), perm))
+}
+
+// access checks that acc() names a location rather than a value: permission
+// to a computed expression is meaningless, and Viper's message for it is not.
+func (s *specTrans) access(x *ast.CallExpr, args []string) string {
+	if len(args) == 0 || len(args) > 2 || len(x.Args) != len(args) {
+		return s.fail("acc takes a location and an optional fraction")
+	}
+	perm := ""
+	if len(args) == 2 {
+		perm = s.permission(x.Args[1])
+	}
+	switch arg := x.Args[0].(type) {
+	case *ast.StarExpr:
+	case *ast.SelectorExpr:
+		// A field of an opaque imported object is no location: its reads are
+		// fresh unknowns, so a permission to it grants nothing (grc20/token's
+		// wildcard reads under `use "avl/objects" grc20.Token`).
+		if strings.HasPrefix(args[0], "unsupported_field_") {
+			return "true"
+		}
+		// A field read off an ADT -- a parameter or local that IS a struct
+		// value, rather than a field the translator keeps on the heap --
+		// is a destructor, not a location: the value is the whole thing
+		// and its parts have no addresses. Asking for permission to one
+		// crashed Silicon rather than being reported, so it is reported
+		// here instead.
+		if adtDestructor(args[0]) {
+			return s.fail("acc on %s is not a location: it reads a field out of a struct value, and the parts of a value have no addresses",
+				exprText(arg))
+		}
+		// A slice field: the field holds the header, and len() and the
+		// elements are read through it, so permission to one without the
+		// other says nothing usable.
+		if typ := s.typeOfSpec(arg); typ != nil {
+			_, isSlice := typ.Underlying().(*types.Slice)
+			if !isSlice {
+				_, isSlice = s.heapArrayOf(arg)
+			}
+			if isSlice {
+				h := args[0]
+				// The header's bounds come with the type, as they do for a
+				// slice parameter, and there is no way to write them in a
+				// specification: slice_off is not a Gno name.
+				return fmt.Sprintf("%s && %s && %s && %s && %s && %s",
+					accTerm(h, perm),
+					accTerm(h+".slice_arr", perm),
+					accTerm(h+".slice_off", perm),
+					accTerm(h+".slice_len", perm),
+					accTerm(h+".slice_cap", perm),
+					fmt.Sprintf("%s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap", h, h, h, h))
+			}
+			if isMapType(typ) {
+				if field := s.t.mapField(typ); field != "" {
+					return fmt.Sprintf("%s && %s", accTerm(args[0], perm), accTerm(args[0]+"."+field, perm))
+				}
+			}
+		}
+		// A field whose address is taken holds a reference to its value, so
+		// permission to the value is framed only alongside the reference --
+		// and so is every such hop on the way in.
+		if hops := s.framingTerms(arg, perm); len(hops) > 0 {
+			return strings.Join(append(hops, accTerm(args[0], perm)), " && ")
+		}
+	case *ast.CallExpr:
+		// acc(P(x)): permission to a ghost predicate.
+	case *ast.IndexExpr:
+		// acc(s[i]): permission to one element of a slice.
+		loc := s.element(arg)
+		if loc == "" {
+			return s.fail("acc on this index is not supported")
+		}
+		return accTerm(loc+"."+s.t.sliceElem(s.typeOfSpec(arg.X)), perm)
+	case *ast.Ident:
+		// acc(m) on a map: the one field its contents live in.
+		if typ := s.typeOfSpec(arg); isMapType(typ) {
+			if field := s.t.mapField(typ); field != "" {
+				return accTerm(s.expr(arg)+"."+field, perm)
+			}
+		}
+		// acc(p) on a pointer: the cell it names, same as acc(*p). A pointer
+		// to a struct has no single location, so it keeps the longer form.
+		if typ := s.typeOfSpec(arg); typ != nil {
+			if ptr, ok := typ.Underlying().(*types.Pointer); ok {
+				if field := ptrField(s.t.viperOf(ptr.Elem())); field != "" {
+					return accTerm(s.expr(arg)+"."+field, perm)
+				}
+			}
+		}
+		// acc(s): the slice's own header, which has no Gno field names.
+		if typ := s.typeOfSpec(arg); typ != nil {
+			if _, ok := typ.Underlying().(*types.Slice); ok {
+				name := s.expr(arg)
+				return fmt.Sprintf("%s && %s && %s && %s",
+					accTerm(name+".slice_arr", perm),
+					accTerm(name+".slice_off", perm),
+					accTerm(name+".slice_len", perm),
+					accTerm(name+".slice_cap", perm))
+			}
+		}
+		return s.fail("acc needs a location: a field, a *pointer, s[i], a slice or a predicate")
+	default:
+		return s.fail("acc needs a location: a field, a *pointer, s[i], a slice or a predicate")
+	}
+	return accTerm(args[0], perm)
+}
+
+// deref reads *p. A pointer to a struct IS its fields, so the star is the
+// identity; a pointer to anything else names the one-cell object.
+func (s *specTrans) deref(x *ast.StarExpr) string {
+	base := s.typeOfSpec(x.X)
+	text := s.expr(x.X)
+	ptr, ok := nonNilType(base).(*types.Pointer)
+	if !ok {
+		return s.fail("`%s` is not a pointer", exprText(x.X))
+	}
+	if isStructValue(ptr.Elem()) {
+		return text
+	}
+	field := ptrField(s.t.viperOf(ptr.Elem()))
+	if field == "" {
+		return s.fail("cannot dereference `%s` in a specification", exprText(x.X))
+	}
+	return text + "." + field
+}
+
+func nonNilType(typ types.Type) types.Type {
+	if typ == nil {
+		return types.Typ[types.Invalid]
+	}
+	return typ.Underlying()
+}
+
+// index reads s[i]. A string is a sequence of bytes, so indexing it is
+// Viper's own; a slice element lives behind a heap location, which v1 of the
+// ghost language does not say yet.
+func (s *specTrans) index(x *ast.IndexExpr) string {
+	if id, ok := x.X.(*ast.Ident); ok && s.inBody {
+		if _, boxed := s.t.boxedArr[id.Name]; boxed {
+			return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index)) // its view
+		}
+	}
+	if isSequence(x.X) {
+		return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index))
+	}
+	base := s.typeOfSpec(x.X)
+	if isStringy(base) {
+		return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index))
+	}
+	// An array field the package slices has its elements where a slice's
+	// are, so it is indexed the same way -- before the plain-array case,
+	// which Go's type still says this is.
+	if _, heap := s.heapArrayOf(x.X); heap {
+		if loc := s.element(x); loc != "" {
+			if s.inTrigger {
+				return loc
+			}
+			return loc + "." + s.t.sliceElem(base)
+		}
+	}
+	if base != nil {
+		if _, ok := base.Underlying().(*types.Array); ok {
+			return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index))
+		}
+	}
+	// A map read that misses is the zero value in Gno, so a specification
+	// says the same thing the code does rather than assuming the key.
+	if isMapType(base) {
+		field := s.t.mapField(base)
+		zero := s.t.zeroFor(s.t.viperOf(base.Underlying().(*types.Map).Elem()))
+		if field == "" || zero == "" {
+			return s.fail("a map with this key or value type is not in the ghost language")
+		}
+		m, k := s.expr(x.X), s.expr(x.Index)
+		k, ok := s.t.blankCanon(base.Underlying().(*types.Map).Key(), k)
+		if !ok {
+			return s.fail("a map key holding a blank field is not in the ghost language here")
+		}
+		return fmt.Sprintf("(%s in domain(%s.%s) ? %s.%s[%s] : %s)", k, m, field, m, field, k, zero)
+	}
+	if loc := s.element(x); loc != "" {
+		if s.inTrigger {
+			return loc
+		}
+		return loc + "." + s.t.sliceElem(base)
+	}
+	return s.fail("indexing this is not in the ghost language yet; use `// @raw`")
+}
+
+// viewFunc names the ghost function giving a slice's contents as a
+// sequence. A sequence is a value, so unlike s[k] it may appear in a
+// trigger, which is what makes a frame over a slice expressible at all.
+func viewFunc(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
+	sl, ok := typ.Underlying().(*types.Slice)
+	if !ok {
+		return ""
+	}
+	switch viperTypeOfGo(sl.Elem()) {
+	case "Int":
+		return "viewInt"
+	case "Bool":
+		return "viewBool"
+	case "Seq[Int]":
+		return "viewStr"
+	case "Ref":
+		return "viewRef"
+	}
+	return ""
+}
+
+// isSequence reports whether an expression already denotes a sequence, so
+// indexing it is Viper's own rather than a heap lookup.
+func isSequence(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return isSequence(x.X)
+	case *ast.CallExpr:
+		fn, ok := x.Fun.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		if fn.Name == "view" {
+			return true
+		}
+		return fn.Name == "old" && len(x.Args) == 1 && isSequence(x.Args[0])
+	}
+	return false
+}
+
+// element is the heap location of s[i] for a slice: the element lives in the
+// backing array, offset by where this slice starts.
+func (s *specTrans) element(x *ast.IndexExpr) string {
+	base := s.typeOfSpec(x.X)
+	if base == nil {
+		return ""
+	}
+	if _, ok := base.Underlying().(*types.Slice); !ok {
+		// An array field the package slices has its elements in the same
+		// place a slice's are, which is the whole reason it is on the heap.
+		if _, heap := s.heapArrayOf(x.X); !heap {
+			return ""
+		}
+	}
+	if s.t.sliceElem(base) == "" {
+		return ""
+	}
+	text := s.expr(x.X)
+	return fmt.Sprintf("aloc(%s.slice_arr, %s.slice_off + %s)", text, text, s.expr(x.Index))
+}
+
+// framingTerms lists the permissions a field access needs before the
+// location it names is framed: one per cell on the way in. A struct field
+// held by reference is not one of them -- it has a Gno name, so the author
+// writes `acc(o.in)` for it, and generating it too would ask for the
+// permission twice and make the contract unsatisfiable.
+func (s *specTrans) framingTerms(x *ast.SelectorExpr, perm string) []string {
+	var out []string
+	if inner, ok := x.X.(*ast.SelectorExpr); ok {
+		out = append(out, s.framingTerms(inner, perm)...)
+		if s.cellOf(inner) != "" {
+			out = append(out, accTerm(s.slotOf(inner), perm))
+		}
+	}
+	if s.cellOf(x) != "" {
+		out = append(out, accTerm(s.slotOf(x), perm))
+	}
+	return out
+}
+
+// slotOf names the field itself, before any cell it holds is opened.
+func (s *specTrans) slotOf(x *ast.SelectorExpr) string {
+	text := s.expr(x)
+	if cell := s.cellOf(x); cell != "" {
+		return strings.TrimSuffix(text, "."+cell)
+	}
+	return text
+}
+
+// dot prefixes a field name with its separator, or gives nothing for "".
+func dot(field string) string {
+	if field == "" {
+		return ""
+	}
+	return "." + field
+}
+
+// accTerm writes one acc(), with a fraction when one was given.
+func accTerm(loc, perm string) string {
+	if perm == "" {
+		return fmt.Sprintf("acc(%s)", loc)
+	}
+	return fmt.Sprintf("acc(%s, %s)", loc, perm)
+}
+
+// permission reads the second argument of acc, where `/` makes a fraction
+// of a permission rather than an integer division.
+func (s *specTrans) permission(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		return x.Value
+	case *ast.Ident:
+		if x.Name == "write" || x.Name == "wildcard" || x.Name == "none" {
+			return x.Name
+		}
+	case *ast.ParenExpr:
+		return s.permission(x.X)
+	case *ast.BinaryExpr:
+		if x.Op.String() == "/" {
+			return fmt.Sprintf("%s/%s", s.permission(x.X), s.permission(x.Y))
+		}
+	}
+	return s.fail("a permission is a fraction like 1/2, or write or wildcard")
+}
+
+// length is len() over the thing it is applied to: a string and a slice are
+// different shapes in the encoding.
+func (s *specTrans) length(arg ast.Expr, text string) string {
+	typ := s.typeOfSpec(arg)
+	if typ == nil || isSequence(arg) {
+		return fmt.Sprintf("|%s|", text)
+	}
+	if _, ok := typ.Underlying().(*types.Slice); ok {
+		return text + ".slice_len"
+	}
+	// An array field the package slices is a header, so its length is the
+	// header's and not a sequence's.
+	if _, heap := s.heapArrayOf(arg); heap {
+		return text + ".slice_len"
+	}
+	if isMapType(typ) {
+		if field := s.t.mapField(typ); field != "" {
+			return fmt.Sprintf("|%s.%s|", text, field)
+		}
+	}
+	return fmt.Sprintf("|%s|", text)
+}
+
+// exprText renders a spec expression back for an error message.
+func exprText(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Name
+	case *ast.SelectorExpr:
+		return exprText(x.X) + "." + x.Sel.Name
+	case *ast.ParenExpr:
+		return exprText(x.X)
+	}
+	return fmt.Sprintf("%T", e)
+}
+
+// ---------- ghost declarations ----------
+//
+// A predicate or a pure function written in Gno. These are what let a
+// specification talk about a linked structure at all, so leaving them in
+// Viper would leave the ghost language unusable for most real code.
+
+// signatureHead takes apart `name(a T, b U)` and gives the Viper parameter
+// list plus a scope in which the body can be read.
+// funcPlaceholder stands for a callback's type in a ghost scope. What it
+// may touch comes from the contract `is` binds to it, not from the shape.
+var funcPlaceholder = types.NewSignatureType(nil, nil, nil, types.NewTuple(), types.NewTuple(), false)
+
+// guardedCall is implies, old or ite with each operand's tests owed only
+// where the operand is read; "" for any other call.
+func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
+	if s.t.declared[name] {
+		return ""
+	}
+	switch {
+	case name == "implies" && len(args) == 2:
+		a, da := s.sub(args[0])
+		b, db := s.sub(args[1])
+		s.owe(da)
+		if db != "" {
+			s.owe(fmt.Sprintf("(%s ==> %s)", a, db))
+		}
+		return fmt.Sprintf("(%s ==> %s)", a, b)
+	case name == "unfolding" && len(args) == 2:
+		p, dp := s.sub(args[0])
+		s.owe(dp)
+		b, db := s.sub(args[1])
+		if db != "" {
+			s.owe(fmt.Sprintf("(unfolding %s in %s)", p, db))
+		}
+		return fmt.Sprintf("(unfolding %s in %s)", p, b)
+	case name == "oldAt" && len(args) == 2:
+		lit, ok := args[0].(*ast.BasicLit)
+		if !ok {
+			return s.fail("old[L](e) needs a label name")
+		}
+		l, _ := strconv.Unquote(lit.Value)
+		a, da := s.sub(args[1])
+		if da != "" {
+			s.owe(fmt.Sprintf("old[%s](%s)", l, da))
+		}
+		return fmt.Sprintf("old[%s](%s)", l, a)
+	case name == "old" && len(args) == 1:
+		a, da := s.sub(args[0])
+		if da != "" {
+			s.owe(fmt.Sprintf("old(%s)", da))
+		}
+		return fmt.Sprintf("old(%s)", a)
+	case name == "ite" && len(args) == 3:
+		c, dc := s.sub(args[0])
+		a, da := s.sub(args[1])
+		b, db := s.sub(args[2])
+		s.owe(dc)
+		if da != "" || db != "" {
+			s.owe(fmt.Sprintf("(%s ? %s : %s)", c, orTrue(da), orTrue(db)))
+		}
+		return fmt.Sprintf("(%s ? %s : %s)", c, a, b)
+	}
+	return ""
+}
+
+func orTrue(def string) string {
+	if def == "" {
+		return "true"
+	}
+	return def
+}
+
+// unbox reads a basic value out of an interface: v.(int64) in Gno is the
+// inverse of the boxing the translator emits where a value is stored in one.
+func (s *specTrans) unbox(x *ast.TypeAssertExpr) string {
+	if x.Type == nil {
+		return s.fail("a type switch is not an expression")
+	}
+	te, ptr := x.Type, false
+	if st, ok := te.(*ast.StarExpr); ok {
+		te, ptr = st.X, true
+	}
+	name, ok := te.(*ast.Ident)
+	if sel, isSel := te.(*ast.SelectorExpr); isSel && ptr {
+		// v.(*pkg.T): an imported pointer type, named as the program names it
+		if pkg, isPkg := sel.X.(*ast.Ident); isPkg {
+			name, ok = &ast.Ident{Name: pkg.Name + "." + sel.Sel.Name}, true
+		}
+	}
+	if !ok {
+		return s.fail("cannot assert to %s in a specification", exprText(x.Type))
+	}
+	typ := s.t.resolveTypeName(name.Name)
+	// resolveTypeName folds the sized ints into int; the tag must not.
+	if b, ok := types.Universe.Lookup(name.Name).(*types.TypeName); ok && s.sc.names[name.Name] == nil {
+		if _, basic := b.Type().(*types.Basic); basic {
+			typ = b.Type()
+		}
+	}
+	if typ == nil {
+		return s.fail("unknown type %s", name.Name)
+	}
+	v := s.expr(x.X)
+	if ptr {
+		pt := types.NewPointer(typ)
+		nb := s.t.nilBox(pt)
+		s.owe(fmt.Sprintf("(typeOf(%s) == %d || %s == %s)", v, s.t.tagOf(s.t.tagKey(pt)), v, nb))
+		return s.t.unboxPtr(v, nb, pt)
+	}
+	fn := map[string]string{"Int": "unboxInt", "Bool": "unboxBool", "Seq[Int]": "unboxStr"}
+	op, ok := fn[s.t.viperOf(typ)]
+	if !ok {
+		return s.fail("%s is not a basic type: nothing to unbox", name.Name)
+	}
+	if types.IsInterface(typ) {
+		return s.fail("%s is not a basic type: nothing to unbox", name.Name)
+	}
+	s.owe(fmt.Sprintf("typeOf(%s) == %d", v, s.t.tagOf(s.t.tagKey(typ))))
+	return fmt.Sprintf("%s(%s)", op, v)
+}
+
+// heapArrayOf reports whether a selector names an array field the package
+// slices, which makes it a slice header here and gives it a slice's
+// permission and elements.
+func (s *specTrans) heapArrayOf(e ast.Expr) (int64, bool) {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok {
+		return 0, false
+	}
+	base := s.typeOfSpec(sel.X)
+	if base == nil {
+		return 0, false
+	}
+	owner := structNameOfGo(base)
+	if owner == "" {
+		return 0, false
+	}
+	n, heap := s.t.heapArray[owner+"_"+sel.Sel.Name]
+	return n, heap
+}
+
+// refStructOf names the struct a selector's field holds when that field is
+// stored as a heap object, mirroring the code translator's rule so that a
+// specification and the code it constrains agree on what a field is.
+func (s *specTrans) refStructOf(sel *ast.SelectorExpr) string {
+	base := s.typeOfSpec(sel.X)
+	if base == nil {
+		return ""
+	}
+	owner := structNameOfGo(base)
+	if owner == "" {
+		return ""
+	}
+	return s.t.refStruct[owner+"_"+sel.Sel.Name]
+}
+
+// cellOf names the cell a selector's value sits in, mirroring the code
+// translator: a field whose address is taken holds a reference to its value,
+// so a specification has to open it the same way the code does.
+func (s *specTrans) cellOf(sel *ast.SelectorExpr) string {
+	base := s.typeOfSpec(sel.X)
+	if base == nil {
+		return ""
+	}
+	if isStructValue(base) {
+		// A package variable of a struct type lives in an object, so its
+		// fields keep the cells the code opens; a value's do not.
+		id, ok := sel.X.(*ast.Ident)
+		if !ok || s.t.globals[id.Name] != "Ref" {
+			return ""
+		}
+		if _, local := s.sc.names[id.Name]; local {
+			return ""
+		}
+	}
+	owner := structNameOfGo(base)
+	if owner == "" {
+		return ""
+	}
+	return s.t.cellField[owner+"_"+sel.Sel.Name]
+}
+
+// adtDestructor reports whether a rendered location ends in an ADT
+// destructor -- `r.ReadonlySet_v_set` rather than `r.set.Set_tree`. A
+// destructor reads a part out of a value, so there is nothing to hold
+// permission to, and asking for some crashed Silicon rather than being
+// reported.
+var adtDestructorRe = regexp.MustCompile(`\._v_[A-Za-z0-9_]+$|\.[A-Za-z0-9_]+_v_[A-Za-z0-9_]+$`)
+
+func adtDestructor(loc string) bool { return adtDestructorRe.MatchString(loc) }
+
+// inferTrigger picks the outermost term of a quantifier's body that mentions
+// every bound name and is a legal trigger: a string join, an index by a bound
+// name, or a call of a function. It answers false when no term qualifies.
+func (s *specTrans) inferTrigger(body string, names []string) (string, bool) {
+	src := implications(body)
+	e, err := parser.ParseExpr(src)
+	if err != nil {
+		return "", false
+	}
+	bound := map[string]bool{}
+	for _, n := range names {
+		bound[n] = true
+	}
+	found := ""
+	ast.Inspect(e, func(n ast.Node) bool {
+		if found != "" {
+			return false
+		}
+		x, ok := n.(ast.Expr)
+		if !ok || !s.triggerTerm(x, bound) {
+			return true
+		}
+		seen := map[string]bool{}
+		ast.Inspect(x, func(m ast.Node) bool {
+			if id, ok := m.(*ast.Ident); ok && bound[id.Name] {
+				seen[id.Name] = true
+			}
+			return true
+		})
+		if len(seen) == len(bound) {
+			found = src[x.Pos()-1 : x.End()-1] // ParseExpr's positions start at 1
+		}
+		return true
+	})
+	return found, found != ""
+}
+
+// triggerTerm: x may head a trigger, and nothing inside it is arithmetic or
+// a comparison, which no trigger may hold over a bound name.
+func (s *specTrans) triggerTerm(x ast.Expr, bound map[string]bool) bool {
+	head := false
+	switch x := x.(type) {
+	case *ast.BinaryExpr:
+		head = x.Op == token.ADD && (s.isStringOperand(x.X) || s.isStringOperand(x.Y))
+	case *ast.IndexExpr:
+		id, ok := ast.Unparen(x.Index).(*ast.Ident)
+		base := s.typeOfSpec(x.X)
+		// A slice element is aloc(arr, off + k): arithmetic, so no trigger.
+		head = ok && bound[id.Name] && (isStringy(base) || isSequence(x.X) || isArrayValue(base))
+	case *ast.CallExpr:
+		head = !triggerlessCall(x)
+	}
+	top := x
+	if !head {
+		return false
+	}
+	ok := true
+	ast.Inspect(x, func(m ast.Node) bool {
+		switch m := m.(type) {
+		case *ast.BinaryExpr:
+			if m.Op != token.ADD || !(s.isStringOperand(m.X) || s.isStringOperand(m.Y)) {
+				ok = false
+			}
+		case *ast.UnaryExpr:
+			ok = false
+		case *ast.IndexExpr:
+			// Below the head, a slice element would read as its location.
+			if m != top && !isStringy(s.typeOfSpec(m.X)) && !isSequence(m.X) {
+				ok = false
+			}
+		case *ast.CallExpr:
+			if triggerlessCall(m) {
+				ok = false
+			}
+		}
+		return ok
+	})
+	return ok
+}
+
+// triggerlessCall: the ghost language's own forms, which are not functions.
+func triggerlessCall(x *ast.CallExpr) bool {
+	id, ok := x.Fun.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	switch id.Name {
+	case "implies", "len", "cap", "acc", "accAll", "old", "oldAt", "view", "perm", "unfolding":
+		return true
+	}
+	return false
+}
+
+func isArrayValue(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	_, ok := typ.Underlying().(*types.Array)
+	return ok
+}
+
+// lookupTypeName resolves a name that is a type, in the package or the
+// universe; false for a function or anything else.
+func (s *specTrans) lookupTypeName(name string) (types.Type, bool) {
+	var obj types.Object
+	if s.sc.pkg != nil {
+		_, obj = s.sc.pkg.Scope().LookupParent(name, token.NoPos)
+	} else {
+		obj = types.Universe.Lookup(name)
+	}
+	if tn, ok := obj.(*types.TypeName); ok {
+		return tn.Type(), true
+	}
+	return nil, false
+}
+
+// sameKindConv: to and from are both string, both bool, or both int/int64.
+func sameKindConv(to, from types.Type) bool {
+	kind := func(t types.Type) string {
+		if t == nil {
+			return ""
+		}
+		b, ok := t.Underlying().(*types.Basic)
+		if !ok {
+			return ""
+		}
+		switch b.Kind() {
+		case types.String, types.UntypedString:
+			return "s"
+		case types.Bool, types.UntypedBool:
+			return "b"
+		case types.Int, types.Int64, types.UntypedInt:
+			return "i"
+		}
+		return ""
+	}
+	return kind(to) != "" && kind(to) == kind(from)
+}
+
+// ghostWords are the calls a specification reads as its own, never as a
+// conversion to a type of that name.
+var ghostWords = map[string]bool{"any": true, "implies": true, "old": true, "acc": true, "accAll": true, "len": true, "has": true, "ite": true, "view": true, "unfolding": true, "oldAt": true,
+	"strLtIrreflF": true, "strLtTransF": true, "strLtTotalF": true}
+
+// localGoType types a body local for a ghost statement: from `x := e`
+// (e's type) or `var x T`. Nil when undeclared, multi-valued, or when two
+// declarations disagree.
+func (t *translator) localGoType(fd *gnolang.FuncDecl, name string) types.Type {
+	if fd == nil || t.ti == nil {
+		return nil
+	}
+	var found types.Type
+	clash := false
+	note := func(typ types.Type) {
+		switch {
+		case typ == nil:
+			clash = true
+		case found == nil:
+			found = typ
+		case !types.Identical(found, typ):
+			clash = true
+		}
+	}
+	gnolang.Transcribe(fd, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if stage != gnolang.TRANS_ENTER {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		switch st := n.(type) {
+		case *gnolang.AssignStmt:
+			if st.Op != gnolang.DEFINE {
+				break
+			}
+			for i, l := range st.Lhs {
+				if ne, ok := l.(*gnolang.NameExpr); ok && string(ne.Name) == name {
+					if len(st.Lhs) != len(st.Rhs) {
+						note(nil)
+					} else {
+						note(t.ti.at(st.Rhs[i].GetSpan()))
+					}
+				}
+			}
+		case *gnolang.ValueDecl:
+			for _, ne := range st.NameExprs {
+				if string(ne.Name) == name {
+					if st.Type == nil {
+						note(nil)
+					} else {
+						note(t.ti.at(st.Type.GetSpan()))
+					}
+				}
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	if !clash {
+		return found
+	}
+	// A multi-value `:=` has no type in this walk, but go/types recorded
+	// one on the variable: accept it when it is the only type (R94).
+	var only types.Type
+	for _, typ := range t.localGo[name] {
+		switch {
+		case typ == nil:
+		case only == nil:
+			only = typ
+		case !types.Identical(only, typ):
+			return nil
+		}
+	}
+	return only
+}

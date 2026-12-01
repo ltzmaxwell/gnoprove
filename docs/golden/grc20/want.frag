@@ -1,0 +1,9 @@
+docs/golden/grc20/broken_transfer.gno PrivateLedger_Transfer
+docs/golden/grc20/broken_mint.gno PrivateLedger_Mint
+docs/golden/grc20/broken_transfer_reports_error.gno PrivateLedger_Transfer
+docs/golden/grc20/broken_transfer_from_moves.gno PrivateLedger_TransferFrom
+docs/golden/grc20/broken_transfer_from_spends.gno PrivateLedger_TransferFrom
+docs/golden/grc20/broken_transfer_from_other_allowance.gno PrivateLedger_TransferFrom
+docs/golden/grc20/broken_transfer_from_other_balance.gno PrivateLedger_TransferFrom
+docs/golden/grc20/broken_transfer_from_frame.gno PrivateLedger_TransferFrom
+docs/golden/grc20/broken_panicking_transfer.gno PrivateLedger_Transfer

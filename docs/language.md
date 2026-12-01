@@ -1,0 +1,1743 @@
+# gnoprove: the specification language
+
+The reference for what can be written in a `// @` comment. [docs/specs.md](specs.md)
+is the tour, with worked examples on real code; this file is the grammar, the
+expression language, every shipped module, and every refusal the translator can
+print. The last two parts are generated from the sources and checked by
+`check-specref.sh`; every Gno example here is run by `check-doc-examples.sh`.
+
+A specification is Gno written next to the Gno it constrains. The translator
+resolves its names against the real program and encodes it the way the code is
+encoded, so a clause names fields as the source does and never the encoding.
+
+## Clauses
+
+An annotation sits on the line above the declaration, loop or statement it is
+about. Several `// @` lines stack into one contract; a line that does not open
+with a keyword continues the one above it, so a long clause can be wrapped.
+
+```text
+annotation    = "// @" clause
+clause        = contract | ghost-stmt | slot | use | raw
+contract      = ("requires" | "ensures" | "invariant" | "preserves"
+                | "decreases") [expr]
+              | "nopanic" ["if" expr]
+              | ("requires" | "ensures") param "is" Contract ["(" ctx {"," ctx} ")"]
+ghost-stmt    = ("assert" | "assume" | "invariant" | "fold" | "unfold"
+                | "inhale" | "exhale") expr
+              | "after" ghost-stmt
+slot          = "slot" Contract
+use           = "use" '"' module '"' [" " Type]
+raw           = "raw" viper
+```
+
+A ghost declaration lives in a `/*@ ... @*/` block in the same file, ahead of
+the bodies that use it:
+
+```text
+ghost-block   = "/*@" {declaration} "@*/"
+declaration   = "predicate" Name "(" params ")" ["{" expr "}"]
+              | "pure func" Name "(" params ")" Type {clause} ["{" expr "}"]
+              | "assume func" ["(" recv ")" ] Name "(" params ")" [results] {clause}
+              | "assume pure func" ["(" recv ")" ] Name "(" params ")" [results] {clause}
+              | "contract" Name "(" params ")" "bool" {clause}
+```
+
+`predicate` with no body is abstract state the proof does not look inside;
+`pure func` with no body is definitional, pinned by its postconditions. Both
+are called like functions in a clause. A `pure func` **with** a body is the
+ghost language's lemma: the body is the proof, its `ensures` the fact it earns.
+Viper's own `lemma`/`function` keywords are not Gno, so they are reachable only
+through `// @raw`.
+
+Permissions, shares and the pool of expression forms are in
+[Expressions](#expressions).
+
+### `requires` and `ensures`
+
+A precondition holds at entry, a postcondition at every return. `result` is the
+declared function's result; with several, `result` is the first and `result2`,
+`result3`, … the rest (`res0`, `res1`, … also name them). A clause that mentions a parameter means the value
+passed in; the body may rename it freely.
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ requires n >= 0
+// @ ensures  result == n + 1
+func Next(n int) int {
+	return n + 1
+}
+```
+
+### `invariant`
+
+Inside a body, above a `for`, it is the loop invariant: it holds on entry and
+is preserved by every iteration. At the margin of the file, with a type name
+followed by `:`, it is a **type invariant**:
+
+```text
+type-invariant = "// @ invariant" Type ["(" binder ")"] ":" expr
+```
+
+Every exported entry that receives or returns a `*Type` owes it on exit; a
+margin `invariant` with no type name is a realm invariant, owed by every
+exported entry and established by package initialization: the initializers
+of the globals it names run at the head of the last `init` (one is
+synthesized when there is none), whose exit owes it. A predicate conjunct
+`init` does not `fold` is assumed there and listed on PREMISES as `assumed
+at genesis`, and it must grant nothing `init` already holds (asserted
+first). An objects tree declared zero or `avl.NewTree()` starts empty.
+The initializers are modelled only when every one of them, named or not,
+is side-effect-free by syntax (literals, globals, pure builtins, imported
+calls given no package state and no function value, and a call to a package
+function of this file whose body is one `return` of such an expression calling
+no package function and that takes no function or interface parameter, which
+is inlined). A global declared without a value starts at its zero value, a
+slice as the empty header (`testdata/initinline.gno`). Otherwise, as with two
+`init`s or a global declared in another file, the start is unknown: a sound
+failure, never a false proof.
+The binder is how the clause reads the type's fields.
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ invariant Counter(c): c.count >= 0
+type Counter struct {
+	count int
+}
+
+// @ requires owns(c.count)
+// @ ensures  owns(c.count)
+func (c *Counter) Bump() {
+	c.count = c.count + 1
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ requires n >= 0
+// @ ensures  result == n
+func Sum(n int) int {
+	s := 0
+	// @ invariant 0 <= i && i <= n && s == i
+	for i := 0; i < n; i++ {
+		s = s + 1
+	}
+	return s
+}
+```
+
+### `decreases`
+
+A termination measure over the parameters that falls by at least one on every
+recursive call or every turn of the loop. Bare `decreases` says the backend can
+see termination with no measure, which bounds nothing; when in doubt, write one.
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ requires n >= 0
+// @ decreases n
+// @ ensures  result >= 0
+func Count(n int) int {
+	if n == 0 {
+		return 0
+	}
+	return Count(n - 1)
+}
+```
+
+### `nopanic`
+
+A bare line on a function's contract. The claim is that the function returns
+whenever its `requires` hold -- no reachable panic and it terminates -- or the
+transaction runs out of gas or allocation; gas and the allocation limit are
+outside what the tool models, and are named here so the claim is read as
+written. The tool proves rows 1 (an explicit panic), 5 (division), 6 (a nil
+dereference) and 8 (a type assertion); every other panic source is refused
+rather than cut, and a loop or recursive call without a real `decreases` is
+refused too. An int-to-float or float-to-int conversion is refused until the
+prelude's round-trip axiom is guarded past 2^53 (T291). A measure a condition guards (`decreases n if c`) is refused,
+because it bounds the work only where the condition holds. A range loop over a
+slice, array, string or integer carries its own measure. A generated grant to a
+pointer's fields is `x != null ==> acc(...)` so it cannot prove the nil check
+for free, `==` on a type holding an interface anywhere (and such a switch tag
+or map key) is refused, and a `goto` is refused: a backward jump is a loop with
+no measure. A selector -- a field read or a value-method call -- that steps
+through an embedded pointer field the source leaves implicit is refused too,
+because only the root pointer carries a nil assert and a nil there panics.
+
+`// @ nopanic if C` bounds the claim: when the requires and C hold on entry,
+the function returns; every `ensures` still holds on every return, whatever C.
+C is read once at entry (`npif_F`) with Gno's meaning, so its sized
+arithmetic wraps as the VM's does (`a + 1 < 0` holds at MaxInt64); each row asserts `C ==> !panic`, and a
+panic path outside C still ends where the VM panics. Type assertions, banker
+`from`, realm write checks and every `-safety` check stay unconditional, and
+termination is owed whatever C. C may not use `old`, `result`/`resN`, `acc`,
+`reads`, `owns`, `Tree`, `raw`, `unfolding`, a quantifier, a realm value or a
+non-pure call, and a pure function may not carry it. The line and the
+certificate list `F if C`, C as written; a failure inside `npif_F` or a
+function C calls drops F. A nopanic (or `nopanic if`) caller asserts
+`npif_F(args)` right before the call, on the evaluated arguments and the state
+the call runs in (`// nopanic: callee condition`); if it cannot prove it, it is
+not listed. A caller that is not nopanic owes nothing: C is not a requires.
+Globals C names join F's frame, and so every caller's.
+
+Ghost text in a nopanic body is an allow-list, so nothing the author writes can
+cut the path to a panic. A `raw` line is accepted only as `assert E`,
+`fold E`, `unfold E`, `label Ident`, or exactly one call `Name(args)`. The
+whole line, call arguments included, is checked by a closed token set:
+identifiers, numbers, strings, operators and brackets, with no comment marker,
+no statement keyword, no `:=` or `;`, balanced brackets, a `[` only as indexing
+(right after an identifier, `)` or `]`), and `{` only as a quantifier trigger
+after `forall`/`exists`. No identifier in the line may name a Viper define. The
+call must be a Viper `method` with a body and a `decreases` that is not `*`,
+not `_` and not conditional, and whose whole declaration -- head and body,
+transitively -- holds no `assume`, `inhale`, `goto`, `label` or macro, and no
+`[e1, e2]` inhale-exhale. A translated Gno function is never a raw lemma,
+because Gno calls go through the clause's own allow-list. Every other raw line
+-- an `exhale`, `invariant` or `after`, a loop, `goto`, assignment, macro or raw
+contract clause -- is refused wherever it sits in a package that carries the
+clause: in a nopanic body, in a sibling function's body or contract, or at file
+level, and including an untranslated body where no ghost statement would see
+it. The ghost statements written without `raw` (`assert`, `fold`, `unfold`,
+`exhale`, `label`, `invariant`, `decreases`) stay available, and
+`decreases`/`invariant` on a `for` loop are loop specification, not raw text.
+
+A file carrying the clause may not declare Viper of its own: an author-written
+`/*@` block that holds a method, predicate, function, define, domain, axiom or
+field is refused, and a `/*@` block written inside a nopanic body is refused
+rather than dropped. Lemmas, predicates and ghost functions a body names must
+come from a shipped specification module or the generated encoding. A /p
+package's own package-level variable may not be written from a nopanic body --
+the VM panics on it and no realm stamp names it -- while a realm global keeps
+its write check.
+
+A ghost line that calls a pure function whose postcondition nothing checks (a
+bodiless one with an `ensures`, or a recursive one without a real `decreases`)
+is refused; every ghost function, raw lemma and speclib predicate a nopanic
+body uses is a callee for the report below.
+
+Float equality is not Viper's `==`: it is an uninterpreted `fEq(a, b): Bool`
+with no reflexivity axiom, so `x != x` is not proved false while a NaN makes it
+true on the VM. `==`/`!=` on a struct or array holding a float, and a switch
+whose tag holds one, compare float parts through `fEq`; a shape `fEq`
+cannot encode (an array longer than 64 elements, an array of structs) and a map
+with a float key are refused in every mode. A conversion to float32, a float32
+literal and a float32 arithmetic result are wrapped in `fRound32(x)`, which has
+no axiom `fRound32(x) == x`.
+
+Interface `==` with both sides interfaces compares each dynamic type the file
+names through the rules above; any other dynamic type (one from another
+package, reached through its API) goes through `ifaceEqU`, which only says
+values of different types differ. `Ref ==` stays only where a side is nil, a
+non-float basic value or a pointer, so `err == ErrX` for an `errors.New`
+sentinel still proves (premise: it holds a pointer). A struct or array with
+an interface part of any type (`error`, a named interface) compares that part
+the same way, so `p == p` proves for `P{ErrX}` with `ErrX` an `errors.New` of
+the file's own package, but not for `P{io.EOF}`, a sentinel from another
+package or a parameter; an array of such structs is refused. A map key keeps
+Viper equality on its interface parts (a known gap). In a contract, `==` on
+interfaces and structs is Viper's own: "the same object" (T296, T303).
+
+A nopanic body also refuses encodings that are consistent but say something
+false about the VM: `==`/`!=` on a struct or array holding a blank `_` field;
+a conversion between distinct named struct types or
+their pointers; and any type assertion or type switch when two types in the
+file share one tag (`nopanic: type tag collision between X and Y`). A range
+loop reads its subject from a snapshot taken before the loop, as the VM
+evaluates it once. A compound assignment is checked as the expanded
+`l = l op rhs`: `a <<= n`/`a >>= n` assert `n >= 0`, `a /= b`/`a %= b` assert
+`b != 0`, and `m[k]++` is refused as a nil map write. A store through `*p`,
+`p.f` or `a[i]` carries the same nil and bounds assert as the load, whatever
+the stored value's size.
+
+Calls resolve through the type checker's own objects: a package-level function
+is a call, while a function variable or an interface method is refused. Taking
+a value-receiver method value on a pointer asserts `p != null`, as calling it
+does. The `NOPANIC` report line prints each proved function, the `requires` the
+tool generated for it, and `(vacuous)` when its `requires` is `false` or, under
+`-vacuity` (and in a certificate), when a `nopanic if C` has a C that cannot
+hold together with the `requires` (the probe `assert !npif_F`); without
+`-verify` it says the functions translated rather than that they were proved.
+The line and the certificate drop a function unless every nopanic callee,
+lemma and ghost function it relies on is listed or verified as well. A
+certificate records the list only from a run with no timeout, exception or
+unattributed failure, and `-recheck` compares the list. Before either prints a
+list, the tool adds a method asserting `false` to a copy of the encoding and
+runs it: if that verifies, the encoding contradicts itself and the report says
+`NOPANIC: none (encoding proves false)` instead.
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ nopanic
+// @ requires b != 0
+func Half(a, b int) int {
+	return a / b
+}
+```
+
+### `assert` and `assume`
+
+Ghost statements, placed before the statement they sit above. `assert` is
+checked; `assume` (and `inhale`) is taken on trust and reported on PREMISES as
+`<Func>: <the clause, or its // reason> (assume)`, so a certificate lists it and
+`check-untested.sh` wants an oracle or an ALLOW reason for it. `fold`/`unfold`
+open and close a predicate, `inhale`/`exhale` are the raw permission moves, and `after <stmt>` places a ghost statement after
+the statement below it, once its operands have been read.
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ requires x != 0
+// @ ensures  result == x
+func Copy(x int) int {
+	// @ assume x > 0
+	return x
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ requires x > 0
+// @ ensures  result == x
+func Abs(x int) int {
+	// @ assert x > 0
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+type Node struct {
+	next *Node
+}
+
+/*@
+predicate Mem(n *Node) {
+	owns(n.next) && (n.next != nil ==> owns(Mem(n.next)))
+}
+@*/
+
+// @ requires reads(Mem(n), wildcard)
+// @ ensures  reads(Mem(n), wildcard)
+func Step(n *Node) bool {
+	// @ unfold reads(Mem(n), wildcard)
+	return n.next == nil
+}
+```
+
+### `use`
+
+Pulls a shipped module (or one under `-speclib`) into the file. The clause is
+file-scoped and is not part of the contract above which it happens to sit; the
+grammar is `// @ use "avl/ledger"`, and a module written over a type parameter
+takes the type after the quoted name. `gnoprove -speclist` names every shipped
+module; [Modules](#modules) lists what each declares.
+
+A quoted Gno import path imports that package's own API instead:
+`// @ use "gno.land/p/nt/grc721/v0"` declares the exported functions and
+methods a clause calls, as uninterpreted pure functions, and replaces the
+module its import would imply. The premise that they are reads is the
+author's; a call in a body still promises nothing, so its effects are
+forgotten.
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+import "strings"
+
+// @ use "std/strings"
+
+// @ ensures result == strings.Contains(s, s)
+func Has(s string) bool {
+	return strings.Contains(s, s)
+}
+```
+
+### `slot` and `is`
+
+`// @ slot C` marks an unexported function-typed field or package-level
+variable: every store into it owes the fit to contract `C`, and a call through
+it goes through the contract. An unmarked one refuses a stored function by name.
+`is` binds a callback parameter to a contract, and with it the right to call the
+callback; the contract's first parameters are the context the call supplies.
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+type box struct {
+	// @ slot Check
+	fn func(int) bool
+}
+
+/*@
+contract Check(x int) bool
+  ensures result == (x > 0)
+@*/
+
+// @ requires b != nil
+func (b *box) Run(x int) bool {
+	return b.fn(x)
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+type Node struct {
+	key int
+}
+
+/*@
+predicate Mem(n *Node) {
+	owns(n.key)
+}
+
+contract Visit(n *Node) bool
+  requires reads(Mem(n))
+  ensures  reads(Mem(n))
+@*/
+
+// @ requires reads(Mem(n))
+// @ requires cb is Visit(n)
+// @ ensures  reads(Mem(n))
+func walk(n *Node, cb func(*Node) bool) bool {
+	return cb(n)
+}
+```
+
+### Ghost declarations
+
+Predicates, pure functions, assumed contracts and callback contracts are
+declared once and bound or called many times. An `assume func` states what an
+imported function promises, and nothing checks it: every run reports it as a
+premise. A method's contract is written with a Gno receiver, `assume func (t
+*avl.Tree) Set(key string, value any) bool`, and the clauses follow on indented
+lines. A call to an `assume func` of a library (a `p/` or stdlib path, never a realm)
+whose arguments are basic values or pointers to this package's structs of such
+fields does not re-enter even when a function value of ours was made an
+interface: the contract is the call's whole effect, and a library keeps no value. Every static call into a `/r/` package outside init re-enters (the three-realm rule):
+a third realm that imports this one may have left code in the callee that calls back,
+so after it the model forgets what an exported function can reach, as after an interface call.
+In init the rule applies once a function value of ours has gone into a realm (or an interface): another realm may run it.
+
+**The exposed set** (gnoprove-realms.md §3), in realm code, is a flow-insensitive points-to fixpoint per package:
+abstract objects (allocation sites, each package variable's own storage, `ext` for what came from outside) flow
+between cells (package variables, every function's parameters, receivers and results, objects' fields and contents)
+by every assignment, initialiser, tuple assignment, range, call (own functions bound argument to parameter, a `/p/`
+call may store any argument, its receiver included, into another's contents and return any of them, unless an
+assumed contract bounds its frame (then only into the receiver, and its contents come back); `/p/` code runs
+under the realm's context, so it reaches the exported fields of the realm's own objects, never an unexported one),
+and return; `&x` points to x's cell, so `*p = v` reaches x; an entry called from
+outside is its own copy, so what it allocates for an outside caller is not the realm's own object. An expression or
+statement shape the walker does not model sends its operands out: unknown means out. Named results reach the
+results on any return, a type switch binds its value, a call through a function value returns what its literal or
+function returns, a promoted field is read and written through its embedding, and `&o.f` points to that field; a struct or array held by value (a field, an element, a local) is an object of its own, part of the one holding it, so `g.In.P = p` and a read of `g.In.P` meet (T110, `c110b-*`). Each `append` allocates a fresh backing array holding the old contents and the new elements, and `copy` into an empty destination one (`c110c-*`). A held `/p/` or unnamed object holds `ext` in every field (its holder may write them, borrow rule #2), a held or library-called literal gets `ext` in every parameter, and whatever is stored into an outside object leaves with it (`c110d-*`). A name resolves as go/types resolves it: a parameter or local named like a package variable or function is that local, in the flow and in a call's translation (`c110e-*`). Every sub-expression is evaluated, a number's or a
+boolean's included (a call inside one is wired); a multi-value call's results are spread over the parameters, a
+variadic parameter is a slice holding its arguments, a map's keys are its objects too, a callback handed to a
+library call is shown the receiver's contents and the other arguments, and an interface call is bound to every
+own method of that name, and over a `/p/` object to the library rule; a positional struct element fills its declared
+field; a called method value runs its method on the receiver it carries; a library constructor may keep its
+arguments; a test walks every fixture and `testdata/real` file and fails on
+any expression, argument, map key or callback the walker did not wire. Exits: an entry's results, an exported
+variable, an argument of a realm or dynamic call, and from a frame a literal's captures, `&x` and a method value's
+receiver handed out. Every object an exit reaches is exposed, through any field or content of a `/p/` or unnamed
+object and through the exported fields of the realm's own types; an exposed own object is also the receiver of its
+type's exported methods (borrow rule #1: they run under the realm for the holder), and a held function value or
+literal is called by the holder, so its results (and a literal's captures) are exits, to a fixpoint. One `EXPOSED` line
+names each with a witness path and how it left (`tree (returned by Ledger)`, `box (stored into tree by Add
+(returned by Ledger))`, `x (captured by the literal at v.gno:16, handed to c1.SetClosure)`). At every re-entry
+point, and at a call to a function of this package that reaches one, the frame's handed-out closures are lent
+(their captured cells come back unknown) and its handed-out locals' slots are forgotten; what an exposed object
+of a `/p/` or unnamed type holds (Ew) is forgotten too, besides what an exported function can reach; everything
+else is kept, and the invariant is assumed again. A realm invariant whose terms reach an Ew object is refused
+(`unsupported: invariant ... names ..., which left the realm by ...`): a holder may change it between
+transactions with no entry running (borrow rule #2). An `ensures` of an entry may name one: at its return it
+holds, and the next re-entry forgets it. A `/p/` method with a spec-module contract stores and returns only
+what its contract says: a premise, which the module's oracle tests on the VM. An outside object reached only as an
+argument (a parameter or receiver of an entry, a held literal's or library callback's parameter) is `ext:fresh`
+instead of `ext`: an invariant naming a variable that holds only such objects is not refused but premised
+(`holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument
+premise, gno-interrealm-v2 §3.2)`; a caller realm passing a persisted object of its own is outside this
+certificate), and the chalfresh oracle tests it; a variable that may also hold `ext` from a library result, a
+realm call's result or a holder's write is refused (`unsupported: invariant ... names ..., which may hold an object
+from another realm ...`). Known limit: the analysis is context-insensitive (one cell per
+parameter and allocation site) except that an entry called from outside is its own copy. A permission-only `requires` of an entry over package state is an
+assumption no caller can establish: REQUIRES lists it with its `// assumed at entry:` reason, or `(no reason given)`.
+
+**Lifted literals carry entry permissions** (T123). The inference that gives a named function `requires`/`ensures
+acc(globals().glob_x[, 1/2])` for each package variable its body reaches (full where it writes, `1/2` where it
+only reads, together with the slice-header, struct-field and element terms of T107a/T107d/T119) runs over a function
+literal's body too: the terms join the literal's `requires`/`ensures` after its `ClosureEnv(fval) && closureTag(fval)
+== N` clause with the same shares. The fnvalue trampolines forward the same terms per tag
+(`closureTag(fval) == N ==> acc(globals().glob_x)`), so a caller that holds the globals at the call keeps them after
+it, and a literal whose body touches a variable the enclosing exported function never held still fails at the call,
+not vacuously.
+
+**Inferred owned clauses** (T110), in realm code translated as a whole package (a file translated without its
+siblings infers none: their flows and calls are unseen). An own object is one the realm's code allocated (a literal,
+`new`, `make`, a variadic slice) or a package variable's own storage; `ext`, a library call's result and `&x` are not.
+A pointer to the realm's own package variable (`&x`, and `&x.f` of one) is stamped at the address-of
+(`inhale rlm(&x) == 1`), so a store through it is an own-context write; a pointer loaded back from own package
+storage whose targets are all such cells is stamped at the load too (`inhale rlm(p) == 1 // into own package
+storage`), and a field whose address is taken carries its cell whole, so the store through it has permission. At a call that auto-addresses a struct-valued own package variable, or passes an own pointer package variable whose cell holds only own sites, the variable's stamp is inhaled before the call in every function (`inhale rlm(globals().glob_g) == 1 // an own package var`, T119), so the callee's inferred `owned` precondition is discharged. A local whose address escapes into package state is stamped the same way: the allocation is the realm's, so the stamp survives the store into an element and the load back (T107d). A pointer local `p := &s` of a struct-valued package variable is an alias for the variable's location, so a field write through `p` carries the variable's field permissions.
+An own function whose pointer result cell holds own objects only gets `ensures owned(result)`, assumed after each call
+of it (`inhale rlm(r) == 1 // inferred: ensures owned(result) of get`), unless library code may have filled the cell
+with an object the flow does not track (its frozen package state): a read of an object a library call was handed, or
+of what it reaches (a library method's receiver included), a callback's parameter, an interface call's result, and what
+copies them. A call through a function or method value carries its arguments into the parameters of every literal,
+function and method the value may hold (`c110-litcap`: a closure storing an outside pointer into a captured local). A function writing through a pointer parameter
+owes `requires owned(p)`: of the realm's own type in any function (T102), of any other non-foreign type in an
+unexported helper, asserted at every call, a call through a function or method value the points-to result says may
+run it included (`assert rlm(r) == 1 // inferred: owned(p) of helper, which this call may run`). Nothing is inferred
+for a helper some way into which asserts nothing: its function or method value is exposed (an outside holder passes
+`ext`), it is a library callback, an interface call may run it, a method expression, a variadic one, or it reassigns
+`p`. A local a loop reassigns and writes through, whose cell holds own objects only, keeps `invariant owned(x)`,
+checked. An `INFERRED` line lists each clause, and a failure on one names it (`(inferred: owned(p), which helper
+owes)`); the certificate carries them in `inferred`. Pinned by `testdata/realms/chal-getter`, `chal-getter_bad`,
+`chal-getter_fv` and `chal-getter_fv_bad`. Ownership is not permission: an unannotated helper, getter or loop still lacks
+the field permission its writes need (`chal-getter`, `chal-getter_fv` fail only on `insufficient permission`), and
+`chal-getter_ann` states it as the author would (`owns(p.Bps)`, `ensures result == box`) beside the inferred clauses.
+
+**The write check and its order** (T108). Every write check names the reference the write is checked on -- for a slice
+its header, never `.slice_arr`, since reading a field would need the very permission the check is there to precede --
+and it is the first thing evaluated for that write, before the statement that needs permission to the location. A
+function with no contract therefore fails at the stamp check (`FAILED-WRITE`, the VM's panic) rather than at a
+permission it never had, which is what lets an imported realm's foreign write be reported (`c108-import-write`,
+`c108-writekind`). A write to a field of a value whose type is another realm's is the type axiom's: the assert is
+`rlm(o) == ctx` with `rlm(o)` fixed to that realm, so it fails by construction. Only where the assertion sits and
+which reference it names changed; the condition it asserts did not.
+
+**Writes through a `/p/` call** (T107c). A contract-less `/p/` or stdlib function or method runs under the caller's ctx, so it may write the object it is handed, and the VM refuses a write to another realm's object. At such a call, every pointer, slice, map or tree argument whose cell may hold a foreign object (`ext`: a realm call's result, a value read from another realm's variable, a `/p/` object a holder may have written, a non-crossing parameter from another realm) asserts `rlm(arg) == 1` (`a /p/ call may write its argument <arg>: the VM rejects a write to another realm's object`), and so does the receiver when its type is not the one that borrows the receiver (a `/p/` method on another realm's object borrows it and owes nothing). The assertion is emitted only when the Viper encoding holds the argument as a Ref (a pointer, slice, map or tree), never for a struct value, a basic value, a string or an interface holding a value, and never for `ext:fresh`: an entry's argument is unreal until the realm persists it, and then it is the realm's own (T115). A library result (a fresh, unreal object), an own allocation (even one handed out: it still carries this realm's stamp) and an empty cell are not foreign and are never asserted. The assertion carries a `// write check:` comment, so a failing one is reported as the VM's panic at that write. A slice's backing array is read through `perm(...) > none ==>`: a frame with no permission to the array cannot hand it over, so the check is vacuous there and the assertion cannot fail for permission. A callee with a spec-module contract, and a standard-library function the hand-written stubs model (`strings.Join`, `strings.Split`, `strconv.*`), is governed by that contract and gets no assertion. A write-through scanner (`writes.go`, shared with T107b) proves that a `/p/` callee whose body, transitively, never writes through the parameter needs none, so a read-only `/p/` function handed a foreign pointer verifies. The same scanner also proves when a `/p/` callee returns a closure (or a local function value holding one, transitively) whose body writes through a captured parameter: the closure carries the authority of the realm whose call created it, not the realm that stores or runs it, so the creating call owes the same assertion, `rlm(arg) == 1` (`the closure returned by <callee> may write its argument <arg> with this realm's authority: the VM rejects a write to another realm's object`). The certificate carries a WRITES-THROUGH line naming the callee and the argument. Pinned by `testdata/realms/c107c-launder-direct`, `c107c-launder-recv`, `c107c-launder_ok`, `c107c-readonly_ok`, `c107c-libresult_ok` and `c121-closureauth*`.
+
+**Frames** (T120). In realm code the translator tracks realm identity as an uninterpreted
+`frameOf(r): Int` (gnoprove-realms.md §2). Every crossing function (first parameter `cur realm`)
+mints a fresh frame id `top` and inhales `frameOf(cur) == top`; every other function, method and
+closure body takes a ghost `top: Int` from its caller. `cross(r)` translates to
+`assert frameOf(r) == top // cross: r must be the topmost crossing frame's cur`; `cur.Sub(name)`
+returns a realm value with the same `frameOf`; `r.IsCurrent()` is `frameOf(r) == top`. A realm
+value held in a struct, a closure environment or a package variable keeps its `frameOf`: the id is
+a property of the value, not of the scope that holds it.
+
+**Previous and origin** (T122). The other realm methods are frame relations too, read by the frame
+model rather than the opaque `std/realm` stub. `r.Previous()` is `framePrev(frameOf(r))`, the realm the
+frame that minted `r` was called from (`framePrev` of the tx root is the nil user realm); `r.PkgPath()`
+is `frameRealmPath(r)`, `r.Address()` is `frameRealmAddr(r)`, and `r.IsUser()`, `r.IsUserCall()`,
+`r.IsUserRun()` and `r.IsCode()` are the predicates `frameIsUser(r)`, `frameIsUserCall(r)`,
+`frameIsUserRun(r)` and `frameIsCode(r)`, with the same definitions the shipped `std/realm` stub carries
+(`frameIsUserCall`/`frameIsCode` from `frameRealmPath`, `frameIsUser` as their union, and a user realm's previous nil).
+A crossing call from a caller whose own `cur` is `c` assumes, in the callee's entry,
+`framePrev(frameOf(cur)) == c` with `frameRealmPath(c)` the caller's path, so `cur.Previous()` inside the
+callee is the caller's realm. For a package that loads `chain/banker`, a crossing entry also inhales the
+banker origin credit: the keeper credits the message's coins to the target realm before the call
+(banker: origin credit), so `coinbal(cur.Address(), d) >= originSend().AmountOf(d)` and `originSpent(d) == 0`
+when the previous frame is the user call. The runtime/unsafe frame stubs read the same relations:
+`PreviousRealm()` is `framePrev(top)`, `CurrentRealm()` is the realm of the topmost crossing frame,
+and `OriginCaller()` is `frameRealmAddr(frameOrigin(top))`, the user realm at the root of the chain. In a
+specification a realm method call translates to the same expression as in the body, so a `// @ requires`
+and a body read agree. The unsafe builtins themselves are not callable from a clause (they have no pure
+contract), so `std/realm` declares `currentRealm()`, `previousRealm()` and `originCaller()` as the pure
+words for them: each translates to the three expressions above, and a clause and the body's own read agree.
+A declaration with no ghost top -- a pure function -- cannot name one, and such a call is refused.
+
+**The exposure generator** (`exposure-gen`, run by `sh gen-exposure.sh`) checks the exposed set against a
+grammar of shapes rather than against hand-written challenges: one victim realm whose invariant names an avl
+tree, crossed with a catalogue of literal forms, bindings, containers, call forms and escape routes composed to
+depth 2 (fixed seed), each fixture with its VM filetest. A fixture gnoprove accepts that the VM breaks is a
+MISS; `oracle/EXPOSURE_GEN` lists the counts, every MISS by finding, and the controls (the tree never leaves),
+none of which may be refused. The holes it found (T111), an own-typed object handed out whose method returns
+an unexported field (F1) and a function literal returned through an own function (F2), are closed (T112): it reports
+`misses: 0`, and is the gate for the exposed set. `ci.sh unit` runs the translation half and fails on a fixture
+accepted that the file does not record.
+
+**The dynamic exposure oracle** (`sh check-exposure-dyn.sh`, T113) checks the static exposed set against the VM's
+object graph rather than the generator's translation shapes: it runs every `oracle/realms/*` filetest with
+`test.RunFiletest`, keeps the transaction store, and walks the stored objects from each object the transaction
+leaves reachable from another realm. Every reached object whose owner chain lands on the realm under test is a
+dynamic exposed unit, and each must map to an `EXPOSED` entry (by the package variable the witness hangs off and
+the field/index path the walker followed). A unit with no entry is a `MISS`; an entry never observed dynamically
+is recorded as over-approximation, and a realm whose analysis is refused is unchecked rather than a miss.
+`oracle/EXPOSURE_DYN` records the per-scenario and total counts (`misses: 0`); `ci.sh unit` runs it, and it needs
+no prover.
+
+**The filetest corpus** (`sh check-filetests.sh`, T104b) scores the realm model against gno's own interrealm
+tests: every `gnovm/tests/files/zrealm*.gno` and `*cross*.gno` of the pinned tree (one `-realms` directory each,
+its imports resolved as the VM's filetest runner resolves them, `gnovm/tests/stdlibs` and `filetests/extern`
+included; the imported `/r/` packages proved once each) and the realms of the 7 `interrealm_*.txtar`. Each verdict
+(REFUSED, FAILED-WRITE, FAILED, VERIFIES) meets the file's expected ending: an ownership panic of the VM (`readonly
+tainted`, `illegal conversion`, `cannot allocate`, `cannot cur-call`, `cross: rlm`, `cannot persist realm value`,
+`immutable post-init`) or a clean run. AGREE: the panic meets a failing write check or a realm-model refusal, or a
+clean run meets no failing write. DISAGREE: a panic the tool does not report (a soundness candidate) or a failing
+write the VM allows (an over-strict one). OTHER: an expected error of another kind, or a refusal outside the realm
+model. A txtar is scored one row per realm file it contains, the expected kind going to the realm the VM's message
+names, and where a filetest's `// Error:` names a `file.gno:LINE` the failing write must be blamed at that same line.
+A conversion that cuts the path is reported as a `CUT` at its site, which scores AGREE with `own:conversion`; the five
+known-open borrow-rule-#2 loopholes listed in `filetests/loopholes.txt` are OTHER (the model follows the spec), never
+DISAGREE or AGREE (T107d).
+`oracle/FILETESTS` lists every row and every DISAGREE; `-ci` (in `ci.sh unit`) is translation only and fails
+when a row's refusal drifts from the file.
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+/*@
+predicate NonNeg(c *Counter) {
+	owns(c.n) && c.n >= 0
+}
+
+pure func Twice(x int) int { x * 2 }
+@*/
+
+// @ requires reads(NonNeg(c), wildcard)
+// @ ensures  reads(NonNeg(c), wildcard)
+// @ ensures  Twice(c.n) >= 0
+func Bump(c *Counter) {
+	c.n = c.n + 1
+}
+
+type Counter struct {
+	n int
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+import "strings"
+
+/*@
+assume pure func strings.Count(s string, sub string) int
+  ensures result >= 0
+@*/
+
+// @ ensures result >= 0
+func N(s string) int {
+	return strings.Count(s, s)
+}
+```
+
+### `raw`
+
+The escape hatch: `// @ raw <Viper>` passes the rest of the line through
+verbatim, and a `/*@raw ... @*/` block passes a whole block. A raw assume is
+still reported as a premise, named by the `// reason` after it. A clause that
+fails to translate is reported, never silently passed through.
+
+## Expressions
+
+A clause expression is one Gno expression, translated against the real types.
+Below is what the translator accepts; anything else is refused by a message,
+listed in [Refusals](#refusals).
+
+```text
+expr        = quantifier | foreach | unfolding | implication | gno-expr
+quantifier  = ("forall" | "exists") Name Type "::" [{trigger}] expr
+foreach     = "for each" (Name | Name "," Name | "key" Name) "in" expr
+              ["where" expr] ":" expr
+trigger     = "{" term {"," term} "}"
+unfolding   = "unfolding" expr "in" expr
+implication = expr "==>" expr
+gno-expr    = Gno expression: literals, names, fields, indexing, calls,
+              unary "!" | "-", binary "||" "&&" "==" "!=" "<" "<=" ">" ">="
+              "+" "-" "*" "/" "%"
+builtin     = "acc" "(" loc ["," permission] ")" | "accAll" "(" slice ["," permission] ")"
+            | "old" "(" expr ")" | "len" "(" x ")" | "cap" "(" slice ")" | "has" "(" map "," key ")"
+            | "ite" "(" expr "," expr "," expr ")" | "view" "(" slice ")"
+            | "any" "(" expr ")" | expr "." "(" Type ")"
+permission  = fraction | "write" | "wildcard" | "none"
+sugar       = "owns" "(" loc ")" | "reads" "(" loc ["," fraction] ")" | "ownsAll" "(" slice ")"
+            | "held" "(" t "," k ")" | "object" "(" t "," k ")" | "balance" "(" t "," k ")"
+            | "total" "(" t ")" | "unchanged" "(" expr {"," expr} ")"
+            | "MaxInt64" | "MinInt64" | "result" | "result2" | ...
+```
+
+- **Operators.** Boolean and integer operators mean what Gno means. `==>` is
+  implication and may nest. Division and remainder are Gno's
+  (truncating, not Euclidean), and `+` on strings is concatenation. A float is
+  an uninterpreted value: comparisons and arithmetic on one go to the domain's
+  functions, and a float equality only means equality. Shifts, `&`, `|`, `^`
+  and `&^` are not in the language (see [Refusals](#refusals)).
+- **Quantifiers.** One variable per `forall`/`exists`; nested ones of the same
+  kind are one quantifier. A trigger is mandatory unless the body has a term
+  the prover can infer (a permission over slice elements is the exception):
+  without one the clause is refused, because an untriggered quantifier is a
+  gamble on the prover's inference.
+- **`old(e)`** is the value at entry, in postconditions.
+- **`for each`** is a quantifier over a collection, by its type:
+  `for each s in t: P` over a package `*avl.Tree` under `use "avl/objects" T`
+  is `forall k string :: {obj(t, k)} has(t, k) ==> P[obj(t, k)/s]`, and
+  `for each key k in t` triggers on `has(t, k)`; over a tree field of the struct
+  `use "avl/map" S` names, the element is `stored(t, k)` (nil when absent), with
+  no guard; over a `*bptree.BPTree` under `use "bptree/map"` it is
+  `bstored(t, k)` (nil when absent), with no guard either, so `where old(x) != nil`
+  ranges over the keys held on entry; over any other tree (avl/ledger)
+  the element is `bal(t, k)`, with no guard, and the body must name it; over a
+  slice it is `view(s)[k]` guarded by `0 <= k && k < len(view(s))` (and `old(x)`
+  is `old(view(s))[k]`); over an array `a[k]` guarded by `0 <= k && k < N`.
+  `where W` joins the guard (alone it is `W ==>`). A body that is itself a
+  `for each` makes one quantifier over both keys, triggered on both terms:
+  `for each i, x in s: for each j, y in s where i < j: x != y` says the
+  elements differ. The key is `k` unless named
+  (`for each k, x in t`), and a body naming an unnamed `k` is refused. A map
+  is refused by name: there is no map form.
+- **Readable words.** `owns(e)`, `reads(e)`, `reads(e, q)`, `ownsAll(s)` are
+  `acc(e)`, `acc(e, 1/2)`, `acc(e, q)`, `accAll(s)`; `held`, `object`,
+  `balance`, `total` are `has`, `obj`, `bal`, `sum` (`total`, never "supply":
+  it is the model's sum of balances); `unchanged(a, b)` is
+  `a == old(a) && b == old(b)`; `MaxInt64`, `MinInt64` are the int64 bounds.
+  A word is sugar only where it is called (the constants and `resultN`: where
+  named), and one that is also a parameter, result or package-level name is
+  refused by name. Each desugars to the clause it stands for, so the Viper is
+  the same (`testdata/sugar.gno` beside `sugar_old.gno`). The proved corpus
+  (`testdata/real`, `examples`, `replay`) is written in these words:
+  `check-sugar.sh` fails on an `acc(`, `forall`, `resN` or `obj`/`has`/`bal`/`sum`
+  call left outside a line `oracle/SUGAR_RAW` cites with its reason.
+- **Permissions.** `acc(x.f)` is a field, `acc(*p)` a pointer cell, `acc(s)` a
+  slice header, `acc(s[k])` one element, `acc(P(...))` a predicate. The second
+  argument is a fraction like `1/2`, or `write`, `wildcard`, `none`; a fraction
+  is a read share. `accAll(s)` is the header and every element up to the
+  capacity.
+- **Inferred permissions.** In a function with a contract, a pointer receiver
+  or parameter `p` the author gives no `acc` (nor `owns`/`reads`, nor a
+  predicate on `p`) gets `requires`/`ensures acc(p.f)` for each field the body,
+  or a callee's contract at that argument, writes, and `acc(p.f, 1/2)` for one
+  it only reads; `*p` of a non-struct is `acc(p)`, and a tree field an
+  operation reaches is `acc(p.t, 1/2) && acc(Tree(p.t))` (full under
+  `Set`/`Remove`; through a value receiver only `Tree`). It adds no separation,
+  so it is refused by name when `p` shares its type with another pointer of the
+  signature, is stored into package state, is reassigned or copied to a local,
+  has a method taken as a value, is a held `*T` outside an entry or a contract
+  naming its tree, or the body calls a package function with no contract. A
+  function with no `// @` line is left as before. PREMISES prints each inferred
+  clause (`inferred ownership: acc(o.owner) for F`); for an exported entry
+  holding any permission on a pointer it receives, inferred or written,
+  `separation: p assumed disjoint from package state and from the other
+  permissions of F`; and where the author writes a full share on one field of
+  two pointers of one type, `separation: a != b assumed by F (...)`: a caller
+  from another realm may pass the realm's own object, or one pointer twice.
+  Any entry (exported or escaping) whose requires grants one field through two
+  parameter-rooted receivers with shares summing past whole prints the same
+  premise naming them (`s.p != s.q`, `p != p.next`, `s[i] != s[j]`, three or more
+  as `p, q, r not all one object`), including the automatic `*int` grants of a
+  function with no contract and such a grant beside a global's (`p != g`).
+  A recursive predicate's unfoldings print once: `Tree(n) assumed to have no
+  cycle and no shared node`. Grants under a guard (`b ==> owns(p.n) && owns(q.n)`)
+  get no separation premise yet. A file writing `acc` outside `raw` gets
+  a one-line notice naming `owns`/`reads` (`testdata/infer.gno` beside
+  `infer_old.gno`).
+- **`has(m, k)`** is whether a map holds the key; `m[k]` is the zero value for a
+  key it does not, so the two are different claims. `len` is the length of a
+  string, a slice or a view; `ite(c, a, b)` is a value-level conditional;
+  `view(s)` is a slice's contents as a value, usable in a trigger where `s[k]`
+  is a location.
+- **String order.** A clause's `a < b` on strings is `strLt(a, b)`; three
+  recursive lemmas are words a clause can cite:
+  `strLtIrreflF(a)`: `!strLt(a, a)`;
+  `strLtTransF(a, b, c)`: `strLt(a, c)` from `strLt(a, b) && strLt(b, c)`;
+  `strLtTotalF(a, b)`: `a == b || strLt(a, b) || strLt(b, a)`.
+  The same facts as methods need `// @raw`.
+- **Indexing** works on a string (bytes), a `view`, a package array, a map, and
+  a slice element (as a location, or its value outside a trigger).
+- **Interfaces.** `any(v)` boxes a basic value; `v.(T)` unboxes one, and is the
+  only type assertion the clause language has. Every distinct type boxes under
+  its own tag, as the VM does: `any(int64(1)) != any(1)`, a named type (`address`,
+  `time.Duration`, a package's `type ID string`) is apart from its underlying one,
+  and `*T` is apart from `T`. An interface holding a nil `*T` is not nil, and
+  `x.(*T)` gives the nil back; `x.(I)` for an interface `I` is left open. A conversion `T(e)` is the value itself, and
+  only between string, bool, or int and int64 kinds. A pointer dereference `*p` names
+  the cell's value.
+- **Predicates and pure functions** are called as Gno calls. A call to
+  anything else in a clause is refused: the clause language has no function
+  values.
+- **Refused in a clause.** Unknown names and types; `%T` expression shapes the
+  walker does not know; a permission that is not a fraction; a map whose key or
+  value type has no encoding; an untriggered quantifier; operators outside the
+  list above; and a function value as a callee. Each is reported with the
+  clause text and the reason, never guessed.
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ requires owns(s)
+// @ requires len(s) == n
+// @ ensures  forall k int :: {s[k]} 0 <= k && k < n ==> s[k] == 0
+func Fill(s []int, n int) {
+	for i := 0; i < n; i++ {
+		s[i] = 0
+	}
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ requires owns(s)
+// @ ensures  exists k int :: {s[k]} 0 <= k && k < len(s) && s[k] == 0
+func Clear(s []int) {
+	s[0] = 0
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ ensures  c.n == old(c.n) + 1
+func (c *Counter) Inc() {
+	c.n++
+}
+
+type Counter struct {
+	n int
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ requires owns(m)
+// @ ensures  result == ite(has(m, k), m[k], 0)
+func Look(m map[string]int, k string) int {
+	return m[k]
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ ensures  !result || v.(int64) > 0
+func Pos(v any) bool {
+	n, ok := v.(int64)
+	return ok && n > 0
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ requires len(s) > 0
+// @ ensures  result == len(s)
+func N(s string) int {
+	return len(s)
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ requires ownsAll(s)
+// @ ensures  len(view(s)) == len(s)
+func Keep(s []int) int {
+	return len(s)
+}
+```
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+// @ requires len(s) > 0
+// @ ensures  result == view(s)[0]
+func First(s []int) int {
+	return s[0]
+}
+```
+
+## Modules
+
+A module is ghost text of exactly the shape a `/*@ ... @*/` block holds: a
+shipped `.spec` file under `speclib/`, pulled in by `// @ use "<name>"`, or a
+file of your own searched first under `-speclib <dir>`. Nothing here is written
+by hand: `gen-specref.sh` reads every `speclib/**/*.spec` and prints the block
+below, and `check-specref.sh` re-generates it and diffs, so a module cannot be
+added, renamed or given a clause without this reference changing.
+
+How a declared name is meant to be used, the trust each assumed method extends,
+and the callback contexts are argued in the `.spec` comments themselves. The
+block names every `predicate`, `pure func`, `assume pure func`, `assume func`
+and `contract`, with its clauses.
+
+<!-- BEGIN REF modules (generated by gen-specref.sh) -->
+```text
+addrset/set
+  predicate ASet(s *addrset.Set)
+  pure func amember(s *addrset.Set, addr address) bool
+    requires acc(ASet(s), wildcard)
+  pure func asize(s *addrset.Set) int
+    requires acc(ASet(s), wildcard)
+    ensures  result >= 0
+  assume func (s *addrset.Set) Add(addr address) bool
+    requires acc(ASet(s))
+    ensures  acc(ASet(s))
+    ensures  amember(s, addr) && result == !old(amember(s, addr))
+    ensures  forall b address :: {amember(s, b)} b != addr ==> amember(s, b) == old(amember(s, b))
+    ensures  asize(s) == old(asize(s)) + ite(result, 1, 0)
+  assume func (s *addrset.Set) Remove(addr address) bool
+    requires acc(ASet(s))
+    ensures  acc(ASet(s))
+    ensures  !amember(s, addr) && result == old(amember(s, addr))
+    ensures  forall b address :: {amember(s, b)} b != addr ==> amember(s, b) == old(amember(s, b))
+    ensures  asize(s) == old(asize(s)) - ite(result, 1, 0)
+  assume pure func (s *addrset.Set) Has(addr address) bool
+    requires acc(ASet(s), wildcard)
+    ensures  result == amember(s, addr)
+  assume pure func (s *addrset.Set) Size() int
+    requires acc(ASet(s), wildcard)
+    ensures  result == asize(s)
+
+avl/ledger
+  predicate Tree(t *avl.Tree)
+  pure func bal(t *avl.Tree, key string) int
+    requires acc(Tree(t), wildcard)
+    ensures  result >= 0
+    ensures  result <= sum(t)
+  pure func sum(t *avl.Tree) int
+    requires acc(Tree(t), wildcard)
+    ensures  result >= 0
+  pure func keyCount(t *avl.Tree) int
+    requires acc(Tree(t), wildcard)
+    ensures  result >= 0
+  pure func keyRank(t *avl.Tree, key string) int
+    requires acc(Tree(t), wildcard)
+    ensures  result >= 0
+  contract LedgerIterCb(t *avl.Tree, start string, end string, key string, value any) bool
+    requires acc(Tree(t), wildcard)
+    requires bal(t, key) == value.(int64)
+    requires (start == "" || start <= key) && (end == "" || key < end)
+    ensures  acc(Tree(t), wildcard)
+    ensures  bal(t, key) == value.(int64)
+  contract LedgerIterCbOffset(t *avl.Tree, offset int, count int, key string, value any) bool
+    requires acc(Tree(t), wildcard)
+    requires bal(t, key) == value.(int64)
+    requires ite(offset < 0, 0, offset) <= keyRank(t, key) && keyRank(t, key) < ite(offset < 0, 0, offset) + count
+    ensures  acc(Tree(t), wildcard)
+    ensures  bal(t, key) == value.(int64)
+  contract LedgerReverseIterCb(t *avl.Tree, start string, end string, key string, value any) bool
+    requires acc(Tree(t), wildcard)
+    requires bal(t, key) == value.(int64)
+    requires (start == "" || start <= key) && (end == "" || key <= end)
+    ensures  acc(Tree(t), wildcard)
+    ensures  bal(t, key) == value.(int64)
+  contract LedgerReverseIterCbOffset(t *avl.Tree, offset int, count int, key string, value any) bool
+    requires acc(Tree(t), wildcard)
+    requires bal(t, key) == value.(int64)
+    requires ite(offset < 0, 0, offset) <= keyCount(t) - 1 - keyRank(t, key) && keyCount(t) - 1 - keyRank(t, key) < ite(offset < 0, 0, offset) + count
+    ensures  acc(Tree(t), wildcard)
+    ensures  bal(t, key) == value.(int64)
+  assume func avl.NewTree() *avl.Tree
+    ensures  acc(Tree(result))
+    ensures  sum(result) == 0 && keyCount(result) == 0
+    ensures  forall k string :: {bal(result, k)} bal(result, k) == 0
+  assume func (t *avl.Tree) Get(key string) any
+    requires acc(Tree(t), 1/4)
+    ensures  acc(Tree(t), 1/4)
+    ensures  result == nil ==> bal(t, key) == 0
+    ensures  result != nil ==> result == any(int64(bal(t, key)))
+  assume func (t *avl.Tree) Set(key string, value any) bool
+    requires acc(Tree(t))
+    requires value.(int64) >= 0
+    ensures  acc(Tree(t))
+    ensures  bal(t, key) == old(value.(int64))
+    ensures  forall k string :: {bal(t, k)} k != key ==> bal(t, k) == old(bal(t, k))
+    ensures  sum(t) == old(sum(t)) - old(bal(t, key)) + old(value.(int64))
+  assume func (t *avl.Tree) Remove(key string) (any, bool)
+    requires acc(Tree(t))
+    ensures  acc(Tree(t))
+    ensures  bal(t, key) == 0
+    ensures  forall k string :: {bal(t, k)} k != key ==> bal(t, k) == old(bal(t, k))
+    ensures  sum(t) == old(sum(t)) - old(bal(t, key))
+  assume func (t *avl.Tree) Has(key string) bool
+    requires acc(Tree(t), 1/4)
+    ensures  acc(Tree(t), 1/4)
+  assume func (t *avl.Tree) Size() int
+    requires acc(Tree(t), 1/4)
+    ensures  acc(Tree(t), 1/4)
+  assume func (t *avl.Tree) GetByIndex(index int) (string, any)
+    requires acc(Tree(t), 1/4)
+    ensures  acc(Tree(t), 1/4)
+  assume func (t *avl.Tree) Iterate(start string, end string, cb avl.IterCbFn) bool
+    requires acc(Tree(t), 1/2)
+    requires cb is LedgerIterCb(t, start, end)
+    ensures  acc(Tree(t), 1/2)
+    ensures  keyCount(t) == old(keyCount(t))
+    ensures  forall k string :: {bal(t, k)} bal(t, k) == old(bal(t, k))
+  assume func (t *avl.Tree) ReverseIterate(start string, end string, cb avl.IterCbFn) bool
+    requires acc(Tree(t), 1/2)
+    requires cb is LedgerReverseIterCb(t, start, end)
+    ensures  acc(Tree(t), 1/2)
+    ensures  keyCount(t) == old(keyCount(t))
+    ensures  forall k string :: {bal(t, k)} bal(t, k) == old(bal(t, k))
+  assume func (t *avl.Tree) IterateByOffset(offset int, count int, cb avl.IterCbFn) bool
+    requires acc(Tree(t), 1/2)
+    requires cb is LedgerIterCbOffset(t, offset, count)
+    ensures  acc(Tree(t), 1/2)
+    ensures  keyCount(t) == old(keyCount(t))
+    ensures  forall k string :: {bal(t, k)} bal(t, k) == old(bal(t, k))
+  assume func (t *avl.Tree) ReverseIterateByOffset(offset int, count int, cb avl.IterCbFn) bool
+    requires acc(Tree(t), 1/2)
+    requires cb is LedgerReverseIterCbOffset(t, offset, count)
+    ensures  acc(Tree(t), 1/2)
+    ensures  keyCount(t) == old(keyCount(t))
+    ensures  forall k string :: {bal(t, k)} bal(t, k) == old(bal(t, k))
+
+avl/map
+  predicate MapTree(t *avl.Tree)
+  pure func stored(t *avl.Tree, key string) any
+    requires acc(MapTree(t), wildcard)
+  pure func countOf(t *avl.Tree, v any) int
+    requires acc(MapTree(t), wildcard)
+    ensures  result >= 0
+  assume func (t *avl.Tree) Get(key string) any
+    requires acc(MapTree(t), 1/4)
+    ensures  acc(MapTree(t), 1/4)
+    ensures  result == stored(t, key)
+  assume func (t *avl.Tree) Set(key string, value any) bool
+    requires acc(MapTree(t))
+    requires value != nil
+    ensures  acc(MapTree(t))
+    ensures  stored(t, key) == old(value)
+    ensures  forall k string :: {stored(t, k)} k != key ==> stored(t, k) == old(stored(t, k))
+    ensures  forall v any :: {countOf(t, v)} v != nil ==> countOf(t, v) == old(countOf(t, v)) - ite(old(stored(t, key)) == v, 1, 0) + ite(old(value) == v, 1, 0)
+    ensures  result == (old(stored(t, key)) != nil)
+  assume func (t *avl.Tree) Remove(key string) (any, bool)
+    requires acc(MapTree(t))
+    ensures  acc(MapTree(t))
+    ensures  stored(t, key) == nil
+    ensures  forall k string :: {stored(t, k)} k != key ==> stored(t, k) == old(stored(t, k))
+    ensures  forall v any :: {countOf(t, v)} v != nil ==> countOf(t, v) == old(countOf(t, v)) - ite(old(stored(t, key)) == v, 1, 0)
+    ensures  result0 == old(stored(t, key)) && result1 == (old(stored(t, key)) != nil)
+  assume func (t *avl.Tree) Has(key string) bool
+    requires acc(MapTree(t), 1/4)
+    ensures  acc(MapTree(t), 1/4)
+    ensures  result == (stored(t, key) != nil)
+  assume func (t *avl.Tree) Size() int
+    requires acc(MapTree(t), 1/4)
+    ensures  acc(MapTree(t), 1/4)
+
+avl/node
+  predicate Mem(n *Node) {
+  pure func S(n *Node) int
+    requires acc(Mem(n), wildcard)
+    ensures result >= 1
+  pure func maxH(a *Node, b *Node) int
+    requires acc(Mem(a), wildcard) && acc(Mem(b), wildcard)
+    ensures result >= 0
+  pure func H(n *Node) int
+    requires acc(Mem(n), wildcard)
+    ensures result >= 0
+  predicate TreeMem(t *Tree) {
+
+avl/objects
+  predicate TreeOf_T(t *avl.Tree)
+  pure func has(t *avl.Tree, key string) bool
+    requires acc(TreeOf_T(t), wildcard)
+  pure func obj(t *avl.Tree, key string) *T
+    requires acc(TreeOf_T(t), wildcard)
+    ensures  !has(t, key) ==> result == nil
+    ensures  result != nil ==> isT_T(result)
+  pure func keyOf(t *avl.Tree, o *T) string
+    requires acc(TreeOf_T(t), wildcard)
+  pure func size(t *avl.Tree) int
+    requires acc(TreeOf_T(t), wildcard)
+    ensures  result >= 0
+  pure func treeRank(t *avl.Tree, key string) int
+    requires acc(TreeOf_T(t), wildcard)
+    ensures  result >= 0
+    ensures  has(t, key) ==> result < size(t)
+  contract ObjectsIterCb(t *avl.Tree, start string, end string, key string, value any) bool
+    requires acc(TreeOf_T(t), 1/2)
+    requires has(t, key) && obj(t, key) == value && isT_T(value)
+    requires (start == "" || start <= key) && (end == "" || key < end)
+    ensures  acc(TreeOf_T(t), 1/2)
+    ensures  has(t, key) && obj(t, key) == value
+  contract ObjectsIterCbOffset(t *avl.Tree, offset int, count int, key string, value any) bool
+    requires acc(TreeOf_T(t), 1/2)
+    requires has(t, key) && obj(t, key) == value && isT_T(value)
+    requires ite(offset < 0, 0, offset) <= treeRank(t, key) && treeRank(t, key) < ite(offset < 0, 0, offset) + count
+    ensures  acc(TreeOf_T(t), 1/2)
+    ensures  has(t, key) && obj(t, key) == value
+  contract ObjectsReverseIterCb(t *avl.Tree, start string, end string, key string, value any) bool
+    requires acc(TreeOf_T(t), 1/2)
+    requires has(t, key) && obj(t, key) == value && isT_T(value)
+    requires (start == "" || start <= key) && (end == "" || key <= end)
+    ensures  acc(TreeOf_T(t), 1/2)
+    ensures  has(t, key) && obj(t, key) == value
+  contract ObjectsReverseIterCbOffset(t *avl.Tree, offset int, count int, key string, value any) bool
+    requires acc(TreeOf_T(t), 1/2)
+    requires has(t, key) && obj(t, key) == value && isT_T(value)
+    requires ite(offset < 0, 0, offset) <= size(t) - 1 - treeRank(t, key) && size(t) - 1 - treeRank(t, key) < ite(offset < 0, 0, offset) + count
+    ensures  acc(TreeOf_T(t), 1/2)
+    ensures  has(t, key) && obj(t, key) == value
+  assume func (t *avl.Tree) Set(key string, value any) bool
+    requires acc(TreeOf_T(t))
+    requires value != nil
+    ensures  acc(TreeOf_T(t))
+    ensures  has(t, key) && obj(t, key) == value && keyOf(t, value) == key
+    ensures  forall k string :: {obj(t, k)} k != key ==> has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
+    ensures  forall k string :: {obj(t, k)} k != key && has(t, k) && obj(t, k) != value ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))
+    ensures  result == old(has(t, key))
+    ensures  size(t) == old(size(t)) + ite(old(has(t, key)), 0, 1)
+  assume func (t *avl.Tree) Get(key string) any
+    requires acc(TreeOf_T(t), 1/4)
+    ensures  acc(TreeOf_T(t), 1/4)
+    ensures  result == obj(t, key)
+  assume func (t *avl.Tree) Remove(key string) (any, bool)
+    requires acc(TreeOf_T(t))
+    ensures  acc(TreeOf_T(t))
+    ensures  !has(t, key)
+    ensures  forall k string :: {obj(t, k)} k != key ==> has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
+    ensures  forall k string :: {obj(t, k)} k != key && has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))
+    ensures  result1 == old(has(t, key)) && result0 == old(obj(t, key))
+    ensures  size(t) == old(size(t)) - ite(old(has(t, key)), 1, 0)
+  assume func (t *avl.Tree) Has(key string) bool
+    requires acc(TreeOf_T(t), 1/4)
+    ensures  acc(TreeOf_T(t), 1/4)
+    ensures  result == has(t, key)
+  assume func (t *avl.Tree) Size() int
+    requires acc(TreeOf_T(t), 1/4)
+    ensures  acc(TreeOf_T(t), 1/4)
+    ensures  result == size(t)
+  assume func (t *avl.Tree) Iterate(start string, end string, cb avl.IterCbFn) bool
+    requires acc(TreeOf_T(t), 1/2)
+    requires cb is ObjectsIterCb(t, start, end)
+    ensures  acc(TreeOf_T(t), 1/2)
+    ensures  size(t) == old(size(t))
+    ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
+    ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+  assume func (t *avl.Tree) ReverseIterate(start string, end string, cb avl.IterCbFn) bool
+    requires acc(TreeOf_T(t), 1/2)
+    requires cb is ObjectsReverseIterCb(t, start, end)
+    ensures  acc(TreeOf_T(t), 1/2)
+    ensures  size(t) == old(size(t))
+    ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
+    ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+  assume func (t *avl.Tree) IterateByOffset(offset int, count int, cb avl.IterCbFn) bool
+    requires acc(TreeOf_T(t), 1/2)
+    requires cb is ObjectsIterCbOffset(t, offset, count)
+    ensures  acc(TreeOf_T(t), 1/2)
+    ensures  size(t) == old(size(t))
+    ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
+    ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+  assume func (t *avl.Tree) ReverseIterateByOffset(offset int, count int, cb avl.IterCbFn) bool
+    requires acc(TreeOf_T(t), 1/2)
+    requires cb is ObjectsReverseIterCbOffset(t, offset, count)
+    ensures  acc(TreeOf_T(t), 1/2)
+    ensures  size(t) == old(size(t))
+    ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
+    ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+
+avl/pkgmap
+  predicate Tree(t *avl.Tree)
+  pure func treeStored(t *avl.Tree, key string) any
+    requires acc(Tree(t), wildcard)
+  assume func avl.NewTree() *avl.Tree
+    ensures  acc(Tree(result))
+    ensures  forall k string :: {treeStored(result, k)} treeStored(result, k) == nil
+  assume func (t *avl.Tree) Get(key string) any
+    requires acc(Tree(t), 1/4)
+    ensures  acc(Tree(t), 1/4)
+    ensures  result == treeStored(t, key)
+  assume func (t *avl.Tree) Set(key string, value any) bool
+    requires acc(Tree(t))
+    requires value != nil
+    ensures  acc(Tree(t))
+    ensures  treeStored(t, key) == old(value)
+    ensures  forall k string :: {treeStored(t, k)} k != key ==> treeStored(t, k) == old(treeStored(t, k))
+    ensures  result == (old(treeStored(t, key)) != nil)
+  assume func (t *avl.Tree) Remove(key string) (any, bool)
+    requires acc(Tree(t))
+    ensures  acc(Tree(t))
+    ensures  treeStored(t, key) == nil
+    ensures  forall k string :: {treeStored(t, k)} k != key ==> treeStored(t, k) == old(treeStored(t, k))
+    ensures  result0 == old(treeStored(t, key)) && result1 == (old(treeStored(t, key)) != nil)
+  assume func (t *avl.Tree) Has(key string) bool
+    requires acc(Tree(t), 1/4)
+    ensures  acc(Tree(t), 1/4)
+    ensures  result == (treeStored(t, key) != nil)
+  assume func (t *avl.Tree) Size() int
+    requires acc(Tree(t), 1/4)
+    ensures  acc(Tree(t), 1/4)
+
+blog/post
+  assume func (b *blog.Blog) NewPost(publisher address, slug string, title string, body string, pubDate string, authors any, tags any) error
+    ensures result == nil ==> slug != "" && title != "" && body != ""
+  assume func checkErr(err error)
+    ensures err == nil
+
+bptree/map
+  predicate BTree(t *bptree.BPTree)
+  pure func bstored(t *bptree.BPTree, key string) any
+    requires acc(BTree(t), wildcard)
+  pure func bkeyOf(t *bptree.BPTree, v any) string
+    requires acc(BTree(t), wildcard)
+  assume func bptree.NewBPTree32() *bptree.BPTree
+    ensures  acc(BTree(result)) && acc(result.fanout) && result.fanout == 32
+    ensures  forall k string :: {bstored(result, k)} bstored(result, k) == nil
+  assume pure func (t *bptree.BPTree) Get(key string) any
+    requires acc(BTree(t), wildcard)
+    ensures  result == bstored(t, key)
+  assume func (t *bptree.BPTree) Set(key string, value any) bool
+    requires acc(BTree(t))
+    requires value != nil
+    ensures  acc(BTree(t))
+    ensures  bstored(t, key) == value && bkeyOf(t, value) == key
+    ensures  forall k string :: {bstored(t, k)} k != key ==> bstored(t, k) == old(bstored(t, k))
+    ensures  forall v any :: {bkeyOf(t, v)} v != value ==> bkeyOf(t, v) == old(bkeyOf(t, v))
+    ensures  result == (old(bstored(t, key)) != nil)
+  assume func (t *bptree.BPTree) Remove(key string) (any, bool)
+    requires acc(BTree(t))
+    ensures  acc(BTree(t))
+    ensures  bstored(t, key) == nil
+    ensures  forall k string :: {bstored(t, k)} k != key ==> bstored(t, k) == old(bstored(t, k))
+    ensures  forall v any :: {bkeyOf(t, v)} bkeyOf(t, v) == old(bkeyOf(t, v))
+    ensures  result0 == old(bstored(t, key)) && result1 == (old(bstored(t, key)) != nil)
+  assume pure func (t *bptree.BPTree) Has(key string) bool
+    requires acc(BTree(t), wildcard)
+    ensures  result == (bstored(t, key) != nil)
+  assume pure func (t *bptree.BPTree) Size() int
+    requires acc(BTree(t), wildcard)
+
+chain/banker
+  predicate Bank()
+  pure func coinbal(a address, d string) int
+    requires acc(Bank(), wildcard)
+    ensures  result >= 0
+  pure func coinTotal(d string) int
+    requires acc(Bank(), wildcard)
+    ensures  result >= 0
+  pure func ugnot(a address) int
+    requires acc(Bank(), wildcard)
+    ensures  result >= 0
+  pure func sentUgnot() int
+  assume pure func (c chain.Coins) AmountOf(denom string) int64
+  pure func validCoins(c chain.Coins) bool
+  pure func originSend() chain.Coins
+    ensures forall d string :: {result.AmountOf(d)} d == "ugnot" ==> result.AmountOf(d) == sentUgnot()
+    ensures forall d string :: {result.AmountOf(d)} result.AmountOf(d) >= 0
+    ensures validCoins(result)
+  pure func originSpent(d string) int
+    ensures  result >= 0
+  assume pure func unsafe.OriginSend() chain.Coins
+    ensures forall d string :: {result.AmountOf(d)} result.AmountOf(d) == originSend().AmountOf(d)
+    ensures validCoins(result)
+  assume pure func btype(b *banker.Banker) int
+  assume pure func bpkgaddr(b *banker.Banker) address
+  assume pure func bpkgpath(b *banker.Banker) string
+  assume func banker.NewBanker(bt banker.BankerType, rlm realm) *banker.Banker
+    requires bt != 0
+    requires bt < 4
+    requires bt == 1 ==> rlm.Previous().IsUserCall()
+    ensures  btype(result) == bt
+    ensures  bpkgaddr(result) == rlm.Address()
+    ensures  bpkgpath(result) == rlm.PkgPath()
+    ensures  forall d string :: {originSpent(d)} bt == 1 ==> originSpent(d) == 0
+  assume func banker.NewReadonlyBanker() *banker.Banker
+    ensures  btype(result) == 0
+  assume func (b banker.Banker) SendCoins(from address, to address, amt chain.Coins)
+    requires acc(Bank()) && acc(amt, 1/2)
+    requires validCoins(amt)
+    requires btype(b) != 0
+    requires from == bpkgaddr(b)
+    requires forall d string :: {coinbal(from, d)} coinbal(from, d) >= amt.AmountOf(d)
+    requires forall d string :: {amt.AmountOf(d)} btype(b) == 1 ==> originSpent(d) + amt.AmountOf(d) <= originSend().AmountOf(d)
+    ensures  acc(Bank()) && acc(amt, 1/2)
+    ensures  forall a address :: forall d string :: {coinbal(a, d)} coinbal(a, d) == old(coinbal(a, d)) + ite(a == to, amt.AmountOf(d), 0) - ite(a == from, amt.AmountOf(d), 0)
+    ensures  forall d string :: {coinTotal(d)} coinTotal(d) == old(coinTotal(d))
+    ensures  forall d string :: {originSpent(d)} btype(b) == 1 ==> originSpent(d) == old(originSpent(d)) + amt.AmountOf(d)
+  assume func (b banker.Banker) IssueCoin(addr address, denom string, amount int64)
+    requires acc(Bank())
+    requires btype(b) == 3
+    requires amount > 0
+    ensures  acc(Bank())
+    ensures  coinbal(addr, denom) == old(coinbal(addr, denom)) + amount
+    ensures  coinTotal(denom) == old(coinTotal(denom)) + amount
+    ensures  forall a address :: {coinbal(a, denom)} a != addr ==> coinbal(a, denom) == old(coinbal(a, denom))
+    ensures  forall d string :: {coinTotal(d)} d != denom ==> coinTotal(d) == old(coinTotal(d))
+  assume func (b banker.Banker) RemoveCoin(addr address, denom string, amount int64)
+    requires acc(Bank())
+    requires btype(b) == 3
+    requires amount > 0
+    ensures  acc(Bank())
+    ensures  coinbal(addr, denom) == old(coinbal(addr, denom)) - amount
+    ensures  coinTotal(denom) == old(coinTotal(denom)) - amount
+    ensures  forall a address :: {coinbal(a, denom)} a != addr ==> coinbal(a, denom) == old(coinbal(a, denom))
+    ensures  forall d string :: {coinTotal(d)} d != denom ==> coinTotal(d) == old(coinTotal(d))
+  assume pure func (b banker.Banker) GetCoin(addr address, denom string) int64
+    requires acc(Bank(), wildcard)
+    ensures  result == coinbal(addr, denom)
+  assume pure func (b banker.Banker) GetCoins(addr address) chain.Coins
+    requires acc(Bank(), wildcard)
+    ensures  forall d string :: {result.AmountOf(d)} result.AmountOf(d) == coinbal(addr, d)
+  assume pure func (b banker.Banker) TotalCoin(denom string) int64
+    requires acc(Bank(), wildcard)
+    ensures  result == coinTotal(denom)
+
+commondao/council
+  assume pure func (dao commondao.CommonDAO) ID() uint64
+    ensures result == dao.id
+  assume func (dao commondao.CommonDAO) Council() *addrset.ReadonlySet
+    ensures acc(result.set, wildcard) && result.set == dao.council
+  assume pure func (r addrset.ReadonlySet) Has(addr address) bool
+    requires acc(ASet(r.set), wildcard)
+    ensures  result == amember(r.set, addr)
+
+gov/dao
+  pure func allowedDAOsEmpty() bool
+  pure func allowedDAO(pkg string) bool
+  assume func dao.InAllowedDAOs(pkg string) bool
+    ensures result == (allowedDAOsEmpty() || allowedDAO(pkg))
+
+grc20/ledger
+  predicate Ledger(l *grc20.PrivateLedger)
+  pure func gbal(l *grc20.PrivateLedger, a address) int
+    requires acc(Ledger(l), wildcard)
+  pure func gsupply(l *grc20.PrivateLedger) int
+    requires acc(Ledger(l), wildcard)
+  assume pure func (t grc20.Token) BalanceOf(a address) int64
+    requires acc(Ledger(t.ledger), wildcard)
+    ensures  result == gbal(t.ledger, a)
+  assume pure func (t grc20.Token) TotalSupply() int64
+    requires acc(Ledger(t.ledger), wildcard)
+    ensures  result == gsupply(t.ledger)
+  assume func grc20.NewToken(name string, symbol string, decimals int, id seqid.ID, rlm realm) (*grc20.Token, *grc20.PrivateLedger)
+    ensures acc(Ledger(result1)) && gsupply(result1) == 0
+    ensures acc(result0.id) && acc(result0.name) && acc(result0.symbol) && acc(result0.decimals)
+    ensures acc(result0.ledger) && acc(result0.origRealm) && result0.ledger == result1
+  assume func (l *grc20.PrivateLedger) Mint(a address, amount int64) error
+    requires acc(Ledger(l))
+    ensures  acc(Ledger(l))
+    ensures  result == nil ==> gbal(l, a) == old(gbal(l, a)) + amount && gsupply(l) == old(gsupply(l)) + amount
+  assume func (l *grc20.PrivateLedger) Burn(a address, amount int64) error
+    requires acc(Ledger(l))
+    ensures  acc(Ledger(l))
+    ensures  result == nil ==> gbal(l, a) == old(gbal(l, a)) - amount && gsupply(l) == old(gsupply(l)) - amount
+
+grc20/token
+  pure func tokName(t *grc20.Token) string
+  pure func tokSymbol(t *grc20.Token) string
+  assume func grc20.NewToken(name string, symbol string, decimals int, id seqid.ID, rlm realm) (*grc20.Token, *grc20.PrivateLedger)
+    ensures result0 != nil && tokName(result0) == name && tokSymbol(result0) == symbol
+    ensures acc(result0.id, wildcard) && acc(result0.name, wildcard) && acc(result0.symbol, wildcard)
+    ensures acc(result0.decimals, wildcard) && acc(result0.ledger, wildcard) && acc(result0.origRealm, wildcard)
+
+ownable/owner
+  predicate Owned(o *ownable.Ownable)
+  pure func ownerOf(o *ownable.Ownable) address
+    requires acc(Owned(o), wildcard)
+  assume func ownable.NewWithAddress(addr address) *ownable.Ownable
+    ensures result != nil && acc(Owned(result)) && ownerOf(result) == addr
+  assume func (o *ownable.Ownable) OwnedBy(addr address) bool
+    requires o != nil ==> acc(Owned(o), 1/4)
+    ensures  o != nil ==> acc(Owned(o), 1/4)
+    ensures  result == (o != nil && addr == ownerOf(o))
+  assume pure func (o *ownable.Ownable) Owner() address
+    requires o != nil ==> acc(Owned(o), wildcard)
+    ensures  o == nil ==> result == ""
+    ensures  o != nil ==> result == ownerOf(o)
+  assume func (o *ownable.Ownable) TransferOwnership(_ int, rlm realm, newOwner address) error
+    requires o != nil ==> acc(Owned(o))
+    ensures  o != nil ==> acc(Owned(o))
+    ensures  result == nil ==> o != nil && callerOf(rlm) == old(ownerOf(o)) && ownerOf(o) == newOwner && newOwner.IsValid()
+    ensures  result != nil && o != nil ==> ownerOf(o) == old(ownerOf(o))
+  assume func (o *ownable.Ownable) DropOwnership(_ int, rlm realm) error
+    requires o != nil ==> acc(Owned(o))
+    ensures  o != nil ==> acc(Owned(o))
+    ensures  result == nil ==> o != nil && callerOf(rlm) == old(ownerOf(o)) && ownerOf(o) == ""
+    ensures  result != nil && o != nil ==> ownerOf(o) == old(ownerOf(o))
+
+std/address
+  assume pure func (a address) IsValid() bool
+  assume pure func (a address) String() string
+    ensures result == a
+
+std/calls
+  assume func (b *strings.Builder) Grow(n int)
+  assume func (b *strings.Builder) WriteByte(c byte) error
+    ensures result == nil
+  assume func (b *strings.Builder) String() string
+  assume func (re *regexp.Regexp) MatchString(s string) bool
+  assume func chain.Emit(typ string, attrs ...string)
+  assume pure func runtime.ChainHeight() int64
+    ensures result >= 0
+  assume pure func runtime.ChainID() string
+  assume func (r realm) String() string
+
+std/overflow
+  assume func overflow.Add64p(a int64, b int64) int64
+    ensures result == a + b
+    ensures -9223372036854775808 <= result && result <= 9223372036854775807
+  assume func overflow.Sub64p(a int64, b int64) int64
+    ensures result == a - b
+    ensures -9223372036854775808 <= result && result <= 9223372036854775807
+
+std/realm
+  assume pure func (r realm) Address() address
+  assume pure func (r realm) PkgPath() string
+  assume pure func (r realm) Previous() realm
+  assume pure func (r realm) IsCode() bool
+    ensures result == (r.PkgPath() != "")
+  assume pure func (r realm) IsUserCall() bool
+    ensures result == (r.PkgPath() == "")
+  assume pure func (r realm) IsUserRun() bool
+  assume pure func (r realm) IsUser() bool
+    ensures result == (r.IsUserCall() || r.IsUserRun())
+  assume pure func (r realm) IsEphemeral() bool
+  assume pure func (r realm) Subpath() string
+  assume func (r realm) IsCurrent() bool
+  pure func callerOf(r realm) address { r.Previous().Address() }
+
+std/strconv
+  assume pure func strconv.Itoa(i int) string
+    ensures len(result) >= 1 && (result[0] == 45) == (i < 0)
+    ensures forall k int :: 0 <= k && k < len(result) && (k > 0 || i >= 0) ==> 48 <= result[k] && result[k] <= 57
+  assume func strconv.Atoi(s string) (int, error)
+    ensures forall n int :: {strconv.Itoa(n)} -9223372036854775808 <= n && n <= 9223372036854775807 && s == strconv.Itoa(n) ==> result0 == n && result1 == nil
+  assume pure func strconv.FormatUint(i uint64, base int) string
+    ensures base == 10 ==> len(result) >= 1 && (len(result) == 1) == (i < 10)
+    ensures forall k int :: base == 10 && 0 <= k && k < len(result) ==> 48 <= result[k] && result[k] <= 57
+    ensures base == 10 && i > 0 ==> len(result) >= 1 && result[0] != 48
+    ensures base == 10 && i <= 9223372036854775807 ==> result == strconv.Itoa(i)
+
+std/strings
+  assume pure func strings.Contains(s string, substr string) bool
+    ensures exists a string :: exists b string :: result ==> s == a + (substr + b)
+    ensures forall a string :: forall b string :: s == a + (substr + b) ==> result
+  assume pure func strings.HasPrefix(s string, prefix string) bool
+    ensures exists b string :: result ==> s == prefix + b
+    ensures forall b string :: s == prefix + b ==> result
+  assume pure func strings.HasSuffix(s string, suffix string) bool
+    ensures exists a string :: result ==> s == a + suffix
+    ensures forall a string :: s == a + suffix ==> result
+  assume pure func strings.Index(s string, substr string) int
+    ensures -1 <= result
+    ensures result >= 0 ==> result + len(substr) <= len(s)
+    ensures forall k int :: result >= 0 && 0 <= k && k < len(substr) ==> result + k < len(s) && s[result + k] == substr[k]
+    ensures (result == -1) == !strings.Contains(s, substr)
+  assume pure func strings.Repeat(s string, count int) string
+    ensures count >= 0 ==> len(result) == len(s) * count
+    ensures forall k int :: count > 0 && 0 <= k && k < len(s) ==> k < len(result) && result[k] == s[k]
+    ensures forall k int :: count >= 0 && 0 <= k && k + len(s) < len(result) ==> result[k + len(s)] == result[k]
+  assume pure func strings.TrimSpace(s string) string
+    ensures exists a string :: exists b string :: s == a + (result + b)
+    ensures len(result) > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13)
+    ensures len(result) > 0 ==> result[len(result) - 1] != 32 && (result[len(result) - 1] < 9 || result[len(result) - 1] > 13)
+    ensures len(s) > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[len(s) - 1] < 128 && s[len(s) - 1] != 32 && (s[len(s) - 1] < 9 || s[len(s) - 1] > 13) ==> result == s
+```
+<!-- END REF modules -->
+
+## Refusals
+
+When the translator cannot model a construct honestly it refuses it and names
+the construct; it never guesses. `gen-specref.sh` finds every `errorf(` call
+whose message says `unsupported` or `refus`, and the table below is that
+catalogue: the message template and one line of what to do about it. Templates
+built at run time (a `fmt.Sprintf` argument, or a format chosen by a variable)
+are not here, because there is no fixed text to list. `check-specref.sh`
+re-generates the table and diffs it.
+
+Five of them, in the constructs people meet first:
+
+<!-- gnoprove: refuses "no term that can trigger it" -->
+```go
+package clauses
+
+// @ ensures forall k int :: k > 0
+func Any() bool {
+	return true
+}
+```
+
+The quantifier has no term the prover can pick out, so the clause is refused
+rather than guessed. Name one in a trigger: `forall k int :: {f(k)} ...`.
+
+<!-- gnoprove: refuses "delete is unsupported" -->
+```go
+package clauses
+
+func Clear(m map[string]int) {
+	delete(m, "k")
+}
+```
+
+Viper's map has no removal: a key once present stays in the model. Model the
+deleted entry with a sentinel, or keep a separate set of live keys.
+
+<!-- gnoprove: refuses "recover() is unsupported" -->
+```go
+package clauses
+
+func Recover() any {
+	return recover()
+}
+```
+
+A recovered panic returns through a path the model cuts, so there is no honest
+translation of `recover()`. Leave the panic path out of the proved function.
+
+<!-- gnoprove: refuses "operator << is not in the ghost language" -->
+```go
+package clauses
+
+// @ requires x << 1 > 0
+func Shift(x int) int {
+	return x * 2
+}
+```
+
+Shifts are not modelled: the width of the integer that shifts is not known
+here, so which bits leave the top is not either. State the arithmetic without
+the shift, or use `// @raw`.
+
+<!-- gnoprove: refuses "unary ^ is not in the ghost language" -->
+```go
+package clauses
+
+// @ requires ^x > 0
+func Flip(x int) int {
+	return -x
+}
+```
+
+The same holds for bitwise not, `&`, `|` and `&^`: integer width is
+uninterpreted, so the result of a bit operation is not a number the model can
+reason about.
+
+<!-- BEGIN REF refusals (generated by gen-specref.sh) -->
+| Message template | What to do |
+| --- | --- |
+| `` %T is not in the ghost language yet; use `// @raw` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s is not a basic type: nothing to unbox` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s is unsupported inside a verified loop` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s is unsupported: %s is an imported type whose fields its own methods own` | import the package that declares the name |
+| `%s is unsupported: field %s is a struct held by reference` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s is unsupported: field %s is an array this package slices, so copying the header would share the buffer Go copies` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s is unsupported: no element type for field %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s over %s has no term that can trigger it; write one as {term}` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s's clauses on self are unsupported unless its requires and ensures say the same: the value carries them across every call` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `&%s{...} is unsupported: its fields are not known` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` has no field %s `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` has no pure contract, so a specification cannot call it `` | supply a function literal, package function or method value that fits the contract |
+| `` `%s` is not a pointer `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` is not a struct `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` is promoted through an embedded field this cannot read out `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `// @ slot %s` on %s is unsupported: %s has the shape %s `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `` `// @ slot %s` on %s is unsupported: it is not of function type `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `` `// @ slot %s` on %s is unsupported: its type has pointer methods, and one can store into the slot with no fit `` | keep the value behind an address; a copy would share what Go copies |
+| `` `// @ slot %s` on %s is unsupported: no contract named %s `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `` `// @ slot %s` on the exported %s is unsupported: an exported slot can be stored into from another package, which owes no fit `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `a call that may re-enter is unsupported in %s, which holds the tree %s of objects at half share: its caller would keep what the re-entry changed` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``a composite literal of `%s` in a specification: a key must name a field`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` a composite literal of `%s` in a specification: it has no field `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``a composite literal of `%s` in a specification: its fields are not known here`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``a composite literal of `%s` in a specification: its value has no encoding here`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``a composite literal of `%s` in a specification: more values than fields`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``a composite literal of `%s` in a specification: only a struct value is a term here`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``a composite literal of `%s` in a specification: the zero of field `%s` has no literal`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `a compound assignment to a field, element or entry whose target makes a call is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `a defer inside a deferred function literal is unsupported: lift it into a named function` | move the deferred work into the body, or state it only in `// @raw` |
+| `a defer inside a loop is unsupported: it may run a number of times the model does not count` | move the deferred work into the body, or state it only in `// @raw` |
+| `a deferred call's argument %s is unsupported: its type is not known here, so it cannot be evaluated at the defer` | move the deferred work into the body, or state it only in `// @raw` |
+| `a deferred closure that returns a value is unsupported: Go discards it` | move the deferred work into the body, or state it only in `// @raw` |
+| `a function literal that assigns the captured %s is unsupported: it has no cell` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `a labelled %s is unsupported%s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `a map with this key or value type is not in the ghost language` | use a map key and value type the ghost language carries |
+| `a map with this key or value type is unsupported` | use a map key and value type the ghost language carries |
+| `a method promoted through an embedded field is unsupported here: the field .%s cannot be read out of the value it sits in` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `a permission is a fraction like 1/2, or write or wildcard` | hold the share the contract asks for, and give it back unchanged |
+| `a return inside a loop that contains an opaque call is unsupported here: break out of the loop first` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `a simultaneous assignment to a map entry is unsupported` | use a map key and value type the ghost language carries |
+| `a simultaneous assignment to this kind of target is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `a slice of this element type is not supported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `a type switch is not an expression` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `acc needs a location: a field, a *pointer, s[i], a slice or a predicate` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `acc on %s is not a location: it reads a field out of a struct value, and the parts of a value have no addresses` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `acc on this index is not supported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `acc takes a location and an optional fraction` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `accAll is for a slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `accAll takes a slice and an optional fraction` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `an elided &%s{...} element is unsupported: %s has a function field` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `an implication needs both sides` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `an initial value for the slot %s is unsupported: store it in a function, where the store owes its fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `an opaque call may change what predicate %s holds, which the file never declares: this is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `an operand read before a later call cannot be copied: this expression is unsupported here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `append with nothing to append is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `appending these two values is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `appending to this value is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `argument %d of %s on the opaque %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `assigning a call's results to the addressed struct %s with = is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `assigning a field through an explicit dereference (*p).%s is unsupported: write p.%s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `assigning a sliced array field from another one is unsupported: it would share their buffers` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `assigning a struct value to the package-level %s is unsupported: it is stored as a reference, and this would write a value` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `assigning to a package-level variable is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `assigning to the promoted field .%s is unsupported: it sits in an embedded value, which has no location of its own here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `assignment operator %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `calling %s on %s, a tree of *%s objects, is unsupported: avl/objects models Set, Get, Remove, Has, Size and the four Iterate methods` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `calling %s on %s, a tree of the avl/map struct %s, is unsupported: avl/map models Get, Set, Remove, Has and Size` | use a map key and value type the ghost language carries |
+| `calling %s on the opaque %s: only a one-result method may appear in a specification` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `calling .%s on an unnamed type is unsupported: there is no declaration to call` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `calling Set in a specification is unsupported: a contract cannot write the value-map tree` | supply a function literal, package function or method value that fits the contract |
+| ``calling a function value is unsupported without a contract bound to it; see `is` in the README`` | supply a function literal, package function or method value that fits the contract |
+| `calling the variadic %s is unsupported here: its arguments cannot be packed into a slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `cannot assert to %s in a specification` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``cannot dereference `%s` in a specification`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `cannot parse: %v` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `cannot quantify over %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``cannot tell what `%s` is`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``cannot tell what type `%s` names`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `cap takes one slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `capturing the sliced array %s in more than one function literal is unsupported: its elements would be shared between the closures` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `changing a map while ranging over it is unsupported: the keys are listed once, at entry` | use a map key and value type the ghost language carries |
+| `composite literal of %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `converting %s to %s is unsupported: %s has no field %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `converting %s to a string is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `converting a function value to an interface is unsupported: a closure carries no type tag, so asserting it back has nothing to test` | keep the dynamic type known where the clause reads it |
+| `converting to %s is unsupported: it holds the slot %s, which a converted value would fill with no fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `copy from a string is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `copying into this value is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `delete is unsupported: Viper's map has no way to remove a key` | use a map key and value type the ghost language carries |
+| `has needs a map` | use a map key and value type the ghost language carries |
+| `has takes a map and a key` | use a map key and value type the ghost language carries |
+| `indexing %s is unsupported` | index a string, a sequence, a package array or a map the ghost language carries |
+| `` indexing this is not in the ghost language yet; use `// @raw` `` | index a string, a sequence, a package array or a map the ghost language carries |
+| `ite takes a condition and two results` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `len takes one argument` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `make of a non-slice is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `make without a length is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `min and max of floats are unsupported: floats are uninterpreted here, and on a NaN or a signed zero the result is not a comparison's pick` | keep floats out of the proved code, or state the fact only in `// @raw` |
+| `new of this type is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `old takes one argument` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `only a function or a method may be called in a specification` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `operator %s is not in the ghost language` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `operator %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `operator %s on a float is not in the ghost language` | keep floats out of the proved code, or state the fact only in `// @raw` |
+| `operator %s on a float is unsupported` | keep floats out of the proved code, or state the fact only in `// @raw` |
+| ``owned(p) needs the package path: a `// PKGPATH:` line or a gnomod.toml`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `passing %s to a call in a package-level initializer is unsupported: the package invariant is not yet established, and the callee may call it` | state the invariant in a form that translates, or drop what owes it |
+| `passing the %d results of a call straight to %s is unsupported here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `passing the method value .%s is unsupported: it is a function value with no contract bound to it` | supply a function literal, package function or method value that fits the contract |
+| `passing the method value .%s where %s is required is unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `passing the results of %s straight to %s is unsupported: its results are not known here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `ranging over a map with = is unsupported: the key and value would be loop-local copies` | use a map key and value type the ghost language carries |
+| `ranging over a string with its index is unsupported: the index counts bytes and the value is a code point` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `ranging over an array pointer is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `ranging with = into a target that is not a variable is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `ranging with = into the addressed struct %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `recover() is unsupported in %s: a recovered panic returns through a path the model cuts` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `slicing a local array is unsupported: it is a value here, so the slice could not write back to it (an array FIELD the package slices does live on the heap)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `slicing an array element, xs[i][lo:hi], is unsupported: the element is a value here, and no box holds it` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `slicing the array field .%s of a struct used by value is unsupported: every copy of the struct would need its own buffer` | hold the value where the model gives it a location; a copy shares what Go copies |
+| `slicing the package-level array %s is unsupported: it is a value here, and no box holds it` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` storing %s in %s is unsupported: it has no contract; mark it `// @ slot C` `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `storing %s in %s is unsupported: it is read through the package-level %s, whose permission and env the store does not carry` | hold the share the contract asks for, and give it back unchanged |
+| `storing %s in %s, a slot bound to %s, is unsupported: %s` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `storing %s, bound to %s, in %s is unsupported: it is a slot bound to %s` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `storing a value that is not statically a *%s in %s is unsupported: avl/objects holds *%s objects only` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `storing into the slot %s in a multiple assignment is unsupported: write it on its own` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `supplying %s where %s is required is unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `supplying %s where %s is required is unsupported: %s names self, and self has a binding only for a method value` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `supplying %s where %s is required is unsupported: it is read through the package-level %s, whose permission and env the call does not carry` | hold the share the contract asks for, and give it back unchanged |
+| `taking the address of %s is unsupported: it has no location of its own in this encoding` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `taking the address of %s is unsupported: it is a slot, and a store through the pointer would owe no fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `taking the address of a field of a foreign struct is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `taking the address of a field of a struct value is unsupported here: it is not on the heap` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `taking the address of the array local %s is unsupported: there is no encoding for a pointer to an array` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `the builtin %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `the conversion %s is unsupported: only between string, bool, int and int64 kinds of the same encoding` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `the field %s of %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `the result of %s on the opaque %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `three-index slicing is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `two different array literals hash to %s; refusing rather than give one the other's elements` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `two different string constants hash to %s; refusing rather than give one the other's bytes` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `two functions share the Viper name %s: %s; the call is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unary %s is not in the ghost language` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unary operator %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unknown type %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unknown type %s in %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported assignment shape` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported call target %T` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported declaration %T` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported expression %T` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported in %s: a permission to %s's fields beside the tree's, because it would let the prover assume %s is held under no key; a held *%s's permission comes from the tree` | hold the share the contract asks for, and give it back unchanged |
+| `unsupported in %s: no permission is inferred for %s, because %s is reassigned or copied to a local at line %d, which the footprint does not follow; write owns/reads for it` | write owns/reads for the pointer named, which states the share the author means |
+| `unsupported in %s: no permission is inferred for %s, because %s is stored into package state at line %d; write owns/reads for it` | write owns/reads for the pointer named, which states the share the author means |
+| `unsupported in %s: no permission is inferred for %s, because *%s is held in %s, which grants its fields to an exported entry or to a contract naming the tree` | name the tree in the contract, has(t, keyOf(t, p)), or reach it from an exported entry |
+| `unsupported in %s: no permission is inferred for %s, because a method of %s is taken as a value at line %d, which may run with any of its fields; write owns/reads for it` | write owns/reads for the pointer named, which states the share the author means |
+| `unsupported in %s: no permission is inferred for %s, because it calls %s, which has no contract; write owns/reads for %s, or a contract on %s` | write owns/reads for the pointer named, which states the share the author means |
+| `unsupported in %s: no permission is inferred for %s, because there are two *%s pointers (%s, %s) and inferring both would assume they differ; write owns/reads on each` | write owns/reads for the pointer named, which states the share the author means |
+| ``unsupported in %s: the invariant `%s(%s): %s`, because %s`` | state the invariant in a form that translates, or drop what owes it |
+| ``unsupported in %s: the invariant `%s: %s`, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |
+| ``unsupported in %s: the invariant `%s` at a call that may re-enter, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |
+| ``unsupported in %s: the invariant `%s`, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |
+| `unsupported in %s: the invariant on %s, because %s` | state the invariant in a form that translates, or drop what owes it |
+| ``unsupported in init: assuming the invariant conjunct `%s` at genesis, because its predicate's body quantifies, so what it grants cannot be checked against what init holds`` | state the invariant in a form that translates, or drop what owes it |
+| ``unsupported in init: the invariant `%s`, owed when package initialization ends, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |
+| `unsupported literal key` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported rune literal %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported statement %T` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported struct value type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported type %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported type expression %T` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported%s: %s is a name of this contract; write %s` | write the ghost function the message names, or rename the parameter |
+| `unsupported%s: %s is declared by this package%s; write %s` | write the ghost function the message names, or rename the declaration |
+| `unsupported%s: for each over %s, a map: there is no map form; write forall k K :: {...} has(%s, k) ==> ...` | write the forall over has(m, k) the message gives |
+| `unsupported%s: for each over %s, which is not an avl tree, a bptree, a slice or an array` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: %s writes the frozen state of %s (a /p/ package variable after init; §3.3, §6 row 3)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `use "avl/map" %s`, because %s is not a struct: name the struct whose avl.Tree fields are maps`` | use a map key and value type the ghost language carries |
+| ``unsupported: `use "avl/map" %s`, because %s is not a type this package declares`` | use a map key and value type the ghost language carries |
+| ``unsupported: `use "avl/objects" %s`, because %s`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: `use "avl/pkgmap"` needs a package-level *avl.Tree variable, and this package declares none`` | use a map key and value type the ghost language carries |
+| ``unsupported: a second `use "avl/map" %s`, because a package holds one map model (it already uses %s)`` | use a map key and value type the ghost language carries |
+| ``unsupported: a second `use "avl/objects" %s`, because a package holds one type of object per model (it already uses %s)`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: a typed var declaration of a call's several results` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: assigning a field inside an iteration callback (mutation during iteration)` | do not write the walked structure from inside the callback |
+| `unsupported: assigning a field of the imported package-level variable %s.%s: it is readonly here and has no location in this encoding` | import the package that declares the name |
+| `unsupported: assigning the package-level %s inside an iteration callback (mutation during iteration)` | do not write the walked structure from inside the callback |
+| `unsupported: calling %s inside an iteration callback in %s writes %s (mutation during iteration)` | do not write the walked structure from inside the callback |
+| `unsupported: calling %s on a tree inside an iteration callback (mutation during iteration)` | do not write the walked structure from inside the callback |
+| `unsupported: cannot cur-call %s: a crossing function of %s called with the caller's cur from %s; use cross(cur)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: constructing a value of %s, a type of another realm (%s): the VM rejects foreign realm construction (§6 row 6)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: invariant %s names %s, which left the realm by %s and may change between transactions (borrow rule #2); state it as a type invariant of %s (T105+) or drop it` | state the invariant in a form that translates, or drop what owes it |
+| `unsupported: invariant %s names %s, which may hold an object from another realm (a library result, a realm call's result or a holder's write) that changes between transactions; drop it or restate it over what this realm allocates` | state the invariant in a form that translates, or drop what owes it |
+| `unsupported: storing the realm value %s in %s: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: storing the realm value %s in the closure capture: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: the exported %s receiving a *%s, because it reaches more than one tree of *%s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| ``unsupported: the invariant `%s %s`, because %s`` | state the invariant in a form that translates, or drop what owes it |
+| ``unsupported: the invariant `%s(%s): %s`, because %s`` | state the invariant in a form that translates, or drop what owes it |
+| ``unsupported: the invariant `%s(%s): %s`, because no exported entry receives or returns a %s, so nothing owes it`` | state the invariant in a form that translates, or drop what owes it |
+| `using %s as a value in init is unsupported: the package invariant is owed only at init's exit, and a function that escapes before it may be called with it broken` | state the invariant in a form that translates, or drop what owes it |
+| `using %s as a value is unsupported: it is a function, and a function is not a value here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `using %s.%s as a value is unsupported: it is a function, and a function is not a value here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `using the field .%s by value is unsupported: %s holds an array this package slices, so the copy would share the buffer Go copies` | hold the value where the model gives it a location; a copy shares what Go copies |
+| `view needs a slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `view takes one slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `writing an element of the package-level slice %s is unsupported: no clause grants its backing array` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+<!-- END REF refusals -->

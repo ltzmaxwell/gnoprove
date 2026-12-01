@@ -1,0 +1,29 @@
+# Realm gaps in the shipped certificates (gnoprove-realms.md §3; T101).
+# `<cert>: <clause or call> -- gap 1|2|3 -- <what T102-T106 needs>`.
+# gap 1: an object of a /p/ named type with methods leaves the realm by pointer; any holder runs its methods with our authority (borrow rule #2): oracle/realms/handout
+# (its filetest, and handout_twotx.txtar: stored in tx 1, written in tx 2). VM-side fix: gnolang/gno PR #6207 (readonly-by-default views, `mutable(x)`), not in the pinned tree.
+# gap 2: a static call into another realm can run code a third realm left there, which re-enters us: oracle/realms/third.
+# gap 3: a stored function value we call with our own cur can cross into our entries as us (Previous() == self): oracle/realms/curcall.
+dao-proxy.json: dao.PreCreateProposal(0, cur, r), PostCreateProposal, VoteOnProposal, PreExecuteProposal, ExecuteProposal(0, cur, ...): the stored DAO gets the proxy's cur -- gap 3 -- T105: a cur-call of a stored value is an entry by self; claims on Previous() == "gno.land/r/gov/dao" (impl's isValidCall) hold only of the code UpdateImpl installed
+dao.cert.json: the same five cur-calls of the stored dao in replay/dao/dao.gno -- gap 3 -- T105: as dao-proxy
+dao-treasury.json: treasury.Send(0, cur, payment) hands the realm's cur to the stored Banker (p/nt/treasury calls record.banker.Send(0, rlm, p)) -- gap 3 -- T105: the bankers as entries by self (treasury.gno:52 installs only canonical ones)
+grc721-tellers.json: ft.accountFn(0, rlm), a stored function field cur-called by every teller (a /p/ package: the calling realm's cur) -- gap 3 -- T106: the holder realm's certificate names the accountFn it installs
+# Not listed: dao-proxy's AllowedDAOs() and Proposal.AllowedDAOs() return copies, and allowedDAOs aliases UpdateRequest.AllowedDAOs, a plain
+# string slice no holder can write directly (zrealm_launder_b_pointer_write.gno); MustGetProposal/GetProposal (*Proposal) and users' ResolveName
+# (*UserData) return objects of the realm's own types, which a foreign frame writes only through that realm's code; grc20reg's Get returns
+# tokens other realms registered, not ours; grc721-ledger, accesscontrol, poa, ownable* and grc20-* are /p/ packages with no realm.
+# gap 2 retired by T103: every static call into a /r/ package is a re-entry point (today's havoc), so no certificate rests on it;
+# the lines below are kept as the record of where it was carried (their certificates re-issued; oracle/T103_CLAIMS_DIFF).
+dao-memberstore.json: dao.InAllowedDAOs(currealm) in Get, a static call into gno.land/r/gov/dao (reads allowedDAOs, calls nothing) -- gap 2 -- T103: a call into a /r/ package is a re-entry point unless its certificate says it runs no foreign code
+grc20factory.json: grc20reg.Register(cross(cur), token, symbol) in NewWithAdmin, a static call into gno.land/r/nt/grc20reg/v0 (runs only grc20 getters on our token) -- gap 2 -- T103: grc20reg's certificate as the no-foreign-code witness
+dao-govdao.json: p.ExecutorString() and p.ExecutorCreationRealm() in StringifyProposal, static calls into gno.land/r/gov/dao that call the proposal's Executor, an interface any proposer supplies: the premise is FALSE here; no claim spans the call (StringifyProposal has no ensures; the invariant law != nil is written only by init) -- gap 2 -- T103: treat these as re-entry points, after which only the invariant and the entries' rely are kept
+names-namereg.json: susers.RegisterUser, Canonicalize, AddControllerAtGenesis, UserData.UpdateName/Delete, static calls into gno.land/r/sys/users (store writes and controller checks; no dispatch) -- gap 2 -- T103: users-store.json as the no-foreign-code witness for these entries
+names-preregister.json: susers.RegisterUserIgnoreCanonical in init, a static call into gno.land/r/sys/users -- gap 2 -- T103: as names-namereg
+names-verifier.json: susers.ResolveName, a static call into gno.land/r/sys/users (a read) -- gap 2 -- T103: as names-namereg
+users-init.json: users.AddControllerAtGenesis (init) and users.RegisterUserIgnoreCanonical (RegisterUser), static calls into gno.land/r/sys/users -- gap 2 -- T103: as names-namereg
+wugnot.cert.json: grc20reg.Register(cross(cur), Token, "") in init, a static call into gno.land/r/nt/grc20reg/v0 -- gap 2 -- T103: as grc20factory
+# retired by T104: gap 1 is closed by the exposed set (an Ew object is havocked at re-entry, and an invariant naming one is refused);
+# T109 removed its `assume true` premise from the three sources and their certificates (oracle/T104_CLAIMS_DIFF, # T109). Kept as the record.
+dao-memberstore.json: Get returns members (MembersByTier embeds *bptree.BPTree, whose promoted Set/Remove run as memberstore); the claim "nothing here reassigns the member set" -- gap 1 -- T102: havoc the exposed set Ew at each re-entry point and between transactions, or a bptree type invariant -- retired: T104 puts members in EXPOSED (returned by Get) and havocs it at each re-entry point; no claim names the set (the README claim was dropped), and T109 removed the premise
+grc20factory.json: Bank returns inst.token (*grc20.Token); invariants tokSymbol(inst.token) == sym and reads(inst.token.name ...) -- gap 1 -- T102: Ew havoc keeping grc20's type invariant (no grc20 method writes name or symbol, so the claims survive it) -- retired: T104 refuses an invariant naming inst.token, so both were dropped with Bank's tokSymbol (oracle/T104_CLAIMS_DIFF), and T109 removed the premise
+wugnot.cert.json: the exported var Token (*grc20.Token), named by the invariant wsupply(Token, adm) <= ugnot(vault()) -- gap 1 -- T102: Ew havoc keeping grc20's type invariant (supply moves only through adm, the PrivateLedger, which is not handed out) -- retired: T104 refuses the invariant naming Token; each entry owes Tok(Token, adm) instead (oracle/T104_CLAIMS_DIFF), and T109 removed the premise

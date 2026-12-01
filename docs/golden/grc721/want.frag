@@ -1,0 +1,4 @@
+docs/golden/grc721/broken_getapproved_returns_zero.gno Token_GetApproved
+docs/golden/grc721/broken_isapproved_swapped.gno Token_IsApprovedForAll
+docs/golden/grc721/broken_getapproved_always_error.gno Token_GetApproved
+docs/golden/grc721/broken_ownerof_panics.gno Token_OwnerOf

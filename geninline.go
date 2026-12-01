@@ -1,0 +1,187 @@
+package main
+
+import (
+	"go/types"
+	"reflect"
+	"unsafe"
+
+	"github.com/gnolang/gno/gnovm/pkg/gnolang"
+)
+
+// inlineFn is a package function a genesis initializer may call: its body is
+// one `return e`, it takes no function- or interface-typed parameter and holds
+// no function literal. effectFree also checks e, which may call no package
+// function, so nothing recursive is inlined.
+type inlineFn struct {
+	params []gnolang.Name
+	ret    gnolang.Expr
+	ti     *typeIndex // of the callee's file, which may not be the caller's
+	file   int
+}
+
+// inlineSet is the package's inlineable functions.
+type inlineSet struct {
+	fns map[gnolang.Name]*inlineFn
+}
+
+// inlineFuncs collects the package's inlineable functions.
+func inlineFuncs(files []*gnolang.FileNode, tis []*typeIndex) inlineSet {
+	set := inlineSet{fns: map[gnolang.Name]*inlineFn{}}
+	for i, fn := range files {
+		inlineFile(set, i, fn, tis[i])
+	}
+	return set
+}
+
+func inlineFile(set inlineSet, file int, fn *gnolang.FileNode, ti *typeIndex) {
+	for _, d := range fn.Decls {
+		fd, ok := d.(*gnolang.FuncDecl)
+		if !ok || fd.IsMethod || fd.Name == "init" || len(fd.Body) != 1 || ti == nil || ti.pkg == nil {
+			continue
+		}
+		ret, ok := fd.Body[0].(*gnolang.ReturnStmt)
+		if !ok || len(ret.Results) != 1 || hasFuncLit(ret.Results[0]) {
+			continue
+		}
+		obj, ok := ti.pkg.Scope().Lookup(string(fd.Name)).(*types.Func)
+		if !ok {
+			continue
+		}
+		sig := obj.Type().(*types.Signature)
+		if sig.Variadic() {
+			continue
+		}
+		f := &inlineFn{ret: ret.Results[0], ti: ti, file: file}
+		for i := 0; i < sig.Params().Len(); i++ {
+			switch sig.Params().At(i).Type().Underlying().(type) {
+			case *types.Signature, *types.Interface:
+				f = nil
+			}
+			if f == nil {
+				break
+			}
+		}
+		if f == nil {
+			continue
+		}
+		for _, p := range fd.Type.Params {
+			f.params = append(f.params, p.Name)
+		}
+		set.fns[fd.Name] = f
+	}
+}
+
+func hasFuncLit(e gnolang.Expr) bool {
+	found := false
+	gnolang.Transcribe(cloneExpr(e), func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, _ gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if _, ok := n.(*gnolang.FuncLitExpr); ok {
+			found = true
+			return n, gnolang.TRANS_SKIP
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return found
+}
+
+// inlineCalls is e with each call to an inlineable function replaced by its
+// returned expression, the arguments put for the parameters. e is not changed.
+func inlineCalls(e gnolang.Expr, set inlineSet, file int) gnolang.Expr {
+	return gnolang.Transcribe(cloneExpr(e), func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		call, ok := n.(*gnolang.CallExpr)
+		if !ok || stage != gnolang.TRANS_LEAVE {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		name, ok := call.Func.(*gnolang.NameExpr)
+		if !ok {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		fn := set.fns[name.Name]
+		if fn == nil || fn.file != file || len(call.Args) != len(fn.params) {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		args := map[gnolang.Name]gnolang.Expr{}
+		for i, p := range fn.params {
+			args[p] = call.Args[i]
+		}
+		body := gnolang.Transcribe(cloneExpr(fn.ret), func(_ []gnolang.Node, ft gnolang.TransField, _ int, m gnolang.Node, st gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if x, ok := m.(*gnolang.NameExpr); ok && st == gnolang.TRANS_ENTER && ft != gnolang.TRANS_COMPOSITE_KEY && args[x.Name] != nil {
+				return args[x.Name], gnolang.TRANS_SKIP
+			}
+			return m, gnolang.TRANS_CONTINUE
+		}).(gnolang.Expr)
+		return body, gnolang.TRANS_CONTINUE
+	}).(gnolang.Expr)
+}
+
+var nodeType = reflect.TypeOf((*gnolang.Node)(nil)).Elem()
+
+// cloneExpr deep-copies an expression tree, keeping each node's span (Copy
+// drops it, and the translator reads types by span) and no attribute data.
+func cloneExpr(e gnolang.Expr) gnolang.Expr {
+	return cloneValue(reflect.ValueOf(e)).Interface().(gnolang.Expr)
+}
+
+func cloneValue(v reflect.Value) reflect.Value {
+	switch v.Kind() {
+	case reflect.Interface:
+		if v.IsNil() {
+			return v
+		}
+		out := reflect.New(v.Type()).Elem()
+		out.Set(cloneValue(v.Elem()))
+		return out
+	case reflect.Pointer:
+		if v.IsNil() || !v.Type().Implements(nodeType) || v.Elem().Kind() != reflect.Struct {
+			return v
+		}
+		out := reflect.New(v.Elem().Type())
+		out.Elem().Set(v.Elem())
+		cloneFields(out.Elem())
+		return out
+	case reflect.Slice:
+		if v.IsNil() {
+			return v
+		}
+		out := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+		for i := 0; i < v.Len(); i++ {
+			out.Index(i).Set(cloneValue(v.Index(i)))
+		}
+		return out
+	}
+	return v
+}
+
+func cloneFields(s reflect.Value) {
+	for i := 0; i < s.NumField(); i++ {
+		f, sf := s.Field(i), s.Type().Field(i)
+		if sf.Type == reflect.TypeOf(gnolang.Attributes{}) {
+			data := f.FieldByName("data")
+			reflect.NewAt(data.Type(), unsafe.Pointer(data.UnsafeAddr())).Elem().Set(reflect.Zero(data.Type()))
+			continue
+		}
+		if !sf.IsExported() {
+			continue
+		}
+		switch f.Kind() {
+		case reflect.Interface, reflect.Pointer, reflect.Slice:
+			f.Set(cloneValue(f))
+		case reflect.Struct:
+			cloneFields(f)
+		}
+	}
+}
+
+// callsOtherFile: e calls an inlineable function of another file, which the
+// head cannot inline (types are read per file), so the start stays unknown.
+func callsOtherFile(e gnolang.Expr, set inlineSet, file int) bool {
+	found := false
+	gnolang.Transcribe(cloneExpr(e), func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, _ gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if c, ok := n.(*gnolang.CallExpr); ok {
+			if name, ok := c.Func.(*gnolang.NameExpr); ok && set.fns[name.Name] != nil && set.fns[name.Name].file != file {
+				found = true
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return found
+}

@@ -1,0 +1,798 @@
+// A proof under a contract nothing can satisfy is a proof about nothing,
+// and it reports success. This is the check for that: of every method, ask
+// whether its precondition can be met at all.
+package main
+
+import (
+	"fmt"
+	"go/types"
+	"os"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// vacuityProbe rewrites a generated program into one that asks that
+// question. Each method keeps its preconditions, loses its postconditions,
+// and gets `assert false` for a body. The reading is inverted: a probe that
+// FAILS is the healthy one -- something can reach that line. A probe that
+// verifies means the precondition is contradictory, so nothing can call the
+// method and whatever was proved under it was proved of no execution.
+//
+// The returned probes say where each method begins and where its `assert
+// false` landed, which is how the backend's positions are read back.
+//
+// A `// @ pure` function is emitted as a Viper `function`, which the method
+// walk never sees, so each one named in pure also gets a synthetic entry
+// method `name$pure`: its parameters and requires copied verbatim, its body
+// `assert false`. A `$` cannot spell a Gno identifier, so it cannot collide.
+func vacuityProbe(vpr string, pure []string) (string, []probe) {
+	var out []string
+	var probes []probe
+	start := 0
+
+	// emit the probe body for the method named, remembering where it landed
+	body := func(name string) {
+		out = append(out, "{", "  assert false", "}")
+		probes = append(probes, probe{name: name, start: start, assert: len(out) - 1})
+	}
+
+	const (
+		copying = iota
+		inContract
+		inBody
+	)
+	state, name, keep, depth := copying, "", false, 0
+	inComment := false
+	for _, line := range strings.Split(vpr, "\n") {
+		switch state {
+		case inBody:
+			// Count every brace in code, wherever it sits on the line: a raw
+			// Viper body closes a block with `assert true }` or `} else {`,
+			// and a brace in a comment or string is stripped first.
+			if scanBraces(stripComment(line, &inComment), &depth) {
+				state = copying
+			}
+		case inContract:
+			switch {
+			case line == "{":
+				body(name)
+				state, depth = inBody, 1
+			case clauseStarts(line, "requires"), clauseStarts(line, "decreases"):
+				out, keep = append(out, line), true
+			case clauseStarts(line, "ensures"):
+				keep = false
+			case !startsDeclaration(line):
+				// A clause continued onto the next line, kept or dropped
+				// with the clause it belongs to. Raw Viper the author wrote
+				// may continue at any indentation, column zero included.
+				if keep {
+					out = append(out, line)
+				}
+			default:
+				// no body: a method declared for something outside this
+				// file. Its contract is assumed, so a contradiction in it
+				// is the most dangerous kind.
+				body(name)
+				out = append(out, line)
+				state = copying
+			}
+		default:
+			if strings.HasPrefix(line, "method ") {
+				name, keep = probeMethodName(line), false
+				out = append(out, line)
+				start = len(out) // 1-based line of the signature
+				state = inContract
+				continue
+			}
+			out = append(out, line)
+		}
+	}
+	if state == inContract {
+		body(name)
+	}
+	// The pure functions the translator emitted: add each one's probe last,
+	// where no rewritten body can swallow it.
+	for _, d := range pureFunctionDecls(vpr, pure) {
+		start = len(out) + 1
+		out = append(out, "method "+d.name+"$pure"+d.params)
+		out = append(out, d.requires...)
+		body(d.name)
+	}
+	return strings.Join(out, "\n"), probes
+}
+
+// pureEmitted lists the Viper names of the `// @ pure` declarations this file
+// emitted. They are emitted as `function`, so the method walk must be told
+// about them; a pure function with an impossible requires otherwise proves
+// its ensures vacuously and reports verified.
+func (t *translator) pureEmitted() []string {
+	var out []string
+	for _, name := range t.emitted {
+		if t.pure[name] {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// pureFn is one emitted `function` declaration's entry requirement.
+type pureFn struct {
+	name, params string
+	requires     []string
+}
+
+// pureFunctionDecls reads the `function NAME(params)` declarations in vpr
+// whose name is in pure, keeping the requires lines verbatim. Continuations
+// are kept with the clause they belong to; ensures and decreases are dropped.
+func pureFunctionDecls(vpr string, pure []string) []pureFn {
+	in := map[string]bool{}
+	for _, name := range pure {
+		in[name] = true
+	}
+	var out []pureFn
+	lines := strings.Split(vpr, "\n")
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		if !strings.HasPrefix(line, "function ") {
+			continue
+		}
+		open := strings.IndexByte(line, '(')
+		closeAt := strings.IndexByte(line, ')')
+		if open < 0 || closeAt < open {
+			continue
+		}
+		name := strings.TrimSpace(line[len("function "):open])
+		if !in[name] {
+			continue
+		}
+		d := pureFn{name: name, params: line[open : closeAt+1]}
+		keep := false
+		for j := i + 1; j < len(lines); j++ {
+			next := lines[j]
+			trimmed := strings.TrimSpace(next)
+			if strings.HasPrefix(trimmed, "{") || startsDeclaration(next) {
+				i = j - 1
+				break
+			}
+			switch {
+			case strings.HasPrefix(trimmed, "requires"):
+				keep = true
+				d.requires = append(d.requires, next)
+			case strings.HasPrefix(trimmed, "ensures"), strings.HasPrefix(trimmed, "decreases"):
+				keep = false
+			default:
+				if keep {
+					d.requires = append(d.requires, next)
+				}
+			}
+			i = j
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// stripComment removes the `//` or `/* */` comments and the string literals
+// from a Viper line, so a brace inside either is not counted as code. A block
+// comment is tracked across lines.
+func stripComment(line string, inBlock *bool) string {
+	var b strings.Builder
+	for i := 0; i < len(line); i++ {
+		if *inBlock {
+			if i+1 < len(line) && line[i] == '*' && line[i+1] == '/' {
+				*inBlock = false
+				i++
+			}
+			continue
+		}
+		c := line[i]
+		if c == '"' {
+			// A string literal carries no block brace: skip it whole, escapes
+			// included, so a `{` or `}` inside one is not counted as code.
+			i++
+			for ; i < len(line); i++ {
+				if line[i] == '\\' && i+1 < len(line) {
+					i++
+					continue
+				}
+				if line[i] == '"' {
+					break
+				}
+			}
+			continue
+		}
+		if c == '/' && i+1 < len(line) {
+			if line[i+1] == '/' {
+				break
+			}
+			if line[i+1] == '*' {
+				*inBlock = true
+				i++
+				continue
+			}
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
+// scanBraces updates depth for every brace in code, returning true when the
+// method's own closing brace (depth returns to 0) is seen. A brace anywhere
+// on the line counts: `assert true }` and `} else {` close and open blocks
+// the same as a brace alone on its line.
+func scanBraces(code string, depth *int) bool {
+	for i := 0; i < len(code); i++ {
+		switch code[i] {
+		case '{':
+			*depth = *depth + 1
+		case '}':
+			*depth = *depth - 1
+			if *depth == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// clauseStarts reports whether a line opens a contract clause of the given
+// kind, whatever it is indented by.
+func clauseStarts(line, kw string) bool {
+	return strings.HasPrefix(strings.TrimSpace(line), kw)
+}
+
+// startsDeclaration reports whether a line begins something new at the top
+// level, which is how a method with no body is told from a clause that ran
+// onto another line.
+func startsDeclaration(line string) bool {
+	if strings.TrimSpace(line) == "" {
+		return true
+	}
+	if line != strings.TrimLeft(line, " \t") {
+		return false // indented: part of what came before
+	}
+	for _, kw := range []string{"method ", "field ", "function ", "predicate ", "domain ", "adt ", "import ", "define ", "//"} {
+		if strings.HasPrefix(line, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+// bodyProbe asks a second question: can the end of each body be reached?
+// Everything is kept -- contract and statements -- and `assert false` is
+// added last. A probe that VERIFIES means nothing reaches the end, so the
+// invariants or inhales along the way contradict each other and whatever
+// was proved after them was proved of no execution.
+//
+// A method that panics is left alone. Gno's panic becomes `assume false`,
+// which makes the end unreachable on purpose, and flagging that would bury
+// the real finds under every function that validates its arguments.
+func bodyProbe(vpr string) (string, []probe) {
+	var out []string
+	var probes []probe
+	start, name, depth, inBody := 0, "", 0, false
+	inComment := false
+
+	for _, line := range strings.Split(vpr, "\n") {
+		if !inBody {
+			if strings.HasPrefix(line, "method ") {
+				name, start = probeMethodName(line), len(out)+1
+			} else if line != "" && !strings.HasPrefix(line, "//") && startsDeclaration(line) {
+				name = "" // a new declaration: the method before it had no body
+			}
+			if line == "{" && name != "" {
+				inBody, depth = true, 1
+			}
+			out = append(out, line)
+			continue
+		}
+		// A brace that opens or closes on the same line as code has to be
+		// counted alike, or the method's own end is never found.
+		if scanBraces(stripComment(line, &inComment), &depth) {
+			out = append(out, "  assert false")
+			probes = append(probes, probe{name: name, start: start, assert: len(out)})
+			out = append(out, line)
+			inBody, name = false, ""
+			continue
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n"), probes
+}
+
+// panicking names the methods whose end is unreachable by design, so
+// markPanicFits can note that a fit is discharged only on the panic path.
+func panicking(vpr string) map[string]bool {
+	out := map[string]bool{}
+	name := ""
+	inComment := false
+	for _, line := range strings.Split(vpr, "\n") {
+		if strings.HasPrefix(line, "method ") {
+			name = probeMethodName(line)
+		}
+		if panicLine(line, &inComment) {
+			out[name] = true
+		}
+	}
+	return out
+}
+
+// panicLine reports whether line is an emitted panic, matched on the code so
+// a marker spelled inside comment text is not one.
+func panicLine(line string, inComment *bool) bool {
+	return strings.Contains(stripComment(line, inComment), "assume false") &&
+		strings.Contains(line, "// panic")
+}
+
+// neutralizePanics drops every emitted panic line (`assume false // panic`)
+// so a second body probe can ask whether the end is unreachable for another
+// reason. Comment text is stripped before matching, so a marker spelled in a
+// comment is not mistaken for one.
+func neutralizePanics(vpr string) string {
+	var out []string
+	inComment := false
+	for _, line := range strings.Split(vpr, "\n") {
+		if panicLine(line, &inComment) {
+			continue
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
+}
+
+// bodyProbeResult is what the two body-probe runs established. vacuous is
+// unreachable for a non-panic reason (the real finding); always is
+// unreachable only because it panics, so it needs a NOPANIC clause.
+type bodyProbeResult struct {
+	probes  int
+	vacuous []string
+	unread  []string
+	always  []string
+	why     string
+}
+
+// bodyVacuity runs the body probe twice: once as emitted, and, only when
+// something was silent, once with the panic lines removed. A method silent
+// in the second run has an end unreachable for a reason that is not a panic.
+func bodyVacuity(vpr string, run func(text string) string) bodyProbeResult {
+	text, probes := bodyProbe(vpr)
+	res := bodyProbeResult{probes: len(probes)}
+	vac1, unread1, why := vacuityVerdict(run(text), probes, nil)
+	if why != "" {
+		res.why = why
+		return res
+	}
+	res.unread = append(res.unread, unread1...)
+	if len(vac1) == 0 {
+		return res
+	}
+	ntext, nprobes := bodyProbe(neutralizePanics(vpr))
+	vac2, unread2, why2 := vacuityVerdict(run(ntext), nprobes, nil)
+	if why2 != "" {
+		res.why = why2
+		return res
+	}
+	res.unread = uniq(append(res.unread, unread2...))
+	res.vacuous = vac2
+	still := map[string]bool{}
+	for _, n := range vac2 {
+		still[n] = true
+	}
+	for _, n := range unread2 {
+		still[n] = true
+	}
+	for _, n := range vac1 {
+		if !still[n] {
+			res.always = append(res.always, n)
+		}
+	}
+	sort.Strings(res.always)
+	return res
+}
+
+// reportBodyVacuity prints the body probe's answer under -vacuity and returns
+// the process exit code. An always-panicking method is healthy only when its
+// NOPANIC clause is already on the NOPANIC line.
+func reportBodyVacuity(t *translator, r bodyProbeResult) int {
+	if r.why != "" {
+		fmt.Printf("INCONCLUSIVE: NOT CHECKED FOR VACUITY (%s): %s\n", bodyKind.label, r.why)
+		return 1
+	}
+	code := 0
+	if len(r.vacuous) > 0 {
+		fmt.Printf("%s: %d of %d %s, so nothing proved under them means anything: %s\n",
+			bodyKind.label, len(r.vacuous), r.probes, bodyKind.what, strings.Join(r.vacuous, ", "))
+		code = 1
+	}
+	if len(r.unread) > 0 {
+		fmt.Printf("NOT CHECKED FOR VACUITY: %d contracts the backend rejected before reading the body: %s\n",
+			len(r.unread), strings.Join(r.unread, ", "))
+		code = 1
+	}
+	var ungated, vacuousIf []string
+	for _, name := range r.always {
+		switch {
+		case !t.nopanic[name]:
+			ungated = append(ungated, gnoNameOr(t, name))
+		case t.nopanicVacuous[name]:
+			vacuousIf = append(vacuousIf, gnoNameOr(t, name))
+		}
+	}
+	if len(ungated) > 0 {
+		fmt.Printf("NOT CHECKED FOR VACUITY (always-panicking, no nopanic clause): %s\n", strings.Join(ungated, ", "))
+		code = 1
+	}
+	if len(vacuousIf) > 0 {
+		fmt.Printf("NOT CHECKED FOR VACUITY (always-panicking, vacuous nopanic if): %s\n", strings.Join(vacuousIf, ", "))
+		code = 1
+	}
+	if code == 0 {
+		fmt.Printf("no vacuity: all %d %s\n", r.probes, bodyKind.ok())
+	}
+	return code
+}
+
+// probeMethodName reads the name out of a `method f(...)` line.
+func probeMethodName(line string) string {
+	rest := strings.TrimPrefix(line, "method ")
+	if i := strings.IndexByte(rest, '('); i >= 0 {
+		return rest[:i]
+	}
+	return strings.TrimSpace(rest)
+}
+
+// reportVacuity reads the backend's answer to the probe. A method whose
+// `assert false` was reported as failing is healthy: something reaches it.
+// Silence about it means one of two things, and they are not the same --
+// the contract is unsatisfiable, or the backend rejected the contract
+// before it ever looked at the body. Returns the process exit code; a probe
+// that could not be read is not a pass, so it fails the run.
+// accountedFor reports whether a reported line belongs to some probe --
+// its assert, or the method whose contract leads to it.
+func accountedFor(line int, probes []probe) bool {
+	for _, p := range probes {
+		if line >= p.start && line <= p.assert {
+			return true
+		}
+	}
+	return false
+}
+
+// probeKind is what a silent probe means for the question being asked.
+type probeKind struct{ label, what string }
+
+var (
+	preKind  = probeKind{"VACUOUS", "contracts cannot be satisfied"}
+	bodyKind = probeKind{"UNREACHABLE", "bodies cannot be run to the end"}
+)
+
+func reportVacuity(output string, probes []probe, kind probeKind, skip map[string]bool) int {
+	vacuous, unread, why := vacuityVerdict(output, probes, skip)
+	if why != "" {
+		fmt.Printf("INCONCLUSIVE: NOT CHECKED FOR VACUITY (%s): %s\n", kind.label, why)
+		return 1
+	}
+	code := 0
+	if len(vacuous) > 0 {
+		fmt.Printf("%s: %d of %d %s, so nothing proved under them means anything: %s\n",
+			kind.label, len(vacuous), len(probes), kind.what, strings.Join(vacuous, ", "))
+		code = 1
+	}
+	if len(unread) > 0 {
+		fmt.Printf("NOT CHECKED FOR VACUITY: %d contracts the backend rejected before reading the body: %s\n",
+			len(unread), strings.Join(unread, ", "))
+		code = 1
+	}
+	if code == 0 {
+		fmt.Printf("no vacuity: all %d %s\n", len(probes)-len(skip), kind.ok())
+	}
+	return code
+}
+
+// vacuityVerdict reads the backend's answer to a probe run. A method whose
+// `assert false` was reported as failing is healthy: something reaches it.
+// Silence about it means one of two things, and they are not the same --
+// the contract is unsatisfiable, or the backend never looked at the body.
+// A non-empty third return says the run cannot be read at all.
+func vacuityVerdict(output string, probes []probe, skip map[string]bool) (vacuous, unread []string, why string) {
+	failed := map[int]bool{}
+	for _, line := range strings.Split(output, "\n") {
+		// The backend's type-checker warnings carry positions too, and
+		// counting one as a reported fault would make every file look
+		// unreadable. Only errors say something about a probe.
+		if strings.Contains(strings.ToLower(line), "warning") {
+			continue
+		}
+		if m := posRe.FindStringSubmatch(line); m != nil {
+			if n, err := strconv.Atoi(m[1]); err == nil {
+				failed[n] = true
+			}
+		}
+	}
+	// The backend has to have said something, or we are reading silence as
+	// a clean bill of health.
+	if len(failed) == 0 && !strings.Contains(output, "successfully") {
+		return nil, nil, "the backend reported nothing to read"
+	}
+	// Silence means "no fault found here", and that reading only holds if
+	// the backend got through the whole file. A parse error, a prover
+	// crash or any other whole-file failure leaves every probe silent, and
+	// calling that a result would be the exact mistake this check exists
+	// to catch -- reading a proof that never ran as a proof that passed.
+	for _, marker := range []string{"Parse error", "Interaction with prover", "exception was thrown"} {
+		if strings.Contains(output, marker) {
+			return nil, nil, "the probe did not run through, so nothing can be read from it"
+		}
+	}
+	// Nothing failed anywhere is the same shape: real vacuity is rare and
+	// localised, so every probe silent means the run did not happen.
+	if len(failed) == 0 && len(probes) > 1 {
+		return nil, nil, "no probe reported at all, which is a failed run rather than a finding"
+	}
+	// An error the probes cannot account for -- an ill-typed declaration,
+	// anything outside every method -- means the backend was answering a
+	// different question, and the silence about the rest is not a result.
+	// This check has now been wrong three times in the same way: by taking
+	// what it was not told as something it was.
+	for line := range failed {
+		if !accountedFor(line, probes) {
+			return nil, nil, fmt.Sprintf("the backend reported at line %d, which belongs to no probe, so the rest cannot be read", line)
+		}
+	}
+
+	for _, p := range probes {
+		if failed[p.assert] || skip[p.name] {
+			continue
+		}
+		if p.rejected(failed) {
+			unread = append(unread, p.name)
+			continue
+		}
+		vacuous = append(vacuous, p.name)
+	}
+	sort.Strings(vacuous)
+	sort.Strings(unread)
+	return vacuous, unread, ""
+}
+
+// ok says what a clean run of this kind of probe established.
+func (k probeKind) ok() string {
+	if k.label == "VACUOUS" {
+		return "contracts are satisfiable"
+	}
+	return "bodies can be run to the end"
+}
+
+// probe is one method's question, and where to read the answer.
+type probe struct {
+	name          string
+	start, assert int // 1-based lines of the signature and of `assert false`
+}
+
+// rejected reports whether the backend complained about this method's
+// contract rather than about its body, which leaves the question open.
+func (p probe) rejected(failed map[int]bool) bool {
+	for line := p.start; line < p.assert; line++ {
+		if failed[line] {
+			return true
+		}
+	}
+	return false
+}
+
+// npifProbe asks of each `nopanic if C` in conds: can C hold at entry? F's
+// body is cut at its npc_entry snapshot, so its entry inhales stay, and
+// `assert !npc_entry` ends it; other methods are dropped. A verified probe is vacuous.
+func npifProbe(vpr string, conds map[string]string, globals []string) (string, []probe) {
+	var out []string
+	var probes []probe
+	const (
+		copying = iota
+		inContract
+		inBody
+		skipping
+	)
+	state, name, start, keep, depth, inComment := copying, "", 0, false, 0, false
+	snap := ""
+	facts := npifEntryFacts(vpr, conds)
+	for _, line := range strings.Split(vpr, "\n") {
+		switch state {
+		case inContract:
+			switch {
+			case line == "{":
+				out = append(out, line)
+				state, depth = inBody, 1
+			case clauseStarts(line, "requires"):
+				out, keep = append(out, line), true
+			case clauseStarts(line, "ensures"), clauseStarts(line, "decreases"):
+				keep = false
+			case !startsDeclaration(line):
+				if keep {
+					out = append(out, line)
+				}
+			default:
+				out = out[:start-1] // no body: no snapshot, no probe
+				state = copying
+			}
+			if state != copying {
+				continue
+			}
+		case inBody:
+			if strings.HasPrefix(line, snap) {
+				out = append(out, line)
+				out = append(out, facts[name]...)
+				out = append(out, globals...)
+				out = append(out, "  assert !"+npcVar)
+				probes = append(probes, probe{name: name, start: start, assert: len(out)})
+				for range depth {
+					out = append(out, "}")
+				}
+				state = skipping
+			} else if scanBraces(stripComment(line, &inComment), &depth) {
+				out = out[:start-1] // no snapshot: not a conditional claim
+				state = copying
+			} else {
+				out = append(out, line)
+			}
+			continue
+		case skipping:
+			if depth > 0 || line == "{" {
+				if depth == 0 {
+					depth = 1
+				} else if scanBraces(stripComment(line, &inComment), &depth) {
+					depth, state = 0, copying
+				}
+				continue
+			}
+			if !startsDeclaration(line) {
+				continue // a clause of a method with no body
+			}
+			state = copying
+		}
+		if strings.HasPrefix(line, "method ") {
+			name = probeMethodName(line)
+			if _, ok := conds[name]; ok {
+				out = append(out, line)
+				start, keep, state = len(out), false, inContract
+				snap = "  " + npcVar + " := npif_" + name + "("
+			} else {
+				state, depth = skipping, 0
+			}
+			continue
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n"), probes
+}
+
+var npifFactRe = regexp.MustCompile(`^\s*inhale (in[A-Z]\w*)\((.*)\)\s*$`)
+
+var npifGlobRe = regexp.MustCompile(`^glob_[\w$]*\(\)$`)
+
+// npifEntryFacts are the type-range inhales hoisted to the cut: F's on terms C
+// reads, and every global's in the file, since C may read one through a pure
+// call. A field's is guarded by perm, as the entry inhales are.
+func npifEntryFacts(vpr string, conds map[string]string) map[string][]string {
+	inhales, bodies := map[string][]string{}, map[string]string{}
+	var globals []string
+	cur, fn := "", ""
+	for _, line := range strings.Split(vpr, "\n") {
+		switch {
+		case strings.HasPrefix(line, "method "):
+			cur, fn = probeMethodName(line), ""
+		case strings.HasPrefix(line, "function npif_"):
+			cur, fn = "", strings.TrimPrefix(probeMethodName("method "+strings.TrimPrefix(line, "function ")), "npif_")
+		case startsDeclaration(line) && line != "":
+			cur, fn = "", ""
+		case cur != "":
+			if m := npifFactRe.FindStringSubmatch(line); m != nil {
+				inhales[cur] = append(inhales[cur], m[1]+"\x00"+m[2])
+				if npifGlobRe.MatchString(m[2]) {
+					globals = append(globals, m[1]+"\x00"+m[2])
+				}
+			}
+		case fn != "" && !clauseStarts(line, "requires"):
+			bodies[fn] += line + "\n"
+		}
+	}
+	out := map[string][]string{}
+	for name := range conds {
+		seen := map[string]bool{}
+		for _, f := range append(inhales[name], globals...) {
+			pred, term, _ := strings.Cut(f, "\x00")
+			re := regexp.MustCompile(`(^|[^\w$.])` + regexp.QuoteMeta(term) + `($|[^\w$(])`)
+			if seen[f] || !(re.MatchString(bodies[name]) || npifGlobRe.MatchString(term)) {
+				continue
+			}
+			seen[f] = true
+			fact := pred + "(" + term + ")"
+			if strings.Contains(term, ".") {
+				fact = "perm(" + term + ") > none ==> " + fact
+			}
+			out[name] = append(out[name], "  inhale "+fact)
+		}
+	}
+	return out
+}
+
+// npifGlobalFacts is the range of every sized-int package variable, from its
+// declared type: C may read one through a pure call that no method reads.
+func (t *translator) npifGlobalFacts(vpr string) []string {
+	if t.ti == nil || t.ti.pkg == nil {
+		return nil
+	}
+	var out []string
+	for _, name := range t.ti.pkg.Scope().Names() {
+		v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var)
+		w := ""
+		if ok {
+			w = intWidth(v.Type())
+		}
+		flat := globalField(name)
+		switch {
+		case w == "":
+		case strings.Contains(vpr, "\nfunction "+flat+"(): Int"):
+			out = append(out, fmt.Sprintf("  inhale in%s(%s())", w, flat))
+		case strings.Contains(vpr, "\nfield "+flat+": Int"):
+			loc := globalLoc(name)
+			out = append(out, fmt.Sprintf("  inhale perm(%s) > none ==> in%s(%s)", loc, w, loc))
+		}
+	}
+	return out
+}
+
+// npifVacuity runs the npif probe and marks each vacuous F on t, returning
+// the Viper names it marked; a non-empty why says the run cannot be read.
+func npifVacuity(t *translator, target, z3dir, vpr string) (vacuous []string, n int, why string) {
+	text, probes := npifProbe(vpr, t.nopanicCond, t.npifGlobalFacts(vpr))
+	// a global's width may be one the file never used, so the prelude lacks it
+	for _, w := range intWidths {
+		if strings.Contains(text, "in"+w+"(") && !strings.Contains(text, "function in"+w+"(") {
+			lo, hi := widthBounds(w)
+			text += fmt.Sprintf("\nfunction in%s(a: Int): Bool { %s <= a && a <= %s }\n", w, lo, hi)
+		}
+	}
+	if len(probes) == 0 {
+		return nil, 0, ""
+	}
+	path := strings.TrimSuffix(target, ".vpr") + ".npif.vpr"
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		return nil, len(probes), err.Error()
+	}
+	vac, unread, why := vacuityVerdict(backendOutput(path, z3dir), probes, nil)
+	if why == "" && len(unread) > 0 {
+		why = "the backend rejected the requires of " + strings.Join(unread, ", ")
+	}
+	for _, name := range vac {
+		t.nopanicVacuous[name] = true
+	}
+	return vac, len(probes), why
+}
+
+// reportNopanicIf prints the npif probe's answer under -vacuity; a vacuous C
+// shows on the NOPANIC line, so it does not stop the run. An INCONCLUSIVE
+// probe is a gap, not a pass, and fails the run. The caller passes the probe
+// result because marking must precede the body gate.
+func reportNopanicIf(t *translator, vac []string, n int, why string) int {
+	switch {
+	case why != "":
+		fmt.Printf("INCONCLUSIVE (NOPANIC IF): %s\n", why)
+		return 1
+	case len(vac) > 0:
+		var names []string
+		for _, v := range vac {
+			names = append(names, gnoNameOr(t, v)+" if "+t.nopanicCond[v])
+		}
+		fmt.Printf("VACUOUS (NOPANIC IF): %d of %d conditions cannot hold under their requires, so the claim promises nothing: %s\n",
+			len(vac), n, strings.Join(names, ", "))
+	}
+	if n == 0 || len(vac) == 0 {
+		if n > 0 {
+			fmt.Printf("no vacuity: all %d nopanic conditions can hold\n", n)
+		}
+	}
+	return 0
+}

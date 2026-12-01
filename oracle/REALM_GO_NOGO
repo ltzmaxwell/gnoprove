@@ -1,0 +1,115 @@
+# T102 go/no-go (gnoprove-realms.md §8): -report examples/gno.land/r -check, same session, same z3
+# (5.3.3), GNOPROVE_TIMEOUT=10m, under /tmp/prover-free, the gno tree
+# at GNO_COMMIT 7c0d7e3 (exported to a snapshot). Base: the merge-base 292a2b6; new: c143422 (stamps.go,
+# after the challenger's fix round: *p checked, own-type pointers owe owned(p), no stamp on method results).
+# "verified": a translated file the backend passes (the report's "well-formed (and verifies)").
+baseline: 54 verified of 159 files (144 translated)
+new: 54 verified (144 translated)
+moved: 0 files []
+wall: 1950 -> 1872
+verdict: GO (moved 0 <= 1; 1872 <= 1.2 * 1950)
+# Earlier new runs: 9d87078 moved r/gnoland/blog/admin.gno (a library-stamp inhale on a slice result,
+# not a write check; dropped in 43d2a47); 43d2a47 gave 54, 0 moved, 1818 s. In this run 9 write-check
+# failures fall in files that fail first on something else, before and after.
+
+# T103 go/no-go (the three-realm rule): -report examples/gno.land/r -check -errors, same session, same z3 (5.3.3),
+# GNOPROVE_TIMEOUT=10m, under /tmp/prover-free, the gno tree at GNO_COMMIT 7c0d7e3 (git archive snapshot).
+# Base: the merge-base dd6b995 (built from git archive into a temp dir); new: 52311b5 (every static call into /r/ re-enters).
+# A file is verified when it translates and no backend error line names it (-errors); the report's table gives 54 verifies
+# in both runs; the per-file count is 55 because one file fails only on a message the error log does not keep, in both runs.
+# moved counts verified -> failed, refused (no longer translates) or timed out.
+baseline: 55 verified of 159 files (144 translated)
+new: 55 verified (144 translated)
+moved: 0 files []
+wall: 1825 -> 1851
+verdict: GO (moved 0 <= 2; 1851 <= 1.2 * 1825)
+# An earlier baseline without -errors (1918 s, 54 verifies by the table) could not name files; the pair above replaces it.
+# After the measure, init was exempted from the rule (no realm can import us before init ends): it only drops havocs, so it
+# cannot move a verified file; the 0 moved above stands as the bound.
+
+# T104 go/no-go (the exposed set: the frame's handed-out closures and slots lent at every re-entry point, Ew forgotten
+# there, an invariant naming Ew refused): -report examples/gno.land/r -check -errors, same session, same z3 (5.3.3),
+# GNOPROVE_TIMEOUT=10m, under /tmp/prover-free, the gno tree at GNO_COMMIT 7c0d7e3 (git archive snapshot).
+# Base: the merge-base 24c1d9a (built from git archive); new: d85ea21. moved counts verified -> failed, refused or timed out.
+baseline: 55 verified of 159 files (144 translated)
+new: 55 verified (144 translated)
+moved: 0 files []
+refused by the invariant rule:
+#   examples/gno.land/r: no file (none carries an invariant); 144 translated in both runs.
+#   testdata/real/grc20factory.gno:20, :21 (two invariants): obj(instances, sym).token, which left by "returned by Bank"
+#     (also handed to grc20reg.Register) -> restated (both dropped, Bank's tokSymbol dropped; oracle/T104_CLAIMS_DIFF)
+#   testdata/real/wugnot.gno:7: Tok(Token, adm) && owns(Bank()) names Token, "an exported package variable"
+#     (also handed to grc20reg.Register in init) -> restated (invariant owns(Bank()); each entry owes Tok)
+#   replay/wugnot/wugnot.gno:1: Tok(Token, adm) && owns(Bank()) && wsupply(Token, adm) <= ugnot(vault()) names Token,
+#     "an exported package variable" -> restated as above, the backing conjunct dropped (oracle/T104_CLAIMS_DIFF)
+#   testdata/real/dao/memberstore.gno: no invariant clause, so nothing is refused; members, "returned by Get" (its
+#     BPTree a /p/ object in Ew): README's claim that the member set changes only from an allowed realm dropped
+#   fixtures: testdata/realms/handout (tree, returned by Ledger), handout_store (box, stored into tree by Add)
+# No refusal rests only on "argument of a re-entry point" or a callback argument (no STOP).
+wall (both verified): 1823 -> 1789
+verdict: GO (moved 0 <= 2; 1789 <= 1.2 * 1823)
+# The corpus has no refused file, so the two totals cover the same 144 translated files. Three earlier new runs
+# (ff9e1c1, cd5f24c and the first) moved 4, 1 and 1 files, each a lend temporary declared at the wrong Viper type
+# (a type error, not a proof): fixed in the three commits before d85ea21, and the four files verify in this run.
+# After fix round 2 (the challenger's chal104: aliases, interface fields, method values, library arguments), new side
+# re-measured at 136b5c1 (same base row 24c1d9a, 1823 s): 55 verified, 144 translated.
+after fix round 2: moved 0, wall (both verified): 1823 -> 1775
+# After fix round 3 (the exposed set as a points-to fixpoint; package-state requires listed), new side re-measured
+# at 65dba61 (same base row 24c1d9a, 1823 s): 55 verified, 144 translated in both, so no corpus file is newly refused.
+after fix round 3: moved 0, wall (both verified): 1823 -> 1783
+# After fix round 4 (an uncontracted /p/ method may store and return its receiver; *p through &x), new side at
+# 4ce10f4 (same base row 24c1d9a, 1823 s): 55 verified, 144 translated in both, so no corpus file is newly refused.
+after fix round 4: moved 0, wall (both verified): 1823 -> 1784
+# After fix round 5 (/p/ stores reach the exported fields of the realm's own objects), new side at df9186c
+# (same base row 24c1d9a, 1823 s): 55 verified, 144 translated in both, so no corpus file is newly refused.
+after fix round 5: moved 0, wall (both verified): 1823 -> 1788
+# After fix round 6 (every walker node kind decided: unknown statements and expressions go out; named results, type
+# switches, calls through function values, promoted fields, &o.f; a field's cell carries its object's stamp), new side
+# at 1cd6210 (same base row 24c1d9a, 1823 s): 55 verified, 144 translated in both, so no corpus file is newly refused.
+after fix round 6: moved 0, wall (both verified): 1823 -> 1845
+# After fix round 7 (a number's or boolean's sub-expressions are walked; TestWalkerComplete), new side at edc6564
+# (same base row 24c1d9a, 1823 s): 55 verified, 144 translated in both, so no corpus file is newly refused.
+after fix round 7: moved 0, wall (both verified): 1823 -> 1789
+# After fix round 8 (multi-value arguments, variadics, library callbacks, map keys, interface dispatch), new side at
+# c203146 (same base row 24c1d9a, 1823 s): 55 verified, 144 translated in both, so no corpus file is newly refused.
+after fix round 8: moved 0, wall (both verified): 1823 -> 1789
+# After fix round 9 (positional struct fields, called method values' receivers, interface calls over /p/ objects,
+# library constructors keeping their arguments), new side at 076d071 (same base row 24c1d9a, 1823 s): 55 verified,
+# 144 translated in both, so no corpus file is newly refused.
+after fix round 9: moved 0, wall (both verified): 1823 -> 1792
+
+# T112 (F1 and F2 closed: a held own object is the receiver of its type's exported methods, a held function value is
+# called, a held literal's captures and results leave; the fixpoint between the flow and the exposure): new side at
+# f6619f5, -report examples/gno.land/r -check -errors, same z3 (5.3.3), GNOPROVE_TIMEOUT=10m, under /tmp/prover-free,
+# the gno tree at 7c0d7e340; same base row 24c1d9a (1823 s). 144 translated in both, 54 verify by the table (as T104):
+# no corpus file is newly refused. Translated per file against 480f89e, 142 of 144 Viper files are byte-identical; the
+# two that differ (a literal handed to an own function is now lent) keep their verdicts with -verify on both sides:
+# r/demo/defi/atomicswap fails in both, r/sys/params verifies in both (23 functions).
+after T112: moved 0, wall (both verified): 1823 -> 1792
+
+# T110 (inferred owned: ensures owned(result) by the points-to result, requires owned(p) of an unexported helper asserted at
+# every call incl. function and method values, a checked loop invariant; only over a package translated whole): new side at
+# fff0ad7 (and 010f980) against base 5774c09, examples/gno.land/r at GNO_COMMIT 7c0d7e340, each file translated alone as -report does
+# (no prover: the Viper decides the verdict). 144 translated in both (159 files, same 15 refused); all 144 Viper files are
+# byte-identical: a file translated without its siblings infers nothing (their flows and calls are unseen), and the
+# single-file packages infer only ensures no call in the file reads (GetInner, NewEntry), so no verdict can move. Whole-package translations do
+# infer (the -realms fixtures, the replay certificates): those are checked by the fixtures and the 25 rechecks.
+moved: 0 files []
+newly verifying: none (no corpus Viper changed; the clauses that would prove them need the package translated whole)
+wall: not re-measured (byte-identical Viper; T112's row 1823 -> 1792 stands)
+# After T110 fix round 1 (a value call's arguments reach the held callee's parameters; library receivers count as
+# library-filled), new side at 3fc272a re-translated per file: 144 translated, all byte-identical to base 5774c09.
+after T110 fix round 1: moved 0, newly verifying none
+# After T110 fix round 2 (a struct or array held by value is part of its object: field paths and local values get
+# objects), new side at the round-2 commit re-translated per file: 144 translated, all byte-identical to base 5774c09.
+after T110 fix round 2: moved 0, newly verifying none
+# After T110 fix round 3 (append allocates a backing array; copy into an empty destination), re-translated per file:
+# 144 translated, all byte-identical to base 5774c09.
+after T110 fix round 3: moved 0, newly verifying none
+# After T110 fix round 4 (a held /p/ object's fields and a held literal's parameters hold ext; a store into an outside
+# object exposes what it stores), re-translated per file: 144 translated, all byte-identical to base 5774c09.
+after T110 fix round 4: moved 0, newly verifying none
+# After T110 fix round 5 (a name resolves by go/types' scoping: a local shadows a package variable or function, in the
+# walker, the inference and callTarget), re-translated per file: 144 translated, all byte-identical to base 5774c09, so no
+# flagship file's Viper changed and no verdict moved; the 25 certificate sources are byte-identical too.
+after T110 fix round 5: moved 0, newly verifying none

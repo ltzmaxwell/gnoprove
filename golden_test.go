@@ -1,0 +1,734 @@
+package main
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+)
+
+var update = flag.Bool("update", false, "rewrite the .vpr files instead of comparing against them")
+
+// TestGolden translates every file under testdata and compares the result
+// with the .vpr beside it. No Docker: the backend takes minutes and this
+// takes milliseconds, which is the difference between noticing a change in
+// the output and finding out about it an hour later.
+//
+// A change to the .vpr files is a change to what is proved, so it is meant
+// to be read in the diff rather than accepted. `go test -update` rewrites
+// them once the change is the intended one.
+func TestGolden(t *testing.T) {
+	for _, gno := range gnoFiles(t) {
+		t.Run(short(gno), func(t *testing.T) {
+			got, _, err := translatePackage([]string{gno}, false)
+			if err != nil {
+				t.Fatalf("translate: %v", err)
+			}
+			golden := strings.TrimSuffix(gno, ".gno") + ".vpr"
+			if *update {
+				if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			want, err := os.ReadFile(golden)
+			if err != nil {
+				t.Fatalf("no golden file; run go test -update: %v", err)
+			}
+			if string(want) != got {
+				t.Errorf("output changed:\n%s", firstDiff(string(want), got))
+			}
+		})
+	}
+}
+
+// TestRefusalsAreStable pins which files refuse something. A construct
+// becoming supported is good news and still has to be recorded here, so
+// that one becoming UNsupported cannot pass unnoticed.
+func TestRefusalsAreStable(t *testing.T) {
+	expected := map[string]int{
+		"testdata/bad.gno":          20,
+		"testdata/foreignwrite.gno": 0, // a_Set writes through its pointer arg; the call is a stub, not a refusal
+
+		"corpus/gno.land/p/onbloc/uint256/v0/uint256_cmp.gno":                   1,    // a pure function that is not one return
+		"testdata/fault-avlmapptr.gno":                                          1,    // S.a is a *avl.Tree under avl/map, which may alias S.b
+		"testdata/fault-arrayassign.gno":                                        25,   // whole-array and whole-struct assignment: the VM detaches
+		"testdata/boxresidue.gno":                                               2,    // T242: a whole array into an array field or element a slice may share
+		"testdata/usegnospec.gno":                                               2,    // T190 fix: two heap-reading clause calls refused
+		"testdata/boxpkgname.gno":                                               2,    // A173: Item{Value any} in any compares recursively through any
+		"testdata/fault-funcvalue.gno":                                          1,    // unicode.IsSpace passed as a value
+		"testdata/fault-iterwrite.gno":                                          1,    // a callback that writes the tree it walks
+		"testdata/directiterwrite.gno":                                          1,    // a callback that removes the tree it walks, directly
+		"testdata/fault-invholder.gno":                                          1,    // Box.u holds the U the invariant is on
+		"testdata/fault-linedir/a.gno":                                          2,    // a line directive: both functions refused
+		"testdata/fault-invunplaced.gno":                                        1,    // an invariant on Pot, which no exported method receives
+		"testdata/fault-refusedstruct.gno":                                      3,    // a field v, and the two fields Sum reads
+		"testdata/fault-recover.gno":                                            2,    // recover() in recoverIsNotNil and in recovers
+		"testdata/fault-selfcontract.gno":                                       2,    // a named function and a literal where Bump names self
+		"testdata/fault-slotaddr.gno":                                           3,    // &b.cb, &hook, and a slot whose type has a pointer method
+		"testdata/fault-slotexported.gno":                                       2,    // a slot on an exported field and an exported variable
+		"testdata/fault-slotfromslot.gno":                                       2,    // a slot and a parameter bound to Any, stored where Inc is
+		"testdata/fault-unresolvedimport.gno":                                   2,    // atall.Register and atall.Limit: no root holds the import
+		"testdata/fault-valuerecv.gno":                                          1,    // bump writes the field its copy shares
+		"testdata/fault-sugarmap.gno":                                           1,    // a for each over a map: no map form
+		"testdata/fault-sugarshadow.gno":                                        1,    // balance(t, a) where the package declares balance
+		"testdata/fault-infertwoptrs.gno":                                       1,    // inferTwoPtrs(a, b *T): two pointers of one type
+		"testdata/fault-inferstored.gno":                                        1,    // keep = p: stored into package state
+		"testdata/fault-inferheld.gno":                                          1,    // a *T the objects tree holds, outside an entry
+		"testdata/fault-inferuncontracted.gno":                                  1,    // calls bump, which has no contract
+		"testdata/fault-inferreassigned.gno":                                    1,    // q = p: the footprint does not follow the copy
+		"testdata/fault-infermethodvalue.gno":                                   1,    // f := p.bump: a method value
+		"testdata/floatrefuse.gno":                                              2,    // min and max of floats
+		"testdata/ifinitaddr.gno":                                               1,    // = into an addressed struct from a call
+		"testdata/initsidecb.gno":                                               1,    // zf, a global func value, handed to an initializer's call
+		"testdata/resultpair.gno":                                               1,    // `result3` with two results
+		"testdata/typenamedlocal.gno":                                           1,    // release: addressed struct and *release
+		"corpus/gno.land/p/aeddi/panictoerr/v0/panictoerr.gno":                  5,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/archive/dom/dom.gno":                                 1,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/demo/gnorkle/feeds/static/v0/feed.gno":               36,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/demo/gnorkle/gnorkle/v0/instance.gno":                60,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/demo/gnorkle/gnorkle/v0/whitelist.gno":               16,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/demo/tests/launderpkg/v0/launderpkg.gno":             1,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/blog/v0/blog.gno":                            28,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/comment.gno":              5,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/thread.gno":               6,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/boards/exts/permissions/v0/permissions.gno":  50,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/boards/v0/post_storage.gno":                  10,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/boards/v0/reply.gno":                         23,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/boards/v0/storage.gno":                       21,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/boards/v0/thread.gno":                        65,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jaekwon/allowancesender/v0/allowancesender.gno":      18,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jefft0/avlhelpers/v0/avlhelpers.gno":                 5,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jeronimoalbi/expect/v0/boolean.gno":                  3,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jeronimoalbi/expect/v0/context.gno":                  6,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jeronimoalbi/expect/v0/error.gno":                    1,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jeronimoalbi/expect/v0/float.gno":                    0,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jeronimoalbi/expect/v0/func.gno":                     67,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jeronimoalbi/expect/v0/int.gno":                      0,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jeronimoalbi/expect/v0/message.gno":                  0,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jeronimoalbi/expect/v0/string.gno":                   6,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jeronimoalbi/expect/v0/uint.gno":                     0,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jeronimoalbi/expect/v0/value.gno":                    174,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/jeronimoalbi/message/v0/broker.gno":                  19,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/leon/ctg/v0/converter.gno":                           3,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/leon/svgbtn/v0/svgbtn.gno":                           29,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/moul/addrset/v0/readonly.gno":                        4,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/moul/authz/v0/authz.gno":                             38,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/moul/md/v0/md.gno":                                   34,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/moul/typeutil/v0/typeutil.gno":                       1384, // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/moul/ulist/v0/ulist.gno":                             10,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/avl/rotree/v0/rotree.gno":                         5,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/bptree/list/v0/list.gno":                          30,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/bptree/rotree/v0/rotree.gno":                      5,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/bptree/v0/tree.gno":                               549,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/commondao/v0/commondao.gno":                       90,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/commondao/v0/commondao_options.gno":               3,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/commondao/v0/proposal_storage.gno":                2,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/commondao/v0/readonly.gno":                        12,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/commondao/v0/record.gno":                          11,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/eip712/v0/eip191.gno":                             2,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/groups/v0/groups.gno":                             1,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/mdalert/v0/mdalert.gno":                           13,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/testutils/v0/crypto.gno":                          3,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/treasury/v0/render.gno":                           176,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/treasury/v0/treasury.gno":                         42,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/uassert/v0/helpers.gno":                           8,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/uassert/v0/uassert.gno":                           70,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/ufmt/v0/ufmt.gno":                                 281,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/urequire/v0/urequire.gno":                         48,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/onbloc/diff/v0/diff.gno":                             3,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/onbloc/json/v0/buffer.gno":                           9,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/onbloc/json/v0/builder.gno":                          46,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/onbloc/json/v0/decode.gno":                           330,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/onbloc/json/v0/encode.gno":                           162,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/onbloc/json/v0/node.gno":                             111,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/samcrew/piechart/v0/piechart.gno":                    52,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/samcrew/tablesort/v0/render.gno":                     46,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/samcrew/urlfilter/v0/urlfilter.gno":                  9,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/archive/boards/board.gno":                            3,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/archive/boards/post.gno":                             1,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/archive/boards/public.gno":                           1,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/archive/boards/render.gno":                           6,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/demo/defi/foo20/foo20.gno":                           3,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/demo/defi/grc20factory/grc20factory.gno":             19,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/demo/disperse/util.gno":                              13,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/devrels/events/events.gno":                           3,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/boards2/v0/hub.gno":                          42,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/boards2/v0/permissions_validators_open.gno":  26,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/boards2/v0/public.gno":                       220,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/boards2/v0/public_flag.gno":                  60,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/boards2/v0/public_freeze.gno":                21,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/boards2/v0/render.gno":                       159,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/boards2/v0/render_board.gno":                 96,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/boards2/v0/render_post.gno":                  407,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/boards2/v0/render_reply.gno":                 81,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/boards2/v0/render_thread.gno":                152,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/boards2/v0/uris_post.gno":                    30,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/ghverify/task.gno":                           1,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gnoland/wugnot/excerpt/wugnot_ledger.gno":            1,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gov/dao/excerpt/proxy.gno":                           35,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/gov/dao/memberstore/v0/memberstore.gno":              16,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/sys/namereg/v0/namereg.gno":                          12,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/sys/params/run_submitters.gno":                       9,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/sys/validators/v0/cache.gno":                         1,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/sys/validators/v0/proposal.gno":                      42,   // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm1.gno":                                              1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm2.gno":                                              2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm4.gno":                                              3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm5.gno":                                              3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm6.gno":                                              4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm7.gno":                                              5,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_avl0.gno":                                          50,   // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_avl1.gno":                                          56,   // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_avl2.gno":                                          33,   // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_b64_encode_dst.gno":                                1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_borrow0.gno":                                       2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_borrow0a.gno":                                      3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_borrow1.gno":                                       2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_borrow1a.gno":                                      2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_borrow1b.gno":                                      2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_borrow2.gno":                                       2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_borrow2a.gno":                                      2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crosspanic0.gno":                                   3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm10.gno":                                  2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm11.gno":                                  41,   // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm12.gno":                                  8,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm13.gno":                                  3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm13a.gno":                                 3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm13a_cur.gno":                             3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm17b.gno":                                 5,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm26.gno":                                  2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm27.gno":                                  2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm28.gno":                                  3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm29.gno":                                  2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm31.gno":                                  3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm34.gno":                                  3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm35.gno":                                  6,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm37.gno":                                  4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm4.gno":                                   2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm5.gno":                                   1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm7.gno":                                   2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm8.gno":                                   2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_crossrealm9.gno":                                   1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_cur_persist_closure.gno":                           1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_cur_persist_struct.gno":                            1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_cur_persist_var.gno":                               1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_cur_smoke.gno":                                     1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_databyte0.gno":                                     2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_defer_method1.gno":                                 1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_defer_method_outer_recover.gno":                    1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_example.gno":                                       2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_j_otherniltypes.gno":                       2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_m_pstamp_recv.gno":                         1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_pdata_ptr_deref.gno":                       1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_bare_embed.gno":                      1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_composites.gno":                      6,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_construct.gno":                       1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_conv_embed_pun.gno":                  1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_conv_iface_box.gno":                  1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_conv_slice_same_underlying.gno":      1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_conv_subslice.gno":                   1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_conv_val_then_addr.gno":              5,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_embed_p.gno":                         1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_exotic.gno":                          4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_iface.gno":                           5,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_mv_apply_trampoline.gno":             0,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_mv_attacker_stored_mv.gno":           2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_mv_higher_order_chain.gno":           4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_mv_immhook_apply.gno":                3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_mv_method_expr.gno":                  4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_mv_method_value.gno":                 3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_mv_plainhook_apply.gno":              3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_mv_stored_bound_mv.gno":              3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_mv_stored_iface.gno":                 4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_mv_tamper_punned_mv.gno":             2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_pdr_attacker_defer.gno":              1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_pdr_multilevel.gno":                  2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_pdr_p_defer_apply.gno":               2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_pdr_p_panic.gno":                     4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_pdr_p_recover_pfn.gno":               2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_pdr_recover_retry.gno":               1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_pdr_repanic.gno":                     4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_pdr_victim_recover.gno":              1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_ptrfield_p.gno":                      2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_valfield_p.gno":                      1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_listbyte_append0.gno":                              1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map1.gno":                                          3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map2.gno":                                          3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map3.gno":                                          3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map4.gno":                                          1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map4a.gno":                                         1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map5.gno":                                          1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_mapnil.gno":                                        2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_method_iface.gno":                                  7,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_natbind0.gno":                                      16,   // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_p_attacker_via_iface_filetest.gno":                 3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_p_convert_readonly_ok_filetest.gno":                1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_r_stored_in_caller_filetest.gno":                   3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_readonly_recv_method.gno":                          1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_ref2.gno":                                          2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_ref3.gno":                                          1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_ref4.gno":                                          2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_ref5.gno":                                          2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_ref6.gno":                                          4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_ref7.gno":                                          3,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_runtimeerror.gno":                                  1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_slice0.gno":                                        5,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_slice1.gno":                                        2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_slice2.gno":                                        5,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_slice3.gno":                                        2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_std4.gno":                                          2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_std5.gno":                                          2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_stdlib_global_write.gno":                           4,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_stdlib_ref.gno":                                    2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_sub_persist.gno":                                   1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_sub_validation.gno":                                1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_v2_construction_composite_fail.gno":                1,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_v2_construction_new_fail.gno":                      1,    // a contract-less call may write through an interface/any argument
+		"testdata/att_iface.gno":                                                7,    // a contract-less call may write through its interface/any argument
+		"testdata/fault-fieldaddr.gno":                                          1,    // taking the address of a field of a foreign struct is unsupported
+		"testdata/fieldaddr.gno":                                                1,    // T242: a whole struct into a struct whose field address is taken
+		"testdata/heaparray.gno":                                                4,    // T242: a whole struct into a struct holding an array a slice may share
+		"testdata/fault-swapmap.gno":                                            1,    // a simultaneous assignment to a map entry is unsupported
+		"corpus/gno.land/p/gnoland/boards/exts/permissions/v0/options.gno":      1,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/gno.land/p/nt/grc721/enumerable/v0/token.gno":                   7,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/gno.land/p/nt/grc721/metadata/v0/token.gno":                     1,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/gno.land/p/nt/grc721/royalty/v0/token.gno":                      1,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/gno.land/p/nt/treasury/v0/banker_grc20.gno":                     4,    // a contract-less call may write through its error argument, whose reach the model cannot bo
+		"corpus/gno.land/r/gnoland/boards2/v0/boards.gno":                       21,   // a contract-less call may write through its permissions_Option argument, whose reach the mo
+		"corpus/gno.land/r/gnoland/boards2/v0/permissions.gno":                  10,   // a contract-less call may write through its permissions_Option argument, whose reach the mo
+		"corpus/gno.land/r/gnoland/boards2/v0/public_ban.gno":                   24,   // a contract-less call may write through its interface{} argument, whose reach the model can
+		"corpus/gno.land/r/gnoland/boards2/v0/public_invite.gno":                51,   // a contract-less call may write through its interface{} argument, whose reach the model can
+		"corpus/gno.land/r/gnoland/boards2/v0/public_lock.gno":                  1,    // a contract-less call may write through its interface{} argument, whose reach the model can
+		"corpus/gno.land/r/gnoland/coins/coins.gno":                             22,   // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
+		"corpus/gno.land/r/gnoland/ghverify/contract.gno":                       1,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/gno.land/r/gnoland/home/home.gno":                               1,    // a contract-less call may write through its func() string argument, whose reach the model c
+		"corpus/gno.land/r/gnops/valopers/valopers.gno":                         25,   // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/gno.land/r/gov/dao/treasury/v0/treasury.gno":                    7,    // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
+		"corpus/tests/zrealm_crossrealm30.gno":                                  2,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/tests/zrealm_crossrealm30b.gno":                                 2,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/tests/zrealm_crossrealm30c.gno":                                 2,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/tests/zrealm_crossrealm30d.gno":                                 1,    // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"testdata/escape.gno":                                                   1,    // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
+		"testdata/escapeheld.gno":                                               3,    // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
+		"testdata/escroute1.gno":                                                0,    // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
+		"testdata/escroute2.gno":                                                1,    // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
+		"testdata/escroute3.gno":                                                1,    // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
+		"testdata/escroute4.gno":                                                1,    // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
+		"testdata/refusedentry.gno":                                             1,    // recover() is unsupported in Bad: a recovered panic returns through a path the model cuts
+		"testdata/refusedentry2.gno":                                            1,    // recover() is unsupported in Bad: a recovered panic returns through a path the model cuts
+		"corpus/gno.land/p/jeronimoalbi/pager/v0/pager.gno":                     4,    // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/p/moul/mdtable/v0/mdtable.gno":                         20,   // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/p/nt/bylaws/v0/patch.gno":                              401,  // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/p/nt/eip712/v0/encodetype.gno":                         8,    // T220: an opaque call reaches a self-referring type; T239: a return in a loop inside a literal
+		"corpus/gno.land/p/nt/markdown/foreign/v0/foreign.gno":                  2,    // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/p/nt/markdown/sanitize/v0/sanitize.gno":                10,   // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/p/nt/mux/v0/helpers.gno":                               0,    // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/p/nt/mux/v0/response.gno":                              0,    // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/p/nt/mux/v0/router.gno":                                38,   // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/p/sunspirit/md/v0/md.gno":                              10,   // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/p/sunspirit/table/v0/table.gno":                        15,   // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/r/nt/commondao/v0/commondao_execute.gno":               0,    // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/r/nt/commondao/v0/commondao_latch.gno":                 0,    // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/r/sys/validators/v0/validators.gno":                    3,    // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/r/sys/validators/v2/poc.gno":                           11,   // T220: an opaque call reaches a self-referring type
+		"testdata/callback.gno":                                                 5,    // T220: an opaque call reaches a self-referring type
+		"testdata/cyc1.gno":                                                     5,    // T220: an opaque call reaches a self-referring type
+		"testdata/cyc10.gno":                                                    5,    // T220: an opaque call reaches a self-referring type
+		"testdata/cyc2.gno":                                                     5,    // T220: an opaque call reaches a self-referring type
+		"testdata/cyc3.gno":                                                     7,    // T220: an opaque call reaches a self-referring type
+		"testdata/cyc4.gno":                                                     6,    // T220: an opaque call reaches a self-referring type
+		"testdata/cyc5.gno":                                                     5,    // T220: an opaque call reaches a self-referring type
+		"testdata/cyc6.gno":                                                     5,    // T220: an opaque call reaches a self-referring type
+		"testdata/cyc7.gno":                                                     7,    // T220: an opaque call reaches a self-referring type
+		"testdata/cyc8.gno":                                                     6,    // T220: an opaque call reaches a self-referring type
+		"testdata/cyc9.gno":                                                     5,    // T220: an opaque call reaches a self-referring type
+		"testdata/fnv3.gno":                                                     2,    // T220: an opaque call reaches a self-referring type
+		"testdata/fnv4.gno":                                                     2,    // T220: an opaque call reaches a self-referring type
+		"corpus/gno.land/p/demo/gnorkle/ingesters/single/v0/ingester.gno":       0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/demo/gnorkle/storage/simple/v0/storage.gno":          0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/board.gno":                6,    // T228: opaque-call forget refusals; T232 adds two reach duplicates
+		"corpus/gno.land/p/gnoland/boards/v0/board.gno":                         3,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/gnoland/boards/v0/flag_storage.gno":                  4,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/gnoland/boards/v0/post.gno":                          1,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/gnoland/boards/v0/repost_storage.gno":                7,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/jeronimoalbi/mdform/v0/mdform.gno":                   56,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/moul/dynreplacer/v0/dynreplacer.gno":                 1,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/moul/realmpath/v0/realmpath.gno":                     2,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/accesscontrol/v0/accesscontrol.gno":               0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/addrset/v0/addrset.gno":                           0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/avl/pager/v0/pager.gno":                           37,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/bptree/pager/v0/pager.gno":                        37,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/bylaws/v0/bylaws.gno":                             30,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/cford32/v0/cford32.gno":                           48,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/commondao/v0/proposal.gno":                        1,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/eip712/v0/domain.gno":                             6,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/eip712/v0/encode.gno":                             7,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/fixed/v0/convert.gno":                             2,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/fqname/v0/fqname.gno":                             0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/grc20/v0/ledger.gno":                              0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/grc721/v0/ledger.gno":                             27,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/grc721/v0/tellers.gno":                            26,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/merkleproof/v0/distributor.gno":                   15,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/merkleproof/v0/merkleproof.gno":                   28,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/ownable/exts/authorizable/v0/authorizable.gno":    2,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/ownable/v0/ownable.gno":                           0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/ownable/v0/ownable_excerpt.gno":                   0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/ownable2step/v0/ownable2step.gno":                 0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/pausable/v0/pausable.gno":                         18,   // T239: the contract reads Owned, which no declaration emits
+		"corpus/gno.land/p/nt/poa/v0/poa.gno":                                   0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/svg/v0/svg.gno":                                   20,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/treasury/v0/banker_coins.gno":                     8,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/onbloc/int256/v0/arithmetic.gno":                     4,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/onbloc/int256/v0/int256.gno":                         0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/onbloc/json/v0/escape.gno":                           41,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/onbloc/json/v0/indent.gno":                           88,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/onbloc/json/v0/parser.gno":                           4,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/onbloc/json/v0/path.gno":                             119,  // T228: opaque-call forget refusals
+		"corpus/gno.land/r/demo/defi/atomicswap/atomicswap.gno":                 14,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/demo/disperse/disperse.gno":                          16,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/demo/games/shifumi/shifumi.gno":                      0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/devrels/events/render.gno":                           27,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/docs/registry/registry.gno":                          11,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gnoland/boards2/v0/flag.gno":                         4,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gnoland/boards2/v0/format.gno":                       3,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gnoland/boards2/v0/permissions_validators_basic.gno": 24,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gnoland/boards2/v0/uris_board.gno":                   10,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gnops/valopers/admin.gno":                            4,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gnops/valopers/init.gno":                             2,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gnops/valopers/proposal/proposal.gno":                0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gov/dao/impl/v0/govdao.gno":                          60,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/nt/commondao/v0/realm.gno":                           0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/nt/grc20reg/v0/grc20reg.gno":                         30,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/cla/admin.gno":                                   1,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/cla/cla.gno":                                     0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/cla/render.gno":                                  0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/params/delegate.gno":                             3,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/params/fee_collector.gno":                        0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/params/halt.gno":                                 4,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/params/params.gno":                               3,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/params/unlock.gno":                               8,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/params/valset.gno":                               11,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/txfees/render.gno":                               0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/users/store.gno":                                 6,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/validators/v2/init.gno":                          0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/sys/validators/v2/validators.gno":                    12,   // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_cross_closurecap.gno":                              0,    // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_cross_closuresib.gno":                              0,    // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_cross_defer.gno":                                   0,    // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_cross_defercross.gno":                              0,    // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_cross_ifacestale.gno":                              0,    // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_crossrealm18.gno":                                  25,   // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_crossrealm18b.gno":                                 8,    // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_crossrealm18c.gno":                                 19,   // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_crossrealm31a.gno":                                 0,    // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_launder_rdata_pdr_p_recover.gno":                   0,    // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_sub_banker.gno":                                    0,    // T228: opaque-call forget refusals
+		"corpus/tests/zrealm_sub_derive_reject.gno":                             0,    // T228: opaque-call forget refusals
+		"examples/checkpoint_votes.gno":                                         0,    // T228: opaque-call forget refusals
+		"testdata/badlatchalias.gno":                                            0,    // T228: opaque-call forget refusals
+		"testdata/boxedlocal.gno":                                               1,    // T228: opaque-call forget refusals
+		"testdata/crosslit_bad.gno":                                             2,    // T228: opaque-call forget refusals
+		"testdata/fitnamed.gno":                                                 2,    // T228: opaque-call forget refusals
+		"testdata/guarded.gno":                                                  0,    // T228: opaque-call forget refusals
+		"testdata/held_objects_bad.gno":                                         0,    // T228: opaque-call forget refusals
+		"testdata/infer.gno":                                                    0,    // T228: opaque-call forget refusals
+		"testdata/infer_old.gno":                                                0,    // T228: opaque-call forget refusals
+		"testdata/latchalias.gno":                                               0,    // T228: opaque-call forget refusals
+		"testdata/objects.gno":                                                  0,    // T228: opaque-call forget refusals
+		"testdata/opaque.gno":                                                   6,    // T228: opaque-call forget refusals
+		"testdata/reentrancy.gno":                                               0,    // T228: opaque-call forget refusals
+		"testdata/sugar.gno":                                                    0,    // T228: opaque-call forget refusals
+		"testdata/sugar_old.gno":                                                0,    // T228: opaque-call forget refusals
+		"testdata/valuefield.gno":                                               0,    // T228: opaque-call forget refusals
+		"corpus/gno.land/r/gov/dao/init/v0/init.gno":                            7,    // T228: opaque-call forget refusals (reference temporaries)
+		"corpus/gno.land/r/gov/dao/loader/v0/loader.gno":                        2,    // T228: opaque-call forget refusals (reference temporaries)
+		"corpus/tests/zrealm_crossrealm14.gno":                                  32,   // T228: opaque-call forget refusals (reference temporaries)
+		"corpus/gno.land/p/nt/mux/v0/request.gno":                               4,    // T228 round 6: opaque-call forget refusals
+		"corpus/gno.land/r/sys/params/render.gno":                               23,   // T228 round 6: opaque-call forget refusals
+		"corpus/gno.land/r/sys/validators/v2/gnosdk.gno":                        3,    // T228 round 6: opaque-call forget refusals
+		"testdata/att_arr1.gno":                                                 1,    // T228 round 6: opaque-call forget refusals
+		"corpus/gno.land/p/demo/tests/p_crossrealm/v0/p_crossrealm.gno":         0,    // T229: interface method calls and deferred calls are opaque
+		"corpus/gno.land/p/nt/bptree/v0/node.gno":                               1,    // T229: interface method calls and deferred calls are opaque
+		"corpus/gno.land/p/nt/testutils/v0/access.gno":                          0,    // T229: interface method calls and deferred calls are opaque
+		"corpus/tests/zrealm_cross_iface.gno":                                   0,    // T229: interface method calls and deferred calls are opaque
+		"testdata/embedding.gno":                                                1,    // T229: interface method calls and deferred calls are opaque
+		"testdata/valueiface.gno":                                               0,    // T229: interface method calls and deferred calls are opaque
+		"corpus/tests/zrealm_crossrealm15.gno":                                  8,    // T223: opaque-call forget refusals
+		"corpus/tests/zrealm_crossrealm15b.gno":                                 4,    // T223: opaque-call forget refusals
+		"corpus/tests/zrealm_crossrealm16.gno":                                  8,    // T223: opaque-call forget refusals
+		"corpus/tests/zrealm_crossrealm16b.gno":                                 4,    // T223: opaque-call forget refusals
+		"corpus/tests/zrealm_crossrealm17.gno":                                  8,    // T223: opaque-call forget refusals
+		"corpus/tests/zrealm_crossrealm17c.gno":                                 4,    // T223: opaque-call forget refusals
+		"corpus/tests/zrealm_crossrealm21.gno":                                  8,    // T223: opaque-call forget refusals
+		"testdata/opq/anyu1.gno":                                                4,    // T228: an opaque call through any
+		"testdata/opq/defercond2.gno":                                           1,    // a defer inside a loop is unsupported
+		"testdata/opq/defergoto1.gno":                                           2,    // a defer inside a loop is unsupported
+		"testdata/opq/defernest1.gno":                                           2,    // a defer inside a deferred function literal is unsupported
+		"testdata/opq/defernest2.gno":                                           3,    // a defer inside a deferred function literal is unsupported
+		"testdata/opq/e02.gno":                                                  1,    // whose reach the model cannot bound
+		"testdata/opq/loop2.gno":                                                1,    // T239: a return inside an opaque loop
+		"testdata/opq/loopret2.gno":                                             2,    // T239: a return inside an opaque loop
+		"testdata/opq/mname1.gno":                                               0,    // T203: the collision is one prover line, not a refusal
+		"testdata/opq/mname2.gno":                                               0,    // T203: the collision is one prover line, not a refusal
+		"testdata/opq/mname3.gno":                                               0,    // T203: the collision is one prover line, not a refusal
+		"testdata/opq/p11.gno":                                                  1,    // the loop does not see the pointer it writes
+		"testdata/opq/q253half.gno":                                             1,    // the dynamic forget takes it; the opaque copy is dropped
+		"testdata/opq/q254inv.gno":                                              1,    // T254: an opaque call in a loop with a quantified invariant
+		"testdata/opq/q254invparen.gno":                                         1,    // T254 fix: parenthesized bound variable in the invariant
+		"testdata/opq/q254invparenterm.gno":                                     1,    // T254 fix: parenthesized bound variable in the term
+		"testdata/opq/q254invcond.gno":                                          1,    // T254 fix: opaque call in the loop condition
+		"testdata/opq/q254invparen2.gno":                                        1,    // T254 fix2: nested parentheses around the bound variable
+		"testdata/opq/q254range.gno":                                            1,    // T254 fix2: auto range invariant carries the quantified permission
+		"testdata/opq/q254invacc.gno":                                           1,    // T254 fix2: acc((aloc(...))) hides the permission
+		"testdata/opq/q254bare.gno":                                             1,    // T254 fix2: a bare index formerly snapshotted
+		"testdata/opq/q254rangeinv.gno":                                         1,    // T254 fix2: authored relative invariant on a range loop
+		"testdata/opq/q254map.gno":                                              1,    // T254 fix3: map range with a quantified invariant and an opaque call
+		"testdata/opq/q254split.gno":                                            1,    // T254 fix4: for invariant split over continuation lines
+		"testdata/opq/q254splitrange.gno":                                       1,    // T254 fix4: range invariant split over continuation lines
+		"testdata/opq/q254splitmap.gno":                                         1,    // T254 fix4: map range invariant split over continuation lines
+		"testdata/opq/q254splitacc.gno":                                         1,    // T254 fix5: acc split from its argument over continuation lines
+		"testdata/opq/q254splitaccrange.gno":                                    1,    // T254 fix5: range invariant with acc split from its argument
+		"testdata/opq/q254splitaccmap.gno":                                      1,    // T254 fix5: map range invariant with acc split from its argument
+		"testdata/opq/q254global.gno":                                           1,    // T254 fix4: quantified permission only from the globals clause
+		"testdata/opq/q254alocsp.gno":                                           1,    // T254 fix6: `aloc (` spacing hides the permission
+		"testdata/opq/q254elemsp.gno":                                           1,    // T254 fix6: `. elem_Int` spacing hides the permission
+		"testdata/opq/q254reqonly.gno":                                          1,    // T254 fix6: quantified element permission only in requires
+		"testdata/opq/r07.gno":                                                  1,    // recover() is unsupported
+		"testdata/opq/r08.gno":                                                  1,    // recover() is unsupported
+		"testdata/opq/r10.gno":                                                  1,    // recover() is unsupported
+		"testdata/opq/seal4.gno":                                                2,    // whose reach the model cannot bound
+		"testdata/opq/seal5.gno":                                                2,    // a self-referring type
+		"testdata/opq/wand1.gno":                                                1,    // magic wands are unsupported
+		"corpus/gno.land/r/sys/namereg/v0/preregister.gno":                      1,    // T254 fix2: a range loop with a quantified invariant and an opaque call
+		"corpus/tests/zrealm_strconv_ftoa_rcaller.gno":                          1,    // T254 fix2: a range loop with a quantified invariant and an opaque call
+		"corpus/gno.land/p/moul/txlink/v0/txlink.gno":                           1,    // T254 fix6: the loop-depth rule refuses a quantified forget inside a loop
+		"testdata/opq/q253loop.gno":                                             1,    // T254 fix6: the loop-depth rule refuses a quantified forget inside a loop
+		// T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_crossrealm36.gno":                      5, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_crossrealm38.gno":                      2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_crossrealm4b.gno":                      4, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_cur_chain.gno":                         2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_cur_classify.gno":                      2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_cur_eoa.gno":                           2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_cur_init.gno":                          2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_cur_method.gno":                        4, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_cur_parity.gno":                        4, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_defer_method_nil.gno":                  2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_hiv_real_rejected.gno":                 2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_hiv_unreal_borrow.gno":                 2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_initctx.gno":                           2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_iscurrent.gno":                         2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_launder_a_value_copy.gno":              2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_launder_c_pmethod.gno":                 2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_launder_o_pstamp_closure.gno":          2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_launder_pdata_value_copy.gno":          2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_launder_rdata_l_anyparam.gno":          2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_launder_rdata_mv_returned_closure.gno": 2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_map0.gno":                              2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_natbind1.gno":                          7, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_panic.gno":                             2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_readonly_recv_method_val.gno":          2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_ref0.gno":                              2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_ref1.gno":                              2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_seal_embed.gno":                        2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_seal_embed_ptr.gno":                    2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_seal_embed_runtime.gno":                2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_seal_realm.gno":                        2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_std0.gno":                              2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_std3.gno":                              2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_sub0.gno":                              2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_sub1.gno":                              4, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_sub2.gno":                              2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_sub_foreign.gno":                       3, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_sub_foreign_present.gno":               2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_sub_nested.gno":                        2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_sub_stale.gno":                         6, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_tests0.gno":                            2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_testutils0.gno":                        2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_v2_foreign_mutate_unreal_bytes.gno":    2, // T234a: IsCurrent in a crossing function's contract is refused
+		// a function value with no static target handed to a contract-less call
+		"corpus/gno.land/p/leon/coinsort/v0/coinsort.gno":    1,
+		"corpus/tests/zrealm_launder_rdata_conv_funcptr.gno": 1,
+		"testdata/fnarg4.gno":                                1,
+		"testdata/fnarg7.gno":                                1,
+		"testdata/nest1.gno":                                 4,
+		"testdata/nest2.gno":                                 2,
+		"testdata/opq/a05.gno":                               1,
+		"testdata/opq/d01.gno":                               1,
+		"testdata/opq/d04.gno":                               1,
+		"testdata/opq/iface1.gno":                            1,
+		"testdata/opq/iface2.gno":                            1,
+		"testdata/opq/iface3.gno":                            1,
+		"testdata/opq/iface4.gno":                            1,
+		"testdata/opq/iface5.gno":                            1,
+		"testdata/opq/iface6.gno":                            1,
+		"testdata/opq/r06.gno":                               1,
+		"corpus/tests/zrealm_crossrealm22.gno":               11, // a contract-less call may write through its runtime_Realm argument; two function values with no static target
+		"testdata/opq/dfr1.gno":                              1,  // an opaque call may write through its lib_C1 argument, a self-referring type
+		"testdata/opq/fpr1.gno":                              1,  // an opaque call may write through its lib_C1 argument, a self-referring type
+	}
+	for _, gno := range gnoFiles(t) {
+		_, tr, err := translatePackage([]string{gno}, false)
+		if err != nil {
+			t.Fatalf("%s: %v", gno, err)
+		}
+		if got, want := len(tr.refusals()), expected[filepath.ToSlash(gno)]; got != want {
+			t.Errorf("%s: %d refusals, expected %d:\n  %s",
+				gno, got, want, strings.Join(tr.refusals(), "\n  "))
+		}
+	}
+}
+
+// corpusPackageRoots are the whole-package sources now under corpus that a
+// single-file translation cannot resolve (their sibling files hold the types
+// they use). They are proved by package directory, not file at a time.
+var corpusPackageRoots = map[string]bool{
+	"corpus/gno.land/r/gnoland/blog/blog.gno":     true,
+	"corpus/gno.land/r/gnoland/blog/gnoblog.gno":  true,
+	"corpus/gno.land/r/gnoland/blog/util.gno":     true,
+	"corpus/gno.land/r/gnoland/wugnot/wugnot.gno": true,
+	"corpus/gno.land/r/gov/dao/dao.gno":           true,
+	"corpus/gno.land/r/gov/dao/types.gno":         true,
+}
+
+// corpusExcerpts lists the single-file excerpt sources under corpus: every
+// .gno that is not a whole-package root.
+func corpusExcerpts() []string {
+	var out []string
+	filepath.Walk("corpus", func(p string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() && strings.HasSuffix(p, ".gno") && !corpusPackageRoots[filepath.ToSlash(p)] {
+			out = append(out, p)
+		}
+		return nil
+	})
+	sort.Strings(out)
+	return out
+}
+
+func gnoFiles(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	for _, dir := range []string{"testdata", "examples"} {
+		found, err := filepath.Glob(filepath.Join(dir, "*.gno"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, found...)
+	}
+	// testdata/opq holds a fixture per opaque-call witness, at several depths;
+	// its .vpr are goldens too, or a change there would not be seen (T254).
+	if err := filepath.Walk("testdata/opq", func(p string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() && strings.HasSuffix(p, ".gno") {
+			out = append(out, p)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out = append(out, corpusExcerpts()...)
+	sort.Strings(out)
+	if len(out) == 0 {
+		t.Fatal("no testdata")
+	}
+	return out
+}
+
+func short(path string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(filepath.ToSlash(path), "testdata/"), ".gno")
+}
+
+// firstDiff reports the first line that differs, with a little context. A
+// whole-file diff of 300 lines of Viper says less than the one line that
+// moved.
+func firstDiff(want, got string) string {
+	w, g := strings.Split(want, "\n"), strings.Split(got, "\n")
+	for i := 0; i < len(w) || i < len(g); i++ {
+		lw, lg := "", ""
+		if i < len(w) {
+			lw = w[i]
+		}
+		if i < len(g) {
+			lg = g[i]
+		}
+		if lw != lg {
+			return "line " + itoa(i+1) + "\n  want: " + lw + "\n  got:  " + lg
+		}
+	}
+	return "(no line differs, but the files do)"
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b []byte
+	for ; n > 0; n /= 10 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+	}
+	return string(b)
+}
+
+// goldenOf compares got with the file at path, or rewrites it under -update.
+func goldenOf(t *testing.T, path, got string) {
+	t.Helper()
+	if *update {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("no golden file; run go test -update: %v", err)
+	}
+	if string(want) != got {
+		t.Errorf("output changed:\n%s", firstDiff(string(want), got))
+	}
+}
+
+// A raw Viper comment ending in `{` must not count as a block opener: the
+// method after it still has to be probed for its `requires false`.
+func TestVacProbeSkipsComment(t *testing.T) {
+	const src = "testdata/vacrawcomment/raw.gno"
+	vpr, _, err := translatePackage([]string{src}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goldenOf(t, strings.TrimSuffix(src, ".gno")+".vpr", vpr)
+	if !strings.Contains(vpr, "// a raw Viper comment that ends with a brace {") {
+		t.Fatalf("the fixture lost its raw comment: %s", src)
+	}
+	probeText, probes := vacuityProbe(vpr, nil)
+	names := map[string]bool{}
+	for _, p := range probes {
+		names[p.name] = true
+	}
+	if !names["T_Unsat"] {
+		t.Errorf("no probe for T_Unsat, so the vacuity run cannot see `requires false`: %v", names)
+	}
+	if !strings.Contains(probeText, "requires false") {
+		t.Errorf("the probe dropped the requires false clause")
+	}
+}
+
+// A struct whose only field is named v is refused only where its heap
+// fields are declared; used by value it translates and proves as before.
+func TestValueOnlyFieldV(t *testing.T) {
+	paths := []string{"testdata/fieldvvalue/use.gno"}
+	vpr, tr, err := translatePackage(paths, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := tr.refusals(); len(r) > 0 {
+		t.Fatalf("refused a value-only struct: %v", r)
+	}
+	goldenOf(t, "testdata/fieldvvalue/use.vpr", vpr)
+	for _, want := range []string{"adt Box_v", "Box_v_v: Int", "ensures res0 == b.Box_v_v"} {
+		if !strings.Contains(vpr, want) {
+			t.Errorf("missing %q in the translation", want)
+		}
+	}
+}

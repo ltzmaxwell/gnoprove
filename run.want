@@ -1,0 +1,323 @@
+# run.sh's expected failures: `<file> <failing method>...`. A file listed
+# here must fail exactly these methods; one not listed must verify.
+testdata/avlcontents_wrong_answer.gno Node_Get
+testdata/avlcontents_erase_other.gno Node_Get
+testdata/avlcontents_erase_has.gno Node_Has
+testdata/avlcontents_descent_get.gno Node_Get
+testdata/avlcontents_descent_has.gno Node_Has
+testdata/avlcontents_has_inner.gno Node_Has
+testdata/avlcontents_wrong_value.gno Node_Get
+testdata/avlcontents_nil_value.gno Node_Get
+testdata/avlsorted_weak.gno weakSortedOrdStep
+testdata/avltree_drop.gno Tree_Set_g
+testdata/avltree_false.gno Tree_Set_g
+testdata/avltree_get_unsorted.gno Tree_Get
+testdata/avltree_witness_wrong.gno treeWitness
+testdata/avlremove_nokey.gno Node_Remove
+testdata/avlremove_nobalance.gno Node_Remove
+testdata/avlremove_newkey.gno Node_Remove
+# avlwrite: the helpers verify; each twin breaks one named clause.
+# avlsize_wrap drops calcHeightAndSize's size requires and avlheight_nosize
+# drops Set's; avlheight_norecurse skips one recursive call in heightFits.
+testdata/avlwrite_swap.gno Node_calcHeightAndSize
+testdata/avlwrite_lose.gno Node_rotateRight
+testdata/avlwrite_newnode.gno NewNode
+testdata/avlwrite_false.gno Node_rotateRight
+testdata/avlwrite_balance_drop.gno Node_balance
+testdata/avlwrite_disorder.gno Node_rotateRight
+testdata/avlbal_false.gno Node_balance
+testdata/avlbal_norotate.gno Node_balance
+testdata/avlbal_wrongrot.gno Node_balance
+testdata/avlsize_wrap.gno Node_calcHeightAndSize
+testdata/avlheight_nosize.gno Node_Set_g
+testdata/avlheight_norecurse.gno heightFitsNoRight
+testdata/avlheight_nofits.gno Node_Set_g
+testdata/avlset_false.gno Node_Set_g
+testdata/avlset_leafkey.gno Node_Set_g
+testdata/avlset_equalleft.gno Node_Set_g
+testdata/avlset_nil.gno Node_Set_g
+testdata/avlset_min.gno Node_Set_g
+# ledgerpair: with from == to allowed, one key read twice can overflow Add64p.
+testdata/ledgerpair/pair_same.gno Room
+# strlemma_nocite: the facts need induction; without a lemma the asserts fail.
+testdata/strlemma_nocite.gno TransNoCite IrreflNoCite
+# strlemma_pre: the citation owes both antecedents.
+testdata/strlemma_pre.gno MissingPre
+# crosslit_bad: a crossing literal is an entry and owes the realm invariant on exit (lit1 breaks it, lit2 keeps it).
+testdata/crosslit_bad.gno lit1
+# nilboxname: a nil of one pointer type is never provably equal to a nil of another (T217).
+testdata/nilboxname.gno eq pkgqual dbl mapptr pkgptr ifacepkg ifacem
+# foreignwrite: a contract-less foreign call writes through its pointer arg, so
+# the false "still zero" claims must fail to verify (T177/T183 soundness fix).
+testdata/foreignwrite.gno newForeign literalForeign
+# foreignhavoc4: seven alias shapes a contract-less foreign call writes through.
+testdata/foreignhavoc4.gno ptrPtrAlias viaSliceHolder sliceFieldAlias mapFieldAlias sliceHeaderAlias viaHolder viaIface
+# foreignhavoc2: the same shapes plus discard, multi-value and return call paths.
+testdata/foreignhavoc2.gno ptrPtrAlias viaSliceHolder sliceFieldAlias mapFieldAlias sliceHeaderAlias discardCall multiValueCall returnCall
+testdata/foreignhavoc3.gno unrelatedSlice
+# sibl: a same-package sibling-file call writes through its pointer arg; the
+# false "still zero" claim must fail (T210 soundness, sibling callees too).
+testdata/sibl/a.gno A
+# refusedentry(2): Bad is refused; the claims after i.M() must fail.
+testdata/refusedentry.gno Good
+testdata/refusedentry2.gno reset
+# fnarg1-6: function values to contract-less calls; the false claims (oracle/FNARG).
+testdata/fnarg1.gno Do1
+testdata/fnarg2.gno Do2 lit1
+testdata/fnarg3.gno Do3 Do3b
+testdata/fnarg5/a.gno Do5
+testdata/fnarg6.gno Do6a Do6b lit2
+testdata/fnarg7.gno Do7a Do7b Do7c
+# F3: a caller holding arr/off/len but not cap boxes a slice into an opaque call.
+testdata/f3witness.gno F lit1
+# nest1-2: functions nested in an argument or receiver; the false claims (C45).
+testdata/nest1.gno Recv
+testdata/nest2.gno RecvPtr RecvLocal lit1 lit2 lit3
+# fnv1, 2, 5: function-value shapes (A33); the false claims must fail.
+testdata/fnv1.gno run
+testdata/fnv2.gno run
+testdata/fnv5.gno run
+# att_*, sibl2, foreignhavoc5-10: alias shapes behind contract-less calls (T211).
+testdata/att_name.gno sameNameForeign
+testdata/att_var1.gno variadicIface
+testdata/sibl2/a.gno SliceOfMaps MapOfHolders
+# rangemapsel: the loop permission is emitted only when its trigger base is a
+# simple path; a map read, a slice-element subject (nested aloc) or an inlined
+# literal fails on its own permission instead of killing the file.
+# MapMake/MapLit/NamedLit hoist the read and verify (T218).
+testdata/rangemapsel.gno MapArrIdx MapConv MapIdx2 MapIdxAdd MapIdxLen MapIdxNeg MapIdxPure MapLitIdx MapParen MapPtrIdx MapSel MapStructIdx
+testdata/foreignhavoc5.gno ptrToMap viaMapHolder ifaceSlice ifaceMap ifaceHolder
+testdata/foreignhavoc6.gno sliceOfMaps mapOfMaps mapOfHolders sliceOfHolders mapOfSlices arrayOfPtrs sliceOfSlices namedWrap
+testdata/foreignhavoc7.gno sliceOfMaps mapOfMaps mapOfHolders sliceOfHolders arrayOfPtrs
+testdata/foreignhavoc8.gno valueRecvDeep closureDeep lit1
+testdata/foreignhavoc9.gno valueRecvDeep
+testdata/foreignhavoc10.gno closureDeep lit1
+testdata/h01.gno F
+testdata/order1.gno Bin Args Recv OpAssign Multi RetList Lit Index Defer Cond Lazy
+testdata/order2.gno ArrLitBad StructLitBad KeyedLitBad MapLitBad NestedBad SliceExprBad IdxAssignBad AppendBad CallResBad AndFBad OrTBad IfAndBad MapAssignBad FieldThroughCallBad
+testdata/order3.gno Conv ConvArg LitArg SwCase SwTag OpIdx MultiIdx SwapIdx ArrConvBad SliceConvBad AddrArgBad StrCatBad
+testdata/order4.gno LenArg IdxConv DeferConv SwCase3 PtrSwap AssertArgBad
+testdata/order5.gno MapOpBad MapIncBad MapOpStrBad PtrOpBad Idx2OpBad StructIdxOpBad SwInitBad ThreeBad FieldSwapBad IncIdxBad ParenBad NegBad RetConvBad CaseThreeBad NestedBad
+testdata/opq/a01.gno F
+testdata/opq/cap_k.gno run
+testdata/opq/cap_q.gno run
+testdata/opq/cap_r.gno run
+# c5: both globals' element reaches are forgotten; the exhale of the second
+# fails on a permission the global-slice assignment does not carry (not T222).
+testdata/opq/c5.gno Call
+testdata/opq/a03.gno F
+testdata/opq/a04.gno F
+testdata/opq/a05.gno A05
+# T222 r5: the false claims after the opaque callback.
+testdata/opq/mname1.gno F
+testdata/opq/mname2.gno F
+testdata/opq/mname3.gno F
+testdata/opq/bind_hq0.gno v2
+testdata/opq/bind_hk0.gno e1
+# merge_swap: both fail closed on a missing permission to the package slice; the line only pins
+# that nothing here verifies. The forget-term merge itself is pinned by TestForgetTermsNotMergedAcrossValues.
+testdata/opq/merge_swap.gno Swap W
+# merge_field (planner prover run): all five fail closed. W2 is false on the VM; D, E, R and grow are
+# TRUE on the VM and do not verify (a permission error each; grow on appendInt's precondition; not
+# shown to verify at any commit). The line pins only that nothing here verifies; the merge itself is
+# pinned by TestForgetTermsNotMergedAcrossValues.
+testdata/opq/merge_field.gno D E R W2 grow
+testdata/opq/b01.gno F
+testdata/opq/b06.gno F
+testdata/opq/d01.gno D01
+testdata/opq/d02.gno D02
+testdata/opq/d03.gno D03
+testdata/opq/d04.gno F G
+testdata/opq/iface1.gno Iface1 Ctr_Set_g
+testdata/opq/iface2.gno Iface2 Ctr_Set_g
+testdata/opq/iface3.gno Iface3
+testdata/opq/iface4.gno Iface4 Ctr_Set_g
+testdata/opq/iface5.gno Iface5 errBox_Poke
+testdata/opq/iface6.gno Iface6 M_Set_g
+testdata/opq/latch4.gno Payout
+testdata/opq/latch5.gno Payout
+testdata/opq/latch6.gno Payout
+testdata/opq/latch9.gno Payout
+testdata/opq/latchpre.gno Payout
+testdata/opq/latchsib3/a.gno Payout
+testdata/opq/latchsib5/a.gno Payout
+testdata/opq/latchsib10/a.gno Payout
+testdata/opq/f09.gno F
+testdata/opq/r06.gno Good Good2
+testdata/opq/r07.gno good
+testdata/opq/f01.gno F
+testdata/opq/n1o.gno F
+testdata/opq/o3.gno F
+testdata/opq/p1.gno F
+testdata/opq/p11.gno Good
+testdata/opq/paramother_frac.gno ParamOtherFrac
+testdata/opq/paramother_cond.gno ParamOtherCond
+# no premise: Prec's false ensures fails; PrecFalse only reaches it vacuously.
+testdata/opq/paramother_prec.gno Prec
+# no premise: a "(" in a string hides no ||, and a forall body grants nothing;
+# StrParen's conditional grant is rejected by Silicon.
+testdata/opq/paramother_strq.gno StrParen
+# no premise: a rune literal hides no || or ==>; the conditional grants are rejected by Silicon.
+testdata/opq/paramother_runcond.gno RuneParen RuneArrow
+# no premise: a block comment hides no ||; the conditional grant is rejected by Silicon.
+testdata/opq/paramother_commcond.gno CommentParen
+testdata/opq/p2.gno F
+testdata/opq/p3.gno F
+testdata/opq/p4.gno F
+testdata/opq/p5.gno F
+testdata/opq/p6.gno F
+testdata/opq/p7.gno F
+testdata/opq/p7b.gno Run
+testdata/opq/p7c.gno Run lit1
+testdata/opq/s02/a.gno F
+testdata/opq/tmp1.gno F
+testdata/opq/walias.gno F
+# dynamic: asDog's claim is false; a typed nil *Dog in any asserts ok with res nil.
+testdata/dynamic.gno asDog
+# T223: the latch keeps nothing through an opaque call yet (planned: T236); Payout's claim fails.
+testdata/guarded.gno Payout
+# T237: the predicate instances are not kept across an opaque call.
+testdata/opq/pred1.gno F
+testdata/opq/pred2.gno F
+testdata/opq/pred3.gno F
+testdata/opq/pred4.gno F
+testdata/opq/pred5.gno F
+# T235: a false claim about an object a sealed value reaches must still fail.
+testdata/opq/seal1.gno F
+testdata/opq/seal2.gno F
+testdata/opq/seal3.gno F
+testdata/opq/r08.gno good
+testdata/opq/r10.gno Good
+testdata/opq/seal6.gno F
+testdata/opq/seal7.gno Sealed
+# T235 round 2: embedded fields, mangled-name collisions, raw predicates, loops.
+testdata/opq/sealemb1.gno EmbVal
+testdata/opq/sealemb2.gno Iface
+testdata/opq/predraw.gno F
+testdata/opq/loop1.gno H1 H2
+testdata/opq/loop2.gno G1 G2 G3 G6 G8 G9
+# T239: the return-in-loop witnesses, the wand, and the two-on-a-line predicate.
+testdata/opq/loopret1.gno R1
+testdata/opq/loopret2.gno G1 G2 G6 G7
+testdata/opq/predtwo.gno F
+# T249: the deferred opaque call in a literal must not keep the returned value.
+testdata/opq/deferlit1.gno C1Ok HValOk M_GBad M_GOk NamedOk OwnOk WBad WOk lit1 lit2 lit3 lit4 lit5 lit6 lit7 lit8 lit9 lit10
+# T249 r2: a deferred body runs only where its defer statement ran.
+testdata/opq/defercond1.gno TopEarlyBad TopCondBad
+testdata/opq/defercond2.gno lit1 lit2 lit3
+# T245: a temporary whose Go type is recorded elsewhere is forgotten.
+testdata/opq/tmpty1.gno F
+testdata/opq/tmpty2.gno F
+testdata/opq/tmpty3.gno F
+testdata/opq/tmpty4.gno F
+testdata/opq/tmpty5.gno F
+# T250: chain.Emit changes nothing, so these false claims cross the opaque
+# lib.Fire or the code's own later write, not Emit.
+testdata/opq/emit2.gno AfterOpaque WrittenAfter
+testdata/opq/q253bad.gno F lit1
+testdata/opq/q253cap.gno F lit1
+# Lost proofs (sound, not wrong): the claim needs a fact to survive a call the
+# tool cannot see into: contract-less stdlib calls and avl methods.
+corpus/gno.land/p/nt/addrset/v0/addrset.gno ReadonlySet_Has ReadonlySet_Size Set_Has Set_Size
+corpus/gno.land/p/nt/grc721/v0/ledger.gno PrivateLedger_Burn PrivateLedger_Mint PrivateLedger_SetApprovalForAll PrivateLedger_TransferFrom PrivateLedger_transfer
+# golden cases (docs/golden): the function each broken twin must fail in
+docs/golden/grc20/broken_transfer.gno PrivateLedger_Transfer
+docs/golden/grc20/broken_mint.gno PrivateLedger_Mint
+docs/golden/grc20/broken_transfer_reports_error.gno PrivateLedger_Transfer
+docs/golden/grc20/broken_transfer_from_moves.gno PrivateLedger_TransferFrom
+docs/golden/grc20/broken_transfer_from_spends.gno PrivateLedger_TransferFrom
+docs/golden/grc20/broken_transfer_from_other_allowance.gno PrivateLedger_TransferFrom
+docs/golden/grc20/broken_transfer_from_other_balance.gno PrivateLedger_TransferFrom
+docs/golden/grc20/broken_transfer_from_frame.gno PrivateLedger_TransferFrom
+docs/golden/grc20/broken_panicking_transfer.gno PrivateLedger_Transfer
+docs/golden/grc721/broken_getapproved_returns_zero.gno Token_GetApproved
+docs/golden/grc721/broken_isapproved_swapped.gno Token_IsApprovedForAll
+docs/golden/grc721/broken_getapproved_always_error.gno Token_GetApproved
+docs/golden/grc721/broken_ownerof_panics.gno Token_OwnerOf
+docs/golden/ownable/broken_ownedby.gno Ownable_OwnedBy
+docs/golden/ownable/broken_constructor.gno NewWithAddress
+docs/golden/ownable/broken_nil_owner.gno Ownable_OwnedBy
+docs/golden/ownable/broken_always_panics.gno Ownable_OwnedBy
+docs/golden/ownable/broken_assert_panics.gno Ownable_AssertOwnedBy
+docs/golden/avl/broken_balance_norotate.gno Node_balance
+docs/golden/avl/broken_get_height.gno Node_Get
+docs/golden/avl/broken_recursion.gno Node_Has Node_Set_g
+docs/golden/avl/broken_get_wrong_answer.gno Node_Get
+docs/golden/avl/broken_get_writes_value.gno Node_Get
+docs/golden/avl/broken_set_drop.gno Tree_Set_g
+docs/golden/avl/broken_set_wrong_side.gno Node_Set_g
+# golden: crossrealm: the nopanic twin panics in Count, which its contract says it cannot.
+docs/golden/crossrealm/broken_count_panic/crossrealm.gno Count
+# golden: crossrealm: the nopanic if twin panics at n == 7, inside Deposit's condition.
+docs/golden/crossrealm/broken_deposit_panic/crossrealm.gno Deposit
+docs/golden/caught/broken_double_release.gno Release
+docs/golden/caught/broken_refund_amount.gno Refund
+docs/golden/caught/broken_no_amount_check.gno Deposit
+docs/golden/caught/broken_panic_deposit.gno Deposit
+testdata/nopanic/div-param.gno F
+testdata/nopanic/div-or.gno F
+testdata/nopanic/panic-reachable.gno F
+testdata/nopanic/panic-always.gno F
+testdata/nopanic/nil-field.gno F
+testdata/nopanic/nil-or.gno F
+testdata/nopanic/nil-star.gno F
+testdata/nopanic/nil-held.gno C_Inc
+testdata/nopanic/foreignwrite-p.gno F
+testdata/nopanic/row8-assert.gno F
+testdata/nopanic/c7/range/range.gno F
+testdata/c7/rangere/rangere.gno F
+testdata/c7/norm1/norm1.gno G
+# T292a C7-1/C7-2: the NaN test and the rounded float32 test cannot be
+# proved false, so each red function fails its reachable panic assert.
+testdata/nopanic/c7/float-eq/float-eq.gno F
+testdata/nopanic/c7/float32-conv/float32-conv.gno F
+testdata/c7/nan/nan.gno F
+testdata/c7/ifacenan/ifacenan.gno F
+testdata/c7/ifacenan_st/ifacenan_st.gno F
+testdata/c7/iface_foreign/iface_foreign.gno Eq
+testdata/c7/iface_foreign_sw/iface_foreign_sw.gno Sw
+testdata/c7/iface_foreign_fld/iface_foreign_fld.gno Ne
+testdata/c7/iface_errfld/iface_errfld.gno Eq
+testdata/c7/iface_errfld_nest/iface_errfld_nest.gno Eq
+testdata/c7/iface_namedfld/iface_namedfld.gno Eq
+testdata/c7/iface_errarr/iface_errarr.gno Eq
+testdata/c7/iface_errsw/iface_errsw.gno Sw
+testdata/c7/iface_errshadow/iface_errshadow.gno Self
+testdata/c7/ifacearr/ifacearr.gno F
+testdata/c7/iblanksw/iblanksw.gno F
+testdata/c7/iblankany/iblankany.gno F
+testdata/c7/iblankconc/iblankconc.gno F
+testdata/c7/blank_ifield/blank_ifield.gno F
+testdata/c7/f32/f32.gno F
+testdata/c7/f32cmp_n/f32cmp_n.gno F
+testdata/c7/flitcoll_n/flitcoll_n.gno F
+testdata/floats.gno sameAsItself
+testdata/nopanic/nil-calleegrant.gno F G
+testdata/nopanic/nil-heldobj.gno T_Inc
+testdata/nopanic/nil-methodvalue.gno F
+testdata/nopanic/c8/cshl/cshl.gno F
+testdata/nopanic/c8/derefw0/derefw0.gno F
+testdata/nopanic/c8/cdiv/cdiv.gno F
+testdata/nopanic/c8/crem/crem.gno F
+# T290: the testdata/namecoll files are REFUSED for a name collision, so none
+# has a failing method here; run.sh's `refuses` lines pin the message instead.
+testdata/fltrt/unguarded.gno F
+testdata/fltrt/normal_unguarded.gno F
+testdata/nopanic/c7/blank-eq/blank-eq.gno F
+testdata/nopanic/c7/tag-mangle2/tag-mangle2.gno Use
+testdata/nopanic/c7/tag-mangle4/tag-mangle4.gno Use
+testdata/nopanic/c7/tag-struct-int/tag-struct-int.gno Use
+testdata/nopanic/c7/ptrconv/ptrconv.gno F
+testdata/c7/tagkey/tagkey.gno Use
+testdata/c7/blank/blank.gno F
+testdata/c7/mapblank/mapblank.gno F G
+testdata/c7/mapblank_nest/mapblank_nest.gno F G
+testdata/c7/ptrconv/ptrconv.gno F
+testdata/c7/ptrid/ptrid.gno F G
+testdata/c7/ptrwrite_n/ptrwrite_n.gno W
+testdata/c7/ptrshape_n/ptrshape_n.gno W
+testdata/c7/tagqual/tagqual.gno Ok Use
+testdata/c7/arrfld_assign_bad/arrfld_assign_bad.gno Set_g
+testdata/c7/arrfld_tuple_bad/arrfld_tuple_bad.gno Tup
+testdata/opq/sib1/a.gno F
+testdata/opq/fpr1.gno B

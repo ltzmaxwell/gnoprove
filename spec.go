@@ -1,0 +1,2268 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/scanner"
+	"go/token"
+	"go/types"
+	"maps"
+	"os"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/gnolang/gno/gnovm/pkg/gnolang"
+)
+
+// The ghost language: specifications written in Gno rather than in Viper.
+//
+// A spec and the code it constrains have to agree about the encoding -- that
+// a field is T_f, that a struct value is an ADT, that a string is a sequence
+// of bytes. Writing specs in raw Viper means the author has to know all of
+// that, and every change to the encoding silently invalidates what they
+// wrote. So a spec goes through the same name resolution and the same
+// encoding decisions as the code.
+//
+// What v1 does not cover -- quantifiers, slice views, fold and unfold --
+// stays available through `// @raw`, verbatim.
+
+// specScope is what a name may refer to inside one function's contract: its
+// receiver, parameters and results, then whatever the package declares.
+type specScope struct {
+	names map[string]types.Type
+	pkg   *types.Package
+	// Inside a pure function the result is Viper's `result`, whatever the
+	// Gno declaration called it.
+	resultName string
+	// `result` is reserved in Viper, so an assumed method renames it.
+	resultAlias string
+	// Why `result` is refused: the method has no single result.
+	noResult string
+	// Go name -> the name renameShadowing gave a parameter shadowing a
+	// package function: the contract means the parameter, as the body does.
+	renamed map[string]string
+	// Quantifier variables: never a body local, even in a ghost statement.
+	bound map[string]bool
+}
+
+// scopeFor builds the scope of a function's contract from go/types, so a
+// specification resolves names against the real program.
+func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
+	sc := &specScope{names: map[string]types.Type{}, pkg: t.ti.pkg}
+	if t.ti == nil || t.ti.pkg == nil {
+		return sc
+	}
+	sig := t.signatureOf(fd)
+	if sig == nil {
+		return sc
+	}
+	if recv := sig.Recv(); recv != nil && recv.Name() != "" {
+		sc.names[recv.Name()] = recv.Type()
+	}
+	add := func(tup *types.Tuple) {
+		for i := 0; i < tup.Len(); i++ {
+			if v := tup.At(i); v.Name() != "" {
+				sc.names[v.Name()] = v.Type()
+			}
+		}
+	}
+	add(sig.Params())
+	add(sig.Results())
+	sc.renamed = map[string]string{}
+	rename := func(goName string, gno gnolang.Name) {
+		if goName != "" && goName != string(gno) {
+			sc.renamed[goName] = string(gno)
+		}
+	}
+	if recv := sig.Recv(); recv != nil && fd.IsMethod {
+		rename(recv.Name(), fd.Recv.Name)
+	}
+	for _, pair := range []struct {
+		tup *types.Tuple
+		fs  gnolang.FieldTypeExprs
+	}{{sig.Params(), fd.Type.Params}, {sig.Results(), fd.Type.Results}} {
+		if pair.tup.Len() == len(pair.fs) {
+			for i := range pair.fs {
+				rename(pair.tup.At(i).Name(), pair.fs[i].Name)
+			}
+		}
+	}
+	// An unnamed result is still nameable: the generated method calls it
+	// res0, res1 and so on, and a contract that wants a field of one --
+	// `acc(res0.set)` -- needs its type and not just the name.
+	for i := 0; i < sig.Results().Len(); i++ {
+		if v := sig.Results().At(i); v.Name() == "" {
+			sc.names[fmt.Sprintf("res%d", i)] = v.Type()
+		}
+	}
+	return sc
+}
+
+// signatureOf finds the go/types signature of a declared function, looking
+// through the package scope for a function and through the receiver's method
+// set for a method.
+func (t *translator) signatureOf(fd *gnolang.FuncDecl) *types.Signature {
+	pkg := t.ti.pkg
+	if pkg == nil {
+		return nil
+	}
+	if !fd.IsMethod {
+		obj := pkg.Scope().Lookup(string(fd.Name))
+		fn, ok := obj.(*types.Func)
+		if !ok {
+			return nil
+		}
+		sig, _ := fn.Type().(*types.Signature)
+		return sig
+	}
+	recv := strings.TrimPrefix(gnoTypeString(fd.Recv.Type), "*")
+	obj := pkg.Scope().Lookup(recv)
+	named, ok := obj.(*types.TypeName)
+	if !ok {
+		return nil
+	}
+	n, ok := named.Type().(*types.Named)
+	if !ok {
+		return nil
+	}
+	for i := 0; i < n.NumMethods(); i++ {
+		m := n.Method(i)
+		if m.Name() == string(fd.Name) {
+			sig, _ := m.Type().(*types.Signature)
+			return sig
+		}
+	}
+	return nil
+}
+
+// specClause translates one `// @` line. The keyword is passed through and
+// the expression after it is translated from Gno.
+func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl) string {
+	if rest, ok := strings.CutPrefix(line, "raw "); ok {
+		return strings.TrimSpace(rest) // verbatim Viper, the escape hatch
+	}
+	for _, kw := range []string{"requires", "ensures", "invariant", "preserves", "decreases"} {
+		rest, ok := strings.CutPrefix(line, kw+" ")
+		if !ok {
+			continue
+		}
+		// `cb is NodeVisitor` binds a parameter to a callback contract, and
+		// with it the right to use whatever that callback captured: calling
+		// it is impossible otherwise. The binding itself is an assumption
+		// about every caller, so it is also reported as a premise.
+		if param, binding, bound := strings.Cut(strings.TrimSpace(rest), " is "); bound {
+			param, binding = strings.TrimSpace(param), strings.TrimSpace(binding)
+			contract, ctx := binding, []string(nil)
+			// `cb is IterCb(t, start, end)` also names the context the
+			// callback's clauses read: the first parameters of the contract,
+			// supplied by the call (the tree and its range) rather than by
+			// the walk. They become parameters of the lifted literal.
+			if open := strings.Index(binding, "("); open >= 0 {
+				shut := strings.LastIndex(binding, ")")
+				if shut < open {
+					t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: expected `)` after the context", strings.TrimSpace(line)))
+					return ""
+				}
+				contract = strings.TrimSpace(binding[:open])
+				for _, n := range strings.Split(binding[open+1:shut], ",") {
+					if n = strings.TrimSpace(n); n != "" {
+						ctx = append(ctx, n)
+					}
+				}
+			}
+			if !t.contracts[contract] {
+				t.errorf(fd.GetSpan(), "in `%s`: no contract named %s", strings.TrimSpace(line), contract)
+				return ""
+			}
+			cp := t.contractParams[contract]
+			if len(ctx) > len(cp) {
+				t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: %s has %d parameters, not %d context names", strings.TrimSpace(line), contract, len(cp), len(ctx)))
+				return ""
+			}
+			for i, n := range ctx {
+				if cp[i] != n {
+					t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: context %s is not parameter %d of %s", strings.TrimSpace(line), n, i+1, contract))
+					return ""
+				}
+			}
+			t.callbackOf[param] = contract
+			if len(ctx) > 0 {
+				t.callbackCtx[param] = ctx
+			}
+			// Named by the function it belongs to: two functions' cb are
+			// different callbacks, and the report should say whose.
+			where := param
+			if fd != nil {
+				where = t.declName(fd) + "." + param
+			}
+			t.bindings = append(t.bindings, fmt.Sprintf("%s is %s", where, binding))
+			return fmt.Sprintf("requires ClosureEnv(%s)\n  ensures  ClosureEnv(%s)", ident(param), ident(param))
+		}
+		// `self` in a contract is a method value's receiver: the value carries
+		// the clause in its env, and each fit translates it per receiver type.
+		if _, bound := sc.names["self"]; fd == nil && !bound {
+			if names, ok := bareNames(strings.TrimSpace(rest)); ok && names["self"] {
+				for _, n := range slices.Sorted(maps.Keys(names)) {
+					if _, other := sc.names[n]; n == "result" || n == "old" || (n != "self" && other) {
+						t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: a clause naming self may name nothing else "+
+							"of the contract, nor old: it names %s", strings.TrimSpace(line), n))
+						return ""
+					}
+				}
+				t.selfMarks++
+				return kw + " " + selfMark + strings.TrimSpace(rest)
+			}
+		}
+		out, err := t.specExpr(strings.TrimSpace(rest), sc, fd)
+		if err != "" {
+			// A ghost declaration has no enclosing function to blame.
+			if fd == nil {
+				t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: %s", strings.TrimSpace(line), err))
+			} else {
+				t.errorf(fd.GetSpan(), "in `%s`: %s", strings.TrimSpace(line), err)
+			}
+			return ""
+		}
+		return kw + " " + out
+	}
+	// Not a clause we know: leave it alone rather than mangle it.
+	return line
+}
+
+// selfMark keeps a contract's clause on `self` out of C_call: `requires
+// true`, with the clause as a comment that a method value's fit reads back.
+const selfMark = "true // on self, carried by the value: "
+
+var reSelf = regexp.MustCompile(`\bself\b`)
+
+// bareNames is every identifier src reads as a name: not a selected field,
+// not a string's text, not a quantified variable; false when it cannot parse.
+func bareNames(src string) (map[string]bool, bool) {
+	bound := map[string]bool{}
+	for {
+		if q, ok := splitQuantifier(src); ok {
+			bound[q.name], src = true, q.body
+			for strings.HasPrefix(src, "{") {
+				end := indexTopLevel(src, "}")
+				if at := strings.IndexByte(src, '}'); end < 0 && at >= 0 {
+					end = at
+				}
+				if end < 0 {
+					return nil, false
+				}
+				src = strings.TrimSpace(src[end+1:])
+			}
+			continue
+		}
+		if rest, ok := strings.CutPrefix(src, "unfolding "); ok {
+			if at := indexTopLevel(rest, " in "); at >= 0 {
+				a, okA := bareNames(strings.TrimSpace(rest[:at]))
+				b, okB := bareNames(strings.TrimSpace(rest[at+4:]))
+				maps.Copy(a, b)
+				return a, okA && okB
+			}
+		}
+		break
+	}
+	e, err := parser.ParseExpr(implications(nestedUnfolding(labelledOld(src))))
+	if err != nil {
+		return nil, false
+	}
+	names := map[string]bool{}
+	var walk func(n ast.Node) bool
+	walk = func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			ast.Inspect(x.X, walk)
+			return false
+		case *ast.Ident:
+			if !bound[x.Name] {
+				names[x.Name] = true
+			}
+		}
+		return true
+	}
+	ast.Inspect(e, walk)
+	return names, true
+}
+
+// specExpr parses a Gno expression and emits its Viper form.
+func (t *translator) specExpr(src string, sc *specScope, fd *gnolang.FuncDecl) (string, string) {
+	s := &specTrans{t: t, sc: sc, fd: fd}
+	out := s.text(strings.TrimSpace(src))
+	return t.slotEnvs(out), s.err
+}
+
+// specStmt is specExpr for a ghost STATEMENT, which is about the body's
+// state rather than about the parameters as they were passed.
+func (t *translator) specStmt(src string, sc *specScope, fd *gnolang.FuncDecl) (string, string) {
+	s := &specTrans{t: t, sc: sc, fd: fd, inBody: true}
+	out := s.text(strings.TrimSpace(src))
+	return t.slotEnvs(out), s.err
+}
+
+// text translates a specification expression, which Go's parser cannot read
+// whole: `forall k int :: P` is not Go syntax, so the quantifiers are peeled
+// off here and the rest handed to the parser.
+func (s *specTrans) text(src string) string {
+	src, bad := s.sugar().desugar(src)
+	if bad != "" {
+		return s.fail("%s", bad)
+	}
+	if q, ok := splitQuantifier(src); ok {
+		return s.quantifier(q)
+	}
+	// `unfolding P in e` reads under a predicate without opening it for
+	// good. Not Go syntax, so it is peeled off like the quantifiers.
+	if rest, ok := strings.CutPrefix(src, "unfolding "); ok {
+		if at := indexTopLevel(rest, " in "); at >= 0 {
+			pred := s.text(strings.TrimSpace(rest[:at]))
+			body := s.text(strings.TrimSpace(rest[at+4:]))
+			return fmt.Sprintf("(unfolding %s in %s)", pred, body)
+		}
+	}
+	e, err := parser.ParseExpr(implications(nestedUnfolding(labelledOld(src))))
+	if err != nil {
+		return s.fail("cannot parse: %v", err)
+	}
+	// A failed v.(T) panics on the VM, so the clause holds only with its tests.
+	text, def := s.sub(e)
+	if def != "" && !s.inTrigger {
+		return fmt.Sprintf("(%s && (%s))", def, text)
+	}
+	return text
+}
+
+// quantified is `forall k T :: {trigger} body`, taken apart.
+type quantified struct {
+	kind string // forall or exists
+	name string
+	typ  string
+	body string
+}
+
+// splitQuantifier recognises a leading quantifier and splits it at the
+// first `::` outside brackets.
+func splitQuantifier(src string) (quantified, bool) {
+	var q quantified
+	for _, kw := range []string{"forall ", "exists "} {
+		if strings.HasPrefix(src, kw) {
+			q.kind = strings.TrimSpace(kw)
+			break
+		}
+	}
+	if q.kind == "" {
+		return q, false
+	}
+	at := indexTopLevel(src, "::")
+	if at < 0 {
+		return q, false
+	}
+	head := strings.Fields(strings.TrimSpace(src[len(q.kind):at]))
+	if len(head) != 2 {
+		return q, false
+	}
+	q.name, q.typ = head[0], head[1]
+	q.body = strings.TrimSpace(src[at+2:])
+	return q, true
+}
+
+// indexTopLevel finds sep outside any brackets, quoted text and comments.
+func indexTopLevel(src, sep string) int {
+	depth := 0
+	for i := 0; i+len(sep) <= len(src); i++ {
+		c := src[i]
+		if c == '"' || c == '\'' || c == '`' {
+			i = scanQuoted(src, i) - 1
+			continue
+		}
+		if c == '/' && i+1 < len(src) && (src[i+1] == '/' || src[i+1] == '*') {
+			i = scanComment(src, i) - 1
+			continue
+		}
+		switch c {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		}
+		if depth == 0 && strings.HasPrefix(src[i:], sep) {
+			return i
+		}
+	}
+	return -1
+}
+
+// scanQuoted returns the index just past the quoted literal starting at
+// src[i] ("…", '…' or `…`). The standard quotes honour backslash escapes; a
+// backtick raw string does not, so a trailing `\` cannot eat its close.
+func scanQuoted(src string, i int) int {
+	q := src[i]
+	for j := i + 1; j < len(src); j++ {
+		if src[j] == q {
+			return j + 1
+		}
+		if q != '`' && src[j] == '\\' {
+			j++
+		}
+	}
+	return len(src)
+}
+
+// scanComment returns the index just past the comment starting at src[i]
+// ("//" to end of line, "/*" to "*/"); unterminated runs to the end.
+func scanComment(src string, i int) int {
+	if src[i+1] == '/' {
+		if j := strings.IndexByte(src[i:], '\n'); j >= 0 {
+			return i + j + 1
+		}
+		return len(src)
+	}
+	if j := strings.Index(src[i+2:], "*/"); j >= 0 {
+		return i + 2 + j + 2
+	}
+	return len(src)
+}
+
+// stripComments replaces /* */ and drops // comments outside quoted text, so
+// only code is left for the operator scans.
+func stripComments(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '"' || c == '\'' || c == '`':
+			j := scanQuoted(s, i)
+			b.WriteString(s[i:j])
+			i = j - 1
+		case c == '/' && i+1 < len(s) && s[i+1] == '/':
+			return strings.TrimSpace(b.String())
+		case c == '/' && i+1 < len(s) && s[i+1] == '*':
+			i = scanComment(s, i) - 1
+			b.WriteByte(' ')
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// quantifier binds the variable, translates any triggers, then the body --
+// which may be another quantifier. Untriggered nested ones of one kind become
+// one quantifier, so a trigger on the innermost covers every variable.
+func (s *specTrans) quantifier(q quantified) string {
+	sc := s.sc
+	var vars, names []string
+	kind := q.kind
+	for {
+		goType := s.t.resolveTypeName(q.typ)
+		if goType == nil {
+			return s.fail("unknown type %s in %s", q.typ, q.kind)
+		}
+		viper := s.t.viperOf(goType)
+		if viper == "" {
+			return s.fail("cannot quantify over %s", q.typ)
+		}
+		sc = sc.withBound(q.name, goType)
+		vars = append(vars, ident(q.name)+": "+viper)
+		names = append(names, q.name)
+		next, ok := splitQuantifier(q.body)
+		if !ok || next.kind != q.kind {
+			break
+		}
+		q.name, q.typ, q.body = next.name, next.typ, next.body
+	}
+
+	// A ghost statement's quantifier reads the body's state too.
+	inner := &specTrans{t: s.t, sc: sc, fd: s.fd, inBody: s.inBody}
+	triggers, body := splitTriggers(q.body)
+	if len(triggers) == 0 {
+		// No trigger is a gamble on the prover's inference; refused, except a
+		// permission over slice elements, which Silicon's QPs trigger themselves
+		// (its only term, aloc(arr, off + k), holds arithmetic).
+		trig, ok := inner.inferTrigger(body, names)
+		if ok {
+			triggers = []string{trig}
+		} else if !strings.Contains(body, "acc(") {
+			return s.fail("%s over %s has no term that can trigger it; write one as {term}", kind, strings.Join(names, ", "))
+		}
+	}
+	var parts []string
+	var elemPerms []string
+	seen := map[string]bool{}
+	for _, trig := range triggers {
+		var terms []string
+		trigTrans := &specTrans{t: s.t, sc: inner.sc, fd: s.fd, inTrigger: true, inBody: s.inBody}
+		for _, term := range splitArgs(trig) {
+			text := trigTrans.text(term)
+			terms = append(terms, text)
+			// A for each over a slice reads view(coll)[key], which needs the
+			// element permission view's own requires names. The clause grants it
+			// here, or the quantifier is not well-formed.
+			if m := sliceViewRe.FindStringSubmatch(text); m != nil && slices.Contains(names, m[3]) && !seen[m[2]] {
+				seen[m[2]] = true
+				k := s.t.bound()
+				elemPerms = append(elemPerms, fmt.Sprintf("(forall %s: Int :: { aloc(%s.slice_arr, %s) } %s.slice_off <= %s && %s < %s.slice_off + %s.slice_len ==> acc(aloc(%s.slice_arr, %s).elem_%s, 1/4))",
+					k, m[2], k, m[2], k, k, m[2], m[2], m[2], k, m[1]))
+			}
+		}
+		if trigTrans.err != "" && s.err == "" {
+			s.err = trigTrans.err
+		}
+		parts = append(parts, "{"+strings.Join(terms, ", ")+"}")
+	}
+	out := inner.text(body)
+	if inner.err != "" && s.err == "" {
+		s.err = inner.err
+	}
+	trigger := ""
+	if len(parts) > 0 {
+		trigger = strings.Join(parts, " ") + " "
+	}
+	res := fmt.Sprintf("(%s %s :: %s%s)", q.kind, strings.Join(vars, ", "), trigger, out)
+	if len(elemPerms) > 0 {
+		res = strings.Join(elemPerms, " && ") + " && " + res
+	}
+	return res
+}
+
+// sliceViewRe reads the desugared trigger of a for each over a slice:
+// view<T>(coll)[key]. The element permission view<T> requires is granted by
+// the clause itself, so quantifier emits it beside the value quantifier.
+var sliceViewRe = regexp.MustCompile(`^view(Int|Bool|Str|Ref)\(([A-Za-z_][A-Za-z0-9_.]*)\)\[([A-Za-z_][A-Za-z0-9_]*)\]$`)
+
+// splitTriggers peels any {...} groups from the front of a quantifier body.
+func splitTriggers(body string) ([]string, string) {
+	var triggers []string
+	for strings.HasPrefix(body, "{") {
+		end := indexTopLevelClose(body)
+		if end < 0 {
+			break
+		}
+		triggers = append(triggers, body[1:end])
+		body = strings.TrimSpace(body[end+1:])
+	}
+	return triggers, body
+}
+
+func indexTopLevelClose(src string) int {
+	depth := 0
+	for i := 0; i < len(src); i++ {
+		if src[i] == '"' || src[i] == '\'' || src[i] == '`' {
+			i = scanQuoted(src, i) - 1
+			continue
+		}
+		if src[i] == '/' && i+1 < len(src) && (src[i+1] == '/' || src[i+1] == '*') {
+			i = scanComment(src, i) - 1
+			continue
+		}
+		switch src[i] {
+		case '{', '(', '[':
+			depth++
+		case '}', ')', ']':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// splitArgs divides a trigger group on top-level commas.
+func splitArgs(src string) []string {
+	var out []string
+	depth, last := 0, 0
+	for i := 0; i < len(src); i++ {
+		switch src[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, strings.TrimSpace(src[last:i]))
+				last = i + 1
+			}
+		}
+	}
+	return append(out, strings.TrimSpace(src[last:]))
+}
+
+// with returns the scope plus one bound name.
+func (sc *specScope) with(name string, typ types.Type) *specScope {
+	next := &specScope{names: make(map[string]types.Type, len(sc.names)+1), pkg: sc.pkg, resultName: sc.resultName, resultAlias: sc.resultAlias, noResult: sc.noResult}
+	for k, v := range sc.names {
+		next.names[k] = v
+	}
+	next.names[name] = typ
+	next.bound = sc.bound
+	return next
+}
+
+// withBound is with for a quantifier variable.
+func (sc *specScope) withBound(name string, typ types.Type) *specScope {
+	next := sc.with(name, typ)
+	next.bound = map[string]bool{name: true}
+	for k := range sc.bound {
+		next.bound[k] = true
+	}
+	return next
+}
+
+// implications rewrites `a ==> b` into implies(a, b) and `a <==> b` into
+// implies(a, b) && implies(b, a). Go has no operator of lower precedence than
+// ||, so the split is done on the text: at bracket depth zero, right-associatively,
+// and then inside each bracket group, since an implication nests as readily as
+// anything else. `a <==> b` is the loosest binder, split before `==>` so the
+// `==>` inside `<==>` is never misread.
+func implications(src string) string {
+	if at := indexTopLevel(src, "<==>"); at >= 0 {
+		left := implications(strings.TrimSpace(src[:at]))
+		right := implications(strings.TrimSpace(src[at+4:]))
+		return fmt.Sprintf("implies(%s, %s) && implies(%s, %s)", left, right, right, left)
+	}
+	if at := indexTopLevel(src, "==>"); at >= 0 {
+		left := implications(strings.TrimSpace(src[:at]))
+		right := implications(strings.TrimSpace(src[at+3:]))
+		return fmt.Sprintf("implies(%s, %s)", left, right)
+	}
+	var b strings.Builder
+	for i := 0; i < len(src); i++ {
+		if c := src[i]; c == '(' || c == '[' {
+			end := i + indexTopLevelClose(src[i:])
+			if end <= i {
+				b.WriteByte(c)
+				continue
+			}
+			b.WriteByte(c)
+			b.WriteString(implications(src[i+1 : end]))
+			b.WriteByte(src[end])
+			i = end
+			continue
+		}
+		b.WriteByte(src[i])
+	}
+	return b.String()
+}
+
+type specTrans struct {
+	t  *translator
+	sc *specScope
+	fd *gnolang.FuncDecl
+	// Inside a trigger, where Viper allows no heap read: s[k] stands for the
+	// element's location rather than its value.
+	inTrigger bool
+	// A ghost statement is about the body's state; a contract clause is
+	// about the parameters as passed. Only the former follows the rename
+	// a body gets for a parameter it assigns.
+	inBody bool
+	err    string
+	// The type tests the clause's assertions v.(T) owe, collected as the
+	// operands are read; text puts them in front, && and || guard them.
+	defs []string
+}
+
+// sub translates e with a fresh collector, giving its text and what it owes.
+func (s *specTrans) sub(e ast.Expr) (text, def string) {
+	saved := s.defs
+	s.defs = nil
+	text = s.expr(e)
+	def = strings.Join(s.defs, " && ")
+	s.defs = saved
+	return text, def
+}
+
+// owe adds a definedness condition to the current collector.
+func (s *specTrans) owe(def string) {
+	if def != "" {
+		s.defs = append(s.defs, def)
+	}
+}
+
+func (s *specTrans) fail(format string, args ...any) string {
+	if s.err == "" {
+		s.err = fmt.Sprintf(format, args...)
+	}
+	return "false"
+}
+
+// ---------- annotations ----------
+
+// annotationsAbove collects the `// @` block immediately above line (1-based).
+func (t *translator) annotationsAbove(line int) []string {
+	// Collected walking upwards, so put them back in source order before
+	// joining: a continuation is read before the clause it continues.
+	var raw []string
+	nopanics := 0
+	delete(t.nopanicIf, line)
+	for i := line - 2; i >= 0; i-- {
+		text := strings.TrimSpace(t.lines[i])
+		if text == "" {
+			continue // a blank line does not end the annotation block
+		}
+		rest, ok := strings.CutPrefix(text, "// @")
+		if !ok {
+			break
+		}
+		clause := strings.TrimSpace(rest)
+		t.used[i] = true
+		// A `use` clause is file-scoped and already consumed; it is not
+		// part of the contract it happens to sit above.
+		if _, ok := parseUse(clause); ok {
+			continue
+		}
+		// The nopanic marker is not a clause: the encoding must not move.
+		cond, isIf := strings.CutPrefix(clause, "nopanic if")
+		if isIf && cond != "" && cond[0] != ' ' && cond[0] != '\t' && cond[0] != '(' {
+			isIf = false
+		}
+		if clause == "nopanic" || isIf {
+			if t.nopanicAt == nil {
+				t.nopanicAt = map[int]bool{}
+			}
+			if t.nopanicIf == nil {
+				t.nopanicIf = map[int]nopanicIfInfo{}
+			}
+			info := t.nopanicIf[line]
+			if nopanics++; nopanics > 1 {
+				info.dup = true
+			}
+			if isIf {
+				// Lines below that open no clause continue C, not the block.
+				cond = strings.TrimSpace(cond)
+				for len(raw) > 0 && !opensClause(raw[0]) {
+					cond = strings.TrimSpace(cond + " " + raw[0])
+					raw = raw[1:]
+				}
+				info.cond, info.isIf = cond, true
+			}
+			t.nopanicIf[line] = info
+			t.nopanicAt[line] = true
+			continue
+		}
+		if strings.HasPrefix(clause, "nopanic") {
+			if t.nopanicBad == nil {
+				t.nopanicBad = map[int]bool{}
+			}
+			if !t.nopanicBad[line] {
+				t.nopanicBad[line] = true
+				word, _, _ := strings.Cut(strings.TrimSpace(strings.TrimPrefix(clause, "nopanic")), " ")
+				name := "this declaration"
+				if m := declNameRe.FindStringSubmatch(t.lines[line-1]); m != nil {
+					name = m[1]
+				}
+				t.errs = append(t.errs, fmt.Sprintf("%d: nopanic if: the word %q after nopanic in %s is unsupported", line, word, name))
+			}
+			continue
+		}
+		// A margin-level invariant is realm- or type-scoped, already read by
+		// realmInvariants; an indented one is a loop's, and stays below.
+		if strings.HasPrefix(clause, "invariant ") &&
+			!strings.HasPrefix(t.lines[i], " ") && !strings.HasPrefix(t.lines[i], "\t") {
+			continue
+		}
+		raw = append([]string{clause}, raw...)
+	}
+
+	block := slices.Clone(t.inferredAt[&t.lines[line-1]])
+	for _, clause := range raw {
+		// A line that does not open with a keyword continues the one before
+		// it, so a long contract can be wrapped.
+		if len(block) > len(t.inferredAt[&t.lines[line-1]]) && !opensClause(clause) {
+			block[len(block)-1] += " " + clause
+			continue
+		}
+		block = append(block, clause)
+	}
+	return block
+}
+
+// rawBlockMark flags a ghost block written in Viper rather than in Gno.
+const rawBlockMark = "\x00raw\n"
+
+// rawText strips the escape-hatch marker from a clause that is emitted
+// verbatim, so `raw` never reaches the output.
+func rawText(clause string) string {
+	if rest, ok := strings.CutPrefix(clause, "raw "); ok {
+		return strings.TrimSpace(rest)
+	}
+	return clause
+}
+
+// rawStmt is a ghost statement in raw Viper. A raw assume or inhale is
+// a premise nothing checks, so it is reported as one, named by the
+// function and the `// reason` the author wrote after it.
+func (t *translator) rawStmt(clause string, fd *gnolang.FuncDecl) string {
+	out := rawText(clause)
+	if clause == out || fd == nil {
+		return out
+	}
+	kw, _, _ := strings.Cut(out, " ")
+	if kw != "assume" && kw != "inhale" {
+		return out
+	}
+	why := out
+	if _, c, ok := strings.Cut(out, "//"); ok {
+		why = strings.TrimSpace(c)
+	}
+	t.premises = append(t.premises, fmt.Sprintf("%s: %s (raw %s)", fd.Name, why, kw))
+	return out
+}
+
+// ghostPremise reports a ghost assume or inhale as a premise nothing checks,
+// named by the function and its `// reason`, else its clause text.
+func (t *translator) ghostPremise(kw, clause string, fd *gnolang.FuncDecl) {
+	if (kw != "assume" && kw != "inhale") || fd == nil {
+		return
+	}
+	why := strings.TrimSpace(clause)
+	if _, c, ok := strings.Cut(why, "//"); ok {
+		why = strings.TrimSpace(c)
+	}
+	t.premises = append(t.premises, fmt.Sprintf("%s: %s (%s)", fd.Name, why, kw))
+}
+
+// opensClause reports whether a specification line starts a new clause
+// rather than continuing the previous one.
+func opensClause(line string) bool {
+	if line == "pure" || line == "nopanic" || line == "decreases" {
+		return true
+	}
+	for _, kw := range []string{
+		"requires ", "ensures ", "invariant ", "preserves ", "decreases ", "raw ",
+		"fold ", "unfold ", "assert ", "assume ", "inhale ", "exhale ",
+		// `after <stmt>` is a statement of its own, placed once the
+		// statement below it has read its operands.
+		"after ", "slot ", "label ", "nopanic ",
+	} {
+		if strings.HasPrefix(line, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+// ghostBlock is one /*@ ... @*/ block, and where its marker sits.
+type ghostBlock struct {
+	text string
+	line int // 1-based line of the /*@ marker
+	raw  bool
+}
+
+// ghostOpen splits a ghost opener into its content and raw marker. Viper
+// ignores whitespace, so `/*@raw domain D {` is an opener carrying content.
+func ghostOpen(text string) (rest string, raw, ok bool) {
+	rest, ok = strings.CutPrefix(text, "/*@")
+	if !ok {
+		return "", false, false
+	}
+	if r, found := strings.CutPrefix(rest, "raw"); found &&
+		(r == "" || r[0] == ' ' || r[0] == '\t' || r[0] == '\n') {
+		return r, true, true
+	}
+	return rest, false, true
+}
+
+// midLineGhost finds a `/*@` that opens a block after code on a line,
+// ignoring one inside a `//` comment, a `/* … */` comment or a literal
+// (T199 fix 8: st carries a block comment or raw string across lines).
+func midLineGhost(line string, st *lexState) int {
+	for i := 0; i < len(line); {
+		if !st.inBlock && !st.inRaw && strings.HasPrefix(line[i:], "/*@") {
+			return i
+		}
+		i = st.step(line, i)
+	}
+	return -1
+}
+
+// ghostStart returns where a ghost block opens on line, or -1. A `/*@`
+// opens one only when st is not inside a comment or literal (T199 fix 9).
+func ghostStart(line string, st *lexState) int {
+	if !st.inBlock && !st.inRaw {
+		lead := len(line) - len(strings.TrimLeft(line, " \t"))
+		if _, _, ok := ghostOpen(strings.TrimSpace(line)); ok {
+			return lead
+		}
+	}
+	return midLineGhost(line, st)
+}
+
+// ghostClose finds the `/* … */` comment's first `*/` in s: that is the
+// ghost close only when the byte before it is `@` (the opener's own when
+// star is 0). A plain `*/` is malformed, never something a later `@*/` folds.
+func ghostClose(s string, openerAt bool) (star int, ok, found bool) {
+	j := strings.Index(s, "*/")
+	if j < 0 {
+		return -1, false, false
+	}
+	if j == 0 {
+		return 0, openerAt, true
+	}
+	return j, s[j-1] == '@', true
+}
+
+// ghostBlocks returns the /*@ ... @*/ declarations, in order. A delimiter
+// line may carry content, and a block it cannot parse is refused, never
+// silently dropped; st is stepped through every line (T199 fix 9).
+func (t *translator) ghostBlocks() []ghostBlock {
+	var blocks []ghostBlock
+	var cur []string
+	in, raw := false, false
+	opened := 0
+	st := &lexState{}
+	for i, line := range t.lines {
+		text := strings.TrimSpace(line)
+		if in {
+			t.used[i] = true
+			if star, ok, found := ghostClose(text, false); found {
+				if !ok {
+					t.errs = append(t.errs, fmt.Sprintf("a ghost block opened at line %d is not closed with `@*/`", opened))
+					in = false
+				} else {
+					if after := strings.TrimSpace(text[star+2:]); after != "" {
+						t.errs = append(t.errs, fmt.Sprintf("line %d: a ghost block has text after `@*/`: %s", i+1, after))
+					}
+					if before := text[:star-1]; strings.TrimSpace(before) != "" {
+						cur = append(cur, before)
+					}
+					blocks = append(blocks, ghostBlock{text: tagRaw(strings.Join(cur, "\n"), raw), line: opened, raw: raw})
+					in = false
+				}
+			} else {
+				cur = append(cur, line)
+			}
+			advanceLex(st, line, 0)
+			continue
+		}
+		// A block may start at line start or after code on its line: still
+		// a block, so parse it where it sits, never drop it (T199 fix 6).
+		at := ghostStart(line, st)
+		if at < 0 {
+			continue
+		}
+		rest, r, ok := ghostOpen(strings.TrimSpace(line[at:]))
+		if !ok {
+			continue
+		}
+		advanceLex(st, line, at)
+		if star, ghost, found := ghostClose(rest, true); found {
+			if !ghost {
+				t.errs = append(t.errs, fmt.Sprintf("a ghost block opened at line %d is not closed with `@*/`", i+1))
+				t.used[i] = true
+				continue
+			}
+			if after := strings.TrimSpace(rest[star+2:]); after != "" {
+				t.errs = append(t.errs, fmt.Sprintf("line %d: a ghost block has text after `@*/`: %s", i+1, after))
+			}
+			before := ""
+			if star > 0 {
+				before = rest[:star-1]
+			}
+			blocks = append(blocks, ghostBlock{text: tagRaw(strings.TrimSpace(before), r), line: i + 1, raw: r})
+			t.used[i] = true
+			continue
+		}
+		in, raw, opened, cur = true, r, i+1, nil
+		t.used[i] = true
+		if c := strings.TrimSpace(rest); c != "" {
+			cur = append(cur, c)
+		}
+	}
+	if in {
+		t.errs = append(t.errs, fmt.Sprintf("a ghost block opened at line %d is never closed", opened))
+	}
+	return blocks
+}
+
+// tagRaw marks a block written in Viper rather than in Gno.
+func tagRaw(block string, raw bool) string {
+	if raw {
+		return rawBlockMark + block
+	}
+	return block
+}
+
+
+// ghostBlockNames is every callable name the /*@ blocks in src declare. The
+// ghost namespace is package-wide, so a sibling file's names count even when
+// its text is not translated here (T179). It steps the same lexer as
+// ghostBlocks, so a /*@ inside a comment or literal is never read as a block
+// and the block boundaries agree with the translation (T199, T318).
+func ghostBlockNames(src []byte) []string {
+	var out []string
+	var cur []string
+	in, raw := false, false
+	st := &lexState{}
+	end := func() {
+		block := strings.Join(cur, "\n")
+		if raw {
+			out = append(out, rawGhostNames(block)...)
+			return
+		}
+		// Ghost text that is not recognised is emitted verbatim, and a
+		// verbatim Viper declaration can follow a recognised head, so every
+		// Viper keyword in the block declares a name (T318, r1 F2).
+		out = append(out, rawGhostNames(block)...)
+		for _, d := range splitGhostDecls(block) {
+			if n := ghostCallName(d); n != "" {
+				out = append(out, n)
+			}
+		}
+	}
+	for _, line := range strings.Split(string(src), "\n") {
+		text := strings.TrimSpace(line)
+		if in {
+			if star, ok, found := ghostClose(text, false); found {
+				if ok {
+					if before := text[:star-1]; strings.TrimSpace(before) != "" {
+						cur = append(cur, before)
+					}
+					end()
+				}
+				in = false
+			} else {
+				cur = append(cur, line)
+			}
+			advanceLex(st, line, 0)
+			continue
+		}
+		at := ghostStart(line, st)
+		if at < 0 {
+			continue
+		}
+		rest, r, ok := ghostOpen(strings.TrimSpace(line[at:]))
+		if !ok {
+			continue
+		}
+		advanceLex(st, line, at)
+		if star, ghost, found := ghostClose(rest, true); found {
+			if ghost {
+				before := ""
+				if star > 0 {
+					before = rest[:star-1]
+				}
+				cur, raw = []string{strings.TrimSpace(before)}, r
+				end()
+				cur, raw = nil, false
+			}
+			continue
+		}
+		in, raw = true, r
+		cur = nil
+		if c := strings.TrimSpace(rest); c != "" {
+			cur = append(cur, c)
+		}
+	}
+	return out
+}
+
+// rawGhostNames is every callable a /*@raw block declares. Verbatim Viper
+// still lands in the file's namespace, so a name equal to a global's field
+// collides exactly like a ghost (T179 fix8). Viper ignores leading
+// whitespace, so the scan is unanchored. An ADT's own name and its
+// constructors are top-level; only its fields are scoped (T317).
+func rawGhostNames(block string) []string {
+	src := reViperString.ReplaceAllString(block, "")
+	src = reComment.ReplaceAllString(src, "")
+	var out []string
+	for _, m := range reAdtBody.FindAllStringSubmatch(src, -1) {
+		out = append(out, strings.Fields(m[1])[1])
+		for _, c := range reAdtCtor.FindAllStringSubmatch(m[0], -1) {
+			out = append(out, c[1])
+		}
+	}
+	src = reAdtBody.ReplaceAllString(src, "")
+	for _, m := range reRawDecl.FindAllStringSubmatch(src, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+var (
+	// Viper's string literal has no escapes: `\"` ends it (T318 U2).
+	reViperString = regexp.MustCompile(`"[^"\n]*"`)
+	reAdtBody     = regexp.MustCompile(`(?s)\b(adt\s+\w+)(\s*\[[^\[\]]*\])?\s*\{[^{}]*\}`)
+	reAdtCtor     = regexp.MustCompile(`\b(\w+)\s*\(`)
+	reRawDecl     = regexp.MustCompile(`\b(?:unique\s+)?(?:method|function|predicate|adt|domain|field|define)\s+(\w+)`)
+)
+
+// ---------- slots ----------
+
+// findSlots reads `// @ slot C` above a function-typed struct field or
+// package-level variable. Recorded before the ghost blocks, whose
+// predicates name the slots; checked against C by checkSlots after them.
+func (t *translator) findSlots(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
+	for i, fn := range files {
+		t.lines, t.ti = srcs[i], tis[i]
+		for _, d := range fn.Decls {
+			switch x := d.(type) {
+			case *gnolang.TypeDecl:
+				st, ok := x.Type.(*gnolang.StructTypeExpr)
+				if !ok {
+					continue
+				}
+				for _, f := range st.Fields {
+					if c := t.slotAbove(f.GetSpan().Pos.Line); c != "" {
+						t.slotFields[string(x.Name)+"_"+string(f.Name)] = c
+					}
+				}
+			case *gnolang.ValueDecl:
+				if c := t.slotAbove(x.GetSpan().Pos.Line); c != "" {
+					for _, n := range x.NameExprs {
+						t.slotGlobals[string(n.Name)] = c
+					}
+				}
+			}
+		}
+	}
+	// `type box2 box` has box's fields, so it has box's slots.
+	defined := definedTypes(files)
+	for changed := true; changed; {
+		changed = false
+		for to, from := range defined {
+			for key, c := range t.slotFields {
+				if f, ok := strings.CutPrefix(key, from+"_"); ok && t.slotFields[to+"_"+f] == "" {
+					t.slotFields[to+"_"+f], changed = c, true
+					t.slotFrom[to+"_"+f] = key
+				}
+			}
+		}
+	}
+}
+
+// definedTypes maps each `type A B` of the package to B.
+func definedTypes(files []*gnolang.FileNode) map[string]string {
+	defined := map[string]string{}
+	for _, fn := range files {
+		for _, d := range fn.Decls {
+			if td, ok := d.(*gnolang.TypeDecl); ok {
+				if n, ok := td.Type.(*gnolang.NameExpr); ok {
+					defined[string(td.Name)] = string(n.Name)
+				}
+			}
+		}
+	}
+	return defined
+}
+
+// holdsSlot names a slot field of the struct typ, or "".
+func (t *translator) holdsSlot(typ types.Type) string {
+	name := t.typeNameOf(typ)
+	st, ok := deref(nonNil(typ)).Underlying().(*types.Struct)
+	if !ok || name == "" {
+		return ""
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		if t.slotFields[name+"_"+st.Field(i).Name()] != "" {
+			return name + "." + st.Field(i).Name()
+		}
+	}
+	return ""
+}
+
+// slotAbove is the contract a `// @ slot C` line above line names, or "".
+func (t *translator) slotAbove(line int) string {
+	for _, clause := range t.annotationsAbove(line) {
+		if c, ok := strings.CutPrefix(clause, "slot "); ok {
+			return strings.TrimSpace(c)
+		}
+	}
+	return ""
+}
+
+// checkSlots refuses a slot whose contract is unknown or of another shape,
+// and an exported one: another package could store into it with no fit.
+func (t *translator) checkSlots(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
+	check := func(span gnolang.Span, what string, exported bool, typ types.Type, c string) bool {
+		sig, _ := nonNil(typ).Underlying().(*types.Signature)
+		switch {
+		case exported:
+			t.errorf(span, "`// @ slot %s` on the exported %s is unsupported: an exported slot can be stored into from another package, which owes no fit", c, what)
+		case !t.contracts[c]:
+			t.errorf(span, "`// @ slot %s` on %s is unsupported: no contract named %s", c, what, c)
+		case sig == nil:
+			t.errorf(span, "`// @ slot %s` on %s is unsupported: it is not of function type", c, what)
+		case hasPointerMethods(typ):
+			t.errorf(span, "`// @ slot %s` on %s is unsupported: its type has pointer methods, and one can store into the slot with no fit", c, what)
+		case sig.Variadic() || sig.Params().Len() != len(t.contractParams[c]) || sig.Results().Len() != t.results[c+"_call"]:
+			t.errorf(span, "`// @ slot %s` on %s is unsupported: %s has the shape %s", c, what, c, t.contractSig[c])
+		default:
+			return true
+		}
+		return false
+	}
+	for i, fn := range files {
+		t.lines, t.ti = srcs[i], tis[i]
+		for _, d := range fn.Decls {
+			switch x := d.(type) {
+			case *gnolang.TypeDecl:
+				st, ok := x.Type.(*gnolang.StructTypeExpr)
+				if !ok {
+					continue
+				}
+				var styp *types.Struct
+				if obj := t.ti.pkg.Scope().Lookup(string(x.Name)); obj != nil {
+					styp, _ = obj.Type().Underlying().(*types.Struct)
+				}
+				for _, f := range st.Fields {
+					key := string(x.Name) + "_" + string(f.Name)
+					if c := t.slotFields[key]; c != "" {
+						what := fmt.Sprintf("field %s.%s", x.Name, f.Name)
+						var ft types.Type
+						for fi := 0; styp != nil && fi < styp.NumFields(); fi++ {
+							if styp.Field(fi).Name() == string(f.Name) {
+								ft = styp.Field(fi).Type()
+							}
+						}
+						if !check(f.GetSpan(), what, exported(string(x.Name)) || exported(string(f.Name)), ft, c) {
+							delete(t.slotFields, key)
+						}
+					}
+				}
+			case *gnolang.ValueDecl:
+				for vi, n := range x.NameExprs {
+					c := t.slotGlobals[string(n.Name)]
+					if c == "" {
+						continue
+					}
+					what := "package-level " + string(n.Name)
+					var vt types.Type
+					if obj := t.ti.pkg.Scope().Lookup(string(n.Name)); obj != nil {
+						vt = obj.Type()
+					}
+					ok := check(x.GetSpan(), what, exported(string(n.Name)), vt, c)
+					if ok && vi < len(x.Values) {
+						t.errorf(x.GetSpan(), "an initial value for the slot %s is unsupported: store it in a function, where the store owes its fit", n.Name)
+						ok = false
+					}
+					if !ok {
+						delete(t.slotGlobals, string(n.Name))
+					}
+				}
+			}
+		}
+	}
+	// A defined type's slot stands or falls with the one it copies.
+	for changed := true; changed; {
+		changed = false
+		for key, from := range t.slotFrom {
+			if t.slotFields[key] != "" && t.slotFields[from] == "" {
+				delete(t.slotFields, key)
+				changed = true
+			}
+		}
+	}
+}
+
+// slotEnvs gives each slot a spec grants access to the environment of the
+// value in it: a slot holds its closure's captures with any share of it.
+func (t *translator) slotEnvs(viper string) string {
+	if len(t.slotFields) == 0 && len(t.slotGlobals) == 0 {
+		return viper
+	}
+	var b strings.Builder
+	for i := 0; ; {
+		at := strings.Index(viper[i:], "acc(")
+		if at < 0 {
+			b.WriteString(viper[i:])
+			return b.String()
+		}
+		open := i + at + len("acc(")
+		shut := closeParen(viper, open)
+		if shut <= open {
+			b.WriteString(viper[i:])
+			return b.String()
+		}
+		b.WriteString(viper[i : i+at])
+		term := viper[i+at : shut]
+		if loc := accLocation(term); t.slotLoc(loc) != "" {
+			fmt.Fprintf(&b, "(%s && (%s != null ==> ClosureEnv(%s)))", term, loc, loc)
+		} else {
+			b.WriteString(term)
+		}
+		i = shut
+	}
+}
+
+// slotLoc is the contract of the slot a Viper location names, or "".
+func (t *translator) slotLoc(loc string) string {
+	if g, ok := strings.CutPrefix(loc, "globals()."); ok {
+		for name, c := range t.slotGlobals {
+			if g == globalField(name) {
+				return c
+			}
+		}
+		return ""
+	}
+	if i := strings.LastIndex(loc, "."); i >= 0 {
+		return t.slotFields[loc[i+1:]]
+	}
+	return ""
+}
+
+// ---------- the sugar: readable forms over the clauses above ----------
+
+// sugarCalls are the words that spell a ghost function where they are
+// called; elsewhere a word keeps whatever the program declares it to be.
+var sugarCalls = map[string]string{"held": "has", "object": "obj", "balance": "bal", "total": "sum",
+	"owns": "acc", "reads": "acc", "ownsAll": "accAll", "unchanged": ""}
+
+var sugarHints = map[string]string{"held": "has(t, k)", "object": "obj(t, k)", "balance": "bal(t, k)",
+	"total": "sum(t)", "owns": "acc(e)", "reads": "acc(e, 1/2)", "ownsAll": "accAll(s)",
+	"unchanged": "a == old(a)", "MaxInt64": "9223372036854775807", "MinInt64": "-9223372036854775808"}
+
+var sugarConsts = map[string]string{"MaxInt64": "9223372036854775807", "MinInt64": "-9223372036854775808"}
+
+var (
+	resultNRe  = regexp.MustCompile(`^result([2-9]|[1-9][0-9]+)$`)
+	maySugarRe = regexp.MustCompile(`for each |\b(held|object|balance|total|owns|reads|ownsAll|unchanged|MaxInt64|MinInt64|result[0-9]*)\b`)
+)
+
+// sugarEnv is what desugaring a clause needs: its scope, its function, and
+// whether the package uses avl/objects (a package tree is then an objects tree).
+type sugarEnv struct {
+	t       *translator
+	sc      *specScope
+	fd      *gnolang.FuncDecl
+	objects bool
+}
+
+// declNameRe finds the name a func line declares, method or not.
+var declNameRe = regexp.MustCompile(`^func\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)`)
+
+func (s *specTrans) sugar() *sugarEnv {
+	return &sugarEnv{t: s.t, sc: s.sc, fd: s.fd, objects: len(s.t.tinv.objModels) > 0}
+}
+
+// desugar turns the readable forms into the clause they stand for, as text;
+// old syntax comes back unchanged.
+func (e *sugarEnv) desugar(src string) (string, string) {
+	src = strings.TrimSpace(src)
+	if rest, ok := strings.CutPrefix(src, "for each "); ok {
+		return e.forEach(rest)
+	}
+	if !maySugarRe.MatchString(src) {
+		return src, ""
+	}
+	return e.words(src)
+}
+
+// specTok is one token of a clause, with its byte offsets.
+type specTok struct {
+	tok      token.Token
+	lit      string
+	pos, end int
+}
+
+func specTokens(src string) []specTok {
+	fs := token.NewFileSet()
+	f := fs.AddFile("", -1, len(src))
+	var sc scanner.Scanner
+	sc.Init(f, []byte(src), nil, 0)
+	var out []specTok
+	for {
+		p, tok, lit := sc.Scan()
+		if tok == token.EOF {
+			return out
+		}
+		if tok == token.SEMICOLON && lit == "\n" {
+			continue
+		}
+		off := f.Offset(p)
+		n := len(lit)
+		if lit == "" {
+			n = len(tok.String())
+		}
+		out = append(out, specTok{tok, lit, off, off + n})
+	}
+}
+
+// bareAt reports whether token i is an identifier read as a name, not a field.
+func bareAt(toks []specTok, i int) bool {
+	return toks[i].tok == token.IDENT && (i == 0 || toks[i-1].tok != token.PERIOD)
+}
+
+func namesIdent(src, name string) bool {
+	toks := specTokens(src)
+	for i := range toks {
+		if bareAt(toks, i) && toks[i].lit == name {
+			return true
+		}
+	}
+	return false
+}
+
+// tokClose is the index of the token closing the bracket at open.
+func tokClose(toks []specTok, open int) int {
+	depth := 0
+	for i := open; i < len(toks); i++ {
+		switch toks[i].tok {
+		case token.LPAREN, token.LBRACK, token.LBRACE:
+			depth++
+		case token.RPAREN, token.RBRACK, token.RBRACE:
+			if depth--; depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// tokArgs is the text of each top-level argument between toks[open] and toks[shut].
+func tokArgs(src string, toks []specTok, open, shut int) []string {
+	var out []string
+	depth, from := 0, toks[open].end
+	for i := open + 1; i < shut; i++ {
+		switch toks[i].tok {
+		case token.LPAREN, token.LBRACK, token.LBRACE:
+			depth++
+		case token.RPAREN, token.RBRACK, token.RBRACE:
+			depth--
+		case token.COMMA:
+			if depth == 0 {
+				out = append(out, strings.TrimSpace(src[from:toks[i].pos]))
+				from = toks[i].end
+			}
+		}
+	}
+	if last := strings.TrimSpace(src[from:toks[shut].pos]); last != "" || len(out) > 0 {
+		out = append(out, last)
+	}
+	return out
+}
+
+type specEdit struct {
+	pos, end int
+	text     string
+}
+
+func applyEdits(src string, edits []specEdit) string {
+	sort.SliceStable(edits, func(i, j int) bool { return edits[i].pos < edits[j].pos })
+	var b strings.Builder
+	last := 0
+	for _, ed := range edits {
+		b.WriteString(src[last:ed.pos])
+		b.WriteString(ed.text)
+		last = ed.end
+	}
+	b.WriteString(src[last:])
+	return b.String()
+}
+
+// words rewrites the sugar words: held, object, balance, total, owns,
+// reads, ownsAll, unchanged, MaxInt64, MinInt64, result and resultN.
+func (e *sugarEnv) words(src string) (string, string) {
+	toks := specTokens(src)
+	var edits []specEdit
+	for i := 0; i < len(toks); i++ {
+		tk := toks[i]
+		if !bareAt(toks, i) {
+			continue
+		}
+		called := i+1 < len(toks) && toks[i+1].tok == token.LPAREN
+		if fn, ok := sugarCalls[tk.lit]; ok && called {
+			if err := e.collides(tk.lit); err != "" {
+				return "", err
+			}
+			shut := tokClose(toks, i+1)
+			if shut < 0 {
+				return "", fmt.Sprintf("%s( has no closing )", tk.lit)
+			}
+			args := tokArgs(src, toks, i+1, shut)
+			switch tk.lit {
+			case "unchanged":
+				if len(args) == 0 {
+					return "", "unchanged names at least one expression"
+				}
+				var parts []string
+				for _, a := range args {
+					a, err := e.words(a)
+					if err != "" {
+						return "", err
+					}
+					parts = append(parts, a+" == old("+a+")")
+				}
+				text := strings.Join(parts, " && ")
+				if !sugarSeparated(toks, i, shut) {
+					text = "(" + text + ")"
+				}
+				edits = append(edits, specEdit{tk.pos, toks[shut].end, text})
+				i = shut
+				continue
+			case "reads":
+				switch len(args) {
+				case 1:
+					edits = append(edits, specEdit{toks[shut].pos, toks[shut].pos, ", 1/2"})
+				case 2:
+				default:
+					return "", "reads takes a location and an optional share: reads(e) or reads(e, q)"
+				}
+			case "owns", "ownsAll":
+				if len(args) != 1 {
+					return "", fmt.Sprintf("%s takes one location; reads(e, q) is a share of it", tk.lit)
+				}
+			}
+			edits = append(edits, specEdit{tk.pos, tk.end, fn})
+			continue
+		}
+		if called {
+			continue
+		}
+		if lit, ok := sugarConsts[tk.lit]; ok {
+			if err := e.collides(tk.lit); err != "" {
+				return "", err
+			}
+			if tk.pos > 0 && strings.ContainsRune("+-", rune(src[tk.pos-1])) {
+				lit = " " + lit
+			}
+			edits = append(edits, specEdit{tk.pos, tk.end, lit})
+			continue
+		}
+		if name, err := e.resultWord(tk.lit); err != "" {
+			return "", err
+		} else if name != "" {
+			edits = append(edits, specEdit{tk.pos, tk.end, name})
+		}
+	}
+	return applyEdits(src, edits), ""
+}
+
+// sugarSeparated reports whether toks[from..to] stands where && and || bind
+// looser than anything around it, so a conjunction needs no brackets there.
+func sugarSeparated(toks []specTok, from, to int) bool {
+	before := from == 0
+	if !before {
+		switch toks[from-1].tok {
+		case token.LAND, token.LOR, token.LPAREN, token.COMMA, token.COLON, token.RBRACE:
+			before = true
+		case token.GTR: // the > of ==>
+			before = from >= 2 && toks[from-2].tok == token.EQL
+		}
+	}
+	after := to == len(toks)-1
+	if !after {
+		switch toks[to+1].tok {
+		case token.LAND, token.LOR, token.RPAREN, token.COMMA:
+			after = true
+		case token.EQL:
+			after = to+2 < len(toks) && toks[to+2].tok == token.GTR
+		}
+	}
+	return before && after
+}
+
+// resultWord is the result a contract's `result` (of several) or `resultN`
+// names, "" when the word is not one.
+func (e *sugarEnv) resultWord(word string) (string, string) {
+	if e.fd == nil {
+		return "", ""
+	}
+	results := e.fd.Type.Results
+	n := 0
+	switch {
+	case word == "result":
+		if _, taken := e.sc.names["result"]; taken || len(results) < 2 {
+			return "", ""
+		}
+	case resultNRe.MatchString(word):
+		if err := e.collides(word); err != "" {
+			return "", err
+		}
+		n, _ = strconv.Atoi(word[len("result"):])
+		n--
+		if n >= len(results) {
+			return "", fmt.Sprintf("%s returns %d values, so `%s` names none of them", gnoDisplayName(e.fd), len(results), word)
+		}
+	case word == "result0" || word == "result1":
+		// A ghost declaration with several results is named result0,
+		// result1; a method's are res0, res1, and a Go function's `result`
+		// or `result2` onwards.
+		if _, declared := e.sc.names[word]; declared {
+			return "", ""
+		}
+		return "", fmt.Sprintf("unsupported: a result is `result` or `result2` onwards, not `%s`", word)
+	default:
+		return "", ""
+	}
+	if r := results[n].Name; r != "" && r != "_" {
+		return string(r), ""
+	}
+	return fmt.Sprintf("res%d", n), ""
+}
+
+// collides refuses a sugar word the contract's scope or the package
+// already declares: there the word means the declaration.
+func (e *sugarEnv) collides(word string) string {
+	in := ""
+	if e.fd != nil {
+		in = " in " + gnoDisplayName(e.fd)
+	}
+	hint := sugarHints[word]
+	if hint == "" {
+		hint = "res" + strings.TrimPrefix(word, "result")
+		if n, err := strconv.Atoi(strings.TrimPrefix(word, "result")); err == nil {
+			hint = fmt.Sprintf("res%d", n-1)
+		}
+	}
+	if _, ok := e.sc.names[word]; ok {
+		return fmt.Sprintf("unsupported%s: %s is a name of this contract; write %s", in, word, hint)
+	}
+	if e.sc.pkg != nil && e.sc.pkg.Scope().Lookup(word) != nil {
+		at := ""
+		if n := e.t.declLine(word); n > 0 {
+			at = fmt.Sprintf(" (line %d)", n)
+		}
+		return fmt.Sprintf("unsupported%s: %s is declared by this package%s; write %s", in, word, at, hint)
+	}
+	return ""
+}
+
+var declLineRe = regexp.MustCompile(`^\s*(?:(?:var|const|type)\s+|func\s+(?:\([^)]*\)\s*)?)?([A-Za-z_]\w*)\b`)
+
+// declLine is the line of this file declaring name at package level, or 0.
+func (t *translator) declLine(name string) int {
+	block := false
+	for i, line := range t.lines {
+		text := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(text, "//"):
+			continue
+		case text == ")":
+			block = false
+			continue
+		case regexp.MustCompile(`^(var|const|type)\s*\($`).MatchString(text):
+			block = true
+			continue
+		}
+		top := !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t")
+		if m := declLineRe.FindStringSubmatch(text); m != nil && m[1] == name && ((top && m[0] != m[1]) || block) {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// forEach is `for each x in t: P`, `for each k, x in t: P` or `for each
+// key k in t: P`, each with an optional `where W` before the colon: the
+// quantifier over an objects tree, a ledger tree, a slice or an array.
+func (e *sugarEnv) forEach(rest string) (string, string) {
+	src := "for each " + rest
+	in := indexTopLevel(rest, " in ")
+	colon := indexTopLevel(rest, ":")
+	if in < 0 || colon < in {
+		return "", fmt.Sprintf("cannot read `%s`: write for each x in t: P", src)
+	}
+	head := strings.Fields(strings.ReplaceAll(rest[:in], ",", " , "))
+	coll, body := strings.TrimSpace(rest[in+4:colon]), strings.TrimSpace(rest[colon+1:])
+	where := ""
+	if w := indexTopLevel(coll, " where "); w >= 0 {
+		coll, where = strings.TrimSpace(coll[:w]), strings.TrimSpace(coll[w+len(" where "):])
+	}
+	key, elem, keyOnly := "", "", false
+	switch {
+	case len(head) == 2 && head[0] == "key":
+		key, keyOnly = head[1], true
+	case len(head) == 3 && head[1] == ",":
+		key, elem = head[0], head[2]
+	case len(head) == 1:
+		elem = head[0]
+	default:
+		return "", fmt.Sprintf("cannot read the names of `%s`: write x, k, x or key k", src)
+	}
+	for _, n := range []string{key, elem} {
+		if n != "" && !token.IsIdentifier(n) {
+			return "", fmt.Sprintf("%s in `%s` is not a name", n, src)
+		}
+	}
+	x, err := parser.ParseExpr(coll)
+	if err != nil {
+		return "", fmt.Sprintf("cannot parse %s in `%s`", coll, src)
+	}
+	typ := e.collType(x)
+	if typ == nil {
+		return "", fmt.Sprintf("cannot tell what %s is in `%s`", coll, src)
+	}
+	if key == "" {
+		if namesIdent(body, "k") || namesIdent(where, "k") {
+			return "", fmt.Sprintf("`%s` names k, which it binds as the key: name the key, for each k2, %s in %s", src, elem, coll)
+		}
+		key = "k"
+		if _, taken := e.sc.names[key]; taken {
+			key = "k_obj"
+		}
+	}
+	if _, taken := e.sc.names[key]; taken {
+		return "", fmt.Sprintf("the key %s of `%s` is already a name of this contract; pick another", key, src)
+	}
+	base := coll
+	switch x.(type) {
+	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.CallExpr, *ast.ParenExpr:
+	default:
+		base = "(" + coll + ")"
+	}
+	var ktype, term, oldTerm, trig, guard string
+	switch u := typ.Underlying().(type) {
+	case *types.Map:
+		return "", fmt.Sprintf("unsupported%s: for each over %s, a map: there is no map form; write forall k K :: {...} has(%s, k) ==> ...", e.where(), coll, coll)
+	case *types.Slice:
+		ktype, term, guard = "int", "view("+coll+")["+key+"]", "0 <= "+key+" && "+key+" < len(view("+coll+"))"
+		oldTerm, trig = "old(view("+coll+"))["+key+"]", term
+	case *types.Array:
+		ktype, term, guard = "int", base+"["+key+"]", fmt.Sprintf("0 <= %s && %s < %d", key, key, u.Len())
+		trig = term
+	default:
+		if isBPTree(typ) {
+			// a bptree/map tree: x is the value stored under k, nil when absent
+			ktype, term, trig = "string", "bstored("+coll+", "+key+")", "bstored("+coll+", "+key+")"
+			oldTerm = "old(" + term + ")"
+			if keyOnly || !(namesIdent(body, elem) || namesIdent(where, elem)) {
+				return "", fmt.Sprintf("`%s` is over a bptree/map tree and names no value, so nothing triggers it: write for each k, v in %s and use v", src, coll)
+			}
+			break
+		}
+		if !isAvlTree(typ) {
+			return "", fmt.Sprintf("unsupported%s: for each over %s, which is not an avl tree, a bptree, a slice or an array", e.where(), coll)
+		}
+		ktype = "string"
+		if e.objects && e.packageVar(x) {
+			term, guard = "obj("+coll+", "+key+")", "has("+coll+", "+key+")"
+			trig = term
+			if keyOnly {
+				trig = guard
+			}
+		} else if sel, ok := x.(*ast.SelectorExpr); ok && e.t.avlMapField(e.collType(sel.X), sel.Sel.Name) {
+			// an avl/map tree: x is the value stored under k, nil when absent
+			term, trig = "stored("+coll+", "+key+")", "stored("+coll+", "+key+")"
+			if keyOnly || !(namesIdent(body, elem) || namesIdent(where, elem)) {
+				return "", fmt.Sprintf("`%s` is over an avl/map tree and names no value, so nothing triggers it: write for each k, v in %s and use v", src, coll)
+			}
+		} else {
+			term, trig = "bal("+coll+", "+key+")", "bal("+coll+", "+key+")"
+			if keyOnly || !(namesIdent(body, elem) || namesIdent(where, elem)) {
+				return "", fmt.Sprintf("`%s` is over a ledger and names no balance, so nothing triggers it: write for each k, b in %s and use b", src, coll)
+			}
+		}
+	}
+	if keyOnly && ktype != "string" {
+		return "", fmt.Sprintf("`%s`: for each key is for a tree; write for each k, x in %s", src, coll)
+	}
+	if elem != "" {
+		body, where = substElem(body, elem, term, oldTerm), substElem(where, elem, term, oldTerm)
+	}
+	inner := &sugarEnv{t: e.t, sc: e.sc.with(key, types.Typ[types.String]), fd: e.fd, objects: e.objects}
+	if ktype == "int" {
+		inner.sc = e.sc.with(key, types.Typ[types.Int])
+	}
+	body, msg := inner.desugar(body)
+	if msg != "" {
+		return "", msg
+	}
+	if where != "" {
+		if where, msg = inner.words(where); msg != "" {
+			return "", msg
+		}
+		if indexTopLevel(where, "||") >= 0 || indexTopLevel(where, "==>") >= 0 {
+			where = "(" + where + ")"
+		}
+	}
+	cond := guard
+	if where != "" {
+		if cond != "" {
+			cond += " && "
+		}
+		cond += where
+	}
+	// A nested for each is one quantifier over both keys, both triggers.
+	if m := nestedForall.FindStringSubmatch(body); m != nil {
+		if cond != "" {
+			m[4] = cond + " ==> " + m[4]
+		}
+		return fmt.Sprintf("forall %s %s :: forall %s %s :: {%s, %s} %s", key, ktype, m[1], m[2], trig, m[3], m[4]), ""
+	}
+	if cond != "" {
+		body = cond + " ==> " + body
+	}
+	return fmt.Sprintf("forall %s %s :: {%s} %s", key, ktype, trig, body), ""
+}
+
+// nestedForall reads the single-trigger quantifier forEach itself writes.
+var nestedForall = regexp.MustCompile(`^forall (\w+) (\w+) :: \{([^{}]*)\} (.*)$`)
+
+func (e *sugarEnv) where() string {
+	if e.fd == nil {
+		return ""
+	}
+	return " in " + gnoDisplayName(e.fd)
+}
+
+// collType is the static type of a for each's collection; a package
+// variable is typed by its declaration even where no body wrote it yet.
+func (e *sugarEnv) collType(x ast.Expr) types.Type {
+	if e.packageVar(x) {
+		return e.sc.pkg.Scope().Lookup(x.(*ast.Ident).Name).Type()
+	}
+	return (&specTrans{t: e.t, sc: e.sc, fd: e.fd}).typeOfSpec(x)
+}
+
+func (e *sugarEnv) packageVar(x ast.Expr) bool {
+	id, ok := x.(*ast.Ident)
+	if !ok || e.sc.pkg == nil {
+		return false
+	}
+	if _, local := e.sc.names[id.Name]; local {
+		return false
+	}
+	_, isVar := e.sc.pkg.Scope().Lookup(id.Name).(*types.Var)
+	return isVar
+}
+
+// substElem replaces the element's name by its term, and a slice's old(x)
+// by old(view(s))[k], the form the corpus writes.
+func substElem(src, elem, term, oldTerm string) string {
+	toks := specTokens(src)
+	var edits []specEdit
+	for i := 0; i < len(toks); i++ {
+		if !bareAt(toks, i) {
+			continue
+		}
+		if oldTerm != "" && toks[i].lit == "old" && i+3 < len(toks) && toks[i+1].tok == token.LPAREN &&
+			toks[i+2].tok == token.IDENT && toks[i+2].lit == elem && toks[i+3].tok == token.RPAREN {
+			edits = append(edits, specEdit{toks[i].pos, toks[i+3].end, oldTerm})
+			i += 3
+			continue
+		}
+		if toks[i].lit == elem {
+			edits = append(edits, specEdit{toks[i].pos, toks[i].end, term})
+		}
+	}
+	return applyEdits(src, edits)
+}
+
+// desugarSources rewrites the sugar in contracts and file-level invariants
+// before any pass reads them, so every pass that scans clause text (which
+// trees are objects trees, which permissions an author wrote) sees the
+// clause the sugar stands for. Line numbers do not move.
+func desugarSources(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
+	objects := false
+	for _, lines := range srcs {
+		for _, l := range lines {
+			if rest, ok := strings.CutPrefix(strings.TrimSpace(l), "// @"); ok {
+				if name, ok := parseUse(strings.TrimSpace(rest)); ok {
+					if m, arg := splitUse(name); m == "avl/objects" && arg != "" {
+						objects = true
+					}
+				}
+			}
+		}
+	}
+	for i, fn := range files {
+		if i >= len(tis) || tis[i] == nil || tis[i].pkg == nil || !maySugarRe.MatchString(strings.Join(srcs[i], "\n")) {
+			continue
+		}
+		lines := srcs[i]
+		t := newTranslator(strings.Join(lines, "\n"), tis[i])
+		for n, line := range lines {
+			if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+				continue
+			}
+			rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// @")
+			if !ok {
+				continue
+			}
+			clause, ok := strings.CutPrefix(strings.TrimSpace(rest), "invariant ")
+			if !ok || !maySugarRe.MatchString(clause) {
+				continue
+			}
+			clause = strings.TrimSpace(clause)
+			sc, head, expr := &specScope{names: map[string]types.Type{}, pkg: tis[i].pkg}, "", clause
+			if m := typeInvRe.FindStringSubmatch(clause); m != nil {
+				head, expr = clause[:len(clause)-len(m[3])], m[3]
+				if sc = t.typeInvScope(m[1], m[2], m[3]); sc == nil {
+					continue
+				}
+			}
+			env := &sugarEnv{t: t, sc: sc, objects: objects}
+			if out, err := env.desugar(expr); err == "" && out != expr {
+				lines[n] = "// @ invariant " + head + out
+			}
+		}
+		for _, d := range fn.Decls {
+			if fd, ok := d.(*gnolang.FuncDecl); ok {
+				t.desugarContract(fd, lines, objects)
+			}
+		}
+	}
+	inferSources(files, srcs, tis)
+}
+
+// typeInvScope is the scope of `T(r): P` or `T: P`: the binder, found as
+// noteTypeInv finds it; nil where it would refuse.
+func (t *translator) typeInvScope(typ, binder, clause string) *specScope {
+	st := t.structNamed(typ)
+	tn, _ := t.ti.pkg.Scope().Lookup(typ).(*types.TypeName)
+	if st == nil || tn == nil {
+		return nil
+	}
+	if binder == "" {
+		found := map[string]bool{}
+		for _, m := range selRe.FindAllStringSubmatch(clause, -1) {
+			if fieldNamed(st, m[2]) != nil {
+				found[m[1]] = true
+			}
+		}
+		if len(found) != 1 {
+			return nil
+		}
+		for n := range found {
+			binder = n
+		}
+	}
+	return &specScope{names: map[string]types.Type{binder: types.NewPointer(tn.Type())}, pkg: t.ti.pkg}
+}
+
+// desugarContract rewrites the sugar in the contract above fd. A clause
+// wrapped over lines lands whole on its first line; the rest stay `// @`.
+func (t *translator) desugarContract(fd *gnolang.FuncDecl, lines []string, objects bool) {
+	at := fd.GetSpan().Pos.Line - 1
+	first := at
+	for first > 0 {
+		prev := strings.TrimSpace(lines[first-1])
+		if prev == "" {
+			first--
+			continue
+		}
+		if !strings.HasPrefix(prev, "// @") {
+			break
+		}
+		first--
+	}
+	var groups [][]int
+	for n := first; n < at; n++ {
+		c := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[n]), "// @"))
+		if _, ok := parseUse(c); ok {
+			continue
+		}
+		if len(groups) > 0 && !opensClause(c) {
+			groups[len(groups)-1] = append(groups[len(groups)-1], n)
+			continue
+		}
+		groups = append(groups, []int{n})
+	}
+	var sc *specScope
+	for _, g := range groups {
+		var parts []string
+		for _, n := range g {
+			parts = append(parts, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[n]), "// @")))
+		}
+		joined := strings.Join(parts, " ")
+		if !maySugarRe.MatchString(joined) {
+			continue
+		}
+		kw, expr, ok := strings.Cut(joined, " ")
+		if !ok || (kw != "requires" && kw != "ensures" && kw != "preserves") || strings.Contains(expr, " is ") {
+			continue
+		}
+		if sc == nil {
+			sc = t.scopeFor(fd)
+		}
+		expr = strings.TrimSpace(expr)
+		out, err := (&sugarEnv{t: t, sc: sc, fd: fd, objects: objects}).desugar(expr)
+		if err != "" || out == expr {
+			continue
+		}
+		indent := lines[g[0]][:len(lines[g[0]])-len(strings.TrimLeft(lines[g[0]], " \t"))]
+		lines[g[0]] = indent + "// @ " + kw + " " + out
+		for _, n := range g[1:] {
+			lines[n] = indent + "// @"
+		}
+	}
+}
+
+var accWordRe = regexp.MustCompile(`\bacc(All)?\(`)
+
+// accNotice is a one-line notice for a file whose `// @` lines write acc
+// outside raw: owns and reads say the same, and acc stays accepted.
+func accNotice(path string) string {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	n := 0
+	for _, l := range strings.Split(string(src), "\n") {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(l), "// @")
+		if ok && !strings.HasPrefix(strings.TrimSpace(rest), "raw") && accWordRe.MatchString(rest) {
+			n++
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("notice: %d %s write acc outside raw; owns(e), reads(e) and reads(e, q) say the same, and acc stays accepted", n, plural(n, "clause line"))
+}
+
+// ---------- what a caller owes ----------
+
+var predDeclRe = regexp.MustCompile(`(?m)^predicate (\w+)\(`)
+
+// entryRequires lists each translated entry's author-written requires and
+// preserves clauses, from the source as written (the sugar), except those
+// that only ask for permission: the separation premise already names those.
+func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
+	entries := map[string]bool{}
+	for _, m := range append(slices.Clone(t.emitted), t.assumed...) {
+		if g, ok := t.gnoNames[m]; ok && t.isEntry(m) {
+			entries[g] = true
+		}
+	}
+	preds := map[string]bool{}
+	for _, m := range predDeclRe.FindAllStringSubmatch(vpr, -1) {
+		preds[m[1]] = true
+	}
+	out := []certRequire{}
+	for _, p := range paths {
+		src, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, p, src, parser.SkipObjectResolution)
+		if err != nil {
+			continue
+		}
+		lines := strings.Split(string(src), "\n")
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || !entries[astDisplayName(fd)] {
+				continue
+			}
+			for _, c := range authorClauses(lines, fset.Position(fd.Pos()).Line) {
+				kw, rest, _ := strings.Cut(c, " ")
+				if kw == "raw" {
+					kw, rest, _ = strings.Cut(strings.TrimSpace(rest), " ")
+				}
+				clause := stripClauseComment(strings.TrimSpace(rest))
+				if (kw != "requires" && kw != "preserves") || clause == "" {
+					continue
+				}
+				if permissionOnly(clause, preds) {
+					// over package state no caller can establish it: an assumption, listed
+					_, why, ok := strings.Cut(strings.TrimSpace(rest)[len(clause):], "// assumed at entry:")
+					if !ok && !t.overPackageState(clause, fd) {
+						continue
+					}
+					if !ok {
+						why = " (no reason given)"
+					}
+					clause += " -- assumed at entry:" + strings.TrimRight(why, " ")
+				}
+				out = append(out, certRequire{Func: astDisplayName(fd), Clause: clause})
+			}
+		}
+	}
+	fns := slices.Sorted(maps.Keys(t.ownedReq))
+	for _, fn := range fns {
+		cls := t.ownedReq[fn]
+		if !entries[fn] {
+			continue
+		}
+		for _, c := range cls {
+			if !slices.Contains(out, certRequire{Func: fn, Clause: c}) {
+				out = append(out, certRequire{Func: fn, Clause: c})
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Func < out[j].Func })
+	return out
+}
+
+// astDisplayName is gnoDisplayName for a go/ast declaration.
+func astDisplayName(fd *ast.FuncDecl) string {
+	if fd.Recv == nil || len(fd.Recv.List) == 0 {
+		return fd.Name.Name
+	}
+	return "(" + types.ExprString(fd.Recv.List[0].Type) + ")." + fd.Name.Name
+}
+
+// authorClauses is the `// @` block above line (1-based) as written, a
+// wrapped clause joined, `use` lines dropped: annotationsAbove without inference.
+func authorClauses(lines []string, line int) []string {
+	first := line - 1
+	for first > 0 {
+		prev := strings.TrimSpace(lines[first-1])
+		if prev == "" {
+			first--
+			continue
+		}
+		if !strings.HasPrefix(prev, "// @") {
+			break
+		}
+		first--
+	}
+	var out []string
+	for _, l := range lines[first : line-1] {
+		c := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "// @"))
+		if _, ok := parseUse(c); ok || c == "" {
+			continue
+		}
+		if len(out) > 0 && !opensClause(c) {
+			out[len(out)-1] += " " + c
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// stripClauseComment drops `//` and `/* */` comments outside quoted text.
+func stripClauseComment(s string) string {
+	return stripComments(s)
+}
+
+// splitClauseAt splits s at each sep outside brackets, quoted text and comments.
+func splitClauseAt(s, sep string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '"' || c == '\'' || c == '`' {
+			i = scanQuoted(s, i) - 1
+			continue
+		}
+		if c == '/' && i+1 < len(s) && (s[i+1] == '/' || s[i+1] == '*') {
+			i = scanComment(s, i) - 1
+			continue
+		}
+		switch {
+		case c == '(' || c == '[' || c == '{':
+			depth++
+		case c == ')' || c == ']' || c == '}':
+			depth--
+		case depth == 0 && strings.HasPrefix(s[i:], sep):
+			out = append(out, s[start:i])
+			start = i + len(sep)
+			i += len(sep) - 1
+		}
+	}
+	return append(out, s[start:])
+}
+
+var permWords = map[string]bool{"owns": true, "reads": true, "ownsAll": true, "acc": true, "accAll": true}
+
+var callHeadRe = regexp.MustCompile(`^([A-Za-z_]\w*)\(`)
+
+// permissionOnly: every conjunct is owns/reads/ownsAll/acc/accAll, a
+// predicate instance, or a `for each` over such conjuncts.
+func permissionOnly(clause string, preds map[string]bool) bool {
+	for _, a := range splitClauseAt(clause, "&&") {
+		a = strings.TrimSpace(a)
+		for strings.HasPrefix(a, "(") && parenClose(a, 0) == len(a)-1 {
+			a = strings.TrimSpace(a[1 : len(a)-1])
+		}
+		if rest, ok := strings.CutPrefix(a, "for each "); ok {
+			parts := splitClauseAt(rest, ":")
+			if len(parts) < 2 || !permissionOnly(strings.Join(parts[1:], ":"), preds) {
+				return false
+			}
+			continue
+		}
+		m := callHeadRe.FindStringSubmatch(a)
+		if m == nil || !(permWords[m[1]] || preds[m[1]]) {
+			return false
+		}
+		if parenClose(a, len(m[0])-1) != len(a)-1 {
+			return false
+		}
+	}
+	return true
+}
+
+// parenClose is the index of the bracket closing s[open], or -1.
+func parenClose(s string, open int) int {
+	depth := 0
+	for i := open; i < len(s); i++ {
+		c := s[i]
+		if c == '"' || c == '\'' || c == '`' {
+			i = scanQuoted(s, i) - 1
+			continue
+		}
+		if c == '/' && i+1 < len(s) && (s[i+1] == '/' || s[i+1] == '*') {
+			i = scanComment(s, i) - 1
+			continue
+		}
+		switch c {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth--; depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// overPackageState: in code not known to be /p/, the clause names a package
+// variable and none of fd's parameters or its receiver.
+func (t *translator) overPackageState(clause string, fd *ast.FuncDecl) bool {
+	if t.stampMode() == "p" {
+		return false
+	}
+	params := map[string]bool{}
+	for _, fl := range []*ast.FieldList{fd.Recv, fd.Type.Params} {
+		if fl == nil {
+			continue
+		}
+		for _, f := range fl.List {
+			for _, n := range f.Names {
+				params[n.Name] = true
+			}
+		}
+	}
+	global := false
+	for _, id := range reIdent.FindAllString(clause, -1) {
+		if params[id] {
+			return false
+		}
+		global = global || t.pkgVarNames[gnolang.Name(id)]
+	}
+	return global
+}
+
+var reIdent = regexp.MustCompile(`[A-Za-z_]\w*`)
+
+// nestedUnfolding rewrites a parenthesised `(unfolding P in e)` below the top
+// of a clause, e.g. inside old(...), into the call unfolding(P, e) so Go's
+// parser reads it; guardedCall prints it back.
+// labelledOld rewrites old[L](e) to oldAt("L", e): the label is a name,
+// not a variable the scope could resolve.
+func labelledOld(src string) string {
+	return labelledOldRe.ReplaceAllString(src, `oldAt("$1", `)
+}
+
+var labelledOldRe = regexp.MustCompile(`\bold\[([A-Za-z_][A-Za-z0-9_]*)\]\(`)
+
+func nestedUnfolding(src string) string {
+	const head = "(unfolding "
+	for {
+		i := strings.Index(src, head)
+		if i < 0 {
+			return src
+		}
+		end := indexTopLevelClose(src[i:])
+		if end < 0 {
+			return src
+		}
+		inner := src[i+len(head) : i+end]
+		at := indexTopLevel(inner, " in ")
+		if at < 0 {
+			return src
+		}
+		src = src[:i] + "(unfolding(" + strings.TrimSpace(inner[:at]) + ", " +
+			strings.TrimSpace(inner[at+4:]) + ")" + src[i+end:]
+	}
+}

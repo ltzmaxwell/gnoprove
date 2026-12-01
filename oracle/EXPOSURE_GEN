@@ -1,0 +1,338 @@
+# oracle/EXPOSURE_GEN: written by gen-exposure.sh from exposure-gen's catalogue (T111).
+# A fixture's name is its shapes in order (a literal, b binding, c container, d call) and its escape (e).
+# vm-confirmed: VM runs where a holder broke sum(tree) == total with no entry of V running.
+generated: 854
+refused: 854
+unsupported: 0
+accepted: 0
+misses: 0
+vm-run: 267
+vm-confirmed: 267
+not-a-hole: 0
+vm-error: 0
+over-strict controls: 0 of 12 refused
+
+== shape classes (fixtures using each)
+a: 271
+b: 105
+c: 527
+d: 398
+e: 854
+
+== MISS (accepted, and the VM broke the invariant), by finding
+# F1: an own-typed object handed out (returned, stored, behind an interface or as a method value's
+#     receiver) whose method returns its unexported field: the holder calls the method, but
+#     expose() reads only exported fields of own types and an exported method's receiver is ext.
+# F2: a function literal passed to an own function that returns it: escapeScan trusts the own
+#     callee, so the literal's captures and results are no exit though the literal is exposed.
+# F1 and F2 closed by T112 (pinned: testdata/realms/gen-f1-*, gen-f2-*, oracle/realms/genf).
+
+== NOT-A-HOLE (the VM run panicked readonly or kept the invariant)
+
+== VM-ERROR (the filetest did not run: a generator bug)
+
+== UNSUPPORTED (refused for another reason)
+
+== over-strict controls (the tree never leaves; each must translate unrefused)
+ACCEPTED ctl-count_cb
+ACCEPTED ctl-fresh
+ACCEPTED ctl-get_value
+ACCEPTED ctl-has
+ACCEPTED ctl-local_closure
+ACCEPTED ctl-maplen
+ACCEPTED ctl-other_var
+ACCEPTED ctl-own_unexp_slice
+ACCEPTED ctl-size
+ACCEPTED ctl-struct_copy_int
+ACCEPTED ctl-typeswitch
+ACCEPTED ctl-unexported
+
+== the hand-written challenger fixtures (testdata/realms) and the catalogue shape covering each
+handout: e_ledger                 chal104-alias: b_pkgvar          chal104-anyfield: a_keyed x c_any
+chal104c-embed: a_embedval_pkg    chal104c-fieldref: c_fieldref     chal104c-localfn: c_closure_capture, d_local_fnval
+chal104c-namedres: b_named_bare   chal104c-pkgiife: d_iife          chal104c-typeswitch: b_typeswitch
+chal104d-arrlit: b_keep_arraylit  chal104d-cmp: b_keep_cmp          chal104d-svlit: b_keep_structlit
+chal104d-unary: b_keep_unary      chal104e-getstored: c_avltree, d_avl_get   chal104e-iface: d_iface_own
+chal104e-itercb: d_iterate_cb     chal104e-mapidx: a_mapkey x b_range_mapkey chal104e-mapkey: a_mapkey_local
+chal104e-multiarg: d_multivalue   chal104e-variadic: d_variadic     chal104f-directnode: c_avlnode_ctor, d_node_nocontract
+chal104f-ifacelib: d_iface_lib    chal104f-ifacenode: c_avlnode_ctor x d_iface_lib
+chal104f-methvalarg: c_methval_unexported x d_* (passed)          chal104f-methvalcall: d_methval_called
+chal104f-poslit: a_positional_pkg c104b-callinit: b_pkgvar x d_direct      c104b-closure: c_closure_global
+c104b-cond: b_cond                c104b-idfn: d_direct              c104b-keepfield: e_realm_arg
+c104b-localslice: a_slice_local   c104b-localstore: e_stored_ledger c104b-localstruct: a_keyed_local
+c104b-mapconst: a_mapval          c104b-multi: b_pkgvar_init, b_tuple_call   c104b-ownmethod: d_own_method
+c104b-paramset: b_param_store     c104b-slice: a_slice_pkg          c104b-structval: a_structval_pkg
+c104b-twotrees: ctl-other_var     c104c-ptrstore: b_ptr_pkgvar      c104c-recvstore, c104d-libfill, handout_store: e_lib_arg
+chal-pager: c_pager_ctor          handout_subslice: c_subslice
+Outside the tree template (another invariant or more realms; not generated): c104b-methval, chal-initesc*,
+chal-owntype, chal-star, chal104-libstore, chal104-methval, curcall, owned, rely_bad, stamp, third*, tinv_ew,
+handout_bad, handout_ok, chal104c-strictcb, chal104c-fieldref_ok.
+
+== VM runs
+BROKEN a_array_local.b_keep_unary.e_lib_arg
+BROKEN a_array_local.b_param_shadow.e_exported_var
+BROKEN a_array_local.e_lib_arg
+BROKEN a_array_local.e_lit_setter
+BROKEN a_array_pkg.b_append_nilfield.e_stored_ledger
+BROKEN a_array_pkg.b_define.e_lib_arg
+BROKEN a_array_pkg.e_exported_var
+BROKEN a_array_pkg.e_lit_setter
+BROKEN a_array_pkg.e_realm_arg
+BROKEN a_embedptr_local.b_append_nilval.e_lib_arg
+BROKEN a_embedptr_local.b_ptr_write.e_lit_setter
+BROKEN a_embedptr_local.e_closure_ret
+BROKEN a_embedptr_local.e_lit_setter
+BROKEN a_embedptr_local.e_methval_ret
+BROKEN a_embedptr_pkg.b_append_nilfield.e_exposed_store
+BROKEN a_embedptr_pkg.e_exposed_store
+BROKEN a_embedptr_pkg.e_lit_setter
+BROKEN a_embedval_local.b_convert_named.e_stored_ledger
+BROKEN a_embedval_local.e_ledger
+BROKEN a_embedval_local.e_lit_setter
+BROKEN a_embedval_pkg.d_avl_get.e_ledger
+BROKEN a_embedval_pkg.e_lit_setter
+BROKEN a_keyed_local.d_local_fnval.e_lit_setter
+BROKEN a_keyed_local.e_lit_setter
+BROKEN a_keyed_pkg.e_ledger
+BROKEN a_keyed_pkg.e_lit_setter
+BROKEN a_mapkey_local.b_param_shadow.e_lib_arg
+BROKEN a_mapkey_local.b_range_array.e_stored_ledger
+BROKEN a_mapkey_local.e_lib_arg
+BROKEN a_mapkey_local.e_lit_setter
+BROKEN a_mapkey_pkg.e_closure_ret
+BROKEN a_mapkey_pkg.e_lit_setter
+BROKEN a_mapkey_pkg.e_methval_ret
+BROKEN a_mapval_local.e_ledger
+BROKEN a_mapval_local.e_lit_setter
+BROKEN a_mapval_pkg.e_closure_ret
+BROKEN a_mapval_pkg.e_lit_setter
+BROKEN a_mapval_pkg.e_methval_ret
+BROKEN a_nested_local.e_ledger
+BROKEN a_nested_local.e_lit_setter
+BROKEN a_nested_pkg.d_direct.e_exposed_store
+BROKEN a_nested_pkg.e_lit_setter
+BROKEN a_nested_val_local.e_closure_ret
+BROKEN a_nested_val_local.e_exported_var
+BROKEN a_nested_val_local.e_exposed_store
+BROKEN a_nested_val_local.e_ledger
+BROKEN a_nested_val_local.e_lib_arg
+BROKEN a_nested_val_local.e_lit_setter
+BROKEN a_nested_val_local.e_methval_ret
+BROKEN a_nested_val_local.e_stored_ledger
+BROKEN a_nested_val_pkg.b_convert_named.e_lit_setter
+BROKEN a_nested_val_pkg.e_closure_ret
+BROKEN a_nested_val_pkg.e_exported_var
+BROKEN a_nested_val_pkg.e_exposed_store
+BROKEN a_nested_val_pkg.e_ledger
+BROKEN a_nested_val_pkg.e_lib_arg
+BROKEN a_nested_val_pkg.e_lit_setter
+BROKEN a_nested_val_pkg.e_methval_ret
+BROKEN a_nested_val_pkg.e_stored_ledger
+BROKEN a_new_fieldset.e_exported_var
+BROKEN a_new_fieldset.e_lit_setter
+BROKEN a_new_fieldset.e_stored_ledger
+BROKEN a_positional_local.e_exposed_store
+BROKEN a_positional_local.e_lit_setter
+BROKEN a_positional_pkg.b_define.e_methval_ret
+BROKEN a_positional_pkg.e_lib_arg
+BROKEN a_positional_pkg.e_lit_setter
+BROKEN a_slice_local.d_local_shadows_fn.e_exposed_store
+BROKEN a_slice_local.d_node_nocontract.e_lit_setter
+BROKEN a_slice_local.e_ledger
+BROKEN a_slice_local.e_lit_setter
+BROKEN a_slice_pkg.d_methval_passed.e_exposed_store
+BROKEN a_slice_pkg.e_lit_setter
+BROKEN a_structval_local.e_closure_ret
+BROKEN a_structval_local.e_lit_setter
+BROKEN a_structval_local.e_methval_ret
+BROKEN a_structval_pkg.e_ledger
+BROKEN a_structval_pkg.e_lit_setter
+BROKEN b_append_nilfield.a_nested_local.e_exposed_store
+BROKEN b_append_nilfield.e_ledger
+BROKEN b_append_nilval.a_mapval_local.e_lit_setter
+BROKEN b_append_nilval.a_positional_local.e_lib_arg
+BROKEN b_append_nilval.c_pager_ctor.e_stored_ledger
+BROKEN b_append_nilval.e_ledger
+BROKEN b_assign.a_positional_local.e_closure_ret
+BROKEN b_convert_named.a_nested_val_local.e_exposed_store
+BROKEN b_keep_arraylit.a_nested_local.e_exposed_store
+BROKEN b_keep_unary.a_nested_val_pkg.e_exposed_store
+BROKEN b_keep_unary.c_closure_capture.e_methval_ret
+BROKEN b_param_shadow.c_any.e_stored_ledger
+BROKEN b_param_shadow.c_pheld_field.e_lib_arg
+BROKEN b_param_shadow.e_ledger
+BROKEN b_pkgvar.e_ledger
+BROKEN b_range_array.a_nested_val_pkg.e_ledger
+BROKEN b_range_array.c_fieldref.e_lit_setter
+BROKEN b_range_mapval.e_ledger
+BROKEN b_store_valfield.a_new_fieldset.e_lib_arg
+BROKEN b_store_valfield.e_ledger
+BROKEN b_tuple.c_methval_unexported.e_lit_setter
+BROKEN b_tuple.c_pheld_field.e_exported_var
+BROKEN b_vardecl.e_ledger
+BROKEN c_any.d_avl_get.e_ledger
+BROKEN c_any.d_init_shared.e_ledger
+BROKEN c_any.d_local_shadows_fn.e_ledger
+BROKEN c_any.d_methval_passed.e_ledger
+BROKEN c_any.d_pkg_fnval.e_ledger
+BROKEN c_any.e_ledger
+BROKEN c_any.e_lit_setter
+BROKEN c_avl_objects.d_avl_get.e_ledger
+BROKEN c_avl_objects.d_init_shared.e_ledger
+BROKEN c_avl_objects.d_local_shadows_fn.e_ledger
+BROKEN c_avl_objects.d_methval_stored.e_ledger
+BROKEN c_avl_objects.d_variadic.e_ledger
+BROKEN c_avl_objects.e_lit_setter
+BROKEN c_avlnode_ctor.b_param_shadow.e_ledger
+BROKEN c_avlnode_ctor.d_direct.e_ledger
+BROKEN c_avlnode_ctor.d_local_fnval.e_ledger
+BROKEN c_avlnode_ctor.d_local_shadows_fn.e_ledger
+BROKEN c_avlnode_ctor.d_node_nocontract.e_exported_var
+BROKEN c_avlnode_ctor.e_closure_ret
+BROKEN c_avlnode_ctor.e_lit_setter
+BROKEN c_avlnode_ctor.e_methval_ret
+BROKEN c_avltree.d_iface_lib.e_ledger
+BROKEN c_avltree.d_local_shadows_fn.e_ledger
+BROKEN c_avltree.d_own_method.e_ledger
+BROKEN c_avltree.e_exposed_store
+BROKEN c_avltree.e_lit_setter
+BROKEN c_avltree.e_stored_ledger
+BROKEN c_closure_capture.d_iface_lib.e_ledger
+BROKEN c_closure_capture.d_local_shadows_fn.e_ledger
+BROKEN c_closure_capture.d_own_method.e_ledger
+BROKEN c_closure_capture.e_exposed_store
+BROKEN c_closure_capture.e_lit_setter
+BROKEN c_closure_capture.e_stored_ledger
+BROKEN c_closure_global.d_iife.e_ledger
+BROKEN c_closure_global.d_local_shadows_fn.e_ledger
+BROKEN c_closure_global.d_methval_passed.e_ledger
+BROKEN c_closure_global.d_recursion.e_ledger
+BROKEN c_closure_global.e_lib_arg
+BROKEN c_closure_global.e_lit_setter
+BROKEN c_elemref.d_avl_remove.e_ledger
+BROKEN c_elemref.d_iterate_cb.e_ledger
+BROKEN c_elemref.d_local_shadows_fn.e_ledger
+BROKEN c_elemref.d_multivalue.e_ledger
+BROKEN c_elemref.e_closure_ret
+BROKEN c_elemref.e_lit_setter
+BROKEN c_elemref.e_methval_ret
+BROKEN c_fieldref.b_range_slice.e_lit_setter
+BROKEN c_fieldref.d_avl_remove.e_ledger
+BROKEN c_fieldref.d_iterate_cb.e_ledger
+BROKEN c_fieldref.d_local_shadows_fn.e_ledger
+BROKEN c_fieldref.d_multivalue.e_ledger
+BROKEN c_fieldref.e_closure_ret
+BROKEN c_fieldref.e_lit_setter
+BROKEN c_fieldref.e_methval_ret
+BROKEN c_iface_own.d_iface_lib.e_ledger
+BROKEN c_iface_own.d_local_fnval.e_ledger
+BROKEN c_iface_own.d_local_shadows_fn.e_ledger
+BROKEN c_iface_own.d_node_nocontract.e_ledger
+BROKEN c_iface_own.e_exported_var
+BROKEN c_iface_own.e_lit_setter
+BROKEN c_iface_own.e_stored_ledger
+BROKEN c_methval.d_iife.e_ledger
+BROKEN c_methval.d_local_shadows_fn.e_ledger
+BROKEN c_methval.d_methval_passed.e_ledger
+BROKEN c_methval.d_recursion.e_ledger
+BROKEN c_methval.e_lib_arg
+BROKEN c_methval.e_lit_setter
+BROKEN c_methval_unexported.b_keep_arraylit.e_lit_setter
+BROKEN c_methval_unexported.b_keep_unary.e_lib_arg
+BROKEN c_methval_unexported.b_typeswitch.e_lit_setter
+BROKEN c_methval_unexported.d_iface_own.e_ledger
+BROKEN c_methval_unexported.d_local_shadows_fn.e_ledger
+BROKEN c_methval_unexported.d_methval_called.e_ledger
+BROKEN c_methval_unexported.d_pkg_fnval.e_ledger
+BROKEN c_methval_unexported.e_ledger
+BROKEN c_methval_unexported.e_lit_setter
+BROKEN c_pager_ctor.b_named_defer.e_exposed_store
+BROKEN c_pager_ctor.b_tuple.e_lit_setter
+BROKEN c_pager_ctor.d_iface_own.e_ledger
+BROKEN c_pager_ctor.d_local_shadows_fn.e_ledger
+BROKEN c_pager_ctor.d_methval_called.e_ledger
+BROKEN c_pager_ctor.d_pkg_fnval.e_ledger
+BROKEN c_pager_ctor.e_ledger
+BROKEN c_pager_ctor.e_lit_setter
+BROKEN c_pheld_field.d_avl_get.e_ledger
+BROKEN c_pheld_field.d_avl_remove.e_ledger
+BROKEN c_pheld_field.d_direct.e_ledger
+BROKEN c_pheld_field.d_iface_lib.e_ledger
+BROKEN c_pheld_field.d_iface_own.e_ledger
+BROKEN c_pheld_field.d_iife.e_ledger
+BROKEN c_pheld_field.d_init_shared.e_ledger
+BROKEN c_pheld_field.d_iterate_cb.e_ledger
+BROKEN c_pheld_field.d_local_fnval.e_ledger
+BROKEN c_pheld_field.d_local_shadows_fn.e_ledger
+BROKEN c_pheld_field.d_methval_called.e_ledger
+BROKEN c_pheld_field.d_methval_passed.e_ledger
+BROKEN c_pheld_field.d_methval_stored.e_ledger
+BROKEN c_pheld_field.d_multivalue.e_ledger
+BROKEN c_pheld_field.d_node_nocontract.e_ledger
+BROKEN c_pheld_field.d_own_method.e_ledger
+BROKEN c_pheld_field.d_pkg_fnval.e_ledger
+BROKEN c_pheld_field.d_recursion.e_ledger
+BROKEN c_pheld_field.d_variadic.e_ledger
+BROKEN c_pheld_field.e_closure_ret
+BROKEN c_pheld_field.e_exported_var
+BROKEN c_pheld_field.e_exposed_store
+BROKEN c_pheld_field.e_ledger
+BROKEN c_pheld_field.e_lib_arg
+BROKEN c_pheld_field.e_lit_setter
+BROKEN c_pheld_field.e_methval_ret
+BROKEN c_pheld_field.e_realm_arg
+BROKEN c_pheld_field.e_stored_ledger
+BROKEN c_ptr.b_append_nilfield.e_methval_ret
+BROKEN c_ptr.b_range_array.e_lib_arg
+BROKEN c_ptr.d_iface_own.e_ledger
+BROKEN c_ptr.d_local_shadows_fn.e_ledger
+BROKEN c_ptr.d_methval_called.e_ledger
+BROKEN c_ptr.d_pkg_fnval.e_ledger
+BROKEN c_ptr.e_exposed_store
+BROKEN c_ptr.e_lit_setter
+BROKEN c_ptr.e_stored_ledger
+BROKEN c_ptrptr.b_range_mapkey.e_lit_setter
+BROKEN c_ptrptr.d_iface_own.e_ledger
+BROKEN c_ptrptr.d_local_shadows_fn.e_ledger
+BROKEN c_ptrptr.d_methval_called.e_ledger
+BROKEN c_ptrptr.d_pkg_fnval.e_ledger
+BROKEN c_ptrptr.e_ledger
+BROKEN c_ptrptr.e_lit_setter
+BROKEN c_subslice.b_param_shadow.e_lit_setter
+BROKEN c_subslice.d_iife.e_ledger
+BROKEN c_subslice.d_local_shadows_fn.e_ledger
+BROKEN c_subslice.d_local_shadows_fn.e_stored_ledger
+BROKEN c_subslice.d_methval_called.e_ledger
+BROKEN c_subslice.d_pkg_fnval.e_ledger
+BROKEN c_subslice.e_ledger
+BROKEN c_subslice.e_lit_setter
+BROKEN c_unexported_getter.d_avl_get.e_ledger
+BROKEN c_unexported_getter.d_init_shared.e_ledger
+BROKEN c_unexported_getter.d_local_shadows_fn.e_ledger
+BROKEN c_unexported_getter.d_methval_stored.e_ledger
+BROKEN c_unexported_getter.d_variadic.e_ledger
+BROKEN c_unexported_getter.e_lit_setter
+BROKEN d_avl_get.c_pheld_field.e_lit_setter
+BROKEN d_avl_remove.e_ledger
+BROKEN d_iface_lib.a_nested_val_local.e_stored_ledger
+BROKEN d_iface_lib.c_avl_objects.e_lit_setter
+BROKEN d_iface_lib.e_ledger
+BROKEN d_iface_own.c_pheld_field.e_stored_ledger
+BROKEN d_init_shared.a_embedval_local.e_stored_ledger
+BROKEN d_init_shared.a_nested_val_pkg.e_methval_ret
+BROKEN d_iterate_cb.a_nested_val_pkg.e_closure_ret
+BROKEN d_local_fnval.e_ledger
+BROKEN d_local_shadows_fn.a_mapval_local.e_ledger
+BROKEN d_local_shadows_fn.e_ledger
+BROKEN d_methval_passed.e_ledger
+BROKEN d_methval_stored.a_embedval_local.e_lit_setter
+BROKEN d_multivalue.c_any.e_exposed_store
+BROKEN d_node_nocontract.a_keyed_local.e_lit_setter
+BROKEN d_node_nocontract.a_nested_val_pkg.e_ledger
+BROKEN d_node_nocontract.c_pheld_field.e_realm_arg
+BROKEN d_node_nocontract.e_ledger
+BROKEN d_pkg_fnval.a_array_pkg.e_lit_setter
+BROKEN d_recursion.c_closure_global.e_ledger
+BROKEN e_exported_var
+BROKEN e_lit_setter
+BROKEN e_realm_arg

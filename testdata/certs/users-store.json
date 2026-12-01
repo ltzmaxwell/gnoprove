@@ -1,0 +1,273 @@
+{
+  "schema": "gnoprove/cert/v2",
+  "package": {
+    "path": "gno.land/r/sys/users",
+    "source": [
+      "corpus/gno.land/r/sys/users/store.gno"
+    ],
+    "scope": "excerpt",
+    "srcHash": "sha256:7df76ebf15486fa0eee3337e45fbe4bd404810a2b4d9eb4994ce010bd5a22e3f",
+    "files": [
+      {
+        "name": "store.gno",
+        "hash": "sha256:5ffbd4c3b32bffea80cb5c693ef074babe1570cee08fe6237e69837a17d48fd6",
+        "lines": 795
+      }
+    ],
+    "coverage": "25 of 29 exported functions of gno.land/r/sys/users"
+  },
+  "prover": {
+    "name": "gnoprove",
+    "version": "(devel)",
+    "commit": "unknown",
+    "args": [
+      "-excerpt=true"
+    ]
+  },
+  "backend": {
+    "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+    "z3": "5.3.3",
+    "timeout": "10m0s"
+  },
+  "result": {
+    "verdict": "PARTIAL",
+    "summary": "39 of 39 functions proved on 10 premises assumed that nothing checks, 36 premises assumed and tested on the VM by an oracle (check-premises.sh), 10 places where a dynamic call made the model forget state, 8 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/sys/users, not the package",
+    "proved": [
+      "(*UserData).Delete",
+      "(*UserData).IsDeleted",
+      "(*UserData).UpdateName",
+      "(*UserData).UpdateNameIgnoreCanonical",
+      "(*UserData).delete",
+      "(*UserData).updateName",
+      "(ErrNotWhitelisted).Error",
+      "(UserData).Addr",
+      "(UserData).Name",
+      "(UserData).RenderLink",
+      "AddControllerAtGenesis",
+      "Canonicalize",
+      "IsCanonicalTaken",
+      "IsController",
+      "IsNameTaken",
+      "NewErrNotWhitelisted",
+      "ProposeControllerAdditionAndRemoval",
+      "ProposeControllerRemoval",
+      "ProposeDeleteUser",
+      "ProposeNewController",
+      "ProposeRegisterUser",
+      "ProposeUpdateName",
+      "RegisterUser",
+      "RegisterUserIgnoreCanonical",
+      "ResolveAddress",
+      "ResolveAny",
+      "ResolveName",
+      "addToWhitelist",
+      "applyControllerSwap",
+      "deleteFromWhitelist",
+      "init",
+      "lit1 (generated)",
+      "lit2 (generated)",
+      "lit3 (generated)",
+      "lit4 (generated)",
+      "lit5 (generated)",
+      "lit6 (generated)",
+      "registerUser",
+      "validateName"
+    ],
+    "assumed": [],
+    "notCovered": [],
+    "premises": [
+      "chain_Emit",
+      "gno0p9_realm_IsCurrent",
+      "gno0p9_realm_String",
+      "regexp_Regexp_MatchString",
+      "separation: u assumed disjoint from package state and from the other permissions of (*UserData).Delete",
+      "separation: u assumed disjoint from package state and from the other permissions of (*UserData).IsDeleted",
+      "separation: u assumed disjoint from package state and from the other permissions of (*UserData).UpdateName",
+      "separation: u assumed disjoint from package state and from the other permissions of (*UserData).UpdateNameIgnoreCanonical",
+      "strings_Builder_Grow",
+      "strings_Builder_String"
+    ],
+    "premisesTested": [
+      "ErrAlreadyHasName is not nil (errors.New never returns it)",
+      "ErrAlreadyWhitelisted is not nil (errors.New never returns it)",
+      "ErrCanonicalCollision is not nil (errors.New never returns it)",
+      "ErrDeletedUser is not nil (errors.New never returns it)",
+      "ErrEmptyUsername is not nil (errors.New never returns it)",
+      "ErrInvalidAddress is not nil (errors.New never returns it)",
+      "ErrInvalidRealm is not nil (errors.New never returns it)",
+      "ErrInvalidUsername is not nil (errors.New never returns it)",
+      "ErrNameLikeAddress is not nil (errors.New never returns it)",
+      "ErrNameTaken is not nil (errors.New never returns it)",
+      "ErrUserNotExistOrDeleted is not nil (errors.New never returns it)",
+      "ErrWhitelistRemoveFailed is not nil (errors.New never returns it)",
+      "addrset_Set_Add",
+      "addrset_Set_Has",
+      "addrset_Set_Remove",
+      "addrset_Set_Size",
+      "bptree_BPTree_Get",
+      "bptree_BPTree_Has",
+      "bptree_BPTree_Remove",
+      "bptree_BPTree_Set_g",
+      "bptree_BPTree_Size",
+      "bptree_NewBPTree32",
+      "gno0p9_address_String",
+      "gno0p9_realm_IsCode",
+      "gno0p9_realm_IsUser",
+      "gno0p9_realm_IsUserCall",
+      "runtime_ChainHeight",
+      "strings_Builder_WriteByte",
+      "strings_Contains",
+      "strings_HasPrefix",
+      "strings_HasSuffix",
+      "strings_Index",
+      "strings_Repeat",
+      "strings_TrimSpace",
+      "users: bstored(nameStore, n) holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument premise, gno-interrealm-v2 §3.2); a caller realm passing a persisted object of its own is outside this certificate",
+      "users: invariant conjunct owns(ASet(controllers)) assumed at genesis, on the zero value init starts from"
+    ],
+    "reads": [
+      "gno0p9_realm_Address",
+      "gno0p9_realm_PkgPath",
+      "gno0p9_realm_Previous",
+      "gno0p9_realm_IsUserRun",
+      "gno0p9_realm_IsEphemeral",
+      "gno0p9_realm_Subpath",
+      "gno0p9_address_IsValid",
+      "runtime_ChainID"
+    ],
+    "reentrancy": [
+      "(UserData).RenderLink: acc(ASet(globals().glob_controllers)), acc(BTree(globals().glob_addressStore)), acc(BTree(globals().glob_canonicalStore)), acc(BTree(globals().glob_nameStore)), forall:(forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==\u003e (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData())) \u0026\u0026 ((bstored(globals().glob_addressStore, a) != null ==\u003e acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_addr) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_deleted))))), acc(globals().glob_addressStore), acc(globals().glob_addressStore.bptree_BPTree_fanout), acc(globals().glob_canonicalStore), acc(globals().glob_canonicalStore.bptree_BPTree_fanout), acc(globals().glob_controllers), acc(globals().glob_nameStore), acc(globals().glob_nameStore.bptree_BPTree_fanout)",
+      "ProposeControllerAdditionAndRemoval: acc(ASet(globals().glob_controllers)), acc(BTree(globals().glob_addressStore)), acc(BTree(globals().glob_canonicalStore)), acc(BTree(globals().glob_nameStore)), forall:(forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==\u003e (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData())) \u0026\u0026 ((bstored(globals().glob_addressStore, a) != null ==\u003e acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_addr) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_deleted))))), acc(globals().glob_addressStore), acc(globals().glob_addressStore.bptree_BPTree_fanout), acc(globals().glob_canonicalStore), acc(globals().glob_canonicalStore.bptree_BPTree_fanout), acc(globals().glob_controllers), acc(globals().glob_nameStore), acc(globals().glob_nameStore.bptree_BPTree_fanout)",
+      "ProposeControllerRemoval: acc(ASet(globals().glob_controllers)), acc(BTree(globals().glob_addressStore)), acc(BTree(globals().glob_canonicalStore)), acc(BTree(globals().glob_nameStore)), forall:(forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==\u003e (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData())) \u0026\u0026 ((bstored(globals().glob_addressStore, a) != null ==\u003e acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_addr) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_deleted))))), acc(globals().glob_addressStore), acc(globals().glob_addressStore.bptree_BPTree_fanout), acc(globals().glob_canonicalStore), acc(globals().glob_canonicalStore.bptree_BPTree_fanout), acc(globals().glob_controllers), acc(globals().glob_nameStore), acc(globals().glob_nameStore.bptree_BPTree_fanout)",
+      "ProposeDeleteUser: acc(ASet(globals().glob_controllers)), acc(BTree(globals().glob_addressStore)), acc(BTree(globals().glob_canonicalStore)), acc(BTree(globals().glob_nameStore)), forall:(forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==\u003e (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData())) \u0026\u0026 ((bstored(globals().glob_addressStore, a) != null ==\u003e acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_addr) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_deleted))))), acc(globals().glob_addressStore), acc(globals().glob_addressStore.bptree_BPTree_fanout), acc(globals().glob_canonicalStore), acc(globals().glob_canonicalStore.bptree_BPTree_fanout), acc(globals().glob_controllers), acc(globals().glob_nameStore), acc(globals().glob_nameStore.bptree_BPTree_fanout)",
+      "ProposeNewController: acc(ASet(globals().glob_controllers)), acc(BTree(globals().glob_addressStore)), acc(BTree(globals().glob_canonicalStore)), acc(BTree(globals().glob_nameStore)), forall:(forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==\u003e (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData())) \u0026\u0026 ((bstored(globals().glob_addressStore, a) != null ==\u003e acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_addr) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_deleted))))), acc(globals().glob_addressStore), acc(globals().glob_addressStore.bptree_BPTree_fanout), acc(globals().glob_canonicalStore), acc(globals().glob_canonicalStore.bptree_BPTree_fanout), acc(globals().glob_controllers), acc(globals().glob_nameStore), acc(globals().glob_nameStore.bptree_BPTree_fanout)",
+      "ProposeRegisterUser: acc(ASet(globals().glob_controllers)), acc(BTree(globals().glob_addressStore)), acc(BTree(globals().glob_canonicalStore)), acc(BTree(globals().glob_nameStore)), forall:(forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==\u003e (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData())) \u0026\u0026 ((bstored(globals().glob_addressStore, a) != null ==\u003e acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_addr) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_deleted))))), acc(globals().glob_addressStore), acc(globals().glob_addressStore.bptree_BPTree_fanout), acc(globals().glob_canonicalStore), acc(globals().glob_canonicalStore.bptree_BPTree_fanout), acc(globals().glob_controllers), acc(globals().glob_nameStore), acc(globals().glob_nameStore.bptree_BPTree_fanout)",
+      "ProposeUpdateName: acc(ASet(globals().glob_controllers)), acc(BTree(globals().glob_addressStore)), acc(BTree(globals().glob_canonicalStore)), acc(BTree(globals().glob_nameStore)), forall:(forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==\u003e (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData())) \u0026\u0026 ((bstored(globals().glob_addressStore, a) != null ==\u003e acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_addr) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_deleted))))), acc(globals().glob_addressStore), acc(globals().glob_addressStore.bptree_BPTree_fanout), acc(globals().glob_canonicalStore), acc(globals().glob_canonicalStore.bptree_BPTree_fanout), acc(globals().glob_controllers), acc(globals().glob_nameStore), acc(globals().glob_nameStore.bptree_BPTree_fanout)",
+      "calls into every imported package re-enter: any may hold a function value made an interface since store.gno:628",
+      "calls into gno.land/r/gov/dao re-enter: it holds a *gno.land/r/gov/dao.SimpleExecutor value since store.gno:628",
+      "init: acc(ASet(globals().glob_controllers)), acc(BTree(globals().glob_addressStore)), acc(BTree(globals().glob_canonicalStore)), acc(BTree(globals().glob_nameStore)), forall:(forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==\u003e (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData()) \u0026\u0026 (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox_UserData())) \u0026\u0026 ((bstored(globals().glob_addressStore, a) != null ==\u003e acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_addr) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) \u0026\u0026 acc((bstored(globals().glob_addressStore, a) == nilBox_UserData() ? null : bstored(globals().glob_addressStore, a)).UserData_deleted))))), acc(globals().glob_addressStore), acc(globals().glob_addressStore.bptree_BPTree_fanout), acc(globals().glob_canonicalStore), acc(globals().glob_canonicalStore.bptree_BPTree_fanout), acc(globals().glob_controllers), acc(globals().glob_nameStore), acc(globals().glob_nameStore.bptree_BPTree_fanout)"
+    ],
+    "measures": [
+      "AddControllerAtGenesis: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Canonicalize: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ErrNotWhitelisted_Error: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "IsCanonicalTaken: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "IsController: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "IsNameTaken: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "NewErrNotWhitelisted: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ProposeControllerAdditionAndRemoval: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ProposeControllerRemoval: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ProposeDeleteUser: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ProposeNewController: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ProposeRegisterUser: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ProposeUpdateName: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "RegisterUser: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "RegisterUserIgnoreCanonical: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ResolveAddress: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ResolveAny: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ResolveName: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "UserData_Addr: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "UserData_Delete: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "UserData_IsDeleted: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "UserData_Name: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "UserData_RenderLink: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "UserData_UpdateName: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "UserData_UpdateNameIgnoreCanonical: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "UserData_delete: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "UserData_updateName: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "addToWhitelist: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "addrset_Set_Add: no body, so nothing checks it terminates (an assumed or external stub)",
+      "addrset_Set_Remove: no body, so nothing checks it terminates (an assumed or external stub)",
+      "applyControllerSwap: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "bptree_BPTree_Remove: no body, so nothing checks it terminates (an assumed or external stub)",
+      "bptree_BPTree_Set_g: no body, so nothing checks it terminates (an assumed or external stub)",
+      "bptree_NewBPTree32: no body, so nothing checks it terminates (an assumed or external stub)",
+      "callerOf: terminates (not recursive, no measure needed)",
+      "chain_Emit_3: no body, so nothing checks it terminates (an assumed or external stub)",
+      "chain_Emit_5: no body, so nothing checks it terminates (an assumed or external stub)",
+      "chain_PackageAddress: no body, so nothing checks it terminates (an assumed or external stub)",
+      "dao_NewProposalRequest: no body, so nothing checks it terminates (an assumed or external stub)",
+      "dao_NewSimpleExecutor: no body, so nothing checks it terminates (an assumed or external stub)",
+      "deleteFromWhitelist: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno0p9_realm_String: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gnoQuo: terminates (not recursive, no measure needed)",
+      "gnoRem: terminates (not recursive, no measure needed)",
+      "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "lit1: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "lit2: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "lit3: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "lit4: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "lit5: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "lit6: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "regexp_Regexp_MatchString: no body, so nothing checks it terminates (an assumed or external stub)",
+      "registerUser: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "slot_reentry: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strEmpty: (no measure: terminates in one step)",
+      "strLt: |a|",
+      "strLtTotal: |a|",
+      "strLtTrans: |a|",
+      "strings_Builder_Grow: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Builder_String: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strings_Builder_WriteByte: no body, so nothing checks it terminates (an assumed or external stub)",
+      "ufmt_Sprintf_3: no body, so nothing checks it terminates (an assumed or external stub)",
+      "validateName: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "wrapI64: terminates (not recursive, no measure needed)",
+      "80 bodiless functions (uninterpreted, nothing runs)"
+    ],
+    "invariants": [
+      "acc(BTree(nameStore)) \u0026\u0026 acc(BTree(addressStore)) \u0026\u0026 acc(BTree(canonicalStore)) \u0026\u0026 acc(ASet(controllers)) -- over addressStore, canonicalStore, controllers, nameStore; not over anything held in a tree, shared with another realm, or orphaned",
+      "acc(nameStore.fanout) \u0026\u0026 acc(addressStore.fanout) \u0026\u0026 acc(canonicalStore.fanout) -- over addressStore, canonicalStore, controllers, nameStore; not over anything held in a tree, shared with another realm, or orphaned",
+      "forall a string :: {bstored(addressStore, a)} bstored(addressStore, a) != nil ==\u003e bkeyOf(addressStore, bstored(addressStore, a)) == a -- over addressStore, canonicalStore, controllers, nameStore; not over anything held in a tree, shared with another realm, or orphaned",
+      "forall a string :: {bstored(addressStore, a)} bstored(addressStore, a) != nil ==\u003e acc(bstored(addressStore, a).(*UserData).addr) \u0026\u0026 acc(bstored(addressStore, a).(*UserData).username) \u0026\u0026 acc(bstored(addressStore, a).(*UserData).deleted) -- over addressStore, canonicalStore, controllers, nameStore; not over anything held in a tree, shared with another realm, or orphaned",
+      "forall a string :: {bstored(addressStore, a)} bstored(addressStore, a) != nil ==\u003e string(bstored(addressStore, a).(*UserData).addr) == a -- over addressStore, canonicalStore, controllers, nameStore; not over anything held in a tree, shared with another realm, or orphaned",
+      "forall a string :: {bstored(addressStore, a)} bstored(addressStore, a) != nil ==\u003e bstored(nameStore, bstored(addressStore, a).(*UserData).username) == bstored(addressStore, a) -- over addressStore, canonicalStore, controllers, nameStore; not over anything held in a tree, shared with another realm, or orphaned",
+      "forall cn string :: {bstored(canonicalStore, cn)} bstored(canonicalStore, cn) != nil ==\u003e bstored(nameStore, bstored(canonicalStore, cn).(string)) != nil -- over addressStore, canonicalStore, controllers, nameStore; not over anything held in a tree, shared with another realm, or orphaned",
+      "forall n string :: {bstored(nameStore, n)} bstored(nameStore, n) != nil ==\u003e bstored(addressStore, bkeyOf(addressStore, bstored(nameStore, n))) == bstored(nameStore, n) -- over addressStore, canonicalStore, controllers, nameStore; not over anything held in a tree, shared with another realm, or orphaned"
+    ],
+    "requires": [
+      {
+        "func": "(*UserData).Delete",
+        "clause": "u != nil ==\u003e bstored(addressStore, bkeyOf(addressStore, u)) == u"
+      },
+      {
+        "func": "(*UserData).Delete",
+        "clause": "u != nil \u0026\u0026 bstored(addressStore, bkeyOf(addressStore, u)) != u ==\u003e owns(u.username) \u0026\u0026 owns(u.deleted)"
+      },
+      {
+        "func": "(*UserData).IsDeleted",
+        "clause": "u != nil \u0026\u0026 bstored(addressStore, bkeyOf(addressStore, u)) != u ==\u003e reads(u.deleted)"
+      },
+      {
+        "func": "(*UserData).UpdateName",
+        "clause": "u != nil ==\u003e bstored(addressStore, bkeyOf(addressStore, u)) == u"
+      },
+      {
+        "func": "(*UserData).UpdateName",
+        "clause": "u != nil \u0026\u0026 bstored(addressStore, bkeyOf(addressStore, u)) != u ==\u003e owns(u.username) \u0026\u0026 owns(u.deleted)"
+      },
+      {
+        "func": "(*UserData).UpdateNameIgnoreCanonical",
+        "clause": "u != nil ==\u003e bstored(addressStore, bkeyOf(addressStore, u)) == u"
+      },
+      {
+        "func": "(*UserData).UpdateNameIgnoreCanonical",
+        "clause": "u != nil \u0026\u0026 bstored(addressStore, bkeyOf(addressStore, u)) != u ==\u003e owns(u.username) \u0026\u0026 owns(u.deleted)"
+      }
+    ],
+    "callbacks": [],
+    "refused": [],
+    "vacuity": {
+      "contracts": "PASS",
+      "bodies": "PASS",
+      "vacuous": [],
+      "unread": []
+    },
+    "model": [
+      "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+      "realms, gas and persistence are not modelled at all",
+      "a proof is only as good as its specification",
+      "this source is an excerpt of gno.land/r/sys/users, not the package as deployed"
+    ]
+  }
+}

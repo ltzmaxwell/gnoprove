@@ -1,0 +1,148 @@
+{
+  "schema": "gnoprove/cert/v2",
+  "package": {
+    "path": "gno.land/r/sys/namereg/v0",
+    "source": [
+      "corpus/gno.land/r/sys/namereg/v0/namereg.gno"
+    ],
+    "scope": "excerpt",
+    "srcHash": "sha256:b07be379814760e9fbf4aa63ad23950e8f732f120f82c1362ea47de1f37ff0e7",
+    "files": [
+      {
+        "name": "namereg.gno",
+        "hash": "sha256:1f2509ee1834b64d4b3c4396bee525c1d248a65fc11851f04cf53de68a21efd0",
+        "lines": 430
+      }
+    ],
+    "coverage": "5 of 11 exported functions of gno.land/r/sys/namereg/v0"
+  },
+  "prover": {
+    "name": "gnoprove",
+    "version": "(devel)",
+    "commit": "unknown",
+    "args": [
+      "-excerpt=true"
+    ]
+  },
+  "backend": {
+    "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+    "z3": "5.3.3",
+    "timeout": "10m0s"
+  },
+  "result": {
+    "verdict": "PARTIAL",
+    "summary": "12 of 12 functions proved on 1 premise assumed that nothing checks, 13 premises assumed and tested on the VM by an oracle (check-premises.sh), 2 places where a dynamic call made the model forget state, 6 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/sys/namereg/v0, not the package",
+    "proved": [
+      "Canonicalize",
+      "IsPaused",
+      "IsReserved",
+      "Register",
+      "ValidateNymFormat",
+      "deleteUserdata",
+      "errInvalidPayment",
+      "init",
+      "init",
+      "setPaused",
+      "setRegisterPrice",
+      "updateUsername"
+    ],
+    "assumed": [],
+    "notCovered": [],
+    "premises": [
+      "gno0p9_realm_IsCurrent"
+    ],
+    "premisesTested": [
+      "ErrBlacklisted is not nil (errors.New never returns it)",
+      "ErrInvalidFormat is not nil (errors.New never returns it)",
+      "ErrInvalidPayment is not nil (errors.New never returns it)",
+      "ErrReservedPrefix is not nil (errors.New never returns it)",
+      "gno0p9_realm_IsCode",
+      "gno0p9_realm_IsUser",
+      "gno0p9_realm_IsUserCall",
+      "strings_Contains",
+      "strings_HasPrefix",
+      "strings_HasSuffix",
+      "strings_Index",
+      "strings_Repeat",
+      "strings_TrimSpace"
+    ],
+    "reads": [
+      "gno0p9_realm_Address",
+      "gno0p9_realm_PkgPath",
+      "gno0p9_realm_Previous",
+      "gno0p9_realm_IsUserRun",
+      "gno0p9_realm_IsEphemeral",
+      "gno0p9_realm_Subpath"
+    ],
+    "reentrancy": [
+      "Register: each element of glob_reservedPrefixes(), acc(glob_reservedPrefixes().slice_arr), acc(glob_reservedPrefixes().slice_cap), acc(glob_reservedPrefixes().slice_len), acc(glob_reservedPrefixes().slice_off), acc(globals().glob_paused), acc(globals().glob_registerPrice), acc(globals().glob_reservedSet), acc(globals().glob_reservedSet.map_Str_Ref)",
+      "calls into gno.land/r/sys/users re-enter: it holds whatever code a third realm left there (a realm; first called at line 97)"
+    ],
+    "measures": [
+      "Canonicalize: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "IsPaused: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "IsReserved: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Register: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ValidateNymFormat: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "callerOf: terminates (not recursive, no measure needed)",
+      "chain_Coins_AmountOf: no body, so nothing checks it terminates (an assumed or external stub)",
+      "chain_Emit_5: no body, so nothing checks it terminates (an assumed or external stub)",
+      "chain_PackageAddress: no body, so nothing checks it terminates (an assumed or external stub)",
+      "cross: no body, so nothing checks it terminates (an assumed or external stub)",
+      "deleteUserdata: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "errInvalidPayment: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "error_Error: no body, so nothing checks it terminates (an assumed or external stub)",
+      "fifo_List_Append: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno0p9_address_String: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gnoQuo: terminates (not recursive, no measure needed)",
+      "gnoRem: terminates (not recursive, no measure needed)",
+      "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "init_2: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "regexp_Regexp_MatchString: no body, so nothing checks it terminates (an assumed or external stub)",
+      "runtime_ChainHeight: no body, so nothing checks it terminates (an assumed or external stub)",
+      "setPaused: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "setRegisterPrice: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "slot_reentry: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strEmpty: (no measure: terminates in one step)",
+      "strLt: |a|",
+      "strLtTotal: |a|",
+      "strLtTrans: |a|",
+      "susers_AddControllerAtGenesis: no body, so nothing checks it terminates (an assumed or external stub)",
+      "susers_Canonicalize: no body, so nothing checks it terminates (an assumed or external stub)",
+      "susers_RegisterUser: no body, so nothing checks it terminates (an assumed or external stub)",
+      "ufmt_Errorf_3: no body, so nothing checks it terminates (an assumed or external stub)",
+      "unsafe_OriginSend: no body, so nothing checks it terminates (an assumed or external stub)",
+      "updateUsername: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "users_UserData_Delete: no body, so nothing checks it terminates (an assumed or external stub)",
+      "users_UserData_UpdateName: no body, so nothing checks it terminates (an assumed or external stub)",
+      "wrapI64: terminates (not recursive, no measure needed)",
+      "35 bodiless functions (uninterpreted, nothing runs)"
+    ],
+    "invariants": null,
+    "requires": [
+      {
+        "func": "Register",
+        "clause": "ownsAll(reservedPrefixes) \u0026\u0026 len(reservedPrefixes) \u003c= cap(reservedPrefixes)"
+      },
+      {
+        "func": "ValidateNymFormat",
+        "clause": "ownsAll(reservedPrefixes) \u0026\u0026 len(reservedPrefixes) \u003c= cap(reservedPrefixes)"
+      }
+    ],
+    "callbacks": [],
+    "refused": [],
+    "vacuity": {
+      "contracts": "PASS",
+      "bodies": "PASS",
+      "vacuous": [],
+      "unread": []
+    },
+    "model": [
+      "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+      "realms, gas and persistence are not modelled at all",
+      "a proof is only as good as its specification",
+      "this source is an excerpt of gno.land/r/sys/namereg/v0, not the package as deployed"
+    ]
+  }
+}

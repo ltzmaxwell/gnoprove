@@ -1,0 +1,165 @@
+// PKGPATH: gno.land/r/demo/profile
+package profile
+
+import (
+	"chain"
+
+	"gno.land/p/nt/avl/v0"
+	"gno.land/p/nt/mux/v0"
+	"gno.land/p/nt/ufmt/v0"
+)
+
+// @ use "avl/pkgmap"
+
+var (
+	fields = avl.NewTree()
+	router = mux.NewRouter()
+)
+
+// Standard fields
+const (
+	DisplayName        = "DisplayName"
+	Homepage           = "Homepage"
+	Bio                = "Bio"
+	Age                = "Age"
+	Location           = "Location"
+	Avatar             = "Avatar"
+	GravatarEmail      = "GravatarEmail"
+	AvailableForHiring = "AvailableForHiring"
+	InvalidField       = "InvalidField"
+)
+
+// Events
+const (
+	ProfileFieldCreated = "ProfileFieldCreated"
+	ProfileFieldUpdated = "ProfileFieldUpdated"
+)
+
+// Field types used when emitting event
+const FieldType = "FieldType"
+
+const (
+	BoolField   = "BoolField"
+	StringField = "StringField"
+	IntField    = "IntField"
+)
+
+// List of supported string fields
+var stringFields = map[string]bool{
+	DisplayName:   true,
+	Homepage:      true,
+	Bio:           true,
+	Location:      true,
+	Avatar:        true,
+	GravatarEmail: true,
+}
+
+// List of support int fields
+var intFields = map[string]bool{
+	Age: true,
+}
+
+// List of support bool fields
+var boolFields = map[string]bool{
+	AvailableForHiring: true,
+}
+
+// Setters
+
+// @ requires owns(Tree(fields))
+// @ ensures  owns(Tree(fields)) && result == old(fields.Has(cur.Previous().Address().String() + ":" + field))
+// @ ensures  fields.Get(cur.Previous().Address().String() + ":" + field) == any(value)
+func SetStringField(cur realm, field, value string) bool {
+	addr := cur.Previous().Address()
+	key := addr.String() + ":" + field
+	updated := fields.Set(key, value)
+
+	event := ProfileFieldCreated
+	if updated {
+		event = ProfileFieldUpdated
+	}
+
+	chain.Emit(event, FieldType, StringField, field, value)
+
+	return updated
+}
+
+// @ requires owns(Tree(fields))
+// @ ensures  owns(Tree(fields)) && result == old(fields.Has(cur.Previous().Address().String() + ":" + field))
+// @ ensures  fields.Get(cur.Previous().Address().String() + ":" + field) == any(value)
+func SetIntField(cur realm, field string, value int) bool {
+	addr := cur.Previous().Address()
+	key := addr.String() + ":" + field
+	updated := fields.Set(key, value)
+
+	event := ProfileFieldCreated
+	if updated {
+		event = ProfileFieldUpdated
+	}
+
+	chain.Emit(event, FieldType, IntField, field, string(value))
+
+	return updated
+}
+
+// @ requires owns(Tree(fields))
+// @ ensures  owns(Tree(fields)) && result == old(fields.Has(cur.Previous().Address().String() + ":" + field))
+// @ ensures  fields.Get(cur.Previous().Address().String() + ":" + field) == any(value)
+func SetBoolField(cur realm, field string, value bool) bool {
+	addr := cur.Previous().Address()
+	key := addr.String() + ":" + field
+	updated := fields.Set(key, value)
+
+	event := ProfileFieldCreated
+	if updated {
+		event = ProfileFieldUpdated
+	}
+
+	chain.Emit(event, FieldType, BoolField, field, ufmt.Sprintf("%t", value))
+
+	return updated
+}
+
+// Getters
+
+// @ requires reads(Tree(fields))
+// @ requires fields.Get(addr.String() + ":" + field) == nil || fields.Get(addr.String() + ":" + field).(string) == fields.Get(addr.String() + ":" + field).(string)
+// @ ensures  reads(Tree(fields))
+// @ ensures  fields.Get(addr.String() + ":" + field) == nil ==> result == def
+// @ ensures  fields.Get(addr.String() + ":" + field) != nil ==> result == fields.Get(addr.String() + ":" + field).(string)
+func GetStringField(addr address, field, def string) string {
+	key := addr.String() + ":" + field
+	if value := fields.Get(key); value != nil {
+		return value.(string)
+	}
+
+	return def
+}
+
+// @ requires reads(Tree(fields))
+// @ requires fields.Get(addr.String() + ":" + field) == nil || fields.Get(addr.String() + ":" + field).(bool) == fields.Get(addr.String() + ":" + field).(bool)
+// @ ensures  reads(Tree(fields))
+// @ ensures  fields.Get(addr.String() + ":" + field) == nil ==> result == def
+// @ ensures  fields.Get(addr.String() + ":" + field) != nil ==> result == fields.Get(addr.String() + ":" + field).(bool)
+func GetBoolField(addr address, field string, def bool) bool {
+	key := addr.String() + ":" + field
+	if value := fields.Get(key); value != nil {
+		return value.(bool)
+	}
+
+	return def
+}
+
+// @ requires reads(Tree(fields))
+// @ requires fields.Get(addr.String() + ":" + field) == nil || fields.Get(addr.String() + ":" + field).(int) == fields.Get(addr.String() + ":" + field).(int)
+// @ ensures  reads(Tree(fields))
+// @ ensures  fields.Get(addr.String() + ":" + field) == nil ==> result == def
+// @ ensures  fields.Get(addr.String() + ":" + field) != nil ==> result == fields.Get(addr.String() + ":" + field).(int)
+func GetIntField(addr address, field string, def int) int {
+	key := addr.String() + ":" + field
+	if value := fields.Get(key); value != nil {
+		return value.(int)
+	}
+
+	return def
+}

@@ -1,0 +1,1313 @@
+package main
+
+// The ghost DECLARATIONS: predicates, pure functions, assumed contracts
+// and callback contracts. These are what a package writes once and binds
+// to many functions, so they are declared ahead of every body.
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/scanner"
+	"go/token"
+	"go/types"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+)
+
+// resolveTypeName turns a Gno type written in a specification into the Go
+// type it names: a basic type, something the package declares, or a pointer
+// to either.
+func (t *translator) resolveTypeName(name string) types.Type {
+	if rest, ok := strings.CutPrefix(name, "*"); ok {
+		if elem := t.resolveTypeName(rest); elem != nil {
+			return types.NewPointer(elem)
+		}
+		return nil
+	}
+	switch name {
+	case "int", "int8", "int16", "int32", "int64",
+		"uint", "uint8", "uint16", "uint32", "uint64", "byte", "rune":
+		return types.Typ[types.Int]
+	case "bool":
+		return types.Typ[types.Bool]
+	case "string":
+		return types.Typ[types.String]
+	case "address":
+		// A named type in the program, not a builtin: a method on it must
+		// resolve to the name its call sites use.
+		if t.ti != nil && t.ti.pkg != nil {
+			if obj, ok := t.ti.pkg.Scope().Lookup("address").(*types.TypeName); ok {
+				return obj.Type()
+			}
+		}
+		return types.Typ[types.String]
+	case "any", "error":
+		return types.NewInterfaceType(nil, nil)
+	}
+	if t.ti == nil || t.ti.pkg == nil {
+		return nil
+	}
+	// A type from an import, named as the program names it: avl.Tree.
+	// One import further is allowed too: unsafe.OriginSend returns a
+	// chain.Coins though the file imports only chain/runtime/unsafe.
+	if pkgName, bare, ok := strings.Cut(name, "."); ok {
+		imps := t.ti.pkg.Imports()
+		for _, imp := range t.ti.pkg.Imports() {
+			imps = append(imps, imp.Imports()...)
+		}
+		for _, imp := range imps {
+			if imp.Name() != pkgName {
+				continue
+			}
+			if obj, ok := imp.Scope().Lookup(bare).(*types.TypeName); ok {
+				return obj.Type()
+			}
+		}
+		return nil
+	}
+	if obj, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName); ok {
+		return obj.Type()
+	}
+	return nil
+}
+
+// splitGhostDecls divides a /*@ ... @*/ block into its declarations, each
+// ending where its braces close.
+func splitGhostDecls(block string) []string {
+	if rest, ok := strings.CutPrefix(block, rawBlockMark); ok {
+		return []string{rawBlockMark + rest}
+	}
+	// Split on the keywords, not on braces: a quantifier's trigger is also
+	// written in braces, and a declaration may have no body at all.
+	// A `function` starts a declaration only at the block's top level:
+	// inside a domain it is a member, not a declaration of its own.
+	depth := 0
+	isHead := func(code string) bool {
+		s := strings.TrimLeft(code, " \t")
+		if depth == 0 && headAfter(s, "function") {
+			return true
+		}
+		for _, kw := range []string{"predicate", "pure func", "assume pure func", "assume func", "contract"} {
+			if headAfter(s, kw) {
+				return true
+			}
+		}
+		return false
+	}
+	var out []string
+	var cur []string
+	st := &lexState{}
+	for _, line := range strings.Split(block, "\n") {
+		code := lexLine(line, st)
+		if isHead(code) && len(cur) > 0 && !onlyComments(cur) {
+			// Trailing comments belong to what they introduce, not to the
+			// declaration above them.
+			split := len(cur)
+			for split > 0 && onlyComments(cur[split-1:]) {
+				split--
+			}
+			out = append(out, strings.Join(cur[:split], "\n"))
+			cur = append([]string{}, cur[split:]...)
+		}
+		if strings.TrimSpace(line) == "" && len(cur) > 0 && onlyComments(cur) {
+			continue // a comment block keeps its blank line out
+		}
+		cur = append(cur, line)
+		depth += braceDelta(code)
+	}
+	if len(cur) > 0 {
+		out = append(out, strings.Join(cur, "\n"))
+	}
+	return out
+}
+
+// braceDelta is the net brace depth one lexed line changes.
+func braceDelta(code string) int {
+	return strings.Count(code, "{") - strings.Count(code, "}")
+}
+
+// lexState carries an open block comment or raw string across lines. Viper's
+// lexical grammar is Go's: `//`, `/* … */`, and the three quote forms.
+type lexState struct {
+	inBlock bool
+	inRaw   bool
+}
+
+// step returns the index just past the lexical item at i. An item one byte
+// long is code; anything longer is a comment or a literal.
+func (st *lexState) step(line string, i int) int {
+	if st.inBlock {
+		if j := strings.Index(line[i:], "*/"); j >= 0 {
+			st.inBlock = false
+			return i + j + 2
+		}
+		return len(line)
+	}
+	if st.inRaw {
+		if j := strings.IndexByte(line[i:], '`'); j >= 0 {
+			st.inRaw = false
+			return i + j + 1
+		}
+		return len(line)
+	}
+	switch line[i] {
+	case '/':
+		if i+1 < len(line) && line[i+1] == '/' {
+			return len(line)
+		}
+		if i+1 < len(line) && line[i+1] == '*' {
+			st.inBlock = true
+			if j := strings.Index(line[i+2:], "*/"); j >= 0 {
+				st.inBlock = false
+				return i + j + 4
+			}
+			return len(line)
+		}
+	case '"', '\'':
+		for j := i + 1; j < len(line); j++ {
+			if line[j] == '\\' {
+				j++
+			} else if line[j] == line[i] {
+				return j + 1
+			}
+		}
+		return len(line)
+	case '`':
+		if j := strings.IndexByte(line[i+1:], '`'); j >= 0 {
+			return i + j + 2
+		}
+		st.inRaw = true
+		return len(line)
+	}
+	return i + 1
+}
+
+// advanceLex steps st through line from from, so a comment or literal opened
+// there is carried to the next line.
+func advanceLex(st *lexState, line string, from int) {
+	for i := from; i < len(line); {
+		i = st.step(line, i)
+	}
+}
+
+// lexLine blanks every comment and quoted literal out of line, keeping byte
+// positions so callers may index the result like the source.
+func lexLine(line string, st *lexState) string {
+	var b strings.Builder
+	for i := 0; i < len(line); {
+		j := st.step(line, i)
+		if j == i+1 {
+			b.WriteByte(line[i])
+		} else {
+			b.WriteString(strings.Repeat(" ", j-i))
+		}
+		i = j
+	}
+	return b.String()
+}
+
+// headAfter reports whether s starts with kw and then whitespace or its end;
+// Viper ignores how much whitespace there is.
+func headAfter(s, kw string) bool {
+	if !strings.HasPrefix(s, kw) {
+		return false
+	}
+	rest := s[len(kw):]
+	return rest == "" || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\n'
+}
+
+// onlyComments reports whether the lines so far are nothing but comments and
+// blanks, so a declaration's own doc comment stays attached to it.
+func onlyComments(lines []string) bool {
+	for _, l := range lines {
+		s := strings.TrimSpace(l)
+		if s != "" && !strings.HasPrefix(s, "//") {
+			return false
+		}
+	}
+	return true
+}
+
+// realmContextModel names the bodyless pure functions std/realm declares for
+// the realm-context builtins (T199). A clause's call to one is read from the
+// frame model; the declaration itself emits no Viper function.
+var realmContextModel = map[string]bool{
+	"currentRealm": true, "previousRealm": true, "originCaller": true,
+}
+
+// rawDeclName matches a `function F(...)` or `predicate P(...)` in a verbatim
+// block. Viper ignores whitespace, so the name may start on the next line. A
+// domain member is unqualified-callable; only a body, which Viper cannot
+// nest, is a local scope (T199).
+var rawDeclName = regexp.MustCompile(`\b(?:function|predicate)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
+
+// noteRawDecls registers the names a verbatim declaration introduces, so a
+// realm-context model word never overrides the user's own declaration (T199).
+func (t *translator) noteRawDecls(text string) {
+	var scan strings.Builder
+	st := &lexState{}
+	for _, line := range strings.Split(text, "\n") {
+		scan.WriteString(lexLine(line, st)) // a comment's brace is not the block's
+		scan.WriteString("\n")
+	}
+	s := scan.String()
+	for _, m := range rawDeclName.FindAllStringSubmatchIndex(s, -1) {
+		if strings.Count(s[:m[0]], "{")-strings.Count(s[:m[0]], "}") <= 1 {
+			t.declared[s[m[2]:m[3]]] = true
+		}
+	}
+}
+
+// ghostDecl translates one declaration out of a /*@ ... @*/ block. Anything
+// it does not recognise is passed through, so Viper stays available.
+func (t *translator) ghostDecl(src string) string {
+	if rest, ok := strings.CutPrefix(src, rawBlockMark); ok {
+		t.noteRawDecls(rest)
+		return rest // verbatim Viper
+	}
+	// A declaration's own comment comes through as part of it: keep it, and
+	// decide what to do from the first line that is not one.
+	var lead []string
+	body := src
+	for {
+		line, rest, found := strings.Cut(body, "\n")
+		trimmed := strings.TrimSpace(line)
+		if trimmed != "" && !strings.HasPrefix(trimmed, "//") {
+			break
+		}
+		if trimmed != "" {
+			lead = append(lead, trimmed)
+		}
+		if !found {
+			body = ""
+			break
+		}
+		body = rest
+	}
+	keep := func(out string) string {
+		if len(lead) == 0 {
+			return out
+		}
+		return strings.Join(lead, "\n") + "\n" + out
+	}
+	body = strings.TrimSpace(body)
+	switch {
+	case headAfter(body, "predicate"):
+		return keep(t.ghostPredicate(body))
+	case headAfter(body, "pure func"):
+		return keep(t.ghostFunction(body))
+	case headAfter(body, "contract"):
+		return keep(t.ghostContract(body))
+	case headAfter(body, "assume pure func"):
+		return keep(t.ghostAssume(body, true))
+	case headAfter(body, "assume func"):
+		return keep(t.ghostAssume(body, false))
+	}
+	// Passed through verbatim (a `function`/`predicate` not in the ghost
+	// language): register the names it emits, so the model word never wins.
+	t.noteRawDecls(src)
+	return src
+}
+
+// splitParams splits a parameter list on commas that are not inside
+// brackets, so `cb func(a, b int) bool` stays one parameter.
+func splitParams(inside string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i, r := range inside {
+		switch r {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, inside[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(out, inside[start:])
+}
+
+// matchParen gives the index of the ")" closing the "(" that opens s, so a
+// function-typed parameter's own parentheses do not end the list early.
+func matchParen(s string) int {
+	depth := 0
+	for i, r := range s {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func (t *translator) signatureHead(head string) (name, params string, sc *specScope, err string) {
+	open := strings.Index(head, "(")
+	closeAt := strings.LastIndex(head, ")")
+	if open < 0 || closeAt < open {
+		return "", "", nil, "expected a parameter list"
+	}
+	name = strings.TrimSpace(head[:open])
+	sc = &specScope{names: map[string]types.Type{}, pkg: t.ti.pkg}
+
+	var out []string
+	inside := strings.TrimSpace(head[open+1 : closeAt])
+	if inside != "" {
+		for _, p := range splitParams(inside) {
+			name, typeText, cut := strings.Cut(strings.TrimSpace(p), " ")
+			typeText = strings.TrimSpace(typeText)
+			if !cut || name == "" || typeText == "" {
+				return "", "", nil, fmt.Sprintf("expected `name type`, got %q", strings.TrimSpace(p))
+			}
+			// A function-typed parameter is a callback: a reference here,
+			// with whatever contract `is` binds to it saying the rest.
+			if strings.HasPrefix(typeText, "func(") {
+				sc.names[name] = funcPlaceholder
+				out = append(out, fmt.Sprintf("%s: Ref", ident(name)))
+				continue
+			}
+			goType := t.resolveTypeName(typeText)
+			if goType == nil {
+				return "", "", nil, "unknown type " + typeText
+			}
+			viper := t.viperOf(goType)
+			if viper == "" {
+				return "", "", nil, "cannot use " + typeText + " in a ghost declaration"
+			}
+			sc.names[name] = goType
+			out = append(out, fmt.Sprintf("%s: %s", ident(name), viper))
+		}
+	}
+	return name, strings.Join(out, ", "), sc, ""
+}
+
+// ghostPredicate translates `predicate P(x T) { body }`.
+func (t *translator) ghostPredicate(src string) string {
+	// No body: an abstract predicate, standing for state this proof does not
+	// look inside -- an imported structure's own invariant, say.
+	head, body, hasBody := splitBraces(src[len("predicate "):])
+	if !hasBody {
+		head = src[len("predicate "):]
+	}
+	name, params, sc, err := t.signatureHead(head)
+	if err != "" {
+		return t.ghostError(src, err)
+	}
+	// Emitted as a Viper predicate, so a call to it is the user's declaration
+	// and must never be read as the realm-context model (T199).
+	t.declared[name] = true
+	if !hasBody {
+		return fmt.Sprintf("predicate %s(%s)", ident(name), params)
+	}
+	out, err := t.specExpr(body, sc, nil)
+	if err != "" {
+		return t.ghostError(src, err)
+	}
+	return fmt.Sprintf("predicate %s(%s) {\n  %s\n}", ident(name), params, out)
+}
+
+// ghostFunction translates `pure func F(x T) R <clauses> { body }`.
+func (t *translator) ghostFunction(src string) string {
+	rest := src[len("pure func "):]
+	head, body, ok := splitFunctionBody(rest)
+	if !ok {
+		// No body: a definitional function, pinned only by its
+		// postconditions. The prelude's view functions are the same shape.
+		head, body = rest, ""
+	}
+	closeAt := strings.Index(head, ")")
+	if closeAt < 0 {
+		return t.ghostError(src, "expected a parameter list")
+	}
+	name, params, sc, err := t.signatureHead(head[:closeAt+1])
+	if err != "" {
+		return t.ghostError(src, err)
+	}
+
+	// After the parameters: the result type, then any clauses, one per line.
+	tail := strings.TrimSpace(head[closeAt+1:])
+	lines := strings.SplitN(tail, "\n", 2)
+	resultType := t.resolveTypeName(strings.TrimSpace(lines[0]))
+	if resultType == nil {
+		return t.ghostError(src, "unknown result type "+strings.TrimSpace(lines[0]))
+	}
+	sc = sc.with("result", resultType)
+	t.ghostResult[name] = resultType
+
+	var clauses []string
+	if len(lines) == 2 {
+		for _, line := range strings.Split(lines[1], "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			if line == "decreases" {
+				clauses = append(clauses, line)
+				continue
+			}
+			clauses = append(clauses, t.specClause(line, sc, nil))
+		}
+	}
+	var out string
+	if body != "" {
+		var err string
+		if out, err = t.specExpr(body, sc, nil); err != "" {
+			return t.ghostError(src, err)
+		}
+	}
+	// A realm-context model function is a clause word, not a Viper function:
+	// its call becomes the frame expression at the use site (T199).
+	if body == "" && len(clauses) == 0 && realmContextModel[name] {
+		t.realmContext[name] = true
+		return fmt.Sprintf("// %s(): a realm-context builtin, read from the frame model", name)
+	}
+	// Emitted as a Viper function, so a call to it is a call to the user's
+	// declaration and must never be read as the realm-context model (T199).
+	t.declared[name] = true
+
+	// A bodiless function's postconditions are taken on trust: a premise,
+	// but only one the proof reaches (listed once every body is translated).
+	if body == "" && slices.ContainsFunc(clauses, func(c string) bool { return strings.HasPrefix(c, "ensures") }) {
+		if pureOracleRuns(src) {
+			t.pureTested = append(t.pureTested, ident(name))
+		} else {
+			t.pureAssumed = append(t.pureAssumed, ident(name))
+		}
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "function %s(%s): %s\n", ident(name), params, t.viperOf(resultType))
+	for _, c := range clauses {
+		fmt.Fprintf(&b, "  %s\n", c)
+	}
+	if body == "" {
+		return strings.TrimRight(b.String(), "\n")
+	}
+	fmt.Fprintf(&b, "{ %s }", out)
+	return b.String()
+}
+
+// splitBraces separates a declaration's head from the body in its last
+// pair of braces.
+func splitBraces(src string) (head, body string, ok bool) {
+	open := strings.Index(src, "{")
+	closeAt := strings.LastIndex(src, "}")
+	if open < 0 || closeAt < open {
+		return "", "", false
+	}
+	return strings.TrimSpace(src[:open]), strings.TrimSpace(src[open+1 : closeAt]), true
+}
+
+// splitFunctionBody separates a pure function's head (signature and any
+// clauses) from the body in its braces. A quantifier trigger inside a
+// clause is also written in braces, so the body is only a brace that starts
+// its own line, or an inline brace on the signature's line (single-line
+// functions such as `pure func callerOf(r realm) address { ... }`).
+func splitFunctionBody(src string) (head, body string, ok bool) {
+	lineStart := -1
+	for i := 0; i < len(src); i++ {
+		if src[i] != '\n' {
+			continue
+		}
+		j := i + 1
+		for j < len(src) && (src[j] == ' ' || src[j] == '\t') {
+			j++
+		}
+		if j < len(src) && src[j] == '{' {
+			lineStart = j
+			break
+		}
+	}
+	if lineStart >= 0 {
+		closeAt := strings.LastIndex(src, "}")
+		if closeAt < lineStart {
+			return "", "", false
+		}
+		return strings.TrimSpace(src[:lineStart]), strings.TrimSpace(src[lineStart+1 : closeAt]), true
+	}
+	firstNL := strings.Index(src, "\n")
+	if firstNL < 0 {
+		firstNL = len(src)
+	}
+	open := strings.Index(src, "{")
+	closeAt := strings.LastIndex(src, "}")
+	if open >= 0 && closeAt > open && open < firstNL {
+		return strings.TrimSpace(src[:open]), strings.TrimSpace(src[open+1 : closeAt]), true
+	}
+	return "", "", false
+}
+
+func (t *translator) ghostError(src, err string) string {
+	first := strings.SplitN(strings.TrimSpace(src), "\n", 2)[0]
+	t.errs = append(t.errs, fmt.Sprintf("0: in ghost declaration `%s`: %s", first, err))
+	return ""
+}
+
+// ghostAssume declares an imported function's contract. A client proof needs
+// one: without it every call into a dependency is a black hole. Nothing here
+// is checked -- the contract is a premise, and the report names it as such.
+//
+//	assume func (t *avl.Tree) Set(key string, value any) bool
+//	  ensures sum(t) == old(sum(t)) - old(bal(t, key)) + value
+func (t *translator) ghostAssume(src string, pure bool) string {
+	kw := "assume func "
+	if pure {
+		kw = "assume pure func "
+	}
+	src, flag, flagged, ferr := cutStubFlag(src)
+	if ferr != "" {
+		return t.ghostError(src, ferr)
+	}
+	rest := strings.TrimSpace(src[len(kw):])
+
+	// A variadic library function promising nothing, `assume func chain.Emit(typ
+	// string, attrs ...string)`: its per-arity stubs stay, and count as assumed.
+	if head, _, _ := strings.Cut(rest, "\n"); !pure && !strings.HasPrefix(rest, "(") &&
+		strings.Contains(head, "...") && !strings.Contains(rest, "\n") {
+		if bare, _, ok := strings.Cut(head, "("); ok && strings.Contains(bare, ".") {
+			pkgName, fn, _ := strings.Cut(strings.TrimSpace(bare), ".")
+			name := ident(pkgName + "_" + fn)
+			if t.assumedVariadic == nil {
+				t.assumedVariadic = map[string]bool{}
+			}
+			t.assumedVariadic[name] = true
+			if oracleRuns(src) {
+				t.oracleChecked = append(t.oracleChecked, name)
+			} else {
+				t.premises = append(t.premises, name)
+			}
+			return "// " + name + ": assumed, variadic, promises nothing (a stub per arity)"
+		}
+	}
+
+	// An optional receiver, written as Gno writes it.
+	var recvName, recvType string
+	if strings.HasPrefix(rest, "(") {
+		closeAt := strings.Index(rest, ")")
+		if closeAt < 0 {
+			return t.ghostError(src, "expected a receiver")
+		}
+		fields := strings.Fields(rest[1:closeAt])
+		if len(fields) != 2 {
+			return t.ghostError(src, "a receiver is a name and a type")
+		}
+		recvName, recvType = fields[0], fields[1]
+		rest = strings.TrimSpace(rest[closeAt+1:])
+	}
+
+	closeAt := matchParen(rest)
+	if closeAt < 0 {
+		return t.ghostError(src, "expected a parameter list")
+	}
+	bare, params, sc, err := t.signatureHead(rest[:closeAt+1])
+	if err != "" {
+		return t.ghostError(src, err)
+	}
+
+	// pkg.F is named as the call sites name it, so one assumed contract
+	// covers every call into that package's function.
+	name := ident(bare)
+	// The Go object the contract is written for: a contract must bind to it,
+	// never to the mangled Viper string alone (T235r2 B).
+	var fnObj *types.Func
+	if pkgName, fn, dotted := strings.Cut(bare, "."); dotted {
+		name = ident(pkgName + "_" + fn)
+		if t.ti != nil && t.ti.pkg != nil {
+			for _, imp := range t.ti.pkg.Imports() {
+				if imp.Name() != pkgName {
+					continue
+				}
+				if f, isFunc := imp.Scope().Lookup(fn).(*types.Func); isFunc {
+					fnObj = f
+				}
+			}
+		}
+	}
+	if recvType != "" {
+		owner := t.resolveTypeName(recvType)
+		if owner == nil {
+			return t.ghostError(src, "unknown receiver type "+recvType)
+		}
+		// Named exactly as a call site names it, so the stub is replaced
+		// rather than duplicated. The method's own receiver decides that
+		// name, which is not always the type the author wrote: a promoted
+		// or aliased method belongs to the type that declares it.
+		recv := t.typeNameOf(deref(owner))
+		if obj, _, _ := types.LookupFieldOrMethod(owner, true, t.ti.pkg, bare); obj != nil {
+			if f, isFunc := obj.(*types.Func); isFunc {
+				fnObj = f
+				if sig, isSig := f.Type().(*types.Signature); isSig && sig.Recv() != nil {
+					recv = t.typeNameOf(deref(sig.Recv().Type()))
+				}
+			}
+		}
+		name = methodName(recv, bare)
+		sc = sc.with(recvName, owner)
+		params = strings.TrimPrefix(
+			fmt.Sprintf("%s: %s, %s", ident(recvName), t.viperOf(owner), params), ", ")
+		params = strings.TrimSuffix(params, ", ")
+	}
+
+	// After the parameters: an optional result type, then the clauses.
+	// The result type, if there is one, is the rest of the signature LINE --
+	// trimming the whole tail first would pull the next line's `requires`
+	// up into it, which is how a contract over `func()` was read as one
+	// returning a type called "requires".
+	first, more, hasMore := strings.Cut(rest[closeAt+1:], "\n")
+	lines := []string{first}
+	if hasMore {
+		lines = append(lines, more)
+	}
+	var returns string
+	if head := strings.TrimSpace(lines[0]); head != "" {
+		// One result is `result`; several are `result0`, `result1`, ...
+		// so an arity the call sites expect can still be declared.
+		names := []string{head}
+		multi := strings.HasPrefix(head, "(") && strings.HasSuffix(head, ")")
+		if multi {
+			names = strings.Split(strings.TrimSuffix(strings.TrimPrefix(head, "("), ")"), ",")
+		}
+		var outs []string
+		for i, n := range names {
+			rt := t.resolveTypeName(strings.TrimSpace(n))
+			if rt == nil {
+				return t.ghostError(src, "unknown result type "+strings.TrimSpace(n))
+			}
+			rname := fmt.Sprintf("result%d", i)
+			switch {
+			case multi:
+				sc = sc.with(rname, rt)
+			case pure:
+				// A Viper function's value really is `result`.
+				rname = "result"
+				sc = sc.with("result", rt)
+			default:
+				// `result` is Viper's own keyword for a function's value, so
+				// a method cannot declare it: the author still writes it.
+				rname = "res0"
+				sc.resultAlias = rname
+				sc = sc.with("result", rt)
+			}
+			outs = append(outs, fmt.Sprintf("%s: %s", rname, t.viperOf(rt)))
+			t.resultTypes[name] = append(t.resultTypes[name], t.viperOf(rt))
+			if i == 0 {
+				t.sigs[name] = t.viperOf(rt)
+			}
+		}
+		returns = fmt.Sprintf(" returns (%s)", strings.Join(outs, ", "))
+		t.results[name] = len(outs)
+	} else {
+		t.results[name] = 0
+	}
+
+	var clauses []string
+	if len(lines) == 2 {
+		for _, line := range strings.Split(lines[1], "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				clauses = append(clauses, t.specClause(line, sc, nil))
+			}
+		}
+	}
+	clauses, drift := t.addAssumedTreeFieldReads(clauses)
+	if len(drift) > 0 {
+		return t.ghostError(src, assumedDriftMsg(drift))
+	}
+
+	// A callback parameter bound here must bind at the call sites too, or a
+	// literal supplied to an assumed function would be lifted unchecked --
+	// the contract would constrain the caller and not the callback.
+	if t.paramContract[name] == nil {
+		t.paramContract[name] = map[int]string{}
+	}
+	for i, p := range strings.Split(params, ", ") {
+		pname, _, _ := strings.Cut(p, ":")
+		if c := t.callbackOf[strings.TrimSpace(pname)]; c != "" {
+			// The receiver leads the Viper parameters but is not one of the
+			// Gno call's arguments, which is what the index counts.
+			at := i
+			if recvType != "" {
+				at--
+			}
+			t.paramContract[name][at] = c
+			if ctx := t.callbackCtx[strings.TrimSpace(pname)]; len(ctx) > 0 {
+				if t.paramCtx[name] == nil {
+					t.paramCtx[name] = map[int][]string{}
+				}
+				t.paramCtx[name][at] = ctx
+			}
+		}
+	}
+
+	// A value receiver may call this on a field it shares only if the call
+	// cannot write that field's object; see checkValueRecv.
+	if recvName != "" && len(lines) == 2 {
+		t.readShare[name] = fractionalOnly(lines[1], recvName)
+	}
+
+	// Registered as declared so no stub is generated for it, and recorded so
+	// the verdict can say which assumed contracts an oracle tests on
+	// the VM and which nothing checks.
+	t.declared[name] = true
+	if fnObj != nil {
+		if t.assumeObj == nil {
+			t.assumeObj = map[string][]*types.Func{}
+		}
+		t.assumeObj[name] = append(t.assumeObj[name], fnObj)
+	}
+	if t.assumedLib == nil {
+		t.assumedLib = map[string]bool{}
+	}
+	t.assumedLib[name] = true
+	switch {
+	case pure && len(clauses) == 0:
+		t.reads = append(t.reads, name)
+		if oracleReadRuns(src) {
+			t.readsChecked = append(t.readsChecked, name)
+		}
+	case oracleRuns(src):
+		t.oracleChecked = append(t.oracleChecked, name)
+	default:
+		t.premises = append(t.premises, name)
+	}
+	if pure {
+		t.pure[name] = true
+	}
+
+	var b strings.Builder
+	if flagged {
+		npif, err := t.stubFlagDecl(name, bare, recvName, recvType, params, flag, sc)
+		if err != "" {
+			return t.ghostError(src, err)
+		}
+		if t.nopanicPkg() { // only a nopanic package asserts flags
+			b.WriteString(npif)
+		}
+	}
+	if pure {
+		// A function, not a method: only a function may be named in a
+		// specification, which is the point of assuming a pure import.
+		fmt.Fprintf(&b, "function %s(%s): %s\n", name, params, t.sigs[name])
+	} else {
+		fmt.Fprintf(&b, "method %s(%s)%s\n", name, params, returns)
+	}
+	for _, c := range orderContract(clauses) {
+		fmt.Fprintf(&b, "  %s\n", c)
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// ghostContract declares what any function value of a given shape promises.
+// Viper has no function values, so the contract becomes the method that a
+// call through one goes to. Two things follow from it: a call site must
+// hand over the footprint the contract requires, and a function literal
+// passed where the contract is expected has to be checked against it.
+//
+//	contract NodeVisitor(n *Node) bool
+//	  requires acc(Mem(n), 1/2)
+//	  ensures  acc(Mem(n), 1/2)
+func (t *translator) ghostContract(src string) string {
+	rest := strings.TrimSpace(src[len("contract "):])
+	closeAt := matchParen(rest)
+	if closeAt < 0 {
+		return t.ghostError(src, "expected a parameter list")
+	}
+	name, params, sc, err := t.signatureHead(rest[:closeAt+1])
+	if err != "" {
+		return t.ghostError(src, err)
+	}
+	// The Gno types of the parameters, so a lifted literal's ghost
+	// statements can name the context the walk supplies.
+	paramGo := map[string]types.Type{}
+	for n, typ := range sc.names {
+		paramGo[n] = typ
+	}
+	// Parameter names and types are kept: a literal checked against this
+	// contract is emitted with them, so the clauses below still name its
+	// arguments.
+	var pnames, ptypes []string
+	if params != "" {
+		for _, p := range strings.Split(params, ", ") {
+			nm, ty, _ := strings.Cut(p, ": ")
+			pnames, ptypes = append(pnames, nm), append(ptypes, ty)
+		}
+	}
+	// The function value itself leads, as a receiver does for a method.
+	params = strings.TrimSuffix(envParam+": Ref, "+params, ", ")
+	// A call through a callback contract may run a closure in this frame,
+	// so the trampoline carries the ghost top unless the contract's first
+	// parameter is a realm (a crossing callback mints its own).
+	crossingContract := len(pnames) > 0 && isRealmType(paramGo[pnames[0]])
+	if t.frameMode() && !crossingContract {
+		params += ", top: Int"
+		t.topParam[name+"_call"] = true
+	} else if t.frameMode() {
+		delete(t.topParam, name+"_call")
+	}
+
+	// The result type, if any, is on the signature's line: a contract with
+	// no result starts its clauses on the next one.
+	lines := strings.SplitN(rest[closeAt+1:], "\n", 2)
+	if c := strings.Index(lines[0], "//"); c >= 0 {
+		lines[0] = lines[0][:c] // a comment after the signature is not its result
+	}
+	var returns string
+	if head := strings.TrimSpace(lines[0]); head != "" {
+		rt := t.resolveTypeName(head)
+		if rt == nil {
+			return t.ghostError(src, "unknown result type "+head)
+		}
+		sc.resultAlias = "res0"
+		sc = sc.with("result", rt)
+		returns = fmt.Sprintf(" returns (res0: %s)", t.viperOf(rt))
+		t.sigs[name+"_call"] = t.viperOf(rt)
+		t.resultTypes[name+"_call"] = []string{t.viperOf(rt)}
+		t.results[name+"_call"] = 1
+	} else {
+		t.results[name+"_call"] = 0
+		sc.noResult = fmt.Sprintf("contract %s has no result: `result` names nothing", name)
+	}
+
+	var clauses []string
+	if len(lines) == 2 {
+		for _, line := range strings.Split(lines[1], "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				clauses = append(clauses, t.specClause(line, sc, nil))
+			}
+		}
+	}
+
+	t.contracts[name] = true
+	t.contractParams[name], t.contractTypes[name] = pnames, ptypes
+	t.contractGo[name] = paramGo
+	t.declared[name+"_call"] = true
+	// The bare name is the author's too: a call to it must not become the
+	// realm-context frame model (T199 fix 6).
+	t.declared[name] = true
+	// A contract some fitted body re-enters through carries that body's
+	// obligations: whoever calls through it holds the invariant and the
+	// globals the fitted bodies need, so a re-entering call is sound there.
+	if t.reContract[name] {
+		held := uniq(append(slices.Clone(t.contractNeed[name]), t.invariantGlobals()...))
+		if all := t.globalTermsFor(held, name+"_call"); all != "" {
+			clauses = append(clauses, "requires "+all, "ensures  "+all)
+		}
+		for _, inv := range t.invariants {
+			clauses = append(clauses, t.specClause("requires "+inv, sc, nil), t.specClause("ensures  "+inv, sc, nil))
+		}
+	}
+	t.contractClauses[name] = clauses
+	t.contractSig[name] = rest[:closeAt+1] + " " + strings.TrimSpace(lines[0])
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "// a call through any function value bound to %s\nmethod %s_call(%s)%s\n",
+		name, name, params, returns)
+	// Calling a closure uses what it captured, so the caller hands over its
+	// environment and gets it back. Without this a callback could not read
+	// the variables it closed over.
+	all := append([]string{"requires ClosureEnv(" + envParam + ")", "ensures  ClosureEnv(" + envParam + ")"}, clauses...)
+	// A contract a fitted body re-enters through already carries that body's
+	// globals unconditionally (above); the per-tag guarded clauses would ask
+	// for them twice.
+	if !t.reContract[name] {
+		all = append(all, t.litGlobalClauses(name, "")...)
+	}
+	for _, c := range dedupAccLocations(orderContract(t.addTreeFieldReads(all))) {
+		fmt.Fprintf(&b, "  %s\n", c)
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// oracleReadRuns says whether a clause-less pure read is, word for word, a
+// shipped module's read that an oracle quotes above a stability test.
+func oracleReadRuns(src string) bool {
+	n := normClause(src)
+	if strings.Contains(n, "\n") || !oracleClauses()[n] {
+		return false
+	}
+	for _, m := range specModules() {
+		b, err := shippedSpecs.ReadFile("speclib/" + m + ".spec")
+		if err != nil {
+			continue
+		}
+		_, _, body := splitModule(string(b))
+		for _, d := range splitGhostDecls(strings.TrimSpace(body)) {
+			if normClause(d) == n {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// pureOracleRuns says whether a bodiless pure function is, word for word, a
+// shipped module's and every one of its ensures lines is quoted by an oracle
+// above a test (`// pure func F(...)` then indented clauses, then `func Test`).
+func pureOracleRuns(src string) bool {
+	n := normClause(src)
+	if tmpl, ok := instances[n]; ok {
+		n = tmpl
+	}
+	if !shippedDecl(n) {
+		return false
+	}
+	lines := strings.Split(n, "\n")
+	pureQuotesMu.Lock()
+	if pureQuotes == nil || pureQuotesFor != oracleSrc {
+		pureQuotesFor, pureQuotes = oracleSrc, pureOracleQuotes()
+	}
+	quoted := pureQuotes[lines[0]]
+	pureQuotesMu.Unlock()
+	for _, l := range lines[1:] {
+		if strings.HasPrefix(l, "ensures") && !quoted[strings.Join(strings.Fields(l), " ")] {
+			return false
+		}
+	}
+	return true
+}
+
+// noteSpecCall records a ghost call site: from a verified function it is a
+// seed, from a ghost declaration it is an edge that only counts if the
+// declaration itself is reached.
+func (t *translator) noteSpecCall(name string) {
+	if t.inMethod != "" {
+		t.specSeeds[name] = true
+		return
+	}
+	if t.specOwner == "" {
+		return
+	}
+	if t.specCalls[t.specOwner] == nil {
+		t.specCalls[t.specOwner] = map[string]bool{}
+	}
+	t.specCalls[t.specOwner][name] = true
+}
+
+// listPureAssumed appends the assumed pure functions a proof reaches: those a
+// verified function's contract or body calls, directly or through another
+// reached ghost declaration.
+func (t *translator) listPureAssumed() {
+	reached := map[string]bool{}
+	for n := range t.specSeeds {
+		reached[n] = true
+	}
+	for grew := true; grew; {
+		grew = false
+		for n := range reached {
+			if !t.specDecls[n] {
+				continue
+			}
+			for c := range t.specCalls[n] {
+				if !reached[c] {
+					reached[c], grew = true, true
+				}
+			}
+		}
+	}
+	for _, name := range t.pureAssumed {
+		if reached[name] && !slices.Contains(t.premises, name) {
+			t.premises = append(t.premises, name)
+		}
+	}
+	// An oracle tests the function, but it is still a premise only when
+	// the proof reaches it; otherwise it is a definition nobody used.
+	for _, name := range t.pureTested {
+		if reached[name] && !slices.Contains(t.oracleChecked, name) {
+			t.oracleChecked = append(t.oracleChecked, name)
+		}
+	}
+}
+
+// shippedDecl says whether some shipped module declares n (normalised).
+func shippedDecl(n string) bool { return shippedDecls()[n] }
+
+// shippedDecls is every shipped module's declaration, normalised; the
+// embedded library never changes, so it is read once.
+var shippedDecls = sync.OnceValue(func() map[string]bool {
+	out := map[string]bool{}
+	for _, m := range specModules() {
+		b, err := shippedSpecs.ReadFile("speclib/" + m + ".spec")
+		if err != nil {
+			continue
+		}
+		_, _, body := splitModule(string(b))
+		for _, d := range splitGhostDecls(strings.TrimSpace(body)) {
+			out[normClause(d)] = true
+		}
+	}
+	return out
+})
+
+// pureQuotesFor and pureQuotes memoise pureOracleQuotes for one oracleSrc.
+var (
+	pureQuotesMu  sync.Mutex
+	pureQuotesFor string
+	pureQuotes    map[string]map[string]bool
+)
+
+// pureOracleQuotes maps each `pure func` head an oracle quotes above a test
+// function to the clause lines quoted under it, spaces collapsed.
+func pureOracleQuotes() map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	lines := strings.Split(oracleSrc, "\n")
+	for i := 0; i < len(lines); i++ {
+		head, ok := strings.CutPrefix(strings.TrimSpace(lines[i]), "// ")
+		if !ok || !strings.HasPrefix(head, "pure func ") {
+			continue
+		}
+		var clauses []string
+		j := i + 1
+		for ; j < len(lines); j++ {
+			rest, ok := strings.CutPrefix(strings.TrimSpace(lines[j]), "//")
+			if !ok || !strings.HasPrefix(rest, "  ") {
+				break
+			}
+			clauses = append(clauses, strings.Join(strings.Fields(rest), " "))
+		}
+		for j < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[j]), "//") {
+			j++
+		}
+		fn := strings.TrimSpace(strings.TrimPrefix(head, "pure func "))
+		open := strings.IndexByte(fn, '(')
+		if open < 0 {
+			// Prose, not a quote: `// pure func bal is the balance ...`.
+			continue
+		}
+		fn = strings.TrimSpace(fn[:open])
+		if j < len(lines) && strings.HasPrefix(lines[j], "func Test") && testCalls(lines, j, fn) {
+			if out[head] == nil {
+				out[head] = map[string]bool{}
+			}
+			for _, c := range clauses {
+				out[head][c] = true
+			}
+		}
+	}
+	return out
+}
+
+// testCalls reports whether the test function starting at line j calls
+// name in a position that always runs. Calls inside a closure, a conditional
+// body, a loop body or after a return or panic are not calls the test makes.
+func testCalls(lines []string, j int, name string) bool {
+	src := testFuncText(lines, j)
+	if src == "" {
+		return false
+	}
+	f, err := parser.ParseFile(token.NewFileSet(), "", "package p\n"+src, parser.SkipObjectResolution)
+	if err != nil {
+		return false
+	}
+	parents := map[ast.Node]ast.Node{}
+	var stack []ast.Node
+	ast.Inspect(f, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		if len(stack) > 0 {
+			parents[n] = stack[len(stack)-1]
+		}
+		stack = append(stack, n)
+		return true
+	})
+	fd, _ := f.Decls[0].(*ast.FuncDecl)
+	if fd == nil || fd.Body == nil {
+		return false
+	}
+	// A local declared in the test shadows a package-level helper of the
+	// same name, so a call of it tests nothing.
+	local := map[string]bool{}
+	for _, fl := range []*ast.FieldList{fd.Type.Params, fd.Type.Results} {
+		if fl == nil {
+			continue
+		}
+		for _, field := range fl.List {
+			for _, n := range field.Names {
+				local[n.Name] = true
+			}
+		}
+	}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch s := n.(type) {
+		case *ast.AssignStmt:
+			if s.Tok == token.DEFINE {
+				for _, e := range s.Lhs {
+					if id, ok := e.(*ast.Ident); ok {
+						local[id.Name] = true
+					}
+				}
+			}
+		case *ast.GenDecl:
+			for _, spec := range s.Specs {
+				if vs, ok := spec.(*ast.ValueSpec); ok {
+					for _, id := range vs.Names {
+						local[id.Name] = true
+					}
+				}
+			}
+		}
+		return true
+	})
+	if local[name] {
+		return false
+	}
+	found := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		c, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		id, ok := c.Fun.(*ast.Ident)
+		if !ok || id.Name != name {
+			return true
+		}
+		var child ast.Node = c
+		for p := parents[c]; p != nil; child, p = p, parents[p] {
+			switch s := p.(type) {
+			case *ast.BinaryExpr:
+				if (s.Op == token.LAND || s.Op == token.LOR) && child == s.Y {
+					return true
+				}
+			case *ast.FuncLit:
+				return true
+			case *ast.IfStmt:
+				if child == s.Body || child == s.Else {
+					return true
+				}
+			case *ast.ForStmt:
+				if child == s.Body || child == s.Post {
+					return true
+				}
+			case *ast.RangeStmt:
+				if child == s.Body {
+					return true
+				}
+			case *ast.SwitchStmt:
+				if child == s.Body {
+					return true
+				}
+			case *ast.TypeSwitchStmt:
+				if child == s.Body {
+					return true
+				}
+			case *ast.SelectStmt:
+				if child == s.Body {
+					return true
+				}
+			case *ast.CaseClause, *ast.CommClause:
+				return true
+			case *ast.BlockStmt:
+				if child != s.List[0] {
+					return true
+				}
+			}
+		}
+		found = true
+		return true
+	})
+	return found
+}
+
+// testFuncText returns the test function starting at line j, found by
+// scanning tokens so strings and comments cannot unbalance its braces.
+func testFuncText(lines []string, j int) string {
+	src := strings.Join(lines[j:], "\n")
+	fset := token.NewFileSet()
+	file := fset.AddFile("", fset.Base(), len(src))
+	var s scanner.Scanner
+	s.Init(file, []byte(src), nil, 0)
+	depth, started := 0, false
+	for {
+		pos, tok, _ := s.Scan()
+		if tok == token.EOF {
+			return ""
+		}
+		if !started {
+			if tok == token.FUNC {
+				started = true
+			}
+			continue
+		}
+		switch tok {
+		case token.LBRACE:
+			depth++
+		case token.RBRACE:
+			depth--
+			if depth == 0 {
+				return src[:file.Offset(pos)+1]
+			}
+		}
+	}
+}
+
+// wandWhy is the refusal for magic wands: an opaque call forgets every heap
+// cell and predicate instance it can name, but a wand holds both out of reach.
+func wandWhy() string {
+	return "magic wands (--*, package, apply) are unsupported: an opaque call could not forget what a wand holds, so this file is unsupported"
+}
+
+// noteWandText refuses the file when a ghost declaration (a spec module in
+// use, or a /*@ ... @*/ block) uses a wand.
+func (t *translator) noteWandText(text string) {
+	if strings.Contains(text, "--*") {
+		t.wandWhy = wandWhy()
+	}
+}
+
+// noteWandSource scans the source's ghost statements: a raw `package` or
+// `apply` statement is a wand, and any `--*` in ghost text is one too (T239 B).
+// It is lexer-driven, so a `/*@` inside a comment or literal is not a block.
+func (t *translator) noteWandSource(srcs [][]string) {
+	for _, lines := range srcs {
+		in := false
+		st := &lexState{}
+		for _, line := range lines {
+			text := strings.TrimSpace(line)
+			if in {
+				if strings.Contains(text, "@*/") {
+					in = false
+				}
+				if strings.Contains(text, "--*") {
+					t.wandWhy = wandWhy()
+				}
+				advanceLex(st, line, 0)
+				continue
+			}
+			if !st.inBlock && !st.inRaw && strings.HasPrefix(text, "// @") {
+				clause := strings.TrimSpace(strings.TrimPrefix(text, "// @"))
+				if raw, ok := strings.CutPrefix(clause, "raw "); ok {
+					raw = strings.TrimSpace(raw)
+					if strings.HasPrefix(raw, "package ") || strings.HasPrefix(raw, "apply ") {
+						t.wandWhy = wandWhy()
+					}
+				}
+				if strings.Contains(clause, "--*") {
+					t.wandWhy = wandWhy()
+				}
+				continue
+			}
+			// A block that starts after code on its line is still a
+			// block, and its text still must not use a wand (T199 fix 6).
+			at := ghostStart(line, st)
+			if at < 0 {
+				continue
+			}
+			body := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line[at:]), "/*@"))
+			in = !strings.Contains(body, "@*/")
+			if strings.Contains(body, "--*") {
+				t.wandWhy = wandWhy()
+			}
+			advanceLex(st, line, at)
+		}
+	}
+}

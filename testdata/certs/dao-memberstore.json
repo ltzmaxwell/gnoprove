@@ -1,0 +1,152 @@
+{
+  "schema": "gnoprove/cert/v2",
+  "package": {
+    "path": "gno.land/r/gov/dao/memberstore/v0",
+    "source": [
+      "corpus/gno.land/r/gov/dao/memberstore/v0/memberstore.gno"
+    ],
+    "scope": "excerpt",
+    "srcHash": "sha256:f80bf148c6a1aa7173b802814fb6c6dc9d025bb501bdae8107af185c0ca41273",
+    "files": [
+      {
+        "name": "memberstore.gno",
+        "hash": "sha256:48afb2070e0c282e1b1e76a2d2566fa242ac6e7336d7cb43c1306891d987c197",
+        "lines": 248
+      }
+    ],
+    "coverage": "14 of 20 exported functions of gno.land/r/gov/dao/memberstore/v0"
+  },
+  "prover": {
+    "name": "gnoprove",
+    "version": "(devel)",
+    "commit": "unknown",
+    "args": [
+      "-excerpt=true"
+    ]
+  },
+  "backend": {
+    "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+    "z3": "5.3.3",
+    "timeout": "10m0s"
+  },
+  "result": {
+    "verdict": "PARTIAL",
+    "summary": "18 of 18 functions proved on 7 premises assumed that nothing checks, 10 premises assumed and tested on the VM by an oracle (check-premises.sh), 5 places where a dynamic call made the model forget state, 6 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/gov/dao/memberstore/v0, not the package",
+    "proved": [
+      "(*ErrMemberAlreadyExists).Error",
+      "(*Member).RemoveInvitationPoint",
+      "(MembersByTier).GetMember",
+      "(MembersByTier).GetTierSize",
+      "(MembersByTier).RemoveMember",
+      "(MembersByTier).SetMember",
+      "(MembersByTier).SetTier",
+      "(TiersByName).GetTier",
+      "Get",
+      "GetTier",
+      "GetTierPower",
+      "IterateTiers",
+      "NewMember",
+      "NewMembersByTier",
+      "lit1 (generated)",
+      "lit2 (generated)",
+      "lit3 (generated)",
+      "setTiers"
+    ],
+    "assumed": [],
+    "notCovered": [],
+    "premises": [
+      "Get: allowedDAOs is non-empty: the genesis MsgRun sets it, and UpdateImpl never empties it (proxy.gno) (raw assume)",
+      "SetMember: the members tree holds only *bptree.BPTree tiers (SetTier is its one writer) (raw assume)",
+      "gno0p9_realm_IsCurrent",
+      "inferred ownership: acc(e.Tier, 1/2) for (*ErrMemberAlreadyExists).Error",
+      "inferred ownership: acc(m.InvitationPoints) for (*Member).RemoveInvitationPoint",
+      "separation: e assumed disjoint from package state and from the other permissions of (*ErrMemberAlreadyExists).Error",
+      "separation: m assumed disjoint from package state and from the other permissions of (*Member).RemoveInvitationPoint"
+    ],
+    "premisesTested": [
+      "dao_InAllowedDAOs",
+      "gno0p9_realm_IsCode",
+      "gno0p9_realm_IsUser",
+      "gno0p9_realm_IsUserCall",
+      "strings_Contains",
+      "strings_HasPrefix",
+      "strings_HasSuffix",
+      "strings_Index",
+      "strings_Repeat",
+      "strings_TrimSpace"
+    ],
+    "reads": [
+      "gno0p9_realm_Address",
+      "gno0p9_realm_PkgPath",
+      "gno0p9_realm_Previous",
+      "gno0p9_realm_IsUserRun",
+      "gno0p9_realm_IsEphemeral",
+      "gno0p9_realm_Subpath"
+    ],
+    "reentrancy": [
+      "Get: acc(globals().glob_members), acc(globals().glob_members.MembersByTier_BPTree)",
+      "GetTierPower: acc(globals().glob_tiers), acc(globals().glob_tiers.TiersByName_BPTree)",
+      "IterateTiers: acc(globals().glob_tiers), acc(globals().glob_tiers.TiersByName_BPTree)",
+      "calls into gno.land/p/nt/bptree/v0 re-enter: it holds a func(name string, value interface{}) bool value since memberstore.gno:62",
+      "calls into gno.land/r/gov/dao re-enter: it holds whatever code a third realm left there (a realm; first called at line 46)"
+    ],
+    "measures": [
+      "ErrMemberAlreadyExists_Error: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Get: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "GetTier: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "GetTierPower: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "IterateTiers: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Member_RemoveInvitationPoint: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "MembersByTier_GetMember: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "MembersByTier_GetTierSize: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "MembersByTier_RemoveMember: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "MembersByTier_SetMember: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "MembersByTier_SetTier: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "NewMember: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "NewMembersByTier: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "TiersByName_GetTier: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "bptree_BPTree_Get: no body, so nothing checks it terminates (an assumed or external stub)",
+      "bptree_BPTree_Has: no body, so nothing checks it terminates (an assumed or external stub)",
+      "bptree_BPTree_Iterate: no body, so nothing checks it terminates (an assumed or external stub)",
+      "bptree_BPTree_Remove: no body, so nothing checks it terminates (an assumed or external stub)",
+      "bptree_BPTree_Set_g: no body, so nothing checks it terminates (an assumed or external stub)",
+      "bptree_BPTree_Size: no body, so nothing checks it terminates (an assumed or external stub)",
+      "bptree_NewBPTree32: no body, so nothing checks it terminates (an assumed or external stub)",
+      "callerOf: terminates (not recursive, no measure needed)",
+      "dao_InAllowedDAOs: no body, so nothing checks it terminates (an assumed or external stub)",
+      "errors_New: no body, so nothing checks it terminates (an assumed or external stub)",
+      "fnvalue_MembersByTier_v_TiersByName_v_r_Flt: no body, so nothing checks it terminates (an assumed or external stub)",
+      "fnvalue_SeqInt_Tier_v_r_Bool: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gnoQuo: terminates (not recursive, no measure needed)",
+      "gnoRem: terminates (not recursive, no measure needed)",
+      "lit1: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "lit2: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "lit3: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "setTiers: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "slot_reentry: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strEmpty: (no measure: terminates in one step)",
+      "strLt: |a|",
+      "strLtTotal: |a|",
+      "strLtTrans: |a|",
+      "wrapI64: terminates (not recursive, no measure needed)",
+      "27 bodiless functions (uninterpreted, nothing runs)"
+    ],
+    "invariants": null,
+    "requires": [],
+    "callbacks": [],
+    "refused": [],
+    "vacuity": {
+      "contracts": "PASS",
+      "bodies": "PASS",
+      "vacuous": [],
+      "unread": []
+    },
+    "model": [
+      "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+      "realms, gas and persistence are not modelled at all",
+      "a proof is only as good as its specification",
+      "this source is an excerpt of gno.land/r/gov/dao/memberstore/v0, not the package as deployed"
+    ]
+  }
+}

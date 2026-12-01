@@ -1,0 +1,223 @@
+{
+  "schema": "gnoprove/cert/v2",
+  "package": {
+    "path": "gno.land/r/gnoland/wugnot",
+    "source": [
+      "corpus/gno.land/r/gnoland/wugnot/wugnot.gno"
+    ],
+    "scope": "package",
+    "srcHash": "sha256:06d794160e8afe0f55f17354b40ad37eeb95965ef10137f8a39fa7be74ff776b",
+    "files": [
+      {
+        "name": "wugnot.gno",
+        "hash": "sha256:7fa47d80df2a623bd4b2561f2c1222dbb9c0a05e7acd922a67af820c94115abb",
+        "lines": 168
+      }
+    ],
+    "coverage": "9 of 9 exported functions of gno.land/r/gnoland/wugnot"
+  },
+  "prover": {
+    "name": "gnoprove",
+    "version": "0.0.0-dev",
+    "commit": "unknown",
+    "args": [
+      "-speclib=corpus/gno.land/r/gnoland/wugnot/spec"
+    ]
+  },
+  "backend": {
+    "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+    "z3": "5.3.3",
+    "timeout": "10m0s"
+  },
+  "backends": {
+    "silicon": {
+      "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+      "z3": "5.3.3",
+      "timeout": "10m0s"
+    }
+  },
+  "result": {
+    "verdict": "PARTIAL",
+    "summary": "12 of 12 functions proved on 8 premises assumed that nothing checks, 23 premises assumed and tested on the VM by an oracle (check-premises.sh), 3 places where a dynamic call made the model forget state, 10 reads assumed to be functions; vacuity PASS/PASS",
+    "proved": [
+      "Allowance",
+      "Approve",
+      "BalanceOf",
+      "Deposit",
+      "Render",
+      "TotalSupply",
+      "Transfer",
+      "TransferFrom",
+      "Withdraw",
+      "checkErr",
+      "init",
+      "require"
+    ],
+    "assumed": [],
+    "notCovered": [],
+    "premises": [
+      "Deposit: the ugnot this message sent reached wugnot after its backing last held (raw assume)",
+      "Render: strings.Split returns a fresh slice (raw inhale)",
+      "Withdraw: cur is wugnot's own frame, so its address is the one holding wugnot's ugnot (raw assume)",
+      "Withdraw: the amount withdrawn is backed by the vault's ugnot (raw assume)",
+      "gno0p9_realm_IsCurrent",
+      "the keeper credits the message's coins to the target realm before the call (banker: origin credit)",
+      "the keeper refuses an invalid amt before moving anything, so SendCoins requires validCoins(amt) (banker: valid coins)",
+      "wugnot: invariant conjunct owns(Bank()) assumed at genesis (nothing establishes it)"
+    ],
+    "premisesTested": [
+      "banker_Banker_GetCoin",
+      "banker_Banker_GetCoins",
+      "banker_Banker_IssueCoin",
+      "banker_Banker_RemoveCoin",
+      "banker_Banker_SendCoins",
+      "banker_Banker_TotalCoin",
+      "banker_NewBanker",
+      "banker_NewReadonlyBanker",
+      "gno0p9_realm_IsCode",
+      "gno0p9_realm_IsUser",
+      "gno0p9_realm_IsUserCall",
+      "grc20_NewToken",
+      "grc20_PrivateLedger_Burn",
+      "grc20_PrivateLedger_Mint",
+      "grc20_Token_BalanceOf",
+      "grc20_Token_TotalSupply",
+      "strings_Contains",
+      "strings_HasPrefix",
+      "strings_HasSuffix",
+      "strings_Index",
+      "strings_Repeat",
+      "strings_TrimSpace",
+      "unsafe_OriginSend"
+    ],
+    "reads": [
+      "gno0p9_realm_Address",
+      "gno0p9_realm_PkgPath",
+      "gno0p9_realm_Previous",
+      "gno0p9_realm_IsUserRun",
+      "gno0p9_realm_IsEphemeral",
+      "gno0p9_realm_Subpath",
+      "chain_Coins_AmountOf",
+      "btype",
+      "bpkgaddr",
+      "bpkgpath"
+    ],
+    "reentrancy": [
+      "Approve: acc(Bank()), acc(globals().glob_Token), acc(globals().glob_adm)",
+      "Transfer: acc(Bank()), acc(globals().glob_Token), acc(globals().glob_adm)",
+      "TransferFrom: acc(Bank()), acc(globals().glob_Token), acc(globals().glob_adm)"
+    ],
+    "measures": [
+      "Allowance: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Approve: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "BalanceOf: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Deposit: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Render: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "TotalSupply: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Transfer: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "TransferFrom: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Withdraw: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "banker_Banker_IssueCoin: no body, so nothing checks it terminates (an assumed or external stub)",
+      "banker_Banker_RemoveCoin: no body, so nothing checks it terminates (an assumed or external stub)",
+      "banker_Banker_SendCoins: no body, so nothing checks it terminates (an assumed or external stub)",
+      "banker_NewBanker: no body, so nothing checks it terminates (an assumed or external stub)",
+      "banker_NewReadonlyBanker: no body, so nothing checks it terminates (an assumed or external stub)",
+      "callerOf: terminates (not recursive, no measure needed)",
+      "checkErr: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "cross: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gnoQuo: terminates (not recursive, no measure needed)",
+      "gnoRem: terminates (not recursive, no measure needed)",
+      "grc20_NewToken: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20_PrivateLedger_Burn: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20_PrivateLedger_CallerTeller: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20_PrivateLedger_Mint: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20_Teller_Approve: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20_Teller_Transfer: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20_Teller_TransferFrom: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20_Token_Allowance: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20_Token_RenderHome: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20reg_Register: no body, so nothing checks it terminates (an assumed or external stub)",
+      "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "require: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "runtime_AssertOriginCall: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strEmpty: (no measure: terminates in one step)",
+      "strLt: |a|",
+      "strLtTotal: |a|",
+      "strLtTrans: |a|",
+      "strings_Split: no body, so nothing checks it terminates (an assumed or external stub)",
+      "ufmt_Sprintf_2: no body, so nothing checks it terminates (an assumed or external stub)",
+      "ufmt_Sprintf_3: no body, so nothing checks it terminates (an assumed or external stub)",
+      "ugnot: (no measure: terminates in one step)",
+      "wbal: terminates (not recursive, no measure needed)",
+      "wsupply: terminates (not recursive, no measure needed)",
+      "48 bodiless functions (uninterpreted, nothing runs)"
+    ],
+    "invariants": [
+      "acc(Bank()) -- over (nothing this model can name); not over anything held in a tree, shared with another realm, or orphaned"
+    ],
+    "requires": [
+      {
+        "func": "Allowance",
+        "clause": "Tok(Token, adm) -- assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105"
+      },
+      {
+        "func": "Approve",
+        "clause": "Tok(Token, adm) -- assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105"
+      },
+      {
+        "func": "Approve",
+        "clause": "amount \u003e= 0"
+      },
+      {
+        "func": "BalanceOf",
+        "clause": "Tok(Token, adm) -- assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105"
+      },
+      {
+        "func": "Deposit",
+        "clause": "Tok(Token, adm) -- assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105"
+      },
+      {
+        "func": "Render",
+        "clause": "Tok(Token, adm) -- assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105"
+      },
+      {
+        "func": "TotalSupply",
+        "clause": "Tok(Token, adm) -- assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105"
+      },
+      {
+        "func": "Transfer",
+        "clause": "Tok(Token, adm) -- assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105"
+      },
+      {
+        "func": "Transfer",
+        "clause": "amount \u003e= 0"
+      },
+      {
+        "func": "TransferFrom",
+        "clause": "Tok(Token, adm) -- assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105"
+      },
+      {
+        "func": "TransferFrom",
+        "clause": "amount \u003e= 0"
+      },
+      {
+        "func": "Withdraw",
+        "clause": "Tok(Token, adm) -- assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105"
+      }
+    ],
+    "callbacks": [],
+    "refused": [],
+    "vacuity": {
+      "contracts": "PASS",
+      "bodies": "PASS",
+      "vacuous": [],
+      "unread": []
+    },
+    "model": [
+      "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+      "realms, gas and persistence are not modelled at all",
+      "a proof is only as good as its specification"
+    ]
+  }
+}

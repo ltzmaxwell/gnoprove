@@ -1,0 +1,115 @@
+# T104 claims diff: the flagship files the refusal of invariants naming an Ew object hits (an object of /p/ or
+# unnamed type that left the realm, which a holder may change between transactions, borrow rule #2), restated
+# or dropped, and the certificates re-issued. Old: 24c1d9a. Clause level first, then `-`/`+` per certificate field.
+
+## testdata/real/grc20factory.gno (grc20factory.json): Bank returns inst.token (EXPOSED: instances[*].token (returned by Bank))
+- invariant (:20): for each sym, inst in instances: tokSymbol(inst.token) == sym  (refused: names inst.token; dropped)
+- invariant (:21): for each inst in instances: reads(inst.token.id, wildcard) && ... reads(inst.token.origRealm, wildcard)  (refused; dropped)
+- Bank (:66): ensures ... && tokSymbol(result) == symbol  (dropped with the invariant; kept: held(instances, symbol) && result == object(instances, symbol).token)
+- renderToken (:113-114), renderBalance (:129-130): requires the two invariants (dropped with them)
+- mustGetInstance (:150-153): requires and ensures the two invariants (dropped with them)
+- HasAddr, renderToken, renderBalance: left out of the excerpt: each reads the handed-out token's fields, which only the
+  dropped invariant gave a read share of (coverage 9 -> 8 of 17 exported functions; init, proved before only to establish
+  the invariant, is no longer generated)
+# What survives: NewWithAdmin refusing a listed symbol (:42) and Bank returning the listed token (:67).
+functions no longer proved: HasAddr, init, renderBalance, renderToken
+- summary: 14 of 14 functions proved on 1 premise assumed that nothing checks, 23 premises assumed and tested on the VM by an oracle (check-premises.sh), 2 places where a dynamic call made the model forget state, 1 read assumed to be a function, 8 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/r/demo/defi/grc20factory, not the package
++ summary: 10 of 10 functions proved on 1 premise assumed that nothing checks, 22 premises assumed and tested on the VM by an oracle (check-premises.sh), 2 places where a dynamic call made the model forget state, 1 read assumed to be a function, 8 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/r/demo/defi/grc20factory, not the package
+- proved: HasAddr
+- proved: init
+- proved: renderBalance
+- proved: renderToken
+- premisesTested: grc20factory: instances starts empty (a zero or new avl.Tree holds no key)
+- reentrancy: calls into gno.land/r/nt/grc20reg/v0 re-enter: it holds whatever code a third realm left there (a realm; first called at line 63)
++ reentrancy: calls into gno.land/r/nt/grc20reg/v0 re-enter: it holds whatever code a third realm left there (a realm; first called at line 64)
+- measures: HasAddr: NO TERMINATION PROOF (no decreases clause; proved only if it returns)
+- measures: grc20_Token_BalanceOf: no body, so nothing checks it terminates (an assumed or external stub)
+- measures: grc20_Token_HasAddr: no body, so nothing checks it terminates (an assumed or external stub)
+- measures: grc20_Token_RenderHome: no body, so nothing checks it terminates (an assumed or external stub)
+- measures: init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)
+- measures: md_Bold: no body, so nothing checks it terminates (an assumed or external stub)
+- measures: md_BulletItem: no body, so nothing checks it terminates (an assumed or external stub)
+- measures: md_Paragraph: no body, so nothing checks it terminates (an assumed or external stub)
+- measures: mux_Request_GetVar: no body, so nothing checks it terminates (an assumed or external stub)
+- measures: mux_ResponseWriter_Write: no body, so nothing checks it terminates (an assumed or external stub)
+- measures: ownable_Ownable_Owner: no body, so nothing checks it terminates (an assumed or external stub)
+- measures: renderBalance: NO TERMINATION PROOF (no decreases clause; proved only if it returns)
+- measures: renderToken: NO TERMINATION PROOF (no decreases clause; proved only if it returns)
+- measures: ufmt_Sprintf_3: no body, so nothing checks it terminates (an assumed or external stub)
+- measures: 26 bodiless functions (uninterpreted, nothing runs)
++ measures: 21 bodiless functions (uninterpreted, nothing runs)
+- invariants: forall sym string :: {obj(instances, sym)} has(instances, sym) ==> tokSymbol(obj(instances, sym).token) == sym -- over instances; over the *instance objects a tree holds, through avl/objects; not over one shared with another realm, or orphaned
+- invariants: forall k string :: {obj(instances, k)} has(instances, k) ==> acc(obj(instances, k).token.id, wildcard) && acc(obj(instances, k).token.name, wildcard) && acc(obj(instances, k).token.symbol, wildcard) && acc(obj(instances, k).token.decimals, wildcard) && acc(obj(instances, k).token.ledger, wildcard) && acc(obj(instances, k).token.origRealm, wildcard) -- over instances; over the *instance objects a tree holds, through avl/objects; not over one shared with another realm, or orphaned
+- coverage: 9 of 17 exported functions of gno.land/r/demo/defi/grc20factory
++ coverage: 8 of 17 exported functions of gno.land/r/demo/defi/grc20factory
+
+## replay/wugnot/wugnot.gno (wugnot.cert.json): Token is an exported variable, handed to grc20reg.Register in init
+- invariant (:1): Tok(Token, adm) && owns(Bank()) && wsupply(Token, adm) <= ugnot(vault())  (refused: names Token)
++ invariant (:1): owns(Bank())
+- backing: wsupply(Token, adm) <= ugnot(vault())  (dropped: nothing restates it; README's backing row)
++ each of Deposit, Withdraw, Render, TotalSupply, BalanceOf, Allowance: requires Tok(Token, adm), ensures Tok(Token, adm);
+  Transfer, Approve, TransferFrom: requires Tok(Token, adm) only (the teller call re-enters and forgets the slots Tok is keyed on);
+  init: ensures Tok(Token, adm). Every ensures over wsupply/wbal/ugnot of Deposit and Withdraw still proves (two-state, from entry).
+  Each Tok requires is printed under REQUIRES and in the certificate's requires with: assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105
+functions no longer proved: none
+- invariants: Tok(Token, adm) && acc(Bank()) && wsupply(Token, adm) <= ugnot(vault()) -- over Token, adm; not over anything held in a tree, shared with another realm, or orphaned
++ invariants: acc(Bank()) -- over (nothing this model can name); not over anything held in a tree, shared with another realm, or orphaned
+# replay/check.sh gno.land/r/gnoland/wugnot: 7 clauses over 107 txs, disagreements: 0.
+
+## testdata/real/wugnot.gno (no certificate; golden): the same restatement
+- invariant (:7): Tok(Token, adm) && owns(Bank())  (refused: names Token)
++ invariant: owns(Bank()); Deposit, Withdraw, TotalSupply, BalanceOf: requires and ensures Tok(Token, adm); init: ensures it
+  (the same assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105)
+
+## testdata/real/dao/memberstore.gno (dao-memberstore.json): no invariant clause, so nothing for the refusal to hit
+- README: "nothing here reassigns it" (the member set changes only from an allowed realm): dropped. Get returns members,
+  whose BPTree is a /p/ object (EXPOSED: members (returned by Get)), edited in place by any holder between transactions.
+# The source and its certificate are unchanged (no clause named the set); dao-memberstore.json rechecks as it was.
+
+## Fix round 3: the exposed set as a points-to fixpoint; package-state requires listed
+# No certificate changes: no certified entry carries a permission-only requires over package state besides
+# wugnot's, already marked; the points-to set refuses no certified invariant the name-based one did not.
+
+# T109: the gap-1 premise removed. Each `// @ assume true // handed-out object ... (gap 1)` line went (one line, an
+# `assume true`, so no claim can move); the three certificates re-issued. Old: 1da6422. Per function and clause:
+## testdata/real/dao/memberstore.gno (dao-memberstore.json)
+- Get (:50): assume true (gap 1 premise)  (removed; Get's clauses unchanged)
+- premises: Get: handed-out object members is changed only through this realm's entries until T102 (gap 1) (assume)
+- summary: ... on 8 premises assumed that nothing checks ...
++ summary: ... on 7 premises assumed that nothing checks ...
+- reentrancy: ... bptree/v0 re-enter: it holds a func(name string, value interface{}) bool value since memberstore.gno:63
++ reentrancy: ... since memberstore.gno:62  (the line shift)
+# proved 18 of 18, invariants, requires, coverage 14 of 20, verdict PARTIAL: unchanged.
+## testdata/real/grc20factory.gno (grc20factory.json)
+- Bank (:71): assume true (gap 1 premise)  (removed; Bank's ensures unchanged)
+- premises: Bank: handed-out object inst.token is changed only through this realm's entries until T102 (gap 1) (assume)
+- summary: 10 of 10 functions proved on 1 premise assumed that nothing checks, 22 premises ...
++ summary: 10 of 10 functions proved on 22 premises ...
+# proved 10 of 10, invariants, requires, coverage 8 of 17, verdict PARTIAL: unchanged.
+## replay/wugnot/wugnot.gno (wugnot.cert.json)
+- Deposit (:46): assume true (gap 1 premise)  (removed; Deposit's requires and ensures unchanged)
+- premises: Deposit: handed-out object Token is changed only through this realm's entries until T102 (gap 1) (assume)
+- summary: ... on 6 premises assumed that nothing checks ...
++ summary: ... on 5 premises assumed that nothing checks ...
+# proved 12 of 12, invariants, requires, coverage 9 of 9, verdict: unchanged.
+
+# T115: the fresh-argument premise (P40). Files whose PREMISES line gains the fresh-argument premise over a variable
+# an entry stores a caller's argument into, and files refused by the new "may hold an object from another realm" rule.
+# Expected refusals: none (verified over every testdata/real/**/*.gno and replay/*/*.gno source, single file).
+## testdata/real/dao/proxy.gno (dao-proxy.json)
++ premisesTested: dao: allowedDAOs holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument premise, gno-interrealm-v2 §3.2)
+## testdata/real/users/store.gno (users-store.json)
++ premisesTested: users: bstored(nameStore, n) holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument premise, gno-interrealm-v2 §3.2)
+## replay/dao/dao.gno (dao.json)
++ premisesTested: dao: allowedDAOs holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument premise, gno-interrealm-v2 §3.2)
+
+# T107c: the write-through assertion at a contract-less /p/ or stdlib call. Each of the 18 realm files under
+# testdata/real/** (the package path from check-verbatim.sh, translated in realm mode) was scanned for a
+# WRITES-THROUGH note and none gains one: every writable argument handed to such a callee is an object the
+# realm allocated, so no certificate moves. The pinning fixtures are testdata/realms/c107c-launder-* and
+# c107c-libresult_ok. The assertion is emitted only for an operand the encoding holds as a Ref (never a struct
+# value, basic value, string or interface holding a value), and only when the points-to cell may hold ext (a
+# realm call's result, a value read from another realm's variable, a /p/ object a holder may have written, a
+# non-crossing parameter from another realm). A library result, an own allocation (even handed out), ext:fresh
+# (an entry's argument: unreal until the realm persists it, then its own, T115) and an empty cell are not
+# foreign and are never asserted.

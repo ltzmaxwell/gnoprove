@@ -1,0 +1,927 @@
+// gnoprove translates a .gno file into Viper IVL and, with -verify, runs
+// Silicon on the result and maps the errors back to .gno line numbers.
+//
+// P0.5 skeleton: see docs/design.md for what it covers and what it does not.
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// pinnedImage is the Silicon backend the certificates carry; -image overrides it.
+const pinnedImage = "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4"
+
+// pinnedCarbonImage is the Carbon image built by the planner from
+// docker/carbon/Dockerfile (see the README beside it). It is not pushed to a
+// registry yet, so certificates pin it by its local image id; -image-carbon
+// overrides it.
+const pinnedCarbonImage = "sha256:89ee98b4e6eec2038a11b79f623702288a57335dd3619b795242c8a4b24d87d3"
+
+var image = pinnedImage
+var carbonImage = pinnedCarbonImage
+var backend = "silicon" // -backend: silicon (default) or carbon
+
+// printVersion names what a certificate from this binary would record. With
+// no -z3 the label is get-z3.sh's, from $GNOPROVE_Z3 or ~/.gnoprove/z3.
+func printVersion(w io.Writer, z3dir string) {
+	z3 := "image default"
+	if z3dir != "" {
+		z3 = z3Label(z3dir)
+	} else {
+		dir := os.Getenv("GNOPROVE_Z3")
+		if home, err := os.UserHomeDir(); dir == "" && err == nil {
+			dir = filepath.Join(home, ".gnoprove", "z3")
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, "VERSION")); dir != "" && err == nil && strings.TrimSpace(string(b)) != "" {
+			z3 = strings.TrimSpace(string(b))
+		}
+	}
+	fmt.Fprintf(w, "gnoprove %s\nimage %s\ncarbon %s\nz3 %s\n", proverVersion(), image, carbonImage, z3)
+}
+
+func main() {
+	out := flag.String("o", "", "write Viper IVL here (default: <input>.vpr)")
+	verify := flag.Bool("verify", false, "run the Viper backend on the generated file")
+	backendFlag := flag.String("backend", "silicon", "verifier to run: silicon (default) or carbon")
+	reportDir := flag.String("report", "", "translate every .gno under this directory and report coverage; several directories, comma-separated, are measured one after another")
+	typestats := flag.Bool("typestats", false, "report how much type information was available")
+	z3 := flag.String("z3", "", "a Z3 binary to use instead of the one in the image (a directory containing z3)")
+	runCheck := flag.Bool("check", false, "with -report: run the Viper backend over each translated file")
+	errorLog := flag.String("errors", "", "with -report -check: write every backend error line here")
+	partial := flag.Bool("partial", false, "write the output even when some functions did not translate")
+	vacuity := flag.Bool("vacuity", false, "ask whether each contract can be satisfied at all")
+	safety := flag.Bool("safety", false, "prove only what needs no annotation: division by zero and index bounds, with the author's contracts dropped")
+	certOut := flag.String("cert", "", "write a certificate here: runs the backend and both vacuity probes, and records what was not covered")
+	pkgPath := flag.String("pkgpath", "", "with -cert: the package path this source belongs to")
+	excerpt := flag.Bool("excerpt", false, "with -cert: this source is an excerpt of -pkgpath, not the whole package")
+	recheck := flag.String("recheck", "", "re-run a certificate over the source named and report every way the answer differs")
+	callArgs := flag.String("callargs", "", "print the gnokey call that files this certificate")
+	registry := flag.String("registry", "gno.land/r/ltzmaxwell/proofs/v0", "with -callargs: the registry realm to file with")
+	speclib := flag.String("speclib", "", "a directory of .spec modules searched before the shipped library")
+	speclist := flag.Bool("speclist", false, "name every module in the shipped specification library and exit")
+	imageFlag := flag.String("image", pinnedImage, "the Silicon image to run; -cert and -recheck need it by digest (ref@sha256:...) or resolvable to one")
+	carbonImageFlag := flag.String("image-carbon", pinnedCarbonImage, "the Carbon image to run; like -image for -backend carbon")
+	anyImage := flag.Bool("recheck-any-image", false, "with -recheck: run even when the certificate names a different image digest")
+	flag.BoolVar(&noCache, "no-cache", false, "run the backend even when a cached verdict matches (the run is still stored)")
+	counterexample := flag.Bool("counterexample", false, "with -verify or -cert: under each failing assertion, print the values the backend's counterexample gives its Gno names")
+	replay := flag.String("replay", "", "write the replay plan of this certificate's proved clauses over file.gno (stdout, or -o)")
+	oracle := flag.Bool("oracle", false, "write a gno test restating each Gno-expressible contract (default: <input>_oracle_test.gno, or -o)")
+	showVersion := flag.Bool("version", false, "print the prover version, the pinned image digest and the Z3 label, and exit")
+	realmsDir := flag.String("realms", "", "prove each .gno file of this directory as one realm (its `// PKGPATH:` line), the others abstracted; -o names an output directory")
+	exposedOnly := flag.Bool("exposed-only", false, "with -realms: print each realm's EXPOSED line and stop, without the invariant refusal and without writing Viper")
+	flag.BoolVar(&noStamps, "no-stamps", false, "test hook: drop the post-allocation stamps (a mutant the stamp fixture must fail under)")
+	flag.Parse()
+	if *showVersion {
+		printVersion(os.Stdout, *z3)
+		return
+	}
+	if *backendFlag != "silicon" && *backendFlag != "carbon" {
+		fmt.Fprintf(os.Stderr, "-backend must be silicon or carbon, not %q\n", *backendFlag)
+		os.Exit(2)
+	}
+	backend = *backendFlag
+	userSpeclib = *speclib
+	image = *imageFlag
+	carbonImage = *carbonImageFlag
+	if *certOut != "" || *recheck != "" {
+		if backend == "carbon" {
+			img, err := certImage(carbonImage, dockerDigest)
+			if err != nil {
+				fatal("%v", err)
+			}
+			carbonImage = img
+		} else {
+			img, err := certImage(image, dockerDigest)
+			if err != nil {
+				fatal("%v", err)
+			}
+			image = img
+		}
+	}
+	if *speclist {
+		for _, name := range specModules() {
+			fmt.Println(name)
+		}
+		return
+	}
+	if *callArgs != "" {
+		os.Exit(printCallArgs(*callArgs, *registry))
+	}
+	if *oracle {
+		if flag.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "usage: gnoprove -oracle [-o file_oracle_test.gno] file.gno")
+			os.Exit(2)
+		}
+		os.Exit(runOracleGen(flag.Arg(0), *out))
+	}
+	if *replay != "" {
+		if flag.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "usage: gnoprove -replay cert.json [-o plan.json] file.gno")
+			os.Exit(2)
+		}
+		os.Exit(runReplayPlan(*replay, flag.Arg(0), *out))
+	}
+	if *recheck != "" {
+		if flag.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "usage: gnoprove -recheck cert.json [-partial] [-z3 dir] [-backend silicon|carbon] [-image ref@sha256:...] [-image-carbon ref] [-recheck-any-image] file.gno")
+			os.Exit(2)
+		}
+		rc := recheckCert(*recheck, flag.Arg(0), *z3, *partial, *anyImage)
+		printCacheSummary()
+		os.Exit(rc)
+	}
+	if *realmsDir != "" {
+		// The same entry gate the single-file path applies: -realms -verify
+		// without -vacuity would report a function verified under an entry
+		// nothing checked. The nopanic-if gate runs below under -vacuity.
+		if *verify && !*vacuity {
+			fmt.Fprintln(os.Stderr, "-realms -verify requires -vacuity: without it a function can be reported verified while its entry contract is unsatisfiable; re-run with -realms -verify -vacuity")
+			os.Exit(2)
+		}
+		if *exposedOnly {
+			os.Exit(runRealmsExposedOnly(*realmsDir))
+		}
+		os.Exit(runRealms(*realmsDir, *out, *z3, *verify, *vacuity, *partial))
+	}
+	if *reportDir != "" {
+		// Several roots, measured one after another and each labelled.
+		// Every figure this project has ever quoted came from p/ alone,
+		// and nothing in the output said so; r/ is where the realms are.
+		roots := strings.Split(*reportDir, ",")
+		// Read the revision before any work: a run takes hours, and a
+		// header printed at the end of a root would name whatever HEAD had
+		// become by then.
+		ownRev()
+		code := 0
+		for i, root := range roots {
+			if len(roots) > 1 {
+				if i > 0 {
+					fmt.Println()
+				}
+				fmt.Printf("================ %s ================\n", root)
+			}
+			log := *errorLog
+			if log != "" && len(roots) > 1 {
+				log = fmt.Sprintf("%s.%d", log, i)
+			}
+			if rc := report(root, *runCheck, *z3, log, *vacuity, *safety); rc != 0 {
+				code = rc
+			}
+		}
+		if *runCheck {
+			printCacheSummary()
+		}
+		os.Exit(code)
+	}
+	// -verify without -vacuity would prove postconditions under an entry
+	// nothing checked: an impossible requires makes every one of them hold.
+	// It stops before any proof; no verified line is ever printed.
+	if *verify && !*vacuity {
+		fmt.Fprintln(os.Stderr, "-verify requires -vacuity: without it a function can be reported verified while its entry contract is unsatisfiable; re-run with -verify -vacuity")
+		os.Exit(2)
+	}
+	if flag.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: gnoprove [-o out.vpr] [-verify -vacuity] file.gno")
+		os.Exit(2)
+	}
+
+	input := flag.Arg(0)
+	paths, err := inputFiles(input)
+	check(err)
+	if len(paths) == 0 {
+		fatal("no .gno files in %s", input)
+	}
+
+	// The same AST GnoVM runs: go/parser, then gnolang's own conversion.
+	vpr, t, err := translatePackage(paths, *safety)
+	check(err)
+	for _, p := range paths {
+		if n := accNotice(p); n != "" {
+			fmt.Fprintf(os.Stderr, "%s: %s\n", p, n)
+		}
+	}
+	ti := t.ti
+	if *typestats {
+		fmt.Printf("types: ok=%v indexed=%d lookups=%d hits=%d misses=%d\n",
+			ti.ok, len(ti.bySpan), ti.hits+ti.misses, ti.hits, ti.misses)
+	}
+	// Before the refusals: a latch that is not upheld is one of them.
+	for _, l := range t.latchReport(vpr) {
+		fmt.Println(l)
+	}
+	for _, e := range t.errs {
+		fmt.Fprintf(os.Stderr, "%s:%s\n", input, e)
+	}
+	if len(t.errs) > 0 && !*partial {
+		os.Exit(1)
+	}
+
+	target := vprTarget(*out, input, paths)
+	if *out != "" && len(paths) == 1 && !strings.HasSuffix(*out, ".vpr") {
+		// A directory output: one .vpr per realm, named after the source.
+		check(os.MkdirAll(filepath.Dir(target), 0o755))
+	}
+	if line := runPremisesLine(t); line != "" {
+		fmt.Println(line)
+	}
+	if line := readsLine(t.reads, t.readsChecked); line != "" {
+		fmt.Println(line)
+	}
+	if line := requiresLine(t.entryRequires(paths, vpr)); line != "" {
+		fmt.Println(line)
+	}
+	if line := t.inferredLine(); line != "" {
+		fmt.Println(line)
+	}
+	// under -vacuity the line waits for the probe, which can mark it vacuous
+	if !*verify && (!*vacuity || *certOut != "") {
+		if line := t.nopanicReport(nil, false, false); line != "" {
+			fmt.Println(line)
+		}
+	}
+	for _, inv := range t.invariantReport() {
+		fmt.Printf("INVARIANT (%s): %s\n", invariantHead(paths, gnoNamesOf(t, t.emitted)), inv)
+	}
+	if line := terminatesLine(measuresOf(vpr)); line != "" {
+		fmt.Println(line)
+	}
+	for _, r := range t.dynamicHavocs(vpr) {
+		fmt.Printf("RE-ENTERED (a call through an interface may come back in, so the model forgets): %s\n", r)
+	}
+	for _, w := range t.launderWrites {
+		fmt.Printf("WRITES-THROUGH (a /p/ call may write its argument, so the call asserts it is this realm's): %s\n", w)
+	}
+	if line := t.exposedLine(); line != "" {
+		fmt.Println(line)
+	}
+	if len(t.bindings) > 0 {
+		fmt.Printf("CALLBACKS (a callback supplied in this package is checked against the contract, one from outside is assumed): %s\n",
+			strings.Join(markPanicFits(t.bindings, vpr), ", "))
+	}
+	if len(t.assumed) > 0 {
+		fmt.Printf("ASSUMED (body not translated, contract taken on trust): %s\n",
+			strings.Join(t.assumed, ", "))
+	}
+	if reportFaults(vpr, os.Stderr) {
+		// A structural fault means the Viper is not the program we read, so
+		// verifying it would put a proof beside a wrong translation (T239 C3).
+		os.Exit(1)
+	}
+	check(os.WriteFile(target, []byte(vpr), 0o644))
+	fmt.Printf("%s -> %s (%d lines)\n", input, target, strings.Count(vpr, "\n"))
+
+	if *certOut != "" {
+		// A certificate is written only after the backend and both probes
+		// have answered: one written from a translation alone would claim a
+		// proof that never ran.
+		if *counterexample {
+			cxPaths = paths
+		}
+		c := emitCert(backend, input, target, *z3, *pkgPath, *excerpt, paths, t, vpr, certArgs())
+		writeCert(*certOut, c)
+		switch c.Result.Verdict {
+		case verdictFailed, verdictVacuous, verdictNothing, verdictInconclusive:
+			os.Exit(1)
+		}
+		return
+	}
+
+	worst := 0
+	var body bodyProbeResult
+	npifReport := func() int { return 0 }
+	if *vacuity {
+		// Two questions: can the contract be met at all, and can the body
+		// be run to the end. A contradictory invariant passes the first.
+		probeText, probes := vacuityProbe(vpr, t.pureEmitted())
+		probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
+		check(os.WriteFile(probePath, []byte(probeText), 0o644))
+		worst = max(worst, reportVacuity(backendOutput(probePath, *z3), probes, preKind, nil))
+
+		// Mark vacuous nopanic-if conditions before the body gate: a vacuous
+		// clause must not discharge an always-panicking body (T269 fix2).
+		npifVac, npifN, npifWhy := npifVacuity(t, target, *z3, vpr)
+		npifReport = func() int { return reportNopanicIf(t, npifVac, npifN, npifWhy) }
+		bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
+		body = bodyVacuity(vpr, func(text string) string {
+			check(os.WriteFile(bodyPath, []byte(text), 0o644))
+			return backendOutput(bodyPath, *z3)
+		})
+		if !*verify {
+			worst = max(worst, reportBodyVacuity(t, body), npifReport())
+			if line := t.nopanicReport(nil, false, false); line != "" {
+				fmt.Println(line)
+			}
+			if worst != 0 {
+				os.Exit(worst)
+			}
+		}
+	}
+	if *verify {
+		var sc *cxScope
+		if *counterexample {
+			sc = cxScopeOf(paths)
+		}
+		// The backend runs even when a probe failed, so its own failures (a
+		// nopanic assert false) are reported; "verified" waits for the probes.
+		rc, failed, blocked := runSilicon(target, input, vpr, *z3, len(t.emitted), len(t.dropped), sc, t.gnoLine, !*vacuity)
+		if *vacuity {
+			// A body the backend already rejected has failed; its vacuity is moot.
+			var unread []string
+			for _, m := range body.unread {
+				if !failed[m] {
+					unread = append(unread, m)
+				}
+			}
+			body.unread = unread
+			worst = max(worst, reportBodyVacuity(t, body), npifReport())
+			if rc == 0 && worst == 0 {
+				reportVerified(len(t.emitted), len(t.dropped))
+			}
+		}
+		// Only now is it known which functions verified, so the NOPANIC
+		// line cannot claim a proof a failure contradicts (M1).
+		if len(t.nopanicNames(failed, blocked)) > 0 && t.nopanicSmokeVerified(target, *z3, vpr) {
+			fmt.Println("NOPANIC: none (encoding proves false)")
+		} else if line := t.nopanicReport(failed, blocked, true); line != "" {
+			fmt.Println(line)
+		}
+		os.Exit(max(worst, rc))
+	}
+}
+
+// reportVerified prints the success line; the caller decides when it may.
+func reportVerified(covered, dropped int) {
+	if dropped > 0 {
+		fmt.Printf("verified %d of %d functions (%d not translated, so not covered)\n",
+			covered, covered+dropped, dropped)
+	} else {
+		fmt.Printf("verified %d functions\n", covered)
+	}
+}
+
+// cxPaths, when set, are the sources a certificate's counterexamples are
+// named from: -counterexample was given with -cert.
+var cxPaths []string
+
+// runSilicon shells out to the selected Viper backend. The verifier itself
+// stays a black box; we only generate for it and translate its answers back.
+// runSilicon reports what the backend said, and how much of the file the
+// claim actually covers.
+func runSilicon(vprPath, gnoPath, vpr, z3dir string, covered, dropped int, sc *cxScope, gnoLine map[string]int, say bool) (int, map[string]bool, bool) {
+	var extra []string
+	if sc != nil {
+		extra = cxArgs
+	}
+	res := backendRun(vprPath, z3dir, extra...)
+	text := res.text
+	if strings.Contains(text, "successfully") {
+		// "verified" on its own would be a lie when functions were dropped:
+		// a file whose specifications do not translate drops every function
+		// and then has nothing left to fail.
+		if covered == 0 {
+			fmt.Println("NOTHING VERIFIED: no function translated")
+			return 1, nil, false
+		}
+		if say {
+			reportVerified(covered, dropped)
+		}
+		return 0, nil, false
+	}
+
+	reported := backendReported(text)
+	failed := failedMethods(text, vpr)
+	lines := strings.Split(text, "\n")
+	ranges := methodRanges(vpr)
+	for i, line := range lines {
+		if strings.Contains(line, ".vpr@") {
+			fmt.Println(mapBack(line, gnoPath, vpr, gnoLine))
+			if sc != nil && !strings.Contains(line, "warning") {
+				if w := sc.whereFor(line, lines[i+1:], ranges); w != "" {
+					fmt.Println(w)
+				}
+			}
+		}
+	}
+	// A crash beside some errors is still a crash: those errors are not all.
+	if !reported || exceptionLine(text) != "" {
+		// Silicon failed in a way we do not recognise -- a crash, a timeout, a
+		// parse error without a position. Say so rather than going quiet.
+		fmt.Println(backendFault(res))
+		fmt.Fprintln(os.Stderr, "verification did not report a result; the backend said:")
+		lines := strings.Split(strings.TrimSpace(text), "\n")
+		if len(lines) > 12 {
+			lines = lines[len(lines)-12:]
+		}
+		for _, line := range lines {
+			fmt.Fprintln(os.Stderr, "  "+line)
+		}
+	}
+	blocked := !reported || exceptionLine(text) != "" || unattributedFailure(text, vpr)
+	return 1, failed, blocked
+}
+
+// backendReported reports a backend run that gave at least one real result:
+// a type-checker warning is not one, and counting it hid a timeout.
+func backendReported(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, ".vpr@") && !strings.Contains(line, "warning") {
+			return true
+		}
+	}
+	return false
+}
+
+// backendImage is the image reference the selected backend runs from.
+func backendImage() string {
+	if backend == "carbon" {
+		return carbonImage
+	}
+	return image
+}
+
+// backendArgs builds the docker argument list for one run. Silicon and Carbon
+// live in different images with different entry classes and Z3 paths; both
+// still take the generated file at /work/<file>.
+func backendArgs(vprPath, dir, z3dir string, extra ...string) []string {
+	args := []string{"run", "--rm", "-v", dir + ":/work"}
+	z3exe := "/usr/bin/z3"
+	if z3dir != "" {
+		abs, err := filepath.Abs(z3dir)
+		check(err)
+		args = append(args, "-v", abs+":/z3new:ro")
+		z3exe = "/z3new/z3"
+	}
+	if backend == "carbon" {
+		args = append(args, "--entrypoint", "java", carbonImage,
+			"-Xss128m", "-cp", "/viper/backends/viperserver.jar", "viper.carbon.Carbon",
+			"--boogieExe", "/viper/boogie/Binaries/Boogie", "--z3Exe", z3exe)
+	} else {
+		// The Silicon image ships Z3 4.16, which crashes on quantified-
+		// permission proofs that 5.3.2 finishes in seconds. -z3 points at a
+		// newer one.
+		args = append(args, "--entrypoint", "java", image,
+			"-Xss128m", "-cp", "/gobra/gobra.jar", "viper.silicon.SiliconRunner",
+			"--logLevel", "ERROR", "--z3Exe", z3exe)
+	}
+	args = append(args, extra...)
+	args = append(args, "/work/"+filepath.Base(vprPath))
+	return args
+}
+
+// hasArg reports whether flag is already among the backend arguments.
+func hasArg(args []string, flag string) bool {
+	for _, a := range args {
+		if a == flag {
+			return true
+		}
+	}
+	return false
+}
+
+// backendRun runs the selected backend over one file and hands back
+// everything it said. The verifier stays a black box; we only generate for
+// it and read its answers.
+func backendRun(vprPath, z3dir string, extra ...string) siliconResult {
+	// Silicon needs the more complete exhale to split a share held over
+	// possibly-equal cells; Carbon has no such option. cxArgs already has it.
+	if backend == "silicon" && !hasArg(extra, "--exhaleMode") {
+		extra = append([]string{"--exhaleMode", "1"}, extra...)
+	}
+	dir, err := filepath.Abs(filepath.Dir(vprPath))
+	check(err)
+	vpr, err := os.ReadFile(vprPath)
+	check(err)
+	in, cacheable := verdictKeyFor(backend, backendImage(), vpr, z3dir, extra)
+	if cacheable && !noCache {
+		if r, hit := loadVerdict(in); hit {
+			cacheHits.Add(1)
+			fmt.Fprintf(cacheOut, "cache: verdict replayed (%s)\n", in.key[:12])
+			r.z3 = z3dir
+			return r
+		}
+	}
+
+	args := backendArgs(vprPath, dir, z3dir, extra...)
+
+	// A prover that cannot finish is a gap to report, not something to
+	// wait out: the image's Z3 4.16 spent 52 minutes on one
+	// quantified-permission probe before this limit existed, and what it
+	// would have said at the end of it was "could not be read" anyway.
+	r := runProver(args)
+	cacheRuns.Add(1)
+	r.z3 = z3dir
+	if cacheable && definiteResult(r) {
+		storeVerdict(in, r)
+	}
+	return r
+}
+
+// backendOutput is everything the backend said, for callers that only read it.
+func backendOutput(vprPath, z3dir string, extra ...string) string {
+	return backendRun(vprPath, z3dir, extra...).text
+}
+
+// siliconLimit is how long one backend run may take, in awake time: Go's
+// clock stops while macOS sleeps, and so does the Docker VM. GNOPROVE_TIMEOUT
+// overrides it; a slower prover is a reason to wait longer, not to edit this.
+func siliconLimit() time.Duration {
+	if v := os.Getenv("GNOPROVE_TIMEOUT"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			return d
+		}
+	}
+	return 10 * time.Minute
+}
+
+// translateLimit bounds the front-end. A translation is milliseconds; a
+// package that does not finish has hit a bug (an unbounded pass), not a slow
+// prover, so the limit is short and firing it is a report, not a longer wait.
+// GNOPROVE_TRANSLATE_TIMEOUT overrides it.
+func translateLimit() time.Duration {
+	if v := os.Getenv("GNOPROVE_TRANSLATE_TIMEOUT"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			return d
+		}
+	}
+	return 2 * time.Minute
+}
+
+var posRe = regexp.MustCompile(`\.vpr@(\d+)\.`)
+
+// mapBack rewrites a Silicon position into a .gno one. The skeleton keeps a
+// line table by matching the generated line back to the source text; a real
+// front-end carries positions through the AST instead.
+// gnoLine names the line of each Viper method's Gno declaration, so a
+// common error is `file.gno:LINE`; a fit has no Gno line and falls back.
+func mapBack(line, gnoPath, vpr string, gnoLine map[string]int) string {
+	m := posRe.FindStringSubmatch(line)
+	if m == nil {
+		return line
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return line
+	}
+	generated := strings.Split(vpr, "\n")
+	if n-1 < 0 || n-1 >= len(generated) {
+		return line
+	}
+	// Every error names the Viper method it sits in, which is the Gno
+	// function it is about: a fit has no Gno line of its own, an invariant
+	// owed at a re-entering call names the method owing it, and a callee's
+	// precondition failure names the caller whose argument did not fit.
+	where := ""
+	loc := gnoPath
+	for _, r := range declRanges(vpr) {
+		if r.start <= n && n <= r.end {
+			where = "in " + r.name + ": "
+			if ln := gnoLine[r.name]; ln > 0 {
+				loc = fmt.Sprintf("%s:%d", gnoPath, ln)
+			}
+			break
+		}
+	}
+	// A failed write check is the VM's panic at that write: name it.
+	note := ""
+	switch {
+	case strings.Contains(generated[n-1], "// write check: ") && !strings.Contains(line, "warning"):
+		note = " (the VM panics here: " + writeCheckMsg + ")"
+	case strings.Contains(generated[n-1], "// cross: ") && !strings.Contains(line, "warning"):
+		note = " (the VM panics here: cross: " + crossCheckMsg + ")"
+	case strings.Contains(generated[n-1], "// banker: ") && !strings.Contains(line, "warning"):
+		note = " (banker: " + bankerCheckMsg(generated[n-1]) + ")"
+	}
+	note += ownedNote(line, generated[n-1], vpr)
+	return fmt.Sprintf("%s: %s%s%s\n    generated: %s",
+		loc, where, strings.TrimSpace(line), note, strings.TrimSpace(generated[n-1]))
+}
+
+// bankerCheckMsg is the VM panic a `// banker: ` note names, for mapBack.
+func bankerCheckMsg(src string) string {
+	if i := strings.Index(src, "// banker: "); i >= 0 {
+		return strings.TrimSpace(src[i+len("// banker: "):])
+	}
+	return ""
+}
+
+// inputFiles is the one file named, or every .gno in the directory named.
+// A package is the unit a developer works in, so a directory verifies as a
+// whole rather than a file at a time.
+func inputFiles(input string) ([]string, error) {
+	info, err := os.Stat(input)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return []string{input}, nil
+	}
+	entries, err := os.ReadDir(input)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".gno") || strings.HasSuffix(name, "_test.gno") {
+			continue
+		}
+		out = append(out, filepath.Join(input, name))
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// certArgs is the flags this run was actually given. A certificate that
+// hides -partial claims a coverage the run did not have.
+func certArgs() []string {
+	var out []string
+	flag.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "cert", "pkgpath", "o", "report", "errors", "counterexample", "z3":
+			return // where output and tools live says nothing about the claim
+		}
+		out = append(out, "-"+f.Name+"="+f.Value.String())
+	})
+	sort.Strings(out)
+	return out
+}
+
+// vprTarget is where the generated Viper goes: beside a single file, or
+// named after the directory when a whole package was translated.
+func vprTarget(out, input string, paths []string) string {
+	if out != "" {
+		if len(paths) == 1 && !strings.HasSuffix(out, ".vpr") {
+			return filepath.Join(out, strings.TrimSuffix(filepath.Base(input), filepath.Ext(input))+".vpr")
+		}
+		return out
+	}
+	if len(paths) > 1 {
+		return filepath.Join(input, filepath.Base(input)+".vpr")
+	}
+	return strings.TrimSuffix(input, filepath.Ext(input)) + ".vpr"
+}
+
+func check(err error) {
+	if err != nil {
+		fatal("%v", err)
+	}
+}
+
+func fatal(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, format+"\n", args...)
+	os.Exit(1)
+}
+
+// runRealmsExposedOnly is -realms -exposed-only: it stops after the points-to
+// and exposure passes, so a realm whose invariant would be refused still gets
+// its EXPOSED line. No Viper is written and no invariant refusal is printed.
+func runRealmsExposedOnly(dir string) int {
+	paths, err := loadRealms(dir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	for _, p := range paths {
+		src, _ := os.ReadFile(p)
+		realm := realmPathOf(p, src)
+		fmt.Printf("== realm %s (%s)\n", realm, p)
+		_, t, err := translatePackage([]string{p}, false)
+		if err != nil {
+			fmt.Printf("UNTRANSLATED %s: %v\n", realm, err)
+			continue
+		}
+		if line := t.exposedLine(); line != "" {
+			fmt.Println(line)
+		}
+	}
+	return 0
+}
+
+// runSilicon runs the prover in a named container and kills the container,
+// not just the client, when the limit is reached. exec.CommandContext kills
+// the `docker run` process; `--rm` detaches the container's life from it, so
+// a timed-out prover kept a core at 100% and 6GB of a 7.75GB machine, and
+// the next file in a corpus measure waited on it. One orphan stalled a run
+// for over an hour today.
+func dockerSilicon(args []string) (string, bool) {
+	r := runDocker(args)
+	return r.text, r.timedOut
+}
+
+// siliconResult is one backend run: everything it printed, its stderr on its
+// own, and how it ended.
+type siliconResult struct {
+	text, stderr string
+	code         int
+	timedOut     bool
+	z3           string // the -z3 directory; empty for the image's own Z3
+}
+
+// backendFault says how a run that produced no verdict ended.
+func backendFault(r siliconResult) string {
+	first := "(nothing on stderr)"
+	for _, line := range strings.Split(r.stderr, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			first = line
+			break
+		}
+	}
+	switch {
+	case exceptionLine(r.text) != "":
+		which := "the image's Z3 crashed; -z3 points at a newer one"
+		if r.z3 != "" {
+			which = "the Z3 in " + r.z3 + " (given by -z3) crashed"
+		}
+		return fmt.Sprintf("refused by the backend: its prover crashed, so this file has no result (%s): %s", which, exceptionLine(r.text))
+	case r.timedOut:
+		return fmt.Sprintf("backend timed out after %s with no verdict; first stderr line: %s", siliconLimit(), first)
+	case r.code != 0:
+		return fmt.Sprintf("backend crashed: the backend exited with status %d and reported no error; first stderr line: %s", r.code, first)
+	default:
+		return fmt.Sprintf("backend exited 0 with no verdict; first stderr line: %s", first)
+	}
+}
+
+// siliconThrew is how Silicon logs a method it gave up on: its prover died.
+const siliconThrew = "An exception was thrown while verifying"
+
+// exceptionLine is the first line where Silicon says it threw, or "".
+func exceptionLine(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, siliconThrew) || strings.Contains(line, "Interaction with prover yielded null") {
+			if i := strings.Index(line, siliconThrew); i >= 0 {
+				line = line[i:]
+			}
+			return strings.TrimSpace(line)
+		}
+	}
+	return ""
+}
+
+// crashGrace is how long Silicon may run on after a prover crash: it
+// sometimes finishes, and sometimes waits on the dead prover until the limit.
+const crashGrace = time.Minute
+
+// throwWatch closes threw the first time Silicon's output says it threw.
+type throwWatch struct {
+	mu    *sync.Mutex
+	buf   *bytes.Buffer
+	threw chan struct{}
+	once  *sync.Once
+}
+
+func (w throwWatch) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n, err := w.buf.Write(p)
+	all := w.buf.Bytes()
+	if tail := len(p) + len(siliconThrew); len(all) > tail {
+		all = all[len(all)-tail:]
+	}
+	if bytes.Contains(all, []byte(siliconThrew)) {
+		w.once.Do(func() { close(w.threw) })
+	}
+	return n, err
+}
+
+// lockedBuffer lets stdout and stderr, copied on two goroutines, share one log.
+type lockedBuffer struct {
+	mu  *sync.Mutex
+	buf *bytes.Buffer
+}
+
+func (l lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+
+func runDocker(args []string) siliconResult {
+	name := fmt.Sprintf("gnoprove-%d", time.Now().UnixNano())
+	// Pin the image's platform so Docker's mismatch warning on arm64 hosts is
+	// not the first stderr line a backend fault reports.
+	args = append([]string{args[0], "--name", name, "--platform", "linux/amd64"}, args[1:]...)
+	ctx, cancel := context.WithTimeout(context.Background(), siliconLimit())
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	// The limit did nothing on its own. CombinedOutput waits for the output
+	// pipe to close, the container holds its write end, and `docker kill`
+	// -- the thing that closes it -- only ran after that wait returned. One
+	// file held 7.2GB of this machine for an hour and the measure sat
+	// behind it. Kill the container the moment the deadline passes, and
+	// bound the wait on the pipe whatever happens.
+	cmd.WaitDelay = 15 * time.Second
+	threw := make(chan struct{})
+	go func() {
+		select {
+		case <-threw:
+			select {
+			case <-time.After(crashGrace):
+				_ = exec.Command("docker", "kill", name).Run()
+			case <-ctx.Done():
+			}
+		case <-ctx.Done():
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			_ = exec.Command("docker", "kill", name).Run()
+		}
+	}()
+	var mu sync.Mutex
+	var all, stderr bytes.Buffer
+	watch := throwWatch{&mu, &all, threw, &sync.Once{}}
+	cmd.Stdout = watch
+	cmd.Stderr = io.MultiWriter(watch, &stderr)
+	err := cmd.Run()
+	cancel() // stops the watcher once the run is over
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		// A client killed between create and start leaves the container
+		// unkillable by the watcher's `docker kill`; remove it in any state.
+		_ = exec.Command("docker", "rm", "-f", name).Run()
+	}
+	r := siliconResult{text: all.String(), stderr: stderr.String()}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		r.code = exit.ExitCode()
+	} else if err != nil {
+		r.code, r.stderr = -1, err.Error()+"\n"+r.stderr
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		r.text += "\nInteraction with prover timed out after " + siliconLimit().String() + "\n"
+		r.timedOut = true
+	}
+	return r
+}
+
+// markPanicFits notes each fit whose function can panic: the fit is
+// discharged on that path, so it does not say the function is total.
+func markPanicFits(bindings []string, vpr string) []string {
+	p := panicking(vpr)
+	out := make([]string, len(bindings))
+	for i, b := range bindings {
+		out[i] = b
+		if w := strings.Fields(b); len(w) == 5 && strings.HasPrefix(w[0], "fit_") && (p[w[0]] || p[w[2]]) {
+			out[i] += ": checked (a panic path proves nothing)"
+		}
+	}
+	return out
+}
+
+// runPremisesLine is the PREMISES line split the way the certificate is.
+func runPremisesLine(t *translator) string {
+	untested, tested := splitPremises(t.premises, t.oracleChecked)
+	return premisesLine(tested, untested)
+}
+
+// requiresLine is REQUIRES: each entry's preconditions beyond permission.
+func requiresLine(rs []certRequire) string {
+	if len(rs) == 0 {
+		return ""
+	}
+	parts := make([]string, len(rs))
+	for i, r := range rs {
+		parts[i] = r.Func + ": " + r.Clause
+	}
+	return "REQUIRES (what a caller owes before each entry): " + strings.Join(parts, "; ")
+}
+
+// invariantHead is the INVARIANT line's parenthesis; for an excerpt it
+// says which share of the on-chain package's entries owe the invariant.
+func invariantHead(paths, proved []string) string {
+	head := "init owes it when package initialization ends, and every exported entry point and every function that escapes owes it on exit, so it holds between transactions"
+	cov, all := excerptCoverage(paths, proved)
+	if cov == "" {
+		return head
+	}
+	if !all {
+		head += " for the covered entries"
+	}
+	return head + "; coverage: " + cov
+}
+
+// reportFaults prints each structural fault and the closing line to w, and
+// reports whether the generated file failed its own check.
+func reportFaults(vpr string, w io.Writer) bool {
+	faults := selfCheck(vpr)
+	for _, fault := range faults {
+		fmt.Fprintf(w, "INTERNAL: the generated file %s\n", fault)
+	}
+	if len(faults) > 0 {
+		fmt.Fprintln(w, "gnoprove: the generated file failed its own structural check, so it is not verified")
+		return true
+	}
+	return false
+}

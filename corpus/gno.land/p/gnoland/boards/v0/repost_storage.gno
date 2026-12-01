@@ -1,0 +1,112 @@
+package boards
+
+// @ use "bptree/map"
+
+import (
+	"errors"
+
+	"gno.land/p/nt/bptree/v0"
+	"gno.land/p/nt/seqid/v0"
+)
+
+type (
+	// RepostIterFn defines a function type to iterate reposts.
+	RepostIterFn func(board, repost ID) bool
+
+	// RepostStorage defines an interface for storing reposts.
+	RepostStorage interface {
+		// Get returns the repost ID for a board.
+		Get(board ID) (repost ID, found bool)
+
+		// Add adds a new repost to the storage.
+		Add(repost *Post) error
+
+		// Remove removes repost for a board.
+		Remove(board ID) (removed bool)
+
+		// Size returns the number of reposts in the storage.
+		Size() int
+
+		// Iterate iterates reposts.
+		// To reverse iterate reposts use a negative count.
+		// If the callback returns true, the iteration is stopped.
+		Iterate(start, count int, fn RepostIterFn) bool
+	}
+)
+
+// NewRepostStorage creates a new storage for reposts.
+// The new storage uses an AVL tree to store reposts.
+// @ ensures result != nil
+func NewRepostStorage() RepostStorage {
+	return &repostStorage{bptree.NewBPTree32()}
+}
+
+type repostStorage struct {
+	reposts *bptree.BPTree // string(Board.ID) -> Post.ID
+}
+
+// Get returns the repost ID for a board.
+// @ requires reads(BTree(s.reposts))
+// @ ensures  reads(BTree(s.reposts)) && (result2 ==> result != 0)
+func (s repostStorage) Get(boardID ID) (ID, bool) {
+	v := s.reposts.Get(boardID.Key())
+	if v == nil {
+		return 0, false
+	}
+	return v.(ID), true
+}
+
+// Add adds a new repost to the storage.
+// @ requires reads(BTree(s.reposts))
+// @ ensures  reads(BTree(s.reposts))
+// @ ensures  result == nil ==> repost != nil
+func (s *repostStorage) Add(repost *Post) error {
+	if repost == nil {
+		return errors.New("saving nil reposts is not allowed")
+	}
+
+	s.reposts.Set(repost.Board.ID.Key(), repost.ID)
+	return nil
+}
+
+// Remove removes repost for a board.
+// @ requires reads(BTree(s.reposts))
+// @ ensures  reads(BTree(s.reposts))
+func (s *repostStorage) Remove(boardID ID) bool {
+	_, removed := s.reposts.Remove(boardID.Key())
+	return removed
+}
+
+// Size returns the number of reposts in the storage.
+// @ requires reads(BTree(s.reposts))
+// @ ensures  reads(BTree(s.reposts)) && result >= 0
+func (s repostStorage) Size() int {
+	return s.reposts.Size()
+}
+
+// Iterate iterates reposts.
+// To reverse iterate reposts use a negative count.
+// If the callback returns true, the iteration is stopped.
+// @ requires reads(BTree(s.reposts))
+// @ ensures  reads(BTree(s.reposts))
+func (s repostStorage) Iterate(start, count int, fn RepostIterFn) bool {
+	if count < 0 {
+		return s.reposts.ReverseIterateByOffset(start, -count, func(k string, v any) bool {
+			id, err := seqid.FromString(k)
+			if err != nil {
+				panic(err)
+			}
+
+			return fn(ID(id), v.(ID))
+		})
+	}
+
+	return s.reposts.IterateByOffset(start, count, func(k string, v any) bool {
+		id, err := seqid.FromString(k)
+		if err != nil {
+			panic(err)
+		}
+
+		return fn(ID(id), v.(ID))
+	})
+}

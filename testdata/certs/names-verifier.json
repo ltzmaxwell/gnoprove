@@ -1,0 +1,114 @@
+{
+  "schema": "gnoprove/cert/v2",
+  "package": {
+    "path": "gno.land/r/sys/names",
+    "source": [
+      "corpus/gno.land/r/sys/names/verifier.gno"
+    ],
+    "scope": "excerpt",
+    "srcHash": "sha256:d357a8de28e2530e9081f6d138f07027ca292a7d4961297f96851d6a77010cfc",
+    "files": [
+      {
+        "name": "verifier.gno",
+        "hash": "sha256:e3bbc22c6d9297872d87bd24ffe72a197f67566e59bca17e5de5996e25dfa562",
+        "lines": 125
+      }
+    ],
+    "coverage": "4 of 6 exported functions of gno.land/r/sys/names"
+  },
+  "prover": {
+    "name": "gnoprove",
+    "version": "(devel)",
+    "commit": "unknown",
+    "args": [
+      "-excerpt=true"
+    ]
+  },
+  "backend": {
+    "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+    "z3": "5.3.3",
+    "timeout": "10m0s"
+  },
+  "result": {
+    "verdict": "PARTIAL",
+    "summary": "8 of 8 functions proved on 2 premises assumed that nothing checks, 4 premises assumed and tested on the VM by an oracle (check-premises.sh), 3 places where a dynamic call made the model forget state, 7 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/sys/names, not the package",
+    "proved": [
+      "Enable",
+      "IsAuthorizedAddressForNamespace",
+      "IsEnabled",
+      "IsPaused",
+      "init",
+      "resolveCurrentName",
+      "setPaused",
+      "verifier"
+    ],
+    "assumed": [],
+    "notCovered": [],
+    "premises": [
+      "gno0p9_realm_IsCurrent",
+      "susers_ResolveName"
+    ],
+    "premisesTested": [
+      "gno0p9_address_String",
+      "gno0p9_realm_IsCode",
+      "gno0p9_realm_IsUser",
+      "gno0p9_realm_IsUserCall"
+    ],
+    "reads": [
+      "gno0p9_realm_Address",
+      "gno0p9_realm_PkgPath",
+      "gno0p9_realm_Previous",
+      "gno0p9_realm_IsUserRun",
+      "gno0p9_realm_IsEphemeral",
+      "gno0p9_realm_Subpath",
+      "gno0p9_address_IsValid"
+    ],
+    "reentrancy": [
+      "calls into gno.land/r/sys/users re-enter: it holds whatever code a third realm left there (a realm; first called at line 46)",
+      "resolveCurrentName: acc(globals().glob_admin)",
+      "verifier: acc(globals().glob_admin)"
+    ],
+    "measures": [
+      "Enable: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "IsAuthorizedAddressForNamespace: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "IsEnabled: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "IsPaused: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "callerOf: terminates (not recursive, no measure needed)",
+      "chain_Emit_3: no body, so nothing checks it terminates (an assumed or external stub)",
+      "fnvalue_SeqInt_r_SeqInt_Bool: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gnoQuo: terminates (not recursive, no measure needed)",
+      "gnoRem: terminates (not recursive, no measure needed)",
+      "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "resolveCurrentName: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "setPaused: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "slot_reentry: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strEmpty: (no measure: terminates in one step)",
+      "strLt: |a|",
+      "strLtTotal: |a|",
+      "strLtTrans: |a|",
+      "susers_ResolveName: no body, so nothing checks it terminates (an assumed or external stub)",
+      "users_UserData_Addr: no body, so nothing checks it terminates (an assumed or external stub)",
+      "verifier: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "20 bodiless functions (uninterpreted, nothing runs)"
+    ],
+    "invariants": [
+      "admin == \"g1skl80cuz8zq3lul9pgz5pc35l2pfzgxgfpsqkx\" -- over admin; not over anything held in a tree, shared with another realm, or orphaned"
+    ],
+    "requires": [],
+    "callbacks": [],
+    "refused": [],
+    "vacuity": {
+      "contracts": "PASS",
+      "bodies": "PASS",
+      "vacuous": [],
+      "unread": []
+    },
+    "model": [
+      "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+      "realms, gas and persistence are not modelled at all",
+      "a proof is only as good as its specification",
+      "this source is an excerpt of gno.land/r/sys/names, not the package as deployed"
+    ]
+  }
+}

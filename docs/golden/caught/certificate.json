@@ -1,0 +1,146 @@
+{
+  "schema": "gnoprove/cert/v2",
+  "package": {
+    "path": "gno.land/r/gnoprove/golden/caught",
+    "source": [
+      "docs/golden/caught/caught.gno"
+    ],
+    "scope": "excerpt",
+    "srcHash": "sha256:56676cb9900fcec39c90baec7f3f49bd1ac4efcf8328b686a3d697e25badd504",
+    "files": [
+      {
+        "name": "caught.gno",
+        "hash": "sha256:5988b5ec2038400125f2337e6e608c356e0fe8d81407bd6e1108f64d137ff6f4",
+        "lines": 75
+      }
+    ]
+  },
+  "prover": {
+    "name": "gnoprove",
+    "version": "0.0.0-dev",
+    "commit": "unknown",
+    "args": [
+      "-excerpt=true"
+    ]
+  },
+  "backend": {
+    "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+    "z3": "5.3.3",
+    "timeout": "10m0s"
+  },
+  "backends": {
+    "silicon": {
+      "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+      "z3": "5.3.3",
+      "timeout": "10m0s"
+    }
+  },
+  "result": {
+    "verdict": "PARTIAL",
+    "summary": "4 of 4 functions proved on 14 premises assumed and tested on the VM by an oracle (check-premises.sh), 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/r/gnoprove/golden/caught, not the package",
+    "proved": [
+      "Deposit",
+      "Refund",
+      "Release",
+      "init"
+    ],
+    "assumed": [],
+    "notCovered": [],
+    "premises": [],
+    "premisesTested": [
+      "avl_NewTree",
+      "avl_Tree_Get",
+      "avl_Tree_GetByIndex",
+      "avl_Tree_Has",
+      "avl_Tree_Iterate",
+      "avl_Tree_IterateByOffset",
+      "avl_Tree_Remove",
+      "avl_Tree_ReverseIterate",
+      "avl_Tree_ReverseIterateByOffset",
+      "avl_Tree_Set_g",
+      "avl_Tree_Size",
+      "bal",
+      "gno0p9_address_String",
+      "sum"
+    ],
+    "reads": [
+      "gno0p9_address_IsValid"
+    ],
+    "reentrancy": null,
+    "measures": [
+      "Deposit: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "LedgerIterCbOffset_call: no body, so nothing checks it terminates (an assumed or external stub)",
+      "LedgerIterCb_call: no body, so nothing checks it terminates (an assumed or external stub)",
+      "LedgerReverseIterCbOffset_call: no body, so nothing checks it terminates (an assumed or external stub)",
+      "LedgerReverseIterCb_call: no body, so nothing checks it terminates (an assumed or external stub)",
+      "Refund: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Release: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "avl_NewTree: no body, so nothing checks it terminates (an assumed or external stub)",
+      "avl_Tree_Get: no body, so nothing checks it terminates (an assumed or external stub)",
+      "avl_Tree_GetByIndex: no body, so nothing checks it terminates (an assumed or external stub)",
+      "avl_Tree_Has: no body, so nothing checks it terminates (an assumed or external stub)",
+      "avl_Tree_Iterate: no body, so nothing checks it terminates (an assumed or external stub)",
+      "avl_Tree_IterateByOffset: no body, so nothing checks it terminates (an assumed or external stub)",
+      "avl_Tree_Remove: no body, so nothing checks it terminates (an assumed or external stub)",
+      "avl_Tree_ReverseIterate: no body, so nothing checks it terminates (an assumed or external stub)",
+      "avl_Tree_ReverseIterateByOffset: no body, so nothing checks it terminates (an assumed or external stub)",
+      "avl_Tree_Set_g: no body, so nothing checks it terminates (an assumed or external stub)",
+      "avl_Tree_Size: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gnoQuo: terminates (not recursive, no measure needed)",
+      "gnoRem: terminates (not recursive, no measure needed)",
+      "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "npif_Deposit: terminates (not recursive, no measure needed)",
+      "npif_Refund: terminates (not recursive, no measure needed)",
+      "npif_avl_Tree_Get: terminates (not recursive, no measure needed)",
+      "npif_avl_Tree_Has: terminates (not recursive, no measure needed)",
+      "npif_avl_Tree_Remove: terminates (not recursive, no measure needed)",
+      "npif_avl_Tree_Set_g: terminates (not recursive, no measure needed)",
+      "npif_avl_Tree_Size: terminates (not recursive, no measure needed)",
+      "strEmpty: (no measure: terminates in one step)",
+      "strLt: |a|",
+      "strLtIrreflF: |a|",
+      "strLtTotal: |a|",
+      "strLtTotalF: |a|",
+      "strLtTrans: |a|",
+      "strLtTransF: |a|",
+      "wrapI64: terminates (not recursive, no measure needed)",
+      "12 bodiless functions (uninterpreted, nothing runs)"
+    ],
+    "invariants": [
+      "deposits != nil \u0026\u0026 held == sum(deposits) \u0026\u0026 0 \u003c= held \u0026\u0026 held \u003c= 9223372036854775807 -- over held, deposits; a tree's balances through avl/ledger, not an object held in one, shared with another realm, or orphaned"
+    ],
+    "requires": [],
+    "nopanic": [
+      "Deposit if amount \u003e 0 \u0026\u0026 amount \u003c= 9223372036854775807 - held",
+      "Refund if requested \u003e 0",
+      "Release"
+    ],
+    "callbacks": [
+      "cb is LedgerIterCb(t, start, end)",
+      "cb is LedgerIterCbOffset(t, offset, count)",
+      "cb is LedgerReverseIterCb(t, start, end)",
+      "cb is LedgerReverseIterCbOffset(t, offset, count)"
+    ],
+    "refused": [],
+    "vacuity": {
+      "contracts": "PASS",
+      "bodies": "PASS",
+      "vacuous": [],
+      "unread": []
+    },
+    "model": [
+      "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+      "realms, gas and persistence are not modelled at all",
+      "a proof is only as good as its specification",
+      "this source is an excerpt of gno.land/r/gnoprove/golden/caught, not the package as deployed"
+    ],
+    "nopanicPremises": [
+      "Deposit: (*avl.Tree).Get if t != nil [VM oracle]",
+      "Deposit: (*avl.Tree).Set if t != nil [VM oracle]",
+      "Refund: (*avl.Tree).Get if t != nil [VM oracle]",
+      "Refund: (*avl.Tree).Set if t != nil [VM oracle]",
+      "Release: (*avl.Tree).Get if t != nil [VM oracle]",
+      "Release: (*avl.Tree).Set if t != nil [VM oracle]"
+    ]
+  }
+}

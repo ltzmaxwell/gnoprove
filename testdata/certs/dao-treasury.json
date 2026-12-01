@@ -1,0 +1,167 @@
+{
+  "schema": "gnoprove/cert/v2",
+  "package": {
+    "path": "gno.land/r/gov/dao/treasury/v0",
+    "source": [
+      "corpus/gno.land/r/gov/dao/treasury/v0/treasury.gno"
+    ],
+    "scope": "excerpt",
+    "srcHash": "sha256:cd657c51613e1f703a0418bd6ed05faeb7f0b43d7eca5bcc862f32383af4f665",
+    "files": [
+      {
+        "name": "treasury.gno",
+        "hash": "sha256:ca5c17855d6a7112877f8561c97e71500fc9a9ee64ba52eb82f81e94f91f4bdd",
+        "lines": 161
+      }
+    ],
+    "coverage": "8 of 8 exported functions of gno.land/r/gov/dao/treasury/v0"
+  },
+  "prover": {
+    "name": "gnoprove",
+    "version": "0.0.0-dev",
+    "commit": "unknown",
+    "args": [
+      "-excerpt=true"
+    ]
+  },
+  "backend": {
+    "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+    "z3": "5.3.3",
+    "timeout": "10m0s"
+  },
+  "backends": {
+    "silicon": {
+      "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+      "z3": "5.3.3",
+      "timeout": "10m0s"
+    }
+  },
+  "result": {
+    "verdict": "PARTIAL",
+    "summary": "10 of 10 functions proved on 3 premises assumed that nothing checks, 13 premises assumed and tested on the VM by an oracle (check-premises.sh), 12 places where a dynamic call made the model forget state, 10 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/gov/dao/treasury/v0, not the package",
+    "proved": [
+      "Address",
+      "Balances",
+      "HasBanker",
+      "History",
+      "ListBankerIDs",
+      "Render",
+      "Send",
+      "SetTokenKeys",
+      "init",
+      "lit1 (generated)"
+    ],
+    "assumed": [],
+    "notCovered": [],
+    "premises": [
+      "Send: allowedDAOs is non-empty: the genesis MsgRun sets it, and UpdateImpl never empties it (proxy.gno) (raw assume)",
+      "SetTokenKeys: allowedDAOs is non-empty: the genesis MsgRun sets it, and UpdateImpl never empties it (proxy.gno) (raw assume)",
+      "gno0p9_realm_IsCurrent"
+    ],
+    "premisesTested": [
+      "banker_Banker_GetCoin",
+      "banker_Banker_GetCoins",
+      "banker_Banker_IssueCoin",
+      "banker_Banker_RemoveCoin",
+      "banker_Banker_SendCoins",
+      "banker_Banker_TotalCoin",
+      "banker_NewBanker",
+      "banker_NewReadonlyBanker",
+      "dao_InAllowedDAOs",
+      "gno0p9_realm_IsCode",
+      "gno0p9_realm_IsUser",
+      "gno0p9_realm_IsUserCall",
+      "unsafe_OriginSend"
+    ],
+    "reads": [
+      "gno0p9_realm_Address",
+      "gno0p9_realm_PkgPath",
+      "gno0p9_realm_Previous",
+      "gno0p9_realm_IsUserRun",
+      "gno0p9_realm_IsEphemeral",
+      "gno0p9_realm_Subpath",
+      "chain_Coins_AmountOf",
+      "btype",
+      "bpkgaddr",
+      "bpkgpath"
+    ],
+    "reentrancy": [
+      "Address: each element of globals().glob_tokenKeys, acc(globals().glob_tokenKeys), acc(globals().glob_tokenKeys.slice_arr), acc(globals().glob_tokenKeys.slice_cap), acc(globals().glob_tokenKeys.slice_len), acc(globals().glob_tokenKeys.slice_off), acc(globals().glob_treasury)",
+      "Balances: each element of globals().glob_tokenKeys, acc(globals().glob_tokenKeys), acc(globals().glob_tokenKeys.slice_arr), acc(globals().glob_tokenKeys.slice_cap), acc(globals().glob_tokenKeys.slice_len), acc(globals().glob_tokenKeys.slice_off), acc(globals().glob_treasury)",
+      "HasBanker: each element of globals().glob_tokenKeys, acc(globals().glob_tokenKeys), acc(globals().glob_tokenKeys.slice_arr), acc(globals().glob_tokenKeys.slice_cap), acc(globals().glob_tokenKeys.slice_len), acc(globals().glob_tokenKeys.slice_off), acc(globals().glob_treasury)",
+      "History: each element of globals().glob_tokenKeys, acc(globals().glob_tokenKeys), acc(globals().glob_tokenKeys.slice_arr), acc(globals().glob_tokenKeys.slice_cap), acc(globals().glob_tokenKeys.slice_len), acc(globals().glob_tokenKeys.slice_off), acc(globals().glob_treasury)",
+      "ListBankerIDs: each element of globals().glob_tokenKeys, acc(globals().glob_tokenKeys), acc(globals().glob_tokenKeys.slice_arr), acc(globals().glob_tokenKeys.slice_cap), acc(globals().glob_tokenKeys.slice_len), acc(globals().glob_tokenKeys.slice_off), acc(globals().glob_treasury)",
+      "Render: each element of globals().glob_tokenKeys, acc(globals().glob_tokenKeys), acc(globals().glob_tokenKeys.slice_arr), acc(globals().glob_tokenKeys.slice_cap), acc(globals().glob_tokenKeys.slice_len), acc(globals().glob_tokenKeys.slice_off), acc(globals().glob_treasury)",
+      "Send: each element of globals().glob_tokenKeys, acc(globals().glob_tokenKeys), acc(globals().glob_tokenKeys.slice_arr), acc(globals().glob_tokenKeys.slice_cap), acc(globals().glob_tokenKeys.slice_len), acc(globals().glob_tokenKeys.slice_off), acc(globals().glob_treasury)",
+      "SetTokenKeys: each element of globals().glob_tokenKeys, each element of keys, acc(globals().glob_tokenKeys), acc(globals().glob_tokenKeys.slice_arr), acc(globals().glob_tokenKeys.slice_cap), acc(globals().glob_tokenKeys.slice_len), acc(globals().glob_tokenKeys.slice_off), acc(keys.slice_arr), acc(keys.slice_cap), acc(keys.slice_len), acc(keys.slice_off)",
+      "calls into every imported package re-enter: any may hold a function value made an interface since treasury.gno:58",
+      "calls into gno.land/p/nt/treasury/v0 re-enter: it holds a func() map[string]*gno.land/p/nt/grc20/v0.Token value since treasury.gno:52",
+      "init: each element of globals().glob_tokenKeys, acc(globals().glob_tokenKeys), acc(globals().glob_tokenKeys.slice_arr), acc(globals().glob_tokenKeys.slice_cap), acc(globals().glob_tokenKeys.slice_len), acc(globals().glob_tokenKeys.slice_off), acc(globals().glob_treasury)",
+      "lit1: each element of globals().glob_tokenKeys, acc(globals().glob_tokenKeys), acc(globals().glob_tokenKeys.slice_arr), acc(globals().glob_tokenKeys.slice_cap), acc(globals().glob_tokenKeys.slice_len), acc(globals().glob_tokenKeys.slice_off)"
+    ],
+    "measures": [
+      "Address: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Balances: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "HasBanker: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "History: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ListBankerIDs: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Render: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Send: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "SetTokenKeys: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "banker_Banker_IssueCoin: no body, so nothing checks it terminates (an assumed or external stub)",
+      "banker_Banker_RemoveCoin: no body, so nothing checks it terminates (an assumed or external stub)",
+      "banker_Banker_SendCoins: no body, so nothing checks it terminates (an assumed or external stub)",
+      "banker_NewBanker: no body, so nothing checks it terminates (an assumed or external stub)",
+      "banker_NewReadonlyBanker: no body, so nothing checks it terminates (an assumed or external stub)",
+      "callerOf: terminates (not recursive, no measure needed)",
+      "copyStr: no body, so nothing checks it terminates (an assumed or external stub)",
+      "dao_InAllowedDAOs: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gnoQuo: terminates (not recursive, no measure needed)",
+      "gnoRem: terminates (not recursive, no measure needed)",
+      "gno_X2Eland_p_nt_treasury_v0__Treasury_Address: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno_X2Eland_p_nt_treasury_v0__Treasury_Balances: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno_X2Eland_p_nt_treasury_v0__Treasury_HasBanker: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno_X2Eland_p_nt_treasury_v0__Treasury_History: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno_X2Eland_p_nt_treasury_v0__Treasury_ListBankerIDs: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno_X2Eland_p_nt_treasury_v0__Treasury_Render: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno_X2Eland_p_nt_treasury_v0__Treasury_Send: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20reg_Get: no body, so nothing checks it terminates (an assumed or external stub)",
+      "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "lit1: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "slot_reentry: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strEmpty: (no measure: terminates in one step)",
+      "strLt: |a|",
+      "strLtTotal: |a|",
+      "strLtTrans: |a|",
+      "t_New: no body, so nothing checks it terminates (an assumed or external stub)",
+      "t_NewCoinsBankerWithOwner: no body, so nothing checks it terminates (an assumed or external stub)",
+      "t_NewGRC20BankerWithOwner: no body, so nothing checks it terminates (an assumed or external stub)",
+      "ugnot: (no measure: terminates in one step)",
+      "31 bodiless functions (uninterpreted, nothing runs)"
+    ],
+    "invariants": [
+      "accAll(tokenKeys) \u0026\u0026 len(tokenKeys) \u003c= cap(tokenKeys) -- over tokenKeys; not over anything held in a tree, shared with another realm, or orphaned"
+    ],
+    "requires": [
+      {
+        "func": "SetTokenKeys",
+        "clause": "ownsAll(keys) \u0026\u0026 len(keys) \u003c= cap(keys)"
+      }
+    ],
+    "callbacks": [],
+    "refused": [],
+    "vacuity": {
+      "contracts": "PASS",
+      "bodies": "PASS",
+      "vacuous": [],
+      "unread": []
+    },
+    "model": [
+      "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+      "realms, gas and persistence are not modelled at all",
+      "a proof is only as good as its specification",
+      "this source is an excerpt of gno.land/r/gov/dao/treasury/v0, not the package as deployed"
+    ]
+  }
+}

@@ -1,0 +1,143 @@
+# CI on the filtered repo. The no-prover stages run on every push and pull
+# request; the prover stages stay manual (workflow_dispatch) because a CI
+# runner has no image-registry access and this machine runs one prover at a
+# time.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GNO_REPO: ${{ vars.GNO_REPO || 'https://github.com/gnolang/gno' }}
+
+defaults:
+  run:
+    working-directory: tools/gnoprove
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - name: gno tree at GNO_COMMIT
+        run: |
+          git clone --filter=blob:none "$GNO_REPO" ../../gno
+          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
+          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
+          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - run: sh ci.sh unit
+      - run: sh ci.sh oracle
+      - run: sh check-verbatim.sh
+      - run: sh check-readme.sh
+      - run: sh check-specref.sh
+      - run: sh check-sugar.sh
+      - run: sh check-filetests.sh -ci
+      - run: sh gen-exposure.sh -ci
+      - run: sh check-coverage.sh
+
+  # Prover stages: manual only (no image registry in CI, one prover at a time).
+  front:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - name: gno tree at GNO_COMMIT
+        run: |
+          git clone --filter=blob:none "$GNO_REPO" ../../gno
+          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
+          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
+          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - run: sh ci.sh front
+
+  cache:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - name: gno tree at GNO_COMMIT
+        run: |
+          git clone --filter=blob:none "$GNO_REPO" ../../gno
+          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
+          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
+          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - run: sh ci.sh cache
+
+  untested:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - name: gno tree at GNO_COMMIT
+        run: |
+          git clone --filter=blob:none "$GNO_REPO" ../../gno
+          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
+          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
+          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - run: sh ci.sh untested
+
+  # amd64 runners run the pinned linux/amd64 image natively.
+  prover:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - name: gno tree at GNO_COMMIT
+        run: |
+          git clone --filter=blob:none "$GNO_REPO" ../../gno
+          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
+          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
+          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - run: sh ci.sh prover
+
+  measure:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - name: gno tree at GNO_COMMIT
+        run: |
+          git clone --filter=blob:none "$GNO_REPO" ../../gno
+          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
+          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
+          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - run: sh ci.sh measure

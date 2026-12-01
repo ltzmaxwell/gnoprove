@@ -1,0 +1,31 @@
+# One-line diagnoses of DISAGREE rows, read by `filetests score` (T104b); a row not listed gets the generic one.
+# zrealm_banker_*: own:banker rows use the generic diagnosis ("a banker panic is not checked by the model").
+interrealm_final_omarsy.txtar:gno.land/r/demo/alice the write runs under alice but the authority is main's: peter.F returns a closure over the slice main handed it, so main's creating call asserts the slice and fails (the txtar set rule credits that failure to this row)
+zrealm_cross_closuresib.gno cross(rlm) with a stale or sibling rlm is a dynamic VM check the model does not state (rlm identity is not tracked)
+zrealm_cross_ifacestale.gno cross(rlm) with a stale rlm through an interface: not modelled (rlm identity is not tracked)
+zrealm_cross_stalerlm.gno cross(rlm) with a captured, stale rlm: not modelled (rlm identity is not tracked)
+zrealm_sub_stale_cross.gno cross(rlm) with a stale sub-realm rlm: not modelled (rlm identity is not tracked)
+zrealm_crossrealm15b.gno cannot cur-call: the VM's error is raised in the imported realm's code, not in the realm under proof (OTHER, not a finding)
+zrealm_crossrealm16b.gno cannot cur-call: as crossrealm15b (raised in the imported realm's code; OTHER)
+zrealm_crossrealm17b.gno cannot cur-call: V's own call site, `crossrealm.CallFooerFooCur(cur)` (the variant 17c comments out); refused, AGREE
+zrealm_crossrealm17c.gno cannot cur-call: V calls with cross(cur); the panic is raised inside the imported realm's code (OTHER)
+zrealm_crossrealm18b.gno cannot cur-call: as crossrealm15b, through a stored interface value (OTHER)
+zrealm_crossrealm18c.gno cannot cur-call: as crossrealm18b (OTHER)
+zrealm_crossrealm2.gno the write is in the imported realm (tests.ModifyTestRealmObject through &somevalue, a slot of ours of its type); proved alone, that write fails for permission (no spec), so its write check is never reached
+zrealm_crossrealm25a.gno the write is in the imported crossrealm_b.IncrementObject (*ptr into our object); proved alone it fails first at a type assertion, so no write check is reached
+zrealm_crossrealm3.gno the write is in the imported realm (TestRealmObject.Modify on our package variable of its type; the VM checks the slot's base); proved alone it fails for permission (no spec), so its write check is never reached
+zrealm_crossrealm7.gno the write is in /p/ code (tests.ModifyTestRealmObject2a) to its own package variable after init: /p/ calls carry no write check (§3.3 frozen state, §6 row 3)
+zrealm_crossrealm8.gno as crossrealm7 (ModifyTestRealmObject2b)
+zrealm_crossrealm10.gno as crossrealm7 (ModifyTestRealmObject2c)
+zrealm_readonly_recv_method.gno a /p/ method writes the /p/ package's frozen state: /p/ code carries no write check (§6 row 3 not implemented)
+zrealm_launder_d_pattack_direct.gno the write is in /p/ launderattack.TamperDirect under our ctx (row 7): a /p/ call carries no write check on its arguments
+zrealm_launder_f_pattack_receiver.gno as launder_d, through a /p/ method on our own literal receiver (row 6: no borrow)
+zrealm_launder_n_stdlib_recv.gno as launder_d, through a stdlib method (base64 Encode into the victim's buffer)
+zrealm_v2_foreign_mutate_unreal_bytes.gno the write is in the imported crossrealm_d.MutateBytes; proved alone its write check fails for permission, not at rlm(bz)
+zrealm_cur_persist_closure.gno storing a realm value (a closure capture) is not refused: §6 row 4 not implemented
+zrealm_cur_persist_struct.gno storing a realm value in a field is not refused: §6 row 4 not implemented
+zrealm_cur_persist_var.gno storing a realm value in a package variable is not refused: §6 row 4 not implemented
+zrealm_sub_persist.gno storing a sub-realm value is not refused: §6 row 4 not implemented
+zrealm_launder_g_typepun.gno the conversion from a foreign-readonly value is a path cut in the model (§1), so it verifies with no failure reported (sound for partial correctness)
+zrealm_launder_rdata_construct.gno a composite literal of a foreign /r/ type is not refused: §6 row 6 not implemented
+zrealm_v2_construction_composite_fail.gno a composite literal of a foreign /r/ type is not refused: §6 row 6 not implemented

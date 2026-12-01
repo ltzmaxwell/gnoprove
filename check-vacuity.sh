@@ -1,0 +1,44 @@
+#!/bin/sh
+# A proof under a contract nothing can satisfy, or after a loop nothing
+# reaches, succeeds while meaning nothing -- so "verified" alone is not a
+# result. This asks both questions of every contract in testdata.
+# vacuous.gno and unreachable.gno are the negatives: they must fail.
+set -e
+cd "$(dirname "$0")"
+Z3FLAG=""
+[ -n "$Z3" ] && Z3FLAG="-z3 $Z3"
+bad=0
+unchecked=0
+FILES=$(find corpus/gno.land -name '*.gno' | grep -v -e 'corpus/gno.land/r/gnoland/blog/blog.gno' -e 'corpus/gno.land/r/gnoland/blog/gnoblog.gno' -e 'corpus/gno.land/r/gnoland/blog/util.gno' -e 'corpus/gno.land/r/gnoland/wugnot/wugnot.gno' -e 'corpus/gno.land/r/gov/dao/dao.gno' -e 'corpus/gno.land/r/gov/dao/types.gno' | sort)
+for f in testdata/*.gno $FILES; do
+  # bad.gno is a file of deliberate failures -- its contracts are meant not
+  # to hold, so asking whether they are satisfiable is the wrong question.
+  # loops-raw and loops-view are the ones run.sh leaves out because they do
+  # not finish; probing them would only rediscover that. f3witness is a
+  # soundness negative run.sh gates by -verify, not a vacuity question.
+  case "$f" in *vacuous.gno|*unreachable.gno|*bad.gno|*badinvariant.gno|*loops-raw.gno|*loops-view.gno|*f3witness.gno) continue;; esac
+  out=$(./gnoprove -partial -vacuity $Z3FLAG "$f" 2>&1) || {
+    echo "$out" | grep -E "VACUOUS|UNREACHABLE|NOT CHECKED" || echo "$f: $out"
+    bad=$((bad + 1))
+  }
+  # A probe the backend could not run through is not a pass: it is counted,
+  # named, and the tool now exits 1 on it, so it fails the sweep too.
+  if echo "$out" | grep -q INCONCLUSIVE; then
+    unchecked=$((unchecked + 1))
+    echo "  unchecked: $(basename "$f")"
+  fi
+done
+# The negatives, the other way round: they must report. One contract that
+# nothing can satisfy, one body that nothing can run to the end.
+for neg in testdata/vacuous.gno testdata/unreachable.gno; do
+  if ./gnoprove -partial -vacuity $Z3FLAG "$neg" > /dev/null 2>&1; then
+    echo "$neg was NOT caught -- the check is not working"
+    bad=$((bad + 1))
+  fi
+done
+if [ "$bad" -eq 0 ]; then
+  echo "vacuity: every contract holds up, both negatives caught, $unchecked file(s) the backend could not run through (not checked is not a pass)"
+else
+  echo "vacuity: $bad files to look at, $unchecked the backend could not run through"
+fi
+exit $bad

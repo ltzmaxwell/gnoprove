@@ -1,0 +1,449 @@
+package main
+
+// The exposed set, frame half (gnoprove-realms.md §3): a literal or a local's
+// address that leaves the frame is held by code that can run at any re-entry
+// point, so there the captured cells and the escaped slots are forgotten.
+
+import (
+	"fmt"
+	"go/types"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/gnolang/gno/gnovm/pkg/gnolang"
+)
+
+// escCell is a local's slot whose address left the frame: loc is the cell
+// location, gno the local, why how it left.
+type escCell struct {
+	loc, gno, why string
+	typ           types.Type
+}
+
+// escapeScan finds, in fd's body, each function literal and &local whose
+// value may leave the frame, with how it left ("" when it stays).
+func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
+	t.litEsc, t.refEsc = map[*gnolang.FuncLitExpr]string{}, map[*gnolang.RefExpr]string{}
+	t.mvEsc = map[*gnolang.SelectorExpr]string{}
+	t.escEnv, t.escCells = map[string]string{}, nil
+	if fd == nil || fd.Body == nil || t.ti == nil || t.stampMode() == "p" {
+		return
+	}
+	fname := gnoDisplayName(fd)
+	body := gnolang.Body(fd.Body)
+	gnolang.Transcribe(&gnolang.BlockStmt{Body: body}, func(ns []gnolang.Node, ftype gnolang.TransField, idx int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if stage != gnolang.TRANS_ENTER {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		switch x := n.(type) {
+		case *gnolang.FuncLitExpr:
+			t.litEsc[x] = t.valueFlow(ns, ftype, idx, body, fname, false, 0)
+			if t.litEsc[x] == "" {
+				t.litEsc[x] = t.litHeld(x) // an own callee kept it, and handed it out
+			}
+		case *gnolang.RefExpr:
+			if nm, ok := x.X.(*gnolang.NameExpr); ok && !t.ti.isGlobal(nm.GetSpan()) {
+				t.refEsc[x] = t.valueFlow(ns, ftype, idx, body, fname, true, 0)
+			}
+		case *gnolang.SelectorExpr:
+			// a method value carries its receiver: &x for a pointer method on a local
+			if ftype != gnolang.TRANS_CALL_FUNC && !t.ti.isPackage(x.X.GetSpan()) && t.ti.methodOf(x.GetSpan(), string(x.Sel)) != nil {
+				t.mvEsc[x] = t.valueFlow(ns, ftype, idx, body, fname, false, 0)
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+}
+
+// litHeld is how the literal x left the realm by the points-to flow, though
+// its frame only handed it to an own function; "" when it stays.
+func (t *translator) litHeld(x *gnolang.FuncLitExpr) string {
+	if t.pt == nil {
+		return ""
+	}
+	sp := x.GetSpan()
+	for _, ctx := range []string{"", "@x"} {
+		o := fmt.Sprintf("%s:%d:%d%s", strings.ReplaceAll(t.ti.self, ".", "_"), sp.Pos.Line, sp.Pos.Column, ctx)
+		if t.pt.live["lit|"+o] {
+			return "handed to an own function, and it left the realm by " + t.pt.exposed[o][0]
+		}
+	}
+	return ""
+}
+
+// valueFlow is how the value at the end of ns leaves the frame, or "": called
+// in place, passed to this package's own function, or bound to a local whose
+// every use keeps it. ptr: the value is a pointer, which a deref or a field
+// access through keeps.
+func (t *translator) valueFlow(ns []gnolang.Node, ftype gnolang.TransField, idx int, body gnolang.Body,
+	fname string, ptr bool, depth int) string {
+	if len(ns) == 0 {
+		return "used as a value"
+	}
+	at := func(n gnolang.Node) string {
+		return fmt.Sprintf("%s:%d", t.ti.self, n.GetSpan().Pos.Line)
+	}
+	switch p := ns[len(ns)-1].(type) {
+	case *gnolang.CallExpr:
+		if ftype == gnolang.TRANS_CALL_FUNC {
+			return ""
+		}
+		if t.ownStaticCallee(p) {
+			return "" // its contract carries what it is handed
+		}
+		// a library function may store it in an object a holder reaches
+		return "handed to " + callText(p.Func)
+	case *gnolang.StarExpr:
+		if ptr {
+			return ""
+		}
+	case *gnolang.SelectorExpr:
+		if ptr && ftype == gnolang.TRANS_SELECTOR_X {
+			if m := t.ti.methodOf(p.GetSpan(), string(p.Sel)); m != nil && m.Pkg() != t.ti.pkg {
+				return "the receiver of " + callText(p)
+			}
+			return ""
+		}
+	case *gnolang.ReturnStmt:
+		return "returned by " + fname
+	case *gnolang.AssignStmt:
+		if ftype == gnolang.TRANS_ASSIGN_RHS && len(p.Lhs) == len(p.Rhs) && idx < len(p.Lhs) {
+			if nm, ok := p.Lhs[idx].(*gnolang.NameExpr); ok && !t.ti.isGlobal(nm.GetSpan()) && nm.Name != "_" {
+				return t.localFlow(string(nm.Name), nm, body, fname, ptr, depth)
+			}
+			return "stored into " + exprSrc(p.Lhs[idx]) + " at " + at(p)
+		}
+	case *gnolang.ValueDecl:
+		if !p.Const && len(p.NameExprs) == len(p.Values) && idx < len(p.NameExprs) {
+			nm := &p.NameExprs[idx]
+			return t.localFlow(string(nm.Name), nm, body, fname, ptr, depth)
+		}
+	}
+	return "used as a value at " + at(ns[len(ns)-1])
+}
+
+// localFlow is valueFlow for a value bound to the local name: the first use
+// of it that lets the value go.
+func (t *translator) localFlow(name string, def *gnolang.NameExpr, body gnolang.Body, fname string, ptr bool, depth int) string {
+	if depth > 3 {
+		return "bound to " + name
+	}
+	why := ""
+	gnolang.Transcribe(&gnolang.BlockStmt{Body: body}, func(ns []gnolang.Node, ftype gnolang.TransField, idx int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if why != "" || stage != gnolang.TRANS_ENTER {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		x, ok := n.(*gnolang.NameExpr)
+		if !ok || string(x.Name) != name || x.GetSpan() == def.GetSpan() || ftype == gnolang.TRANS_ASSIGN_LHS {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		if w := t.valueFlow(ns, ftype, idx, body, fname, ptr, depth+1); w != "" {
+			why = w
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return why
+}
+
+// ownStaticCallee: call goes to a function or method this package declares,
+// whose contract carries what it is handed.
+func (t *translator) ownStaticCallee(call *gnolang.CallExpr) bool {
+	switch f := call.Func.(type) {
+	case *gnolang.NameExpr:
+		if t.ti.isGlobal(f.GetSpan()) || t.locals[string(f.Name)] || t.ti.isLocalVar(f.GetSpan()) {
+			return false
+		}
+		fn := t.ti.externFuncAt(f.GetSpan(), string(f.Name))
+		return fn == nil && t.declared[ident(string(f.Name))] || fn != nil && fn.Pkg() == t.ti.pkg
+	case *gnolang.SelectorExpr:
+		if t.ti.isPackage(f.X.GetSpan()) {
+			return false
+		}
+		m := t.ti.methodOf(f.GetSpan(), string(f.Sel))
+		if m == nil || m.Pkg() != t.ti.pkg {
+			return false
+		}
+		sig, _ := m.Type().(*types.Signature)
+		return sig != nil && sig.Recv() != nil && !types.IsInterface(sig.Recv().Type())
+	}
+	return false
+}
+
+// callText is a callee as written: pkg.F, x.M, f.
+func callText(e gnolang.Expr) string {
+	switch x := e.(type) {
+	case *gnolang.NameExpr:
+		return string(x.Name)
+	case *gnolang.SelectorExpr:
+		return exprSrc(x.X) + "." + string(x.Sel)
+	}
+	return "a function value"
+}
+
+// exprSrc is a short rendering of a store target.
+func exprSrc(e gnolang.Expr) string {
+	switch x := e.(type) {
+	case *gnolang.NameExpr:
+		return string(x.Name)
+	case *gnolang.SelectorExpr:
+		return exprSrc(x.X) + "." + string(x.Sel)
+	case *gnolang.IndexExpr:
+		return exprSrc(x.X) + "[...]"
+	case *gnolang.StarExpr:
+		return "*" + exprSrc(x.X)
+	case *gnolang.CallExpr:
+		return callText(x.Func) + "(...)"
+	}
+	return "a value"
+}
+
+// noteExposed records one EXPOSED entry, once.
+func (t *translator) noteExposed(entry string) {
+	if !slices.Contains(t.exposed, entry) {
+		t.exposed = append(t.exposed, entry)
+	}
+}
+
+// exposedLine is the EXPOSED line: every object that left the realm, and how.
+func (t *translator) exposedLine() string {
+	if len(t.exposed) == 0 {
+		return ""
+	}
+	return "EXPOSED (left the realm; forgotten at every re-entry point): " + strings.Join(t.exposed, "; ")
+}
+
+// litEscaped notes, as the literal x is lifted into obj, that it leaves the
+// frame: its env is lent at every re-entry point, its captured cells with it.
+func (t *translator) litEscaped(x *gnolang.FuncLitExpr, obj string, reads []string) {
+	why := t.litEsc[x]
+	if why == "" {
+		return
+	}
+	for _, r := range reads {
+		if len(t.cellLocs(r)) == 0 {
+			continue // a copy: nothing the holder can write
+		}
+		t.escEnv[obj] = why
+		t.noteExposed(fmt.Sprintf("%s (captured by the literal at %s:%d, %s)", r, t.ti.self, x.GetSpan().Pos.Line, why))
+	}
+}
+
+// refEscaped notes &x leaving the frame: x's slot is forgotten at every
+// re-entry point. loc is the cell's location.
+func (t *translator) refEscaped(x *gnolang.RefExpr, locs []string) {
+	why := t.refEsc[x]
+	nm, ok := x.X.(*gnolang.NameExpr)
+	if why == "" || !ok {
+		return
+	}
+	for _, l := range locs {
+		if !slices.ContainsFunc(t.escCells, func(c escCell) bool { return c.loc == l }) {
+			t.escCells = append(t.escCells, escCell{loc: l, gno: string(nm.Name), why: why, typ: t.ti.at(nm.GetSpan())})
+		}
+	}
+	t.noteExposed(fmt.Sprintf("%s (its address, taken at %s:%d, %s)", nm.Name, t.ti.self, x.GetSpan().Pos.Line, why))
+}
+
+// envEscapes: the closure obj left the frame, or holds a cell whose address did.
+func (t *translator) envEscapes(obj string) bool {
+	if _, ok := t.escEnv[obj]; ok {
+		return true
+	}
+	for _, c := range t.envCaps[obj] {
+		for _, e := range t.escCells {
+			if e.gno == c.gno {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// lendKind is why a call lends: it may run a literal sharing a cell (runLit),
+// it is a re-entry point (re), its callee is a stub needing nothing (stub).
+type lendKind struct{ runLit, re, stub bool }
+
+// lent is what one lend marker gives up.
+type lent struct {
+	objs  map[string]bool
+	all   bool // the shared cells go too
+	cells []escCell
+}
+
+func (l lent) shared(s []sharedCell) []sharedCell {
+	if l.all {
+		return s
+	}
+	return nil
+}
+
+// lentAt decides, for lend marker n, which closures and slots it lends.
+func (t *translator) lentAt(n int) lent {
+	k, ok := t.lendKind[n]
+	if !ok {
+		k = lendKind{runLit: true}
+	}
+	skip := t.lendSkip[n]
+	out := lent{objs: map[string]bool{}, all: k.runLit}
+	for _, e := range t.envObjs {
+		if k.runLit && !skip[e.obj] || k.re && t.envEscapes(e.obj) && (!skip[e.obj] || k.stub) {
+			out.objs[e.obj] = true
+			if k.re && t.envEscapes(e.obj) {
+				out.all = true
+			}
+		}
+	}
+	if k.re {
+		out.cells = t.escCells
+	}
+	return out
+}
+
+// reentryCall: the call is a re-entry point, or reaches one in this package.
+func (t *translator) reentryCall(name string, call *gnolang.CallExpr) bool {
+	return t.dynamic[name] || t.reenterCalls[call] || t.passesOwnFunc(call) || t.callsIntoFor(name, call) != "" ||
+		t.reContract[strings.TrimSuffix(name, "_call")] && strings.HasSuffix(name, "_call") || t.reentReach[name] ||
+		t.opaqueCall(name)
+}
+
+// cellLocs are the locations of the local name's slot when it lives in a
+// cell or a box: what a holder of its address, or of a closure, can write.
+func (t *translator) cellLocs(name string) []string {
+	if r, ok := t.rename[name]; ok && strings.Contains(r, ".") {
+		if _, boxed := t.boxedStruct[name]; !boxed {
+			return []string{r} // a capture of the enclosing literal: its cell
+		}
+	}
+	if cell, ok := t.boxed[name]; ok {
+		return []string{cellName(name) + "." + cell}
+	}
+	if key, ok := t.boxedStruct[name]; ok {
+		base := cellName(name)
+		if loc, ok := t.boxCell[name]; ok {
+			base = loc
+		}
+		owner := t.heapOwner(key)
+		t.heapFieldsFor(owner, t.structType[key])
+		var out []string
+		for _, f := range t.fields[key] {
+			out = append(out, base+"."+owner+"_"+f.name)
+		}
+		return out
+	}
+	return nil
+}
+
+// reentryReach are this package's functions that reach a re-entry point
+// through their own calls: a call to one is a re-entry point for the frame.
+func (t *translator) reentryReach() map[string]bool {
+	out := maps.Clone(t.dynCallers)
+	for changed := true; changed; {
+		changed = false
+		for m, callees := range t.globalCalls {
+			if out[m] {
+				continue
+			}
+			for c := range callees {
+				if out[c] {
+					out[m], changed = true, true
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+// frameMayEscape: some literal or &local of the function leaves its frame.
+func (t *translator) frameMayEscape() bool {
+	for _, w := range t.litEsc {
+		if w != "" {
+			return true
+		}
+	}
+	for _, w := range t.refEsc {
+		if w != "" {
+			return true
+		}
+	}
+	for _, w := range t.mvEsc {
+		if w != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// methodValueEscaped notes a method value leaving the frame: its receiver's
+// slot (a local's cell or box) or, through a pointer local, the object's fields.
+func (t *translator) methodValueEscaped(x *gnolang.SelectorExpr) {
+	why := t.mvEsc[x]
+	nm, ok := x.X.(*gnolang.NameExpr)
+	if why == "" || !ok || t.ti.isGlobal(nm.GetSpan()) {
+		return
+	}
+	locs := t.cellLocs(string(nm.Name))
+	if len(locs) == 0 {
+		if p, ok := nonNil(t.ti.at(nm.GetSpan())).Underlying().(*types.Pointer); ok {
+			key := t.typeNameOf(p.Elem())
+			if _, known := t.fields[key]; known {
+				owner := t.heapOwner(key)
+				var scratch []string
+				base := t.expr(nm, &scratch, "")
+				for _, f := range t.fields[key] {
+					locs = append(locs, base+"."+owner+"_"+f.name)
+				}
+			}
+		}
+	}
+	for _, l := range locs {
+		if !slices.ContainsFunc(t.escCells, func(c escCell) bool { return c.loc == l }) {
+			t.escCells = append(t.escCells, escCell{loc: l, gno: string(nm.Name), why: why})
+		}
+	}
+	t.noteExposed(fmt.Sprintf("%s (the receiver of the method value %s.%s at %s:%d, %s)", nm.Name, nm.Name, x.Sel, t.ti.self, x.GetSpan().Pos.Line, why))
+}
+
+// envFieldType is the declared type of a, when a is one capture of a closure
+// object of this body (obj.litN_env_x), or "".
+func (t *translator) envFieldType(a string) string {
+	for _, e := range t.envObjs {
+		f, ok := strings.CutPrefix(a, e.obj+".")
+		if !ok || strings.ContainsAny(f, ".()[ ") {
+			continue
+		}
+		for _, d := range t.envFields {
+			if typ, ok := strings.CutPrefix(strings.TrimSpace(d), "field "+f+": "); ok {
+				return typ
+			}
+		}
+	}
+	return ""
+}
+
+// lendArgType is the type of the i-th Viper argument when it reads through a
+// closure env of this body (so it is read before a lend), or "".
+func (t *translator) lendArgType(call *gnolang.CallExpr, args []string, i int) string {
+	reads := false
+	for _, e := range t.envObjs {
+		if strings.Contains(args[i], e.obj+".") {
+			reads = true
+		}
+	}
+	if !reads {
+		return ""
+	}
+	if typ := t.envFieldType(args[i]); typ != "" {
+		return typ
+	}
+	switch {
+	case len(args) == len(call.Args):
+		return t.viperOf(t.ti.at(call.Args[i].GetSpan()))
+	case len(args) == len(call.Args)+1 && i > 0:
+		return t.viperOf(t.ti.at(call.Args[i-1].GetSpan()))
+	}
+	return "" // a receiver read through an env: left in place
+}

@@ -1,0 +1,621 @@
+package main
+
+// Structural checks over the emitted Viper, run after every file is
+// written. Each catches a fault that costs the backend a whole file, and
+// each has caught a real one: a call to nothing (a keyword-named local, a
+// boxed parameter's lost rename, a method on an anonymous interface), a
+// field nothing declares (a method value read as a field, a promoted field
+// read off the struct that embeds it), and a wrong argument count (a local
+// variadic call passing its arguments flat), and a parameter with no name.
+
+import (
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Viper keywords and built-ins, which are not calls to anything we declare.
+var viperBuiltin = map[string]bool{}
+
+func init() {
+	for w := range viperKeywords {
+		viperBuiltin[w] = true
+	}
+	for _, w := range strings.Fields(`range int bool ref distinct string`) {
+		viperBuiltin[w] = true
+	}
+}
+
+var (
+	reComment = regexp.MustCompile(`(?m)//.*$`)
+	reDecl    = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt)\s+(\w+)`)
+	reCtor    = regexp.MustCompile(`(\w+_v_mk)\s*\(`)
+	reCall    = regexp.MustCompile(`([A-Za-z_]\w*)\s*\(`)
+)
+
+// undeclaredCalls names everything the file calls that it never declares.
+// A call to nothing costs the backend the whole file, and the translator has
+// produced them three ways: a keyword-named local, a boxed parameter's lost
+// rename, and a method on an anonymous interface type.
+func undeclaredCalls(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	declared := map[string]bool{}
+	for _, m := range reDecl.FindAllStringSubmatch(src, -1) {
+		declared[m[1]] = true
+	}
+	for _, m := range reCtor.FindAllStringSubmatch(src, -1) {
+		declared[m[1]] = true
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range reCall.FindAllStringSubmatchIndex(src, -1) {
+		// Not a selector: `x.f(` is a field, not a global name.
+		if m[2] > 0 && (src[m[2]-1] == '.' || isWordByte(src[m[2]-1])) {
+			continue
+		}
+		name := src[m[2]:m[3]]
+		if declared[name] || viperBuiltin[name] || seen[name] ||
+			strings.HasPrefix(name, "box") || strings.HasPrefix(name, "unbox") {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func isWordByte(b byte) bool {
+	return b == '_' || (b >= '0' && b <= '9') ||
+		(b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+var (
+	reField = regexp.MustCompile(`(?m)^\s*field\s+(\w+)\s*:`)
+	reDtor  = regexp.MustCompile(`\w+_v_mk\(([^)]*)\)`)
+	reNamed = regexp.MustCompile(`(\w+)\s*:`)
+	reSel   = regexp.MustCompile(`(^|[^.])\.([A-Za-z_]\w*)`)
+)
+
+// undeclaredFields names every field the file reads that it never declares.
+// A method value read as a field named a destructor nothing declares; so did
+// a promoted field read off the struct that embeds it.
+func undeclaredFields(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	declared := map[string]bool{}
+	for _, m := range reField.FindAllStringSubmatch(src, -1) {
+		declared[m[1]] = true
+	}
+	for _, m := range reDtor.FindAllStringSubmatch(src, -1) {
+		for _, d := range reNamed.FindAllStringSubmatch(m[1], -1) {
+			declared[d[1]] = true
+		}
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range reSel.FindAllStringSubmatch(src, -1) {
+		if declared[m[2]] || seen[m[2]] {
+			continue
+		}
+		seen[m[2]] = true
+		out = append(out, m[2])
+	}
+	sort.Strings(out)
+	return out
+}
+
+var reSigStart = regexp.MustCompile(`(?:method|function|predicate)\s+(\w+)\(`)
+
+// closeParen returns the index just past the ')' matching the '(' at open-1.
+func closeParen(src string, i int) int {
+	depth := 1
+	for ; i < len(src) && depth > 0; i++ {
+		switch src[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+	}
+	return i
+}
+
+// topLevelArgs counts comma-separated items, respecting nesting.
+func topLevelArgs(s string) int {
+	if strings.TrimSpace(s) == "" {
+		return 0
+	}
+	depth, n := 0, 1
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// arityMismatches names every call whose argument count is not the callee's.
+// A variadic function translated from this file takes one slice, and calls
+// to it passed their arguments flat -- four of them in p/moul/authz.
+func arityMismatches(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	want := map[string]int{}
+	for _, m := range reSigStart.FindAllStringSubmatchIndex(src, -1) {
+		end := closeParen(src, m[1])
+		want[src[m[2]:m[3]]] = topLevelArgs(src[m[1] : end-1])
+	}
+	var out []string
+	for _, m := range reCall.FindAllStringSubmatchIndex(src, -1) {
+		if m[2] > 0 && (src[m[2]-1] == '.' || isWordByte(src[m[2]-1])) {
+			continue
+		}
+		name := src[m[2]:m[3]]
+		n, known := want[name]
+		if !known || viperBuiltin[name] {
+			continue
+		}
+		end := closeParen(src, m[1])
+		if got := topLevelArgs(src[m[1] : end-1]); got != n {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// selfCheck reports faults in the emitted Viper that cost the backend a
+// whole file. They are translator bugs, not refusals: the function thought
+// it had translated. Named INTERNAL so a run says plainly that the fault is
+// ours and not the program's.
+func selfCheck(vpr string) []string {
+	var out []string
+	if got := undeclaredCalls(vpr); len(got) > 0 {
+		out = append(out, "calls what the file never declares: "+strings.Join(got, ", "))
+	}
+	if got := undeclaredFields(vpr); len(got) > 0 {
+		out = append(out, "reads fields the file never declares: "+strings.Join(got, ", "))
+	}
+	if got := arityMismatches(vpr); len(got) > 0 {
+		out = append(out, "calls with the wrong number of arguments: "+strings.Join(got, ", "))
+	}
+	if got := resultArity(vpr); len(got) > 0 {
+		out = append(out, "binds the wrong number of results: "+strings.Join(got, ", "))
+	}
+	if got := duplicateIdentifiers(vpr); len(got) > 0 {
+		out = append(out, "names Viper would see declared twice, which costs the whole file: "+strings.Join(got, ", "))
+	}
+	if got := undeclaredResults(vpr); len(got) > 0 {
+		out = append(out, "contracts naming a result that is not declared: "+strings.Join(got, ", "))
+	}
+	if got := strayTemporaries(vpr); len(got) > 0 {
+		out = append(out, "temporaries used in a body that does not declare them: "+strings.Join(got, ", "))
+	}
+	if got := nonLocalBindings(vpr); len(got) > 0 {
+		out = append(out, "call results bound to something Viper cannot assign: "+strings.Join(got, ", "))
+	}
+	if got := untypedDecls(vpr); len(got) > 0 {
+		out = append(out, "declares a variable with no type, which Viper cannot parse: "+strings.Join(got, ", "))
+	}
+	if got := undeclaredLocals(vpr); len(got) > 0 {
+		out = append(out, "names used in a body that nothing there declares: "+strings.Join(got, ", "))
+	}
+	if got := unnamedParams(vpr); len(got) > 0 {
+		out = append(out, "declares a parameter with no name, which Viper cannot parse: "+strings.Join(got, ", "))
+	}
+	if got := keywordDecls(vpr); len(got) > 0 {
+		out = append(out, "declares a name that is a Viper keyword, which Viper cannot parse: "+strings.Join(got, ", "))
+	}
+	return out
+}
+
+var (
+	reKwDecl    = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field|axiom|label)\s+(\w+)`)
+	reKwLocal   = regexp.MustCompile(`(?m)^\s*var\s+(\w+)\s*:`)
+	reKwReturns = regexp.MustCompile(`returns\s*\(`)
+	reKwParam   = regexp.MustCompile(`^\s*(\w+)\s*:`)
+)
+
+// keywordDecls names every declaration -- method, function, predicate, adt,
+// domain, field, axiom, label, parameter, result or local -- that is a Viper
+// keyword: ident mangles each, so one that is not skipped it.
+func keywordDecls(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	seen := map[string]bool{}
+	var out []string
+	add := func(name string) {
+		if viperKeywords[name] && !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	for _, re := range []*regexp.Regexp{reKwDecl, reKwLocal} {
+		for _, m := range re.FindAllStringSubmatch(src, -1) {
+			add(m[1])
+		}
+	}
+	var opens []int
+	for _, m := range reSigStart.FindAllStringIndex(src, -1) {
+		opens = append(opens, m[1])
+	}
+	for _, m := range reKwReturns.FindAllStringIndex(src, -1) {
+		opens = append(opens, m[1])
+	}
+	for _, open := range opens {
+		for _, p := range splitTopLevel(src[open : closeParen(src, open)-1]) {
+			if m := reKwParam.FindStringSubmatch(p); m != nil {
+				add(m[1])
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+var reNamedParam = regexp.MustCompile(`^\s*[A-Za-z_]\w*\s*:`)
+
+// unnamedParams names every method, function or predicate with a parameter
+// that has no name: a lifted `func(address) bool` emitted `lit4(f: Ref, : Ref)`.
+func unnamedParams(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range reSigStart.FindAllStringSubmatchIndex(src, -1) {
+		name := src[m[2]:m[3]]
+		params := src[m[1] : closeParen(src, m[1])-1]
+		if strings.TrimSpace(params) == "" || seen[name] {
+			continue
+		}
+		for _, p := range splitTopLevel(params) {
+			if !reNamedParam.MatchString(p) {
+				seen[name] = true
+				out = append(out, name)
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+var reBind = regexp.MustCompile(`(?m)^\s*([A-Za-z_][\w, ]*?)\s*:=\s*([A-Za-z_]\w*)\(`)
+
+// resultArity is what a method binds when it is called: `a, b := f(x)` has
+// to match f's own `returns`. The argument side of this caught four wrong
+// calls in p/moul/authz; the result side is the same question asked of the
+// other end.
+func resultArity(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	want := map[string]int{}
+	for _, m := range reSigStart.FindAllStringSubmatchIndex(src, -1) {
+		end := closeParen(src, m[1])
+		rest := src[end:]
+		if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+			rest = rest[:nl]
+		}
+		r := strings.Index(rest, "returns")
+		if r < 0 || strings.TrimSpace(rest[:r]) != "" {
+			continue // no results, or something else on the line
+		}
+		open := end + r + len("returns")
+		for open < len(src) && (src[open] == ' ' || src[open] == '\t') {
+			open++
+		}
+		if open >= len(src) || src[open] != '(' {
+			continue
+		}
+		want[src[m[2]:m[3]]] = topLevelArgs(src[open+1 : closeParen(src, open+1)-1])
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range reBind.FindAllStringSubmatch(src, -1) {
+		n, known := want[m[2]]
+		if !known || n == 0 || seen[m[2]] {
+			continue
+		}
+		if topLevelArgs(m[1]) != n {
+			seen[m[2]] = true
+			out = append(out, m[2])
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+var (
+	reHead   = regexp.MustCompile(`(?m)^(method|function)\s+(\w+)\(`)
+	reResult = regexp.MustCompile(`\bres\d+\b`)
+)
+
+// undeclaredResults names every declaration whose contract mentions a
+// result it does not have. A `// @ pure` function kept the `res0` the rest
+// of the tool teaches, while Viper calls a function's result `result`, and
+// the backend threw away every file that held one.
+func undeclaredResults(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	heads := reHead.FindAllStringSubmatchIndex(src, -1)
+	var out []string
+	for i, m := range heads {
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		// The contract is between the signature's ')' and the body's '{'.
+		from := closeParen(src, m[1])
+		decl := src[m[4]:m[5]]
+		kind := src[m[2]:m[3]]
+		body := strings.IndexByte(src[from:end], '{')
+		if body < 0 {
+			body = end - from
+		}
+		head, contract := src[from:from+body], src[from:from+body]
+		if r := strings.Index(head, "returns"); kind == "method" && r >= 0 {
+			open := from + r + len("returns")
+			for open < len(src) && (src[open] == ' ' || src[open] == '\t') {
+				open++
+			}
+			if open < len(src) && src[open] == '(' {
+				shut := closeParen(src, open+1)
+				contract = src[shut : from+body]
+				head = src[open:shut]
+			}
+		} else {
+			head = ""
+		}
+		declared := map[string]bool{}
+		for _, r := range reResult.FindAllString(head, -1) {
+			declared[r] = true
+		}
+		for _, r := range reResult.FindAllString(contract, -1) {
+			if !declared[r] {
+				out = append(out, decl+" names "+r)
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+var (
+	reSigParams = regexp.MustCompile(`(?m)^(?:unique\s+)?(?:method|function)\s+[\w$]+\(([^)]*)\)`)
+	reParamName = regexp.MustCompile(`(\w+)\s*:`)
+	reTopLevel  = regexp.MustCompile(`(?m)^(?:unique\s+)?(?:method|function|predicate|adt|domain|field)\s+([\w$]+)`)
+	reLocalVar  = regexp.MustCompile(`(?m)^\s+var (\w+):`)
+)
+
+// duplicateIdentifiers names everything Viper would see as declared
+// twice. It has one namespace per file, so a ghost `pure func
+// callerOf` collides with a package function of that name AND with a
+// body's own `callerOf := ...`, and either duplicate is a parse error
+// that costs the whole file -- it cost ownable all three of its proofs
+// once and testdata/agree.gno all of its the next hour. The ghost
+// language lets an author name anything, so this cannot be prevented,
+// only caught before Docker is involved.
+//
+// Two methods may each have a local of one name; a local only clashes
+// with a top-level declaration.
+func duplicateIdentifiers(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	top := map[string]int{}
+	for _, m := range reTopLevel.FindAllStringSubmatch(src, -1) {
+		top[m[1]]++
+	}
+	seen := map[string]bool{}
+	var out []string
+	for name, n := range top {
+		if n > 1 {
+			seen[name] = true
+			out = append(out, name+" (declared "+strconv.Itoa(n)+" times)")
+		}
+	}
+	for _, m := range reLocalVar.FindAllStringSubmatch(src, -1) {
+		if top[m[1]] > 0 && !seen[m[1]] {
+			seen[m[1]] = true
+			out = append(out, m[1]+" (a local and a declaration)")
+		}
+	}
+	// A parameter counts too. r/gnoland/blog has a package-level `b`, and
+	// the prelude's own gnoRem(a, b) names one -- the duplicate cost the
+	// whole file, and this check watched locals only.
+	for _, m := range reSigParams.FindAllStringSubmatch(src, -1) {
+		for _, p := range reParamName.FindAllStringSubmatch(m[1], -1) {
+			if top[p[1]] > 0 && !seen[p[1]] {
+				seen[p[1]] = true
+				out = append(out, p[1]+" (a parameter and a declaration)")
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+var reTmp = regexp.MustCompile(`\btmp\d+\b`)
+
+// strayTemporaries names a temporary used in a body that nothing in that
+// body declares. Temporaries are ours, generated with a shape no author
+// writes, so unlike a general scope check this cannot mistake a user's
+// name for a fault -- and it is the whole class the other checks missed:
+// per-call state draining into the wrong body emitted `unfold
+// ClosureEnv(tmp15)` inside a lifted literal, undeclared there, and the
+// backend threw the file away.
+func strayTemporaries(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	heads := reHead.FindAllStringSubmatchIndex(src, -1)
+	var out []string
+	for i, m := range heads {
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		body := src[m[0]:end]
+		declared := map[string]bool{}
+		for _, d := range reLocalVar.FindAllStringSubmatch(body, -1) {
+			declared[d[1]] = true
+		}
+		seen := map[string]bool{}
+		for _, u := range reTmp.FindAllString(body, -1) {
+			if !declared[u] && !seen[u] {
+				seen[u] = true
+				out = append(out, src[m[4]:m[5]]+" uses "+u)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+var reMultiBind = regexp.MustCompile(`(?m)^\s*([^\n:=]+?)\s*:=\s*([A-Za-z_]\w*)\(`)
+var reBareName = regexp.MustCompile(`^[A-Za-z_]\w*$`)
+
+// nonLocalBindings names a call whose results are bound to something that
+// is not a local variable. Viper's method call takes local targets only, so
+// `node.Node_leftNode, updated := Node_Set_g(...)` costs the whole file --
+// and it sat in avl, this project's own flagship example, and in
+// p/jeronimoalbi/pager. The result is caught in a local and the field
+// written after.
+func nonLocalBindings(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	var out []string
+	for _, m := range reMultiBind.FindAllStringSubmatch(src, -1) {
+		// Only a comma at depth zero separates targets: `aloc(a, i).f` is
+		// one target, and splitting it in two reported a fault in slices
+		// that was not there.
+		parts := splitTopLevel(m[1])
+		if len(parts) < 2 {
+			continue
+		}
+		for _, p := range parts {
+			if !reBareName.MatchString(strings.TrimSpace(p)) {
+				out = append(out, strings.TrimSpace(p)+" := "+m[2]+"(...)")
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// splitTopLevel cuts a target list at the commas that separate it, leaving
+// those inside a call or an index alone.
+func splitTopLevel(s string) []string {
+	var out []string
+	depth, last := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, s[last:i])
+				last = i + 1
+			}
+		}
+	}
+	return append(out, s[last:])
+}
+
+var (
+	reBodyHead = regexp.MustCompile(`(?m)^(?:unique\s+)?(method|function|predicate|adt|domain|field)\s+(\w+)`)
+	reBinder   = regexp.MustCompile(`\b([A-Za-z_]\w*):\s+[A-Za-z]|\blet\s+([A-Za-z_]\w*)\s*==`)
+	reBaseUse  = regexp.MustCompile(`(?:^|[^\w.$])([A-Za-z_]\w*)\.[A-Za-z_]`)
+	reTarget   = regexp.MustCompile(`(?m)^\s*([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*:=`)
+)
+
+// undeclaredLocals names an identifier a method or function body reads a
+// field of, or assigns, that neither its signature nor a binder declares:
+// an addressed local's cell written before anything allocated it.
+func undeclaredLocals(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
+	global := map[string]bool{}
+	for _, m := range reAnyDecl.FindAllStringSubmatch(src, -1) {
+		global[m[1]] = true
+	}
+	var out []string
+	for i, m := range heads {
+		kind := src[m[2]:m[3]]
+		if kind != "method" && kind != "function" && kind != "predicate" {
+			continue
+		}
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		body := src[m[0]:end]
+		declared := map[string]bool{"result": true}
+		for _, d := range reBinder.FindAllStringSubmatch(body, -1) {
+			declared[d[1]+d[2]] = true
+		}
+		var used []string
+		for _, u := range reBaseUse.FindAllStringSubmatch(body, -1) {
+			used = append(used, u[1])
+		}
+		for _, u := range reTarget.FindAllStringSubmatch(body, -1) {
+			for _, n := range strings.Split(u[1], ",") {
+				used = append(used, strings.TrimSpace(n))
+			}
+		}
+		for _, line := range reContract.FindAllString(body, -1) {
+			used = append(used, contractNames(line, global)...)
+		}
+		seen := map[string]bool{}
+		for _, u := range used {
+			if !declared[u] && !seen[u] {
+				seen[u] = true
+				out = append(out, src[m[4]:m[5]]+" uses "+u)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+var (
+	reContract = regexp.MustCompile(`(?m)^\s*(?:requires|ensures|invariant)\b.*$`)
+	reAnyDecl  = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field|label)\s+(\w+)`)
+	reSpecWord = regexp.MustCompile(`[A-Za-z_$][\w$]*`)
+)
+
+// contractNames lists the bare names a contract line reads: not a field
+// (after '.'), a call (before '('), a builtin or a top-level declaration.
+func contractNames(line string, global map[string]bool) []string {
+	var out []string
+	for _, m := range reSpecWord.FindAllStringIndex(line, -1) {
+		w := line[m[0]:m[1]]
+		before := strings.TrimRight(line[:m[0]], " \t")
+		after := strings.TrimLeft(line[m[1]:], " \t")
+		if viperBuiltin[w] || global[w] || strings.HasSuffix(before, ".") || strings.HasPrefix(after, "(") ||
+			(m[0] > 0 && line[m[0]-1] >= '0' && line[m[0]-1] <= '9') {
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+var reUntypedDecl = regexp.MustCompile(`(?m)^\s*var\s+(\w+):\s*$`)
+
+// untypedDecls names a `var x:` with nothing after the colon: a name whose
+// type the translator never learned, which costs the whole file.
+func untypedDecls(vpr string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range reUntypedDecl.FindAllStringSubmatch(vpr, -1) {
+		if !seen[m[1]] {
+			seen[m[1]] = true
+			out = append(out, m[1])
+		}
+	}
+	sort.Strings(out)
+	return out
+}

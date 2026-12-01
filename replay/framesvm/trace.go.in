@@ -1,0 +1,67 @@
+package gnolang
+
+// T57 overlay (go build -overlay): installCrossingCur reports each realm
+// frame it mints to FrameTrace. Not part of gno; frames.sh adds it at build.
+
+// FrameHop is one crossing call: the frame minted and the prev it was given.
+type FrameHop struct {
+	Callee, Func string // the crossed-into package and function
+	CallSite     string // package of the code making the call ("" at the tx root)
+	CodeRealm    string // nearest live call frame whose code is a realm or MsgRun package
+	ViaCross     bool   // explicit cross(rlm), not the .origin path
+	CurAddr      string
+	PrevAddr     string
+	PrevPath     string
+	PrevNilPrev  bool // prev is a chain root (its own prev is nil)
+	IsCode       bool // the .grealm natives' formulas, on prev
+	IsUserCall   bool
+	IsUserRun    bool
+	IsUser       bool
+	Depth        int // crossing frames with a Cur below this one
+}
+
+var FrameTrace func(m *Machine, h FrameHop)
+
+func traceCrossing(m *Machine, pkgPath string, crlm TypedValue, viaCross bool) {
+	if FrameTrace == nil {
+		return
+	}
+	fr := m.LastFrame()
+	h := FrameHop{Callee: pkgPath, ViaCross: viaCross}
+	if fr.Func != nil {
+		h.Func = string(fr.Func.Name)
+	}
+	if fr.LastPackage != nil && len(m.Frames) > 1 {
+		h.CallSite = fr.LastPackage.PkgPath
+	}
+	for i := len(m.Frames) - 2; i >= 0; i-- {
+		f := &m.Frames[i]
+		if !f.IsCall() {
+			continue
+		}
+		if h.CodeRealm == "" && (IsRealmPath(f.Func.PkgPath) || IsEphemeralPath(f.Func.PkgPath)) {
+			h.CodeRealm = f.Func.PkgPath
+		}
+		if (f.WithCross || f.DidCrossing) && f.Cur.T != nil {
+			h.Depth++
+		}
+	}
+	sv := derefRealmStruct(&crlm)
+	if sv == nil {
+		FrameTrace(m, h)
+		return
+	}
+	h.CurAddr = sv.Fields[realmFieldAddr].GetString()
+	// What cur.Previous() returns: the new frame's own prev field.
+	pf := sv.Fields[realmFieldPrev]
+	if sv := derefRealmStruct(&pf); sv != nil {
+		h.PrevAddr = sv.Fields[realmFieldAddr].GetString()
+		h.PrevPath = sv.Fields[realmFieldPkgPath].GetString()
+		h.PrevNilPrev = sv.Fields[realmFieldPrev].T == nil
+		h.IsCode = h.PrevPath != ""
+		h.IsUserCall = h.PrevPath == ""
+		h.IsUserRun = realmIsUserRun(h.PrevAddr, h.PrevPath)
+		h.IsUser = h.PrevPath == "" || h.IsUserRun
+	}
+	FrameTrace(m, h)
+}

@@ -1,0 +1,56 @@
+# T104 round 10: the type bound (typebound.go) measured against the flow set on the 25 certified sources and
+# replay/wugnot. Measured with GNOPROVE_TYPEBOUND=1 (the bound applied as the rule), at the commit that adds this
+# file; the bound is computed on every run and TestTypeBoundSuperset holds (flow ⊆ bound on every fixture and
+# testdata/real file), but it is NOT applied to the refusal or the havoc: see the PROPOSE in .pe-progress.
+# 7 of 26 certified sources, 17 clauses; among the fixtures, c104b-twotrees (tree2 shares tree's type).
+refused by the type bound and not by the flow set:
+testdata/certs/commondao-realm.json (testdata/real/commondao/realm.gno):
+  testdata/real/commondao/realm.gno:18: acc(BTree(daos)) && acc(BTree(invites)) && acc(BTree(creators)) [names daos; type *bptree.BPTree reachable from the receiver of the library call daos.Get]
+  testdata/real/commondao/realm.gno:19: acc(daos.fanout) && acc(invites.fanout) && acc(creators.fanout) [names daos; type *bptree.BPTree reachable from the receiver of the library call daos.Get]
+  testdata/real/commondao/realm.gno:20: forall k string :: {bstored(daos, k)} bstored(daos, k) != nil ==> bkeyOf(daos, bstored(daos, k)) == k [names daos; type *bptree.BPTree reachable from the receiver of the library call daos.Get]
+testdata/certs/dao-proxy.json (testdata/real/dao/proxy.gno):
+  testdata/real/dao/proxy.gno:8: accAll(allowedDAOs) && len(allowedDAOs) <= cap(allowedDAOs) [names allowedDAOs; type []string reachable from MustGetProposal's result type]
+  testdata/real/dao/proxy.gno:9: forall k int :: {view(allowedDAOs)[k]} 0 <= k && k < len(view(allowedDAOs)) ==> view(allowedDAOs)[k] != "" && strings.TrimSpace(view(allowedDAOs)[k]) == view(allowedDAOs)[k] [names allowedDAOs; type []string reachable from MustGetProposal's result type]
+testdata/certs/dao-treasury.json (testdata/real/dao/treasury.gno):
+  testdata/real/dao/treasury.gno:9: accAll(tokenKeys) && len(tokenKeys) <= cap(tokenKeys) [names tokenKeys; type []string reachable from SetTokenKeys's parameter types]
+testdata/certs/grc20reg.json (testdata/real/grc20reg.gno):
+  testdata/real/grc20reg.gno:24: forall k string :: {obj(registry, k)} has(registry, k) ==> obj(registry, k) != nil [names registry; type *avl.Tree reachable from the receiver of the library call registry.Has]
+testdata/certs/names-preregister.json (testdata/real/names/preregister.gno):
+  testdata/real/names/preregister.gno:15: accAll(preRegisteredUsers) && len(preRegisteredUsers) <= cap(preRegisteredUsers) [names preRegisteredUsers; type []struct{Name string; Address namereg.address} reachable from an argument of susers.RegisterUserIgnoreCanonical, another realm (an interface there reaches every type)]
+  testdata/real/names/preregister.gno:16: forall i int :: forall j int :: {view(preRegisteredUsers)[i], view(preRegisteredUsers)[j]} 0 <= i && i < len(view(preRegisteredUsers)) ==> 0 <= j && j < len(view(preRegisteredUsers)) && i < j ==> view(preRegisteredUsers)[i].Name != view(preRegisteredUsers)[j].Name [names preRegisteredUsers; type []struct{Name string; Address namereg.address} reachable from
+testdata/certs/users-store.json (testdata/real/users/store.gno):
+  testdata/real/users/store.gno:17: acc(BTree(nameStore)) && acc(BTree(addressStore)) && acc(BTree(canonicalStore)) && acc(ASet(controllers)) [names nameStore; type *bptree.BPTree reachable from the receiver of the library call nameStore.Has]
+  testdata/real/users/store.gno:18: acc(nameStore.fanout) && acc(addressStore.fanout) && acc(canonicalStore.fanout) [names nameStore; type *bptree.BPTree reachable from the receiver of the library call nameStore.Has]
+  testdata/real/users/store.gno:19: forall a string :: {bstored(addressStore, a)} bstored(addressStore, a) != nil ==> bkeyOf(addressStore, bstored(addressStore, a)) == a [names addressStore; type *bptree.BPTree reachable from the receiver of the library call nameStore.Has]
+  testdata/real/users/store.gno:22: forall a string :: {bstored(addressStore, a)} bstored(addressStore, a) != nil ==> bstored(nameStore, bstored(addressStore, a).(*UserData).username) == bstored(addressStore, a) [names nameStore; type *bptree.BPTree reachable from the receiver of the library call nameStore.Has]
+  testdata/real/users/store.gno:23: forall cn string :: {bstored(canonicalStore, cn)} bstored(canonicalStore, cn) != nil ==> bstored(nameStore, bstored(canonicalStore, cn).(string)) != nil [names nameStore; type *bptree.BPTree reachable from the receiver of the library call nameStore.Has]
+  testdata/real/users/store.gno:24: forall n string :: {bstored(nameStore, n)} bstored(nameStore, n) != nil ==> bstored(addressStore, bkeyOf(addressStore, bstored(nameStore, n))) == bstored(nameStore, n) [names addressStore; type *bptree.BPTree reachable from the receiver of the library call nameStore.Has]
+replay/dao/dao.cert.json (.):
+  .:4: accAll(allowedDAOs) && len(allowedDAOs) <= cap(allowedDAOs) [names allowedDAOs; type []string reachable from MustGetProposal's result type]
+  .:5: forall k int :: {view(allowedDAOs)[k]} 0 <= k && k < len(view(allowedDAOs)) ==> view(allowedDAOs)[k] != "" && strings.TrimSpace(view(allowedDAOs)[k]) == view(allowedDAOs)[k] [names allowedDAOs; type []string reachable from MustGetProposal's result type]
+
+# Variant measured (GNOPROVE_TYPEBOUND=2): entry parameter types not exits, an own type's unexported fields not
+# followed, contract-bound /p/ method receivers and arguments not exits. Still 6 certified sources, 13 clauses:
+# a type bound conflates every object of a type ([]string returned as a fresh copy by AllowedDAOs is our
+# allowedDAOs's type), and an `error` result is an interface, which reaches every type (users-store via RegisterUser).
+refused by the variant and not by the flow set:
+testdata/certs/dao-proxy.json (testdata/real/dao/proxy.gno):
+  testdata/real/dao/proxy.gno:8: accAll(allowedDAOs) && len(allowedDAOs) <= cap(allowedDAOs) [names allowedDAOs; type []string reachable from AllowedDAOs's result type]
+  testdata/real/dao/proxy.gno:9: forall k int :: {view(allowedDAOs)[k]} 0 <= k && k < len(view(allowedDAOs)) ==> view(allowedDAOs)[k] != "" && strings.TrimSpace(view(allowedDAOs)[k]) == view(allowedDAOs)[k] [names allowedDAOs; type []string reachable from AllowedDAOs's result type]
+testdata/certs/dao-treasury.json (testdata/real/dao/treasury.gno):
+  testdata/real/dao/treasury.gno:9: accAll(tokenKeys) && len(tokenKeys) <= cap(tokenKeys) [names tokenKeys; type []string reachable from ListBankerIDs's result type]
+testdata/certs/grc20reg.json (testdata/real/grc20reg.gno):
+  testdata/real/grc20reg.gno:24: forall k string :: {obj(registry, k)} has(registry, k) ==> obj(registry, k) != nil [names registry; type *avl.Tree reachable from the receiver of the library call token.GetSymbol (an interface there reaches every type)]
+testdata/certs/names-preregister.json (testdata/real/names/preregister.gno):
+  testdata/real/names/preregister.gno:15: accAll(preRegisteredUsers) && len(preRegisteredUsers) <= cap(preRegisteredUsers) [names preRegisteredUsers; type []struct{Name string; Address namereg.address} reachable from an argument of susers.RegisterUserIgnoreCanonical, another realm (an interface ther
+  testdata/real/names/preregister.gno:16: forall i int :: forall j int :: {view(preRegisteredUsers)[i], view(preRegisteredUsers)[j]} 0 <= i && i < len(view(preRegisteredUsers)) ==> 0 <= j && j < len(view(preRegisteredUsers)) && i < j ==> view(preRegisteredUsers)[i].Name != view(preRegisteredUsers)[j
+testdata/certs/users-store.json (testdata/real/users/store.gno):
+  testdata/real/users/store.gno:17: acc(BTree(nameStore)) && acc(BTree(addressStore)) && acc(BTree(canonicalStore)) && acc(ASet(controllers)) [names nameStore; type *bptree.BPTree reachable from RegisterUser's result type (an interface there reaches every type)]
+  testdata/real/users/store.gno:18: acc(nameStore.fanout) && acc(addressStore.fanout) && acc(canonicalStore.fanout) [names nameStore; type *bptree.BPTree reachable from RegisterUser's result type (an interface there reaches every type)]
+  testdata/real/users/store.gno:19: forall a string :: {bstored(addressStore, a)} bstored(addressStore, a) != nil ==> bkeyOf(addressStore, bstored(addressStore, a)) == a [names addressStore; type *bptree.BPTree reachable from RegisterUser's result type (an interface there reaches every type)]
+  testdata/real/users/store.gno:22: forall a string :: {bstored(addressStore, a)} bstored(addressStore, a) != nil ==> bstored(nameStore, bstored(addressStore, a).(*UserData).username) == bstored(addressStore, a) [names nameStore; type *bptree.BPTree reachable from RegisterUser's result type (an inte
+  testdata/real/users/store.gno:23: forall cn string :: {bstored(canonicalStore, cn)} bstored(canonicalStore, cn) != nil ==> bstored(nameStore, bstored(canonicalStore, cn).(string)) != nil [names nameStore; type *bptree.BPTree reachable from RegisterUser's result type (an interface there reaches eve
+  testdata/real/users/store.gno:24: forall n string :: {bstored(nameStore, n)} bstored(nameStore, n) != nil ==> bstored(addressStore, bkeyOf(addressStore, bstored(nameStore, n))) == bstored(nameStore, n) [names addressStore; type *bptree.BPTree reachable from RegisterUser's result type (an interface
+replay/dao/dao.cert.json (.):
+  .:4: accAll(allowedDAOs) && len(allowedDAOs) <= cap(allowedDAOs) [names allowedDAOs; type []string reachable from AllowedDAOs's result type]
+  .:5: forall k int :: {view(allowedDAOs)[k]} 0 <= k && k < len(view(allowedDAOs)) ==> view(allowedDAOs)[k] != "" && strings.TrimSpace(view(allowedDAOs)[k]) == view(allowedDAOs)[k] [names allowedDAOs; type []string reachable from AllowedDAOs's result type]

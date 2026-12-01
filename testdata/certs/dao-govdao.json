@@ -1,0 +1,227 @@
+{
+  "schema": "gnoprove/cert/v2",
+  "package": {
+    "path": "gno.land/r/gov/dao/impl/v0",
+    "source": [
+      "corpus/gno.land/r/gov/dao/impl/v0/govdao.gno"
+    ],
+    "scope": "excerpt",
+    "srcHash": "sha256:910cd39f0a9d90fe4f96138aa2a8aa447c28eb0bcd193edf43be3332cd05e6d8",
+    "files": [
+      {
+        "name": "govdao.gno",
+        "hash": "sha256:dddded4c454d761dadcbbdb1b1a5d4d3c5ce29c51c055119e5666817f5cd957f",
+        "lines": 525
+      }
+    ],
+    "coverage": "15 of 31 exported functions of gno.land/r/gov/dao/impl/v0"
+  },
+  "prover": {
+    "name": "gnoprove",
+    "version": "(devel)",
+    "commit": "unknown",
+    "args": [
+      "-excerpt=true"
+    ]
+  },
+  "backend": {
+    "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+    "z3": "5.3.3",
+    "timeout": "10m0s"
+  },
+  "result": {
+    "verdict": "PARTIAL",
+    "summary": "24 of 24 functions proved on 14 premises assumed that nothing checks, 10 premises assumed and tested on the VM by an oracle (check-premises.sh), 13 places where a dynamic call made the model forget state, 6 reads assumed to be functions; vacuity PASS/PASS; an excerpt of gno.land/r/gov/dao/impl/v0, not the package",
+    "proved": [
+      "(*GovDAO).ExecuteProposal",
+      "(*GovDAO).PostCreateProposal",
+      "(*GovDAO).PreCreateProposal",
+      "(*GovDAO).PreExecuteProposal",
+      "(*GovDAO).VoteOnProposal",
+      "(*GovDAO).isValidCall",
+      "(*Law).String",
+      "(*proposalStatus).AbstainPercent",
+      "(*proposalStatus).IsAllowed",
+      "(*proposalStatus).NoPercent",
+      "(*proposalStatus).YesPercent",
+      "(*proposalStatus).totalPower",
+      "(*proposalStatus).votePowerPercent",
+      "(ProposalsStatuses).GetStatus",
+      "NewFilterByTier",
+      "NewLaw",
+      "NewProposalsStatuses",
+      "StringifyProposal",
+      "clampField",
+      "getMembers",
+      "init",
+      "lit1 (generated)",
+      "newEmptyVoteStore",
+      "newProposalStatus"
+    ],
+    "assumed": [],
+    "notCovered": [],
+    "premises": [
+      "ExecuteProposal: GetStatus reads the statuses tree, which this excerpt does not model: one status per id, set once by PostCreateProposal (raw assume)",
+      "PreExecuteProposal: GetStatus reads the statuses tree, which this excerpt does not model: one status per id, set once by PostCreateProposal (raw assume)",
+      "VoteOnProposal: GetStatus reads the statuses tree, which this excerpt does not model: one status per id, set once by PostCreateProposal (raw assume)",
+      "gno0p9_realm_IsCurrent",
+      "inferred ownership: acc(l.Supermajority, 1/2) for (*Law).String",
+      "separation: g assumed disjoint from package state and from the other permissions of (*GovDAO).ExecuteProposal",
+      "separation: g assumed disjoint from package state and from the other permissions of (*GovDAO).PostCreateProposal",
+      "separation: g assumed disjoint from package state and from the other permissions of (*GovDAO).PreExecuteProposal",
+      "separation: g assumed disjoint from package state and from the other permissions of (*GovDAO).VoteOnProposal",
+      "separation: l assumed disjoint from package state and from the other permissions of (*Law).String",
+      "separation: ps assumed disjoint from package state and from the other permissions of (*proposalStatus).AbstainPercent",
+      "separation: ps assumed disjoint from package state and from the other permissions of (*proposalStatus).IsAllowed",
+      "separation: ps assumed disjoint from package state and from the other permissions of (*proposalStatus).NoPercent",
+      "separation: ps assumed disjoint from package state and from the other permissions of (*proposalStatus).YesPercent"
+    ],
+    "premisesTested": [
+      "ErrMemberNotFound is not nil (errors.New never returns it)",
+      "gno0p9_realm_IsCode",
+      "gno0p9_realm_IsUser",
+      "gno0p9_realm_IsUserCall",
+      "strings_Contains",
+      "strings_HasPrefix",
+      "strings_HasSuffix",
+      "strings_Index",
+      "strings_Repeat",
+      "strings_TrimSpace"
+    ],
+    "reads": [
+      "gno0p9_realm_Address",
+      "gno0p9_realm_PkgPath",
+      "gno0p9_realm_Previous",
+      "gno0p9_realm_IsUserRun",
+      "gno0p9_realm_IsEphemeral",
+      "gno0p9_realm_Subpath"
+    ],
+    "reentrancy": [
+      "(*GovDAO).ExecuteProposal: acc(g.GovDAO_pss), acc(g.GovDAO_pss.ProposalsStatuses_BPTree), acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority), acc(statusOf(g, pid).proposalStatus_Accepted), acc(statusOf(g, pid).proposalStatus_Denied), acc(statusOf(g, pid).proposalStatus_DeniedReason)",
+      "(*GovDAO).PostCreateProposal: acc(g.GovDAO_pss), acc(g.GovDAO_pss.ProposalsStatuses_BPTree), acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority)",
+      "(*GovDAO).PreCreateProposal: acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority)",
+      "(*GovDAO).VoteOnProposal: forall:(forall q: Int :: { aloc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_TiersAllowedToVote.slice_arr, q) } statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_TiersAllowedToVote.slice_off \u003c= q \u0026\u0026 q \u003c statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_TiersAllowedToVote.slice_off + statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_TiersAllowedToVote.slice_cap ==\u003e acc(aloc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_TiersAllowedToVote.slice_arr, q).elem_Str)), acc(g.GovDAO_pss), acc(g.GovDAO_pss.ProposalsStatuses_BPTree), acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority), acc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_AbstainVotes), acc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_Accepted), acc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_AllVotes), acc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_Denied), acc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_NoVotes), acc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_TiersAllowedToVote), acc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_TiersAllowedToVote.slice_arr), acc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_TiersAllowedToVote.slice_cap), acc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_TiersAllowedToVote.slice_len), acc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_TiersAllowedToVote.slice_off), acc(statusOf(g, r.dao_VoteRequest_v_ProposalID).proposalStatus_YesVotes)",
+      "(*proposalStatus).totalPower: each element of ps.proposalStatus_TiersAllowedToVote, acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority), acc(ps.proposalStatus_TiersAllowedToVote), acc(ps.proposalStatus_TiersAllowedToVote.slice_arr), acc(ps.proposalStatus_TiersAllowedToVote.slice_cap), acc(ps.proposalStatus_TiersAllowedToVote.slice_len), acc(ps.proposalStatus_TiersAllowedToVote.slice_off)",
+      "(*proposalStatus).votePowerPercent: each element of ps.proposalStatus_TiersAllowedToVote, acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority), acc(ps.proposalStatus_TiersAllowedToVote), acc(ps.proposalStatus_TiersAllowedToVote.slice_arr), acc(ps.proposalStatus_TiersAllowedToVote.slice_cap), acc(ps.proposalStatus_TiersAllowedToVote.slice_len), acc(ps.proposalStatus_TiersAllowedToVote.slice_off)",
+      "(ProposalsStatuses).GetStatus: acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority)",
+      "StringifyProposal: acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority)",
+      "calls into gno.land/r/gov/dao re-enter: it holds whatever code a third realm left there (a realm; first called at line 66)",
+      "calls into gno.land/r/gov/dao/memberstore/v0 re-enter: it holds a func(tn string, tier gno.land/r/gov/dao/memberstore/v0.Tier) bool value since govdao.gno:356",
+      "getMembers: acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority)",
+      "lit1: acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority)",
+      "newEmptyVoteStore: acc(globals().glob_law), acc(globals().glob_law.Law_Supermajority)"
+    ],
+    "measures": [
+      "GovDAO_ExecuteProposal: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "GovDAO_PostCreateProposal: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "GovDAO_PreCreateProposal: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "GovDAO_PreExecuteProposal: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "GovDAO_VoteOnProposal: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "GovDAO_isValidCall: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Law_String: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "NewFilterByTier: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "NewLaw: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "NewProposalsStatuses: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ProposalsStatuses_GetStatus: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "StringifyProposal: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "bptree_BPTree_Get: no body, so nothing checks it terminates (an assumed or external stub)",
+      "bptree_BPTree_Set_g: no body, so nothing checks it terminates (an assumed or external stub)",
+      "bptree_NewBPTree32: no body, so nothing checks it terminates (an assumed or external stub)",
+      "callerOf: terminates (not recursive, no measure needed)",
+      "chain_PackageAddress: no body, so nothing checks it terminates (an assumed or external stub)",
+      "clampField: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "cross: no body, so nothing checks it terminates (an assumed or external stub)",
+      "dao_Executor_Execute: no body, so nothing checks it terminates (an assumed or external stub)",
+      "dao_ProposalID_String: no body, so nothing checks it terminates (an assumed or external stub)",
+      "dao_ProposalRequest_Filter: no body, so nothing checks it terminates (an assumed or external stub)",
+      "dao_Proposal_Author: no body, so nothing checks it terminates (an assumed or external stub)",
+      "dao_Proposal_Description: no body, so nothing checks it terminates (an assumed or external stub)",
+      "dao_Proposal_ExecutorCreationRealm: no body, so nothing checks it terminates (an assumed or external stub)",
+      "dao_Proposal_ExecutorString: no body, so nothing checks it terminates (an assumed or external stub)",
+      "dao_Proposal_Title: no body, so nothing checks it terminates (an assumed or external stub)",
+      "error_Error: no body, so nothing checks it terminates (an assumed or external stub)",
+      "errors_New: no body, so nothing checks it terminates (an assumed or external stub)",
+      "getMembers: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gnoQuo: terminates (not recursive, no measure needed)",
+      "gnoRem: terminates (not recursive, no measure needed)",
+      "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "lit1: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "memberstore_Get: no body, so nothing checks it terminates (an assumed or external stub)",
+      "memberstore_GetTierPower: no body, so nothing checks it terminates (an assumed or external stub)",
+      "memberstore_IterateTiers: no body, so nothing checks it terminates (an assumed or external stub)",
+      "memberstore_MembersByTier_GetMember: no body, so nothing checks it terminates (an assumed or external stub)",
+      "memberstore_MembersByTier_GetTierSize: no body, so nothing checks it terminates (an assumed or external stub)",
+      "memberstore_MembersByTier_SetMember: no body, so nothing checks it terminates (an assumed or external stub)",
+      "memberstore_MembersByTier_SetTier: no body, so nothing checks it terminates (an assumed or external stub)",
+      "memberstore_NewMembersByTier: no body, so nothing checks it terminates (an assumed or external stub)",
+      "newEmptyVoteStore: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "newProposalStatus: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "proposalStatus_AbstainPercent: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "proposalStatus_IsAllowed: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "proposalStatus_NoPercent: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "proposalStatus_YesPercent: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "proposalStatus_totalPower: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "proposalStatus_votePowerPercent: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "sanitize_InlineCode: no body, so nothing checks it terminates (an assumed or external stub)",
+      "slot_reentry: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strEmpty: (no measure: terminates in one step)",
+      "strLt: |a|",
+      "strLtTotal: |a|",
+      "strLtTrans: |a|",
+      "ufmt_Sprintf_2: no body, so nothing checks it terminates (an assumed or external stub)",
+      "ufmt_Sprintf_3: no body, so nothing checks it terminates (an assumed or external stub)",
+      "ufmt_Sprintf_4: no body, so nothing checks it terminates (an assumed or external stub)",
+      "unsafe_OriginCaller: no body, so nothing checks it terminates (an assumed or external stub)",
+      "wrapI64: terminates (not recursive, no measure needed)",
+      "45 bodiless functions (uninterpreted, nothing runs)"
+    ],
+    "invariants": [
+      "law != nil \u0026\u0026 acc(law.Supermajority) -- over law; not over anything held in a tree, shared with another realm, or orphaned"
+    ],
+    "requires": [
+      {
+        "func": "(*GovDAO).ExecuteProposal",
+        "clause": "statusOf(g, pid) != nil ==\u003e owns(statusOf(g, pid).Accepted) \u0026\u0026 owns(statusOf(g, pid).Denied) \u0026\u0026 owns(statusOf(g, pid).DeniedReason)"
+      },
+      {
+        "func": "(*GovDAO).PreExecuteProposal",
+        "clause": "statusOf(g, pid) != nil ==\u003e owns(statusOf(g, pid).Accepted) \u0026\u0026 owns(statusOf(g, pid).Denied) \u0026\u0026 reads(statusOf(g, pid).YesVotes) \u0026\u0026 reads(statusOf(g, pid).NoVotes) \u0026\u0026 ownsAll(statusOf(g, pid).TiersAllowedToVote) \u0026\u0026 len(statusOf(g, pid).TiersAllowedToVote) \u003c= cap(statusOf(g, pid).TiersAllowedToVote)"
+      },
+      {
+        "func": "(*GovDAO).VoteOnProposal",
+        "clause": "statusOf(g, r.ProposalID) != nil \u0026\u0026 owns(statusOf(g, r.ProposalID).Accepted) \u0026\u0026 owns(statusOf(g, r.ProposalID).Denied) \u0026\u0026 reads(statusOf(g, r.ProposalID).AllVotes) \u0026\u0026 reads(statusOf(g, r.ProposalID).YesVotes) \u0026\u0026 reads(statusOf(g, r.ProposalID).NoVotes) \u0026\u0026 reads(statusOf(g, r.ProposalID).AbstainVotes) \u0026\u0026 ownsAll(statusOf(g, r.ProposalID).TiersAllowedToVote) \u0026\u0026 len(statusOf(g, r.ProposalID).TiersAllowedToVote) \u003c= cap(statusOf(g, r.ProposalID).TiersAllowedToVote)"
+      },
+      {
+        "func": "(*proposalStatus).AbstainPercent",
+        "clause": "reads(ps.AbstainVotes) \u0026\u0026 ownsAll(ps.TiersAllowedToVote) \u0026\u0026 len(ps.TiersAllowedToVote) \u003c= cap(ps.TiersAllowedToVote)"
+      },
+      {
+        "func": "(*proposalStatus).IsAllowed",
+        "clause": "ownsAll(ps.TiersAllowedToVote) \u0026\u0026 len(ps.TiersAllowedToVote) \u003c= cap(ps.TiersAllowedToVote)"
+      },
+      {
+        "func": "(*proposalStatus).NoPercent",
+        "clause": "reads(ps.NoVotes) \u0026\u0026 ownsAll(ps.TiersAllowedToVote) \u0026\u0026 len(ps.TiersAllowedToVote) \u003c= cap(ps.TiersAllowedToVote)"
+      },
+      {
+        "func": "(*proposalStatus).YesPercent",
+        "clause": "reads(ps.YesVotes) \u0026\u0026 ownsAll(ps.TiersAllowedToVote) \u0026\u0026 len(ps.TiersAllowedToVote) \u003c= cap(ps.TiersAllowedToVote)"
+      }
+    ],
+    "callbacks": [],
+    "refused": [],
+    "vacuity": {
+      "contracts": "PASS",
+      "bodies": "PASS",
+      "vacuous": [],
+      "unread": []
+    },
+    "model": [
+      "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+      "realms, gas and persistence are not modelled at all",
+      "a proof is only as good as its specification",
+      "this source is an excerpt of gno.land/r/gov/dao/impl/v0, not the package as deployed"
+    ]
+  }
+}
