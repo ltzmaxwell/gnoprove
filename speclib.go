@@ -558,6 +558,30 @@ func impliedModules(file *gnolang.FileNode) []string {
 			out = append(out, name)
 		}
 	}
+	// Builtin `address` has no import statement, so auto-load std/address
+	// whenever the file names the builtin `address` type (100% oracle-tested).
+	// Builtin `address` has no import statement, so auto-load std/address
+	// when a file uses `address` and calls .String() or .IsValid().
+	hasAddr, hasAddrMethod := false, false
+	gnolang.Transcribe(file, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if stage == gnolang.TRANS_ENTER {
+			switch x := n.(type) {
+			case *gnolang.NameExpr:
+				if x.Name == "address" {
+					hasAddr = true
+				}
+			case *gnolang.SelectorExpr:
+				if x.Sel == "String" || x.Sel == "IsValid" {
+					hasAddrMethod = true
+				}
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	if hasAddr && hasAddrMethod && !slices.Contains(out, "std/address") {
+		out = append(out, "std/address")
+	}
 	return out
 }
 

@@ -11,7 +11,6 @@ import (
 
 //@ use "addrset/set"
 //@ use "std/realm"
-//@ use "std/address"
 
 const SignedEvent = "CLASigned"
 
