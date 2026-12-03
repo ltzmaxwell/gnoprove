@@ -27,3 +27,13 @@ gnoprove -audit -sarif examples/verified/vault/vault.gno > gnoprove.sarif
 
 - **AI pass@2**: 5/5 realms verified non-vacuously on live Silicon + Z3 (`19/19` functions, `0` manual `unfold`/`fold`, average `0.26` spec lines per code line); 5/5 security bugs caught with concrete counterexamples and runnable `*_repro_test.gno` witnesses.
 - **Key AI-loop finding** (folded back into `skills/gnoprove-realm/SKILL.md`): `// @ invariant T(x): E` auto-grants permissions for every field referenced in `E`, so including non-empty address/state guards (`c.owner != ""`, `(p.closed || !p.closed)`) eliminates manual `owns`/`reads` lines across all methods.
+
+## Real-World Gno Realm Templates (`avl.Tree`, `ownable`, `chain/banker`, `cur realm`)
+
+Three full Gno realms using `// PKGPATH:`, crossing `cur realm`, `speclib` modules (`avl/ledger`, `std/realm`, `ownable/owner`, `chain/banker`), and realm-level `// @ invariant` — all verified live under `gnoprove -audit`:
+
+| Realm | Gno Features Used | Functions | Good Verdict | Broken Mutant Caught | Repro |
+|---|---|---:|---|---|---|
+| [avl_vault](realms/avl_vault/avl_vault.gno) | `avl.Tree`, `cur realm`, `callerOf(cur)`, `nopanic` | 4 | `verified` | [broken_unauth_withdraw.gno](realms/avl_vault/broken_unauth_withdraw.gno) — attacker-supplied `from` drains another user | Yes |
+| [ownable_treasury](realms/ownable_treasury/ownable_treasury.gno) | `p/nt/ownable/v0`, `avl.Tree`, `cur realm`, `Owned(admin)` | 3 | `verified` | [broken_missing_owner_check.gno](realms/ownable_treasury/broken_missing_owner_check.gno) — missing `admin.OwnedBy` check | Yes |
+| [banker_escrow](realms/banker_escrow/banker_escrow.gno) | `chain/banker`, `SendCoins`, `ugnot` backing & `coinTotal` | 2 | `verified` | [broken_unbacked_payout.gno](realms/banker_escrow/broken_unbacked_payout.gno) — sends `ugnot` without reducing `owed` | Yes |
