@@ -33,9 +33,9 @@ Never use proof escape hatches — `-strict-ai` rejects them automatically:
 
 Prefer readable Gno spec sugar over low-level Viper terms:
 - **Realm invariants**: `// @ invariant total >= 0` at the top of the file (holds after `init` and across every exported entry point).
-- **Type invariants**: `// @ invariant Vault(v): v.total >= 0`. Permissions are auto-granted for every field referenced in the invariant (`owns` on writers, `reads` + frame on readers), so mention any field you reference in method contracts (e.g. `c.owner != ""` or `(p.closed || !p.closed)`).
+- **Type invariants**: `// @ invariant Vault(v): v.total >= 0`. Permissions are auto-granted (`owns` on writers, `reads` + frame on readers) for every field of `Vault` referenced in the invariant, method contracts, or method bodies. Both `// @` and `//@` prefixes are accepted; prefer `MaxInt64`, `MinInt64`, `unchanged(x)`, `owns(...)`, and `reads(...)` over raw Viper `acc(...)` or magic numbers.
 - **Ownership & permissions**: `// @ owns(p.field)`, `// @ reads(p.field)`, `// @ ownsAll(slice)`. Use `// @ preserves P` instead of duplicating `requires P` + `ensures P`. Simple struct/pointer permissions are inferred automatically for annotated functions and any unexported helpers they call.
-- **Predicates**: With `-auto-fold`, functions that both require and ensure a bodied predicate (including nil-guarded `n != nil ==> reads(Mem(n))` and realm-global `g != nil ==> acc(P(g))` invariants) automatically `unfold` at entry and `fold` at exit, and constructors (`ensures result != nil && acc(P(result))`) automatically `fold` at exit.
+- **Predicates**: With `-auto-fold`, preserved predicates (including nil-guarded `n != nil ==> reads(Mem(n))` and realm-global `g != nil ==> owns(P(g))`) auto-`unfold`/`fold` in bodies, constructors auto-`fold` at exit, and direct field reads in contracts (`result == n.size`) are auto-wrapped in `unfolding ... in`.
 - **Quantifiers**: `for each x in s: x >= 0` or `for each k, v in tree: ...`.
 - **Frame preservation**: `unchanged(a, b)` instead of `a == old(a) && b == old(b)`.
 - **Re-entrancy**: Guard re-entrant state with `// @ noreentry busy` (and `// @ requires !busy` / `// @ ensures !busy`), or restore the realm invariant before external/interface calls.

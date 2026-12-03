@@ -63,6 +63,7 @@ func translatePackageDo(paths []string, safety bool) (string, *translator, error
 		if err != nil {
 			return "", nil, err
 		}
+		src = normalizeSpecCommentPrefix(src)
 		raws = append(raws, src)
 		fs := token.NewFileSet()
 		astFile, err := parser.ParseFile(fs, path, src, parser.ParseComments)
@@ -150,4 +151,27 @@ func (t *translator) refusals() []string {
 		out = append(out, e)
 	}
 	return out
+}
+
+// normalizeSpecCommentPrefix rewrites leading `//@` spec comments to `// @`
+// (preserving indentation and line numbers) so a missing space never silently
+// drops a specification clause.
+func normalizeSpecCommentPrefix(src []byte) []byte {
+	if !strings.Contains(string(src), "//@") {
+		return src
+	}
+	lines := strings.Split(string(src), "\n")
+	changed := false
+	for i, l := range lines {
+		trim := strings.TrimLeft(l, " \t")
+		if strings.HasPrefix(trim, "//@") {
+			indent := l[:len(l)-len(trim)]
+			lines[i] = indent + "// @" + trim[len("//@"):]
+			changed = true
+		}
+	}
+	if !changed {
+		return src
+	}
+	return []byte(strings.Join(lines, "\n"))
 }

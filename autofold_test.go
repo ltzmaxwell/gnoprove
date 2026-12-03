@@ -271,3 +271,88 @@ func DepositGlobal(amount int64) {
 		t.Errorf("expected global-guard auto-fold for DepositGlobal, got:\n%s", vpr)
 	}
 }
+
+func TestSyntaxFreezeNoSpaceAutoUnfoldAndTypeInvFields(t *testing.T) {
+	// 1) `//@` (no space) + auto-unfolding in contracts + `reads(NodeMem(n))`
+	src := `package p
+
+type Node struct {
+	size int
+}
+
+/*@
+predicate NodeMem(n *Node) {
+	reads(n.size)
+}
+*/
+
+//@ preserves n != nil ==> reads(NodeMem(n))
+//@ ensures   n == nil ==> result == 0
+//@ ensures   n != nil ==> result == n.size
+func (n *Node) Size() int {
+	if n == nil {
+		return 0
+	}
+	return n.size
+}
+`
+	prev := autoFold
+	autoFold = true
+	defer func() { autoFold = prev }()
+
+	f := filepath.Join(t.TempDir(), "node.gno")
+	if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, tr, err := translatePackage([]string{f}, false)
+	if err != nil {
+		t.Fatalf("translate: %v", err)
+	}
+	if refs := tr.refusals(); len(refs) > 0 {
+		t.Fatalf("unexpected refusals: %v", refs)
+	}
+	if !strings.Contains(vpr, "(unfolding acc(NodeMem(n), 1/2) in n.Node_size)") {
+		t.Errorf("expected auto-unfolding in contract, got:\n%s", vpr)
+	}
+	if !strings.Contains(vpr, "if (n != null) { unfold acc(NodeMem(n), 1/2) } // auto-fold") {
+		t.Errorf("expected auto-unfold in body, got:\n%s", vpr)
+	}
+
+	// 2) `//@raw` must still be caught by strict-ai
+	rawFile := filepath.Join(t.TempDir(), "raw.gno")
+	if err := os.WriteFile(rawFile, []byte("package p\n//@raw assume false\nfunc F() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if diags := checkStrictAI([]string{rawFile}, nil, false); len(diags) == 0 {
+		t.Errorf("expected strict-ai to reject //@raw without space")
+	}
+
+	// 3) `// @ invariant T(x): E` auto-grants touched fields not mentioned in E
+	invSrc := `package p
+
+// @ invariant Proposal(p): p.yes >= 0
+type Proposal struct {
+	yes    int
+	closed bool
+}
+
+// @ ensures result == p.closed
+func (p *Proposal) IsClosed() bool {
+	return p.closed
+}
+`
+	invFile := filepath.Join(t.TempDir(), "prop.gno")
+	if err := os.WriteFile(invFile, []byte(invSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr2, tr2, err := translatePackage([]string{invFile}, false)
+	if err != nil {
+		t.Fatalf("translate inv: %v", err)
+	}
+	if refs := tr2.refusals(); len(refs) > 0 {
+		t.Fatalf("unexpected refusals: %v", refs)
+	}
+	if !strings.Contains(vpr2, "acc(p.Proposal_closed, 1/2)") {
+		t.Errorf("expected auto-granted read permission for p.closed, got:\n%s", vpr2)
+	}
+}

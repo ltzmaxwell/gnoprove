@@ -1,6 +1,6 @@
 package voting
 
-// @ invariant Proposal(p): p.totalVoters >= 0 && p.yes >= 0 && p.no >= 0 && p.yes + p.no <= p.totalVoters && (p.closed || !p.closed)
+// @ invariant Proposal(p): p.totalVoters >= 0 && p.yes >= 0 && p.no >= 0 && p.yes + p.no <= p.totalVoters
 type Proposal struct {
 	totalVoters int64
 	yes         int64

@@ -29,11 +29,15 @@ func (p autoFoldPred) key() string {
 	return p.guard + "|" + p.name + "(" + p.args + ")|" + p.share
 }
 
-func (p autoFoldPred) stmt(kw string) string {
-	core := fmt.Sprintf("%s %s(%s)", kw, p.name, p.args)
+func (p autoFoldPred) predAcc() string {
 	if p.share != "" {
-		core = fmt.Sprintf("%s acc(%s(%s), %s)", kw, p.name, p.args, p.share)
+		return fmt.Sprintf("acc(%s(%s), %s)", p.name, p.args, p.share)
 	}
+	return fmt.Sprintf("%s(%s)", p.name, p.args)
+}
+
+func (p autoFoldPred) stmt(kw string) string {
+	core := fmt.Sprintf("%s %s", kw, p.predAcc())
 	if p.guard != "" {
 		return fmt.Sprintf("if (%s) { %s }", p.guard, core)
 	}
@@ -212,12 +216,15 @@ func applyAutoFold(vpr string) string {
 			seenKey[e.key()] = true
 			foldOnly = append(foldOnly, e)
 		}
-		if len(chosen) == 0 && len(foldOnly) == 0 {
+		newHead := autoUnfoldContracts(head, reqs, enss, predFields)
+		newBody := body
+		if len(chosen) > 0 || len(foldOnly) > 0 {
+			newBody = injectAutoFold(body, chosen, foldOnly)
+		}
+		if newHead == head && newBody == body {
 			continue
 		}
-
-		newBody := injectAutoFold(body, chosen, foldOnly)
-		newChunk := chunk[:braceRel+3] + newBody + chunk[closeRel:]
+		newChunk := newHead + "\n{\n" + newBody + chunk[closeRel:]
 		out = out[:m[0]] + newChunk + out[end:]
 	}
 	return out
@@ -315,4 +322,66 @@ func injectAutoFold(body string, preds, foldOnly []autoFoldPred) string {
 	out = append(out, lines[insertAt:]...)
 	out = append(out, folds...)
 	return strings.Join(out, "\n")
+}
+
+// autoUnfoldContracts rewrites direct field reads `<arg>.<Field>` in `requires`
+// and `ensures` clauses to `(unfolding <pred> in <arg>.<Field>)` whenever the
+// method header holds a bodied predicate `<pred>` owning `<Field>` and the line
+// does not already unfold or grant permissions.
+func autoUnfoldContracts(head string, reqs, enss []autoFoldPred, predFields map[string]map[string]bool) string {
+	lines := strings.Split(head, "\n")
+	changed := false
+	rewriteLine := func(line string, preds []autoFoldPred) string {
+		if len(preds) == 0 {
+			return line
+		}
+		if strings.Contains(line, "unfolding ") || strings.Contains(line, "acc(") {
+			return line
+		}
+		// Keep inline comment untouched.
+		code, comment := line, ""
+		if idx := strings.Index(line, "//"); idx >= 0 {
+			code, comment = line[:idx], line[idx:]
+		}
+		out := code
+		for _, p := range preds {
+			if p.args == "" || strings.Contains(p.args, ",") {
+				continue
+			}
+			// Skip lines that already mention the predicate itself.
+			if strings.Contains(out, p.name+"(") {
+				continue
+			}
+			for f := range predFields[p.name] {
+				target := p.args + "." + f
+				if !strings.Contains(out, target) {
+					continue
+				}
+				re := regexp.MustCompile(`(^|[^A-Za-z0-9_.])` + regexp.QuoteMeta(target) + `\b`)
+				repl := "${1}(unfolding " + p.predAcc() + " in " + target + ")"
+				out = re.ReplaceAllString(out, repl)
+			}
+		}
+		return out + comment
+	}
+	for i, line := range lines {
+		trim := strings.TrimSpace(line)
+		var next string
+		switch {
+		case strings.HasPrefix(trim, "requires "):
+			next = rewriteLine(line, reqs)
+		case strings.HasPrefix(trim, "ensures "):
+			next = rewriteLine(line, enss)
+		default:
+			continue
+		}
+		if next != line {
+			lines[i] = next
+			changed = true
+		}
+	}
+	if !changed {
+		return head
+	}
+	return strings.Join(lines, "\n")
 }

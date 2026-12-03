@@ -2651,14 +2651,28 @@ func (t *translator) authorSides(method string) (req, ens string) {
 // Gno spec terms, and that each field it only reads keeps its value (none
 // where a dynamic call may re-enter and change it). A permission the author
 // grants is left to the author; one granted on one side only is refused.
-func (t *translator) typeInvGrants(method string, s invSlot, clauses []string) (grants, frames []string, asym string) {
+func (t *translator) typeInvGrants(method string, fd *gnolang.FuncDecl, s invSlot, clauses []string) (grants, frames []string, asym string) {
 	st := t.structNamed(s.typ)
 	if st == nil {
 		return nil, nil, ""
 	}
 	req, ens := t.authorSides(method)
 	joined := strings.Join(clauses, "\n")
+	contractText := req + "\n" + ens
 	written := t.tinv.writes[slotKey(method, s.name)]
+	bodyFields := map[string]bool{}
+	if fd != nil && !s.out {
+		gnolang.Transcribe(fd, func(ns []gnolang.Node, ftype gnolang.TransField, index int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage == gnolang.TRANS_ENTER {
+				if sel, ok := n.(*gnolang.SelectorExpr); ok {
+					if nm, ok := sel.X.(*gnolang.NameExpr); ok && string(nm.Name) == s.name {
+						bodyFields[string(sel.Sel)] = true
+					}
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
 	share := func(key string) string {
 		if s.out || written["*"] || written[key] {
 			return ""
@@ -2677,7 +2691,11 @@ func (t *translator) typeInvGrants(method string, s invSlot, clauses []string) (
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i).Name()
 		loc := regexp.QuoteMeta(s.name + "." + f)
-		if !regexp.MustCompile(`\b` + loc + `\b`).MatchString(joined) {
+		mentionedInInv := regexp.MustCompile(`\b` + loc + `\b`).MatchString(joined)
+		mentionedInContract := regexp.MustCompile(`\b` + loc + `\b`).MatchString(contractText) ||
+			(s.out && s.name == "res0" && regexp.MustCompile(`\bresult\.`+regexp.QuoteMeta(f)+`\b`).MatchString(contractText))
+		touchedInBody := bodyFields[f] || written[f]
+		if !mentionedInInv && !mentionedInContract && !touchedInBody {
 			continue
 		}
 		if s.ptr && !authored(regexp.MustCompile(`acc\(\s*`+loc+`\b`), "acc("+s.name+"."+f+")") {
@@ -2740,7 +2758,7 @@ func (t *translator) typeInvClauses(fd *gnolang.FuncDecl, scope *specScope) (pre
 		if len(clauses) == 0 {
 			continue
 		}
-		grants, frames, asym := t.typeInvGrants(method, s, clauses)
+		grants, frames, asym := t.typeInvGrants(method, fd, s, clauses)
 		if t.nopanicOn() && s.ptr && !s.out {
 			// A grant to a *T's fields is a hidden ticket for row 6 (F1).
 			for i := range grants {

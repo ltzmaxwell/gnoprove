@@ -34,7 +34,8 @@ predicate Valid(v *Vault) {
 ## 2. Ergonomics: What You Do NOT Have to Write
 
 1. **`// @ preserves P`** replaces paired `requires P` + `ensures P` lines (works with nil guards like `v != nil ==> Valid(v)`).
-2. **`-auto-fold`** automatically inserts `unfold` on entry and `fold` before every `return` for bodied predicates required and ensured by a function (including nil-guarded `p != nil ==> P(p)` and realm-global `g != nil ==> P(g)` guards), plus exit `fold` for constructors (`ensures result != nil && acc(P(result))`). It runs *before* `selfCheck` and Silicon, so it never bypasses soundness.
+2. **`-auto-fold`** automatically inserts `unfold` on entry and `fold` before every `return` for bodied predicates (including `p != nil ==> P(p)` and realm-global `g != nil ==> P(g)` guards), exit `fold` for constructors (`ensures result != nil && owns(P(result))`), **and** auto-wraps direct field reads in contracts (`result == n.size`) with `unfolding ... in` so contracts need no Viper syntax. It runs *before* `selfCheck` and Silicon, so it never bypasses soundness.
+3. **Canonical Gno-native syntax**: both `// @` and `//@` are accepted; prefer `owns(...)`, `reads(...)`, `unchanged(x)`, `MaxInt64`, and `MinInt64` over raw Viper `acc(...)` or magic numbers. Type invariants (`// @ invariant T(x): E`) automatically grant permissions for all fields of `T` touched by the invariant, contract, or method body.
 3. **Automatic permission inference** infers `reads`/`owns` for pointer parameters/receivers of annotated functions **and** unexported helpers transitively called by them — so small private helpers don't need boilerplate permission annotations.
 
 ## 3. Soundness Rules: Why gnoprove Refuses Code

@@ -138,7 +138,11 @@ func scanStrictAISource(path, src string) []strictViolation {
 		}
 
 		// Check single-line // @raw and // @ ... directives.
-		if strings.HasPrefix(trimmed, "// @raw") && (len(trimmed) == len("// @raw") || trimmed[len("// @raw")] == ' ' || trimmed[len("// @raw")] == '\t') {
+		norm := trimmed
+		if strings.HasPrefix(norm, "//@") {
+			norm = "// @" + norm[len("//@"):]
+		}
+		if strings.HasPrefix(norm, "// @raw") && (len(norm) == len("// @raw") || norm[len("// @raw")] == ' ' || norm[len("// @raw")] == '\t') {
 			out = append(out, strictViolation{
 				File:    path,
 				Line:    lineNo,
@@ -149,7 +153,7 @@ func scanStrictAISource(path, src string) []strictViolation {
 			continue
 		}
 
-		if rest, ok := strings.CutPrefix(trimmed, "// @"); ok {
+		if rest, ok := strings.CutPrefix(norm, "// @"); ok {
 			clause := strings.TrimSpace(rest)
 			if strings.HasPrefix(clause, "raw ") || clause == "raw" {
 				out = append(out, strictViolation{

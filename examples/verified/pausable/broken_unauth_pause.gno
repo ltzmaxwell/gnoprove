@@ -1,6 +1,6 @@
 package pausable
 
-// @ invariant Controller(c): c.owner != "" && c.ops >= 0 && (c.paused || !c.paused)
+// @ invariant Controller(c): c.owner != "" && c.ops >= 0
 type Controller struct {
 	owner  address
 	paused bool

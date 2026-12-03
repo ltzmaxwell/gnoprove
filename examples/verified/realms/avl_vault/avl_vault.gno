@@ -6,14 +6,14 @@ import "gno.land/p/nt/avl/v0"
 // @ use "avl/ledger"
 // @ use "std/realm"
 
-// @ invariant balances != nil && totalHeld == sum(balances) && 0 <= totalHeld && totalHeld <= 9223372036854775807
+// @ invariant balances != nil && totalHeld == sum(balances) && 0 <= totalHeld && totalHeld <= MaxInt64
 var balances *avl.Tree = avl.NewTree()
 var totalHeld int
 
 // Deposit credits the calling address in balances and increases totalHeld.
 // @ ensures totalHeld == old(totalHeld) + amount
 // @ ensures bal(balances, string(callerOf(cur))) == old(bal(balances, string(callerOf(cur)))) + amount
-// @ nopanic if amount > 0 && amount <= 9223372036854775807 - totalHeld
+// @ nopanic if amount > 0 && amount <= MaxInt64 - totalHeld
 func Deposit(cur realm, amount int) {
 	if amount <= 0 {
 		panic("amount must be positive")

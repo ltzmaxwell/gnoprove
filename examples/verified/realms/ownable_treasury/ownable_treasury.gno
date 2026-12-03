@@ -9,7 +9,7 @@ import (
 // @ use "ownable/owner"
 // @ use "avl/ledger"
 
-// @ invariant (admin != nil ==> Owned(admin)) && allocations != nil && totalAllocated == sum(allocations) && 0 <= totalAllocated && totalAllocated <= 9223372036854775807
+// @ invariant (admin != nil ==> Owned(admin)) && allocations != nil && totalAllocated == sum(allocations) && 0 <= totalAllocated && totalAllocated <= MaxInt64
 var (
 	admin          *ownable.Ownable
 	allocations    = avl.NewTree()
