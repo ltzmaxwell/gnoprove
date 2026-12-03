@@ -214,3 +214,60 @@ func Deposit(v *Vault, amount int) int {
 		t.Fatalf("expected nil-guarded auto-fold in:\n%s", vpr)
 	}
 }
+
+func TestAutoFoldConstructorAndGlobalGuard(t *testing.T) {
+	src := `package vault
+
+type Vault struct {
+	balance int64
+}
+
+/*@
+predicate VaultMem(v *Vault) {
+	owns(v.balance) && v.balance >= 0
+}
+*/
+
+var globalVault *Vault
+
+// @ invariant globalVault != nil ==> acc(VaultMem(globalVault))
+
+// @ ensures result != nil && acc(VaultMem(result))
+func NewVault() *Vault {
+	return &Vault{balance: 0}
+}
+
+// @ requires amount >= 0
+// @ requires globalVault != nil ==> (unfolding acc(VaultMem(globalVault), 1/2) in globalVault.balance <= 9223372036854775807 - amount)
+func DepositGlobal(amount int64) {
+	if globalVault == nil {
+		return
+	}
+	globalVault.balance += amount
+}
+`
+	prev := autoFold
+	autoFold = true
+	defer func() { autoFold = prev }()
+
+	f := filepath.Join(t.TempDir(), "vault.gno")
+	if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, tr, err := translatePackage([]string{f}, false)
+	if err != nil {
+		t.Fatalf("translate: %v", err)
+	}
+	if refs := tr.refusals(); len(refs) > 0 {
+		t.Fatalf("unexpected refusals: %v", refs)
+	}
+	if !strings.Contains(vpr, "fold VaultMem(res0) // auto-fold") {
+		t.Errorf("expected constructor auto-fold for NewVault, got:\n%s", vpr)
+	}
+	if !strings.Contains(vpr, "if (globals().glob_globalVault != null) { unfold VaultMem(globals().glob_globalVault) } // auto-fold") {
+		t.Errorf("expected global-guard auto-unfold for DepositGlobal, got:\n%s", vpr)
+	}
+	if !strings.Contains(vpr, "if (globals().glob_globalVault != null) { fold VaultMem(globals().glob_globalVault) } // auto-fold") {
+		t.Errorf("expected global-guard auto-fold for DepositGlobal, got:\n%s", vpr)
+	}
+}

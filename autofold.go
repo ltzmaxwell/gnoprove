@@ -14,7 +14,7 @@ var autoFold bool
 
 var (
 	reFieldDotAccess = regexp.MustCompile(`\.([A-Za-z_]\w*)\b`)
-	reNilGuard       = regexp.MustCompile(`^\(?([A-Za-z_]\w*)\s*!=\s*null\)?$`)
+	reNilGuard       = regexp.MustCompile(`^\(?((?:globals\(\)\.)?[A-Za-z_]\w*)\s*!=\s*null\)?$`)
 )
 
 type autoFoldPred struct {
@@ -74,9 +74,10 @@ func applyAutoFold(vpr string) string {
 		return vpr
 	}
 
-	// Build a map of method name -> predicate names required in its preconditions
-	// so we never unfold a predicate that a callee inside the body expects folded.
+	// Build maps of method name -> predicate names required/ensured so we never
+	// unfold a predicate a callee expects folded or double-fold one a callee returns.
 	methodReqPreds := map[string]map[string]bool{}
+	methodEnsPreds := map[string]map[string]bool{}
 	heads := reMethodHead.FindAllStringSubmatchIndex(vpr, -1)
 	for i, m := range heads {
 		end := len(vpr)
@@ -94,6 +95,12 @@ func applyAutoFold(vpr string) string {
 				methodReqPreds[mname] = map[string]bool{}
 			}
 			methodReqPreds[mname][p.name] = true
+		}
+		for _, p := range clausePreds(head, "ensures", predFields) {
+			if methodEnsPreds[mname] == nil {
+				methodEnsPreds[mname] = map[string]bool{}
+			}
+			methodEnsPreds[mname][p.name] = true
 		}
 	}
 
@@ -127,10 +134,14 @@ func applyAutoFold(vpr string) string {
 		body := chunk[braceRel+3 : closeRel]
 
 		reqs := clausePreds(head, "requires", predFields)
-		if len(reqs) == 0 {
+		enss := clausePreds(head, "ensures", predFields)
+		if len(enss) == 0 {
 			continue
 		}
-		enss := clausePreds(head, "ensures", predFields)
+		reqSet := map[string]bool{}
+		for _, r := range reqs {
+			reqSet[r.key()] = true
+		}
 		ensSet := map[string]bool{}
 		for _, e := range enss {
 			ensSet[e.key()] = true
@@ -142,10 +153,32 @@ func applyAutoFold(vpr string) string {
 			bodyFields[fm[1]] = true
 		}
 		calleeNeeds := map[string]bool{}
+		calleeReturns := map[string]bool{}
 		for _, cm := range reCallStmt.FindAllStringSubmatch(body, -1) {
 			for p := range methodReqPreds[cm[1]] {
 				calleeNeeds[p] = true
 			}
+			for p := range methodEnsPreds[cm[1]] {
+				calleeReturns[p] = true
+			}
+		}
+		manualOrReentry := func(name string) bool {
+			return strings.Contains(body, "unfold "+name+"(") ||
+				strings.Contains(body, "unfold acc("+name+"(") ||
+				strings.Contains(body, "fold "+name+"(") ||
+				strings.Contains(body, "fold acc("+name+"(") ||
+				strings.Contains(body, "exhale "+name+"(") ||
+				strings.Contains(body, "exhale acc("+name+"(") ||
+				strings.Contains(body, "assert "+name+"(") ||
+				strings.Contains(body, "assert acc("+name+"(")
+		}
+		touchesPred := func(name string) bool {
+			for f := range predFields[name] {
+				if bodyFields[f] {
+					return true
+				}
+			}
+			return false
 		}
 
 		var chosen []autoFoldPred
@@ -154,42 +187,36 @@ func applyAutoFold(vpr string) string {
 			if seenKey[r.key()] || !ensSet[r.key()] {
 				continue
 			}
-			// If nil-guarded on gvar, skip if gvar is reassigned in the body.
-			if r.gvar != "" && strings.Contains(body, r.gvar+" :=") {
+			// If nil-guarded on gvar, skip if gvar is reassigned or exhaled in the body.
+			if r.gvar != "" && (strings.Contains(body, r.gvar+" :=") ||
+				(strings.HasPrefix(r.gvar, "globals().") && strings.Contains(body, "exhale acc("+r.gvar))) {
 				continue
 			}
-			// Skip if body already manually folds/unfolds P, calls a method
-			// expecting P folded, or asserts/exhales/inhales P (e.g. reentry).
-			if strings.Contains(body, "unfold "+r.name+"(") ||
-				strings.Contains(body, "unfold acc("+r.name+"(") ||
-				strings.Contains(body, "fold "+r.name+"(") ||
-				strings.Contains(body, "fold acc("+r.name+"(") ||
-				strings.Contains(body, "exhale "+r.name+"(") ||
-				strings.Contains(body, "exhale acc("+r.name+"(") ||
-				strings.Contains(body, "assert "+r.name+"(") ||
-				strings.Contains(body, "assert acc("+r.name+"(") ||
-				calleeNeeds[r.name] {
-				continue
-			}
-			// Only auto-fold if the body actually touches a field inside P.
-			touches := false
-			for f := range predFields[r.name] {
-				if bodyFields[f] {
-					touches = true
-					break
-				}
-			}
-			if !touches {
+			if manualOrReentry(r.name) || calleeNeeds[r.name] || !touchesPred(r.name) {
 				continue
 			}
 			seenKey[r.key()] = true
 			chosen = append(chosen, r)
 		}
-		if len(chosen) == 0 {
+		// Constructor / postcondition-only fold: when a method ensures a full
+		// predicate it did not require, allocates/writes its fields, and no
+		// callee already returns it folded, emit `fold` at exit.
+		var foldOnly []autoFoldPred
+		for _, e := range enss {
+			if seenKey[e.key()] || reqSet[e.key()] || e.share != "" {
+				continue
+			}
+			if manualOrReentry(e.name) || calleeReturns[e.name] || !touchesPred(e.name) {
+				continue
+			}
+			seenKey[e.key()] = true
+			foldOnly = append(foldOnly, e)
+		}
+		if len(chosen) == 0 && len(foldOnly) == 0 {
 			continue
 		}
 
-		newBody := injectAutoFold(body, chosen)
+		newBody := injectAutoFold(body, chosen, foldOnly)
 		newChunk := chunk[:braceRel+3] + newBody + chunk[closeRel:]
 		out = out[:m[0]] + newChunk + out[end:]
 	}
@@ -261,7 +288,7 @@ func clausePreds(head, kw string, predFields map[string]map[string]bool) []autoF
 // injectAutoFold places `unfold` statements right after hoisted `var`
 // declarations at the top of body, and matching `fold` statements at the end
 // of body (after `label ret_end`, which all returns jump to).
-func injectAutoFold(body string, preds []autoFoldPred) string {
+func injectAutoFold(body string, preds, foldOnly []autoFoldPred) string {
 	lines := strings.Split(body, "\n")
 	insertAt := 0
 	for insertAt < len(lines) {
@@ -278,6 +305,9 @@ func injectAutoFold(body string, preds []autoFoldPred) string {
 	}
 	for i := len(preds) - 1; i >= 0; i-- {
 		folds = append(folds, "  "+preds[i].stmt("fold")+" // auto-fold")
+	}
+	for _, p := range foldOnly {
+		folds = append(folds, "  "+p.stmt("fold")+" // auto-fold")
 	}
 	var out []string
 	out = append(out, lines[:insertAt]...)

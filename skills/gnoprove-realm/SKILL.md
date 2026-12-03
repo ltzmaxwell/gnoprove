@@ -35,7 +35,7 @@ Prefer readable Gno spec sugar over low-level Viper terms:
 - **Realm invariants**: `// @ invariant total >= 0` at the top of the file (holds after `init` and across every exported entry point).
 - **Type invariants**: `// @ invariant Vault(v): v.total >= 0`.
 - **Ownership & permissions**: `// @ owns(p.field)`, `// @ reads(p.field)`, `// @ ownsAll(slice)`. Use `// @ preserves P` instead of duplicating `requires P` + `ensures P`. Simple struct/pointer permissions are inferred automatically for annotated functions and any unexported helpers they call.
-- **Predicates**: With `-auto-fold`, functions that both require and ensure a bodied predicate (including nil-guarded `n != nil ==> reads(Mem(n))`) automatically `unfold` at entry and `fold` at exit when accessing its fields.
+- **Predicates**: With `-auto-fold`, functions that both require and ensure a bodied predicate (including nil-guarded `n != nil ==> reads(Mem(n))` and realm-global `g != nil ==> acc(P(g))` invariants) automatically `unfold` at entry and `fold` at exit, and constructors (`ensures result != nil && acc(P(result))`) automatically `fold` at exit.
 - **Quantifiers**: `for each x in s: x >= 0` or `for each k, v in tree: ...`.
 - **Frame preservation**: `unchanged(a, b)` instead of `a == old(a) && b == old(b)`.
 - **Re-entrancy**: Guard re-entrant state with `// @ noreentry busy` (and `// @ requires !busy` / `// @ ensures !busy`), or restore the realm invariant before external/interface calls.
