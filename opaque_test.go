@@ -625,3 +625,30 @@ func (S) UnnamedRecv(x any) string {
 		}
 	}
 }
+
+func TestPrimitiveUfmtNotOpaque(t *testing.T) {
+	src := `package p
+
+import "gno.land/p/nt/ufmt/v0"
+
+type box struct{ n int }
+
+func Prim(xs []string, k int) string {
+	return ufmt.Sprintf("%d", k)
+}
+`
+	f := filepath.Join(t.TempDir(), "p.gno")
+	if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, tr, err := translatePackage([]string{f}, false)
+	if err != nil {
+		t.Fatalf("translate: %v", err)
+	}
+	if refs := tr.refusals(); len(refs) > 0 {
+		t.Fatalf("unexpected refusals for primitive ufmt.Sprintf: %v", refs)
+	}
+	if strings.Contains(vpr, "opaque call: only private locals keep their facts") {
+		t.Errorf("primitive ufmt.Sprintf should not emit opaque havoc:\n%s", vpr)
+	}
+}

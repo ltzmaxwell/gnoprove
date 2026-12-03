@@ -1294,6 +1294,46 @@ func (t *translator) refTempLive(n string, pre []string, indent string) bool {
 // opaqueCall: callee is of kind (a) contract-less foreign, (b) sibling-file
 // stub, (c) a function value, (d) a method through a local interface, or
 // (f) an own function reaching one (D14).
+// isPrimitiveUfmtCall reports whether call is a gno.land/p/nt/ufmt formatting
+// function (Sprintf, Errorf, Sprint, Sprintln) whose arguments are all basic
+// primitive values (strings, ints, bools, floats, or builtin address). Such
+// calls cannot invoke user String()/Error() methods, cannot mutate caller
+// state, and cannot re-enter.
+func (t *translator) isPrimitiveUfmtCall(callee string, call *gnolang.CallExpr) bool {
+	if call == nil || t.ti == nil {
+		return false
+	}
+	if !strings.HasPrefix(callee, "ufmt_Sprintf") &&
+		!strings.HasPrefix(callee, "ufmt_Errorf") &&
+		!strings.HasPrefix(callee, "ufmt_Sprint") {
+		return false
+	}
+	sel, ok := call.Func.(*gnolang.SelectorExpr)
+	if !ok {
+		return false
+	}
+	fn := t.ti.externFuncAt(call.Func.GetSpan(), string(sel.Sel))
+	if fn == nil || fn.Pkg() == nil || versionless.ReplaceAllString(fn.Pkg().Path(), "") != "gno.land/p/nt/ufmt" {
+		return false
+	}
+	for _, a := range call.Args {
+		typ := t.ti.at(a.GetSpan())
+		if typ == nil {
+			return false
+		}
+		if _, isBasic := typ.Underlying().(*types.Basic); !isBasic {
+			return false
+		}
+		// Reject named types with methods other than builtin `address`.
+		if named, isNamed := types.Unalias(typ).(*types.Named); isNamed {
+			if named.Obj().Name() != "address" || named.Obj().Pkg() != nil {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (t *translator) opaqueCall(callee string) bool {
 	if t.noContract[callee] || t.sibling[callee] || strings.HasPrefix(callee, "fnvalue_") ||
 		t.localIface[callee] {
