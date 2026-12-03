@@ -42,6 +42,7 @@ unit() {
 	step check-corpustests; sh check-corpustests.sh # corpus/tests + corpus/txtar mirror the scored set verbatim
 	step check-verdicts; sh check-verdicts.sh # corpus/VERDICTS indexes the landed files' oracle verdicts
 	step check-exposure-dyn; sh check-exposure-dyn.sh # VM object graph vs static EXPOSED, no prover
+	step check-verified; sh check-verified.sh -ci # examples/verified translation gate
 	step replay; (cd replay && GOWORK=off go vet ./... && GOWORK=off go test ./...) # own go.mod and replace
 }
 
@@ -87,6 +88,7 @@ prover() {
 	getz3
 	step "check-untested -core -recheck"; sh check-untested.sh -core -recheck
 	step "run.sh -positive"; Z3="$Z3BIN" sh run.sh -positive
+	step check-verified; sh check-verified.sh
 }
 
 measure() {
