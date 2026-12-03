@@ -162,5 +162,21 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 		if got := strings.ToUpper(s); len(s) == 0 && len(got) != 0 {
 			t.Errorf("ToUpper(%q) = %q", s, got)
 		}
+		var b strings.Builder
+		// assume func (b *strings.Builder) WriteString(s string) (int, error)
+		//   ensures result0 == len(s) && result1 == nil
+		if n, err := b.WriteString(s); n != len(s) || err != nil {
+			t.Errorf("WriteString(%q) = (%d, %v)", s, n, err)
+		}
+		// assume func (b *strings.Builder) WriteRune(r rune) (int, error)
+		//   ensures result0 >= 1 && result1 == nil
+		if n, err := b.WriteRune('x'); n < 1 || err != nil {
+			t.Errorf("WriteRune = (%d, %v)", n, err)
+		}
+		// assume pure func (b *strings.Builder) Len() int
+		//   ensures result >= 0
+		if l := b.Len(); l < 0 {
+			t.Errorf("Len() = %d", l)
+		}
 	}
 }

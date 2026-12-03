@@ -54,3 +54,12 @@ assume pure func strings.ToUpper(s string) string
 
 assume pure func strings.EqualFold(s string, t string) bool
   ensures s == t ==> result
+
+assume func (b *strings.Builder) WriteString(s string) (int, error)
+  ensures result0 == len(s) && result1 == nil
+
+assume func (b *strings.Builder) WriteRune(r rune) (int, error)
+  ensures result0 >= 1 && result1 == nil
+
+assume pure func (b *strings.Builder) Len() int
+  ensures result >= 0

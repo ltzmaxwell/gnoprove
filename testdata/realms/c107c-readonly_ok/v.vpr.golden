@@ -333,6 +333,15 @@ function strings_ToUpper(s: Seq[Int]): Seq[Int]
 function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
   ensures (s == t ==> result)
 
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
