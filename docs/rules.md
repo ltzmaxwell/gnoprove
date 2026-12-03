@@ -53,7 +53,7 @@ Recommended command for AI agents and CI:
 
 ```sh
 # One-command security audit preset (-verify -vacuity -strict-ai -auto-fold -counterexample):
-gnoprove -audit -warm -output-json -repro path/to/pkg
+gnoprove -audit -warm -output-json -repro-run path/to/pkg
 
 # Stop the persistent warm Silicon container when done (or set GNOPROVE_WARM=1):
 gnoprove -warm-stop

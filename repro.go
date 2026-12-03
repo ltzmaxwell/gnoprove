@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"context"
 	"os"
+	"os/exec"
+	"time"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -174,6 +177,8 @@ func zeroGnoLiteral(ty string) string {
 		return "false"
 	case ty == "string":
 		return `""`
+	case ty == "address":
+		return `address("")`
 	case ty == "int" || ty == "int8" || ty == "int16" || ty == "int32" || ty == "int64" ||
 		ty == "uint" || ty == "uint8" || ty == "uint16" || ty == "uint32" || ty == "uint64" ||
 		ty == "byte" || ty == "rune" || ty == "float32" || ty == "float64":
@@ -192,6 +197,11 @@ func typedGnoLiteral(val, ty string) string {
 	switch ty {
 	case "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "byte", "rune":
 		return fmt.Sprintf("%s(%s)", ty, val)
+	case "address":
+		if strings.HasPrefix(val, `"`) {
+			return fmt.Sprintf("address(%s)", val)
+		}
+		return fmt.Sprintf("address(%q)", val)
 	default:
 		return val
 	}
@@ -294,4 +304,94 @@ func writeReproFile(input string, paths []string, cases []reproCase) (string, er
 		return "", err
 	}
 	return outPath, nil
+}
+
+// findGnoBinary locates the `gno` CLI binary from an explicit flag, GNOBIN,
+// local ./bin/gno, or PATH.
+func findGnoBinary(explicit string) string {
+	candidates := []string{explicit, os.Getenv("GNOBIN"), filepath.Join("bin", "gno")}
+	for _, c := range candidates {
+		if c == "" {
+			continue
+		}
+		if st, err := os.Stat(c); err == nil && !st.IsDir() {
+			if abs, err := filepath.Abs(c); err == nil {
+				return abs
+			}
+			return c
+		}
+	}
+	if p, err := exec.LookPath("gno"); err == nil {
+		return p
+	}
+	return ""
+}
+
+// runReproOnGnoVM executes the generated `*_repro_test.gno` inside an isolated
+// temp package directory on the GnoVM to classify whether the counterexample
+// reproduces a runtime failure (`confirmed_bug`), runs without panicking
+// (`executed_no_panic`), fails to compile (`compile_error`), or cannot run
+// because no `gno` binary is available (`unavailable`).
+func runReproOnGnoVM(gnoBin string, paths []string, reproPath string) (status, output string) {
+	bin := findGnoBinary(gnoBin)
+	if bin == "" {
+		return "unavailable", "gno binary not found (set -gno, GNOBIN, or install gno on PATH)"
+	}
+	tmpDir, err := os.MkdirTemp("", "gnoprove-repro-*")
+	if err != nil {
+		return "unavailable", err.Error()
+	}
+	defer os.RemoveAll(tmpDir)
+
+	pkgName := "repro"
+	for _, p := range paths {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return "compile_error", err.Error()
+		}
+		if pkgName == "repro" {
+			fset := token.NewFileSet()
+			if f, err := parser.ParseFile(fset, p, data, parser.PackageClauseOnly); err == nil && f.Name != nil {
+				pkgName = f.Name.Name
+			}
+		}
+		if err := os.WriteFile(filepath.Join(tmpDir, filepath.Base(p)), data, 0o644); err != nil {
+			return "compile_error", err.Error()
+		}
+	}
+	reproData, err := os.ReadFile(reproPath)
+	if err != nil {
+		return "compile_error", err.Error()
+	}
+	if err := os.WriteFile(filepath.Join(tmpDir, filepath.Base(reproPath)), reproData, 0o644); err != nil {
+		return "compile_error", err.Error()
+	}
+	gnomod := fmt.Sprintf("module = \"gno.land/p/gnoprove/%s\"\ngno = \"0.9\"\n", pkgName)
+	if err := os.WriteFile(filepath.Join(tmpDir, "gnomod.toml"), []byte(gnomod), 0o644); err != nil {
+		return "compile_error", err.Error()
+	}
+
+	args := []string{"test", "-v"}
+	if root := os.Getenv("GNOROOT"); root != "" {
+		args = append(args, "-root-dir", root)
+	}
+	args = append(args, ".")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Dir = tmpDir
+	out, err := cmd.CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	if len(text) > 800 {
+		text = text[:800] + "..."
+	}
+	if err == nil {
+		return "executed_no_panic", text
+	}
+	low := strings.ToLower(text)
+	if strings.Contains(low, "--- fail:") || strings.Contains(low, "panic:") || strings.Contains(low, "runtime error:") {
+		return "confirmed_bug", text
+	}
+	return "compile_error", text
 }

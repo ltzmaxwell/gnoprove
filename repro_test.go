@@ -59,3 +59,9 @@ func TestReproGenerationFromCounterexample(t *testing.T) {
 		t.Errorf("repro file did not parse: %v", err)
 	}
 }
+
+func TestZeroGnoLiteralAddress(t *testing.T) {
+	if got := zeroGnoLiteral("address"); got != `address("")` {
+		t.Errorf("zeroGnoLiteral(address) = %q, want address(\"\")", got)
+	}
+}

@@ -94,6 +94,8 @@ func main() {
 	audit := flag.Bool("audit", false, "security audit preset: enables -verify -vacuity -strict-ai -auto-fold -counterexample")
 	strictAI := flag.Bool("strict-ai", false, "AI soundness gate: reject // @raw, /*@raw*/, body assume/inhale, local assume func, assumed bodies, and -partial")
 	repro := flag.Bool("repro", false, "with -verify: write failing counterexamples as runnable <input>_repro_test.gno tests (implies -counterexample)")
+	reproRun := flag.Bool("repro-run", false, "with -verify: generate repro tests and run them on GnoVM via `gno test` to classify confirmed_bug vs executed_no_panic (implies -repro)")
+	gnoBin := flag.String("gno", "", "path to the gno CLI binary for -repro-run (defaults to GNOBIN, ./bin/gno, or PATH)")
 	flag.BoolVar(&autoFold, "auto-fold", false, "automatically unfold/fold bodied predicates required and ensured by a function when its body accesses their fields")
 	flag.BoolVar(&warmMode, "warm", os.Getenv("GNOPROVE_WARM") == "1", "reuse a persistent warm Silicon JVM container (or set GNOPROVE_WARM=1)")
 	warmStop := flag.Bool("warm-stop", false, "stop and remove any running gnoprove warm Silicon containers and exit")
@@ -118,6 +120,9 @@ func main() {
 	if structuredOut {
 		cacheOut = os.Stderr
 		vacuityOut = os.Stderr
+	}
+	if *reproRun {
+		*repro = true
 	}
 	if *repro {
 		*counterexample = true
@@ -447,11 +452,20 @@ func main() {
 		// nopanic assert false) are reported; "verified" waits for the probes.
 		rc, failed, blocked, diags, reproCases := runSiliconDetailed(target, input, vpr, *z3, len(t.emitted), len(t.dropped), sc, t.gnoLine, !*vacuity, !structuredOut)
 		reproPath := ""
+		reproStatus := ""
+		reproOutput := ""
 		if *repro && len(reproCases) > 0 {
 			if rp, rerr := writeReproFile(input, paths, reproCases); rerr == nil && rp != "" {
 				reproPath = rp
+				if *reproRun {
+					reproStatus, reproOutput = runReproOnGnoVM(*gnoBin, paths, rp)
+				}
 				if !structuredOut {
-					fmt.Printf("repro -> %s (%d test cases)\n", rp, len(reproCases))
+					if reproStatus != "" {
+						fmt.Printf("repro -> %s (%d test cases, gno test: %s)\n", rp, len(reproCases), reproStatus)
+					} else {
+						fmt.Printf("repro -> %s (%d test cases)\n", rp, len(reproCases))
+					}
 				}
 			}
 		}
@@ -472,6 +486,8 @@ func main() {
 		if structuredOut {
 			rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
 			rep.ReproFile = reproPath
+			rep.ReproStatus = reproStatus
+			rep.ReproOutput = reproOutput
 			rep.Diagnostics = append(rep.Diagnostics, diags...)
 			switch {
 			case rc == 0 && worst == 0:

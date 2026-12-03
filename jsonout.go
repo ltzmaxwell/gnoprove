@@ -20,6 +20,8 @@ type jsonReport struct {
 	StrictAI      bool             `json:"strict_ai,omitempty"`
 	AutoFold      bool             `json:"auto_fold,omitempty"`
 	ReproFile     string           `json:"repro_file,omitempty"`
+	ReproStatus   string           `json:"repro_status,omitempty"`
+	ReproOutput   string           `json:"repro_output,omitempty"`
 	Diagnostics   []jsonDiagnostic `json:"diagnostics"`
 	Invariants    []string         `json:"invariants,omitempty"`
 	Premises      *jsonPremises    `json:"premises,omitempty"`
@@ -136,6 +138,20 @@ func hintForDiagnostic(kind, msg, generated string) string {
 		return "Pass a statically known function/literal or annotate the callback slot with `// @ slot <Contract>`."
 	case strings.Contains(low, "self-referring type"):
 		return "Avoid passing unbounded recursive foreign structs to contract-less calls, or use a shipped spec module (`// @ use \"avl/objects\"`)."
+	case strings.Contains(low, "inside a loop with a quantified invariant"):
+		return "An opaque call inside a loop with slice/map permissions hits a Silicon snapshot limit (T254). Give the callee an explicit contract (or `// @ use` speclib module), or move the call outside the loop."
+	case strings.Contains(low, "whose reach the model cannot bound"):
+		return "A contract-less callee receives a slice/object whose mutations gnoprove cannot bound. Annotate the callee, load a `// @ use` speclib module, or avoid passing mutable slices to unannotated helpers."
+	case strings.Contains(low, "whose cell the model cannot name") || strings.Contains(low, "*float"):
+		return "Avoid passing untyped `any` or `*float` pointers across contract-less calls; use concrete types or add a callee contract."
+	case strings.Contains(low, "its go type is unknown"):
+		return "Give the variable an explicit concrete Go type or add a contract to the opaque callee."
+	case strings.Contains(low, "array held in a cell is not modelled"):
+		return "Addressed/sliced fixed-size arrays cannot be forgotten across opaque calls; use a slice or annotate the callee."
+	case strings.Contains(low, "recover() is unsupported"):
+		return "gnoprove treats panic as an aborted path and does not model recover(); keep recover() in a thin wrapper outside the verified core."
+	case strings.Contains(low, "viper declarations in a file with nopanic"):
+		return "Move inline `/*@ predicate ... */` declarations out of files using `// @ nopanic`, or omit `nopanic` on predicate methods."
 	case strings.Contains(low, "vacuous") || kind == "vacuity":
 		return "A precondition or invariant is contradictory (or a body cannot reach its exit); relax the `// @ requires` or check unreachable panics."
 	default:

@@ -55,3 +55,21 @@ func TestJSONDiagnosticsAndHints(t *testing.T) {
 		t.Errorf("round-trip mismatch: %+v", decoded)
 	}
 }
+
+func TestHintForTopCorpusRefusals(t *testing.T) {
+	cases := []struct {
+		msg  string
+		want string
+	}{
+		{"an opaque call inside a loop with a quantified invariant: this is unsupported", "T254"},
+		{"a contract-less call may write through its []string argument, whose reach the model cannot bound", "speclib"},
+		{"an opaque call may write through val: a pointer *float64 whose cell the model cannot name", "concrete types"},
+		{"recover() is unsupported in F", "recover()"},
+	}
+	for _, tc := range cases {
+		h := hintForDiagnostic("refusal", tc.msg, "")
+		if !strings.Contains(h, tc.want) {
+			t.Errorf("hint for %q = %q, want substring %q", tc.msg, h, tc.want)
+		}
+	}
+}
