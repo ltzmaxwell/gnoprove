@@ -110,6 +110,20 @@ their certificates say so.
 - Proofs cover excerpts; whole-package proofs are next.
 - The full list of limits: [What it does not promise](docs/details.md#what-it-does-not-promise).
 
+## Quickstart (Audit, CI & AI Loop)
+
+```sh
+# 1. Scaffold CI SARIF workflow + AI skill in any Gno repository:
+gnoprove -init .
+
+# 2. Run a full security audit (-verify -vacuity -strict-ai -auto-fold -counterexample)
+#    using a persistent warm Silicon container (~2.75x faster) + live GnoVM repro:
+gnoprove -audit -warm -output-json -repro-run path/to/realm.gno
+
+# 3. Emit SARIF 2.1.0 for GitHub Code Scanning / CI:
+gnoprove -audit -sarif path/to/realm.gno > gnoprove.sarif
+```
+
 More: [docs/rules.md](docs/rules.md) (1-page rules, ergonomics, `-audit`/`-sarif`, and AI workflow),
 [examples/verified/](examples/verified/) (verified realm templates + CI workflow in [docs/ci-audit.yml](docs/ci-audit.yml)),
 [docs/details.md](docs/details.md) (status, contents, limits, where it stands),

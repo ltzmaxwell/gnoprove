@@ -235,10 +235,10 @@ EXPOSURE_DYN     static-entries 107
 EXPOSURE_DYN     over-approximation 78
 EXPOSURE_DYN     misses 0
 loopholes        5 files
-certificates     25
-refusals         189 templates
-modules          19
-allowlist        156 premises
+certificates     30
+refusals         259 templates
+modules          23
+allowlist        199 premises
 replay           5 realms qualified
 replay-proved    32 functions
 ```
