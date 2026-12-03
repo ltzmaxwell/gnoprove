@@ -1574,7 +1574,15 @@ func (t *translator) abstractDecl(fd *gnolang.FuncDecl) {
 	before := len(t.errs)
 	for _, clause := range author {
 		if out := t.specClause(clause, scope, fd); out != "" {
-			contract = append(contract, out)
+			if strings.HasPrefix(clause, "preserves ") {
+				for _, part := range strings.Split(out, "\n") {
+					if p := strings.TrimSpace(part); p != "" {
+						contract = append(contract, p)
+					}
+				}
+			} else {
+				contract = append(contract, out)
+			}
 		}
 	}
 	// The body's translation already refused a bad clause; say it once.
@@ -2133,7 +2141,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	}
 	t.aliasResult(fd, scope)
 	t.permissionPremises(fd, author)
-	kept := author[:0]
+	var kept []string
 	var ownAuthor []string
 	for _, clause := range author {
 		gen := inferred[strings.TrimSpace(clause)]
@@ -2144,9 +2152,20 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 			out = t.nopanicGuardClause(out, fd)
 		}
 		if strings.TrimSpace(out) != "" {
-			kept = append(kept, out)
-			if !gen {
-				ownAuthor = append(ownAuthor, strings.TrimSpace(out))
+			if strings.HasPrefix(clause, "preserves ") {
+				for _, part := range strings.Split(out, "\n") {
+					if p := strings.TrimSpace(part); p != "" {
+						kept = append(kept, p)
+						if !gen {
+							ownAuthor = append(ownAuthor, p)
+						}
+					}
+				}
+			} else {
+				kept = append(kept, out)
+				if !gen {
+					ownAuthor = append(ownAuthor, strings.TrimSpace(out))
+				}
 			}
 		}
 	}
@@ -3000,10 +3019,33 @@ func inferSources(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) 
 			}
 		}
 	}
+	// Compute unexported helpers transitively called by annotated functions
+	// so callers do not have to annotate tiny private helpers just to infer
+	// permissions. Standalone unannotated functions remain uninferred.
+	needInfer := map[string]bool{}
+	for _, f := range order {
+		if !f.pure && len(f.author) > 0 {
+			needInfer[f.key] = true
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, f := range order {
+			if !needInfer[f.key] {
+				continue
+			}
+			for c := range f.callees {
+				if g := fns[c]; g != nil && !g.pure && !exported(gnoDisplayName(g.fd)) && !needInfer[c] {
+					needInfer[c] = true
+					changed = true
+				}
+			}
+		}
+	}
 	// Two rounds: whether a callee has a contract can rest on its inference.
 	for round := 0; round < 2; round++ {
 		for _, f := range order {
-			f.clauses, f.refuse = h.inferDecide(f, fns, invTypes, treePred)
+			f.clauses, f.refuse = h.inferDecide(f, fns, needInfer, invTypes, treePred)
 		}
 	}
 	for _, f := range order {
@@ -3374,7 +3416,7 @@ var accTermRe = regexp.MustCompile(`\bacc\(\s*(Tree\(\s*)?\*?([A-Za-z_]\w*)(?:\.
 func authorNeed(author []string, name string) *inferPtr {
 	q := &inferPtr{fields: map[string]bool{}, trees: map[string]bool{}}
 	for _, c := range author {
-		if !strings.HasPrefix(c, "requires ") {
+		if !strings.HasPrefix(c, "requires ") && !strings.HasPrefix(c, "preserves ") {
 			continue
 		}
 		for _, m := range accTermRe.FindAllStringSubmatch(c, -1) {
@@ -3397,8 +3439,8 @@ func authorNeed(author []string, name string) *inferPtr {
 
 // inferDecide gives f's inferred clauses, or the refusal of the first
 // pointer that needs inference and breaks one of its four conditions.
-func (t *translator) inferDecide(f *inferFn, fns map[string]*inferFn, invTypes map[string]bool, treePred bool) ([]string, string) {
-	if f.pure || len(f.author) == 0 {
+func (t *translator) inferDecide(f *inferFn, fns map[string]*inferFn, needInfer map[string]bool, invTypes map[string]bool, treePred bool) ([]string, string) {
+	if f.pure || !needInfer[f.key] {
 		return nil, ""
 	}
 	who := gnoDisplayName(f.fd)

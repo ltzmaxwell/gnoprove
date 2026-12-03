@@ -1,0 +1,60 @@
+# gnoprove Rules & Quick Reference
+
+This page is the short, practical guide to writing verified Gno code and contracts — for both humans and AI agents. For deep internals, see [language.md](language.md) and [design.md](design.md).
+
+## 1. Contract Clauses (`// @`)
+
+Contracts are Gno comments placed directly above a function or method. The code runs unchanged on the Gno VM.
+
+| Clause | Meaning |
+| --- | --- |
+| `// @ requires P` | Caller must ensure `P` holds on entry. |
+| `// @ ensures Q` | Function promises `Q` holds on return (`result` names a single return value; `old(e)` reads entry state). |
+| `// @ preserves P` | Shorthand for `requires P` **and** `ensures P`. Ideal for struct permissions and predicates. |
+| `// @ owns(x.f)` | Full read/write permission to field `x.f` (equivalent to `acc(x.f)`). |
+| `// @ reads(x.f)` | Shared read-only permission (`1/2`) to `x.f` (equivalent to `acc(x.f, 1/2)`). |
+| `// @ invariant I` | Package-level (margin) realm invariant: `init` establishes it, every exported/escaping entry preserves it. Indented inside a function = loop invariant. |
+| `// @ nopanic` | Function never panics and always terminates (requires `decreases` on loops/recursion). |
+| `// @ nopanic if C` | Function never panics when entry condition `C` holds. |
+| `// @ decreases E` | Termination measure for loops and recursive functions (`// @ decreases` alone = no recursion). |
+| `// @ pure` | Single-`return` side-effect-free function usable inside specifications. |
+| `// @ use "mod"` | Import a shipped specification module (run `gnoprove -speclist` to list them). |
+
+### Ghost Predicates & Functions (`/*@ ... */`)
+Define reusable invariants and predicates in block comments:
+```go
+/*@
+predicate Valid(v *Vault) {
+    owns(v.balance) && v.balance >= 0
+}
+*/
+```
+*(Note: `nopanic` files restrict inline `/*@ ... */` Viper declarations; use shipped `// @ use` modules or field permissions when combining with `nopanic`.)*
+
+## 2. Ergonomics: What You Do NOT Have to Write
+
+1. **`// @ preserves P`** replaces paired `requires P` + `ensures P` lines (works with nil guards like `v != nil ==> Valid(v)`).
+2. **`-auto-fold`** automatically inserts `unfold` on entry and `fold` before every `return` for bodied predicates required and ensured by a function (including nil-guarded predicates `p != nil ==> P(p)`). It runs *before* `selfCheck` and Silicon, so it never bypasses soundness.
+3. **Automatic permission inference** infers `reads`/`owns` for pointer parameters/receivers of annotated functions **and** unexported helpers transitively called by them — so small private helpers don't need boilerplate permission annotations.
+
+## 3. Soundness Rules: Why gnoprove Refuses Code
+
+gnoprove **refuses by name** rather than guessing whenever a construct could hide a false proof:
+
+* **Opaque calls (contract-less external calls)**: If a function calls an unverified/external function and passes a mutable pointer, slice, or map, gnoprove forgets every reachable heap location (and refuses if reach cannot be bounded, e.g. `*float64` or unknown Go type). Empty structs (`struct{}`, `map[string]struct{}`) carry no fields and are safe.
+* **Re-entrancy**: Calls through interfaces or function values may re-enter the realm. Package state reachable by exported entries is havocked at the call site unless guarded.
+* **Double-grant / aliasing**: A `requires` that grants more than whole permission (`> 1`) to the same location is rejected immediately because an unsatisfiable precondition would prove anything.
+* **Vacuity (`-verify -vacuity`)**: `-verify` refuses to run without `-vacuity`. Both precondition satisfiability and body reachability are checked so contradictory assumptions can never produce a green `verified`.
+
+## 4. AI-Verified Realm Loop (`-strict-ai`, `-output-json`, `-repro`)
+
+Recommended command for AI agents and CI:
+
+```sh
+gnoprove -verify -vacuity -strict-ai -output-json -repro -auto-fold path/to/pkg
+```
+
+* **`-strict-ai`** blocks anti-reward-hacking shortcuts: rejects `// @raw`, `/*@raw*/`, body `assume`/`inhale`, local `assume func`, assumed bodies, and `-partial`.
+* **`-output-json`** emits strictly valid JSON on `stdout` (`verdict`, `covered`, `dropped`, `diagnostics[]` with `file`, `line`, `kind`, `rule`, `func`, `message`, `where`, `hint`, `repro_file`) while routing cache/vacuity logs to `stderr`.
+* **`-repro`** turns failing Silicon counterexamples into runnable `<input>_repro_test.gno` tests.
+* **MCP Server**: Build `bin/gnoprove-mcp` (`go build -o bin/gnoprove-mcp ./cmd/gnoprove-mcp`) to give AI assistants direct access to `gnoprove_verify`, `run_host_cmd`, `start_job`, and `poll_job` with `~/.claude/settings.json` deny-rule enforcement.

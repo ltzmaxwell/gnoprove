@@ -110,5 +110,6 @@ their certificates say so.
 - Proofs cover excerpts; whole-package proofs are next.
 - The full list of limits: [What it does not promise](docs/details.md#what-it-does-not-promise).
 
-More: [docs/details.md](docs/details.md) (status, contents, limits, where it
-stands) and [docs/guide.md](docs/guide.md) (install and use).
+More: [docs/rules.md](docs/rules.md) (1-page rules, ergonomics, and AI workflow),
+[docs/details.md](docs/details.md) (status, contents, limits, where it stands),
+and [docs/guide.md](docs/guide.md) (install and use).

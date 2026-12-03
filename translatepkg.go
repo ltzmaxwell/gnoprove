@@ -132,6 +132,9 @@ func translatePackageDo(paths []string, safety bool) (string, *translator, error
 	t.litTagCon, t.litShape = litTagCon, litShape
 	t.litEmitted = litEmitted
 	vpr := t.Package(files, names, srcs, tis)
+	if autoFold {
+		vpr = applyAutoFold(vpr)
+	}
 	t.nopanicCheckRaw(vpr)
 	t.nopanicCheckGhost(vpr)
 	t.nopanicCheckSpec()

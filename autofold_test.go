@@ -1,0 +1,216 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestAutoFoldInsertsUnfoldAndFold(t *testing.T) {
+	src := `// @ invariant P(x)
+package p
+
+var x *T
+
+type T struct{ n int }
+
+/*@
+predicate P(t *T) { acc(t.n) && t.n >= 0 }
+@*/
+
+func init() {
+	x = &T{n: 0}
+	// @ fold P(x)
+}
+
+func Inc() {
+	x.n = x.n + 1
+}
+
+// Manual fold/unfold must not be duplicated.
+func GetManual() int {
+	// @ unfold P(x)
+	// @ after fold P(x)
+	return x.n
+}
+`
+	p := filepath.Join(t.TempDir(), "p.gno")
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Default (autoFold=false): Inc has no unfold/fold.
+	autoFold = false
+	vprOff, tr, err := translatePackage([]string{p}, false)
+	if err != nil || len(tr.errs) > 0 {
+		t.Fatalf("off: %v %v", err, tr.errs)
+	}
+	if strings.Contains(methodHeadOf(vprOff, "Inc"), "unfold P(") {
+		t.Fatalf("autoFold=false unexpectedly inserted unfold in Inc:\n%s", methodHeadOf(vprOff, "Inc"))
+	}
+
+	// With autoFold=true: Inc gets unfold at entry and fold at exit; GetManual is untouched; selfCheck passes.
+	autoFold = true
+	defer func() { autoFold = false }()
+	vprOn, tr2, err := translatePackage([]string{p}, false)
+	if err != nil || len(tr2.errs) > 0 {
+		t.Fatalf("on: %v %v", err, tr2.errs)
+	}
+	if faults := selfCheck(vprOn); len(faults) > 0 {
+		t.Fatalf("selfCheck failed after auto-fold: %v\n%s", faults, vprOn)
+	}
+	inc := methodHeadOf(vprOn, "Inc")
+	if !strings.Contains(inc, "unfold P(globals().glob_x) // auto-fold") ||
+		!strings.Contains(inc, "fold P(globals().glob_x) // auto-fold") {
+		t.Errorf("Inc missing auto-fold statements:\n%s", inc)
+	}
+	manual := methodHeadOf(vprOn, "GetManual")
+	if strings.Contains(manual, "// auto-fold") {
+		t.Errorf("GetManual should not be auto-folded when manual fold/unfold exists:\n%s", manual)
+	}
+}
+
+func TestPreservesAndNilGuardedAutoFold(t *testing.T) {
+	// AVL-style nil-guarded predicate using `preserves` and `-auto-fold`:
+	// replaces 4 lines of requires/ensures + manual unfold/fold with 1 `preserves` line.
+	src := `package avlmini
+
+type Node struct {
+	size int
+}
+
+/*@
+predicate Mem(n *Node) {
+  owns(n.size) && n.size >= 1
+}
+@*/
+
+// @ preserves n != nil ==> reads(Mem(n))
+// @ ensures   n == nil ==> res == 0
+func (n *Node) Size() (res int) {
+	if n == nil {
+		return 0
+	}
+	return n.size
+}
+`
+	p := filepath.Join(t.TempDir(), "avlmini.gno")
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	autoFold = true
+	defer func() { autoFold = false }()
+	vpr, tr, err := translatePackage([]string{p}, false)
+	if err != nil || len(tr.errs) > 0 {
+		t.Fatalf("translate: %v %v", err, tr.errs)
+	}
+	if faults := selfCheck(vpr); len(faults) > 0 {
+		t.Fatalf("selfCheck failed: %v\n%s", faults, vpr)
+	}
+	sz := methodHeadOf(vpr, "Node_Size")
+	if !strings.Contains(sz, "requires (n != null ==> acc(Mem(n), 1/2))") ||
+		!strings.Contains(sz, "ensures  (n != null ==> acc(Mem(n), 1/2))") {
+		t.Errorf("preserves did not expand into requires+ensures:\n%s", sz)
+	}
+	if !strings.Contains(sz, "if (n != null) { unfold acc(Mem(n), 1/2) } // auto-fold") ||
+		!strings.Contains(sz, "if (n != null) { fold acc(Mem(n), 1/2) } // auto-fold") {
+		t.Errorf("nil-guarded auto-fold missing in Node_Size:\n%s", sz)
+	}
+}
+
+func TestInferUnannotatedHelper(t *testing.T) {
+	src := `package vault
+
+type Vault struct {
+	total int
+}
+
+// Unannotated private helper called by an annotated entry.
+func add(v *Vault, n int) {
+	v.total = v.total + n
+}
+
+// @ requires n >= 0
+// @ ensures  v.total == old(v.total) + n
+func Deposit(v *Vault, n int) {
+	add(v, n)
+}
+
+// Standalone unannotated function with no annotated caller stays uninferred.
+func untouched(v *Vault) {
+	v.total = 0
+}
+`
+	p := filepath.Join(t.TempDir(), "vault.gno")
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, tr, err := translatePackage([]string{p}, false)
+	if err != nil || len(tr.errs) > 0 {
+		t.Fatalf("translate: %v %v", err, tr.errs)
+	}
+	if faults := selfCheck(vpr); len(faults) > 0 {
+		t.Fatalf("selfCheck failed: %v\n%s", faults, vpr)
+	}
+	if !strings.Contains(methodHeadOf(vpr, "add"), "requires acc(v.Vault_total)") {
+		t.Errorf("private helper add did not infer acc(v.Vault_total):\n%s", methodHeadOf(vpr, "add"))
+	}
+	if !strings.Contains(methodHeadOf(vpr, "Deposit"), "requires acc(v.Vault_total)") {
+		t.Errorf("Deposit did not infer acc(v.Vault_total):\n%s", methodHeadOf(vpr, "Deposit"))
+	}
+	if strings.Contains(methodHeadOf(vpr, "untouched"), "requires acc(v.Vault_total)") {
+		t.Errorf("standalone unannotated untouched should remain uninferred:\n%s", methodHeadOf(vpr, "untouched"))
+	}
+}
+
+func TestPreservesWholePredicateNoDoubleGrant(t *testing.T) {
+	src := `package vault
+
+type Vault struct {
+	balance int
+}
+
+/*@
+predicate Valid(v *Vault) {
+	owns(v.balance) && v.balance >= 0
+}
+*/
+
+// @ preserves v != nil ==> Valid(v)
+// @ requires amount > 0 && amount <= 1000000000
+// @ requires v != nil ==> (unfolding Valid(v) in v.balance) <= 1000000000
+// @ ensures  v != nil ==> result == old(unfolding Valid(v) in v.balance) + amount
+func Deposit(v *Vault, amount int) int {
+	if v == nil {
+		return 0
+	}
+	v.balance = v.balance + amount
+	return v.balance
+}
+`
+	prev := autoFold
+	autoFold = true
+	defer func() { autoFold = prev }()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "vault.gno")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, tr, err := translatePackage([]string{path}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.errs) > 0 {
+		t.Fatalf("unexpected translation errors (double-grant regression): %v", tr.errs)
+	}
+	if faults := selfCheck(vpr); len(faults) > 0 {
+		t.Fatalf("selfCheck faults: %v", faults)
+	}
+	if !strings.Contains(vpr, "if (v != null) { unfold Valid(v) } // auto-fold") {
+		t.Fatalf("expected nil-guarded auto-unfold in:\n%s", vpr)
+	}
+	if !strings.Contains(vpr, "if (v != null) { fold Valid(v) } // auto-fold") {
+		t.Fatalf("expected nil-guarded auto-fold in:\n%s", vpr)
+	}
+}

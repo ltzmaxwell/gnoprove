@@ -6,12 +6,18 @@ package main
 import (
 	"fmt"
 	"go/types"
+	"io"
 	"os"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 )
+
+// vacuityOut is where reportVacuity, reportBodyVacuity, and reportNopanicIf
+// write human-readable status lines. main sets it to os.Stderr under -output-json
+// so stdout stays strictly valid JSON.
+var vacuityOut io.Writer = os.Stdout
 
 // vacuityProbe rewrites a generated program into one that asks that
 // question. Each method keeps its preconditions, loses its postconditions,
@@ -398,17 +404,17 @@ func bodyVacuity(vpr string, run func(text string) string) bodyProbeResult {
 // NOPANIC clause is already on the NOPANIC line.
 func reportBodyVacuity(t *translator, r bodyProbeResult) int {
 	if r.why != "" {
-		fmt.Printf("INCONCLUSIVE: NOT CHECKED FOR VACUITY (%s): %s\n", bodyKind.label, r.why)
+		fmt.Fprintf(vacuityOut, "INCONCLUSIVE: NOT CHECKED FOR VACUITY (%s): %s\n", bodyKind.label, r.why)
 		return 1
 	}
 	code := 0
 	if len(r.vacuous) > 0 {
-		fmt.Printf("%s: %d of %d %s, so nothing proved under them means anything: %s\n",
+		fmt.Fprintf(vacuityOut, "%s: %d of %d %s, so nothing proved under them means anything: %s\n",
 			bodyKind.label, len(r.vacuous), r.probes, bodyKind.what, strings.Join(r.vacuous, ", "))
 		code = 1
 	}
 	if len(r.unread) > 0 {
-		fmt.Printf("NOT CHECKED FOR VACUITY: %d contracts the backend rejected before reading the body: %s\n",
+		fmt.Fprintf(vacuityOut, "NOT CHECKED FOR VACUITY: %d contracts the backend rejected before reading the body: %s\n",
 			len(r.unread), strings.Join(r.unread, ", "))
 		code = 1
 	}
@@ -422,15 +428,15 @@ func reportBodyVacuity(t *translator, r bodyProbeResult) int {
 		}
 	}
 	if len(ungated) > 0 {
-		fmt.Printf("NOT CHECKED FOR VACUITY (always-panicking, no nopanic clause): %s\n", strings.Join(ungated, ", "))
+		fmt.Fprintf(vacuityOut, "NOT CHECKED FOR VACUITY (always-panicking, no nopanic clause): %s\n", strings.Join(ungated, ", "))
 		code = 1
 	}
 	if len(vacuousIf) > 0 {
-		fmt.Printf("NOT CHECKED FOR VACUITY (always-panicking, vacuous nopanic if): %s\n", strings.Join(vacuousIf, ", "))
+		fmt.Fprintf(vacuityOut, "NOT CHECKED FOR VACUITY (always-panicking, vacuous nopanic if): %s\n", strings.Join(vacuousIf, ", "))
 		code = 1
 	}
 	if code == 0 {
-		fmt.Printf("no vacuity: all %d %s\n", r.probes, bodyKind.ok())
+		fmt.Fprintf(vacuityOut, "no vacuity: all %d %s\n", r.probes, bodyKind.ok())
 	}
 	return code
 }
@@ -472,22 +478,22 @@ var (
 func reportVacuity(output string, probes []probe, kind probeKind, skip map[string]bool) int {
 	vacuous, unread, why := vacuityVerdict(output, probes, skip)
 	if why != "" {
-		fmt.Printf("INCONCLUSIVE: NOT CHECKED FOR VACUITY (%s): %s\n", kind.label, why)
+		fmt.Fprintf(vacuityOut, "INCONCLUSIVE: NOT CHECKED FOR VACUITY (%s): %s\n", kind.label, why)
 		return 1
 	}
 	code := 0
 	if len(vacuous) > 0 {
-		fmt.Printf("%s: %d of %d %s, so nothing proved under them means anything: %s\n",
+		fmt.Fprintf(vacuityOut, "%s: %d of %d %s, so nothing proved under them means anything: %s\n",
 			kind.label, len(vacuous), len(probes), kind.what, strings.Join(vacuous, ", "))
 		code = 1
 	}
 	if len(unread) > 0 {
-		fmt.Printf("NOT CHECKED FOR VACUITY: %d contracts the backend rejected before reading the body: %s\n",
+		fmt.Fprintf(vacuityOut, "NOT CHECKED FOR VACUITY: %d contracts the backend rejected before reading the body: %s\n",
 			len(unread), strings.Join(unread, ", "))
 		code = 1
 	}
 	if code == 0 {
-		fmt.Printf("no vacuity: all %d %s\n", len(probes)-len(skip), kind.ok())
+		fmt.Fprintf(vacuityOut, "no vacuity: all %d %s\n", len(probes)-len(skip), kind.ok())
 	}
 	return code
 }
@@ -779,19 +785,19 @@ func npifVacuity(t *translator, target, z3dir, vpr string) (vacuous []string, n 
 func reportNopanicIf(t *translator, vac []string, n int, why string) int {
 	switch {
 	case why != "":
-		fmt.Printf("INCONCLUSIVE (NOPANIC IF): %s\n", why)
+		fmt.Fprintf(vacuityOut, "INCONCLUSIVE (NOPANIC IF): %s\n", why)
 		return 1
 	case len(vac) > 0:
 		var names []string
 		for _, v := range vac {
 			names = append(names, gnoNameOr(t, v)+" if "+t.nopanicCond[v])
 		}
-		fmt.Printf("VACUOUS (NOPANIC IF): %d of %d conditions cannot hold under their requires, so the claim promises nothing: %s\n",
+		fmt.Fprintf(vacuityOut, "VACUOUS (NOPANIC IF): %d of %d conditions cannot hold under their requires, so the claim promises nothing: %s\n",
 			len(vac), n, strings.Join(names, ", "))
 	}
 	if n == 0 || len(vac) == 0 {
 		if n > 0 {
-			fmt.Printf("no vacuity: all %d nopanic conditions can hold\n", n)
+			fmt.Fprintf(vacuityOut, "no vacuity: all %d nopanic conditions can hold\n", n)
 		}
 	}
 	return 0

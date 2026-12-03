@@ -141,6 +141,26 @@ func (t *translator) unaliasedGlobal(name string) bool {
 func (t *translator) globalGrants(clause string, depth int, scale *big.Rat) []globalGrant {
 	var out []globalGrant
 	for i := 0; i < len(clause); i++ {
+		// `unfolding P(x) in e` opens an already-held predicate to read e; it
+		// does not grant a second share of P(x).
+		if strings.HasPrefix(clause[i:], "unfolding ") && (i == 0 || !isIdentByte(clause[i-1])) {
+			j := i + len("unfolding ")
+			par := 0
+			for j < len(clause) {
+				switch clause[j] {
+				case '(':
+					par++
+				case ')':
+					par--
+				}
+				if par == 0 && strings.HasPrefix(clause[j:], " in ") {
+					i = j + len(" in ") - 1
+					break
+				}
+				j++
+			}
+			continue
+		}
 		m := callHeadRe.FindStringSubmatch(clause[i:])
 		if m == nil || (i > 0 && isIdentByte(clause[i-1])) {
 			continue

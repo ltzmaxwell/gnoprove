@@ -1,0 +1,288 @@
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// autoFold enables automatic predicate unfold/fold insertion in emitted Viper
+// methods when a method requires and ensures a bodied predicate, accesses its
+// fields, and does not manually fold/unfold or pass the predicate folded to a
+// callee or re-entering call.
+var autoFold bool
+
+var (
+	reFieldDotAccess = regexp.MustCompile(`\.([A-Za-z_]\w*)\b`)
+	reNilGuard       = regexp.MustCompile(`^\(?([A-Za-z_]\w*)\s*!=\s*null\)?$`)
+)
+
+type autoFoldPred struct {
+	name  string
+	args  string
+	share string // "" for full write, e.g. "1/2" for fractional
+	guard string // "" for unconditional, or e.g. "n != null" for nil-guarded
+	gvar  string // identifier guarded by != null, if guard != ""
+}
+
+func (p autoFoldPred) key() string {
+	return p.guard + "|" + p.name + "(" + p.args + ")|" + p.share
+}
+
+func (p autoFoldPred) stmt(kw string) string {
+	core := fmt.Sprintf("%s %s(%s)", kw, p.name, p.args)
+	if p.share != "" {
+		core = fmt.Sprintf("%s acc(%s(%s), %s)", kw, p.name, p.args, p.share)
+	}
+	if p.guard != "" {
+		return fmt.Sprintf("if (%s) { %s }", p.guard, core)
+	}
+	return core
+}
+
+// applyAutoFold inserts matching `unfold` (at body entry, after hoisted var
+// declarations) and `fold` (at body exit, after `label ret_end`) for bodied
+// predicates that a method both requires and ensures (unconditionally or under
+// a simple `x != null` guard), whenever the body touches one of the
+// predicate's fields and does not already fold/unfold it or require it folded
+// inside the body.
+//
+// Soundness: this pass only emits standard Viper `unfold`/`fold` statements
+// before selfCheck and Silicon verification, so it can never introduce a false
+// proof.
+func applyAutoFold(vpr string) string {
+	preds := predicateBodies(vpr)
+	if len(preds) == 0 {
+		return vpr
+	}
+
+	// Map each bodied predicate name to the set of Viper field names in its body.
+	predFields := map[string]map[string]bool{}
+	for name, accs := range preds {
+		fs := map[string]bool{}
+		for _, a := range accs {
+			loc := accLocation(a)
+			if i := strings.LastIndexByte(loc, '.'); i >= 0 {
+				fs[loc[i+1:]] = true
+			}
+		}
+		if len(fs) > 0 {
+			predFields[name] = fs
+		}
+	}
+	if len(predFields) == 0 {
+		return vpr
+	}
+
+	// Build a map of method name -> predicate names required in its preconditions
+	// so we never unfold a predicate that a callee inside the body expects folded.
+	methodReqPreds := map[string]map[string]bool{}
+	heads := reMethodHead.FindAllStringSubmatchIndex(vpr, -1)
+	for i, m := range heads {
+		end := len(vpr)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		mname := vpr[m[2]:m[3]]
+		headEnd := strings.Index(vpr[m[0]:end], "\n{")
+		head := vpr[m[1]:end]
+		if headEnd >= 0 {
+			head = vpr[m[1] : m[0]+headEnd]
+		}
+		for _, p := range clausePreds(head, "requires", predFields) {
+			if methodReqPreds[mname] == nil {
+				methodReqPreds[mname] = map[string]bool{}
+			}
+			methodReqPreds[mname][p.name] = true
+		}
+	}
+
+	// Rewrite eligible methods from back to front so byte offsets stay valid.
+	out := vpr
+	for i := len(heads) - 1; i >= 0; i-- {
+		m := heads[i]
+		end := len(vpr)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		mname := vpr[m[2]:m[3]]
+		if mname == "init" || strings.HasPrefix(mname, "init_") ||
+			strings.HasPrefix(mname, "fit_") || strings.HasPrefix(mname, "npif_") {
+			continue
+		}
+		chunk := vpr[m[0]:end]
+		braceRel := strings.Index(chunk, "\n{\n")
+		if braceRel < 0 {
+			continue // bodyless stub
+		}
+		closeRel := strings.LastIndex(chunk, "\n}\n")
+		if closeRel < 0 {
+			if strings.HasSuffix(chunk, "\n}") {
+				closeRel = len(chunk) - 2
+			} else {
+				continue
+			}
+		}
+		head := chunk[:braceRel]
+		body := chunk[braceRel+3 : closeRel]
+
+		reqs := clausePreds(head, "requires", predFields)
+		if len(reqs) == 0 {
+			continue
+		}
+		enss := clausePreds(head, "ensures", predFields)
+		ensSet := map[string]bool{}
+		for _, e := range enss {
+			ensSet[e.key()] = true
+		}
+
+		// Collect fields accessed in the body and callees invoked by the body.
+		bodyFields := map[string]bool{}
+		for _, fm := range reFieldDotAccess.FindAllStringSubmatch(body, -1) {
+			bodyFields[fm[1]] = true
+		}
+		calleeNeeds := map[string]bool{}
+		for _, cm := range reCallStmt.FindAllStringSubmatch(body, -1) {
+			for p := range methodReqPreds[cm[1]] {
+				calleeNeeds[p] = true
+			}
+		}
+
+		var chosen []autoFoldPred
+		seenKey := map[string]bool{}
+		for _, r := range reqs {
+			if seenKey[r.key()] || !ensSet[r.key()] {
+				continue
+			}
+			// If nil-guarded on gvar, skip if gvar is reassigned in the body.
+			if r.gvar != "" && strings.Contains(body, r.gvar+" :=") {
+				continue
+			}
+			// Skip if body already manually folds/unfolds P, calls a method
+			// expecting P folded, or asserts/exhales/inhales P (e.g. reentry).
+			if strings.Contains(body, "unfold "+r.name+"(") ||
+				strings.Contains(body, "unfold acc("+r.name+"(") ||
+				strings.Contains(body, "fold "+r.name+"(") ||
+				strings.Contains(body, "fold acc("+r.name+"(") ||
+				strings.Contains(body, "exhale "+r.name+"(") ||
+				strings.Contains(body, "exhale acc("+r.name+"(") ||
+				strings.Contains(body, "assert "+r.name+"(") ||
+				strings.Contains(body, "assert acc("+r.name+"(") ||
+				calleeNeeds[r.name] {
+				continue
+			}
+			// Only auto-fold if the body actually touches a field inside P.
+			touches := false
+			for f := range predFields[r.name] {
+				if bodyFields[f] {
+					touches = true
+					break
+				}
+			}
+			if !touches {
+				continue
+			}
+			seenKey[r.key()] = true
+			chosen = append(chosen, r)
+		}
+		if len(chosen) == 0 {
+			continue
+		}
+
+		newBody := injectAutoFold(body, chosen)
+		newChunk := chunk[:braceRel+3] + newBody + chunk[closeRel:]
+		out = out[:m[0]] + newChunk + out[end:]
+	}
+	return out
+}
+
+// clausePreds extracts top-level predicate applications (including simple
+// `x != null ==> P(...)` nil-guarded predicates) from `requires` or `ensures`
+// lines of a Viper method header.
+func clausePreds(head, kw string, predFields map[string]map[string]bool) []autoFoldPred {
+	var out []autoFoldPred
+	for _, line := range strings.Split(head, "\n") {
+		trimmed := strings.TrimSpace(line)
+		rest, ok := strings.CutPrefix(trimmed, kw+" ")
+		if !ok {
+			continue
+		}
+		if idx := strings.Index(rest, "//"); idx >= 0 {
+			rest = strings.TrimSpace(rest[:idx])
+		}
+		for _, conj := range splitClauseAt(rest, "&&") {
+			c := strings.TrimSpace(conj)
+			// Strip balanced outer parentheses, e.g. `(n != null ==> acc(Mem(n), 1/2))`.
+			for strings.HasPrefix(c, "(") && parenClose(c, 0) == len(c)-1 {
+				c = strings.TrimSpace(c[1 : len(c)-1])
+			}
+			if strings.Contains(c, "forall") || strings.Contains(c, "unfolding") {
+				continue
+			}
+			guard, gvar := "", ""
+			if idx := indexTopLevel(c, "==>"); idx >= 0 {
+				lhs := strings.TrimSpace(c[:idx])
+				rhs := strings.TrimSpace(c[idx+3:])
+				for strings.HasPrefix(rhs, "(") && parenClose(rhs, 0) == len(rhs)-1 {
+					rhs = strings.TrimSpace(rhs[1 : len(rhs)-1])
+				}
+				m := reNilGuard.FindStringSubmatch(lhs)
+				if m == nil {
+					continue
+				}
+				guard = m[1] + " != null"
+				gvar = m[1]
+				c = rhs
+			}
+			share := ""
+			inner := c
+			if strings.HasPrefix(c, "acc(") && strings.HasSuffix(c, ")") {
+				inner = strings.TrimSpace(c[4 : len(c)-1])
+				if k := topComma(inner); k >= 0 {
+					share = strings.TrimSpace(inner[k+1:])
+					inner = strings.TrimSpace(inner[:k])
+				}
+			}
+			open := strings.IndexByte(inner, '(')
+			if open <= 0 || !strings.HasSuffix(inner, ")") {
+				continue
+			}
+			pname := strings.TrimSpace(inner[:open])
+			if _, ok := predFields[pname]; !ok {
+				continue
+			}
+			pargs := strings.TrimSpace(inner[open+1 : len(inner)-1])
+			out = append(out, autoFoldPred{name: pname, args: pargs, share: share, guard: guard, gvar: gvar})
+		}
+	}
+	return out
+}
+
+// injectAutoFold places `unfold` statements right after hoisted `var`
+// declarations at the top of body, and matching `fold` statements at the end
+// of body (after `label ret_end`, which all returns jump to).
+func injectAutoFold(body string, preds []autoFoldPred) string {
+	lines := strings.Split(body, "\n")
+	insertAt := 0
+	for insertAt < len(lines) {
+		tr := strings.TrimSpace(lines[insertAt])
+		if strings.HasPrefix(tr, "var ") || tr == "" {
+			insertAt++
+			continue
+		}
+		break
+	}
+	var unfolds, folds []string
+	for _, p := range preds {
+		unfolds = append(unfolds, "  "+p.stmt("unfold")+" // auto-fold")
+	}
+	for i := len(preds) - 1; i >= 0; i-- {
+		folds = append(folds, "  "+preds[i].stmt("fold")+" // auto-fold")
+	}
+	var out []string
+	out = append(out, lines[:insertAt]...)
+	out = append(out, unfolds...)
+	out = append(out, lines[insertAt:]...)
+	out = append(out, folds...)
+	return strings.Join(out, "\n")
+}

@@ -89,8 +89,19 @@ func main() {
 	exposedOnly := flag.Bool("exposed-only", false, "with -realms: print each realm's EXPOSED line and stop, without the invariant refusal and without writing Viper")
 	flag.BoolVar(&noStamps, "no-stamps", false, "test hook: drop the post-allocation stamps (a mutant the stamp fixture must fail under)")
 	cacheOnlyFlag := flag.Bool("cache-only", false, "with -gate: use a stored verdict only; on a miss print CACHE MISS and exit 3")
+	outputJSON := flag.Bool("output-json", false, "emit machine-readable JSON diagnostics and verification summary on stdout")
+	strictAI := flag.Bool("strict-ai", false, "AI soundness gate: reject // @raw, /*@raw*/, body assume/inhale, local assume func, assumed bodies, and -partial")
+	repro := flag.Bool("repro", false, "with -verify: write failing counterexamples as runnable <input>_repro_test.gno tests (implies -counterexample)")
+	flag.BoolVar(&autoFold, "auto-fold", false, "automatically unfold/fold bodied predicates required and ensured by a function when its body accesses their fields")
 	flag.Parse()
 	cacheOnly = *cacheOnlyFlag && *gate
+	if *outputJSON {
+		cacheOut = os.Stderr
+		vacuityOut = os.Stderr
+	}
+	if *repro {
+		*counterexample = true
+	}
 	if *showVersion {
 		printVersion(os.Stdout, *z3)
 		return
@@ -216,80 +227,133 @@ func main() {
 	// The same AST GnoVM runs: go/parser, then gnolang's own conversion.
 	vpr, t, err := translatePackage(paths, *safety)
 	check(err)
-	for _, p := range paths {
-		if n := accNotice(p); n != "" {
-			fmt.Fprintf(os.Stderr, "%s: %s\n", p, n)
+	target := vprTarget(*out, input, paths)
+
+	if *strictAI {
+		if viols := checkStrictAI(paths, t, *partial); len(viols) > 0 {
+			if *outputJSON {
+				rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
+				rep.Verdict = "strict_ai_rejected"
+				for _, v := range viols {
+					rep.Diagnostics = append(rep.Diagnostics, jsonDiagnostic{
+						File: v.File, Line: v.Line, Kind: "strict_ai", Rule: v.Rule, Message: v.Message, Hint: v.Hint,
+					})
+				}
+				for _, e := range t.errs {
+					rep.Diagnostics = append(rep.Diagnostics, parseTranslatorError(input, e))
+				}
+				_ = writeJSONReport(os.Stdout, rep)
+			} else {
+				for _, v := range viols {
+					fmt.Fprintln(os.Stderr, v.String())
+					if v.Hint != "" {
+						fmt.Fprintf(os.Stderr, "  hint: %s\n", v.Hint)
+					}
+				}
+			}
+			os.Exit(1)
 		}
 	}
-	ti := t.ti
-	if *typestats {
-		fmt.Printf("types: ok=%v indexed=%d lookups=%d hits=%d misses=%d\n",
-			ti.ok, len(ti.bySpan), ti.hits+ti.misses, ti.hits, ti.misses)
-	}
-	// Before the refusals: a latch that is not upheld is one of them.
-	for _, l := range t.latchReport(vpr) {
-		fmt.Println(l)
-	}
-	for _, e := range t.errs {
-		fmt.Fprintf(os.Stderr, "%s:%s\n", input, e)
+
+	if !*outputJSON {
+		for _, p := range paths {
+			if n := accNotice(p); n != "" {
+				fmt.Fprintf(os.Stderr, "%s: %s\n", p, n)
+			}
+		}
+		ti := t.ti
+		if *typestats {
+			fmt.Printf("types: ok=%v indexed=%d lookups=%d hits=%d misses=%d\n",
+				ti.ok, len(ti.bySpan), ti.hits+ti.misses, ti.hits, ti.misses)
+		}
+		// Before the refusals: a latch that is not upheld is one of them.
+		for _, l := range t.latchReport(vpr) {
+			fmt.Println(l)
+		}
+		for _, e := range t.errs {
+			fmt.Fprintf(os.Stderr, "%s:%s\n", input, e)
+		}
 	}
 	if len(t.errs) > 0 && !*partial {
+		if *outputJSON {
+			rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
+			rep.Verdict = "refused"
+			for _, e := range t.errs {
+				rep.Diagnostics = append(rep.Diagnostics, parseTranslatorError(input, e))
+			}
+			_ = writeJSONReport(os.Stdout, rep)
+		}
 		os.Exit(1)
 	}
 
-	target := vprTarget(*out, input, paths)
 	if *out != "" && len(paths) == 1 && !strings.HasSuffix(*out, ".vpr") {
 		// A directory output: one .vpr per realm, named after the source.
 		check(os.MkdirAll(filepath.Dir(target), 0o755))
 	}
-	if line := runPremisesLine(t); line != "" {
-		fmt.Println(line)
-	}
-	if line := readsLine(t.reads, t.readsChecked); line != "" {
-		fmt.Println(line)
-	}
-	if line := requiresLine(t.entryRequires(paths, vpr)); line != "" {
-		fmt.Println(line)
-	}
-	if line := t.inferredLine(); line != "" {
-		fmt.Println(line)
-	}
-	// under -vacuity the line waits for the probe, which can mark it vacuous
-	if !*verify && (!*vacuity || *certOut != "") {
-		if line := t.nopanicReport(nil, false, false); line != "" {
+	if !*outputJSON {
+		if line := runPremisesLine(t); line != "" {
 			fmt.Println(line)
 		}
+		if line := readsLine(t.reads, t.readsChecked); line != "" {
+			fmt.Println(line)
+		}
+		if line := requiresLine(t.entryRequires(paths, vpr)); line != "" {
+			fmt.Println(line)
+		}
+		if line := t.inferredLine(); line != "" {
+			fmt.Println(line)
+		}
+		// under -vacuity the line waits for the probe, which can mark it vacuous
+		if !*verify && (!*vacuity || *certOut != "") {
+			if line := t.nopanicReport(nil, false, false); line != "" {
+				fmt.Println(line)
+			}
+		}
+		for _, inv := range t.invariantReport() {
+			fmt.Printf("INVARIANT (%s): %s\n", invariantHead(paths, gnoNamesOf(t, t.emitted)), inv)
+		}
+		if line := terminatesLine(measuresOf(vpr)); line != "" {
+			fmt.Println(line)
+		}
+		for _, r := range t.dynamicHavocs(vpr) {
+			fmt.Printf("RE-ENTERED (a call through an interface may come back in, so the model forgets): %s\n", r)
+		}
+		for _, w := range t.launderWrites {
+			fmt.Printf("WRITES-THROUGH (a /p/ call may write its argument, so the call asserts it is this realm's): %s\n", w)
+		}
+		if line := t.exposedLine(); line != "" {
+			fmt.Println(line)
+		}
+		if len(t.bindings) > 0 {
+			fmt.Printf("CALLBACKS (a callback supplied in this package is checked against the contract, one from outside is assumed): %s\n",
+				strings.Join(markPanicFits(t.bindings, vpr), ", "))
+		}
+		if len(t.assumed) > 0 {
+			fmt.Printf("ASSUMED (body not translated, contract taken on trust): %s\n",
+				strings.Join(t.assumed, ", "))
+		}
 	}
-	for _, inv := range t.invariantReport() {
-		fmt.Printf("INVARIANT (%s): %s\n", invariantHead(paths, gnoNamesOf(t, t.emitted)), inv)
-	}
-	if line := terminatesLine(measuresOf(vpr)); line != "" {
-		fmt.Println(line)
-	}
-	for _, r := range t.dynamicHavocs(vpr) {
-		fmt.Printf("RE-ENTERED (a call through an interface may come back in, so the model forgets): %s\n", r)
-	}
-	for _, w := range t.launderWrites {
-		fmt.Printf("WRITES-THROUGH (a /p/ call may write its argument, so the call asserts it is this realm's): %s\n", w)
-	}
-	if line := t.exposedLine(); line != "" {
-		fmt.Println(line)
-	}
-	if len(t.bindings) > 0 {
-		fmt.Printf("CALLBACKS (a callback supplied in this package is checked against the contract, one from outside is assumed): %s\n",
-			strings.Join(markPanicFits(t.bindings, vpr), ", "))
-	}
-	if len(t.assumed) > 0 {
-		fmt.Printf("ASSUMED (body not translated, contract taken on trust): %s\n",
-			strings.Join(t.assumed, ", "))
-	}
-	if reportFaults(vpr, os.Stderr) {
+	if faults := selfCheck(vpr); len(faults) > 0 {
+		if *outputJSON {
+			rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
+			rep.Verdict = "fault"
+			for _, f := range faults {
+				rep.Diagnostics = append(rep.Diagnostics, jsonDiagnostic{
+					File: input, Kind: "fault", Message: f,
+				})
+			}
+			_ = writeJSONReport(os.Stdout, rep)
+		} else {
+			reportFaults(vpr, os.Stderr)
+		}
 		// A structural fault means the Viper is not the program we read, so
 		// verifying it would put a proof beside a wrong translation (T239 C3).
 		os.Exit(1)
 	}
 	check(os.WriteFile(target, []byte(vpr), 0o644))
-	fmt.Printf("%s -> %s (%d lines)\n", input, target, strings.Count(vpr, "\n"))
+	if !*outputJSON {
+		fmt.Printf("%s -> %s (%d lines)\n", input, target, strings.Count(vpr, "\n"))
+	}
 
 	if *certOut != "" {
 		// A certificate is written only after the backend and both probes
@@ -304,6 +368,13 @@ func main() {
 		case verdictFailed, verdictVacuous, verdictNothing, verdictInconclusive:
 			os.Exit(1)
 		}
+		return
+	}
+
+	if *outputJSON && !*verify && !*vacuity {
+		rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
+		rep.Verdict = "translated"
+		_ = writeJSONReport(os.Stdout, rep)
 		return
 	}
 
@@ -329,8 +400,18 @@ func main() {
 		})
 		if !*verify {
 			worst = max(worst, reportBodyVacuity(t, body), npifReport())
-			if line := t.nopanicReport(nil, false, false); line != "" {
-				fmt.Println(line)
+			if !*outputJSON {
+				if line := t.nopanicReport(nil, false, false); line != "" {
+					fmt.Println(line)
+				}
+			} else {
+				rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
+				if worst != 0 {
+					rep.Verdict = "vacuous"
+				} else {
+					rep.Verdict = "translated"
+				}
+				_ = writeJSONReport(os.Stdout, rep)
 			}
 			if worst != 0 {
 				os.Exit(worst)
@@ -344,7 +425,16 @@ func main() {
 		}
 		// The backend runs even when a probe failed, so its own failures (a
 		// nopanic assert false) are reported; "verified" waits for the probes.
-		rc, failed, blocked := runSilicon(target, input, vpr, *z3, len(t.emitted), len(t.dropped), sc, t.gnoLine, !*vacuity)
+		rc, failed, blocked, diags, reproCases := runSiliconDetailed(target, input, vpr, *z3, len(t.emitted), len(t.dropped), sc, t.gnoLine, !*vacuity, !*outputJSON)
+		reproPath := ""
+		if *repro && len(reproCases) > 0 {
+			if rp, rerr := writeReproFile(input, paths, reproCases); rerr == nil && rp != "" {
+				reproPath = rp
+				if !*outputJSON {
+					fmt.Printf("repro -> %s (%d test cases)\n", rp, len(reproCases))
+				}
+			}
+		}
 		if *vacuity {
 			// A body the backend already rejected has failed; its vacuity is moot.
 			var unread []string
@@ -355,9 +445,24 @@ func main() {
 			}
 			body.unread = unread
 			worst = max(worst, reportBodyVacuity(t, body), npifReport())
-			if rc == 0 && worst == 0 {
+			if rc == 0 && worst == 0 && !*outputJSON {
 				reportVerified(len(t.emitted), len(t.dropped))
 			}
+		}
+		if *outputJSON {
+			rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
+			rep.ReproFile = reproPath
+			rep.Diagnostics = append(rep.Diagnostics, diags...)
+			switch {
+			case rc == 0 && worst == 0:
+				rep.Verdict = "verified"
+			case rc != 0:
+				rep.Verdict = "failed"
+			default:
+				rep.Verdict = "vacuous"
+			}
+			_ = writeJSONReport(os.Stdout, rep)
+			os.Exit(max(worst, rc))
 		}
 		// Only now is it known which functions verified, so the NOPANIC
 		// line cannot claim a proof a failure contradicts (M1).
@@ -391,6 +496,11 @@ var cxPaths []string
 // runSilicon reports what the backend said, and how much of the file the
 // claim actually covers.
 func runSilicon(vprPath, gnoPath, vpr, z3dir string, covered, dropped int, sc *cxScope, gnoLine map[string]int, say bool) (int, map[string]bool, bool) {
+	rc, failed, blocked, _, _ := runSiliconDetailed(vprPath, gnoPath, vpr, z3dir, covered, dropped, sc, gnoLine, say, true)
+	return rc, failed, blocked
+}
+
+func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped int, sc *cxScope, gnoLine map[string]int, say, printText bool) (int, map[string]bool, bool, []jsonDiagnostic, []reproCase) {
 	var extra []string
 	if sc != nil {
 		extra = cxArgs
@@ -402,45 +512,63 @@ func runSilicon(vprPath, gnoPath, vpr, z3dir string, covered, dropped int, sc *c
 		// a file whose specifications do not translate drops every function
 		// and then has nothing left to fail.
 		if covered == 0 {
-			fmt.Println("NOTHING VERIFIED: no function translated")
-			return 1, nil, false
+			if printText {
+				fmt.Println("NOTHING VERIFIED: no function translated")
+			}
+			return 1, nil, false, []jsonDiagnostic{{File: gnoPath, Kind: "verification_failure", Message: "no function translated"}}, nil
 		}
-		if say {
+		if say && printText {
 			reportVerified(covered, dropped)
 		}
-		return 0, nil, false
+		return 0, nil, false, nil, nil
 	}
 
 	reported := backendReported(text)
 	failed := failedMethods(text, vpr)
 	lines := strings.Split(text, "\n")
 	ranges := methodRanges(vpr)
+	var diags []jsonDiagnostic
+	var repros []reproCase
 	for i, line := range lines {
 		if strings.Contains(line, ".vpr@") {
-			fmt.Println(mapBack(line, gnoPath, vpr, gnoLine))
+			where := ""
 			if sc != nil && !strings.Contains(line, "warning") {
-				if w := sc.whereFor(line, lines[i+1:], ranges); w != "" {
-					fmt.Println(w)
+				where = sc.whereFor(line, lines[i+1:], ranges)
+				if rc, ok := extractReproCase(sc, vpr, line, lines[i+1:]); ok {
+					repros = append(repros, rc)
+				}
+			}
+			if !strings.Contains(line, "warning") {
+				diags = append(diags, parseBackendError(gnoPath, vpr, line, where, gnoLine))
+			}
+			if printText {
+				fmt.Println(mapBack(line, gnoPath, vpr, gnoLine))
+				if where != "" {
+					fmt.Println(where)
 				}
 			}
 		}
 	}
 	// A crash beside some errors is still a crash: those errors are not all.
 	if !reported || exceptionLine(text) != "" {
-		// Silicon failed in a way we do not recognise -- a crash, a timeout, a
-		// parse error without a position. Say so rather than going quiet.
-		fmt.Println(backendFault(res))
-		fmt.Fprintln(os.Stderr, "verification did not report a result; the backend said:")
-		lines := strings.Split(strings.TrimSpace(text), "\n")
-		if len(lines) > 12 {
-			lines = lines[len(lines)-12:]
-		}
-		for _, line := range lines {
-			fmt.Fprintln(os.Stderr, "  "+line)
+		faultMsg := backendFault(res)
+		diags = append(diags, jsonDiagnostic{File: gnoPath, Kind: "fault", Message: faultMsg})
+		if printText {
+			// Silicon failed in a way we do not recognise -- a crash, a timeout, a
+			// parse error without a position. Say so rather than going quiet.
+			fmt.Println(faultMsg)
+			fmt.Fprintln(os.Stderr, "verification did not report a result; the backend said:")
+			lines := strings.Split(strings.TrimSpace(text), "\n")
+			if len(lines) > 12 {
+				lines = lines[len(lines)-12:]
+			}
+			for _, line := range lines {
+				fmt.Fprintln(os.Stderr, "  "+line)
+			}
 		}
 	}
 	blocked := !reported || exceptionLine(text) != "" || unattributedFailure(text, vpr)
-	return 1, failed, blocked
+	return 1, failed, blocked, diags, repros
 }
 
 // backendReported reports a backend run that gave at least one real result:
@@ -665,7 +793,7 @@ func certArgs() []string {
 	var out []string
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
-		case "cert", "pkgpath", "o", "report", "errors", "counterexample", "z3":
+		case "cert", "pkgpath", "o", "report", "errors", "counterexample", "z3", "output-json", "repro":
 			return // where output and tools live says nothing about the claim
 		}
 		out = append(out, "-"+f.Name+"="+f.Value.String())

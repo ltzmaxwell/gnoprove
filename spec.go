@@ -227,6 +227,9 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 			}
 			return ""
 		}
+		if kw == "preserves" {
+			return "requires " + out + "\n  ensures  " + out
+		}
 		return kw + " " + out
 	}
 	// Not a clause we know: leave it alone rather than mangle it.
