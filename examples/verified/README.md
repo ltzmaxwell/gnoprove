@@ -1,0 +1,29 @@
+# Verified Gno Realm Templates & AI Security Benchmark
+
+Five standalone, formally verified Gno realm templates — each paired with a realistic security-bug mutant — verified end-to-end under `gnoprove -audit` (`-verify -vacuity -strict-ai -auto-fold -counterexample`).
+
+## Usage
+
+```sh
+# Audit a realm (verify + vacuity + strict-ai + auto-fold + counterexample):
+gnoprove -audit examples/verified/vault/vault.gno
+
+# Machine-readable JSON + runnable counterexample test on failure:
+gnoprove -audit -output-json -repro examples/verified/vault/broken_overflow.gno
+
+# SARIF 2.1.0 for GitHub Code Scanning / CI (see docs/ci-audit.yml):
+gnoprove -audit -sarif examples/verified/vault/vault.gno > gnoprove.sarif
+```
+
+## Benchmark Summary (Live Silicon + Z3)
+
+| Realm | Functions | Spec / Code | Good Verdict | Broken Mutant | Security Bug Caught | Repro Generated |
+|---|---:|---:|---|---|---|---|
+| [vault](vault/vault.gno) | 4 | 9 / 27 (0.33x) | `verified` | [broken_overflow.gno](vault/broken_overflow.gno) | 64-bit signed deposit overflow (`amount = 9223372036854774665`) | Yes |
+| [escrow](escrow/escrow.gno) | 3 | 7 / 46 (0.15x) | `verified` | [broken_double_release.gno](escrow/broken_double_release.gno) | Double release / release after refund | Yes |
+| [pausable](pausable/pausable.gno) | 5 | 11 / 38 (0.29x) | `verified` | [broken_unauth_pause.gno](pausable/broken_unauth_pause.gno) | Unauthorized `Unpause` missing owner check | Yes |
+| [feetoken](feetoken/feetoken.gno) | 2 | 6 / 23 (0.26x) | `verified` | [broken_fee_leak.gno](feetoken/broken_fee_leak.gno) | Fee-split supply inflation (`recipient += amount` + `treasury += fee`) | Yes |
+| [voting](voting/voting.gno) | 5 | 9 / 30 (0.30x) | `verified` | [broken_quorum_overflow.gno](voting/broken_quorum_overflow.gno) | Ballot stuffing exceeding `totalVoters` | Yes |
+
+- **AI pass@2**: 5/5 realms verified non-vacuously on live Silicon + Z3 (`19/19` functions, `0` manual `unfold`/`fold`, average `0.26` spec lines per code line); 5/5 security bugs caught with concrete counterexamples and runnable `*_repro_test.gno` witnesses.
+- **Key AI-loop finding** (folded back into `skills/gnoprove-realm/SKILL.md`): `// @ invariant T(x): E` auto-grants permissions for every field referenced in `E`, so including non-empty address/state guards (`c.owner != ""`, `(p.closed || !p.closed)`) eliminates manual `owns`/`reads` lines across all methods.
