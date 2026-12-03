@@ -179,6 +179,7 @@ func TestStrictReach(t *testing.T) {
 		{"map with unknown element", types.NewMap(types.Typ[types.Int], chInt), "element field is unknown"},
 		{"struct not modelled", local("HA"), "not modelled"},
 		{"pointer to struct not modelled", types.NewPointer(local("HA")), "not modelled"},
+		{"pointer to empty struct", types.NewPointer(types.NewStruct(nil, nil)), "cannot bound"},
 		{"unknown any", emptyAny, "reach the model cannot bound"},
 		{"channel", chInt, "reach the model cannot bound"},
 		{"nil type", nil, "unresolved"},
@@ -206,6 +207,8 @@ func TestStrictReach(t *testing.T) {
 		{"array of pointers", types.NewArray(types.NewPointer(local("T2")), 2), "x[1]"},
 		{"struct value with references", local("V"), "x."},
 		{"local interface with no implementer", local("Local"), ""},
+		{"empty struct", types.NewStruct(nil, nil), ""},
+		{"map to empty struct", types.NewMap(types.Typ[types.String], types.NewStruct(nil, nil)), "x."},
 		{"function value", local("WithFn").Underlying().(*types.Struct).Field(0).Type(), envMarker + "x"},
 		{"struct with a function field", types.NewPointer(local("WithFn")), envMarker + "x"},
 	}
@@ -551,4 +554,32 @@ func TestRxT256Witnesses(t *testing.T) {
 	t.Logf("sib1: %q\n%s", tr2.refusals(), methodText(vpr, "F"))
 	_, tr3, _ := translatePackage([]string{"testdata/opq/fpr1.gno"}, false)
 	t.Logf("fpr1: %q", tr3.refusals())
+}
+
+// TestOpaqueForgetDeepNoParentAcrossGroups pins that emitOpaqueForget checks
+// deepNoParent against allPlain across all groups (since SortStableFunc puts
+// flat held groups ahead of nested parent groups), while still refusing a
+// nested location whose parent is absent from every group.
+func TestOpaqueForgetDeepNoParentAcrossGroups(t *testing.T) {
+	tr := newTranslator("package p\n", nil)
+	var pre []string
+	// Group 0 (flat): child path; Group 1 (nested): parent + intermediate.
+	flat := [][]string{
+		{"g.GovDAO_pss.ProposalsStatuses_BPTree"},
+		{"g.GovDAO_pss", "g.GovDAO_pss.ProposalsStatuses_v_BPTree"},
+	}
+	others := [][]string{nil, nil}
+	tr.emitOpaqueForget(others, flat, &pre, "  ", "opaque call", noSpan)
+	if r := tr.refusals(); len(r) != 0 {
+		t.Fatalf("unexpected deepNoParent refusal when parent is in another group: %v", r)
+	}
+
+	// Without the parent in any group, deepNoParent must still refuse.
+	tr2 := newTranslator("package p\n", nil)
+	var pre2 []string
+	flat2 := [][]string{{"g.GovDAO_pss.ProposalsStatuses_BPTree"}}
+	tr2.emitOpaqueForget([][]string{nil}, flat2, &pre2, "  ", "opaque call", noSpan)
+	if r := tr2.refusals(); len(r) == 0 || !strings.Contains(r[0], "nested location is read without its parent") {
+		t.Fatalf("want deepNoParent refusal when parent is absent, got %v", r)
+	}
 }

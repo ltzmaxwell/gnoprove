@@ -585,6 +585,9 @@ func (t *translator) strictBlocked(typ types.Type, seen map[types.Type]bool, fn 
 // strictStruct: a struct whose fields the encoding does not model reaches
 // nothing in reachOf; otherwise every field is walked.
 func (t *translator) strictStruct(typ types.Type, seen map[types.Type]bool, fn *bool) string {
+	if isEmptyStruct(typ) {
+		return ""
+	}
 	key := t.structKeyOf(typ)
 	if key == "" {
 		return "a struct " + typ.String() + " with no encoding"
@@ -685,6 +688,9 @@ func (t *translator) wideFields(typ types.Type) (fields []string, ok bool, reaso
 			}
 			return walk(u.Elem())
 		case *types.Struct:
+			if isEmptyStruct(ty) {
+				return ""
+			}
 			key := t.structKeyOf(ty)
 			if key == "" {
 				return "a struct " + ty.String() + " with no encoding"
@@ -1881,9 +1887,14 @@ func (t *translator) emitOpaqueForget(others, flat [][]string, pre *[]string, in
 	// groups, and before the predicate forgets (A3 ii).
 	wide := len(t.widePending) > 0
 	t.emitWideForget(pre, indent, why)
-	// R2: a flat location with no parent exhaled earlier in this block is
-	// read through a cell the call may re-aim: refuse rather than emit it.
-	seen := map[string]bool{}
+	// R2: a flat location with no parent in the forget is read through a
+	// cell the call may re-aim: refuse rather than emit it.
+	allPlain := map[string]bool{}
+	for _, g := range flat {
+		for _, l := range g {
+			allPlain[l] = true
+		}
+	}
 	// A group's element forget havocks the element values, so a later group's
 	// one-hop term would read an unknown element: every group's deep reach goes
 	// first, while the elements are still the caller's aliases (C3).
@@ -1906,12 +1917,11 @@ func (t *translator) emitOpaqueForget(others, flat [][]string, pre *[]string, in
 			t.havocLocList(others[i], map[string]bool{}, pre, indent, why)
 		}
 		for _, l := range flat[i] {
-			if !wide && plainLoc(l) && deepNoParent(l, seen) {
+			if !wide && plainLoc(l) && deepNoParent(l, allPlain) {
 				t.errorf(span, "an opaque call may write through %s: "+
 					"a nested location is read without its parent, whose reach the model cannot bound", l)
 				return
 			}
-			seen[l] = true
 			h := t.escapeDerived(fmt.Sprintf("held%d", t.tmp))
 			t.tmp++
 			*pre = append(*pre, indent+"var "+h+": Perm", indent+h+" := perm("+l+")",
