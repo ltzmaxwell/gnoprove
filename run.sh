@@ -395,8 +395,8 @@ prove -verify -vacuity $Z3FLAG testdata/sibl/a.gno
 # literal drops it, while a hoisted make/slice/map/pointer or named-slice
 # literal keeps it, so each function keeps its own verdict (T218).
 prove -partial -verify -vacuity $Z3FLAG testdata/rangemapsel.gno
-# cyc*: a self-referring type behind a function-value, foreign or sibling
-# call must refuse, never unroll (T220); cyc4 keeps its evil, W is refused.
+# cyc*: an own self-referring type is forgotten type-wide (T246), so its false
+# claim fails; a sibling-file call still refuses.
 # refuses captures first: `| grep -q` can exit early and kill the writer (141).
 refuses() {
 	out=$(./gnoprove "$1" 2>&1 || true)
@@ -441,8 +441,10 @@ nopaniccert() {
 	rm -rf "$tmp"
 }
 prove -partial -verify -vacuity $Z3FLAG testdata/cyc4.gno
-refuses testdata/cyc4.gno
-for f in testdata/cyc1.gno testdata/cyc2.gno testdata/cyc3.gno testdata/cyc5.gno testdata/cyc6.gno testdata/cyc7.gno testdata/cyc8.gno testdata/cyc9.gno testdata/cyc10.gno testdata/cycsib_s/a.gno testdata/cycsib_m/a.gno testdata/cycsib_ab/a.gno; do refuses "$f"; done
+# T246: an own self-referring type now translates and its false claim fails;
+# the sibling-file fixtures (cycsib_*) still refuse.
+for f in testdata/cyc1.gno testdata/cyc2.gno testdata/cyc3.gno testdata/cyc5.gno testdata/cyc6.gno testdata/cyc7.gno testdata/cyc8.gno testdata/cyc9.gno testdata/cyc10.gno; do prove -partial -verify -vacuity $Z3FLAG "$f"; done
+for f in testdata/cycsib_s/a.gno testdata/cycsib_m/a.gno testdata/cycsib_ab/a.gno; do refuses "$f"; done
 # fnv1-5: the T208 challenger's function-value shapes (A33); 1, 2, 5 must fail
 # (run.want), 3 and 4 refuse (the run body is not translated).
 prove -verify -vacuity $Z3FLAG testdata/fnv1.gno
@@ -488,6 +490,16 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/emit2.gno
 # call and reads an element; the direct unguarded forget must fail on the
 # unheld cap, so `res0 == 7` is not verified (fails closed, VM answer is 5).
 provemsg -verify -vacuity $Z3FLAG testdata/f3witness.gno 'opaque call: only private locals keep their facts'
+# T246: an own self-referring type is forgotten type-wide; the deep write fails.
+prove -verify -vacuity $Z3FLAG testdata/opq/sr_list.gno
+prove -verify -vacuity $Z3FLAG testdata/opq/sr_tree.gno
+prove -verify -vacuity $Z3FLAG testdata/opq/sr_slice.gno
+prove -verify -vacuity $Z3FLAG testdata/opq/sr_map.gno
+prove -verify -vacuity $Z3FLAG testdata/opq/sr_iface.gno
+prove -verify -vacuity $Z3FLAG testdata/opq/sr_mutual.gno
+prove -verify -vacuity $Z3FLAG testdata/opq/sr_boxed.gno
+prove -verify -vacuity $Z3FLAG testdata/opq/sr_private.gno
+prove -verify -vacuity $Z3FLAG testdata/opq/sr_ok.gno
 # T228: the opaque-call witnesses (oracle/OPAQUE); every claim must fail.
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/a01.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/a03.gno
@@ -526,6 +538,14 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/cap_q.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/cap_r.gno
 # T222 fix2: two distinct captured globals of one shape: both forgets emit.
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/c5.gno
+# T248: two forget groups of one shape are both emitted; the false claims fail.
+prove -partial -verify -vacuity $Z3FLAG testdata/opq/tp_sub.gno
+prove -partial -verify -vacuity $Z3FLAG testdata/opq/tp_heap.gno
+prove -partial -verify -vacuity $Z3FLAG testdata/opq/tp_two.gno
+prove -partial -verify -vacuity $Z3FLAG testdata/opq/tp_one.gno
+prove -partial -verify -vacuity $Z3FLAG testdata/opq/tp_ok.gno
+refuses testdata/opq/tp_loop.gno 'an opaque call inside a loop with a quantified invariant'
+refuses testdata/opq/tp_range.gno 'an opaque call inside a loop with a quantified invariant'
 # T222 r5: the binder fixtures now translate, and a sliced global saved into an
 # argument before Swap() keeps its own forget term (A90).
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/bind_q.gno
@@ -917,9 +937,26 @@ provemsg -verify -vacuity $Z3FLAG testdata/c7/iface_namedfld/iface_namedfld.gno 
 provemsg -verify -vacuity $Z3FLAG testdata/c7/iface_errarr/iface_errarr.gno 'ensures res == true'
 provemsg -verify -vacuity $Z3FLAG testdata/c7/iface_errsw/iface_errsw.gno 'ensures res == true'
 prove -verify -vacuity $Z3FLAG testdata/c7/iface_errfld_ok/iface_errfld_ok.gno
-# Known gap pinned at its base verdict: a map key's interface part stays Viper ==
-# (Go: false, verified here); iface_errfld_arr ([2]P) is refused.
-prove -verify -vacuity $Z3FLAG testdata/c7/iface_errfld_mapkey/iface_errfld_mapkey.gno
+# T348: a map key holding an interface part may hold a foreign NaN; refused.
+refuses testdata/c7/iface_errfld_mapkey/iface_errfld_mapkey.gno 'a map with a key type holding an interface part is unsupported'
+refuses testdata/c7/mapkey_errkey/mapkey_errkey.gno 'a map with a key type holding an interface part is unsupported'
+refuses testdata/c7/mapkey_arr/mapkey_arr.gno 'a map with a key type holding an interface part is unsupported'
+refuses testdata/c7/mapkey_nest/mapkey_nest.gno 'a map with a key type holding an interface part is unsupported'
+refuses testdata/c7/mapkey_read/mapkey_read.gno 'a map with a key type holding an interface part is unsupported'
+refuses testdata/c7/mapkey_len/mapkey_len.gno 'a map with a key type holding an interface part is unsupported'
+refuses testdata/c7/mapkey_param/mapkey_param.gno 'a map with a key type holding an interface part is unsupported'
+prove -verify -vacuity $Z3FLAG testdata/c7/mapkey_plain_ok/mapkey_plain_ok.gno
+# T267: a derived name (cell, local copy, result, env field) is not a program's.
+provemsg -verify -vacuity $Z3FLAG testdata/c7/name_cell/name_cell.gno 'ensures res0 == 2'
+provemsg -verify -vacuity $Z3FLAG testdata/c7/name_l/name_l.gno 'ensures res0 == 2'
+provemsg -verify -vacuity $Z3FLAG testdata/c7/name_res/name_res.gno 'ensures res0 == 7'
+provemsg -verify -vacuity $Z3FLAG testdata/c7/name_env/name_env.gno 'ensures res0 == 2'
+provemsg -verify -vacuity $Z3FLAG testdata/c7/name_tmp/name_tmp.gno 'ensures res0 == 1'
+prove -verify -vacuity $Z3FLAG testdata/c7/name_ok/name_ok.gno
+# T267 A284: a literal's local is not the outer body's temporary.
+prove -verify -vacuity $Z3FLAG testdata/c7/name_lit_tmp/name_lit_tmp.gno
+# T267 A285: tmp9x is a program local, not temporary tmp9.
+prove -verify -vacuity $Z3FLAG testdata/c7/name_tmp_prefix/name_tmp_prefix.gno
 refuses testdata/c7/iface_errfld_arr/iface_errfld_arr.gno 'equality on a type holding a float or a blank field is unsupported'
 # A181: a local package imported as errors is not the stdlib's: no pointer premise.
 provemsg -verify -vacuity $Z3FLAG testdata/c7/iface_errshadow/iface_errshadow.gno 'ensures res == true'
@@ -1133,6 +1170,36 @@ npif $d/caller_sidearg.gno '// nopanic: callee condition' Deposit bump
 npif $d/caller_rec_ok.gno - F
 npif $d/caller_rec_bad.gno '// nopanic: callee condition'
 npif $d/global_only_in_C.gno - F
+# T355: a literal lifted out of a method must not inherit the receiver's type
+# invariant. One that captures the receiver gets no field access; one with a
+# same-named parameter must fail on its assert, not on an inherited assumption.
+prove -verify -vacuity $Z3FLAG testdata/lit_invariant/lit_ok.gno
+provemsg -verify -vacuity $Z3FLAG testdata/lit_invariant/lit_noassume.gno 'lit1_env_led.Ledger_total'
+provemsg -verify -vacuity $Z3FLAG testdata/lit_invariant/lit_param.gno 'assert ok'
+# T356: a call that may re-enter owes the type invariant of every *T it is
+# handed, not only of the receiver's; one that cannot be bounded is refused.
+provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/broken/broken_arg.gno 'assert x.Ledger_total >= 0'
+prove -verify -vacuity $Z3FLAG testdata/reentry_arg/ok/ok_arg.gno
+# The call site cannot re-inhale a type invariant a sibling closure may break.
+npif testdata/reentry_arg/sibling/a.gno 'Postcondition of Ledger_Run might not hold'
+# A variadic tail is checked per element, on the argument's own term.
+prove -verify -vacuity $Z3FLAG testdata/reentry_arg/variadic_ok/v_ok.gno
+provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/variadic_bad/v_bad.gno 'assert x.Ledger_total >= 0'
+# An interface parameter hands the argument's own type: any, a named
+# interface and a variadic ...any all owe the argument's invariant.
+provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/iface_any_bad/iface_any_bad.gno 'assert x.Ledger_total >= 0'
+prove -verify -vacuity $Z3FLAG testdata/reentry_arg/iface_any_ok/iface_any_ok.gno
+provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/iface_named_bad/iface_named_bad.gno 'assert x.Ledger_total >= 0'
+prove -verify -vacuity $Z3FLAG testdata/reentry_arg/iface_named_ok/iface_named_ok.gno
+provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/iface_vany_bad/iface_vany_bad.gno 'assert x.Ledger_total >= 0'
+# The operand of an interface call, a T by value and a value field of an
+# argument are handed to the unknown code too, and owe the invariant.
+provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/recv_bad/recv_bad.gno 'assert (typeOf(t) == 1 ==> (t.Ledger_total >= 0))'
+prove -verify -vacuity $Z3FLAG testdata/reentry_arg/recv_ok/recv_ok.gno
+provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/val_bad/val_bad.gno 'assert Ledger_v_mk(x.Ledger_total).Ledger_v_total >= 0'
+prove -verify -vacuity $Z3FLAG testdata/reentry_arg/val_ok/val_ok.gno
+provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/box_bad/box_bad.gno 'assert b.Box_L.Ledger_v_total >= 0'
+prove -verify -vacuity $Z3FLAG testdata/reentry_arg/box_ok/box_ok.gno
 echo "--- certificates: re-run what testdata/certs claims, and compare"
 # The certificate is the claim; this is the check that falsifies it. A
 # difference here means the stored certificate is wrong, not the run.

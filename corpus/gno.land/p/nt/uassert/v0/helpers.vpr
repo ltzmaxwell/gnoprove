@@ -336,6 +336,14 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
 
+// diff_Edit, declared in another package
+adt diff_Edit_v {
+  diff_Edit_v_mk(diff_Edit_v_Type: Int, diff_Edit_v_Char: Int)
+}
+
+// Elements of a slice of struct values: a value, so not a Ref.
+field elem_diff_Edit_v: diff_Edit_v
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -384,6 +392,9 @@ domain OpqP {
 // strings_Join, declared in package strings: no contract, so it promises nothing
 method strings_Join(a0: Ref, a1: Seq[Int])
   returns (r0: Seq[Int])
+// *diff_Edit, declared outside this file: its heap fields
+field diff_Edit_Type: Int
+field diff_Edit_Char: Int
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()

@@ -7,6 +7,8 @@ name: ci
 on:
   push:
   pull_request:
+  schedule:
+    - cron: '17 3 * * *'
   workflow_dispatch:
 
 env:
@@ -29,10 +31,13 @@ jobs:
           git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
           printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
           echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
+          echo "GNOBIN=${RUNNER_TEMP}/gnoprove-gno" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.9'
           cache: false
+      - name: gno binary for the VM half of oraclegen_test
+        run: go build -C ../../gno -o "$GNOBIN" ./gnovm/cmd/gno
       - run: sh ci.sh unit
       - run: sh ci.sh oracle
       - run: sh check-verbatim.sh
@@ -42,6 +47,52 @@ jobs:
       - run: sh check-filetests.sh -ci
       - run: sh gen-exposure.sh -ci
       - run: sh check-coverage.sh
+
+
+  # Nightly property fuzz: no prover, no network; catches a false proof.
+  # The verdict cache is restored so a file is fuzzed, not skipped, once a
+  # prover run has written it under the same image digest.
+  nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - name: gno tree at GNO_COMMIT
+        run: |
+          git clone --filter=blob:none "$GNO_REPO" ../../gno
+          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
+          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
+          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: verdict cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.gnoprove/verdicts
+          # A fixed key is never overwritten, so the cache went stale (A280).
+          # Per-commit keys save fresh entries; restore-keys fall back to any
+          # cache with the same pinned tree, and each entry is content-checked.
+          key: gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-
+            gnoprove-verdicts-
+      # The key includes the Z3 version, so the nightly must use the prover's.
+      - name: z3
+        uses: actions/cache@v4
+        with:
+          path: ~/.gnoprove/z3
+          key: gnoprove-z3-5.3.3
+      - run: sh get-z3.sh
+      - run: Z3="$HOME/.gnoprove/z3/bin" sh nightly.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: nightly-fail
+          path: tools/gnoprove/nightly-fail
 
   # Prover stages: manual only (no image registry in CI, one prover at a time).
   front:
@@ -120,6 +171,17 @@ jobs:
         with:
           go-version: '1.25.9'
           cache: false
+      - name: verdict cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.gnoprove/verdicts
+          # A fixed key is never overwritten, so the cache went stale (A280).
+          # Per-commit keys save fresh entries; restore-keys fall back to any
+          # cache with the same pinned tree, and each entry is content-checked.
+          key: gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gnoprove-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-
+            gnoprove-verdicts-
       - run: sh ci.sh prover
 
   measure:

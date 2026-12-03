@@ -21,6 +21,7 @@
     "version": "0.0.0-dev",
     "commit": "unknown",
     "args": [
+      "-partial=true",
       "-speclib=corpus/gno.land/r/gnoland/wugnot/spec"
     ]
   },
@@ -37,8 +38,8 @@
     }
   },
   "result": {
-    "verdict": "PARTIAL",
-    "summary": "12 of 12 functions proved on 8 premises assumed that nothing checks, 23 premises assumed and tested on the VM by an oracle (check-premises.sh), 3 places where a dynamic call made the model forget state, 10 reads assumed to be functions; vacuity PASS/PASS",
+    "verdict": "FAILED",
+    "summary": "the backend did not verify this file; vacuity PASS/INCONCLUSIVE",
     "proved": [
       "Allowance",
       "Approve",
@@ -50,16 +51,18 @@
       "TransferFrom",
       "Withdraw",
       "checkErr",
-      "init",
       "require"
     ],
-    "assumed": [],
+    "assumed": [
+      "init"
+    ],
     "notCovered": [],
     "premises": [
       "Deposit: the ugnot this message sent reached wugnot after its backing last held (raw assume)",
       "Render: strings.Split returns a fresh slice (raw inhale)",
       "Withdraw: cur is wugnot's own frame, so its address is the one holding wugnot's ugnot (raw assume)",
       "Withdraw: the amount withdrawn is backed by the vault's ugnot (raw assume)",
+      "coinbal",
       "gno0p9_realm_IsCurrent",
       "the keeper credits the message's coins to the target realm before the call (banker: origin credit)",
       "the keeper refuses an invalid amt before moving anything, so SendCoins requires validCoins(amt) (banker: valid coins)",
@@ -103,9 +106,13 @@
       "bpkgpath"
     ],
     "reentrancy": [
+      "Allowance: acc(Bank()), acc(globals().glob_Token), acc(globals().glob_adm)",
       "Approve: acc(Bank()), acc(globals().glob_Token), acc(globals().glob_adm)",
+      "Deposit: acc(Bank()), acc(globals().glob_Token), acc(globals().glob_adm)",
+      "Render: acc(Bank()), acc(globals().glob_Token), acc(globals().glob_adm)",
       "Transfer: acc(Bank()), acc(globals().glob_Token), acc(globals().glob_adm)",
-      "TransferFrom: acc(Bank()), acc(globals().glob_Token), acc(globals().glob_adm)"
+      "TransferFrom: acc(Bank()), acc(globals().glob_Token), acc(globals().glob_adm)",
+      "Withdraw: acc(Bank()), acc(globals().glob_Token), acc(globals().glob_adm)"
     ],
     "measures": [
       "Allowance: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
@@ -138,13 +145,17 @@
       "grc20_Token_Allowance: no body, so nothing checks it terminates (an assumed or external stub)",
       "grc20_Token_RenderHome: no body, so nothing checks it terminates (an assumed or external stub)",
       "grc20reg_Register: no body, so nothing checks it terminates (an assumed or external stub)",
-      "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "init: no body, so nothing checks it terminates (an assumed or external stub)",
       "require: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "runtime_AssertOriginCall: no body, so nothing checks it terminates (an assumed or external stub)",
+      "slot_reentry: no body, so nothing checks it terminates (an assumed or external stub)",
       "strEmpty: (no measure: terminates in one step)",
       "strLt: |a|",
+      "strLtIrreflF: |a|",
       "strLtTotal: |a|",
+      "strLtTotalF: |a|",
       "strLtTrans: |a|",
+      "strLtTransF: |a|",
       "strings_Split: no body, so nothing checks it terminates (an assumed or external stub)",
       "ufmt_Sprintf_2: no body, so nothing checks it terminates (an assumed or external stub)",
       "ufmt_Sprintf_3: no body, so nothing checks it terminates (an assumed or external stub)",
@@ -206,11 +217,14 @@
         "clause": "Tok(Token, adm) -- assumed at entry: Token left the realm (exported variable, handed to grc20reg.Register); only grc20's own methods can write it (borrow rule #2) and each keeps Tok; a type invariant checks this from T105"
       }
     ],
+    "nopanic": [],
     "callbacks": [],
-    "refused": [],
+    "refused": [
+      "34: passing Token to grc20reg.Register is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name"
+    ],
     "vacuity": {
       "contracts": "PASS",
-      "bodies": "PASS",
+      "bodies": "INCONCLUSIVE",
       "vacuous": [],
       "unread": []
     },

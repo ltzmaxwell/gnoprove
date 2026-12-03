@@ -188,6 +188,66 @@ because `typeOf` is uninterpreted: `typeOf(x) == tag` is satisfiable for
 any tag, so both arms are reachable and both are proved. What is lost is
 precision about which arm runs, not soundness.
 
+## Nightly property fuzz
+
+`nightly.sh` takes the files `run.sh` hands to `prove`/`provemsg` with
+`-verify`, asks the prover which functions it does not reject (one cached
+`gnoprove -verify -gate -partial` per file), restates each surviving contract
+`-oracle` can express as a `gno test`, and runs it with the fixed samples plus
+`-fuzz N` seeded ones on the VM. Before the random draws, a deterministic
+sweep tries the whole byte domain 0..255 at every integer width, every int in
+-16..16, each integer type's edges (0, 1, min, max, max-1), and the values 0..8
+paired across two integer arguments, so a contract false at one small value or
+a small pair is caught every night rather than on a lucky draw. A function the
+prover rejects is not fuzzed, and a file whose restatable contracts all fail
+prints `skip <file> (not verified)`. A `run.want` twin loses only the methods
+its row names and keeps fuzzing the rest, so one known-false function no longer
+hides a checkable one. A cold verdict cache is never counted as verified: the
+file prints `skip <file>: cache miss`, and CI restores a cache written by a
+prover run under the same image digest and installs the Z3 5.3.3 the prover
+uses, because the cache key includes the Z3 version. The run exits non-zero on
+any failure, when nothing passed, or when more than a tenth of the files that
+reached the verdict check were skipped for a cache miss (a file with no
+restatable contract never reaches it), so a cold cache cannot look green. The
+nightly itself needs no prover image, only the gno VM. A sample that
+breaks an ensures clause, or panics in a way the contract does not allow, is a
+failed sample: the seed and the generated test are kept in
+`nightly-fail/<date>/`. A file whose requires never held on any sample prints
+`vacuous` and is counted separately; `skip` means no restatable contract, no
+verified function, a cache miss, or a file that cannot be built on the VM.
+Files with package-level state run under `gno.land/r/`, where the VM allows
+writes. The last line counts files in four buckets; the two lines before it
+count the functions fuzzed, not verified and dropped as `run.want` methods,
+and the cache misses over the files that reached the verdict check.
+
+```sh
+$ sh nightly.sh -seed 1 -n 3
+seed: 1
+skip corpus/gno.land/p/moul/once/v0/once.gno (no restatable contract)
+ok corpus/gno.land/p/nt/grc20/v0/token.gno
+...
+skip testdata/fnarg4.gno (not verified)
+skip testdata/opq/bind_q.gno (not verified)
+nightly: 128 functions fuzzed, 2 not verified, 204 run.want methods skipped
+nightly: 18 of 58 files reached the verdict check with a cache miss
+nightly: 0 failed, 40 passed, 0 vacuous, 376 skipped
+```
+
+That is a real `-seed 1 -n 3` run. This machine's verdict cache held no entry
+for 18 of the 58 files that reached the verdict check, so they were skipped;
+that is over a tenth, so the run exits 1 -- a partial cache is not green either.
+Against CI's restored cache most files are fuzzed instead.
+`fnarg4` translates nothing and `bind_q`'s `Call` fails the prover, so neither
+is fuzzed.
+
+`-inject FILE` and `-inject-all` run the `run.want` twins as if they
+verified; the run must catch them. The score counts only twins it could
+build, and prints both the caught and the buildable restatable counts; twins
+whose imports cannot be resolved or that `-oracle` cannot restate are listed
+with a reason. What it cannot check: heap permissions, `old` over a heap
+location, and ghost calls -- none of those has a Gno form, so the contracts
+depending on them are skipped and counted.
+
 ## Certificates
 
 `-cert` records what a run established and, in every other field, what it

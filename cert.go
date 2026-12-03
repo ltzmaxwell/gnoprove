@@ -235,17 +235,7 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt bool, paths 
 		pkgPath = "(unnamed source at " + filepath.ToSlash(input) + ")"
 	}
 
-	if !hasDigest(backendImage()) {
-		fatal("image %s has no digest; pass -image or -image-carbon <ref@sha256:...>", backendImage())
-	}
-	rec := certBackend{Image: backendImage(), Z3: z3Label(z3dir), Timeout: siliconLimit().String()}
-	c := &cert{
-		Schema:   certSchema,
-		Package:  certPackageFor(pkgPath, scope, paths),
-		Prover:   certProver{Name: "gnoprove", Version: proverVersion(), Commit: buildCommit(), Args: args},
-		Backend:  rec,
-		Backends: map[string]certBackend{engine: rec},
-	}
+	c := newCert(engine, z3dir, pkgPath, scope, paths, args)
 
 	r := &c.Result
 	r.Proved = gnoNamesOf(t, t.emitted)
@@ -310,6 +300,88 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt bool, paths 
 	}
 	c.Result.Verdict, c.Result.Summary = verdictOf(c, verified)
 	return c
+}
+
+// newCert is a certificate's header: what ran, on what, with which flags.
+func newCert(engine, z3dir, pkgPath, scope string, paths, args []string) *cert {
+	if !hasDigest(backendImage()) {
+		fatal("image %s has no digest; pass -image or -image-carbon <ref@sha256:...>", backendImage())
+	}
+	rec := certBackend{Image: backendImage(), Z3: z3Label(z3dir), Timeout: siliconLimit().String()}
+	return &cert{
+		Schema:   certSchema,
+		Package:  certPackageFor(pkgPath, scope, paths),
+		Prover:   certProver{Name: "gnoprove", Version: proverVersion(), Commit: buildCommit(), Args: claimArgs(args)},
+		Backend:  rec,
+		Backends: map[string]certBackend{engine: rec},
+	}
+}
+
+// pathFlags are main.go's flags whose value is a file or directory.
+var pathFlags = map[string]bool{"z3": true, "speclib": true, "realms": true, "o": true, "cert": true,
+	"report": true, "errors": true, "recheck": true, "callargs": true, "replay": true}
+
+// claimArgs drops -z3 (backend.z3 names the solver) and replaces every other
+// absolute path-flag value by a content digest: a published certificate keeps
+// what the run read (a -speclib overrides shipped specs) but no local path.
+func claimArgs(args []string) []string {
+	out := []string{}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		name, val, eq := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if !strings.HasPrefix(a, "-") || !pathFlags[name] {
+			out = append(out, a)
+			continue
+		}
+		kept := []string{a}
+		if !eq && i+1 < len(args) {
+			i++ // the value is the next argument
+			val = args[i]
+			kept = append(kept, val)
+		}
+		switch {
+		case name == "z3":
+		case filepath.IsAbs(val):
+			out = append(out, "-"+name+"="+localDigest(val))
+		default:
+			out = append(out, kept...)
+		}
+	}
+	return out
+}
+
+// localDigest names a local file or directory by content: sha256 over each
+// readable regular file's slash path below p, size and bytes, in name order.
+// Links are followed and anything unreadable skipped, as the speclib loader does.
+func localDigest(p string) string {
+	h := sha256.New()
+	open := map[string]bool{} // directories being walked, by real path
+	var walk func(f, rel string)
+	walk = func(f, rel string) {
+		fi, err := os.Stat(f)
+		if err != nil {
+			return
+		}
+		if fi.Mode().IsRegular() {
+			if b, err := os.ReadFile(f); err == nil {
+				fmt.Fprintf(h, "%s\n%d\n", rel, len(b))
+				h.Write(b)
+			}
+			return
+		}
+		real, err := filepath.EvalSymlinks(f)
+		if !fi.IsDir() || err != nil || open[real] {
+			return
+		}
+		open[real] = true
+		defer delete(open, real)
+		ents, _ := os.ReadDir(f)
+		for _, e := range ents {
+			walk(filepath.Join(f, e.Name()), strings.TrimPrefix(rel+"/"+e.Name(), "/"))
+		}
+	}
+	walk(p, "")
+	return "<local>@sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 
 // counterexamples pairs each backend error with its where: line.
@@ -765,7 +837,7 @@ func z3Label(z3dir string) string {
 	if v, ok := z3Version(z3dir); ok {
 		return v
 	}
-	return filepath.ToSlash(z3dir)
+	return "unknown" // never the directory: a certificate must not carry a local path
 }
 
 // printCallArgs emits the gnokey call that files a certificate. The order

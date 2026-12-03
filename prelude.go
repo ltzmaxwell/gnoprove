@@ -231,7 +231,7 @@ func (t *translator) findAddressedFields(files []*gnolang.FileNode, srcs [][]str
 func (t *translator) fieldsOfValue(expr, key string, fromRef bool) []string {
 	owner := t.heapOwner(key)
 	if fromRef {
-		t.heapFieldsFor(owner, t.structType[key])
+		t.heapFieldsFor(owner, t.structType[key], noSpan)
 	}
 	fields := t.fields[key]
 	out := make([]string, len(fields))
@@ -369,7 +369,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	var restIn, restOut []string
 	var litShared []sharedCell
 	for _, r := range reads {
-		field := fmt.Sprintf("%s_env_%s", name, ident(r))
+		field := t.escapeDerived(fmt.Sprintf("%s_env_%s", name, ident(r)))
 		typ := t.localType(r)
 		if typ == "" {
 			typ = "Ref"
@@ -405,7 +405,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 			typ = "Ref"
 			own = fmt.Sprintf("acc(%s.%s, 1/2)", envParam, field)
 			owner := t.heapOwner(key)
-			t.heapFieldsFor(owner, t.structType[key])
+			t.heapFieldsFor(owner, t.structType[key], noSpan)
 			k := t.cellShare[r]
 			for _, f := range t.fields[key] {
 				c := owner + "_" + f.name
@@ -573,6 +573,8 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.curFD = fd
 	defer func() { t.curFD = prevFD }()
 	t.recordLitTypes(x, fd, reads, caps)
+	declared := declaredIn(x)
+	t.escapeUnnamedResults(fd, declared)
 	crossing := contract == "" && t.tinv.objT == "" && crossingLit(x)
 	// A crossing literal mints its own frame; any other takes the caller's
 	// frame id as a ghost parameter.
@@ -645,7 +647,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 			t.rename[string(p.Name)] = pname
 		case pname == "_" || pname == "":
 			// `func(address) bool` names nothing; Viper needs a name.
-			pname = fmt.Sprintf("%s_unused%d", name, len(params))
+			pname = t.escapeDerived(fmt.Sprintf("%s_unused%d", name, len(params)))
 		}
 		if i == 0 {
 			firstParamViper = pname
@@ -669,7 +671,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		isParam[string(p.Name)] = true
 	}
 	// A name from outside is the enclosing scope's to box, not this one's.
-	boxedParams, _ := t.boxLocals(fd, isParam, declaredIn(x))
+	boxedParams, _ := t.boxLocals(fd, isParam, declared)
 	t.shared = litShared // after boxLocals, which starts the body's own
 	var cellsIn []string
 	for _, p := range boxedParams {
@@ -677,7 +679,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		if renamed, ok := t.rename[p]; ok {
 			src = renamed // a contract's parameter name
 		}
-		cell, field := cellName(p), t.boxed[p]
+		cell, field := t.cellName(p), t.boxed[p]
 		t.locals[cell], t.types[cell] = true, "Ref"
 		cellsIn = append(cellsIn, fmt.Sprintf("  var %s: Ref\n  %s := new(%s)\n  %s.%s := %s\n", cell, cell, field, cell, field, src))
 	}
@@ -692,7 +694,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		if renamed, ok := t.rename[name]; ok {
 			src = renamed // a contract's parameter name
 		}
-		local := name + "_l"
+		local := t.escapeDerived(name + "_l")
 		t.rename[name], t.types[local] = local, t.types[src]
 		copies = append(copies, fmt.Sprintf("  var %s: %s\n  %s := %s\n", local, t.types[src], local, src))
 	}
@@ -915,16 +917,16 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	for i, r := range reads {
 		value := t.outerName(r)
 		if _, boxed := t.boxed[r]; boxed {
-			value = cellName(r) // the cell itself: that is what is shared
+			value = t.cellName(r) // the cell itself: that is what is shared
 		}
 		if _, boxed := t.boxedStruct[r]; boxed {
-			value = cellName(r) // the box itself: it is what the body writes
+			value = t.cellName(r) // the box itself: it is what the body writes
 			if loc, ok := t.boxCell[r]; ok {
 				value = loc // or the enclosing literal's captured box
 			}
 		}
 		if _, boxed := t.boxedArr[r]; boxed {
-			value = cellName(r) // the header: the buffer is what the body writes
+			value = t.cellName(r) // the header: the buffer is what the body writes
 			if loc, ok := t.arrCell[r]; ok {
 				value = loc
 			}

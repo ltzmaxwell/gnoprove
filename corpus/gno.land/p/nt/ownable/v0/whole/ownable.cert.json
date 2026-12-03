@@ -1,0 +1,135 @@
+{
+  "schema": "gnoprove/cert/v2",
+  "package": {
+    "path": "(unnamed source at corpus/gno.land/p/nt/ownable/v0/whole)",
+    "source": [
+      "corpus/gno.land/p/nt/ownable/v0/whole/doc.gno",
+      "corpus/gno.land/p/nt/ownable/v0/whole/errors.gno",
+      "corpus/gno.land/p/nt/ownable/v0/whole/ownable.gno"
+    ],
+    "scope": "package",
+    "srcHash": "sha256:2491d7b852afcc0c0bfb917312bb5f893c0f67679483bc39627ed8a44e4b2c9e",
+    "files": [
+      {
+        "name": "doc.gno",
+        "hash": "sha256:97276f9c7b0529ce9e048cc0073ae60fd037e9eb58bc84a1289370570cd902c3",
+        "lines": 9
+      },
+      {
+        "name": "errors.gno",
+        "hash": "sha256:755721449627098693bdfa229ca28320874a75c5024a7b94d1458ed7b032492a",
+        "lines": 8
+      },
+      {
+        "name": "ownable.gno",
+        "hash": "sha256:764704af79708040a263b59b79a6c10ad8e456e454e80cc5d676fa742be3503e",
+        "lines": 127
+      }
+    ]
+  },
+  "prover": {
+    "name": "gnoprove",
+    "version": "0.0.0-dev",
+    "commit": "unknown",
+    "args": [
+      "-partial=true",
+      "-vacuity=true",
+      "-verify=true"
+    ]
+  },
+  "backend": {
+    "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+    "z3": "image default",
+    "timeout": "10m0s"
+  },
+  "backends": {
+    "silicon": {
+      "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+      "z3": "image default",
+      "timeout": "10m0s"
+    }
+  },
+  "result": {
+    "verdict": "PARTIAL",
+    "summary": "6 of 6 functions proved on 6 premises assumed that nothing checks, 7 premises assumed and tested on the VM by an oracle (check-premises.sh), 7 reads assumed to be functions; vacuity PASS/PASS",
+    "proved": [
+      "(*Ownable).AssertOwnedBy",
+      "(*Ownable).DropOwnership",
+      "(*Ownable).OwnedBy",
+      "(*Ownable).Owner",
+      "(*Ownable).TransferOwnership",
+      "NewWithAddress"
+    ],
+    "assumed": [],
+    "notCovered": [],
+    "premises": [
+      "gno0p9_realm_IsCurrent",
+      "separation: o assumed disjoint from package state and from the other permissions of (*Ownable).AssertOwnedBy",
+      "separation: o assumed disjoint from package state and from the other permissions of (*Ownable).DropOwnership",
+      "separation: o assumed disjoint from package state and from the other permissions of (*Ownable).OwnedBy",
+      "separation: o assumed disjoint from package state and from the other permissions of (*Ownable).Owner",
+      "separation: o assumed disjoint from package state and from the other permissions of (*Ownable).TransferOwnership"
+    ],
+    "premisesTested": [
+      "ErrInvalidAddress is not nil (errors.New never returns it)",
+      "ErrUnauthorized is not nil (errors.New never returns it)",
+      "chain_Emit",
+      "gno0p9_address_String",
+      "gno0p9_realm_IsCode",
+      "gno0p9_realm_IsUser",
+      "gno0p9_realm_IsUserCall"
+    ],
+    "reads": [
+      "gno0p9_realm_Address",
+      "gno0p9_realm_PkgPath",
+      "gno0p9_realm_Previous",
+      "gno0p9_realm_IsUserRun",
+      "gno0p9_realm_IsEphemeral",
+      "gno0p9_realm_Subpath",
+      "gno0p9_address_IsValid"
+    ],
+    "reentrancy": null,
+    "measures": [
+      "NewWithAddress: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Ownable_AssertOwnedBy: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Ownable_DropOwnership: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Ownable_OwnedBy: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Ownable_Owner: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Ownable_TransferOwnership: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "callerOf: terminates (not recursive, no measure needed)",
+      "chain_Emit_5: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gnoQuo: terminates (not recursive, no measure needed)",
+      "gnoRem: terminates (not recursive, no measure needed)",
+      "strEmpty: (no measure: terminates in one step)",
+      "strLt: |a|",
+      "strLtIrreflF: |a|",
+      "strLtTotal: |a|",
+      "strLtTotalF: |a|",
+      "strLtTrans: |a|",
+      "strLtTransF: |a|",
+      "19 bodiless functions (uninterpreted, nothing runs)"
+    ],
+    "invariants": null,
+    "requires": [
+      {
+        "func": "(*Ownable).Owner",
+        "clause": "o != nil ==\u003e reads(o.owner)"
+      }
+    ],
+    "nopanic": [],
+    "callbacks": [],
+    "refused": [],
+    "vacuity": {
+      "contracts": "PASS",
+      "bodies": "PASS",
+      "vacuous": [],
+      "unread": []
+    },
+    "model": [
+      "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+      "realms, gas and persistence are not modelled at all",
+      "a proof is only as good as its specification"
+    ]
+  }
+}

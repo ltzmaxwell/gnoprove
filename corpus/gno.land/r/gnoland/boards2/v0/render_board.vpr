@@ -664,14 +664,59 @@ adt hub_Thread_v {
   hub_Thread_v_mk(hub_Thread_v_id: Int, hub_Thread_v_originalBoardID: Int, hub_Thread_v_originalThreadID: Int, hub_Thread_v_boardID: Int, hub_Thread_v_title: Seq[Int], hub_Thread_v_body: Seq[Int], hub_Thread_v_hidden: Bool, hub_Thread_v_readonly: Bool, hub_Thread_v_commentCount: Int, hub_Thread_v_repostCount: Int, hub_Thread_v_flagCount: Int, hub_Thread_v_creator: Seq[Int], hub_Thread_v_createdAt: Int, hub_Thread_v_updatedAt: Int)
 }
 
-// pager_Pager, declared in another package
-adt pager_Pager_v {
-  pager_Pager_v_mk(pager_Pager_v_query: Seq[Int], pager_Pager_v_pageQueryParam: Seq[Int], pager_Pager_v_pageSize: Int, pager_Pager_v_page: Int, pager_Pager_v_pageCount: Int, pager_Pager_v_totalItems: Int)
+// boards_Flag, declared in another package
+adt boards_Flag_v {
+  boards_Flag_v_mk(boards_Flag_v_User: Seq[Int], boards_Flag_v_Reason: Seq[Int])
 }
 
 // boards_Post, declared in another package
 adt boards_Post_v {
   boards_Post_v_mk(boards_Post_v_ID: Int, boards_Post_v_ParentID: Int, boards_Post_v_ThreadID: Int, boards_Post_v_OriginalBoardID: Int, boards_Post_v_Board: Ref, boards_Post_v_Title: Seq[Int], boards_Post_v_Body: Seq[Int], boards_Post_v_Hidden: Bool, boards_Post_v_Readonly: Bool, boards_Post_v_Replies: Ref, boards_Post_v_Reposts: Ref, boards_Post_v_Flags: Ref, boards_Post_v_Creator: Seq[Int], boards_Post_v_Meta: Ref, boards_Post_v_CreatedAt: time_Time_v, boards_Post_v_UpdatedAt: time_Time_v)
+}
+
+// boards_User, declared in another package
+adt boards_User_v {
+  boards_User_v_mk(boards_User_v_Address: Seq[Int], boards_User_v_Roles: Ref)
+}
+
+// mdtable_Table, declared in another package
+adt mdtable_Table_v {
+  mdtable_Table_v_mk(mdtable_Table_v_Headers: Ref, mdtable_Table_v_Rows: Ref)
+}
+
+// realmpath_Request, declared in another package
+adt realmpath_Request_v {
+  realmpath_Request_v_mk(realmpath_Request_v_Path: Seq[Int], realmpath_Request_v_Query: Ref, realmpath_Request_v_Realm: Seq[Int])
+}
+
+// mdalert_Alert, declared in another package
+adt mdalert_Alert_v {
+  mdalert_Alert_v_mk(mdalert_Alert_v_Type: Seq[Int], mdalert_Alert_v_Title: Seq[Int], mdalert_Alert_v_Message: Seq[Int], mdalert_Alert_v_Folded: Bool)
+}
+
+// mux_Router, declared in another package
+adt mux_Router_v {
+  mux_Router_v_mk(mux_Router_v_routes: Ref, mux_Router_v_NotFoundHandler: Ref)
+}
+
+// mux_Handler, declared in another package
+adt mux_Handler_v {
+  mux_Handler_v_mk(mux_Handler_v_Pattern: Seq[Int], mux_Handler_v_Fn: Ref, mux_Handler_v_FnRlm: Ref)
+}
+
+// BoardMeta, declared in another package
+adt BoardMeta_v {
+  BoardMeta_v_mk(BoardMeta_v_HiddenThreads: Ref)
+}
+
+// ThreadMeta, declared in another package
+adt ThreadMeta_v {
+  ThreadMeta_v_mk(ThreadMeta_v_AllReplies: Ref)
+}
+
+// pager_Pager, declared in another package
+adt pager_Pager_v {
+  pager_Pager_v_mk(pager_Pager_v_query: Seq[Int], pager_Pager_v_pageQueryParam: Seq[Int], pager_Pager_v_pageSize: Int, pager_Pager_v_page: Int, pager_Pager_v_pageCount: Int, pager_Pager_v_totalItems: Int)
 }
 
 // strings_Builder, declared in another package
@@ -694,6 +739,7 @@ field elem_hub_Flag_v: hub_Flag_v
 field elem_Invite_v: Invite_v
 field elem_hub_Member_v: hub_Member_v
 field elem_hub_Thread_v: hub_Thread_v
+field elem_mux_Handler_v: mux_Handler_v
 
 // What a function value captured, and who may open it.
 field lit1_env_res: Ref
@@ -1925,16 +1971,8 @@ function strLit_989e1c0c0b503669(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l446(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l446(sk, i) } opqP_opq_l446(sk, i) >= none }
-  function opqP_opq_l825(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l825(sk, i) } opqP_opq_l825(sk, i) >= none }
-  function opqP_opq_l846(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l846(sk, i) } opqP_opq_l846(sk, i) >= none }
-  function opqP_opq_l867(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l867(sk, i) } opqP_opq_l867(sk, i) >= none }
-  function opqP_opq_l887(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l887(sk, i) } opqP_opq_l887(sk, i) >= none }
+  function opqP_opq_l1038(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1038(sk, i) } opqP_opq_l1038(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1984,6 +2022,55 @@ field boards_Board_Creator: Seq[Int]
 field boards_Board_Meta: Ref
 field boards_Board_CreatedAt: time_Time_v
 field boards_Board_UpdatedAt: time_Time_v
+// *Invite, declared outside this file: its heap fields
+field Invite_User: Seq[Int]
+field Invite_Role: Seq[Int]
+// *boards_Flag, declared outside this file: its heap fields
+field boards_Flag_User: Seq[Int]
+field boards_Flag_Reason: Seq[Int]
+// *boards_Post, declared outside this file: its heap fields
+field boards_Post_ID: Int
+field boards_Post_ParentID: Int
+field boards_Post_ThreadID: Int
+field boards_Post_OriginalBoardID: Int
+field boards_Post_Board: Ref
+field boards_Post_Title: Seq[Int]
+field boards_Post_Body: Seq[Int]
+field boards_Post_Hidden: Bool
+field boards_Post_Readonly: Bool
+field boards_Post_Replies: Ref
+field boards_Post_Reposts: Ref
+field boards_Post_Flags: Ref
+field boards_Post_Creator: Seq[Int]
+field boards_Post_Meta: Ref
+field boards_Post_CreatedAt: time_Time_v
+field boards_Post_UpdatedAt: time_Time_v
+// *boards_User, declared outside this file: its heap fields
+field boards_User_Address: Seq[Int]
+field boards_User_Roles: Ref
+// *mdtable_Table, declared outside this file: its heap fields
+field mdtable_Table_Headers: Ref
+field mdtable_Table_Rows: Ref
+// *realmpath_Request, declared outside this file: its heap fields
+field realmpath_Request_Path: Seq[Int]
+field realmpath_Request_Query: Ref
+field realmpath_Request_Realm: Seq[Int]
+// *mdalert_Alert, declared outside this file: its heap fields
+field mdalert_Alert_Type: Seq[Int]
+field mdalert_Alert_Title: Seq[Int]
+field mdalert_Alert_Message: Seq[Int]
+field mdalert_Alert_Folded: Bool
+// *mux_Router, declared outside this file: its heap fields
+field mux_Router_routes: Ref
+field mux_Router_NotFoundHandler: Ref
+// *mux_Handler, declared outside this file: its heap fields
+field mux_Handler_Pattern: Seq[Int]
+field mux_Handler_Fn: Ref
+field mux_Handler_FnRlm: Ref
+// *BoardMeta, declared outside this file: its heap fields
+field BoardMeta_HiddenThreads: Ref
+// *ThreadMeta, declared outside this file: its heap fields
+field ThreadMeta_AllReplies: Ref
 // md_H3, declared in package md: no contract, so it promises nothing
 method md_H3(a0: Seq[Int])
   returns (r0: Seq[Int])
@@ -2024,23 +2111,6 @@ method newClampedPager(a0: Seq[Int], a1: Int, a2: Int)
 // renderThreadSummary, declared in a sibling file: no contract, so it promises nothing
 method renderThreadSummary(a0: Ref)
   returns (r0: Seq[Int])
-// *boards_Post, declared outside this file: its heap fields
-field boards_Post_ID: Int
-field boards_Post_ParentID: Int
-field boards_Post_ThreadID: Int
-field boards_Post_OriginalBoardID: Int
-field boards_Post_Board: Ref
-field boards_Post_Title: Seq[Int]
-field boards_Post_Body: Seq[Int]
-field boards_Post_Hidden: Bool
-field boards_Post_Readonly: Bool
-field boards_Post_Replies: Ref
-field boards_Post_Reposts: Ref
-field boards_Post_Flags: Ref
-field boards_Post_Creator: Seq[Int]
-field boards_Post_Meta: Ref
-field boards_Post_CreatedAt: time_Time_v
-field boards_Post_UpdatedAt: time_Time_v
 // sortToggleLink, declared in a sibling file: no contract, so it promises nothing
 method sortToggleLink(a0: Seq[Int])
   returns (r0: Seq[Int], r1: Bool)
@@ -2122,78 +2192,78 @@ method mdform_Form_String(a0: mdform_Form_v)
 
 method renderSubMenu(items: Ref) returns (res0: Seq[Int])
 {
-  var tmp440: Seq[Int]
-  var opqh441: Ref
-  var opqh442: Int
-  var opqh443: Int
-  var opqh444: Int
-  var opqg445: Bool
-  var opqs446: Ref
-  var held447: Perm
-  var held448: Perm
-  var held449: Perm
-  var held450: Perm
-  var held451: Perm
+  var tmp1032: Seq[Int]
+  var opqh1033: Ref
+  var opqh1034: Int
+  var opqh1035: Int
+  var opqh1036: Int
+  var opqg1037: Bool
+  var opqs1038: Ref
+  var held1039: Perm
+  var held1040: Perm
+  var held1041: Perm
+  var held1042: Perm
+  var held1043: Perm
   inhale 0 <= items.slice_len && items.slice_len <= 9223372036854775807
   if ((items.slice_len == 0)) {
     res0 := Seq[Int]()
     goto ret_end
   }
-  tmp440 := strings_Join(items, strLit_b7697f811fc2f6bf())
+  tmp1032 := strings_Join(items, strLit_b7697f811fc2f6bf())
   slot_reentry()
   if (items != null) {
     if (perm(items.slice_arr) > none && perm(items.slice_off) > none && perm(items.slice_len) > none && perm(items.slice_cap) > none) {
-      opqg445 := true
-      opqh441 := items.slice_arr
-      opqh442 := items.slice_off
-      opqh443 := items.slice_len
-      opqh444 := items.slice_cap
+      opqg1037 := true
+      opqh1033 := items.slice_arr
+      opqh1034 := items.slice_off
+      opqh1035 := items.slice_len
+      opqh1036 := items.slice_cap
     } else {
-      opqg445 := false
-      opqh441 := null
-      opqh442 := 0
-      opqh443 := 0
-      opqh444 := 0
+      opqg1037 := false
+      opqh1033 := null
+      opqh1034 := 0
+      opqh1035 := 0
+      opqh1036 := 0
     }
   } else {
-    opqg445 := false
-    opqh441 := null
-    opqh442 := 0
-    opqh443 := 0
-    opqh444 := 0
+    opqg1037 := false
+    opqh1033 := null
+    opqh1034 := 0
+    opqh1035 := 0
+    opqh1036 := 0
   }
-  opqs446 := new()
-  if (opqg445) {
-    inhale (items != null ==> (forall hq911: Int :: { aloc(opqh441, hq911) } opqh442 <= hq911 && hq911 < opqh442 + opqh444 ==> opqP_opq_l446(opqs446, hq911) == perm(aloc(opqh441, hq911).elem_Str)))
-    label opq_l446 // a call with no contract can change this
-    exhale (items != null ==> (forall hq911: Int :: { aloc(opqh441, hq911) } opqh442 <= hq911 && hq911 < opqh442 + opqh444 ==> acc(aloc(opqh441, hq911).elem_Str, opqP_opq_l446(opqs446, hq911)))) // a call with no contract can change this
-    inhale (items != null ==> (forall hq911: Int :: { aloc(opqh441, hq911) } opqh442 <= hq911 && hq911 < opqh442 + opqh444 ==> acc(aloc(opqh441, hq911).elem_Str, opqP_opq_l446(opqs446, hq911))))
+  opqs1038 := new()
+  if (opqg1037) {
+    inhale (items != null ==> (forall hq902: Int :: { aloc(opqh1033, hq902) } opqh1034 <= hq902 && hq902 < opqh1034 + opqh1036 ==> opqP_opq_l1038(opqs1038, hq902) == perm(aloc(opqh1033, hq902).elem_Str)))
+    label opq_l1038 // a call with no contract can change this
+    exhale (items != null ==> (forall hq902: Int :: { aloc(opqh1033, hq902) } opqh1034 <= hq902 && hq902 < opqh1034 + opqh1036 ==> acc(aloc(opqh1033, hq902).elem_Str, opqP_opq_l1038(opqs1038, hq902)))) // a call with no contract can change this
+    inhale (items != null ==> (forall hq902: Int :: { aloc(opqh1033, hq902) } opqh1034 <= hq902 && hq902 < opqh1034 + opqh1036 ==> acc(aloc(opqh1033, hq902).elem_Str, opqP_opq_l1038(opqs1038, hq902))))
   } else {
-    exhale (items != null ==> (forall hq911: Int :: { aloc(items.slice_arr, hq911) } items.slice_off <= hq911 && hq911 < items.slice_off + items.slice_cap ==> acc(aloc(items.slice_arr, hq911).elem_Str))) // a call with no contract can change this
-    inhale (items != null ==> (forall hq911: Int :: { aloc(items.slice_arr, hq911) } items.slice_off <= hq911 && hq911 < items.slice_off + items.slice_cap ==> acc(aloc(items.slice_arr, hq911).elem_Str)))
+    exhale (items != null ==> (forall hq902: Int :: { aloc(items.slice_arr, hq902) } items.slice_off <= hq902 && hq902 < items.slice_off + items.slice_cap ==> acc(aloc(items.slice_arr, hq902).elem_Str))) // a call with no contract can change this
+    inhale (items != null ==> (forall hq902: Int :: { aloc(items.slice_arr, hq902) } items.slice_off <= hq902 && hq902 < items.slice_off + items.slice_cap ==> acc(aloc(items.slice_arr, hq902).elem_Str)))
   }
-  held447 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held447) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held447)
-  held448 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held448) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held448)
-  held449 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held449) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held449)
-  held450 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held450) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held450)
-  held451 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held451) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held451)
+  held1039 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held1039) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held1039)
+  held1040 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held1040) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held1040)
+  held1041 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held1041) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held1041)
+  held1042 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held1042) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held1042)
+  held1043 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held1043) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held1043)
   label opq_w1
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w1](perm(Bank())))
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := ((strLit_8ab114669f71382b() ++ tmp440) ++ Seq(10))
+  res0 := ((strLit_8ab114669f71382b() ++ tmp1032) ++ Seq(10))
   label ret_end
 }
 

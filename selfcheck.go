@@ -72,15 +72,15 @@ func isWordByte(b byte) bool {
 }
 
 var (
-	reField = regexp.MustCompile(`(?m)^\s*field\s+(\w+)\s*:`)
+	reField = regexp.MustCompile(`(?m)^\s*field\s+([\w$]+)\s*:`)
 	reDtor  = regexp.MustCompile(`\w+_v_mk\(([^)]*)\)`)
-	reNamed = regexp.MustCompile(`(\w+)\s*:`)
-	reSel   = regexp.MustCompile(`(^|[^.])\.([A-Za-z_]\w*)`)
+	reNamed = regexp.MustCompile(`([\w$]+)\s*:`)
+	reSel   = regexp.MustCompile(`\.([A-Za-z_][\w$]*)`)
 )
 
 // undeclaredFields names every field the file reads that it never declares.
-// A method value read as a field named a destructor nothing declares; so did
-// a promoted field read off the struct that embeds it.
+// The scan sees every link of a chain, so `x.f.g` names g and not just f;
+// `..` ranges and decimal points are not selectors.
 func undeclaredFields(vpr string) []string {
 	src := reComment.ReplaceAllString(vpr, "")
 	declared := map[string]bool{}
@@ -94,12 +94,27 @@ func undeclaredFields(vpr string) []string {
 	}
 	seen := map[string]bool{}
 	var out []string
-	for _, m := range reSel.FindAllStringSubmatch(src, -1) {
-		if declared[m[2]] || seen[m[2]] {
+	for _, m := range reSel.FindAllStringSubmatchIndex(src, -1) {
+		// Half of a `..` range or a decimal point is not a selector.
+		if m[0] > 0 && src[m[0]-1] == '.' {
 			continue
 		}
-		seen[m[2]] = true
-		out = append(out, m[2])
+		// A digit ends a token, not the word: res0.g is a selector, 1.5 is
+		// not; only a word that starts with a digit is a number.
+		if i := m[0] - 1; i >= 0 && src[i] >= '0' && src[i] <= '9' {
+			for i >= 0 && isWordByte(src[i]) {
+				i--
+			}
+			if src[i+1] >= '0' && src[i+1] <= '9' {
+				continue
+			}
+		}
+		name := src[m[2]:m[3]]
+		if declared[name] || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
 	}
 	sort.Strings(out)
 	return out
@@ -388,7 +403,7 @@ var (
 	reSigParams = regexp.MustCompile(`(?m)^(?:unique\s+)?(?:method|function)\s+[\w$]+\(([^)]*)\)`)
 	reParamName = regexp.MustCompile(`(\w+)\s*:`)
 	reTopLevel  = regexp.MustCompile(`(?m)^(?:unique\s+)?(?:method|function|predicate|adt|domain|field)\s+([\w$]+)`)
-	reLocalVar  = regexp.MustCompile(`(?m)^\s+var (\w+):`)
+	reLocalVar  = regexp.MustCompile(`(?m)^\s+var ([\w$]+):`)
 )
 
 // duplicateIdentifiers names everything Viper would see as declared
@@ -437,7 +452,7 @@ func duplicateIdentifiers(vpr string) []string {
 	return out
 }
 
-var reTmp = regexp.MustCompile(`\btmp\d+\b`)
+var reTmp = regexp.MustCompile(`\btmp\d+(?:\$|\b)`)
 
 // strayTemporaries names a temporary used in a body that nothing in that
 // body declares. Temporaries are ours, generated with a shape no author

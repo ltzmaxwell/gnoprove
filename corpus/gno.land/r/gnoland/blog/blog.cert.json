@@ -14,14 +14,15 @@
         "lines": 163
       }
     ],
-    "coverage": "11 of 15 exported functions of gno.land/r/gnoland/blog"
+    "coverage": "10 of 15 exported functions of gno.land/r/gnoland/blog"
   },
   "prover": {
     "name": "gnoprove",
-    "version": "(devel)",
+    "version": "0.0.0-dev",
     "commit": "unknown",
     "args": [
-      "-excerpt=true"
+      "-excerpt=true",
+      "-partial=true"
     ]
   },
   "backend": {
@@ -29,9 +30,16 @@
     "z3": "5.3.3",
     "timeout": "10m0s"
   },
+  "backends": {
+    "silicon": {
+      "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+      "z3": "5.3.3",
+      "timeout": "10m0s"
+    }
+  },
   "result": {
-    "verdict": "PARTIAL",
-    "summary": "20 of 20 functions proved on 8 premises assumed and tested on the VM by an oracle (check-premises.sh), 13 places where a dynamic call made the model forget state; vacuity PASS/PASS; an excerpt of gno.land/r/gnoland/blog, not the package",
+    "verdict": "FAILED",
+    "summary": "the backend did not verify this file; vacuity PASS/NOT-CHECKED; an excerpt of gno.land/r/gnoland/blog, not the package",
     "proved": [
       "AdminAddModerator",
       "AdminRemoveModerator",
@@ -43,7 +51,6 @@
       "ModDelCommenter",
       "ModEditPost",
       "ModRemovePost",
-      "NewPostProposalRequest",
       "addPost",
       "assertIsAdmin",
       "assertIsCommenter",
@@ -51,15 +58,19 @@
       "assertNotInPause",
       "isAdmin",
       "isCommenter",
-      "isModerator",
-      "lit1 (generated)"
+      "isModerator"
     ],
     "assumed": [],
-    "notCovered": [],
+    "notCovered": [
+      "NewPostProposalRequest"
+    ],
     "premises": [],
     "premisesTested": [
       "checkErr",
-      "gno_X2Eland_p_gnoland_blog_v0__Blog_NewPost",
+      "errNotAdmin is not nil (errors.New never returns it)",
+      "errNotCommenter is not nil (errors.New never returns it)",
+      "errNotModerator is not nil (errors.New never returns it)",
+      "gno__X2Eland__p__gnoland__blog__v0_Blog_NewPost",
       "strings_Contains",
       "strings_HasPrefix",
       "strings_HasSuffix",
@@ -71,6 +82,8 @@
     "reentrancy": [
       "AdminAddModerator: acc(globals().glob_adminAddr)",
       "AdminRemoveModerator: acc(globals().glob_adminAddr)",
+      "AdminSetAdminAddr: acc(globals().glob_adminAddr)",
+      "AdminSetInPause: acc(globals().glob_adminAddr), acc(globals().glob_inPause)",
       "ModAddCommenter: acc(globals().glob_adminAddr)",
       "ModAddPost: acc(globals().glob_adminAddr)",
       "ModDelComment: acc(globals().glob_adminAddr)",
@@ -94,7 +107,7 @@
       "ModDelCommenter: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "ModEditPost: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "ModRemovePost: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
-      "NewPostProposalRequest: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "NewPostProposalRequest: no body, so nothing checks it terminates (an assumed or external stub)",
       "addPost: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "assertIsAdmin: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "assertIsCommenter: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
@@ -110,34 +123,42 @@
       "gno0p9_realm_Previous: no body, so nothing checks it terminates (an assumed or external stub)",
       "gnoQuo: terminates (not recursive, no measure needed)",
       "gnoRem: terminates (not recursive, no measure needed)",
-      "gno_X2Eland_p_gnoland_blog_v0__Blog_GetPost: no body, so nothing checks it terminates (an assumed or external stub)",
-      "gno_X2Eland_p_gnoland_blog_v0__Blog_NewPost: no body, so nothing checks it terminates (an assumed or external stub)",
-      "gno_X2Eland_p_gnoland_blog_v0__Blog_RemovePost: no body, so nothing checks it terminates (an assumed or external stub)",
-      "gno_X2Eland_p_gnoland_blog_v0__Post_DeleteComment: no body, so nothing checks it terminates (an assumed or external stub)",
-      "gno_X2Eland_p_gnoland_blog_v0__Post_Update: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno__X2Eland__p__gnoland__blog__v0_Blog_GetPost: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno__X2Eland__p__gnoland__blog__v0_Blog_NewPost: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno__X2Eland__p__gnoland__blog__v0_Blog_RemovePost: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno__X2Eland__p__gnoland__blog__v0_Post_DeleteComment: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno__X2Eland__p__gnoland__blog__v0_Post_Update: no body, so nothing checks it terminates (an assumed or external stub)",
       "isAdmin: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "isCommenter: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "isModerator: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
-      "lit1: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "slot_reentry: no body, so nothing checks it terminates (an assumed or external stub)",
       "strEmpty: (no measure: terminates in one step)",
       "strLt: |a|",
+      "strLtIrreflF: |a|",
       "strLtTotal: |a|",
+      "strLtTotalF: |a|",
       "strLtTrans: |a|",
+      "strLtTransF: |a|",
       "strings_Split: no body, so nothing checks it terminates (an assumed or external stub)",
       "ufmt_Sprintf_5: no body, so nothing checks it terminates (an assumed or external stub)",
       "unsafe_OriginCaller: no body, so nothing checks it terminates (an assumed or external stub)",
-      "18 bodiless functions (uninterpreted, nothing runs)"
+      "21 bodiless functions (uninterpreted, nothing runs)"
     ],
     "invariants": null,
     "requires": [],
+    "nopanic": [],
     "callbacks": [],
-    "refused": [],
+    "refused": [
+      "51: an opaque call may write through : its Go type is unknown",
+      "61: passing e to dao.NewProposalRequest is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name"
+    ],
     "vacuity": {
       "contracts": "PASS",
-      "bodies": "PASS",
+      "bodies": "NOT-CHECKED",
       "vacuous": [],
-      "unread": []
+      "unread": [
+        "ModEditPost"
+      ]
     },
     "model": [
       "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",

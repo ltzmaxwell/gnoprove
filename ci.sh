@@ -78,12 +78,14 @@ untested() {
 	needdocker
 	getz3
 	step check-untested; sh check-untested.sh
+	step "check-untested -core"; sh check-untested.sh -core
 }
 
 # run.sh's positive set, held to run.want (run.sh takes the marker per run).
 prover() {
 	needdocker
 	getz3
+	step "check-untested -core -recheck"; sh check-untested.sh -core -recheck
 	step "run.sh -positive"; Z3="$Z3BIN" sh run.sh -positive
 }
 

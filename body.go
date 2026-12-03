@@ -142,7 +142,7 @@ func dedupAccLocations(lines []string) []string {
 // is keyed on the reference f holds, so a callee that cannot read f cannot
 // use the tree. A read the author wrote is kept, and a bare read is no tree.
 func (t *translator) addTreeFieldReads(lines []string) []string {
-	out, _ := treeFieldReads(lines, false, t.preds, t.predMayOwn)
+	out, _ := t.treeFieldReads(lines, false, t.preds, t.predMayOwn)
 	return out
 }
 
@@ -150,7 +150,7 @@ func (t *translator) addTreeFieldReads(lines []string) []string {
 // checks: its ensures never gains a field read the author did not write, since
 // that read would promise the callee leaves the field alone. drift names them.
 func (t *translator) addAssumedTreeFieldReads(lines []string) (out, drift []string) {
-	return treeFieldReads(lines, true, t.preds, t.predMayOwn)
+	return t.treeFieldReads(lines, true, t.preds, t.predMayOwn)
 }
 
 // assumedDriftMsg refuses an assumed ensures whose tree needs a field read the
@@ -214,7 +214,7 @@ func heldPreds(text string, preds map[string]bool) []string {
 
 // treeFieldReads: a field a predicate instance in the same clause set may
 // hold (mayOwn) gets no share on top, as for a field the author named.
-func treeFieldReads(lines []string, assumed bool, declared map[string]bool, mayOwn func(p, field string) bool) (out, drift []string) {
+func (t *translator) treeFieldReads(lines []string, assumed bool, declared map[string]bool, mayOwn func(p, field string) bool) (out, drift []string) {
 	// held is keyed on the field name, not the spelling: x.t and y.t may be
 	// one location, and a share on top of a whole one asks more than it has.
 	held := map[string]map[string]bool{"requires": {}, "ensures": {}}
@@ -248,7 +248,7 @@ func treeFieldReads(lines []string, assumed bool, declared map[string]bool, mayO
 		for i, l := range lines {
 			if kindOf(l) == pass {
 				var d []string
-				add[i], d = treeLineReads(l, pass, held, assumed, func(hop string) bool {
+				add[i], d = t.treeLineReads(l, pass, held, assumed, func(hop string) bool {
 					return slices.ContainsFunc(preds[pass], func(p string) bool { return mayOwn(p, fieldName(hop)) })
 				})
 				drift = append(drift, d...)
@@ -276,7 +276,7 @@ func fieldName(loc string) string {
 
 // treeLineReads is the field reads one clause line's tree accs need. An
 // assumed ensures gets none: each un-held hop is drift, for the author to write.
-func treeLineReads(l, kind string, held map[string]map[string]bool, assumed bool, predHeld func(hop string) bool) (add, drift []string) {
+func (t *translator) treeLineReads(l, kind string, held map[string]map[string]bool, assumed bool, predHeld func(hop string) bool) (add, drift []string) {
 	for _, c := range treeConjuncts(l) {
 		if !c.acc {
 			continue
@@ -293,7 +293,7 @@ func treeLineReads(l, kind string, held map[string]map[string]bool, assumed bool
 			share = ""
 		}
 		for _, hop := range fieldHops(loc) {
-			if held[kind][fieldName(hop)] || adtDestructor(hop) || strings.HasPrefix(hop, "globals()") || predHeld(hop) {
+			if held[kind][fieldName(hop)] || t.adtDestructor(hop) || strings.HasPrefix(hop, "globals()") || predHeld(hop) {
 				continue
 			}
 			if assumed && kind == "ensures" {
@@ -725,7 +725,7 @@ func (t *translator) frameFor(continuing bool) *branchFrame {
 func (t *translator) defineBoxedStruct(b *strings.Builder, indent, name, key string,
 	init gnolang.Expr, pre *[]string, fresh bool,
 ) {
-	cell := cellName(name)
+	cell := t.cellName(name)
 	fields := t.fields[key]
 	values := make([]string, len(fields))
 	for i, f := range fields {
@@ -864,14 +864,14 @@ func (t *translator) boxCopy(b *strings.Builder, indent, name, v string) {
 			t.storeIntoBox(b, indent, loc, key, values)
 			return
 		}
-		t.storeBoxedStruct(b, indent, cellName(name), key, values)
+		t.storeBoxedStruct(b, indent, t.cellName(name), key, values)
 		return
 	}
 	field, ok := t.boxed[name]
 	if !ok {
 		return
 	}
-	cell := cellName(name)
+	cell := t.cellName(name)
 	if !t.locals[cell] {
 		t.locals[cell], t.types[cell] = true, "Ref"
 		fmt.Fprintf(b, "%svar %s: Ref\n", indent, cell)
@@ -1002,7 +1002,7 @@ func (t *translator) allocCell(b *strings.Builder, indent, name string) bool {
 	if !boxed {
 		return false
 	}
-	cell := cellName(name)
+	cell := t.cellName(name)
 	if t.locals[cell] {
 		return true
 	}
@@ -1137,8 +1137,15 @@ func (t *translator) litCaptures(x *gnolang.FuncLitExpr, nested bool) (reads, as
 		outer[k] = true
 	}
 	// A name Viper reserves (`result`) is declared under its mangled form,
-	// so the Gno name is in scope when either spelling is.
-	inScope := func(nm string) bool { return outer[nm] || outer[ident(nm)] }
+	// so the Gno name is in scope when either spelling is. A local renamed
+	// off a package function (`w` -> `w_l`) is still the local (T219).
+	inScope := func(nm string) bool {
+		if outer[nm] || outer[ident(nm)] {
+			return true
+		}
+		renamed, ok := t.rename[nm]
+		return ok && outer[renamed]
+	}
 	seenRead, seenAssign := map[string]bool{}, map[string]bool{}
 	outside := map[string]bool{}
 	// `T{Key: v}` names a field, not a variable. Kept apart from own so a
@@ -1301,7 +1308,7 @@ func (t *translator) avoidGhostLocal(gno string) {
 		return
 	}
 	if d := ident(gno); t.declared[d] || treeModelName(d) {
-		t.rename[gno] = d + "_l"
+		t.rename[gno] = t.escapeDerived(d + "_l")
 	}
 }
 

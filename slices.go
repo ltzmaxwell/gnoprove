@@ -258,9 +258,12 @@ func (t *translator) allocSlice(length, capacity, field string, pre *[]string, i
 // allocStruct emits the statements that make target a fresh object of the
 // named struct, with the given field values in declaration order.
 func (t *translator) allocStruct(target, name string, values []string, indent string) []string {
+	if t.refusedStructs[name] || t.siblingValueFieldRefused(name) {
+		return nil // the use is refused; do not name fields nothing declares
+	}
 	owner := t.heapOwner(name)
 	bare := t.bareStruct(name)
-	t.heapFieldsFor(owner, t.structType[name])
+	t.heapFieldsFor(owner, t.structType[name], noSpan)
 	fields := t.fields[name]
 	names := make([]string, len(fields))
 	for i, f := range fields {
@@ -342,6 +345,9 @@ func (t *translator) heapOwner(key string) string { return key }
 func (t *translator) compositeLit(x *gnolang.CompositeLitExpr, pre *[]string, indent string) string {
 	if t.checkConstruct(x.GetSpan(), t.ti.at(x.GetSpan())) {
 		return "0"
+	}
+	if t.refuseSiblingUse(t.ti.at(x.GetSpan()), x.GetSpan(), false) {
+		return "null"
 	}
 	switch typ := nonNil(t.ti.at(x.GetSpan())).(type) {
 	case *types.Array:
@@ -802,6 +808,9 @@ func (t *translator) newObject(call *gnolang.CallExpr, pre *[]string, indent str
 	if t.checkConstruct(call.GetSpan(), ptr.Elem()) {
 		return "0"
 	}
+	if t.refuseSiblingUse(ptr.Elem(), call.GetSpan(), true) {
+		return "null"
+	}
 	tmp := t.fresh("Ref")
 	*pre = append(*pre, fmt.Sprintf("%svar %s: Ref", indent, tmp))
 
@@ -1122,7 +1131,7 @@ func (t *translator) arrBox(e gnolang.Expr) (string, boxArr, bool) {
 	if loc, captured := t.arrCell[string(n.Name)]; captured {
 		return loc, ba, true
 	}
-	return cellName(string(n.Name)), ba, true
+	return t.cellName(string(n.Name)), ba, true
 }
 
 // arrView is a boxed array read as a value: a snapshot of its buffer.
@@ -1150,7 +1159,7 @@ func (t *translator) boxArrShape(typ types.Type) (boxArr, bool) {
 // declaration, or the new elements written into the one it has. src is a
 // sequence variable, or "" for Go's zero value.
 func (t *translator) defineBoxedArr(b *strings.Builder, indent, name string, ba boxArr, src string, fresh bool) {
-	hdr := cellName(name)
+	hdr := t.cellName(name)
 	if loc, captured := t.arrCell[name]; captured {
 		hdr, fresh = loc, false
 	}

@@ -275,6 +275,9 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// Sized integers: the VM wraps on overflow, and so does this model.
+function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -529,12 +532,626 @@ method buffer_sliceFromIndices(a0: Ref, a1: Int, a2: Int)
 // buffer_skipToNextSignificantToken, declared in a sibling file: no contract, so it promises nothing
 method buffer_skipToNextSignificantToken(a0: Ref)
 
+method extractNextSegment(buf: Ref, result_g: Ref)
+  requires acc(result_g.ptr_Ref)
+  ensures  acc(result_g.ptr_Ref)
+{
+  var start: Int
+  var tmp289: Ref
+  var tmp290: Ref
+  var tmp291: Ref
+  var opqh292: Ref
+  var opqh293: Int
+  var opqh294: Int
+  var opqh295: Int
+  var opqg296: Bool
+  var opqs297: Ref
+  var held298: Perm
+  var held299: Perm
+  var held300: Perm
+  var held301: Perm
+  var held302: Perm
+  var held303: Perm
+  var opqh304: Ref
+  var opqh305: Int
+  var opqh306: Int
+  var opqh307: Int
+  var opqg308: Bool
+  var opqs309: Ref
+  var held310: Perm
+  var held311: Perm
+  var held312: Perm
+  var held313: Perm
+  var held314: Perm
+  var held315: Perm
+  var opqh316: Ref
+  var opqh317: Int
+  var opqh318: Int
+  var opqh319: Int
+  var opqg320: Bool
+  var opqs321: Ref
+  var held322: Perm
+  var opqh323: Ref
+  var opqh324: Int
+  var opqh325: Int
+  var opqh326: Int
+  var opqg327: Bool
+  var opqs328: Ref
+  var opqh329: Ref
+  var opqh330: Int
+  var opqh331: Int
+  var opqh332: Int
+  var opqg333: Bool
+  var opqs334: Ref
+  var opqh335: Ref
+  var opqh336: Int
+  var opqh337: Int
+  var opqh338: Int
+  var opqg339: Bool
+  var opqs340: Ref
+  var tmp341: Ref
+  var tmp342: Ref
+  var tmp343: Ref
+  var tmp344: Ref
+  var opqh345: Ref
+  var opqh346: Int
+  var opqh347: Int
+  var opqh348: Int
+  var opqg349: Bool
+  var opqs350: Ref
+  var held351: Perm
+  var held352: Perm
+  var held353: Perm
+  var held354: Perm
+  var held355: Perm
+  var held356: Perm
+  var opqh357: Ref
+  var opqh358: Int
+  var opqh359: Int
+  var opqh360: Int
+  var opqg361: Bool
+  var opqs362: Ref
+  var held363: Perm
+  var held364: Perm
+  var held365: Perm
+  var held366: Perm
+  var held367: Perm
+  var held368: Perm
+  var opqh369: Ref
+  var opqh370: Int
+  var opqh371: Int
+  var opqh372: Int
+  var opqg373: Bool
+  var opqs374: Ref
+  var held375: Perm
+  var opqh376: Ref
+  var opqh377: Int
+  var opqh378: Int
+  var opqh379: Int
+  var opqg380: Bool
+  var opqs381: Ref
+  var opqh382: Ref
+  var opqh383: Int
+  var opqh384: Int
+  var opqh385: Int
+  var opqg386: Bool
+  var opqs387: Ref
+  var opqh388: Ref
+  var opqh389: Int
+  var opqh390: Int
+  var opqh391: Int
+  var opqg392: Bool
+  var opqs393: Ref
+  var segment: Seq[Int]
+  var tmp394: Ref
+  inhale inI64(buf.buffer_index)
+  start := buf.buffer_index
+  if (perm(buf.buffer_data) > none) {
+    tmp289 := buf.buffer_data
+  } else {
+    tmp289 := null
+  }
+  buffer_skipToNextSignificantToken(buf)
+  if (perm(buf.buffer_data) > none) {
+    tmp290 := buf.buffer_data
+  } else {
+    tmp290 := null
+  }
+  if (perm(result_g.ptr_Ref) > none) {
+    tmp291 := result_g.ptr_Ref
+  } else {
+    tmp291 := null
+  }
+  slot_reentry()
+  if (tmp289 != null) {
+    if (perm(tmp289.slice_arr) > none && perm(tmp289.slice_off) > none && perm(tmp289.slice_len) > none && perm(tmp289.slice_cap) > none) {
+      opqg296 := true
+      opqh292 := tmp289.slice_arr
+      opqh293 := tmp289.slice_off
+      opqh294 := tmp289.slice_len
+      opqh295 := tmp289.slice_cap
+    } else {
+      opqg296 := false
+      opqh292 := null
+      opqh293 := 0
+      opqh294 := 0
+      opqh295 := 0
+    }
+  } else {
+    opqg296 := false
+    opqh292 := null
+    opqh293 := 0
+    opqh294 := 0
+    opqh295 := 0
+  }
+  opqs297 := new()
+  if (opqg296) {
+    inhale (tmp289 != null ==> (forall hq243: Int :: { aloc(opqh292, hq243) } opqh293 <= hq243 && hq243 < opqh293 + opqh295 ==> opqP_opq_l297(opqs297, hq243) == perm(aloc(opqh292, hq243).elem_Int)))
+    label opq_l297 // a call with no contract can change this
+    exhale (tmp289 != null ==> (forall hq243: Int :: { aloc(opqh292, hq243) } opqh293 <= hq243 && hq243 < opqh293 + opqh295 ==> acc(aloc(opqh292, hq243).elem_Int, opqP_opq_l297(opqs297, hq243)))) // a call with no contract can change this
+    inhale (tmp289 != null ==> (forall hq243: Int :: { aloc(opqh292, hq243) } opqh293 <= hq243 && hq243 < opqh293 + opqh295 ==> acc(aloc(opqh292, hq243).elem_Int, opqP_opq_l297(opqs297, hq243))))
+  } else {
+    exhale (tmp289 != null ==> (forall hq243: Int :: { aloc(tmp289.slice_arr, hq243) } tmp289.slice_off <= hq243 && hq243 < tmp289.slice_off + tmp289.slice_cap ==> acc(aloc(tmp289.slice_arr, hq243).elem_Int))) // a call with no contract can change this
+    inhale (tmp289 != null ==> (forall hq243: Int :: { aloc(tmp289.slice_arr, hq243) } tmp289.slice_off <= hq243 && hq243 < tmp289.slice_off + tmp289.slice_cap ==> acc(aloc(tmp289.slice_arr, hq243).elem_Int)))
+  }
+  held298 := perm(buf.buffer_data)
+  exhale acc(buf.buffer_data, held298) // a call with no contract can change this
+  inhale acc(buf.buffer_data, held298)
+  held299 := perm(buf.buffer_length)
+  exhale acc(buf.buffer_length, held299) // a call with no contract can change this
+  inhale acc(buf.buffer_length, held299)
+  held300 := perm(buf.buffer_index)
+  exhale acc(buf.buffer_index, held300) // a call with no contract can change this
+  inhale acc(buf.buffer_index, held300)
+  held301 := perm(buf.buffer_last)
+  exhale acc(buf.buffer_last, held301) // a call with no contract can change this
+  inhale acc(buf.buffer_last, held301)
+  held302 := perm(buf.buffer_state)
+  exhale acc(buf.buffer_state, held302) // a call with no contract can change this
+  inhale acc(buf.buffer_state, held302)
+  held303 := perm(buf.buffer_class)
+  exhale acc(buf.buffer_class, held303) // a call with no contract can change this
+  inhale acc(buf.buffer_class, held303)
+  if (tmp290 != null) {
+    if (perm(tmp290.slice_arr) > none && perm(tmp290.slice_off) > none && perm(tmp290.slice_len) > none && perm(tmp290.slice_cap) > none) {
+      opqg308 := true
+      opqh304 := tmp290.slice_arr
+      opqh305 := tmp290.slice_off
+      opqh306 := tmp290.slice_len
+      opqh307 := tmp290.slice_cap
+    } else {
+      opqg308 := false
+      opqh304 := null
+      opqh305 := 0
+      opqh306 := 0
+      opqh307 := 0
+    }
+  } else {
+    opqg308 := false
+    opqh304 := null
+    opqh305 := 0
+    opqh306 := 0
+    opqh307 := 0
+  }
+  opqs309 := new()
+  if (opqg308) {
+    inhale (tmp290 != null ==> (forall hq245: Int :: { aloc(opqh304, hq245) } opqh305 <= hq245 && hq245 < opqh305 + opqh307 ==> opqP_opq_l309(opqs309, hq245) == perm(aloc(opqh304, hq245).elem_Int)))
+    label opq_l309 // opaque call: only private locals keep their facts
+    exhale (tmp290 != null ==> (forall hq245: Int :: { aloc(opqh304, hq245) } opqh305 <= hq245 && hq245 < opqh305 + opqh307 ==> acc(aloc(opqh304, hq245).elem_Int, opqP_opq_l309(opqs309, hq245)))) // opaque call: only private locals keep their facts
+    inhale (tmp290 != null ==> (forall hq245: Int :: { aloc(opqh304, hq245) } opqh305 <= hq245 && hq245 < opqh305 + opqh307 ==> acc(aloc(opqh304, hq245).elem_Int, opqP_opq_l309(opqs309, hq245))))
+  } else {
+    exhale (tmp290 != null ==> (forall hq245: Int :: { aloc(tmp290.slice_arr, hq245) } tmp290.slice_off <= hq245 && hq245 < tmp290.slice_off + tmp290.slice_cap ==> acc(aloc(tmp290.slice_arr, hq245).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp290 != null ==> (forall hq245: Int :: { aloc(tmp290.slice_arr, hq245) } tmp290.slice_off <= hq245 && hq245 < tmp290.slice_off + tmp290.slice_cap ==> acc(aloc(tmp290.slice_arr, hq245).elem_Int)))
+  }
+  held310 := perm(buf.buffer_data)
+  exhale acc(buf.buffer_data, held310) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_data, held310)
+  held311 := perm(buf.buffer_length)
+  exhale acc(buf.buffer_length, held311) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_length, held311)
+  held312 := perm(buf.buffer_index)
+  exhale acc(buf.buffer_index, held312) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_index, held312)
+  held313 := perm(buf.buffer_last)
+  exhale acc(buf.buffer_last, held313) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_last, held313)
+  held314 := perm(buf.buffer_state)
+  exhale acc(buf.buffer_state, held314) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_state, held314)
+  held315 := perm(buf.buffer_class)
+  exhale acc(buf.buffer_class, held315) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_class, held315)
+  if (tmp291 != null) {
+    if (perm(tmp291.slice_arr) > none && perm(tmp291.slice_off) > none && perm(tmp291.slice_len) > none && perm(tmp291.slice_cap) > none) {
+      opqg320 := true
+      opqh316 := tmp291.slice_arr
+      opqh317 := tmp291.slice_off
+      opqh318 := tmp291.slice_len
+      opqh319 := tmp291.slice_cap
+    } else {
+      opqg320 := false
+      opqh316 := null
+      opqh317 := 0
+      opqh318 := 0
+      opqh319 := 0
+    }
+  } else {
+    opqg320 := false
+    opqh316 := null
+    opqh317 := 0
+    opqh318 := 0
+    opqh319 := 0
+  }
+  opqs321 := new()
+  if (opqg320) {
+    inhale (tmp291 != null ==> (forall hq247: Int :: { aloc(opqh316, hq247) } opqh317 <= hq247 && hq247 < opqh317 + opqh319 ==> opqP_opq_l321(opqs321, hq247) == perm(aloc(opqh316, hq247).elem_Str)))
+    label opq_l321 // opaque call: only private locals keep their facts
+    exhale (tmp291 != null ==> (forall hq247: Int :: { aloc(opqh316, hq247) } opqh317 <= hq247 && hq247 < opqh317 + opqh319 ==> acc(aloc(opqh316, hq247).elem_Str, opqP_opq_l321(opqs321, hq247)))) // opaque call: only private locals keep their facts
+    inhale (tmp291 != null ==> (forall hq247: Int :: { aloc(opqh316, hq247) } opqh317 <= hq247 && hq247 < opqh317 + opqh319 ==> acc(aloc(opqh316, hq247).elem_Str, opqP_opq_l321(opqs321, hq247))))
+  } else {
+    exhale (tmp291 != null ==> (forall hq247: Int :: { aloc(tmp291.slice_arr, hq247) } tmp291.slice_off <= hq247 && hq247 < tmp291.slice_off + tmp291.slice_cap ==> acc(aloc(tmp291.slice_arr, hq247).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp291 != null ==> (forall hq247: Int :: { aloc(tmp291.slice_arr, hq247) } tmp291.slice_off <= hq247 && hq247 < tmp291.slice_off + tmp291.slice_cap ==> acc(aloc(tmp291.slice_arr, hq247).elem_Str)))
+  }
+  held322 := perm(result_g.ptr_Ref)
+  exhale acc(result_g.ptr_Ref, held322) // opaque call: only private locals keep their facts
+  inhale acc(result_g.ptr_Ref, held322)
+  if (glob_falseLiteral() != null) {
+    if (perm(glob_falseLiteral().slice_arr) > none && perm(glob_falseLiteral().slice_off) > none && perm(glob_falseLiteral().slice_len) > none && perm(glob_falseLiteral().slice_cap) > none) {
+      opqg327 := true
+      opqh323 := glob_falseLiteral().slice_arr
+      opqh324 := glob_falseLiteral().slice_off
+      opqh325 := glob_falseLiteral().slice_len
+      opqh326 := glob_falseLiteral().slice_cap
+    } else {
+      opqg327 := false
+      opqh323 := null
+      opqh324 := 0
+      opqh325 := 0
+      opqh326 := 0
+    }
+  } else {
+    opqg327 := false
+    opqh323 := null
+    opqh324 := 0
+    opqh325 := 0
+    opqh326 := 0
+  }
+  opqs328 := new()
+  if (opqg327) {
+    inhale (opqh323 != null ==> (forall hq249: Int :: { aloc(opqh323, hq249) } opqh324 <= hq249 && hq249 < opqh324 + opqh326 ==> opqP_opq_l328(opqs328, hq249) == perm(aloc(opqh323, hq249).elem_Int)))
+    label opq_l328 // opaque call: only private locals keep their facts
+    exhale (opqh323 != null ==> (forall hq249: Int :: { aloc(opqh323, hq249) } opqh324 <= hq249 && hq249 < opqh324 + opqh326 ==> acc(aloc(opqh323, hq249).elem_Int, opqP_opq_l328(opqs328, hq249)))) // opaque call: only private locals keep their facts
+    inhale (opqh323 != null ==> (forall hq249: Int :: { aloc(opqh323, hq249) } opqh324 <= hq249 && hq249 < opqh324 + opqh326 ==> acc(aloc(opqh323, hq249).elem_Int, opqP_opq_l328(opqs328, hq249))))
+  } else {
+    exhale (glob_falseLiteral() != null ==> (forall hq249: Int :: { aloc(glob_falseLiteral().slice_arr, hq249) } glob_falseLiteral().slice_off <= hq249 && hq249 < glob_falseLiteral().slice_off + glob_falseLiteral().slice_cap ==> acc(aloc(glob_falseLiteral().slice_arr, hq249).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_falseLiteral() != null ==> (forall hq249: Int :: { aloc(glob_falseLiteral().slice_arr, hq249) } glob_falseLiteral().slice_off <= hq249 && hq249 < glob_falseLiteral().slice_off + glob_falseLiteral().slice_cap ==> acc(aloc(glob_falseLiteral().slice_arr, hq249).elem_Int)))
+  }
+  if (glob_nullLiteral() != null) {
+    if (perm(glob_nullLiteral().slice_arr) > none && perm(glob_nullLiteral().slice_off) > none && perm(glob_nullLiteral().slice_len) > none && perm(glob_nullLiteral().slice_cap) > none) {
+      opqg333 := true
+      opqh329 := glob_nullLiteral().slice_arr
+      opqh330 := glob_nullLiteral().slice_off
+      opqh331 := glob_nullLiteral().slice_len
+      opqh332 := glob_nullLiteral().slice_cap
+    } else {
+      opqg333 := false
+      opqh329 := null
+      opqh330 := 0
+      opqh331 := 0
+      opqh332 := 0
+    }
+  } else {
+    opqg333 := false
+    opqh329 := null
+    opqh330 := 0
+    opqh331 := 0
+    opqh332 := 0
+  }
+  opqs334 := new()
+  if (opqg333) {
+    inhale (opqh329 != null ==> (forall hq251: Int :: { aloc(opqh329, hq251) } opqh330 <= hq251 && hq251 < opqh330 + opqh332 ==> opqP_opq_l334(opqs334, hq251) == perm(aloc(opqh329, hq251).elem_Int)))
+    label opq_l334 // opaque call: only private locals keep their facts
+    exhale (opqh329 != null ==> (forall hq251: Int :: { aloc(opqh329, hq251) } opqh330 <= hq251 && hq251 < opqh330 + opqh332 ==> acc(aloc(opqh329, hq251).elem_Int, opqP_opq_l334(opqs334, hq251)))) // opaque call: only private locals keep their facts
+    inhale (opqh329 != null ==> (forall hq251: Int :: { aloc(opqh329, hq251) } opqh330 <= hq251 && hq251 < opqh330 + opqh332 ==> acc(aloc(opqh329, hq251).elem_Int, opqP_opq_l334(opqs334, hq251))))
+  } else {
+    exhale (glob_nullLiteral() != null ==> (forall hq251: Int :: { aloc(glob_nullLiteral().slice_arr, hq251) } glob_nullLiteral().slice_off <= hq251 && hq251 < glob_nullLiteral().slice_off + glob_nullLiteral().slice_cap ==> acc(aloc(glob_nullLiteral().slice_arr, hq251).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_nullLiteral() != null ==> (forall hq251: Int :: { aloc(glob_nullLiteral().slice_arr, hq251) } glob_nullLiteral().slice_off <= hq251 && hq251 < glob_nullLiteral().slice_off + glob_nullLiteral().slice_cap ==> acc(aloc(glob_nullLiteral().slice_arr, hq251).elem_Int)))
+  }
+  if (glob_trueLiteral() != null) {
+    if (perm(glob_trueLiteral().slice_arr) > none && perm(glob_trueLiteral().slice_off) > none && perm(glob_trueLiteral().slice_len) > none && perm(glob_trueLiteral().slice_cap) > none) {
+      opqg339 := true
+      opqh335 := glob_trueLiteral().slice_arr
+      opqh336 := glob_trueLiteral().slice_off
+      opqh337 := glob_trueLiteral().slice_len
+      opqh338 := glob_trueLiteral().slice_cap
+    } else {
+      opqg339 := false
+      opqh335 := null
+      opqh336 := 0
+      opqh337 := 0
+      opqh338 := 0
+    }
+  } else {
+    opqg339 := false
+    opqh335 := null
+    opqh336 := 0
+    opqh337 := 0
+    opqh338 := 0
+  }
+  opqs340 := new()
+  if (opqg339) {
+    inhale (opqh335 != null ==> (forall hq253: Int :: { aloc(opqh335, hq253) } opqh336 <= hq253 && hq253 < opqh336 + opqh338 ==> opqP_opq_l340(opqs340, hq253) == perm(aloc(opqh335, hq253).elem_Int)))
+    label opq_l340 // opaque call: only private locals keep their facts
+    exhale (opqh335 != null ==> (forall hq253: Int :: { aloc(opqh335, hq253) } opqh336 <= hq253 && hq253 < opqh336 + opqh338 ==> acc(aloc(opqh335, hq253).elem_Int, opqP_opq_l340(opqs340, hq253)))) // opaque call: only private locals keep their facts
+    inhale (opqh335 != null ==> (forall hq253: Int :: { aloc(opqh335, hq253) } opqh336 <= hq253 && hq253 < opqh336 + opqh338 ==> acc(aloc(opqh335, hq253).elem_Int, opqP_opq_l340(opqs340, hq253))))
+  } else {
+    exhale (glob_trueLiteral() != null ==> (forall hq253: Int :: { aloc(glob_trueLiteral().slice_arr, hq253) } glob_trueLiteral().slice_off <= hq253 && hq253 < glob_trueLiteral().slice_off + glob_trueLiteral().slice_cap ==> acc(aloc(glob_trueLiteral().slice_arr, hq253).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_trueLiteral() != null ==> (forall hq253: Int :: { aloc(glob_trueLiteral().slice_arr, hq253) } glob_trueLiteral().slice_off <= hq253 && hq253 < glob_trueLiteral().slice_off + glob_trueLiteral().slice_cap ==> acc(aloc(glob_trueLiteral().slice_arr, hq253).elem_Int)))
+  }
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  inhale inI64(buf.buffer_index)
+  if ((buf.buffer_index <= start)) {
+    goto ret_end
+  }
+  inhale inI64(buf.buffer_index)
+  if (perm(buf.buffer_data) > none) {
+    tmp342 := buf.buffer_data
+  } else {
+    tmp342 := null
+  }
+  tmp341 := buffer_sliceFromIndices(buf, start, buf.buffer_index)
+  if (perm(buf.buffer_data) > none) {
+    tmp343 := buf.buffer_data
+  } else {
+    tmp343 := null
+  }
+  if (perm(result_g.ptr_Ref) > none) {
+    tmp344 := result_g.ptr_Ref
+  } else {
+    tmp344 := null
+  }
+  slot_reentry()
+  if (tmp342 != null) {
+    if (perm(tmp342.slice_arr) > none && perm(tmp342.slice_off) > none && perm(tmp342.slice_len) > none && perm(tmp342.slice_cap) > none) {
+      opqg349 := true
+      opqh345 := tmp342.slice_arr
+      opqh346 := tmp342.slice_off
+      opqh347 := tmp342.slice_len
+      opqh348 := tmp342.slice_cap
+    } else {
+      opqg349 := false
+      opqh345 := null
+      opqh346 := 0
+      opqh347 := 0
+      opqh348 := 0
+    }
+  } else {
+    opqg349 := false
+    opqh345 := null
+    opqh346 := 0
+    opqh347 := 0
+    opqh348 := 0
+  }
+  opqs350 := new()
+  if (opqg349) {
+    inhale (tmp342 != null ==> (forall hq255: Int :: { aloc(opqh345, hq255) } opqh346 <= hq255 && hq255 < opqh346 + opqh348 ==> opqP_opq_l350(opqs350, hq255) == perm(aloc(opqh345, hq255).elem_Int)))
+    label opq_l350 // a call with no contract can change this
+    exhale (tmp342 != null ==> (forall hq255: Int :: { aloc(opqh345, hq255) } opqh346 <= hq255 && hq255 < opqh346 + opqh348 ==> acc(aloc(opqh345, hq255).elem_Int, opqP_opq_l350(opqs350, hq255)))) // a call with no contract can change this
+    inhale (tmp342 != null ==> (forall hq255: Int :: { aloc(opqh345, hq255) } opqh346 <= hq255 && hq255 < opqh346 + opqh348 ==> acc(aloc(opqh345, hq255).elem_Int, opqP_opq_l350(opqs350, hq255))))
+  } else {
+    exhale (tmp342 != null ==> (forall hq255: Int :: { aloc(tmp342.slice_arr, hq255) } tmp342.slice_off <= hq255 && hq255 < tmp342.slice_off + tmp342.slice_cap ==> acc(aloc(tmp342.slice_arr, hq255).elem_Int))) // a call with no contract can change this
+    inhale (tmp342 != null ==> (forall hq255: Int :: { aloc(tmp342.slice_arr, hq255) } tmp342.slice_off <= hq255 && hq255 < tmp342.slice_off + tmp342.slice_cap ==> acc(aloc(tmp342.slice_arr, hq255).elem_Int)))
+  }
+  held351 := perm(buf.buffer_data)
+  exhale acc(buf.buffer_data, held351) // a call with no contract can change this
+  inhale acc(buf.buffer_data, held351)
+  held352 := perm(buf.buffer_length)
+  exhale acc(buf.buffer_length, held352) // a call with no contract can change this
+  inhale acc(buf.buffer_length, held352)
+  held353 := perm(buf.buffer_index)
+  exhale acc(buf.buffer_index, held353) // a call with no contract can change this
+  inhale acc(buf.buffer_index, held353)
+  held354 := perm(buf.buffer_last)
+  exhale acc(buf.buffer_last, held354) // a call with no contract can change this
+  inhale acc(buf.buffer_last, held354)
+  held355 := perm(buf.buffer_state)
+  exhale acc(buf.buffer_state, held355) // a call with no contract can change this
+  inhale acc(buf.buffer_state, held355)
+  held356 := perm(buf.buffer_class)
+  exhale acc(buf.buffer_class, held356) // a call with no contract can change this
+  inhale acc(buf.buffer_class, held356)
+  if (tmp343 != null) {
+    if (perm(tmp343.slice_arr) > none && perm(tmp343.slice_off) > none && perm(tmp343.slice_len) > none && perm(tmp343.slice_cap) > none) {
+      opqg361 := true
+      opqh357 := tmp343.slice_arr
+      opqh358 := tmp343.slice_off
+      opqh359 := tmp343.slice_len
+      opqh360 := tmp343.slice_cap
+    } else {
+      opqg361 := false
+      opqh357 := null
+      opqh358 := 0
+      opqh359 := 0
+      opqh360 := 0
+    }
+  } else {
+    opqg361 := false
+    opqh357 := null
+    opqh358 := 0
+    opqh359 := 0
+    opqh360 := 0
+  }
+  opqs362 := new()
+  if (opqg361) {
+    inhale (tmp343 != null ==> (forall hq257: Int :: { aloc(opqh357, hq257) } opqh358 <= hq257 && hq257 < opqh358 + opqh360 ==> opqP_opq_l362(opqs362, hq257) == perm(aloc(opqh357, hq257).elem_Int)))
+    label opq_l362 // opaque call: only private locals keep their facts
+    exhale (tmp343 != null ==> (forall hq257: Int :: { aloc(opqh357, hq257) } opqh358 <= hq257 && hq257 < opqh358 + opqh360 ==> acc(aloc(opqh357, hq257).elem_Int, opqP_opq_l362(opqs362, hq257)))) // opaque call: only private locals keep their facts
+    inhale (tmp343 != null ==> (forall hq257: Int :: { aloc(opqh357, hq257) } opqh358 <= hq257 && hq257 < opqh358 + opqh360 ==> acc(aloc(opqh357, hq257).elem_Int, opqP_opq_l362(opqs362, hq257))))
+  } else {
+    exhale (tmp343 != null ==> (forall hq257: Int :: { aloc(tmp343.slice_arr, hq257) } tmp343.slice_off <= hq257 && hq257 < tmp343.slice_off + tmp343.slice_cap ==> acc(aloc(tmp343.slice_arr, hq257).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp343 != null ==> (forall hq257: Int :: { aloc(tmp343.slice_arr, hq257) } tmp343.slice_off <= hq257 && hq257 < tmp343.slice_off + tmp343.slice_cap ==> acc(aloc(tmp343.slice_arr, hq257).elem_Int)))
+  }
+  held363 := perm(buf.buffer_data)
+  exhale acc(buf.buffer_data, held363) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_data, held363)
+  held364 := perm(buf.buffer_length)
+  exhale acc(buf.buffer_length, held364) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_length, held364)
+  held365 := perm(buf.buffer_index)
+  exhale acc(buf.buffer_index, held365) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_index, held365)
+  held366 := perm(buf.buffer_last)
+  exhale acc(buf.buffer_last, held366) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_last, held366)
+  held367 := perm(buf.buffer_state)
+  exhale acc(buf.buffer_state, held367) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_state, held367)
+  held368 := perm(buf.buffer_class)
+  exhale acc(buf.buffer_class, held368) // opaque call: only private locals keep their facts
+  inhale acc(buf.buffer_class, held368)
+  if (tmp344 != null) {
+    if (perm(tmp344.slice_arr) > none && perm(tmp344.slice_off) > none && perm(tmp344.slice_len) > none && perm(tmp344.slice_cap) > none) {
+      opqg373 := true
+      opqh369 := tmp344.slice_arr
+      opqh370 := tmp344.slice_off
+      opqh371 := tmp344.slice_len
+      opqh372 := tmp344.slice_cap
+    } else {
+      opqg373 := false
+      opqh369 := null
+      opqh370 := 0
+      opqh371 := 0
+      opqh372 := 0
+    }
+  } else {
+    opqg373 := false
+    opqh369 := null
+    opqh370 := 0
+    opqh371 := 0
+    opqh372 := 0
+  }
+  opqs374 := new()
+  if (opqg373) {
+    inhale (tmp344 != null ==> (forall hq259: Int :: { aloc(opqh369, hq259) } opqh370 <= hq259 && hq259 < opqh370 + opqh372 ==> opqP_opq_l374(opqs374, hq259) == perm(aloc(opqh369, hq259).elem_Str)))
+    label opq_l374 // opaque call: only private locals keep their facts
+    exhale (tmp344 != null ==> (forall hq259: Int :: { aloc(opqh369, hq259) } opqh370 <= hq259 && hq259 < opqh370 + opqh372 ==> acc(aloc(opqh369, hq259).elem_Str, opqP_opq_l374(opqs374, hq259)))) // opaque call: only private locals keep their facts
+    inhale (tmp344 != null ==> (forall hq259: Int :: { aloc(opqh369, hq259) } opqh370 <= hq259 && hq259 < opqh370 + opqh372 ==> acc(aloc(opqh369, hq259).elem_Str, opqP_opq_l374(opqs374, hq259))))
+  } else {
+    exhale (tmp344 != null ==> (forall hq259: Int :: { aloc(tmp344.slice_arr, hq259) } tmp344.slice_off <= hq259 && hq259 < tmp344.slice_off + tmp344.slice_cap ==> acc(aloc(tmp344.slice_arr, hq259).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp344 != null ==> (forall hq259: Int :: { aloc(tmp344.slice_arr, hq259) } tmp344.slice_off <= hq259 && hq259 < tmp344.slice_off + tmp344.slice_cap ==> acc(aloc(tmp344.slice_arr, hq259).elem_Str)))
+  }
+  held375 := perm(result_g.ptr_Ref)
+  exhale acc(result_g.ptr_Ref, held375) // opaque call: only private locals keep their facts
+  inhale acc(result_g.ptr_Ref, held375)
+  if (glob_falseLiteral() != null) {
+    if (perm(glob_falseLiteral().slice_arr) > none && perm(glob_falseLiteral().slice_off) > none && perm(glob_falseLiteral().slice_len) > none && perm(glob_falseLiteral().slice_cap) > none) {
+      opqg380 := true
+      opqh376 := glob_falseLiteral().slice_arr
+      opqh377 := glob_falseLiteral().slice_off
+      opqh378 := glob_falseLiteral().slice_len
+      opqh379 := glob_falseLiteral().slice_cap
+    } else {
+      opqg380 := false
+      opqh376 := null
+      opqh377 := 0
+      opqh378 := 0
+      opqh379 := 0
+    }
+  } else {
+    opqg380 := false
+    opqh376 := null
+    opqh377 := 0
+    opqh378 := 0
+    opqh379 := 0
+  }
+  opqs381 := new()
+  if (opqg380) {
+    inhale (opqh376 != null ==> (forall hq261: Int :: { aloc(opqh376, hq261) } opqh377 <= hq261 && hq261 < opqh377 + opqh379 ==> opqP_opq_l381(opqs381, hq261) == perm(aloc(opqh376, hq261).elem_Int)))
+    label opq_l381 // opaque call: only private locals keep their facts
+    exhale (opqh376 != null ==> (forall hq261: Int :: { aloc(opqh376, hq261) } opqh377 <= hq261 && hq261 < opqh377 + opqh379 ==> acc(aloc(opqh376, hq261).elem_Int, opqP_opq_l381(opqs381, hq261)))) // opaque call: only private locals keep their facts
+    inhale (opqh376 != null ==> (forall hq261: Int :: { aloc(opqh376, hq261) } opqh377 <= hq261 && hq261 < opqh377 + opqh379 ==> acc(aloc(opqh376, hq261).elem_Int, opqP_opq_l381(opqs381, hq261))))
+  } else {
+    exhale (glob_falseLiteral() != null ==> (forall hq261: Int :: { aloc(glob_falseLiteral().slice_arr, hq261) } glob_falseLiteral().slice_off <= hq261 && hq261 < glob_falseLiteral().slice_off + glob_falseLiteral().slice_cap ==> acc(aloc(glob_falseLiteral().slice_arr, hq261).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_falseLiteral() != null ==> (forall hq261: Int :: { aloc(glob_falseLiteral().slice_arr, hq261) } glob_falseLiteral().slice_off <= hq261 && hq261 < glob_falseLiteral().slice_off + glob_falseLiteral().slice_cap ==> acc(aloc(glob_falseLiteral().slice_arr, hq261).elem_Int)))
+  }
+  if (glob_nullLiteral() != null) {
+    if (perm(glob_nullLiteral().slice_arr) > none && perm(glob_nullLiteral().slice_off) > none && perm(glob_nullLiteral().slice_len) > none && perm(glob_nullLiteral().slice_cap) > none) {
+      opqg386 := true
+      opqh382 := glob_nullLiteral().slice_arr
+      opqh383 := glob_nullLiteral().slice_off
+      opqh384 := glob_nullLiteral().slice_len
+      opqh385 := glob_nullLiteral().slice_cap
+    } else {
+      opqg386 := false
+      opqh382 := null
+      opqh383 := 0
+      opqh384 := 0
+      opqh385 := 0
+    }
+  } else {
+    opqg386 := false
+    opqh382 := null
+    opqh383 := 0
+    opqh384 := 0
+    opqh385 := 0
+  }
+  opqs387 := new()
+  if (opqg386) {
+    inhale (opqh382 != null ==> (forall hq263: Int :: { aloc(opqh382, hq263) } opqh383 <= hq263 && hq263 < opqh383 + opqh385 ==> opqP_opq_l387(opqs387, hq263) == perm(aloc(opqh382, hq263).elem_Int)))
+    label opq_l387 // opaque call: only private locals keep their facts
+    exhale (opqh382 != null ==> (forall hq263: Int :: { aloc(opqh382, hq263) } opqh383 <= hq263 && hq263 < opqh383 + opqh385 ==> acc(aloc(opqh382, hq263).elem_Int, opqP_opq_l387(opqs387, hq263)))) // opaque call: only private locals keep their facts
+    inhale (opqh382 != null ==> (forall hq263: Int :: { aloc(opqh382, hq263) } opqh383 <= hq263 && hq263 < opqh383 + opqh385 ==> acc(aloc(opqh382, hq263).elem_Int, opqP_opq_l387(opqs387, hq263))))
+  } else {
+    exhale (glob_nullLiteral() != null ==> (forall hq263: Int :: { aloc(glob_nullLiteral().slice_arr, hq263) } glob_nullLiteral().slice_off <= hq263 && hq263 < glob_nullLiteral().slice_off + glob_nullLiteral().slice_cap ==> acc(aloc(glob_nullLiteral().slice_arr, hq263).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_nullLiteral() != null ==> (forall hq263: Int :: { aloc(glob_nullLiteral().slice_arr, hq263) } glob_nullLiteral().slice_off <= hq263 && hq263 < glob_nullLiteral().slice_off + glob_nullLiteral().slice_cap ==> acc(aloc(glob_nullLiteral().slice_arr, hq263).elem_Int)))
+  }
+  if (glob_trueLiteral() != null) {
+    if (perm(glob_trueLiteral().slice_arr) > none && perm(glob_trueLiteral().slice_off) > none && perm(glob_trueLiteral().slice_len) > none && perm(glob_trueLiteral().slice_cap) > none) {
+      opqg392 := true
+      opqh388 := glob_trueLiteral().slice_arr
+      opqh389 := glob_trueLiteral().slice_off
+      opqh390 := glob_trueLiteral().slice_len
+      opqh391 := glob_trueLiteral().slice_cap
+    } else {
+      opqg392 := false
+      opqh388 := null
+      opqh389 := 0
+      opqh390 := 0
+      opqh391 := 0
+    }
+  } else {
+    opqg392 := false
+    opqh388 := null
+    opqh389 := 0
+    opqh390 := 0
+    opqh391 := 0
+  }
+  opqs393 := new()
+  if (opqg392) {
+    inhale (opqh388 != null ==> (forall hq265: Int :: { aloc(opqh388, hq265) } opqh389 <= hq265 && hq265 < opqh389 + opqh391 ==> opqP_opq_l393(opqs393, hq265) == perm(aloc(opqh388, hq265).elem_Int)))
+    label opq_l393 // opaque call: only private locals keep their facts
+    exhale (opqh388 != null ==> (forall hq265: Int :: { aloc(opqh388, hq265) } opqh389 <= hq265 && hq265 < opqh389 + opqh391 ==> acc(aloc(opqh388, hq265).elem_Int, opqP_opq_l393(opqs393, hq265)))) // opaque call: only private locals keep their facts
+    inhale (opqh388 != null ==> (forall hq265: Int :: { aloc(opqh388, hq265) } opqh389 <= hq265 && hq265 < opqh389 + opqh391 ==> acc(aloc(opqh388, hq265).elem_Int, opqP_opq_l393(opqs393, hq265))))
+  } else {
+    exhale (glob_trueLiteral() != null ==> (forall hq265: Int :: { aloc(glob_trueLiteral().slice_arr, hq265) } glob_trueLiteral().slice_off <= hq265 && hq265 < glob_trueLiteral().slice_off + glob_trueLiteral().slice_cap ==> acc(aloc(glob_trueLiteral().slice_arr, hq265).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_trueLiteral() != null ==> (forall hq265: Int :: { aloc(glob_trueLiteral().slice_arr, hq265) } glob_trueLiteral().slice_off <= hq265 && hq265 < glob_trueLiteral().slice_off + glob_trueLiteral().slice_cap ==> acc(aloc(glob_trueLiteral().slice_arr, hq265).elem_Int)))
+  }
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  segment := viewInt(tmp341)
+  if ((segment != Seq[Int]())) {
+    tmp394 := appendStr(result_g.ptr_Ref, segment)
+    result_g.ptr_Ref := tmp394
+  }
+  label ret_end
+}
+
 // ParsePath: not translated: its contract below is ASSUMED, not checked
 method ParsePath(path: Seq[Int])
   returns (res0: Ref, res1: Ref)
   requires |path| >= 0
   ensures (res1 != null ==> res0 == null)
   ensures (res1 == null ==> res0 != null)
-
-// extractNextSegment: not translated, so it promises nothing
-method extractNextSegment(buf: Ref, result_g: Ref)

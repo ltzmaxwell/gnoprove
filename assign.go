@@ -171,14 +171,14 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					t.declare(&b, indent, tmp, typ)
 					targets = append(targets, tmp)
 					var u strings.Builder
-					if t.ti.redefines(n.GetSpan()) && t.locals[cellName(string(n.Name))] {
+					if t.ti.redefines(n.GetSpan()) && t.locals[t.cellName(string(n.Name))] {
 						// st already in scope: Go writes into the box a pointer may hold.
 						key := t.boxedStruct[string(n.Name)]
 						values := make([]string, len(t.fields[key]))
 						for i, f := range t.fields[key] {
 							values[i] = fmt.Sprintf("%s.%s", tmp, destructor(key, f.name))
 						}
-						loc := cellName(string(n.Name))
+						loc := t.cellName(string(n.Name))
 						if c, ok := t.boxCell[string(n.Name)]; ok {
 							loc = c
 						}
@@ -235,7 +235,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			targets = append(targets, target)
 		}
 		t.lendEnv(call, name, args, &pre, indent) // as emitCall: a function value may run a literal
-		t.invBefore(name, call, &pre, indent)
+		t.invBefore(name, call, args, &pre, indent)
 		writeAll(&b, pre)
 		fmt.Fprintf(&b, "%s%s := %s(%s)\n", indent,
 			strings.Join(targets, ", "), name, strings.Join(args, ", "))
@@ -297,7 +297,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 						name.Name, types.TypeString(typ, func(*types.Package) string { return "" }))
 					continue
 				}
-				fresh := x.Op == gnolang.DEFINE && !t.locals[cellName(string(name.Name))]
+				fresh := x.Op == gnolang.DEFINE && !t.locals[t.cellName(string(name.Name))]
 				t.defineBoxedStruct(&b, indent, string(name.Name), key, x.Rhs[i], &pre, fresh)
 				continue
 			}
@@ -416,6 +416,10 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		// see, field by field. Assigning the reference instead would rebind
 		// a local and lose the write, which is silent.
 		if star, ok := x.Lhs[i].(*gnolang.StarExpr); ok {
+			// A store through *p writes the pointee's heap fields.
+			if t.refuseSiblingUse(t.ti.at(star.X.GetSpan()), star.GetSpan(), true) {
+				return ""
+			}
 			if key := t.pointeeStruct(star.X); key != "" {
 				target := t.expr(star.X, &pre, indent)
 				// A write through *p dereferences whatever the target type
@@ -704,7 +708,7 @@ func (t *translator) storeFields(at gnolang.Node, what, target, key, v, indent s
 			t.errorf(at.GetSpan(), "%s is unsupported: %s is an imported type whose fields its own methods own", what, key)
 			return nil, false
 		}
-		t.heapFieldsFor(t.heapOwner(key), typ)
+		t.heapFieldsFor(t.heapOwner(key), typ, at.GetSpan())
 	}
 	var out []string
 	for _, f := range t.fields[key] {
@@ -1019,7 +1023,7 @@ func (t *translator) copyIntoHeld(at gnolang.Node, dst, key, rhs string, fromRef
 		return append(out, writes...), ok
 	}
 	owner := t.heapOwner(key)
-	t.heapFieldsFor(owner, t.structType[key])
+	t.heapFieldsFor(owner, t.structType[key], at.GetSpan())
 	bare := t.bareStruct(key)
 	var reads, writes []string
 	for _, f := range t.fields[key] {

@@ -323,14 +323,14 @@ function strLit_30e6ed678f5e1bd4(): Seq[Int]
 domain OpqP {
   function opqP_opq_l8(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l8(sk, i) } opqP_opq_l8(sk, i) >= none }
-  function opqP_opq_l28(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l28(sk, i) } opqP_opq_l28(sk, i) >= none }
-  function opqP_opq_l40(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l40(sk, i) } opqP_opq_l40(sk, i) >= none }
-  function opqP_opq_l56(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l56(sk, i) } opqP_opq_l56(sk, i) >= none }
-  function opqP_opq_l62(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l62(sk, i) } opqP_opq_l62(sk, i) >= none }
+  function opqP_opq_l29(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l29(sk, i) } opqP_opq_l29(sk, i) >= none }
+  function opqP_opq_l42(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l42(sk, i) } opqP_opq_l42(sk, i) >= none }
+  function opqP_opq_l58(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l58(sk, i) } opqP_opq_l58(sk, i) >= none }
+  function opqP_opq_l64(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l64(sk, i) } opqP_opq_l64(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -473,8 +473,8 @@ method mapOfHolders() returns (res0: Int)
   var tmp16: Ref
   var m: Ref
   var held17: Perm
-  var held18: Perm
   var held19: Perm
+  var held20: Perm
   tmp15 := new(w_T_X)
   inhale typeOf(tmp15) == 1
   tmp15.w_T_X := 0
@@ -485,17 +485,18 @@ method mapOfHolders() returns (res0: Int)
   m := tmp16
   w_SetMapOfHolders(m)
   slot_reentry()
-  exhale (m != null ==> (forall hk12: Seq[Int] :: { m.map_Str_w_Holder_v[hk12] } hk12 in domain(m.map_Str_w_Holder_v) ==> (m.map_Str_w_Holder_v[hk12].w_Holder_v_P != null ==> (acc(m.map_Str_w_Holder_v[hk12].w_Holder_v_P.w_T_X))))) // a call with no contract can change this
-  inhale (m != null ==> (forall hk12: Seq[Int] :: { m.map_Str_w_Holder_v[hk12] } hk12 in domain(m.map_Str_w_Holder_v) ==> (m.map_Str_w_Holder_v[hk12].w_Holder_v_P != null ==> (acc(m.map_Str_w_Holder_v[hk12].w_Holder_v_P.w_T_X))))) // a call with no contract can change this
   held17 := perm(m.map_Str_w_Holder_v)
   exhale acc(m.map_Str_w_Holder_v, held17) // a call with no contract can change this
   inhale acc(m.map_Str_w_Holder_v, held17)
-  held18 := perm(m.map_Str_w_Holder_v)
-  exhale acc(m.map_Str_w_Holder_v, held18) // opaque call: only private locals keep their facts
-  inhale acc(m.map_Str_w_Holder_v, held18)
-  held19 := perm(p.w_T_X)
-  exhale acc(p.w_T_X, held19) // opaque call: only private locals keep their facts
-  inhale acc(p.w_T_X, held19)
+  label opq_f18
+  exhale forall hr0: Ref :: { hr0.w_T_X } acc(hr0.w_T_X, perm(hr0.w_T_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.w_T_X } acc(hr0.w_T_X, old[opq_f18](perm(hr0.w_T_X)))
+  held19 := perm(m.map_Str_w_Holder_v)
+  exhale acc(m.map_Str_w_Holder_v, held19) // opaque call: only private locals keep their facts
+  inhale acc(m.map_Str_w_Holder_v, held19)
+  held20 := perm(p.w_T_X)
+  exhale acc(p.w_T_X, held20) // opaque call: only private locals keep their facts
+  inhale acc(p.w_T_X, held20)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
@@ -506,67 +507,68 @@ method mapOfHolders() returns (res0: Int)
 method sliceOfHolders() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp20: Ref
-  var p: Ref
   var tmp21: Ref
+  var p: Ref
+  var tmp22: Ref
   var s: Ref
-  var opqh23: Ref
-  var opqh24: Int
+  var opqh24: Ref
   var opqh25: Int
   var opqh26: Int
-  var opqg27: Bool
-  var opqs28: Ref
-  var held29: Perm
-  tmp20 := new(w_T_X)
-  inhale typeOf(tmp20) == 1
-  tmp20.w_T_X := 0
-  p := tmp20
-  tmp21 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp21.slice_off := 0
-  tmp21.slice_len := 1
-  tmp21.slice_cap := 1
-  inhale 0 <= tmp21.slice_len && tmp21.slice_len <= tmp21.slice_cap
-  inhale forall q22: Int :: { aloc(tmp21.slice_arr, q22) } 0 <= q22 && q22 < 1 ==> acc(aloc(tmp21.slice_arr, q22).elem_w_Holder_v)
-  inhale aloc(tmp21.slice_arr, tmp21.slice_off + 0).elem_w_Holder_v == w_Holder_v_mk(p)
-  s := tmp21
+  var opqh27: Int
+  var opqg28: Bool
+  var opqs29: Ref
+  var held31: Perm
+  tmp21 := new(w_T_X)
+  inhale typeOf(tmp21) == 1
+  tmp21.w_T_X := 0
+  p := tmp21
+  tmp22 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp22.slice_off := 0
+  tmp22.slice_len := 1
+  tmp22.slice_cap := 1
+  inhale 0 <= tmp22.slice_len && tmp22.slice_len <= tmp22.slice_cap
+  inhale forall q23: Int :: { aloc(tmp22.slice_arr, q23) } 0 <= q23 && q23 < 1 ==> acc(aloc(tmp22.slice_arr, q23).elem_w_Holder_v)
+  inhale aloc(tmp22.slice_arr, tmp22.slice_off + 0).elem_w_Holder_v == w_Holder_v_mk(p)
+  s := tmp22
   w_SetSliceOfHolders(s)
   slot_reentry()
-  exhale (s != null ==> (forall hq14: Int :: { aloc(s.slice_arr, hq14) } s.slice_off <= hq14 && hq14 < s.slice_off + s.slice_cap ==> (aloc(s.slice_arr, hq14).elem_w_Holder_v.w_Holder_v_P != null ==> (acc(aloc(s.slice_arr, hq14).elem_w_Holder_v.w_Holder_v_P.w_T_X))))) // a call with no contract can change this
-  inhale (s != null ==> (forall hq14: Int :: { aloc(s.slice_arr, hq14) } s.slice_off <= hq14 && hq14 < s.slice_off + s.slice_cap ==> (aloc(s.slice_arr, hq14).elem_w_Holder_v.w_Holder_v_P != null ==> (acc(aloc(s.slice_arr, hq14).elem_w_Holder_v.w_Holder_v_P.w_T_X))))) // a call with no contract can change this
   if (s != null) {
     if (perm(s.slice_arr) > none && perm(s.slice_off) > none && perm(s.slice_len) > none && perm(s.slice_cap) > none) {
-      opqg27 := true
-      opqh23 := s.slice_arr
-      opqh24 := s.slice_off
-      opqh25 := s.slice_len
-      opqh26 := s.slice_cap
+      opqg28 := true
+      opqh24 := s.slice_arr
+      opqh25 := s.slice_off
+      opqh26 := s.slice_len
+      opqh27 := s.slice_cap
     } else {
-      opqg27 := false
-      opqh23 := null
-      opqh24 := 0
+      opqg28 := false
+      opqh24 := null
       opqh25 := 0
       opqh26 := 0
+      opqh27 := 0
     }
   } else {
-    opqg27 := false
-    opqh23 := null
-    opqh24 := 0
+    opqg28 := false
+    opqh24 := null
     opqh25 := 0
     opqh26 := 0
+    opqh27 := 0
   }
-  opqs28 := new()
-  if (opqg27) {
-    inhale (s != null ==> (forall hq15: Int :: { aloc(opqh23, hq15) } opqh24 <= hq15 && hq15 < opqh24 + opqh26 ==> opqP_opq_l28(opqs28, hq15) == perm(aloc(opqh23, hq15).elem_w_Holder_v)))
-    label opq_l28 // a call with no contract can change this
-    exhale (s != null ==> (forall hq15: Int :: { aloc(opqh23, hq15) } opqh24 <= hq15 && hq15 < opqh24 + opqh26 ==> acc(aloc(opqh23, hq15).elem_w_Holder_v, opqP_opq_l28(opqs28, hq15)))) // a call with no contract can change this
-    inhale (s != null ==> (forall hq15: Int :: { aloc(opqh23, hq15) } opqh24 <= hq15 && hq15 < opqh24 + opqh26 ==> acc(aloc(opqh23, hq15).elem_w_Holder_v, opqP_opq_l28(opqs28, hq15))))
+  opqs29 := new()
+  if (opqg28) {
+    inhale (s != null ==> (forall hq15: Int :: { aloc(opqh24, hq15) } opqh25 <= hq15 && hq15 < opqh25 + opqh27 ==> opqP_opq_l29(opqs29, hq15) == perm(aloc(opqh24, hq15).elem_w_Holder_v)))
+    label opq_l29 // a call with no contract can change this
+    exhale (s != null ==> (forall hq15: Int :: { aloc(opqh24, hq15) } opqh25 <= hq15 && hq15 < opqh25 + opqh27 ==> acc(aloc(opqh24, hq15).elem_w_Holder_v, opqP_opq_l29(opqs29, hq15)))) // a call with no contract can change this
+    inhale (s != null ==> (forall hq15: Int :: { aloc(opqh24, hq15) } opqh25 <= hq15 && hq15 < opqh25 + opqh27 ==> acc(aloc(opqh24, hq15).elem_w_Holder_v, opqP_opq_l29(opqs29, hq15))))
   } else {
     exhale (s != null ==> (forall hq15: Int :: { aloc(s.slice_arr, hq15) } s.slice_off <= hq15 && hq15 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, hq15).elem_w_Holder_v))) // a call with no contract can change this
     inhale (s != null ==> (forall hq15: Int :: { aloc(s.slice_arr, hq15) } s.slice_off <= hq15 && hq15 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, hq15).elem_w_Holder_v)))
   }
-  held29 := perm(p.w_T_X)
-  exhale acc(p.w_T_X, held29) // opaque call: only private locals keep their facts
-  inhale acc(p.w_T_X, held29)
+  label opq_f30
+  exhale forall hr0: Ref :: { hr0.w_T_X } acc(hr0.w_T_X, perm(hr0.w_T_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.w_T_X } acc(hr0.w_T_X, old[opq_f30](perm(hr0.w_T_X)))
+  held31 := perm(p.w_T_X)
+  exhale acc(p.w_T_X, held31) // opaque call: only private locals keep their facts
+  inhale acc(p.w_T_X, held31)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
@@ -577,67 +579,67 @@ method sliceOfHolders() returns (res0: Int)
 method mapOfSlices() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp30: Ref
-  var s: Ref
   var tmp32: Ref
+  var s: Ref
+  var tmp34: Ref
   var m: Ref
-  var held33: Perm
-  var held34: Perm
-  var opqh35: Ref
-  var opqh36: Int
-  var opqh37: Int
+  var held35: Perm
+  var held36: Perm
+  var opqh37: Ref
   var opqh38: Int
-  var opqg39: Bool
-  var opqs40: Ref
-  tmp30 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp30.slice_off := 0
-  tmp30.slice_len := 1
-  tmp30.slice_cap := 1
-  inhale 0 <= tmp30.slice_len && tmp30.slice_len <= tmp30.slice_cap
-  inhale forall q31: Int :: { aloc(tmp30.slice_arr, q31) } 0 <= q31 && q31 < 1 ==> acc(aloc(tmp30.slice_arr, q31).elem_Int)
-  aloc(tmp30.slice_arr, 0).elem_Int := 0
-  s := tmp30
-  tmp32 := new(map_Str_Ref)
-  tmp32.map_Str_Ref := Map[Seq[Int], Ref]()
-  tmp32.map_Str_Ref := tmp32.map_Str_Ref[Seq(107) := s]
-  m := tmp32
+  var opqh39: Int
+  var opqh40: Int
+  var opqg41: Bool
+  var opqs42: Ref
+  tmp32 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp32.slice_off := 0
+  tmp32.slice_len := 1
+  tmp32.slice_cap := 1
+  inhale 0 <= tmp32.slice_len && tmp32.slice_len <= tmp32.slice_cap
+  inhale forall q33: Int :: { aloc(tmp32.slice_arr, q33) } 0 <= q33 && q33 < 1 ==> acc(aloc(tmp32.slice_arr, q33).elem_Int)
+  aloc(tmp32.slice_arr, 0).elem_Int := 0
+  s := tmp32
+  tmp34 := new(map_Str_Ref)
+  tmp34.map_Str_Ref := Map[Seq[Int], Ref]()
+  tmp34.map_Str_Ref := tmp34.map_Str_Ref[Seq(107) := s]
+  m := tmp34
   w_SetMapOfSlices(m)
   slot_reentry()
   exhale (m != null ==> (forall hk18: Seq[Int] :: { m.map_Str_Ref[hk18] } hk18 in domain(m.map_Str_Ref) ==> m.map_Str_Ref[hk18] != null ==> ((forall hr19: Int :: { aloc(m.map_Str_Ref[hk18].slice_arr, hr19) } m.map_Str_Ref[hk18].slice_off <= hr19 && hr19 < m.map_Str_Ref[hk18].slice_off + m.map_Str_Ref[hk18].slice_cap ==> acc(aloc(m.map_Str_Ref[hk18].slice_arr, hr19).elem_Int))))) // a call with no contract can change this
   inhale (m != null ==> (forall hk18: Seq[Int] :: { m.map_Str_Ref[hk18] } hk18 in domain(m.map_Str_Ref) ==> m.map_Str_Ref[hk18] != null ==> ((forall hr19: Int :: { aloc(m.map_Str_Ref[hk18].slice_arr, hr19) } m.map_Str_Ref[hk18].slice_off <= hr19 && hr19 < m.map_Str_Ref[hk18].slice_off + m.map_Str_Ref[hk18].slice_cap ==> acc(aloc(m.map_Str_Ref[hk18].slice_arr, hr19).elem_Int))))) // a call with no contract can change this
-  held33 := perm(m.map_Str_Ref)
-  exhale acc(m.map_Str_Ref, held33) // a call with no contract can change this
-  inhale acc(m.map_Str_Ref, held33)
-  held34 := perm(m.map_Str_Ref)
-  exhale acc(m.map_Str_Ref, held34) // opaque call: only private locals keep their facts
-  inhale acc(m.map_Str_Ref, held34)
+  held35 := perm(m.map_Str_Ref)
+  exhale acc(m.map_Str_Ref, held35) // a call with no contract can change this
+  inhale acc(m.map_Str_Ref, held35)
+  held36 := perm(m.map_Str_Ref)
+  exhale acc(m.map_Str_Ref, held36) // opaque call: only private locals keep their facts
+  inhale acc(m.map_Str_Ref, held36)
   if (s != null) {
     if (perm(s.slice_arr) > none && perm(s.slice_off) > none && perm(s.slice_len) > none && perm(s.slice_cap) > none) {
-      opqg39 := true
-      opqh35 := s.slice_arr
-      opqh36 := s.slice_off
-      opqh37 := s.slice_len
-      opqh38 := s.slice_cap
+      opqg41 := true
+      opqh37 := s.slice_arr
+      opqh38 := s.slice_off
+      opqh39 := s.slice_len
+      opqh40 := s.slice_cap
     } else {
-      opqg39 := false
-      opqh35 := null
-      opqh36 := 0
-      opqh37 := 0
+      opqg41 := false
+      opqh37 := null
       opqh38 := 0
+      opqh39 := 0
+      opqh40 := 0
     }
   } else {
-    opqg39 := false
-    opqh35 := null
-    opqh36 := 0
-    opqh37 := 0
+    opqg41 := false
+    opqh37 := null
     opqh38 := 0
+    opqh39 := 0
+    opqh40 := 0
   }
-  opqs40 := new()
-  if (opqg39) {
-    inhale (s != null ==> (forall hq23: Int :: { aloc(opqh35, hq23) } opqh36 <= hq23 && hq23 < opqh36 + opqh38 ==> opqP_opq_l40(opqs40, hq23) == perm(aloc(opqh35, hq23).elem_Int)))
-    label opq_l40 // opaque call: only private locals keep their facts
-    exhale (s != null ==> (forall hq23: Int :: { aloc(opqh35, hq23) } opqh36 <= hq23 && hq23 < opqh36 + opqh38 ==> acc(aloc(opqh35, hq23).elem_Int, opqP_opq_l40(opqs40, hq23)))) // opaque call: only private locals keep their facts
-    inhale (s != null ==> (forall hq23: Int :: { aloc(opqh35, hq23) } opqh36 <= hq23 && hq23 < opqh36 + opqh38 ==> acc(aloc(opqh35, hq23).elem_Int, opqP_opq_l40(opqs40, hq23))))
+  opqs42 := new()
+  if (opqg41) {
+    inhale (s != null ==> (forall hq23: Int :: { aloc(opqh37, hq23) } opqh38 <= hq23 && hq23 < opqh38 + opqh40 ==> opqP_opq_l42(opqs42, hq23) == perm(aloc(opqh37, hq23).elem_Int)))
+    label opq_l42 // opaque call: only private locals keep their facts
+    exhale (s != null ==> (forall hq23: Int :: { aloc(opqh37, hq23) } opqh38 <= hq23 && hq23 < opqh38 + opqh40 ==> acc(aloc(opqh37, hq23).elem_Int, opqP_opq_l42(opqs42, hq23)))) // opaque call: only private locals keep their facts
+    inhale (s != null ==> (forall hq23: Int :: { aloc(opqh37, hq23) } opqh38 <= hq23 && hq23 < opqh38 + opqh40 ==> acc(aloc(opqh37, hq23).elem_Int, opqP_opq_l42(opqs42, hq23))))
   } else {
     exhale (s != null ==> (forall hq23: Int :: { aloc(s.slice_arr, hq23) } s.slice_off <= hq23 && hq23 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, hq23).elem_Int))) // opaque call: only private locals keep their facts
     inhale (s != null ==> (forall hq23: Int :: { aloc(s.slice_arr, hq23) } s.slice_off <= hq23 && hq23 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, hq23).elem_Int)))
@@ -652,36 +654,36 @@ method mapOfSlices() returns (res0: Int)
 method arrayOfPtrs() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp41: Ref
+  var tmp43: Ref
   var p: Ref
   var a: Seq[Ref]
-  var held42: Perm
-  var held43: Perm
   var held44: Perm
   var held45: Perm
   var held46: Perm
-  tmp41 := new(w_T_X)
-  inhale typeOf(tmp41) == 1
-  tmp41.w_T_X := 0
-  p := tmp41
+  var held47: Perm
+  var held48: Perm
+  tmp43 := new(w_T_X)
+  inhale typeOf(tmp43) == 1
+  tmp43.w_T_X := 0
+  p := tmp43
   a := Seq(p, null)
   w_SetArrayOfPtrs(a)
   slot_reentry()
-  held42 := perm(a[0].w_T_X)
-  exhale acc(a[0].w_T_X, held42) // a call with no contract can change this
-  inhale acc(a[0].w_T_X, held42)
-  held43 := perm(a[1].w_T_X)
-  exhale acc(a[1].w_T_X, held43) // a call with no contract can change this
-  inhale acc(a[1].w_T_X, held43)
   held44 := perm(a[0].w_T_X)
-  exhale acc(a[0].w_T_X, held44) // opaque call: only private locals keep their facts
+  exhale acc(a[0].w_T_X, held44) // a call with no contract can change this
   inhale acc(a[0].w_T_X, held44)
   held45 := perm(a[1].w_T_X)
-  exhale acc(a[1].w_T_X, held45) // opaque call: only private locals keep their facts
+  exhale acc(a[1].w_T_X, held45) // a call with no contract can change this
   inhale acc(a[1].w_T_X, held45)
-  held46 := perm(p.w_T_X)
-  exhale acc(p.w_T_X, held46) // opaque call: only private locals keep their facts
-  inhale acc(p.w_T_X, held46)
+  held46 := perm(a[0].w_T_X)
+  exhale acc(a[0].w_T_X, held46) // opaque call: only private locals keep their facts
+  inhale acc(a[0].w_T_X, held46)
+  held47 := perm(a[1].w_T_X)
+  exhale acc(a[1].w_T_X, held47) // opaque call: only private locals keep their facts
+  inhale acc(a[1].w_T_X, held47)
+  held48 := perm(p.w_T_X)
+  exhale acc(p.w_T_X, held48) // opaque call: only private locals keep their facts
+  inhale acc(p.w_T_X, held48)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
@@ -692,100 +694,100 @@ method arrayOfPtrs() returns (res0: Int)
 method sliceOfSlices() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp47: Ref
-  var t: Ref
   var tmp49: Ref
+  var t: Ref
+  var tmp51: Ref
   var s: Ref
-  var opqh51: Ref
-  var opqh52: Int
-  var opqh53: Int
+  var opqh53: Ref
   var opqh54: Int
-  var opqg55: Bool
-  var opqs56: Ref
-  var opqh57: Ref
-  var opqh58: Int
-  var opqh59: Int
+  var opqh55: Int
+  var opqh56: Int
+  var opqg57: Bool
+  var opqs58: Ref
+  var opqh59: Ref
   var opqh60: Int
-  var opqg61: Bool
-  var opqs62: Ref
-  tmp47 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp47.slice_off := 0
-  tmp47.slice_len := 1
-  tmp47.slice_cap := 1
-  inhale 0 <= tmp47.slice_len && tmp47.slice_len <= tmp47.slice_cap
-  inhale forall q48: Int :: { aloc(tmp47.slice_arr, q48) } 0 <= q48 && q48 < 1 ==> acc(aloc(tmp47.slice_arr, q48).elem_Int)
-  aloc(tmp47.slice_arr, 0).elem_Int := 0
-  t := tmp47
+  var opqh61: Int
+  var opqh62: Int
+  var opqg63: Bool
+  var opqs64: Ref
   tmp49 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp49.slice_off := 0
   tmp49.slice_len := 1
   tmp49.slice_cap := 1
   inhale 0 <= tmp49.slice_len && tmp49.slice_len <= tmp49.slice_cap
-  inhale forall q50: Int :: { aloc(tmp49.slice_arr, q50) } 0 <= q50 && q50 < 1 ==> acc(aloc(tmp49.slice_arr, q50).elem_Ref)
-  aloc(tmp49.slice_arr, 0).elem_Ref := t
-  s := tmp49
+  inhale forall q50: Int :: { aloc(tmp49.slice_arr, q50) } 0 <= q50 && q50 < 1 ==> acc(aloc(tmp49.slice_arr, q50).elem_Int)
+  aloc(tmp49.slice_arr, 0).elem_Int := 0
+  t := tmp49
+  tmp51 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp51.slice_off := 0
+  tmp51.slice_len := 1
+  tmp51.slice_cap := 1
+  inhale 0 <= tmp51.slice_len && tmp51.slice_len <= tmp51.slice_cap
+  inhale forall q52: Int :: { aloc(tmp51.slice_arr, q52) } 0 <= q52 && q52 < 1 ==> acc(aloc(tmp51.slice_arr, q52).elem_Ref)
+  aloc(tmp51.slice_arr, 0).elem_Ref := t
+  s := tmp51
   w_SetSliceOfSlices(s)
   slot_reentry()
   exhale (s != null ==> (forall hq24: Int :: { aloc(s.slice_arr, hq24) } s.slice_off <= hq24 && hq24 < s.slice_off + s.slice_cap ==> aloc(s.slice_arr, hq24).elem_Ref != null ==> ((forall hr25: Int :: { aloc(aloc(s.slice_arr, hq24).elem_Ref.slice_arr, hr25) } aloc(s.slice_arr, hq24).elem_Ref.slice_off <= hr25 && hr25 < aloc(s.slice_arr, hq24).elem_Ref.slice_off + aloc(s.slice_arr, hq24).elem_Ref.slice_cap ==> acc(aloc(aloc(s.slice_arr, hq24).elem_Ref.slice_arr, hr25).elem_Int))))) // a call with no contract can change this
   inhale (s != null ==> (forall hq24: Int :: { aloc(s.slice_arr, hq24) } s.slice_off <= hq24 && hq24 < s.slice_off + s.slice_cap ==> aloc(s.slice_arr, hq24).elem_Ref != null ==> ((forall hr25: Int :: { aloc(aloc(s.slice_arr, hq24).elem_Ref.slice_arr, hr25) } aloc(s.slice_arr, hq24).elem_Ref.slice_off <= hr25 && hr25 < aloc(s.slice_arr, hq24).elem_Ref.slice_off + aloc(s.slice_arr, hq24).elem_Ref.slice_cap ==> acc(aloc(aloc(s.slice_arr, hq24).elem_Ref.slice_arr, hr25).elem_Int))))) // a call with no contract can change this
   if (s != null) {
     if (perm(s.slice_arr) > none && perm(s.slice_off) > none && perm(s.slice_len) > none && perm(s.slice_cap) > none) {
-      opqg55 := true
-      opqh51 := s.slice_arr
-      opqh52 := s.slice_off
-      opqh53 := s.slice_len
-      opqh54 := s.slice_cap
+      opqg57 := true
+      opqh53 := s.slice_arr
+      opqh54 := s.slice_off
+      opqh55 := s.slice_len
+      opqh56 := s.slice_cap
     } else {
-      opqg55 := false
-      opqh51 := null
-      opqh52 := 0
-      opqh53 := 0
+      opqg57 := false
+      opqh53 := null
       opqh54 := 0
+      opqh55 := 0
+      opqh56 := 0
     }
   } else {
-    opqg55 := false
-    opqh51 := null
-    opqh52 := 0
-    opqh53 := 0
+    opqg57 := false
+    opqh53 := null
     opqh54 := 0
+    opqh55 := 0
+    opqh56 := 0
   }
-  opqs56 := new()
-  if (opqg55) {
-    inhale (s != null ==> (forall hq26: Int :: { aloc(opqh51, hq26) } opqh52 <= hq26 && hq26 < opqh52 + opqh54 ==> opqP_opq_l56(opqs56, hq26) == perm(aloc(opqh51, hq26).elem_Ref)))
-    label opq_l56 // a call with no contract can change this
-    exhale (s != null ==> (forall hq26: Int :: { aloc(opqh51, hq26) } opqh52 <= hq26 && hq26 < opqh52 + opqh54 ==> acc(aloc(opqh51, hq26).elem_Ref, opqP_opq_l56(opqs56, hq26)))) // a call with no contract can change this
-    inhale (s != null ==> (forall hq26: Int :: { aloc(opqh51, hq26) } opqh52 <= hq26 && hq26 < opqh52 + opqh54 ==> acc(aloc(opqh51, hq26).elem_Ref, opqP_opq_l56(opqs56, hq26))))
+  opqs58 := new()
+  if (opqg57) {
+    inhale (s != null ==> (forall hq26: Int :: { aloc(opqh53, hq26) } opqh54 <= hq26 && hq26 < opqh54 + opqh56 ==> opqP_opq_l58(opqs58, hq26) == perm(aloc(opqh53, hq26).elem_Ref)))
+    label opq_l58 // a call with no contract can change this
+    exhale (s != null ==> (forall hq26: Int :: { aloc(opqh53, hq26) } opqh54 <= hq26 && hq26 < opqh54 + opqh56 ==> acc(aloc(opqh53, hq26).elem_Ref, opqP_opq_l58(opqs58, hq26)))) // a call with no contract can change this
+    inhale (s != null ==> (forall hq26: Int :: { aloc(opqh53, hq26) } opqh54 <= hq26 && hq26 < opqh54 + opqh56 ==> acc(aloc(opqh53, hq26).elem_Ref, opqP_opq_l58(opqs58, hq26))))
   } else {
     exhale (s != null ==> (forall hq26: Int :: { aloc(s.slice_arr, hq26) } s.slice_off <= hq26 && hq26 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, hq26).elem_Ref))) // a call with no contract can change this
     inhale (s != null ==> (forall hq26: Int :: { aloc(s.slice_arr, hq26) } s.slice_off <= hq26 && hq26 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, hq26).elem_Ref)))
   }
   if (t != null) {
     if (perm(t.slice_arr) > none && perm(t.slice_off) > none && perm(t.slice_len) > none && perm(t.slice_cap) > none) {
-      opqg61 := true
-      opqh57 := t.slice_arr
-      opqh58 := t.slice_off
-      opqh59 := t.slice_len
-      opqh60 := t.slice_cap
+      opqg63 := true
+      opqh59 := t.slice_arr
+      opqh60 := t.slice_off
+      opqh61 := t.slice_len
+      opqh62 := t.slice_cap
     } else {
-      opqg61 := false
-      opqh57 := null
-      opqh58 := 0
-      opqh59 := 0
+      opqg63 := false
+      opqh59 := null
       opqh60 := 0
+      opqh61 := 0
+      opqh62 := 0
     }
   } else {
-    opqg61 := false
-    opqh57 := null
-    opqh58 := 0
-    opqh59 := 0
+    opqg63 := false
+    opqh59 := null
     opqh60 := 0
+    opqh61 := 0
+    opqh62 := 0
   }
-  opqs62 := new()
-  if (opqg61) {
-    inhale (t != null ==> (forall hq31: Int :: { aloc(opqh57, hq31) } opqh58 <= hq31 && hq31 < opqh58 + opqh60 ==> opqP_opq_l62(opqs62, hq31) == perm(aloc(opqh57, hq31).elem_Int)))
-    label opq_l62 // opaque call: only private locals keep their facts
-    exhale (t != null ==> (forall hq31: Int :: { aloc(opqh57, hq31) } opqh58 <= hq31 && hq31 < opqh58 + opqh60 ==> acc(aloc(opqh57, hq31).elem_Int, opqP_opq_l62(opqs62, hq31)))) // opaque call: only private locals keep their facts
-    inhale (t != null ==> (forall hq31: Int :: { aloc(opqh57, hq31) } opqh58 <= hq31 && hq31 < opqh58 + opqh60 ==> acc(aloc(opqh57, hq31).elem_Int, opqP_opq_l62(opqs62, hq31))))
+  opqs64 := new()
+  if (opqg63) {
+    inhale (t != null ==> (forall hq31: Int :: { aloc(opqh59, hq31) } opqh60 <= hq31 && hq31 < opqh60 + opqh62 ==> opqP_opq_l64(opqs64, hq31) == perm(aloc(opqh59, hq31).elem_Int)))
+    label opq_l64 // opaque call: only private locals keep their facts
+    exhale (t != null ==> (forall hq31: Int :: { aloc(opqh59, hq31) } opqh60 <= hq31 && hq31 < opqh60 + opqh62 ==> acc(aloc(opqh59, hq31).elem_Int, opqP_opq_l64(opqs64, hq31)))) // opaque call: only private locals keep their facts
+    inhale (t != null ==> (forall hq31: Int :: { aloc(opqh59, hq31) } opqh60 <= hq31 && hq31 < opqh60 + opqh62 ==> acc(aloc(opqh59, hq31).elem_Int, opqP_opq_l64(opqs64, hq31))))
   } else {
     exhale (t != null ==> (forall hq31: Int :: { aloc(t.slice_arr, hq31) } t.slice_off <= hq31 && hq31 < t.slice_off + t.slice_cap ==> acc(aloc(t.slice_arr, hq31).elem_Int))) // opaque call: only private locals keep their facts
     inhale (t != null ==> (forall hq31: Int :: { aloc(t.slice_arr, hq31) } t.slice_off <= hq31 && hq31 < t.slice_off + t.slice_cap ==> acc(aloc(t.slice_arr, hq31).elem_Int)))
@@ -800,30 +802,30 @@ method sliceOfSlices() returns (res0: Int)
 method namedWrap() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp63: Ref
+  var tmp65: Ref
   var p: Ref
   var v: w_Named_v
-  var tmp64: Ref
-  var held65: Perm
-  var held66: Perm
+  var tmp66: Ref
   var held67: Perm
-  tmp63 := new(w_T_X)
-  inhale typeOf(tmp63) == 1
-  tmp63.w_T_X := 0
-  p := tmp63
+  var held68: Perm
+  var held69: Perm
+  tmp65 := new(w_T_X)
+  inhale typeOf(tmp65) == 1
+  tmp65.w_T_X := 0
+  p := tmp65
   v := w_Named_v_mk(p)
-  tmp64 := v.w_Named_v_P
+  tmp66 := v.w_Named_v_P
   w_SetNamed(v)
   slot_reentry()
-  held65 := perm(tmp64.w_T_X)
-  exhale acc(tmp64.w_T_X, held65) // a call with no contract can change this
-  inhale acc(tmp64.w_T_X, held65)
-  held66 := perm(p.w_T_X)
-  exhale acc(p.w_T_X, held66) // opaque call: only private locals keep their facts
-  inhale acc(p.w_T_X, held66)
-  held67 := perm(v.w_Named_v_P.w_T_X)
-  exhale acc(v.w_Named_v_P.w_T_X, held67) // opaque call: only private locals keep their facts
-  inhale acc(v.w_Named_v_P.w_T_X, held67)
+  held67 := perm(tmp66.w_T_X)
+  exhale acc(tmp66.w_T_X, held67) // a call with no contract can change this
+  inhale acc(tmp66.w_T_X, held67)
+  held68 := perm(p.w_T_X)
+  exhale acc(p.w_T_X, held68) // opaque call: only private locals keep their facts
+  inhale acc(p.w_T_X, held68)
+  held69 := perm(v.w_Named_v_P.w_T_X)
+  exhale acc(v.w_Named_v_P.w_T_X, held69) // opaque call: only private locals keep their facts
+  inhale acc(v.w_Named_v_P.w_T_X, held69)
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))

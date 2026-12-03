@@ -142,7 +142,7 @@ func TestForgetTermsNotMergedAcrossValues(t *testing.T) {
 			`^\s*(tmp\d+) := o\.O_s$`, `^\s*(tmp\d+) := o\.O_s$`, ""},
 		{"testdata/opq/merge_field.gno", "E", "bump(",
 			`^\s*(tmp\d+) := aloc\(es\.slice_arr, es\.slice_off \+ i_c\.ptr_Int\)\.elem_Ref$`, "",
-			`forall hq\d+: Int :: \{ aloc\(es\.slice_arr, hq\d+\) \}.*elem_Ref\.K_X`},
+			`exhale forall hr[0-9]+: Ref :: \{ hr[0-9]+\.K_X \}`},
 		{"testdata/opq/merge_field.gno", "D", "repoint(",
 			`^\s*(tmp\d+) := p_c\.ptr_Ref$`, `^\s*(tmp\d+) := p_c\.ptr_Ref$`, ""},
 		{"testdata/opq/merge_field.gno", "R", "grow(",

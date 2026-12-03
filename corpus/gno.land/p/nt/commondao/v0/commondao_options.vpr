@@ -444,13 +444,19 @@ method WithAddress(addr: Seq[Int]) returns (res0: Ref)
   res0 := tmp4
 }
 
+method WithCouncilMember(addr: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+{
+  var tmp47: Ref
+  tmp47 := new(lit7_env_addr)
+  inhale closureTag(tmp47) == 7
+  tmp47.lit7_env_addr := addr
+  fold ClosureEnv(tmp47)
+  res0 := tmp47
+}
+
 // WithParent: not translated: its contract below is ASSUMED, not checked
 method WithParent(p: Ref)
-  returns (res0: Ref)
-  ensures res0 != null
-
-// WithCouncilMember: not translated: its contract below is ASSUMED, not checked
-method WithCouncilMember(addr: Seq[Int])
   returns (res0: Ref)
   ensures res0 != null
 
@@ -506,5 +512,168 @@ method lit5(fval: Ref, dao: Ref)
 {
   unfold ClosureEnv(fval)
   dao.CommonDAO_addr := fval.lit5_env_addr
+  fold ClosureEnv(fval)
+}
+
+// a function literal, lifted out of commondao
+method lit7(fval: Ref, dao: Ref)
+  requires ClosureEnv(fval) && closureTag(fval) == 7
+  ensures  ClosureEnv(fval)
+{
+  var tmp5: Bool
+  var tmp6: Seq[Int]
+  var tmp7: Ref
+  var tmp8: Ref
+  var held27: Perm
+  var held28: Perm
+  var held29: Perm
+  var held30: Perm
+  var held31: Perm
+  var held32: Perm
+  var held33: Perm
+  var held34: Perm
+  var held35: Perm
+  var held36: Perm
+  var held37: Perm
+  var held38: Perm
+  var held39: Perm
+  var held40: Perm
+  var held41: Perm
+  var held42: Perm
+  var held43: Perm
+  var held44: Perm
+  var held45: Perm
+  var held46: Perm
+  unfold ClosureEnv(fval)
+  tmp6 := fval.lit7_env_addr
+  tmp5 := addrset_Set_Add(dao.CommonDAO_council, tmp6)
+  if (perm(dao.CommonDAO_activeProposals) > none) {
+    tmp7 := dao.CommonDAO_activeProposals
+  } else {
+    tmp7 := null
+  }
+  if (perm(dao.CommonDAO_finishedProposals) > none) {
+    tmp8 := dao.CommonDAO_finishedProposals
+  } else {
+    tmp8 := null
+  }
+  slot_reentry()
+  label opq_f9
+  exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, old[opq_f9](perm(hr0.CommonDAO_activeProposals)))
+  label opq_f10
+  exhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, perm(hr0.CommonDAO_addr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, old[opq_f10](perm(hr0.CommonDAO_addr)))
+  label opq_f11
+  exhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, perm(hr0.CommonDAO_children)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, old[opq_f11](perm(hr0.CommonDAO_children)))
+  label opq_f12
+  exhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, perm(hr0.CommonDAO_council)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, old[opq_f12](perm(hr0.CommonDAO_council)))
+  label opq_f13
+  exhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, perm(hr0.CommonDAO_deleted)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, old[opq_f13](perm(hr0.CommonDAO_deleted)))
+  label opq_f14
+  exhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, perm(hr0.CommonDAO_description)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, old[opq_f14](perm(hr0.CommonDAO_description)))
+  label opq_f15
+  exhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, perm(hr0.CommonDAO_executing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, old[opq_f15](perm(hr0.CommonDAO_executing)))
+  label opq_f16
+  exhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, perm(hr0.CommonDAO_finishedProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, old[opq_f16](perm(hr0.CommonDAO_finishedProposals)))
+  label opq_f17
+  exhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, perm(hr0.CommonDAO_genID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, old[opq_f17](perm(hr0.CommonDAO_genID)))
+  label opq_f18
+  exhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, perm(hr0.CommonDAO_id)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, old[opq_f18](perm(hr0.CommonDAO_id)))
+  label opq_f19
+  exhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, perm(hr0.CommonDAO_kinds)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, old[opq_f19](perm(hr0.CommonDAO_kinds)))
+  label opq_f20
+  exhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, perm(hr0.CommonDAO_maxActiveProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, old[opq_f20](perm(hr0.CommonDAO_maxActiveProposals)))
+  label opq_f21
+  exhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, perm(hr0.CommonDAO_name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, old[opq_f21](perm(hr0.CommonDAO_name)))
+  label opq_f22
+  exhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, perm(hr0.CommonDAO_parent)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, old[opq_f22](perm(hr0.CommonDAO_parent)))
+  label opq_f23
+  exhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, perm(hr0.CommonDAO_proposing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, old[opq_f23](perm(hr0.CommonDAO_proposing)))
+  label opq_f24
+  exhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, perm(hr0.CommonDAO_purpose)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, old[opq_f24](perm(hr0.CommonDAO_purpose)))
+  label opq_f25
+  exhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, perm(hr0.CommonDAO_treasuryFrozen)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, old[opq_f25](perm(hr0.CommonDAO_treasuryFrozen)))
+  label opq_f26
+  exhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, perm(hr0.proposalStorage_storage)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, old[opq_f26](perm(hr0.proposalStorage_storage)))
+  held27 := perm(fval.lit7_env_addr)
+  exhale acc(fval.lit7_env_addr, held27) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit7_env_addr, held27)
+  held28 := perm(dao.CommonDAO_id)
+  exhale acc(dao.CommonDAO_id, held28) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_id, held28)
+  held29 := perm(dao.CommonDAO_name)
+  exhale acc(dao.CommonDAO_name, held29) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_name, held29)
+  held30 := perm(dao.CommonDAO_description)
+  exhale acc(dao.CommonDAO_description, held30) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_description, held30)
+  held31 := perm(dao.CommonDAO_purpose)
+  exhale acc(dao.CommonDAO_purpose, held31) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_purpose, held31)
+  held32 := perm(dao.CommonDAO_addr)
+  exhale acc(dao.CommonDAO_addr, held32) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_addr, held32)
+  held33 := perm(dao.CommonDAO_parent)
+  exhale acc(dao.CommonDAO_parent, held33) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_parent, held33)
+  held34 := perm(dao.CommonDAO_children)
+  exhale acc(dao.CommonDAO_children, held34) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_children, held34)
+  held35 := perm(dao.CommonDAO_council)
+  exhale acc(dao.CommonDAO_council, held35) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_council, held35)
+  held36 := perm(dao.CommonDAO_genID)
+  exhale acc(dao.CommonDAO_genID, held36) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_genID, held36)
+  held37 := perm(dao.CommonDAO_kinds)
+  exhale acc(dao.CommonDAO_kinds, held37) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_kinds, held37)
+  held38 := perm(dao.CommonDAO_activeProposals)
+  exhale acc(dao.CommonDAO_activeProposals, held38) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_activeProposals, held38)
+  held39 := perm(tmp7.proposalStorage_storage)
+  exhale acc(tmp7.proposalStorage_storage, held39) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.proposalStorage_storage, held39)
+  held40 := perm(dao.CommonDAO_finishedProposals)
+  exhale acc(dao.CommonDAO_finishedProposals, held40) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_finishedProposals, held40)
+  held41 := perm(tmp8.proposalStorage_storage)
+  exhale acc(tmp8.proposalStorage_storage, held41) // opaque call: only private locals keep their facts
+  inhale acc(tmp8.proposalStorage_storage, held41)
+  held42 := perm(dao.CommonDAO_deleted)
+  exhale acc(dao.CommonDAO_deleted, held42) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_deleted, held42)
+  held43 := perm(dao.CommonDAO_treasuryFrozen)
+  exhale acc(dao.CommonDAO_treasuryFrozen, held43) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_treasuryFrozen, held43)
+  held44 := perm(dao.CommonDAO_maxActiveProposals)
+  exhale acc(dao.CommonDAO_maxActiveProposals, held44) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_maxActiveProposals, held44)
+  held45 := perm(dao.CommonDAO_proposing)
+  exhale acc(dao.CommonDAO_proposing, held45) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_proposing, held45)
+  held46 := perm(dao.CommonDAO_executing)
+  exhale acc(dao.CommonDAO_executing, held46) // opaque call: only private locals keep their facts
+  inhale acc(dao.CommonDAO_executing, held46)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   fold ClosureEnv(fval)
 }

@@ -7,7 +7,6 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,14 +79,14 @@ func (s *specTrans) ident(x *ast.Ident) string {
 	// A ghost statement reads a celled variable through its cell, and a
 	// literal reads a capture through its closure.
 	if ba, ok := s.t.boxedArr[gnoName]; ok && s.inBody {
-		hdr := cellName(gnoName)
+		hdr := s.t.cellName(gnoName)
 		if loc, captured := s.t.arrCell[gnoName]; captured {
 			hdr = loc
 		}
 		return s.t.arrView(hdr, ba) // a sliced local array: its buffer, read now
 	}
 	if field, ok := s.t.boxed[gnoName]; ok && s.inBody {
-		return cellName(gnoName) + "." + field
+		return s.t.cellName(gnoName) + "." + field
 	}
 	if local, ok := s.t.rename[gnoName]; ok && s.inBody && strings.HasPrefix(local, envParam+".") {
 		return local
@@ -354,6 +353,13 @@ func soleResult(f *types.Func) types.Type {
 }
 
 func (s *specTrans) selector(x *ast.SelectorExpr) string {
+	// The clause has no file position of its own; blame the declaration it
+	// sits on, so a colliding sibling struct refuses instead of emitting a
+	// field nothing declares.
+	span := noSpan
+	if s.fd != nil {
+		span = s.fd.GetSpan()
+	}
 	base := s.typeOfSpec(x.X)
 	if base == nil {
 		return s.fail("cannot tell what `%s` is", exprText(x.X))
@@ -377,7 +383,7 @@ func (s *specTrans) selector(x *ast.SelectorExpr) string {
 			if penc != "Ref" && isStructValue(ptyp) {
 				return fmt.Sprintf("%s.%s", projected, destructor(inner, x.Sel.Name))
 			}
-			s.t.heapFieldsFor(inner, ptyp)
+			s.t.heapFieldsFor(inner, ptyp, span)
 			return fmt.Sprintf("%s.%s_%s", projected, inner, x.Sel.Name)
 		}
 	}
@@ -392,7 +398,7 @@ func (s *specTrans) selector(x *ast.SelectorExpr) string {
 	// location in it, as it is in the code, not a destructor on a value.
 	cell := s.cellOf(x)
 	if inner, ok := x.X.(*ast.SelectorExpr); ok && s.refStructOf(inner) != "" {
-		s.t.heapFieldsFor(owner, base)
+		s.t.heapFieldsFor(owner, base, span)
 		return fmt.Sprintf("%s.%s_%s%s", text, owner, x.Sel.Name, dot(cell))
 	}
 	// A struct global held as an object (see globalStructFields) keeps its
@@ -401,7 +407,7 @@ func (s *specTrans) selector(x *ast.SelectorExpr) string {
 		if _, local := s.sc.names[id.Name]; !local {
 			if key := strings.TrimSuffix(s.t.adtFor(base), "_v"); key != "" {
 				owner := s.t.heapOwner(key)
-				s.t.heapFieldsFor(owner, base)
+				s.t.heapFieldsFor(owner, base, span)
 				return fmt.Sprintf("%s.%s_%s%s", text, owner, x.Sel.Name, dot(cell))
 			}
 		}
@@ -413,7 +419,7 @@ func (s *specTrans) selector(x *ast.SelectorExpr) string {
 		s.t.heapOrAdt(base)
 		return fmt.Sprintf("%s.%s", text, destructor(owner, x.Sel.Name))
 	}
-	s.t.heapFieldsFor(owner, base)
+	s.t.heapFieldsFor(owner, base, span)
 	return fmt.Sprintf("%s.%s_%s%s", text, owner, x.Sel.Name, dot(cell))
 }
 
@@ -1249,7 +1255,7 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 		// and its parts have no addresses. Asking for permission to one
 		// crashed Silicon rather than being reported, so it is reported
 		// here instead.
-		if adtDestructor(args[0]) {
+		if s.t.adtDestructor(args[0]) {
 			return s.fail("acc on %s is not a location: it reads a field out of a struct value, and the parts of a value have no addresses",
 				exprText(arg))
 		}
@@ -1760,11 +1766,43 @@ func (s *specTrans) cellOf(sel *ast.SelectorExpr) string {
 // adtDestructor reports whether a rendered location ends in an ADT
 // destructor -- `r.ReadonlySet_v_set` rather than `r.set.Set_tree`. A
 // destructor reads a part out of a value, so there is nothing to hold
-// permission to, and asking for some crashed Silicon rather than being
-// reported.
-var adtDestructorRe = regexp.MustCompile(`\._v_[A-Za-z0-9_]+$|\.[A-Za-z0-9_]+_v_[A-Za-z0-9_]+$`)
+// permission to. The field table decides, not the text: a user field whose
+// name contains `_v_`, or a struct type named `..._v`, is not a destructor.
+func (t *translator) adtDestructor(loc string) bool {
+	if !strings.Contains(loc, ".") {
+		return false
+	}
+	seg := loc[strings.LastIndexByte(loc, '.')+1:]
+	for i := 0; i+3 <= len(seg); i++ {
+		if seg[i:i+3] != "_v_" {
+			continue
+		}
+		owner, field := seg[:i], seg[i+3:]
+		if field == "" {
+			continue
+		}
+		if owner == "" || t.structHasField(owner, field) {
+			return true
+		}
+	}
+	return false
+}
 
-func adtDestructor(loc string) bool { return adtDestructorRe.MatchString(loc) }
+// structHasField answers from the struct's field table, filling it first when
+// adtFor has not generated this imported struct yet.
+func (t *translator) structHasField(owner, field string) bool {
+	if t.fields[owner] == nil {
+		if typ := t.structType[owner]; typ != nil {
+			t.adtFor(typ)
+		}
+	}
+	for _, f := range t.fields[owner] {
+		if f.name == field {
+			return true
+		}
+	}
+	return false
+}
 
 // inferTrigger picks the outermost term of a quantifier's body that mentions
 // every bound name and is a legal trigger: a string join, an index by a bound

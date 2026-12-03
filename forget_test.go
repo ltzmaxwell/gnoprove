@@ -17,6 +17,69 @@ const forgetWhy = "only private locals keep their facts"
 // is exactly what the same label saw, never a constant and never wildcard.
 var rePredInhale = regexp.MustCompile(`^inhale (forall (.+) :: (\{ .+ \}) )?acc\((\w+)\(([^()]*)\), old\[(\w+)\]\(perm\(\w+\([^()]*\)\)\)\)$`)
 
+// reWideInhale is W3's field forget: a type-wide take-back of exactly the
+// permission the same label saw, never a constant and never wildcard (T246 W7).
+var reWideInhale = regexp.MustCompile(`^inhale forall (\w+): Ref :: \{ (\w+)\.(\w+) \} acc\((\w+)\.(\w+), old\[(\w+)\]\(perm\((\w+)\.(\w+)\)\)\)$`)
+
+// reWideForget matches W3's type-wide field forget head. Its binder is a
+// havoc name (hr0), which no Gno identifier translates to (T326).
+var reWideForget = regexp.MustCompile(`(?m)^(?:exhale|inhale) forall h[a-z][0-9]+: Ref :: \{ h[a-z][0-9]+\.`)
+
+// reWideForgetField matches the exhale of one field of a type-wide forget,
+// with the indentation the emitted line carries.
+func reWideForgetField(field string) *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^[ \t]*exhale forall h[a-z][0-9]+: Ref :: \{ h[a-z][0-9]+\.` + regexp.QuoteMeta(field) + ` \}`)
+}
+
+var (
+	reHeldDecl = regexp.MustCompile(`^var held[0-9]+: Perm$`)
+	reHeldDef  = regexp.MustCompile(`^held[0-9]+ := .+$`)
+	reHeldUse  = regexp.MustCompile(`^(exhale|inhale) acc\(.+, held[0-9]+\)( //.*)?$`)
+)
+
+// isForgetLine: a line belonging to a call's forget block, so a type-wide
+// field forget stays in force for the rest of that call only (T246 A235).
+// Capture helpers between the wide forgets and the one-hop groups count too.
+func isForgetLine(line string) bool {
+	switch {
+	case line == "":
+		return false
+	case strings.HasPrefix(line, "label opq_"):
+		return true
+	case strings.HasPrefix(line, "opq"):
+		return true
+	case strings.HasPrefix(line, "if ("):
+		return true
+	case line == "}", line == "} else {", strings.HasPrefix(line, "} else if"):
+		return true
+	case reHeldDecl.MatchString(line), reHeldDef.MatchString(line), reHeldUse.MatchString(line):
+		return true
+	case reWideForget.MatchString(line):
+		return true
+	case strings.HasPrefix(line, "exhale forall opq_"), strings.HasPrefix(line, "inhale forall opq_"):
+		return true
+	case strings.HasPrefix(line, "exhale (forall"), strings.HasPrefix(line, "inhale (forall"):
+		return true
+	case strings.HasPrefix(line, "exhale acc(") && strings.Contains(line, forgetWhy):
+		return true
+	case strings.HasPrefix(line, "inhale "):
+		return strings.Contains(line, "old[opq_") || strings.HasPrefix(line, "inhale opqP_")
+	}
+	return false
+}
+
+// nonWideForgetHead starts the one-hop or predicate forget that A3 puts
+// after the type-wide field forgets of the same opaque call.
+func nonWideForgetHead(line string) bool {
+	if strings.HasPrefix(line, "label opq_w") {
+		return true
+	}
+	if reWideInhale.MatchString(line) || reWideForget.MatchString(line) {
+		return false
+	}
+	return strings.HasPrefix(line, "exhale ") && strings.Contains(line, forgetWhy)
+}
+
 // TestForgetWellFormed checks every emitted goldens file: every
 // inhale acc(LOC, heldN) has an earlier exhale of the same LOC and heldN in
 // the same Viper method, and a forget names at most one field hop (R2).
@@ -61,8 +124,14 @@ func checkForgetWellFormed(t *testing.T, path, text string, reInhale, reExhale *
 	// T253: a quantified forget's take-back is a snapshot amount, so the
 	// snapshot equality must have been assumed earlier in the method.
 	snapped := map[string]bool{}
+	// T246 W3: a type-wide field forget disconnects every object's field, so a
+	// later deep concrete forget of the same call needs no parent exhaled. It
+	// is per call (A235): the next non-forget statement ends the block, and a
+	// wide exhale may not follow a one-hop or predicate forget of its call.
+	wide, blockNonWide, justAfterInv := false, false, false
 	reSnapInhale := regexp.MustCompile(`^inhale .*opqP_(opq_l[0-9]+)\([^()]*, [^()]*\) == perm\(`)
 	reSnapUse := regexp.MustCompile(`acc\([^()]*opqP_(opq_l[0-9]+)\(`)
+	reWideExhale := regexp.MustCompile(`^exhale forall \w+: Ref :: \{ \w+\.\w+ \} acc\(\w+\.\w+, perm\(\w+\.\w+\)\)`)
 	for i, raw := range lines {
 		line := trim(raw)
 		if strings.HasPrefix(line, "method ") || strings.HasPrefix(line, "function ") ||
@@ -70,7 +139,25 @@ func checkForgetWellFormed(t *testing.T, path, text string, reInhale, reExhale *
 			exhaled = map[string]bool{} // a re-inhale counts within its own method
 			seenLoc = map[string]bool{}
 			snapped = map[string]bool{}
+			wide, blockNonWide, justAfterInv = false, false, false
 		}
+		if reWideExhale.MatchString(line) {
+			if blockNonWide {
+				bad++
+				t.Errorf("%s:%d: rule G wide forget after a one-hop or predicate forget: %s", path, i+1, strings.TrimSpace(line))
+			}
+			if justAfterInv {
+				bad++
+				t.Errorf("%s:%d: rule G wide forget after invAfter: %s", path, i+1, strings.TrimSpace(line))
+			}
+			wide = true
+		} else if nonWideForgetHead(line) {
+			blockNonWide = true
+		}
+		if !isForgetLine(line) {
+			wide, blockNonWide = false, false
+		}
+		justAfterInv = strings.Contains(line, "every entry re-establishes it")
 		if m := reSnapInhale.FindStringSubmatch(line); m != nil {
 			snapped[m[1]] = true
 		}
@@ -101,9 +188,25 @@ func checkForgetWellFormed(t *testing.T, path, text string, reInhale, reExhale *
 				t.Errorf("%s:%d: rule D predicate forget: %s", path, i+1, strings.TrimSpace(line))
 			}
 		}
+		// T246 W7: a type-wide field forget returns exactly the permission the
+		// same label saw, directly after its label and matching exhale.
+		if m := reWideInhale.FindStringSubmatch(line); m != nil {
+			if m[1] != m[2] || m[1] != m[4] || m[1] != m[7] ||
+				m[3] != m[5] || m[3] != m[8] {
+				bad++
+				t.Errorf("%s:%d: rule F wide forget names differ: %s", path, i+1, strings.TrimSpace(line))
+			}
+			want := "exhale forall " + m[1] + ": Ref :: { " + m[1] + "." + m[3] + " } " +
+				"acc(" + m[1] + "." + m[3] + ", perm(" + m[1] + "." + m[3] + "))"
+			if i < 2 || trim(lines[i-2]) != "label "+m[6] ||
+				!strings.HasPrefix(trim(lines[i-1]), want) {
+				bad++
+				t.Errorf("%s:%d: rule F wide forget: %s", path, i+1, strings.TrimSpace(line))
+			}
+		}
 		for _, m := range reExhale.FindAllStringSubmatch(line, -1) {
 			if strings.Contains(line, forgetWhy) && heldOpen == 0 && hopsTooDeep(m[1]) &&
-				!hasExhaledParent(m[1], seenLoc) {
+				!wide && !hasExhaledParent(m[1], seenLoc) {
 				bad++
 				t.Errorf("%s:%d: rule C one hop: %s", path, i+1, strings.TrimSpace(line))
 			}
@@ -201,6 +304,45 @@ func hopsTooDeep(l string) bool {
 		hops++
 	}
 	return hops >= 2
+}
+
+// TestReprSegNamesTranslatorMakeOnly: reprSeg recognises the names the
+// translator builds (slice header, map, array element, closure environment)
+// and never a user field, however it ends (A236: a field q_v is a field).
+func TestReprSegNamesTranslatorMakeOnly(t *testing.T) {
+	for _, s := range []string{"slice_arr", "slice_off", "slice_len", "slice_cap",
+		"map_Str_Int", "elem_Ref", "q_ArrH_A[0]", "lit1_env_c", "lit12_env_value",
+		"VoteRequest_v_Metadata", "Point_v_x", "W_v_q"} {
+		if !reprSeg(s) {
+			t.Errorf("reprSeg(%q) = false, want a representation segment", s)
+		}
+	}
+	for _, s := range []string{"q_v", "Out_q_v", "Form_fields", "TxBuilder_args",
+		"Event_location", "bptree_BPTree_root"} {
+		if reprSeg(s) {
+			t.Errorf("reprSeg(%q) = true, want a user field", s)
+		}
+	}
+}
+
+// TestDeepNoParent: a deep location is refused only when no ancestor was
+// forgotten; the representation segments between do not count as hops.
+func TestDeepNoParent(t *testing.T) {
+	if !deepNoParent("o.Out_q_v.In_N", map[string]bool{}) {
+		t.Error("two user hops with no parent: want deep")
+	}
+	if deepNoParent("o.Out_q_v.In_N", map[string]bool{"o.Out_q_v": true}) {
+		t.Error("the parent was forgotten: not deep")
+	}
+	if deepNoParent("s.slice_arr", map[string]bool{}) {
+		t.Error("one hop: not deep")
+	}
+	if deepNoParent("fval.lit1_env_s.Out_q_v.In_N", map[string]bool{"fval.lit1_env_s": true}) {
+		t.Error("the environment is an ancestor: not deep")
+	}
+	if !deepNoParent("led.GovDAO_pss.ProposalsStatuses_BPTree", map[string]bool{}) {
+		t.Error("two user hops behind a Ref field: want deep")
+	}
 }
 
 // TestLoopQuantSpellingsRefused pins the ordinary spellings whose snapshot

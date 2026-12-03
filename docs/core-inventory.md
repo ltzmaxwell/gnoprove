@@ -338,6 +338,55 @@ None. No certificate exists for avl in `testdata/certs/`.
 5. The directory run does not compile as one package (both excerpts declare
    `Node`/`Tree`).
 
+## avl — whole-package certificate (T344)
+
+Whole-package run over upstream `doc.gno`, `node.gno` and `tree.gno` verbatim
+except the `// @` lines taken from `avl_iterate.gno` and `avl_read.gno`, under
+`corpus/gno.land/p/nt/avl/v0/whole/`. Certificate:
+`corpus/gno.land/p/nt/avl/v0/whole/avl.cert.json` — **FAILED**, "the backend
+did not verify this file; vacuity PASS/NOT-CHECKED", so `oracle/CORE` keeps
+`# not certified: gno.land/p/nt/avl/v0`. Proved 30, assumed 1, refused 10,
+notCovered 6.
+
+Exported functions not in `proved`:
+
+- `(*Node).TraverseInRange`, `(*Node).TraverseByOffset`,
+  `(*Tree).IterateByOffset`, `(*Tree).ReverseIterate`,
+  `(*Tree).ReverseIterateByOffset` — NOT COVERED: no `// @` contract in
+  either excerpt.
+- `(*Tree).Iterate` — ASSUMED: body not translated; it passes the caller's
+  callback through `Node.TraverseInRange`.
+
+The 10 refusals are the function-value callback ("passing node/Value(...) to
+cb is unsupported") and `requires cb is IterCb: no contract named IterCb`; the
+`IterCb` and `TraverseInRange` contracts live in a `/*@ ... @*/` block, which
+a whole package built only from upstream code plus `// @` lines cannot carry.
+Speclib: `avl/node` (the `// @ use` line) supplies `Mem`, `S`, `H`, `inTree`,
+`sorted`, the string lemmas, and `memToSkew`/`skewToMem`; the package imports
+nothing else.
+
+## ownable — whole-package certificate (T344)
+
+Whole-package run over upstream `doc.gno`, `errors.gno` and `ownable.gno`
+verbatim except the `// @` lines taken from `ownable.gno`, under
+`corpus/gno.land/p/nt/ownable/v0/whole/`. Certificate:
+`corpus/gno.land/p/nt/ownable/v0/whole/ownable.cert.json` — **PARTIAL**,
+"6 of 6 functions proved", vacuity PASS/PASS; it reproduces
+(`./gnoprove -partial -recheck`). Proved 6, assumed 0, refused 0, notCovered 0.
+
+Every exported function is in `proved`: `NewWithAddress`, `(*Ownable).OwnedBy`,
+`AssertOwnedBy`, `TransferOwnership`, `DropOwnership`, `Owner`. Speclib:
+`std/realm` and `std/address` (the `// @ use` lines) model the realm and
+address imports, `std/calls` models `chain.Emit`, and the `errors.New`
+premises are the `oracle/errors_new` VM oracle (`Err... is not nil`).
+
+`oracle/CORE` pins this certificate. `sh check-untested.sh -core` classifies
+7 premises tested (the two `errors.New` clauses via the `oracle/errors_new`
+VM oracle plus the five realm/address/emit names) and 6 allowed:
+`gno0p9_realm_IsCurrent` and the five `separation: o ...` premises, each
+`vm: none` in `oracle/CORE-GAPS` for the reason there. `-core -recheck`
+reproduces PARTIAL 6/6.
+
 ## addrset — gno.land/p/nt/addrset/v0
 
 ### Files
@@ -462,4 +511,172 @@ Results at this commit (scripts that need no prover):
 | grc721 | 28 | 13 | 5 | 2 | 3 | 5 | 20 | 3 excerpts; rechecks: 1/3 SAME (ledger, tellers differ) |
 | ownable | 6 | 4 | 2 | 0 | 0 | 0 | 6 | 2 excerpts (3/6, 6/6); rechecks: 0/2 SAME |
 | avl | 25 | 9 (+2 resting on a failing helper: `(*Node).Set`, `(*Tree).Set`) | 0 exported (helper `Node_calcHeightAndSize` fails) | 0 | 0 | 14 | 11 | none |
-| addrset | 12 | 1 | 4 | 0 | 0 | 7 | 3 | none |
+| addrset | 12 | 1 | 4 | 0 | 0 | 7 | 3 | 1 whole-package cert (FAILED, reproduces) |
+
+These per-package numbers are the T273 run at `615aa8c7`. The core premise
+ratchet below is the live gate.
+
+## Core premise table
+
+The core packages are pinned in `oracle/CORE-PKGS` and listed in
+`oracle/CORE`; the ratchet is `oracle/CORE-GAPS`. A certificate's package is
+its path minus `corpus/`, cut after the first `/v<N>` segment, so
+`corpus/gno.land/p/nt/avl/v0/whole/avl.cert.json` is `gno.land/p/nt/avl/v0`.
+`sh check-untested.sh -core` classifies every premise on the core
+certificates and prints one line per premise — `tested <p>` when the
+certificate's `premisesTested` holds it and names a real oracle,
+`allow-vm <p>` when `oracle/ALLOW` gives a reason containing `vm: <path>` and
+that path exists as a `.txtar` or `_filetest.gno` under the gno checkout,
+`allow <p>` when the reason names no VM test, `untested <p>` otherwise — then
+a summary line. At this commit (T344):
+
+    core: 7 tested, 0 allow-vm, 6 allow, 0 untested, 5 not certified
+
+Rerun it after changing `oracle/CORE`, `oracle/CORE-PKGS`, `oracle/ALLOW`, or
+a core certificate:
+
+    sh check-untested.sh -core
+    sh check-untested.sh -core -recheck   # needs the prover
+
+`-core` reads only and takes no prover. It exits 1 when the packages named in
+`oracle/CORE` (a certificate or `# not certified`) differ from
+`oracle/CORE-PKGS`; when `oracle/CORE` has no package lines; when a named
+certificate is missing, has `result: null`, a `result.verdict` of `FAILED` or
+null, or an empty `result.proved`; when `package.srcHash` no longer matches
+its recorded source; when a named certificate's `package.scope` is not
+`package` (an excerpt cert proves one file, not the package); when a
+`premisesTested` entry names no existing test
+file or `vm:` path; when a `CORE-GAPS` `allow`/`untested` line lacks a `vm:`
+citation, or cites neither `vm: none — <why>` nor an existing test path under
+`oracle/` or the gno checkout; when a printed `allow`, `untested` or `not
+certified` line is not in `oracle/CORE-GAPS`; or when any non-comment
+`CORE-GAPS` line is one no core certificate produces. `-recheck` runs
+`./gnoprove -partial -recheck` on every core certificate, with the directory from its
+`package.path`, and dies on any difference; `-recheck-one <cert>` runs that
+same path for one certificate. `ci.sh prover` runs the recheck. Full mode
+takes no flags, so an unknown one (`-rechek`) dies instead of certifying the
+corpus. `sh oracle/core-selftest.sh` exercises those failures, and `-mutate`
+replaces one marked check at a time with a no-op and requires a case to catch
+it.
+
+Five core packages are not certified. grc20 and grc721 now have
+whole-package certificates whose backend runs are FAILED, so `oracle/CORE`
+records each tool summary instead of a path (their excerpts still do not run
+as one package); avl's whole-package certificate is FAILED too. wugnot is not certified because the current tool refuses
+`wugnot.gno:34` (T345: passing `Token` to `grc20reg.Register` is
+unsupported), so its stored certificate no longer reproduces and its 23
+tested plus 8 allowed premises do not count; `wugnot.cert.json` is unchanged
+from the base commit (`PARTIAL`, 12 of 12) because `go test . -run Replay`
+needs it. addrset is not certified because its certificate's verdict is
+`FAILED` with the summary `the backend did not verify this file; vacuity
+PASS/PASS`: a FAILED certificate proves no function, so `oracle/CORE` records
+it as `# not certified`, and its three separation premises were dropped from
+`oracle/CORE-GAPS` because no certificate produces them any more.
+
+
+## grc20 — whole-package certificate (T347)
+
+Whole-package run over upstream `mock.gno`, `tellers.gno`, `token.gno` and
+`types.gno` verbatim except the `// @` lines taken from the corpus excerpts,
+under `corpus/gno.land/p/nt/grc20/v0/whole/`. Certificate:
+`corpus/gno.land/p/nt/grc20/v0/whole/grc20.cert.json` — **FAILED**, "the
+backend did not verify this file; vacuity PASS/NOT-CHECKED", so `oracle/CORE`
+records `# not certified: gno.land/p/nt/grc20/v0` with that summary. Proved 38,
+assumed 0, refused 4, notCovered 1. A FAILED certificate's `proved` list is not
+verified: the functions below that `./gnoprove -partial -verify -gate
+corpus/gno.land/p/nt/grc20/v0/whole` reports are the ones its backend run
+failed on, and the rest are only what the front end translated.
+
+Gate report (`in <Name>:`), with each error in a few words:
+
+- `NewToken` — NOT COVERED: its `PrivateLedger` quantified invariants do not
+  translate over the returned literal (`cannot parse: 1:30: expected ')',
+  found k`; 4 refusals).
+- `PrivateLedger_Approve` — method call fails: insufficient permission to
+  `led.PrivateLedger_token`.
+- `PrivateLedger_Burn` — method call fails: insufficient permission to
+  `led.PrivateLedger_token`.
+- `PrivateLedger_CallerTeller` — assignment fails: insufficient permission to
+  `ledger.PrivateLedger_token`.
+- `PrivateLedger_ImpersonateTeller` — assignment fails: insufficient
+  permission to `ledger.PrivateLedger_token`.
+- `PrivateLedger_Mint` — method call fails: insufficient permission to
+  `led.PrivateLedger_token`.
+- `PrivateLedger_SpendAllowance` — method call fails: insufficient permission
+  to `led.PrivateLedger_token`.
+- `PrivateLedger_Transfer` — method call fails: insufficient permission to
+  `led.PrivateLedger_token`.
+- `PrivateLedger_TransferFrom` — method call fails: insufficient permission to
+  `led.PrivateLedger_token`.
+- `Token_RenderHome` — inhale fails: insufficient permission to
+  `totalSupply`.
+- `fnTeller_Approve` — conditional fails: insufficient permission to
+  `ft.fnTeller_accountFn`.
+- `fnTeller_Transfer` — conditional fails: insufficient permission to
+  `ft.fnTeller_accountFn`.
+- `fnTeller_TransferFrom` — conditional fails: insufficient permission to
+  `ft.fnTeller_accountFn`.
+- `fnTeller_guardHome` — conditional fails: insufficient permission to
+  `ft.fnTeller_homeGuard`.
+- `viewBool`, `viewInt`, `viewRef`, `viewStr` — type-checker warnings: a
+  specific permission amount becomes a wildcard.
+
+Speclib: `// @ use "avl/ledger"` models the `gno.land/p/nt/avl/v0` import and
+`// @ use "std/overflow"` models `math/overflow`; the premises name
+`seqid_ID_String` and `ufmt_Sprintf_*`, which have no shipped spec and are
+taken as bodiless assumptions.
+
+## grc721 — whole-package certificate (T347)
+
+Whole-package run over upstream `tellers.gno`, `token.gno` and `types.gno`
+verbatim except the `// @` lines and the excerpt's `/*@ contract AccountFn
+... @*/` block (with its `// @ slot AccountFn` line), under
+`corpus/gno.land/p/nt/grc721/v0/whole/`. Certificate:
+`corpus/gno.land/p/nt/grc721/v0/whole/grc721.cert.json` — **FAILED**, "the
+backend did not verify this file; vacuity PASS/INCONCLUSIVE", so `oracle/CORE`
+records `# not certified: gno.land/p/nt/grc721/v0` with that summary. Proved
+40, assumed 3, refused 62, notCovered 2. A FAILED certificate's `proved` list
+is not verified: the functions below that `./gnoprove -partial -verify -gate
+corpus/gno.land/p/nt/grc721/v0/whole` reports are the ones its backend run
+failed on, and the rest are only what the front end translated.
+
+Gate report (`in <Name>:`), with each error in a few words:
+
+- `NewToken` — NOT COVERED: its `PrivateLedger` quantified invariants do not
+  translate over the returned literal (`cannot parse: 1:38: missing ',' in
+  argument list`, `1:30: expected ')', found k`; 10 refusals).
+- `PrivateLedger_Approve` — exhale fails: insufficient permission to
+  `MapTree(led.PrivateLedger_balances)`.
+- `PrivateLedger_Burn` — contract not well-formed: insufficient permission to
+  `led.PrivateLedger_owners`.
+- `PrivateLedger_Mint` — contract not well-formed: insufficient permission to
+  `led.PrivateLedger_owners`.
+- `PrivateLedger_SetApprovalForAll` — exhale fails: insufficient permission to
+  `MapTree(led.PrivateLedger_balances)`.
+- `PrivateLedger_TransferFrom` — exhale fails: insufficient permission to
+  `MapTree(led.PrivateLedger_balances)`.
+- `Token_GetApproved` — exhale fails: insufficient permission to
+  `tok.Token_ledger.PrivateLedger_owners`.
+- `Token_RenderHome` — method call fails: insufficient permission to
+  `tok.Token_name`.
+- `fnTeller_Approve` — exhale fails: insufficient permission to
+  `ft.fnTeller_Token.Token_ledger`.
+- `fnTeller_SetApprovalForAll` — assignment fails: insufficient permission to
+  `ft.fnTeller_Token.Token_ledger`.
+- `fnTeller_TransferFrom` — postcondition fails: insufficient permission to
+  `ft.fnTeller_Token.Token_origRealm`.
+- `fnTeller_guardHome` — conditional fails: insufficient permission to
+  `ft.fnTeller_Token.Token_origRealm`.
+- `viewBool`, `viewInt`, `viewRef`, `viewStr` — type-checker warnings: a
+  specific permission amount becomes a wildcard.
+
+Exported functions in neither the gate report nor `proved`:
+`(*PrivateLedger).RegisterExtension` is NOT COVERED, refused as "an opaque
+call inside a loop with a quantified invariant" at `token.gno:200`.
+
+`Mint` and `Burn` are ASSUMED (bodies not translated), refused the same way
+at `token.gno:245` and `token.gno:289`. The 52 loop refusals are all that
+message at lines 200, 245, 289 and 453. Speclib: `// @ use "avl/map"
+PrivateLedger` models the avl import and `std/overflow` models
+`math/overflow`; `seqid` and `ufmt` have no shipped spec, so their calls are
+bodiless assumptions (`seqid_ID_String`, `ufmt_Sprintf_*`).

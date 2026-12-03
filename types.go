@@ -590,8 +590,8 @@ func checkTypes(path string, src []byte) *typeIndex {
 	// reach union is deterministic (T223).
 	seenCand := map[string]bool{}
 	for expr, tv := range info.Types {
-		if tv.Type == nil || filepath.Base(gofset.Position(expr.Pos()).Filename) == ".gnobuiltins.gno" {
-			continue // the injected shims' realm, type parameter and nil are not candidates
+		if tv.Type == nil || tv.IsBuiltin() || filepath.Base(gofset.Position(expr.Pos()).Filename) == ".gnobuiltins.gno" {
+			continue // nil, a built-in name, and the injected shims' realm or type parameter are not candidates
 		}
 		if k := identityTypeString(tv.Type); !seenCand[k] {
 			seenCand[k] = true

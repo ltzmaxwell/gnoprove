@@ -227,7 +227,7 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 	// an assignment whose right-hand side has no results.
 	if n, known := t.results[name]; known && n == 0 {
 		t.lendEnv(call, name, args, pre, indent)
-		t.invBefore(name, call, pre, indent)
+		t.invBefore(name, call, args, pre, indent)
 		t.foreignWriteCall(call, args, pre, indent)
 		t.ownVarStamp(call, pre, indent)
 		t.npifCallAssert(call, name, args, pre, indent)
@@ -846,7 +846,7 @@ func holdsAccShare(lines []string, kind, loc, share string) bool {
 
 // emitCall hoists a call with results into temporaries, one per result.
 func (t *translator) emitCall(call *gnolang.CallExpr, name string, args []string, pre *[]string, indent string) []string {
-	tmp := fmt.Sprintf("tmp%d", t.tmp)
+	tmp := t.escapeDerived(fmt.Sprintf("tmp%d", t.tmp))
 	t.tmp++
 	// What the callee was DECLARED to return wins. go/types may not know the
 	// callee at all -- an assumed contract replaces a Gno declaration -- and
@@ -877,7 +877,7 @@ func (t *translator) emitCall(call *gnolang.CallExpr, name string, args []string
 	}
 	*pre = append(*pre, decls...)
 	t.lendEnv(call, name, args, pre, indent)
-	t.invBefore(name, call, pre, indent)
+	t.invBefore(name, call, args, pre, indent)
 	t.foreignWriteCall(call, args, pre, indent)
 	t.ownVarStamp(call, pre, indent)
 	t.npifCallAssert(call, name, args, pre, indent)
@@ -939,7 +939,7 @@ func (t *translator) sharedCells() []sharedCell {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		out = append(out, sharedCell{cellName(name), t.boxed[name]})
+		out = append(out, sharedCell{t.cellName(name), t.boxed[name]})
 	}
 	// A box several literals capture is shared field by field: each field is
 	// a location the sibling environments hold a share of. Inside a literal
@@ -959,9 +959,9 @@ func (t *translator) sharedCells() []sharedCell {
 	for _, name := range boxes {
 		key := t.boxedStruct[name]
 		owner := t.heapOwner(key)
-		t.heapFieldsFor(owner, t.structType[key])
+		t.heapFieldsFor(owner, t.structType[key], noSpan)
 		for _, f := range t.fields[key] {
-			out = append(out, sharedCell{cellName(name), owner + "_" + f.name})
+			out = append(out, sharedCell{t.cellName(name), owner + "_" + f.name})
 		}
 	}
 	return out
@@ -1219,14 +1219,14 @@ func (t *translator) openPendingFor(s gnolang.Stmt, ghosts []string, indent stri
 		reached := isLoop(s)
 		for _, c := range t.envCaps[obj] {
 			if _, boxed := t.boxed[c.gno]; boxed && c.cell != "" &&
-				(names[c.gno] || strings.Contains(ghostText, cellName(c.gno)+".")) {
+				(names[c.gno] || strings.Contains(ghostText, t.cellName(c.gno)+".")) {
 				reached = true
 			}
 			if _, boxed := t.boxedArr[c.gno]; boxed {
 				reached = true // any slice of it may read the elements the closure holds
 			}
 			if _, boxed := t.boxedStruct[c.gno]; boxed &&
-				(names[c.gno] || strings.Contains(ghostText, cellName(c.gno)+".") ||
+				(names[c.gno] || strings.Contains(ghostText, t.cellName(c.gno)+".") ||
 					t.boxAliasesReached(c.gno, names, ghostText)) {
 				reached = true
 			}
@@ -1314,9 +1314,9 @@ func (t *translator) envLoopInvariants(b *strings.Builder, indent string) []stri
 				for _, f := range t.arrayLenFacts(cell, c.goTyp) {
 					inv = append(inv, fmt.Sprintf("invariant %s > none && %s > none ==> %s", pf, pc, f))
 				}
-			case c.cell != "" && t.locals[cellName(c.gno)] && !seen[cellName(c.gno)]:
-				seen[cellName(c.gno)] = true
-				cell := cellName(c.gno) + "." + c.cell
+			case c.cell != "" && t.locals[t.cellName(c.gno)] && !seen[t.cellName(c.gno)]:
+				seen[t.cellName(c.gno)] = true
+				cell := t.cellName(c.gno) + "." + c.cell
 				pc := held(cell, "")
 				for _, f := range t.arrayLenFacts(cell, c.goTyp) {
 					inv = append(inv, fmt.Sprintf("invariant %s > none ==> %s", pc, f))
@@ -1761,6 +1761,10 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			if _, isPtr := nonNil(baseType).(*types.Pointer); baseType != nil && !isPtr &&
 				baseEnc != "Ref" && baseEnc != "" &&
 				!types.IsInterface(nonNil(baseType)) && t.pointerReceiver(fn) {
+				// The implicit &receiver puts the value on the heap.
+				if t.refuseSiblingUse(baseType, fn.GetSpan(), true) {
+					return "", nil, false
+				}
 				addr, ok := t.locationOf(fn.X, pre, indent)
 				if !ok || len(path) > 0 {
 					t.errorf(call.GetSpan(), ".%s has a pointer receiver, so Go takes the address of what it is called on, and that has no location in this encoding", fn.Sel)
@@ -1904,6 +1908,12 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 	if obj := t.callObject(call); obj != nil {
 		if why, bad := t.collide[name]; bad {
 			t.errorf(call.GetSpan(), "two functions share the Viper name %s: %s; the call is unsupported", name, why)
+			return "", nil, false
+		}
+		// A ghost pure of the same Viper name would stand in for the call:
+		// Viper has one namespace, so the body would name the ghost (T190).
+		if _, ghost := t.ghostResult[name]; ghost {
+			t.errorf(call.GetSpan(), "%s is called here, but its Viper name %s is also a ghost function; rename the ghost", callText(call.Func), name)
 			return "", nil, false
 		}
 		if why := t.pureOwnedBy(name, obj); why != "" {
@@ -2358,7 +2368,7 @@ func (t *translator) methodValue(v *gnolang.SelectorExpr, m *types.Func, contrac
 	}
 	t.litCount++
 	tag := t.litCount
-	field := fmt.Sprintf("mv%d_self", tag)
+	field := t.escapeDerived(fmt.Sprintf("mv%d_self", tag))
 	t.envFields = append(t.envFields, fmt.Sprintf("field %s: %s\n", field, vt))
 	own := []string{fmt.Sprintf("acc(%s.%s, 1/2)", envParam, field)}
 	for _, c := range self {
@@ -3065,7 +3075,7 @@ func clauselessOracleRuns(decl string) bool {
 // bound names a quantifier's variable. Viper puts it in the method's
 // namespace, so it has to be as unique as a temporary.
 func (t *translator) bound() string {
-	name := fmt.Sprintf("q%d", t.tmp)
+	name := t.escapeDerived(fmt.Sprintf("q%d", t.tmp))
 	t.tmp++
 	return name
 }
@@ -3074,13 +3084,13 @@ func (t *translator) bound() string {
 // a slice (q), map (k) or nested element (r, m) apart, as the fixed names did;
 // its own counter keeps the names fresh without shifting the temporaries.
 func (t *translator) havocBound(kind byte) string {
-	name := fmt.Sprintf("h%c%d", kind, t.havoc)
+	name := t.escapeDerived(fmt.Sprintf("h%c%d", kind, t.havoc))
 	t.havoc++
 	return name
 }
 
 func (t *translator) fresh(typ string) string {
-	name := fmt.Sprintf("tmp%d", t.tmp)
+	name := t.escapeDerived(fmt.Sprintf("tmp%d", t.tmp))
 	t.tmp++
 	t.types[name] = typ
 	return name
@@ -3089,7 +3099,7 @@ func (t *translator) fresh(typ string) string {
 // freshNamed is fresh with a caller's prefix: same counter, so the name is
 // unique in the method it is declared in.
 func (t *translator) freshNamed(prefix, typ string) string {
-	name := fmt.Sprintf("%s%d", prefix, t.tmp)
+	name := t.escapeDerived(fmt.Sprintf("%s%d", prefix, t.tmp))
 	t.tmp++
 	t.types[name] = typ
 	return name
@@ -3802,16 +3812,6 @@ func (t *translator) refuseReach(typ types.Type) {
 	t.errorf(t.reachSpan, "a contract-less call may write through its %s argument, whose reach the model cannot bound", name)
 }
 
-// refuseCycle rejects an opaque call whose argument reaches a self-referring
-// type: the callee can always go one hop further than any fixed walk.
-func (t *translator) refuseCycle(typ types.Type) {
-	name := t.typeNameOf(typ)
-	if name == "" && typ != nil {
-		name = typ.String()
-	}
-	t.errorf(t.reachSpan, "an opaque call may write through its %s argument, a self-referring type, whose reach the model cannot bound", name)
-}
-
 // sealedType reports whether typ names a foreign struct this output cannot
 // open: every field unexported, no declaration naming one, no special model.
 // Its reach stops there, self-reference included (T235 S1).
@@ -3939,7 +3939,7 @@ func (t *translator) reachOf(out []string, expr string, typ types.Type, path []s
 func (t *translator) ifaceUnion(out []string, expr string, typ types.Type, iface *types.Interface, path []string, caps *[]capRef) []string {
 	key := "iface:" + identityTypeString(typ)
 	if slices.Contains(path, key) {
-		t.refuseCycle(typ)
+		t.noteWide(typ)
 		return out
 	}
 	path = append(slices.Clone(path), key)
@@ -4195,7 +4195,7 @@ func (t *translator) ifaceElemReach(expr string, typ types.Type, path []string) 
 	}
 	key := "iface:" + identityTypeString(typ)
 	if slices.Contains(path, key) {
-		t.refuseCycle(typ)
+		t.noteWide(typ)
 		return ""
 	}
 	path = append(slices.Clone(path), key)
@@ -4237,13 +4237,29 @@ func (t *translator) ifaceCandidateElemReach(expr string, cand types.Type, path 
 	}
 	switch u := nonNil(cand).(type) {
 	case *types.Pointer:
-		if _, ok := u.Elem().Underlying().(*types.Struct); ok {
-			return t.ptrReach(expr, u, path)
+		if _, ok := u.Elem().Underlying().(*types.Array); ok {
+			t.refuseReach(cand) // a pointer to an array: no cell the model can name
+			return ""
 		}
-		if _, ok := types.Unalias(cand).(*types.Named); ok {
-			return t.ptrReach(expr, u, path)
+		_, isStruct := u.Elem().Underlying().(*types.Struct)
+		_, isNamed := types.Unalias(cand).(*types.Named)
+		if isStruct || isNamed {
+			if t.elemProbe {
+				return t.ptrReach(expr, u, path) // what the nested probe refused on base
+			}
+			// Two slots may hold the same pointer, so a per-slot permission on
+			// the pointee is not injective: keep the refusals, forget type-wide (T333).
+			n := len(t.errs)
+			t.ptrReach(expr, u, path)
+			if len(t.errs) > n {
+				return ""
+			}
+			t.noteNestedWide(cand)
+			return ""
 		}
-		t.refuseReach(cand)
+		// A pointer to a pointer, slice or map: its reach reads through the
+		// cell this term re-aims, so forget the candidate type-wide (T247).
+		t.noteNestedWide(cand)
 	case *types.Struct:
 		adt := t.adtFor(cand)
 		if adt == "" {
@@ -4292,7 +4308,7 @@ func (t *translator) structValueReach(out []string, expr string, typ types.Type,
 		return out
 	}
 	if slices.Contains(path, key) {
-		t.refuseCycle(typ)
+		t.noteWide(typ)
 		return out
 	}
 	path = append(slices.Clone(path), key)
@@ -4317,6 +4333,9 @@ func (t *translator) sliceArgElem(expr string, typ types.Type, union bool) strin
 	f := t.sliceElem(typ)
 	if f == "" {
 		return ""
+	}
+	if t.loopQuant == 0 && t.widePending[f] {
+		return "" // the type-wide forget already takes every element cell
 	}
 	// A nil slice reaches nothing: the guard keeps a null header (a slice
 	// field) from being read for its slice_arr/slice_off, which it has not.
@@ -4447,9 +4466,9 @@ func (t *translator) ptrReach(expr string, ptr *types.Pointer, path []string) st
 		switch nonNil(s).(type) {
 		case *types.Pointer, *types.Slice, *types.Map:
 			// The pointee is itself a reference: its reach reads through ref,
-			// which this very term re-aims (acc(ref)), so the deeper cells
-			// cannot be re-read after the exhale. Refuse, never frame.
-			t.refuseReach(s)
+			// which this term re-aims, so those cells cannot be re-read after
+			// the exhale. Forget the pointer's own cell and closure (T247).
+			t.noteNestedWide(ptr)
 			return ""
 		case *types.Array:
 			// Only a scalar-element array reaches here (ptrField names no
@@ -4468,7 +4487,7 @@ func (t *translator) ptrReach(expr string, ptr *types.Pointer, path []string) st
 		return strings.Join(inner, " && ")
 	}
 	if slices.Contains(path, key) {
-		t.refuseCycle(ptr)
+		t.noteWide(ptr)
 		return ""
 	}
 	path = append(slices.Clone(path), key)
@@ -4478,7 +4497,7 @@ func (t *translator) ptrReach(expr string, ptr *types.Pointer, path []string) st
 	if t.fields[key] == nil {
 		return ""
 	}
-	t.heapFieldsFor(t.heapOwner(key), t.structType[key])
+	t.heapFieldsFor(t.heapOwner(key), t.structType[key], noSpan)
 	var parts []string
 	for _, f := range t.fields[key] {
 		loc := expr + "." + t.heapOwner(key) + "_" + f.name
@@ -4522,6 +4541,16 @@ func (t *translator) ptrReach(expr string, ptr *types.Pointer, path []string) st
 	return strings.Join(parts, " && ")
 }
 
+// elemProbeReach reports whether a nested container's element reach is a
+// per-slot permission under the pre-T331 walk: a nested container is not
+// injective, so it still refuses where the type-wide forget does not apply.
+func (t *translator) elemProbeReach(expr string, elem types.Type, path []string) bool {
+	old := t.elemProbe
+	t.elemProbe = true
+	defer func() { t.elemProbe = old }()
+	return t.elemReach(expr, elem, path) != ""
+}
+
 // elemReach is the cells an element or map value of type elem reaches when
 // read through expr, as a permission formula: a pointer's pointee fields, a
 // slice's backing-array elements (quantified over r, so it nests under the
@@ -4537,7 +4566,7 @@ func (t *translator) elemReach(expr string, elem types.Type, path []string) stri
 			key = "type:" + n.String()
 		}
 		if slices.Contains(path, key) {
-			t.refuseCycle(elem)
+			t.noteWide(elem)
 			return ""
 		}
 		path = append(slices.Clone(path), key)
@@ -4545,13 +4574,20 @@ func (t *translator) elemReach(expr string, elem types.Type, path []string) stri
 	var body string
 	switch e := nonNil(elem).(type) {
 	case *types.Pointer:
-		// A pointer element reaches its pointee: the pointee's fields (a
-		// pointer to a struct is the struct's fields) and what those fields'
-		// reference values reach. Built as a formula, each nilable hop
-		// guarded, so it nests under the caller's quantifier. No grant or
-		// capture: those re-aim the referent, which a nested reach cannot
-		// re-read (the top-level argFieldLocs re-aims instead).
-		body = t.ptrReach(expr, e, path)
+		if t.elemProbe {
+			body = t.ptrReach(expr, e, path) // what the nested probe refused on base
+			break
+		}
+		// Keep every refusal the per-slot walk made, then forget type-wide:
+		// two slots may hold the same pointer, so a per-slot permission on
+		// the pointee is not injective (T331).
+		n := len(t.errs)
+		t.ptrReach(expr, e, path)
+		if len(t.errs) > n {
+			return ""
+		}
+		t.noteNestedWide(e)
+		return ""
 	case *types.Slice:
 		f := t.sliceElem(elem)
 		if f == "" {
@@ -4562,7 +4598,7 @@ func (t *translator) elemReach(expr string, elem types.Type, path []string) stri
 		// A nested slice's elements read through loc, re-aimed by this very
 		// term, so their deeper reach cannot be re-read after the exhale:
 		// refuse, never frame.
-		if t.elemReach(loc, elemTypeOf(elem), path) != "" {
+		if t.elemProbeReach(loc, elemTypeOf(elem), path) {
 			t.refuseReach(elem)
 			return ""
 		}
@@ -4581,8 +4617,8 @@ func (t *translator) elemReach(expr string, elem types.Type, path []string) stri
 		// The value and key reach read through fld, re-aimed by this very
 		// term (acc(fld)), so they cannot be re-read after the exhale:
 		// refuse, never frame.
-		if t.elemReach(fld+"["+k+"]", e.Elem(), path) != "" ||
-			t.elemReach(k, e.Key(), path) != "" {
+		if t.elemProbeReach(fld+"["+k+"]", e.Elem(), path) ||
+			t.elemProbeReach(k, e.Key(), path) {
 			t.refuseReach(elem)
 			return ""
 		}
@@ -4682,7 +4718,7 @@ func (t *translator) argFieldLocs(expr string, typ types.Type, path []string, ca
 		return out
 	}
 	if slices.Contains(path, key) {
-		t.refuseCycle(typ)
+		t.noteWide(typ)
 		return nil
 	}
 	path = append(slices.Clone(path), key)
@@ -4692,7 +4728,7 @@ func (t *translator) argFieldLocs(expr string, typ types.Type, path []string, ca
 	if t.fields[key] == nil {
 		return nil
 	}
-	t.heapFieldsFor(t.heapOwner(key), t.structType[key])
+	t.heapFieldsFor(t.heapOwner(key), t.structType[key], noSpan)
 	var out []string
 	for _, f := range t.fields[key] {
 		loc := expr + "." + t.heapOwner(key) + "_" + f.name
@@ -4958,6 +4994,11 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 		if locs := t.argLocs[call]; len(locs) > 0 {
 			t.havocLocList(locs, map[string]bool{}, pre, indent, "a call with no contract can change this")
 		}
+	}
+	// W3 for a call with no re-entry: the opaque forget groups below are not
+	// emitted, so its self-referring fields still have to go type-wide.
+	if opaque && !t.dynamic[name] {
+		t.emitWideForget(pre, indent, "opaque call: only private locals keep their facts")
 	}
 	if !t.dynamic[name] {
 		return

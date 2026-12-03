@@ -226,8 +226,8 @@ func (fn *cxFunc) gnoName(v string, store map[string]bool) (name string, rank, p
 	}
 	base, prio := v, 1
 	switch {
-	case strings.HasSuffix(v, "_l"):
-		base, prio = strings.TrimSuffix(v, "_l"), 2
+	case strings.HasSuffix(v, "_l") || strings.HasSuffix(v, "_l$"):
+		base, prio = strings.TrimSuffix(strings.TrimSuffix(v, "$"), "_l"), 2
 	case cxShadowRe.MatchString(v):
 		base, prio = cxShadowRe.FindStringSubmatch(v)[1], 0
 	}
@@ -240,7 +240,7 @@ func (fn *cxFunc) gnoName(v string, store map[string]bool) (name string, rank, p
 	if !ok {
 		return "", 0, 0
 	}
-	if fn.params[base] && base == v && store[v+"_l"] {
+	if fn.params[base] && base == v && (store[v+"_l"] || store[v+"_l$"]) {
 		// A parameter the body assigns: the Viper parameter keeps the entry value.
 		return "old(" + base + ")", rank, 2
 	}
@@ -260,7 +260,7 @@ func (fn *cxFunc) typeOf(v string) string {
 			return fn.rtypes[i]
 		}
 	}
-	v = strings.TrimSuffix(v, "_l")
+	v = strings.TrimSuffix(strings.TrimSuffix(v, "$"), "_l")
 	if m := cxShadowRe.FindStringSubmatch(v); m != nil && !hasKey(fn.order, v) {
 		v = m[1]
 	}
@@ -291,9 +291,9 @@ func (sc *cxScope) whereLine(method string, m cxModel) string {
 
 	for _, v := range m.store {
 		vname := v.name
-		cell := strings.HasSuffix(vname, "_c") && v.typ == "Ref"
+		cell := (strings.HasSuffix(vname, "_c") || strings.HasSuffix(vname, "_c$")) && v.typ == "Ref"
 		if cell {
-			vname = strings.TrimSuffix(vname, "_c")
+			vname = strings.TrimSuffix(strings.TrimSuffix(vname, "$"), "_c")
 		}
 		name, rank, prio := fn.gnoName(vname, store)
 		if name == "" {

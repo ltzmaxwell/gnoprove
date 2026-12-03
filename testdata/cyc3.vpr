@@ -275,6 +275,9 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// Sized integers: the VM wraps on overflow, and so does this model.
+function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
+
 // A: heap fields for *A, an ADT for A by value
 field A_B: Ref
 adt A_v {
@@ -301,7 +304,194 @@ method fnvalue_Ref_r(fval: Ref, a0: Ref)
 // exported function can reach is forgotten after it
 method slot_reentry()
 
-// W: not translated: its contract below is ASSUMED, not checked
-method W(cb: Ref)
-  returns (res0: Int)
+method W(cb: Ref) returns (res0: Int)
   ensures res0 == 1
+{
+  var tmp0: Ref
+  var b3: Ref
+  var tmp1: Ref
+  var a3: Ref
+  var tmp2: Ref
+  var b2: Ref
+  var tmp3: Ref
+  var a2: Ref
+  var tmp4: Ref
+  var b1: Ref
+  var tmp5: Ref
+  var a: Ref
+  var tmp6: Ref
+  var tmp7: Ref
+  var tmp8: Ref
+  var tmp9: Ref
+  var tmp10: Ref
+  var tmp11: Ref
+  var tmp12: Ref
+  var tmp13: Ref
+  var held14: Perm
+  var held15: Perm
+  var held16: Perm
+  var held20: Perm
+  var held21: Perm
+  var held22: Perm
+  var held23: Perm
+  var held24: Perm
+  var held25: Perm
+  var held26: Perm
+  var held27: Perm
+  var held28: Perm
+  var held29: Perm
+  var held30: Perm
+  var held31: Perm
+  var held32: Perm
+  var held33: Perm
+  var held34: Perm
+  var held35: Perm
+  var held36: Perm
+  var held37: Perm
+  tmp0 := new(B_A, B_V)
+  inhale typeOf(tmp0) == 1
+  tmp0.B_A := null
+  tmp0.B_V := 1
+  b3 := tmp0
+  tmp1 := new(A_B)
+  inhale typeOf(tmp1) == 2
+  tmp1.A_B := b3
+  a3 := tmp1
+  tmp2 := new(B_A, B_V)
+  inhale typeOf(tmp2) == 1
+  tmp2.B_A := a3
+  tmp2.B_V := 0
+  b2 := tmp2
+  tmp3 := new(A_B)
+  inhale typeOf(tmp3) == 2
+  tmp3.A_B := b2
+  a2 := tmp3
+  tmp4 := new(B_A, B_V)
+  inhale typeOf(tmp4) == 1
+  tmp4.B_A := a2
+  tmp4.B_V := 0
+  b1 := tmp4
+  tmp5 := new(A_B)
+  inhale typeOf(tmp5) == 2
+  tmp5.A_B := b1
+  a := tmp5
+  fnvalue_Ref_r(cb, a)
+  if (perm(a.A_B) > none) {
+    tmp6 := a.A_B
+  } else {
+    tmp6 := null
+  }
+  if (perm(a2.A_B) > none) {
+    tmp7 := a2.A_B
+  } else {
+    tmp7 := null
+  }
+  if (perm(a3.A_B) > none) {
+    tmp8 := a3.A_B
+  } else {
+    tmp8 := null
+  }
+  if (perm(b1.B_A) > none) {
+    tmp9 := b1.B_A
+  } else {
+    tmp9 := null
+  }
+  if (perm(b2.B_A) > none) {
+    tmp10 := b2.B_A
+  } else {
+    tmp10 := null
+  }
+  if (perm(b3.B_A) > none) {
+    tmp11 := b3.B_A
+  } else {
+    tmp11 := null
+  }
+  slot_reentry()
+  if (perm(a.A_B) > none) {
+    tmp12 := a.A_B
+  } else {
+    tmp12 := null
+  }
+  if (perm(tmp12.B_A) > none) {
+    tmp13 := tmp12.B_A
+  } else {
+    tmp13 := null
+  }
+  held14 := perm(a.A_B)
+  exhale acc(a.A_B, held14) // a call through an interface can re-enter and change this
+  inhale acc(a.A_B, held14)
+  held15 := perm(tmp12.B_A)
+  exhale acc(tmp12.B_A, held15) // a call through an interface can re-enter and change this
+  inhale acc(tmp12.B_A, held15)
+  held16 := perm(tmp12.B_V)
+  exhale acc(tmp12.B_V, held16) // a call through an interface can re-enter and change this
+  inhale acc(tmp12.B_V, held16)
+  label opq_f17
+  exhale forall hr0: Ref :: { hr0.A_B } acc(hr0.A_B, perm(hr0.A_B)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.A_B } acc(hr0.A_B, old[opq_f17](perm(hr0.A_B)))
+  label opq_f18
+  exhale forall hr0: Ref :: { hr0.B_A } acc(hr0.B_A, perm(hr0.B_A)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.B_A } acc(hr0.B_A, old[opq_f18](perm(hr0.B_A)))
+  label opq_f19
+  exhale forall hr0: Ref :: { hr0.B_V } acc(hr0.B_V, perm(hr0.B_V)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.B_V } acc(hr0.B_V, old[opq_f19](perm(hr0.B_V)))
+  held20 := perm(a.A_B)
+  exhale acc(a.A_B, held20) // opaque call: only private locals keep their facts
+  inhale acc(a.A_B, held20)
+  held21 := perm(tmp6.B_A)
+  exhale acc(tmp6.B_A, held21) // opaque call: only private locals keep their facts
+  inhale acc(tmp6.B_A, held21)
+  held22 := perm(tmp6.B_V)
+  exhale acc(tmp6.B_V, held22) // opaque call: only private locals keep their facts
+  inhale acc(tmp6.B_V, held22)
+  held23 := perm(a2.A_B)
+  exhale acc(a2.A_B, held23) // opaque call: only private locals keep their facts
+  inhale acc(a2.A_B, held23)
+  held24 := perm(tmp7.B_A)
+  exhale acc(tmp7.B_A, held24) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.B_A, held24)
+  held25 := perm(tmp7.B_V)
+  exhale acc(tmp7.B_V, held25) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.B_V, held25)
+  held26 := perm(a3.A_B)
+  exhale acc(a3.A_B, held26) // opaque call: only private locals keep their facts
+  inhale acc(a3.A_B, held26)
+  held27 := perm(tmp8.B_A)
+  exhale acc(tmp8.B_A, held27) // opaque call: only private locals keep their facts
+  inhale acc(tmp8.B_A, held27)
+  held28 := perm(tmp8.B_V)
+  exhale acc(tmp8.B_V, held28) // opaque call: only private locals keep their facts
+  inhale acc(tmp8.B_V, held28)
+  held29 := perm(b1.B_A)
+  exhale acc(b1.B_A, held29) // opaque call: only private locals keep their facts
+  inhale acc(b1.B_A, held29)
+  held30 := perm(tmp9.A_B)
+  exhale acc(tmp9.A_B, held30) // opaque call: only private locals keep their facts
+  inhale acc(tmp9.A_B, held30)
+  held31 := perm(b1.B_V)
+  exhale acc(b1.B_V, held31) // opaque call: only private locals keep their facts
+  inhale acc(b1.B_V, held31)
+  held32 := perm(b2.B_A)
+  exhale acc(b2.B_A, held32) // opaque call: only private locals keep their facts
+  inhale acc(b2.B_A, held32)
+  held33 := perm(tmp10.A_B)
+  exhale acc(tmp10.A_B, held33) // opaque call: only private locals keep their facts
+  inhale acc(tmp10.A_B, held33)
+  held34 := perm(b2.B_V)
+  exhale acc(b2.B_V, held34) // opaque call: only private locals keep their facts
+  inhale acc(b2.B_V, held34)
+  held35 := perm(b3.B_A)
+  exhale acc(b3.B_A, held35) // opaque call: only private locals keep their facts
+  inhale acc(b3.B_A, held35)
+  held36 := perm(tmp11.A_B)
+  exhale acc(tmp11.A_B, held36) // opaque call: only private locals keep their facts
+  inhale acc(tmp11.A_B, held36)
+  held37 := perm(b3.B_V)
+  exhale acc(b3.B_V, held37) // opaque call: only private locals keep their facts
+  inhale acc(b3.B_V, held37)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  inhale inI64(b3.B_V)
+  res0 := b3.B_V
+}

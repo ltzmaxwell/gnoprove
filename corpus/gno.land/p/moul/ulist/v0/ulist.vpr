@@ -301,9 +301,6 @@ adt Entry_v {
 }
 
 // treeNode: heap fields for *treeNode, an ADT for treeNode by value
-field treeNode_data: Ref
-field treeNode_left: Ref
-field treeNode_right: Ref
 adt treeNode_v {
   treeNode_v_mk(treeNode_v_data: Ref, treeNode_v_left: Ref, treeNode_v_right: Ref)
 }
@@ -332,6 +329,21 @@ method IList_Iterator(self: Ref, start: Int, end: Int, cb: Ref)
   returns (r0: Bool)
 method IList_IteratorByOffset(self: Ref, offset: Int, count: Int, cb: Ref)
   returns (r0: Bool)
+
+// anon93c3bda18c08774e, an anonymous struct, keyed by its fields
+adt anon93c3bda18c08774e_v {
+  anon93c3bda18c08774e_v_mk(anon93c3bda18c08774e_v_Index: Int, anon93c3bda18c08774e_v_Value: Ref)
+}
+
+// anon4b5a74eb8d518671, an anonymous struct, keyed by its fields
+adt anon4b5a74eb8d518671_v {
+  anon4b5a74eb8d518671_v_mk(anon4b5a74eb8d518671_v_data: Ref, anon4b5a74eb8d518671_v_left: Ref, anon4b5a74eb8d518671_v_right: Ref)
+}
+
+// anon1204f62c4f03c3bd, an anonymous struct, keyed by its fields
+adt anon1204f62c4f03c3bd_v {
+  anon1204f62c4f03c3bd_v_mk(anon1204f62c4f03c3bd_v_root: Ref, anon1204f62c4f03c3bd_v_totalSize: Int, anon1204f62c4f03c3bd_v_activeSize: Int)
+}
 
 // Elements of a slice of struct values: a value, so not a Ref.
 field elem_Entry_v: Entry_v
@@ -388,6 +400,54 @@ function glob_ErrDeleted(): Ref
 // anything, so it promises nothing and may call back in
 method fnvalue_Int_Ref_r_Bool(fval: Ref, a0: Int, a1: Ref)
   returns (r0: Bool)
+// *anon93c3bda18c08774e, declared outside this file: its heap fields
+// *anon4b5a74eb8d518671, declared outside this file: its heap fields
+field anon4b5a74eb8d518671_data: Ref
+field anon4b5a74eb8d518671_left: Ref
+field anon4b5a74eb8d518671_right: Ref
+// *anon1204f62c4f03c3bd, declared outside this file: its heap fields
+// Entry by value, seen as an interface: an injective bridge
+domain Box_Entry {
+  function box_Entry(v: Entry_v): Ref
+  function unbox_Entry(r: Ref): Entry_v
+  axiom { forall v: Entry_v :: {box_Entry(v)} unbox_Entry(box_Entry(v)) == v }
+  axiom { forall v: Entry_v :: {box_Entry(v)} typeOf(box_Entry(v)) == 2 }
+}
+// List by value, seen as an interface: an injective bridge
+domain Box_List {
+  function box_List(v: List_v): Ref
+  function unbox_List(r: Ref): List_v
+  axiom { forall v: List_v :: {box_List(v)} unbox_List(box_List(v)) == v }
+  axiom { forall v: List_v :: {box_List(v)} typeOf(box_List(v)) == 3 }
+}
+// treeNode by value, seen as an interface: an injective bridge
+domain Box_treeNode {
+  function box_treeNode(v: treeNode_v): Ref
+  function unbox_treeNode(r: Ref): treeNode_v
+  axiom { forall v: treeNode_v :: {box_treeNode(v)} unbox_treeNode(box_treeNode(v)) == v }
+  axiom { forall v: treeNode_v :: {box_treeNode(v)} typeOf(box_treeNode(v)) == 4 }
+}
+// anon93c3bda18c08774e by value, seen as an interface: an injective bridge
+domain Box_anon93c3bda18c08774e {
+  function box_anon93c3bda18c08774e(v: anon93c3bda18c08774e_v): Ref
+  function unbox_anon93c3bda18c08774e(r: Ref): anon93c3bda18c08774e_v
+  axiom { forall v: anon93c3bda18c08774e_v :: {box_anon93c3bda18c08774e(v)} unbox_anon93c3bda18c08774e(box_anon93c3bda18c08774e(v)) == v }
+  axiom { forall v: anon93c3bda18c08774e_v :: {box_anon93c3bda18c08774e(v)} typeOf(box_anon93c3bda18c08774e(v)) == 5 }
+}
+// anon4b5a74eb8d518671 by value, seen as an interface: an injective bridge
+domain Box_anon4b5a74eb8d518671 {
+  function box_anon4b5a74eb8d518671(v: anon4b5a74eb8d518671_v): Ref
+  function unbox_anon4b5a74eb8d518671(r: Ref): anon4b5a74eb8d518671_v
+  axiom { forall v: anon4b5a74eb8d518671_v :: {box_anon4b5a74eb8d518671(v)} unbox_anon4b5a74eb8d518671(box_anon4b5a74eb8d518671(v)) == v }
+  axiom { forall v: anon4b5a74eb8d518671_v :: {box_anon4b5a74eb8d518671(v)} typeOf(box_anon4b5a74eb8d518671(v)) == 6 }
+}
+// anon1204f62c4f03c3bd by value, seen as an interface: an injective bridge
+domain Box_anon1204f62c4f03c3bd {
+  function box_anon1204f62c4f03c3bd(v: anon1204f62c4f03c3bd_v): Ref
+  function unbox_anon1204f62c4f03c3bd(r: Ref): anon1204f62c4f03c3bd_v
+  axiom { forall v: anon1204f62c4f03c3bd_v :: {box_anon1204f62c4f03c3bd(v)} unbox_anon1204f62c4f03c3bd(box_anon1204f62c4f03c3bd(v)) == v }
+  axiom { forall v: anon1204f62c4f03c3bd_v :: {box_anon1204f62c4f03c3bd(v)} typeOf(box_anon1204f62c4f03c3bd(v)) == 7 }
+}
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -448,7 +508,7 @@ method List_Append(l: Ref, values: Ref)
     index := l.List_totalSize
     tmp8 := List_findNode(l, index, true)
     node := tmp8
-    node.treeNode_data := value
+    node.anon4b5a74eb8d518671_data := value
     inhale inI64(l.List_totalSize)
     l.List_totalSize := wrapI64(l.List_totalSize + 1)
     inhale inI64(l.List_activeSize)
@@ -473,7 +533,7 @@ method List_Get(l: Ref, index: Int) returns (res0: Ref)
     res0 := null
     goto ret_end
   }
-  res0 := node.treeNode_data
+  res0 := node.anon4b5a74eb8d518671_data
   label ret_end
 }
 
@@ -534,12 +594,12 @@ method List_Delete(l: Ref, indices: Ref) returns (res0: Ref)
     }
     tmp17 := List_findNode(l, index, false)
     node := tmp17
-    if (((node == null) || (node.treeNode_data == null))) {
+    if (((node == null) || (node.anon4b5a74eb8d518671_data == null))) {
       opq_via := true
       res0 := glob_ErrDeleted()
       goto ret_end
     }
-    node.treeNode_data := null
+    node.anon4b5a74eb8d518671_data := null
     inhale inI64(l.List_activeSize)
     l.List_activeSize := wrapI64(l.List_activeSize - 1)
     i_range := i_range + 1
@@ -568,15 +628,15 @@ method List_Set_g(l: Ref, index: Int, value: Ref) returns (res0: Ref)
     res0 := glob_ErrOutOfBounds()
     goto ret_end
   }
-  if (((value != null) && (node.treeNode_data == null))) {
+  if (((value != null) && (node.anon4b5a74eb8d518671_data == null))) {
     inhale inI64(l.List_activeSize)
     l.List_activeSize := wrapI64(l.List_activeSize + 1)
   }
-  if (((value == null) && (node.treeNode_data != null))) {
+  if (((value == null) && (node.anon4b5a74eb8d518671_data != null))) {
     inhale inI64(l.List_activeSize)
     l.List_activeSize := wrapI64(l.List_activeSize - 1)
   }
-  node.treeNode_data := value
+  node.anon4b5a74eb8d518671_data := value
   res0 := null
   label ret_end
 }
@@ -633,14 +693,14 @@ method List_findNode(l: Ref, index: Int, create: Bool) returns (res0: Ref)
   ensures acc(l.List_root) && acc(l.List_totalSize, 1/2)
 {
   var opq_via: Bool
-  var tmp25: Ref
+  var tmp74: Ref
   var node: Ref
   var bits: Int
   var n: Int
   var level: Int
   var bit: Bool
-  var tmp26: Ref
-  var tmp27: Ref
+  var tmp75: Ref
+  var tmp76: Ref
   inhale perm(l.List_totalSize) > none ==> inI64(l.List_totalSize)
   inhale perm(l.List_activeSize) > none ==> inI64(l.List_activeSize)
   inhale inI64(index)
@@ -658,12 +718,12 @@ method List_findNode(l: Ref, index: Int, create: Bool) returns (res0: Ref)
       res0 := null
       goto ret_end
     }
-    tmp25 := new(treeNode_data, treeNode_left, treeNode_right)
-    inhale typeOf(tmp25) == 2
-    tmp25.treeNode_data := null
-    tmp25.treeNode_left := null
-    tmp25.treeNode_right := null
-    l.List_root := tmp25
+    tmp74 := new(anon4b5a74eb8d518671_data, anon4b5a74eb8d518671_left, anon4b5a74eb8d518671_right)
+    inhale typeOf(tmp74) == 8
+    tmp74.anon4b5a74eb8d518671_data := null
+    tmp74.anon4b5a74eb8d518671_left := null
+    tmp74.anon4b5a74eb8d518671_right := null
+    l.List_root := tmp74
     res0 := l.List_root
     goto ret_end
   }
@@ -684,35 +744,35 @@ method List_findNode(l: Ref, index: Int, create: Bool) returns (res0: Ref)
   {
     bit := (bAnd(index, wrapI64(bShl(1, wrapU64(level)))) != 0)
     if (bit) {
-      if ((node.treeNode_right == null)) {
+      if ((node.anon4b5a74eb8d518671_right == null)) {
         if ((!create)) {
           opq_via := true
           res0 := null
           goto ret_end
         }
-        tmp26 := new(treeNode_data, treeNode_left, treeNode_right)
-        inhale typeOf(tmp26) == 2
-        tmp26.treeNode_data := null
-        tmp26.treeNode_left := null
-        tmp26.treeNode_right := null
-        node.treeNode_right := tmp26
+        tmp75 := new(anon4b5a74eb8d518671_data, anon4b5a74eb8d518671_left, anon4b5a74eb8d518671_right)
+        inhale typeOf(tmp75) == 8
+        tmp75.anon4b5a74eb8d518671_data := null
+        tmp75.anon4b5a74eb8d518671_left := null
+        tmp75.anon4b5a74eb8d518671_right := null
+        node.anon4b5a74eb8d518671_right := tmp75
       }
-      node := node.treeNode_right
+      node := node.anon4b5a74eb8d518671_right
     } else {
-      if ((node.treeNode_left == null)) {
+      if ((node.anon4b5a74eb8d518671_left == null)) {
         if ((!create)) {
           opq_via := true
           res0 := null
           goto ret_end
         }
-        tmp27 := new(treeNode_data, treeNode_left, treeNode_right)
-        inhale typeOf(tmp27) == 2
-        tmp27.treeNode_data := null
-        tmp27.treeNode_left := null
-        tmp27.treeNode_right := null
-        node.treeNode_left := tmp27
+        tmp76 := new(anon4b5a74eb8d518671_data, anon4b5a74eb8d518671_left, anon4b5a74eb8d518671_right)
+        inhale typeOf(tmp76) == 8
+        tmp76.anon4b5a74eb8d518671_data := null
+        tmp76.anon4b5a74eb8d518671_left := null
+        tmp76.anon4b5a74eb8d518671_right := null
+        node.anon4b5a74eb8d518671_left := tmp76
       }
-      node := node.treeNode_left
+      node := node.anon4b5a74eb8d518671_left
     }
     level := wrapI64(level - 1)
   }
@@ -726,12 +786,12 @@ method List_MustDelete(l: Ref, indices: Ref)
   requires indices.slice_len >= 0 && indices.slice_off >= 0 && indices.slice_len <= indices.slice_cap
   ensures acc(l.List_root) && acc(l.List_totalSize, 1/2) && acc(l.List_activeSize)
 {
-  var tmp28: Ref
+  var tmp77: Ref
   var err: Ref
   inhale perm(l.List_totalSize) > none ==> inI64(l.List_totalSize)
   inhale perm(l.List_activeSize) > none ==> inI64(l.List_activeSize)
-  tmp28 := List_Delete(l, indices)
-  err := tmp28
+  tmp77 := List_Delete(l, indices)
+  err := tmp77
   if ((err != null)) {
     assume false // panic
   }
@@ -742,7 +802,7 @@ method List_MustGet(l: Ref, index: Int) returns (res0: Ref)
   requires l != null && index >= 0 && index < l.List_totalSize
   ensures acc(l.List_root) && acc(l.List_totalSize, 1/2)
 {
-  var tmp29: Ref
+  var tmp78: Ref
   var value: Ref
   inhale perm(l.List_totalSize) > none ==> inI64(l.List_totalSize)
   inhale perm(l.List_activeSize) > none ==> inI64(l.List_activeSize)
@@ -750,8 +810,8 @@ method List_MustGet(l: Ref, index: Int) returns (res0: Ref)
   if ((((l == null) || (index < 0)) || (index >= l.List_totalSize))) {
     assume false // panic
   }
-  tmp29 := List_Get(l, index)
-  value := tmp29
+  tmp78 := List_Get(l, index)
+  value := tmp78
   if ((value == null)) {
     assume false // panic
   }
@@ -763,13 +823,13 @@ method List_MustSet(l: Ref, index: Int, value: Ref)
   requires l != null && index >= 0 && index < l.List_totalSize
   ensures acc(l.List_root) && acc(l.List_totalSize) && acc(l.List_activeSize)
 {
-  var tmp30: Ref
+  var tmp79: Ref
   var err: Ref
   inhale perm(l.List_totalSize) > none ==> inI64(l.List_totalSize)
   inhale perm(l.List_activeSize) > none ==> inI64(l.List_activeSize)
   inhale inI64(index)
-  tmp30 := List_Set_g(l, index, value)
-  err := tmp30
+  tmp79 := List_Set_g(l, index, value)
+  err := tmp79
   if ((err != null)) {
     assume false // panic
   }

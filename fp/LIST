@@ -1,0 +1,39 @@
+# Every false proof found on this line and whether it still reproduces.
+# name id status verdict vm-test mode claim
+append_any_skips_box T266 open VERIFIES - plain A pointer appended to []any skips the type-tag box; s[0]==s[1] is asserted, VM false
+byte_rune_one_type T260 open VERIFIES - plain byte/uint8 and rune/int32 are one Gno type; any(*byte)!=any(*uint8) is asserted, VM false
+cell_name_collides_local T267 closed FAILS fp/cell_name_collides_local/vm_test.gno plain The cell a_c of an address-taken local equals a program local a_c; result==2 is asserted, VM 1
+crossing_call_caller_cur T262 open FAILS - plain A crossing call gave the callee the caller's cur; VM oracles in oracle/, no gno test yet
+separation_premise_value_param T265 open FAILS fp/separation_premise_value_param/vm_test.gno plain owns(*) on a struct value's pointer fields assumes they are disjoint; result==1 is asserted, VM 2
+fnvalue_map_callback T208 closed FAILS fp/fnvalue_map_callback/vm_test.gno plain A callback write through a map is forgotten; result==0 is asserted, VM 7
+whole_global_field_twice T197 closed REFUSED fp/whole_global_field_twice/vm_test.gno plain A global's field granted twice is refused, not mis-proved; result==7 is asserted, VM 1
+owns_whole_global T269 closed REFUSED fp/owns_whole_global/vm_test.gno plain owns(G) on a whole global has no location and is refused; result==7 is asserted, VM 1
+pure_impossible_precondition T314 open REFUSED - plain vacuity miss: a pure function's requires false is never probed, so its ensures is vacuously proved
+range_array_element_pointer T259 closed FAILS fp/range_array_element_pointer/vm_test.gno plain A write through an element pointer is not seen by the range copy; result==3 is asserted, VM 9
+range_array_element_write T259 closed FAILS fp/range_array_element_write/vm_test.gno plain A write to a[2] is not seen by the range copy; result==9 is asserted, VM 3
+range_array_subject_reassigned T259 closed REFUSED fp/range_array_subject_reassigned/vm_test.gno plain A range over a reassigned array subject used to verify; result==10 is asserted, VM 1
+range_named_pointer T259 closed FAILS fp/range_named_pointer/vm_test.gno plain A dereferenced pointer range subject re-reads writes; result==9 is asserted, VM 3
+range_subject_append T259 closed FAILS fp/range_subject_append/vm_test.gno plain append during a range does not extend the iteration; result==6 is asserted, VM 3
+range_subject_closure T259 closed REFUSED fp/range_subject_closure/vm_test.gno plain A closure shrinks the range subject mid-loop; result==1 is asserted, VM 3
+range_subject_reassigned K92 closed FAILS fp/range_subject_reassigned/vm_test.gno plain The range subject p.S is re-read after reassignment; result==1 is asserted, VM 3
+range_subject_shadowed T259 closed FAILS fp/range_subject_shadowed/vm_test.gno plain A shadowed name inside the loop is not the range subject; result==1 is asserted, VM 3
+realms_vacuous_nopanic T315 open REFUSED - realms:realms A vacuity miss: the nopanic-if condition is impossible, so the claim promises nothing; a panic alone does not disprove it
+refused_entry_reentry K72 closed REFUSED fp/refused_entry_reentry/vm_test.gno plain A refused exported writer drops out of the re-entry set; g==0 is asserted, VM 7
+separation_premise_package_global T265 closed REFUSED fp/separation_premise_package_global/vm_test.gno plain A package-global holder gets no separation premise; result==1 is asserted, VM 2
+wrapped_clause_nbsp K94 open ERROR - plain A NBSP before a clause keeps raw mode and drops the line; fails only through INTERNAL, so never closes
+sibdirect_scalar_global T313 closed FAILS fp/sibdirect_scalar_global/vm_test.gno dir:pkg A scalar package var written only by a sibling-file body; the whole package form now fails the claim (VM 7)
+string_literal_ghost_block T319 open VERIFIES - plain A /*@raw*/ block inside a string literal is mis-scanned; over-refusal, fail-closed, no false proof
+ghost_g_suffix_collision T320 open FAILS - plain ghostCollision compares after ident() renaming; a _g raw-Viper collision is not refused; no source witness
+realm_exported_any_caller T286 open FAILS - realms:realms -realms assumes the only caller of an exported realm function is the one in the directory; VM -1
+opaque_call_not_forgotten K73 closed FAILS fp/opaque_call_not_forgotten/vm_test.gno plain A local-interface method call does not forget what its pointer argument reaches; result==0 asserted, VM 7
+grant_inhale_no_exhale K74 open ERROR - plain grant: terms inhale a permission with no exhale; under --exhaleMode 1 ptr_ptr_ptr verified false; latent
+iface_errfld_mapkey T348 closed REFUSED fp/iface_errfld_mapkey/vm_test.gno plain A map key with an interface part matches its NaN key under Viper ==; res==true is asserted, VM false
+owns_struct_value_separation T197 closed REFUSED fp/owns_struct_value_separation/vm_test.gno plain owns(v) on a struct value grants full perms on its pointer fields; result==1 asserted, VM 2
+cyclic_type_four_hops T207 closed FAILS fp/cyclic_type_four_hops/vm_test.gno plain A write four L hops down a cyclic type is forgotten; result==1 asserted, VM 99
+fnvalue_map_of_map T208 closed FAILS fp/fnvalue_map_of_map/vm_test.gno plain A callback writing a map-of-map value is not forgotten; result==0 asserted, VM 1
+fnvalue_slice_depth_three T208 open ERROR - plain Slice reach is one level deep; a [][][]int write leaks; result==0 asserted, VM 1
+fnvalue_slice_pointer_slice_field T208 open ERROR - plain A []*S element's slice field reach is not forgotten; result==0 asserted, VM 1
+fnvalue_slice_struct_pointer T208 closed FAILS fp/fnvalue_slice_struct_pointer/vm_test.gno plain A []S element's pointer field is not forgotten; result==0 asserted, VM 1
+wrapped_realm_invariant K97,T264 open VERIFIES - plain A realm invariant wrapped over two lines loses its second line; total==7 asserted, VM 1
+map_interface_key_skips_box K99,T266 closed REFUSED fp/map_interface_key_skips_box/vm_test.gno plain A map with an interface key skips the pointer type-tag box; m[t]==2 asserted, VM false
+range_map_subject_reassigned K96,T259 closed FAILS fp/range_map_subject_reassigned/vm_test.gno plain A range over p.M whose body reassigns p.M now fails the tool's map invariant; result==100 asserted, VM 1

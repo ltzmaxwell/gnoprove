@@ -649,6 +649,61 @@ adt hub_Thread_v {
   hub_Thread_v_mk(hub_Thread_v_id: Int, hub_Thread_v_originalBoardID: Int, hub_Thread_v_originalThreadID: Int, hub_Thread_v_boardID: Int, hub_Thread_v_title: Seq[Int], hub_Thread_v_body: Seq[Int], hub_Thread_v_hidden: Bool, hub_Thread_v_readonly: Bool, hub_Thread_v_commentCount: Int, hub_Thread_v_repostCount: Int, hub_Thread_v_flagCount: Int, hub_Thread_v_creator: Seq[Int], hub_Thread_v_createdAt: Int, hub_Thread_v_updatedAt: Int)
 }
 
+// boards_Flag, declared in another package
+adt boards_Flag_v {
+  boards_Flag_v_mk(boards_Flag_v_User: Seq[Int], boards_Flag_v_Reason: Seq[Int])
+}
+
+// boards_Post, declared in another package
+adt boards_Post_v {
+  boards_Post_v_mk(boards_Post_v_ID: Int, boards_Post_v_ParentID: Int, boards_Post_v_ThreadID: Int, boards_Post_v_OriginalBoardID: Int, boards_Post_v_Board: Ref, boards_Post_v_Title: Seq[Int], boards_Post_v_Body: Seq[Int], boards_Post_v_Hidden: Bool, boards_Post_v_Readonly: Bool, boards_Post_v_Replies: Ref, boards_Post_v_Reposts: Ref, boards_Post_v_Flags: Ref, boards_Post_v_Creator: Seq[Int], boards_Post_v_Meta: Ref, boards_Post_v_CreatedAt: time_Time_v, boards_Post_v_UpdatedAt: time_Time_v)
+}
+
+// boards_User, declared in another package
+adt boards_User_v {
+  boards_User_v_mk(boards_User_v_Address: Seq[Int], boards_User_v_Roles: Ref)
+}
+
+// mdtable_Table, declared in another package
+adt mdtable_Table_v {
+  mdtable_Table_v_mk(mdtable_Table_v_Headers: Ref, mdtable_Table_v_Rows: Ref)
+}
+
+// realmpath_Request, declared in another package
+adt realmpath_Request_v {
+  realmpath_Request_v_mk(realmpath_Request_v_Path: Seq[Int], realmpath_Request_v_Query: Ref, realmpath_Request_v_Realm: Seq[Int])
+}
+
+// mdalert_Alert, declared in another package
+adt mdalert_Alert_v {
+  mdalert_Alert_v_mk(mdalert_Alert_v_Type: Seq[Int], mdalert_Alert_v_Title: Seq[Int], mdalert_Alert_v_Message: Seq[Int], mdalert_Alert_v_Folded: Bool)
+}
+
+// mux_Request, declared in another package
+adt mux_Request_v {
+  mux_Request_v_mk(mux_Request_v_Path: Seq[Int], mux_Request_v_RawPath: Seq[Int], mux_Request_v_HandlerPath: Seq[Int], mux_Request_v_Query: Ref)
+}
+
+// mux_Router, declared in another package
+adt mux_Router_v {
+  mux_Router_v_mk(mux_Router_v_routes: Ref, mux_Router_v_NotFoundHandler: Ref)
+}
+
+// mux_Handler, declared in another package
+adt mux_Handler_v {
+  mux_Handler_v_mk(mux_Handler_v_Pattern: Seq[Int], mux_Handler_v_Fn: Ref, mux_Handler_v_FnRlm: Ref)
+}
+
+// BoardMeta, declared in another package
+adt BoardMeta_v {
+  BoardMeta_v_mk(BoardMeta_v_HiddenThreads: Ref)
+}
+
+// ThreadMeta, declared in another package
+adt ThreadMeta_v {
+  ThreadMeta_v_mk(ThreadMeta_v_AllReplies: Ref)
+}
+
 // bptree_BPTree, declared in another package
 adt bptree_BPTree_v {
   bptree_BPTree_v_mk(bptree_BPTree_v_root: Ref, bptree_BPTree_v_size: Int, bptree_BPTree_v_fanout: Int)
@@ -659,6 +714,9 @@ adt anonf144ff391f7a317b_v {
   anonf144ff391f7a317b_v_mk(anonf144ff391f7a317b_v_realm: Bool, anonf144ff391f7a317b_v_realmMembers: Bool)
 }
 
+// A Gno map is a reference, so its contents sit in an object.
+field map_Str_Ref: Map[Seq[Int], Ref]
+
 // Elements of a slice of struct values: a value, so not a Ref.
 field elem_hub_Board_v: hub_Board_v
 field elem_hub_Comment_v: hub_Comment_v
@@ -666,6 +724,7 @@ field elem_hub_Flag_v: hub_Flag_v
 field elem_Invite_v: Invite_v
 field elem_hub_Member_v: hub_Member_v
 field elem_hub_Thread_v: hub_Thread_v
+field elem_mux_Handler_v: mux_Handler_v
 
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
@@ -832,6 +891,60 @@ field boards_Board_Creator: Seq[Int]
 field boards_Board_Meta: Ref
 field boards_Board_CreatedAt: time_Time_v
 field boards_Board_UpdatedAt: time_Time_v
+// *Invite, declared outside this file: its heap fields
+field Invite_User: Seq[Int]
+field Invite_Role: Seq[Int]
+// *boards_Flag, declared outside this file: its heap fields
+field boards_Flag_User: Seq[Int]
+field boards_Flag_Reason: Seq[Int]
+// *boards_Post, declared outside this file: its heap fields
+field boards_Post_ID: Int
+field boards_Post_ParentID: Int
+field boards_Post_ThreadID: Int
+field boards_Post_OriginalBoardID: Int
+field boards_Post_Board: Ref
+field boards_Post_Title: Seq[Int]
+field boards_Post_Body: Seq[Int]
+field boards_Post_Hidden: Bool
+field boards_Post_Readonly: Bool
+field boards_Post_Replies: Ref
+field boards_Post_Reposts: Ref
+field boards_Post_Flags: Ref
+field boards_Post_Creator: Seq[Int]
+field boards_Post_Meta: Ref
+field boards_Post_CreatedAt: time_Time_v
+field boards_Post_UpdatedAt: time_Time_v
+// *boards_User, declared outside this file: its heap fields
+field boards_User_Address: Seq[Int]
+field boards_User_Roles: Ref
+// *mdtable_Table, declared outside this file: its heap fields
+field mdtable_Table_Headers: Ref
+field mdtable_Table_Rows: Ref
+// *realmpath_Request, declared outside this file: its heap fields
+field realmpath_Request_Path: Seq[Int]
+field realmpath_Request_Query: Ref
+field realmpath_Request_Realm: Seq[Int]
+// *mdalert_Alert, declared outside this file: its heap fields
+field mdalert_Alert_Type: Seq[Int]
+field mdalert_Alert_Title: Seq[Int]
+field mdalert_Alert_Message: Seq[Int]
+field mdalert_Alert_Folded: Bool
+// *mux_Request, declared outside this file: its heap fields
+field mux_Request_Path: Seq[Int]
+field mux_Request_RawPath: Seq[Int]
+field mux_Request_HandlerPath: Seq[Int]
+field mux_Request_Query: Ref
+// *mux_Router, declared outside this file: its heap fields
+field mux_Router_routes: Ref
+field mux_Router_NotFoundHandler: Ref
+// *mux_Handler, declared outside this file: its heap fields
+field mux_Handler_Pattern: Seq[Int]
+field mux_Handler_Fn: Ref
+field mux_Handler_FnRlm: Ref
+// *BoardMeta, declared outside this file: its heap fields
+field BoardMeta_HiddenThreads: Ref
+// *ThreadMeta, declared outside this file: its heap fields
+field ThreadMeta_AllReplies: Ref
 // The package's own state; see globals.go.
 function globals(): Ref
 // gBannedUsers, declared in another file of this package.

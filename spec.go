@@ -699,6 +699,9 @@ func (t *translator) annotationsAbove(line int) []string {
 	var raw []string
 	nopanics := 0
 	delete(t.nopanicIf, line)
+	if line < 2 {
+		return nil // a synthetic block has no source line above it
+	}
 	for i := line - 2; i >= 0; i-- {
 		text := strings.TrimSpace(t.lines[i])
 		if text == "" {
@@ -893,15 +896,16 @@ func ghostStart(line string, st *lexState) int {
 }
 
 // ghostClose finds the `/* … */` comment's first `*/` in s: that is the
-// ghost close only when the byte before it is `@` (the opener's own when
-// star is 0). A plain `*/` is malformed, never something a later `@*/` folds.
+// ghost close only when the byte before it is `@`, or when it starts the line
+// (the author wrote a plain closer on its own). A plain `*/` after content is
+// malformed, never something a later `@*/` folds.
 func ghostClose(s string, openerAt bool) (star int, ok, found bool) {
 	j := strings.Index(s, "*/")
 	if j < 0 {
 		return -1, false, false
 	}
 	if j == 0 {
-		return 0, openerAt, true
+		return 0, true, true
 	}
 	return j, s[j-1] == '@', true
 }
@@ -924,11 +928,13 @@ func (t *translator) ghostBlocks() []ghostBlock {
 					t.errs = append(t.errs, fmt.Sprintf("a ghost block opened at line %d is not closed with `@*/`", opened))
 					in = false
 				} else {
-					if after := strings.TrimSpace(text[star+2:]); after != "" {
-						t.errs = append(t.errs, fmt.Sprintf("line %d: a ghost block has text after `@*/`: %s", i+1, after))
-					}
-					if before := text[:star-1]; strings.TrimSpace(before) != "" {
-						cur = append(cur, before)
+					if star > 0 {
+						if after := strings.TrimSpace(text[star+2:]); after != "" {
+							t.errs = append(t.errs, fmt.Sprintf("line %d: a ghost block has text after `@*/`: %s", i+1, after))
+						}
+						if before := text[:star-1]; strings.TrimSpace(before) != "" {
+							cur = append(cur, before)
+						}
 					}
 					blocks = append(blocks, ghostBlock{text: tagRaw(strings.Join(cur, "\n"), raw), line: opened, raw: raw})
 					in = false
@@ -1019,8 +1025,10 @@ func ghostBlockNames(src []byte) []string {
 		if in {
 			if star, ok, found := ghostClose(text, false); found {
 				if ok {
-					if before := text[:star-1]; strings.TrimSpace(before) != "" {
-						cur = append(cur, before)
+					if star > 0 {
+						if before := text[:star-1]; strings.TrimSpace(before) != "" {
+							cur = append(cur, before)
+						}
 					}
 					end()
 				}

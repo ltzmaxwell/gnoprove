@@ -687,6 +687,61 @@ adt hub_Thread_v {
   hub_Thread_v_mk(hub_Thread_v_id: Int, hub_Thread_v_originalBoardID: Int, hub_Thread_v_originalThreadID: Int, hub_Thread_v_boardID: Int, hub_Thread_v_title: Seq[Int], hub_Thread_v_body: Seq[Int], hub_Thread_v_hidden: Bool, hub_Thread_v_readonly: Bool, hub_Thread_v_commentCount: Int, hub_Thread_v_repostCount: Int, hub_Thread_v_flagCount: Int, hub_Thread_v_creator: Seq[Int], hub_Thread_v_createdAt: Int, hub_Thread_v_updatedAt: Int)
 }
 
+// boards_Flag, declared in another package
+adt boards_Flag_v {
+  boards_Flag_v_mk(boards_Flag_v_User: Seq[Int], boards_Flag_v_Reason: Seq[Int])
+}
+
+// boards_Post, declared in another package
+adt boards_Post_v {
+  boards_Post_v_mk(boards_Post_v_ID: Int, boards_Post_v_ParentID: Int, boards_Post_v_ThreadID: Int, boards_Post_v_OriginalBoardID: Int, boards_Post_v_Board: Ref, boards_Post_v_Title: Seq[Int], boards_Post_v_Body: Seq[Int], boards_Post_v_Hidden: Bool, boards_Post_v_Readonly: Bool, boards_Post_v_Replies: Ref, boards_Post_v_Reposts: Ref, boards_Post_v_Flags: Ref, boards_Post_v_Creator: Seq[Int], boards_Post_v_Meta: Ref, boards_Post_v_CreatedAt: time_Time_v, boards_Post_v_UpdatedAt: time_Time_v)
+}
+
+// boards_User, declared in another package
+adt boards_User_v {
+  boards_User_v_mk(boards_User_v_Address: Seq[Int], boards_User_v_Roles: Ref)
+}
+
+// mdtable_Table, declared in another package
+adt mdtable_Table_v {
+  mdtable_Table_v_mk(mdtable_Table_v_Headers: Ref, mdtable_Table_v_Rows: Ref)
+}
+
+// realmpath_Request, declared in another package
+adt realmpath_Request_v {
+  realmpath_Request_v_mk(realmpath_Request_v_Path: Seq[Int], realmpath_Request_v_Query: Ref, realmpath_Request_v_Realm: Seq[Int])
+}
+
+// mdalert_Alert, declared in another package
+adt mdalert_Alert_v {
+  mdalert_Alert_v_mk(mdalert_Alert_v_Type: Seq[Int], mdalert_Alert_v_Title: Seq[Int], mdalert_Alert_v_Message: Seq[Int], mdalert_Alert_v_Folded: Bool)
+}
+
+// mux_Request, declared in another package
+adt mux_Request_v {
+  mux_Request_v_mk(mux_Request_v_Path: Seq[Int], mux_Request_v_RawPath: Seq[Int], mux_Request_v_HandlerPath: Seq[Int], mux_Request_v_Query: Ref)
+}
+
+// mux_Router, declared in another package
+adt mux_Router_v {
+  mux_Router_v_mk(mux_Router_v_routes: Ref, mux_Router_v_NotFoundHandler: Ref)
+}
+
+// mux_Handler, declared in another package
+adt mux_Handler_v {
+  mux_Handler_v_mk(mux_Handler_v_Pattern: Seq[Int], mux_Handler_v_Fn: Ref, mux_Handler_v_FnRlm: Ref)
+}
+
+// BoardMeta, declared in another package
+adt BoardMeta_v {
+  BoardMeta_v_mk(BoardMeta_v_HiddenThreads: Ref)
+}
+
+// ThreadMeta, declared in another package
+adt ThreadMeta_v {
+  ThreadMeta_v_mk(ThreadMeta_v_AllReplies: Ref)
+}
+
 // A Gno map is a reference, so its contents sit in an object.
 field map_Str_Ref: Map[Seq[Int], Ref]
 
@@ -697,6 +752,7 @@ field elem_hub_Comment_v: hub_Comment_v
 field elem_hub_Flag_v: hub_Flag_v
 field elem_hub_Member_v: hub_Member_v
 field elem_hub_Thread_v: hub_Thread_v
+field elem_mux_Handler_v: mux_Handler_v
 
 // What a function value captured, and who may open it.
 field lit1_env_boardID: Int
@@ -854,28 +910,28 @@ function unitValue(): Ref
 domain OpqP {
   function opqP_opq_l8(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l8(sk, i) } opqP_opq_l8(sk, i) >= none }
-  function opqP_opq_l245(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l245(sk, i) } opqP_opq_l245(sk, i) >= none }
-  function opqP_opq_l257(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l257(sk, i) } opqP_opq_l257(sk, i) >= none }
-  function opqP_opq_l275(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l275(sk, i) } opqP_opq_l275(sk, i) >= none }
-  function opqP_opq_l348(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l348(sk, i) } opqP_opq_l348(sk, i) >= none }
-  function opqP_opq_l356(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l356(sk, i) } opqP_opq_l356(sk, i) >= none }
-  function opqP_opq_l373(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l373(sk, i) } opqP_opq_l373(sk, i) >= none }
-  function opqP_opq_l381(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l381(sk, i) } opqP_opq_l381(sk, i) >= none }
-  function opqP_opq_l387(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l387(sk, i) } opqP_opq_l387(sk, i) >= none }
-  function opqP_opq_l400(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l400(sk, i) } opqP_opq_l400(sk, i) >= none }
-  function opqP_opq_l408(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l408(sk, i) } opqP_opq_l408(sk, i) >= none }
-  function opqP_opq_l416(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l416(sk, i) } opqP_opq_l416(sk, i) >= none }
+  function opqP_opq_l581(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l581(sk, i) } opqP_opq_l581(sk, i) >= none }
+  function opqP_opq_l593(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l593(sk, i) } opqP_opq_l593(sk, i) >= none }
+  function opqP_opq_l611(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l611(sk, i) } opqP_opq_l611(sk, i) >= none }
+  function opqP_opq_l684(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l684(sk, i) } opqP_opq_l684(sk, i) >= none }
+  function opqP_opq_l692(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l692(sk, i) } opqP_opq_l692(sk, i) >= none }
+  function opqP_opq_l709(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l709(sk, i) } opqP_opq_l709(sk, i) >= none }
+  function opqP_opq_l717(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l717(sk, i) } opqP_opq_l717(sk, i) >= none }
+  function opqP_opq_l723(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l723(sk, i) } opqP_opq_l723(sk, i) >= none }
+  function opqP_opq_l736(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l736(sk, i) } opqP_opq_l736(sk, i) >= none }
+  function opqP_opq_l744(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l744(sk, i) } opqP_opq_l744(sk, i) >= none }
+  function opqP_opq_l752(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l752(sk, i) } opqP_opq_l752(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -918,6 +974,57 @@ field boards_Board_UpdatedAt: time_Time_v
 // boards_Permissions_HasUser, declared in package boards: no contract, so it promises nothing
 method boards_Permissions_HasUser(a0: Ref, a1: Seq[Int])
   returns (r0: Bool)
+// *boards_Flag, declared outside this file: its heap fields
+field boards_Flag_User: Seq[Int]
+field boards_Flag_Reason: Seq[Int]
+// *boards_Post, declared outside this file: its heap fields
+field boards_Post_ID: Int
+field boards_Post_ParentID: Int
+field boards_Post_ThreadID: Int
+field boards_Post_OriginalBoardID: Int
+field boards_Post_Board: Ref
+field boards_Post_Title: Seq[Int]
+field boards_Post_Body: Seq[Int]
+field boards_Post_Hidden: Bool
+field boards_Post_Readonly: Bool
+field boards_Post_Replies: Ref
+field boards_Post_Reposts: Ref
+field boards_Post_Flags: Ref
+field boards_Post_Creator: Seq[Int]
+field boards_Post_Meta: Ref
+field boards_Post_CreatedAt: time_Time_v
+field boards_Post_UpdatedAt: time_Time_v
+// *boards_User, declared outside this file: its heap fields
+field boards_User_Address: Seq[Int]
+field boards_User_Roles: Ref
+// *mdtable_Table, declared outside this file: its heap fields
+field mdtable_Table_Headers: Ref
+field mdtable_Table_Rows: Ref
+// *realmpath_Request, declared outside this file: its heap fields
+field realmpath_Request_Path: Seq[Int]
+field realmpath_Request_Query: Ref
+field realmpath_Request_Realm: Seq[Int]
+// *mdalert_Alert, declared outside this file: its heap fields
+field mdalert_Alert_Type: Seq[Int]
+field mdalert_Alert_Title: Seq[Int]
+field mdalert_Alert_Message: Seq[Int]
+field mdalert_Alert_Folded: Bool
+// *mux_Request, declared outside this file: its heap fields
+field mux_Request_Path: Seq[Int]
+field mux_Request_RawPath: Seq[Int]
+field mux_Request_HandlerPath: Seq[Int]
+field mux_Request_Query: Ref
+// *mux_Router, declared outside this file: its heap fields
+field mux_Router_routes: Ref
+field mux_Router_NotFoundHandler: Ref
+// *mux_Handler, declared outside this file: its heap fields
+field mux_Handler_Pattern: Seq[Int]
+field mux_Handler_Fn: Ref
+field mux_Handler_FnRlm: Ref
+// *BoardMeta, declared outside this file: its heap fields
+field BoardMeta_HiddenThreads: Ref
+// *ThreadMeta, declared outside this file: its heap fields
+field ThreadMeta_AllReplies: Ref
 // getInviteRequests, declared in a sibling file: no contract, so it promises nothing
 method getInviteRequests(a0: Int)
   returns (r0: Ref, r1: Bool)
@@ -1086,62 +1193,62 @@ method assertInviteRequestExists(boardID: Int, user: Seq[Int])
   var invitee: Seq[Int]
   var requests: Ref
   var found: Bool
-  var held422: Perm
-  var held423: Perm
-  var held424: Perm
-  var held425: Perm
-  var held426: Perm
-  var tmp427: Bool
-  var tmp428: Bool
-  var held429: Perm
-  var held430: Perm
-  var held431: Perm
-  var held432: Perm
-  var held433: Perm
+  var held758: Perm
+  var held759: Perm
+  var held760: Perm
+  var held761: Perm
+  var held762: Perm
+  var tmp763: Bool
+  var tmp764: Bool
+  var held765: Perm
+  var held766: Perm
+  var held767: Perm
+  var held768: Perm
+  var held769: Perm
   inhale inU64(boardID)
   invitee := gno0p9_address_String(user)
   requests, found := getInviteRequests(boardID)
   slot_reentry()
-  held422 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held422) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held422)
-  held423 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held423) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held423)
-  held424 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held424) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held424)
-  held425 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held425) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held425)
-  held426 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held426) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held426)
+  held758 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held758) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held758)
+  held759 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held759) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held759)
+  held760 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held760) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held760)
+  held761 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held761) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held761)
+  held762 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held762) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held762)
   label opq_w5
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w5](perm(Bank())))
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  tmp427 := (!found)
-  if (!(tmp427)) {
-    tmp428 := bptree_BPTree_Has(requests, invitee)
+  tmp763 := (!found)
+  if (!(tmp763)) {
+    tmp764 := bptree_BPTree_Has(requests, invitee)
     slot_reentry()
-    held429 := perm(globals().glob_gBannedUsers)
-    exhale acc(globals().glob_gBannedUsers, held429) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gBannedUsers, held429)
-    held430 := perm(globals().glob_gFlaggingThresholds)
-    exhale acc(globals().glob_gFlaggingThresholds, held430) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gFlaggingThresholds, held430)
-    held431 := perm(globals().glob_gInviteRequests)
-    exhale acc(globals().glob_gInviteRequests, held431) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gInviteRequests, held431)
-    held432 := perm(globals().glob_gListedBoardsByID)
-    exhale acc(globals().glob_gListedBoardsByID, held432) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gListedBoardsByID, held432)
-    held433 := perm(globals().glob_gLocked)
-    exhale acc(globals().glob_gLocked, held433) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gLocked, held433)
+    held765 := perm(globals().glob_gBannedUsers)
+    exhale acc(globals().glob_gBannedUsers, held765) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gBannedUsers, held765)
+    held766 := perm(globals().glob_gFlaggingThresholds)
+    exhale acc(globals().glob_gFlaggingThresholds, held766) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gFlaggingThresholds, held766)
+    held767 := perm(globals().glob_gInviteRequests)
+    exhale acc(globals().glob_gInviteRequests, held767) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gInviteRequests, held767)
+    held768 := perm(globals().glob_gListedBoardsByID)
+    exhale acc(globals().glob_gListedBoardsByID, held768) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gListedBoardsByID, held768)
+    held769 := perm(globals().glob_gLocked)
+    exhale acc(globals().glob_gLocked, held769) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gLocked, held769)
     label opq_w7
     exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
     inhale acc(Bank(), old[opq_w7](perm(Bank())))
@@ -1149,54 +1256,54 @@ method assertInviteRequestExists(boardID: Int, user: Seq[Int])
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
   }
-  if ((tmp427 || (!tmp428))) {
+  if ((tmp763 || (!tmp764))) {
     assume false // panic
   }
 }
 
 method assertNoDuplicatedInvites(invites: Ref)
 {
-  var tmp434: Ref
+  var tmp770: Ref
   var seen: Ref
-  var tmp435: Ref
-  var tmp436: Int
+  var tmp771: Ref
+  var tmp772: Int
   var i_range: Int
-  var tmp437: Perm
-  var tmp438: Perm
-  var tmp439: Perm
-  var tmp440: Perm
+  var tmp773: Perm
+  var tmp774: Perm
+  var tmp775: Perm
+  var tmp776: Perm
   var v: Invite_v
-  var tmp442: Ref
+  var tmp778: Ref
   var found: Bool
   inhale 0 <= invites.slice_len && invites.slice_len <= 9223372036854775807
   if ((invites.slice_len == 1)) {
     goto ret_end
   }
-  tmp434 := new(map_Str_Ref)
-  tmp434.map_Str_Ref := Map[Seq[Int], Ref]()
-  seen := tmp434
-  tmp435 := invites
-  tmp436 := tmp435.slice_len
-  inhale 0 <= tmp436 && tmp436 <= 9223372036854775807
+  tmp770 := new(map_Str_Ref)
+  tmp770.map_Str_Ref := Map[Seq[Int], Ref]()
+  seen := tmp770
+  tmp771 := invites
+  tmp772 := tmp771.slice_len
+  inhale 0 <= tmp772 && tmp772 <= 9223372036854775807
   i_range := 0
-  tmp437 := perm(tmp435.slice_arr)
-  tmp438 := perm(tmp435.slice_off)
-  tmp439 := perm(tmp435.slice_len)
-  tmp440 := perm(tmp435.slice_cap)
-  while (i_range < tmp436)
-    invariant tmp437 >= none && acc(tmp435.slice_arr, tmp437)
-    invariant tmp438 >= none && acc(tmp435.slice_off, tmp438)
-    invariant tmp439 >= none && acc(tmp435.slice_len, tmp439)
-    invariant tmp440 >= none && acc(tmp435.slice_cap, tmp440)
-    invariant tmp435.slice_off >= 0 && 0 <= tmp435.slice_len && tmp435.slice_len <= tmp435.slice_cap
-    invariant forall q441: Int :: { aloc(tmp435.slice_arr, q441) } tmp435.slice_off <= q441 && q441 < tmp435.slice_off + tmp435.slice_cap ==> acc(aloc(tmp435.slice_arr, q441).elem_Invite_v, tmp437)
-    invariant tmp436 == tmp435.slice_len
+  tmp773 := perm(tmp771.slice_arr)
+  tmp774 := perm(tmp771.slice_off)
+  tmp775 := perm(tmp771.slice_len)
+  tmp776 := perm(tmp771.slice_cap)
+  while (i_range < tmp772)
+    invariant tmp773 >= none && acc(tmp771.slice_arr, tmp773)
+    invariant tmp774 >= none && acc(tmp771.slice_off, tmp774)
+    invariant tmp775 >= none && acc(tmp771.slice_len, tmp775)
+    invariant tmp776 >= none && acc(tmp771.slice_cap, tmp776)
+    invariant tmp771.slice_off >= 0 && 0 <= tmp771.slice_len && tmp771.slice_len <= tmp771.slice_cap
+    invariant forall q777: Int :: { aloc(tmp771.slice_arr, q777) } tmp771.slice_off <= q777 && q777 < tmp771.slice_off + tmp771.slice_cap ==> acc(aloc(tmp771.slice_arr, q777).elem_Invite_v, tmp773)
+    invariant tmp772 == tmp771.slice_len
     invariant 0 <= i_range
   {
-    v := aloc(tmp435.slice_arr, tmp435.slice_off + i_range).elem_Invite_v
-    inhale 0 <= tmp436 && tmp436 <= 9223372036854775807
+    v := aloc(tmp771.slice_arr, tmp771.slice_off + i_range).elem_Invite_v
+    inhale 0 <= tmp772 && tmp772 <= 9223372036854775807
     found := (v.Invite_v_User in domain(seen.map_Str_Ref))
-    tmp442 := (found ? seen.map_Str_Ref[v.Invite_v_User] : null)
+    tmp778 := (found ? seen.map_Str_Ref[v.Invite_v_User] : null)
     if (found) {
       assume false // panic
     }

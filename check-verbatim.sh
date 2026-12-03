@@ -221,7 +221,7 @@ pairs = [
     ("corpus/gno.land/r/gnoland/coins/coins.gno",              "r/gnoland/coins"),
     ("corpus/gno.land/r/gnoland/ghverify/contract.gno",         "r/gnoland/ghverify"),
     ("corpus/gno.land/r/gnoland/ghverify/task.gno",             "r/gnoland/ghverify"),
-    ("corpus/gno.land/r/gnoland/home/home.gno",                 "r/gnoland/home"),
+    ("corpus/gno.land/r/gnoland/home" "/home.gno",              "r/gnoland/home"),
     ("corpus/gno.land/r/gnoland/wugnot/excerpt/wugnot_ledger.gno", "r/gnoland/wugnot"),
     ("corpus/gno.land/r/gnoland/wugnot/wugnot.gno",            "r/gnoland/wugnot"),
     ("corpus/gno.land/r/gnoland/boards2/v0/boards.gno",                                    "r/gnoland/boards2/v0"),

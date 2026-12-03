@@ -702,9 +702,9 @@ adt hub_Thread_v {
   hub_Thread_v_mk(hub_Thread_v_id: Int, hub_Thread_v_originalBoardID: Int, hub_Thread_v_originalThreadID: Int, hub_Thread_v_boardID: Int, hub_Thread_v_title: Seq[Int], hub_Thread_v_body: Seq[Int], hub_Thread_v_hidden: Bool, hub_Thread_v_readonly: Bool, hub_Thread_v_commentCount: Int, hub_Thread_v_repostCount: Int, hub_Thread_v_flagCount: Int, hub_Thread_v_creator: Seq[Int], hub_Thread_v_createdAt: Int, hub_Thread_v_updatedAt: Int)
 }
 
-// BoardMeta, declared in another package
-adt BoardMeta_v {
-  BoardMeta_v_mk(BoardMeta_v_HiddenThreads: Ref)
+// boards_Flag, declared in another package
+adt boards_Flag_v {
+  boards_Flag_v_mk(boards_Flag_v_User: Seq[Int], boards_Flag_v_Reason: Seq[Int])
 }
 
 // boards_Post, declared in another package
@@ -712,10 +712,53 @@ adt boards_Post_v {
   boards_Post_v_mk(boards_Post_v_ID: Int, boards_Post_v_ParentID: Int, boards_Post_v_ThreadID: Int, boards_Post_v_OriginalBoardID: Int, boards_Post_v_Board: Ref, boards_Post_v_Title: Seq[Int], boards_Post_v_Body: Seq[Int], boards_Post_v_Hidden: Bool, boards_Post_v_Readonly: Bool, boards_Post_v_Replies: Ref, boards_Post_v_Reposts: Ref, boards_Post_v_Flags: Ref, boards_Post_v_Creator: Seq[Int], boards_Post_v_Meta: Ref, boards_Post_v_CreatedAt: time_Time_v, boards_Post_v_UpdatedAt: time_Time_v)
 }
 
+// boards_User, declared in another package
+adt boards_User_v {
+  boards_User_v_mk(boards_User_v_Address: Seq[Int], boards_User_v_Roles: Ref)
+}
+
+// mdtable_Table, declared in another package
+adt mdtable_Table_v {
+  mdtable_Table_v_mk(mdtable_Table_v_Headers: Ref, mdtable_Table_v_Rows: Ref)
+}
+
+// realmpath_Request, declared in another package
+adt realmpath_Request_v {
+  realmpath_Request_v_mk(realmpath_Request_v_Path: Seq[Int], realmpath_Request_v_Query: Ref, realmpath_Request_v_Realm: Seq[Int])
+}
+
+// mdalert_Alert, declared in another package
+adt mdalert_Alert_v {
+  mdalert_Alert_v_mk(mdalert_Alert_v_Type: Seq[Int], mdalert_Alert_v_Title: Seq[Int], mdalert_Alert_v_Message: Seq[Int], mdalert_Alert_v_Folded: Bool)
+}
+
+// mux_Request, declared in another package
+adt mux_Request_v {
+  mux_Request_v_mk(mux_Request_v_Path: Seq[Int], mux_Request_v_RawPath: Seq[Int], mux_Request_v_HandlerPath: Seq[Int], mux_Request_v_Query: Ref)
+}
+
+// mux_Router, declared in another package
+adt mux_Router_v {
+  mux_Router_v_mk(mux_Router_v_routes: Ref, mux_Router_v_NotFoundHandler: Ref)
+}
+
+// mux_Handler, declared in another package
+adt mux_Handler_v {
+  mux_Handler_v_mk(mux_Handler_v_Pattern: Seq[Int], mux_Handler_v_Fn: Ref, mux_Handler_v_FnRlm: Ref)
+}
+
+// BoardMeta, declared in another package
+adt BoardMeta_v {
+  BoardMeta_v_mk(BoardMeta_v_HiddenThreads: Ref)
+}
+
 // ThreadMeta, declared in another package
 adt ThreadMeta_v {
   ThreadMeta_v_mk(ThreadMeta_v_AllReplies: Ref)
 }
+
+// A Gno map is a reference, so its contents sit in an object.
+field map_Str_Ref: Map[Seq[Int], Ref]
 
 // Elements of a slice of struct values: a value, so not a Ref.
 field elem_hub_Board_v: hub_Board_v
@@ -724,6 +767,7 @@ field elem_hub_Flag_v: hub_Flag_v
 field elem_Invite_v: Invite_v
 field elem_hub_Member_v: hub_Member_v
 field elem_hub_Thread_v: hub_Thread_v
+field elem_mux_Handler_v: mux_Handler_v
 
 // What a function value captured, and who may open it.
 field lit1_env_content: Seq[Int]
@@ -1399,6 +1443,60 @@ field boards_Board_UpdatedAt: time_Time_v
 // boards_ID_String, declared in package boards: no contract, so it promises nothing
 method boards_ID_String(a0: Int)
   returns (r0: Seq[Int])
+// *Invite, declared outside this file: its heap fields
+field Invite_User: Seq[Int]
+field Invite_Role: Seq[Int]
+// *boards_Flag, declared outside this file: its heap fields
+field boards_Flag_User: Seq[Int]
+field boards_Flag_Reason: Seq[Int]
+// *boards_Post, declared outside this file: its heap fields
+field boards_Post_ID: Int
+field boards_Post_ParentID: Int
+field boards_Post_ThreadID: Int
+field boards_Post_OriginalBoardID: Int
+field boards_Post_Board: Ref
+field boards_Post_Title: Seq[Int]
+field boards_Post_Body: Seq[Int]
+field boards_Post_Hidden: Bool
+field boards_Post_Readonly: Bool
+field boards_Post_Replies: Ref
+field boards_Post_Reposts: Ref
+field boards_Post_Flags: Ref
+field boards_Post_Creator: Seq[Int]
+field boards_Post_Meta: Ref
+field boards_Post_CreatedAt: time_Time_v
+field boards_Post_UpdatedAt: time_Time_v
+// *boards_User, declared outside this file: its heap fields
+field boards_User_Address: Seq[Int]
+field boards_User_Roles: Ref
+// *mdtable_Table, declared outside this file: its heap fields
+field mdtable_Table_Headers: Ref
+field mdtable_Table_Rows: Ref
+// *realmpath_Request, declared outside this file: its heap fields
+field realmpath_Request_Path: Seq[Int]
+field realmpath_Request_Query: Ref
+field realmpath_Request_Realm: Seq[Int]
+// *mdalert_Alert, declared outside this file: its heap fields
+field mdalert_Alert_Type: Seq[Int]
+field mdalert_Alert_Title: Seq[Int]
+field mdalert_Alert_Message: Seq[Int]
+field mdalert_Alert_Folded: Bool
+// *mux_Request, declared outside this file: its heap fields
+field mux_Request_Path: Seq[Int]
+field mux_Request_RawPath: Seq[Int]
+field mux_Request_HandlerPath: Seq[Int]
+field mux_Request_Query: Ref
+// *mux_Router, declared outside this file: its heap fields
+field mux_Router_routes: Ref
+field mux_Router_NotFoundHandler: Ref
+// *mux_Handler, declared outside this file: its heap fields
+field mux_Handler_Pattern: Seq[Int]
+field mux_Handler_Fn: Ref
+field mux_Handler_FnRlm: Ref
+// *BoardMeta, declared outside this file: its heap fields
+field BoardMeta_HiddenThreads: Ref
+// *ThreadMeta, declared outside this file: its heap fields
+field ThreadMeta_AllReplies: Ref
 // boards_Storage_GetByName, declared in package boards: no contract, so it promises nothing
 method boards_Storage_GetByName(a0: Ref, a1: Seq[Int])
   returns (r0: Ref, r1: Bool)
@@ -1419,8 +1517,6 @@ domain BoxNamed_address {
 // boards_NewPostStorage, declared in package boards: no contract, so it promises nothing
 method boards_NewPostStorage()
   returns (r0: Ref)
-// *BoardMeta, declared outside this file: its heap fields
-field BoardMeta_HiddenThreads: Ref
 // a nil *struct BoardMeta held by an interface: not nil, tagged apart from a live one
 domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EBoardMeta {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EBoardMeta(): Ref
@@ -1466,25 +1562,6 @@ method assertUserIsNotBanned(a0: Int, a1: Seq[Int])
 // boards_MustNewThread, declared in package boards: no contract, so it promises nothing
 method boards_MustNewThread(a0: Ref, a1: Seq[Int], a2: Seq[Int], a3: Seq[Int])
   returns (r0: Ref)
-// *boards_Post, declared outside this file: its heap fields
-field boards_Post_ID: Int
-field boards_Post_ParentID: Int
-field boards_Post_ThreadID: Int
-field boards_Post_OriginalBoardID: Int
-field boards_Post_Board: Ref
-field boards_Post_Title: Seq[Int]
-field boards_Post_Body: Seq[Int]
-field boards_Post_Hidden: Bool
-field boards_Post_Readonly: Bool
-field boards_Post_Replies: Ref
-field boards_Post_Reposts: Ref
-field boards_Post_Flags: Ref
-field boards_Post_Creator: Seq[Int]
-field boards_Post_Meta: Ref
-field boards_Post_CreatedAt: time_Time_v
-field boards_Post_UpdatedAt: time_Time_v
-// *ThreadMeta, declared outside this file: its heap fields
-field ThreadMeta_AllReplies: Ref
 // a nil *struct ThreadMeta held by an interface: not nil, tagged apart from a live one
 domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EThreadMeta {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EThreadMeta(): Ref
@@ -1587,52 +1664,52 @@ method assertRealmMembersAreNotLocked()
 method BoardCount() returns (res0: Int)
   ensures res0 == boardCount()
 {
-  var tmp94: Int
-  var held95: Perm
-  var held96: Perm
-  var held97: Perm
-  var held98: Perm
-  var held99: Perm
-  var held100: Perm
-  var held101: Perm
-  var held102: Perm
-  var held103: Perm
-  tmp94 := boards_Storage_Size(glob_gBoards())
+  var tmp126: Int
+  var held127: Perm
+  var held128: Perm
+  var held129: Perm
+  var held130: Perm
+  var held131: Perm
+  var held132: Perm
+  var held133: Perm
+  var held134: Perm
+  var held135: Perm
+  tmp126 := boards_Storage_Size(glob_gBoards())
   slot_reentry()
-  held95 := perm(globals().glob_Help)
-  exhale acc(globals().glob_Help, held95) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_Help, held95)
-  held96 := perm(globals().glob_Notice)
-  exhale acc(globals().glob_Notice, held96) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_Notice, held96)
-  held97 := perm(globals().glob_RequiredAccountAmount)
-  exhale acc(globals().glob_RequiredAccountAmount, held97) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_RequiredAccountAmount, held97)
-  held98 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held98) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held98)
-  held99 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held99) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held99)
-  held100 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held100) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held100)
-  held101 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held101) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held101)
-  held102 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held102) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held102)
-  held103 := perm(globals().glob_gPerms)
-  exhale acc(globals().glob_gPerms, held103) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gPerms, held103)
+  held127 := perm(globals().glob_Help)
+  exhale acc(globals().glob_Help, held127) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Help, held127)
+  held128 := perm(globals().glob_Notice)
+  exhale acc(globals().glob_Notice, held128) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Notice, held128)
+  held129 := perm(globals().glob_RequiredAccountAmount)
+  exhale acc(globals().glob_RequiredAccountAmount, held129) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_RequiredAccountAmount, held129)
+  held130 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held130) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held130)
+  held131 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held131) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held131)
+  held132 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held132) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held132)
+  held133 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held133) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held133)
+  held134 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held134) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held134)
+  held135 := perm(globals().glob_gPerms)
+  exhale acc(globals().glob_gPerms, held135) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gPerms, held135)
   label opq_w1
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w1](perm(Bank())))
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp94
+  res0 := tmp126
 }
 
 method assertMemberAddressIsValid(member: Seq[Int])
@@ -1660,16 +1737,16 @@ method assertIsValidBoardName(name: Seq[Int])
 {
   var size_l: Int
   var n: Seq[Int]
-  var tmp1485: Bool
-  var held1486: Perm
-  var held1487: Perm
-  var held1488: Perm
-  var held1489: Perm
-  var held1490: Perm
-  var held1491: Perm
-  var held1492: Perm
-  var held1493: Perm
-  var held1494: Perm
+  var tmp2461: Bool
+  var held2462: Perm
+  var held2463: Perm
+  var held2464: Perm
+  var held2465: Perm
+  var held2466: Perm
+  var held2467: Perm
+  var held2468: Perm
+  var held2469: Perm
+  var held2470: Perm
   inhale |name| <= 9223372036854775807
   size_l := |name|
   if ((size_l == 0)) {
@@ -1682,42 +1759,42 @@ method assertIsValidBoardName(name: Seq[Int])
     n := strconv_Itoa(50)
     assume false // panic
   }
-  tmp1485 := regexp_Regexp_MatchString(glob_reBoardName(), name)
+  tmp2461 := regexp_Regexp_MatchString(glob_reBoardName(), name)
   slot_reentry()
-  held1486 := perm(globals().glob_Help)
-  exhale acc(globals().glob_Help, held1486) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_Help, held1486)
-  held1487 := perm(globals().glob_Notice)
-  exhale acc(globals().glob_Notice, held1487) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_Notice, held1487)
-  held1488 := perm(globals().glob_RequiredAccountAmount)
-  exhale acc(globals().glob_RequiredAccountAmount, held1488) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_RequiredAccountAmount, held1488)
-  held1489 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held1489) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held1489)
-  held1490 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held1490) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held1490)
-  held1491 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held1491) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held1491)
-  held1492 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held1492) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held1492)
-  held1493 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held1493) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held1493)
-  held1494 := perm(globals().glob_gPerms)
-  exhale acc(globals().glob_gPerms, held1494) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gPerms, held1494)
+  held2462 := perm(globals().glob_Help)
+  exhale acc(globals().glob_Help, held2462) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Help, held2462)
+  held2463 := perm(globals().glob_Notice)
+  exhale acc(globals().glob_Notice, held2463) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Notice, held2463)
+  held2464 := perm(globals().glob_RequiredAccountAmount)
+  exhale acc(globals().glob_RequiredAccountAmount, held2464) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_RequiredAccountAmount, held2464)
+  held2465 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held2465) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held2465)
+  held2466 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held2466) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held2466)
+  held2467 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held2467) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held2467)
+  held2468 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held2468) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held2468)
+  held2469 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held2469) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held2469)
+  held2470 := perm(globals().glob_gPerms)
+  exhale acc(globals().glob_gPerms, held2470) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gPerms, held2470)
   label opq_w3
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w3](perm(Bank())))
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  if ((!tmp1485)) {
+  if ((!tmp2461)) {
     assume false // panic
   }
 }
@@ -1793,55 +1870,55 @@ method assertReplyBodyIsValid(body: Seq[Int])
 
 method assertMembersUpdateIsEnabled(boardID: Int)
 {
-  var held1515: Perm
-  var held1516: Perm
-  var held1517: Perm
-  var held1518: Perm
-  var held1519: Perm
-  var held1520: Perm
-  var held1521: Perm
-  var held1522: Perm
-  var held1523: Perm
-  var held1524: Perm
-  var held1525: Perm
-  var held1526: Perm
-  var held1527: Perm
-  var held1528: Perm
-  var held1529: Perm
-  var held1530: Perm
-  var held1531: Perm
-  var held1532: Perm
+  var held2491: Perm
+  var held2492: Perm
+  var held2493: Perm
+  var held2494: Perm
+  var held2495: Perm
+  var held2496: Perm
+  var held2497: Perm
+  var held2498: Perm
+  var held2499: Perm
+  var held2500: Perm
+  var held2501: Perm
+  var held2502: Perm
+  var held2503: Perm
+  var held2504: Perm
+  var held2505: Perm
+  var held2506: Perm
+  var held2507: Perm
+  var held2508: Perm
   inhale inU64(boardID)
   if ((boardID != 0)) {
     assertRealmIsNotLocked()
     slot_reentry()
-    held1515 := perm(globals().glob_Help)
-    exhale acc(globals().glob_Help, held1515) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_Help, held1515)
-    held1516 := perm(globals().glob_Notice)
-    exhale acc(globals().glob_Notice, held1516) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_Notice, held1516)
-    held1517 := perm(globals().glob_RequiredAccountAmount)
-    exhale acc(globals().glob_RequiredAccountAmount, held1517) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_RequiredAccountAmount, held1517)
-    held1518 := perm(globals().glob_gBannedUsers)
-    exhale acc(globals().glob_gBannedUsers, held1518) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gBannedUsers, held1518)
-    held1519 := perm(globals().glob_gFlaggingThresholds)
-    exhale acc(globals().glob_gFlaggingThresholds, held1519) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gFlaggingThresholds, held1519)
-    held1520 := perm(globals().glob_gInviteRequests)
-    exhale acc(globals().glob_gInviteRequests, held1520) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gInviteRequests, held1520)
-    held1521 := perm(globals().glob_gListedBoardsByID)
-    exhale acc(globals().glob_gListedBoardsByID, held1521) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gListedBoardsByID, held1521)
-    held1522 := perm(globals().glob_gLocked)
-    exhale acc(globals().glob_gLocked, held1522) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gLocked, held1522)
-    held1523 := perm(globals().glob_gPerms)
-    exhale acc(globals().glob_gPerms, held1523) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gPerms, held1523)
+    held2491 := perm(globals().glob_Help)
+    exhale acc(globals().glob_Help, held2491) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_Help, held2491)
+    held2492 := perm(globals().glob_Notice)
+    exhale acc(globals().glob_Notice, held2492) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_Notice, held2492)
+    held2493 := perm(globals().glob_RequiredAccountAmount)
+    exhale acc(globals().glob_RequiredAccountAmount, held2493) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_RequiredAccountAmount, held2493)
+    held2494 := perm(globals().glob_gBannedUsers)
+    exhale acc(globals().glob_gBannedUsers, held2494) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gBannedUsers, held2494)
+    held2495 := perm(globals().glob_gFlaggingThresholds)
+    exhale acc(globals().glob_gFlaggingThresholds, held2495) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gFlaggingThresholds, held2495)
+    held2496 := perm(globals().glob_gInviteRequests)
+    exhale acc(globals().glob_gInviteRequests, held2496) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gInviteRequests, held2496)
+    held2497 := perm(globals().glob_gListedBoardsByID)
+    exhale acc(globals().glob_gListedBoardsByID, held2497) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gListedBoardsByID, held2497)
+    held2498 := perm(globals().glob_gLocked)
+    exhale acc(globals().glob_gLocked, held2498) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gLocked, held2498)
+    held2499 := perm(globals().glob_gPerms)
+    exhale acc(globals().glob_gPerms, held2499) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gPerms, held2499)
     label opq_w5
     exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
     inhale acc(Bank(), old[opq_w5](perm(Bank())))
@@ -1851,33 +1928,33 @@ method assertMembersUpdateIsEnabled(boardID: Int)
   } else {
     assertRealmMembersAreNotLocked()
     slot_reentry()
-    held1524 := perm(globals().glob_Help)
-    exhale acc(globals().glob_Help, held1524) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_Help, held1524)
-    held1525 := perm(globals().glob_Notice)
-    exhale acc(globals().glob_Notice, held1525) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_Notice, held1525)
-    held1526 := perm(globals().glob_RequiredAccountAmount)
-    exhale acc(globals().glob_RequiredAccountAmount, held1526) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_RequiredAccountAmount, held1526)
-    held1527 := perm(globals().glob_gBannedUsers)
-    exhale acc(globals().glob_gBannedUsers, held1527) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gBannedUsers, held1527)
-    held1528 := perm(globals().glob_gFlaggingThresholds)
-    exhale acc(globals().glob_gFlaggingThresholds, held1528) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gFlaggingThresholds, held1528)
-    held1529 := perm(globals().glob_gInviteRequests)
-    exhale acc(globals().glob_gInviteRequests, held1529) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gInviteRequests, held1529)
-    held1530 := perm(globals().glob_gListedBoardsByID)
-    exhale acc(globals().glob_gListedBoardsByID, held1530) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gListedBoardsByID, held1530)
-    held1531 := perm(globals().glob_gLocked)
-    exhale acc(globals().glob_gLocked, held1531) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gLocked, held1531)
-    held1532 := perm(globals().glob_gPerms)
-    exhale acc(globals().glob_gPerms, held1532) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gPerms, held1532)
+    held2500 := perm(globals().glob_Help)
+    exhale acc(globals().glob_Help, held2500) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_Help, held2500)
+    held2501 := perm(globals().glob_Notice)
+    exhale acc(globals().glob_Notice, held2501) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_Notice, held2501)
+    held2502 := perm(globals().glob_RequiredAccountAmount)
+    exhale acc(globals().glob_RequiredAccountAmount, held2502) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_RequiredAccountAmount, held2502)
+    held2503 := perm(globals().glob_gBannedUsers)
+    exhale acc(globals().glob_gBannedUsers, held2503) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gBannedUsers, held2503)
+    held2504 := perm(globals().glob_gFlaggingThresholds)
+    exhale acc(globals().glob_gFlaggingThresholds, held2504) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gFlaggingThresholds, held2504)
+    held2505 := perm(globals().glob_gInviteRequests)
+    exhale acc(globals().glob_gInviteRequests, held2505) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gInviteRequests, held2505)
+    held2506 := perm(globals().glob_gListedBoardsByID)
+    exhale acc(globals().glob_gListedBoardsByID, held2506) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gListedBoardsByID, held2506)
+    held2507 := perm(globals().glob_gLocked)
+    exhale acc(globals().glob_gLocked, held2507) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gLocked, held2507)
+    held2508 := perm(globals().glob_gPerms)
+    exhale acc(globals().glob_gPerms, held2508) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gPerms, held2508)
     label opq_w7
     exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
     inhale acc(Bank(), old[opq_w7](perm(Bank())))

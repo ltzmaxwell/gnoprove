@@ -86,8 +86,18 @@ func TestLaunderSliceGuard(t *testing.T) {
 var (
 	declTypeRe   = regexp.MustCompile(`(?m)^\s*(?:var\s+)?([A-Za-z_]\w*): ([^,\s)]+)`)
 	assertRlmRe  = regexp.MustCompile(`assert rlm\(([^)]*)\) ==`)
-	guardedRlmRe = regexp.MustCompile(`==> rlm\(([^)]*)\) ==`)
+	paramDeclRe  = regexp.MustCompile(`(?m)^method [A-Za-z0-9_]+\(([^)]*)\)`)
+	guardedRlmRe = regexp.MustCompile(`(?m)^\s*(?:assert|assume) (.*) ==> rlm\(([^)]*)\) ==`)
 )
+
+// guardNamesSlice reports whether the guard reads obj as a slice on the same
+// line: obj.slice_len, .slice_cap or .slice_arr, with obj as a whole operand.
+// An unanchored read of some other name (p matching tmp.slice_arr) is not a
+// guard for obj.
+func guardNamesSlice(guard, obj string) bool {
+	re := regexp.MustCompile(`(^|[^A-Za-z0-9_.])` + regexp.QuoteMeta(obj) + `\.slice_(?:len|cap|arr)([^A-Za-z0-9_]|$)`)
+	return re.MatchString(guard)
+}
 
 // TestLaunderAssertionsAreRef: every write-through assertion the corpus
 // emits names an operand the Viper declares as a Ref (or a slice's backing
@@ -116,6 +126,19 @@ func TestLaunderAssertionsAreRef(t *testing.T) {
 		for _, m := range declTypeRe.FindAllStringSubmatch(vpr, -1) {
 			types[m[1]] = m[2]
 		}
+		// A parameter's type is declared in its method's signature, which
+		// the line regex above does not read (the T133 corpus landed calls
+		// that name one: zrealm_crossrealm19/20).
+		for _, m := range paramDeclRe.FindAllStringSubmatch(vpr, -1) {
+			for _, p := range splitParams(m[1]) {
+				name, typ, ok := strings.Cut(strings.TrimSpace(p), ":")
+				if ok {
+					if _, seen := types[strings.TrimSpace(name)]; !seen {
+						types[strings.TrimSpace(name)] = strings.TrimSpace(typ)
+					}
+				}
+			}
+		}
 		for _, m := range assertRlmRe.FindAllStringSubmatch(vpr, -1) {
 			asserts++
 			obj := m[1]
@@ -139,10 +162,11 @@ func TestLaunderAssertionsAreRef(t *testing.T) {
 			}
 		}
 		for _, m := range guardedRlmRe.FindAllStringSubmatch(vpr, -1) {
-			// The permission guard reads a slice's backing array, never
-			// anything else.
-			if !strings.HasSuffix(m[1], ".slice_arr") {
-				t.Errorf("%s: guarded rlm(%s) is not a slice's array", f, m[1])
+			// The guard must read the same slice on the same line, as
+			// sliceWriteCheck emits it; a guarded rlm is never checked by
+			// an unrelated .slice_* elsewhere in the file (T325 A240).
+			if !strings.HasSuffix(m[2], ".slice_arr") && !guardNamesSlice(m[1], m[2]) {
+				t.Errorf("%s: guarded rlm(%s) does not read %s.slice_len/.slice_cap in its guard %q", f, m[2], m[2], m[1])
 			}
 			asserts++
 		}

@@ -64,6 +64,7 @@ func main() {
 	errorLog := flag.String("errors", "", "with -report -check: write every backend error line here")
 	partial := flag.Bool("partial", false, "write the output even when some functions did not translate")
 	vacuity := flag.Bool("vacuity", false, "ask whether each contract can be satisfied at all")
+	gate := flag.Bool("gate", false, "with -verify: print which functions the backend rejects; no vacuity probes, and no proof is claimed")
 	safety := flag.Bool("safety", false, "prove only what needs no annotation: division by zero and index bounds, with the author's contracts dropped")
 	certOut := flag.String("cert", "", "write a certificate here: runs the backend and both vacuity probes, and records what was not covered")
 	pkgPath := flag.String("pkgpath", "", "with -cert: the package path this source belongs to")
@@ -80,11 +81,16 @@ func main() {
 	counterexample := flag.Bool("counterexample", false, "with -verify or -cert: under each failing assertion, print the values the backend's counterexample gives its Gno names")
 	replay := flag.String("replay", "", "write the replay plan of this certificate's proved clauses over file.gno (stdout, or -o)")
 	oracle := flag.Bool("oracle", false, "write a gno test restating each Gno-expressible contract (default: <input>_oracle_test.gno, or -o)")
+	fuzz := flag.Int("fuzz", 0, "with -oracle: add N sample tuples drawn from a PRNG seeded with -seed")
+	seed := flag.Int64("seed", 0, "with -oracle -fuzz: the PRNG seed; the same seed writes the same file")
+	only := flag.String("only", "", "with -oracle: restate only these comma-separated function labels (a method is Type.Method)")
 	showVersion := flag.Bool("version", false, "print the prover version, the pinned image digest and the Z3 label, and exit")
 	realmsDir := flag.String("realms", "", "prove each .gno file of this directory as one realm (its `// PKGPATH:` line), the others abstracted; -o names an output directory")
 	exposedOnly := flag.Bool("exposed-only", false, "with -realms: print each realm's EXPOSED line and stop, without the invariant refusal and without writing Viper")
 	flag.BoolVar(&noStamps, "no-stamps", false, "test hook: drop the post-allocation stamps (a mutant the stamp fixture must fail under)")
+	cacheOnlyFlag := flag.Bool("cache-only", false, "with -gate: use a stored verdict only; on a miss print CACHE MISS and exit 3")
 	flag.Parse()
+	cacheOnly = *cacheOnlyFlag && *gate
 	if *showVersion {
 		printVersion(os.Stdout, *z3)
 		return
@@ -126,7 +132,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "usage: gnoprove -oracle [-o file_oracle_test.gno] file.gno")
 			os.Exit(2)
 		}
-		os.Exit(runOracleGen(flag.Arg(0), *out))
+		os.Exit(runOracleGen(flag.Arg(0), *out, ogenOpts{Fuzz: *fuzz, Seed: *seed, Only: ogenOnly(*only)}))
 	}
 	if *replay != "" {
 		if flag.NArg() != 1 {
@@ -189,8 +195,9 @@ func main() {
 	}
 	// -verify without -vacuity would prove postconditions under an entry
 	// nothing checked: an impossible requires makes every one of them hold.
-	// It stops before any proof; no verified line is ever printed.
-	if *verify && !*vacuity {
+	// It stops before any proof; no verified line is ever printed. -gate is
+	// the nightly's use: the failing functions, never a proof claim.
+	if *verify && !*vacuity && !*gate {
 		fmt.Fprintln(os.Stderr, "-verify requires -vacuity: without it a function can be reported verified while its entry contract is unsatisfiable; re-run with -verify -vacuity")
 		os.Exit(2)
 	}
@@ -354,10 +361,12 @@ func main() {
 		}
 		// Only now is it known which functions verified, so the NOPANIC
 		// line cannot claim a proof a failure contradicts (M1).
-		if len(t.nopanicNames(failed, blocked)) > 0 && t.nopanicSmokeVerified(target, *z3, vpr) {
-			fmt.Println("NOPANIC: none (encoding proves false)")
-		} else if line := t.nopanicReport(failed, blocked, true); line != "" {
-			fmt.Println(line)
+		if *vacuity || !*gate {
+			if len(t.nopanicNames(failed, blocked)) > 0 && t.nopanicSmokeVerified(target, *z3, vpr) {
+				fmt.Println("NOPANIC: none (encoding proves false)")
+			} else if line := t.nopanicReport(failed, blocked, true); line != "" {
+				fmt.Println(line)
+			}
 		}
 		os.Exit(max(worst, rc))
 	}
@@ -512,6 +521,11 @@ func backendRun(vprPath, z3dir string, extra ...string) siliconResult {
 			fmt.Fprintf(cacheOut, "cache: verdict replayed (%s)\n", in.key[:12])
 			r.z3 = z3dir
 			return r
+		}
+		if cacheOnly {
+			// The nightly's gate: an uncached verdict is not paid for here.
+			fmt.Println("CACHE MISS: no stored verdict")
+			os.Exit(3)
 		}
 	}
 

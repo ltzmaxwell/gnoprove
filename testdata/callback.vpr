@@ -301,14 +301,6 @@ method Reader_call(fval: Ref, n: Ref) returns (res0: Bool)
   ensures  ClosureEnv(fval)
   ensures acc(n.Node_key, 1/2) && acc(n.Node_left, 1/2) && acc(n.Node_right, 1/2)
 
-// gno__X2Eland__p__nt__avl__v0_Tree, declared in another package
-adt gno__X2Eland__p__nt__avl__v0_Tree_v {
-  gno__X2Eland__p__nt__avl__v0_Tree_v_mk(gno__X2Eland__p__nt__avl__v0_Tree_v_node: Ref)
-}
-
-// A Gno map is a reference, so its contents sit in an object.
-field map_Str_Ref: Map[Seq[Int], Ref]
-
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> true)
@@ -319,20 +311,6 @@ predicate ClosureEnv(fval: Ref) {
 // anything, so it promises nothing and may call back in
 method fnvalue_Ref_r_Bool(fval: Ref, a0: Ref)
   returns (r0: Bool)
-// Hook, a package-level variable: any value of its type
-function glob_Hook(): Ref
-// aboveHook, a package-level variable: any value of its type
-function glob_aboveHook(): Ref
-// escHandlers, a package-level variable: any value of its type
-function glob_escHandlers(): Ref
-// The package's own state; see globals.go.
-function globals(): Ref
-// heldObjs, declared in another file of this package.
-field glob_heldObjs: Ref
-// hook, a package-level variable: any value of its type
-function glob_hook(): Ref
-// tokenReg, declared in another file of this package.
-field glob_tokenReg: Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -366,31 +344,185 @@ method visitTwice(node: Ref, cb: Ref) returns (res0: Bool)
   label ret_end
 }
 
+method visitUnbound(node: Ref, cb: Ref) returns (res0: Bool)
+{
+  var tmp3: Bool
+  var tmp4: Ref
+  var tmp5: Ref
+  var held6: Perm
+  var held7: Perm
+  var held8: Perm
+  var held12: Perm
+  var held13: Perm
+  var held14: Perm
+  tmp3 := fnvalue_Ref_r_Bool(cb, node)
+  slot_reentry()
+  if (perm(node.Node_left) > none) {
+    tmp4 := node.Node_left
+  } else {
+    tmp4 := null
+  }
+  if (perm(node.Node_right) > none) {
+    tmp5 := node.Node_right
+  } else {
+    tmp5 := null
+  }
+  held6 := perm(node.Node_key)
+  exhale acc(node.Node_key, held6) // a call through an interface can re-enter and change this
+  inhale acc(node.Node_key, held6)
+  held7 := perm(node.Node_left)
+  exhale acc(node.Node_left, held7) // a call through an interface can re-enter and change this
+  inhale acc(node.Node_left, held7)
+  held8 := perm(node.Node_right)
+  exhale acc(node.Node_right, held8) // a call through an interface can re-enter and change this
+  inhale acc(node.Node_right, held8)
+  label opq_f9
+  exhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, perm(hr0.Node_key)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, old[opq_f9](perm(hr0.Node_key)))
+  label opq_f10
+  exhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, perm(hr0.Node_left)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, old[opq_f10](perm(hr0.Node_left)))
+  label opq_f11
+  exhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, perm(hr0.Node_right)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, old[opq_f11](perm(hr0.Node_right)))
+  held12 := perm(node.Node_key)
+  exhale acc(node.Node_key, held12) // opaque call: only private locals keep their facts
+  inhale acc(node.Node_key, held12)
+  held13 := perm(node.Node_left)
+  exhale acc(node.Node_left, held13) // opaque call: only private locals keep their facts
+  inhale acc(node.Node_left, held13)
+  held14 := perm(node.Node_right)
+  exhale acc(node.Node_right, held14) // opaque call: only private locals keep their facts
+  inhale acc(node.Node_right, held14)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { Mem(opq_q0) } acc(Mem(opq_q0), perm(Mem(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Mem(opq_q0) } acc(Mem(opq_q0), old[opq_w1](perm(Mem(opq_q0))))
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  res0 := tmp3
+}
+
+method visitVia(node: Ref, cb: Ref) returns (res0: Bool)
+  requires ClosureEnv(cb)
+  requires acc(Mem(node), 1/2)
+  ensures  ClosureEnv(cb)
+  ensures acc(Mem(node), 1/2)
+{
+  var tmp15: Bool
+  var held16: Perm
+  var held20: Perm
+  var held21: Perm
+  var held22: Perm
+  var held23: Perm
+  tmp15 := visit(node, cb)
+  slot_reentry()
+  held16 := perm(Mem(node))
+  exhale acc(Mem(node), held16) // a call through an interface can re-enter and change this
+  if (held16 > none) { inhale acc(Mem(node), held16) }
+  label opq_f17
+  exhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, perm(hr0.Node_key)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, old[opq_f17](perm(hr0.Node_key)))
+  label opq_f18
+  exhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, perm(hr0.Node_left)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, old[opq_f18](perm(hr0.Node_left)))
+  label opq_f19
+  exhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, perm(hr0.Node_right)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, old[opq_f19](perm(hr0.Node_right)))
+  held20 := perm(node.Node_key)
+  exhale acc(node.Node_key, held20) // opaque call: only private locals keep their facts
+  inhale acc(node.Node_key, held20)
+  held21 := perm(node.Node_left)
+  exhale acc(node.Node_left, held21) // opaque call: only private locals keep their facts
+  inhale acc(node.Node_left, held21)
+  held22 := perm(node.Node_right)
+  exhale acc(node.Node_right, held22) // opaque call: only private locals keep their facts
+  inhale acc(node.Node_right, held22)
+  held23 := perm(Mem(node))
+  exhale acc(Mem(node), held23) // opaque call: only private locals keep their facts
+  if (held23 > none) { inhale acc(Mem(node), held23) }
+  label opq_w3
+  exhale forall opq_q0: Ref :: { Mem(opq_q0) } acc(Mem(opq_q0), perm(Mem(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Mem(opq_q0) } acc(Mem(opq_q0), old[opq_w3](perm(Mem(opq_q0))))
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  res0 := tmp15
+}
+
 method read(node: Ref, cb: Ref) returns (res0: Bool)
   requires ClosureEnv(cb)
   requires acc(node.Node_key, 1/2) && acc(node.Node_left, 1/2) && acc(node.Node_right, 1/2)
   ensures  ClosureEnv(cb)
   ensures acc(node.Node_key, 1/2) && acc(node.Node_left, 1/2) && acc(node.Node_right, 1/2)
 {
-  var tmp14: Bool
-  tmp14 := Reader_call(cb, node)
-  res0 := tmp14
+  var tmp24: Bool
+  tmp24 := Reader_call(cb, node)
+  res0 := tmp24
 }
 
-// visitUnbound: not translated, so it promises nothing
-method visitUnbound(node: Ref, cb: Ref)
-  returns (res0: Bool)
-
-// visitVia: not translated: its contract below is ASSUMED, not checked
-method visitVia(node: Ref, cb: Ref)
-  returns (res0: Bool)
-  requires ClosureEnv(cb)
-  requires acc(Mem(node), 1/2)
-  ensures  ClosureEnv(cb)
-  ensures acc(Mem(node), 1/2)
-
-// isLeaf: not translated: its contract below is ASSUMED, not checked
-method isLeaf(n: Ref)
-  returns (res0: Bool)
+method isLeaf(n: Ref) returns (res0: Bool)
   requires acc(n.Node_key, 1/2) && acc(n.Node_left, 1/2) && acc(n.Node_right, 1/2)
   ensures acc(n.Node_key, 1/2) && acc(n.Node_left, 1/2) && acc(n.Node_right, 1/2)
+{
+  var tmp25: Ref
+  var tmp26: Bool
+  var held27: Perm
+  var held28: Perm
+  var held29: Perm
+  var held33: Perm
+  var held34: Perm
+  var held35: Perm
+  tmp25 := new()
+  inhale closureTag(tmp25) == 1
+  fold ClosureEnv(tmp25)
+  tmp26 := read(n, tmp25)
+  slot_reentry()
+  held27 := perm(n.Node_key)
+  exhale acc(n.Node_key, held27) // a call through an interface can re-enter and change this
+  inhale acc(n.Node_key, held27)
+  held28 := perm(n.Node_left)
+  exhale acc(n.Node_left, held28) // a call through an interface can re-enter and change this
+  inhale acc(n.Node_left, held28)
+  held29 := perm(n.Node_right)
+  exhale acc(n.Node_right, held29) // a call through an interface can re-enter and change this
+  inhale acc(n.Node_right, held29)
+  label opq_f30
+  exhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, perm(hr0.Node_key)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, old[opq_f30](perm(hr0.Node_key)))
+  label opq_f31
+  exhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, perm(hr0.Node_left)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, old[opq_f31](perm(hr0.Node_left)))
+  label opq_f32
+  exhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, perm(hr0.Node_right)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, old[opq_f32](perm(hr0.Node_right)))
+  held33 := perm(n.Node_key)
+  exhale acc(n.Node_key, held33) // opaque call: only private locals keep their facts
+  inhale acc(n.Node_key, held33)
+  held34 := perm(n.Node_left)
+  exhale acc(n.Node_left, held34) // opaque call: only private locals keep their facts
+  inhale acc(n.Node_left, held34)
+  held35 := perm(n.Node_right)
+  exhale acc(n.Node_right, held35) // opaque call: only private locals keep their facts
+  inhale acc(n.Node_right, held35)
+  label opq_w5
+  exhale forall opq_q0: Ref :: { Mem(opq_q0) } acc(Mem(opq_q0), perm(Mem(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Mem(opq_q0) } acc(Mem(opq_q0), old[opq_w5](perm(Mem(opq_q0))))
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  res0 := tmp26
+}
+
+// a function literal, checked against Reader
+method lit1(fval: Ref, n: Ref) returns (res0: Bool)
+  requires ClosureEnv(fval) && closureTag(fval) == 1
+  requires acc(n.Node_key, 1/2) && acc(n.Node_left, 1/2) && acc(n.Node_right, 1/2)
+  ensures  ClosureEnv(fval)
+  ensures acc(n.Node_key, 1/2) && acc(n.Node_left, 1/2) && acc(n.Node_right, 1/2)
+{
+  unfold ClosureEnv(fval)
+  res0 := ((n.Node_left == null) && (n.Node_right == null))
+  label ret_end
+  fold ClosureEnv(fval)
+}

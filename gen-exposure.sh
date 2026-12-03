@@ -47,9 +47,9 @@ fi
 sh check-gnoroot.sh > /dev/null
 BIN=${GNOBIN:-/tmp/gnoprove-gno}
 [ -x "$BIN" ] || go build -C "$GNO" -o "$BIN" ./gnovm/cmd/gno
-mkdir -p "$TMP/home" "$TMP/ws"
+mkdir -p "$TMP/gnohome" "$TMP/ws"
 : > "$TMP/ws/gnowork.toml"
-python3 -I - "$GNO/examples" "$TMP/home/pkg/mod" <<'PY'
+python3 -I - "$GNO/examples" "$TMP/gnohome/pkg/mod" <<'PY'
 import hashlib, os, shutil, sys
 src, mod = sys.argv[1], sys.argv[2]
 CH = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
@@ -85,7 +85,7 @@ PY
 while read -r n; do
 	id=$(sed -n 's|^// PKGPATH: gno.land/r/gnoprove/gen/\(g[0-9]*\)v$|\1|p' "$TMP/gen/$n/v.gno")
 	cp -R "$TMP/gen/$n/oracle" "$TMP/ws/$id"
-	if out=$(cd "$TMP/ws" && GNOHOME="$TMP/home" GNOROOT="$GNO" "$BIN" test "./$id/" 2>&1); then
+	if out=$(cd "$TMP/ws" && GNOHOME="$TMP/gnohome" GNOROOT="$GNO" "$BIN" test "./$id/" 2>&1); then
 		echo "BROKEN $n" >> "$TMP/vm"
 	else
 		why=$(printf '%s\n' "$out" | grep -m1 -oE 'readonly[^"]*|invariant true|total [0-9]+ sum [0-9]+ invariant (true|false)' || true)

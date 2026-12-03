@@ -442,14 +442,14 @@ method appendStr(s: Ref, x: Seq[Int]) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l16(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l16(sk, i) } opqP_opq_l16(sk, i) >= none }
-  function opqP_opq_l23(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l23(sk, i) } opqP_opq_l23(sk, i) >= none }
-  function opqP_opq_l38(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l38(sk, i) } opqP_opq_l38(sk, i) >= none }
-  function opqP_opq_l48(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l48(sk, i) } opqP_opq_l48(sk, i) >= none }
+  function opqP_opq_l27(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l27(sk, i) } opqP_opq_l27(sk, i) >= none }
+  function opqP_opq_l34(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l34(sk, i) } opqP_opq_l34(sk, i) >= none }
+  function opqP_opq_l54(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l54(sk, i) } opqP_opq_l54(sk, i) >= none }
+  function opqP_opq_l64(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l64(sk, i) } opqP_opq_l64(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -546,6 +546,216 @@ method Bylaws_Size(b: Ref) returns (res0: Int)
   res0 := bptree_BPTree_Size(b.Bylaws_docs)
 }
 
+method Bylaws_Hash(b: Ref, path: Seq[Int]) returns (res0: Seq[Int])
+  requires acc(b.Bylaws_docs, 1/2) && acc(BTree(b.Bylaws_docs), 1/2)
+  requires ((!(bstored(b.Bylaws_docs, path) == null) ==> typeOf(bstored(b.Bylaws_docs, path)) == -3 && typeOf(bstored(b.Bylaws_docs, path)) == -3) && (bstored(b.Bylaws_docs, path) == null || unboxStr(bstored(b.Bylaws_docs, path)) == unboxStr(bstored(b.Bylaws_docs, path))))
+  ensures acc(b.Bylaws_docs, 1/2) && acc(BTree(b.Bylaws_docs), 1/2)
+  ensures bstored(b.Bylaws_docs, path) != null || res0 == Seq[Int]()
+{
+  var text: Seq[Int]
+  var ok: Bool
+  var tmp4: Seq[Int]
+  var tmp5: Ref
+  var held6: Perm
+  var held7: Perm
+  var held8: Perm
+  var held9: Perm
+  var held10: Perm
+  var held11: Perm
+  var held12: Perm
+  text, ok := Bylaws_Get(b, path)
+  if (ok) {
+    tmp4 := HashText(text)
+    if (perm(b.Bylaws_docs) > none) {
+      tmp5 := b.Bylaws_docs
+    } else {
+      tmp5 := null
+    }
+    slot_reentry()
+    held6 := perm(BTree(b.Bylaws_docs))
+    exhale acc(BTree(b.Bylaws_docs), held6) // a call through an interface can re-enter and change this
+    held7 := perm(b.Bylaws_docs)
+    exhale acc(b.Bylaws_docs, held7) // a call through an interface can re-enter and change this
+    inhale acc(b.Bylaws_docs, held7)
+    if (held6 > none) { inhale acc(BTree(b.Bylaws_docs), held6) }
+    held8 := perm(BTree(b.Bylaws_docs))
+    exhale acc(BTree(b.Bylaws_docs), held8) // opaque call: only private locals keep their facts
+    if (held8 > none) { inhale acc(BTree(b.Bylaws_docs), held8) }
+    held9 := perm(b.Bylaws_docs)
+    exhale acc(b.Bylaws_docs, held9) // opaque call: only private locals keep their facts
+    inhale acc(b.Bylaws_docs, held9)
+    held10 := perm(tmp5.bptree_BPTree_root)
+    exhale acc(tmp5.bptree_BPTree_root, held10) // opaque call: only private locals keep their facts
+    inhale acc(tmp5.bptree_BPTree_root, held10)
+    held11 := perm(tmp5.bptree_BPTree_size)
+    exhale acc(tmp5.bptree_BPTree_size, held11) // opaque call: only private locals keep their facts
+    inhale acc(tmp5.bptree_BPTree_size, held11)
+    held12 := perm(tmp5.bptree_BPTree_fanout)
+    exhale acc(tmp5.bptree_BPTree_fanout, held12) // opaque call: only private locals keep their facts
+    inhale acc(tmp5.bptree_BPTree_fanout, held12)
+    label opq_w1
+    exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
+    label opq_w2
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+    res0 := tmp4
+    goto ret_end
+  }
+  res0 := Seq[Int]()
+  label ret_end
+}
+
+method Bylaws_List(b: Ref, prefix: Seq[Int]) returns (res0: Ref)
+  requires acc(b.Bylaws_docs, 1/2) && acc(BTree(b.Bylaws_docs), 1/2)
+  ensures acc(b.Bylaws_docs, 1/2) && acc(BTree(b.Bylaws_docs), 1/2)
+{
+  var paths_c: Ref
+  var tmp13: Ref
+  var tmp16: Ref
+  var tmp17: Bool
+  var tmp18: Ref
+  var tmp19: Ref
+  var held20: Perm
+  var held21: Perm
+  var opqh22: Ref
+  var opqh23: Int
+  var opqh24: Int
+  var opqh25: Int
+  var opqg26: Bool
+  var opqs27: Ref
+  var held28: Perm
+  var opqh29: Ref
+  var opqh30: Int
+  var opqh31: Int
+  var opqh32: Int
+  var opqg33: Bool
+  var opqs34: Ref
+  var held35: Perm
+  var held36: Perm
+  var held37: Perm
+  var held38: Perm
+  var held39: Perm
+  paths_c := new(ptr_Ref)
+  tmp13 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp13.slice_off := 0
+  tmp13.slice_len := 0
+  tmp13.slice_cap := 0
+  inhale 0 <= tmp13.slice_len && tmp13.slice_len <= tmp13.slice_cap
+  inhale forall q14: Int :: { aloc(tmp13.slice_arr, q14) } 0 <= q14 && q14 < 0 ==> acc(aloc(tmp13.slice_arr, q14).elem_Str)
+  paths_c.ptr_Ref := tmp13
+  tmp16 := new(lit1_env_paths)
+  inhale closureTag(tmp16) == 1
+  tmp16.lit1_env_paths := paths_c
+  fold ClosureEnv(tmp16)
+  tmp17 := Bylaws_Iterate(b, prefix, tmp16)
+  if (perm(paths_c.ptr_Ref) > none) {
+    tmp18 := paths_c.ptr_Ref
+  } else {
+    tmp18 := null
+  }
+  if (perm(b.Bylaws_docs) > none) {
+    tmp19 := b.Bylaws_docs
+  } else {
+    tmp19 := null
+  }
+  slot_reentry()
+  held20 := perm(BTree(b.Bylaws_docs))
+  exhale acc(BTree(b.Bylaws_docs), held20) // a call through an interface can re-enter and change this
+  held21 := perm(b.Bylaws_docs)
+  exhale acc(b.Bylaws_docs, held21) // a call through an interface can re-enter and change this
+  inhale acc(b.Bylaws_docs, held21)
+  if (held20 > none) { inhale acc(BTree(b.Bylaws_docs), held20) }
+  if (tmp18 != null) {
+    if (perm(tmp18.slice_arr) > none && perm(tmp18.slice_off) > none && perm(tmp18.slice_len) > none && perm(tmp18.slice_cap) > none) {
+      opqg26 := true
+      opqh22 := tmp18.slice_arr
+      opqh23 := tmp18.slice_off
+      opqh24 := tmp18.slice_len
+      opqh25 := tmp18.slice_cap
+    } else {
+      opqg26 := false
+      opqh22 := null
+      opqh23 := 0
+      opqh24 := 0
+      opqh25 := 0
+    }
+  } else {
+    opqg26 := false
+    opqh22 := null
+    opqh23 := 0
+    opqh24 := 0
+    opqh25 := 0
+  }
+  opqs27 := new()
+  if (opqg26) {
+    inhale (tmp18 != null ==> (forall hq1: Int :: { aloc(opqh22, hq1) } opqh23 <= hq1 && hq1 < opqh23 + opqh25 ==> opqP_opq_l27(opqs27, hq1) == perm(aloc(opqh22, hq1).elem_Str)))
+    label opq_l27 // opaque call: only private locals keep their facts
+    exhale (tmp18 != null ==> (forall hq1: Int :: { aloc(opqh22, hq1) } opqh23 <= hq1 && hq1 < opqh23 + opqh25 ==> acc(aloc(opqh22, hq1).elem_Str, opqP_opq_l27(opqs27, hq1)))) // opaque call: only private locals keep their facts
+    inhale (tmp18 != null ==> (forall hq1: Int :: { aloc(opqh22, hq1) } opqh23 <= hq1 && hq1 < opqh23 + opqh25 ==> acc(aloc(opqh22, hq1).elem_Str, opqP_opq_l27(opqs27, hq1))))
+  } else {
+    exhale (tmp18 != null ==> (forall hq1: Int :: { aloc(tmp18.slice_arr, hq1) } tmp18.slice_off <= hq1 && hq1 < tmp18.slice_off + tmp18.slice_cap ==> acc(aloc(tmp18.slice_arr, hq1).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp18 != null ==> (forall hq1: Int :: { aloc(tmp18.slice_arr, hq1) } tmp18.slice_off <= hq1 && hq1 < tmp18.slice_off + tmp18.slice_cap ==> acc(aloc(tmp18.slice_arr, hq1).elem_Str)))
+  }
+  held28 := perm(paths_c.ptr_Ref)
+  exhale acc(paths_c.ptr_Ref, held28) // opaque call: only private locals keep their facts
+  inhale acc(paths_c.ptr_Ref, held28)
+  if (res0 != null) {
+    if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
+      opqg33 := true
+      opqh29 := res0.slice_arr
+      opqh30 := res0.slice_off
+      opqh31 := res0.slice_len
+      opqh32 := res0.slice_cap
+    } else {
+      opqg33 := false
+      opqh29 := null
+      opqh30 := 0
+      opqh31 := 0
+      opqh32 := 0
+    }
+  } else {
+    opqg33 := false
+    opqh29 := null
+    opqh30 := 0
+    opqh31 := 0
+    opqh32 := 0
+  }
+  opqs34 := new()
+  if (opqg33) {
+    inhale (res0 != null ==> (forall hq3: Int :: { aloc(opqh29, hq3) } opqh30 <= hq3 && hq3 < opqh30 + opqh32 ==> opqP_opq_l34(opqs34, hq3) == perm(aloc(opqh29, hq3).elem_Str)))
+    label opq_l34 // opaque call: only private locals keep their facts
+    exhale (res0 != null ==> (forall hq3: Int :: { aloc(opqh29, hq3) } opqh30 <= hq3 && hq3 < opqh30 + opqh32 ==> acc(aloc(opqh29, hq3).elem_Str, opqP_opq_l34(opqs34, hq3)))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq3: Int :: { aloc(opqh29, hq3) } opqh30 <= hq3 && hq3 < opqh30 + opqh32 ==> acc(aloc(opqh29, hq3).elem_Str, opqP_opq_l34(opqs34, hq3))))
+  } else {
+    exhale (res0 != null ==> (forall hq3: Int :: { aloc(res0.slice_arr, hq3) } res0.slice_off <= hq3 && hq3 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq3).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq3: Int :: { aloc(res0.slice_arr, hq3) } res0.slice_off <= hq3 && hq3 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq3).elem_Str)))
+  }
+  held35 := perm(BTree(b.Bylaws_docs))
+  exhale acc(BTree(b.Bylaws_docs), held35) // opaque call: only private locals keep their facts
+  if (held35 > none) { inhale acc(BTree(b.Bylaws_docs), held35) }
+  held36 := perm(b.Bylaws_docs)
+  exhale acc(b.Bylaws_docs, held36) // opaque call: only private locals keep their facts
+  inhale acc(b.Bylaws_docs, held36)
+  held37 := perm(tmp19.bptree_BPTree_root)
+  exhale acc(tmp19.bptree_BPTree_root, held37) // opaque call: only private locals keep their facts
+  inhale acc(tmp19.bptree_BPTree_root, held37)
+  held38 := perm(tmp19.bptree_BPTree_size)
+  exhale acc(tmp19.bptree_BPTree_size, held38) // opaque call: only private locals keep their facts
+  inhale acc(tmp19.bptree_BPTree_size, held38)
+  held39 := perm(tmp19.bptree_BPTree_fanout)
+  exhale acc(tmp19.bptree_BPTree_fanout, held39) // opaque call: only private locals keep their facts
+  inhale acc(tmp19.bptree_BPTree_fanout, held39)
+  label opq_w3
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  unfold ClosureEnv(tmp16)
+  res0 := paths_c.ptr_Ref
+}
+
 method IsValidPath(path: Seq[Int]) returns (res0: Bool)
   ensures (res0 ==> |path| > 0 && |path| <= 200)
 {
@@ -553,7 +763,7 @@ method IsValidPath(path: Seq[Int]) returns (res0: Bool)
   var segStart: Int
   var i: Int
   var seg: Seq[Int]
-  var tmp49: Bool
+  var tmp65: Bool
   opq_via := false
   inhale |path| <= 9223372036854775807
   if (((path == Seq[Int]()) || (|path| > 200))) {
@@ -576,8 +786,8 @@ method IsValidPath(path: Seq[Int]) returns (res0: Bool)
       segStart := wrapI64((i + 1))
       goto cont1
     }
-    tmp49 := isPathChar(path[i])
-    if ((!tmp49)) {
+    tmp65 := isPathChar(path[i])
+    if ((!tmp65)) {
       opq_via := true
       res0 := false
       goto ret_end
@@ -595,20 +805,6 @@ method isPathChar(c: Int) returns (res0: Bool)
   res0 := (((((((c >= 97) && (c <= 122)) || ((c >= 65) && (c <= 90))) || ((c >= 48) && (c <= 57))) || (c == 46)) || (c == 95)) || (c == 45))
 }
 
-// Bylaws_Hash: not translated: its contract below is ASSUMED, not checked
-method Bylaws_Hash(b: Ref, path: Seq[Int])
-  returns (res0: Seq[Int])
-  requires acc(b.Bylaws_docs, 1/2) && acc(BTree(b.Bylaws_docs), 1/2)
-  requires ((!(bstored(b.Bylaws_docs, path) == null) ==> typeOf(bstored(b.Bylaws_docs, path)) == -3 && typeOf(bstored(b.Bylaws_docs, path)) == -3) && (bstored(b.Bylaws_docs, path) == null || unboxStr(bstored(b.Bylaws_docs, path)) == unboxStr(bstored(b.Bylaws_docs, path))))
-  ensures acc(b.Bylaws_docs, 1/2) && acc(BTree(b.Bylaws_docs), 1/2)
-  ensures bstored(b.Bylaws_docs, path) != null || res0 == Seq[Int]()
-
-// Bylaws_List: not translated: its contract below is ASSUMED, not checked
-method Bylaws_List(b: Ref, prefix: Seq[Int])
-  returns (res0: Ref)
-  requires acc(b.Bylaws_docs, 1/2) && acc(BTree(b.Bylaws_docs), 1/2)
-  ensures acc(b.Bylaws_docs, 1/2) && acc(BTree(b.Bylaws_docs), 1/2)
-
 // Bylaws_Iterate: not translated: its contract below is ASSUMED, not checked
 method Bylaws_Iterate(b: Ref, prefix: Seq[Int], fn: Ref)
   returns (res0: Bool)
@@ -619,3 +815,17 @@ method Bylaws_Iterate(b: Ref, prefix: Seq[Int], fn: Ref)
 method HashText(text: Seq[Int])
   returns (res0: Seq[Int])
   (nothing is claimed of the digest: the hash and the hex encoder are uninterpreted stubs, so the text of the result is out of reach)
+
+// a function literal, lifted out of bylaws
+method lit1(fval: Ref, path: Seq[Int], lit1_unused2: Seq[Int]) returns (res0: Bool)
+  requires ClosureEnv(fval) && closureTag(fval) == 1
+  ensures  ClosureEnv(fval)
+{
+  var tmp15: Ref
+  unfold ClosureEnv(fval)
+  tmp15 := appendStr(fval.lit1_env_paths.ptr_Ref, path)
+  fval.lit1_env_paths.ptr_Ref := tmp15
+  res0 := false
+  label ret_end
+  fold ClosureEnv(fval)
+}

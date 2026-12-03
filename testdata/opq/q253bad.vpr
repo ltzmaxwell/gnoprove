@@ -290,8 +290,8 @@ predicate ClosureEnv(fval: Ref) {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l8(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l8(sk, i) } opqP_opq_l8(sk, i) >= none }
+  function opqP_opq_l9(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l9(sk, i) } opqP_opq_l9(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -309,13 +309,13 @@ method F(t: Ref, cb: Ref) returns (res0: Bool)
   var tmp0: Ref
   var s: Ref
   var held2: Perm
-  var opqh3: Ref
-  var opqh4: Int
+  var opqh4: Ref
   var opqh5: Int
   var opqh6: Int
-  var opqg7: Bool
-  var opqs8: Ref
-  var held9: Perm
+  var opqh7: Int
+  var opqg8: Bool
+  var opqs9: Ref
+  var held10: Perm
   tmp0 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp0.slice_off := 0
   tmp0.slice_len := 1
@@ -329,42 +329,43 @@ method F(t: Ref, cb: Ref) returns (res0: Bool)
   held2 := perm(t.T_B)
   exhale acc(t.T_B, held2) // a call through an interface can re-enter and change this
   inhale acc(t.T_B, held2)
-  exhale (s != null ==> (forall hq0: Int :: { aloc(s.slice_arr, hq0) } s.slice_off <= hq0 && hq0 < s.slice_off + s.slice_cap ==> aloc(s.slice_arr, hq0).elem_Ref != null ==> (acc(aloc(s.slice_arr, hq0).elem_Ref.T_B)))) // opaque call: only private locals keep their facts
-  inhale (s != null ==> (forall hq0: Int :: { aloc(s.slice_arr, hq0) } s.slice_off <= hq0 && hq0 < s.slice_off + s.slice_cap ==> aloc(s.slice_arr, hq0).elem_Ref != null ==> (acc(aloc(s.slice_arr, hq0).elem_Ref.T_B)))) // opaque call: only private locals keep their facts
+  label opq_f3
+  exhale forall hr0: Ref :: { hr0.T_B } acc(hr0.T_B, perm(hr0.T_B)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.T_B } acc(hr0.T_B, old[opq_f3](perm(hr0.T_B)))
   if (s != null) {
     if (perm(s.slice_arr) > none && perm(s.slice_off) > none && perm(s.slice_len) > none && perm(s.slice_cap) > none) {
-      opqg7 := true
-      opqh3 := s.slice_arr
-      opqh4 := s.slice_off
-      opqh5 := s.slice_len
-      opqh6 := s.slice_cap
+      opqg8 := true
+      opqh4 := s.slice_arr
+      opqh5 := s.slice_off
+      opqh6 := s.slice_len
+      opqh7 := s.slice_cap
     } else {
-      opqg7 := false
-      opqh3 := null
-      opqh4 := 0
+      opqg8 := false
+      opqh4 := null
       opqh5 := 0
       opqh6 := 0
+      opqh7 := 0
     }
   } else {
-    opqg7 := false
-    opqh3 := null
-    opqh4 := 0
+    opqg8 := false
+    opqh4 := null
     opqh5 := 0
     opqh6 := 0
+    opqh7 := 0
   }
-  opqs8 := new()
-  if (opqg7) {
-    inhale (s != null ==> (forall hq1: Int :: { aloc(opqh3, hq1) } opqh4 <= hq1 && hq1 < opqh4 + opqh6 ==> opqP_opq_l8(opqs8, hq1) == perm(aloc(opqh3, hq1).elem_Ref)))
-    label opq_l8 // opaque call: only private locals keep their facts
-    exhale (s != null ==> (forall hq1: Int :: { aloc(opqh3, hq1) } opqh4 <= hq1 && hq1 < opqh4 + opqh6 ==> acc(aloc(opqh3, hq1).elem_Ref, opqP_opq_l8(opqs8, hq1)))) // opaque call: only private locals keep their facts
-    inhale (s != null ==> (forall hq1: Int :: { aloc(opqh3, hq1) } opqh4 <= hq1 && hq1 < opqh4 + opqh6 ==> acc(aloc(opqh3, hq1).elem_Ref, opqP_opq_l8(opqs8, hq1))))
+  opqs9 := new()
+  if (opqg8) {
+    inhale (s != null ==> (forall hq1: Int :: { aloc(opqh4, hq1) } opqh5 <= hq1 && hq1 < opqh5 + opqh7 ==> opqP_opq_l9(opqs9, hq1) == perm(aloc(opqh4, hq1).elem_Ref)))
+    label opq_l9 // opaque call: only private locals keep their facts
+    exhale (s != null ==> (forall hq1: Int :: { aloc(opqh4, hq1) } opqh5 <= hq1 && hq1 < opqh5 + opqh7 ==> acc(aloc(opqh4, hq1).elem_Ref, opqP_opq_l9(opqs9, hq1)))) // opaque call: only private locals keep their facts
+    inhale (s != null ==> (forall hq1: Int :: { aloc(opqh4, hq1) } opqh5 <= hq1 && hq1 < opqh5 + opqh7 ==> acc(aloc(opqh4, hq1).elem_Ref, opqP_opq_l9(opqs9, hq1))))
   } else {
     exhale (s != null ==> (forall hq1: Int :: { aloc(s.slice_arr, hq1) } s.slice_off <= hq1 && hq1 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, hq1).elem_Ref))) // opaque call: only private locals keep their facts
     inhale (s != null ==> (forall hq1: Int :: { aloc(s.slice_arr, hq1) } s.slice_off <= hq1 && hq1 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, hq1).elem_Ref)))
   }
-  held9 := perm(t.T_B)
-  exhale acc(t.T_B, held9) // opaque call: only private locals keep their facts
-  inhale acc(t.T_B, held9)
+  held10 := perm(t.T_B)
+  exhale acc(t.T_B, held10) // opaque call: only private locals keep their facts
+  inhale acc(t.T_B, held10)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -373,29 +374,29 @@ method F(t: Ref, cb: Ref) returns (res0: Bool)
 
 method main()
 {
-  var tmp10: Ref
-  var t: Ref
   var tmp11: Ref
-  var tmp12: Bool
-  var held13: Perm
-  tmp10 := new(T_B)
-  inhale typeOf(tmp10) == 1
-  tmp10.T_B := true
-  t := tmp10
-  tmp11 := new(lit1_env_t)
-  inhale closureTag(tmp11) == 1
-  tmp11.lit1_env_t := t
-  fold ClosureEnv(tmp11)
-  tmp12 := F(t, tmp11)
+  var t: Ref
+  var tmp12: Ref
+  var tmp13: Bool
+  var held14: Perm
+  tmp11 := new(T_B)
+  inhale typeOf(tmp11) == 1
+  tmp11.T_B := true
+  t := tmp11
+  tmp12 := new(lit1_env_t)
+  inhale closureTag(tmp12) == 1
+  tmp12.lit1_env_t := t
+  fold ClosureEnv(tmp12)
+  tmp13 := F(t, tmp12)
   slot_reentry()
-  held13 := perm(t.T_B)
-  exhale acc(t.T_B, held13) // opaque call: only private locals keep their facts
-  inhale acc(t.T_B, held13)
+  held14 := perm(t.T_B)
+  exhale acc(t.T_B, held14) // opaque call: only private locals keep their facts
+  inhale acc(t.T_B, held14)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp11)
-  if (tmp12) {
+  unfold ClosureEnv(tmp12)
+  if (tmp13) {
   } else {
   }
 }

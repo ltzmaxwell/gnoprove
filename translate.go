@@ -250,6 +250,7 @@ type translator struct {
 	noContract   map[string]bool            // stubs of contract-less functions another package declares
 	contractNeed map[string][]string        // contract -> globals a body fitted to it holds
 	callInv      []string                   // nil until the first dynamic call asks
+	callInvPkg   []string                   // its package-invariant part, before the type clauses
 	callTypeInv  []string                   // the entry's type invariants on its slots
 	invScope     *specScope
 	invFd        *gnolang.FuncDecl
@@ -331,7 +332,8 @@ type translator struct {
 	// a package's init functions after the first: init_2, init_3, ...
 	initNames map[*gnolang.FuncDecl]string
 	// structs typeDecl refused: their fields are never declared
-	refusedStructs map[string]bool
+	refusedStructs       map[string]bool
+	refusedSiblingValues []string
 	// package-level functions, which no parameter or local may shadow
 	pkgFuncs map[string]bool
 	// Reads under a guard (the right of && or ||), and the target an
@@ -356,7 +358,13 @@ type translator struct {
 	argLocs    map[*gnolang.CallExpr][]string // a no-contract call's forget reach, walked before its lend
 	reachSpan  gnolang.Span                   // the call whose reach is being walked (refusals anchor here)
 	reachValue bool                           // inside structValueReach: the current expr is a pure struct value, not a re-aimed heap field
-	lends      int                            // numbers those markers
+	// elemProbe: elemReach answers a nested-container refusal probe, so it
+	// keeps the per-slot walk the emitted formula no longer uses (T331).
+	elemProbe bool
+	// widePending holds the heap fields a self-referring own type reaches:
+	// the next opaque forget takes them type-wide (T246 W1-W3).
+	widePending map[string]bool
+	lends       int // numbers those markers
 	// calls through a package-level slot: they may re-enter
 	reenterCalls map[*gnolang.CallExpr]bool
 	// a composite literal's value bound for a slot field -> that slot
@@ -620,13 +628,34 @@ var reHavocName = regexp.MustCompile(`^h[a-z][0-9]+$`)
 
 // ident keeps the Viper namespace one-to-one: a name in a renamed class, or
 // one already ending in _g, gets another suffix, so hq0_g and hq0 are distinct.
+// A $ is an escape no Gno name can spell, so applying ident again is safe.
 func ident(name string) string {
+	if strings.Contains(name, "$") {
+		return name
+	}
 	if viperKeywords[name] || preludeNames[name] || isHelperName(name) || name == envParam ||
 		reHavocName.MatchString(name) || strings.HasSuffix(name, "_g") ||
 		(stampIdents && (name == "rlm" || name == "pctx")) {
 		return name + "_g"
 	}
 	return name
+}
+
+// escapeDerived appends a $ when the function already uses name: a $ cannot
+// spell a Gno identifier, so a derived name and a program name never meet.
+func (t *translator) escapeDerived(name string) string {
+	if len(t.localGo[name]) > 0 || len(t.localObj[name]) > 0 {
+		return name + "$"
+	}
+	return name
+}
+
+// trimDerived strips a derived suffix, with the $ a colliding name carries.
+func trimDerived(s, suffix string) (string, bool) {
+	if b, ok := strings.CutSuffix(s, suffix+"$"); ok {
+		return b, true
+	}
+	return strings.CutSuffix(s, suffix)
 }
 
 type structField struct {
@@ -1128,7 +1157,7 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 			return t.arrView(hdr, ba) // a whole-array read copies the buffer
 		}
 		if field, ok := t.boxed[string(x.Name)]; ok {
-			v := cellName(string(x.Name)) + "." + field
+			v := t.cellName(string(x.Name)) + "." + field
 			t.readRange(x, v, true, pre, indent)
 			return v
 		}
@@ -1225,6 +1254,11 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 	case *gnolang.StarExpr:
 		base := t.expr(x.X, pre, indent)
 		t.nopanicNilGuard(x.X, base, pre, indent)
+		// *p of a sibling struct reads its heap fields, which do not exist
+		// when a field collides with the value encoding.
+		if t.refuseSiblingUse(t.ti.at(x.X.GetSpan()), x.GetSpan(), true) {
+			return base
+		}
 		// Anything but a struct lives in a one-cell object.
 		if field := t.pointeeField(x.X); field != "" {
 			t.readRange(x, base+"."+field, false, pre, indent)
@@ -1575,7 +1609,7 @@ func (t *translator) fieldSlot(x *gnolang.SelectorExpr, pre *[]string, indent st
 		if enc != "Ref" && isStructValue(typ) {
 			return fmt.Sprintf("%s.%s", base, destructor(owner, string(x.Sel)))
 		}
-		t.heapFieldsFor(owner, typ)
+		t.heapFieldsFor(owner, typ, x.GetSpan())
 		return fmt.Sprintf("%s.%s_%s", base, owner, x.Sel)
 	}
 	t.locUse = x.X
@@ -1583,13 +1617,18 @@ func (t *translator) fieldSlot(x *gnolang.SelectorExpr, pre *[]string, indent st
 	t.locUse = nil
 	t.ownNilGuard(x.X, base, pre, indent)
 	t.nopanicNilGuard(x.X, base, pre, indent)
+	// Decide the sibling collision before any emitter runs, so the refusal
+	// is the collision text at this use rather than a missing field later.
+	if t.refuseSiblingUse(t.ti.at(x.X.GetSpan()), x.GetSpan(), false) {
+		return base
+	}
 	owner := t.ownerOf(x)
-	if t.refusedStructs[owner] {
+	if t.refusedStructs[owner] || t.siblingValueFieldRefused(owner) {
 		t.errorf(x.GetSpan(), "the field .%s belongs to %s, a struct this file could not translate", x.Sel, owner)
 		return base
 	}
 	if t.heapStruct(x.X) {
-		t.heapFieldsFor(owner, t.ti.at(x.X.GetSpan()))
+		t.heapFieldsFor(owner, t.ti.at(x.X.GetSpan()), x.GetSpan())
 		slot := fmt.Sprintf("%s.%s_%s", base, owner, x.Sel)
 		t.noteGlobalPathField(x, slot)
 		return slot
@@ -1597,7 +1636,7 @@ func (t *translator) fieldSlot(x *gnolang.SelectorExpr, pre *[]string, indent st
 	// o.a.n where o.a is a struct field held as a heap object: a.n is
 	// a location in it, not a destructor on a value.
 	if inner, ok := x.X.(*gnolang.SelectorExpr); ok && t.refStructOf(inner) != "" {
-		t.heapFieldsFor(owner, t.ti.at(x.X.GetSpan()))
+		t.heapFieldsFor(owner, t.ti.at(x.X.GetSpan()), x.GetSpan())
 		slot := fmt.Sprintf("%s.%s_%s", base, owner, x.Sel)
 		t.noteGlobalPathField(x, slot)
 		return slot
@@ -1685,7 +1724,7 @@ func (t *translator) heapStructLoc(x gnolang.Expr) (string, bool) {
 		if loc, ok := t.boxCell[string(n.Name)]; ok {
 			return loc, true // a captured box lives in the closure's environment
 		}
-		return cellName(string(n.Name)), true
+		return t.cellName(string(n.Name)), true
 	}
 	return t.globalValue(string(n.Name), n.GetSpan()), true
 }
@@ -1936,7 +1975,7 @@ func (t *translator) encodedType(x gnolang.Expr) string {
 	// Declared before asked about: an imported struct has no heap fields
 	// until something names them, and a missing entry would read as "not a
 	// reference" and refuse a call that is fine.
-	t.heapFieldsFor(owner, base)
+	t.heapFieldsFor(owner, base, noSpan)
 	for _, f := range t.fields[owner] {
 		if f.name == string(sel.Sel) {
 			return f.viper
@@ -1956,7 +1995,7 @@ func (t *translator) locationOf(x gnolang.Expr, pre *[]string, indent string) (s
 	switch x := x.(type) {
 	case *gnolang.NameExpr:
 		if _, boxed := t.boxed[string(x.Name)]; boxed {
-			return cellName(string(x.Name)), true
+			return t.cellName(string(x.Name)), true
 		}
 		if loc, ok := t.heapStructLoc(x); ok {
 			return loc, true
@@ -2044,6 +2083,10 @@ func (t *translator) addressOf(x *gnolang.RefExpr, pre *[]string, indent string)
 		t.errorf(x.GetSpan(), "taking the address of the array local %s is unsupported: there is no encoding for a pointer to an array", n.Name)
 		return "null"
 	}
+	// &b of a value puts it on the heap, so its heap fields are read.
+	if t.refuseSiblingUse(t.ti.at(x.X.GetSpan()), x.GetSpan(), true) {
+		return "null"
+	}
 	if addr, ok := t.locationOf(x.X, pre, indent); ok {
 		if nm, isName := x.X.(*gnolang.NameExpr); isName && t.refEsc[x] != "" {
 			t.refEscaped(x, t.cellLocs(string(nm.Name)))
@@ -2089,6 +2132,9 @@ func (t *translator) addressOf(x *gnolang.RefExpr, pre *[]string, indent string)
 // structLitAddr allocates the struct literal lit of type typ on the heap:
 // &T{...}, or an element {...} of a []*T literal, which Go reads as &T{...}.
 func (t *translator) structLitAddr(lit *gnolang.CompositeLitExpr, span gnolang.Span, typ types.Type, pre *[]string, indent string) string {
+	if t.refuseSiblingUse(typ, span, true) {
+		return "null"
+	}
 	name := strings.TrimSuffix(t.adtFor(typ), "_v")
 	if name == "" {
 		name = gnoTypeString(lit.Type)
@@ -2906,7 +2952,7 @@ func (t *translator) projectEmbedded(base string, typ types.Type, enc string, pa
 			if owner == "" || structNameOfGo(typ) == "" {
 				return base, typ, "", false
 			}
-			t.heapFieldsFor(owner, typ)
+			t.heapFieldsFor(owner, typ, noSpan)
 			base = fmt.Sprintf("%s.%s_%s", base, owner, f.Name())
 			enc = t.types[owner+"_"+f.Name()]
 		}
@@ -2929,7 +2975,7 @@ func (t *translator) derefToValue(ref string, typ types.Type) (string, bool) {
 		return ref, false
 	}
 	owner := t.heapOwner(key)
-	t.heapFieldsFor(owner, typ)
+	t.heapFieldsFor(owner, typ, noSpan)
 	fields := t.fields[key]
 	if len(fields) == 0 {
 		if _, ok := t.structType[key]; ok && t.adts[key] != "" {

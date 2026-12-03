@@ -56,7 +56,7 @@ func (t *translator) knownLoopName(n string) bool {
 	if len(t.localGo[n]) > 0 || len(t.localObj[n]) > 0 {
 		return true
 	}
-	if base, ok := strings.CutSuffix(n, "_c"); ok && len(t.localGo[base]) > 0 {
+	if base, ok := trimDerived(n, "_c"); ok && len(t.localGo[base]) > 0 {
 		return true
 	}
 	if vt := t.types[ident(n)]; vt == "Int" || vt == "Bool" || vt == "Perm" {
@@ -582,9 +582,11 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 		pending := append([]string(nil), t.closeAfter...)
 		fmt.Fprintf(&b, "%sif (%s) {\n", indent, cond)
 		b.WriteString(t.block(x.Then.Body, indent+"  ", fd, x.Then.GetSpan().End.Line))
-		if len(x.Else.Body) > 0 {
+		// An empty else can still carry a ghost statement above its brace;
+		// dropping the arm would drop the author's assert (T269).
+		if elseLine := x.Else.GetSpan().End.Line; len(x.Else.Body) > 0 || len(t.annotationsAbove(elseLine)) > 0 {
 			fmt.Fprintf(&b, "%s} else {\n", indent)
-			b.WriteString(t.block(x.Else.Body, indent+"  ", fd, x.Else.GetSpan().End.Line))
+			b.WriteString(t.block(x.Else.Body, indent+"  ", fd, elseLine))
 		}
 		fmt.Fprintf(&b, "%s}\n", indent)
 		b.WriteString(t.reopenOnEveryPath(pending, indent))
@@ -1049,7 +1051,7 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	envInv := append(t.envLoopInvariants(&b, indent), t.boxLoopInvariants(&b, indent)...)
 	// The loop permission quantifies over aloc(<subject>.slice_arr, q), so it
 	// is emitted only when that subject is a simple path (see triggerSafe).
-	if !isArray && !isStr && !adtDestructor(frame) && len(spec) == 0 {
+	if !isArray && !isStr && !t.adtDestructor(frame) && len(spec) == 0 {
 		// An unannotated range loop is the one the translator must carry: an
 		// author-written invariant already names the header and element shares
 		// it wants (a for each clause grants 1/4, ownsAll a whole), and guessing
@@ -1188,8 +1190,8 @@ func usesName(e gnolang.Expr) bool {
 // triggerSafe reports whether an emitted subject may name the base of the loop
 // permission's trigger aloc(<subject>.slice_arr, q). A local/field chain and a
 // nullary accessor (glob_g()) are; a map read, nested aloc or call is not.
-func triggerSafe(subject string) bool {
-	if subject == "" || adtDestructor(subject) {
+func (t *translator) triggerSafe(subject string) bool {
+	if subject == "" || t.adtDestructor(subject) {
 		return false
 	}
 	if i := strings.Index(subject, "()"); i >= 0 {
@@ -1723,7 +1725,7 @@ func (t *translator) deferStmt(x *gnolang.DeferStmt, b *strings.Builder, indent 
 	// A function value run at the exit may still reach what a closure holds.
 	var lend, back []string
 	t.lendEnv(&x.Call, name, args, &lend, "")
-	t.invBefore(name, &x.Call, &lend, "")
+	t.invBefore(name, &x.Call, args, &lend, "")
 	t.takeEnvBack(&x.Call, &back, "")
 	// A deferred dynamic call is a dynamic call at the exit: its re-entry
 	// havoc (and an objects tree's refusal at half share) runs there.
@@ -1927,7 +1929,7 @@ func (t *translator) resultCell(fd *gnolang.FuncDecl, i int) string {
 	}
 	r := string(fd.Type.Results[i].Name)
 	if field, boxed := t.boxed[r]; boxed && r != "" && r != "_" {
-		return cellName(r) + "." + field
+		return t.cellName(r) + "." + field
 	}
 	return ""
 }
@@ -2064,14 +2066,14 @@ func mergeNames(a, b map[string]string) map[string]string {
 func (t *translator) boxLoopInvariants(b *strings.Builder, indent string) []string {
 	var names []string
 	for name := range t.boxedArr {
-		if _, captured := t.arrCell[name]; !captured && t.locals[cellName(name)] {
+		if _, captured := t.arrCell[name]; !captured && t.locals[t.cellName(name)] {
 			names = append(names, name)
 		}
 	}
 	sort.Strings(names)
 	var inv []string
 	for _, name := range names {
-		ba, h := t.boxedArr[name], cellName(name)
+		ba, h := t.boxedArr[name], t.cellName(name)
 		q := t.bound()
 		elem := fmt.Sprintf("aloc(%s.slice_arr, %s).%s", h, q, ba.field)
 		hdrs := []string{h + ".slice_arr", h + ".slice_off", h + ".slice_len", h + ".slice_cap"}
@@ -2097,7 +2099,7 @@ func (t *translator) boxLoopInvariants(b *strings.Builder, indent string) []stri
 // bounds, and, when the body reads the element, every element up to the
 // capacity at the header's share.
 func (t *translator) sliceLoopInvariants(b *strings.Builder, indent, subject, elem string, carryElem bool) []string {
-	if !triggerSafe(subject) {
+	if !t.triggerSafe(subject) {
 		return nil
 	}
 	var inv []string

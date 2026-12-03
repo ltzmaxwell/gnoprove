@@ -329,8 +329,6 @@ method v2(cb: Ref) returns (res0: Int)
   hq0_g := tmp1
   fnvalue_Ref_r(cb, hq0_g)
   slot_reentry()
-  exhale (hq0_g != null ==> (forall hq2: Int :: { aloc(hq0_g.slice_arr, hq2) } hq0_g.slice_off <= hq2 && hq2 < hq0_g.slice_off + hq0_g.slice_cap ==> aloc(hq0_g.slice_arr, hq2).elem_Ref != null ==> (acc(aloc(hq0_g.slice_arr, hq2).elem_Ref.K_X)))) // a call through an interface can re-enter and change this
-  inhale (hq0_g != null ==> (forall hq2: Int :: { aloc(hq0_g.slice_arr, hq2) } hq0_g.slice_off <= hq2 && hq2 < hq0_g.slice_off + hq0_g.slice_cap ==> aloc(hq0_g.slice_arr, hq2).elem_Ref != null ==> (acc(aloc(hq0_g.slice_arr, hq2).elem_Ref.K_X)))) // a call through an interface can re-enter and change this
   if (hq0_g != null) {
     if (perm(hq0_g.slice_arr) > none && perm(hq0_g.slice_off) > none && perm(hq0_g.slice_len) > none && perm(hq0_g.slice_cap) > none) {
       opqg7 := true
@@ -362,6 +360,9 @@ method v2(cb: Ref) returns (res0: Int)
     exhale (hq0_g != null ==> (forall hq3: Int :: { aloc(hq0_g.slice_arr, hq3) } hq0_g.slice_off <= hq3 && hq3 < hq0_g.slice_off + hq0_g.slice_cap ==> acc(aloc(hq0_g.slice_arr, hq3).elem_Ref))) // a call through an interface can re-enter and change this
     inhale (hq0_g != null ==> (forall hq3: Int :: { aloc(hq0_g.slice_arr, hq3) } hq0_g.slice_off <= hq3 && hq3 < hq0_g.slice_off + hq0_g.slice_cap ==> acc(aloc(hq0_g.slice_arr, hq3).elem_Ref)))
   }
+  label opq_f9
+  exhale forall hr0: Ref :: { hr0.K_X } acc(hr0.K_X, perm(hr0.K_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.K_X } acc(hr0.K_X, old[opq_f9](perm(hr0.K_X)))
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

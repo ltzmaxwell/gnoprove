@@ -29,6 +29,9 @@ var cacheOut io.Writer = os.Stderr
 
 var cacheHits, cacheRuns atomic.Int64
 
+// cacheOnly is set by -cache-only: a miss ends the run without proving.
+var cacheOnly bool
+
 // printCacheSummary is the line a measure and a re-check end with.
 func printCacheSummary() {
 	fmt.Printf("cache: %d hits, %d runs\n", cacheHits.Load(), cacheRuns.Load())

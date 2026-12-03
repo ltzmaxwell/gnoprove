@@ -86,15 +86,21 @@ func TestDeclaredName(t *testing.T) {
 // TestAdtDestructor guards the check that keeps acc() off a part of a
 // value. Silicon crashed on that rather than reporting it.
 func TestAdtDestructor(t *testing.T) {
+	tr := &translator{fields: map[string][]structField{
+		"ReadonlySet": {{name: "set"}},
+		"Holder":      {{name: "in"}},
+		"Inner":       {{name: "n"}},
+		"boards_User": {{name: "Roles"}},
+	}}
 	yes := []string{"r.ReadonlySet_v_set", "h.Holder_v_in.Inner_v_n", "ref.boards_User_v_Roles"}
 	no := []string{"r.ReadonlySet_v_set.Set_tree", "o.Outer_in", "s.slice_len", "x"}
 	for _, s := range yes {
-		if !adtDestructor(s) {
+		if !tr.adtDestructor(s) {
 			t.Errorf("%q should be a destructor", s)
 		}
 	}
 	for _, s := range no {
-		if adtDestructor(s) {
+		if tr.adtDestructor(s) {
 			t.Errorf("%q should not be a destructor", s)
 		}
 	}

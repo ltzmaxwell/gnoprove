@@ -56,6 +56,7 @@ type pointsTo struct {
 	funcs       map[string]*gnolang.FuncDecl // own functions, for callbacks
 	callbacks   []ptCallback
 	mvRecv      map[string]string   // a method value object -> the cell of its receiver
+	mvName      map[string]string   // a method value object -> its method's Gno name
 	flowExposed map[string]bool     // what the flow alone exposed (TestTypeBoundSuperset)
 	outside     map[string]bool     // functions whose outside copy (fx:) is wired
 	litExits    map[string][]ptExit // a literal kept by an own callee: its exits, once it is exposed
@@ -520,6 +521,12 @@ func (w *ptWalk) localCell(x *gnolang.NameExpr) string {
 
 // eval is the cell holding what e may point at ("" for no object).
 func (w *ptWalk) eval(e gnolang.Expr) string {
+	return w.evalAs(e, false)
+}
+
+// evalAs is eval, keeping the object of a value-typed expression when it is
+// being stored into an interface: boxing it there makes the object reachable.
+func (w *ptWalk) evalAs(e gnolang.Expr, keep bool) string {
 	if e == nil {
 		return ""
 	}
@@ -531,10 +538,20 @@ func (w *ptWalk) eval(e gnolang.Expr) string {
 		return "" // a type, not a value
 	}
 	c := w.evalShape(e)
-	if typ := w.t.ti.at(e.GetSpan()); typ != nil && !refType(typ) {
+	if typ := w.t.ti.at(e.GetSpan()); typ != nil && !refType(typ) && !keep {
 		return "" // a number or a string carries no object; its parts were wired above
 	}
 	return c
+}
+
+// intoIface: a destination whose type is an interface stores a value there.
+func (w *ptWalk) intoIface(l gnolang.Expr) bool {
+	typ := w.t.ti.at(l.GetSpan())
+	if typ == nil {
+		return false
+	}
+	_, ok := nonNil(typ).Underlying().(*types.Interface)
+	return ok
 }
 
 // evalShape is eval by expression kind: every sub-expression is evaluated.
@@ -566,9 +583,10 @@ func (w *ptWalk) evalShape(e gnolang.Expr) string {
 				o := "fnval:" + methodName(w.t.typeNameOf(sig.Recv().Type()), string(x.Sel)) + "@" + w.site(x)
 				p.alloc(c, o, nil)
 				if p.mvRecv == nil {
-					p.mvRecv = map[string]string{}
+					p.mvRecv, p.mvName = map[string]string{}, map[string]string{}
 				}
 				p.mvRecv[o] = recv
+				p.mvName[o] = string(x.Sel)
 			}
 			return c
 		}
@@ -1030,7 +1048,32 @@ func (w *ptWalk) stmts(body gnolang.Body, results string, ft *gnolang.FuncTypeEx
 		switch x := n.(type) {
 		case *gnolang.AssignStmt:
 			if x.Op != gnolang.ASSIGN && x.Op != gnolang.DEFINE {
-				return n, gnolang.TRANS_CONTINUE
+				// `m[k] op= v` reads and writes the element, so its key is a
+				// key cell exactly like a plain store's (T325).
+				for _, l := range x.Lhs {
+					if w.p.visited != nil {
+						w.p.visited[l]++
+					}
+					if ix, ok := l.(*gnolang.IndexExpr); ok {
+						base := w.eval(ix.X)
+						key := w.eval(ix.Index)
+						if _, isMap := nonNil(w.t.ti.at(ix.X.GetSpan())).Underlying().(*types.Map); isMap {
+							w.p.stores = append(w.p.stores, ptStore{base, "[k]", key, w.gno, false})
+							w.markKey(ix.Index)
+						}
+					} else {
+						w.eval(l)
+					}
+				}
+				for _, r := range x.Rhs {
+					w.eval(r)
+					if len(x.Lhs) == 1 {
+						if ix, ok := x.Lhs[0].(*gnolang.IndexExpr); ok {
+							w.p.stores = append(w.p.stores, ptStore{w.eval(ix.X), "[*]", w.eval(r), w.gno, false})
+						}
+					}
+				}
+				return n, gnolang.TRANS_SKIP
 			}
 			w.assignAll(x.Lhs, x.Rhs)
 			return n, gnolang.TRANS_SKIP
@@ -1044,7 +1087,7 @@ func (w *ptWalk) stmts(body gnolang.Body, results string, ft *gnolang.FuncTypeEx
 					w.p.alloc(w.eval(l), w.site(l), w.t.ti.at(l.GetSpan())) // a zero value of its own
 				}
 			}
-			w.assignAll(ls, x.Values)
+			w.assignAllInto(x.Type, ls, x.Values)
 			return n, gnolang.TRANS_SKIP
 		case *gnolang.RangeStmt:
 			c, k := w.p.fresh(), w.p.fresh()
@@ -1085,7 +1128,7 @@ func (w *ptWalk) stmts(body gnolang.Body, results string, ft *gnolang.FuncTypeEx
 func (w *ptWalk) assignAll(ls, rs []gnolang.Expr) {
 	if len(ls) == len(rs) {
 		for i := range ls {
-			w.assign(ls[i], w.eval(rs[i]))
+			w.assign(ls[i], w.evalAs(rs[i], w.intoIface(ls[i])))
 		}
 		return
 	}
@@ -1101,6 +1144,36 @@ func (w *ptWalk) assignAll(ls, rs []gnolang.Expr) {
 			w.assign(l, src)
 		}
 	}
+}
+
+// assignAllInto is assignAll for a declaration: the declared type (when it
+// is an interface) boxes a value-typed initializer, so keep its object.
+func (w *ptWalk) assignAllInto(declType gnolang.Expr, ls, rs []gnolang.Expr) {
+	if len(ls) == len(rs) && w.declIface(declType) {
+		for i := range ls {
+			w.assign(ls[i], w.evalAs(rs[i], true))
+		}
+		return
+	}
+	w.assignAll(ls, rs)
+}
+
+// declIface: the declared type of a var is an interface type.
+func (w *ptWalk) declIface(declType gnolang.Expr) bool {
+	if declType == nil || w.t.ti == nil {
+		return false
+	}
+	typ := w.t.ti.at(declType.GetSpan())
+	if typ == nil {
+		if obj := w.t.ti.objectAt(declType.GetSpan()); obj != nil {
+			typ = obj.Type()
+		}
+	}
+	if typ == nil {
+		return false
+	}
+	_, ok := nonNil(typ).Underlying().(*types.Interface)
+	return ok
 }
 
 // readable: a holder of o can reach its field f: any field or content of a
@@ -1358,8 +1431,30 @@ func fnvalName(o string) string {
 // method on the receiver it carries.
 func (p *pointsTo) wireReceiver(o string) bool {
 	recv, ok := p.mvRecv[o]
+	if !ok {
+		return false
+	}
 	fd := p.funcs[fnvalName(o)]
-	if !ok || fd == nil || !fd.IsMethod || fd.Recv.Name == "" {
+	if fd == nil {
+		// A method value on an interface dispatches to the receiver's own
+		// method; the bound pair carries only the method's name.
+		changed := false
+		for o2 := range p.pts[recv] {
+			named := p.namedOf(o2)
+			if named == nil {
+				continue
+			}
+			key := methodName(named.Obj().Name(), p.mvName[o])
+			if fd2 := p.funcs[key]; fd2 != nil && fd2.IsMethod && fd2.Recv.Name != "" {
+				changed = p.add("fn:"+key+":"+string(fd2.Recv.Name), o2) || changed
+			}
+		}
+		if p.mvWired != nil && changed {
+			p.mvWired[o] = true
+		}
+		return changed
+	}
+	if !fd.IsMethod || fd.Recv.Name == "" {
 		return false
 	}
 	changed := false

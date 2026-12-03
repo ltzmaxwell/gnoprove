@@ -1043,7 +1043,7 @@ func (t *translator) globalStructFields(name, share string) []string {
 		return nil
 	}
 	owner := t.heapOwner(key)
-	t.heapFieldsFor(owner, v.Type())
+	t.heapFieldsFor(owner, v.Type(), noSpan)
 	var out []string
 	for _, f := range t.fields[key] {
 		loc := fmt.Sprintf("%s.%s_%s", globalLoc(name), owner, f.name)

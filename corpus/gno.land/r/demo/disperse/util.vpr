@@ -714,6 +714,159 @@ method slot_reentry()
 method gno0p9_address_IsValid(a0: Seq[Int])
   returns (r0: Bool)
 
+method parseAmounts(amounts: Seq[Int]) returns (res0: Ref, res1: Ref)
+{
+  var opq_via: Bool
+  var ret: Ref
+  var tmp120: Ref
+  var opqh121: Ref
+  var opqh122: Int
+  var opqh123: Int
+  var opqh124: Int
+  var opqg125: Bool
+  var opqs126: Ref
+  var opqh127: Ref
+  var opqh128: Int
+  var opqh129: Int
+  var opqh130: Int
+  var opqg131: Bool
+  var opqs132: Ref
+  var tmp133: Ref
+  var tmp134: Int
+  var i_range: Int
+  var tmp135: Perm
+  var tmp136: Perm
+  var tmp137: Perm
+  var tmp138: Perm
+  var tmp140: Perm
+  var tmp141: Perm
+  var tmp142: Perm
+  var tmp143: Perm
+  var amt: Seq[Int]
+  var amount: Int
+  var tmp145: Ref
+  var tmp146: Ref
+  opq_via := false
+  ret := new(slice_arr, slice_off, slice_len, slice_cap)
+  ret.slice_off := 0
+  ret.slice_len := 0
+  ret.slice_cap := 0
+  tmp120 := strings_Split(amounts, Seq(44))
+  slot_reentry()
+  if (res0 != null) {
+    if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
+      opqg125 := true
+      opqh121 := res0.slice_arr
+      opqh122 := res0.slice_off
+      opqh123 := res0.slice_len
+      opqh124 := res0.slice_cap
+    } else {
+      opqg125 := false
+      opqh121 := null
+      opqh122 := 0
+      opqh123 := 0
+      opqh124 := 0
+    }
+  } else {
+    opqg125 := false
+    opqh121 := null
+    opqh122 := 0
+    opqh123 := 0
+    opqh124 := 0
+  }
+  opqs126 := new()
+  if (opqg125) {
+    inhale (res0 != null ==> (forall hq45: Int :: { aloc(opqh121, hq45) } opqh122 <= hq45 && hq45 < opqh122 + opqh124 ==> opqP_opq_l126(opqs126, hq45) == perm(aloc(opqh121, hq45).elem_Int)))
+    label opq_l126 // opaque call: only private locals keep their facts
+    exhale (res0 != null ==> (forall hq45: Int :: { aloc(opqh121, hq45) } opqh122 <= hq45 && hq45 < opqh122 + opqh124 ==> acc(aloc(opqh121, hq45).elem_Int, opqP_opq_l126(opqs126, hq45)))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq45: Int :: { aloc(opqh121, hq45) } opqh122 <= hq45 && hq45 < opqh122 + opqh124 ==> acc(aloc(opqh121, hq45).elem_Int, opqP_opq_l126(opqs126, hq45))))
+  } else {
+    exhale (res0 != null ==> (forall hq45: Int :: { aloc(res0.slice_arr, hq45) } res0.slice_off <= hq45 && hq45 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq45).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq45: Int :: { aloc(res0.slice_arr, hq45) } res0.slice_off <= hq45 && hq45 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq45).elem_Int)))
+  }
+  if (ret != null) {
+    if (perm(ret.slice_arr) > none && perm(ret.slice_off) > none && perm(ret.slice_len) > none && perm(ret.slice_cap) > none) {
+      opqg131 := true
+      opqh127 := ret.slice_arr
+      opqh128 := ret.slice_off
+      opqh129 := ret.slice_len
+      opqh130 := ret.slice_cap
+    } else {
+      opqg131 := false
+      opqh127 := null
+      opqh128 := 0
+      opqh129 := 0
+      opqh130 := 0
+    }
+  } else {
+    opqg131 := false
+    opqh127 := null
+    opqh128 := 0
+    opqh129 := 0
+    opqh130 := 0
+  }
+  opqs132 := new()
+  if (opqg131) {
+    inhale (ret != null ==> (forall hq47: Int :: { aloc(opqh127, hq47) } opqh128 <= hq47 && hq47 < opqh128 + opqh130 ==> opqP_opq_l132(opqs132, hq47) == perm(aloc(opqh127, hq47).elem_Int)))
+    label opq_l132 // opaque call: only private locals keep their facts
+    exhale (ret != null ==> (forall hq47: Int :: { aloc(opqh127, hq47) } opqh128 <= hq47 && hq47 < opqh128 + opqh130 ==> acc(aloc(opqh127, hq47).elem_Int, opqP_opq_l132(opqs132, hq47)))) // opaque call: only private locals keep their facts
+    inhale (ret != null ==> (forall hq47: Int :: { aloc(opqh127, hq47) } opqh128 <= hq47 && hq47 < opqh128 + opqh130 ==> acc(aloc(opqh127, hq47).elem_Int, opqP_opq_l132(opqs132, hq47))))
+  } else {
+    exhale (ret != null ==> (forall hq47: Int :: { aloc(ret.slice_arr, hq47) } ret.slice_off <= hq47 && hq47 < ret.slice_off + ret.slice_cap ==> acc(aloc(ret.slice_arr, hq47).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (ret != null ==> (forall hq47: Int :: { aloc(ret.slice_arr, hq47) } ret.slice_off <= hq47 && hq47 < ret.slice_off + ret.slice_cap ==> acc(aloc(ret.slice_arr, hq47).elem_Int)))
+  }
+  label opq_w1
+  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
+  inhale acc(Bank(), old[opq_w1](perm(Bank())))
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  tmp133 := tmp120
+  tmp134 := tmp133.slice_len
+  inhale 0 <= tmp134 && tmp134 <= 9223372036854775807
+  i_range := 0
+  tmp135 := perm(tmp133.slice_arr)
+  tmp136 := perm(tmp133.slice_off)
+  tmp137 := perm(tmp133.slice_len)
+  tmp138 := perm(tmp133.slice_cap)
+  tmp140 := perm(ret.slice_arr)
+  tmp141 := perm(ret.slice_off)
+  tmp142 := perm(ret.slice_len)
+  tmp143 := perm(ret.slice_cap)
+  while (i_range < tmp134)
+    invariant tmp135 >= none && acc(tmp133.slice_arr, tmp135)
+    invariant tmp136 >= none && acc(tmp133.slice_off, tmp136)
+    invariant tmp137 >= none && acc(tmp133.slice_len, tmp137)
+    invariant tmp138 >= none && acc(tmp133.slice_cap, tmp138)
+    invariant tmp133.slice_off >= 0 && 0 <= tmp133.slice_len && tmp133.slice_len <= tmp133.slice_cap
+    invariant forall q139: Int :: { aloc(tmp133.slice_arr, q139) } tmp133.slice_off <= q139 && q139 < tmp133.slice_off + tmp133.slice_cap ==> acc(aloc(tmp133.slice_arr, q139).elem_Str, tmp135)
+    invariant tmp134 == tmp133.slice_len
+    invariant tmp140 >= none && acc(ret.slice_arr, tmp140)
+    invariant tmp141 >= none && acc(ret.slice_off, tmp141)
+    invariant tmp142 >= none && acc(ret.slice_len, tmp142)
+    invariant tmp143 >= none && acc(ret.slice_cap, tmp143)
+    invariant ret.slice_off >= 0 && 0 <= ret.slice_len && ret.slice_len <= ret.slice_cap
+    invariant forall q144: Int :: { aloc(ret.slice_arr, q144) } ret.slice_off <= q144 && q144 < ret.slice_off + ret.slice_cap ==> acc(aloc(ret.slice_arr, q144).elem_Int, tmp140)
+    invariant 0 <= i_range
+  {
+    amt := aloc(tmp133.slice_arr, tmp133.slice_off + i_range).elem_Str
+    inhale 0 <= tmp134 && tmp134 <= 9223372036854775807
+    amount, tmp145 := strconv_Atoi(amt)
+    if ((amount < 0)) {
+      opq_via := true
+      res0 := null
+      res1 := glob_ErrNegativeCoinAmount()
+      goto ret_end
+    }
+    tmp146 := appendInt(ret, amount)
+    ret := tmp146
+    i_range := i_range + 1
+  }
+  res0 := ret
+  res1 := null
+  label ret_end
+}
+
 // parseAddresses: not translated, so it promises nothing
 method parseAddresses(addresses: Seq[Int])
   returns (res0: Ref, res1: Ref)
@@ -725,7 +878,3 @@ method splitString(input: Seq[Int])
 // parseTokens: not translated, so it promises nothing
 method parseTokens(tokens: Seq[Int])
   returns (res0: Ref, res1: Ref, res2: Ref)
-
-// parseAmounts: not translated, so it promises nothing
-method parseAmounts(amounts: Seq[Int])
-  returns (res0: Ref, res1: Ref)

@@ -4,14 +4,15 @@ package main
 // exposed when its static type is reachable from the static type of an exit.
 //
 // Exits, by type: an exported function's or method's result and parameter
-// types; an exported variable's type; the type of every argument of a realm
-// call, a dynamic call (a function or interface value) or a /p/ library call,
-// and the receiver of a /p/ method call; the types of what every escaping
-// closure captures, and its result types. Reachability follows a pointer to
-// its element, a slice's, array's or channel's element, a map's key and value,
-// every field of a struct, a function type's results, and an interface (or
-// `any`), which reaches every type. Only declared types and signatures are
-// read, so no expression shape can be missed. The points-to flow
+// types, and an exported method's receiver type; an exported variable's type;
+// the type of every argument of a realm call, a dynamic call (a function or
+// interface value) or a /p/ library call, the result types of a call to
+// another package, and the receiver of a /p/ method call; the types of what
+// every escaping closure captures, and its result types. Reachability follows
+// a pointer to its element, a slice's, array's or channel's element, a map's
+// key and value, every field of a struct, a function type's results, and an
+// interface (or `any`), which reaches every type. Only declared types and
+// signatures are read, so no expression shape can be missed. The points-to flow
 // (pointsto.go) finds the witness path EXPOSED prints; it never removes what
 // the type bound exposes, and the havoc and the refusal use the union.
 
@@ -27,6 +28,7 @@ import (
 // first exit that reaches it; every is set once an interface is reached.
 type typeBound struct {
 	reached map[string]string // type key -> the exit that reaches it
+	shallow map[string]string // an interface result recorded as itself, not reached through
 	every   string            // the exit through which an interface reaches every type
 	refined bool              // the measured variant (GNOPROVE_TYPEBOUND=2): see oracle/T104_TYPEBOUND
 	own     func(*types.Package) bool
@@ -71,11 +73,69 @@ func (b *typeBound) reach(t types.Type, how string) {
 		for i := 0; i < u.Results().Len(); i++ {
 			b.reach(u.Results().At(i).Type(), how)
 		}
+	case *types.Tuple:
+		for i := 0; i < u.Len(); i++ {
+			b.reach(u.At(i).Type(), how)
+		}
 	case *types.Interface:
 		if b.every == "" {
 			b.every = how
 		}
 	}
+}
+
+// reachResults adds the declared result types of fn, an imported callee. A
+// multi-value result is a tuple type the flow exposes as one object.
+func (b *typeBound) reachResults(fn *types.Func, how string) {
+	sig, _ := fn.Type().(*types.Signature)
+	if sig == nil {
+		return
+	}
+	if sig.Results().Len() == 1 {
+		b.reach(sig.Results().At(0).Type(), how)
+		return
+	}
+	b.reach(sig.Results(), how) // a multi-value result is one tuple object
+}
+
+// reachResultElements adds each declared result element of fn but never
+// recurses through an interface: a library's `error` is not an exit (A242).
+// A multi-value result still counts as its tuple object.
+func (b *typeBound) reachResultElements(fn *types.Func, how string) {
+	sig, _ := fn.Type().(*types.Signature)
+	if sig == nil {
+		return
+	}
+	res := sig.Results()
+	if res.Len() == 1 {
+		b.reachResultElement(res.At(0).Type(), how)
+		return
+	}
+	if _, seen := b.reached[typeKey(res)]; !seen {
+		b.reached[typeKey(res)] = how
+	}
+	for i := 0; i < res.Len(); i++ {
+		b.reachResultElement(res.At(i).Type(), how)
+	}
+}
+
+// reachResultElement records an interface result as itself -- the flow still
+// allocates an object of that type (A243) -- but never sets every; any other
+// type reaches what it holds.
+func (b *typeBound) reachResultElement(t types.Type, how string) {
+	if t == nil {
+		return
+	}
+	if types.IsInterface(t) {
+		k := typeKey(t)
+		if _, seen := b.reached[k]; !seen {
+			if _, ok := b.shallow[k]; !ok {
+				b.shallow[k] = how
+			}
+		}
+		return
+	}
+	b.reach(t, how)
 }
 
 // covers: an object of type t is exposed by the bound; and through which exit.
@@ -84,6 +144,9 @@ func (b *typeBound) covers(t types.Type) (string, bool) {
 		return "", false
 	}
 	if how, ok := b.reached[typeKey(t)]; ok {
+		return how, true
+	}
+	if how, ok := b.shallow[typeKey(t)]; ok {
 		return how, true
 	}
 	if b.every != "" {
@@ -95,7 +158,7 @@ func (b *typeBound) covers(t types.Type) (string, bool) {
 // typeExits computes the bound over the package's declarations and the calls
 // of its bodies (their argument types only).
 func (t *translator) typeExits(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) *typeBound {
-	b := &typeBound{reached: map[string]string{}, refined: os.Getenv("GNOPROVE_TYPEBOUND") == "2",
+	b := &typeBound{reached: map[string]string{}, shallow: map[string]string{}, refined: os.Getenv("GNOPROVE_TYPEBOUND") == "2",
 		own: func(pk *types.Package) bool { return t.isLocalPkg(pk) || t.ti != nil && pk == t.ti.pkg }}
 	for i, f := range files {
 		t.lines, t.ti = srcs[i], tis[i]
@@ -119,6 +182,9 @@ func (t *translator) typeExits(files []*gnolang.FileNode, srcs [][]string, tis [
 						}
 						for j := 0; j < sig.Params().Len() && !b.refined; j++ {
 							b.reach(sig.Params().At(j).Type(), name+"'s parameter types")
+						}
+						if x.IsMethod && sig.Recv() != nil {
+							b.reach(sig.Recv().Type(), name+"'s receiver type")
 						}
 					}
 				}
@@ -210,10 +276,39 @@ func (t *translator) typeCallExits(b *typeBound, fd *gnolang.FuncDecl) {
 		if how == "" {
 			return
 		}
+		t.typeCallResults(b, call)
 		for _, a := range call.Args {
 			b.reach(t.ti.at(a.GetSpan()), how)
 		}
 	})
+}
+
+// typeCallResults reaches the declared results of a call whose arguments
+// already escaped: a library call by element (never through an interface), a
+// realm or own call whole, a dynamic call through the call's own type (A241).
+func (t *translator) typeCallResults(b *typeBound, call *gnolang.CallExpr) {
+	how := "a result of the call to " + callText(call.Func)
+	if sel, ok := call.Func.(*gnolang.SelectorExpr); ok {
+		if t.ti.isPackage(sel.X.GetSpan()) {
+			if fn := t.ti.externFuncAt(sel.GetSpan(), string(sel.Sel)); fn != nil {
+				if fn.Pkg() != nil && isRealmPath(fn.Pkg().Path()) {
+					b.reachResults(fn, how)
+				} else {
+					b.reachResultElements(fn, how)
+				}
+			}
+			return
+		}
+		if m := t.ti.methodOf(sel.GetSpan(), string(sel.Sel)); m != nil {
+			if m.Pkg() == nil || m.Pkg() == t.ti.pkg || isRealmPath(m.Pkg().Path()) {
+				b.reachResults(m, how)
+			} else {
+				b.reachResultElements(m, how)
+			}
+			return
+		}
+	}
+	b.reach(t.ti.at(call.GetSpan()), how)
 }
 
 // applyTypeBound adds to the flow's exposed set every own object the type

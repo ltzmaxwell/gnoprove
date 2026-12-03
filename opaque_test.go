@@ -180,7 +180,6 @@ func TestStrictReach(t *testing.T) {
 		{"struct not modelled", local("HA"), "not modelled"},
 		{"pointer to struct not modelled", types.NewPointer(local("HA")), "not modelled"},
 		{"unknown any", emptyAny, "reach the model cannot bound"},
-		{"self-referring", types.NewPointer(local("Node")), "self-referring"},
 		{"channel", chInt, "reach the model cannot bound"},
 		{"nil type", nil, "unresolved"},
 	}
@@ -212,6 +211,11 @@ func TestStrictReach(t *testing.T) {
 	}
 	if locs, ok := tr.strictReach("x", realm); !ok || len(locs) != 1 {
 		t.Errorf("builtin realm: ok=%v %q, want ok and no cells", ok, locs)
+	}
+	// T246: a self-referring type is accepted and its fields forget type-wide.
+	tr.widePending = nil
+	if locs, ok := tr.strictReach("x", types.NewPointer(local("Node"))); !ok || !tr.widePending["Node_Next"] {
+		t.Errorf("self-referring: ok=%v %q wide=%v, want ok and Node_Next wide", ok, locs, tr.widePending)
 	}
 	for _, r := range good {
 		locs, ok := tr.strictReach("x", r.typ)

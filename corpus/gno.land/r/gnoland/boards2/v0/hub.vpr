@@ -664,14 +664,9 @@ adt hub_Member_v {
   hub_Member_v_mk(hub_Member_v_address: Seq[Int], hub_Member_v_roles: Ref)
 }
 
-// bptree_BPTree, declared in another package
-adt bptree_BPTree_v {
-  bptree_BPTree_v_mk(bptree_BPTree_v_root: Ref, bptree_BPTree_v_size: Int, bptree_BPTree_v_fanout: Int)
-}
-
-// anonf144ff391f7a317b, an anonymous struct, keyed by its fields
-adt anonf144ff391f7a317b_v {
-  anonf144ff391f7a317b_v_mk(anonf144ff391f7a317b_v_realm: Bool, anonf144ff391f7a317b_v_realmMembers: Bool)
+// boards_Flag, declared in another package
+adt boards_Flag_v {
+  boards_Flag_v_mk(boards_Flag_v_User: Seq[Int], boards_Flag_v_Reason: Seq[Int])
 }
 
 // boards_Post, declared in another package
@@ -684,10 +679,58 @@ adt boards_User_v {
   boards_User_v_mk(boards_User_v_Address: Seq[Int], boards_User_v_Roles: Ref)
 }
 
-// boards_Flag, declared in another package
-adt boards_Flag_v {
-  boards_Flag_v_mk(boards_Flag_v_User: Seq[Int], boards_Flag_v_Reason: Seq[Int])
+// mdtable_Table, declared in another package
+adt mdtable_Table_v {
+  mdtable_Table_v_mk(mdtable_Table_v_Headers: Ref, mdtable_Table_v_Rows: Ref)
 }
+
+// realmpath_Request, declared in another package
+adt realmpath_Request_v {
+  realmpath_Request_v_mk(realmpath_Request_v_Path: Seq[Int], realmpath_Request_v_Query: Ref, realmpath_Request_v_Realm: Seq[Int])
+}
+
+// mdalert_Alert, declared in another package
+adt mdalert_Alert_v {
+  mdalert_Alert_v_mk(mdalert_Alert_v_Type: Seq[Int], mdalert_Alert_v_Title: Seq[Int], mdalert_Alert_v_Message: Seq[Int], mdalert_Alert_v_Folded: Bool)
+}
+
+// mux_Request, declared in another package
+adt mux_Request_v {
+  mux_Request_v_mk(mux_Request_v_Path: Seq[Int], mux_Request_v_RawPath: Seq[Int], mux_Request_v_HandlerPath: Seq[Int], mux_Request_v_Query: Ref)
+}
+
+// mux_Router, declared in another package
+adt mux_Router_v {
+  mux_Router_v_mk(mux_Router_v_routes: Ref, mux_Router_v_NotFoundHandler: Ref)
+}
+
+// mux_Handler, declared in another package
+adt mux_Handler_v {
+  mux_Handler_v_mk(mux_Handler_v_Pattern: Seq[Int], mux_Handler_v_Fn: Ref, mux_Handler_v_FnRlm: Ref)
+}
+
+// BoardMeta, declared in another package
+adt BoardMeta_v {
+  BoardMeta_v_mk(BoardMeta_v_HiddenThreads: Ref)
+}
+
+// ThreadMeta, declared in another package
+adt ThreadMeta_v {
+  ThreadMeta_v_mk(ThreadMeta_v_AllReplies: Ref)
+}
+
+// bptree_BPTree, declared in another package
+adt bptree_BPTree_v {
+  bptree_BPTree_v_mk(bptree_BPTree_v_root: Ref, bptree_BPTree_v_size: Int, bptree_BPTree_v_fanout: Int)
+}
+
+// anonf144ff391f7a317b, an anonymous struct, keyed by its fields
+adt anonf144ff391f7a317b_v {
+  anonf144ff391f7a317b_v_mk(anonf144ff391f7a317b_v_realm: Bool, anonf144ff391f7a317b_v_realmMembers: Bool)
+}
+
+// A Gno map is a reference, so its contents sit in an object.
+field map_Str_Ref: Map[Seq[Int], Ref]
 
 // Elements of a slice of struct values: a value, so not a Ref.
 field elem_hub_Board_v: hub_Board_v
@@ -696,6 +739,7 @@ field elem_hub_Flag_v: hub_Flag_v
 field elem_Invite_v: Invite_v
 field elem_hub_Member_v: hub_Member_v
 field elem_hub_Thread_v: hub_Thread_v
+field elem_mux_Handler_v: mux_Handler_v
 
 // What a function value captured, and who may open it.
 field lit1_env_boards_: Ref
@@ -855,56 +899,30 @@ method appendhub_Comment_v(s: Ref, x: hub_Comment_v) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l23(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l23(sk, i) } opqP_opq_l23(sk, i) >= none }
-  function opqP_opq_l30(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l30(sk, i) } opqP_opq_l30(sk, i) >= none }
-  function opqP_opq_l43(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l43(sk, i) } opqP_opq_l43(sk, i) >= none }
-  function opqP_opq_l59(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l59(sk, i) } opqP_opq_l59(sk, i) >= none }
-  function opqP_opq_l65(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l65(sk, i) } opqP_opq_l65(sk, i) >= none }
-  function opqP_opq_l79(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l79(sk, i) } opqP_opq_l79(sk, i) >= none }
-  function opqP_opq_l94(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l94(sk, i) } opqP_opq_l94(sk, i) >= none }
-  function opqP_opq_l100(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l100(sk, i) } opqP_opq_l100(sk, i) >= none }
-  function opqP_opq_l119(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l119(sk, i) } opqP_opq_l119(sk, i) >= none }
-  function opqP_opq_l126(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l126(sk, i) } opqP_opq_l126(sk, i) >= none }
-  function opqP_opq_l142(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l142(sk, i) } opqP_opq_l142(sk, i) >= none }
-  function opqP_opq_l156(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l156(sk, i) } opqP_opq_l156(sk, i) >= none }
-  function opqP_opq_l174(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l174(sk, i) } opqP_opq_l174(sk, i) >= none }
-  function opqP_opq_l181(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l181(sk, i) } opqP_opq_l181(sk, i) >= none }
-  function opqP_opq_l193(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l193(sk, i) } opqP_opq_l193(sk, i) >= none }
-  function opqP_opq_l205(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l205(sk, i) } opqP_opq_l205(sk, i) >= none }
-  function opqP_opq_l219(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l219(sk, i) } opqP_opq_l219(sk, i) >= none }
-  function opqP_opq_l238(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l238(sk, i) } opqP_opq_l238(sk, i) >= none }
-  function opqP_opq_l245(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l245(sk, i) } opqP_opq_l245(sk, i) >= none }
-  function opqP_opq_l263(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l263(sk, i) } opqP_opq_l263(sk, i) >= none }
-  function opqP_opq_l279(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l279(sk, i) } opqP_opq_l279(sk, i) >= none }
-  function opqP_opq_l286(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l286(sk, i) } opqP_opq_l286(sk, i) >= none }
-  function opqP_opq_l298(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l298(sk, i) } opqP_opq_l298(sk, i) >= none }
-  function opqP_opq_l314(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l314(sk, i) } opqP_opq_l314(sk, i) >= none }
-  function opqP_opq_l321(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l321(sk, i) } opqP_opq_l321(sk, i) >= none }
+  function opqP_opq_l71(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l71(sk, i) } opqP_opq_l71(sk, i) >= none }
+  function opqP_opq_l78(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l78(sk, i) } opqP_opq_l78(sk, i) >= none }
+  function opqP_opq_l165(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l165(sk, i) } opqP_opq_l165(sk, i) >= none }
+  function opqP_opq_l171(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l171(sk, i) } opqP_opq_l171(sk, i) >= none }
+  function opqP_opq_l232(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l232(sk, i) } opqP_opq_l232(sk, i) >= none }
+  function opqP_opq_l289(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l289(sk, i) } opqP_opq_l289(sk, i) >= none }
+  function opqP_opq_l296(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l296(sk, i) } opqP_opq_l296(sk, i) >= none }
+  function opqP_opq_l324(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l324(sk, i) } opqP_opq_l324(sk, i) >= none }
+  function opqP_opq_l360(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l360(sk, i) } opqP_opq_l360(sk, i) >= none }
+  function opqP_opq_l423(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l423(sk, i) } opqP_opq_l423(sk, i) >= none }
+  function opqP_opq_l455(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l455(sk, i) } opqP_opq_l455(sk, i) >= none }
+  function opqP_opq_l462(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l462(sk, i) } opqP_opq_l462(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -925,6 +943,60 @@ field boards_Board_Creator: Seq[Int]
 field boards_Board_Meta: Ref
 field boards_Board_CreatedAt: time_Time_v
 field boards_Board_UpdatedAt: time_Time_v
+// *Invite, declared outside this file: its heap fields
+field Invite_User: Seq[Int]
+field Invite_Role: Seq[Int]
+// *boards_Flag, declared outside this file: its heap fields
+field boards_Flag_User: Seq[Int]
+field boards_Flag_Reason: Seq[Int]
+// *boards_Post, declared outside this file: its heap fields
+field boards_Post_ID: Int
+field boards_Post_ParentID: Int
+field boards_Post_ThreadID: Int
+field boards_Post_OriginalBoardID: Int
+field boards_Post_Board: Ref
+field boards_Post_Title: Seq[Int]
+field boards_Post_Body: Seq[Int]
+field boards_Post_Hidden: Bool
+field boards_Post_Readonly: Bool
+field boards_Post_Replies: Ref
+field boards_Post_Reposts: Ref
+field boards_Post_Flags: Ref
+field boards_Post_Creator: Seq[Int]
+field boards_Post_Meta: Ref
+field boards_Post_CreatedAt: time_Time_v
+field boards_Post_UpdatedAt: time_Time_v
+// *boards_User, declared outside this file: its heap fields
+field boards_User_Address: Seq[Int]
+field boards_User_Roles: Ref
+// *mdtable_Table, declared outside this file: its heap fields
+field mdtable_Table_Headers: Ref
+field mdtable_Table_Rows: Ref
+// *realmpath_Request, declared outside this file: its heap fields
+field realmpath_Request_Path: Seq[Int]
+field realmpath_Request_Query: Ref
+field realmpath_Request_Realm: Seq[Int]
+// *mdalert_Alert, declared outside this file: its heap fields
+field mdalert_Alert_Type: Seq[Int]
+field mdalert_Alert_Title: Seq[Int]
+field mdalert_Alert_Message: Seq[Int]
+field mdalert_Alert_Folded: Bool
+// *mux_Request, declared outside this file: its heap fields
+field mux_Request_Path: Seq[Int]
+field mux_Request_RawPath: Seq[Int]
+field mux_Request_HandlerPath: Seq[Int]
+field mux_Request_Query: Ref
+// *mux_Router, declared outside this file: its heap fields
+field mux_Router_routes: Ref
+field mux_Router_NotFoundHandler: Ref
+// *mux_Handler, declared outside this file: its heap fields
+field mux_Handler_Pattern: Seq[Int]
+field mux_Handler_Fn: Ref
+field mux_Handler_FnRlm: Ref
+// *BoardMeta, declared outside this file: its heap fields
+field BoardMeta_HiddenThreads: Ref
+// *ThreadMeta, declared outside this file: its heap fields
+field ThreadMeta_AllReplies: Ref
 // gBannedUsers, declared in another file of this package.
 field glob_gBannedUsers: Ref
 // gBoardsSequence, a package-level variable: any value of its type
@@ -945,23 +1017,6 @@ method slot_reentry()
 // hubexts_NewSafeBoard, declared in package hub: no contract, so it promises nothing
 method hubexts_NewSafeBoard(a0: Ref)
   returns (r0: hub_Board_v)
-// *boards_Post, declared outside this file: its heap fields
-field boards_Post_ID: Int
-field boards_Post_ParentID: Int
-field boards_Post_ThreadID: Int
-field boards_Post_OriginalBoardID: Int
-field boards_Post_Board: Ref
-field boards_Post_Title: Seq[Int]
-field boards_Post_Body: Seq[Int]
-field boards_Post_Hidden: Bool
-field boards_Post_Readonly: Bool
-field boards_Post_Replies: Ref
-field boards_Post_Reposts: Ref
-field boards_Post_Flags: Ref
-field boards_Post_Creator: Seq[Int]
-field boards_Post_Meta: Ref
-field boards_Post_CreatedAt: time_Time_v
-field boards_Post_UpdatedAt: time_Time_v
 // hubexts_NewSafeThread, declared in package hub: no contract, so it promises nothing
 method hubexts_NewSafeThread(a0: Ref)
   returns (r0: hub_Thread_v)

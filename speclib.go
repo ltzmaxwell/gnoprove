@@ -128,7 +128,10 @@ func ghostCallName(decl string) string {
 	for {
 		line, rest, found := strings.Cut(body, "\n")
 		t := strings.TrimSpace(line)
-		if t != "" && !strings.HasPrefix(t, "//") {
+		// A nested opener is malformed and refused, but the names under it
+		// still count: a sibling must not read an accessor of that name
+		// (T325 A239, T318 a8).
+		if t != "" && !strings.HasPrefix(t, "//") && !strings.HasPrefix(t, "/*@") {
 			break
 		}
 		if !found {

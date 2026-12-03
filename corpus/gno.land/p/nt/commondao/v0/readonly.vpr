@@ -366,8 +366,8 @@ predicate ClosureEnv(fval: Ref) {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l27(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l27(sk, i) } opqP_opq_l27(sk, i) >= none }
+  function opqP_opq_l120(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l120(sk, i) } opqP_opq_l120(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -399,48 +399,6 @@ method CommonDAO_HasKind(a0: CommonDAO_v, a1: Seq[Int])
   returns (r0: Bool)
 // *proposalStorage, declared outside this file: its heap fields
 field proposalStorage_storage: Ref
-// ErrCouncilUpdateOverlap, a package-level variable: any value of its type
-function glob_ErrCouncilUpdateOverlap(): Ref
-// ErrDAOIsDeleted, a package-level variable: any value of its type
-function glob_ErrDAOIsDeleted(): Ref
-// ErrEmptyCouncil, a package-level variable: any value of its type
-function glob_ErrEmptyCouncil(): Ref
-// ErrExecutionFuncRequired, a package-level variable: any value of its type
-function glob_ErrExecutionFuncRequired(): Ref
-// ErrExecutionNotAllowed, a package-level variable: any value of its type
-function glob_ErrExecutionNotAllowed(): Ref
-// ErrInvalidCreatorAddress, a package-level variable: any value of its type
-function glob_ErrInvalidCreatorAddress(): Ref
-// ErrInvalidVoteChoice, a package-level variable: any value of its type
-function glob_ErrInvalidVoteChoice(): Ref
-// ErrInvalidVoterAddress, a package-level variable: any value of its type
-function glob_ErrInvalidVoterAddress(): Ref
-// ErrMaxActiveProposals, a package-level variable: any value of its type
-function glob_ErrMaxActiveProposals(): Ref
-// ErrMaxCapExemptProposals, a package-level variable: any value of its type
-function glob_ErrMaxCapExemptProposals(): Ref
-// ErrNotElectorateMember, a package-level variable: any value of its type
-function glob_ErrNotElectorateMember(): Ref
-// ErrOverflow, a package-level variable: any value of its type
-function glob_ErrOverflow(): Ref
-// ErrProposalDefinitionRequired, a package-level variable: any value of its type
-function glob_ErrProposalDefinitionRequired(): Ref
-// ErrProposalKindExists, a package-level variable: any value of its type
-function glob_ErrProposalKindExists(): Ref
-// ErrProposalKindNotFound, a package-level variable: any value of its type
-function glob_ErrProposalKindNotFound(): Ref
-// ErrProposalKindRequired, a package-level variable: any value of its type
-function glob_ErrProposalKindRequired(): Ref
-// ErrProposalNotFound, a package-level variable: any value of its type
-function glob_ErrProposalNotFound(): Ref
-// ErrStatusIsNotActive, a package-level variable: any value of its type
-function glob_ErrStatusIsNotActive(): Ref
-// ErrVotingDeadlineNotMet, a package-level variable: any value of its type
-function glob_ErrVotingDeadlineNotMet(): Ref
-// ErrVotingDeadlinePassed, a package-level variable: any value of its type
-function glob_ErrVotingDeadlinePassed(): Ref
-// ErrWithdrawalNotAllowed, a package-level variable: any value of its type
-function glob_ErrWithdrawalNotAllowed(): Ref
 // CommonDAO_KindNames, declared in a sibling file: no contract, so it promises nothing
 method CommonDAO_KindNames(a0: CommonDAO_v)
   returns (r0: Ref)
@@ -569,21 +527,1378 @@ method ReadonlyCommonDAO_Council(r: ReadonlyCommonDAO_v) returns (res0: Ref)
   res0 := tmp0
 }
 
+method ReadonlyCommonDAO_HasKind(r: ReadonlyCommonDAO_v, name: Seq[Int]) returns (res0: Bool)
+  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
+  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
+{
+  var tmp2: Bool
+  var tmp3: Ref
+  var tmp4: Ref
+  var tmp5: Ref
+  var tmp6: Ref
+  var tmp7: Ref
+  var tmp8: Ref
+  var tmp9: Ref
+  var tmp10: Ref
+  var tmp11: Ref
+  var held12: Perm
+  var held13: Perm
+  var held14: Perm
+  var held15: Perm
+  var held16: Perm
+  var held17: Perm
+  var held18: Perm
+  var held19: Perm
+  var held20: Perm
+  var held21: Perm
+  var held22: Perm
+  var held23: Perm
+  var held24: Perm
+  var held25: Perm
+  var held26: Perm
+  var held27: Perm
+  var held28: Perm
+  var held29: Perm
+  var held30: Perm
+  var held49: Perm
+  var held50: Perm
+  var held51: Perm
+  var held52: Perm
+  var held53: Perm
+  var held54: Perm
+  var held55: Perm
+  var held56: Perm
+  var held57: Perm
+  var held58: Perm
+  var held59: Perm
+  var held60: Perm
+  var held61: Perm
+  var held62: Perm
+  var held63: Perm
+  var held64: Perm
+  var held65: Perm
+  var held66: Perm
+  var held67: Perm
+  tmp3 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_parent
+  tmp4 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_council
+  tmp5 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_kinds
+  tmp6 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_activeProposals
+  if (perm(tmp6.proposalStorage_storage) > none) {
+    tmp7 := tmp6.proposalStorage_storage
+  } else {
+    tmp7 := null
+  }
+  tmp8 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_finishedProposals
+  if (perm(tmp8.proposalStorage_storage) > none) {
+    tmp9 := tmp8.proposalStorage_storage
+  } else {
+    tmp9 := null
+  }
+  tmp2 := CommonDAO_HasKind(CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing), name)
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals) > none) {
+    tmp10 := r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals
+  } else {
+    tmp10 := null
+  }
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals) > none) {
+    tmp11 := r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals
+  } else {
+    tmp11 := null
+  }
+  slot_reentry()
+  held12 := perm(tmp6.proposalStorage_storage)
+  exhale acc(tmp6.proposalStorage_storage, held12) // a call with no contract can change this
+  inhale acc(tmp6.proposalStorage_storage, held12)
+  held13 := perm(tmp8.proposalStorage_storage)
+  exhale acc(tmp8.proposalStorage_storage, held13) // a call with no contract can change this
+  inhale acc(tmp8.proposalStorage_storage, held13)
+  held14 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held14) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held14)
+  held15 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held15) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held15)
+  held16 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held16) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held16)
+  held17 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held17) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held17)
+  held18 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held18) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held18)
+  held19 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held19) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held19)
+  held20 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held20) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held20)
+  held21 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held21) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held21)
+  held22 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held22) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held22)
+  held23 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held23) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held23)
+  held24 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held24) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held24)
+  held25 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held25) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held25)
+  held26 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held26) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held26)
+  held27 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held27) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held27)
+  held28 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held28) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held28)
+  held29 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held29) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held29)
+  held30 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held30) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held30)
+  label opq_f31
+  exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, old[opq_f31](perm(hr0.CommonDAO_activeProposals)))
+  label opq_f32
+  exhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, perm(hr0.CommonDAO_addr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, old[opq_f32](perm(hr0.CommonDAO_addr)))
+  label opq_f33
+  exhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, perm(hr0.CommonDAO_children)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, old[opq_f33](perm(hr0.CommonDAO_children)))
+  label opq_f34
+  exhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, perm(hr0.CommonDAO_council)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, old[opq_f34](perm(hr0.CommonDAO_council)))
+  label opq_f35
+  exhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, perm(hr0.CommonDAO_deleted)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, old[opq_f35](perm(hr0.CommonDAO_deleted)))
+  label opq_f36
+  exhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, perm(hr0.CommonDAO_description)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, old[opq_f36](perm(hr0.CommonDAO_description)))
+  label opq_f37
+  exhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, perm(hr0.CommonDAO_executing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, old[opq_f37](perm(hr0.CommonDAO_executing)))
+  label opq_f38
+  exhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, perm(hr0.CommonDAO_finishedProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, old[opq_f38](perm(hr0.CommonDAO_finishedProposals)))
+  label opq_f39
+  exhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, perm(hr0.CommonDAO_genID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, old[opq_f39](perm(hr0.CommonDAO_genID)))
+  label opq_f40
+  exhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, perm(hr0.CommonDAO_id)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, old[opq_f40](perm(hr0.CommonDAO_id)))
+  label opq_f41
+  exhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, perm(hr0.CommonDAO_kinds)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, old[opq_f41](perm(hr0.CommonDAO_kinds)))
+  label opq_f42
+  exhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, perm(hr0.CommonDAO_maxActiveProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, old[opq_f42](perm(hr0.CommonDAO_maxActiveProposals)))
+  label opq_f43
+  exhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, perm(hr0.CommonDAO_name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, old[opq_f43](perm(hr0.CommonDAO_name)))
+  label opq_f44
+  exhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, perm(hr0.CommonDAO_parent)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, old[opq_f44](perm(hr0.CommonDAO_parent)))
+  label opq_f45
+  exhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, perm(hr0.CommonDAO_proposing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, old[opq_f45](perm(hr0.CommonDAO_proposing)))
+  label opq_f46
+  exhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, perm(hr0.CommonDAO_purpose)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, old[opq_f46](perm(hr0.CommonDAO_purpose)))
+  label opq_f47
+  exhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, perm(hr0.CommonDAO_treasuryFrozen)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, old[opq_f47](perm(hr0.CommonDAO_treasuryFrozen)))
+  label opq_f48
+  exhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, perm(hr0.proposalStorage_storage)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, old[opq_f48](perm(hr0.proposalStorage_storage)))
+  held49 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held49) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held49)
+  held50 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held50) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held50)
+  held51 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held51) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held51)
+  held52 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held52) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held52)
+  held53 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held53) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held53)
+  held54 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held54) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held54)
+  held55 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held55) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held55)
+  held56 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held56) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held56)
+  held57 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held57) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held57)
+  held58 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held58) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held58)
+  held59 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held59) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held59)
+  held60 := perm(tmp10.proposalStorage_storage)
+  exhale acc(tmp10.proposalStorage_storage, held60) // opaque call: only private locals keep their facts
+  inhale acc(tmp10.proposalStorage_storage, held60)
+  held61 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held61) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held61)
+  held62 := perm(tmp11.proposalStorage_storage)
+  exhale acc(tmp11.proposalStorage_storage, held62) // opaque call: only private locals keep their facts
+  inhale acc(tmp11.proposalStorage_storage, held62)
+  held63 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held63) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held63)
+  held64 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held64) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held64)
+  held65 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held65) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held65)
+  held66 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held66) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held66)
+  held67 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held67) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held67)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  res0 := tmp2
+}
+
+method ReadonlyCommonDAO_KindNames(r: ReadonlyCommonDAO_v) returns (res0: Ref)
+  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
+  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
+{
+  var tmp68: Ref
+  var tmp69: Ref
+  var tmp70: Ref
+  var tmp71: Ref
+  var tmp72: Ref
+  var tmp73: Ref
+  var tmp74: Ref
+  var tmp75: Ref
+  var tmp76: Ref
+  var tmp77: Ref
+  var held78: Perm
+  var held79: Perm
+  var held80: Perm
+  var held81: Perm
+  var held82: Perm
+  var held83: Perm
+  var held84: Perm
+  var held85: Perm
+  var held86: Perm
+  var held87: Perm
+  var held88: Perm
+  var held89: Perm
+  var held90: Perm
+  var held91: Perm
+  var held92: Perm
+  var held93: Perm
+  var held94: Perm
+  var held95: Perm
+  var held96: Perm
+  var opqh115: Ref
+  var opqh116: Int
+  var opqh117: Int
+  var opqh118: Int
+  var opqg119: Bool
+  var opqs120: Ref
+  var held121: Perm
+  var held122: Perm
+  var held123: Perm
+  var held124: Perm
+  var held125: Perm
+  var held126: Perm
+  var held127: Perm
+  var held128: Perm
+  var held129: Perm
+  var held130: Perm
+  var held131: Perm
+  var held132: Perm
+  var held133: Perm
+  var held134: Perm
+  var held135: Perm
+  var held136: Perm
+  var held137: Perm
+  var held138: Perm
+  var held139: Perm
+  tmp69 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_parent
+  tmp70 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_council
+  tmp71 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_kinds
+  tmp72 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_activeProposals
+  if (perm(tmp72.proposalStorage_storage) > none) {
+    tmp73 := tmp72.proposalStorage_storage
+  } else {
+    tmp73 := null
+  }
+  tmp74 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_finishedProposals
+  if (perm(tmp74.proposalStorage_storage) > none) {
+    tmp75 := tmp74.proposalStorage_storage
+  } else {
+    tmp75 := null
+  }
+  tmp68 := CommonDAO_KindNames(CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing))
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals) > none) {
+    tmp76 := r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals
+  } else {
+    tmp76 := null
+  }
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals) > none) {
+    tmp77 := r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals
+  } else {
+    tmp77 := null
+  }
+  slot_reentry()
+  held78 := perm(tmp72.proposalStorage_storage)
+  exhale acc(tmp72.proposalStorage_storage, held78) // a call with no contract can change this
+  inhale acc(tmp72.proposalStorage_storage, held78)
+  held79 := perm(tmp74.proposalStorage_storage)
+  exhale acc(tmp74.proposalStorage_storage, held79) // a call with no contract can change this
+  inhale acc(tmp74.proposalStorage_storage, held79)
+  held80 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held80) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held80)
+  held81 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held81) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held81)
+  held82 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held82) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held82)
+  held83 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held83) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held83)
+  held84 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held84) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held84)
+  held85 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held85) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held85)
+  held86 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held86) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held86)
+  held87 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held87) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held87)
+  held88 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held88) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held88)
+  held89 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held89) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held89)
+  held90 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held90) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held90)
+  held91 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held91) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held91)
+  held92 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held92) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held92)
+  held93 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held93) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held93)
+  held94 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held94) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held94)
+  held95 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held95) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held95)
+  held96 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held96) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held96)
+  label opq_f97
+  exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, old[opq_f97](perm(hr0.CommonDAO_activeProposals)))
+  label opq_f98
+  exhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, perm(hr0.CommonDAO_addr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, old[opq_f98](perm(hr0.CommonDAO_addr)))
+  label opq_f99
+  exhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, perm(hr0.CommonDAO_children)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, old[opq_f99](perm(hr0.CommonDAO_children)))
+  label opq_f100
+  exhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, perm(hr0.CommonDAO_council)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, old[opq_f100](perm(hr0.CommonDAO_council)))
+  label opq_f101
+  exhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, perm(hr0.CommonDAO_deleted)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, old[opq_f101](perm(hr0.CommonDAO_deleted)))
+  label opq_f102
+  exhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, perm(hr0.CommonDAO_description)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, old[opq_f102](perm(hr0.CommonDAO_description)))
+  label opq_f103
+  exhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, perm(hr0.CommonDAO_executing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, old[opq_f103](perm(hr0.CommonDAO_executing)))
+  label opq_f104
+  exhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, perm(hr0.CommonDAO_finishedProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, old[opq_f104](perm(hr0.CommonDAO_finishedProposals)))
+  label opq_f105
+  exhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, perm(hr0.CommonDAO_genID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, old[opq_f105](perm(hr0.CommonDAO_genID)))
+  label opq_f106
+  exhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, perm(hr0.CommonDAO_id)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, old[opq_f106](perm(hr0.CommonDAO_id)))
+  label opq_f107
+  exhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, perm(hr0.CommonDAO_kinds)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, old[opq_f107](perm(hr0.CommonDAO_kinds)))
+  label opq_f108
+  exhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, perm(hr0.CommonDAO_maxActiveProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, old[opq_f108](perm(hr0.CommonDAO_maxActiveProposals)))
+  label opq_f109
+  exhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, perm(hr0.CommonDAO_name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, old[opq_f109](perm(hr0.CommonDAO_name)))
+  label opq_f110
+  exhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, perm(hr0.CommonDAO_parent)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, old[opq_f110](perm(hr0.CommonDAO_parent)))
+  label opq_f111
+  exhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, perm(hr0.CommonDAO_proposing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, old[opq_f111](perm(hr0.CommonDAO_proposing)))
+  label opq_f112
+  exhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, perm(hr0.CommonDAO_purpose)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, old[opq_f112](perm(hr0.CommonDAO_purpose)))
+  label opq_f113
+  exhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, perm(hr0.CommonDAO_treasuryFrozen)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, old[opq_f113](perm(hr0.CommonDAO_treasuryFrozen)))
+  label opq_f114
+  exhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, perm(hr0.proposalStorage_storage)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, old[opq_f114](perm(hr0.proposalStorage_storage)))
+  if (res0 != null) {
+    if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
+      opqg119 := true
+      opqh115 := res0.slice_arr
+      opqh116 := res0.slice_off
+      opqh117 := res0.slice_len
+      opqh118 := res0.slice_cap
+    } else {
+      opqg119 := false
+      opqh115 := null
+      opqh116 := 0
+      opqh117 := 0
+      opqh118 := 0
+    }
+  } else {
+    opqg119 := false
+    opqh115 := null
+    opqh116 := 0
+    opqh117 := 0
+    opqh118 := 0
+  }
+  opqs120 := new()
+  if (opqg119) {
+    inhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh115, hq1) } opqh116 <= hq1 && hq1 < opqh116 + opqh118 ==> opqP_opq_l120(opqs120, hq1) == perm(aloc(opqh115, hq1).elem_Str)))
+    label opq_l120 // opaque call: only private locals keep their facts
+    exhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh115, hq1) } opqh116 <= hq1 && hq1 < opqh116 + opqh118 ==> acc(aloc(opqh115, hq1).elem_Str, opqP_opq_l120(opqs120, hq1)))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh115, hq1) } opqh116 <= hq1 && hq1 < opqh116 + opqh118 ==> acc(aloc(opqh115, hq1).elem_Str, opqP_opq_l120(opqs120, hq1))))
+  } else {
+    exhale (res0 != null ==> (forall hq1: Int :: { aloc(res0.slice_arr, hq1) } res0.slice_off <= hq1 && hq1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq1).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq1: Int :: { aloc(res0.slice_arr, hq1) } res0.slice_off <= hq1 && hq1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq1).elem_Str)))
+  }
+  held121 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held121) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held121)
+  held122 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held122) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held122)
+  held123 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held123) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held123)
+  held124 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held124) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held124)
+  held125 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held125) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held125)
+  held126 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held126) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held126)
+  held127 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held127) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held127)
+  held128 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held128) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held128)
+  held129 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held129) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held129)
+  held130 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held130) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held130)
+  held131 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held131) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held131)
+  held132 := perm(tmp76.proposalStorage_storage)
+  exhale acc(tmp76.proposalStorage_storage, held132) // opaque call: only private locals keep their facts
+  inhale acc(tmp76.proposalStorage_storage, held132)
+  held133 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held133) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held133)
+  held134 := perm(tmp77.proposalStorage_storage)
+  exhale acc(tmp77.proposalStorage_storage, held134) // opaque call: only private locals keep their facts
+  inhale acc(tmp77.proposalStorage_storage, held134)
+  held135 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held135) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held135)
+  held136 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held136) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held136)
+  held137 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held137) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held137)
+  held138 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held138) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held138)
+  held139 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held139) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held139)
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  res0 := tmp68
+}
+
 method ReadonlyCommonDAO_Parent(r: ReadonlyCommonDAO_v) returns (res0: ReadonlyCommonDAO_v, found: Bool)
   requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard)
   ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard)
   ensures found == (r.ReadonlyCommonDAO_v_dao.CommonDAO_parent != null)
 {
-  var tmp28: ReadonlyCommonDAO_v
+  var tmp140: ReadonlyCommonDAO_v
   if ((r.ReadonlyCommonDAO_v_dao.CommonDAO_parent == null)) {
     res0 := ReadonlyCommonDAO_v_mk(null)
     found := false
     goto ret_end
   }
-  tmp28 := CommonDAO_Readonly(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
-  res0 := tmp28
+  tmp140 := CommonDAO_Readonly(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
+  res0 := tmp140
   found := true
   label ret_end
+}
+
+method ReadonlyCommonDAO_ChildrenCount(r: ReadonlyCommonDAO_v) returns (res0: Int)
+  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard)
+  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard)
+{
+  var tmp141: Int
+  var tmp142: Ref
+  var tmp143: Ref
+  var held144: Perm
+  var held163: Perm
+  var held164: Perm
+  var held165: Perm
+  var held166: Perm
+  var held167: Perm
+  var held168: Perm
+  var held169: Perm
+  var held170: Perm
+  var held171: Perm
+  var held172: Perm
+  var held173: Perm
+  var held174: Perm
+  var held175: Perm
+  var held176: Perm
+  var held177: Perm
+  var held178: Perm
+  var held179: Perm
+  var held180: Perm
+  var held181: Perm
+  tmp141 := list_IList_Len(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals) > none) {
+    tmp142 := r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals
+  } else {
+    tmp142 := null
+  }
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals) > none) {
+    tmp143 := r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals
+  } else {
+    tmp143 := null
+  }
+  slot_reentry()
+  held144 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held144) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held144)
+  label opq_f145
+  exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, old[opq_f145](perm(hr0.CommonDAO_activeProposals)))
+  label opq_f146
+  exhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, perm(hr0.CommonDAO_addr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, old[opq_f146](perm(hr0.CommonDAO_addr)))
+  label opq_f147
+  exhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, perm(hr0.CommonDAO_children)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, old[opq_f147](perm(hr0.CommonDAO_children)))
+  label opq_f148
+  exhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, perm(hr0.CommonDAO_council)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, old[opq_f148](perm(hr0.CommonDAO_council)))
+  label opq_f149
+  exhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, perm(hr0.CommonDAO_deleted)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, old[opq_f149](perm(hr0.CommonDAO_deleted)))
+  label opq_f150
+  exhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, perm(hr0.CommonDAO_description)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, old[opq_f150](perm(hr0.CommonDAO_description)))
+  label opq_f151
+  exhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, perm(hr0.CommonDAO_executing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, old[opq_f151](perm(hr0.CommonDAO_executing)))
+  label opq_f152
+  exhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, perm(hr0.CommonDAO_finishedProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, old[opq_f152](perm(hr0.CommonDAO_finishedProposals)))
+  label opq_f153
+  exhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, perm(hr0.CommonDAO_genID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, old[opq_f153](perm(hr0.CommonDAO_genID)))
+  label opq_f154
+  exhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, perm(hr0.CommonDAO_id)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, old[opq_f154](perm(hr0.CommonDAO_id)))
+  label opq_f155
+  exhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, perm(hr0.CommonDAO_kinds)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, old[opq_f155](perm(hr0.CommonDAO_kinds)))
+  label opq_f156
+  exhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, perm(hr0.CommonDAO_maxActiveProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, old[opq_f156](perm(hr0.CommonDAO_maxActiveProposals)))
+  label opq_f157
+  exhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, perm(hr0.CommonDAO_name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, old[opq_f157](perm(hr0.CommonDAO_name)))
+  label opq_f158
+  exhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, perm(hr0.CommonDAO_parent)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, old[opq_f158](perm(hr0.CommonDAO_parent)))
+  label opq_f159
+  exhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, perm(hr0.CommonDAO_proposing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, old[opq_f159](perm(hr0.CommonDAO_proposing)))
+  label opq_f160
+  exhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, perm(hr0.CommonDAO_purpose)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, old[opq_f160](perm(hr0.CommonDAO_purpose)))
+  label opq_f161
+  exhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, perm(hr0.CommonDAO_treasuryFrozen)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, old[opq_f161](perm(hr0.CommonDAO_treasuryFrozen)))
+  label opq_f162
+  exhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, perm(hr0.proposalStorage_storage)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, old[opq_f162](perm(hr0.proposalStorage_storage)))
+  held163 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held163) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held163)
+  held164 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held164) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held164)
+  held165 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held165) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held165)
+  held166 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held166) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held166)
+  held167 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held167) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held167)
+  held168 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held168) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held168)
+  held169 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held169) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held169)
+  held170 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held170) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held170)
+  held171 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held171) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held171)
+  held172 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held172) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held172)
+  held173 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held173) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held173)
+  held174 := perm(tmp142.proposalStorage_storage)
+  exhale acc(tmp142.proposalStorage_storage, held174) // opaque call: only private locals keep their facts
+  inhale acc(tmp142.proposalStorage_storage, held174)
+  held175 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held175) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held175)
+  held176 := perm(tmp143.proposalStorage_storage)
+  exhale acc(tmp143.proposalStorage_storage, held176) // opaque call: only private locals keep their facts
+  inhale acc(tmp143.proposalStorage_storage, held176)
+  held177 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held177) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held177)
+  held178 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held178) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held178)
+  held179 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held179) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held179)
+  held180 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held180) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held180)
+  held181 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held181) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held181)
+  label opq_w3
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
+  res0 := tmp141
+}
+
+method ReadonlyCommonDAO_GetProposal(r: ReadonlyCommonDAO_v, proposalID: Int) returns (res0: ReadonlyProposal_v, found: Bool)
+  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
+  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
+{
+  var tmp186: Ref
+  var tmp187: Ref
+  var tmp188: Ref
+  var tmp189: Ref
+  var tmp190: Ref
+  var tmp191: Ref
+  var tmp192: Ref
+  var tmp193: Ref
+  var tmp194: Ref
+  var tmp195: Ref
+  var tmp196: Ref
+  var tmp197: Ref
+  var held198: Perm
+  var held199: Perm
+  var held200: Perm
+  var held201: Perm
+  var held202: Perm
+  var held203: Perm
+  var held204: Perm
+  var held205: Perm
+  var held206: Perm
+  var held207: Perm
+  var held208: Perm
+  var held209: Perm
+  var held210: Perm
+  var held211: Perm
+  var held212: Perm
+  var held213: Perm
+  var held214: Perm
+  var held215: Perm
+  var held216: Perm
+  var held235: Perm
+  var held236: Perm
+  var held237: Perm
+  var held238: Perm
+  var held239: Perm
+  var held240: Perm
+  var held241: Perm
+  var held242: Perm
+  var held243: Perm
+  var held244: Perm
+  var held245: Perm
+  var held246: Perm
+  var held247: Perm
+  var held248: Perm
+  var held249: Perm
+  var held250: Perm
+  var held251: Perm
+  var held252: Perm
+  var held253: Perm
+  var held254: Perm
+  var held255: Perm
+  var held256: Perm
+  var held257: Perm
+  var held258: Perm
+  var held259: Perm
+  var held260: Perm
+  var held261: Perm
+  var held262: Perm
+  var held263: Perm
+  var held264: Perm
+  var held265: Perm
+  var held266: Perm
+  var p: Ref
+  var tmp267: ReadonlyProposal_v
+  inhale inU64(proposalID)
+  tmp187 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_parent
+  tmp188 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_council
+  tmp189 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_kinds
+  tmp190 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_activeProposals
+  if (perm(tmp190.proposalStorage_storage) > none) {
+    tmp191 := tmp190.proposalStorage_storage
+  } else {
+    tmp191 := null
+  }
+  tmp192 := CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing).CommonDAO_v_finishedProposals
+  if (perm(tmp192.proposalStorage_storage) > none) {
+    tmp193 := tmp192.proposalStorage_storage
+  } else {
+    tmp193 := null
+  }
+  tmp186 := CommonDAO_GetProposal(CommonDAO_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, r.ReadonlyCommonDAO_v_dao.CommonDAO_name, r.ReadonlyCommonDAO_v_dao.CommonDAO_description, r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, r.ReadonlyCommonDAO_v_dao.CommonDAO_children, r.ReadonlyCommonDAO_v_dao.CommonDAO_council, r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, r.ReadonlyCommonDAO_v_dao.CommonDAO_executing), proposalID)
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals) > none) {
+    tmp194 := r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals
+  } else {
+    tmp194 := null
+  }
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals) > none) {
+    tmp195 := r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals
+  } else {
+    tmp195 := null
+  }
+  if (perm(res0.ReadonlyProposal_v_p.Proposal_definition) > none) {
+    tmp196 := res0.ReadonlyProposal_v_p.Proposal_definition
+  } else {
+    tmp196 := null
+  }
+  if (perm(res0.ReadonlyProposal_v_p.Proposal_record) > none) {
+    tmp197 := res0.ReadonlyProposal_v_p.Proposal_record
+  } else {
+    tmp197 := null
+  }
+  slot_reentry()
+  held198 := perm(tmp190.proposalStorage_storage)
+  exhale acc(tmp190.proposalStorage_storage, held198) // a call with no contract can change this
+  inhale acc(tmp190.proposalStorage_storage, held198)
+  held199 := perm(tmp192.proposalStorage_storage)
+  exhale acc(tmp192.proposalStorage_storage, held199) // a call with no contract can change this
+  inhale acc(tmp192.proposalStorage_storage, held199)
+  held200 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held200) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held200)
+  held201 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held201) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held201)
+  held202 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held202) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held202)
+  held203 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held203) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held203)
+  held204 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held204) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held204)
+  held205 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held205) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held205)
+  held206 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held206) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held206)
+  held207 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held207) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held207)
+  held208 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held208) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held208)
+  held209 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held209) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held209)
+  held210 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held210) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held210)
+  held211 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held211) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held211)
+  held212 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held212) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held212)
+  held213 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held213) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held213)
+  held214 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held214) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held214)
+  held215 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held215) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held215)
+  held216 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held216) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held216)
+  label opq_f217
+  exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, old[opq_f217](perm(hr0.CommonDAO_activeProposals)))
+  label opq_f218
+  exhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, perm(hr0.CommonDAO_addr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, old[opq_f218](perm(hr0.CommonDAO_addr)))
+  label opq_f219
+  exhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, perm(hr0.CommonDAO_children)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, old[opq_f219](perm(hr0.CommonDAO_children)))
+  label opq_f220
+  exhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, perm(hr0.CommonDAO_council)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, old[opq_f220](perm(hr0.CommonDAO_council)))
+  label opq_f221
+  exhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, perm(hr0.CommonDAO_deleted)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, old[opq_f221](perm(hr0.CommonDAO_deleted)))
+  label opq_f222
+  exhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, perm(hr0.CommonDAO_description)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, old[opq_f222](perm(hr0.CommonDAO_description)))
+  label opq_f223
+  exhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, perm(hr0.CommonDAO_executing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, old[opq_f223](perm(hr0.CommonDAO_executing)))
+  label opq_f224
+  exhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, perm(hr0.CommonDAO_finishedProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, old[opq_f224](perm(hr0.CommonDAO_finishedProposals)))
+  label opq_f225
+  exhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, perm(hr0.CommonDAO_genID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, old[opq_f225](perm(hr0.CommonDAO_genID)))
+  label opq_f226
+  exhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, perm(hr0.CommonDAO_id)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, old[opq_f226](perm(hr0.CommonDAO_id)))
+  label opq_f227
+  exhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, perm(hr0.CommonDAO_kinds)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, old[opq_f227](perm(hr0.CommonDAO_kinds)))
+  label opq_f228
+  exhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, perm(hr0.CommonDAO_maxActiveProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, old[opq_f228](perm(hr0.CommonDAO_maxActiveProposals)))
+  label opq_f229
+  exhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, perm(hr0.CommonDAO_name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, old[opq_f229](perm(hr0.CommonDAO_name)))
+  label opq_f230
+  exhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, perm(hr0.CommonDAO_parent)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, old[opq_f230](perm(hr0.CommonDAO_parent)))
+  label opq_f231
+  exhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, perm(hr0.CommonDAO_proposing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, old[opq_f231](perm(hr0.CommonDAO_proposing)))
+  label opq_f232
+  exhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, perm(hr0.CommonDAO_purpose)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, old[opq_f232](perm(hr0.CommonDAO_purpose)))
+  label opq_f233
+  exhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, perm(hr0.CommonDAO_treasuryFrozen)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, old[opq_f233](perm(hr0.CommonDAO_treasuryFrozen)))
+  label opq_f234
+  exhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, perm(hr0.proposalStorage_storage)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, old[opq_f234](perm(hr0.proposalStorage_storage)))
+  held235 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held235) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held235)
+  held236 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held236) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held236)
+  held237 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held237) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held237)
+  held238 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held238) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held238)
+  held239 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held239) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held239)
+  held240 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held240) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held240)
+  held241 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held241) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held241)
+  held242 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held242) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held242)
+  held243 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held243) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held243)
+  held244 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held244) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held244)
+  held245 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held245) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held245)
+  held246 := perm(tmp194.proposalStorage_storage)
+  exhale acc(tmp194.proposalStorage_storage, held246) // opaque call: only private locals keep their facts
+  inhale acc(tmp194.proposalStorage_storage, held246)
+  held247 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held247) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held247)
+  held248 := perm(tmp195.proposalStorage_storage)
+  exhale acc(tmp195.proposalStorage_storage, held248) // opaque call: only private locals keep their facts
+  inhale acc(tmp195.proposalStorage_storage, held248)
+  held249 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held249) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held249)
+  held250 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held250) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held250)
+  held251 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held251) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held251)
+  held252 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held252) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held252)
+  held253 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held253) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held253)
+  held254 := perm(res0.ReadonlyProposal_v_p.Proposal_id)
+  exhale acc(res0.ReadonlyProposal_v_p.Proposal_id, held254) // opaque call: only private locals keep their facts
+  inhale acc(res0.ReadonlyProposal_v_p.Proposal_id, held254)
+  held255 := perm(res0.ReadonlyProposal_v_p.Proposal_status)
+  exhale acc(res0.ReadonlyProposal_v_p.Proposal_status, held255) // opaque call: only private locals keep their facts
+  inhale acc(res0.ReadonlyProposal_v_p.Proposal_status, held255)
+  held256 := perm(res0.ReadonlyProposal_v_p.Proposal_definition)
+  exhale acc(res0.ReadonlyProposal_v_p.Proposal_definition, held256) // opaque call: only private locals keep their facts
+  inhale acc(res0.ReadonlyProposal_v_p.Proposal_definition, held256)
+  held257 := perm(tmp196.executionDef_title)
+  exhale acc(tmp196.executionDef_title, held257) // opaque call: only private locals keep their facts
+  inhale acc(tmp196.executionDef_title, held257)
+  held258 := perm(tmp196.executionDef_body)
+  exhale acc(tmp196.executionDef_body, held258) // opaque call: only private locals keep their facts
+  inhale acc(tmp196.executionDef_body, held258)
+  held259 := perm(tmp196.executionDef_fn)
+  exhale acc(tmp196.executionDef_fn, held259) // opaque call: only private locals keep their facts
+  inhale acc(tmp196.executionDef_fn, held259)
+  held260 := perm(res0.ReadonlyProposal_v_p.Proposal_creator)
+  exhale acc(res0.ReadonlyProposal_v_p.Proposal_creator, held260) // opaque call: only private locals keep their facts
+  inhale acc(res0.ReadonlyProposal_v_p.Proposal_creator, held260)
+  held261 := perm(res0.ReadonlyProposal_v_p.Proposal_record)
+  exhale acc(res0.ReadonlyProposal_v_p.Proposal_record, held261) // opaque call: only private locals keep their facts
+  inhale acc(res0.ReadonlyProposal_v_p.Proposal_record, held261)
+  held262 := perm(tmp197.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp197.VotingRecord_ReadonlyVotingRecord, held262) // opaque call: only private locals keep their facts
+  inhale acc(tmp197.VotingRecord_ReadonlyVotingRecord, held262)
+  held263 := perm(res0.ReadonlyProposal_v_p.Proposal_electorate)
+  exhale acc(res0.ReadonlyProposal_v_p.Proposal_electorate, held263) // opaque call: only private locals keep their facts
+  inhale acc(res0.ReadonlyProposal_v_p.Proposal_electorate, held263)
+  held264 := perm(res0.ReadonlyProposal_v_p.Proposal_statusReason)
+  exhale acc(res0.ReadonlyProposal_v_p.Proposal_statusReason, held264) // opaque call: only private locals keep their facts
+  inhale acc(res0.ReadonlyProposal_v_p.Proposal_statusReason, held264)
+  held265 := perm(res0.ReadonlyProposal_v_p.Proposal_votingDeadline)
+  exhale acc(res0.ReadonlyProposal_v_p.Proposal_votingDeadline, held265) // opaque call: only private locals keep their facts
+  inhale acc(res0.ReadonlyProposal_v_p.Proposal_votingDeadline, held265)
+  held266 := perm(res0.ReadonlyProposal_v_p.Proposal_createdAt)
+  exhale acc(res0.ReadonlyProposal_v_p.Proposal_createdAt, held266) // opaque call: only private locals keep their facts
+  inhale acc(res0.ReadonlyProposal_v_p.Proposal_createdAt, held266)
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  p := tmp186
+  if ((p == null)) {
+    res0 := ReadonlyProposal_v_mk(null)
+    found := false
+    goto ret_end
+  }
+  tmp267 := Proposal_Readonly(p)
+  res0 := tmp267
+  found := true
+  label ret_end
+}
+
+method ReadonlyCommonDAO_ActiveProposalsSize(r: ReadonlyCommonDAO_v) returns (res0: Int)
+  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals.proposalStorage_storage, wildcard)
+  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals.proposalStorage_storage, wildcard)
+{
+  var tmp268: Int
+  var tmp270: Ref
+  var tmp271: Ref
+  var held272: Perm
+  var held273: Perm
+  var held292: Perm
+  var held293: Perm
+  var held294: Perm
+  var held295: Perm
+  var held296: Perm
+  var held297: Perm
+  var held298: Perm
+  var held299: Perm
+  var held300: Perm
+  var held301: Perm
+  var held302: Perm
+  var held303: Perm
+  var held304: Perm
+  var held305: Perm
+  var held306: Perm
+  var held307: Perm
+  var held308: Perm
+  var held309: Perm
+  var held310: Perm
+  tmp268 := proposalStorage_Size(proposalStorage_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals.proposalStorage_storage))
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals) > none) {
+    tmp270 := r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals
+  } else {
+    tmp270 := null
+  }
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals) > none) {
+    tmp271 := r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals
+  } else {
+    tmp271 := null
+  }
+  slot_reentry()
+  held272 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held272) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held272)
+  held273 := perm(tmp270.proposalStorage_storage)
+  exhale acc(tmp270.proposalStorage_storage, held273) // a call through an interface can re-enter and change this
+  inhale acc(tmp270.proposalStorage_storage, held273)
+  label opq_f274
+  exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, old[opq_f274](perm(hr0.CommonDAO_activeProposals)))
+  label opq_f275
+  exhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, perm(hr0.CommonDAO_addr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, old[opq_f275](perm(hr0.CommonDAO_addr)))
+  label opq_f276
+  exhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, perm(hr0.CommonDAO_children)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, old[opq_f276](perm(hr0.CommonDAO_children)))
+  label opq_f277
+  exhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, perm(hr0.CommonDAO_council)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, old[opq_f277](perm(hr0.CommonDAO_council)))
+  label opq_f278
+  exhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, perm(hr0.CommonDAO_deleted)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, old[opq_f278](perm(hr0.CommonDAO_deleted)))
+  label opq_f279
+  exhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, perm(hr0.CommonDAO_description)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, old[opq_f279](perm(hr0.CommonDAO_description)))
+  label opq_f280
+  exhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, perm(hr0.CommonDAO_executing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, old[opq_f280](perm(hr0.CommonDAO_executing)))
+  label opq_f281
+  exhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, perm(hr0.CommonDAO_finishedProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, old[opq_f281](perm(hr0.CommonDAO_finishedProposals)))
+  label opq_f282
+  exhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, perm(hr0.CommonDAO_genID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, old[opq_f282](perm(hr0.CommonDAO_genID)))
+  label opq_f283
+  exhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, perm(hr0.CommonDAO_id)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, old[opq_f283](perm(hr0.CommonDAO_id)))
+  label opq_f284
+  exhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, perm(hr0.CommonDAO_kinds)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, old[opq_f284](perm(hr0.CommonDAO_kinds)))
+  label opq_f285
+  exhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, perm(hr0.CommonDAO_maxActiveProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, old[opq_f285](perm(hr0.CommonDAO_maxActiveProposals)))
+  label opq_f286
+  exhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, perm(hr0.CommonDAO_name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, old[opq_f286](perm(hr0.CommonDAO_name)))
+  label opq_f287
+  exhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, perm(hr0.CommonDAO_parent)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, old[opq_f287](perm(hr0.CommonDAO_parent)))
+  label opq_f288
+  exhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, perm(hr0.CommonDAO_proposing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, old[opq_f288](perm(hr0.CommonDAO_proposing)))
+  label opq_f289
+  exhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, perm(hr0.CommonDAO_purpose)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, old[opq_f289](perm(hr0.CommonDAO_purpose)))
+  label opq_f290
+  exhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, perm(hr0.CommonDAO_treasuryFrozen)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, old[opq_f290](perm(hr0.CommonDAO_treasuryFrozen)))
+  label opq_f291
+  exhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, perm(hr0.proposalStorage_storage)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, old[opq_f291](perm(hr0.proposalStorage_storage)))
+  held292 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held292) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held292)
+  held293 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held293) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held293)
+  held294 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held294) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held294)
+  held295 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held295) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held295)
+  held296 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held296) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held296)
+  held297 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held297) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held297)
+  held298 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held298) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held298)
+  held299 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held299) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held299)
+  held300 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held300) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held300)
+  held301 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held301) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held301)
+  held302 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held302) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held302)
+  held303 := perm(tmp270.proposalStorage_storage)
+  exhale acc(tmp270.proposalStorage_storage, held303) // opaque call: only private locals keep their facts
+  inhale acc(tmp270.proposalStorage_storage, held303)
+  held304 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held304) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held304)
+  held305 := perm(tmp271.proposalStorage_storage)
+  exhale acc(tmp271.proposalStorage_storage, held305) // opaque call: only private locals keep their facts
+  inhale acc(tmp271.proposalStorage_storage, held305)
+  held306 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held306) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held306)
+  held307 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held307) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held307)
+  held308 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held308) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held308)
+  held309 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held309) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held309)
+  held310 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held310) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held310)
+  label opq_w5
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
+  res0 := tmp268
+}
+
+method ReadonlyCommonDAO_FinishedProposalsSize(r: ReadonlyCommonDAO_v) returns (res0: Int)
+  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals.proposalStorage_storage, wildcard)
+  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals.proposalStorage_storage, wildcard)
+{
+  var tmp311: Int
+  var tmp313: Ref
+  var tmp314: Ref
+  var held315: Perm
+  var held316: Perm
+  var held335: Perm
+  var held336: Perm
+  var held337: Perm
+  var held338: Perm
+  var held339: Perm
+  var held340: Perm
+  var held341: Perm
+  var held342: Perm
+  var held343: Perm
+  var held344: Perm
+  var held345: Perm
+  var held346: Perm
+  var held347: Perm
+  var held348: Perm
+  var held349: Perm
+  var held350: Perm
+  var held351: Perm
+  var held352: Perm
+  var held353: Perm
+  tmp311 := proposalStorage_Size(proposalStorage_v_mk(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals.proposalStorage_storage))
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals) > none) {
+    tmp313 := r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals
+  } else {
+    tmp313 := null
+  }
+  if (perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals) > none) {
+    tmp314 := r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals
+  } else {
+    tmp314 := null
+  }
+  slot_reentry()
+  held315 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held315) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held315)
+  held316 := perm(tmp314.proposalStorage_storage)
+  exhale acc(tmp314.proposalStorage_storage, held316) // a call through an interface can re-enter and change this
+  inhale acc(tmp314.proposalStorage_storage, held316)
+  label opq_f317
+  exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, old[opq_f317](perm(hr0.CommonDAO_activeProposals)))
+  label opq_f318
+  exhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, perm(hr0.CommonDAO_addr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_addr } acc(hr0.CommonDAO_addr, old[opq_f318](perm(hr0.CommonDAO_addr)))
+  label opq_f319
+  exhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, perm(hr0.CommonDAO_children)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_children } acc(hr0.CommonDAO_children, old[opq_f319](perm(hr0.CommonDAO_children)))
+  label opq_f320
+  exhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, perm(hr0.CommonDAO_council)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_council } acc(hr0.CommonDAO_council, old[opq_f320](perm(hr0.CommonDAO_council)))
+  label opq_f321
+  exhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, perm(hr0.CommonDAO_deleted)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_deleted } acc(hr0.CommonDAO_deleted, old[opq_f321](perm(hr0.CommonDAO_deleted)))
+  label opq_f322
+  exhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, perm(hr0.CommonDAO_description)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_description } acc(hr0.CommonDAO_description, old[opq_f322](perm(hr0.CommonDAO_description)))
+  label opq_f323
+  exhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, perm(hr0.CommonDAO_executing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_executing } acc(hr0.CommonDAO_executing, old[opq_f323](perm(hr0.CommonDAO_executing)))
+  label opq_f324
+  exhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, perm(hr0.CommonDAO_finishedProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_finishedProposals } acc(hr0.CommonDAO_finishedProposals, old[opq_f324](perm(hr0.CommonDAO_finishedProposals)))
+  label opq_f325
+  exhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, perm(hr0.CommonDAO_genID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_genID } acc(hr0.CommonDAO_genID, old[opq_f325](perm(hr0.CommonDAO_genID)))
+  label opq_f326
+  exhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, perm(hr0.CommonDAO_id)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_id } acc(hr0.CommonDAO_id, old[opq_f326](perm(hr0.CommonDAO_id)))
+  label opq_f327
+  exhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, perm(hr0.CommonDAO_kinds)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_kinds } acc(hr0.CommonDAO_kinds, old[opq_f327](perm(hr0.CommonDAO_kinds)))
+  label opq_f328
+  exhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, perm(hr0.CommonDAO_maxActiveProposals)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_maxActiveProposals } acc(hr0.CommonDAO_maxActiveProposals, old[opq_f328](perm(hr0.CommonDAO_maxActiveProposals)))
+  label opq_f329
+  exhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, perm(hr0.CommonDAO_name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_name } acc(hr0.CommonDAO_name, old[opq_f329](perm(hr0.CommonDAO_name)))
+  label opq_f330
+  exhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, perm(hr0.CommonDAO_parent)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_parent } acc(hr0.CommonDAO_parent, old[opq_f330](perm(hr0.CommonDAO_parent)))
+  label opq_f331
+  exhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, perm(hr0.CommonDAO_proposing)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_proposing } acc(hr0.CommonDAO_proposing, old[opq_f331](perm(hr0.CommonDAO_proposing)))
+  label opq_f332
+  exhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, perm(hr0.CommonDAO_purpose)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_purpose } acc(hr0.CommonDAO_purpose, old[opq_f332](perm(hr0.CommonDAO_purpose)))
+  label opq_f333
+  exhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, perm(hr0.CommonDAO_treasuryFrozen)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.CommonDAO_treasuryFrozen } acc(hr0.CommonDAO_treasuryFrozen, old[opq_f333](perm(hr0.CommonDAO_treasuryFrozen)))
+  label opq_f334
+  exhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, perm(hr0.proposalStorage_storage)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.proposalStorage_storage } acc(hr0.proposalStorage_storage, old[opq_f334](perm(hr0.proposalStorage_storage)))
+  held335 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held335) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held335)
+  held336 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held336) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held336)
+  held337 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held337) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held337)
+  held338 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held338) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held338)
+  held339 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held339) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held339)
+  held340 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held340) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held340)
+  held341 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held341) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held341)
+  held342 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held342) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held342)
+  held343 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held343) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held343)
+  held344 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held344) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held344)
+  held345 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held345) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held345)
+  held346 := perm(tmp313.proposalStorage_storage)
+  exhale acc(tmp313.proposalStorage_storage, held346) // opaque call: only private locals keep their facts
+  inhale acc(tmp313.proposalStorage_storage, held346)
+  held347 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held347) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held347)
+  held348 := perm(tmp314.proposalStorage_storage)
+  exhale acc(tmp314.proposalStorage_storage, held348) // opaque call: only private locals keep their facts
+  inhale acc(tmp314.proposalStorage_storage, held348)
+  held349 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held349) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held349)
+  held350 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held350) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held350)
+  held351 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held351) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held351)
+  held352 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held352) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held352)
+  held353 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
+  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held353) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held353)
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  res0 := tmp311
 }
 
 method Proposal_Readonly(p: Ref) returns (res0: ReadonlyProposal_v)
@@ -639,445 +1954,427 @@ method ReadonlyProposal_Title(r: ReadonlyProposal_v) returns (res0: Seq[Int])
   requires acc(r.ReadonlyProposal_v_p.Proposal_definition, wildcard)
   ensures acc(r.ReadonlyProposal_v_p.Proposal_definition, wildcard)
 {
-  var tmp72: Seq[Int]
-  var tmp73: Ref
-  var tmp74: Ref
-  var tmp75: Ref
-  var held76: Perm
-  var held77: Perm
-  var held78: Perm
-  var held79: Perm
-  var held80: Perm
-  var held81: Perm
-  var held82: Perm
-  var held83: Perm
-  var held84: Perm
-  var held85: Perm
-  var held86: Perm
-  var held87: Perm
-  var held88: Perm
-  var held89: Perm
-  var held90: Perm
-  var held91: Perm
-  var held92: Perm
+  var tmp362: Seq[Int]
+  var tmp363: Ref
+  var tmp364: Ref
+  var tmp365: Ref
+  var held366: Perm
+  var held367: Perm
+  var held368: Perm
+  var held369: Perm
+  var held370: Perm
+  var held371: Perm
+  var held372: Perm
+  var held373: Perm
+  var held374: Perm
+  var held375: Perm
+  var held376: Perm
+  var held377: Perm
+  var held378: Perm
+  var held379: Perm
+  var held380: Perm
+  var held381: Perm
+  var held382: Perm
   if (perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn) > none) {
-    tmp73 := r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn
+    tmp363 := r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn
   } else {
-    tmp73 := null
+    tmp363 := null
   }
-  tmp72 := ProposalDefinition_Title(r.ReadonlyProposal_v_p.Proposal_definition)
+  tmp362 := ProposalDefinition_Title(r.ReadonlyProposal_v_p.Proposal_definition)
   if (perm(r.ReadonlyProposal_v_p.Proposal_definition) > none) {
-    tmp74 := r.ReadonlyProposal_v_p.Proposal_definition
+    tmp364 := r.ReadonlyProposal_v_p.Proposal_definition
   } else {
-    tmp74 := null
+    tmp364 := null
   }
   if (perm(r.ReadonlyProposal_v_p.Proposal_record) > none) {
-    tmp75 := r.ReadonlyProposal_v_p.Proposal_record
+    tmp365 := r.ReadonlyProposal_v_p.Proposal_record
   } else {
-    tmp75 := null
+    tmp365 := null
   }
   slot_reentry()
-  held76 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held76) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held76)
-  held77 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held77) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held77)
-  held78 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held78) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held78)
-  held79 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held79) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held79)
-  held80 := perm(r.ReadonlyProposal_v_p.Proposal_id)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held80) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held80)
-  held81 := perm(r.ReadonlyProposal_v_p.Proposal_status)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held81) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held81)
-  held82 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held82) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held82)
-  held83 := perm(tmp74.executionDef_title)
-  exhale acc(tmp74.executionDef_title, held83) // opaque call: only private locals keep their facts
-  inhale acc(tmp74.executionDef_title, held83)
-  held84 := perm(tmp74.executionDef_body)
-  exhale acc(tmp74.executionDef_body, held84) // opaque call: only private locals keep their facts
-  inhale acc(tmp74.executionDef_body, held84)
-  held85 := perm(tmp74.executionDef_fn)
-  exhale acc(tmp74.executionDef_fn, held85) // opaque call: only private locals keep their facts
-  inhale acc(tmp74.executionDef_fn, held85)
-  held86 := perm(r.ReadonlyProposal_v_p.Proposal_creator)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held86) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held86)
-  held87 := perm(r.ReadonlyProposal_v_p.Proposal_record)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held87) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held87)
-  held88 := perm(tmp75.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(tmp75.VotingRecord_ReadonlyVotingRecord, held88) // opaque call: only private locals keep their facts
-  inhale acc(tmp75.VotingRecord_ReadonlyVotingRecord, held88)
-  held89 := perm(r.ReadonlyProposal_v_p.Proposal_electorate)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held89) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held89)
-  held90 := perm(r.ReadonlyProposal_v_p.Proposal_statusReason)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held90) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held90)
-  held91 := perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held91) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held91)
-  held92 := perm(r.ReadonlyProposal_v_p.Proposal_createdAt)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held92) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held92)
-  label opq_w1
+  held366 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held366) // a call with no contract can change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held366)
+  held367 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held367) // a call with no contract can change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held367)
+  held368 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held368) // a call with no contract can change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held368)
+  held369 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held369) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held369)
+  held370 := perm(r.ReadonlyProposal_v_p.Proposal_id)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held370) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held370)
+  held371 := perm(r.ReadonlyProposal_v_p.Proposal_status)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held371) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held371)
+  held372 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held372) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held372)
+  held373 := perm(tmp364.executionDef_title)
+  exhale acc(tmp364.executionDef_title, held373) // opaque call: only private locals keep their facts
+  inhale acc(tmp364.executionDef_title, held373)
+  held374 := perm(tmp364.executionDef_body)
+  exhale acc(tmp364.executionDef_body, held374) // opaque call: only private locals keep their facts
+  inhale acc(tmp364.executionDef_body, held374)
+  held375 := perm(tmp364.executionDef_fn)
+  exhale acc(tmp364.executionDef_fn, held375) // opaque call: only private locals keep their facts
+  inhale acc(tmp364.executionDef_fn, held375)
+  held376 := perm(r.ReadonlyProposal_v_p.Proposal_creator)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held376) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held376)
+  held377 := perm(r.ReadonlyProposal_v_p.Proposal_record)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held377) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held377)
+  held378 := perm(tmp365.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp365.VotingRecord_ReadonlyVotingRecord, held378) // opaque call: only private locals keep their facts
+  inhale acc(tmp365.VotingRecord_ReadonlyVotingRecord, held378)
+  held379 := perm(r.ReadonlyProposal_v_p.Proposal_electorate)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held379) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held379)
+  held380 := perm(r.ReadonlyProposal_v_p.Proposal_statusReason)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held380) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held380)
+  held381 := perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held381) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held381)
+  held382 := perm(r.ReadonlyProposal_v_p.Proposal_createdAt)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held382) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held382)
+  label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp72
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
+  res0 := tmp362
 }
 
 method ReadonlyProposal_Body(r: ReadonlyProposal_v) returns (res0: Seq[Int])
   requires acc(r.ReadonlyProposal_v_p.Proposal_definition, wildcard)
   ensures acc(r.ReadonlyProposal_v_p.Proposal_definition, wildcard)
 {
-  var tmp93: Seq[Int]
-  var tmp94: Ref
-  var tmp95: Ref
-  var tmp96: Ref
-  var held97: Perm
-  var held98: Perm
-  var held99: Perm
-  var held100: Perm
-  var held101: Perm
-  var held102: Perm
-  var held103: Perm
-  var held104: Perm
-  var held105: Perm
-  var held106: Perm
-  var held107: Perm
-  var held108: Perm
-  var held109: Perm
-  var held110: Perm
-  var held111: Perm
-  var held112: Perm
-  var held113: Perm
+  var tmp383: Seq[Int]
+  var tmp384: Ref
+  var tmp385: Ref
+  var tmp386: Ref
+  var held387: Perm
+  var held388: Perm
+  var held389: Perm
+  var held390: Perm
+  var held391: Perm
+  var held392: Perm
+  var held393: Perm
+  var held394: Perm
+  var held395: Perm
+  var held396: Perm
+  var held397: Perm
+  var held398: Perm
+  var held399: Perm
+  var held400: Perm
+  var held401: Perm
+  var held402: Perm
+  var held403: Perm
   if (perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn) > none) {
-    tmp94 := r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn
+    tmp384 := r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn
   } else {
-    tmp94 := null
+    tmp384 := null
   }
-  tmp93 := ProposalDefinition_Body(r.ReadonlyProposal_v_p.Proposal_definition)
+  tmp383 := ProposalDefinition_Body(r.ReadonlyProposal_v_p.Proposal_definition)
   if (perm(r.ReadonlyProposal_v_p.Proposal_definition) > none) {
-    tmp95 := r.ReadonlyProposal_v_p.Proposal_definition
+    tmp385 := r.ReadonlyProposal_v_p.Proposal_definition
   } else {
-    tmp95 := null
+    tmp385 := null
   }
   if (perm(r.ReadonlyProposal_v_p.Proposal_record) > none) {
-    tmp96 := r.ReadonlyProposal_v_p.Proposal_record
+    tmp386 := r.ReadonlyProposal_v_p.Proposal_record
   } else {
-    tmp96 := null
+    tmp386 := null
   }
   slot_reentry()
-  held97 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held97) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held97)
-  held98 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held98) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held98)
-  held99 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held99) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held99)
-  held100 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held100) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held100)
-  held101 := perm(r.ReadonlyProposal_v_p.Proposal_id)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held101) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held101)
-  held102 := perm(r.ReadonlyProposal_v_p.Proposal_status)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held102) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held102)
-  held103 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held103) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held103)
-  held104 := perm(tmp95.executionDef_title)
-  exhale acc(tmp95.executionDef_title, held104) // opaque call: only private locals keep their facts
-  inhale acc(tmp95.executionDef_title, held104)
-  held105 := perm(tmp95.executionDef_body)
-  exhale acc(tmp95.executionDef_body, held105) // opaque call: only private locals keep their facts
-  inhale acc(tmp95.executionDef_body, held105)
-  held106 := perm(tmp95.executionDef_fn)
-  exhale acc(tmp95.executionDef_fn, held106) // opaque call: only private locals keep their facts
-  inhale acc(tmp95.executionDef_fn, held106)
-  held107 := perm(r.ReadonlyProposal_v_p.Proposal_creator)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held107) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held107)
-  held108 := perm(r.ReadonlyProposal_v_p.Proposal_record)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held108) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held108)
-  held109 := perm(tmp96.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(tmp96.VotingRecord_ReadonlyVotingRecord, held109) // opaque call: only private locals keep their facts
-  inhale acc(tmp96.VotingRecord_ReadonlyVotingRecord, held109)
-  held110 := perm(r.ReadonlyProposal_v_p.Proposal_electorate)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held110) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held110)
-  held111 := perm(r.ReadonlyProposal_v_p.Proposal_statusReason)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held111) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held111)
-  held112 := perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held112) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held112)
-  held113 := perm(r.ReadonlyProposal_v_p.Proposal_createdAt)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held113) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held113)
-  label opq_w2
+  held387 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held387) // a call with no contract can change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held387)
+  held388 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held388) // a call with no contract can change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held388)
+  held389 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held389) // a call with no contract can change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held389)
+  held390 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held390) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held390)
+  held391 := perm(r.ReadonlyProposal_v_p.Proposal_id)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held391) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held391)
+  held392 := perm(r.ReadonlyProposal_v_p.Proposal_status)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held392) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held392)
+  held393 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held393) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held393)
+  held394 := perm(tmp385.executionDef_title)
+  exhale acc(tmp385.executionDef_title, held394) // opaque call: only private locals keep their facts
+  inhale acc(tmp385.executionDef_title, held394)
+  held395 := perm(tmp385.executionDef_body)
+  exhale acc(tmp385.executionDef_body, held395) // opaque call: only private locals keep their facts
+  inhale acc(tmp385.executionDef_body, held395)
+  held396 := perm(tmp385.executionDef_fn)
+  exhale acc(tmp385.executionDef_fn, held396) // opaque call: only private locals keep their facts
+  inhale acc(tmp385.executionDef_fn, held396)
+  held397 := perm(r.ReadonlyProposal_v_p.Proposal_creator)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held397) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held397)
+  held398 := perm(r.ReadonlyProposal_v_p.Proposal_record)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held398) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held398)
+  held399 := perm(tmp386.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp386.VotingRecord_ReadonlyVotingRecord, held399) // opaque call: only private locals keep their facts
+  inhale acc(tmp386.VotingRecord_ReadonlyVotingRecord, held399)
+  held400 := perm(r.ReadonlyProposal_v_p.Proposal_electorate)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held400) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held400)
+  held401 := perm(r.ReadonlyProposal_v_p.Proposal_statusReason)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held401) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held401)
+  held402 := perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held402) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held402)
+  held403 := perm(r.ReadonlyProposal_v_p.Proposal_createdAt)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held403) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held403)
+  label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp93
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+  res0 := tmp383
 }
 
 method ReadonlyProposal_VotingRecord(r: ReadonlyProposal_v) returns (res0: ReadonlyVotingRecord_v)
   requires acc(r.ReadonlyProposal_v_p.Proposal_record, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_record.VotingRecord_ReadonlyVotingRecord, wildcard)
   ensures acc(r.ReadonlyProposal_v_p.Proposal_record, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_record.VotingRecord_ReadonlyVotingRecord, wildcard)
 {
-  var tmp114: ReadonlyVotingRecord_v
-  var tmp115: Ref
-  var tmp116: Ref
-  var held117: Perm
-  var held118: Perm
-  var held119: Perm
-  var held120: Perm
-  var held121: Perm
-  var held122: Perm
-  var held123: Perm
-  var held124: Perm
-  var held125: Perm
-  var held126: Perm
-  var held127: Perm
-  var held128: Perm
-  var held129: Perm
-  var held130: Perm
-  var held131: Perm
-  tmp114 := VotingRecord_Readonly(VotingRecord_v_mk(r.ReadonlyProposal_v_p.Proposal_record.VotingRecord_ReadonlyVotingRecord))
+  var tmp404: ReadonlyVotingRecord_v
+  var tmp405: Ref
+  var tmp406: Ref
+  var held407: Perm
+  var held408: Perm
+  var held409: Perm
+  var held410: Perm
+  var held411: Perm
+  var held412: Perm
+  var held413: Perm
+  var held414: Perm
+  var held415: Perm
+  var held416: Perm
+  var held417: Perm
+  var held418: Perm
+  var held419: Perm
+  var held420: Perm
+  var held421: Perm
+  tmp404 := VotingRecord_Readonly(VotingRecord_v_mk(r.ReadonlyProposal_v_p.Proposal_record.VotingRecord_ReadonlyVotingRecord))
   if (perm(r.ReadonlyProposal_v_p.Proposal_definition) > none) {
-    tmp115 := r.ReadonlyProposal_v_p.Proposal_definition
+    tmp405 := r.ReadonlyProposal_v_p.Proposal_definition
   } else {
-    tmp115 := null
+    tmp405 := null
   }
   if (perm(r.ReadonlyProposal_v_p.Proposal_record) > none) {
-    tmp116 := r.ReadonlyProposal_v_p.Proposal_record
+    tmp406 := r.ReadonlyProposal_v_p.Proposal_record
   } else {
-    tmp116 := null
+    tmp406 := null
   }
   slot_reentry()
-  held117 := perm(r.ReadonlyProposal_v_p.Proposal_record)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held117) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held117)
-  held118 := perm(tmp116.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(tmp116.VotingRecord_ReadonlyVotingRecord, held118) // a call through an interface can re-enter and change this
-  inhale acc(tmp116.VotingRecord_ReadonlyVotingRecord, held118)
-  held119 := perm(r.ReadonlyProposal_v_p.Proposal_id)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held119) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held119)
-  held120 := perm(r.ReadonlyProposal_v_p.Proposal_status)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held120) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held120)
-  held121 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held121) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held121)
-  held122 := perm(tmp115.executionDef_title)
-  exhale acc(tmp115.executionDef_title, held122) // opaque call: only private locals keep their facts
-  inhale acc(tmp115.executionDef_title, held122)
-  held123 := perm(tmp115.executionDef_body)
-  exhale acc(tmp115.executionDef_body, held123) // opaque call: only private locals keep their facts
-  inhale acc(tmp115.executionDef_body, held123)
-  held124 := perm(tmp115.executionDef_fn)
-  exhale acc(tmp115.executionDef_fn, held124) // opaque call: only private locals keep their facts
-  inhale acc(tmp115.executionDef_fn, held124)
-  held125 := perm(r.ReadonlyProposal_v_p.Proposal_creator)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held125) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held125)
-  held126 := perm(r.ReadonlyProposal_v_p.Proposal_record)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held126) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held126)
-  held127 := perm(tmp116.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(tmp116.VotingRecord_ReadonlyVotingRecord, held127) // opaque call: only private locals keep their facts
-  inhale acc(tmp116.VotingRecord_ReadonlyVotingRecord, held127)
-  held128 := perm(r.ReadonlyProposal_v_p.Proposal_electorate)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held128) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held128)
-  held129 := perm(r.ReadonlyProposal_v_p.Proposal_statusReason)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held129) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held129)
-  held130 := perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held130) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held130)
-  held131 := perm(r.ReadonlyProposal_v_p.Proposal_createdAt)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held131) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held131)
-  label opq_w3
+  held407 := perm(r.ReadonlyProposal_v_p.Proposal_record)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held407) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held407)
+  held408 := perm(tmp406.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp406.VotingRecord_ReadonlyVotingRecord, held408) // a call through an interface can re-enter and change this
+  inhale acc(tmp406.VotingRecord_ReadonlyVotingRecord, held408)
+  held409 := perm(r.ReadonlyProposal_v_p.Proposal_id)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held409) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held409)
+  held410 := perm(r.ReadonlyProposal_v_p.Proposal_status)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held410) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held410)
+  held411 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held411) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held411)
+  held412 := perm(tmp405.executionDef_title)
+  exhale acc(tmp405.executionDef_title, held412) // opaque call: only private locals keep their facts
+  inhale acc(tmp405.executionDef_title, held412)
+  held413 := perm(tmp405.executionDef_body)
+  exhale acc(tmp405.executionDef_body, held413) // opaque call: only private locals keep their facts
+  inhale acc(tmp405.executionDef_body, held413)
+  held414 := perm(tmp405.executionDef_fn)
+  exhale acc(tmp405.executionDef_fn, held414) // opaque call: only private locals keep their facts
+  inhale acc(tmp405.executionDef_fn, held414)
+  held415 := perm(r.ReadonlyProposal_v_p.Proposal_creator)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held415) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held415)
+  held416 := perm(r.ReadonlyProposal_v_p.Proposal_record)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held416) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held416)
+  held417 := perm(tmp406.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp406.VotingRecord_ReadonlyVotingRecord, held417) // opaque call: only private locals keep their facts
+  inhale acc(tmp406.VotingRecord_ReadonlyVotingRecord, held417)
+  held418 := perm(r.ReadonlyProposal_v_p.Proposal_electorate)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held418) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held418)
+  held419 := perm(r.ReadonlyProposal_v_p.Proposal_statusReason)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held419) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held419)
+  held420 := perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held420) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held420)
+  held421 := perm(r.ReadonlyProposal_v_p.Proposal_createdAt)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held421) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held421)
+  label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  res0 := tmp114
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
+  res0 := tmp404
 }
 
 method ReadonlyProposal_Electorate(r: ReadonlyProposal_v) returns (res0: Ref)
   requires acc(r.ReadonlyProposal_v_p.Proposal_id, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_status, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_definition, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_creator, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_record, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_electorate, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_statusReason, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_createdAt, wildcard)
   ensures acc(r.ReadonlyProposal_v_p.Proposal_id, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_status, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_definition, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_creator, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_record, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_electorate, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_statusReason, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, wildcard) && acc(r.ReadonlyProposal_v_p.Proposal_createdAt, wildcard)
 {
-  var tmp132: Ref
-  var tmp133: Ref
-  var tmp134: Ref
-  var tmp135: Ref
-  var tmp136: Ref
-  var tmp137: Ref
-  var held138: Perm
-  var held139: Perm
-  var held140: Perm
-  var held141: Perm
-  var held142: Perm
-  var held143: Perm
-  var held144: Perm
-  var held145: Perm
-  var held146: Perm
-  var held147: Perm
-  var held148: Perm
-  var held149: Perm
-  var held150: Perm
-  var held151: Perm
-  var held152: Perm
-  var held153: Perm
-  var held154: Perm
-  var held155: Perm
-  var held156: Perm
-  var held157: Perm
-  var held158: Perm
-  var held159: Perm
-  var held160: Perm
-  var held161: Perm
-  var held162: Perm
-  var held163: Perm
-  var held164: Perm
+  var tmp422: Ref
+  var tmp423: Ref
+  var tmp424: Ref
+  var tmp425: Ref
+  var tmp426: Ref
+  var tmp427: Ref
+  var held428: Perm
+  var held429: Perm
+  var held430: Perm
+  var held431: Perm
+  var held432: Perm
+  var held433: Perm
+  var held434: Perm
+  var held435: Perm
+  var held436: Perm
+  var held437: Perm
+  var held438: Perm
+  var held439: Perm
+  var held440: Perm
+  var held441: Perm
+  var held442: Perm
+  var held443: Perm
+  var held444: Perm
+  var held445: Perm
+  var held446: Perm
+  var held447: Perm
+  var held448: Perm
+  var held449: Perm
+  var held450: Perm
+  var held451: Perm
+  var held452: Perm
+  var held453: Perm
+  var held454: Perm
   if (perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn) > none) {
-    tmp133 := Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn
+    tmp423 := Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn
   } else {
-    tmp133 := null
+    tmp423 := null
   }
-  tmp134 := Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_record
-  tmp135 := Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_electorate
-  tmp132 := Proposal_Electorate(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt))
+  tmp424 := Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_record
+  tmp425 := Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_electorate
+  tmp422 := Proposal_Electorate(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt))
   if (perm(r.ReadonlyProposal_v_p.Proposal_definition) > none) {
-    tmp136 := r.ReadonlyProposal_v_p.Proposal_definition
+    tmp426 := r.ReadonlyProposal_v_p.Proposal_definition
   } else {
-    tmp136 := null
+    tmp426 := null
   }
   if (perm(r.ReadonlyProposal_v_p.Proposal_record) > none) {
-    tmp137 := r.ReadonlyProposal_v_p.Proposal_record
+    tmp427 := r.ReadonlyProposal_v_p.Proposal_record
   } else {
-    tmp137 := null
+    tmp427 := null
   }
   slot_reentry()
-  held138 := perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title)
-  exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held138) // a call with no contract can change this
-  inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held138)
-  held139 := perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body)
-  exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held139) // a call with no contract can change this
-  inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held139)
-  held140 := perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn)
-  exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held140) // a call with no contract can change this
-  inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held140)
-  held141 := perm(tmp134.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(tmp134.VotingRecord_ReadonlyVotingRecord, held141) // a call with no contract can change this
-  inhale acc(tmp134.VotingRecord_ReadonlyVotingRecord, held141)
-  held142 := perm(r.ReadonlyProposal_v_p.Proposal_createdAt)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held142) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held142)
-  held143 := perm(r.ReadonlyProposal_v_p.Proposal_creator)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held143) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held143)
-  held144 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held144) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held144)
-  held145 := perm(r.ReadonlyProposal_v_p.Proposal_electorate)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held145) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held145)
-  held146 := perm(r.ReadonlyProposal_v_p.Proposal_id)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held146) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held146)
-  held147 := perm(r.ReadonlyProposal_v_p.Proposal_record)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held147) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held147)
-  held148 := perm(r.ReadonlyProposal_v_p.Proposal_status)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held148) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held148)
-  held149 := perm(r.ReadonlyProposal_v_p.Proposal_statusReason)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held149) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held149)
-  held150 := perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held150) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held150)
-  held151 := perm(res0.addrset_ReadonlySet_set)
-  exhale acc(res0.addrset_ReadonlySet_set, held151) // opaque call: only private locals keep their facts
-  inhale acc(res0.addrset_ReadonlySet_set, held151)
-  held152 := perm(r.ReadonlyProposal_v_p.Proposal_id)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held152) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held152)
-  held153 := perm(r.ReadonlyProposal_v_p.Proposal_status)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held153) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held153)
-  held154 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held154) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held154)
-  held155 := perm(tmp136.executionDef_title)
-  exhale acc(tmp136.executionDef_title, held155) // opaque call: only private locals keep their facts
-  inhale acc(tmp136.executionDef_title, held155)
-  held156 := perm(tmp136.executionDef_body)
-  exhale acc(tmp136.executionDef_body, held156) // opaque call: only private locals keep their facts
-  inhale acc(tmp136.executionDef_body, held156)
-  held157 := perm(tmp136.executionDef_fn)
-  exhale acc(tmp136.executionDef_fn, held157) // opaque call: only private locals keep their facts
-  inhale acc(tmp136.executionDef_fn, held157)
-  held158 := perm(r.ReadonlyProposal_v_p.Proposal_creator)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held158) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held158)
-  held159 := perm(r.ReadonlyProposal_v_p.Proposal_record)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held159) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held159)
-  held160 := perm(tmp137.VotingRecord_ReadonlyVotingRecord)
-  exhale acc(tmp137.VotingRecord_ReadonlyVotingRecord, held160) // opaque call: only private locals keep their facts
-  inhale acc(tmp137.VotingRecord_ReadonlyVotingRecord, held160)
-  held161 := perm(r.ReadonlyProposal_v_p.Proposal_electorate)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held161) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held161)
-  held162 := perm(r.ReadonlyProposal_v_p.Proposal_statusReason)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held162) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held162)
-  held163 := perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held163) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held163)
-  held164 := perm(r.ReadonlyProposal_v_p.Proposal_createdAt)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held164) // opaque call: only private locals keep their facts
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held164)
-  label opq_w4
+  held428 := perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title)
+  exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held428) // a call with no contract can change this
+  inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held428)
+  held429 := perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body)
+  exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held429) // a call with no contract can change this
+  inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held429)
+  held430 := perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn)
+  exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held430) // a call with no contract can change this
+  inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held430)
+  held431 := perm(tmp424.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp424.VotingRecord_ReadonlyVotingRecord, held431) // a call with no contract can change this
+  inhale acc(tmp424.VotingRecord_ReadonlyVotingRecord, held431)
+  held432 := perm(r.ReadonlyProposal_v_p.Proposal_createdAt)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held432) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held432)
+  held433 := perm(r.ReadonlyProposal_v_p.Proposal_creator)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held433) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held433)
+  held434 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held434) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held434)
+  held435 := perm(r.ReadonlyProposal_v_p.Proposal_electorate)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held435) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held435)
+  held436 := perm(r.ReadonlyProposal_v_p.Proposal_id)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held436) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held436)
+  held437 := perm(r.ReadonlyProposal_v_p.Proposal_record)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held437) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held437)
+  held438 := perm(r.ReadonlyProposal_v_p.Proposal_status)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held438) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held438)
+  held439 := perm(r.ReadonlyProposal_v_p.Proposal_statusReason)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held439) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held439)
+  held440 := perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held440) // a call through an interface can re-enter and change this
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held440)
+  held441 := perm(res0.addrset_ReadonlySet_set)
+  exhale acc(res0.addrset_ReadonlySet_set, held441) // opaque call: only private locals keep their facts
+  inhale acc(res0.addrset_ReadonlySet_set, held441)
+  held442 := perm(r.ReadonlyProposal_v_p.Proposal_id)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held442) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held442)
+  held443 := perm(r.ReadonlyProposal_v_p.Proposal_status)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held443) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held443)
+  held444 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held444) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held444)
+  held445 := perm(tmp426.executionDef_title)
+  exhale acc(tmp426.executionDef_title, held445) // opaque call: only private locals keep their facts
+  inhale acc(tmp426.executionDef_title, held445)
+  held446 := perm(tmp426.executionDef_body)
+  exhale acc(tmp426.executionDef_body, held446) // opaque call: only private locals keep their facts
+  inhale acc(tmp426.executionDef_body, held446)
+  held447 := perm(tmp426.executionDef_fn)
+  exhale acc(tmp426.executionDef_fn, held447) // opaque call: only private locals keep their facts
+  inhale acc(tmp426.executionDef_fn, held447)
+  held448 := perm(r.ReadonlyProposal_v_p.Proposal_creator)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held448) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held448)
+  held449 := perm(r.ReadonlyProposal_v_p.Proposal_record)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held449) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held449)
+  held450 := perm(tmp427.VotingRecord_ReadonlyVotingRecord)
+  exhale acc(tmp427.VotingRecord_ReadonlyVotingRecord, held450) // opaque call: only private locals keep their facts
+  inhale acc(tmp427.VotingRecord_ReadonlyVotingRecord, held450)
+  held451 := perm(r.ReadonlyProposal_v_p.Proposal_electorate)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held451) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held451)
+  held452 := perm(r.ReadonlyProposal_v_p.Proposal_statusReason)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held452) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held452)
+  held453 := perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held453) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held453)
+  held454 := perm(r.ReadonlyProposal_v_p.Proposal_createdAt)
+  exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held454) // opaque call: only private locals keep their facts
+  inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held454)
+  label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := tmp132
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
+  res0 := tmp422
 }
-
-// ReadonlyCommonDAO_HasKind: not translated: its contract below is ASSUMED, not checked
-method ReadonlyCommonDAO_HasKind(r: ReadonlyCommonDAO_v, name: Seq[Int])
-  returns (res0: Bool)
-  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
-  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
-
-// ReadonlyCommonDAO_KindNames: not translated: its contract below is ASSUMED, not checked
-method ReadonlyCommonDAO_KindNames(r: ReadonlyCommonDAO_v)
-  returns (res0: Ref)
-  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
-  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
-
-// ReadonlyCommonDAO_ChildrenCount: not translated: its contract below is ASSUMED, not checked
-method ReadonlyCommonDAO_ChildrenCount(r: ReadonlyCommonDAO_v)
-  returns (res0: Int)
-  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard)
-  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard)
 
 // ReadonlyCommonDAO_IterateChildren: not translated: its contract below is ASSUMED, not checked
 method ReadonlyCommonDAO_IterateChildren(r: ReadonlyCommonDAO_v, fn: Ref)
@@ -1086,24 +2383,6 @@ method ReadonlyCommonDAO_IterateChildren(r: ReadonlyCommonDAO_v, fn: Ref)
   requires ClosureEnv(fn)
   ensures  ClosureEnv(fn)
   ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard)
-
-// ReadonlyCommonDAO_GetProposal: not translated: its contract below is ASSUMED, not checked
-method ReadonlyCommonDAO_GetProposal(r: ReadonlyCommonDAO_v, proposalID: Int)
-  returns (res0: ReadonlyProposal_v, found: Bool)
-  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
-  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, wildcard)
-
-// ReadonlyCommonDAO_ActiveProposalsSize: not translated: its contract below is ASSUMED, not checked
-method ReadonlyCommonDAO_ActiveProposalsSize(r: ReadonlyCommonDAO_v)
-  returns (res0: Int)
-  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals.proposalStorage_storage, wildcard)
-  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals.proposalStorage_storage, wildcard)
-
-// ReadonlyCommonDAO_FinishedProposalsSize: not translated: its contract below is ASSUMED, not checked
-method ReadonlyCommonDAO_FinishedProposalsSize(r: ReadonlyCommonDAO_v)
-  returns (res0: Int)
-  requires acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals.proposalStorage_storage, wildcard)
-  ensures acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, wildcard) && acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals.proposalStorage_storage, wildcard)
 
 // ReadonlyCommonDAO_IterateActiveProposals: not translated: its contract below is ASSUMED, not checked
 method ReadonlyCommonDAO_IterateActiveProposals(r: ReadonlyCommonDAO_v, offset: Int, count: Int, reverse: Bool, fn: Ref)

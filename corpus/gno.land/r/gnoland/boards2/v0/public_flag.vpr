@@ -679,15 +679,63 @@ adt hub_Thread_v {
   hub_Thread_v_mk(hub_Thread_v_id: Int, hub_Thread_v_originalBoardID: Int, hub_Thread_v_originalThreadID: Int, hub_Thread_v_boardID: Int, hub_Thread_v_title: Seq[Int], hub_Thread_v_body: Seq[Int], hub_Thread_v_hidden: Bool, hub_Thread_v_readonly: Bool, hub_Thread_v_commentCount: Int, hub_Thread_v_repostCount: Int, hub_Thread_v_flagCount: Int, hub_Thread_v_creator: Seq[Int], hub_Thread_v_createdAt: Int, hub_Thread_v_updatedAt: Int)
 }
 
+// boards_Flag, declared in another package
+adt boards_Flag_v {
+  boards_Flag_v_mk(boards_Flag_v_User: Seq[Int], boards_Flag_v_Reason: Seq[Int])
+}
+
 // boards_Post, declared in another package
 adt boards_Post_v {
   boards_Post_v_mk(boards_Post_v_ID: Int, boards_Post_v_ParentID: Int, boards_Post_v_ThreadID: Int, boards_Post_v_OriginalBoardID: Int, boards_Post_v_Board: Ref, boards_Post_v_Title: Seq[Int], boards_Post_v_Body: Seq[Int], boards_Post_v_Hidden: Bool, boards_Post_v_Readonly: Bool, boards_Post_v_Replies: Ref, boards_Post_v_Reposts: Ref, boards_Post_v_Flags: Ref, boards_Post_v_Creator: Seq[Int], boards_Post_v_Meta: Ref, boards_Post_v_CreatedAt: time_Time_v, boards_Post_v_UpdatedAt: time_Time_v)
+}
+
+// boards_User, declared in another package
+adt boards_User_v {
+  boards_User_v_mk(boards_User_v_Address: Seq[Int], boards_User_v_Roles: Ref)
+}
+
+// mdtable_Table, declared in another package
+adt mdtable_Table_v {
+  mdtable_Table_v_mk(mdtable_Table_v_Headers: Ref, mdtable_Table_v_Rows: Ref)
+}
+
+// realmpath_Request, declared in another package
+adt realmpath_Request_v {
+  realmpath_Request_v_mk(realmpath_Request_v_Path: Seq[Int], realmpath_Request_v_Query: Ref, realmpath_Request_v_Realm: Seq[Int])
+}
+
+// mdalert_Alert, declared in another package
+adt mdalert_Alert_v {
+  mdalert_Alert_v_mk(mdalert_Alert_v_Type: Seq[Int], mdalert_Alert_v_Title: Seq[Int], mdalert_Alert_v_Message: Seq[Int], mdalert_Alert_v_Folded: Bool)
+}
+
+// mux_Request, declared in another package
+adt mux_Request_v {
+  mux_Request_v_mk(mux_Request_v_Path: Seq[Int], mux_Request_v_RawPath: Seq[Int], mux_Request_v_HandlerPath: Seq[Int], mux_Request_v_Query: Ref)
+}
+
+// mux_Router, declared in another package
+adt mux_Router_v {
+  mux_Router_v_mk(mux_Router_v_routes: Ref, mux_Router_v_NotFoundHandler: Ref)
+}
+
+// mux_Handler, declared in another package
+adt mux_Handler_v {
+  mux_Handler_v_mk(mux_Handler_v_Pattern: Seq[Int], mux_Handler_v_Fn: Ref, mux_Handler_v_FnRlm: Ref)
 }
 
 // BoardMeta, declared in another package
 adt BoardMeta_v {
   BoardMeta_v_mk(BoardMeta_v_HiddenThreads: Ref)
 }
+
+// ThreadMeta, declared in another package
+adt ThreadMeta_v {
+  ThreadMeta_v_mk(ThreadMeta_v_AllReplies: Ref)
+}
+
+// A Gno map is a reference, so its contents sit in an object.
+field map_Str_Ref: Map[Seq[Int], Ref]
 
 // Elements of a slice of struct values: a value, so not a Ref.
 field elem_hub_Board_v: hub_Board_v
@@ -696,6 +744,7 @@ field elem_hub_Flag_v: hub_Flag_v
 field elem_Invite_v: Invite_v
 field elem_hub_Member_v: hub_Member_v
 field elem_hub_Thread_v: hub_Thread_v
+field elem_mux_Handler_v: mux_Handler_v
 
 // What a function value captured, and who may open it.
 field lit1_env_boardID: Int
@@ -917,6 +966,60 @@ domain BoxNamed_gno_X2Eland_p_gnoland_boards_v0__ID {
   function boxN_gno_X2Eland_p_gnoland_boards_v0__ID(v: Int): Ref
   axiom { forall v: Int :: {boxN_gno_X2Eland_p_gnoland_boards_v0__ID(v)} unboxInt(boxN_gno_X2Eland_p_gnoland_boards_v0__ID(v)) == v && typeOf(boxN_gno_X2Eland_p_gnoland_boards_v0__ID(v)) == 1 }
 }
+// *Invite, declared outside this file: its heap fields
+field Invite_User: Seq[Int]
+field Invite_Role: Seq[Int]
+// *boards_Flag, declared outside this file: its heap fields
+field boards_Flag_User: Seq[Int]
+field boards_Flag_Reason: Seq[Int]
+// *boards_Post, declared outside this file: its heap fields
+field boards_Post_ID: Int
+field boards_Post_ParentID: Int
+field boards_Post_ThreadID: Int
+field boards_Post_OriginalBoardID: Int
+field boards_Post_Board: Ref
+field boards_Post_Title: Seq[Int]
+field boards_Post_Body: Seq[Int]
+field boards_Post_Hidden: Bool
+field boards_Post_Readonly: Bool
+field boards_Post_Replies: Ref
+field boards_Post_Reposts: Ref
+field boards_Post_Flags: Ref
+field boards_Post_Creator: Seq[Int]
+field boards_Post_Meta: Ref
+field boards_Post_CreatedAt: time_Time_v
+field boards_Post_UpdatedAt: time_Time_v
+// *boards_User, declared outside this file: its heap fields
+field boards_User_Address: Seq[Int]
+field boards_User_Roles: Ref
+// *mdtable_Table, declared outside this file: its heap fields
+field mdtable_Table_Headers: Ref
+field mdtable_Table_Rows: Ref
+// *realmpath_Request, declared outside this file: its heap fields
+field realmpath_Request_Path: Seq[Int]
+field realmpath_Request_Query: Ref
+field realmpath_Request_Realm: Seq[Int]
+// *mdalert_Alert, declared outside this file: its heap fields
+field mdalert_Alert_Type: Seq[Int]
+field mdalert_Alert_Title: Seq[Int]
+field mdalert_Alert_Message: Seq[Int]
+field mdalert_Alert_Folded: Bool
+// *mux_Request, declared outside this file: its heap fields
+field mux_Request_Path: Seq[Int]
+field mux_Request_RawPath: Seq[Int]
+field mux_Request_HandlerPath: Seq[Int]
+field mux_Request_Query: Ref
+// *mux_Router, declared outside this file: its heap fields
+field mux_Router_routes: Ref
+field mux_Router_NotFoundHandler: Ref
+// *mux_Handler, declared outside this file: its heap fields
+field mux_Handler_Pattern: Seq[Int]
+field mux_Handler_Fn: Ref
+field mux_Handler_FnRlm: Ref
+// *BoardMeta, declared outside this file: its heap fields
+field BoardMeta_HiddenThreads: Ref
+// *ThreadMeta, declared outside this file: its heap fields
+field ThreadMeta_AllReplies: Ref
 // boards_ID_String, declared in package boards: no contract, so it promises nothing
 method boards_ID_String(a0: Int)
   returns (r0: Seq[Int])
@@ -941,23 +1044,6 @@ method boards_Permissions_HasRole(a0: Ref, a1: Seq[Int], a2: Seq[Int])
 // getThread, declared in a sibling file: no contract, so it promises nothing
 method getThread(a0: Ref, a1: Int)
   returns (r0: Ref, r1: Bool)
-// *boards_Post, declared outside this file: its heap fields
-field boards_Post_ID: Int
-field boards_Post_ParentID: Int
-field boards_Post_ThreadID: Int
-field boards_Post_OriginalBoardID: Int
-field boards_Post_Board: Ref
-field boards_Post_Title: Seq[Int]
-field boards_Post_Body: Seq[Int]
-field boards_Post_Hidden: Bool
-field boards_Post_Readonly: Bool
-field boards_Post_Replies: Ref
-field boards_Post_Reposts: Ref
-field boards_Post_Flags: Ref
-field boards_Post_Creator: Seq[Int]
-field boards_Post_Meta: Ref
-field boards_Post_CreatedAt: time_Time_v
-field boards_Post_UpdatedAt: time_Time_v
 // flagItem, declared in a sibling file: no contract, so it promises nothing
 method flagItem(a0: Ref, a1: Seq[Int], a2: Seq[Int], a3: Int)
   returns (r0: Bool)
@@ -969,8 +1055,6 @@ domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EBoardMeta {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EBoardMeta(): Ref
   axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EBoardMeta() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EBoardMeta()) == 3 }
 }
-// *BoardMeta, declared outside this file: its heap fields
-field BoardMeta_HiddenThreads: Ref
 // boards_PostStorage_Add, declared in package boards: no contract, so it promises nothing
 method boards_PostStorage_Add(a0: Ref, a1: Ref)
   returns (r0: Ref)
@@ -996,73 +1080,73 @@ method chain_Emit_11(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4:
 method GetFlaggingThreshold(boardID: Int) returns (res0: Int)
   ensures res0 == flagThreshold(boardID)
 {
-  var held72: Perm
-  var held73: Perm
-  var held74: Perm
-  var held75: Perm
-  var held76: Perm
-  var held77: Perm
-  var tmp78: Int
-  var held79: Perm
-  var held80: Perm
-  var held81: Perm
-  var held82: Perm
-  var held83: Perm
-  var held84: Perm
+  var held152: Perm
+  var held153: Perm
+  var held154: Perm
+  var held155: Perm
+  var held156: Perm
+  var held157: Perm
+  var tmp158: Int
+  var held159: Perm
+  var held160: Perm
+  var held161: Perm
+  var held162: Perm
+  var held163: Perm
+  var held164: Perm
   inhale inU64(boardID)
   assertBoardExists(boardID)
   slot_reentry()
-  held72 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held72) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held72)
-  held73 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held73) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held73)
-  held74 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held74) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held74)
-  held75 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held75) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held75)
-  held76 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held76) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held76)
-  held77 := perm(globals().glob_gPerms)
-  exhale acc(globals().glob_gPerms, held77) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gPerms, held77)
+  held152 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held152) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held152)
+  held153 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held153) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held153)
+  held154 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held154) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held154)
+  held155 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held155) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held155)
+  held156 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held156) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held156)
+  held157 := perm(globals().glob_gPerms)
+  exhale acc(globals().glob_gPerms, held157) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gPerms, held157)
   label opq_w1
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w1](perm(Bank())))
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  tmp78 := getFlaggingThreshold(boardID)
+  tmp158 := getFlaggingThreshold(boardID)
   slot_reentry()
-  held79 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held79) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held79)
-  held80 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held80) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held80)
-  held81 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held81) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held81)
-  held82 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held82) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held82)
-  held83 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held83) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held83)
-  held84 := perm(globals().glob_gPerms)
-  exhale acc(globals().glob_gPerms, held84) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gPerms, held84)
+  held159 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held159) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held159)
+  held160 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held160) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held160)
+  held161 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held161) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held161)
+  held162 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held162) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held162)
+  held163 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held163) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held163)
+  held164 := perm(globals().glob_gPerms)
+  exhale acc(globals().glob_gPerms, held164) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gPerms, held164)
   label opq_w3
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w3](perm(Bank())))
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := tmp78
+  res0 := tmp158
 }
 
 // SetFlaggingThreshold: not translated: its contract below is ASSUMED, not checked

@@ -7,10 +7,13 @@ import (
 	"testing"
 )
 
+// frozenWugnotCert is a frozen fixture: the corpus cert is FAILED since T345.
+const frozenWugnotCert = "testdata/replay/wugnot.cert.json"
+
 // The replay plan of the annotated wugnot: which clauses a replay can
 // evaluate, rewritten over arguments, caller and getters, and which not.
 func TestReplayPlanWugnot(t *testing.T) {
-	plan, err := buildReplayPlan("corpus/gno.land/r/gnoland/wugnot/wugnot.cert.json", "corpus/gno.land/r/gnoland/wugnot/wugnot.gno")
+	plan, err := buildReplayPlan(frozenWugnotCert, "corpus/gno.land/r/gnoland/wugnot/wugnot.gno")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +51,7 @@ func TestReplayPlanSourceDiffers(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "wugnot.gno")
 	os.WriteFile(path, append(src, '\n'), 0o644)
-	if _, err := buildReplayPlan("corpus/gno.land/r/gnoland/wugnot/wugnot.cert.json", path); err == nil || !strings.Contains(err.Error(), "SOURCE DIFFERS") {
+	if _, err := buildReplayPlan(frozenWugnotCert, path); err == nil || !strings.Contains(err.Error(), "SOURCE DIFFERS") {
 		t.Fatalf("got %v, want SOURCE DIFFERS", err)
 	}
 }

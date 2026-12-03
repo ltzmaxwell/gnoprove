@@ -280,6 +280,16 @@ adt launderpkg_Bare_v {
   launderpkg_Bare_v_mk(launderpkg_Bare_v_Field: Seq[Int])
 }
 
+// launderrvictim_WithBareEmbed, declared in another package
+adt launderrvictim_WithBareEmbed_v {
+  launderrvictim_WithBareEmbed_v_mk(launderrvictim_WithBareEmbed_v_Bare: launderpkg_Bare_v)
+}
+
+// launderrvictim_WithBarePtr, declared in another package
+adt launderrvictim_WithBarePtr_v {
+  launderrvictim_WithBarePtr_v_mk(launderrvictim_WithBarePtr_v_Inner: Ref)
+}
+
 // A Gno map is a reference, so its contents sit in an object.
 field map_Str_Ref: Map[Seq[Int], Ref]
 
@@ -724,25 +734,27 @@ method slot_reentry()
 // launderrvictim_GetWithBarePtr, declared in package launderrvictim: no contract, so it promises nothing
 method launderrvictim_GetWithBarePtr()
   returns (r0: Ref)
-// *launderrvictim_WithBarePtr, declared outside this file: its heap fields
-field launderrvictim_WithBarePtr_Inner: Ref
-// a nil *struct launderpkg_Bare held by an interface: not nil, tagged apart from a live one
-domain NilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare {
-  function nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare(): Ref
-  axiom { nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare()) == 1 }
-}
 // *launderpkg_Bare, declared outside this file: its heap fields
 field launderpkg_Bare_Field: Seq[Int]
-// launderrvictim_GetBareSlice, declared in package launderrvictim: no contract, so it promises nothing
-method launderrvictim_GetBareSlice()
-  returns (r0: Ref)
+// *launderrvictim_WithBareEmbed, declared outside this file: its heap fields
+field launderrvictim_WithBareEmbed_Bare: launderpkg_Bare_v
+// *launderrvictim_WithBarePtr, declared outside this file: its heap fields
+field launderrvictim_WithBarePtr_Inner: Ref
 // launderpkg_Bare by value, seen as an interface: an injective bridge
 domain Box_launderpkg_Bare {
   function box_launderpkg_Bare(v: launderpkg_Bare_v): Ref
   function unbox_launderpkg_Bare(r: Ref): launderpkg_Bare_v
   axiom { forall v: launderpkg_Bare_v :: {box_launderpkg_Bare(v)} unbox_launderpkg_Bare(box_launderpkg_Bare(v)) == v }
-  axiom { forall v: launderpkg_Bare_v :: {box_launderpkg_Bare(v)} typeOf(box_launderpkg_Bare(v)) == 3 }
+  axiom { forall v: launderpkg_Bare_v :: {box_launderpkg_Bare(v)} typeOf(box_launderpkg_Bare(v)) == 1 }
 }
+// a nil *struct launderpkg_Bare held by an interface: not nil, tagged apart from a live one
+domain NilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare {
+  function nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare(): Ref
+  axiom { nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare()) == 2 }
+}
+// launderrvictim_GetBareSlice, declared in package launderrvictim: no contract, so it promises nothing
+method launderrvictim_GetBareSlice()
+  returns (r0: Ref)
 // launderrvictim_GetWithBareEmbed, declared in package launderrvictim: no contract, so it promises nothing
 method launderrvictim_GetWithBareEmbed()
   returns (r0: Ref)
@@ -759,7 +771,7 @@ method launderrvictim_ReadBareSlice0()
 method writeViaAny(x: Ref, top10: Int)
 {
   var t: Ref
-  assert (typeOf(x) == 2 || x == nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare())
+  assert (typeOf(x) == 3 || x == nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare())
   t := (x == nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderpkg_X2Fv0_X2EBare() ? null : x)
   assert rlm(t) == 1 // write check: cannot directly modify readonly tainted object
   t.launderpkg_Bare_Field := strLit_5bb32920003aec09()

@@ -604,6 +604,209 @@ func (t *translator) strictStruct(typ types.Type, seen map[types.Type]bool, fn *
 	return ""
 }
 
+// wideFields is W1-W2 for an own self-referring type: every heap field the
+// model uses for a type the repeated type reaches. ok=false names why the
+// closure cannot be enumerated: A2 refuses, never skips (R5).
+func (t *translator) wideFields(typ types.Type) (fields []string, ok bool, reason string) {
+	if typ == nil {
+		return nil, false, "an unresolved type"
+	}
+	seen := map[types.Type]bool{}
+	fset := map[string]bool{}
+	add := func(f string) {
+		if f != "" {
+			fset[f] = true
+		}
+	}
+	var walk func(types.Type) string
+	walk = func(ty types.Type) string {
+		if ty == nil {
+			return "an unresolved type"
+		}
+		ty = types.Unalias(ty)
+		if seen[ty] {
+			return ""
+		}
+		seen[ty] = true
+		if t.sealedType(ty) {
+			return "" // a sealed foreign object adds no field (T235 A4)
+		}
+		if t.invalidTypeAt(ty) {
+			return "an invalid type " + ty.String()
+		}
+		if isRealmType(ty) {
+			return "a realm value " + ty.String() + ": its reach is not modelled"
+		}
+		if t.reachBlocked(ty) {
+			return "a foreign object model " + ty.String() + ": its fields belong to its package"
+		}
+		switch u := ty.Underlying().(type) {
+		case *types.Basic, *types.Signature:
+			return "" // a scalar reaches nothing; a function value is the escape model's
+		case *types.Chan:
+			return "a channel " + ty.String()
+		case *types.Pointer:
+			e := u.Elem()
+			if isStructValue(e) {
+				return walk(e) // a struct behind a pointer keeps its own fields
+			}
+			cell := ptrField(t.viperOf(e))
+			if cell == "" {
+				return "a pointer " + ty.String() + " whose cell the model cannot name"
+			}
+			add(cell)
+			return walk(e)
+		case *types.Slice:
+			f := t.sliceElem(ty)
+			if f == "" {
+				return "a slice " + ty.String() + " whose element field is unknown"
+			}
+			add(f)
+			add("slice_arr")
+			add("slice_off")
+			add("slice_len")
+			add("slice_cap")
+			return walk(u.Elem())
+		case *types.Array:
+			if f := t.sliceElem(types.NewSlice(u.Elem())); f != "" {
+				add(f)
+			} else if !isStructValue(u.Elem()) {
+				return "an array " + ty.String() + " whose element field is unknown"
+			}
+			return walk(u.Elem())
+		case *types.Map:
+			m := t.mapField(ty)
+			if m == "" {
+				return "a map " + ty.String() + " whose element field is unknown"
+			}
+			add(m)
+			if why := walk(u.Key()); why != "" {
+				return why
+			}
+			return walk(u.Elem())
+		case *types.Struct:
+			key := t.structKeyOf(ty)
+			if key == "" {
+				return "a struct " + ty.String() + " with no encoding"
+			}
+			if t.fields[key] == nil {
+				t.adtFor(ty)
+			}
+			if t.fields[key] == nil {
+				return "a struct " + ty.String() + " whose fields are not modelled"
+			}
+			// A field the output names must be declared, as ptrReach does.
+			t.heapFieldsFor(t.heapOwner(key), ty, noSpan)
+			for _, f := range t.fields[key] {
+				add(t.heapOwner(key) + "_" + f.name)
+				if f.cell != "" {
+					add(f.cell) // a boxed field's own cell
+				}
+				if why := walk(f.goTyp); why != "" {
+					return why
+				}
+			}
+			return ""
+		case *types.Interface:
+			// No candidate implementer in this package: reachOf names no cell
+			// for it either, so the closure contributes nothing (W1).
+			for _, cand := range t.ifaceCandidates(u) {
+				if why := walk(cand); why != "" {
+					return why
+				}
+			}
+			return ""
+		default:
+			return "a type " + ty.String() + " the model cannot enumerate"
+		}
+	}
+	if why := walk(typ); why != "" {
+		return nil, false, why
+	}
+	return slices.Sorted(maps.Keys(fset)), true, ""
+}
+
+// noteWide records a repeated own type for the current forget (W1): the next
+// opaque forget takes its closure's heap fields type-wide. A closure A2 cannot
+// enumerate refuses the function instead.
+func (t *translator) noteWide(typ types.Type) {
+	// T246 W1 is for OWN self-referring types; a foreign one is T235's stop
+	// (or a refusal when it is not sealed), never this rule.
+	if t.selfRefForeign(typ) {
+		t.refuseForeignCycle(typ)
+		return
+	}
+	fields, ok, why := t.wideFields(typ)
+	if !ok {
+		t.errorf(t.reachSpan, "an opaque call may write through a self-referring type %s: %s", typ.String(), why)
+		return
+	}
+	t.recordWide(fields)
+}
+
+// recordWide adds a closure's heap fields to the current forget's set.
+func (t *translator) recordWide(fields []string) {
+	if t.widePending == nil {
+		t.widePending = map[string]bool{}
+	}
+	for _, f := range fields {
+		t.widePending[f] = true
+	}
+}
+
+// noteNestedWide forgets a nested reference type-wide, own or foreign (T247):
+// a type wideFields cannot enumerate is refused with its reason, never framed.
+func (t *translator) noteNestedWide(typ types.Type) {
+	fields, ok, why := t.wideFields(typ)
+	if !ok {
+		name := t.typeNameOf(typ)
+		if name == "" && typ != nil {
+			name = typ.String()
+		}
+		t.errorf(t.reachSpan, "a contract-less call may write through its %s argument, whose reach the model cannot bound: %s", name, why)
+		return
+	}
+	t.recordWide(fields)
+}
+
+// selfRefForeign reports whether the repeated type names a foreign type.
+func (t *translator) selfRefForeign(typ types.Type) bool {
+	named, ok := types.Unalias(deref(typ)).(*types.Named)
+	return ok && !t.isLocalPkg(named.Obj().Pkg())
+}
+
+// refuseForeignCycle keeps T235's refusal for a self-referring foreign type
+// whose fields are nameable but whose reach still cannot be bounded here.
+func (t *translator) refuseForeignCycle(typ types.Type) {
+	name := t.typeNameOf(typ)
+	if name == "" && typ != nil {
+		name = typ.String()
+	}
+	t.errorf(t.reachSpan, "an opaque call may write through its %s argument, a self-referring type, whose reach the model cannot bound", name)
+}
+
+// wideBinder is W3's quantified name. It is a havoc spelling, which ident
+// mangles every Gno identifier out of, so no local can clash with it (T326).
+const wideBinder = "hr0"
+
+// emitWideForget emits W3: for each field the type closure reaches, forget it
+// on every object and give back exactly the permission held at the label.
+func (t *translator) emitWideForget(pre *[]string, indent, why string) {
+	if len(t.widePending) == 0 {
+		return
+	}
+	fields := slices.Sorted(maps.Keys(t.widePending))
+	t.widePending = nil
+	for _, f := range fields {
+		label := fmt.Sprintf("opq_f%d", t.tmp)
+		t.tmp++
+		*pre = append(*pre,
+			indent+"label "+label,
+			indent+"exhale forall "+wideBinder+": Ref :: { "+wideBinder+"."+f+" } acc("+wideBinder+"."+f+", perm("+wideBinder+"."+f+")) // "+why,
+			indent+"inhale forall "+wideBinder+": Ref :: { "+wideBinder+"."+f+" } acc("+wideBinder+"."+f+", old["+label+"](perm("+wideBinder+"."+f+")))")
+	}
+}
+
 // opaqueReach is the set of own functions, methods and literals whose body
 // makes an opaque call of kind (a)-(e), closed over the full own-call graph
 // (static calls, method calls, literals created); each with one reason.
@@ -1170,6 +1373,11 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 		t.errorf(span, "an opaque call may write through %s: %s", v, why)
 	}
 	reach := func(v, expr string, typ types.Type, own bool) {
+		// The reach names heap fields, which a colliding sibling struct
+		// does not declare: refuse at the call rather than lose the file.
+		if t.refuseSiblingUse(typ, span, isPointer(typ)) {
+			return
+		}
 		locs, ok := t.strictReach(expr, typ)
 		if !ok {
 			refuse(v, locs[0])
@@ -1234,7 +1442,7 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 				}
 				reach(n, v, typ, false)
 			case t.boxedStruct[n] != "":
-				base := cellName(n)
+				base := t.cellName(n)
 				if loc, ok := t.boxCell[n]; ok {
 					base = loc
 				}
@@ -1288,7 +1496,7 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 				reach(n, v, typ, false)
 			}
 		case t.boxedStruct[n] != "":
-			base := cellName(n)
+			base := t.cellName(n)
 			if loc, ok := t.boxCell[n]; ok {
 				base = loc
 			}
@@ -1325,31 +1533,7 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 		}
 	}
 	flush()
-	// Two spellings that reach one slice or map name its elements twice, and
-	// R3 says those pointees cannot be captured: refuse rather than guess.
 	if t.noContract[callee] || t.sibling[callee] {
-		seen := map[string]int{}
-		dup := false
-		for gi, g := range groups {
-			local := map[string]bool{}
-			for _, l := range g {
-				s := forgetSig(l)
-				if s == "" || local[s] {
-					continue
-				}
-				local[s] = true
-				if _, ok := seen[s]; ok && seen[s] != gi {
-					dup = true
-				}
-				if _, ok := seen[s]; !ok {
-					seen[s] = gi
-				}
-			}
-		}
-		if dup {
-			t.errorf(span, "an opaque call may write through its slice or map elements: "+
-				"two paths reach them, whose reach the model cannot bound")
-		}
 		// An indexed read after its array cell was forgotten would need that
 		// cell's static length, which the exhale drops: refuse (R2, R3).
 		for _, g := range groups {
@@ -1402,7 +1586,7 @@ func boolInt(b bool) int {
 func (t *translator) opaqueNames() []string {
 	set := map[string]bool{}
 	for n := range t.locals {
-		if src, ok := strings.CutSuffix(n, "_c"); ok {
+		if src, ok := trimDerived(n, "_c"); ok {
 			if _, b := t.boxed[src]; b {
 				n = src
 			} else if _, b := t.boxedStruct[src]; b {
@@ -1410,9 +1594,9 @@ func (t *translator) opaqueNames() []string {
 			}
 		}
 		// a keyword-mangled or assigned-parameter Viper name stands for its variable
-		if b, ok := strings.CutSuffix(n, "_g"); ok && ident(b) == n {
+		if b, ok := trimDerived(n, "_g"); ok && ident(b) == n {
 			n = b
-		} else if b, ok := strings.CutSuffix(n, "_l"); ok && t.rename[b] == n {
+		} else if b, ok := trimDerived(n, "_l"); ok && t.rename[b] == n {
 			n = b
 		}
 		set[n] = true
@@ -1494,34 +1678,47 @@ func plainLoc(l string) bool {
 	return true
 }
 
-// forgetSig names a whole quantified permission by its shape, with the path it
-// reads through and its bound index removed, so two spellings of one collection
-// compare equal and their double exhale can be refused.
-func forgetSig(l string) string {
-	pre := ""
-	switch {
-	case strings.HasPrefix(l, quantPrefix):
-		pre, l = "forall:", strings.TrimPrefix(l, quantPrefix)
-	case strings.HasPrefix(l, keepPrefix):
-		pre, l = "keep:", strings.TrimPrefix(l, keepPrefix)
-	default:
-		return ""
+// deepNoParent: l has two or more field hops and no ancestor in all; a
+// representation segment (ADT destructor, slice header, box) is not a hop.
+func deepNoParent(l string, all map[string]bool) bool {
+	if strings.HasPrefix(l, "aloc(") || strings.HasPrefix(l, "globals().") || strings.Contains(l, "unbox_") {
+		return false
 	}
-	// Drop the permission guard a candidate term carries, so a guarded union
-	// term and the plain local it aliases still name one path (T223).
-	l = permGuardRe.ReplaceAllString(l, "")
-	// Two builds of one reach name their bound variables differently: erase
-	// them, or two paths to one object stop looking like one path.
-	l = eraseHavocBinders(l)
-	l = strings.NewReplacer("(", "", ")", "").Replace(l)
-	if i := strings.Index(l, " != null"); i > 0 {
-		base := strings.TrimPrefix(l[:i], "(")
-		l = strings.ReplaceAll(l, base, "X")
+	for i := strings.LastIndex(l, "."); i > 0; i = strings.LastIndex(l[:i], ".") {
+		if all[l[:i]] {
+			return false
+		}
 	}
-	return pre + l
+	segs := strings.Split(l, ".")
+	hops := 0
+	for i := 1; i < len(segs); i++ {
+		if reprSeg(segs[i]) {
+			continue
+		}
+		if i == len(segs)-1 && strings.HasPrefix(segs[i], "ptr_") {
+			continue
+		}
+		hops++
+	}
+	return hops >= 2
 }
 
-var permGuardRe = regexp.MustCompile(`\(perm\([^()]*\) > none(?: && perm\([^()]*\) > none)* ==> `)
+// reprSeg: a segment the translator made for a value's representation -- a
+// slice header, a map or array element, a closure environment, an ADT
+// destructor (<owner>_v_<field>) -- not a user field: q_v is a field.
+func reprSeg(s string) bool {
+	switch s {
+	case "slice_arr", "slice_off", "slice_len", "slice_cap":
+		return true
+	}
+	if strings.ContainsAny(s, "[]") || strings.HasPrefix(s, "map_") || strings.HasPrefix(s, "elem_") {
+		return true
+	}
+	return reLitEnvSeg.MatchString(s) || strings.Contains(s, "_v_")
+}
+
+// reLitEnvSeg: a closure environment field, prelude.go's litN_env_<name>.
+var reLitEnvSeg = regexp.MustCompile(`^lit[0-9]+_env_`)
 
 // captureOpaque prepares the groups' forget. A location read through another
 // one in its group is renamed onto a capture of that cell's value, emitted now:
@@ -1559,19 +1756,9 @@ func (t *translator) captureOpaque(groups [][]string, pre *[]string, indent stri
 				!slices.ContainsFunc(other, func(o string) bool { return !strings.HasPrefix(o, grantPrefix) && pathIn(o, l) }) {
 				continue
 			}
-			// a cell holding a struct value is captured as its ADT, not a Ref
-			typ, orNull := "Ref", fmt.Sprintf(" else {\n%s  %%s := null\n%s}", indent, indent)
-			for _, ch := range plain {
-				if rest, ok := strings.CutPrefix(ch, l+"."); ok {
-					if m := adtSeg.FindStringSubmatch(rest); m != nil {
-						typ, orNull = m[1], ""
-					}
-				}
-			}
+			typ := t.captureType(l)
 			c := t.fresh(typ)
-			if orNull != "" {
-				orNull = fmt.Sprintf(orNull, c)
-			}
+			orNull := t.captureNullBranch(c, typ, indent)
 			*pre = append(*pre, indent+"var "+c+": "+typ,
 				fmt.Sprintf("%sif (perm(%s) > none) {\n%s  %s := %s\n%s}%s", indent, locs[i], indent, c, locs[i], indent, orNull))
 			capOf[l] = c
@@ -1595,8 +1782,65 @@ func (t *translator) captureOpaque(groups [][]string, pre *[]string, indent stri
 	return others, flat, caps
 }
 
-// adtSeg: a path segment that destructs a struct value (`H2_v_V` of ADT H2_v).
-var adtSeg = regexp.MustCompile(`^(\w+_v)_[A-Za-z0-9]+(\.|$)`)
+// captureType is the Viper type of the value a captured cell path holds: a
+// field from the field table, a cell's pointee for ptr_/elem_, the innermost
+// element of an indexed sequence, and Ref for a map's contents.
+func (t *translator) captureType(l string) string {
+	head, seg := "", l
+	if i := strings.LastIndexByte(seg, '.'); i >= 0 {
+		head, seg = l[:i+1], seg[i+1:]
+	}
+	n := 0
+	for strings.HasSuffix(seg, "]") {
+		i := strings.LastIndexByte(seg, '[')
+		if i < 0 {
+			return "Ref"
+		}
+		seg, n = seg[:i], n+1
+	}
+	typ := t.cellViperType(head+seg, seg)
+	for ; n > 0; n-- {
+		elem, ok := strings.CutPrefix(typ, "Seq[")
+		if !ok {
+			return "Ref"
+		}
+		typ = strings.TrimSuffix(elem, "]")
+	}
+	return typ
+}
+
+// cellViperType is the Viper type an unindexed cell path holds.
+func (t *translator) cellViperType(l, seg string) string {
+	if typ := t.envFieldType(l); typ != "" {
+		return typ
+	}
+	for _, key := range slices.Sorted(maps.Keys(t.fields)) {
+		for _, f := range t.fields[key] {
+			// The heap field is key_field, the ADT's is key_v_field.
+			if key+"_"+f.name == seg || destructor(key, f.name) == seg {
+				return f.viper
+			}
+		}
+	}
+	for _, p := range []string{"ptr_", "elem_"} {
+		if x, ok := strings.CutPrefix(seg, p); ok {
+			return t.elemViper(x)
+		}
+	}
+	if strings.HasPrefix(seg, "map_") {
+		return "Ref"
+	}
+	return "Ref"
+}
+
+// captureNullBranch is the else branch of a capture: a Ref may be null, an
+// ADT value and a sequence may not.
+func (t *translator) captureNullBranch(c, typ, indent string) string {
+	if typ != "Ref" {
+		return ""
+	}
+	return fmt.Sprintf(" else {\n%s  %s := null\n%s}", indent, c, indent)
+}
 
 // pathIn: s reads through location p's value (`p.f`).
 func pathIn(s, p string) bool { return strings.Contains(replacePath(s, p, "\x00"), "\x00.") }
@@ -1633,12 +1877,42 @@ func (t *translator) emitOpaqueForget(others, flat [][]string, pre *[]string, in
 		t.errorf(span, "an opaque call may change what predicate %s holds, which the file never declares: this is unsupported", t.opqRefErr)
 		return
 	}
+	// W3: the self-referring type's fields go type-wide before the one-hop
+	// groups, and before the predicate forgets (A3 ii).
+	wide := len(t.widePending) > 0
+	t.emitWideForget(pre, indent, why)
+	// R2: a flat location with no parent exhaled earlier in this block is
+	// read through a cell the call may re-aim: refuse rather than emit it.
+	seen := map[string]bool{}
+	// A group's element forget havocks the element values, so a later group's
+	// one-hop term would read an unknown element: every group's deep reach goes
+	// first, while the elements are still the caller's aliases (C3).
+	var keeps []string
+	for i := range others {
+		others[i] = slices.DeleteFunc(others[i], func(l string) bool {
+			if strings.HasPrefix(l, keepPrefix) {
+				keeps = append(keeps, strings.TrimPrefix(l, keepPrefix))
+				return true
+			}
+			return false
+		})
+	}
+	for _, k := range keeps {
+		*pre = append(*pre, indent+"exhale "+k+" // "+why)
+		*pre = append(*pre, indent+"inhale "+k+" // "+why)
+	}
 	for i := range flat {
 		if len(others[i]) > 0 {
 			t.havocLocList(others[i], map[string]bool{}, pre, indent, why)
 		}
 		for _, l := range flat[i] {
-			h := fmt.Sprintf("held%d", t.tmp)
+			if !wide && plainLoc(l) && deepNoParent(l, seen) {
+				t.errorf(span, "an opaque call may write through %s: "+
+					"a nested location is read without its parent, whose reach the model cannot bound", l)
+				return
+			}
+			seen[l] = true
+			h := t.escapeDerived(fmt.Sprintf("held%d", t.tmp))
 			t.tmp++
 			*pre = append(*pre, indent+"var "+h+": Perm", indent+h+" := perm("+l+")",
 				indent+"exhale acc("+l+", "+h+") // "+why, indent+"inhale acc("+l+", "+h+")")

@@ -97,7 +97,7 @@ func TestReexamRedWitnesses(t *testing.T) {
 		t.Run(f, func(t *testing.T) {
 			b, err := os.ReadFile("testdata/reexam/" + f)
 			if err != nil {
-				t.Skip(err)
+				t.Fatal(err)
 			}
 			reexamWitness(t, string(b))
 		})

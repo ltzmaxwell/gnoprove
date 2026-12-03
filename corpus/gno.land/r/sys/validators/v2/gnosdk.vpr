@@ -275,6 +275,12 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// Sized integers: the VM wraps on overflow, and so does this model.
+function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
+function wrapI64(a: Int): Int
+  ensures inI64(result)
+{ inI64(a) ? a : (a + 9223372036854775808) % 18446744073709551616 - 9223372036854775808 }
+
 // The package's own state. Gno has package-level variables and
 // Viper has none, so they are fields of one object -- which gives
 // them a location, and so lets them be assigned to.
@@ -437,18 +443,18 @@ method appendgno__X2Eland__p__sys__validators__v0_Validator_v(s: Ref, x: gno__X2
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l11(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l11(sk, i) } opqP_opq_l11(sk, i) >= none }
-  function opqP_opq_l17(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l17(sk, i) } opqP_opq_l17(sk, i) >= none }
-  function opqP_opq_l31(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l31(sk, i) } opqP_opq_l31(sk, i) >= none }
-  function opqP_opq_l37(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l37(sk, i) } opqP_opq_l37(sk, i) >= none }
-  function opqP_opq_l68(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l68(sk, i) } opqP_opq_l68(sk, i) >= none }
-  function opqP_opq_l74(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l74(sk, i) } opqP_opq_l74(sk, i) >= none }
+  function opqP_opq_l13(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l13(sk, i) } opqP_opq_l13(sk, i) >= none }
+  function opqP_opq_l19(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l19(sk, i) } opqP_opq_l19(sk, i) >= none }
+  function opqP_opq_l36(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l36(sk, i) } opqP_opq_l36(sk, i) >= none }
+  function opqP_opq_l42(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l42(sk, i) } opqP_opq_l42(sk, i) >= none }
+  function opqP_opq_l76(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l76(sk, i) } opqP_opq_l76(sk, i) >= none }
+  function opqP_opq_l82(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l82(sk, i) } opqP_opq_l82(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -459,8 +465,6 @@ field bptree_BPTree_fanout: Int
 // getBlockID, declared in a sibling file: no contract, so it promises nothing
 method getBlockID(a0: Int)
   returns (r0: Seq[Int])
-// vp, a package-level variable: any value of its type
-function glob_vp(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -468,8 +472,552 @@ method slot_reentry()
 method bptree_BPTree_Iterate(a0: Ref, a1: Seq[Int], a2: Seq[Int], a3: Ref)
   returns (r0: Bool)
 
-// GetChanges: not translated: its contract below is ASSUMED, not checked
-method GetChanges(from: Int, to: Int)
-  returns (res0: Ref)
+method GetChanges(from: Int, to: Int) returns (res0: Ref)
+  requires acc(globals().glob_changes, 1/2)
   requires from <= 9223372036854775807 - 1 && from <= to
   requires acc(BTree(globals().glob_changes), wildcard)
+  ensures acc(globals().glob_changes, 1/2)
+{
+  var to_l: Int
+  var valsetChanges_c: Ref
+  var tmp0: Ref
+  var tmp2: Ref
+  var tmp3: Seq[Int]
+  var tmp89: Bool
+  var tmp90: Bool
+  var tmp4: Ref
+  var tmp5: Ref
+  var held6: Perm
+  var held7: Perm
+  var opqh8: Ref
+  var opqh9: Int
+  var opqh10: Int
+  var opqh11: Int
+  var opqg12: Bool
+  var opqs13: Ref
+  var opqh14: Ref
+  var opqh15: Int
+  var opqh16: Int
+  var opqh17: Int
+  var opqg18: Bool
+  var opqs19: Ref
+  var held20: Perm
+  var held21: Perm
+  var held22: Perm
+  var held23: Perm
+  var held24: Perm
+  var held25: Perm
+  var tmp26: Seq[Int]
+  var tmp91: Bool
+  var tmp92: Bool
+  var tmp27: Ref
+  var tmp28: Ref
+  var held29: Perm
+  var held30: Perm
+  var opqh31: Ref
+  var opqh32: Int
+  var opqh33: Int
+  var opqh34: Int
+  var opqg35: Bool
+  var opqs36: Ref
+  var opqh37: Ref
+  var opqh38: Int
+  var opqh39: Int
+  var opqh40: Int
+  var opqg41: Bool
+  var opqs42: Ref
+  var held43: Perm
+  var held44: Perm
+  var held45: Perm
+  var held46: Perm
+  var held47: Perm
+  var held48: Perm
+  var tmp61: Ref
+  var tmp62: Bool
+  var tmp63: Ref
+  var tmp93: Bool
+  var tmp94: Bool
+  var tmp64: Ref
+  var tmp65: Ref
+  var held66: Perm
+  var held67: Perm
+  var held68: Perm
+  var held69: Perm
+  var held70: Perm
+  var opqh71: Ref
+  var opqh72: Int
+  var opqh73: Int
+  var opqh74: Int
+  var opqg75: Bool
+  var opqs76: Ref
+  var opqh77: Ref
+  var opqh78: Int
+  var opqh79: Int
+  var opqh80: Int
+  var opqg81: Bool
+  var opqs82: Ref
+  var held83: Perm
+  var held84: Perm
+  var held85: Perm
+  var held86: Perm
+  var held87: Perm
+  var held88: Perm
+  inhale inI64(from)
+  inhale inI64(to)
+  to_l := to
+  if ((to_l > 9223372036854775806)) {
+    to_l := 9223372036854775806
+  }
+  if ((to_l < from)) {
+    assume false // panic
+  }
+  valsetChanges_c := new(ptr_Ref)
+  tmp0 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp0.slice_off := 0
+  tmp0.slice_len := 0
+  tmp0.slice_cap := 0
+  inhale 0 <= tmp0.slice_len && tmp0.slice_len <= tmp0.slice_cap
+  inhale forall q1: Int :: { aloc(tmp0.slice_arr, q1) } 0 <= q1 && q1 < 0 ==> acc(aloc(tmp0.slice_arr, q1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  valsetChanges_c.ptr_Ref := tmp0
+  tmp2 := globals().glob_changes
+  tmp89 := perm(ClosureEnv(tmp61)) == none && perm(tmp61.lit1_env_valsetChanges) >= 1/2
+  if (tmp89) {
+    fold ClosureEnv(tmp61)
+  }
+  tmp90 := perm(ClosureEnv(tmp61)) > none
+  if (tmp90) {
+    exhale ClosureEnv(tmp61)
+  }
+  tmp3 := getBlockID(from)
+  if (tmp90) {
+    inhale ClosureEnv(tmp61)
+  }
+  if (tmp89) {
+    unfold ClosureEnv(tmp61)
+  }
+  if (perm(valsetChanges_c.ptr_Ref) > none) {
+    tmp4 := valsetChanges_c.ptr_Ref
+  } else {
+    tmp4 := null
+  }
+  if (perm(globals().glob_changes) > none) {
+    tmp5 := globals().glob_changes
+  } else {
+    tmp5 := null
+  }
+  slot_reentry()
+  held6 := perm(BTree(globals().glob_changes))
+  exhale acc(BTree(globals().glob_changes), held6) // a call through an interface can re-enter and change this
+  held7 := perm(globals().glob_changes)
+  exhale acc(globals().glob_changes, held7) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_changes, held7)
+  if (held6 > none) { inhale acc(BTree(globals().glob_changes), held6) }
+  if (res0 != null) {
+    if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
+      opqg12 := true
+      opqh8 := res0.slice_arr
+      opqh9 := res0.slice_off
+      opqh10 := res0.slice_len
+      opqh11 := res0.slice_cap
+    } else {
+      opqg12 := false
+      opqh8 := null
+      opqh9 := 0
+      opqh10 := 0
+      opqh11 := 0
+    }
+  } else {
+    opqg12 := false
+    opqh8 := null
+    opqh9 := 0
+    opqh10 := 0
+    opqh11 := 0
+  }
+  opqs13 := new()
+  if (opqg12) {
+    inhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh8, hq1) } opqh9 <= hq1 && hq1 < opqh9 + opqh11 ==> opqP_opq_l13(opqs13, hq1) == perm(aloc(opqh8, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l13 // opaque call: only private locals keep their facts
+    exhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh8, hq1) } opqh9 <= hq1 && hq1 < opqh9 + opqh11 ==> acc(aloc(opqh8, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l13(opqs13, hq1)))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq1: Int :: { aloc(opqh8, hq1) } opqh9 <= hq1 && hq1 < opqh9 + opqh11 ==> acc(aloc(opqh8, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l13(opqs13, hq1))))
+  } else {
+    exhale (res0 != null ==> (forall hq1: Int :: { aloc(res0.slice_arr, hq1) } res0.slice_off <= hq1 && hq1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq1: Int :: { aloc(res0.slice_arr, hq1) } res0.slice_off <= hq1 && hq1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq1).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+  }
+  if (tmp4 != null) {
+    if (perm(tmp4.slice_arr) > none && perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none) {
+      opqg18 := true
+      opqh14 := tmp4.slice_arr
+      opqh15 := tmp4.slice_off
+      opqh16 := tmp4.slice_len
+      opqh17 := tmp4.slice_cap
+    } else {
+      opqg18 := false
+      opqh14 := null
+      opqh15 := 0
+      opqh16 := 0
+      opqh17 := 0
+    }
+  } else {
+    opqg18 := false
+    opqh14 := null
+    opqh15 := 0
+    opqh16 := 0
+    opqh17 := 0
+  }
+  opqs19 := new()
+  if (opqg18) {
+    inhale (tmp4 != null ==> (forall hq3: Int :: { aloc(opqh14, hq3) } opqh15 <= hq3 && hq3 < opqh15 + opqh17 ==> opqP_opq_l19(opqs19, hq3) == perm(aloc(opqh14, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l19 // opaque call: only private locals keep their facts
+    exhale (tmp4 != null ==> (forall hq3: Int :: { aloc(opqh14, hq3) } opqh15 <= hq3 && hq3 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l19(opqs19, hq3)))) // opaque call: only private locals keep their facts
+    inhale (tmp4 != null ==> (forall hq3: Int :: { aloc(opqh14, hq3) } opqh15 <= hq3 && hq3 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l19(opqs19, hq3))))
+  } else {
+    exhale (tmp4 != null ==> (forall hq3: Int :: { aloc(tmp4.slice_arr, hq3) } tmp4.slice_off <= hq3 && hq3 < tmp4.slice_off + tmp4.slice_cap ==> acc(aloc(tmp4.slice_arr, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
+    inhale (tmp4 != null ==> (forall hq3: Int :: { aloc(tmp4.slice_arr, hq3) } tmp4.slice_off <= hq3 && hq3 < tmp4.slice_off + tmp4.slice_cap ==> acc(aloc(tmp4.slice_arr, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+  }
+  held20 := perm(valsetChanges_c.ptr_Ref)
+  exhale acc(valsetChanges_c.ptr_Ref, held20) // opaque call: only private locals keep their facts
+  inhale acc(valsetChanges_c.ptr_Ref, held20)
+  held21 := perm(BTree(globals().glob_changes))
+  exhale acc(BTree(globals().glob_changes), held21) // opaque call: only private locals keep their facts
+  if (held21 > none) { inhale acc(BTree(globals().glob_changes), held21) }
+  held22 := perm(globals().glob_changes)
+  exhale acc(globals().glob_changes, held22) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_changes, held22)
+  held23 := perm(tmp5.bptree_BPTree_root)
+  exhale acc(tmp5.bptree_BPTree_root, held23) // opaque call: only private locals keep their facts
+  inhale acc(tmp5.bptree_BPTree_root, held23)
+  held24 := perm(tmp5.bptree_BPTree_size)
+  exhale acc(tmp5.bptree_BPTree_size, held24) // opaque call: only private locals keep their facts
+  inhale acc(tmp5.bptree_BPTree_size, held24)
+  held25 := perm(tmp5.bptree_BPTree_fanout)
+  exhale acc(tmp5.bptree_BPTree_fanout, held25) // opaque call: only private locals keep their facts
+  inhale acc(tmp5.bptree_BPTree_fanout, held25)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  tmp91 := perm(ClosureEnv(tmp61)) == none && perm(tmp61.lit1_env_valsetChanges) >= 1/2
+  if (tmp91) {
+    fold ClosureEnv(tmp61)
+  }
+  tmp92 := perm(ClosureEnv(tmp61)) > none
+  if (tmp92) {
+    exhale ClosureEnv(tmp61)
+  }
+  tmp26 := getBlockID(wrapI64((to_l + 1)))
+  if (tmp92) {
+    inhale ClosureEnv(tmp61)
+  }
+  if (tmp91) {
+    unfold ClosureEnv(tmp61)
+  }
+  if (perm(valsetChanges_c.ptr_Ref) > none) {
+    tmp27 := valsetChanges_c.ptr_Ref
+  } else {
+    tmp27 := null
+  }
+  if (perm(globals().glob_changes) > none) {
+    tmp28 := globals().glob_changes
+  } else {
+    tmp28 := null
+  }
+  slot_reentry()
+  held29 := perm(BTree(globals().glob_changes))
+  exhale acc(BTree(globals().glob_changes), held29) // a call through an interface can re-enter and change this
+  held30 := perm(globals().glob_changes)
+  exhale acc(globals().glob_changes, held30) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_changes, held30)
+  if (held29 > none) { inhale acc(BTree(globals().glob_changes), held29) }
+  if (res0 != null) {
+    if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
+      opqg35 := true
+      opqh31 := res0.slice_arr
+      opqh32 := res0.slice_off
+      opqh33 := res0.slice_len
+      opqh34 := res0.slice_cap
+    } else {
+      opqg35 := false
+      opqh31 := null
+      opqh32 := 0
+      opqh33 := 0
+      opqh34 := 0
+    }
+  } else {
+    opqg35 := false
+    opqh31 := null
+    opqh32 := 0
+    opqh33 := 0
+    opqh34 := 0
+  }
+  opqs36 := new()
+  if (opqg35) {
+    inhale (res0 != null ==> (forall hq5: Int :: { aloc(opqh31, hq5) } opqh32 <= hq5 && hq5 < opqh32 + opqh34 ==> opqP_opq_l36(opqs36, hq5) == perm(aloc(opqh31, hq5).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l36 // opaque call: only private locals keep their facts
+    exhale (res0 != null ==> (forall hq5: Int :: { aloc(opqh31, hq5) } opqh32 <= hq5 && hq5 < opqh32 + opqh34 ==> acc(aloc(opqh31, hq5).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l36(opqs36, hq5)))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq5: Int :: { aloc(opqh31, hq5) } opqh32 <= hq5 && hq5 < opqh32 + opqh34 ==> acc(aloc(opqh31, hq5).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l36(opqs36, hq5))))
+  } else {
+    exhale (res0 != null ==> (forall hq5: Int :: { aloc(res0.slice_arr, hq5) } res0.slice_off <= hq5 && hq5 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq5).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq5: Int :: { aloc(res0.slice_arr, hq5) } res0.slice_off <= hq5 && hq5 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq5).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+  }
+  if (tmp27 != null) {
+    if (perm(tmp27.slice_arr) > none && perm(tmp27.slice_off) > none && perm(tmp27.slice_len) > none && perm(tmp27.slice_cap) > none) {
+      opqg41 := true
+      opqh37 := tmp27.slice_arr
+      opqh38 := tmp27.slice_off
+      opqh39 := tmp27.slice_len
+      opqh40 := tmp27.slice_cap
+    } else {
+      opqg41 := false
+      opqh37 := null
+      opqh38 := 0
+      opqh39 := 0
+      opqh40 := 0
+    }
+  } else {
+    opqg41 := false
+    opqh37 := null
+    opqh38 := 0
+    opqh39 := 0
+    opqh40 := 0
+  }
+  opqs42 := new()
+  if (opqg41) {
+    inhale (tmp27 != null ==> (forall hq7: Int :: { aloc(opqh37, hq7) } opqh38 <= hq7 && hq7 < opqh38 + opqh40 ==> opqP_opq_l42(opqs42, hq7) == perm(aloc(opqh37, hq7).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l42 // opaque call: only private locals keep their facts
+    exhale (tmp27 != null ==> (forall hq7: Int :: { aloc(opqh37, hq7) } opqh38 <= hq7 && hq7 < opqh38 + opqh40 ==> acc(aloc(opqh37, hq7).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l42(opqs42, hq7)))) // opaque call: only private locals keep their facts
+    inhale (tmp27 != null ==> (forall hq7: Int :: { aloc(opqh37, hq7) } opqh38 <= hq7 && hq7 < opqh38 + opqh40 ==> acc(aloc(opqh37, hq7).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l42(opqs42, hq7))))
+  } else {
+    exhale (tmp27 != null ==> (forall hq7: Int :: { aloc(tmp27.slice_arr, hq7) } tmp27.slice_off <= hq7 && hq7 < tmp27.slice_off + tmp27.slice_cap ==> acc(aloc(tmp27.slice_arr, hq7).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
+    inhale (tmp27 != null ==> (forall hq7: Int :: { aloc(tmp27.slice_arr, hq7) } tmp27.slice_off <= hq7 && hq7 < tmp27.slice_off + tmp27.slice_cap ==> acc(aloc(tmp27.slice_arr, hq7).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+  }
+  held43 := perm(valsetChanges_c.ptr_Ref)
+  exhale acc(valsetChanges_c.ptr_Ref, held43) // opaque call: only private locals keep their facts
+  inhale acc(valsetChanges_c.ptr_Ref, held43)
+  held44 := perm(BTree(globals().glob_changes))
+  exhale acc(BTree(globals().glob_changes), held44) // opaque call: only private locals keep their facts
+  if (held44 > none) { inhale acc(BTree(globals().glob_changes), held44) }
+  held45 := perm(globals().glob_changes)
+  exhale acc(globals().glob_changes, held45) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_changes, held45)
+  held46 := perm(tmp28.bptree_BPTree_root)
+  exhale acc(tmp28.bptree_BPTree_root, held46) // opaque call: only private locals keep their facts
+  inhale acc(tmp28.bptree_BPTree_root, held46)
+  held47 := perm(tmp28.bptree_BPTree_size)
+  exhale acc(tmp28.bptree_BPTree_size, held47) // opaque call: only private locals keep their facts
+  inhale acc(tmp28.bptree_BPTree_size, held47)
+  held48 := perm(tmp28.bptree_BPTree_fanout)
+  exhale acc(tmp28.bptree_BPTree_fanout, held48) // opaque call: only private locals keep their facts
+  inhale acc(tmp28.bptree_BPTree_fanout, held48)
+  label opq_w3
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  tmp61 := new(lit1_env_valsetChanges)
+  inhale closureTag(tmp61) == 1
+  tmp61.lit1_env_valsetChanges := valsetChanges_c
+  fold ClosureEnv(tmp61)
+  if (perm(tmp2.bptree_BPTree_root) > none) {
+    tmp63 := tmp2.bptree_BPTree_root
+  } else {
+    tmp63 := null
+  }
+  tmp93 := perm(ClosureEnv(tmp61)) == none && perm(tmp61.lit1_env_valsetChanges) >= 1/2
+  if (tmp93) {
+    fold ClosureEnv(tmp61)
+  }
+  tmp94 := perm(ClosureEnv(tmp61)) > none
+  if (tmp94) {
+    exhale ClosureEnv(tmp61)
+  }
+  tmp62 := bptree_BPTree_Iterate(tmp2, tmp3, tmp26, tmp61)
+  if (tmp94) {
+    inhale ClosureEnv(tmp61)
+  }
+  if (tmp93) {
+    unfold ClosureEnv(tmp61)
+  }
+  if (perm(valsetChanges_c.ptr_Ref) > none) {
+    tmp64 := valsetChanges_c.ptr_Ref
+  } else {
+    tmp64 := null
+  }
+  if (perm(globals().glob_changes) > none) {
+    tmp65 := globals().glob_changes
+  } else {
+    tmp65 := null
+  }
+  slot_reentry()
+  held66 := perm(tmp2.bptree_BPTree_root)
+  exhale acc(tmp2.bptree_BPTree_root, held66) // a call with no contract can change this
+  inhale acc(tmp2.bptree_BPTree_root, held66)
+  held67 := perm(tmp2.bptree_BPTree_size)
+  exhale acc(tmp2.bptree_BPTree_size, held67) // a call with no contract can change this
+  inhale acc(tmp2.bptree_BPTree_size, held67)
+  held68 := perm(tmp2.bptree_BPTree_fanout)
+  exhale acc(tmp2.bptree_BPTree_fanout, held68) // a call with no contract can change this
+  inhale acc(tmp2.bptree_BPTree_fanout, held68)
+  held69 := perm(BTree(globals().glob_changes))
+  exhale acc(BTree(globals().glob_changes), held69) // a call through an interface can re-enter and change this
+  held70 := perm(globals().glob_changes)
+  exhale acc(globals().glob_changes, held70) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_changes, held70)
+  if (held69 > none) { inhale acc(BTree(globals().glob_changes), held69) }
+  if (res0 != null) {
+    if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
+      opqg75 := true
+      opqh71 := res0.slice_arr
+      opqh72 := res0.slice_off
+      opqh73 := res0.slice_len
+      opqh74 := res0.slice_cap
+    } else {
+      opqg75 := false
+      opqh71 := null
+      opqh72 := 0
+      opqh73 := 0
+      opqh74 := 0
+    }
+  } else {
+    opqg75 := false
+    opqh71 := null
+    opqh72 := 0
+    opqh73 := 0
+    opqh74 := 0
+  }
+  opqs76 := new()
+  if (opqg75) {
+    inhale (res0 != null ==> (forall hq9: Int :: { aloc(opqh71, hq9) } opqh72 <= hq9 && hq9 < opqh72 + opqh74 ==> opqP_opq_l76(opqs76, hq9) == perm(aloc(opqh71, hq9).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l76 // opaque call: only private locals keep their facts
+    exhale (res0 != null ==> (forall hq9: Int :: { aloc(opqh71, hq9) } opqh72 <= hq9 && hq9 < opqh72 + opqh74 ==> acc(aloc(opqh71, hq9).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l76(opqs76, hq9)))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq9: Int :: { aloc(opqh71, hq9) } opqh72 <= hq9 && hq9 < opqh72 + opqh74 ==> acc(aloc(opqh71, hq9).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l76(opqs76, hq9))))
+  } else {
+    exhale (res0 != null ==> (forall hq9: Int :: { aloc(res0.slice_arr, hq9) } res0.slice_off <= hq9 && hq9 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq9).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq9: Int :: { aloc(res0.slice_arr, hq9) } res0.slice_off <= hq9 && hq9 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq9).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+  }
+  if (tmp64 != null) {
+    if (perm(tmp64.slice_arr) > none && perm(tmp64.slice_off) > none && perm(tmp64.slice_len) > none && perm(tmp64.slice_cap) > none) {
+      opqg81 := true
+      opqh77 := tmp64.slice_arr
+      opqh78 := tmp64.slice_off
+      opqh79 := tmp64.slice_len
+      opqh80 := tmp64.slice_cap
+    } else {
+      opqg81 := false
+      opqh77 := null
+      opqh78 := 0
+      opqh79 := 0
+      opqh80 := 0
+    }
+  } else {
+    opqg81 := false
+    opqh77 := null
+    opqh78 := 0
+    opqh79 := 0
+    opqh80 := 0
+  }
+  opqs82 := new()
+  if (opqg81) {
+    inhale (tmp64 != null ==> (forall hq11: Int :: { aloc(opqh77, hq11) } opqh78 <= hq11 && hq11 < opqh78 + opqh80 ==> opqP_opq_l82(opqs82, hq11) == perm(aloc(opqh77, hq11).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l82 // opaque call: only private locals keep their facts
+    exhale (tmp64 != null ==> (forall hq11: Int :: { aloc(opqh77, hq11) } opqh78 <= hq11 && hq11 < opqh78 + opqh80 ==> acc(aloc(opqh77, hq11).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l82(opqs82, hq11)))) // opaque call: only private locals keep their facts
+    inhale (tmp64 != null ==> (forall hq11: Int :: { aloc(opqh77, hq11) } opqh78 <= hq11 && hq11 < opqh78 + opqh80 ==> acc(aloc(opqh77, hq11).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l82(opqs82, hq11))))
+  } else {
+    exhale (tmp64 != null ==> (forall hq11: Int :: { aloc(tmp64.slice_arr, hq11) } tmp64.slice_off <= hq11 && hq11 < tmp64.slice_off + tmp64.slice_cap ==> acc(aloc(tmp64.slice_arr, hq11).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
+    inhale (tmp64 != null ==> (forall hq11: Int :: { aloc(tmp64.slice_arr, hq11) } tmp64.slice_off <= hq11 && hq11 < tmp64.slice_off + tmp64.slice_cap ==> acc(aloc(tmp64.slice_arr, hq11).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+  }
+  held83 := perm(valsetChanges_c.ptr_Ref)
+  exhale acc(valsetChanges_c.ptr_Ref, held83) // opaque call: only private locals keep their facts
+  inhale acc(valsetChanges_c.ptr_Ref, held83)
+  held84 := perm(BTree(globals().glob_changes))
+  exhale acc(BTree(globals().glob_changes), held84) // opaque call: only private locals keep their facts
+  if (held84 > none) { inhale acc(BTree(globals().glob_changes), held84) }
+  held85 := perm(globals().glob_changes)
+  exhale acc(globals().glob_changes, held85) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_changes, held85)
+  held86 := perm(tmp65.bptree_BPTree_root)
+  exhale acc(tmp65.bptree_BPTree_root, held86) // opaque call: only private locals keep their facts
+  inhale acc(tmp65.bptree_BPTree_root, held86)
+  held87 := perm(tmp65.bptree_BPTree_size)
+  exhale acc(tmp65.bptree_BPTree_size, held87) // opaque call: only private locals keep their facts
+  inhale acc(tmp65.bptree_BPTree_size, held87)
+  held88 := perm(tmp65.bptree_BPTree_fanout)
+  exhale acc(tmp65.bptree_BPTree_fanout, held88) // opaque call: only private locals keep their facts
+  inhale acc(tmp65.bptree_BPTree_fanout, held88)
+  label opq_w5
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w5](perm(BTree(opq_q0))))
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  unfold ClosureEnv(tmp61)
+  res0 := valsetChanges_c.ptr_Ref
+}
+
+// a function literal, lifted out of validators
+method lit1(fval: Ref, lit1_unused1: Seq[Int], value: Ref) returns (res0: Bool)
+  requires ClosureEnv(fval) && closureTag(fval) == 1
+  ensures  ClosureEnv(fval)
+{
+  var chs: Ref
+  var tmp49: Ref
+  var tmp50: Int
+  var i_range: Int
+  var tmp51: Perm
+  var tmp52: Perm
+  var tmp53: Ref
+  var tmp54: Perm
+  var tmp55: Perm
+  var tmp56: Perm
+  var tmp57: Perm
+  var tmp58: Perm
+  var ch: change_v
+  var tmp60: Ref
+  unfold ClosureEnv(fval)
+  assert typeOf(value) == 1
+  chs := value
+  tmp49 := chs
+  tmp50 := tmp49.slice_len
+  inhale 0 <= tmp50 && tmp50 <= 9223372036854775807
+  i_range := 0
+  tmp51 := perm(ClosureEnv(fval))
+  tmp52 := perm(fval.lit1_env_valsetChanges)
+  if (tmp52 > none) {
+    tmp53 := fval.lit1_env_valsetChanges
+  }
+  if (tmp52 > none) {
+    tmp54 := perm(fval.lit1_env_valsetChanges.ptr_Ref)
+  }
+  if (!(tmp52 > none)) {
+    tmp54 := none
+  }
+  tmp55 := perm(tmp49.slice_arr)
+  tmp56 := perm(tmp49.slice_off)
+  tmp57 := perm(tmp49.slice_len)
+  tmp58 := perm(tmp49.slice_cap)
+  while (i_range < tmp50)
+    invariant tmp51 >= none && acc(ClosureEnv(fval), tmp51)
+    invariant tmp52 >= none && acc(fval.lit1_env_valsetChanges, tmp52)
+    invariant tmp52 > none ==> fval.lit1_env_valsetChanges == tmp53
+    invariant tmp54 >= none && (tmp52 > none ==> acc(fval.lit1_env_valsetChanges.ptr_Ref, tmp54))
+    invariant tmp55 >= none && acc(tmp49.slice_arr, tmp55)
+    invariant tmp56 >= none && acc(tmp49.slice_off, tmp56)
+    invariant tmp57 >= none && acc(tmp49.slice_len, tmp57)
+    invariant tmp58 >= none && acc(tmp49.slice_cap, tmp58)
+    invariant tmp49.slice_off >= 0 && 0 <= tmp49.slice_len && tmp49.slice_len <= tmp49.slice_cap
+    invariant forall q59: Int :: { aloc(tmp49.slice_arr, q59) } tmp49.slice_off <= q59 && q59 < tmp49.slice_off + tmp49.slice_cap ==> acc(aloc(tmp49.slice_arr, q59).elem_change_v, tmp55)
+    invariant tmp50 == tmp49.slice_len
+    invariant 0 <= i_range
+  {
+    ch := aloc(tmp49.slice_arr, tmp49.slice_off + i_range).elem_change_v
+    inhale 0 <= tmp50 && tmp50 <= 9223372036854775807
+    tmp60 := appendgno__X2Eland__p__sys__validators__v0_Validator_v(fval.lit1_env_valsetChanges.ptr_Ref, ch.change_v_validator)
+    fval.lit1_env_valsetChanges.ptr_Ref := tmp60
+    i_range := i_range + 1
+  }
+  res0 := false
+  label ret_end
+  fold ClosureEnv(fval)
+}

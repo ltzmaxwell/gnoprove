@@ -815,6 +815,246 @@ method Unquote(s: Ref, border: Int) returns (res0: Seq[Int], res1: Bool)
   res1 := ok
 }
 
+method processEscapedUTF8(in_g: Ref, out: Ref) returns (res0: Int, res1: Int, res2: Ref)
+{
+  var out_l: Ref
+  var escapeSeqLen: Int
+  var escapeChar: Int
+  var val: Int
+  var r: Int
+  var size: Int
+  var tmp163: Int
+  var opqh164: Ref
+  var opqh165: Int
+  var opqh166: Int
+  var opqh167: Int
+  var opqg168: Bool
+  var opqs169: Ref
+  var opqh170: Ref
+  var opqh171: Int
+  var opqh172: Int
+  var opqh173: Int
+  var opqg174: Bool
+  var opqs175: Ref
+  var opqh176: Ref
+  var opqh177: Int
+  var opqh178: Int
+  var opqh179: Int
+  var opqg180: Bool
+  var opqs181: Ref
+  var opqh182: Ref
+  var opqh183: Int
+  var opqh184: Int
+  var opqh185: Int
+  var opqg186: Bool
+  var opqs187: Ref
+  var opqh188: Ref
+  var opqh189: Int
+  var opqh190: Int
+  var opqh191: Int
+  var opqg192: Bool
+  var opqs193: Ref
+  var outLen: Int
+  out_l := out
+  inhale 0 <= in_g.slice_len && in_g.slice_len <= 9223372036854775807
+  if (((in_g.slice_len < 2) || (aloc(in_g.slice_arr, in_g.slice_off + 0).elem_Int != 92))) {
+    res0 := -1
+    res1 := -1
+    res2 := glob_errInvalidEscapeSequence()
+    goto ret_end
+  }
+  escapeSeqLen := 2
+  inhale inU8(aloc(in_g.slice_arr, in_g.slice_off + 1).elem_Int)
+  escapeChar := aloc(in_g.slice_arr, in_g.slice_off + 1).elem_Int
+  if ((escapeChar != 117)) {
+    inhale inU8(glob_escapeByteSet()[escapeChar])
+    val := glob_escapeByteSet()[escapeChar]
+    if ((val == 0)) {
+      res0 := -1
+      res1 := -1
+      res2 := glob_errInvalidEscapeSequence()
+      goto ret_end
+    }
+    aloc(out_l.slice_arr, out_l.slice_off + 0).elem_Int := val
+    res0 := escapeSeqLen
+    res1 := 1
+    res2 := null
+    goto ret_end
+  }
+  r, size := decodeUnicodeEscape(in_g)
+  if ((size == -1)) {
+    res0 := -1
+    res1 := -1
+    res2 := glob_errInvalidEscapeSequence()
+    goto ret_end
+  }
+  tmp163 := utf8_EncodeRune(out_l, r)
+  slot_reentry()
+  if (out_l != null) {
+    if (perm(out_l.slice_arr) > none && perm(out_l.slice_off) > none && perm(out_l.slice_len) > none && perm(out_l.slice_cap) > none) {
+      opqg168 := true
+      opqh164 := out_l.slice_arr
+      opqh165 := out_l.slice_off
+      opqh166 := out_l.slice_len
+      opqh167 := out_l.slice_cap
+    } else {
+      opqg168 := false
+      opqh164 := null
+      opqh165 := 0
+      opqh166 := 0
+      opqh167 := 0
+    }
+  } else {
+    opqg168 := false
+    opqh164 := null
+    opqh165 := 0
+    opqh166 := 0
+    opqh167 := 0
+  }
+  opqs169 := new()
+  if (opqg168) {
+    inhale (out_l != null ==> (forall hq115: Int :: { aloc(opqh164, hq115) } opqh165 <= hq115 && hq115 < opqh165 + opqh167 ==> opqP_opq_l169(opqs169, hq115) == perm(aloc(opqh164, hq115).elem_Int)))
+    label opq_l169 // a call with no contract can change this
+    exhale (out_l != null ==> (forall hq115: Int :: { aloc(opqh164, hq115) } opqh165 <= hq115 && hq115 < opqh165 + opqh167 ==> acc(aloc(opqh164, hq115).elem_Int, opqP_opq_l169(opqs169, hq115)))) // a call with no contract can change this
+    inhale (out_l != null ==> (forall hq115: Int :: { aloc(opqh164, hq115) } opqh165 <= hq115 && hq115 < opqh165 + opqh167 ==> acc(aloc(opqh164, hq115).elem_Int, opqP_opq_l169(opqs169, hq115))))
+  } else {
+    exhale (out_l != null ==> (forall hq115: Int :: { aloc(out_l.slice_arr, hq115) } out_l.slice_off <= hq115 && hq115 < out_l.slice_off + out_l.slice_cap ==> acc(aloc(out_l.slice_arr, hq115).elem_Int))) // a call with no contract can change this
+    inhale (out_l != null ==> (forall hq115: Int :: { aloc(out_l.slice_arr, hq115) } out_l.slice_off <= hq115 && hq115 < out_l.slice_off + out_l.slice_cap ==> acc(aloc(out_l.slice_arr, hq115).elem_Int)))
+  }
+  if (in_g != null) {
+    if (perm(in_g.slice_arr) > none && perm(in_g.slice_off) > none && perm(in_g.slice_len) > none && perm(in_g.slice_cap) > none) {
+      opqg174 := true
+      opqh170 := in_g.slice_arr
+      opqh171 := in_g.slice_off
+      opqh172 := in_g.slice_len
+      opqh173 := in_g.slice_cap
+    } else {
+      opqg174 := false
+      opqh170 := null
+      opqh171 := 0
+      opqh172 := 0
+      opqh173 := 0
+    }
+  } else {
+    opqg174 := false
+    opqh170 := null
+    opqh171 := 0
+    opqh172 := 0
+    opqh173 := 0
+  }
+  opqs175 := new()
+  if (opqg174) {
+    inhale (in_g != null ==> (forall hq117: Int :: { aloc(opqh170, hq117) } opqh171 <= hq117 && hq117 < opqh171 + opqh173 ==> opqP_opq_l175(opqs175, hq117) == perm(aloc(opqh170, hq117).elem_Int)))
+    label opq_l175 // opaque call: only private locals keep their facts
+    exhale (in_g != null ==> (forall hq117: Int :: { aloc(opqh170, hq117) } opqh171 <= hq117 && hq117 < opqh171 + opqh173 ==> acc(aloc(opqh170, hq117).elem_Int, opqP_opq_l175(opqs175, hq117)))) // opaque call: only private locals keep their facts
+    inhale (in_g != null ==> (forall hq117: Int :: { aloc(opqh170, hq117) } opqh171 <= hq117 && hq117 < opqh171 + opqh173 ==> acc(aloc(opqh170, hq117).elem_Int, opqP_opq_l175(opqs175, hq117))))
+  } else {
+    exhale (in_g != null ==> (forall hq117: Int :: { aloc(in_g.slice_arr, hq117) } in_g.slice_off <= hq117 && hq117 < in_g.slice_off + in_g.slice_cap ==> acc(aloc(in_g.slice_arr, hq117).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (in_g != null ==> (forall hq117: Int :: { aloc(in_g.slice_arr, hq117) } in_g.slice_off <= hq117 && hq117 < in_g.slice_off + in_g.slice_cap ==> acc(aloc(in_g.slice_arr, hq117).elem_Int)))
+  }
+  if (glob_falseLiteral() != null) {
+    if (perm(glob_falseLiteral().slice_arr) > none && perm(glob_falseLiteral().slice_off) > none && perm(glob_falseLiteral().slice_len) > none && perm(glob_falseLiteral().slice_cap) > none) {
+      opqg180 := true
+      opqh176 := glob_falseLiteral().slice_arr
+      opqh177 := glob_falseLiteral().slice_off
+      opqh178 := glob_falseLiteral().slice_len
+      opqh179 := glob_falseLiteral().slice_cap
+    } else {
+      opqg180 := false
+      opqh176 := null
+      opqh177 := 0
+      opqh178 := 0
+      opqh179 := 0
+    }
+  } else {
+    opqg180 := false
+    opqh176 := null
+    opqh177 := 0
+    opqh178 := 0
+    opqh179 := 0
+  }
+  opqs181 := new()
+  if (opqg180) {
+    inhale (opqh176 != null ==> (forall hq121: Int :: { aloc(opqh176, hq121) } opqh177 <= hq121 && hq121 < opqh177 + opqh179 ==> opqP_opq_l181(opqs181, hq121) == perm(aloc(opqh176, hq121).elem_Int)))
+    label opq_l181 // opaque call: only private locals keep their facts
+    exhale (opqh176 != null ==> (forall hq121: Int :: { aloc(opqh176, hq121) } opqh177 <= hq121 && hq121 < opqh177 + opqh179 ==> acc(aloc(opqh176, hq121).elem_Int, opqP_opq_l181(opqs181, hq121)))) // opaque call: only private locals keep their facts
+    inhale (opqh176 != null ==> (forall hq121: Int :: { aloc(opqh176, hq121) } opqh177 <= hq121 && hq121 < opqh177 + opqh179 ==> acc(aloc(opqh176, hq121).elem_Int, opqP_opq_l181(opqs181, hq121))))
+  } else {
+    exhale (glob_falseLiteral() != null ==> (forall hq121: Int :: { aloc(glob_falseLiteral().slice_arr, hq121) } glob_falseLiteral().slice_off <= hq121 && hq121 < glob_falseLiteral().slice_off + glob_falseLiteral().slice_cap ==> acc(aloc(glob_falseLiteral().slice_arr, hq121).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_falseLiteral() != null ==> (forall hq121: Int :: { aloc(glob_falseLiteral().slice_arr, hq121) } glob_falseLiteral().slice_off <= hq121 && hq121 < glob_falseLiteral().slice_off + glob_falseLiteral().slice_cap ==> acc(aloc(glob_falseLiteral().slice_arr, hq121).elem_Int)))
+  }
+  if (glob_nullLiteral() != null) {
+    if (perm(glob_nullLiteral().slice_arr) > none && perm(glob_nullLiteral().slice_off) > none && perm(glob_nullLiteral().slice_len) > none && perm(glob_nullLiteral().slice_cap) > none) {
+      opqg186 := true
+      opqh182 := glob_nullLiteral().slice_arr
+      opqh183 := glob_nullLiteral().slice_off
+      opqh184 := glob_nullLiteral().slice_len
+      opqh185 := glob_nullLiteral().slice_cap
+    } else {
+      opqg186 := false
+      opqh182 := null
+      opqh183 := 0
+      opqh184 := 0
+      opqh185 := 0
+    }
+  } else {
+    opqg186 := false
+    opqh182 := null
+    opqh183 := 0
+    opqh184 := 0
+    opqh185 := 0
+  }
+  opqs187 := new()
+  if (opqg186) {
+    inhale (opqh182 != null ==> (forall hq123: Int :: { aloc(opqh182, hq123) } opqh183 <= hq123 && hq123 < opqh183 + opqh185 ==> opqP_opq_l187(opqs187, hq123) == perm(aloc(opqh182, hq123).elem_Int)))
+    label opq_l187 // opaque call: only private locals keep their facts
+    exhale (opqh182 != null ==> (forall hq123: Int :: { aloc(opqh182, hq123) } opqh183 <= hq123 && hq123 < opqh183 + opqh185 ==> acc(aloc(opqh182, hq123).elem_Int, opqP_opq_l187(opqs187, hq123)))) // opaque call: only private locals keep their facts
+    inhale (opqh182 != null ==> (forall hq123: Int :: { aloc(opqh182, hq123) } opqh183 <= hq123 && hq123 < opqh183 + opqh185 ==> acc(aloc(opqh182, hq123).elem_Int, opqP_opq_l187(opqs187, hq123))))
+  } else {
+    exhale (glob_nullLiteral() != null ==> (forall hq123: Int :: { aloc(glob_nullLiteral().slice_arr, hq123) } glob_nullLiteral().slice_off <= hq123 && hq123 < glob_nullLiteral().slice_off + glob_nullLiteral().slice_cap ==> acc(aloc(glob_nullLiteral().slice_arr, hq123).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_nullLiteral() != null ==> (forall hq123: Int :: { aloc(glob_nullLiteral().slice_arr, hq123) } glob_nullLiteral().slice_off <= hq123 && hq123 < glob_nullLiteral().slice_off + glob_nullLiteral().slice_cap ==> acc(aloc(glob_nullLiteral().slice_arr, hq123).elem_Int)))
+  }
+  if (glob_trueLiteral() != null) {
+    if (perm(glob_trueLiteral().slice_arr) > none && perm(glob_trueLiteral().slice_off) > none && perm(glob_trueLiteral().slice_len) > none && perm(glob_trueLiteral().slice_cap) > none) {
+      opqg192 := true
+      opqh188 := glob_trueLiteral().slice_arr
+      opqh189 := glob_trueLiteral().slice_off
+      opqh190 := glob_trueLiteral().slice_len
+      opqh191 := glob_trueLiteral().slice_cap
+    } else {
+      opqg192 := false
+      opqh188 := null
+      opqh189 := 0
+      opqh190 := 0
+      opqh191 := 0
+    }
+  } else {
+    opqg192 := false
+    opqh188 := null
+    opqh189 := 0
+    opqh190 := 0
+    opqh191 := 0
+  }
+  opqs193 := new()
+  if (opqg192) {
+    inhale (opqh188 != null ==> (forall hq125: Int :: { aloc(opqh188, hq125) } opqh189 <= hq125 && hq125 < opqh189 + opqh191 ==> opqP_opq_l193(opqs193, hq125) == perm(aloc(opqh188, hq125).elem_Int)))
+    label opq_l193 // opaque call: only private locals keep their facts
+    exhale (opqh188 != null ==> (forall hq125: Int :: { aloc(opqh188, hq125) } opqh189 <= hq125 && hq125 < opqh189 + opqh191 ==> acc(aloc(opqh188, hq125).elem_Int, opqP_opq_l193(opqs193, hq125)))) // opaque call: only private locals keep their facts
+    inhale (opqh188 != null ==> (forall hq125: Int :: { aloc(opqh188, hq125) } opqh189 <= hq125 && hq125 < opqh189 + opqh191 ==> acc(aloc(opqh188, hq125).elem_Int, opqP_opq_l193(opqs193, hq125))))
+  } else {
+    exhale (glob_trueLiteral() != null ==> (forall hq125: Int :: { aloc(glob_trueLiteral().slice_arr, hq125) } glob_trueLiteral().slice_off <= hq125 && hq125 < glob_trueLiteral().slice_off + glob_trueLiteral().slice_cap ==> acc(aloc(glob_trueLiteral().slice_arr, hq125).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_trueLiteral() != null ==> (forall hq125: Int :: { aloc(glob_trueLiteral().slice_arr, hq125) } glob_trueLiteral().slice_off <= hq125 && hq125 < glob_trueLiteral().slice_off + glob_trueLiteral().slice_cap ==> acc(aloc(glob_trueLiteral().slice_arr, hq125).elem_Int)))
+  }
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  outLen := tmp163
+  res0 := size
+  res1 := outLen
+  res2 := null
+  label ret_end
+}
+
 // Unescape: not translated: its contract below is ASSUMED, not checked
 method Unescape(input: Ref, output: Ref)
   returns (res0: Ref, res1: Ref)
@@ -825,7 +1065,3 @@ method Unescape(input: Ref, output: Ref)
 // unquoteBytes: not translated, so it promises nothing
 method unquoteBytes(s: Ref, border: Int)
   returns (res0: Ref, res1: Bool)
-
-// processEscapedUTF8: not translated, so it promises nothing
-method processEscapedUTF8(in_g: Ref, out: Ref)
-  returns (res0: Int, res1: Int, res2: Ref)

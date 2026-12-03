@@ -61,6 +61,17 @@ testdata/sibl/a.gno A
 # refusedentry(2): Bad is refused; the claims after i.M() must fail.
 testdata/refusedentry.gno Good
 testdata/refusedentry2.gno reset
+# T356: a call that may re-enter owes the type invariant of every *T its
+# arguments hand it, not only of the receiver's.
+testdata/reentry_arg/broken/broken_arg.gno Ledger_Do
+testdata/reentry_arg/sibling/a.gno Ledger_Run
+testdata/reentry_arg/variadic_bad/v_bad.gno Ledger_Do
+testdata/reentry_arg/iface_any_bad/iface_any_bad.gno Do
+testdata/reentry_arg/iface_named_bad/iface_named_bad.gno Do
+testdata/reentry_arg/iface_vany_bad/iface_vany_bad.gno Do
+testdata/reentry_arg/recv_bad/recv_bad.gno Do
+testdata/reentry_arg/val_bad/val_bad.gno Do
+testdata/reentry_arg/box_bad/box_bad.gno Do
 # fnarg1-6: function values to contract-less calls; the false claims (oracle/FNARG).
 testdata/fnarg1.gno Do1
 testdata/fnarg2.gno Do2 lit1
@@ -211,6 +222,25 @@ testdata/opq/tmpty2.gno F
 testdata/opq/tmpty3.gno F
 testdata/opq/tmpty4.gno F
 testdata/opq/tmpty5.gno F
+# T246: an own self-referring type is forgotten type-wide; the claim fails.
+testdata/opq/sr_boxed.gno F
+testdata/opq/sr_iface.gno F
+testdata/opq/sr_list.gno F
+testdata/opq/sr_map.gno F
+testdata/opq/sr_mutual.gno F
+testdata/opq/sr_slice.gno F
+testdata/opq/sr_tree.gno F
+# T246: the own self-referring Type220 witnesses now translate; their claim fails.
+testdata/cyc1.gno W
+testdata/cyc2.gno W
+testdata/cyc3.gno W
+testdata/cyc4.gno W
+testdata/cyc5.gno W
+testdata/cyc6.gno W
+testdata/cyc7.gno W
+testdata/cyc8.gno W
+testdata/cyc9.gno W
+testdata/cyc10.gno W
 # T250: chain.Emit changes nothing, so these false claims cross the opaque
 # lib.Fire or the code's own later write, not Emit.
 testdata/opq/emit2.gno AfterOpaque WrittenAfter
@@ -321,3 +351,13 @@ testdata/c7/arrfld_assign_bad/arrfld_assign_bad.gno Set_g
 testdata/c7/arrfld_tuple_bad/arrfld_tuple_bad.gno Tup
 testdata/opq/sib1/a.gno F
 testdata/opq/fpr1.gno B
+testdata/opq/tp_sub.gno Run lit1
+testdata/opq/tp_heap.gno Run lit1
+testdata/opq/tp_two.gno Run lit1
+testdata/c7/name_cell/name_cell.gno K4
+testdata/c7/name_l/name_l.gno F
+testdata/c7/name_res/name_res.gno lit1
+testdata/c7/name_env/name_env.gno F
+testdata/c7/name_tmp/name_tmp.gno F
+testdata/lit_invariant/lit_noassume.gno lit1
+testdata/lit_invariant/lit_param.gno lit1

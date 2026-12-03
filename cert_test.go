@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -448,5 +449,92 @@ func TestNopanicCompared(t *testing.T) {
 	}
 	if d := compareResults(certResult{}, certResult{Nopanic: []string{}}, nil); len(d) != 0 {
 		t.Errorf("nil and empty differ: %v", d)
+	}
+}
+
+// A certificate is published: no absolute path-flag value goes in it; a
+// relative one (a path inside the repo) stays.
+func TestCertArgsNoLocalPath(t *testing.T) {
+	const dir = "/abs/dir"
+	args := []string{"-excerpt=true", "-z3=" + dir, "-z3", dir, "-speclib=corpus/spec"}
+	for f := range pathFlags {
+		args = append(args, "-"+f+"="+dir, "--"+f, dir)
+	}
+	c := newCert("silicon", dir, "gno.land/p/x", "excerpt", nil, args)
+	b, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), dir) {
+		t.Errorf("certificate records %s:\n%s", dir, b)
+	}
+	for _, keep := range []string{"-excerpt=true", "-speclib=corpus/spec"} {
+		if !slices.Contains(c.Prover.Args, keep) {
+			t.Errorf("args lost %s: %v", keep, c.Prover.Args)
+		}
+	}
+
+	// An absolute -speclib still leaves a trace: its content, not its path.
+	shipped, err := shippedSpecs.ReadFile("speclib/avl/map.spec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	certJSON := func(speclib string) string {
+		args := []string{"-excerpt=true"}
+		if speclib != "" {
+			args = append(args, "-speclib="+speclib)
+		}
+		b, err := json.Marshal(newCert("silicon", "", "gno.land/p/x", "excerpt", nil, args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if speclib != "" && strings.Contains(string(b), speclib) {
+			t.Errorf("certificate records %s:\n%s", speclib, b)
+		}
+		return string(b)
+	}
+	lib := func(spec string) string {
+		d := t.TempDir()
+		check(os.MkdirAll(filepath.Join(d, "avl"), 0o755))
+		check(os.WriteFile(filepath.Join(d, "avl", "map.spec"), []byte(spec), 0o644))
+		return d
+	}
+	none, changed := certJSON(""), certJSON(lib(string(shipped)+"\n// changed\n"))
+	if none == changed {
+		t.Errorf("a changed -speclib leaves no trace:\n%s", changed)
+	}
+	if changed == certJSON(lib(string(shipped))) {
+		t.Errorf("two different -speclib contents give the same certificate")
+	}
+
+	// The loader follows links, so the digest does: a linked root and a linked
+	// .spec each hash their target, and change with it.
+	empty := localDigest(t.TempDir())
+	target := lib("A")
+	root := filepath.Join(t.TempDir(), "lib")
+	check(os.Symlink(target, root))
+	linked := t.TempDir()
+	check(os.MkdirAll(filepath.Join(linked, "avl"), 0o755))
+	check(os.Symlink(filepath.Join(target, "avl", "map.spec"), filepath.Join(linked, "avl", "map.spec")))
+	for _, d := range []string{root, linked} {
+		before := localDigest(d)
+		check(os.WriteFile(filepath.Join(target, "avl", "map.spec"), []byte(before), 0o644))
+		if after := localDigest(d); before == empty || after == before {
+			t.Errorf("%s: digest %s, then %s after the target changed (empty dir: %s)", d, before, after, empty)
+		}
+	}
+
+	// A dangling link (an editor lock file) is skipped, as the loader skips it:
+	// the digest still tells libraries apart.
+	for _, spec := range []string{"B", "C"} {
+		d := lib(spec)
+		want := localDigest(d)
+		check(os.Symlink(filepath.Join(d, "gone"), filepath.Join(d, "avl", ".#x.spec")))
+		if got := localDigest(d); got != want || !strings.HasPrefix(got, "<local>@sha256:") {
+			t.Errorf("dangling .#x.spec in lib %q: digest %s, want %s", spec, got, want)
+		}
+	}
+	if localDigest(lib("B")) == localDigest(lib("C")) {
+		t.Errorf("two libraries give the same digest")
 	}
 }

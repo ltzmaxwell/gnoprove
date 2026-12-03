@@ -508,6 +508,11 @@ adt FeedWithWhitelist_v {
   FeedWithWhitelist_v_mk(FeedWithWhitelist_v_Feed: Ref, FeedWithWhitelist_v_Whitelist: Ref)
 }
 
+// anon244f7d57fec79798, an anonymous struct, keyed by its fields
+adt anon244f7d57fec79798_v {
+  anon244f7d57fec79798_v_mk(anon244f7d57fec79798_v_Feed: Ref, anon244f7d57fec79798_v_Whitelist: Ref)
+}
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -516,12 +521,12 @@ predicate ClosureEnv(fval: Ref) {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l15(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l15(sk, i) } opqP_opq_l15(sk, i) >= none }
-  function opqP_opq_l27(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l27(sk, i) } opqP_opq_l27(sk, i) >= none }
-  function opqP_opq_l35(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l35(sk, i) } opqP_opq_l35(sk, i) >= none }
+  function opqP_opq_l40(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l40(sk, i) } opqP_opq_l40(sk, i) >= none }
+  function opqP_opq_l61(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l61(sk, i) } opqP_opq_l61(sk, i) >= none }
+  function opqP_opq_l80(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l80(sk, i) } opqP_opq_l80(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -541,35 +546,1431 @@ method slot_reentry()
 // Instance_getFeedWithWhitelist, declared in a sibling file: no contract, so it promises nothing
 method Instance_getFeedWithWhitelist(a0: Ref, a1: Seq[Int])
   returns (r0: FeedWithWhitelist_v, r1: Ref)
+// *FeedWithWhitelist, declared outside this file: its heap fields
+field FeedWithWhitelist_Feed: Ref
+field FeedWithWhitelist_Whitelist: Ref
+// *anon244f7d57fec79798, declared outside this file: its heap fields
+// FeedWithWhitelist by value, seen as an interface: an injective bridge
+domain Box_FeedWithWhitelist {
+  function box_FeedWithWhitelist(v: FeedWithWhitelist_v): Ref
+  function unbox_FeedWithWhitelist(r: Ref): FeedWithWhitelist_v
+  axiom { forall v: FeedWithWhitelist_v :: {box_FeedWithWhitelist(v)} unbox_FeedWithWhitelist(box_FeedWithWhitelist(v)) == v }
+  axiom { forall v: FeedWithWhitelist_v :: {box_FeedWithWhitelist(v)} typeOf(box_FeedWithWhitelist(v)) == 1 }
+}
+// anon244f7d57fec79798 by value, seen as an interface: an injective bridge
+domain Box_anon244f7d57fec79798 {
+  function box_anon244f7d57fec79798(v: anon244f7d57fec79798_v): Ref
+  function unbox_anon244f7d57fec79798(r: Ref): anon244f7d57fec79798_v
+  axiom { forall v: anon244f7d57fec79798_v :: {box_anon244f7d57fec79798(v)} unbox_anon244f7d57fec79798(box_anon244f7d57fec79798(v)) == v }
+  axiom { forall v: anon244f7d57fec79798_v :: {box_anon244f7d57fec79798(v)} typeOf(box_anon244f7d57fec79798(v)) == 2 }
+}
 // agent_Whitelist_AddAddresses, declared in package agent: no contract, so it promises nothing
 method agent_Whitelist_AddAddresses(a0: Ref, a1: Ref)
 // agent_Whitelist_RemoveAddress, declared in package agent: no contract, so it promises nothing
 method agent_Whitelist_RemoveAddress(a0: Ref, a1: Seq[Int])
-// *FeedWithWhitelist, declared outside this file: its heap fields
-field FeedWithWhitelist_Feed: Ref
-field FeedWithWhitelist_Whitelist: Ref
 
-// Instance_ClearWhitelist: not translated: its contract below is ASSUMED, not checked
-method Instance_ClearWhitelist(i: Ref, feedID: Seq[Int])
-  returns (res0: Ref)
+method Instance_ClearWhitelist(i: Ref, feedID: Seq[Int]) returns (res0: Ref)
   requires acc(i.Instance_feeds) && acc(Tree(i.Instance_feeds))
   ensures acc(i.Instance_feeds) && i.Instance_feeds == old(i.Instance_feeds)
   ensures (feedID == Seq[Int]() ==> res0 == null)
+{
+  var held0: Perm
+  var held1: Perm
+  var held2: Perm
+  var held3: Perm
+  var held4: Perm
+  var feedWithWhitelist: FeedWithWhitelist_v
+  var err: Ref
+  var tmp5: Ref
+  var tmp6: Ref
+  var held7: Perm
+  var held8: Perm
+  var held9: Perm
+  var held10: Perm
+  var held15: Perm
+  var held16: Perm
+  var held17: Perm
+  var held18: Perm
+  var held19: Perm
+  var held20: Perm
+  var held21: Perm
+  var held22: Perm
+  var held23: Perm
+  var held28: Perm
+  var held29: Perm
+  var held30: Perm
+  var held31: Perm
+  var held32: Perm
+  var held33: Perm
+  var held34: Perm
+  if ((feedID == Seq[Int]())) {
+    agent_Whitelist_ClearAddresses(i.Instance_whitelist)
+    slot_reentry()
+    held0 := perm(Tree(i.Instance_feeds))
+    exhale acc(Tree(i.Instance_feeds), held0) // a call through an interface can re-enter and change this
+    held1 := perm(i.Instance_feeds)
+    exhale acc(i.Instance_feeds, held1) // a call through an interface can re-enter and change this
+    inhale acc(i.Instance_feeds, held1)
+    if (held0 > none) { inhale acc(Tree(i.Instance_feeds), held0) }
+    held2 := perm(i.Instance_feeds)
+    exhale acc(i.Instance_feeds, held2) // opaque call: only private locals keep their facts
+    inhale acc(i.Instance_feeds, held2)
+    held3 := perm(i.Instance_whitelist)
+    exhale acc(i.Instance_whitelist, held3) // opaque call: only private locals keep their facts
+    inhale acc(i.Instance_whitelist, held3)
+    held4 := perm(Tree(i.Instance_feeds))
+    exhale acc(Tree(i.Instance_feeds), held4) // opaque call: only private locals keep their facts
+    if (held4 > none) { inhale acc(Tree(i.Instance_feeds), held4) }
+    label opq_w1
+    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))
+    label opq_w2
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+    res0 := null
+    goto ret_end
+  }
+  if (perm(i.Instance_feeds) > none) {
+    tmp5 := i.Instance_feeds
+  } else {
+    tmp5 := null
+  }
+  if (perm(i.Instance_whitelist) > none) {
+    tmp6 := i.Instance_whitelist
+  } else {
+    tmp6 := null
+  }
+  feedWithWhitelist, err := Instance_getFeedWithWhitelist(i, feedID)
+  slot_reentry()
+  held7 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held7) // a call with no contract can change this
+  inhale acc(i.Instance_feeds, held7)
+  held8 := perm(i.Instance_whitelist)
+  exhale acc(i.Instance_whitelist, held8) // a call with no contract can change this
+  inhale acc(i.Instance_whitelist, held8)
+  held9 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held9) // a call through an interface can re-enter and change this
+  held10 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held10) // a call through an interface can re-enter and change this
+  inhale acc(i.Instance_feeds, held10)
+  if (held9 > none) { inhale acc(Tree(i.Instance_feeds), held9) }
+  label opq_f11
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f11](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f12
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f12](perm(hr0.FeedWithWhitelist_Whitelist)))
+  label opq_f13
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f13](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f14
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f14](perm(hr0.FeedWithWhitelist_Whitelist)))
+  held15 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held15) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held15)
+  held16 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held16) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held16)
+  held17 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held17) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held17)
+  held18 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held18) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held18)
+  held19 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held19) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_feeds, held19)
+  held20 := perm(i.Instance_whitelist)
+  exhale acc(i.Instance_whitelist, held20) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_whitelist, held20)
+  held21 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held21) // opaque call: only private locals keep their facts
+  if (held21 > none) { inhale acc(Tree(i.Instance_feeds), held21) }
+  label opq_w3
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w3](perm(Tree(opq_q0))))
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  if ((err != null)) {
+    res0 := err
+    goto ret_end
+  }
+  Whitelist_ClearAddresses(feedWithWhitelist.FeedWithWhitelist_v_Whitelist)
+  slot_reentry()
+  held22 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held22) // a call through an interface can re-enter and change this
+  held23 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held23) // a call through an interface can re-enter and change this
+  inhale acc(i.Instance_feeds, held23)
+  if (held22 > none) { inhale acc(Tree(i.Instance_feeds), held22) }
+  label opq_f24
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f24](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f25
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f25](perm(hr0.FeedWithWhitelist_Whitelist)))
+  label opq_f26
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f26](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f27
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f27](perm(hr0.FeedWithWhitelist_Whitelist)))
+  held28 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held28) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held28)
+  held29 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held29) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held29)
+  held30 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held30) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held30)
+  held31 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held31) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held31)
+  held32 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held32) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_feeds, held32)
+  held33 := perm(i.Instance_whitelist)
+  exhale acc(i.Instance_whitelist, held33) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_whitelist, held33)
+  held34 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held34) // opaque call: only private locals keep their facts
+  if (held34 > none) { inhale acc(Tree(i.Instance_feeds), held34) }
+  label opq_w5
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  res0 := null
+  label ret_end
+}
 
-// Instance_AddToWhitelist: not translated: its contract below is ASSUMED, not checked
-method Instance_AddToWhitelist(i: Ref, feedID: Seq[Int], addresses: Ref)
-  returns (res0: Ref)
+method Instance_AddToWhitelist(i: Ref, feedID: Seq[Int], addresses: Ref) returns (res0: Ref)
+  requires acc(i.Instance_feeds) && acc(Tree(i.Instance_feeds))
+  requires addresses.slice_len >= 0 && addresses.slice_off >= 0 && addresses.slice_len <= addresses.slice_cap
+  ensures acc(i.Instance_feeds) && i.Instance_feeds == old(i.Instance_feeds)
+  ensures (feedID == Seq[Int]() ==> res0 == null)
+{
+  var opqh35: Ref
+  var opqh36: Int
+  var opqh37: Int
+  var opqh38: Int
+  var opqg39: Bool
+  var opqs40: Ref
+  var held41: Perm
+  var held42: Perm
+  var held43: Perm
+  var held44: Perm
+  var held45: Perm
+  var feedWithWhitelist: FeedWithWhitelist_v
+  var err: Ref
+  var tmp46: Ref
+  var tmp47: Ref
+  var held48: Perm
+  var held49: Perm
+  var held50: Perm
+  var held51: Perm
+  var opqh56: Ref
+  var opqh57: Int
+  var opqh58: Int
+  var opqh59: Int
+  var opqg60: Bool
+  var opqs61: Ref
+  var held62: Perm
+  var held63: Perm
+  var held64: Perm
+  var held65: Perm
+  var held66: Perm
+  var held67: Perm
+  var held68: Perm
+  var held69: Perm
+  var held70: Perm
+  var opqh75: Ref
+  var opqh76: Int
+  var opqh77: Int
+  var opqh78: Int
+  var opqg79: Bool
+  var opqs80: Ref
+  var held81: Perm
+  var held82: Perm
+  var held83: Perm
+  var held84: Perm
+  var held85: Perm
+  var held86: Perm
+  var held87: Perm
+  if ((feedID == Seq[Int]())) {
+    agent_Whitelist_AddAddresses(i.Instance_whitelist, addresses)
+    slot_reentry()
+    if (addresses != null) {
+      if (perm(addresses.slice_arr) > none && perm(addresses.slice_off) > none && perm(addresses.slice_len) > none && perm(addresses.slice_cap) > none) {
+        opqg39 := true
+        opqh35 := addresses.slice_arr
+        opqh36 := addresses.slice_off
+        opqh37 := addresses.slice_len
+        opqh38 := addresses.slice_cap
+      } else {
+        opqg39 := false
+        opqh35 := null
+        opqh36 := 0
+        opqh37 := 0
+        opqh38 := 0
+      }
+    } else {
+      opqg39 := false
+      opqh35 := null
+      opqh36 := 0
+      opqh37 := 0
+      opqh38 := 0
+    }
+    opqs40 := new()
+    if (opqg39) {
+      inhale (addresses != null ==> (forall hq1: Int :: { aloc(opqh35, hq1) } opqh36 <= hq1 && hq1 < opqh36 + opqh38 ==> opqP_opq_l40(opqs40, hq1) == perm(aloc(opqh35, hq1).elem_Str)))
+      label opq_l40 // a call with no contract can change this
+      exhale (addresses != null ==> (forall hq1: Int :: { aloc(opqh35, hq1) } opqh36 <= hq1 && hq1 < opqh36 + opqh38 ==> acc(aloc(opqh35, hq1).elem_Str, opqP_opq_l40(opqs40, hq1)))) // a call with no contract can change this
+      inhale (addresses != null ==> (forall hq1: Int :: { aloc(opqh35, hq1) } opqh36 <= hq1 && hq1 < opqh36 + opqh38 ==> acc(aloc(opqh35, hq1).elem_Str, opqP_opq_l40(opqs40, hq1))))
+    } else {
+      exhale (addresses != null ==> (forall hq1: Int :: { aloc(addresses.slice_arr, hq1) } addresses.slice_off <= hq1 && hq1 < addresses.slice_off + addresses.slice_cap ==> acc(aloc(addresses.slice_arr, hq1).elem_Str))) // a call with no contract can change this
+      inhale (addresses != null ==> (forall hq1: Int :: { aloc(addresses.slice_arr, hq1) } addresses.slice_off <= hq1 && hq1 < addresses.slice_off + addresses.slice_cap ==> acc(aloc(addresses.slice_arr, hq1).elem_Str)))
+    }
+    held41 := perm(Tree(i.Instance_feeds))
+    exhale acc(Tree(i.Instance_feeds), held41) // a call through an interface can re-enter and change this
+    held42 := perm(i.Instance_feeds)
+    exhale acc(i.Instance_feeds, held42) // a call through an interface can re-enter and change this
+    inhale acc(i.Instance_feeds, held42)
+    if (held41 > none) { inhale acc(Tree(i.Instance_feeds), held41) }
+    held43 := perm(i.Instance_feeds)
+    exhale acc(i.Instance_feeds, held43) // opaque call: only private locals keep their facts
+    inhale acc(i.Instance_feeds, held43)
+    held44 := perm(i.Instance_whitelist)
+    exhale acc(i.Instance_whitelist, held44) // opaque call: only private locals keep their facts
+    inhale acc(i.Instance_whitelist, held44)
+    held45 := perm(Tree(i.Instance_feeds))
+    exhale acc(Tree(i.Instance_feeds), held45) // opaque call: only private locals keep their facts
+    if (held45 > none) { inhale acc(Tree(i.Instance_feeds), held45) }
+    label opq_w7
+    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w7](perm(Tree(opq_q0))))
+    label opq_w8
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+    res0 := null
+    goto ret_end
+  }
+  if (perm(i.Instance_feeds) > none) {
+    tmp46 := i.Instance_feeds
+  } else {
+    tmp46 := null
+  }
+  if (perm(i.Instance_whitelist) > none) {
+    tmp47 := i.Instance_whitelist
+  } else {
+    tmp47 := null
+  }
+  feedWithWhitelist, err := Instance_getFeedWithWhitelist(i, feedID)
+  slot_reentry()
+  held48 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held48) // a call with no contract can change this
+  inhale acc(i.Instance_feeds, held48)
+  held49 := perm(i.Instance_whitelist)
+  exhale acc(i.Instance_whitelist, held49) // a call with no contract can change this
+  inhale acc(i.Instance_whitelist, held49)
+  held50 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held50) // a call through an interface can re-enter and change this
+  held51 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held51) // a call through an interface can re-enter and change this
+  inhale acc(i.Instance_feeds, held51)
+  if (held50 > none) { inhale acc(Tree(i.Instance_feeds), held50) }
+  label opq_f52
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f52](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f53
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f53](perm(hr0.FeedWithWhitelist_Whitelist)))
+  label opq_f54
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f54](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f55
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f55](perm(hr0.FeedWithWhitelist_Whitelist)))
+  if (addresses != null) {
+    if (perm(addresses.slice_arr) > none && perm(addresses.slice_off) > none && perm(addresses.slice_len) > none && perm(addresses.slice_cap) > none) {
+      opqg60 := true
+      opqh56 := addresses.slice_arr
+      opqh57 := addresses.slice_off
+      opqh58 := addresses.slice_len
+      opqh59 := addresses.slice_cap
+    } else {
+      opqg60 := false
+      opqh56 := null
+      opqh57 := 0
+      opqh58 := 0
+      opqh59 := 0
+    }
+  } else {
+    opqg60 := false
+    opqh56 := null
+    opqh57 := 0
+    opqh58 := 0
+    opqh59 := 0
+  }
+  opqs61 := new()
+  if (opqg60) {
+    inhale (addresses != null ==> (forall hq5: Int :: { aloc(opqh56, hq5) } opqh57 <= hq5 && hq5 < opqh57 + opqh59 ==> opqP_opq_l61(opqs61, hq5) == perm(aloc(opqh56, hq5).elem_Str)))
+    label opq_l61 // opaque call: only private locals keep their facts
+    exhale (addresses != null ==> (forall hq5: Int :: { aloc(opqh56, hq5) } opqh57 <= hq5 && hq5 < opqh57 + opqh59 ==> acc(aloc(opqh56, hq5).elem_Str, opqP_opq_l61(opqs61, hq5)))) // opaque call: only private locals keep their facts
+    inhale (addresses != null ==> (forall hq5: Int :: { aloc(opqh56, hq5) } opqh57 <= hq5 && hq5 < opqh57 + opqh59 ==> acc(aloc(opqh56, hq5).elem_Str, opqP_opq_l61(opqs61, hq5))))
+  } else {
+    exhale (addresses != null ==> (forall hq5: Int :: { aloc(addresses.slice_arr, hq5) } addresses.slice_off <= hq5 && hq5 < addresses.slice_off + addresses.slice_cap ==> acc(aloc(addresses.slice_arr, hq5).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (addresses != null ==> (forall hq5: Int :: { aloc(addresses.slice_arr, hq5) } addresses.slice_off <= hq5 && hq5 < addresses.slice_off + addresses.slice_cap ==> acc(aloc(addresses.slice_arr, hq5).elem_Str)))
+  }
+  held62 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held62) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held62)
+  held63 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held63) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held63)
+  held64 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held64) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held64)
+  held65 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held65) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held65)
+  held66 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held66) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_feeds, held66)
+  held67 := perm(i.Instance_whitelist)
+  exhale acc(i.Instance_whitelist, held67) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_whitelist, held67)
+  held68 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held68) // opaque call: only private locals keep their facts
+  if (held68 > none) { inhale acc(Tree(i.Instance_feeds), held68) }
+  label opq_w9
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w9](perm(Tree(opq_q0))))
+  label opq_w10
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
+  if ((err != null)) {
+    res0 := err
+    goto ret_end
+  }
+  Whitelist_AddAddresses(feedWithWhitelist.FeedWithWhitelist_v_Whitelist, addresses)
+  slot_reentry()
+  held69 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held69) // a call through an interface can re-enter and change this
+  held70 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held70) // a call through an interface can re-enter and change this
+  inhale acc(i.Instance_feeds, held70)
+  if (held69 > none) { inhale acc(Tree(i.Instance_feeds), held69) }
+  label opq_f71
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f71](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f72
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f72](perm(hr0.FeedWithWhitelist_Whitelist)))
+  label opq_f73
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f73](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f74
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f74](perm(hr0.FeedWithWhitelist_Whitelist)))
+  if (addresses != null) {
+    if (perm(addresses.slice_arr) > none && perm(addresses.slice_off) > none && perm(addresses.slice_len) > none && perm(addresses.slice_cap) > none) {
+      opqg79 := true
+      opqh75 := addresses.slice_arr
+      opqh76 := addresses.slice_off
+      opqh77 := addresses.slice_len
+      opqh78 := addresses.slice_cap
+    } else {
+      opqg79 := false
+      opqh75 := null
+      opqh76 := 0
+      opqh77 := 0
+      opqh78 := 0
+    }
+  } else {
+    opqg79 := false
+    opqh75 := null
+    opqh76 := 0
+    opqh77 := 0
+    opqh78 := 0
+  }
+  opqs80 := new()
+  if (opqg79) {
+    inhale (addresses != null ==> (forall hq7: Int :: { aloc(opqh75, hq7) } opqh76 <= hq7 && hq7 < opqh76 + opqh78 ==> opqP_opq_l80(opqs80, hq7) == perm(aloc(opqh75, hq7).elem_Str)))
+    label opq_l80 // opaque call: only private locals keep their facts
+    exhale (addresses != null ==> (forall hq7: Int :: { aloc(opqh75, hq7) } opqh76 <= hq7 && hq7 < opqh76 + opqh78 ==> acc(aloc(opqh75, hq7).elem_Str, opqP_opq_l80(opqs80, hq7)))) // opaque call: only private locals keep their facts
+    inhale (addresses != null ==> (forall hq7: Int :: { aloc(opqh75, hq7) } opqh76 <= hq7 && hq7 < opqh76 + opqh78 ==> acc(aloc(opqh75, hq7).elem_Str, opqP_opq_l80(opqs80, hq7))))
+  } else {
+    exhale (addresses != null ==> (forall hq7: Int :: { aloc(addresses.slice_arr, hq7) } addresses.slice_off <= hq7 && hq7 < addresses.slice_off + addresses.slice_cap ==> acc(aloc(addresses.slice_arr, hq7).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (addresses != null ==> (forall hq7: Int :: { aloc(addresses.slice_arr, hq7) } addresses.slice_off <= hq7 && hq7 < addresses.slice_off + addresses.slice_cap ==> acc(aloc(addresses.slice_arr, hq7).elem_Str)))
+  }
+  held81 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held81) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held81)
+  held82 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held82) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held82)
+  held83 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held83) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held83)
+  held84 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held84) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held84)
+  held85 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held85) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_feeds, held85)
+  held86 := perm(i.Instance_whitelist)
+  exhale acc(i.Instance_whitelist, held86) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_whitelist, held86)
+  held87 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held87) // opaque call: only private locals keep their facts
+  if (held87 > none) { inhale acc(Tree(i.Instance_feeds), held87) }
+  label opq_w11
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w11](perm(Tree(opq_q0))))
+  label opq_w12
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
+  res0 := null
+  label ret_end
+}
+
+method Instance_RemoveFromWhitelist(i: Ref, feedID: Seq[Int], address_XXX: Seq[Int]) returns (res0: Ref)
   requires acc(i.Instance_feeds) && acc(Tree(i.Instance_feeds))
   ensures acc(i.Instance_feeds) && i.Instance_feeds == old(i.Instance_feeds)
   ensures (feedID == Seq[Int]() ==> res0 == null)
+{
+  var held88: Perm
+  var held89: Perm
+  var held90: Perm
+  var held91: Perm
+  var held92: Perm
+  var feedWithWhitelist: FeedWithWhitelist_v
+  var err: Ref
+  var tmp93: Ref
+  var tmp94: Ref
+  var held95: Perm
+  var held96: Perm
+  var held97: Perm
+  var held98: Perm
+  var held103: Perm
+  var held104: Perm
+  var held105: Perm
+  var held106: Perm
+  var held107: Perm
+  var held108: Perm
+  var held109: Perm
+  var held110: Perm
+  var held111: Perm
+  var held116: Perm
+  var held117: Perm
+  var held118: Perm
+  var held119: Perm
+  var held120: Perm
+  var held121: Perm
+  var held122: Perm
+  if ((feedID == Seq[Int]())) {
+    agent_Whitelist_RemoveAddress(i.Instance_whitelist, address_XXX)
+    slot_reentry()
+    held88 := perm(Tree(i.Instance_feeds))
+    exhale acc(Tree(i.Instance_feeds), held88) // a call through an interface can re-enter and change this
+    held89 := perm(i.Instance_feeds)
+    exhale acc(i.Instance_feeds, held89) // a call through an interface can re-enter and change this
+    inhale acc(i.Instance_feeds, held89)
+    if (held88 > none) { inhale acc(Tree(i.Instance_feeds), held88) }
+    held90 := perm(i.Instance_feeds)
+    exhale acc(i.Instance_feeds, held90) // opaque call: only private locals keep their facts
+    inhale acc(i.Instance_feeds, held90)
+    held91 := perm(i.Instance_whitelist)
+    exhale acc(i.Instance_whitelist, held91) // opaque call: only private locals keep their facts
+    inhale acc(i.Instance_whitelist, held91)
+    held92 := perm(Tree(i.Instance_feeds))
+    exhale acc(Tree(i.Instance_feeds), held92) // opaque call: only private locals keep their facts
+    if (held92 > none) { inhale acc(Tree(i.Instance_feeds), held92) }
+    label opq_w13
+    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w13](perm(Tree(opq_q0))))
+    label opq_w14
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
+    res0 := null
+    goto ret_end
+  }
+  if (perm(i.Instance_feeds) > none) {
+    tmp93 := i.Instance_feeds
+  } else {
+    tmp93 := null
+  }
+  if (perm(i.Instance_whitelist) > none) {
+    tmp94 := i.Instance_whitelist
+  } else {
+    tmp94 := null
+  }
+  feedWithWhitelist, err := Instance_getFeedWithWhitelist(i, feedID)
+  slot_reentry()
+  held95 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held95) // a call with no contract can change this
+  inhale acc(i.Instance_feeds, held95)
+  held96 := perm(i.Instance_whitelist)
+  exhale acc(i.Instance_whitelist, held96) // a call with no contract can change this
+  inhale acc(i.Instance_whitelist, held96)
+  held97 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held97) // a call through an interface can re-enter and change this
+  held98 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held98) // a call through an interface can re-enter and change this
+  inhale acc(i.Instance_feeds, held98)
+  if (held97 > none) { inhale acc(Tree(i.Instance_feeds), held97) }
+  label opq_f99
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f99](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f100
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f100](perm(hr0.FeedWithWhitelist_Whitelist)))
+  label opq_f101
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f101](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f102
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f102](perm(hr0.FeedWithWhitelist_Whitelist)))
+  held103 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held103) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held103)
+  held104 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held104) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held104)
+  held105 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held105) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held105)
+  held106 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held106) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held106)
+  held107 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held107) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_feeds, held107)
+  held108 := perm(i.Instance_whitelist)
+  exhale acc(i.Instance_whitelist, held108) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_whitelist, held108)
+  held109 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held109) // opaque call: only private locals keep their facts
+  if (held109 > none) { inhale acc(Tree(i.Instance_feeds), held109) }
+  label opq_w15
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w15](perm(Tree(opq_q0))))
+  label opq_w16
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
+  if ((err != null)) {
+    res0 := err
+    goto ret_end
+  }
+  Whitelist_RemoveAddress(feedWithWhitelist.FeedWithWhitelist_v_Whitelist, address_XXX)
+  slot_reentry()
+  held110 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held110) // a call through an interface can re-enter and change this
+  held111 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held111) // a call through an interface can re-enter and change this
+  inhale acc(i.Instance_feeds, held111)
+  if (held110 > none) { inhale acc(Tree(i.Instance_feeds), held110) }
+  label opq_f112
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f112](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f113
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f113](perm(hr0.FeedWithWhitelist_Whitelist)))
+  label opq_f114
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f114](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f115
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f115](perm(hr0.FeedWithWhitelist_Whitelist)))
+  held116 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held116) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held116)
+  held117 := perm(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held117) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held117)
+  held118 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held118) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held118)
+  held119 := perm(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held119) // opaque call: only private locals keep their facts
+  inhale acc(feedWithWhitelist.FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held119)
+  held120 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held120) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_feeds, held120)
+  held121 := perm(i.Instance_whitelist)
+  exhale acc(i.Instance_whitelist, held121) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_whitelist, held121)
+  held122 := perm(Tree(i.Instance_feeds))
+  exhale acc(Tree(i.Instance_feeds), held122) // opaque call: only private locals keep their facts
+  if (held122 > none) { inhale acc(Tree(i.Instance_feeds), held122) }
+  label opq_w17
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w17](perm(Tree(opq_q0))))
+  label opq_w18
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
+  res0 := null
+  label ret_end
+}
 
-// Instance_RemoveFromWhitelist: not translated: its contract below is ASSUMED, not checked
-method Instance_RemoveFromWhitelist(i: Ref, feedID: Seq[Int], address_XXX: Seq[Int])
-  returns (res0: Ref)
-  requires acc(i.Instance_feeds) && acc(Tree(i.Instance_feeds))
-  ensures acc(i.Instance_feeds) && i.Instance_feeds == old(i.Instance_feeds)
-  ensures (feedID == Seq[Int]() ==> res0 == null)
-
-// addressIsWhitelisted: not translated, so it promises nothing
-method addressIsWhitelisted(instanceWhitelist: Ref, feedWhitelist: Ref, address_XXX: Seq[Int], instanceWhitelistedOverride: Ref)
-  returns (res0: Bool)
+method addressIsWhitelisted(instanceWhitelist: Ref, feedWhitelist: Ref, address_XXX: Seq[Int], instanceWhitelistedOverride: Ref) returns (res0: Bool)
+  requires acc(instanceWhitelistedOverride.ptr_Bool)
+  ensures  acc(instanceWhitelistedOverride.ptr_Bool)
+{
+  var tmp123: Bool
+  var tmp124: Ref
+  var tmp125: Ref
+  var tmp126: Ref
+  var tmp127: Ref
+  var held132: Perm
+  var held133: Perm
+  var held134: Perm
+  var held135: Perm
+  var held136: Perm
+  var held137: Perm
+  var held138: Perm
+  var held139: Perm
+  var held140: Perm
+  var held141: Perm
+  var held142: Perm
+  var held143: Perm
+  var held144: Perm
+  var held145: Perm
+  var held146: Perm
+  var held147: Perm
+  var held148: Perm
+  var held149: Perm
+  var held150: Perm
+  var held151: Perm
+  var held152: Perm
+  var held153: Perm
+  var held154: Perm
+  var held155: Perm
+  var held156: Perm
+  var tmp157: Bool
+  var tmp158: Ref
+  var tmp159: Ref
+  var tmp160: Ref
+  var tmp161: Ref
+  var held166: Perm
+  var held167: Perm
+  var held168: Perm
+  var held169: Perm
+  var held170: Perm
+  var held171: Perm
+  var held172: Perm
+  var held173: Perm
+  var held174: Perm
+  var held175: Perm
+  var held176: Perm
+  var held177: Perm
+  var held178: Perm
+  var held179: Perm
+  var held180: Perm
+  var held181: Perm
+  var held182: Perm
+  var held183: Perm
+  var held184: Perm
+  var held185: Perm
+  var held186: Perm
+  var held187: Perm
+  var held188: Perm
+  var held189: Perm
+  var held190: Perm
+  var tmp191: Bool
+  var tmp192: Ref
+  var tmp193: Ref
+  var tmp194: Ref
+  var tmp195: Ref
+  var held200: Perm
+  var held201: Perm
+  var held202: Perm
+  var held203: Perm
+  var held204: Perm
+  var held205: Perm
+  var held206: Perm
+  var held207: Perm
+  var held208: Perm
+  var held209: Perm
+  var held210: Perm
+  var held211: Perm
+  var held212: Perm
+  var held213: Perm
+  var held214: Perm
+  var held215: Perm
+  var held216: Perm
+  var held217: Perm
+  var held218: Perm
+  var held219: Perm
+  var held220: Perm
+  var held221: Perm
+  var held222: Perm
+  var held223: Perm
+  var held224: Perm
+  var tmp225: Bool
+  var tmp226: Bool
+  var tmp227: Ref
+  var tmp228: Ref
+  var tmp229: Ref
+  var tmp230: Ref
+  var held235: Perm
+  var held236: Perm
+  var held237: Perm
+  var held238: Perm
+  var held239: Perm
+  var held240: Perm
+  var held241: Perm
+  var held242: Perm
+  var held243: Perm
+  var held244: Perm
+  var held245: Perm
+  var held246: Perm
+  var held247: Perm
+  var held248: Perm
+  var held249: Perm
+  var held250: Perm
+  var held251: Perm
+  var held252: Perm
+  var held253: Perm
+  var held254: Perm
+  var held255: Perm
+  var held256: Perm
+  var held257: Perm
+  var held258: Perm
+  var held259: Perm
+  var tmp260: Bool
+  var tmp261: Ref
+  var tmp262: Ref
+  var tmp263: Ref
+  var tmp264: Ref
+  var held269: Perm
+  var held270: Perm
+  var held271: Perm
+  var held272: Perm
+  var held273: Perm
+  var held274: Perm
+  var held275: Perm
+  var held276: Perm
+  var held277: Perm
+  var held278: Perm
+  var held279: Perm
+  var held280: Perm
+  var held281: Perm
+  var held282: Perm
+  var held283: Perm
+  var held284: Perm
+  var held285: Perm
+  var held286: Perm
+  var held287: Perm
+  var held288: Perm
+  var held289: Perm
+  var held290: Perm
+  var held291: Perm
+  var held292: Perm
+  var held293: Perm
+  if ((feedWhitelist != null)) {
+    tmp123 := Whitelist_HasDefinition(feedWhitelist)
+    if (perm(feedWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp124 := feedWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp124 := null
+    }
+    if (perm(feedWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp125 := feedWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp125 := null
+    }
+    if (perm(instanceWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp126 := instanceWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp126 := null
+    }
+    if (perm(instanceWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp127 := instanceWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp127 := null
+    }
+    slot_reentry()
+    label opq_f128
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f128](perm(hr0.FeedWithWhitelist_Feed)))
+    label opq_f129
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f129](perm(hr0.FeedWithWhitelist_Whitelist)))
+    label opq_f130
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f130](perm(hr0.FeedWithWhitelist_Feed)))
+    label opq_f131
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f131](perm(hr0.FeedWithWhitelist_Whitelist)))
+    held132 := perm(instanceWhitelistedOverride.ptr_Bool)
+    exhale acc(instanceWhitelistedOverride.ptr_Bool, held132) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelistedOverride.ptr_Bool, held132)
+    held133 := perm(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held133) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held133)
+    held134 := perm(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held134) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held134)
+    held135 := perm(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held135) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held135)
+    held136 := perm(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held136) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held136)
+    held137 := perm(feedWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Feed, held137) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Feed, held137)
+    held138 := perm(tmp124.FeedWithWhitelist_Feed)
+    exhale acc(tmp124.FeedWithWhitelist_Feed, held138) // opaque call: only private locals keep their facts
+    inhale acc(tmp124.FeedWithWhitelist_Feed, held138)
+    held139 := perm(tmp124.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp124.FeedWithWhitelist_Whitelist, held139) // opaque call: only private locals keep their facts
+    inhale acc(tmp124.FeedWithWhitelist_Whitelist, held139)
+    held140 := perm(feedWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held140) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held140)
+    held141 := perm(feedWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Feed, held141) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Feed, held141)
+    held142 := perm(tmp125.FeedWithWhitelist_Feed)
+    exhale acc(tmp125.FeedWithWhitelist_Feed, held142) // opaque call: only private locals keep their facts
+    inhale acc(tmp125.FeedWithWhitelist_Feed, held142)
+    held143 := perm(tmp125.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp125.FeedWithWhitelist_Whitelist, held143) // opaque call: only private locals keep their facts
+    inhale acc(tmp125.FeedWithWhitelist_Whitelist, held143)
+    held144 := perm(feedWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held144) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held144)
+    held145 := perm(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held145) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held145)
+    held146 := perm(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held146) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held146)
+    held147 := perm(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held147) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held147)
+    held148 := perm(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held148) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held148)
+    held149 := perm(instanceWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held149) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held149)
+    held150 := perm(tmp126.FeedWithWhitelist_Feed)
+    exhale acc(tmp126.FeedWithWhitelist_Feed, held150) // opaque call: only private locals keep their facts
+    inhale acc(tmp126.FeedWithWhitelist_Feed, held150)
+    held151 := perm(tmp126.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp126.FeedWithWhitelist_Whitelist, held151) // opaque call: only private locals keep their facts
+    inhale acc(tmp126.FeedWithWhitelist_Whitelist, held151)
+    held152 := perm(instanceWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held152) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held152)
+    held153 := perm(instanceWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held153) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held153)
+    held154 := perm(tmp127.FeedWithWhitelist_Feed)
+    exhale acc(tmp127.FeedWithWhitelist_Feed, held154) // opaque call: only private locals keep their facts
+    inhale acc(tmp127.FeedWithWhitelist_Feed, held154)
+    held155 := perm(tmp127.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp127.FeedWithWhitelist_Whitelist, held155) // opaque call: only private locals keep their facts
+    inhale acc(tmp127.FeedWithWhitelist_Whitelist, held155)
+    held156 := perm(instanceWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held156) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held156)
+    label opq_w19
+    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w19](perm(Tree(opq_q0))))
+    label opq_w20
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
+    if (tmp123) {
+      tmp157 := Whitelist_HasAddress(feedWhitelist, address_XXX)
+      if (perm(feedWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp158 := feedWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp158 := null
+    }
+      if (perm(feedWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp159 := feedWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp159 := null
+    }
+      if (perm(instanceWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp160 := instanceWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp160 := null
+    }
+      if (perm(instanceWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp161 := instanceWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp161 := null
+    }
+      slot_reentry()
+      label opq_f162
+      exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f162](perm(hr0.FeedWithWhitelist_Feed)))
+      label opq_f163
+      exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f163](perm(hr0.FeedWithWhitelist_Whitelist)))
+      label opq_f164
+      exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f164](perm(hr0.FeedWithWhitelist_Feed)))
+      label opq_f165
+      exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f165](perm(hr0.FeedWithWhitelist_Whitelist)))
+      held166 := perm(instanceWhitelistedOverride.ptr_Bool)
+      exhale acc(instanceWhitelistedOverride.ptr_Bool, held166) // opaque call: only private locals keep their facts
+      inhale acc(instanceWhitelistedOverride.ptr_Bool, held166)
+      held167 := perm(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+      exhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held167) // opaque call: only private locals keep their facts
+      inhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held167)
+      held168 := perm(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+      exhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held168) // opaque call: only private locals keep their facts
+      inhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held168)
+      held169 := perm(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed)
+      exhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held169) // opaque call: only private locals keep their facts
+      inhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held169)
+      held170 := perm(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist)
+      exhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held170) // opaque call: only private locals keep their facts
+      inhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held170)
+      held171 := perm(feedWhitelist.FeedWithWhitelist_Feed)
+      exhale acc(feedWhitelist.FeedWithWhitelist_Feed, held171) // opaque call: only private locals keep their facts
+      inhale acc(feedWhitelist.FeedWithWhitelist_Feed, held171)
+      held172 := perm(tmp158.FeedWithWhitelist_Feed)
+      exhale acc(tmp158.FeedWithWhitelist_Feed, held172) // opaque call: only private locals keep their facts
+      inhale acc(tmp158.FeedWithWhitelist_Feed, held172)
+      held173 := perm(tmp158.FeedWithWhitelist_Whitelist)
+      exhale acc(tmp158.FeedWithWhitelist_Whitelist, held173) // opaque call: only private locals keep their facts
+      inhale acc(tmp158.FeedWithWhitelist_Whitelist, held173)
+      held174 := perm(feedWhitelist.FeedWithWhitelist_Whitelist)
+      exhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held174) // opaque call: only private locals keep their facts
+      inhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held174)
+      held175 := perm(feedWhitelist.FeedWithWhitelist_Feed)
+      exhale acc(feedWhitelist.FeedWithWhitelist_Feed, held175) // opaque call: only private locals keep their facts
+      inhale acc(feedWhitelist.FeedWithWhitelist_Feed, held175)
+      held176 := perm(tmp159.FeedWithWhitelist_Feed)
+      exhale acc(tmp159.FeedWithWhitelist_Feed, held176) // opaque call: only private locals keep their facts
+      inhale acc(tmp159.FeedWithWhitelist_Feed, held176)
+      held177 := perm(tmp159.FeedWithWhitelist_Whitelist)
+      exhale acc(tmp159.FeedWithWhitelist_Whitelist, held177) // opaque call: only private locals keep their facts
+      inhale acc(tmp159.FeedWithWhitelist_Whitelist, held177)
+      held178 := perm(feedWhitelist.FeedWithWhitelist_Whitelist)
+      exhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held178) // opaque call: only private locals keep their facts
+      inhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held178)
+      held179 := perm(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+      exhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held179) // opaque call: only private locals keep their facts
+      inhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held179)
+      held180 := perm(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+      exhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held180) // opaque call: only private locals keep their facts
+      inhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held180)
+      held181 := perm(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed)
+      exhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held181) // opaque call: only private locals keep their facts
+      inhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held181)
+      held182 := perm(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist)
+      exhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held182) // opaque call: only private locals keep their facts
+      inhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held182)
+      held183 := perm(instanceWhitelist.FeedWithWhitelist_Feed)
+      exhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held183) // opaque call: only private locals keep their facts
+      inhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held183)
+      held184 := perm(tmp160.FeedWithWhitelist_Feed)
+      exhale acc(tmp160.FeedWithWhitelist_Feed, held184) // opaque call: only private locals keep their facts
+      inhale acc(tmp160.FeedWithWhitelist_Feed, held184)
+      held185 := perm(tmp160.FeedWithWhitelist_Whitelist)
+      exhale acc(tmp160.FeedWithWhitelist_Whitelist, held185) // opaque call: only private locals keep their facts
+      inhale acc(tmp160.FeedWithWhitelist_Whitelist, held185)
+      held186 := perm(instanceWhitelist.FeedWithWhitelist_Whitelist)
+      exhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held186) // opaque call: only private locals keep their facts
+      inhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held186)
+      held187 := perm(instanceWhitelist.FeedWithWhitelist_Feed)
+      exhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held187) // opaque call: only private locals keep their facts
+      inhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held187)
+      held188 := perm(tmp161.FeedWithWhitelist_Feed)
+      exhale acc(tmp161.FeedWithWhitelist_Feed, held188) // opaque call: only private locals keep their facts
+      inhale acc(tmp161.FeedWithWhitelist_Feed, held188)
+      held189 := perm(tmp161.FeedWithWhitelist_Whitelist)
+      exhale acc(tmp161.FeedWithWhitelist_Whitelist, held189) // opaque call: only private locals keep their facts
+      inhale acc(tmp161.FeedWithWhitelist_Whitelist, held189)
+      held190 := perm(instanceWhitelist.FeedWithWhitelist_Whitelist)
+      exhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held190) // opaque call: only private locals keep their facts
+      inhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held190)
+      label opq_w21
+      exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+      inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w21](perm(Tree(opq_q0))))
+      label opq_w22
+      exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+      inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
+    }
+    if ((tmp123 && (!tmp157))) {
+      res0 := false
+      goto ret_end
+    }
+    tmp191 := Whitelist_HasDefinition(feedWhitelist)
+    if (perm(feedWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp192 := feedWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp192 := null
+    }
+    if (perm(feedWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp193 := feedWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp193 := null
+    }
+    if (perm(instanceWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp194 := instanceWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp194 := null
+    }
+    if (perm(instanceWhitelist.FeedWithWhitelist_Feed) > none) {
+      tmp195 := instanceWhitelist.FeedWithWhitelist_Feed
+    } else {
+      tmp195 := null
+    }
+    slot_reentry()
+    label opq_f196
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f196](perm(hr0.FeedWithWhitelist_Feed)))
+    label opq_f197
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f197](perm(hr0.FeedWithWhitelist_Whitelist)))
+    label opq_f198
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f198](perm(hr0.FeedWithWhitelist_Feed)))
+    label opq_f199
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f199](perm(hr0.FeedWithWhitelist_Whitelist)))
+    held200 := perm(instanceWhitelistedOverride.ptr_Bool)
+    exhale acc(instanceWhitelistedOverride.ptr_Bool, held200) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelistedOverride.ptr_Bool, held200)
+    held201 := perm(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held201) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held201)
+    held202 := perm(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held202) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held202)
+    held203 := perm(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held203) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held203)
+    held204 := perm(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held204) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held204)
+    held205 := perm(feedWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Feed, held205) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Feed, held205)
+    held206 := perm(tmp192.FeedWithWhitelist_Feed)
+    exhale acc(tmp192.FeedWithWhitelist_Feed, held206) // opaque call: only private locals keep their facts
+    inhale acc(tmp192.FeedWithWhitelist_Feed, held206)
+    held207 := perm(tmp192.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp192.FeedWithWhitelist_Whitelist, held207) // opaque call: only private locals keep their facts
+    inhale acc(tmp192.FeedWithWhitelist_Whitelist, held207)
+    held208 := perm(feedWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held208) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held208)
+    held209 := perm(feedWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Feed, held209) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Feed, held209)
+    held210 := perm(tmp193.FeedWithWhitelist_Feed)
+    exhale acc(tmp193.FeedWithWhitelist_Feed, held210) // opaque call: only private locals keep their facts
+    inhale acc(tmp193.FeedWithWhitelist_Feed, held210)
+    held211 := perm(tmp193.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp193.FeedWithWhitelist_Whitelist, held211) // opaque call: only private locals keep their facts
+    inhale acc(tmp193.FeedWithWhitelist_Whitelist, held211)
+    held212 := perm(feedWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held212) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held212)
+    held213 := perm(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held213) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held213)
+    held214 := perm(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held214) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held214)
+    held215 := perm(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held215) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held215)
+    held216 := perm(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held216) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held216)
+    held217 := perm(instanceWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held217) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held217)
+    held218 := perm(tmp194.FeedWithWhitelist_Feed)
+    exhale acc(tmp194.FeedWithWhitelist_Feed, held218) // opaque call: only private locals keep their facts
+    inhale acc(tmp194.FeedWithWhitelist_Feed, held218)
+    held219 := perm(tmp194.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp194.FeedWithWhitelist_Whitelist, held219) // opaque call: only private locals keep their facts
+    inhale acc(tmp194.FeedWithWhitelist_Whitelist, held219)
+    held220 := perm(instanceWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held220) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held220)
+    held221 := perm(instanceWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held221) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held221)
+    held222 := perm(tmp195.FeedWithWhitelist_Feed)
+    exhale acc(tmp195.FeedWithWhitelist_Feed, held222) // opaque call: only private locals keep their facts
+    inhale acc(tmp195.FeedWithWhitelist_Feed, held222)
+    held223 := perm(tmp195.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp195.FeedWithWhitelist_Whitelist, held223) // opaque call: only private locals keep their facts
+    inhale acc(tmp195.FeedWithWhitelist_Whitelist, held223)
+    held224 := perm(instanceWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held224) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held224)
+    label opq_w23
+    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w23](perm(Tree(opq_q0))))
+    label opq_w24
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
+    if (tmp191) {
+      res0 := true
+      goto ret_end
+    }
+  }
+  if ((instanceWhitelistedOverride != null)) {
+    res0 := instanceWhitelistedOverride.ptr_Bool
+    goto ret_end
+  }
+  tmp225 := (instanceWhitelist == null)
+  if (!(tmp225)) {
+    tmp226 := Whitelist_HasDefinition(instanceWhitelist)
+    if (perm(feedWhitelist.FeedWithWhitelist_Feed) > none) {
+    tmp227 := feedWhitelist.FeedWithWhitelist_Feed
+  } else {
+    tmp227 := null
+  }
+    if (perm(feedWhitelist.FeedWithWhitelist_Feed) > none) {
+    tmp228 := feedWhitelist.FeedWithWhitelist_Feed
+  } else {
+    tmp228 := null
+  }
+    if (perm(instanceWhitelist.FeedWithWhitelist_Feed) > none) {
+    tmp229 := instanceWhitelist.FeedWithWhitelist_Feed
+  } else {
+    tmp229 := null
+  }
+    if (perm(instanceWhitelist.FeedWithWhitelist_Feed) > none) {
+    tmp230 := instanceWhitelist.FeedWithWhitelist_Feed
+  } else {
+    tmp230 := null
+  }
+    slot_reentry()
+    label opq_f231
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f231](perm(hr0.FeedWithWhitelist_Feed)))
+    label opq_f232
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f232](perm(hr0.FeedWithWhitelist_Whitelist)))
+    label opq_f233
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f233](perm(hr0.FeedWithWhitelist_Feed)))
+    label opq_f234
+    exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f234](perm(hr0.FeedWithWhitelist_Whitelist)))
+    held235 := perm(instanceWhitelistedOverride.ptr_Bool)
+    exhale acc(instanceWhitelistedOverride.ptr_Bool, held235) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelistedOverride.ptr_Bool, held235)
+    held236 := perm(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held236) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held236)
+    held237 := perm(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held237) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held237)
+    held238 := perm(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held238) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held238)
+    held239 := perm(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held239) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held239)
+    held240 := perm(feedWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Feed, held240) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Feed, held240)
+    held241 := perm(tmp227.FeedWithWhitelist_Feed)
+    exhale acc(tmp227.FeedWithWhitelist_Feed, held241) // opaque call: only private locals keep their facts
+    inhale acc(tmp227.FeedWithWhitelist_Feed, held241)
+    held242 := perm(tmp227.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp227.FeedWithWhitelist_Whitelist, held242) // opaque call: only private locals keep their facts
+    inhale acc(tmp227.FeedWithWhitelist_Whitelist, held242)
+    held243 := perm(feedWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held243) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held243)
+    held244 := perm(feedWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Feed, held244) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Feed, held244)
+    held245 := perm(tmp228.FeedWithWhitelist_Feed)
+    exhale acc(tmp228.FeedWithWhitelist_Feed, held245) // opaque call: only private locals keep their facts
+    inhale acc(tmp228.FeedWithWhitelist_Feed, held245)
+    held246 := perm(tmp228.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp228.FeedWithWhitelist_Whitelist, held246) // opaque call: only private locals keep their facts
+    inhale acc(tmp228.FeedWithWhitelist_Whitelist, held246)
+    held247 := perm(feedWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held247) // opaque call: only private locals keep their facts
+    inhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held247)
+    held248 := perm(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held248) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held248)
+    held249 := perm(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held249) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held249)
+    held250 := perm(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed)
+    exhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held250) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held250)
+    held251 := perm(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist)
+    exhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held251) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held251)
+    held252 := perm(instanceWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held252) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held252)
+    held253 := perm(tmp229.FeedWithWhitelist_Feed)
+    exhale acc(tmp229.FeedWithWhitelist_Feed, held253) // opaque call: only private locals keep their facts
+    inhale acc(tmp229.FeedWithWhitelist_Feed, held253)
+    held254 := perm(tmp229.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp229.FeedWithWhitelist_Whitelist, held254) // opaque call: only private locals keep their facts
+    inhale acc(tmp229.FeedWithWhitelist_Whitelist, held254)
+    held255 := perm(instanceWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held255) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held255)
+    held256 := perm(instanceWhitelist.FeedWithWhitelist_Feed)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held256) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held256)
+    held257 := perm(tmp230.FeedWithWhitelist_Feed)
+    exhale acc(tmp230.FeedWithWhitelist_Feed, held257) // opaque call: only private locals keep their facts
+    inhale acc(tmp230.FeedWithWhitelist_Feed, held257)
+    held258 := perm(tmp230.FeedWithWhitelist_Whitelist)
+    exhale acc(tmp230.FeedWithWhitelist_Whitelist, held258) // opaque call: only private locals keep their facts
+    inhale acc(tmp230.FeedWithWhitelist_Whitelist, held258)
+    held259 := perm(instanceWhitelist.FeedWithWhitelist_Whitelist)
+    exhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held259) // opaque call: only private locals keep their facts
+    inhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held259)
+    label opq_w25
+    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w25](perm(Tree(opq_q0))))
+    label opq_w26
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w26](perm(ClosureEnv(opq_q0))))
+  }
+  if ((tmp225 || (!tmp226))) {
+    res0 := true
+    goto ret_end
+  }
+  tmp260 := Whitelist_HasAddress(instanceWhitelist, address_XXX)
+  if (perm(feedWhitelist.FeedWithWhitelist_Feed) > none) {
+    tmp261 := feedWhitelist.FeedWithWhitelist_Feed
+  } else {
+    tmp261 := null
+  }
+  if (perm(feedWhitelist.FeedWithWhitelist_Feed) > none) {
+    tmp262 := feedWhitelist.FeedWithWhitelist_Feed
+  } else {
+    tmp262 := null
+  }
+  if (perm(instanceWhitelist.FeedWithWhitelist_Feed) > none) {
+    tmp263 := instanceWhitelist.FeedWithWhitelist_Feed
+  } else {
+    tmp263 := null
+  }
+  if (perm(instanceWhitelist.FeedWithWhitelist_Feed) > none) {
+    tmp264 := instanceWhitelist.FeedWithWhitelist_Feed
+  } else {
+    tmp264 := null
+  }
+  slot_reentry()
+  label opq_f265
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f265](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f266
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f266](perm(hr0.FeedWithWhitelist_Whitelist)))
+  label opq_f267
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f267](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f268
+  exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f268](perm(hr0.FeedWithWhitelist_Whitelist)))
+  held269 := perm(instanceWhitelistedOverride.ptr_Bool)
+  exhale acc(instanceWhitelistedOverride.ptr_Bool, held269) // opaque call: only private locals keep their facts
+  inhale acc(instanceWhitelistedOverride.ptr_Bool, held269)
+  held270 := perm(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+  exhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held270) // opaque call: only private locals keep their facts
+  inhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held270)
+  held271 := perm(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+  exhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held271) // opaque call: only private locals keep their facts
+  inhale acc(unbox_FeedWithWhitelist(feedWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held271)
+  held272 := perm(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed)
+  exhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held272) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held272)
+  held273 := perm(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist)
+  exhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held273) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anon244f7d57fec79798(feedWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held273)
+  held274 := perm(feedWhitelist.FeedWithWhitelist_Feed)
+  exhale acc(feedWhitelist.FeedWithWhitelist_Feed, held274) // opaque call: only private locals keep their facts
+  inhale acc(feedWhitelist.FeedWithWhitelist_Feed, held274)
+  held275 := perm(tmp261.FeedWithWhitelist_Feed)
+  exhale acc(tmp261.FeedWithWhitelist_Feed, held275) // opaque call: only private locals keep their facts
+  inhale acc(tmp261.FeedWithWhitelist_Feed, held275)
+  held276 := perm(tmp261.FeedWithWhitelist_Whitelist)
+  exhale acc(tmp261.FeedWithWhitelist_Whitelist, held276) // opaque call: only private locals keep their facts
+  inhale acc(tmp261.FeedWithWhitelist_Whitelist, held276)
+  held277 := perm(feedWhitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held277) // opaque call: only private locals keep their facts
+  inhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held277)
+  held278 := perm(feedWhitelist.FeedWithWhitelist_Feed)
+  exhale acc(feedWhitelist.FeedWithWhitelist_Feed, held278) // opaque call: only private locals keep their facts
+  inhale acc(feedWhitelist.FeedWithWhitelist_Feed, held278)
+  held279 := perm(tmp262.FeedWithWhitelist_Feed)
+  exhale acc(tmp262.FeedWithWhitelist_Feed, held279) // opaque call: only private locals keep their facts
+  inhale acc(tmp262.FeedWithWhitelist_Feed, held279)
+  held280 := perm(tmp262.FeedWithWhitelist_Whitelist)
+  exhale acc(tmp262.FeedWithWhitelist_Whitelist, held280) // opaque call: only private locals keep their facts
+  inhale acc(tmp262.FeedWithWhitelist_Whitelist, held280)
+  held281 := perm(feedWhitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held281) // opaque call: only private locals keep their facts
+  inhale acc(feedWhitelist.FeedWithWhitelist_Whitelist, held281)
+  held282 := perm(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed)
+  exhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held282) // opaque call: only private locals keep their facts
+  inhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Feed, held282)
+  held283 := perm(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist)
+  exhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held283) // opaque call: only private locals keep their facts
+  inhale acc(unbox_FeedWithWhitelist(instanceWhitelist).FeedWithWhitelist_v_Feed.FeedWithWhitelist_Whitelist, held283)
+  held284 := perm(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed)
+  exhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held284) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Feed, held284)
+  held285 := perm(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist)
+  exhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held285) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anon244f7d57fec79798(instanceWhitelist).anon244f7d57fec79798_v_Feed.FeedWithWhitelist_Whitelist, held285)
+  held286 := perm(instanceWhitelist.FeedWithWhitelist_Feed)
+  exhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held286) // opaque call: only private locals keep their facts
+  inhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held286)
+  held287 := perm(tmp263.FeedWithWhitelist_Feed)
+  exhale acc(tmp263.FeedWithWhitelist_Feed, held287) // opaque call: only private locals keep their facts
+  inhale acc(tmp263.FeedWithWhitelist_Feed, held287)
+  held288 := perm(tmp263.FeedWithWhitelist_Whitelist)
+  exhale acc(tmp263.FeedWithWhitelist_Whitelist, held288) // opaque call: only private locals keep their facts
+  inhale acc(tmp263.FeedWithWhitelist_Whitelist, held288)
+  held289 := perm(instanceWhitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held289) // opaque call: only private locals keep their facts
+  inhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held289)
+  held290 := perm(instanceWhitelist.FeedWithWhitelist_Feed)
+  exhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held290) // opaque call: only private locals keep their facts
+  inhale acc(instanceWhitelist.FeedWithWhitelist_Feed, held290)
+  held291 := perm(tmp264.FeedWithWhitelist_Feed)
+  exhale acc(tmp264.FeedWithWhitelist_Feed, held291) // opaque call: only private locals keep their facts
+  inhale acc(tmp264.FeedWithWhitelist_Feed, held291)
+  held292 := perm(tmp264.FeedWithWhitelist_Whitelist)
+  exhale acc(tmp264.FeedWithWhitelist_Whitelist, held292) // opaque call: only private locals keep their facts
+  inhale acc(tmp264.FeedWithWhitelist_Whitelist, held292)
+  held293 := perm(instanceWhitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held293) // opaque call: only private locals keep their facts
+  inhale acc(instanceWhitelist.FeedWithWhitelist_Whitelist, held293)
+  label opq_w27
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w27](perm(Tree(opq_q0))))
+  label opq_w28
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w28](perm(ClosureEnv(opq_q0))))
+  res0 := tmp260
+  label ret_end
+}

@@ -20,14 +20,15 @@
         "lines": 373
       }
     ],
-    "coverage": "39 of 39 exported functions of gno.land/r/gov/dao"
+    "coverage": "36 of 39 exported functions of gno.land/r/gov/dao"
   },
   "prover": {
     "name": "gnoprove",
-    "version": "(devel)",
+    "version": "0.0.0-dev",
     "commit": "unknown",
     "args": [
-      "-speclib=spec"
+      "-partial=true",
+      "-speclib=corpus/gno.land/r/gov/dao/spec"
     ]
   },
   "backend": {
@@ -35,9 +36,16 @@
     "z3": "5.3.3",
     "timeout": "10m0s"
   },
+  "backends": {
+    "silicon": {
+      "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+      "z3": "5.3.3",
+      "timeout": "10m0s"
+    }
+  },
   "result": {
-    "verdict": "PARTIAL",
-    "summary": "41 of 41 functions proved on 32 premises assumed that nothing checks, 13 premises assumed and tested on the VM by an oracle (check-premises.sh), 10 places where a dynamic call made the model forget state, 6 reads assumed to be functions; vacuity PASS/PASS",
+    "verdict": "FAILED",
+    "summary": "the backend did not verify this file; vacuity PASS/NOT-CHECKED",
     "proved": [
       "(*Proposal).AllowedDAOs",
       "(*Proposal).Author",
@@ -49,7 +57,6 @@
       "(*ProposalRequest).Filter",
       "(*ProposalRequest).Title",
       "(*Proposals).GetProposal",
-      "(*Proposals).SetProposal",
       "(*SafeExecutor).CreationRealm",
       "(*SafeExecutor).Execute",
       "(*SafeExecutor).String",
@@ -58,7 +65,6 @@
       "(*SimpleExecutor).String",
       "(ProposalID).String",
       "AllowedDAOs",
-      "CreateProposal",
       "ExecuteOrRejectProposal",
       "ExecuteProposal",
       "GetProposal",
@@ -77,12 +83,16 @@
       "NewVoteRequestWithMetadata",
       "Render",
       "UpdateImpl",
-      "VoteOnProposal",
-      "executeProposal",
       "init"
     ],
-    "assumed": [],
-    "notCovered": [],
+    "assumed": [
+      "(*Proposals).SetProposal"
+    ],
+    "notCovered": [
+      "CreateProposal",
+      "VoteOnProposal",
+      "executeProposal"
+    ],
     "premises": [
       "CreateProposal: the realm's own table: SetProposal, called only here, is the one writer of its seq (raw inhale)",
       "GetProposal: proposals is set once at genesis and only read: its tree pointer is readable (raw inhale)",
@@ -118,6 +128,7 @@
       "separation: ps assumed disjoint from package state and from the other permissions of (*Proposals).SetProposal"
     ],
     "premisesTested": [
+      "chain_Emit",
       "dao: allowedDAOs holds only objects passed to this realm's entries: unreal at entry and this realm's once stored (fresh-argument premise, gno-interrealm-v2 §3.2); a caller realm passing a persisted object of its own is outside this certificate",
       "gno0p9_realm_IsCode",
       "gno0p9_realm_IsUser",
@@ -143,18 +154,25 @@
     "reentrancy": [
       "(*Proposal).ExecutorCreationRealm at Executor.CreationRealm: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(p.Proposal_executor)",
       "(*Proposal).ExecutorString at Executor.String: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(p.Proposal_executor)",
+      "(*Proposals).GetProposal: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(ps.Proposals_BPTree)",
       "(*SafeExecutor).CreationRealm at Executor.CreationRealm: acc(e.SafeExecutor_e), each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off)",
       "(*SafeExecutor).Execute at Executor.Execute: acc(e.SafeExecutor_e), each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off)",
       "(*SafeExecutor).String at Executor.String: acc(e.SafeExecutor_e), each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off)",
       "(*SimpleExecutor).Execute: acc(e.SimpleExecutor_callback), each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off)",
-      "CreateProposal at DAO.PostCreateProposal, DAO.PreCreateProposal: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)",
-      "Render at DAO.Render: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)",
-      "VoteOnProposal at DAO.VoteOnProposal: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)",
-      "executeProposal at DAO.ExecuteProposal, DAO.PreExecuteProposal: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)"
+      "(ProposalID).String: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off)",
+      "ExecuteOrRejectProposal: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)",
+      "ExecuteProposal: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)",
+      "GetProposal: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)",
+      "MustCreateProposal: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)",
+      "MustGetProposal: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)",
+      "MustVoteOnProposal: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)",
+      "MustVoteOnProposalSimple: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)",
+      "NewProposals: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off)",
+      "Render at DAO.Render: each element of globals().glob_allowedDAOs, acc(globals().glob_allowedDAOs), acc(globals().glob_allowedDAOs.slice_arr), acc(globals().glob_allowedDAOs.slice_cap), acc(globals().glob_allowedDAOs.slice_len), acc(globals().glob_allowedDAOs.slice_off), acc(globals().glob_dao)"
     ],
     "measures": [
       "AllowedDAOs: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
-      "CreateProposal: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "CreateProposal: no body, so nothing checks it terminates (an assumed or external stub)",
       "DAO_ExecuteProposal: no body, so nothing checks it terminates (an assumed or external stub)",
       "DAO_PostCreateProposal: no body, so nothing checks it terminates (an assumed or external stub)",
       "DAO_PreCreateProposal: no body, so nothing checks it terminates (an assumed or external stub)",
@@ -191,7 +209,7 @@
       "Proposal_ExecutorString: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "Proposal_Title: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "Proposals_GetProposal: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
-      "Proposals_SetProposal: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Proposals_SetProposal: no body, so nothing checks it terminates (an assumed or external stub)",
       "Render: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "SafeExecutor_CreationRealm: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "SafeExecutor_Execute: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
@@ -200,7 +218,7 @@
       "SimpleExecutor_Execute: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "SimpleExecutor_String: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "UpdateImpl: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
-      "VoteOnProposal: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "VoteOnProposal: no body, so nothing checks it terminates (an assumed or external stub)",
       "appendAllStr: no body, so nothing checks it terminates (an assumed or external stub)",
       "bptree_BPTree_Get: no body, so nothing checks it terminates (an assumed or external stub)",
       "bptree_BPTree_Set_g: no body, so nothing checks it terminates (an assumed or external stub)",
@@ -211,7 +229,7 @@
       "cross: no body, so nothing checks it terminates (an assumed or external stub)",
       "entry: terminates (not recursive, no measure needed)",
       "errors_New: no body, so nothing checks it terminates (an assumed or external stub)",
-      "executeProposal: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "executeProposal: no body, so nothing checks it terminates (an assumed or external stub)",
       "fnvalue_Ref_r_Ref: no body, so nothing checks it terminates (an assumed or external stub)",
       "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
       "gnoQuo: terminates (not recursive, no measure needed)",
@@ -220,14 +238,17 @@
       "listed: terminates (not recursive, no measure needed)",
       "seqid_ID_Next: no body, so nothing checks it terminates (an assumed or external stub)",
       "seqid_ID_String: no body, so nothing checks it terminates (an assumed or external stub)",
+      "slot_reentry: no body, so nothing checks it terminates (an assumed or external stub)",
       "strEmpty: (no measure: terminates in one step)",
       "strLt: |a|",
+      "strLtIrreflF: |a|",
       "strLtTotal: |a|",
+      "strLtTotalF: |a|",
       "strLtTrans: |a|",
+      "strLtTransF: |a|",
       "strconv_Atoi: no body, so nothing checks it terminates (an assumed or external stub)",
       "strconv_FormatInt: no body, so nothing checks it terminates (an assumed or external stub)",
       "ufmt_Sprintf_2: no body, so nothing checks it terminates (an assumed or external stub)",
-      "wrapI64: terminates (not recursive, no measure needed)",
       "wrapU64: terminates (not recursive, no measure needed)",
       "32 bodiless functions (uninterpreted, nothing runs)"
     ],
@@ -249,13 +270,38 @@
         "clause": "acc(r.UpdateRequest_v_AllowedDAOs.slice_arr) \u0026\u0026 acc(r.UpdateRequest_v_AllowedDAOs.slice_off) \u0026\u0026 acc(r.UpdateRequest_v_AllowedDAOs.slice_len) \u0026\u0026 acc(r.UpdateRequest_v_AllowedDAOs.slice_cap) \u0026\u0026 0 \u003c= r.UpdateRequest_v_AllowedDAOs.slice_off \u0026\u0026 r.UpdateRequest_v_AllowedDAOs.slice_len \u003c= r.UpdateRequest_v_AllowedDAOs.slice_cap \u0026\u0026 (forall q: Int :: { aloc(r.UpdateRequest_v_AllowedDAOs.slice_arr, q) } r.UpdateRequest_v_AllowedDAOs.slice_off \u003c= q \u0026\u0026 q \u003c r.UpdateRequest_v_AllowedDAOs.slice_off + r.UpdateRequest_v_AllowedDAOs.slice_cap ==\u003e acc(aloc(r.UpdateRequest_v_AllowedDAOs.slice_arr, q).elem_Str))"
       }
     ],
+    "nopanic": [],
     "callbacks": [],
-    "refused": [],
+    "refused": [
+      "112: passing r to dao.VoteOnProposal is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name",
+      "155: passing p to ps.Set is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name",
+      "285: passing prop.executor to dao.ExecuteProposal is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name",
+      "75: passing r to dao.PreCreateProposal is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name",
+      "90: passing r to dao.PostCreateProposal is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name"
+    ],
     "vacuity": {
       "contracts": "PASS",
-      "bodies": "PASS",
+      "bodies": "NOT-CHECKED",
       "vacuous": [],
-      "unread": []
+      "unread": [
+        "ExecuteOrRejectProposal",
+        "ExecuteProposal",
+        "GetProposal",
+        "MustCreateProposal",
+        "MustGetProposal",
+        "MustVoteOnProposal",
+        "MustVoteOnProposalSimple",
+        "NewProposals",
+        "ProposalID_String",
+        "Proposal_ExecutorCreationRealm",
+        "Proposal_ExecutorString",
+        "Proposals_GetProposal",
+        "SafeExecutor_CreationRealm",
+        "SafeExecutor_Execute",
+        "SafeExecutor_String",
+        "SimpleExecutor_Execute",
+        "UpdateImpl"
+      ]
     },
     "model": [
       "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",

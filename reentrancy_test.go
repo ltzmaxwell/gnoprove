@@ -231,10 +231,8 @@ func TestHavocForgetsEveryShare(t *testing.T) {
 }
 
 // TestFnvalueSlicePointerForget pins that a slice-of-pointer argument to an
-// opaque function-value call forgets the pointees before its elements, then
-// takes the pointees straight back with unknown values: the caller keeps
-// permission to its own pointee structure, so a handler writing rs[0].V still
-// changes what the caller's alias reads, without making the read fail.
+// opaque function-value call forgets its elements, then forgets every pointee
+// of the element type wide and takes them back with unknown values (T331).
 func TestFnvalueSlicePointerForget(t *testing.T) {
 	const src = "package demo\n\ntype Req struct{ V int }\n\n" +
 		"// @ ensures result == 0\nfunc run(cb func(rs []*Req)) (res int) {\n" +
@@ -247,16 +245,17 @@ func TestFnvalueSlicePointerForget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := strings.Index(vpr, "elem_Ref.Req_V")
+	i := strings.Index(vpr, "exhale forall hr0: Ref :: { hr0.Req_V }")
 	if i < 0 {
-		t.Fatalf("the pointee is not forgotten:\n%s", vpr)
+		t.Fatalf("the pointee is not forgotten type-wide:\n%s", vpr)
 	}
-	if j := strings.Index(vpr, "inhale (rs != null ==> (forall"); i >= j {
-		t.Errorf("the pointee forget must be exhaled before the take-back:\n%s", vpr)
+	if j := strings.Index(vpr, "inhale forall hr0: Ref :: { hr0.Req_V }"); i >= j {
+		t.Errorf("the pointee forget must be exhaled before its take-back:\n%s", vpr)
 	}
-	// T222: the opaque forget drops a term the dynamic forget already took (K1)
-	if got := forgetOrder(vpr, "elem_Ref.Req_V"); got != "PE" {
-		t.Errorf("want pointee then element, at the dynamic forget only, got %s:\n%s", got, vpr)
+	// T331: the pointee forget is type-wide, so the dynamic forget keeps only
+	// the element term; a per-slot pointee term would not be injective.
+	if got := forgetOrder(vpr, "elem_Ref.Req_V"); got != "E" {
+		t.Errorf("want the element term only at the dynamic forget, got %s:\n%s", got, vpr)
 	}
 }
 
@@ -818,6 +817,11 @@ func TestReexamT253ElseArmIsFullTerm(t *testing.T) {
 			t.Fatal(err)
 		}
 		if r := tr.refusals(); len(r) > 0 {
+			// T254 refuses any quantified snapshot inside a loop; q253loop
+			// is that shape, so the old pre-T254 expectation is gone.
+			if f == "testdata/opq/q253loop.gno" && strings.Contains(strings.Join(r, "\n"), "opaque call inside a loop") {
+				continue
+			}
 			t.Fatalf("%s refused: %v", f, r)
 		}
 		arms := guardedForgets(vpr)

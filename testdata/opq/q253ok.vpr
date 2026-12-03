@@ -289,8 +289,8 @@ predicate ClosureEnv(fval: Ref) {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l9(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l9(sk, i) } opqP_opq_l9(sk, i) >= none }
+  function opqP_opq_l10(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l10(sk, i) } opqP_opq_l10(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -308,12 +308,12 @@ method F(cb: Ref) returns (res0: Int)
   var tmp1: Ref
   var tmp2: Ref
   var s: Ref
-  var opqh4: Ref
-  var opqh5: Int
+  var opqh5: Ref
   var opqh6: Int
   var opqh7: Int
-  var opqg8: Bool
-  var opqs9: Ref
+  var opqh8: Int
+  var opqg9: Bool
+  var opqs10: Ref
   tmp0 := new(T_X)
   inhale typeOf(tmp0) == 1
   tmp0.T_X := 1
@@ -331,35 +331,36 @@ method F(cb: Ref) returns (res0: Int)
   s := tmp2
   fnvalue_r(cb)
   slot_reentry()
-  exhale (s != null ==> (forall hq0: Int :: { aloc(s.slice_arr, hq0) } s.slice_off <= hq0 && hq0 < s.slice_off + s.slice_cap ==> aloc(s.slice_arr, hq0).elem_Ref != null ==> (acc(aloc(s.slice_arr, hq0).elem_Ref.T_X)))) // opaque call: only private locals keep their facts
-  inhale (s != null ==> (forall hq0: Int :: { aloc(s.slice_arr, hq0) } s.slice_off <= hq0 && hq0 < s.slice_off + s.slice_cap ==> aloc(s.slice_arr, hq0).elem_Ref != null ==> (acc(aloc(s.slice_arr, hq0).elem_Ref.T_X)))) // opaque call: only private locals keep their facts
+  label opq_f4
+  exhale forall hr0: Ref :: { hr0.T_X } acc(hr0.T_X, perm(hr0.T_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.T_X } acc(hr0.T_X, old[opq_f4](perm(hr0.T_X)))
   if (s != null) {
     if (perm(s.slice_arr) > none && perm(s.slice_off) > none && perm(s.slice_len) > none && perm(s.slice_cap) > none) {
-      opqg8 := true
-      opqh4 := s.slice_arr
-      opqh5 := s.slice_off
-      opqh6 := s.slice_len
-      opqh7 := s.slice_cap
+      opqg9 := true
+      opqh5 := s.slice_arr
+      opqh6 := s.slice_off
+      opqh7 := s.slice_len
+      opqh8 := s.slice_cap
     } else {
-      opqg8 := false
-      opqh4 := null
-      opqh5 := 0
+      opqg9 := false
+      opqh5 := null
       opqh6 := 0
       opqh7 := 0
+      opqh8 := 0
     }
   } else {
-    opqg8 := false
-    opqh4 := null
-    opqh5 := 0
+    opqg9 := false
+    opqh5 := null
     opqh6 := 0
     opqh7 := 0
+    opqh8 := 0
   }
-  opqs9 := new()
-  if (opqg8) {
-    inhale (s != null ==> (forall hq1: Int :: { aloc(opqh4, hq1) } opqh5 <= hq1 && hq1 < opqh5 + opqh7 ==> opqP_opq_l9(opqs9, hq1) == perm(aloc(opqh4, hq1).elem_Ref)))
-    label opq_l9 // opaque call: only private locals keep their facts
-    exhale (s != null ==> (forall hq1: Int :: { aloc(opqh4, hq1) } opqh5 <= hq1 && hq1 < opqh5 + opqh7 ==> acc(aloc(opqh4, hq1).elem_Ref, opqP_opq_l9(opqs9, hq1)))) // opaque call: only private locals keep their facts
-    inhale (s != null ==> (forall hq1: Int :: { aloc(opqh4, hq1) } opqh5 <= hq1 && hq1 < opqh5 + opqh7 ==> acc(aloc(opqh4, hq1).elem_Ref, opqP_opq_l9(opqs9, hq1))))
+  opqs10 := new()
+  if (opqg9) {
+    inhale (s != null ==> (forall hq1: Int :: { aloc(opqh5, hq1) } opqh6 <= hq1 && hq1 < opqh6 + opqh8 ==> opqP_opq_l10(opqs10, hq1) == perm(aloc(opqh5, hq1).elem_Ref)))
+    label opq_l10 // opaque call: only private locals keep their facts
+    exhale (s != null ==> (forall hq1: Int :: { aloc(opqh5, hq1) } opqh6 <= hq1 && hq1 < opqh6 + opqh8 ==> acc(aloc(opqh5, hq1).elem_Ref, opqP_opq_l10(opqs10, hq1)))) // opaque call: only private locals keep their facts
+    inhale (s != null ==> (forall hq1: Int :: { aloc(opqh5, hq1) } opqh6 <= hq1 && hq1 < opqh6 + opqh8 ==> acc(aloc(opqh5, hq1).elem_Ref, opqP_opq_l10(opqs10, hq1))))
   } else {
     exhale (s != null ==> (forall hq1: Int :: { aloc(s.slice_arr, hq1) } s.slice_off <= hq1 && hq1 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, hq1).elem_Ref))) // opaque call: only private locals keep their facts
     inhale (s != null ==> (forall hq1: Int :: { aloc(s.slice_arr, hq1) } s.slice_off <= hq1 && hq1 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, hq1).elem_Ref)))
@@ -373,12 +374,12 @@ method F(cb: Ref) returns (res0: Int)
 
 method main()
 {
-  var tmp10: Ref
-  var tmp11: Int
-  tmp10 := new()
-  inhale closureTag(tmp10) == 1
-  fold ClosureEnv(tmp10)
-  tmp11 := F(tmp10)
+  var tmp11: Ref
+  var tmp12: Int
+  tmp11 := new()
+  inhale closureTag(tmp11) == 1
+  fold ClosureEnv(tmp11)
+  tmp12 := F(tmp11)
   slot_reentry()
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts

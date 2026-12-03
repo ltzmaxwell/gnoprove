@@ -124,6 +124,17 @@ func splitGhostDecls(block string) []string {
 	return out
 }
 
+// nestedGhostOpener reports the first line of a declaration that opens
+// another ghost block; a block declares one ghost (T325 A239).
+func nestedGhostOpener(src string) (string, bool) {
+	for _, line := range strings.Split(src, "\n") {
+		if t := strings.TrimSpace(line); strings.HasPrefix(t, "/*@") {
+			return t, true
+		}
+	}
+	return "", false
+}
+
 // braceDelta is the net brace depth one lexed line changes.
 func braceDelta(code string) int {
 	return strings.Count(code, "{") - strings.Count(code, "}")
@@ -267,6 +278,11 @@ func (t *translator) ghostDecl(src string) string {
 	if rest, ok := strings.CutPrefix(src, rawBlockMark); ok {
 		t.noteRawDecls(rest)
 		return rest // verbatim Viper
+	}
+	// A block declares one ghost. A nested opener is author text this parser
+	// cannot model, so refusing it beats dropping the text (T325 A239).
+	if line, ok := nestedGhostOpener(src); ok {
+		return t.ghostError(src, "a ghost block opens another `"+line+"`; a block declares one ghost and closes with @*/")
 	}
 	// A declaration's own comment comes through as part of it: keep it, and
 	// decide what to do from the first line that is not one.

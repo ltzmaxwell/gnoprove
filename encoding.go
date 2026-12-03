@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"go/types"
 	"math/big"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,6 +33,63 @@ func destructor(structName, field string) string {
 // fieldCollidesValue: a field called v declares T_v, the value encoding's
 // own name, so such a struct has no encoding that Viper can read.
 func fieldCollidesValue(n string) bool { return n == "v" || strings.HasPrefix(n, "v_") }
+
+// collidingValueField names the first field that would collide with the
+// struct's value encoding, if any.
+func collidingValueField(st *types.Struct) string {
+	for i := 0; i < st.NumFields(); i++ {
+		if n := st.Field(i).Name(); fieldCollidesValue(n) {
+			return n
+		}
+	}
+	return ""
+}
+
+// declaredInSiblingFile reports whether a named struct is declared in
+// another file of the package being translated. A struct from an imported
+// package is not one, however the importer names it.
+func (t *translator) declaredInSiblingFile(typ types.Type) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	if !ok || named.Obj() == nil || t.ti == nil || t.ti.pkg == nil || named.Obj().Pkg() != t.ti.pkg {
+		return false
+	}
+	f := t.ti.goFset.File(named.Obj().Pos())
+	return f != nil && filepath.Base(f.Name()) != t.ti.self
+}
+
+// refuseSiblingUse reports a use of a sibling struct whose field collides
+// with the value encoding, as typeDecl does at the declaration. A plain v
+// field collides only on the heap; a v_X field collides on every use.
+func (t *translator) refuseSiblingUse(typ types.Type, span gnolang.Span, heap bool) bool {
+	typ = types.Unalias(typ)
+	if ptr, ok := typ.(*types.Pointer); ok {
+		typ = types.Unalias(ptr.Elem())
+	}
+	if !t.declaredInSiblingFile(typ) {
+		return false
+	}
+	st, ok := typ.Underlying().(*types.Struct)
+	if !ok {
+		return false
+	}
+	field := collidingValueField(st)
+	if field == "" || (field == "v" && !heap) {
+		return false
+	}
+	name := t.structKeyOf(typ)
+	if slices.Contains(t.refusedSiblingValues, name) {
+		return true
+	}
+	t.refusedSiblingValues = append(t.refusedSiblingValues, name)
+	t.errorf(span, "a field named %s collides with the %s value type; rename it to translate this struct", field, adtName(name))
+	return true
+}
+
+// siblingValueFieldRefused reports whether a use refused a sibling struct
+// because one of its fields collides with the value encoding.
+func (t *translator) siblingValueFieldRefused(name string) bool {
+	return slices.Contains(t.refusedSiblingValues, name)
+}
 
 // refuseStruct records a struct whose encoding cannot be declared, so every
 // selector on it is refused rather than emitted with a name nothing declares.
@@ -294,6 +352,7 @@ func (t *translator) adtFor(typ types.Type) string {
 // global and ours are prefixed with the type.
 func (t *translator) ownerOf(x *gnolang.SelectorExpr) string {
 	if typ := t.ti.at(x.X.GetSpan()); isStructValue(typ) {
+		t.refuseSiblingUse(typ, x.GetSpan(), false)
 		if name := t.adtFor(typ); name != "" {
 			return strings.TrimSuffix(name, "_v")
 		}
@@ -301,7 +360,7 @@ func (t *translator) ownerOf(x *gnolang.SelectorExpr) string {
 	// A struct behind a pointer: its heap fields are named by the QUALIFIED
 	// type name, the one allocation uses too. The bare name is not unique.
 	if name := t.typeNameOf(t.ti.at(x.X.GetSpan())); name != "" && structNameOfGo(t.ti.at(x.X.GetSpan())) != "" {
-		t.heapFieldsFor(name, t.ti.at(x.X.GetSpan()))
+		t.heapFieldsFor(name, t.ti.at(x.X.GetSpan()), x.GetSpan())
 		return name
 	}
 	if typ := strings.TrimPrefix(t.gnoTypeOf(x.X), "*"); typ != "" && t.structs[typ] {
@@ -321,6 +380,7 @@ func (t *translator) viperType(expr gnolang.Expr) string {
 	// named types from other files, and Gno's own vocabulary through the
 	// builtins shim.
 	if typ := t.ti.at(expr.GetSpan()); typ != nil {
+		t.refuseSiblingUse(typ, expr.GetSpan(), false)
 		if t.frameMode() && isRuntimeRealmType(typ) {
 			return "Ref"
 		}
@@ -554,8 +614,15 @@ func (t *translator) boxing(key, viper string) (heap, held, cell string) {
 	return "Ref", "Ref", ""
 }
 
-// cellName is the heap cell standing for an addressed variable.
-func cellName(name string) string { return name + "_c" }
+// cellName is the heap cell standing for an addressed variable. A cell whose
+// spelling is a name the body uses gets a $, which no Gno name can hold.
+func (t *translator) cellName(name string) string {
+	cell := name + "_c"
+	if len(t.localGo[cell]) > 0 || len(t.localObj[cell]) > 0 {
+		cell += "$"
+	}
+	return cell
+}
 
 // pointeeField gives the cell field a dereference of e reads, or "" when e
 // points at a struct, whose fields are locations in their own right.
@@ -604,10 +671,14 @@ func nonNil(typ types.Type) types.Type {
 // specification mentioning a type the code never touched still type-checks.
 func (t *translator) heapOrAdt(typ types.Type) { t.adtFor(typ) }
 
+// noSpan marks a heap-field request with no expression to blame: a
+// speculative lookup, which must not report a collision.
+var noSpan gnolang.Span
+
 // heapFieldsFor declares the heap fields of a struct reached through a
 // pointer whose type is declared in another file or package. Without them
 // every selector on it is an undeclared field.
-func (t *translator) heapFieldsFor(name string, typ types.Type) {
+func (t *translator) heapFieldsFor(name string, typ types.Type, span gnolang.Span) {
 	key := "fields " + name
 	if name == "" || typ == nil || t.structs[name] || t.extern[key] != "" {
 		return
@@ -620,13 +691,14 @@ func (t *translator) heapFieldsFor(name string, typ types.Type) {
 	if !ok {
 		return
 	}
-	if t.structKeyOf(under) == name {
-		for i := 0; i < st.NumFields(); i++ {
-			if fieldCollidesValue(st.Field(i).Name()) {
-				t.refuseStruct(name)
-				return
-			}
+	if field := collidingValueField(st); field != "" && t.structKeyOf(under) == name {
+		// A sibling struct's heap field would be named after the value
+		// encoding, so say it here rather than emit a field nothing declares.
+		if span.Pos.Line > 0 && t.declaredInSiblingFile(under) {
+			t.errorf(span, "a field named %s collides with the %s value type; rename it to translate this struct", field, adtName(name))
 		}
+		t.refuseStruct(name)
+		return
 	}
 
 	var b strings.Builder

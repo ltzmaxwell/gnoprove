@@ -318,15 +318,15 @@ func (t *translator) cellLocs(name string) []string {
 		}
 	}
 	if cell, ok := t.boxed[name]; ok {
-		return []string{cellName(name) + "." + cell}
+		return []string{t.cellName(name) + "." + cell}
 	}
 	if key, ok := t.boxedStruct[name]; ok {
-		base := cellName(name)
+		base := t.cellName(name)
 		if loc, ok := t.boxCell[name]; ok {
 			base = loc
 		}
 		owner := t.heapOwner(key)
-		t.heapFieldsFor(owner, t.structType[key])
+		t.heapFieldsFor(owner, t.structType[key], noSpan)
 		var out []string
 		for _, f := range t.fields[key] {
 			out = append(out, base+"."+owner+"_"+f.name)

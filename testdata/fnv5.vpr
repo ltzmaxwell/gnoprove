@@ -326,7 +326,7 @@ method run(cb: Ref) returns (res: Int)
   var opqh6: Int
   var opqg7: Bool
   var opqs8: Ref
-  var held9: Perm
+  var held10: Perm
   tmp0 := new(Req_V)
   inhale typeOf(tmp0) == 1
   tmp0.Req_V := 0
@@ -341,8 +341,6 @@ method run(cb: Ref) returns (res: Int)
   q := aloc(rs.slice_arr, rs.slice_off + 0).elem_S_v.S_v_p
   fnvalue_Ref_r(cb, rs)
   slot_reentry()
-  exhale (rs != null ==> (forall hq2: Int :: { aloc(rs.slice_arr, hq2) } rs.slice_off <= hq2 && hq2 < rs.slice_off + rs.slice_cap ==> (aloc(rs.slice_arr, hq2).elem_S_v.S_v_p != null ==> (acc(aloc(rs.slice_arr, hq2).elem_S_v.S_v_p.Req_V))))) // a call through an interface can re-enter and change this
-  inhale (rs != null ==> (forall hq2: Int :: { aloc(rs.slice_arr, hq2) } rs.slice_off <= hq2 && hq2 < rs.slice_off + rs.slice_cap ==> (aloc(rs.slice_arr, hq2).elem_S_v.S_v_p != null ==> (acc(aloc(rs.slice_arr, hq2).elem_S_v.S_v_p.Req_V))))) // a call through an interface can re-enter and change this
   if (rs != null) {
     if (perm(rs.slice_arr) > none && perm(rs.slice_off) > none && perm(rs.slice_len) > none && perm(rs.slice_cap) > none) {
       opqg7 := true
@@ -374,9 +372,12 @@ method run(cb: Ref) returns (res: Int)
     exhale (rs != null ==> (forall hq3: Int :: { aloc(rs.slice_arr, hq3) } rs.slice_off <= hq3 && hq3 < rs.slice_off + rs.slice_cap ==> acc(aloc(rs.slice_arr, hq3).elem_S_v))) // a call through an interface can re-enter and change this
     inhale (rs != null ==> (forall hq3: Int :: { aloc(rs.slice_arr, hq3) } rs.slice_off <= hq3 && hq3 < rs.slice_off + rs.slice_cap ==> acc(aloc(rs.slice_arr, hq3).elem_S_v)))
   }
-  held9 := perm(q.Req_V)
-  exhale acc(q.Req_V, held9) // opaque call: only private locals keep their facts
-  inhale acc(q.Req_V, held9)
+  label opq_f9
+  exhale forall hr0: Ref :: { hr0.Req_V } acc(hr0.Req_V, perm(hr0.Req_V)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Req_V } acc(hr0.Req_V, old[opq_f9](perm(hr0.Req_V)))
+  held10 := perm(q.Req_V)
+  exhale acc(q.Req_V, held10) // opaque call: only private locals keep their facts
+  inhale acc(q.Req_V, held10)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

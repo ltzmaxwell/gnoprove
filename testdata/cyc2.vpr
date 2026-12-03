@@ -275,6 +275,9 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// Sized integers: the VM wraps on overflow, and so does this model.
+function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
+
 // T: heap fields for *T, an ADT for T by value
 field T_Next: Ref
 field T_V: Int
@@ -298,7 +301,153 @@ method fnvalue_Ref_r(fval: Ref, a0: Ref)
 // exported function can reach is forgotten after it
 method slot_reentry()
 
-// W: not translated: its contract below is ASSUMED, not checked
-method W(cb: Ref)
-  returns (res0: Int)
+method W(cb: Ref) returns (res0: Int)
   ensures res0 == 1
+{
+  var tmp0: Ref
+  var n3: Ref
+  var tmp1: Ref
+  var tmp2: Ref
+  var n2: Ref
+  var tmp3: Ref
+  var tmp4: Ref
+  var n1: Ref
+  var tmp5: Ref
+  var tmp6: Ref
+  var t: Ref
+  var tmp7: Ref
+  var tmp8: Ref
+  var tmp9: Ref
+  var tmp10: Ref
+  var tmp11: Ref
+  var held12: Perm
+  var held13: Perm
+  var held14: Perm
+  var held18: Perm
+  var held19: Perm
+  var held20: Perm
+  var held21: Perm
+  var held22: Perm
+  var held23: Perm
+  var held24: Perm
+  var held25: Perm
+  var held26: Perm
+  var held27: Perm
+  var held28: Perm
+  var held29: Perm
+  tmp0 := new(T_Next, T_V)
+  inhale typeOf(tmp0) == 1
+  tmp0.T_Next := null
+  tmp0.T_V := 1
+  n3 := tmp0
+  tmp1 := new(map_Str_Ref)
+  tmp1.map_Str_Ref := Map[Seq[Int], Ref]()
+  tmp1.map_Str_Ref := tmp1.map_Str_Ref[Seq(97) := n3]
+  tmp2 := new(T_Next, T_V)
+  inhale typeOf(tmp2) == 1
+  tmp2.T_Next := tmp1
+  tmp2.T_V := 0
+  n2 := tmp2
+  tmp3 := new(map_Str_Ref)
+  tmp3.map_Str_Ref := Map[Seq[Int], Ref]()
+  tmp3.map_Str_Ref := tmp3.map_Str_Ref[Seq(97) := n2]
+  tmp4 := new(T_Next, T_V)
+  inhale typeOf(tmp4) == 1
+  tmp4.T_Next := tmp3
+  tmp4.T_V := 0
+  n1 := tmp4
+  tmp5 := new(map_Str_Ref)
+  tmp5.map_Str_Ref := Map[Seq[Int], Ref]()
+  tmp5.map_Str_Ref := tmp5.map_Str_Ref[Seq(97) := n1]
+  tmp6 := new(T_Next, T_V)
+  inhale typeOf(tmp6) == 1
+  tmp6.T_Next := tmp5
+  tmp6.T_V := 0
+  t := tmp6
+  fnvalue_Ref_r(cb, t)
+  if (perm(n1.T_Next) > none) {
+    tmp7 := n1.T_Next
+  } else {
+    tmp7 := null
+  }
+  if (perm(n2.T_Next) > none) {
+    tmp8 := n2.T_Next
+  } else {
+    tmp8 := null
+  }
+  if (perm(n3.T_Next) > none) {
+    tmp9 := n3.T_Next
+  } else {
+    tmp9 := null
+  }
+  if (perm(t.T_Next) > none) {
+    tmp10 := t.T_Next
+  } else {
+    tmp10 := null
+  }
+  slot_reentry()
+  if (perm(t.T_Next) > none) {
+    tmp11 := t.T_Next
+  } else {
+    tmp11 := null
+  }
+  held12 := perm(t.T_Next)
+  exhale acc(t.T_Next, held12) // a call through an interface can re-enter and change this
+  inhale acc(t.T_Next, held12)
+  held13 := perm(tmp11.map_Str_Ref)
+  exhale acc(tmp11.map_Str_Ref, held13) // a call through an interface can re-enter and change this
+  inhale acc(tmp11.map_Str_Ref, held13)
+  held14 := perm(t.T_V)
+  exhale acc(t.T_V, held14) // a call through an interface can re-enter and change this
+  inhale acc(t.T_V, held14)
+  label opq_f15
+  exhale forall hr0: Ref :: { hr0.T_Next } acc(hr0.T_Next, perm(hr0.T_Next)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.T_Next } acc(hr0.T_Next, old[opq_f15](perm(hr0.T_Next)))
+  label opq_f16
+  exhale forall hr0: Ref :: { hr0.T_V } acc(hr0.T_V, perm(hr0.T_V)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.T_V } acc(hr0.T_V, old[opq_f16](perm(hr0.T_V)))
+  label opq_f17
+  exhale forall hr0: Ref :: { hr0.map_Str_Ref } acc(hr0.map_Str_Ref, perm(hr0.map_Str_Ref)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.map_Str_Ref } acc(hr0.map_Str_Ref, old[opq_f17](perm(hr0.map_Str_Ref)))
+  held18 := perm(n1.T_Next)
+  exhale acc(n1.T_Next, held18) // opaque call: only private locals keep their facts
+  inhale acc(n1.T_Next, held18)
+  held19 := perm(tmp7.map_Str_Ref)
+  exhale acc(tmp7.map_Str_Ref, held19) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.map_Str_Ref, held19)
+  held20 := perm(n1.T_V)
+  exhale acc(n1.T_V, held20) // opaque call: only private locals keep their facts
+  inhale acc(n1.T_V, held20)
+  held21 := perm(n2.T_Next)
+  exhale acc(n2.T_Next, held21) // opaque call: only private locals keep their facts
+  inhale acc(n2.T_Next, held21)
+  held22 := perm(tmp8.map_Str_Ref)
+  exhale acc(tmp8.map_Str_Ref, held22) // opaque call: only private locals keep their facts
+  inhale acc(tmp8.map_Str_Ref, held22)
+  held23 := perm(n2.T_V)
+  exhale acc(n2.T_V, held23) // opaque call: only private locals keep their facts
+  inhale acc(n2.T_V, held23)
+  held24 := perm(n3.T_Next)
+  exhale acc(n3.T_Next, held24) // opaque call: only private locals keep their facts
+  inhale acc(n3.T_Next, held24)
+  held25 := perm(tmp9.map_Str_Ref)
+  exhale acc(tmp9.map_Str_Ref, held25) // opaque call: only private locals keep their facts
+  inhale acc(tmp9.map_Str_Ref, held25)
+  held26 := perm(n3.T_V)
+  exhale acc(n3.T_V, held26) // opaque call: only private locals keep their facts
+  inhale acc(n3.T_V, held26)
+  held27 := perm(t.T_Next)
+  exhale acc(t.T_Next, held27) // opaque call: only private locals keep their facts
+  inhale acc(t.T_Next, held27)
+  held28 := perm(tmp10.map_Str_Ref)
+  exhale acc(tmp10.map_Str_Ref, held28) // opaque call: only private locals keep their facts
+  inhale acc(tmp10.map_Str_Ref, held28)
+  held29 := perm(t.T_V)
+  exhale acc(t.T_V, held29) // opaque call: only private locals keep their facts
+  inhale acc(t.T_V, held29)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  inhale inI64(n3.T_V)
+  res0 := n3.T_V
+}

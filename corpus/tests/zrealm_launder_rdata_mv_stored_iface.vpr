@@ -275,14 +275,14 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
-// launderrvictim_WithEmbed, declared in another package
-adt launderrvictim_WithEmbed_v {
-  launderrvictim_WithEmbed_v_mk(launderrvictim_WithEmbed_v_Immutable: launderpkg_Immutable_v)
-}
-
 // launderpkg_Immutable, declared in another package
 adt launderpkg_Immutable_v {
   launderpkg_Immutable_v_mk(launderpkg_Immutable_v_Field: Seq[Int])
+}
+
+// launderrvictim_WithEmbed, declared in another package
+adt launderrvictim_WithEmbed_v {
+  launderrvictim_WithEmbed_v_mk(launderrvictim_WithEmbed_v_Immutable: launderpkg_Immutable_v)
 }
 
 // A Gno map is a reference, so its contents sit in an object.
@@ -331,8 +331,17 @@ method launderrvictim_GetWithEmbed()
 // a function value with no contract bound to it: it may be
 // anything, so it promises nothing and may call back in
 method fnvalue_Ref_r(fval: Ref, a0: Ref, top: Int)
+// *launderpkg_Immutable, declared outside this file: its heap fields
+field launderpkg_Immutable_Field: Seq[Int]
 // *launderrvictim_WithEmbed, declared outside this file: its heap fields
 field launderrvictim_WithEmbed_Immutable: launderpkg_Immutable_v
+// launderpkg_Immutable by value, seen as an interface: an injective bridge
+domain Box_launderpkg_Immutable {
+  function box_launderpkg_Immutable(v: launderpkg_Immutable_v): Ref
+  function unbox_launderpkg_Immutable(r: Ref): launderpkg_Immutable_v
+  axiom { forall v: launderpkg_Immutable_v :: {box_launderpkg_Immutable(v)} unbox_launderpkg_Immutable(box_launderpkg_Immutable(v)) == v }
+  axiom { forall v: launderpkg_Immutable_v :: {box_launderpkg_Immutable(v)} typeOf(box_launderpkg_Immutable(v)) == 2 }
+}
 
 // main: not translated, so it promises nothing
 method main(cur: Ref)

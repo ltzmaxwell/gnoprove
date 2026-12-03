@@ -705,7 +705,7 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 	// one at a time: two instances may be one (a predicate may be held
 	// twice over), and the second then reads what the first left
 	for _, l := range preds {
-		p := fmt.Sprintf("held%d", t.tmp)
+		p := t.escapeDerived(fmt.Sprintf("held%d", t.tmp))
 		t.tmp++
 		held = append(held, p)
 		amount := "perm(" + l + ")"
@@ -744,7 +744,7 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 		return
 	}
 	for _, loc := range locs {
-		p := fmt.Sprintf("held%d", t.tmp)
+		p := t.escapeDerived(fmt.Sprintf("held%d", t.tmp))
 		t.tmp++
 		*pre = append(*pre, indent+"var "+p+": Perm", indent+p+" := perm("+loc+")")
 		*pre = append(*pre, indent+"exhale acc("+loc+", "+p+") // "+why)
@@ -1066,7 +1066,7 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 	held := make([]string, len(locs))
 	guard := make([]string, len(locs))
 	for i, loc := range locs {
-		held[i] = fmt.Sprintf("held%d", t.tmp)
+		held[i] = t.escapeDerived(fmt.Sprintf("held%d", t.tmp))
 		t.tmp++
 		*pre = append(*pre, indent+"var "+held[i]+": Perm")
 		for j := i - 1; j >= 0; j-- {
@@ -1090,6 +1090,10 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 	for i := len(locs) - 1; i >= 0; i-- {
 		*pre = append(*pre, wrap(i, "exhale acc("+locs[i]+", "+held[i]+") // "+why))
 	}
+	// A re-inhaled array field's element cells need the array's length, which
+	// an arbitrary value of the field's type still has.
+	bases := slices.Sorted(maps.Keys(arrLen))
+	seenLen := map[string]bool{}
 	for i, loc := range locs {
 		if !covered[loc] {
 			// one line: a bare re-inhale line would sit between the batch's
@@ -1097,6 +1101,13 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 			g := guard[i]
 			if g == "" {
 				g = held[i] + " > none"
+			}
+			for _, base := range bases {
+				if seenLen[base] || !strings.HasPrefix(loc, base+"[") {
+					continue
+				}
+				*pre = append(*pre, indent+fmt.Sprintf("inhale |%s| == %d // %s", base, arrLen[base], why))
+				seenLen[base] = true
 			}
 			*pre = append(*pre, indent+"if ("+g+") { inhale acc("+loc+", "+held[i]+") }")
 			if n, ok := arrLen[loc]; ok {
@@ -1198,6 +1209,11 @@ func (t *translator) dynamicHavocs(vpr string) []string {
 func (t *translator) ownFuncValue(x *gnolang.NameExpr) string {
 	name := ident(string(x.Name))
 	if t.locals[string(x.Name)] || t.pure[name] || t.ti == nil {
+		return ""
+	}
+	// A local renamed off a package function is the local, not the
+	// function: its value has no static target even though the name matches.
+	if _, renamed := t.rename[string(x.Name)]; renamed {
 		return ""
 	}
 	if _, ok := nonNil(t.ti.at(x.GetSpan())).(*types.Signature); !ok {
@@ -1387,23 +1403,27 @@ func (t *translator) passesOwnFunc(call *gnolang.CallExpr) bool {
 	return false
 }
 
-// invAtCall is what a re-entered entry assumes and the call site owes: the
-// package invariant, and an entry's type invariants on its own slots.
+// invAtCall is what a re-entered entry assumes and the call site owes. A
+// lifted literal has no slot of the method's, so it states only the package
+// invariant: the receiver's clause names a name nothing there declares (T355).
 func (t *translator) invAtCall() []string {
-	if t.callInv != nil || t.invFd == nil {
-		return t.callInv
-	}
-	t.callInv = []string{}
-	for _, inv := range t.invariants {
-		out := t.specClause("requires "+renameBoundK(inv, t.invFd), t.invScope, t.invFd)
-		if r, ok := strings.CutPrefix(strings.TrimSpace(out), "requires "); ok {
-			t.callInv = append(t.callInv, strings.TrimSpace(r))
-		} else {
-			t.errorf(t.invFd.GetSpan(), "unsupported in %s: the invariant `%s` at a call that may re-enter, because it does not translate there",
-				gnoDisplayName(t.invFd), inv)
+	if t.callInv == nil && t.invFd != nil {
+		t.callInv = []string{}
+		for _, inv := range t.invariants {
+			out := t.specClause("requires "+renameBoundK(inv, t.invFd), t.invScope, t.invFd)
+			if r, ok := strings.CutPrefix(strings.TrimSpace(out), "requires "); ok {
+				t.callInv = append(t.callInv, strings.TrimSpace(r))
+			} else {
+				t.errorf(t.invFd.GetSpan(), "unsupported in %s: the invariant `%s` at a call that may re-enter, because it does not translate there",
+					gnoDisplayName(t.invFd), inv)
+			}
 		}
+		t.callInvPkg = append([]string(nil), t.callInv...)
+		t.callInv = append(t.callInv, t.callTypeInv...)
 	}
-	t.callInv = append(t.callInv, t.callTypeInv...)
+	if t.lifting > 0 {
+		return t.callInvPkg
+	}
 	return t.callInv
 }
 
@@ -1412,7 +1432,7 @@ const reentryOwes = "a call that may re-enter owes the invariant"
 
 // invBefore asserts the invariants before a call that may re-enter: the
 // entry it re-enters through assumes them.
-func (t *translator) invBefore(name string, call *gnolang.CallExpr, pre *[]string, indent string) {
+func (t *translator) invBefore(name string, call *gnolang.CallExpr, args []string, pre *[]string, indent string) {
 	if n := len(t.litCon); n > 0 && t.litCon[n-1] != "" {
 		c := t.litCon[n-1]
 		if t.litCallees[c] == nil {
@@ -1438,6 +1458,284 @@ func (t *translator) invBefore(name string, call *gnolang.CallExpr, pre *[]strin
 	for _, c := range t.invAtCall() {
 		*pre = append(*pre, fmt.Sprintf("%sassert %s // %s", indent, c, reentryOwes))
 	}
+	for _, c := range t.invArgsAtCall(call, args) {
+		*pre = append(*pre, fmt.Sprintf("%sassert %s // %s", indent, c, reentryOwes))
+	}
+}
+
+// invTypeArg names the invariant type of a T or *T, or "".
+func (t *translator) invTypeArg(typ types.Type) string {
+	if typ == nil || t.ti == nil || t.ti.pkg == nil {
+		return ""
+	}
+	if p, ok := typ.(*types.Pointer); ok {
+		typ = p.Elem()
+	}
+	n, ok := types.Unalias(typ).(*types.Named)
+	if !ok || n.Obj().Pkg() != t.ti.pkg {
+		return ""
+	}
+	for _, inv := range t.tinv.invs {
+		if inv.typ == n.Obj().Name() {
+			return inv.typ
+		}
+	}
+	return ""
+}
+
+// invReach names an invariant type typ reaches through a container or a
+// field: the model cannot enumerate those, so the call site cannot owe them.
+func (t *translator) invReach(typ types.Type, seen map[types.Type]bool) string {
+	if typ == nil || seen[typ] {
+		return ""
+	}
+	seen[typ] = true
+	if name := t.invTypeArg(typ); name != "" {
+		return name
+	}
+	switch u := typ.(type) {
+	case *types.Pointer:
+		return t.invReach(u.Elem(), seen)
+	case *types.Named:
+		return t.invReach(u.Underlying(), seen)
+	case *types.Alias:
+		return t.invReach(types.Unalias(u), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if n := t.invReach(u.Field(i).Type(), seen); n != "" {
+				return n
+			}
+		}
+	case *types.Map:
+		if n := t.invReach(u.Key(), seen); n != "" {
+			return n
+		}
+		return t.invReach(u.Elem(), seen)
+	case *types.Slice:
+		return t.invReach(u.Elem(), seen)
+	case *types.Array:
+		return t.invReach(u.Elem(), seen)
+	}
+	return ""
+}
+
+// invHolders are the package's types whose T or *T could sit in a value of
+// interface type iface and reach an invariant type: what it may hold.
+func (t *translator) invHolders(iface *types.Interface) []types.Type {
+	var out []types.Type
+	scope := t.ti.pkg.Scope()
+	for _, nm := range scope.Names() {
+		tn, ok := scope.Lookup(nm).(*types.TypeName)
+		if !ok || tn.IsAlias() {
+			continue
+		}
+		n, ok := tn.Type().(*types.Named)
+		if !ok || types.IsInterface(n) || n.TypeParams().Len() > 0 || t.invReach(n, map[types.Type]bool{}) == "" {
+			continue
+		}
+		for _, c := range []types.Type{types.NewPointer(n), n} {
+			if types.Implements(c, iface) {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+// invArgsAtCall: the invariant owed on every T or *T (and value field) that
+// the call's arguments or interface operand hand unknown code; an interface
+// owes it per held type under its tag; an unbounded reach is refused.
+func (t *translator) invArgsAtCall(call *gnolang.CallExpr, args []string) []string {
+	if len(t.tinv.invs) == 0 {
+		return nil
+	}
+	// argExprs is taken before a variadic pack replaces the tail with one
+	// slice: the packed slice is not what the call hands the callee.
+	actual := t.argExprs[call]
+	if actual == nil {
+		actual = args
+	}
+	n := len(call.Args)
+	if inner, isig := t.multiArg(call); inner != nil {
+		n = isig.Results().Len()
+	}
+	off := len(actual) - n // 1 when the receiver leads
+	if off < 0 {
+		return nil
+	}
+	sig := t.ti.signatureAt(call.Func.GetSpan(), calleeName(call.Func))
+	seen := map[string]bool{}
+	for _, c := range t.invAtCall() {
+		seen[c] = true
+	}
+	var out []string
+	refused := false
+	// owe asserts name's clauses on root.path, root being term of type typ.
+	owe := func(typ types.Type, term, path, name, guard string, span gnolang.Span) {
+		for _, inv := range t.tinv.invs {
+			if inv.typ != name {
+				continue
+			}
+			// Translate the clause once under a fresh name standing for the
+			// root, then rename it to the emitted term.
+			ph := fmt.Sprintf("invArg%d", len(seen))
+			sc := &specScope{names: map[string]types.Type{}, pkg: t.ti.pkg}
+			if t.invScope != nil {
+				sc.names, sc.pkg = maps.Clone(t.invScope.names), t.invScope.pkg
+			}
+			sc.names[ph] = typ
+			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
+			raw := t.specClause("requires "+re.ReplaceAllString(inv.clause, "${1}"+ph+path), sc, t.invFd)
+			c, ok := strings.CutPrefix(strings.TrimSpace(raw), "requires ")
+			if !ok || strings.TrimSpace(c) == "" {
+				t.errorf(span, "unsupported: the invariant of %s cannot be stated on %s%s at a call that may re-enter", name, typ, path)
+				refused = true
+				return
+			}
+			c = regexp.MustCompile(`\b`+ph+`\b`).ReplaceAllString(strings.TrimSpace(c), term)
+			if _, ptr := typ.(*types.Pointer); ptr && t.nopanicOn() && guard == "" {
+				c = "(" + term + " != null ==> (" + c + "))"
+			}
+			if guard != "" {
+				c = "(" + guard + " ==> (" + c + "))"
+			}
+			if seen[c] {
+				continue
+			}
+			seen[c] = true
+			out = append(out, c)
+		}
+	}
+	// reach owes every invariant on root and its value fields; it names the
+	// invariant type of an unbounded reach, or "".
+	var reach func(root, cur types.Type, term, path, guard string, span gnolang.Span) string
+	reach = func(root, cur types.Type, term, path, guard string, span gnolang.Span) string {
+		if p, ok := cur.(*types.Pointer); ok {
+			if path != "" {
+				return t.invReach(cur, map[types.Type]bool{})
+			}
+			cur = p.Elem()
+		}
+		name := t.invTypeArg(cur)
+		if name != "" {
+			owe(root, term, path, name, guard, span)
+		}
+		st, ok := cur.Underlying().(*types.Struct)
+		if !ok {
+			if name != "" {
+				return ""
+			}
+			return t.invReach(cur, map[types.Type]bool{})
+		}
+		for i := 0; i < st.NumFields(); i++ {
+			f := st.Field(i)
+			if r := reach(root, f.Type(), term, path+"."+f.Name(), guard, span); r != "" {
+				return r
+			}
+		}
+		return ""
+	}
+	check := func(typ types.Type, term string, span gnolang.Span) {
+		if typ == nil || refused {
+			return
+		}
+		iface, isIface := typ.Underlying().(*types.Interface)
+		if !isIface {
+			if r := reach(typ, typ, term, "", "", span); r != "" {
+				t.errorf(span, "unsupported: the argument of type %s reaches a %s, whose reach through a container or a field cannot be bounded at a call that may re-enter", typ, r)
+				refused = true
+			}
+			return
+		}
+		for _, h := range t.invHolders(iface) {
+			n := h
+			if p, ok := h.(*types.Pointer); ok {
+				n = p.Elem()
+			}
+			key := t.namedKey(n.(*types.Named))
+			root, hterm, tag := h, term, t.tagOf("*"+structTag(key))
+			if _, ptr := h.(*types.Pointer); !ptr {
+				if _, st := n.Underlying().(*types.Struct); !st {
+					t.errorf(span, "unsupported: a %s held in the %s operand reaches an invariant that cannot be checked at a call that may re-enter", n, typ)
+					refused = true
+					return
+				}
+				t.boxDomain(key, adtName(key))
+				hterm, tag = "unbox_"+key+"("+term+")", t.tagOf(structTag(key))
+			}
+			guard := fmt.Sprintf("typeOf(%s) == %d", term, tag)
+			if r := reach(root, root, hterm, "", guard, span); r != "" {
+				t.errorf(span, "unsupported: the %s operand may hold a %s that reaches a %s, whose reach cannot be bounded at a call that may re-enter", typ, h, r)
+				refused = true
+				return
+			}
+		}
+	}
+	// The operand of an interface method call is a receiver the unknown
+	// code gets, as much as an argument.
+	if sel, ok := call.Func.(*gnolang.SelectorExpr); ok && off == 1 {
+		if xt := t.ti.at(sel.X.GetSpan()); xt != nil && types.IsInterface(xt) {
+			check(xt, actual[0], sel.X.GetSpan())
+		}
+	}
+	for i := 0; i < n && off+i < len(actual); i++ {
+		var a gnolang.Expr
+		if i < len(call.Args) {
+			a = call.Args[i]
+		}
+		var typ types.Type
+		if a != nil {
+			typ = t.ti.at(a.GetSpan())
+		}
+		if sig != nil && sig.Params().Len() > 0 {
+			j := i
+			if j >= sig.Params().Len() {
+				j = sig.Params().Len() - 1
+			}
+			pt := sig.Params().At(j).Type()
+			if sig.Variadic() && j == sig.Params().Len()-1 {
+				elem := pt
+				if sl, ok := pt.Underlying().(*types.Slice); ok {
+					elem = sl.Elem()
+				}
+				if call.Varg {
+					// A spread hands one slice, so no per-element assert can
+					// be made on it here: never skip the check.
+					if name := t.invTypeArg(elem); name != "" {
+						t.errorf(call.Args[i].GetSpan(), "unsupported: the spread argument of type %s carries a %s, whose invariant cannot be checked at a call that may re-enter", typ, name)
+						return out
+					}
+					if name := t.invReach(elem, map[types.Type]bool{}); name != "" {
+						t.errorf(call.Args[i].GetSpan(), "unsupported: the spread argument of type %s reaches a %s, whose reach cannot be bounded at a call that may re-enter", typ, name)
+						return out
+					}
+					if _, ok := elem.Underlying().(*types.Interface); ok {
+						t.errorf(call.Args[i].GetSpan(), "unsupported: the spread argument of type %s hands a slice of %s whose contents cannot be bounded at a call that may re-enter", typ, elem)
+						return out
+					}
+				} else {
+					typ = elem
+				}
+			} else {
+				typ = pt
+			}
+		}
+		// An interface parameter hands the argument's own static type: that is
+		// the type an invariant could be broken on.
+		if typ != nil {
+			if _, ok := typ.Underlying().(*types.Interface); ok && a != nil {
+				if at := t.ti.at(a.GetSpan()); at != nil {
+					typ = at
+				}
+			}
+		}
+		span := call.GetSpan()
+		if a != nil {
+			span = a.GetSpan()
+		}
+		check(typ, actual[off+i], span)
+	}
+	return out
 }
 
 // invAfter assumes them again once the havoc is done: every entry owes them.

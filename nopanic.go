@@ -889,6 +889,11 @@ func (t *translator) floatMapKey(typ types.Type, span gnolang.Span) bool {
 		t.errorf(span, "a map with an interface key that may hold a float or a blank field is unsupported: a lookup compares the boxed key with Viper equality")
 		return true
 	}
+	// Any interface part may hold a foreign NaN its type does not name (T303).
+	if hasIfacePart(m.Key()) {
+		t.errorf(span, "a map with a key type holding an interface part is unsupported: a lookup compares the boxed key with Viper equality")
+		return true
+	}
 	return false
 }
 

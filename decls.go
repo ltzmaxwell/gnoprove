@@ -1103,7 +1103,14 @@ func (t *translator) renameShadowing(fd *gnolang.FuncDecl) {
 	if len(all) == 0 && len(local) == 0 {
 		return
 	}
-	renamed := func(n gnolang.Name) gnolang.Name { return n + "_l" }
+	names := allNames(fd)
+	renamed := func(n gnolang.Name) gnolang.Name {
+		r := n + "_l"
+		if names[r] {
+			r += "$"
+		}
+		return r
+	}
 	if fd.IsMethod && all[fd.Recv.Name] {
 		fd.Recv.Name = renamed(fd.Recv.Name)
 	}
@@ -1469,6 +1476,19 @@ func allNames(fd *gnolang.FuncDecl) map[gnolang.Name]bool {
 		})
 	}
 	return out
+}
+
+// escapeUnnamedResults gives a local that shares an unnamed result's derived
+// name (res0) a $; the clause names the result, so the local is what moves.
+func (t *translator) escapeUnnamedResults(fd *gnolang.FuncDecl, declared map[string]bool) {
+	for i, r := range fd.Type.Results {
+		if r.Name != "" && r.Name != "_" {
+			continue
+		}
+		if rn := t.resultName(fd, i); declared[rn] {
+			t.rename[rn] = rn + "$"
+		}
+	}
 }
 
 // loopShadowAttr marks a loop with the parameters its header redeclared, on
@@ -1837,6 +1857,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// method, so the body has to know whose it is.
 	t.inMethod = t.declName(fd)
 	t.curFD = fd
+	t.widePending = nil // a refused body's pending fields never leak (T246)
 	defer func() { t.inMethod = ""; t.curFD = nil }()
 	// The claim includes termination: a loop or a recursive call needs a
 	// decreases, and a range loop gets its own measure (N1, F10).
@@ -1898,7 +1919,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		t.locals[t.resultName(fd, i)] = true
 	}
 	for _, name := range t.assignedParams(fd) {
-		t.rename[name] = name + "_l"
+		t.rename[name] = t.escapeDerived(name + "_l")
 	}
 	// A variable whose address is taken lives in a heap cell. Decide this
 	// before the body is translated: every read of it has to go through the
@@ -2212,7 +2233,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	}
 	contract = append(contract, author...)
 	contract = append(contract, typeClauses...)
-	t.callInv, t.callTypeInv, t.invScope, t.invFd = nil, nil, scope, fd
+	t.callInv, t.callTypeInv, t.callInvPkg, t.invScope, t.invFd = nil, nil, nil, scope, fd
 	for _, c := range typeClauses {
 		if r, ok := strings.CutPrefix(strings.TrimSpace(c), "requires "); ok {
 			t.callTypeInv = append(t.callTypeInv, strings.TrimSpace(r))
@@ -2286,7 +2307,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		body += fmt.Sprintf("  inhale %s\n", p)
 	}
 	for _, name := range boxedParams {
-		cell := cellName(name)
+		cell := t.cellName(name)
 		t.locals[cell] = true
 		t.types[cell] = "Ref"
 		// A named result starts at Go's zero value, not at whatever the
@@ -2299,7 +2320,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 			cell, cell, t.boxed[name], cell, t.boxed[name], seed)
 	}
 	for _, name := range boxedStructParams {
-		cell := cellName(name)
+		cell := t.cellName(name)
 		key := t.boxedStruct[name]
 		t.locals[cell] = true
 		t.types[cell] = "Ref"
