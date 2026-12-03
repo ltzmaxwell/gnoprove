@@ -52,7 +52,10 @@ Recommended command for AI agents and CI:
 
 ```sh
 # One-command security audit preset (-verify -vacuity -strict-ai -auto-fold -counterexample):
-gnoprove -audit -output-json -repro path/to/pkg
+gnoprove -audit -warm -output-json -repro path/to/pkg
+
+# Stop the persistent warm Silicon container when done (or set GNOPROVE_WARM=1):
+gnoprove -warm-stop
 
 # CI / GitHub Code Scanning SARIF 2.1.0 output (see docs/ci-audit.yml):
 gnoprove -audit -sarif path/to/pkg > gnoprove.sarif

@@ -95,7 +95,17 @@ func main() {
 	strictAI := flag.Bool("strict-ai", false, "AI soundness gate: reject // @raw, /*@raw*/, body assume/inhale, local assume func, assumed bodies, and -partial")
 	repro := flag.Bool("repro", false, "with -verify: write failing counterexamples as runnable <input>_repro_test.gno tests (implies -counterexample)")
 	flag.BoolVar(&autoFold, "auto-fold", false, "automatically unfold/fold bodied predicates required and ensured by a function when its body accesses their fields")
+	flag.BoolVar(&warmMode, "warm", os.Getenv("GNOPROVE_WARM") == "1", "reuse a persistent warm Silicon JVM container (or set GNOPROVE_WARM=1)")
+	warmStop := flag.Bool("warm-stop", false, "stop and remove any running gnoprove warm Silicon containers and exit")
 	flag.Parse()
+	if *warmStop {
+		n, err := stopWarmContainers()
+		if err != nil {
+			fatal("warm-stop: %v", err)
+		}
+		fmt.Printf("stopped %d warm Silicon container(s)\n", n)
+		return
+	}
 	if *audit {
 		*verify = true
 		*vacuity = true
@@ -667,13 +677,17 @@ func backendRun(vprPath, z3dir string, extra ...string) siliconResult {
 		}
 	}
 
-	args := backendArgs(vprPath, dir, z3dir, extra...)
-
-	// A prover that cannot finish is a gap to report, not something to
-	// wait out: the image's Z3 4.16 spent 52 minutes on one
-	// quantified-permission probe before this limit existed, and what it
-	// would have said at the end of it was "could not be read" anyway.
-	r := runProver(args)
+	var r siliconResult
+	if warmMode && backend == "silicon" {
+		r = runWarmSilicon(vprPath, vpr, z3dir, extra...)
+	} else {
+		args := backendArgs(vprPath, dir, z3dir, extra...)
+		// A prover that cannot finish is a gap to report, not something to
+		// wait out: the image's Z3 4.16 spent 52 minutes on one
+		// quantified-permission probe before this limit existed, and what it
+		// would have said at the end of it was "could not be read" anyway.
+		r = runProver(args)
+	}
 	cacheRuns.Add(1)
 	r.z3 = z3dir
 	if cacheable && definiteResult(r) {
