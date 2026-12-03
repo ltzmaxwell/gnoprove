@@ -1,0 +1,36 @@
+# Reusable GitHub Actions workflow for auditing Gno realms with gnoprove.
+# Drop into .github/workflows/gnoprove-audit.yml in any Gno repository.
+name: gnoprove-audit
+
+on:
+  pull_request:
+    paths: ['**.gno']
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+
+      - name: Install gnoprove
+        run: go install github.com/ltzmaxwell/gnoprove@latest
+
+      - name: Run formal verification audit (SARIF)
+        run: |
+          gnoprove -audit -sarif path/to/your/realm.gno > gnoprove.sarif
+
+      - name: Upload SARIF to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: gnoprove.sarif

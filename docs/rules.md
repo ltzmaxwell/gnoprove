@@ -51,7 +51,11 @@ gnoprove **refuses by name** rather than guessing whenever a construct could hid
 Recommended command for AI agents and CI:
 
 ```sh
-gnoprove -verify -vacuity -strict-ai -output-json -repro -auto-fold path/to/pkg
+# One-command security audit preset (-verify -vacuity -strict-ai -auto-fold -counterexample):
+gnoprove -audit -output-json -repro path/to/pkg
+
+# CI / GitHub Code Scanning SARIF 2.1.0 output (see docs/ci-audit.yml):
+gnoprove -audit -sarif path/to/pkg > gnoprove.sarif
 ```
 
 * **`-strict-ai`** blocks anti-reward-hacking shortcuts: rejects `// @raw`, `/*@raw*/`, body `assume`/`inhale`, local `assume func`, assumed bodies, and `-partial`.

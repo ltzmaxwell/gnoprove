@@ -90,12 +90,22 @@ func main() {
 	flag.BoolVar(&noStamps, "no-stamps", false, "test hook: drop the post-allocation stamps (a mutant the stamp fixture must fail under)")
 	cacheOnlyFlag := flag.Bool("cache-only", false, "with -gate: use a stored verdict only; on a miss print CACHE MISS and exit 3")
 	outputJSON := flag.Bool("output-json", false, "emit machine-readable JSON diagnostics and verification summary on stdout")
+	sarif := flag.Bool("sarif", false, "emit SARIF 2.1.0 JSON on stdout for GitHub Code Scanning and CI")
+	audit := flag.Bool("audit", false, "security audit preset: enables -verify -vacuity -strict-ai -auto-fold -counterexample")
 	strictAI := flag.Bool("strict-ai", false, "AI soundness gate: reject // @raw, /*@raw*/, body assume/inhale, local assume func, assumed bodies, and -partial")
 	repro := flag.Bool("repro", false, "with -verify: write failing counterexamples as runnable <input>_repro_test.gno tests (implies -counterexample)")
 	flag.BoolVar(&autoFold, "auto-fold", false, "automatically unfold/fold bodied predicates required and ensured by a function when its body accesses their fields")
 	flag.Parse()
+	if *audit {
+		*verify = true
+		*vacuity = true
+		*strictAI = true
+		autoFold = true
+		*counterexample = true
+	}
+	structuredOut := *outputJSON || *sarif
 	cacheOnly = *cacheOnlyFlag && *gate
-	if *outputJSON {
+	if structuredOut {
 		cacheOut = os.Stderr
 		vacuityOut = os.Stderr
 	}
@@ -231,7 +241,7 @@ func main() {
 
 	if *strictAI {
 		if viols := checkStrictAI(paths, t, *partial); len(viols) > 0 {
-			if *outputJSON {
+			if structuredOut {
 				rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
 				rep.Verdict = "strict_ai_rejected"
 				for _, v := range viols {
@@ -242,7 +252,7 @@ func main() {
 				for _, e := range t.errs {
 					rep.Diagnostics = append(rep.Diagnostics, parseTranslatorError(input, e))
 				}
-				_ = writeJSONReport(os.Stdout, rep)
+				_ = writeStructuredReport(os.Stdout, rep, *sarif)
 			} else {
 				for _, v := range viols {
 					fmt.Fprintln(os.Stderr, v.String())
@@ -255,7 +265,7 @@ func main() {
 		}
 	}
 
-	if !*outputJSON {
+	if !structuredOut {
 		for _, p := range paths {
 			if n := accNotice(p); n != "" {
 				fmt.Fprintf(os.Stderr, "%s: %s\n", p, n)
@@ -275,13 +285,13 @@ func main() {
 		}
 	}
 	if len(t.errs) > 0 && !*partial {
-		if *outputJSON {
+		if structuredOut {
 			rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
 			rep.Verdict = "refused"
 			for _, e := range t.errs {
 				rep.Diagnostics = append(rep.Diagnostics, parseTranslatorError(input, e))
 			}
-			_ = writeJSONReport(os.Stdout, rep)
+			_ = writeStructuredReport(os.Stdout, rep, *sarif)
 		}
 		os.Exit(1)
 	}
@@ -290,7 +300,7 @@ func main() {
 		// A directory output: one .vpr per realm, named after the source.
 		check(os.MkdirAll(filepath.Dir(target), 0o755))
 	}
-	if !*outputJSON {
+	if !structuredOut {
 		if line := runPremisesLine(t); line != "" {
 			fmt.Println(line)
 		}
@@ -334,7 +344,7 @@ func main() {
 		}
 	}
 	if faults := selfCheck(vpr); len(faults) > 0 {
-		if *outputJSON {
+		if structuredOut {
 			rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
 			rep.Verdict = "fault"
 			for _, f := range faults {
@@ -342,7 +352,7 @@ func main() {
 					File: input, Kind: "fault", Message: f,
 				})
 			}
-			_ = writeJSONReport(os.Stdout, rep)
+			_ = writeStructuredReport(os.Stdout, rep, *sarif)
 		} else {
 			reportFaults(vpr, os.Stderr)
 		}
@@ -351,7 +361,7 @@ func main() {
 		os.Exit(1)
 	}
 	check(os.WriteFile(target, []byte(vpr), 0o644))
-	if !*outputJSON {
+	if !structuredOut {
 		fmt.Printf("%s -> %s (%d lines)\n", input, target, strings.Count(vpr, "\n"))
 	}
 
@@ -371,10 +381,10 @@ func main() {
 		return
 	}
 
-	if *outputJSON && !*verify && !*vacuity {
+	if structuredOut && !*verify && !*vacuity {
 		rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
 		rep.Verdict = "translated"
-		_ = writeJSONReport(os.Stdout, rep)
+		_ = writeStructuredReport(os.Stdout, rep, *sarif)
 		return
 	}
 
@@ -400,7 +410,7 @@ func main() {
 		})
 		if !*verify {
 			worst = max(worst, reportBodyVacuity(t, body), npifReport())
-			if !*outputJSON {
+			if !structuredOut {
 				if line := t.nopanicReport(nil, false, false); line != "" {
 					fmt.Println(line)
 				}
@@ -411,7 +421,7 @@ func main() {
 				} else {
 					rep.Verdict = "translated"
 				}
-				_ = writeJSONReport(os.Stdout, rep)
+				_ = writeStructuredReport(os.Stdout, rep, *sarif)
 			}
 			if worst != 0 {
 				os.Exit(worst)
@@ -425,12 +435,12 @@ func main() {
 		}
 		// The backend runs even when a probe failed, so its own failures (a
 		// nopanic assert false) are reported; "verified" waits for the probes.
-		rc, failed, blocked, diags, reproCases := runSiliconDetailed(target, input, vpr, *z3, len(t.emitted), len(t.dropped), sc, t.gnoLine, !*vacuity, !*outputJSON)
+		rc, failed, blocked, diags, reproCases := runSiliconDetailed(target, input, vpr, *z3, len(t.emitted), len(t.dropped), sc, t.gnoLine, !*vacuity, !structuredOut)
 		reproPath := ""
 		if *repro && len(reproCases) > 0 {
 			if rp, rerr := writeReproFile(input, paths, reproCases); rerr == nil && rp != "" {
 				reproPath = rp
-				if !*outputJSON {
+				if !structuredOut {
 					fmt.Printf("repro -> %s (%d test cases)\n", rp, len(reproCases))
 				}
 			}
@@ -445,11 +455,11 @@ func main() {
 			}
 			body.unread = unread
 			worst = max(worst, reportBodyVacuity(t, body), npifReport())
-			if rc == 0 && worst == 0 && !*outputJSON {
+			if rc == 0 && worst == 0 && !structuredOut {
 				reportVerified(len(t.emitted), len(t.dropped))
 			}
 		}
-		if *outputJSON {
+		if structuredOut {
 			rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
 			rep.ReproFile = reproPath
 			rep.Diagnostics = append(rep.Diagnostics, diags...)
@@ -461,7 +471,7 @@ func main() {
 			default:
 				rep.Verdict = "vacuous"
 			}
-			_ = writeJSONReport(os.Stdout, rep)
+			_ = writeStructuredReport(os.Stdout, rep, *sarif)
 			os.Exit(max(worst, rc))
 		}
 		// Only now is it known which functions verified, so the NOPANIC
