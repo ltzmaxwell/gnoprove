@@ -112,6 +112,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		}
 		targets := make([]string, 0, len(x.Lhs))
 		var updates []string
+		var stagingTmps []string
 		declared := t.resultTypes[name]
 		for li, l := range x.Lhs {
 			typ := t.viperTypeAt(l)
@@ -131,7 +132,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			// has no blank for: give it a local nobody reads.
 			if n, ok := l.(*gnolang.NameExpr); ok && n.Name == "_" {
 				throwaway := t.fresh(typ)
-				t.declare(&b, indent, throwaway, typ)
+				fmt.Fprintf(&b, "%svar %s: %s\n", indent, throwaway, typ)
 				targets = append(targets, throwaway)
 				continue
 			}
@@ -142,6 +143,10 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				idx := t.expr(ix.Index, &pre, indent)
 				tmp := t.fresh(typ)
 				t.declare(&b, indent, tmp, typ)
+				if gt := t.ti.at(l.GetSpan()); gt != nil {
+					t.noteLocal(tmp, gt, nil)
+				}
+				stagingTmps = append(stagingTmps, tmp)
 				targets = append(targets, tmp)
 				updates = append(updates,
 					fmt.Sprintf("%s%s := %s[%s := %s]\n", indent, arr, arr, idx, tmp))
@@ -151,6 +156,10 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			if _, ba, ok := t.arrBox(l); ok {
 				tmp := t.fresh(typ)
 				t.declare(&b, indent, tmp, typ)
+				if gt := t.ti.at(l.GetSpan()); gt != nil {
+					t.noteLocal(tmp, gt, nil)
+				}
+				stagingTmps = append(stagingTmps, tmp)
 				targets = append(targets, tmp)
 				var u strings.Builder
 				// `a, x := f()` with a already in scope assigns into its buffer.
@@ -169,6 +178,10 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					}
 					tmp := t.fresh(typ)
 					t.declare(&b, indent, tmp, typ)
+					if gt := t.ti.at(l.GetSpan()); gt != nil {
+						t.noteLocal(tmp, gt, nil)
+					}
+					stagingTmps = append(stagingTmps, tmp)
 					targets = append(targets, tmp)
 					var u strings.Builder
 					if t.ti.redefines(n.GetSpan()) && t.locals[t.cellName(string(n.Name))] {
@@ -197,6 +210,10 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				t.touchGlobal(name, true)
 				tmp := t.fresh(typ)
 				t.declare(&b, indent, tmp, typ)
+				if gt := t.ti.at(l.GetSpan()); gt != nil {
+					t.noteLocal(tmp, gt, nil)
+				}
+				stagingTmps = append(stagingTmps, tmp)
 				targets = append(targets, tmp)
 				writes, ok := t.storeFields(x, "assigning a struct value to the package-level "+name,
 					t.globalSlot(name), key, tmp, indent)
@@ -224,6 +241,10 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			if strings.ContainsAny(target, ".[") {
 				tmp := t.fresh(typ)
 				t.declare(&b, indent, tmp, typ)
+				if gt := t.ti.at(l.GetSpan()); gt != nil {
+					t.noteLocal(tmp, gt, nil)
+				}
+				stagingTmps = append(stagingTmps, tmp)
 				targets = append(targets, tmp)
 				updates = append(updates,
 					fmt.Sprintf("%s%s := %s\n", indent, target, tmp))
@@ -250,6 +271,10 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		writeAll(&b, post)
 		for _, u := range updates {
 			b.WriteString(u)
+		}
+		for _, st := range stagingTmps {
+			delete(t.locals, st)
+			delete(t.localGo, st)
 		}
 		return b.String()
 	}

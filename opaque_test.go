@@ -583,3 +583,45 @@ func TestOpaqueForgetDeepNoParentAcrossGroups(t *testing.T) {
 		t.Fatalf("want deepNoParent refusal when parent is absent, got %v", r)
 	}
 }
+
+func TestOpaqueNoUnknownTmpFromSwitchUnnamedAndMultiAssign(t *testing.T) {
+	src := `package p
+
+import "errors"
+
+type S struct{}
+
+var g1, g2 error
+
+func pair() (error, error) {
+	return errors.New("a"), errors.New("b")
+}
+
+func (S) UnnamedRecv(x any) string {
+	g1, g2 = pair()
+	switch v := x.(type) {
+	case string:
+		return v
+	case error:
+		return v.Error()
+	case int, int64:
+		return "num"
+	default:
+		return "other"
+	}
+}
+`
+	f := filepath.Join(t.TempDir(), "p.gno")
+	if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, tr, err := translatePackage([]string{f}, false)
+	if err != nil {
+		t.Fatalf("translate: %v", err)
+	}
+	for _, r := range tr.refusals() {
+		if strings.Contains(r, "its Go type is unknown") {
+			t.Errorf("unexpected unknown-Go-type refusal: %s", r)
+		}
+	}
+}

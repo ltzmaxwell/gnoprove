@@ -1915,7 +1915,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	t.escapeScan(fd)
 	t.private = t.privateLocals(fd)
 	t.recordLocalTypes(fd)
-	if fd.IsMethod {
+	if fd.IsMethod && fd.Recv.Name != "" && fd.Recv.Name != "_" {
 		t.locals[string(fd.Recv.Name)] = true
 	}
 	for _, p := range fd.Type.Params {

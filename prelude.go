@@ -652,7 +652,9 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		if i == 0 {
 			firstParamViper = pname
 		}
-		t.locals[string(p.Name)] = true
+		if p.Name != "" && p.Name != "_" {
+			t.locals[string(p.Name)] = true
+		}
 		t.types[pname] = ptype
 		params = append(params, fmt.Sprintf("%s: %s", pname, ptype))
 		shapeParams = append(shapeParams, ptype)

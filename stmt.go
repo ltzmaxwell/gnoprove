@@ -1362,9 +1362,9 @@ func (t *translator) writesTo(body gnolang.Body, target gnolang.Expr) bool {
 // otherwise it keeps the subject's own interface type.
 func (t *translator) bindSwitchVar(b *strings.Builder, x *gnolang.SwitchStmt,
 	cases gnolang.Exprs, indent, subject string,
-) {
+) string {
 	if !x.IsTypeSwitch || x.VarName == "" {
-		return
+		return ""
 	}
 	// One Gno name, one Viper type per clause: `switch v := x.(type)`
 	// gives v a different type in each. Viper has one namespace for the
@@ -1373,18 +1373,30 @@ func (t *translator) bindSwitchVar(b *strings.Builder, x *gnolang.SwitchStmt,
 	gno := string(x.VarName)
 	var pre []string
 	value, typ := "", "Ref"
+	var goTyp types.Type
 	if len(cases) == 1 {
-		value, _ = t.typeAssertOn(subject, cases[0], x.GetSpan())
-		typ = t.viperType(cases[0])
+		if n, isName := cases[0].(*gnolang.NameExpr); isName && n.Name == "nil" {
+			value = subject
+			goTyp = t.ti.at(x.X.GetSpan())
+		} else {
+			value, _ = t.typeAssertOn(subject, cases[0], x.GetSpan())
+			typ = t.viperType(cases[0])
+			goTyp = t.ti.at(cases[0].GetSpan())
+		}
 	} else {
 		value = subject
+		goTyp = t.ti.at(x.X.GetSpan())
 	}
 	name := t.fresh(typ)
 	t.rename[gno] = name
 	t.locals[name] = true
+	if goTyp != nil {
+		t.noteLocal(name, goTyp, nil)
+	}
 	writeAll(b, pre)
 	fmt.Fprintf(b, "%svar %s: %s\n", indent, name, typ)
 	fmt.Fprintf(b, "%s%s := %s\n", indent, name, value)
+	return name
 }
 
 // isSyntheticTrue: go2gno gives a tagless switch the tag NameExpr true, with
@@ -1543,26 +1555,34 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 		}
 
 		fmt.Fprintf(&b, "%sif (%s) {\n", indent, strings.Join(tests, " || "))
-		t.bindSwitchVar(&b, x, clause.Cases, indent+"  ", subject)
+		swVar := t.bindSwitchVar(&b, x, clause.Cases, indent+"  ", subject)
 		f := t.pushFrame(false)
 		b.WriteString(t.block(eff[i], indent+"  ", fd, x.GetSpan().End.Line))
 		if f.brkUsed {
 			fmt.Fprintf(&b, "%s  label %s\n", indent, f.brk)
 		}
 		t.popFrame()
+		if swVar != "" {
+			delete(t.locals, swVar)
+			delete(t.localGo, swVar)
+		}
 		fmt.Fprintf(&b, "%s} else {\n", indent)
 		depth++
 	}
 
 	if defaultClause != nil {
 		inner := indent + strings.Repeat("  ", depth+1)
-		t.bindSwitchVar(&b, x, nil, inner, subject)
+		swVar := t.bindSwitchVar(&b, x, nil, inner, subject)
 		f := t.pushFrame(false)
 		b.WriteString(t.block(defaultBody, inner, fd, x.GetSpan().End.Line))
 		if f.brkUsed {
 			fmt.Fprintf(&b, "%slabel %s\n", inner, f.brk)
 		}
 		t.popFrame()
+		if swVar != "" {
+			delete(t.locals, swVar)
+			delete(t.localGo, swVar)
+		}
 	}
 	for i := depth; i > 0; i-- {
 		fmt.Fprintf(&b, "%s}\n", indent)
@@ -1715,7 +1735,7 @@ func (t *translator) deferStmt(x *gnolang.DeferStmt, b *strings.Builder, indent 
 	for i := 0; i < n; i++ {
 		typ := t.blankResultType(&x.Call, t.resultTypes[name], i, "Ref")
 		tmp := t.fresh(typ)
-		t.declare(b, indent, tmp, typ)
+		fmt.Fprintf(b, "%svar %s: %s\n", indent, tmp, typ)
 		targets = append(targets, tmp)
 	}
 	call := fmt.Sprintf("%s(%s)", name, strings.Join(args, ", "))
