@@ -99,7 +99,18 @@ func main() {
 	flag.BoolVar(&autoFold, "auto-fold", false, "automatically unfold/fold bodied predicates required and ensured by a function when its body accesses their fields")
 	flag.BoolVar(&warmMode, "warm", os.Getenv("GNOPROVE_WARM") == "1", "reuse a persistent warm Silicon JVM container (or set GNOPROVE_WARM=1)")
 	warmStop := flag.Bool("warm-stop", false, "stop and remove any running gnoprove warm Silicon containers and exit")
+	initDir := flag.Bool("init", false, "scaffold .github/workflows/gnoprove-audit.yml and .gnoprove/SKILL.md in the target directory (default '.') and exit")
 	flag.Parse()
+	if *initDir {
+		dir := "."
+		if flag.NArg() > 0 {
+			dir = flag.Arg(0)
+		}
+		if err := runInit(dir, os.Stdout); err != nil {
+			fatal("init: %v", err)
+		}
+		return
+	}
 	if *warmStop {
 		n, err := stopWarmContainers()
 		if err != nil {

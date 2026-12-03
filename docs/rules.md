@@ -58,6 +58,9 @@ gnoprove -audit -warm -output-json -repro-run path/to/pkg
 # Stop the persistent warm Silicon container when done (or set GNOPROVE_WARM=1):
 gnoprove -warm-stop
 
+# Scaffold CI workflow (.github/workflows/gnoprove-audit.yml) + AI skill (.gnoprove/SKILL.md) in any Gno repo:
+gnoprove -init .
+
 # CI / GitHub Code Scanning SARIF 2.1.0 output (see docs/ci-audit.yml):
 gnoprove -audit -sarif path/to/pkg > gnoprove.sarif
 ```
