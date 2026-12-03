@@ -37,3 +37,20 @@ assume pure func strings.TrimSpace(s string) string
   ensures len(result) > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13)
   ensures len(result) > 0 ==> result[len(result) - 1] != 32 && (result[len(result) - 1] < 9 || result[len(result) - 1] > 13)
   ensures len(s) > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[len(s) - 1] < 128 && s[len(s) - 1] != 32 && (s[len(s) - 1] < 9 || s[len(s) - 1] > 13) ==> result == s
+
+assume pure func strings.TrimPrefix(s string, prefix string) string
+  ensures strings.HasPrefix(s, prefix) ==> s == prefix + result
+  ensures !strings.HasPrefix(s, prefix) ==> result == s
+
+assume pure func strings.TrimSuffix(s string, suffix string) string
+  ensures strings.HasSuffix(s, suffix) ==> s == result + suffix
+  ensures !strings.HasSuffix(s, suffix) ==> result == s
+
+assume pure func strings.ToLower(s string) string
+  ensures len(s) == 0 ==> len(result) == 0
+
+assume pure func strings.ToUpper(s string) string
+  ensures len(s) == 0 ==> len(result) == 0
+
+assume pure func strings.EqualFold(s string, t string) bool
+  ensures s == t ==> result

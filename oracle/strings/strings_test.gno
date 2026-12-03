@@ -133,5 +133,34 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 		if got := strings.TrimSpace(s); !trimHolds(s, got) {
 			t.Errorf("TrimSpace(%q) = %q", s, got)
 		}
+		for _, sub := range samples {
+			// assume pure func strings.TrimPrefix(s string, prefix string) string
+			//   ensures strings.HasPrefix(s, prefix) ==> s == prefix + result
+			//   ensures !strings.HasPrefix(s, prefix) ==> result == s
+			if got := strings.TrimPrefix(s, sub); (strings.HasPrefix(s, sub) && s != sub+got) || (!strings.HasPrefix(s, sub) && got != s) {
+				t.Errorf("TrimPrefix(%q, %q) = %q", s, sub, got)
+			}
+			// assume pure func strings.TrimSuffix(s string, suffix string) string
+			//   ensures strings.HasSuffix(s, suffix) ==> s == result + suffix
+			//   ensures !strings.HasSuffix(s, suffix) ==> result == s
+			if got := strings.TrimSuffix(s, sub); (strings.HasSuffix(s, sub) && s != got+sub) || (!strings.HasSuffix(s, sub) && got != s) {
+				t.Errorf("TrimSuffix(%q, %q) = %q", s, sub, got)
+			}
+			// assume pure func strings.EqualFold(s string, t string) bool
+			//   ensures s == t ==> result
+			if got := strings.EqualFold(s, sub); s == sub && !got {
+				t.Errorf("EqualFold(%q, %q) = %t", s, sub, got)
+			}
+		}
+		// assume pure func strings.ToLower(s string) string
+		//   ensures len(s) == 0 ==> len(result) == 0
+		if got := strings.ToLower(s); len(s) == 0 && len(got) != 0 {
+			t.Errorf("ToLower(%q) = %q", s, got)
+		}
+		// assume pure func strings.ToUpper(s string) string
+		//   ensures len(s) == 0 ==> len(result) == 0
+		if got := strings.ToUpper(s); len(s) == 0 && len(got) != 0 {
+			t.Errorf("ToUpper(%q) = %q", s, got)
+		}
 	}
 }
