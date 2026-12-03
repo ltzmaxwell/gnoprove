@@ -38,6 +38,8 @@ examples/verified/realms/ownable_treasury/ownable_treasury.gno
 examples/verified/realms/banker_escrow/banker_escrow.gno
 examples/verified/realms/sys_cla/cla.gno
 examples/verified/realms/reentrancy_guard/reentrancy_guard.gno
+examples/verified/realms/sys_validators/validators.gno
+examples/verified/disperse/disperse.gno
 "
 
 BROKEN_FILES="
@@ -51,6 +53,8 @@ examples/verified/realms/ownable_treasury/broken_missing_owner_check.gno
 examples/verified/realms/banker_escrow/broken_unbacked_payout.gno
 examples/verified/realms/sys_cla/broken_wrong_hash.gno
 examples/verified/realms/reentrancy_guard/broken_no_guard.gno
+examples/verified/realms/sys_validators/broken_wrong_validator.gno
+examples/verified/disperse/broken_overflow.gno
 "
 
 if [ "$CI_ONLY" = 1 ]; then
@@ -60,7 +64,7 @@ if [ "$CI_ONLY" = 1 ]; then
     "$BIN" -strict-ai -auto-fold -output-json -o "$TMP/${base}.vpr" "$f" > "$out" 2>/dev/null
     grep -q '"verdict": "translated"' "$out" || { echo "FAIL [translate]: $f"; cat "$out"; exit 1; }
   done
-  echo "check-verified (-ci): all 20 templates & mutants translated cleanly under -strict-ai -auto-fold."
+  echo "check-verified (-ci): all 24 templates & mutants translated cleanly under -strict-ai -auto-fold."
   exit 0
 fi
 
@@ -88,4 +92,4 @@ grep -q '"version": "2.1.0"' "$TMP/ok.sarif" || { echo "FAIL [sarif]: bad versio
 echo "PASS [sarif]:    examples/verified/vault/vault.gno"
 
 "$BIN" -warm-stop >/dev/null 2>&1 || true
-echo "check-verified: all 10 templates verified, all 10 security mutants caught, SARIF ok."
+echo "check-verified: all 12 templates verified, all 12 security mutants caught, SARIF ok."
