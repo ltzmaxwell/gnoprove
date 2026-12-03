@@ -530,7 +530,8 @@ func oracleRuns(src string) bool {
 // to the module its import implies. avl/node is not here: it models the
 // tree's inside, not its clients.
 var impliedPkgModules = map[string]string{
-	"gno.land/p/nt/avl": "avl/ledger",
+	"gno.land/p/nt/avl":  "avl/ledger",
+	"gno.land/p/moul/md": "md/format",
 }
 
 var versionless = regexp.MustCompile(`/v[0-9]+$`)
