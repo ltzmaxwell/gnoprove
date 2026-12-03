@@ -1,0 +1,110 @@
+{
+  "schema": "gnoprove/cert/v2",
+  "package": {
+    "path": "gno.land/r/sys/cla",
+    "source": [
+      "examples/verified/realms/sys_cla/cla.gno"
+    ],
+    "scope": "package",
+    "srcHash": "sha256:b224d62c66cc87af6b45ff44f525c629a809719e251e293b1b95e67c3592f724",
+    "files": [
+      {
+        "name": "cla.gno",
+        "hash": "sha256:663bab49161b0c24c8576b58f558c9c9c72841546f8a98e7e93a380323e5b931",
+        "lines": 54
+      }
+    ]
+  },
+  "prover": {
+    "name": "gnoprove",
+    "version": "0.0.0-dev",
+    "commit": "6e460d75ceef",
+    "args": []
+  },
+  "backend": {
+    "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+    "z3": "5.3.3",
+    "timeout": "10m0s"
+  },
+  "backends": {
+    "silicon": {
+      "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+      "z3": "5.3.3",
+      "timeout": "10m0s"
+    }
+  },
+  "result": {
+    "verdict": "PARTIAL",
+    "summary": "3 of 3 functions proved on 2 premises assumed that nothing checks, 9 premises assumed and tested on the VM by an oracle (check-premises.sh), 7 reads assumed to be functions; vacuity PASS/PASS",
+    "proved": [
+      "HasValidSignature",
+      "Sign",
+      "init"
+    ],
+    "assumed": [],
+    "notCovered": [],
+    "premises": [
+      "cla: invariant conjunct owns(ASet(signatures)) assumed at genesis (nothing establishes it)",
+      "gno0p9_realm_IsCurrent"
+    ],
+    "premisesTested": [
+      "addrset_Set_Add",
+      "addrset_Set_Has",
+      "addrset_Set_Remove",
+      "addrset_Set_Size",
+      "chain_Emit",
+      "gno0p9_address_String",
+      "gno0p9_realm_IsCode",
+      "gno0p9_realm_IsUser",
+      "gno0p9_realm_IsUserCall"
+    ],
+    "reads": [
+      "gno0p9_realm_Address",
+      "gno0p9_realm_PkgPath",
+      "gno0p9_realm_Previous",
+      "gno0p9_realm_IsUserRun",
+      "gno0p9_realm_IsEphemeral",
+      "gno0p9_realm_Subpath",
+      "gno0p9_address_IsValid"
+    ],
+    "reentrancy": null,
+    "measures": [
+      "HasValidSignature: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Sign: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "addrset_Set_Add: no body, so nothing checks it terminates (an assumed or external stub)",
+      "addrset_Set_Remove: no body, so nothing checks it terminates (an assumed or external stub)",
+      "callerOf: terminates (not recursive, no measure needed)",
+      "chain_Emit_5: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gnoQuo: terminates (not recursive, no measure needed)",
+      "gnoRem: terminates (not recursive, no measure needed)",
+      "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "strEmpty: (no measure: terminates in one step)",
+      "strLt: |a|",
+      "strLtIrreflF: |a|",
+      "strLtTotal: |a|",
+      "strLtTotalF: |a|",
+      "strLtTrans: |a|",
+      "strLtTransF: |a|",
+      "24 bodiless functions (uninterpreted, nothing runs)"
+    ],
+    "invariants": [
+      "acc(ASet(signatures)) -- over signatures; not over anything held in a tree, shared with another realm, or orphaned"
+    ],
+    "requires": [],
+    "nopanic": [],
+    "callbacks": [],
+    "refused": [],
+    "vacuity": {
+      "contracts": "PASS",
+      "bodies": "PASS",
+      "vacuous": [],
+      "unread": []
+    },
+    "model": [
+      "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+      "realms, gas and persistence are not modelled at all",
+      "a proof is only as good as its specification"
+    ]
+  }
+}
