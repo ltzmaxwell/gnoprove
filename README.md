@@ -5,17 +5,18 @@
 **Requirements:** Go 1.23+, Docker (runs the pinned Viper/Silicon verifier).
 
 ```sh
-# 1. Install
-git clone https://github.com/ltzmaxwell/gnoprove.git && cd gnoprove
-go build -o gnoprove .
-sh get-z3.sh   # downloads pinned Z3 into ~/.gnoprove/z3/bin
+# 1. Install (or grab a prebuilt binary from GitHub Releases)
+go install github.com/ltzmaxwell/gnoprove@latest
+
+# Optional: download pinned Z3 into ~/.gnoprove/z3/bin (or pass -z3 to an existing z3)
+curl -fsSL https://raw.githubusercontent.com/ltzmaxwell/gnoprove/main/get-z3.sh | sh
 
 # 2. Audit any annotated .gno file (verify + vacuity + strict-ai + auto-fold + counterexample)
-./gnoprove -audit -warm -z3 ~/.gnoprove/z3/bin path/to/file.gno
+gnoprove -audit -warm -z3 ~/.gnoprove/z3/bin path/to/file.gno
 
 # 3. Optional: machine-readable JSON, SARIF, or runnable GnoVM counterexample repro
-./gnoprove -audit -warm -output-json -repro -z3 ~/.gnoprove/z3/bin path/to/file.gno
-./gnoprove -init   # scaffolds .github/workflows/gnoprove-audit.yml + .gnoprove/SKILL.md
+gnoprove -audit -warm -output-json -repro -z3 ~/.gnoprove/z3/bin path/to/file.gno
+gnoprove -init   # scaffolds .github/workflows/gnoprove-audit.yml + .gnoprove/SKILL.md
 ```
 
 Write promises as `//@` comments directly above Gno functions (`//@ requires`, `//@ ensures`, `//@ invariant`, `//@ preserves`). Your `.gno` file runs unchanged on GnoVM.
