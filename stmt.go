@@ -1051,11 +1051,12 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	envInv := append(t.envLoopInvariants(&b, indent), t.boxLoopInvariants(&b, indent)...)
 	// The loop permission quantifies over aloc(<subject>.slice_arr, q), so it
 	// is emitted only when that subject is a simple path (see triggerSafe).
-	if !isArray && !isStr && !t.adtDestructor(frame) && len(spec) == 0 {
-		// An unannotated range loop is the one the translator must carry: an
-		// author-written invariant already names the header and element shares
-		// it wants (a for each clause grants 1/4, ownsAll a whole), and guessing
-		// a second share alongside it over-claims.
+	if !isArray && !isStr && !t.adtDestructor(frame) && !specHasPerm(spec) {
+		// Auto-carry the ranged slice's header, bounds, and elements when the
+		// loop has no user invariants or only value invariants (no acc/perm
+		// clauses). An author-written permission invariant already names the
+		// header and element shares it wants (a for each clause grants 1/4,
+		// ownsAll a whole), and guessing a second share alongside it over-claims.
 		carryElem := false
 		if v, ok := x.Value.(*gnolang.NameExpr); ok && v.Name != "_" {
 			carryElem = true
@@ -1185,6 +1186,18 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 func usesName(e gnolang.Expr) bool {
 	n, ok := e.(*gnolang.NameExpr)
 	return ok && n != nil && n.Name != "_"
+}
+
+// specHasPerm reports whether any translated loop invariant mentions a Viper
+// permission expression (`acc(` or `perm(`), meaning the author is managing
+// loop permissions explicitly.
+func specHasPerm(spec []string) bool {
+	for _, s := range spec {
+		if strings.Contains(s, "acc(") || strings.Contains(s, "perm(") {
+			return true
+		}
+	}
+	return false
 }
 
 // triggerSafe reports whether an emitted subject may name the base of the loop

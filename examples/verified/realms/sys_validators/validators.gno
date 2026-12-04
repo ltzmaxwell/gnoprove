@@ -36,7 +36,6 @@ func GetValidator(set []validators.Validator, addr address) validators.Validator
 //@ ensures   result >= 0
 func TotalVotingPower(set []validators.Validator) int64 {
 	var total int64 = 0
-	//@ invariant ownsAll(set) && len(set) == old(len(set)) && len(set) <= cap(set)
 	//@ invariant total >= 0 && total <= maxInt64
 	for _, v := range set {
 		if v.VotingPower < 0 {
