@@ -60,3 +60,15 @@ func SafeDiv(a, b *uint256.Uint) *uint256.Uint {
 		}
 	}
 }
+
+func TestUint256SpeclibOracleChecked(t *testing.T) {
+	contracts := shippedContracts("uint256/uint256")
+	if len(contracts) == 0 {
+		t.Fatal("shippedContracts(uint256/uint256) returned empty")
+	}
+	for _, c := range contracts {
+		if !oracleRuns(c) {
+			t.Errorf("uint256/uint256 contract is not covered by oracle/uint256:\n%s", c)
+		}
+	}
+}
