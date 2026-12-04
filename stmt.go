@@ -775,6 +775,20 @@ func (t *translator) forStmt(x *gnolang.ForStmt, indent string, fd *gnolang.Func
 	// there must see the quantified invariant before it can snapshot. The
 	// invariants the translator adds itself count, not only the author's.
 	envInv := append(t.envLoopInvariants(&b, indent), t.boxLoopInvariants(&b, indent)...)
+	if !specHasPerm(spec) {
+		if slExpr := forCondLenSlice(x.Cond); slExpr != nil {
+			typ := t.ti.at(slExpr.GetSpan())
+			if isSliceType(typ) {
+				if elem := t.sliceElem(typ); elem != "" {
+					var slPre []string
+					subj := t.expr(slExpr, &slPre, indent)
+					if len(slPre) == 0 && !t.adtDestructor(subj) {
+						envInv = append(envInv, t.sliceLoopInvariants(&b, indent, subj, elem, true)...)
+					}
+				}
+			}
+		}
+	}
 	spec = t.withGlobals(append(append(envInv, spec...), t.ownedLoopInvariants(x.Body, fd)...), fd)
 	// A snapshot forget inside ANY loop is unsupported, whatever permission
 	// the function or the loop carries: the crash is not a spelling (T254).
@@ -1186,6 +1200,25 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 func usesName(e gnolang.Expr) bool {
 	n, ok := e.(*gnolang.NameExpr)
 	return ok && n != nil && n.Name != "_"
+}
+
+// forCondLenSlice returns the slice expression `s` when cond has the shape
+// `i < len(s)` (or `i <= len(s)-1`), so indexed slice loops can auto-carry
+// slice framing on value-only invariants just like range loops.
+func forCondLenSlice(cond gnolang.Expr) gnolang.Expr {
+	bin, ok := cond.(*gnolang.BinaryExpr)
+	if !ok || bin.Op != gnolang.LSS {
+		return nil
+	}
+	call, ok := bin.Right.(*gnolang.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return nil
+	}
+	fn, ok := call.Func.(*gnolang.NameExpr)
+	if !ok || fn.Name != "len" {
+		return nil
+	}
+	return call.Args[0]
 }
 
 // specHasPerm reports whether any translated loop invariant mentions a Viper
@@ -1801,7 +1834,7 @@ func (t *translator) argType(a string, e gnolang.Expr) string {
 		if g, ok := strings.CutPrefix(f, "glob_"); ok && t.globals[g] != "" {
 			return t.globals[g]
 		}
-		for _, v := range []string{"Int", "Bool", "Ref"} {
+		for _, v := range []string{"Int", "Bool", "Ref", "Flt"} {
 			if f == "ptr_"+v || f == "elem_"+v {
 				return v
 			}

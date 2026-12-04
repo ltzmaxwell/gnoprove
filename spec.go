@@ -1321,17 +1321,17 @@ func (t *translator) slotLoc(loc string) string {
 // sugarCalls are the words that spell a ghost function where they are
 // called; elsewhere a word keeps whatever the program declares it to be.
 var sugarCalls = map[string]string{"held": "has", "object": "obj", "balance": "bal", "total": "sum",
-	"owns": "acc", "reads": "acc", "ownsAll": "accAll", "unchanged": ""}
+	"owns": "acc", "reads": "acc", "ownsAll": "accAll", "readsAll": "accAll", "unchanged": ""}
 
 var sugarHints = map[string]string{"held": "has(t, k)", "object": "obj(t, k)", "balance": "bal(t, k)",
-	"total": "sum(t)", "owns": "acc(e)", "reads": "acc(e, 1/2)", "ownsAll": "accAll(s)",
+	"total": "sum(t)", "owns": "acc(e)", "reads": "acc(e, 1/2)", "ownsAll": "accAll(s)", "readsAll": "accAll(s, 1/2)",
 	"unchanged": "a == old(a)", "MaxInt64": "9223372036854775807", "MinInt64": "-9223372036854775808"}
 
 var sugarConsts = map[string]string{"MaxInt64": "9223372036854775807", "MinInt64": "-9223372036854775808"}
 
 var (
 	resultNRe  = regexp.MustCompile(`^result([2-9]|[1-9][0-9]+)$`)
-	maySugarRe = regexp.MustCompile(`for each |\b(held|object|balance|total|owns|reads|ownsAll|unchanged|MaxInt64|MinInt64|result[0-9]*)\b`)
+	maySugarRe = regexp.MustCompile(`for each |\b(held|object|balance|total|owns|reads|ownsAll|readsAll|unchanged|MaxInt64|MinInt64|result[0-9]*)\b`)
 )
 
 // sugarEnv is what desugaring a clause needs: its scope, its function, and
@@ -1505,13 +1505,13 @@ func (e *sugarEnv) words(src string) (string, string) {
 				edits = append(edits, specEdit{tk.pos, toks[shut].end, text})
 				i = shut
 				continue
-			case "reads":
+			case "reads", "readsAll":
 				switch len(args) {
 				case 1:
 					edits = append(edits, specEdit{toks[shut].pos, toks[shut].pos, ", 1/2"})
 				case 2:
 				default:
-					return "", "reads takes a location and an optional share: reads(e) or reads(e, q)"
+					return "", fmt.Sprintf("%s takes a location and an optional share: %s(e) or %s(e, q)", tk.lit, tk.lit, tk.lit)
 				}
 			case "owns", "ownsAll":
 				if len(args) != 1 {
@@ -2162,7 +2162,7 @@ func splitClauseAt(s, sep string) []string {
 	return append(out, s[start:])
 }
 
-var permWords = map[string]bool{"owns": true, "reads": true, "ownsAll": true, "acc": true, "accAll": true}
+var permWords = map[string]bool{"owns": true, "reads": true, "ownsAll": true, "readsAll": true, "acc": true, "accAll": true}
 
 var callHeadRe = regexp.MustCompile(`^([A-Za-z_]\w*)\(`)
 

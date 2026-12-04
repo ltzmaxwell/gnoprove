@@ -888,6 +888,9 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 		}
 	}
 	t.listPureAssumed()
+	if strings.Contains(declarations, "ptr_Flt") || strings.Contains(generated.String(), "ptr_Flt") || strings.Contains(methods, "ptr_Flt") {
+		generated.WriteString("\nfield ptr_Flt: Flt\n")
+	}
 	all := declarations + generated.String() + methods
 	all = t.unifyShapeFields(splitPredicateDecls(t.fillPredForgers(all)))
 	return strings.Replace(all, intPreludeMark, intPrelude(all), 1)

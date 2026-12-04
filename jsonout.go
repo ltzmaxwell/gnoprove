@@ -115,15 +115,15 @@ func hintForDiagnostic(kind, msg, generated string) string {
 	low := strings.ToLower(msg + " " + generated)
 	switch {
 	case strings.Contains(low, "insufficient permission") || strings.Contains(low, "might not have permission"):
-		return "Add `// @ owns(...)` or `// @ reads(...)` for the accessed field/object, or run with `-auto-fold` / add `// @ unfold` if it lives inside a predicate."
+		return "Add `//@ owns(...)` or `//@ reads(...)` for the accessed field/object, or run with `-auto-fold` / add `//@ unfold` if it lives inside a predicate."
 	case strings.Contains(low, "a call that may re-enter owes the invariant"):
-		return "Restore the package invariant before calling external realms or interfaces, or guard re-entry with `// @ noreentry <flag>`."
+		return "Restore the package invariant before calling external realms or interfaces, or guard re-entry with `//@ noreentry <flag>`."
 	case strings.Contains(low, "postcondition") && strings.Contains(low, "might not hold"):
-		return "Check the counterexample values (`where:`); either fix the implementation bug, strengthen `// @ requires`, or add a loop `// @ invariant`."
+		return "Check the counterexample values (`where:`); either fix the implementation bug, strengthen `//@ requires`, or add a loop `//@ invariant`."
 	case strings.Contains(low, "loop invariant") && (strings.Contains(low, "might not be preserved") || strings.Contains(low, "might not hold on entry")):
-		return "Ensure the loop `// @ invariant` holds before the loop starts and is re-established at the end of every iteration."
+		return "Ensure the loop `//@ invariant` holds before the loop starts and is re-established at the end of every iteration."
 	case strings.Contains(low, "precondition") && strings.Contains(low, "might not hold"):
-		return "Establish the callee's `// @ requires` clauses (including permissions and bounds) before the call."
+		return "Establish the callee's `//@ requires` clauses (including permissions and bounds) before the call."
 	case strings.Contains(low, "write check:") || strings.Contains(low, "illegal write"):
 		return "Only mutate objects owned by this realm; ensure the target is allocated by this realm or guarded by `owned(...)`."
 	case strings.Contains(low, "cross:"):
@@ -131,17 +131,17 @@ func hintForDiagnostic(kind, msg, generated string) string {
 	case strings.Contains(low, "banker:"):
 		return "Check banker realm authority (`from == realm address`), positive coin amounts, and valid denoms before calling banker methods."
 	case strings.Contains(low, "division by zero") || strings.Contains(low, "divisor"):
-		return "Guard the division with a non-zero check (`d != 0`) or require `d != 0` in `// @ requires`."
+		return "Guard the division with a non-zero check (`d != 0`) or require `d != 0` in `//@ requires`."
 	case strings.Contains(low, "index out of bounds") || strings.Contains(low, "slice bounds"):
 		return "Guard slice/array indexing with `0 <= i && i < len(s)` or carry the bound in a precondition/loop invariant."
 	case strings.Contains(low, "function value with no static target"):
-		return "Pass a statically known function/literal or annotate the callback slot with `// @ slot <Contract>`."
+		return "Pass a statically known function/literal or annotate the callback slot with `//@ slot <Contract>`."
 	case strings.Contains(low, "self-referring type"):
-		return "Avoid passing unbounded recursive foreign structs to contract-less calls, or use a shipped spec module (`// @ use \"avl/objects\"`)."
+		return "Avoid passing unbounded recursive foreign structs to contract-less calls, or use a shipped spec module (`//@ use \"avl/objects\"`)."
 	case strings.Contains(low, "inside a loop with a quantified invariant"):
-		return "An opaque call inside a loop with slice/map permissions hits a Silicon snapshot limit (T254). Give the callee an explicit contract (or `// @ use` speclib module), or move the call outside the loop."
+		return "An opaque call inside a loop with slice/map permissions hits a Silicon snapshot limit (T254). Give the callee an explicit contract (or `//@ use` speclib module), or move the call outside the loop."
 	case strings.Contains(low, "whose reach the model cannot bound"):
-		return "A contract-less callee receives a slice/object whose mutations gnoprove cannot bound. Annotate the callee, load a `// @ use` speclib module, or avoid passing mutable slices to unannotated helpers."
+		return "A contract-less callee receives a slice/object whose mutations gnoprove cannot bound. Annotate the callee, load a `//@ use` speclib module, or avoid passing mutable slices to unannotated helpers."
 	case strings.Contains(low, "whose cell the model cannot name") || strings.Contains(low, "*float"):
 		return "Avoid passing untyped `any` or `*float` pointers across contract-less calls; use concrete types or add a callee contract."
 	case strings.Contains(low, "its go type is unknown"):
@@ -151,9 +151,9 @@ func hintForDiagnostic(kind, msg, generated string) string {
 	case strings.Contains(low, "recover() is unsupported"):
 		return "gnoprove treats panic as an aborted path and does not model recover(); keep recover() in a thin wrapper outside the verified core."
 	case strings.Contains(low, "viper declarations in a file with nopanic"):
-		return "Move inline `/*@ predicate ... */` declarations out of files using `// @ nopanic`, or omit `nopanic` on predicate methods."
+		return "Move inline `/*@ predicate ... */` declarations out of files using `//@ nopanic`, or omit `nopanic` on predicate methods."
 	case strings.Contains(low, "vacuous") || kind == "vacuity":
-		return "A precondition or invariant is contradictory (or a body cannot reach its exit); relax the `// @ requires` or check unreachable panics."
+		return "A precondition or invariant is contradictory (or a body cannot reach its exit); relax the `//@ requires` or check unreachable panics."
 	default:
 		return ""
 	}

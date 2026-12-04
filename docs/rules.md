@@ -69,3 +69,6 @@ gnoprove -audit -sarif path/to/pkg > gnoprove.sarif
 * **`-output-json`** emits strictly valid JSON on `stdout` (`verdict`, `covered`, `dropped`, `diagnostics[]` with `file`, `line`, `kind`, `rule`, `func`, `message`, `where`, `hint`, `repro_file`) while routing cache/vacuity logs to `stderr`.
 * **`-repro`** turns failing Silicon counterexamples into runnable `<input>_repro_test.gno` tests.
 * **MCP Server**: Build `bin/gnoprove-mcp` (`go build -o bin/gnoprove-mcp ./cmd/gnoprove-mcp`) to give AI assistants direct access to `gnoprove_verify`, `run_host_cmd`, `start_job`, and `poll_job` with `~/.claude/settings.json` deny-rule enforcement.
+
+- `//@ preserves readsAll(s)` grants shared read-only permission (`1/2`) to a slice's header and all elements (use instead of `ownsAll(s)` for read-only helpers).
+- Both `for _, v := range s` and indexed `for i := 0; i < len(s); i++` loops automatically carry slice header/element framing when user loop invariants only constrain values (no `acc`/`owns`/`reads`).

@@ -655,6 +655,8 @@ func ptrField(viper string) string {
 		return "ptr_Str"
 	case "Ref":
 		return "ptr_Ref"
+	case "Flt":
+		return "ptr_Flt"
 	}
 	return ""
 }
