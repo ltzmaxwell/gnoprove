@@ -507,6 +507,39 @@ func stdModules() []string {
 	return out
 }
 
+var (
+	oracleCacheMu  sync.Mutex
+	oracleCacheSrc string
+	oracleCacheMap map[string]bool
+
+	shippedContractSetOnce sync.Once
+	shippedContractSetVal  map[string]bool
+)
+
+func shippedContractSet() map[string]bool {
+	shippedContractSetOnce.Do(func() {
+		shippedContractSetVal = map[string]bool{}
+		for _, m := range specModules() {
+			for _, c := range shippedContracts(m) {
+				shippedContractSetVal[c] = true
+			}
+		}
+	})
+	return shippedContractSetVal
+}
+
+// oracleClausesCached returns oracleClauses(), rebuilding only if oracleSrc changed.
+func oracleClausesCached() map[string]bool {
+	oracleCacheMu.Lock()
+	defer oracleCacheMu.Unlock()
+	if oracleCacheMap != nil && oracleCacheSrc == oracleSrc {
+		return oracleCacheMap
+	}
+	oracleCacheSrc = oracleSrc
+	oracleCacheMap = oracleClauses()
+	return oracleCacheMap
+}
+
 // oracleRuns says whether an assumed contract is, word for word, a clause
 // of a shipped module that check-premises.sh runs on the VM. An
 // author's own contract under the same name is not what an oracle ran.
@@ -515,15 +548,10 @@ func oracleRuns(src string) bool {
 	if tmpl, ok := instances[n]; ok {
 		n = tmpl
 	}
-	if !oracleClauses()[n] {
+	if !oracleClausesCached()[n] {
 		return false
 	}
-	for _, m := range specModules() {
-		if slices.Contains(shippedContracts(m), n) {
-			return true
-		}
-	}
-	return false
+	return shippedContractSet()[n]
 }
 
 // impliedPkgModules maps a non-standard import path (any /vN suffix dropped)

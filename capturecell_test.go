@@ -139,6 +139,9 @@ func Set_cyc_field_arr(a *C0) {
 			if refs := tr.refusals(); len(refs) > 0 {
 				t.Fatalf("refused: %v", refs)
 			}
+			if testing.Short() {
+				t.Skip("skipping live Docker Silicon test in -short mode")
+			}
 			vp := filepath.Join(dir, "w.vpr")
 			if err := os.WriteFile(vp, []byte(vpr), 0o644); err != nil {
 				t.Fatal(err)

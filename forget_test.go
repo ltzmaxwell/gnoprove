@@ -417,6 +417,9 @@ func reexamForgetTranslate(t *testing.T, name, src string) (string, []string) {
 
 func reexamForgetProve(t *testing.T, name, vpr string) string {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping live Docker Silicon test in -short mode")
+	}
 	if exec.Command("docker", "image", "inspect", image).Run() != nil {
 		t.Skip("no docker image")
 	}

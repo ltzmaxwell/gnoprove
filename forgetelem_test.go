@@ -101,6 +101,9 @@ func f(g func() int) int { p := &T{}; w := []*T{p, p}; Set(&w, g()); return p.X 
 			if !reWideForgetField(c.field).MatchString(vpr) {
 				t.Fatalf("no type-wide forget of %s in the emitted Viper:\n%s", c.field, vpr)
 			}
+			if testing.Short() {
+				t.Skip("skipping live Docker Silicon test in -short mode")
+			}
 			vp := filepath.Join(dir, "w.vpr")
 			if err := os.WriteFile(vp, []byte(vpr), 0o644); err != nil {
 				t.Fatal(err)

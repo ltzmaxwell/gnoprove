@@ -21,6 +21,9 @@ func rechalProve(t *testing.T, src, m string) (vpr string, verified bool) {
 		t.Logf("refused: %v", refused)
 		return vpr, false
 	}
+	if testing.Short() {
+		t.Skip("skipping live Docker Silicon test in -short mode")
+	}
 	if exec.Command("docker", "image", "inspect", image).Run() != nil {
 		t.Skip("docker or the " + image + " image is not available")
 	}

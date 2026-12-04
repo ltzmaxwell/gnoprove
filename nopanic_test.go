@@ -257,6 +257,9 @@ func npifProveIn(t *testing.T, dir, file string) npifRun {
 	if len(r.refusals) > 0 {
 		return r
 	}
+	if testing.Short() {
+		t.Skip("skipping live Docker Silicon test in -short mode")
+	}
 	if exec.Command("docker", "image", "inspect", image).Run() != nil {
 		t.Skip("docker or the " + image + " image is not available")
 	}
@@ -450,6 +453,9 @@ func npifVacuityRun(t *testing.T, file string, n int) (string, string) {
 	}
 	if _, probes := npifProbe(vpr, tr.nopanicCond, tr.npifGlobalFacts(vpr)); len(probes) != n {
 		t.Fatalf("npif probes = %d, want %d", len(probes), n)
+	}
+	if testing.Short() {
+		t.Skip("skipping live Docker Silicon test in -short mode")
 	}
 	if exec.Command("docker", "image", "inspect", image).Run() != nil {
 		t.Skip("docker or the " + image + " image is not available")

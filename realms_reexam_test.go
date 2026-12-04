@@ -12,6 +12,9 @@ import (
 // returns rc and stdout.
 func runRealmsCapture(t *testing.T, files map[string]string, verify, vacuity bool) (int, string) {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping live Docker Silicon test in -short mode")
+	}
 	if exec.Command("docker", "image", "inspect", image).Run() != nil {
 		t.Skip("docker or the " + image + " image is not available")
 	}

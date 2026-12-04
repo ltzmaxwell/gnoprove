@@ -1,6 +1,8 @@
 package main
 
 import (
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"slices"
@@ -32,7 +34,15 @@ func TestEveryModuleIsExercised(t *testing.T) {
 		}
 		tr := newTranslator(string(src), nil)
 		tr.lines = strings.Split(string(src), "\n")
-		for _, name := range tr.specImports() {
+		var names []string
+		names = append(names, tr.specImports()...)
+		fset := token.NewFileSet()
+		if af, err := parser.ParseFile(fset, gno, src, parser.ParseComments); err == nil {
+			if fn, ok := gnolang.Go2Gno(fset, af, af.Comments).(*gnolang.FileNode); ok {
+				names = append(names, impliedModules(fn)...)
+			}
+		}
+		for _, name := range names {
 			seen := map[string]bool{}
 			expandSpec(tr, []string{name}, seen)
 			for m := range seen {

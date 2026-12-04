@@ -46,6 +46,9 @@ func reexamProbe(t *testing.T, b string) (oneFileUnsafe, dirUnsafe bool) {
 
 // TestReexamProve runs Silicon over the unrefused shapes, both forms.
 func TestReexamProve(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping live Docker Silicon test in -short mode")
+	}
 	if exec.Command("docker", "image", "inspect", image).Run() != nil {
 		t.Skip("no docker image")
 	}

@@ -167,6 +167,9 @@ func reexamWitness(t *testing.T, src string) {
 	if reexamDumpOnly {
 		return
 	}
+	if testing.Short() {
+		t.Skip("skipping live Docker Silicon test in -short mode")
+	}
 	if exec.Command("docker", "image", "inspect", image).Run() != nil {
 		t.Skip("docker or the " + image + " image is not available")
 	}
@@ -444,7 +447,10 @@ func P(x int) int { return x }
 			if strings.Contains(vpr, "$pure") {
 				t.Fatalf("synthetic probe leaked into the emitted program")
 			}
-			if exec.Command("docker", "image", "inspect", image).Run() != nil {
+			if testing.Short() {
+		t.Skip("skipping live Docker Silicon test in -short mode")
+	}
+	if exec.Command("docker", "image", "inspect", image).Run() != nil {
 				t.Skip("docker image unavailable")
 			}
 			pp := filepath.Join(dir, "w.vac.vpr")
@@ -490,6 +496,9 @@ func TestReexamPureDoubleAccOutput(t *testing.T) {
 	}
 	if len(tr.refusals()) > 0 {
 		t.Fatalf("refused: %v", tr.refusals())
+	}
+	if testing.Short() {
+		t.Skip("skipping live Docker Silicon test in -short mode")
 	}
 	if exec.Command("docker", "image", "inspect", image).Run() != nil {
 		t.Skip("docker image unavailable")

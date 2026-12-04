@@ -52,6 +52,9 @@ func TestUserVNamesNotDestructor(t *testing.T) {
 			if len(refused) > 0 {
 				t.Fatalf("refused: %v", refused)
 			}
+			if testing.Short() {
+				t.Skip("skipping live Docker Silicon test in -short mode")
+			}
 			if exec.Command("docker", "image", "inspect", image).Run() != nil {
 				t.Skip("docker or the " + image + " image is not available")
 			}
