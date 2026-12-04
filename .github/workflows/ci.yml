@@ -36,17 +36,24 @@ jobs:
         with:
           go-version: '1.25.9'
           cache: false
-      - name: gno binary for the VM half of oraclegen_test
+      - name: gno binary for the VM half of oraclegen_test and check-premises
         run: go build -C ../../gno -o "$GNOBIN" ./gnovm/cmd/gno
-      - run: sh ci.sh unit
-      - run: sh ci.sh oracle
-      - run: sh check-verbatim.sh
-      - run: sh check-readme.sh
-      - run: sh check-specref.sh
-      - run: sh check-sugar.sh
-      - run: sh check-filetests.sh -ci
-      - run: sh gen-exposure.sh -ci
-      - run: sh check-coverage.sh
+      - name: build and vet
+        run: |
+          go build -o gnoprove .
+          go vet .
+      - name: unit and translation tests (no Docker)
+        run: go test -short .
+      - name: speclib VM oracle premises
+        run: sh check-premises.sh
+      - name: spec reference, coverage, verbatim, and corpus checks
+        run: |
+          sh check-specref.sh
+          sh check-coverage.sh
+          sh check-verbatim.sh
+          sh check-verdicts.sh
+          sh check-verified.sh -ci
+          sh gen-exposure.sh -ci
 
 
   # Nightly property fuzz: no prover, no network; catches a false proof.
