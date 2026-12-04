@@ -180,3 +180,65 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 		}
 	}
 }
+
+func TestExtendedStringsContracts(t *testing.T) {
+	cases := []string{"", "a", "ab", "aba", "  hello world  ", "a/b/c"}
+	for _, s := range cases {
+		for _, sub := range cases {
+			if strings.Count(s, sub) < 0 {
+				t.Fatalf("Count(%q,%q) < 0", s, sub)
+			}
+			li := strings.LastIndex(s, sub)
+			if li < -1 || (li >= 0 && li+len(sub) > len(s)) {
+				t.Fatalf("LastIndex(%q,%q) = %d", s, sub, li)
+			}
+			cmp := strings.Compare(s, sub)
+			if (cmp == 0) != (s == sub) || (cmp != -1 && cmp != 0 && cmp != 1) {
+				t.Fatalf("Compare(%q,%q) = %d", s, sub, cmp)
+			}
+			if strings.Replace(s, sub, "X", 0) != s {
+				t.Fatalf("Replace n=0 changed %q", s)
+			}
+			if strings.ReplaceAll(s, sub, sub) != s {
+				t.Fatalf("ReplaceAll same changed %q", s)
+			}
+			if len(strings.Trim(s, sub)) > len(s) || len(strings.TrimLeft(s, sub)) > len(s) || len(strings.TrimRight(s, sub)) > len(s) {
+				t.Fatalf("Trim grew %q", s)
+			}
+			before, after, found := strings.Cut(s, sub)
+			if found && s != before+sub+after {
+				t.Fatalf("Cut(%q,%q) mismatch", s, sub)
+			}
+			if !found && (before != s || after != "") {
+				t.Fatalf("Cut(!found) mismatch")
+			}
+			af, ok := strings.CutPrefix(s, sub)
+			if (ok && s != sub+af) || (!ok && af != s) {
+				t.Fatalf("CutPrefix(%q,%q) mismatch", s, sub)
+			}
+			bf, ok := strings.CutSuffix(s, sub)
+			if (ok && s != bf+sub) || (!ok && bf != s) {
+				t.Fatalf("CutSuffix(%q,%q) mismatch", s, sub)
+			}
+		}
+		parts := strings.Split(s, "/")
+		if len(parts) < 0 || len(strings.SplitN(s, "/", 2)) < 0 || len(strings.Fields(s)) < 0 {
+			t.Fatal("Split/Fields negative len")
+		}
+		if len(strings.Join(parts, ",")) < 0 {
+			t.Fatal("Join negative len")
+		}
+	}
+	if strings.Count("", "") != 1 {
+		t.Fatal("Count(\"\",\"\") != 1")
+	}
+	var b strings.Builder
+	b.Grow(8)
+	if err := b.WriteByte('x'); err != nil {
+		t.Fatal("Builder.WriteByte err")
+	}
+	if len(b.String()) < 0 {
+		t.Fatal("Builder.String negative len")
+	}
+	b.Reset()
+}

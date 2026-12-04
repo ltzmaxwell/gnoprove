@@ -93,3 +93,30 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatIntAndBoolAndParse(t *testing.T) {
+	for _, i := range ints {
+		r := strconv.FormatInt(int64(i), 10)
+		if !(len(r) >= 1 && (r[0] == 45) == (i < 0)) {
+			t.Fatalf("FormatInt(%d, 10) = %q failed sign/len", i, r)
+		}
+		if r != strconv.Itoa(i) {
+			t.Fatalf("FormatInt(%d, 10) = %q != Itoa %q", i, r, strconv.Itoa(i))
+		}
+	}
+	if strconv.FormatBool(true) != "true" || strconv.FormatBool(false) != "false" {
+		t.Fatal("FormatBool mismatch")
+	}
+	if b, err := strconv.ParseBool("true"); !b || err != nil {
+		t.Fatal("ParseBool(true) failed")
+	}
+	if b, err := strconv.ParseBool("false"); b || err != nil {
+		t.Fatal("ParseBool(false) failed")
+	}
+	if n, err := strconv.ParseInt("0", 10, 64); n != 0 || err != nil {
+		t.Fatal("ParseInt(0) failed")
+	}
+	if u, err := strconv.ParseUint("0", 10, 64); u != 0 || err != nil {
+		t.Fatal("ParseUint(0) failed")
+	}
+}

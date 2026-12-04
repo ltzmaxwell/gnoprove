@@ -237,7 +237,7 @@ EXPOSURE_DYN     misses 0
 loopholes        5 files
 certificates     30
 refusals         259 templates
-modules          23
+modules          25
 allowlist        199 premises
 replay           5 realms qualified
 replay-proved    32 functions

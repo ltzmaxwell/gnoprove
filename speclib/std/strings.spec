@@ -63,3 +63,66 @@ assume func (b *strings.Builder) WriteRune(r rune) (int, error)
 
 assume pure func (b *strings.Builder) Len() int
   ensures result >= 0
+
+assume pure func strings.Count(s string, substr string) int
+  ensures result >= 0
+  ensures s == "" && substr == "" ==> result == 1
+
+assume pure func strings.LastIndex(s string, substr string) int
+  ensures -1 <= result
+  ensures result >= 0 ==> result + len(substr) <= len(s)
+
+assume pure func strings.Compare(a string, b string) int
+  ensures (result == 0) == (a == b)
+  ensures result == -1 || result == 0 || result == 1
+
+assume pure func strings.Replace(s string, old string, newStr string, n int) string
+  ensures n == 0 ==> result == s
+
+assume pure func strings.ReplaceAll(s string, old string, newStr string) string
+  ensures old == newStr ==> result == s
+
+assume pure func strings.Trim(s string, cutset string) string
+  ensures len(result) <= len(s)
+
+assume pure func strings.TrimLeft(s string, cutset string) string
+  ensures len(result) <= len(s)
+
+assume pure func strings.TrimRight(s string, cutset string) string
+  ensures len(result) <= len(s)
+
+assume func strings.Cut(s string, sep string) (string, string, bool)
+  ensures result2 ==> s == result0 + sep + result1
+  ensures !result2 ==> result0 == s && result1 == ""
+
+assume func strings.CutPrefix(s string, prefix string) (string, bool)
+  ensures result1 ==> s == prefix + result0
+  ensures !result1 ==> result0 == s
+
+assume func strings.CutSuffix(s string, suffix string) (string, bool)
+  ensures result1 ==> s == result0 + suffix
+  ensures !result1 ==> result0 == s
+
+assume func strings.Join(elems []string, sep string) string
+  ensures len(result) >= 0
+
+assume func strings.Split(s string, sep string) []string
+  ensures ownsAll(result) && len(result) >= 0
+
+assume func strings.SplitN(s string, sep string, n int) []string
+  ensures ownsAll(result) && len(result) >= 0
+
+assume func strings.Fields(s string) []string
+  ensures ownsAll(result) && len(result) >= 0
+
+assume pure func (b *strings.Builder) String() string
+  ensures len(result) >= 0
+
+assume func (b *strings.Builder) WriteByte(c byte) error
+  ensures result == nil
+
+assume func (b *strings.Builder) Grow(n int)
+  ensures true
+
+assume func (b *strings.Builder) Reset()
+  ensures true

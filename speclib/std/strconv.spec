@@ -16,3 +16,21 @@ assume pure func strconv.FormatUint(i uint64, base int) string
   ensures forall k int :: base == 10 && 0 <= k && k < len(result) ==> 48 <= result[k] && result[k] <= 57
   ensures base == 10 && i > 0 ==> len(result) >= 1 && result[0] != 48
   ensures base == 10 && i <= 9223372036854775807 ==> result == strconv.Itoa(i)
+
+assume pure func strconv.FormatInt(i int64, base int) string
+  ensures base == 10 ==> len(result) >= 1 && (result[0] == 45) == (i < 0)
+  ensures base == 10 ==> result == strconv.Itoa(i)
+
+assume pure func strconv.FormatBool(b bool) string
+  ensures b ==> result == "true"
+  ensures !b ==> result == "false"
+
+assume func strconv.ParseBool(str string) (bool, error)
+  ensures str == "true" ==> result0 && result1 == nil
+  ensures str == "false" ==> !result0 && result1 == nil
+
+assume func strconv.ParseInt(s string, base int, bitSize int) (int64, error)
+  ensures base == 10 && bitSize == 64 && s == "0" ==> result0 == 0 && result1 == nil
+
+assume func strconv.ParseUint(s string, base int, bitSize int) (uint64, error)
+  ensures base == 10 && bitSize == 64 && s == "0" ==> result0 == 0 && result1 == nil

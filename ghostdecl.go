@@ -27,6 +27,12 @@ func (t *translator) resolveTypeName(name string) types.Type {
 		}
 		return nil
 	}
+	if rest, ok := strings.CutPrefix(name, "[]"); ok {
+		if elem := t.resolveTypeName(rest); elem != nil {
+			return types.NewSlice(elem)
+		}
+		return nil
+	}
 	switch name {
 	case "int", "int8", "int16", "int32", "int64",
 		"uint", "uint8", "uint16", "uint32", "uint64", "byte", "rune":
