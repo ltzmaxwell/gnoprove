@@ -1,0 +1,127 @@
+{
+  "schema": "gnoprove/cert/v2",
+  "package": {
+    "path": "(unnamed source at examples/verified/realms/defi_foo20/foo20.gno)",
+    "source": [
+      "examples/verified/realms/defi_foo20/foo20.gno"
+    ],
+    "scope": "package",
+    "srcHash": "sha256:d1e967dff0d1d44a1c1f76a047ed547e2e68b089ff4f5abf87332c1aecdbbd45",
+    "files": [
+      {
+        "name": "foo20.gno",
+        "hash": "sha256:4821bc2ef1b4ac499a05c5873fe7738539e69579a9507df7ff604e5d5f7788c5",
+        "lines": 77
+      }
+    ]
+  },
+  "prover": {
+    "name": "gnoprove",
+    "version": "0.0.0-dev",
+    "commit": "3d048bbdf581",
+    "args": [
+      "-auto-fold=true",
+      "-strict-ai=true",
+      "-vacuity=true",
+      "-verify=true"
+    ]
+  },
+  "backend": {
+    "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+    "z3": "5.3.3",
+    "timeout": "10m0s"
+  },
+  "backends": {
+    "silicon": {
+      "image": "ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4",
+      "z3": "5.3.3",
+      "timeout": "10m0s"
+    }
+  },
+  "result": {
+    "verdict": "PARTIAL",
+    "summary": "5 of 5 functions proved on 1 premise assumed that nothing checks, 14 premises assumed and tested on the VM by an oracle (check-premises.sh), 7 reads assumed to be functions; vacuity PASS/PASS",
+    "proved": [
+      "BalanceOf",
+      "Burn",
+      "Mint",
+      "TotalSupply",
+      "init"
+    ],
+    "assumed": [],
+    "notCovered": [],
+    "premises": [
+      "gno0p9_realm_IsCurrent"
+    ],
+    "premisesTested": [
+      "gno0p9_address_String",
+      "gno0p9_realm_IsCode",
+      "gno0p9_realm_IsUser",
+      "gno0p9_realm_IsUserCall",
+      "grc20_NewToken",
+      "grc20_PrivateLedger_Burn",
+      "grc20_PrivateLedger_Mint",
+      "grc20_Token_BalanceOf",
+      "grc20_Token_TotalSupply",
+      "ownable_NewWithAddress",
+      "ownable_Ownable_DropOwnership",
+      "ownable_Ownable_OwnedBy",
+      "ownable_Ownable_Owner",
+      "ownable_Ownable_TransferOwnership"
+    ],
+    "reads": [
+      "gno0p9_realm_Address",
+      "gno0p9_realm_PkgPath",
+      "gno0p9_realm_Previous",
+      "gno0p9_realm_IsUserRun",
+      "gno0p9_realm_IsEphemeral",
+      "gno0p9_realm_Subpath",
+      "gno0p9_address_IsValid"
+    ],
+    "reentrancy": null,
+    "measures": [
+      "BalanceOf: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Burn: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "Mint: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "TotalSupply: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "callerOf: terminates (not recursive, no measure needed)",
+      "gno0p9_realm_IsCurrent: no body, so nothing checks it terminates (an assumed or external stub)",
+      "gnoQuo: terminates (not recursive, no measure needed)",
+      "gnoRem: terminates (not recursive, no measure needed)",
+      "grc20_NewToken: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20_PrivateLedger_Burn: no body, so nothing checks it terminates (an assumed or external stub)",
+      "grc20_PrivateLedger_Mint: no body, so nothing checks it terminates (an assumed or external stub)",
+      "init: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
+      "ownable_NewWithAddress: no body, so nothing checks it terminates (an assumed or external stub)",
+      "ownable_Ownable_DropOwnership: no body, so nothing checks it terminates (an assumed or external stub)",
+      "ownable_Ownable_OwnedBy: no body, so nothing checks it terminates (an assumed or external stub)",
+      "ownable_Ownable_TransferOwnership: no body, so nothing checks it terminates (an assumed or external stub)",
+      "strEmpty: (no measure: terminates in one step)",
+      "strLt: |a|",
+      "strLtIrreflF: |a|",
+      "strLtTotal: |a|",
+      "strLtTotalF: |a|",
+      "strLtTrans: |a|",
+      "strLtTransF: |a|",
+      "26 bodiless functions (uninterpreted, nothing runs)"
+    ],
+    "invariants": [
+      "(admin != nil ==\u003e Owned(admin)) \u0026\u0026 (token != nil ==\u003e acc(token.id) \u0026\u0026 acc(token.name) \u0026\u0026 acc(token.symbol) \u0026\u0026 acc(token.decimals) \u0026\u0026 acc(token.ledger) \u0026\u0026 acc(token.origRealm) \u0026\u0026 Ledger(privateLedger) \u0026\u0026 gsupply(privateLedger) \u003e= 0 \u0026\u0026 token.ledger == privateLedger) -- over admin, token, privateLedger; not over anything held in a tree, shared with another realm, or orphaned"
+    ],
+    "requires": [],
+    "nopanic": [],
+    "callbacks": [],
+    "refused": [],
+    "vacuity": {
+      "contracts": "PASS",
+      "bodies": "PASS",
+      "vacuous": [],
+      "unread": []
+    },
+    "model": [
+      "the generated Viper is a model of Gno; if the model is wrong the prover proves the wrong thing",
+      "realms, gas and persistence are not modelled at all",
+      "a proof is only as good as its specification"
+    ]
+  }
+}

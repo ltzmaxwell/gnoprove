@@ -40,6 +40,7 @@ examples/verified/realms/sys_cla/cla.gno
 examples/verified/realms/reentrancy_guard/reentrancy_guard.gno
 examples/verified/realms/sys_validators/validators.gno
 examples/verified/disperse/disperse.gno
+	examples/verified/realms/defi_foo20/foo20.gno
 "
 
 BROKEN_FILES="
@@ -55,6 +56,7 @@ examples/verified/realms/sys_cla/broken_wrong_hash.gno
 examples/verified/realms/reentrancy_guard/broken_no_guard.gno
 examples/verified/realms/sys_validators/broken_wrong_validator.gno
 examples/verified/disperse/broken_overflow.gno
+	examples/verified/realms/defi_foo20/broken_unauth_mint.gno
 "
 
 if [ "$CI_ONLY" = 1 ]; then
@@ -64,7 +66,7 @@ if [ "$CI_ONLY" = 1 ]; then
     "$BIN" -strict-ai -auto-fold -output-json -o "$TMP/${base}.vpr" "$f" > "$out" 2>/dev/null
     grep -q '"verdict": "translated"' "$out" || { echo "FAIL [translate]: $f"; cat "$out"; exit 1; }
   done
-  echo "check-verified (-ci): all 24 templates & mutants translated cleanly under -strict-ai -auto-fold."
+  echo "check-verified (-ci): all 26 templates & mutants translated cleanly under -strict-ai -auto-fold."
   exit 0
 fi
 
