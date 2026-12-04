@@ -96,26 +96,35 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 
 func TestFormatIntAndBoolAndParse(t *testing.T) {
 	for _, i := range ints {
-		r := strconv.FormatInt(int64(i), 10)
-		if !(len(r) >= 1 && (r[0] == 45) == (i < 0)) {
-			t.Fatalf("FormatInt(%d, 10) = %q failed sign/len", i, r)
-		}
-		if r != strconv.Itoa(i) {
-			t.Fatalf("FormatInt(%d, 10) = %q != Itoa %q", i, r, strconv.Itoa(i))
+		// assume pure func strconv.FormatInt(i int64, base int) string
+		//   ensures base == 10 ==> len(result) >= 1 && (result[0] == 45) == (i < 0)
+		//   ensures base == 10 ==> result == strconv.Itoa(i)
+		if r := strconv.FormatInt(int64(i), 10); !(len(r) >= 1 && (r[0] == 45) == (i < 0)) || r != strconv.Itoa(i) {
+			t.Fatalf("FormatInt(%d, 10) = %q failed", i, r)
 		}
 	}
+	// assume pure func strconv.FormatBool(b bool) string
+	//   ensures b ==> result == "true"
+	//   ensures !b ==> result == "false"
 	if strconv.FormatBool(true) != "true" || strconv.FormatBool(false) != "false" {
 		t.Fatal("FormatBool mismatch")
 	}
+	// assume func strconv.ParseBool(str string) (bool, error)
+	//   ensures str == "true" ==> result0 && result1 == nil
+	//   ensures str == "false" ==> !result0 && result1 == nil
 	if b, err := strconv.ParseBool("true"); !b || err != nil {
 		t.Fatal("ParseBool(true) failed")
 	}
 	if b, err := strconv.ParseBool("false"); b || err != nil {
 		t.Fatal("ParseBool(false) failed")
 	}
+	// assume func strconv.ParseInt(s string, base int, bitSize int) (int64, error)
+	//   ensures base == 10 && bitSize == 64 && s == "0" ==> result0 == 0 && result1 == nil
 	if n, err := strconv.ParseInt("0", 10, 64); n != 0 || err != nil {
 		t.Fatal("ParseInt(0) failed")
 	}
+	// assume func strconv.ParseUint(s string, base int, bitSize int) (uint64, error)
+	//   ensures base == 10 && bitSize == 64 && s == "0" ==> result0 == 0 && result1 == nil
 	if u, err := strconv.ParseUint("0", 10, 64); u != 0 || err != nil {
 		t.Fatal("ParseUint(0) failed")
 	}

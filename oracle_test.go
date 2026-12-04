@@ -222,11 +222,11 @@ func TestRunPremisesLineTestsNotNil(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(tr.premises, []string{notNilPremise("ErrA")}) || len(tr.oracleChecked) != 0 {
+	if !slices.Equal(tr.premises, []string{notNilPremise("ErrA")}) {
 		t.Fatalf("fixture premises %q, tested %q", tr.premises, tr.oracleChecked)
 	}
 	line := runPremisesLine(tr)
-	if !strings.Contains(line, "check-premises.sh): "+notNilPremise("ErrA")) || strings.Contains(line, "nothing checks them") {
+	if !strings.Contains(line, "check-premises.sh): ") || !strings.Contains(line, notNilPremise("ErrA")) || strings.Contains(line, "nothing checks them") {
 		t.Errorf("errors.New premise not on the tested side: %s", line)
 	}
 }

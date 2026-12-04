@@ -185,60 +185,109 @@ func TestExtendedStringsContracts(t *testing.T) {
 	cases := []string{"", "a", "ab", "aba", "  hello world  ", "a/b/c"}
 	for _, s := range cases {
 		for _, sub := range cases {
-			if strings.Count(s, sub) < 0 {
-				t.Fatalf("Count(%q,%q) < 0", s, sub)
+			// assume pure func strings.Count(s string, substr string) int
+			//   ensures result >= 0
+			//   ensures s == "" && substr == "" ==> result == 1
+			if c := strings.Count(s, sub); c < 0 || (s == "" && sub == "" && c != 1) {
+				t.Fatalf("Count(%q,%q) = %d", s, sub, c)
 			}
-			li := strings.LastIndex(s, sub)
-			if li < -1 || (li >= 0 && li+len(sub) > len(s)) {
+			// assume pure func strings.LastIndex(s string, substr string) int
+			//   ensures -1 <= result
+			//   ensures result >= 0 ==> result + len(substr) <= len(s)
+			if li := strings.LastIndex(s, sub); li < -1 || (li >= 0 && li+len(sub) > len(s)) {
 				t.Fatalf("LastIndex(%q,%q) = %d", s, sub, li)
 			}
-			cmp := strings.Compare(s, sub)
-			if (cmp == 0) != (s == sub) || (cmp != -1 && cmp != 0 && cmp != 1) {
+			// assume pure func strings.Compare(a string, b string) int
+			//   ensures (result == 0) == (a == b)
+			//   ensures result == -1 || result == 0 || result == 1
+			if cmp := strings.Compare(s, sub); (cmp == 0) != (s == sub) || (cmp != -1 && cmp != 0 && cmp != 1) {
 				t.Fatalf("Compare(%q,%q) = %d", s, sub, cmp)
 			}
+			// assume pure func strings.Replace(s string, old string, newStr string, n int) string
+			//   ensures n == 0 ==> result == s
 			if strings.Replace(s, sub, "X", 0) != s {
 				t.Fatalf("Replace n=0 changed %q", s)
 			}
+			// assume pure func strings.ReplaceAll(s string, old string, newStr string) string
+			//   ensures old == newStr ==> result == s
 			if strings.ReplaceAll(s, sub, sub) != s {
 				t.Fatalf("ReplaceAll same changed %q", s)
 			}
-			if len(strings.Trim(s, sub)) > len(s) || len(strings.TrimLeft(s, sub)) > len(s) || len(strings.TrimRight(s, sub)) > len(s) {
+			// assume pure func strings.Trim(s string, cutset string) string
+			//   ensures len(result) <= len(s)
+			if len(strings.Trim(s, sub)) > len(s) {
 				t.Fatalf("Trim grew %q", s)
 			}
-			before, after, found := strings.Cut(s, sub)
-			if found && s != before+sub+after {
+			// assume pure func strings.TrimLeft(s string, cutset string) string
+			//   ensures len(result) <= len(s)
+			if len(strings.TrimLeft(s, sub)) > len(s) {
+				t.Fatalf("TrimLeft grew %q", s)
+			}
+			// assume pure func strings.TrimRight(s string, cutset string) string
+			//   ensures len(result) <= len(s)
+			if len(strings.TrimRight(s, sub)) > len(s) {
+				t.Fatalf("TrimRight grew %q", s)
+			}
+			// assume func strings.Cut(s string, sep string) (string, string, bool)
+			//   ensures result2 ==> s == result0 + sep + result1
+			//   ensures !result2 ==> result0 == s && result1 == ""
+			if before, after, found := strings.Cut(s, sub); (found && s != before+sub+after) || (!found && (before != s || after != "")) {
 				t.Fatalf("Cut(%q,%q) mismatch", s, sub)
 			}
-			if !found && (before != s || after != "") {
-				t.Fatalf("Cut(!found) mismatch")
-			}
-			af, ok := strings.CutPrefix(s, sub)
-			if (ok && s != sub+af) || (!ok && af != s) {
+			// assume func strings.CutPrefix(s string, prefix string) (string, bool)
+			//   ensures result1 ==> s == prefix + result0
+			//   ensures !result1 ==> result0 == s
+			if af, ok := strings.CutPrefix(s, sub); (ok && s != sub+af) || (!ok && af != s) {
 				t.Fatalf("CutPrefix(%q,%q) mismatch", s, sub)
 			}
-			bf, ok := strings.CutSuffix(s, sub)
-			if (ok && s != bf+sub) || (!ok && bf != s) {
+			// assume func strings.CutSuffix(s string, suffix string) (string, bool)
+			//   ensures result1 ==> s == result0 + suffix
+			//   ensures !result1 ==> result0 == s
+			if bf, ok := strings.CutSuffix(s, sub); (ok && s != bf+sub) || (!ok && bf != s) {
 				t.Fatalf("CutSuffix(%q,%q) mismatch", s, sub)
 			}
 		}
-		parts := strings.Split(s, "/")
-		if len(parts) < 0 || len(strings.SplitN(s, "/", 2)) < 0 || len(strings.Fields(s)) < 0 {
-			t.Fatal("Split/Fields negative len")
+		var parts []string
+		// assume func strings.Split(s string, sep string) []string
+		//   ensures ownsAll(result) && len(result) >= 0
+		if parts = strings.Split(s, "/"); len(parts) < 0 {
+			t.Fatal("Split negative len")
 		}
+		// assume func strings.SplitN(s string, sep string, n int) []string
+		//   ensures ownsAll(result) && len(result) >= 0
+		if len(strings.SplitN(s, "/", 2)) < 0 {
+			t.Fatal("SplitN negative len")
+		}
+		// assume func strings.Fields(s string) []string
+		//   ensures ownsAll(result) && len(result) >= 0
+		if len(strings.Fields(s)) < 0 {
+			t.Fatal("Fields negative len")
+		}
+		// assume func strings.Join(elems []string, sep string) string
+		//   ensures len(result) >= 0
 		if len(strings.Join(parts, ",")) < 0 {
 			t.Fatal("Join negative len")
 		}
 	}
-	if strings.Count("", "") != 1 {
-		t.Fatal("Count(\"\",\"\") != 1")
-	}
 	var b strings.Builder
-	b.Grow(8)
+	// assume func (b *strings.Builder) Grow(n int)
+	//   ensures true
+	if func() bool { b.Grow(8); return false }() {
+		t.Fatal("Builder.Grow")
+	}
+	// assume func (b *strings.Builder) WriteByte(c byte) error
+	//   ensures result == nil
 	if err := b.WriteByte('x'); err != nil {
 		t.Fatal("Builder.WriteByte err")
 	}
+	// assume pure func (b *strings.Builder) String() string
+	//   ensures len(result) >= 0
 	if len(b.String()) < 0 {
 		t.Fatal("Builder.String negative len")
 	}
-	b.Reset()
+	// assume func (b *strings.Builder) Reset()
+	//   ensures true
+	if func() bool { b.Reset(); return false }() {
+		t.Fatal("Builder.Reset")
+	}
 }
