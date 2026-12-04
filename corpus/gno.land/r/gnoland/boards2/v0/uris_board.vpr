@@ -316,6 +316,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -335,6 +424,82 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+// ---- md/format ----
+// Pure markdown formatting helpers from gno.land/p/moul/md/v0.
+// Every function takes immutable strings and returns a formatted string
+// without mutating caller state or re-entering. Verified on GnoVM by oracle/md.
+
+function md_Bold(text: Seq[Int]): Seq[Int]
+
+function md_Italic(text: Seq[Int]): Seq[Int]
+
+function md_Strikethrough(text: Seq[Int]): Seq[Int]
+
+function md_H1(text: Seq[Int]): Seq[Int]
+
+function md_H2(text: Seq[Int]): Seq[Int]
+
+function md_H3(text: Seq[Int]): Seq[Int]
+
+function md_H4(text: Seq[Int]): Seq[Int]
+
+function md_H5(text: Seq[Int]): Seq[Int]
+
+function md_H6(text: Seq[Int]): Seq[Int]
+
+function md_BulletItem(item: Seq[Int]): Seq[Int]
+
+function md_Blockquote(text: Seq[Int]): Seq[Int]
+
+function md_InlineCode(code: Seq[Int]): Seq[Int]
+
+function md_CodeBlock(content: Seq[Int]): Seq[Int]
+
+function md_LanguageCodeBlock(language: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_HorizontalRule(): Seq[Int]
+  ensures |result| > 0
+
+function md_Link(text: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_UserLink(user: Seq[Int]): Seq[Int]
+
+function md_Image(altText: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_Paragraph(content: Seq[Int]): Seq[Int]
+
+function md_CollapsibleSection(title: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_EscapeURL(url: Seq[Int]): Seq[Int]
+
+function md_EscapeText(text: Seq[Int]): Seq[Int]
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
 
 // ---- std/realm ----
 // What a realm frame is, taken from the VM rather than guessed:
@@ -609,14 +774,72 @@ function banker_Banker_TotalCoin(b: Ref, denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
   ensures result == coinTotal(denom)
 
-// boards_Board, declared in another package
-adt boards_Board_v {
-  boards_Board_v_mk(boards_Board_v_ID: Int, boards_Board_v_Name: Seq[Int], boards_Board_v_Aliases: Ref, boards_Board_v_Readonly: Bool, boards_Board_v_Threads: Ref, boards_Board_v_ThreadsSequence: Ref, boards_Board_v_Permissions: Ref, boards_Board_v_Creator: Seq[Int], boards_Board_v_Meta: Ref, boards_Board_v_CreatedAt: time_Time_v, boards_Board_v_UpdatedAt: time_Time_v)
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
 // time_Time, declared in another package
 adt time_Time_v {
   time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
+}
+
+// boards_Board, declared in another package
+adt boards_Board_v {
+  boards_Board_v_mk(boards_Board_v_ID: Int, boards_Board_v_Name: Seq[Int], boards_Board_v_Aliases: Ref, boards_Board_v_Readonly: Bool, boards_Board_v_Threads: Ref, boards_Board_v_ThreadsSequence: Ref, boards_Board_v_Permissions: Ref, boards_Board_v_Creator: Seq[Int], boards_Board_v_Meta: Ref, boards_Board_v_CreatedAt: time_Time_v, boards_Board_v_UpdatedAt: time_Time_v)
 }
 
 // hub_Board, declared in another package
@@ -704,14 +927,29 @@ adt ThreadMeta_v {
   ThreadMeta_v_mk(ThreadMeta_v_AllReplies: Ref)
 }
 
-// bptree_BPTree, declared in another package
-adt bptree_BPTree_v {
-  bptree_BPTree_v_mk(bptree_BPTree_v_root: Ref, bptree_BPTree_v_size: Int, bptree_BPTree_v_fanout: Int)
+// anon458135002e1e7254, an anonymous struct, keyed by its fields
+adt anon458135002e1e7254_v {
+  anon458135002e1e7254_v_mk(anon458135002e1e7254_v_AllReplies: Ref)
+}
+
+// anoncd1a5c5f9878378e, an anonymous struct, keyed by its fields
+adt anoncd1a5c5f9878378e_v {
+  anoncd1a5c5f9878378e_v_mk(anoncd1a5c5f9878378e_v_HiddenThreads: Ref)
+}
+
+// anon24a0da01f14f7bd9, an anonymous struct, keyed by its fields
+adt anon24a0da01f14f7bd9_v {
+  anon24a0da01f14f7bd9_v_mk(anon24a0da01f14f7bd9_v_User: Seq[Int], anon24a0da01f14f7bd9_v_Role: Seq[Int])
 }
 
 // anonf144ff391f7a317b, an anonymous struct, keyed by its fields
 adt anonf144ff391f7a317b_v {
   anonf144ff391f7a317b_v_mk(anonf144ff391f7a317b_v_realm: Bool, anonf144ff391f7a317b_v_realmMembers: Bool)
+}
+
+// bptree_BPTree, declared in another package
+adt bptree_BPTree_v {
+  bptree_BPTree_v_mk(bptree_BPTree_v_root: Ref, bptree_BPTree_v_size: Int, bptree_BPTree_v_fanout: Int)
 }
 
 // A Gno map is a reference, so its contents sit in an object.
@@ -876,9 +1114,6 @@ function strLit_913331cfc0decd63(): Seq[Int]
 // ---- declared outside this package ----
 // RealmLink, a package-level variable: any value of its type
 function glob_RealmLink(): Seq[Int]
-// strings_TrimPrefix, declared in package strings: no contract, so it promises nothing
-method strings_TrimPrefix(a0: Seq[Int], a1: Seq[Int])
-  returns (r0: Seq[Int])
 // *boards_Board, declared outside this file: its heap fields
 field boards_Board_ID: Int
 field boards_Board_Name: Seq[Int]
@@ -891,6 +1126,9 @@ field boards_Board_Creator: Seq[Int]
 field boards_Board_Meta: Ref
 field boards_Board_CreatedAt: time_Time_v
 field boards_Board_UpdatedAt: time_Time_v
+// url_PathEscape, declared in package url: no contract, so it promises nothing
+method url_PathEscape(a0: Seq[Int])
+  returns (r0: Seq[Int])
 // *Invite, declared outside this file: its heap fields
 field Invite_User: Seq[Int]
 field Invite_Role: Seq[Int]
@@ -945,6 +1183,12 @@ field mux_Handler_FnRlm: Ref
 field BoardMeta_HiddenThreads: Ref
 // *ThreadMeta, declared outside this file: its heap fields
 field ThreadMeta_AllReplies: Ref
+// *anon458135002e1e7254, declared outside this file: its heap fields
+// *anoncd1a5c5f9878378e, declared outside this file: its heap fields
+// *anon24a0da01f14f7bd9, declared outside this file: its heap fields
+// *anonf144ff391f7a317b, declared outside this file: its heap fields
+field anonf144ff391f7a317b_realm: Bool
+field anonf144ff391f7a317b_realmMembers: Bool
 // The package's own state; see globals.go.
 function globals(): Ref
 // gBannedUsers, declared in another file of this package.
@@ -968,9 +1212,6 @@ function glob_reBoardName(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// url_PathEscape, declared in package url: no contract, so it promises nothing
-method url_PathEscape(a0: Seq[Int])
-  returns (r0: Seq[Int])
 // boards_ID_String, declared in package boards: no contract, so it promises nothing
 method boards_ID_String(a0: Int)
   returns (r0: Seq[Int])

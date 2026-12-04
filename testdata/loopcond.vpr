@@ -309,6 +309,10 @@ method lengthOfLocal(n: Int) returns (total: Int)
   var tmp0: Ref
   var xs: Ref
   var i: Int
+  var tmp2: Perm
+  var tmp3: Perm
+  var tmp4: Perm
+  var tmp5: Perm
   inhale inI64(n)
   tmp0 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp0.slice_off := 0
@@ -318,7 +322,17 @@ method lengthOfLocal(n: Int) returns (total: Int)
   inhale forall q1: Int :: { aloc(tmp0.slice_arr, q1) } 0 <= q1 && q1 < n ==> acc(aloc(tmp0.slice_arr, q1).elem_Int)
   xs := tmp0
   i := 0
+  tmp2 := perm(xs.slice_arr)
+  tmp3 := perm(xs.slice_off)
+  tmp4 := perm(xs.slice_len)
+  tmp5 := perm(xs.slice_cap)
   while ((i < xs.slice_len))
+    invariant tmp2 >= none && acc(xs.slice_arr, tmp2)
+    invariant tmp3 >= none && acc(xs.slice_off, tmp3)
+    invariant tmp4 >= none && acc(xs.slice_len, tmp4)
+    invariant tmp5 >= none && acc(xs.slice_cap, tmp5)
+    invariant xs.slice_off >= 0 && 0 <= xs.slice_len && xs.slice_len <= xs.slice_cap
+    invariant forall q6: Int :: { aloc(xs.slice_arr, q6) } xs.slice_off <= q6 && q6 < xs.slice_off + xs.slice_cap ==> acc(aloc(xs.slice_arr, q6).elem_Int, tmp2)
     invariant 0 <= i && i <= xs.slice_len
   {
     inhale 0 <= xs.slice_len && xs.slice_len <= 9223372036854775807
@@ -333,10 +347,24 @@ method sliceFromMap(m: Ref) returns (total: Int)
   var xs: Ref
   var ok: Bool
   var i: Int
+  var tmp7: Perm
+  var tmp8: Perm
+  var tmp9: Perm
+  var tmp10: Perm
   ok := (Seq(107) in domain(m.map_Str_Ref))
   xs := (ok ? m.map_Str_Ref[Seq(107)] : null)
   i := 0
+  tmp7 := perm(xs.slice_arr)
+  tmp8 := perm(xs.slice_off)
+  tmp9 := perm(xs.slice_len)
+  tmp10 := perm(xs.slice_cap)
   while ((i < xs.slice_len))
+    invariant tmp7 >= none && acc(xs.slice_arr, tmp7)
+    invariant tmp8 >= none && acc(xs.slice_off, tmp8)
+    invariant tmp9 >= none && acc(xs.slice_len, tmp9)
+    invariant tmp10 >= none && acc(xs.slice_cap, tmp10)
+    invariant xs.slice_off >= 0 && 0 <= xs.slice_len && xs.slice_len <= xs.slice_cap
+    invariant forall q11: Int :: { aloc(xs.slice_arr, q11) } xs.slice_off <= q11 && q11 < xs.slice_off + xs.slice_cap ==> acc(aloc(xs.slice_arr, q11).elem_Int, tmp7)
     invariant 0 <= i && i <= xs.slice_len
   {
     inhale 0 <= xs.slice_len && xs.slice_len <= 9223372036854775807

@@ -275,6 +275,13 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// The package's own state. Gno has package-level variables and
+// Viper has none, so they are fields of one object -- which gives
+// them a location, and so lets them be assigned to.
+function globals(): Ref
+
+field glob_G: Ref
+
 // Box: heap fields for *Box, an ADT for Box by value
 field Box_P: Ref
 adt Box_v {
@@ -299,7 +306,67 @@ method fnvalue_Ref_r(fval: Ref, a0: Ref)
 // exported function can reach is forgotten after it
 method slot_reentry()
 
-// F: not translated: its contract below is ASSUMED, not checked
-method F(cb: Ref)
-  returns (res0: Flt)
+field ptr_Flt: Flt
+
+method F(cb: Ref) returns (res0: Flt)
+  requires acc(globals().glob_G, 1/2) && acc(globals().glob_G.ptr_Flt)
+  ensures acc(globals().glob_G, 1/2) && acc(globals().glob_G.ptr_Flt)
   ensures res0 == fLit_1_0()
+{
+  var b_c: Ref
+  var tmp0: Ref
+  var tmp1: Ref
+  var held2: Perm
+  var held3: Perm
+  var held4: Perm
+  var held5: Perm
+  var held6: Perm
+  var held7: Perm
+  var held8: Perm
+  var held9: Perm
+  b_c := new(Box_P)
+  inhale typeOf(b_c) == 1
+  b_c.Box_P := globals().glob_G
+  fnvalue_Ref_r(cb, b_c)
+  if (perm(b_c.Box_P) > none) {
+    tmp0 := b_c.Box_P
+  } else {
+    tmp0 := null
+  }
+  slot_reentry()
+  if (perm(b_c.Box_P) > none) {
+    tmp1 := b_c.Box_P
+  } else {
+    tmp1 := null
+  }
+  held2 := perm(globals().glob_G)
+  held3 := (held2 > none ? perm(globals().glob_G.ptr_Flt) : none)
+  held4 := perm(b_c.Box_P)
+  held5 := perm(tmp1.ptr_Flt)
+  exhale acc(tmp1.ptr_Flt, held5) // a call through an interface can re-enter and change this
+  exhale acc(b_c.Box_P, held4) // a call through an interface can re-enter and change this
+  if (held2 > none) {
+    exhale acc(globals().glob_G.ptr_Flt, held3) // a call through an interface can re-enter and change this
+  }
+  exhale acc(globals().glob_G, held2) // a call through an interface can re-enter and change this
+  if (held2 > none) { inhale acc(globals().glob_G, held2) }
+  if (held2 > none) { inhale acc(globals().glob_G.ptr_Flt, held3) }
+  if (held4 > none) { inhale acc(b_c.Box_P, held4) }
+  if (held5 > none) { inhale acc(tmp1.ptr_Flt, held5) }
+  held6 := perm(globals().glob_G)
+  exhale acc(globals().glob_G, held6) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_G, held6)
+  held7 := perm(globals().glob_G.ptr_Flt)
+  exhale acc(globals().glob_G.ptr_Flt, held7) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_G.ptr_Flt, held7)
+  held8 := perm(b_c.Box_P)
+  exhale acc(b_c.Box_P, held8) // opaque call: only private locals keep their facts
+  inhale acc(b_c.Box_P, held8)
+  held9 := perm(tmp0.ptr_Flt)
+  exhale acc(tmp0.ptr_Flt, held9) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.ptr_Flt, held9)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  res0 := b_c.Box_P.ptr_Flt
+}

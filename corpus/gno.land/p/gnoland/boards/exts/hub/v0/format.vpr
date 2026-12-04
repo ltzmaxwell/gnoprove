@@ -279,6 +279,25 @@ domain Arr {
 function inI32(a: Int): Bool { -2147483648 <= a && a <= 2147483647 }
 function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
 
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
 // time_Time, declared in another package
 adt time_Time_v {
   time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
@@ -289,37 +308,14 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
-// ---- declared outside this package ----
-// time_Time_IsZero, declared in package time: no contract, so it promises nothing
-method time_Time_IsZero(a0: time_Time_v)
-  returns (r0: Bool)
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
-// time_Time_Unix, declared in package time: no contract, so it promises nothing
-method time_Time_Unix(a0: time_Time_v)
-  returns (r0: Int)
-
 method timeToUnix(t: time_Time_v) returns (res0: Int)
 {
-  var tmp0: Bool
-  var tmp1: Int
   inhale inI64(t.time_Time_v_sec)
   inhale inI32(t.time_Time_v_nsec)
-  tmp0 := time_Time_IsZero(t)
-  slot_reentry()
-  label opq_w1
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  if (tmp0) {
+  if (time_Time_IsZero(t)) {
     res0 := 0
     goto ret_end
   }
-  tmp1 := time_Time_Unix(t)
-  slot_reentry()
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp1
+  res0 := time_Time_Unix(t)
   label ret_end
 }

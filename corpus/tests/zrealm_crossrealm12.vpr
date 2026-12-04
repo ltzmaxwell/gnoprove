@@ -275,6 +275,45 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
+}
+
 // anon252184b1e9d51960, an anonymous struct, keyed by its fields
 adt anon252184b1e9d51960_v {
   anon252184b1e9d51960_v_mk(anon252184b1e9d51960_v_fn: Ref)
@@ -352,8 +391,8 @@ function frameRealmAddr(r: Ref): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l32(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l32(sk, i) } opqP_opq_l32(sk, i) >= none }
+  function opqP_opq_l24(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l24(sk, i) } opqP_opq_l24(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -391,9 +430,6 @@ field glob_v: Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// chain_PackageAddress, declared in package chain: no contract, so it promises nothing
-method chain_PackageAddress(a0: Seq[Int])
-  returns (r0: Seq[Int])
 
 // main: not translated, so it promises nothing
 method main(cur: Ref)

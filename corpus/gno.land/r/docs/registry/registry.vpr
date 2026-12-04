@@ -508,6 +508,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
 // ---- std/address ----
 // What the model takes on trust about an address.
 
@@ -1535,22 +1624,22 @@ function strLit_2968bd0a42e7c5cb(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l42(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l42(sk, i) } opqP_opq_l42(sk, i) >= none }
-  function opqP_opq_l51(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l51(sk, i) } opqP_opq_l51(sk, i) >= none }
-  function opqP_opq_l59(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l59(sk, i) } opqP_opq_l59(sk, i) >= none }
-  function opqP_opq_l67(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l67(sk, i) } opqP_opq_l67(sk, i) >= none }
-  function opqP_opq_l88(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l88(sk, i) } opqP_opq_l88(sk, i) >= none }
-  function opqP_opq_l94(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l94(sk, i) } opqP_opq_l94(sk, i) >= none }
-  function opqP_opq_l124(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l124(sk, i) } opqP_opq_l124(sk, i) >= none }
-  function opqP_opq_l130(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l130(sk, i) } opqP_opq_l130(sk, i) >= none }
+  function opqP_opq_l45(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l45(sk, i) } opqP_opq_l45(sk, i) >= none }
+  function opqP_opq_l54(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l54(sk, i) } opqP_opq_l54(sk, i) >= none }
+  function opqP_opq_l62(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l62(sk, i) } opqP_opq_l62(sk, i) >= none }
+  function opqP_opq_l70(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l70(sk, i) } opqP_opq_l70(sk, i) >= none }
+  function opqP_opq_l91(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l91(sk, i) } opqP_opq_l91(sk, i) >= none }
+  function opqP_opq_l97(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l97(sk, i) } opqP_opq_l97(sk, i) >= none }
+  function opqP_opq_l127(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l127(sk, i) } opqP_opq_l127(sk, i) >= none }
+  function opqP_opq_l133(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l133(sk, i) } opqP_opq_l133(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1615,26 +1704,26 @@ method Register(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[I
   ensures (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500))
 {
   var name_l: Seq[Int]
-  var tmp0: Bool
-  var held1: Perm
-  var tmp2: Ref
-  var held3: Perm
-  var tmp4: Seq[Int]
-  var held5: Perm
+  var tmp3: Bool
+  var held4: Perm
+  var tmp5: Ref
+  var held6: Perm
+  var tmp7: Seq[Int]
+  var held8: Perm
   var caller: Seq[Int]
   var key: Seq[Int]
-  var tmp6: Bool
-  var tmp7: Ref
+  var tmp9: Bool
+  var tmp10: Ref
   var service: Ref
-  var tmp8: Bool
+  var tmp11: Bool
   name_l := name
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp0 := gno0p9_realm_IsCurrent(cur)
+  tmp3 := gno0p9_realm_IsCurrent(cur)
   slot_reentry()
   havoc_services()
-  held1 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held1) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held1)
+  held4 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held4) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held4)
   label opq_w1
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w1](perm(TreeOf_Service(opq_q0))))
@@ -1645,7 +1734,7 @@ method Register(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[I
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
-  if ((!tmp0)) {
+  if ((!tmp3)) {
     assume false // panic
   }
   name_l := strings_TrimSpace(name_l)
@@ -1665,12 +1754,12 @@ method Register(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[I
     assume false // panic
   }
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp2 := gno0p9_realm_Previous(cur)
+  tmp5 := gno0p9_realm_Previous(cur)
   slot_reentry()
   havoc_services()
-  held3 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held3) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held3)
+  held6 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held6) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held6)
   label opq_w4
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w4](perm(TreeOf_Service(opq_q0))))
@@ -1682,12 +1771,12 @@ method Register(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[I
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp4 := gno0p9_realm_Address(tmp2)
+  tmp7 := gno0p9_realm_Address(tmp5)
   slot_reentry()
   havoc_services()
-  held5 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held5) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held5)
+  held8 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held8) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held8)
   label opq_w7
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w7](perm(TreeOf_Service(opq_q0))))
@@ -1698,21 +1787,21 @@ method Register(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[I
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
-  caller := tmp4
+  caller := tmp7
   key := ((gno0p9_address_String(caller) ++ Seq(58)) ++ name_l)
-  tmp6 := avl_Tree_Has_Service(globals().glob_services, key)
-  if (tmp6) {
+  tmp9 := avl_Tree_Has_Service(globals().glob_services, key)
+  if (tmp9) {
     assume false // panic
   }
-  tmp7 := new(Service_Name, Service_Description, Service_Endpoint, Service_Owner, Service_Active)
-  inhale typeOf(tmp7) == 1
-  tmp7.Service_Name := name_l
-  tmp7.Service_Description := description
-  tmp7.Service_Endpoint := endpoint
-  tmp7.Service_Owner := caller
-  tmp7.Service_Active := true
-  service := tmp7
-  tmp8 := avl_Tree_Set_Service(globals().glob_services, key, (service == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fregistry_X2EService() : service))
+  tmp10 := new(Service_Name, Service_Description, Service_Endpoint, Service_Owner, Service_Active)
+  inhale typeOf(tmp10) == 1
+  tmp10.Service_Name := name_l
+  tmp10.Service_Description := description
+  tmp10.Service_Endpoint := endpoint
+  tmp10.Service_Owner := caller
+  tmp10.Service_Active := true
+  service := tmp10
+  tmp11 := avl_Tree_Set_Service(globals().glob_services, key, (service == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fregistry_X2EService() : service))
 }
 
 method Update(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[Int])
@@ -1721,25 +1810,25 @@ method Update(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[Int
   ensures acc(globals().glob_services, wildcard) && acc(TreeOf_Service(globals().glob_services)) && (forall k: Seq[Int] :: {obj(globals().glob_services, k)} has(globals().glob_services, k) ==> obj(globals().glob_services, k) != null && keyOf(globals().glob_services, obj(globals().glob_services, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_services, k)} has(globals().glob_services, k) ==> acc(obj(globals().glob_services, k).Service_Name) && acc(obj(globals().glob_services, k).Service_Description) && acc(obj(globals().glob_services, k).Service_Endpoint) && acc(obj(globals().glob_services, k).Service_Owner) && acc(obj(globals().glob_services, k).Service_Active))
   ensures (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500))
 {
-  var tmp9: Bool
-  var held10: Perm
-  var tmp11: Ref
-  var held12: Perm
-  var tmp13: Seq[Int]
-  var held14: Perm
+  var tmp12: Bool
+  var held13: Perm
+  var tmp14: Ref
+  var held15: Perm
+  var tmp16: Seq[Int]
+  var held17: Perm
   var caller: Seq[Int]
   var key: Seq[Int]
-  var tmp15: Ref
+  var tmp18: Ref
   var val: Ref
   var service: Ref
-  var tmp16: Bool
+  var tmp19: Bool
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp9 := gno0p9_realm_IsCurrent(cur)
+  tmp12 := gno0p9_realm_IsCurrent(cur)
   slot_reentry()
   havoc_services()
-  held10 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held10) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held10)
+  held13 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held13) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held13)
   label opq_w10
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w10](perm(TreeOf_Service(opq_q0))))
@@ -1750,7 +1839,7 @@ method Update(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[Int
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
-  if ((!tmp9)) {
+  if ((!tmp12)) {
     assume false // panic
   }
   inhale |description| <= 9223372036854775807
@@ -1762,12 +1851,12 @@ method Update(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[Int
     assume false // panic
   }
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp11 := gno0p9_realm_Previous(cur)
+  tmp14 := gno0p9_realm_Previous(cur)
   slot_reentry()
   havoc_services()
-  held12 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held12) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held12)
+  held15 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held15) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held15)
   label opq_w13
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w13](perm(TreeOf_Service(opq_q0))))
@@ -1779,12 +1868,12 @@ method Update(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[Int
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp13 := gno0p9_realm_Address(tmp11)
+  tmp16 := gno0p9_realm_Address(tmp14)
   slot_reentry()
   havoc_services()
-  held14 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held14) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held14)
+  held17 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held17) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held17)
   label opq_w16
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w16](perm(TreeOf_Service(opq_q0))))
@@ -1795,10 +1884,10 @@ method Update(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[Int
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
-  caller := tmp13
+  caller := tmp16
   key := ((gno0p9_address_String(caller) ++ Seq(58)) ++ name)
-  tmp15 := avl_Tree_Get_Service(globals().glob_services, key)
-  val := tmp15
+  tmp18 := avl_Tree_Get_Service(globals().glob_services, key)
+  val := tmp18
   if ((val == null)) {
     assume false // panic
   }
@@ -1806,7 +1895,7 @@ method Update(cur: Ref, name: Seq[Int], description: Seq[Int], endpoint: Seq[Int
   service := (val == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fregistry_X2EService() ? null : val)
   service.Service_Description := description
   service.Service_Endpoint := endpoint
-  tmp16 := avl_Tree_Set_Service(globals().glob_services, key, (service == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fregistry_X2EService() : service))
+  tmp19 := avl_Tree_Set_Service(globals().glob_services, key, (service == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fregistry_X2EService() : service))
 }
 
 method Deactivate(cur: Ref, name: Seq[Int])
@@ -1815,25 +1904,25 @@ method Deactivate(cur: Ref, name: Seq[Int])
   ensures acc(globals().glob_services, wildcard) && acc(TreeOf_Service(globals().glob_services)) && (forall k: Seq[Int] :: {obj(globals().glob_services, k)} has(globals().glob_services, k) ==> obj(globals().glob_services, k) != null && keyOf(globals().glob_services, obj(globals().glob_services, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_services, k)} has(globals().glob_services, k) ==> acc(obj(globals().glob_services, k).Service_Name) && acc(obj(globals().glob_services, k).Service_Description) && acc(obj(globals().glob_services, k).Service_Endpoint) && acc(obj(globals().glob_services, k).Service_Owner) && acc(obj(globals().glob_services, k).Service_Active))
   ensures (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500))
 {
-  var tmp17: Bool
-  var held18: Perm
-  var tmp19: Ref
-  var held20: Perm
-  var tmp21: Seq[Int]
-  var held22: Perm
+  var tmp20: Bool
+  var held21: Perm
+  var tmp22: Ref
+  var held23: Perm
+  var tmp24: Seq[Int]
+  var held25: Perm
   var caller: Seq[Int]
   var key: Seq[Int]
-  var tmp23: Ref
+  var tmp26: Ref
   var val: Ref
   var service: Ref
-  var tmp24: Bool
+  var tmp27: Bool
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp17 := gno0p9_realm_IsCurrent(cur)
+  tmp20 := gno0p9_realm_IsCurrent(cur)
   slot_reentry()
   havoc_services()
-  held18 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held18) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held18)
+  held21 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held21) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held21)
   label opq_w19
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w19](perm(TreeOf_Service(opq_q0))))
@@ -1844,16 +1933,16 @@ method Deactivate(cur: Ref, name: Seq[Int])
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
-  if ((!tmp17)) {
+  if ((!tmp20)) {
     assume false // panic
   }
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp19 := gno0p9_realm_Previous(cur)
+  tmp22 := gno0p9_realm_Previous(cur)
   slot_reentry()
   havoc_services()
-  held20 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held20) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held20)
+  held23 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held23) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held23)
   label opq_w22
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w22](perm(TreeOf_Service(opq_q0))))
@@ -1865,12 +1954,12 @@ method Deactivate(cur: Ref, name: Seq[Int])
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp21 := gno0p9_realm_Address(tmp19)
+  tmp24 := gno0p9_realm_Address(tmp22)
   slot_reentry()
   havoc_services()
-  held22 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held22) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held22)
+  held25 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held25) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held25)
   label opq_w25
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w25](perm(TreeOf_Service(opq_q0))))
@@ -1881,17 +1970,17 @@ method Deactivate(cur: Ref, name: Seq[Int])
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w27](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
-  caller := tmp21
+  caller := tmp24
   key := ((gno0p9_address_String(caller) ++ Seq(58)) ++ name)
-  tmp23 := avl_Tree_Get_Service(globals().glob_services, key)
-  val := tmp23
+  tmp26 := avl_Tree_Get_Service(globals().glob_services, key)
+  val := tmp26
   if ((val == null)) {
     assume false // panic
   }
   assert (typeOf(val) == 1 || val == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fregistry_X2EService())
   service := (val == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fregistry_X2EService() ? null : val)
   service.Service_Active := false
-  tmp24 := avl_Tree_Set_Service(globals().glob_services, key, (service == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fregistry_X2EService() : service))
+  tmp27 := avl_Tree_Set_Service(globals().glob_services, key, (service == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fregistry_X2EService() : service))
 }
 
 method Delete(cur: Ref, name: Seq[Int])
@@ -1900,24 +1989,24 @@ method Delete(cur: Ref, name: Seq[Int])
   ensures acc(globals().glob_services, wildcard) && acc(TreeOf_Service(globals().glob_services)) && (forall k: Seq[Int] :: {obj(globals().glob_services, k)} has(globals().glob_services, k) ==> obj(globals().glob_services, k) != null && keyOf(globals().glob_services, obj(globals().glob_services, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_services, k)} has(globals().glob_services, k) ==> acc(obj(globals().glob_services, k).Service_Name) && acc(obj(globals().glob_services, k).Service_Description) && acc(obj(globals().glob_services, k).Service_Endpoint) && acc(obj(globals().glob_services, k).Service_Owner) && acc(obj(globals().glob_services, k).Service_Active))
   ensures (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500))
 {
-  var tmp25: Bool
-  var held26: Perm
-  var tmp27: Ref
-  var held28: Perm
-  var tmp29: Seq[Int]
-  var held30: Perm
+  var tmp28: Bool
+  var held29: Perm
+  var tmp30: Ref
+  var held31: Perm
+  var tmp32: Seq[Int]
+  var held33: Perm
   var caller: Seq[Int]
   var key: Seq[Int]
-  var tmp31: Bool
-  var tmp32: Ref
-  var tmp33: Bool
+  var tmp34: Bool
+  var tmp35: Ref
+  var tmp36: Bool
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp25 := gno0p9_realm_IsCurrent(cur)
+  tmp28 := gno0p9_realm_IsCurrent(cur)
   slot_reentry()
   havoc_services()
-  held26 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held26) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held26)
+  held29 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held29) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held29)
   label opq_w28
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w28](perm(TreeOf_Service(opq_q0))))
@@ -1928,16 +2017,16 @@ method Delete(cur: Ref, name: Seq[Int])
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w30](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
-  if ((!tmp25)) {
+  if ((!tmp28)) {
     assume false // panic
   }
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp27 := gno0p9_realm_Previous(cur)
+  tmp30 := gno0p9_realm_Previous(cur)
   slot_reentry()
   havoc_services()
-  held28 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held28) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held28)
+  held31 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held31) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held31)
   label opq_w31
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w31](perm(TreeOf_Service(opq_q0))))
@@ -1949,12 +2038,12 @@ method Delete(cur: Ref, name: Seq[Int])
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w33](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
   assert (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // a call that may re-enter owes the invariant
-  tmp29 := gno0p9_realm_Address(tmp27)
+  tmp32 := gno0p9_realm_Address(tmp30)
   slot_reentry()
   havoc_services()
-  held30 := perm(globals().glob_services)
-  exhale acc(globals().glob_services, held30) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_services, held30)
+  held33 := perm(globals().glob_services)
+  exhale acc(globals().glob_services, held33) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_services, held33)
   label opq_w34
   exhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), perm(TreeOf_Service(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Service(opq_q0) } acc(TreeOf_Service(opq_q0), old[opq_w34](perm(TreeOf_Service(opq_q0))))
@@ -1965,13 +2054,13 @@ method Delete(cur: Ref, name: Seq[Int])
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w36](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500)) // every entry re-establishes it
-  caller := tmp29
+  caller := tmp32
   key := ((gno0p9_address_String(caller) ++ Seq(58)) ++ name)
-  tmp31 := avl_Tree_Has_Service(globals().glob_services, key)
-  if ((!tmp31)) {
+  tmp34 := avl_Tree_Has_Service(globals().glob_services, key)
+  if ((!tmp34)) {
     assume false // panic
   }
-  tmp32, tmp33 := avl_Tree_Remove_Service(globals().glob_services, key)
+  tmp35, tmp36 := avl_Tree_Remove_Service(globals().glob_services, key)
 }
 
 method Lookup(owner: Seq[Int], name: Seq[Int]) returns (res0: Service_v, res1: Bool)
@@ -1981,11 +2070,11 @@ method Lookup(owner: Seq[Int], name: Seq[Int]) returns (res0: Service_v, res1: B
   ensures (forall k: Seq[Int] :: {obj(globals().glob_services, k)} (has(globals().glob_services, k) ==> obj(globals().glob_services, k).Service_Name != Seq[Int]() && |obj(globals().glob_services, k).Service_Name| <= 50 && |obj(globals().glob_services, k).Service_Description| <= 200 && |obj(globals().glob_services, k).Service_Endpoint| <= 500))
 {
   var key: Seq[Int]
-  var tmp34: Ref
+  var tmp37: Ref
   var val: Ref
   key := ((gno0p9_address_String(owner) ++ Seq(58)) ++ name)
-  tmp34 := avl_Tree_Get_Service(globals().glob_services, key)
-  val := tmp34
+  tmp37 := avl_Tree_Get_Service(globals().glob_services, key)
+  val := tmp37
   if ((val == null)) {
     res0 := Service_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), false)
     res1 := false

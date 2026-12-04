@@ -397,6 +397,124 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- std/address ----
+// What the model takes on trust about an address.
+
+function gno0p9_address_IsValid(a: Seq[Int]): Bool
+
+// An address is its own string: the model makes string(a) and a.String()
+// the same key, which is what lets a balance be named either way.
+function gno0p9_address_String(a: Seq[Int]): Seq[Int]
+  ensures result == a
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -417,6 +535,37 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
 
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+// time_Time, declared in another package
+adt time_Time_v {
+  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
+}
+
 // bptree_BPTree, declared in another package
 adt bptree_BPTree_v {
   bptree_BPTree_v_mk(bptree_BPTree_v_root: Ref, bptree_BPTree_v_size: Int, bptree_BPTree_v_fanout: Int)
@@ -425,11 +574,6 @@ adt bptree_BPTree_v {
 // Board, declared in another package
 adt Board_v {
   Board_v_mk(Board_v_ID: Int, Board_v_Name: Seq[Int], Board_v_Aliases: Ref, Board_v_Readonly: Bool, Board_v_Threads: Ref, Board_v_ThreadsSequence: Ref, Board_v_Permissions: Ref, Board_v_Creator: Seq[Int], Board_v_Meta: Ref, Board_v_CreatedAt: time_Time_v, Board_v_UpdatedAt: time_Time_v)
-}
-
-// time_Time, declared in another package
-adt time_Time_v {
-  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
 }
 
 // postStorage, declared in another package
@@ -618,12 +762,6 @@ domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EflagStorage {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EflagStorage(): Ref
   axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EflagStorage() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EflagStorage()) == 2 }
 }
-// gno0p9_address_String, declared in package gno0p9: no contract, so it promises nothing
-method gno0p9_address_String(a0: Seq[Int])
-  returns (r0: Seq[Int])
-// gno0p9_address_IsValid, declared in package gno0p9: no contract, so it promises nothing
-method gno0p9_address_IsValid(a0: Seq[Int])
-  returns (r0: Bool)
 // ufmt_Errorf_2, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Errorf_2(a0: Seq[Int], a1: Ref)
   returns (r0: Ref)
@@ -697,52 +835,23 @@ method bptree_BPTree_IterateByOffset(a0: Ref, a1: Int, a2: Int, a3: Ref)
 method NewFlagStorage() returns (res0: Ref)
   ensures res0 != null
 {
-  var tmp0: Ref
-  var tmp1: Ref
-  tmp0 := bptree_NewBPTree32()
+  var tmp3: Ref
+  var tmp4: Ref
+  tmp3 := bptree_NewBPTree32()
   slot_reentry()
-  tmp1 := new(anon782c226675b36904_flags)
-  inhale typeOf(tmp1) == 1
-  tmp1.anon782c226675b36904_flags := tmp0
-  res0 := (tmp1 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EflagStorage() : tmp1)
+  tmp4 := new(anon782c226675b36904_flags)
+  inhale typeOf(tmp4) == 1
+  tmp4.anon782c226675b36904_flags := tmp3
+  res0 := (tmp4 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EflagStorage() : tmp4)
 }
 
 method flagStorage_Exists(s: flagStorage_v, addr: Seq[Int]) returns (res0: Bool)
   requires acc(BTree(s.flagStorage_v_flags), 1/2)
   ensures acc(BTree(s.flagStorage_v_flags), 1/2)
 {
-  var tmp2: Ref
-  var tmp3: Seq[Int]
-  var held4: Perm
-  var held5: Perm
-  var held6: Perm
-  var held7: Perm
-  var held8: Perm
-  tmp2 := s.flagStorage_v_flags
-  tmp3 := gno0p9_address_String(addr)
-  slot_reentry()
-  held4 := perm(BTree(s.flagStorage_v_flags))
-  exhale acc(BTree(s.flagStorage_v_flags), held4) // a call through an interface can re-enter and change this
-  if (held4 > none) { inhale acc(BTree(s.flagStorage_v_flags), held4) }
-  held5 := perm(s.flagStorage_v_flags.bptree_BPTree_root)
-  exhale acc(s.flagStorage_v_flags.bptree_BPTree_root, held5) // opaque call: only private locals keep their facts
-  inhale acc(s.flagStorage_v_flags.bptree_BPTree_root, held5)
-  held6 := perm(s.flagStorage_v_flags.bptree_BPTree_size)
-  exhale acc(s.flagStorage_v_flags.bptree_BPTree_size, held6) // opaque call: only private locals keep their facts
-  inhale acc(s.flagStorage_v_flags.bptree_BPTree_size, held6)
-  held7 := perm(s.flagStorage_v_flags.bptree_BPTree_fanout)
-  exhale acc(s.flagStorage_v_flags.bptree_BPTree_fanout, held7) // opaque call: only private locals keep their facts
-  inhale acc(s.flagStorage_v_flags.bptree_BPTree_fanout, held7)
-  held8 := perm(BTree(s.flagStorage_v_flags))
-  exhale acc(BTree(s.flagStorage_v_flags), held8) // opaque call: only private locals keep their facts
-  if (held8 > none) { inhale acc(BTree(s.flagStorage_v_flags), held8) }
-  label opq_w1
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := bptree_BPTree_Has(tmp2, tmp3)
+  var tmp5: Ref
+  tmp5 := s.flagStorage_v_flags
+  res0 := bptree_BPTree_Has(tmp5, gno0p9_address_String(addr))
 }
 
 method flagStorage_Add(s: Ref, f: Flag_v) returns (res0: Ref)
@@ -750,217 +859,123 @@ method flagStorage_Add(s: Ref, f: Flag_v) returns (res0: Ref)
   ensures acc(s.anon782c226675b36904_flags, 1/4) && acc(BTree(s.anon782c226675b36904_flags), 1/2)
   ensures (res0 == null ==> gno0p9_address_IsValid(f.Flag_v_User))
 {
-  var tmp9: Bool
-  var tmp10: Ref
+  var tmp6: Ref
+  var tmp7: Ref
+  var held8: Perm
+  var held9: Perm
+  var held10: Perm
   var held11: Perm
   var held12: Perm
   var held13: Perm
   var held14: Perm
   var held15: Perm
-  var held16: Perm
-  var held17: Perm
+  var k: Seq[Int]
+  var tmp16: Ref
+  var tmp17: Ref
   var held18: Perm
-  var tmp19: Ref
-  var tmp20: Ref
+  var held19: Perm
+  var held20: Perm
   var held21: Perm
   var held22: Perm
   var held23: Perm
   var held24: Perm
   var held25: Perm
-  var held26: Perm
-  var held27: Perm
+  var tmp26: Ref
+  var tmp27: Bool
   var held28: Perm
-  var tmp29: Seq[Int]
-  var tmp30: Ref
-  var held31: Perm
-  var held32: Perm
-  var held33: Perm
-  var held34: Perm
-  var held35: Perm
-  var held36: Perm
-  var held37: Perm
-  var held38: Perm
-  var k: Seq[Int]
-  var tmp39: Ref
-  var tmp40: Ref
-  var held41: Perm
-  var held42: Perm
-  var held43: Perm
-  var held44: Perm
-  var held45: Perm
-  var held46: Perm
-  var held47: Perm
-  var held48: Perm
-  var tmp49: Ref
-  var tmp50: Bool
-  var held51: Perm
-  var held52: Perm
-  tmp9 := gno0p9_address_IsValid(f.Flag_v_User)
-  if (perm(s.anon782c226675b36904_flags) > none) {
-    tmp10 := s.anon782c226675b36904_flags
-  } else {
-    tmp10 := null
-  }
-  slot_reentry()
-  held11 := perm(BTree(s.anon782c226675b36904_flags))
-  exhale acc(BTree(s.anon782c226675b36904_flags), held11) // a call through an interface can re-enter and change this
-  held12 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held12) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags, held12)
-  if (held11 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held11) }
-  held13 := perm(BTree(s.anon782c226675b36904_flags))
-  exhale acc(BTree(s.anon782c226675b36904_flags), held13) // opaque call: only private locals keep their facts
-  if (held13 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held13) }
-  held14 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held14) // opaque call: only private locals keep their facts
-  inhale acc(s.anon782c226675b36904_flags, held14)
-  held15 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held15) // opaque call: only private locals keep their facts
-  inhale acc(s.anon782c226675b36904_flags, held15)
-  held16 := perm(tmp10.bptree_BPTree_root)
-  exhale acc(tmp10.bptree_BPTree_root, held16) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.bptree_BPTree_root, held16)
-  held17 := perm(tmp10.bptree_BPTree_size)
-  exhale acc(tmp10.bptree_BPTree_size, held17) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.bptree_BPTree_size, held17)
-  held18 := perm(tmp10.bptree_BPTree_fanout)
-  exhale acc(tmp10.bptree_BPTree_fanout, held18) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.bptree_BPTree_fanout, held18)
-  label opq_w3
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  if ((!tmp9)) {
-    tmp19 := ufmt_Errorf_2(strLit_b462881d28533a72(), boxN_address(f.Flag_v_User))
+  var held29: Perm
+  if ((!gno0p9_address_IsValid(f.Flag_v_User))) {
+    tmp6 := ufmt_Errorf_2(strLit_b462881d28533a72(), boxN_address(f.Flag_v_User))
     if (perm(s.anon782c226675b36904_flags) > none) {
-      tmp20 := s.anon782c226675b36904_flags
+      tmp7 := s.anon782c226675b36904_flags
     } else {
-      tmp20 := null
+      tmp7 := null
     }
     slot_reentry()
-    held21 := perm(BTree(s.anon782c226675b36904_flags))
-    exhale acc(BTree(s.anon782c226675b36904_flags), held21) // a call through an interface can re-enter and change this
-    held22 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held22) // a call through an interface can re-enter and change this
-    inhale acc(s.anon782c226675b36904_flags, held22)
-    if (held21 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held21) }
-    held23 := perm(BTree(s.anon782c226675b36904_flags))
-    exhale acc(BTree(s.anon782c226675b36904_flags), held23) // opaque call: only private locals keep their facts
-    if (held23 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held23) }
-    held24 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held24) // opaque call: only private locals keep their facts
-    inhale acc(s.anon782c226675b36904_flags, held24)
-    held25 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held25) // opaque call: only private locals keep their facts
-    inhale acc(s.anon782c226675b36904_flags, held25)
-    held26 := perm(tmp20.bptree_BPTree_root)
-    exhale acc(tmp20.bptree_BPTree_root, held26) // opaque call: only private locals keep their facts
-    inhale acc(tmp20.bptree_BPTree_root, held26)
-    held27 := perm(tmp20.bptree_BPTree_size)
-    exhale acc(tmp20.bptree_BPTree_size, held27) // opaque call: only private locals keep their facts
-    inhale acc(tmp20.bptree_BPTree_size, held27)
-    held28 := perm(tmp20.bptree_BPTree_fanout)
-    exhale acc(tmp20.bptree_BPTree_fanout, held28) // opaque call: only private locals keep their facts
-    inhale acc(tmp20.bptree_BPTree_fanout, held28)
-    label opq_w5
+    held8 := perm(BTree(s.anon782c226675b36904_flags))
+    exhale acc(BTree(s.anon782c226675b36904_flags), held8) // a call through an interface can re-enter and change this
+    held9 := perm(s.anon782c226675b36904_flags)
+    exhale acc(s.anon782c226675b36904_flags, held9) // a call through an interface can re-enter and change this
+    inhale acc(s.anon782c226675b36904_flags, held9)
+    if (held8 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held8) }
+    held10 := perm(BTree(s.anon782c226675b36904_flags))
+    exhale acc(BTree(s.anon782c226675b36904_flags), held10) // opaque call: only private locals keep their facts
+    if (held10 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held10) }
+    held11 := perm(s.anon782c226675b36904_flags)
+    exhale acc(s.anon782c226675b36904_flags, held11) // opaque call: only private locals keep their facts
+    inhale acc(s.anon782c226675b36904_flags, held11)
+    held12 := perm(s.anon782c226675b36904_flags)
+    exhale acc(s.anon782c226675b36904_flags, held12) // opaque call: only private locals keep their facts
+    inhale acc(s.anon782c226675b36904_flags, held12)
+    held13 := perm(tmp7.bptree_BPTree_root)
+    exhale acc(tmp7.bptree_BPTree_root, held13) // opaque call: only private locals keep their facts
+    inhale acc(tmp7.bptree_BPTree_root, held13)
+    held14 := perm(tmp7.bptree_BPTree_size)
+    exhale acc(tmp7.bptree_BPTree_size, held14) // opaque call: only private locals keep their facts
+    inhale acc(tmp7.bptree_BPTree_size, held14)
+    held15 := perm(tmp7.bptree_BPTree_fanout)
+    exhale acc(tmp7.bptree_BPTree_fanout, held15) // opaque call: only private locals keep their facts
+    inhale acc(tmp7.bptree_BPTree_fanout, held15)
+    label opq_w1
     exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w5](perm(BTree(opq_q0))))
-    label opq_w6
+    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
+    label opq_w2
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-    res0 := tmp19
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+    res0 := tmp6
     goto ret_end
   }
-  tmp29 := gno0p9_address_String(f.Flag_v_User)
-  if (perm(s.anon782c226675b36904_flags) > none) {
-    tmp30 := s.anon782c226675b36904_flags
-  } else {
-    tmp30 := null
-  }
-  slot_reentry()
-  held31 := perm(BTree(s.anon782c226675b36904_flags))
-  exhale acc(BTree(s.anon782c226675b36904_flags), held31) // a call through an interface can re-enter and change this
-  held32 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held32) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags, held32)
-  if (held31 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held31) }
-  held33 := perm(BTree(s.anon782c226675b36904_flags))
-  exhale acc(BTree(s.anon782c226675b36904_flags), held33) // opaque call: only private locals keep their facts
-  if (held33 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held33) }
-  held34 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held34) // opaque call: only private locals keep their facts
-  inhale acc(s.anon782c226675b36904_flags, held34)
-  held35 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held35) // opaque call: only private locals keep their facts
-  inhale acc(s.anon782c226675b36904_flags, held35)
-  held36 := perm(tmp30.bptree_BPTree_root)
-  exhale acc(tmp30.bptree_BPTree_root, held36) // opaque call: only private locals keep their facts
-  inhale acc(tmp30.bptree_BPTree_root, held36)
-  held37 := perm(tmp30.bptree_BPTree_size)
-  exhale acc(tmp30.bptree_BPTree_size, held37) // opaque call: only private locals keep their facts
-  inhale acc(tmp30.bptree_BPTree_size, held37)
-  held38 := perm(tmp30.bptree_BPTree_fanout)
-  exhale acc(tmp30.bptree_BPTree_fanout, held38) // opaque call: only private locals keep their facts
-  inhale acc(tmp30.bptree_BPTree_fanout, held38)
-  label opq_w7
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w7](perm(BTree(opq_q0))))
-  label opq_w8
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  k := tmp29
+  k := gno0p9_address_String(f.Flag_v_User)
   if (bptree_BPTree_Has(s.anon782c226675b36904_flags, k)) {
-    tmp39 := ufmt_Errorf_2(strLit_3d5b8be8a06e011a(), boxN_address(f.Flag_v_User))
+    tmp16 := ufmt_Errorf_2(strLit_3d5b8be8a06e011a(), boxN_address(f.Flag_v_User))
     if (perm(s.anon782c226675b36904_flags) > none) {
-      tmp40 := s.anon782c226675b36904_flags
+      tmp17 := s.anon782c226675b36904_flags
     } else {
-      tmp40 := null
+      tmp17 := null
     }
     slot_reentry()
-    held41 := perm(BTree(s.anon782c226675b36904_flags))
-    exhale acc(BTree(s.anon782c226675b36904_flags), held41) // a call through an interface can re-enter and change this
-    held42 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held42) // a call through an interface can re-enter and change this
-    inhale acc(s.anon782c226675b36904_flags, held42)
-    if (held41 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held41) }
-    held43 := perm(BTree(s.anon782c226675b36904_flags))
-    exhale acc(BTree(s.anon782c226675b36904_flags), held43) // opaque call: only private locals keep their facts
-    if (held43 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held43) }
-    held44 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held44) // opaque call: only private locals keep their facts
-    inhale acc(s.anon782c226675b36904_flags, held44)
-    held45 := perm(s.anon782c226675b36904_flags)
-    exhale acc(s.anon782c226675b36904_flags, held45) // opaque call: only private locals keep their facts
-    inhale acc(s.anon782c226675b36904_flags, held45)
-    held46 := perm(tmp40.bptree_BPTree_root)
-    exhale acc(tmp40.bptree_BPTree_root, held46) // opaque call: only private locals keep their facts
-    inhale acc(tmp40.bptree_BPTree_root, held46)
-    held47 := perm(tmp40.bptree_BPTree_size)
-    exhale acc(tmp40.bptree_BPTree_size, held47) // opaque call: only private locals keep their facts
-    inhale acc(tmp40.bptree_BPTree_size, held47)
-    held48 := perm(tmp40.bptree_BPTree_fanout)
-    exhale acc(tmp40.bptree_BPTree_fanout, held48) // opaque call: only private locals keep their facts
-    inhale acc(tmp40.bptree_BPTree_fanout, held48)
-    label opq_w9
+    held18 := perm(BTree(s.anon782c226675b36904_flags))
+    exhale acc(BTree(s.anon782c226675b36904_flags), held18) // a call through an interface can re-enter and change this
+    held19 := perm(s.anon782c226675b36904_flags)
+    exhale acc(s.anon782c226675b36904_flags, held19) // a call through an interface can re-enter and change this
+    inhale acc(s.anon782c226675b36904_flags, held19)
+    if (held18 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held18) }
+    held20 := perm(BTree(s.anon782c226675b36904_flags))
+    exhale acc(BTree(s.anon782c226675b36904_flags), held20) // opaque call: only private locals keep their facts
+    if (held20 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held20) }
+    held21 := perm(s.anon782c226675b36904_flags)
+    exhale acc(s.anon782c226675b36904_flags, held21) // opaque call: only private locals keep their facts
+    inhale acc(s.anon782c226675b36904_flags, held21)
+    held22 := perm(s.anon782c226675b36904_flags)
+    exhale acc(s.anon782c226675b36904_flags, held22) // opaque call: only private locals keep their facts
+    inhale acc(s.anon782c226675b36904_flags, held22)
+    held23 := perm(tmp17.bptree_BPTree_root)
+    exhale acc(tmp17.bptree_BPTree_root, held23) // opaque call: only private locals keep their facts
+    inhale acc(tmp17.bptree_BPTree_root, held23)
+    held24 := perm(tmp17.bptree_BPTree_size)
+    exhale acc(tmp17.bptree_BPTree_size, held24) // opaque call: only private locals keep their facts
+    inhale acc(tmp17.bptree_BPTree_size, held24)
+    held25 := perm(tmp17.bptree_BPTree_fanout)
+    exhale acc(tmp17.bptree_BPTree_fanout, held25) // opaque call: only private locals keep their facts
+    inhale acc(tmp17.bptree_BPTree_fanout, held25)
+    label opq_w3
     exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w9](perm(BTree(opq_q0))))
-    label opq_w10
+    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
+    label opq_w4
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-    res0 := tmp39
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+    res0 := tmp16
     goto ret_end
   }
-  tmp49 := s.anon782c226675b36904_flags
-  tmp50 := bptree_BPTree_Set_g(tmp49, k, boxStr(strings_TrimSpace(f.Flag_v_Reason)))
+  tmp26 := s.anon782c226675b36904_flags
+  tmp27 := bptree_BPTree_Set_g(tmp26, k, boxStr(strings_TrimSpace(f.Flag_v_Reason)))
   slot_reentry()
-  held51 := perm(BTree(s.anon782c226675b36904_flags))
-  exhale acc(BTree(s.anon782c226675b36904_flags), held51) // a call through an interface can re-enter and change this
-  held52 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held52) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags, held52)
-  if (held51 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held51) }
+  held28 := perm(BTree(s.anon782c226675b36904_flags))
+  exhale acc(BTree(s.anon782c226675b36904_flags), held28) // a call through an interface can re-enter and change this
+  held29 := perm(s.anon782c226675b36904_flags)
+  exhale acc(s.anon782c226675b36904_flags, held29) // a call through an interface can re-enter and change this
+  inhale acc(s.anon782c226675b36904_flags, held29)
+  if (held28 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held28) }
   res0 := null
   label ret_end
 }
@@ -969,67 +984,20 @@ method flagStorage_Remove(s: Ref, addr: Seq[Int]) returns (res0: Bool)
   requires acc(s.anon782c226675b36904_flags, 1/4) && acc(BTree(s.anon782c226675b36904_flags), 1/2)
   ensures acc(s.anon782c226675b36904_flags, 1/4) && acc(BTree(s.anon782c226675b36904_flags), 1/2)
 {
-  var tmp64: Ref
+  var tmp31: Ref
   var removed: Bool
-  var tmp53: Ref
-  var tmp54: Seq[Int]
-  var tmp55: Ref
-  var held56: Perm
-  var held57: Perm
-  var held58: Perm
-  var held59: Perm
-  var held60: Perm
-  var held61: Perm
-  var held62: Perm
-  var held63: Perm
-  var held65: Perm
-  var held66: Perm
-  tmp53 := s.anon782c226675b36904_flags
-  tmp54 := gno0p9_address_String(addr)
-  if (perm(s.anon782c226675b36904_flags) > none) {
-    tmp55 := s.anon782c226675b36904_flags
-  } else {
-    tmp55 := null
-  }
+  var tmp30: Ref
+  var held32: Perm
+  var held33: Perm
+  tmp30 := s.anon782c226675b36904_flags
+  tmp31, removed := bptree_BPTree_Remove(tmp30, gno0p9_address_String(addr))
   slot_reentry()
-  held56 := perm(BTree(s.anon782c226675b36904_flags))
-  exhale acc(BTree(s.anon782c226675b36904_flags), held56) // a call through an interface can re-enter and change this
-  held57 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held57) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags, held57)
-  if (held56 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held56) }
-  held58 := perm(BTree(s.anon782c226675b36904_flags))
-  exhale acc(BTree(s.anon782c226675b36904_flags), held58) // opaque call: only private locals keep their facts
-  if (held58 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held58) }
-  held59 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held59) // opaque call: only private locals keep their facts
-  inhale acc(s.anon782c226675b36904_flags, held59)
-  held60 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held60) // opaque call: only private locals keep their facts
-  inhale acc(s.anon782c226675b36904_flags, held60)
-  held61 := perm(tmp55.bptree_BPTree_root)
-  exhale acc(tmp55.bptree_BPTree_root, held61) // opaque call: only private locals keep their facts
-  inhale acc(tmp55.bptree_BPTree_root, held61)
-  held62 := perm(tmp55.bptree_BPTree_size)
-  exhale acc(tmp55.bptree_BPTree_size, held62) // opaque call: only private locals keep their facts
-  inhale acc(tmp55.bptree_BPTree_size, held62)
-  held63 := perm(tmp55.bptree_BPTree_fanout)
-  exhale acc(tmp55.bptree_BPTree_fanout, held63) // opaque call: only private locals keep their facts
-  inhale acc(tmp55.bptree_BPTree_fanout, held63)
-  label opq_w11
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w11](perm(BTree(opq_q0))))
-  label opq_w12
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  tmp64, removed := bptree_BPTree_Remove(tmp53, tmp54)
-  slot_reentry()
-  held65 := perm(BTree(s.anon782c226675b36904_flags))
-  exhale acc(BTree(s.anon782c226675b36904_flags), held65) // a call through an interface can re-enter and change this
-  held66 := perm(s.anon782c226675b36904_flags)
-  exhale acc(s.anon782c226675b36904_flags, held66) // a call through an interface can re-enter and change this
-  inhale acc(s.anon782c226675b36904_flags, held66)
-  if (held65 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held65) }
+  held32 := perm(BTree(s.anon782c226675b36904_flags))
+  exhale acc(BTree(s.anon782c226675b36904_flags), held32) // a call through an interface can re-enter and change this
+  held33 := perm(s.anon782c226675b36904_flags)
+  exhale acc(s.anon782c226675b36904_flags, held33) // a call through an interface can re-enter and change this
+  inhale acc(s.anon782c226675b36904_flags, held33)
+  if (held32 > none) { inhale acc(BTree(s.anon782c226675b36904_flags), held32) }
   res0 := removed
 }
 

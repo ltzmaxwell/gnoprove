@@ -293,6 +293,38 @@ adt executionDef_v {
   executionDef_v_mk(executionDef_v_title: Seq[Int], executionDef_v_body: Seq[Int], executionDef_v_fn: Ref)
 }
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
+// time_Time, declared in another package
+adt time_Time_v {
+  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
+}
+
 // ExecutionKind, declared in another package
 adt ExecutionKind_v {
   ExecutionKind_v_mk()

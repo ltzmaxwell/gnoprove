@@ -471,6 +471,14 @@ method overflow_Sub64p(a: Int, b: Int) returns (res0: Int)
   ensures res0 == a - b
   ensures -(9223372036854775808) <= res0 && res0 <= 9223372036854775807
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // avl_Tree, declared in another package
 adt avl_Tree_v {
   avl_Tree_v_mk(avl_Tree_v_node: Ref)
@@ -540,12 +548,12 @@ method PrivateLedger_balanceOf(led: PrivateLedger_v, addr: Seq[Int]) returns (re
 }
 
 method PrivateLedger_Transfer(led: Ref, from: Seq[Int], to: Seq[Int], amount: Int) returns (res0: Ref)
-  requires acc(led.PrivateLedger_totalSupply, 1/2) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
+  requires acc(led.PrivateLedger_totalSupply, 1/2) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
   requires acc(led.PrivateLedger_allowances, 1/4)
   requires led.PrivateLedger_totalSupply == sum(led.PrivateLedger_balances)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) <= led.PrivateLedger_totalSupply)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) >= 0)
-  ensures acc(led.PrivateLedger_totalSupply, 1/2) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
+  ensures acc(led.PrivateLedger_totalSupply, 1/2) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
   ensures led.PrivateLedger_totalSupply == old(led.PrivateLedger_totalSupply) && led.PrivateLedger_balances == old(led.PrivateLedger_balances)
   ensures acc(led.PrivateLedger_allowances, 1/4)
   ensures led.PrivateLedger_totalSupply == old(led.PrivateLedger_totalSupply)
@@ -611,12 +619,12 @@ method PrivateLedger_Transfer(led: Ref, from: Seq[Int], to: Seq[Int], amount: In
 }
 
 method PrivateLedger_Mint(led: Ref, addr: Seq[Int], amount: Int) returns (res0: Ref)
-  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
+  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
   requires acc(led.PrivateLedger_allowances, 1/4)
   requires led.PrivateLedger_totalSupply == sum(led.PrivateLedger_balances)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) <= led.PrivateLedger_totalSupply)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) >= 0)
-  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
+  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
   ensures led.PrivateLedger_balances == old(led.PrivateLedger_balances)
   ensures acc(led.PrivateLedger_allowances, 1/4)
   ensures (res0 == null ==> amount >= 0 && bal(led.PrivateLedger_balances, addr) == old(bal(led.PrivateLedger_balances, addr)) + amount && led.PrivateLedger_totalSupply == old(led.PrivateLedger_totalSupply) + amount)
@@ -657,12 +665,12 @@ method PrivateLedger_Mint(led: Ref, addr: Seq[Int], amount: Int) returns (res0: 
 }
 
 method PrivateLedger_Burn(led: Ref, addr: Seq[Int], amount: Int) returns (res0: Ref)
-  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
+  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
   requires acc(led.PrivateLedger_allowances, 1/4)
   requires led.PrivateLedger_totalSupply == sum(led.PrivateLedger_balances)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) <= led.PrivateLedger_totalSupply)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) >= 0)
-  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
+  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
   ensures led.PrivateLedger_balances == old(led.PrivateLedger_balances)
   ensures acc(led.PrivateLedger_allowances, 1/4)
   ensures (res0 == null ==> amount >= 0 && old(bal(led.PrivateLedger_balances, addr)) >= amount && bal(led.PrivateLedger_balances, addr) == old(bal(led.PrivateLedger_balances, addr)) - amount && led.PrivateLedger_totalSupply == old(led.PrivateLedger_totalSupply) - amount)

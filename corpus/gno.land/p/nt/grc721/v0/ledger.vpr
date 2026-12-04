@@ -374,6 +374,48 @@ method avl_Tree_Size_PrivateLedger(t: Ref) returns (res0: Int)
   requires acc(MapTree(t), 1/4)
   ensures acc(MapTree(t), 1/4)
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // ---- std/overflow ----
 // p/nt/overflow's checked helpers. They panic where `+` and `-` would wrap,
 // so on every path that returns the result is the exact sum and fits an
@@ -407,6 +449,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // ---- avl/ledger ----
 // An avl.Tree used as a balance sheet: each key holds a non-negative
@@ -569,6 +629,11 @@ method avl_Tree_ReverseIterateByOffset(t: Ref, offset: Int, count: Int, cb: Ref)
 // avl_Tree, declared in another package
 adt avl_Tree_v {
   avl_Tree_v_mk(avl_Tree_v_node: Ref)
+}
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
 // fnTeller, declared in another package
@@ -737,30 +802,28 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l543(sk, i) } opqP_opq_l543(sk, i) >= none }
   function opqP_opq_l549(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l549(sk, i) } opqP_opq_l549(sk, i) >= none }
-  function opqP_opq_l700(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l700(sk, i) } opqP_opq_l700(sk, i) >= none }
-  function opqP_opq_l724(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l724(sk, i) } opqP_opq_l724(sk, i) >= none }
-  function opqP_opq_l745(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l745(sk, i) } opqP_opq_l745(sk, i) >= none }
-  function opqP_opq_l927(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l927(sk, i) } opqP_opq_l927(sk, i) >= none }
-  function opqP_opq_l944(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l944(sk, i) } opqP_opq_l944(sk, i) >= none }
-  function opqP_opq_l950(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l950(sk, i) } opqP_opq_l950(sk, i) >= none }
-  function opqP_opq_l956(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l956(sk, i) } opqP_opq_l956(sk, i) >= none }
-  function opqP_opq_l962(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l962(sk, i) } opqP_opq_l962(sk, i) >= none }
-  function opqP_opq_l968(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l968(sk, i) } opqP_opq_l968(sk, i) >= none }
-  function opqP_opq_l974(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l974(sk, i) } opqP_opq_l974(sk, i) >= none }
-  function opqP_opq_l980(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l980(sk, i) } opqP_opq_l980(sk, i) >= none }
-  function opqP_opq_l986(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l986(sk, i) } opqP_opq_l986(sk, i) >= none }
+  function opqP_opq_l690(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l690(sk, i) } opqP_opq_l690(sk, i) >= none }
+  function opqP_opq_l711(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l711(sk, i) } opqP_opq_l711(sk, i) >= none }
+  function opqP_opq_l893(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l893(sk, i) } opqP_opq_l893(sk, i) >= none }
+  function opqP_opq_l910(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l910(sk, i) } opqP_opq_l910(sk, i) >= none }
+  function opqP_opq_l916(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l916(sk, i) } opqP_opq_l916(sk, i) >= none }
+  function opqP_opq_l922(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l922(sk, i) } opqP_opq_l922(sk, i) >= none }
+  function opqP_opq_l928(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l928(sk, i) } opqP_opq_l928(sk, i) >= none }
+  function opqP_opq_l934(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l934(sk, i) } opqP_opq_l934(sk, i) >= none }
+  function opqP_opq_l940(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l940(sk, i) } opqP_opq_l940(sk, i) >= none }
+  function opqP_opq_l946(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l946(sk, i) } opqP_opq_l946(sk, i) >= none }
+  function opqP_opq_l952(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l952(sk, i) } opqP_opq_l952(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -893,9 +956,6 @@ domain Box_anonee48db264af9492a {
 }
 // zeroAddress, a package-level variable: any value of its type
 function glob_zeroAddress(): Seq[Int]
-// strconv_FormatBool, declared in package strconv: no contract, so it promises nothing
-method strconv_FormatBool(a0: Bool)
-  returns (r0: Seq[Int])
 
 method TokenID_String(t: Seq[Int]) returns (res0: Seq[Int])
   ensures res0 == t
@@ -1012,6 +1072,7 @@ method PrivateLedger_SetApprovalForAll(led: Ref, owner: Seq[Int], operator: Seq[
   requires (forall k: Seq[Int] :: {stored(led.PrivateLedger_tokenApprovals, k)} ((!(stored(led.PrivateLedger_tokenApprovals, k) == null) ==> typeOf(stored(led.PrivateLedger_tokenApprovals, k)) == 1) && (stored(led.PrivateLedger_tokenApprovals, k) == null || (stored(led.PrivateLedger_tokenApprovals, k) == boxN_address(unboxStr(stored(led.PrivateLedger_tokenApprovals, k))) && stored(led.PrivateLedger_owners, k) != null))))
   requires (forall k: Seq[Int] :: {stored(led.PrivateLedger_operatorApprovals, k)} stored(led.PrivateLedger_operatorApprovals, k) == null || stored(led.PrivateLedger_operatorApprovals, k) == boxBool(true))
   ensures acc(led.PrivateLedger_owners, 1/2) && acc(MapTree(led.PrivateLedger_owners), 1/2) && acc(led.PrivateLedger_balances, 1/2) && acc(MapTree(led.PrivateLedger_balances), 1/2) && acc(led.PrivateLedger_tokenApprovals, 1/2) && acc(MapTree(led.PrivateLedger_tokenApprovals), 1/2) && acc(led.PrivateLedger_operatorApprovals, 1/2) && acc(MapTree(led.PrivateLedger_operatorApprovals))
+  ensures led.PrivateLedger_owners == old(led.PrivateLedger_owners) && led.PrivateLedger_balances == old(led.PrivateLedger_balances) && led.PrivateLedger_tokenApprovals == old(led.PrivateLedger_tokenApprovals) && led.PrivateLedger_operatorApprovals == old(led.PrivateLedger_operatorApprovals)
   ensures acc(led.PrivateLedger_token, 1/2) && acc(led.PrivateLedger_token.Token_id, 1/2)
   ensures (res0 == null && approved ==> stored(led.PrivateLedger_operatorApprovals, operatorKey(owner, operator)) == boxBool(true))
   ensures (res0 == null && !(approved) ==> stored(led.PrivateLedger_operatorApprovals, operatorKey(owner, operator)) == null)
@@ -1031,40 +1092,6 @@ method PrivateLedger_SetApprovalForAll(led: Ref, owner: Seq[Int], operator: Seq[
   var tmp675: Seq[Int]
   var tmp676: Seq[Int]
   var tmp677: Seq[Int]
-  var tmp678: Seq[Int]
-  var tmp679: Ref
-  var tmp680: Ref
-  var held681: Perm
-  var held682: Perm
-  var held683: Perm
-  var held684: Perm
-  var held685: Perm
-  var held686: Perm
-  var held687: Perm
-  var held688: Perm
-  var held689: Perm
-  var held690: Perm
-  var held691: Perm
-  var held692: Perm
-  var held693: Perm
-  var held694: Perm
-  var opqh695: Ref
-  var opqh696: Int
-  var opqh697: Int
-  var opqh698: Int
-  var opqg699: Bool
-  var opqs700: Ref
-  var held701: Perm
-  var held702: Perm
-  var held703: Perm
-  var held704: Perm
-  var held705: Perm
-  var held706: Perm
-  var held707: Perm
-  var held708: Perm
-  var held709: Perm
-  var held710: Perm
-  var held711: Perm
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
   tmp670 := (!gno0p9_address_IsValid(owner))
   if ((tmp670 || (!gno0p9_address_IsValid(operator)))) {
@@ -1085,155 +1112,23 @@ method PrivateLedger_SetApprovalForAll(led: Ref, owner: Seq[Int], operator: Seq[
   tmp675 := led.PrivateLedger_token.Token_id
   tmp676 := gno0p9_address_String(owner)
   tmp677 := gno0p9_address_String(operator)
-  assert (forall k: Seq[Int] :: {stored(led.PrivateLedger_owners, k)} ((!(stored(led.PrivateLedger_owners, k) == null) ==> typeOf(stored(led.PrivateLedger_owners, k)) == 1 && (stored(led.PrivateLedger_owners, k) == boxN_address(unboxStr(stored(led.PrivateLedger_owners, k))) ==> typeOf(stored(led.PrivateLedger_owners, k)) == 1)) && (stored(led.PrivateLedger_owners, k) == null || (stored(led.PrivateLedger_owners, k) == boxN_address(unboxStr(stored(led.PrivateLedger_owners, k))) && gno0p9_address_IsValid(unboxStr(stored(led.PrivateLedger_owners, k))))))) // a call that may re-enter owes the invariant
-  assert (forall k: Seq[Int] :: {stored(led.PrivateLedger_balances, k)} (countOf(led.PrivateLedger_owners, boxN_address(k)) == 0 ==> stored(led.PrivateLedger_balances, k) == null)) // a call that may re-enter owes the invariant
-  assert (forall k: Seq[Int] :: {stored(led.PrivateLedger_balances, k)} (countOf(led.PrivateLedger_owners, boxN_address(k)) > 0 ==> stored(led.PrivateLedger_balances, k) == boxN_int64(countOf(led.PrivateLedger_owners, boxN_address(k))))) // a call that may re-enter owes the invariant
-  assert (forall k: Seq[Int] :: {stored(led.PrivateLedger_tokenApprovals, k)} ((!(stored(led.PrivateLedger_tokenApprovals, k) == null) ==> typeOf(stored(led.PrivateLedger_tokenApprovals, k)) == 1) && (stored(led.PrivateLedger_tokenApprovals, k) == null || (stored(led.PrivateLedger_tokenApprovals, k) == boxN_address(unboxStr(stored(led.PrivateLedger_tokenApprovals, k))) && stored(led.PrivateLedger_owners, k) != null)))) // a call that may re-enter owes the invariant
-  assert (forall k: Seq[Int] :: {stored(led.PrivateLedger_operatorApprovals, k)} stored(led.PrivateLedger_operatorApprovals, k) == null || stored(led.PrivateLedger_operatorApprovals, k) == boxBool(true)) // a call that may re-enter owes the invariant
-  tmp678 := strconv_FormatBool(approved)
-  if (perm(led.PrivateLedger_token) > none) {
-    tmp679 := led.PrivateLedger_token
-  } else {
-    tmp679 := null
-  }
-  if (perm(led.PrivateLedger_extensions) > none) {
-    tmp680 := led.PrivateLedger_extensions
-  } else {
-    tmp680 := null
-  }
-  slot_reentry()
-  held681 := 1/2
-  exhale acc(MapTree(led.PrivateLedger_balances), held681) // a call through an interface can re-enter and change this
-  held682 := 1/1
-  exhale acc(MapTree(led.PrivateLedger_operatorApprovals), held682) // a call through an interface can re-enter and change this
-  held683 := 1/2
-  exhale acc(MapTree(led.PrivateLedger_owners), held683) // a call through an interface can re-enter and change this
-  held684 := 1/2
-  exhale acc(MapTree(led.PrivateLedger_tokenApprovals), held684) // a call through an interface can re-enter and change this
-  held685 := perm(led.PrivateLedger_balances)
-  exhale acc(led.PrivateLedger_balances, held685) // a call through an interface can re-enter and change this
-  inhale acc(led.PrivateLedger_balances, held685)
-  held686 := perm(led.PrivateLedger_operatorApprovals)
-  exhale acc(led.PrivateLedger_operatorApprovals, held686) // a call through an interface can re-enter and change this
-  inhale acc(led.PrivateLedger_operatorApprovals, held686)
-  held687 := perm(led.PrivateLedger_owners)
-  exhale acc(led.PrivateLedger_owners, held687) // a call through an interface can re-enter and change this
-  inhale acc(led.PrivateLedger_owners, held687)
-  held688 := perm(led.PrivateLedger_token)
-  exhale acc(led.PrivateLedger_token, held688) // a call through an interface can re-enter and change this
-  inhale acc(led.PrivateLedger_token, held688)
-  held689 := perm(tmp679.Token_id)
-  exhale acc(tmp679.Token_id, held689) // a call through an interface can re-enter and change this
-  inhale acc(tmp679.Token_id, held689)
-  held690 := perm(led.PrivateLedger_tokenApprovals)
-  exhale acc(led.PrivateLedger_tokenApprovals, held690) // a call through an interface can re-enter and change this
-  inhale acc(led.PrivateLedger_tokenApprovals, held690)
-  if (held681 > none) { inhale acc(MapTree(led.PrivateLedger_balances), held681) }
-  if (held682 > none) { inhale acc(MapTree(led.PrivateLedger_operatorApprovals), held682) }
-  if (held683 > none) { inhale acc(MapTree(led.PrivateLedger_owners), held683) }
-  if (held684 > none) { inhale acc(MapTree(led.PrivateLedger_tokenApprovals), held684) }
-  held691 := 1/2
-  exhale acc(MapTree(led.PrivateLedger_balances), held691) // opaque call: only private locals keep their facts
-  held692 := 1/1
-  exhale acc(MapTree(led.PrivateLedger_operatorApprovals), held692) // opaque call: only private locals keep their facts
-  held693 := 1/2
-  exhale acc(MapTree(led.PrivateLedger_owners), held693) // opaque call: only private locals keep their facts
-  held694 := 1/2
-  exhale acc(MapTree(led.PrivateLedger_tokenApprovals), held694) // opaque call: only private locals keep their facts
-  if (held691 > none) { inhale acc(MapTree(led.PrivateLedger_balances), held691) }
-  if (held692 > none) { inhale acc(MapTree(led.PrivateLedger_operatorApprovals), held692) }
-  if (held693 > none) { inhale acc(MapTree(led.PrivateLedger_owners), held693) }
-  if (held694 > none) { inhale acc(MapTree(led.PrivateLedger_tokenApprovals), held694) }
-  if (tmp680 != null) {
-    if (perm(tmp680.slice_arr) > none && perm(tmp680.slice_off) > none && perm(tmp680.slice_len) > none && perm(tmp680.slice_cap) > none) {
-      opqg699 := true
-      opqh695 := tmp680.slice_arr
-      opqh696 := tmp680.slice_off
-      opqh697 := tmp680.slice_len
-      opqh698 := tmp680.slice_cap
-    } else {
-      opqg699 := false
-      opqh695 := null
-      opqh696 := 0
-      opqh697 := 0
-      opqh698 := 0
-    }
-  } else {
-    opqg699 := false
-    opqh695 := null
-    opqh696 := 0
-    opqh697 := 0
-    opqh698 := 0
-  }
-  opqs700 := new()
-  if (opqg699) {
-    inhale (tmp680 != null ==> (forall hq73: Int :: { aloc(opqh695, hq73) } opqh696 <= hq73 && hq73 < opqh696 + opqh698 ==> opqP_opq_l700(opqs700, hq73) == perm(aloc(opqh695, hq73).elem_Ref)))
-    label opq_l700 // opaque call: only private locals keep their facts
-    exhale (tmp680 != null ==> (forall hq73: Int :: { aloc(opqh695, hq73) } opqh696 <= hq73 && hq73 < opqh696 + opqh698 ==> acc(aloc(opqh695, hq73).elem_Ref, opqP_opq_l700(opqs700, hq73)))) // opaque call: only private locals keep their facts
-    inhale (tmp680 != null ==> (forall hq73: Int :: { aloc(opqh695, hq73) } opqh696 <= hq73 && hq73 < opqh696 + opqh698 ==> acc(aloc(opqh695, hq73).elem_Ref, opqP_opq_l700(opqs700, hq73))))
-  } else {
-    exhale (tmp680 != null ==> (forall hq73: Int :: { aloc(tmp680.slice_arr, hq73) } tmp680.slice_off <= hq73 && hq73 < tmp680.slice_off + tmp680.slice_cap ==> acc(aloc(tmp680.slice_arr, hq73).elem_Ref))) // opaque call: only private locals keep their facts
-    inhale (tmp680 != null ==> (forall hq73: Int :: { aloc(tmp680.slice_arr, hq73) } tmp680.slice_off <= hq73 && hq73 < tmp680.slice_off + tmp680.slice_cap ==> acc(aloc(tmp680.slice_arr, hq73).elem_Ref)))
-  }
-  held701 := perm(led.PrivateLedger_token)
-  exhale acc(led.PrivateLedger_token, held701) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_token, held701)
-  held702 := perm(tmp679.Token_id)
-  exhale acc(tmp679.Token_id, held702) // opaque call: only private locals keep their facts
-  inhale acc(tmp679.Token_id, held702)
-  held703 := perm(tmp679.Token_name)
-  exhale acc(tmp679.Token_name, held703) // opaque call: only private locals keep their facts
-  inhale acc(tmp679.Token_name, held703)
-  held704 := perm(tmp679.Token_symbol)
-  exhale acc(tmp679.Token_symbol, held704) // opaque call: only private locals keep their facts
-  inhale acc(tmp679.Token_symbol, held704)
-  held705 := perm(tmp679.Token_origRealm)
-  exhale acc(tmp679.Token_origRealm, held705) // opaque call: only private locals keep their facts
-  inhale acc(tmp679.Token_origRealm, held705)
-  held706 := perm(led.PrivateLedger_totalSupply)
-  exhale acc(led.PrivateLedger_totalSupply, held706) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_totalSupply, held706)
-  held707 := perm(led.PrivateLedger_owners)
-  exhale acc(led.PrivateLedger_owners, held707) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_owners, held707)
-  held708 := perm(led.PrivateLedger_balances)
-  exhale acc(led.PrivateLedger_balances, held708) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_balances, held708)
-  held709 := perm(led.PrivateLedger_tokenApprovals)
-  exhale acc(led.PrivateLedger_tokenApprovals, held709) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_tokenApprovals, held709)
-  held710 := perm(led.PrivateLedger_operatorApprovals)
-  exhale acc(led.PrivateLedger_operatorApprovals, held710) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_operatorApprovals, held710)
-  held711 := perm(led.PrivateLedger_extensions)
-  exhale acc(led.PrivateLedger_extensions, held711) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_extensions, held711)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w1](perm(MapTree(opq_q0))))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w2](perm(Tree(opq_q0))))
-  label opq_w3
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  chain_Emit_9(strLit_6b84c606104b962c(), strLit_26c4b17d50b3c152(), tmp675, strLit_a692f75ab08b8cf4(), tmp676, Seq(116, 111), tmp677, strLit_4bab75df2d1070da(), tmp678)
+  chain_Emit_9(strLit_6b84c606104b962c(), strLit_26c4b17d50b3c152(), tmp675, strLit_a692f75ab08b8cf4(), tmp676, Seq(116, 111), tmp677, strLit_4bab75df2d1070da(), strconv_FormatBool(approved))
   res0 := null
   label ret_end
 }
 
 method PrivateLedger_TransferFrom(led: Ref, spender: Seq[Int], from: Seq[Int], to: Seq[Int], tid: Seq[Int]) returns (res0: Ref)
-  requires acc(led.PrivateLedger_owners, 1/2) && acc(MapTree(led.PrivateLedger_owners)) && acc(led.PrivateLedger_balances, 1/2) && acc(MapTree(led.PrivateLedger_balances)) && acc(led.PrivateLedger_tokenApprovals, 1/2) && acc(MapTree(led.PrivateLedger_tokenApprovals)) && acc(led.PrivateLedger_operatorApprovals, 1/2) && acc(MapTree(led.PrivateLedger_operatorApprovals), 1/2)
+  requires acc(led.PrivateLedger_owners, 1/2) && acc(MapTree(led.PrivateLedger_owners)) && acc(led.PrivateLedger_balances, 1/2) && acc(MapTree(led.PrivateLedger_balances)) && acc(led.PrivateLedger_tokenApprovals, 1/2) && acc(MapTree(led.PrivateLedger_tokenApprovals)) && acc(led.PrivateLedger_operatorApprovals, 1/2) && acc(MapTree(led.PrivateLedger_operatorApprovals), 1/2) && acc(led.PrivateLedger_extensions, 1/2) && acc(led.PrivateLedger_extensions.slice_arr, 1/2) && acc(led.PrivateLedger_extensions.slice_off, 1/2) && acc(led.PrivateLedger_extensions.slice_len, 1/2) && acc(led.PrivateLedger_extensions.slice_cap, 1/2) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap
   requires acc(led.PrivateLedger_token, 1/2) && acc(led.PrivateLedger_token.Token_id, 1/2)
-  requires acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q712: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q712) } led.PrivateLedger_extensions.slice_off <= q712 && q712 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q712).elem_Ref))
+  requires acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q678: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q678) } led.PrivateLedger_extensions.slice_off <= q678 && q678 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q678).elem_Ref))
   requires (forall k: Seq[Int] :: {stored(led.PrivateLedger_owners, k)} ((!(stored(led.PrivateLedger_owners, k) == null) ==> typeOf(stored(led.PrivateLedger_owners, k)) == 1 && (stored(led.PrivateLedger_owners, k) == boxN_address(unboxStr(stored(led.PrivateLedger_owners, k))) ==> typeOf(stored(led.PrivateLedger_owners, k)) == 1)) && (stored(led.PrivateLedger_owners, k) == null || (stored(led.PrivateLedger_owners, k) == boxN_address(unboxStr(stored(led.PrivateLedger_owners, k))) && gno0p9_address_IsValid(unboxStr(stored(led.PrivateLedger_owners, k)))))))
   requires (forall k: Seq[Int] :: {stored(led.PrivateLedger_balances, k)} (countOf(led.PrivateLedger_owners, boxN_address(k)) == 0 ==> stored(led.PrivateLedger_balances, k) == null))
   requires (forall k: Seq[Int] :: {stored(led.PrivateLedger_balances, k)} (countOf(led.PrivateLedger_owners, boxN_address(k)) > 0 ==> stored(led.PrivateLedger_balances, k) == boxN_int64(countOf(led.PrivateLedger_owners, boxN_address(k)))))
   requires (forall k: Seq[Int] :: {stored(led.PrivateLedger_tokenApprovals, k)} ((!(stored(led.PrivateLedger_tokenApprovals, k) == null) ==> typeOf(stored(led.PrivateLedger_tokenApprovals, k)) == 1) && (stored(led.PrivateLedger_tokenApprovals, k) == null || (stored(led.PrivateLedger_tokenApprovals, k) == boxN_address(unboxStr(stored(led.PrivateLedger_tokenApprovals, k))) && stored(led.PrivateLedger_owners, k) != null))))
   requires (forall k: Seq[Int] :: {stored(led.PrivateLedger_operatorApprovals, k)} stored(led.PrivateLedger_operatorApprovals, k) == null || stored(led.PrivateLedger_operatorApprovals, k) == boxBool(true))
-  ensures acc(led.PrivateLedger_owners, 1/2) && acc(MapTree(led.PrivateLedger_owners)) && acc(led.PrivateLedger_balances, 1/2) && acc(MapTree(led.PrivateLedger_balances)) && acc(led.PrivateLedger_tokenApprovals, 1/2) && acc(MapTree(led.PrivateLedger_tokenApprovals)) && acc(led.PrivateLedger_operatorApprovals, 1/2) && acc(MapTree(led.PrivateLedger_operatorApprovals), 1/2)
+  ensures acc(led.PrivateLedger_owners, 1/2) && acc(MapTree(led.PrivateLedger_owners)) && acc(led.PrivateLedger_balances, 1/2) && acc(MapTree(led.PrivateLedger_balances)) && acc(led.PrivateLedger_tokenApprovals, 1/2) && acc(MapTree(led.PrivateLedger_tokenApprovals)) && acc(led.PrivateLedger_operatorApprovals, 1/2) && acc(MapTree(led.PrivateLedger_operatorApprovals), 1/2) && acc(led.PrivateLedger_extensions, 1/2) && acc(led.PrivateLedger_extensions.slice_arr, 1/2) && acc(led.PrivateLedger_extensions.slice_off, 1/2) && acc(led.PrivateLedger_extensions.slice_len, 1/2) && acc(led.PrivateLedger_extensions.slice_cap, 1/2) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap
   ensures acc(led.PrivateLedger_token, 1/2) && acc(led.PrivateLedger_token.Token_id, 1/2)
-  ensures acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q713: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q713) } led.PrivateLedger_extensions.slice_off <= q713 && q713 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q713).elem_Ref))
+  ensures acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q679: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q679) } led.PrivateLedger_extensions.slice_off <= q679 && q679 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q679).elem_Ref))
   ensures (res0 == null ==> old(stored(led.PrivateLedger_owners, tid)) == boxN_address(from) && from != to && gno0p9_address_IsValid(to) && (spender == from || old(stored(led.PrivateLedger_tokenApprovals, tid)) == boxN_address(spender) || old(stored(led.PrivateLedger_operatorApprovals, operatorKey(from, spender))) == boxBool(true)))
   ensures (res0 == null && old(led.PrivateLedger_extensions.slice_len) == 0 ==> stored(led.PrivateLedger_owners, tid) == boxN_address(to) && stored(led.PrivateLedger_tokenApprovals, tid) == null)
   ensures (forall k: Seq[Int] :: {stored(led.PrivateLedger_operatorApprovals, k)} (old(led.PrivateLedger_extensions.slice_len) == 0 ==> stored(led.PrivateLedger_operatorApprovals, k) == old(stored(led.PrivateLedger_operatorApprovals, k))))
@@ -1243,17 +1138,51 @@ method PrivateLedger_TransferFrom(led: Ref, spender: Seq[Int], from: Seq[Int], t
   ensures (forall k: Seq[Int] :: {stored(led.PrivateLedger_tokenApprovals, k)} ((!(stored(led.PrivateLedger_tokenApprovals, k) == null) ==> typeOf(stored(led.PrivateLedger_tokenApprovals, k)) == 1) && (stored(led.PrivateLedger_tokenApprovals, k) == null || (stored(led.PrivateLedger_tokenApprovals, k) == boxN_address(unboxStr(stored(led.PrivateLedger_tokenApprovals, k))) && stored(led.PrivateLedger_owners, k) != null))))
   ensures (forall k: Seq[Int] :: {stored(led.PrivateLedger_operatorApprovals, k)} stored(led.PrivateLedger_operatorApprovals, k) == null || stored(led.PrivateLedger_operatorApprovals, k) == boxBool(true))
 {
-  var tmp714: Bool
-  var tmp715: Ref
-  var tmp716: Ref
-  var tmp717: Ref
-  var tmp718: Ref
-  var opqh719: Ref
-  var opqh720: Int
-  var opqh721: Int
-  var opqh722: Int
-  var opqg723: Bool
-  var opqs724: Ref
+  var tmp680: Bool
+  var tmp681: Ref
+  var tmp682: Ref
+  var tmp683: Ref
+  var tmp684: Ref
+  var opqh685: Ref
+  var opqh686: Int
+  var opqh687: Int
+  var opqh688: Int
+  var opqg689: Bool
+  var opqs690: Ref
+  var held691: Perm
+  var held692: Perm
+  var held693: Perm
+  var held694: Perm
+  var held695: Perm
+  var held696: Perm
+  var held697: Perm
+  var held698: Perm
+  var held699: Perm
+  var held700: Perm
+  var held701: Perm
+  var held702: Perm
+  var held703: Perm
+  var held704: Perm
+  var held705: Perm
+  var opqh706: Ref
+  var opqh707: Int
+  var opqh708: Int
+  var opqh709: Int
+  var opqg710: Bool
+  var opqs711: Ref
+  var held712: Perm
+  var held713: Perm
+  var held714: Perm
+  var held715: Perm
+  var held716: Perm
+  var held717: Perm
+  var held718: Perm
+  var held719: Perm
+  var held720: Perm
+  var held721: Perm
+  var held722: Perm
+  var held723: Perm
+  var held724: Perm
   var held725: Perm
   var held726: Perm
   var held727: Perm
@@ -1261,43 +1190,9 @@ method PrivateLedger_TransferFrom(led: Ref, spender: Seq[Int], from: Seq[Int], t
   var held729: Perm
   var held730: Perm
   var held731: Perm
-  var held732: Perm
-  var held733: Perm
-  var held734: Perm
-  var held735: Perm
-  var held736: Perm
-  var held737: Perm
-  var held738: Perm
-  var held739: Perm
-  var opqh740: Ref
-  var opqh741: Int
-  var opqh742: Int
-  var opqh743: Int
-  var opqg744: Bool
-  var opqs745: Ref
-  var held746: Perm
-  var held747: Perm
-  var held748: Perm
-  var held749: Perm
-  var held750: Perm
-  var held751: Perm
-  var held752: Perm
-  var held753: Perm
-  var held754: Perm
-  var held755: Perm
-  var held756: Perm
-  var held757: Perm
-  var held758: Perm
-  var held759: Perm
-  var held760: Perm
-  var held761: Perm
-  var held762: Perm
-  var held763: Perm
-  var held764: Perm
-  var held765: Perm
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
-  tmp714 := PrivateLedger_isApprovedOrOwner(led, spender, tid)
-  if ((!tmp714)) {
+  tmp680 := PrivateLedger_isApprovedOrOwner(led, spender, tid)
+  if ((!tmp680)) {
     res0 := glob_ErrCallerIsNotOwnerOrApproved()
     goto ret_end
   }
@@ -1306,201 +1201,201 @@ method PrivateLedger_TransferFrom(led: Ref, spender: Seq[Int], from: Seq[Int], t
   assert (forall k: Seq[Int] :: {stored(led.PrivateLedger_balances, k)} (countOf(led.PrivateLedger_owners, boxN_address(k)) > 0 ==> stored(led.PrivateLedger_balances, k) == boxN_int64(countOf(led.PrivateLedger_owners, boxN_address(k))))) // a call that may re-enter owes the invariant
   assert (forall k: Seq[Int] :: {stored(led.PrivateLedger_tokenApprovals, k)} ((!(stored(led.PrivateLedger_tokenApprovals, k) == null) ==> typeOf(stored(led.PrivateLedger_tokenApprovals, k)) == 1) && (stored(led.PrivateLedger_tokenApprovals, k) == null || (stored(led.PrivateLedger_tokenApprovals, k) == boxN_address(unboxStr(stored(led.PrivateLedger_tokenApprovals, k))) && stored(led.PrivateLedger_owners, k) != null)))) // a call that may re-enter owes the invariant
   assert (forall k: Seq[Int] :: {stored(led.PrivateLedger_operatorApprovals, k)} stored(led.PrivateLedger_operatorApprovals, k) == null || stored(led.PrivateLedger_operatorApprovals, k) == boxBool(true)) // a call that may re-enter owes the invariant
-  tmp715 := PrivateLedger_transfer(led, from, to, tid)
+  tmp681 := PrivateLedger_transfer(led, from, to, tid)
   if (perm(led.PrivateLedger_extensions) > none) {
-    tmp716 := led.PrivateLedger_extensions
+    tmp682 := led.PrivateLedger_extensions
   } else {
-    tmp716 := null
+    tmp682 := null
   }
   if (perm(led.PrivateLedger_token) > none) {
-    tmp717 := led.PrivateLedger_token
+    tmp683 := led.PrivateLedger_token
   } else {
-    tmp717 := null
+    tmp683 := null
   }
   if (perm(led.PrivateLedger_extensions) > none) {
-    tmp718 := led.PrivateLedger_extensions
+    tmp684 := led.PrivateLedger_extensions
   } else {
-    tmp718 := null
+    tmp684 := null
   }
   slot_reentry()
-  if (tmp718 != null) {
-    if (perm(tmp718.slice_arr) > none && perm(tmp718.slice_off) > none && perm(tmp718.slice_len) > none && perm(tmp718.slice_cap) > none) {
-      opqg723 := true
-      opqh719 := tmp718.slice_arr
-      opqh720 := tmp718.slice_off
-      opqh721 := tmp718.slice_len
-      opqh722 := tmp718.slice_cap
+  if (tmp684 != null) {
+    if (perm(tmp684.slice_arr) > none && perm(tmp684.slice_off) > none && perm(tmp684.slice_len) > none && perm(tmp684.slice_cap) > none) {
+      opqg689 := true
+      opqh685 := tmp684.slice_arr
+      opqh686 := tmp684.slice_off
+      opqh687 := tmp684.slice_len
+      opqh688 := tmp684.slice_cap
     } else {
-      opqg723 := false
-      opqh719 := null
-      opqh720 := 0
-      opqh721 := 0
-      opqh722 := 0
+      opqg689 := false
+      opqh685 := null
+      opqh686 := 0
+      opqh687 := 0
+      opqh688 := 0
     }
   } else {
-    opqg723 := false
-    opqh719 := null
-    opqh720 := 0
-    opqh721 := 0
-    opqh722 := 0
+    opqg689 := false
+    opqh685 := null
+    opqh686 := 0
+    opqh687 := 0
+    opqh688 := 0
   }
-  opqs724 := new()
-  if (opqg723) {
-    inhale (forall q698: Int :: { aloc(opqh719, q698) } opqh720 <= q698 && q698 < opqh720 + opqh722 ==> opqP_opq_l724(opqs724, q698) == perm(aloc(opqh719, q698).elem_Ref))
-    label opq_l724 // a call through an interface can re-enter and change this
-    exhale (forall q698: Int :: { aloc(opqh719, q698) } opqh720 <= q698 && q698 < opqh720 + opqh722 ==> acc(aloc(opqh719, q698).elem_Ref, opqP_opq_l724(opqs724, q698))) // a call through an interface can re-enter and change this
-    inhale (forall q698: Int :: { aloc(opqh719, q698) } opqh720 <= q698 && q698 < opqh720 + opqh722 ==> acc(aloc(opqh719, q698).elem_Ref, opqP_opq_l724(opqs724, q698)))
+  opqs690 := new()
+  if (opqg689) {
+    inhale (forall q678: Int :: { aloc(opqh685, q678) } opqh686 <= q678 && q678 < opqh686 + opqh688 ==> opqP_opq_l690(opqs690, q678) == perm(aloc(opqh685, q678).elem_Ref))
+    label opq_l690 // a call through an interface can re-enter and change this
+    exhale (forall q678: Int :: { aloc(opqh685, q678) } opqh686 <= q678 && q678 < opqh686 + opqh688 ==> acc(aloc(opqh685, q678).elem_Ref, opqP_opq_l690(opqs690, q678))) // a call through an interface can re-enter and change this
+    inhale (forall q678: Int :: { aloc(opqh685, q678) } opqh686 <= q678 && q678 < opqh686 + opqh688 ==> acc(aloc(opqh685, q678).elem_Ref, opqP_opq_l690(opqs690, q678)))
   } else {
-    exhale (forall q698: Int :: { aloc(tmp718.slice_arr, q698) } tmp718.slice_off <= q698 && q698 < tmp718.slice_off + tmp718.slice_cap ==> acc(aloc(tmp718.slice_arr, q698).elem_Ref)) // a call through an interface can re-enter and change this
-    inhale (forall q698: Int :: { aloc(tmp718.slice_arr, q698) } tmp718.slice_off <= q698 && q698 < tmp718.slice_off + tmp718.slice_cap ==> acc(aloc(tmp718.slice_arr, q698).elem_Ref))
+    exhale (forall q678: Int :: { aloc(tmp684.slice_arr, q678) } tmp684.slice_off <= q678 && q678 < tmp684.slice_off + tmp684.slice_cap ==> acc(aloc(tmp684.slice_arr, q678).elem_Ref)) // a call through an interface can re-enter and change this
+    inhale (forall q678: Int :: { aloc(tmp684.slice_arr, q678) } tmp684.slice_off <= q678 && q678 < tmp684.slice_off + tmp684.slice_cap ==> acc(aloc(tmp684.slice_arr, q678).elem_Ref))
   }
-  held725 := 1/1
-  exhale acc(MapTree(led.PrivateLedger_balances), held725) // a call through an interface can re-enter and change this
-  held726 := 1/2
-  exhale acc(MapTree(led.PrivateLedger_operatorApprovals), held726) // a call through an interface can re-enter and change this
-  held727 := 1/1
-  exhale acc(MapTree(led.PrivateLedger_owners), held727) // a call through an interface can re-enter and change this
-  held728 := 1/1
-  exhale acc(MapTree(led.PrivateLedger_tokenApprovals), held728) // a call through an interface can re-enter and change this
-  held729 := perm(led.PrivateLedger_balances)
-  exhale acc(led.PrivateLedger_balances, held729) // a call through an interface can re-enter and change this
-  inhale acc(led.PrivateLedger_balances, held729)
-  held730 := perm(led.PrivateLedger_extensions)
-  exhale acc(led.PrivateLedger_extensions, held730) // a call through an interface can re-enter and change this
-  inhale acc(led.PrivateLedger_extensions, held730)
-  held731 := perm(tmp718.slice_arr)
-  exhale acc(tmp718.slice_arr, held731) // a call through an interface can re-enter and change this
-  inhale acc(tmp718.slice_arr, held731)
-  held732 := perm(tmp718.slice_cap)
-  exhale acc(tmp718.slice_cap, held732) // a call through an interface can re-enter and change this
-  inhale acc(tmp718.slice_cap, held732)
-  held733 := perm(tmp718.slice_len)
-  exhale acc(tmp718.slice_len, held733) // a call through an interface can re-enter and change this
-  inhale acc(tmp718.slice_len, held733)
-  held734 := perm(tmp718.slice_off)
-  exhale acc(tmp718.slice_off, held734) // a call through an interface can re-enter and change this
-  inhale acc(tmp718.slice_off, held734)
-  held735 := perm(led.PrivateLedger_operatorApprovals)
-  exhale acc(led.PrivateLedger_operatorApprovals, held735) // a call through an interface can re-enter and change this
-  inhale acc(led.PrivateLedger_operatorApprovals, held735)
-  held736 := perm(led.PrivateLedger_owners)
-  exhale acc(led.PrivateLedger_owners, held736) // a call through an interface can re-enter and change this
-  inhale acc(led.PrivateLedger_owners, held736)
-  held737 := perm(led.PrivateLedger_token)
-  exhale acc(led.PrivateLedger_token, held737) // a call through an interface can re-enter and change this
-  inhale acc(led.PrivateLedger_token, held737)
-  held738 := perm(tmp717.Token_id)
-  exhale acc(tmp717.Token_id, held738) // a call through an interface can re-enter and change this
-  inhale acc(tmp717.Token_id, held738)
-  held739 := perm(led.PrivateLedger_tokenApprovals)
-  exhale acc(led.PrivateLedger_tokenApprovals, held739) // a call through an interface can re-enter and change this
-  inhale acc(led.PrivateLedger_tokenApprovals, held739)
-  if (held725 > none) { inhale acc(MapTree(led.PrivateLedger_balances), held725) }
-  if (held726 > none) { inhale acc(MapTree(led.PrivateLedger_operatorApprovals), held726) }
-  if (held727 > none) { inhale acc(MapTree(led.PrivateLedger_owners), held727) }
-  if (held728 > none) { inhale acc(MapTree(led.PrivateLedger_tokenApprovals), held728) }
-  inhale tmp718.slice_off >= 0 && 0 <= tmp718.slice_len && tmp718.slice_len <= tmp718.slice_cap
-  if (tmp716 != null) {
-    if (perm(tmp716.slice_arr) > none && perm(tmp716.slice_off) > none && perm(tmp716.slice_len) > none && perm(tmp716.slice_cap) > none) {
-      opqg744 := true
-      opqh740 := tmp716.slice_arr
-      opqh741 := tmp716.slice_off
-      opqh742 := tmp716.slice_len
-      opqh743 := tmp716.slice_cap
+  held691 := 1/1
+  exhale acc(MapTree(led.PrivateLedger_balances), held691) // a call through an interface can re-enter and change this
+  held692 := 1/2
+  exhale acc(MapTree(led.PrivateLedger_operatorApprovals), held692) // a call through an interface can re-enter and change this
+  held693 := 1/1
+  exhale acc(MapTree(led.PrivateLedger_owners), held693) // a call through an interface can re-enter and change this
+  held694 := 1/1
+  exhale acc(MapTree(led.PrivateLedger_tokenApprovals), held694) // a call through an interface can re-enter and change this
+  held695 := perm(led.PrivateLedger_balances)
+  exhale acc(led.PrivateLedger_balances, held695) // a call through an interface can re-enter and change this
+  inhale acc(led.PrivateLedger_balances, held695)
+  held696 := perm(led.PrivateLedger_extensions)
+  exhale acc(led.PrivateLedger_extensions, held696) // a call through an interface can re-enter and change this
+  inhale acc(led.PrivateLedger_extensions, held696)
+  held697 := perm(tmp684.slice_arr)
+  exhale acc(tmp684.slice_arr, held697) // a call through an interface can re-enter and change this
+  inhale acc(tmp684.slice_arr, held697)
+  held698 := perm(tmp684.slice_cap)
+  exhale acc(tmp684.slice_cap, held698) // a call through an interface can re-enter and change this
+  inhale acc(tmp684.slice_cap, held698)
+  held699 := perm(tmp684.slice_len)
+  exhale acc(tmp684.slice_len, held699) // a call through an interface can re-enter and change this
+  inhale acc(tmp684.slice_len, held699)
+  held700 := perm(tmp684.slice_off)
+  exhale acc(tmp684.slice_off, held700) // a call through an interface can re-enter and change this
+  inhale acc(tmp684.slice_off, held700)
+  held701 := perm(led.PrivateLedger_operatorApprovals)
+  exhale acc(led.PrivateLedger_operatorApprovals, held701) // a call through an interface can re-enter and change this
+  inhale acc(led.PrivateLedger_operatorApprovals, held701)
+  held702 := perm(led.PrivateLedger_owners)
+  exhale acc(led.PrivateLedger_owners, held702) // a call through an interface can re-enter and change this
+  inhale acc(led.PrivateLedger_owners, held702)
+  held703 := perm(led.PrivateLedger_token)
+  exhale acc(led.PrivateLedger_token, held703) // a call through an interface can re-enter and change this
+  inhale acc(led.PrivateLedger_token, held703)
+  held704 := perm(tmp683.Token_id)
+  exhale acc(tmp683.Token_id, held704) // a call through an interface can re-enter and change this
+  inhale acc(tmp683.Token_id, held704)
+  held705 := perm(led.PrivateLedger_tokenApprovals)
+  exhale acc(led.PrivateLedger_tokenApprovals, held705) // a call through an interface can re-enter and change this
+  inhale acc(led.PrivateLedger_tokenApprovals, held705)
+  if (held691 > none) { inhale acc(MapTree(led.PrivateLedger_balances), held691) }
+  if (held692 > none) { inhale acc(MapTree(led.PrivateLedger_operatorApprovals), held692) }
+  if (held693 > none) { inhale acc(MapTree(led.PrivateLedger_owners), held693) }
+  if (held694 > none) { inhale acc(MapTree(led.PrivateLedger_tokenApprovals), held694) }
+  inhale tmp684.slice_off >= 0 && 0 <= tmp684.slice_len && tmp684.slice_len <= tmp684.slice_cap
+  if (tmp682 != null) {
+    if (perm(tmp682.slice_arr) > none && perm(tmp682.slice_off) > none && perm(tmp682.slice_len) > none && perm(tmp682.slice_cap) > none) {
+      opqg710 := true
+      opqh706 := tmp682.slice_arr
+      opqh707 := tmp682.slice_off
+      opqh708 := tmp682.slice_len
+      opqh709 := tmp682.slice_cap
     } else {
-      opqg744 := false
-      opqh740 := null
-      opqh741 := 0
-      opqh742 := 0
-      opqh743 := 0
+      opqg710 := false
+      opqh706 := null
+      opqh707 := 0
+      opqh708 := 0
+      opqh709 := 0
     }
   } else {
-    opqg744 := false
-    opqh740 := null
-    opqh741 := 0
-    opqh742 := 0
-    opqh743 := 0
+    opqg710 := false
+    opqh706 := null
+    opqh707 := 0
+    opqh708 := 0
+    opqh709 := 0
   }
-  opqs745 := new()
-  if (opqg744) {
-    inhale (forall q698: Int :: { aloc(opqh740, q698) } opqh741 <= q698 && q698 < opqh741 + opqh743 ==> opqP_opq_l745(opqs745, q698) == perm(aloc(opqh740, q698).elem_Ref))
-    label opq_l745 // opaque call: only private locals keep their facts
-    exhale (forall q698: Int :: { aloc(opqh740, q698) } opqh741 <= q698 && q698 < opqh741 + opqh743 ==> acc(aloc(opqh740, q698).elem_Ref, opqP_opq_l745(opqs745, q698))) // opaque call: only private locals keep their facts
-    inhale (forall q698: Int :: { aloc(opqh740, q698) } opqh741 <= q698 && q698 < opqh741 + opqh743 ==> acc(aloc(opqh740, q698).elem_Ref, opqP_opq_l745(opqs745, q698)))
+  opqs711 := new()
+  if (opqg710) {
+    inhale (forall q678: Int :: { aloc(opqh706, q678) } opqh707 <= q678 && q678 < opqh707 + opqh709 ==> opqP_opq_l711(opqs711, q678) == perm(aloc(opqh706, q678).elem_Ref))
+    label opq_l711 // opaque call: only private locals keep their facts
+    exhale (forall q678: Int :: { aloc(opqh706, q678) } opqh707 <= q678 && q678 < opqh707 + opqh709 ==> acc(aloc(opqh706, q678).elem_Ref, opqP_opq_l711(opqs711, q678))) // opaque call: only private locals keep their facts
+    inhale (forall q678: Int :: { aloc(opqh706, q678) } opqh707 <= q678 && q678 < opqh707 + opqh709 ==> acc(aloc(opqh706, q678).elem_Ref, opqP_opq_l711(opqs711, q678)))
   } else {
-    exhale (forall q698: Int :: { aloc(tmp716.slice_arr, q698) } tmp716.slice_off <= q698 && q698 < tmp716.slice_off + tmp716.slice_cap ==> acc(aloc(tmp716.slice_arr, q698).elem_Ref)) // opaque call: only private locals keep their facts
-    inhale (forall q698: Int :: { aloc(tmp716.slice_arr, q698) } tmp716.slice_off <= q698 && q698 < tmp716.slice_off + tmp716.slice_cap ==> acc(aloc(tmp716.slice_arr, q698).elem_Ref))
+    exhale (forall q678: Int :: { aloc(tmp682.slice_arr, q678) } tmp682.slice_off <= q678 && q678 < tmp682.slice_off + tmp682.slice_cap ==> acc(aloc(tmp682.slice_arr, q678).elem_Ref)) // opaque call: only private locals keep their facts
+    inhale (forall q678: Int :: { aloc(tmp682.slice_arr, q678) } tmp682.slice_off <= q678 && q678 < tmp682.slice_off + tmp682.slice_cap ==> acc(aloc(tmp682.slice_arr, q678).elem_Ref))
   }
-  held746 := 1/1
-  exhale acc(MapTree(led.PrivateLedger_balances), held746) // opaque call: only private locals keep their facts
-  held747 := 1/2
-  exhale acc(MapTree(led.PrivateLedger_operatorApprovals), held747) // opaque call: only private locals keep their facts
-  held748 := 1/1
-  exhale acc(MapTree(led.PrivateLedger_owners), held748) // opaque call: only private locals keep their facts
-  held749 := 1/1
-  exhale acc(MapTree(led.PrivateLedger_tokenApprovals), held749) // opaque call: only private locals keep their facts
-  if (held746 > none) { inhale acc(MapTree(led.PrivateLedger_balances), held746) }
-  if (held747 > none) { inhale acc(MapTree(led.PrivateLedger_operatorApprovals), held747) }
-  if (held748 > none) { inhale acc(MapTree(led.PrivateLedger_owners), held748) }
-  if (held749 > none) { inhale acc(MapTree(led.PrivateLedger_tokenApprovals), held749) }
-  held750 := perm(led.PrivateLedger_extensions)
-  exhale acc(led.PrivateLedger_extensions, held750) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_extensions, held750)
-  held751 := perm(tmp716.slice_arr)
-  exhale acc(tmp716.slice_arr, held751) // opaque call: only private locals keep their facts
-  inhale acc(tmp716.slice_arr, held751)
-  held752 := perm(tmp716.slice_cap)
-  exhale acc(tmp716.slice_cap, held752) // opaque call: only private locals keep their facts
-  inhale acc(tmp716.slice_cap, held752)
-  held753 := perm(tmp716.slice_len)
-  exhale acc(tmp716.slice_len, held753) // opaque call: only private locals keep their facts
-  inhale acc(tmp716.slice_len, held753)
-  held754 := perm(tmp716.slice_off)
-  exhale acc(tmp716.slice_off, held754) // opaque call: only private locals keep their facts
-  inhale acc(tmp716.slice_off, held754)
-  held755 := perm(led.PrivateLedger_token)
-  exhale acc(led.PrivateLedger_token, held755) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_token, held755)
-  held756 := perm(tmp717.Token_id)
-  exhale acc(tmp717.Token_id, held756) // opaque call: only private locals keep their facts
-  inhale acc(tmp717.Token_id, held756)
-  held757 := perm(tmp717.Token_name)
-  exhale acc(tmp717.Token_name, held757) // opaque call: only private locals keep their facts
-  inhale acc(tmp717.Token_name, held757)
-  held758 := perm(tmp717.Token_symbol)
-  exhale acc(tmp717.Token_symbol, held758) // opaque call: only private locals keep their facts
-  inhale acc(tmp717.Token_symbol, held758)
-  held759 := perm(tmp717.Token_origRealm)
-  exhale acc(tmp717.Token_origRealm, held759) // opaque call: only private locals keep their facts
-  inhale acc(tmp717.Token_origRealm, held759)
-  held760 := perm(led.PrivateLedger_totalSupply)
-  exhale acc(led.PrivateLedger_totalSupply, held760) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_totalSupply, held760)
-  held761 := perm(led.PrivateLedger_owners)
-  exhale acc(led.PrivateLedger_owners, held761) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_owners, held761)
-  held762 := perm(led.PrivateLedger_balances)
-  exhale acc(led.PrivateLedger_balances, held762) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_balances, held762)
-  held763 := perm(led.PrivateLedger_tokenApprovals)
-  exhale acc(led.PrivateLedger_tokenApprovals, held763) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_tokenApprovals, held763)
-  held764 := perm(led.PrivateLedger_operatorApprovals)
-  exhale acc(led.PrivateLedger_operatorApprovals, held764) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_operatorApprovals, held764)
-  held765 := perm(led.PrivateLedger_extensions)
-  exhale acc(led.PrivateLedger_extensions, held765) // opaque call: only private locals keep their facts
-  inhale acc(led.PrivateLedger_extensions, held765)
-  label opq_w4
+  held712 := 1/1
+  exhale acc(MapTree(led.PrivateLedger_balances), held712) // opaque call: only private locals keep their facts
+  held713 := 1/2
+  exhale acc(MapTree(led.PrivateLedger_operatorApprovals), held713) // opaque call: only private locals keep their facts
+  held714 := 1/1
+  exhale acc(MapTree(led.PrivateLedger_owners), held714) // opaque call: only private locals keep their facts
+  held715 := 1/1
+  exhale acc(MapTree(led.PrivateLedger_tokenApprovals), held715) // opaque call: only private locals keep their facts
+  if (held712 > none) { inhale acc(MapTree(led.PrivateLedger_balances), held712) }
+  if (held713 > none) { inhale acc(MapTree(led.PrivateLedger_operatorApprovals), held713) }
+  if (held714 > none) { inhale acc(MapTree(led.PrivateLedger_owners), held714) }
+  if (held715 > none) { inhale acc(MapTree(led.PrivateLedger_tokenApprovals), held715) }
+  held716 := perm(led.PrivateLedger_extensions)
+  exhale acc(led.PrivateLedger_extensions, held716) // opaque call: only private locals keep their facts
+  inhale acc(led.PrivateLedger_extensions, held716)
+  held717 := perm(tmp682.slice_arr)
+  exhale acc(tmp682.slice_arr, held717) // opaque call: only private locals keep their facts
+  inhale acc(tmp682.slice_arr, held717)
+  held718 := perm(tmp682.slice_cap)
+  exhale acc(tmp682.slice_cap, held718) // opaque call: only private locals keep their facts
+  inhale acc(tmp682.slice_cap, held718)
+  held719 := perm(tmp682.slice_len)
+  exhale acc(tmp682.slice_len, held719) // opaque call: only private locals keep their facts
+  inhale acc(tmp682.slice_len, held719)
+  held720 := perm(tmp682.slice_off)
+  exhale acc(tmp682.slice_off, held720) // opaque call: only private locals keep their facts
+  inhale acc(tmp682.slice_off, held720)
+  held721 := perm(led.PrivateLedger_token)
+  exhale acc(led.PrivateLedger_token, held721) // opaque call: only private locals keep their facts
+  inhale acc(led.PrivateLedger_token, held721)
+  held722 := perm(tmp683.Token_id)
+  exhale acc(tmp683.Token_id, held722) // opaque call: only private locals keep their facts
+  inhale acc(tmp683.Token_id, held722)
+  held723 := perm(tmp683.Token_name)
+  exhale acc(tmp683.Token_name, held723) // opaque call: only private locals keep their facts
+  inhale acc(tmp683.Token_name, held723)
+  held724 := perm(tmp683.Token_symbol)
+  exhale acc(tmp683.Token_symbol, held724) // opaque call: only private locals keep their facts
+  inhale acc(tmp683.Token_symbol, held724)
+  held725 := perm(tmp683.Token_origRealm)
+  exhale acc(tmp683.Token_origRealm, held725) // opaque call: only private locals keep their facts
+  inhale acc(tmp683.Token_origRealm, held725)
+  held726 := perm(led.PrivateLedger_totalSupply)
+  exhale acc(led.PrivateLedger_totalSupply, held726) // opaque call: only private locals keep their facts
+  inhale acc(led.PrivateLedger_totalSupply, held726)
+  held727 := perm(led.PrivateLedger_owners)
+  exhale acc(led.PrivateLedger_owners, held727) // opaque call: only private locals keep their facts
+  inhale acc(led.PrivateLedger_owners, held727)
+  held728 := perm(led.PrivateLedger_balances)
+  exhale acc(led.PrivateLedger_balances, held728) // opaque call: only private locals keep their facts
+  inhale acc(led.PrivateLedger_balances, held728)
+  held729 := perm(led.PrivateLedger_tokenApprovals)
+  exhale acc(led.PrivateLedger_tokenApprovals, held729) // opaque call: only private locals keep their facts
+  inhale acc(led.PrivateLedger_tokenApprovals, held729)
+  held730 := perm(led.PrivateLedger_operatorApprovals)
+  exhale acc(led.PrivateLedger_operatorApprovals, held730) // opaque call: only private locals keep their facts
+  inhale acc(led.PrivateLedger_operatorApprovals, held730)
+  held731 := perm(led.PrivateLedger_extensions)
+  exhale acc(led.PrivateLedger_extensions, held731) // opaque call: only private locals keep their facts
+  inhale acc(led.PrivateLedger_extensions, held731)
+  label opq_w1
   exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w4](perm(MapTree(opq_q0))))
-  label opq_w5
+  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w1](perm(MapTree(opq_q0))))
+  label opq_w2
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
-  label opq_w6
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w2](perm(Tree(opq_q0))))
+  label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  res0 := tmp715
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
+  res0 := tmp681
   label ret_end
 }
 
@@ -1511,15 +1406,15 @@ method PrivateLedger_ownerOf(led: Ref, tid: Seq[Int]) returns (res0: Seq[Int], r
   ensures (stored(led.PrivateLedger_owners, tid) == null ==> res1 != null)
   ensures (stored(led.PrivateLedger_owners, tid) != null ==> res1 == null && stored(led.PrivateLedger_owners, tid) == boxN_address(res0))
 {
-  var tmp1094: Ref
-  var tmp1095: Seq[Int]
-  var tmp1096: Ref
+  var tmp1060: Ref
+  var tmp1061: Seq[Int]
+  var tmp1062: Ref
   var owner: Ref
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
-  tmp1094 := led.PrivateLedger_owners
-  tmp1095 := TokenID_String(tid)
-  tmp1096 := avl_Tree_Get_PrivateLedger(tmp1094, tmp1095)
-  owner := tmp1096
+  tmp1060 := led.PrivateLedger_owners
+  tmp1061 := TokenID_String(tid)
+  tmp1062 := avl_Tree_Get_PrivateLedger(tmp1060, tmp1061)
+  owner := tmp1062
   if ((owner == null)) {
     res0 := glob_zeroAddress()
     res1 := glob_ErrInvalidTokenId()
@@ -1538,13 +1433,13 @@ method PrivateLedger_balanceOf(led: Ref, addr: Seq[Int]) returns (res0: Int)
   ensures acc(led.PrivateLedger_owners, 1/8) && acc(MapTree(led.PrivateLedger_owners), 3/8) && acc(led.PrivateLedger_balances, 1/8) && acc(MapTree(led.PrivateLedger_balances), 3/8)
   ensures res0 == countOf(led.PrivateLedger_owners, boxN_address(addr))
 {
-  var tmp1097: Ref
-  var tmp1098: Ref
+  var tmp1063: Ref
+  var tmp1064: Ref
   var balance: Ref
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
-  tmp1097 := led.PrivateLedger_balances
-  tmp1098 := avl_Tree_Get_PrivateLedger(tmp1097, gno0p9_address_String(addr))
-  balance := tmp1098
+  tmp1063 := led.PrivateLedger_balances
+  tmp1064 := avl_Tree_Get_PrivateLedger(tmp1063, gno0p9_address_String(addr))
+  balance := tmp1064
   if ((balance == null)) {
     res0 := 0
     goto ret_end
@@ -1561,20 +1456,20 @@ method PrivateLedger_setBalance(led: Ref, addr: Seq[Int], balance: Int)
   ensures (balance != 0 ==> stored(led.PrivateLedger_balances, addr) == boxN_int64(balance))
   ensures (forall k: Seq[Int] :: {stored(led.PrivateLedger_balances, k)} (k != addr ==> stored(led.PrivateLedger_balances, k) == old(stored(led.PrivateLedger_balances, k))))
 {
-  var tmp1099: Ref
-  var tmp1100: Ref
-  var tmp1101: Bool
-  var tmp1102: Ref
-  var tmp1103: Bool
+  var tmp1065: Ref
+  var tmp1066: Ref
+  var tmp1067: Bool
+  var tmp1068: Ref
+  var tmp1069: Bool
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
   inhale inI64(balance)
   if ((balance == 0)) {
-    tmp1099 := led.PrivateLedger_balances
-    tmp1100, tmp1101 := avl_Tree_Remove_PrivateLedger(tmp1099, gno0p9_address_String(addr))
+    tmp1065 := led.PrivateLedger_balances
+    tmp1066, tmp1067 := avl_Tree_Remove_PrivateLedger(tmp1065, gno0p9_address_String(addr))
     goto ret_end
   }
-  tmp1102 := led.PrivateLedger_balances
-  tmp1103 := avl_Tree_Set_PrivateLedger(tmp1102, gno0p9_address_String(addr), boxN_int64(balance))
+  tmp1068 := led.PrivateLedger_balances
+  tmp1069 := avl_Tree_Set_PrivateLedger(tmp1068, gno0p9_address_String(addr), boxN_int64(balance))
   label ret_end
 }
 
@@ -1584,15 +1479,15 @@ method PrivateLedger_isApprovedForAll(led: Ref, owner: Seq[Int], operator: Seq[I
   ensures acc(led.PrivateLedger_operatorApprovals, 1/16) && acc(MapTree(led.PrivateLedger_operatorApprovals), 5/16)
   ensures res0 == (stored(led.PrivateLedger_operatorApprovals, operatorKey(owner, operator)) == boxBool(true))
 {
-  var tmp1104: Ref
-  var tmp1105: Seq[Int]
-  var tmp1106: Ref
+  var tmp1070: Ref
+  var tmp1071: Seq[Int]
+  var tmp1072: Ref
   var approved: Ref
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
-  tmp1104 := led.PrivateLedger_operatorApprovals
-  tmp1105 := operatorKey(owner, operator)
-  tmp1106 := avl_Tree_Get_PrivateLedger(tmp1104, tmp1105)
-  approved := tmp1106
+  tmp1070 := led.PrivateLedger_operatorApprovals
+  tmp1071 := operatorKey(owner, operator)
+  tmp1072 := avl_Tree_Get_PrivateLedger(tmp1070, tmp1071)
+  approved := tmp1072
   if ((approved == null)) {
     res0 := false
     goto ret_end
@@ -1610,40 +1505,40 @@ method PrivateLedger_isApprovedOrOwner(led: Ref, addr: Seq[Int], tid: Seq[Int]) 
   ensures acc(led.PrivateLedger_owners, 1/8) && acc(MapTree(led.PrivateLedger_owners), 3/8) && acc(led.PrivateLedger_operatorApprovals, 1/8) && acc(MapTree(led.PrivateLedger_operatorApprovals), 3/8) && acc(led.PrivateLedger_tokenApprovals, 1/8) && acc(MapTree(led.PrivateLedger_tokenApprovals), 3/8)
   ensures ((stored(led.PrivateLedger_owners, tid) != null ==> (!(stored(led.PrivateLedger_owners, tid) == boxN_address(addr)) ==> typeOf(stored(led.PrivateLedger_owners, tid)) == 1)) && (res0 == (stored(led.PrivateLedger_owners, tid) != null && (stored(led.PrivateLedger_owners, tid) == boxN_address(addr) || stored(led.PrivateLedger_operatorApprovals, operatorKey(unboxStr(stored(led.PrivateLedger_owners, tid)), addr)) == boxBool(true) || stored(led.PrivateLedger_tokenApprovals, tid) == boxN_address(addr)))))
 {
-  var tmp1107: Ref
-  var tmp1108: Seq[Int]
-  var tmp1109: Ref
+  var tmp1073: Ref
+  var tmp1074: Seq[Int]
+  var tmp1075: Ref
   var owner: Ref
   var ownerAddr: Seq[Int]
-  var tmp1110: Bool
-  var tmp1111: Bool
-  var tmp1112: Ref
-  var tmp1113: Seq[Int]
-  var tmp1114: Ref
+  var tmp1076: Bool
+  var tmp1077: Bool
+  var tmp1078: Ref
+  var tmp1079: Seq[Int]
+  var tmp1080: Ref
   var approved: Ref
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
-  tmp1107 := led.PrivateLedger_owners
-  tmp1108 := TokenID_String(tid)
-  tmp1109 := avl_Tree_Get_PrivateLedger(tmp1107, tmp1108)
-  owner := tmp1109
+  tmp1073 := led.PrivateLedger_owners
+  tmp1074 := TokenID_String(tid)
+  tmp1075 := avl_Tree_Get_PrivateLedger(tmp1073, tmp1074)
+  owner := tmp1075
   if ((owner == null)) {
     res0 := false
     goto ret_end
   }
   assert typeOf(owner) == 1
   ownerAddr := unboxStr(owner)
-  tmp1110 := (addr == ownerAddr)
-  if (!(tmp1110)) {
-    tmp1111 := PrivateLedger_isApprovedForAll(led, ownerAddr, addr)
+  tmp1076 := (addr == ownerAddr)
+  if (!(tmp1076)) {
+    tmp1077 := PrivateLedger_isApprovedForAll(led, ownerAddr, addr)
   }
-  if ((tmp1110 || tmp1111)) {
+  if ((tmp1076 || tmp1077)) {
     res0 := true
     goto ret_end
   }
-  tmp1112 := led.PrivateLedger_tokenApprovals
-  tmp1113 := TokenID_String(tid)
-  tmp1114 := avl_Tree_Get_PrivateLedger(tmp1112, tmp1113)
-  approved := tmp1114
+  tmp1078 := led.PrivateLedger_tokenApprovals
+  tmp1079 := TokenID_String(tid)
+  tmp1080 := avl_Tree_Get_PrivateLedger(tmp1078, tmp1079)
+  approved := tmp1080
   assert ((approved != null)) ==> typeOf(approved) == 1
   res0 := ((approved != null) && (unboxStr(approved) == addr))
   label ret_end
@@ -1654,14 +1549,14 @@ method PrivateLedger_exists_g(led: Ref, tid: Seq[Int]) returns (res0: Bool)
   ensures acc(led.PrivateLedger_owners, 1/8) && acc(MapTree(led.PrivateLedger_owners), 3/8)
   ensures res0 == (stored(led.PrivateLedger_owners, tid) != null)
 {
-  var tmp1115: Ref
-  var tmp1116: Seq[Int]
-  var tmp1117: Bool
+  var tmp1081: Ref
+  var tmp1082: Seq[Int]
+  var tmp1083: Bool
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
-  tmp1115 := led.PrivateLedger_owners
-  tmp1116 := TokenID_String(tid)
-  tmp1117 := avl_Tree_Has_PrivateLedger(tmp1115, tmp1116)
-  res0 := tmp1117
+  tmp1081 := led.PrivateLedger_owners
+  tmp1082 := TokenID_String(tid)
+  tmp1083 := avl_Tree_Has_PrivateLedger(tmp1081, tmp1082)
+  res0 := tmp1083
 }
 
 function operatorKey(owner: Seq[Int], operator: Seq[Int]): Seq[Int]
@@ -1671,9 +1566,9 @@ function operatorKey(owner: Seq[Int], operator: Seq[Int]): Seq[Int]
 method PrivateLedger_Mint(led: Ref, to: Seq[Int], tid: Seq[Int])
   returns (res0: Ref)
   requires acc(led.PrivateLedger_token, 1/2) && acc(led.PrivateLedger_token.Token_id, 1/2) && acc(led.PrivateLedger_totalSupply)
-  requires acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1118: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1118) } led.PrivateLedger_extensions.slice_off <= q1118 && q1118 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1118).elem_Ref))
+  requires acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1084: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1084) } led.PrivateLedger_extensions.slice_off <= q1084 && q1084 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1084).elem_Ref))
   ensures acc(led.PrivateLedger_token, 1/2) && acc(led.PrivateLedger_token.Token_id, 1/2) && acc(led.PrivateLedger_totalSupply)
-  ensures acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1119: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1119) } led.PrivateLedger_extensions.slice_off <= q1119 && q1119 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1119).elem_Ref))
+  ensures acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1085: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1085) } led.PrivateLedger_extensions.slice_off <= q1085 && q1085 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1085).elem_Ref))
   ensures (old(stored(led.PrivateLedger_owners, tid)) != null ==> res0 != null)
   ensures (res0 == null ==> old(stored(led.PrivateLedger_owners, tid)) == null && gno0p9_address_IsValid(to) && tid != Seq[Int]())
   ensures (res0 == null && old(led.PrivateLedger_extensions.slice_len) == 0 ==> stored(led.PrivateLedger_owners, tid) == boxN_address(to))
@@ -1682,9 +1577,9 @@ method PrivateLedger_Mint(led: Ref, to: Seq[Int], tid: Seq[Int])
 method PrivateLedger_Burn(led: Ref, tid: Seq[Int])
   returns (res0: Ref)
   requires acc(led.PrivateLedger_token, 1/2) && acc(led.PrivateLedger_token.Token_id, 1/2) && acc(led.PrivateLedger_totalSupply)
-  requires acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1120: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1120) } led.PrivateLedger_extensions.slice_off <= q1120 && q1120 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1120).elem_Ref))
+  requires acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1086: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1086) } led.PrivateLedger_extensions.slice_off <= q1086 && q1086 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1086).elem_Ref))
   ensures acc(led.PrivateLedger_token, 1/2) && acc(led.PrivateLedger_token.Token_id, 1/2) && acc(led.PrivateLedger_totalSupply)
-  ensures acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1121: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1121) } led.PrivateLedger_extensions.slice_off <= q1121 && q1121 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1121).elem_Ref))
+  ensures acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1087: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1087) } led.PrivateLedger_extensions.slice_off <= q1087 && q1087 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1087).elem_Ref))
   ensures (res0 == null ==> old(stored(led.PrivateLedger_owners, tid)) != null)
   ensures (old(stored(led.PrivateLedger_owners, tid)) != null ==> res0 == null)
   ensures (res0 == null && old(led.PrivateLedger_extensions.slice_len) == 0 ==> stored(led.PrivateLedger_owners, tid) == null && stored(led.PrivateLedger_tokenApprovals, tid) == null)
@@ -1693,7 +1588,7 @@ method PrivateLedger_Burn(led: Ref, tid: Seq[Int])
 method PrivateLedger_transfer(led: Ref, from: Seq[Int], to: Seq[Int], tid: Seq[Int])
   returns (res0: Ref)
   requires acc(led.PrivateLedger_token, 1/2) && acc(led.PrivateLedger_token.Token_id, 1/2)
-  requires acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1122: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1122) } led.PrivateLedger_extensions.slice_off <= q1122 && q1122 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1122).elem_Ref))
+  requires acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1088: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1088) } led.PrivateLedger_extensions.slice_off <= q1088 && q1088 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1088).elem_Ref))
   requires acc(led.PrivateLedger_owners, 1/4) && acc(MapTree(led.PrivateLedger_owners)) && acc(led.PrivateLedger_balances, 1/4) && acc(MapTree(led.PrivateLedger_balances)) && acc(led.PrivateLedger_tokenApprovals, 1/4) && acc(MapTree(led.PrivateLedger_tokenApprovals))
   requires acc(led.PrivateLedger_operatorApprovals, 1/4) && acc(MapTree(led.PrivateLedger_operatorApprovals), 3/8)
   requires (forall k: Seq[Int] :: {stored(led.PrivateLedger_owners, k)} ((!(stored(led.PrivateLedger_owners, k) == null) ==> typeOf(stored(led.PrivateLedger_owners, k)) == 1 && (stored(led.PrivateLedger_owners, k) == boxN_address(unboxStr(stored(led.PrivateLedger_owners, k))) ==> typeOf(stored(led.PrivateLedger_owners, k)) == 1)) && (stored(led.PrivateLedger_owners, k) == null || (stored(led.PrivateLedger_owners, k) == boxN_address(unboxStr(stored(led.PrivateLedger_owners, k))) && gno0p9_address_IsValid(unboxStr(stored(led.PrivateLedger_owners, k)))))))
@@ -1702,7 +1597,7 @@ method PrivateLedger_transfer(led: Ref, from: Seq[Int], to: Seq[Int], tid: Seq[I
   requires (forall k: Seq[Int] :: {stored(led.PrivateLedger_tokenApprovals, k)} ((!(stored(led.PrivateLedger_tokenApprovals, k) == null) ==> typeOf(stored(led.PrivateLedger_tokenApprovals, k)) == 1) && (stored(led.PrivateLedger_tokenApprovals, k) == null || (stored(led.PrivateLedger_tokenApprovals, k) == boxN_address(unboxStr(stored(led.PrivateLedger_tokenApprovals, k))) && stored(led.PrivateLedger_owners, k) != null))))
   requires (forall k: Seq[Int] :: {stored(led.PrivateLedger_operatorApprovals, k)} stored(led.PrivateLedger_operatorApprovals, k) == null || stored(led.PrivateLedger_operatorApprovals, k) == boxBool(true))
   ensures acc(led.PrivateLedger_token, 1/2) && acc(led.PrivateLedger_token.Token_id, 1/2)
-  ensures acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1123: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1123) } led.PrivateLedger_extensions.slice_off <= q1123 && q1123 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1123).elem_Ref))
+  ensures acc(led.PrivateLedger_extensions) && acc(led.PrivateLedger_extensions.slice_arr) && acc(led.PrivateLedger_extensions.slice_off) && acc(led.PrivateLedger_extensions.slice_len) && acc(led.PrivateLedger_extensions.slice_cap) && led.PrivateLedger_extensions.slice_off >= 0 && 0 <= led.PrivateLedger_extensions.slice_len && led.PrivateLedger_extensions.slice_len <= led.PrivateLedger_extensions.slice_cap && (forall q1089: Int :: { aloc(led.PrivateLedger_extensions.slice_arr, q1089) } led.PrivateLedger_extensions.slice_off <= q1089 && q1089 < led.PrivateLedger_extensions.slice_off + led.PrivateLedger_extensions.slice_cap ==> acc(aloc(led.PrivateLedger_extensions.slice_arr, q1089).elem_Ref))
   ensures acc(led.PrivateLedger_owners, 1/4) && acc(MapTree(led.PrivateLedger_owners)) && acc(led.PrivateLedger_balances, 1/4) && acc(MapTree(led.PrivateLedger_balances)) && acc(led.PrivateLedger_tokenApprovals, 1/4) && acc(MapTree(led.PrivateLedger_tokenApprovals))
   ensures acc(led.PrivateLedger_operatorApprovals, 1/4) && acc(MapTree(led.PrivateLedger_operatorApprovals), 3/8)
   ensures (forall k: Seq[Int] :: {stored(led.PrivateLedger_owners, k)} ((!(stored(led.PrivateLedger_owners, k) == null) ==> typeOf(stored(led.PrivateLedger_owners, k)) == 1 && (stored(led.PrivateLedger_owners, k) == boxN_address(unboxStr(stored(led.PrivateLedger_owners, k))) ==> typeOf(stored(led.PrivateLedger_owners, k)) == 1)) && (stored(led.PrivateLedger_owners, k) == null || (stored(led.PrivateLedger_owners, k) == boxN_address(unboxStr(stored(led.PrivateLedger_owners, k))) && gno0p9_address_IsValid(unboxStr(stored(led.PrivateLedger_owners, k)))))))

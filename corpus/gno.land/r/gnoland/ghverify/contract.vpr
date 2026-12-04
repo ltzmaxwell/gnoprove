@@ -347,9 +347,109 @@ function bptree_BPTree_Has(t: Ref, key: Seq[Int]): Bool
 function bptree_BPTree_Size(t: Ref): Int
   requires acc(BTree(t), wildcard)
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+// ---- std/address ----
+// What the model takes on trust about an address.
+
+function gno0p9_address_IsValid(a: Seq[Int]): Bool
+
+// An address is its own string: the model makes string(a) and a.String()
+// the same key, which is what lets a balance be named either way.
+function gno0p9_address_String(a: Seq[Int]): Seq[Int]
+  ensures result == a
+
+// ---- std/bytes ----
+// Core bytes.Buffer and bytes slice helpers; every clause is restated in
+// oracle/bytes and run on the real GnoVM.
+
+method bytes_Buffer_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function bytes_Buffer_Len(b: Ref): Int
+  ensures result >= 0
+
+function bytes_Buffer_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method bytes_Buffer_Reset(b: Ref)
+  ensures true
+
+method bytes_Buffer_Grow(b: Ref, n: Int)
+  ensures true
+
+method bytes_NewBufferString(s: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+method bytes_Equal(a: Ref, b: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_Compare(a: Ref, b: Ref) returns (res0: Int)
+  ensures res0 == -(1) || res0 == 0 || res0 == 1
+
+method bytes_Contains(b: Ref, subslice: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasPrefix(s: Ref, prefix: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasSuffix(s: Ref, suffix: Ref) returns (res0: Bool)
+  ensures true
+
 // postGnorkleMessageHandler, declared in another package
 adt postGnorkleMessageHandler_v {
   postGnorkleMessageHandler_v_mk()
+}
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
 // bptree_BPTree, declared in another package
@@ -516,14 +616,10 @@ function strLit_b45b6cbd15f67d33(): Seq[Int]
 domain OpqP {
   function opqP_opq_l52(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l52(sk, i) } opqP_opq_l52(sk, i) >= none }
-  function opqP_opq_l179(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l179(sk, i) } opqP_opq_l179(sk, i) >= none }
-  function opqP_opq_l208(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l208(sk, i) } opqP_opq_l208(sk, i) >= none }
-  function opqP_opq_l245(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l245(sk, i) } opqP_opq_l245(sk, i) >= none }
-  function opqP_opq_l368(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l368(sk, i) } opqP_opq_l368(sk, i) >= none }
+  function opqP_opq_l187(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l187(sk, i) } opqP_opq_l187(sk, i) >= none }
+  function opqP_opq_l310(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l310(sk, i) } opqP_opq_l310(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -553,17 +649,14 @@ method gnorkle_Instance_RemoveFeed(a0: Ref, a1: Seq[Int])
 // gnorkle_Feed_Tasks, declared in package gnorkle: no contract, so it promises nothing
 method gnorkle_Feed_Tasks(a0: Ref)
   returns (r0: Ref)
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
-  returns (r0: Ref)
-// *verificationTask, declared outside this file: its heap fields
-field verificationTask_gnoAddress: Seq[Int]
-field verificationTask_githubHandle: Seq[Int]
 // a nil *struct verificationTask held by an interface: not nil, tagged apart from a live one
 domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fghverify_X2EverificationTask {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fghverify_X2EverificationTask(): Ref
   axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fghverify_X2EverificationTask() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fghverify_X2EverificationTask()) == 2 }
 }
+// *verificationTask, declared outside this file: its heap fields
+field verificationTask_gnoAddress: Seq[Int]
+field verificationTask_githubHandle: Seq[Int]
 // unsafe_OriginCaller, declared in package unsafe: no contract, so it promises nothing
 method unsafe_OriginCaller()
   returns (r0: Seq[Int])
@@ -1030,75 +1123,21 @@ method postGnorkleMessageHandler_Handle(h: postGnorkleMessageHandler_v, i: Ref, 
   var held163: Perm
   var feedTasks: Ref
   var tmp164: Ref
+  var task: Ref
+  var ok: Bool
   var tmp165: Ref
-  var tmp166: Ref
+  var tmp166: Bool
   var held167: Perm
   var held168: Perm
   var held169: Perm
   var held170: Perm
   var held171: Perm
-  var opqh174: Ref
-  var opqh175: Int
-  var opqh176: Int
-  var opqh177: Int
-  var opqg178: Bool
-  var opqs179: Ref
-  var held180: Perm
-  var held181: Perm
-  var held182: Perm
-  var held183: Perm
-  var held184: Perm
-  var held185: Perm
-  var held186: Perm
-  var held187: Perm
-  var held188: Perm
-  var held189: Perm
-  var held190: Perm
-  var held191: Perm
-  var held192: Perm
-  var task: Ref
-  var ok: Bool
-  var tmp193: Ref
-  var tmp194: Ref
-  var tmp195: Ref
-  var held196: Perm
-  var held197: Perm
-  var held198: Perm
-  var held199: Perm
-  var held200: Perm
-  var opqh203: Ref
-  var opqh204: Int
-  var opqh205: Int
-  var opqh206: Int
-  var opqg207: Bool
-  var opqs208: Ref
-  var held209: Perm
-  var held210: Perm
-  var held211: Perm
-  var held212: Perm
-  var held213: Perm
-  var held214: Perm
-  var held215: Perm
-  var held216: Perm
-  var held217: Perm
-  var held218: Perm
-  var held219: Perm
-  var held220: Perm
-  var held221: Perm
-  var held222: Perm
-  var held223: Perm
-  var tmp224: Bool
-  var held225: Perm
-  var held226: Perm
-  var held227: Perm
-  var held228: Perm
-  var held229: Perm
-  var tmp230: Bool
-  var held231: Perm
-  var held232: Perm
-  var held233: Perm
-  var held234: Perm
-  var held235: Perm
+  var tmp172: Bool
+  var held173: Perm
+  var held174: Perm
+  var held175: Perm
+  var held176: Perm
+  var held177: Perm
   var tmp123: Ref
   var tmp124: Ref
   var held125: Perm
@@ -1119,29 +1158,29 @@ method postGnorkleMessageHandler_Handle(h: postGnorkleMessageHandler_v, i: Ref, 
   var held140: Perm
   var held141: Perm
   var held142: Perm
-  var tmp236: Ref
-  var tmp237: Ref
-  var opqh240: Ref
-  var opqh241: Int
-  var opqh242: Int
-  var opqh243: Int
-  var opqg244: Bool
-  var opqs245: Ref
-  var held246: Perm
-  var held247: Perm
-  var held248: Perm
-  var held249: Perm
-  var held250: Perm
-  var held251: Perm
-  var held252: Perm
-  var held253: Perm
-  var held254: Perm
-  var held255: Perm
-  var held256: Perm
-  var held257: Perm
-  var held258: Perm
-  var held259: Perm
-  var held260: Perm
+  var tmp178: Ref
+  var tmp179: Ref
+  var opqh182: Ref
+  var opqh183: Int
+  var opqh184: Int
+  var opqh185: Int
+  var opqg186: Bool
+  var opqs187: Ref
+  var held188: Perm
+  var held189: Perm
+  var held190: Perm
+  var held191: Perm
+  var held192: Perm
+  var held193: Perm
+  var held194: Perm
+  var held195: Perm
+  var held196: Perm
+  var held197: Perm
+  var held198: Perm
+  var held199: Perm
+  var held200: Perm
+  var held201: Perm
+  var held202: Perm
   opq_d1 := false
   if ((funcType != strLit_63935cecc6cb37cd())) {
     res0 := null
@@ -1381,277 +1420,53 @@ method postGnorkleMessageHandler_Handle(h: postGnorkleMessageHandler_v, i: Ref, 
   feedTasks := tmp143
   inhale 0 <= feedTasks.slice_len && feedTasks.slice_len <= 9223372036854775807
   if ((feedTasks.slice_len != 1)) {
-    assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
     tmp164 := errors_New(strLit_3c385cdc24ffbeaf())
-    if (perm(globals().glob_addressToHandleMap) > none) {
-      tmp165 := globals().glob_addressToHandleMap
-    } else {
-      tmp165 := null
-    }
-    if (perm(globals().glob_handleToAddressMap) > none) {
-      tmp166 := globals().glob_handleToAddressMap
-    } else {
-      tmp166 := null
-    }
-    slot_reentry()
-    held167 := 1/1
-    exhale acc(BTree(globals().glob_addressToHandleMap), held167) // a call through an interface can re-enter and change this
-    held168 := 1/1
-    exhale acc(BTree(globals().glob_handleToAddressMap), held168) // a call through an interface can re-enter and change this
-    held169 := perm(globals().glob_addressToHandleMap)
-    exhale acc(globals().glob_addressToHandleMap, held169) // a call through an interface can re-enter and change this
-    inhale acc(globals().glob_addressToHandleMap, held169)
-    held170 := perm(globals().glob_handleToAddressMap)
-    exhale acc(globals().glob_handleToAddressMap, held170) // a call through an interface can re-enter and change this
-    inhale acc(globals().glob_handleToAddressMap, held170)
-    held171 := perm(globals().glob_oracle)
-    exhale acc(globals().glob_oracle, held171) // a call through an interface can re-enter and change this
-    inhale acc(globals().glob_oracle, held171)
-    if (held167 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held167) }
-    if (held168 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held168) }
-    label opq_f172
-    exhale forall hr0: Ref :: { hr0.verificationTask_githubHandle } acc(hr0.verificationTask_githubHandle, perm(hr0.verificationTask_githubHandle)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.verificationTask_githubHandle } acc(hr0.verificationTask_githubHandle, old[opq_f172](perm(hr0.verificationTask_githubHandle)))
-    label opq_f173
-    exhale forall hr0: Ref :: { hr0.verificationTask_gnoAddress } acc(hr0.verificationTask_gnoAddress, perm(hr0.verificationTask_gnoAddress)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.verificationTask_gnoAddress } acc(hr0.verificationTask_gnoAddress, old[opq_f173](perm(hr0.verificationTask_gnoAddress)))
-    if (feedTasks != null) {
-      if (perm(feedTasks.slice_arr) > none && perm(feedTasks.slice_off) > none && perm(feedTasks.slice_len) > none && perm(feedTasks.slice_cap) > none) {
-        opqg178 := true
-        opqh174 := feedTasks.slice_arr
-        opqh175 := feedTasks.slice_off
-        opqh176 := feedTasks.slice_len
-        opqh177 := feedTasks.slice_cap
-      } else {
-        opqg178 := false
-        opqh174 := null
-        opqh175 := 0
-        opqh176 := 0
-        opqh177 := 0
-      }
-    } else {
-      opqg178 := false
-      opqh174 := null
-      opqh175 := 0
-      opqh176 := 0
-      opqh177 := 0
-    }
-    opqs179 := new()
-    if (opqg178) {
-      inhale (feedTasks != null ==> (forall hq3: Int :: { aloc(opqh174, hq3) } opqh175 <= hq3 && hq3 < opqh175 + opqh177 ==> opqP_opq_l179(opqs179, hq3) == perm(aloc(opqh174, hq3).elem_Ref)))
-      label opq_l179 // opaque call: only private locals keep their facts
-      exhale (feedTasks != null ==> (forall hq3: Int :: { aloc(opqh174, hq3) } opqh175 <= hq3 && hq3 < opqh175 + opqh177 ==> acc(aloc(opqh174, hq3).elem_Ref, opqP_opq_l179(opqs179, hq3)))) // opaque call: only private locals keep their facts
-      inhale (feedTasks != null ==> (forall hq3: Int :: { aloc(opqh174, hq3) } opqh175 <= hq3 && hq3 < opqh175 + opqh177 ==> acc(aloc(opqh174, hq3).elem_Ref, opqP_opq_l179(opqs179, hq3))))
-    } else {
-      exhale (feedTasks != null ==> (forall hq3: Int :: { aloc(feedTasks.slice_arr, hq3) } feedTasks.slice_off <= hq3 && hq3 < feedTasks.slice_off + feedTasks.slice_cap ==> acc(aloc(feedTasks.slice_arr, hq3).elem_Ref))) // opaque call: only private locals keep their facts
-      inhale (feedTasks != null ==> (forall hq3: Int :: { aloc(feedTasks.slice_arr, hq3) } feedTasks.slice_off <= hq3 && hq3 < feedTasks.slice_off + feedTasks.slice_cap ==> acc(aloc(feedTasks.slice_arr, hq3).elem_Ref)))
-    }
-    held180 := perm(globals().glob_oracle)
-    exhale acc(globals().glob_oracle, held180) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_oracle, held180)
-    held181 := perm(globals().glob_ownerAddress)
-    exhale acc(globals().glob_ownerAddress, held181) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_ownerAddress, held181)
-    held182 := perm(globals().glob_postHandler)
-    exhale acc(globals().glob_postHandler, held182) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_postHandler, held182)
-    held183 := 1/1
-    exhale acc(BTree(globals().glob_addressToHandleMap), held183) // opaque call: only private locals keep their facts
-    held184 := 1/1
-    exhale acc(BTree(globals().glob_handleToAddressMap), held184) // opaque call: only private locals keep their facts
-    if (held183 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held183) }
-    if (held184 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held184) }
-    held185 := perm(globals().glob_addressToHandleMap)
-    exhale acc(globals().glob_addressToHandleMap, held185) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_addressToHandleMap, held185)
-    held186 := perm(tmp165.bptree_BPTree_root)
-    exhale acc(tmp165.bptree_BPTree_root, held186) // opaque call: only private locals keep their facts
-    inhale acc(tmp165.bptree_BPTree_root, held186)
-    held187 := perm(tmp165.bptree_BPTree_size)
-    exhale acc(tmp165.bptree_BPTree_size, held187) // opaque call: only private locals keep their facts
-    inhale acc(tmp165.bptree_BPTree_size, held187)
-    held188 := perm(tmp165.bptree_BPTree_fanout)
-    exhale acc(tmp165.bptree_BPTree_fanout, held188) // opaque call: only private locals keep their facts
-    inhale acc(tmp165.bptree_BPTree_fanout, held188)
-    held189 := perm(globals().glob_handleToAddressMap)
-    exhale acc(globals().glob_handleToAddressMap, held189) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_handleToAddressMap, held189)
-    held190 := perm(tmp166.bptree_BPTree_root)
-    exhale acc(tmp166.bptree_BPTree_root, held190) // opaque call: only private locals keep their facts
-    inhale acc(tmp166.bptree_BPTree_root, held190)
-    held191 := perm(tmp166.bptree_BPTree_size)
-    exhale acc(tmp166.bptree_BPTree_size, held191) // opaque call: only private locals keep their facts
-    inhale acc(tmp166.bptree_BPTree_size, held191)
-    held192 := perm(tmp166.bptree_BPTree_fanout)
-    exhale acc(tmp166.bptree_BPTree_fanout, held192) // opaque call: only private locals keep their facts
-    inhale acc(tmp166.bptree_BPTree_fanout, held192)
-    label opq_w11
-    exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w11](perm(BTree(opq_q0))))
-    label opq_w12
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
     res0 := tmp164
     goto ret_end
   }
   ok := (typeOf(aloc(feedTasks.slice_arr, feedTasks.slice_off + 0).elem_Ref) == 1 || aloc(feedTasks.slice_arr, feedTasks.slice_off + 0).elem_Ref == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fghverify_X2EverificationTask())
   task := (aloc(feedTasks.slice_arr, feedTasks.slice_off + 0).elem_Ref == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fghverify_X2EverificationTask() ? null : aloc(feedTasks.slice_arr, feedTasks.slice_off + 0).elem_Ref)
   if ((!ok)) {
-    assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
-    tmp193 := errors_New(strLit_d340cf7aaa006dda())
-    if (perm(globals().glob_addressToHandleMap) > none) {
-      tmp194 := globals().glob_addressToHandleMap
-    } else {
-      tmp194 := null
-    }
-    if (perm(globals().glob_handleToAddressMap) > none) {
-      tmp195 := globals().glob_handleToAddressMap
-    } else {
-      tmp195 := null
-    }
-    slot_reentry()
-    held196 := 1/1
-    exhale acc(BTree(globals().glob_addressToHandleMap), held196) // a call through an interface can re-enter and change this
-    held197 := 1/1
-    exhale acc(BTree(globals().glob_handleToAddressMap), held197) // a call through an interface can re-enter and change this
-    held198 := perm(globals().glob_addressToHandleMap)
-    exhale acc(globals().glob_addressToHandleMap, held198) // a call through an interface can re-enter and change this
-    inhale acc(globals().glob_addressToHandleMap, held198)
-    held199 := perm(globals().glob_handleToAddressMap)
-    exhale acc(globals().glob_handleToAddressMap, held199) // a call through an interface can re-enter and change this
-    inhale acc(globals().glob_handleToAddressMap, held199)
-    held200 := perm(globals().glob_oracle)
-    exhale acc(globals().glob_oracle, held200) // a call through an interface can re-enter and change this
-    inhale acc(globals().glob_oracle, held200)
-    if (held196 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held196) }
-    if (held197 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held197) }
-    label opq_f201
-    exhale forall hr0: Ref :: { hr0.verificationTask_githubHandle } acc(hr0.verificationTask_githubHandle, perm(hr0.verificationTask_githubHandle)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.verificationTask_githubHandle } acc(hr0.verificationTask_githubHandle, old[opq_f201](perm(hr0.verificationTask_githubHandle)))
-    label opq_f202
-    exhale forall hr0: Ref :: { hr0.verificationTask_gnoAddress } acc(hr0.verificationTask_gnoAddress, perm(hr0.verificationTask_gnoAddress)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.verificationTask_gnoAddress } acc(hr0.verificationTask_gnoAddress, old[opq_f202](perm(hr0.verificationTask_gnoAddress)))
-    if (feedTasks != null) {
-      if (perm(feedTasks.slice_arr) > none && perm(feedTasks.slice_off) > none && perm(feedTasks.slice_len) > none && perm(feedTasks.slice_cap) > none) {
-        opqg207 := true
-        opqh203 := feedTasks.slice_arr
-        opqh204 := feedTasks.slice_off
-        opqh205 := feedTasks.slice_len
-        opqh206 := feedTasks.slice_cap
-      } else {
-        opqg207 := false
-        opqh203 := null
-        opqh204 := 0
-        opqh205 := 0
-        opqh206 := 0
-      }
-    } else {
-      opqg207 := false
-      opqh203 := null
-      opqh204 := 0
-      opqh205 := 0
-      opqh206 := 0
-    }
-    opqs208 := new()
-    if (opqg207) {
-      inhale (feedTasks != null ==> (forall hq7: Int :: { aloc(opqh203, hq7) } opqh204 <= hq7 && hq7 < opqh204 + opqh206 ==> opqP_opq_l208(opqs208, hq7) == perm(aloc(opqh203, hq7).elem_Ref)))
-      label opq_l208 // opaque call: only private locals keep their facts
-      exhale (feedTasks != null ==> (forall hq7: Int :: { aloc(opqh203, hq7) } opqh204 <= hq7 && hq7 < opqh204 + opqh206 ==> acc(aloc(opqh203, hq7).elem_Ref, opqP_opq_l208(opqs208, hq7)))) // opaque call: only private locals keep their facts
-      inhale (feedTasks != null ==> (forall hq7: Int :: { aloc(opqh203, hq7) } opqh204 <= hq7 && hq7 < opqh204 + opqh206 ==> acc(aloc(opqh203, hq7).elem_Ref, opqP_opq_l208(opqs208, hq7))))
-    } else {
-      exhale (feedTasks != null ==> (forall hq7: Int :: { aloc(feedTasks.slice_arr, hq7) } feedTasks.slice_off <= hq7 && hq7 < feedTasks.slice_off + feedTasks.slice_cap ==> acc(aloc(feedTasks.slice_arr, hq7).elem_Ref))) // opaque call: only private locals keep their facts
-      inhale (feedTasks != null ==> (forall hq7: Int :: { aloc(feedTasks.slice_arr, hq7) } feedTasks.slice_off <= hq7 && hq7 < feedTasks.slice_off + feedTasks.slice_cap ==> acc(aloc(feedTasks.slice_arr, hq7).elem_Ref)))
-    }
-    held209 := perm(task.verificationTask_gnoAddress)
-    exhale acc(task.verificationTask_gnoAddress, held209) // opaque call: only private locals keep their facts
-    inhale acc(task.verificationTask_gnoAddress, held209)
-    held210 := perm(task.verificationTask_githubHandle)
-    exhale acc(task.verificationTask_githubHandle, held210) // opaque call: only private locals keep their facts
-    inhale acc(task.verificationTask_githubHandle, held210)
-    held211 := perm(globals().glob_oracle)
-    exhale acc(globals().glob_oracle, held211) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_oracle, held211)
-    held212 := perm(globals().glob_ownerAddress)
-    exhale acc(globals().glob_ownerAddress, held212) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_ownerAddress, held212)
-    held213 := perm(globals().glob_postHandler)
-    exhale acc(globals().glob_postHandler, held213) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_postHandler, held213)
-    held214 := 1/1
-    exhale acc(BTree(globals().glob_addressToHandleMap), held214) // opaque call: only private locals keep their facts
-    held215 := 1/1
-    exhale acc(BTree(globals().glob_handleToAddressMap), held215) // opaque call: only private locals keep their facts
-    if (held214 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held214) }
-    if (held215 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held215) }
-    held216 := perm(globals().glob_addressToHandleMap)
-    exhale acc(globals().glob_addressToHandleMap, held216) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_addressToHandleMap, held216)
-    held217 := perm(tmp194.bptree_BPTree_root)
-    exhale acc(tmp194.bptree_BPTree_root, held217) // opaque call: only private locals keep their facts
-    inhale acc(tmp194.bptree_BPTree_root, held217)
-    held218 := perm(tmp194.bptree_BPTree_size)
-    exhale acc(tmp194.bptree_BPTree_size, held218) // opaque call: only private locals keep their facts
-    inhale acc(tmp194.bptree_BPTree_size, held218)
-    held219 := perm(tmp194.bptree_BPTree_fanout)
-    exhale acc(tmp194.bptree_BPTree_fanout, held219) // opaque call: only private locals keep their facts
-    inhale acc(tmp194.bptree_BPTree_fanout, held219)
-    held220 := perm(globals().glob_handleToAddressMap)
-    exhale acc(globals().glob_handleToAddressMap, held220) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_handleToAddressMap, held220)
-    held221 := perm(tmp195.bptree_BPTree_root)
-    exhale acc(tmp195.bptree_BPTree_root, held221) // opaque call: only private locals keep their facts
-    inhale acc(tmp195.bptree_BPTree_root, held221)
-    held222 := perm(tmp195.bptree_BPTree_size)
-    exhale acc(tmp195.bptree_BPTree_size, held222) // opaque call: only private locals keep their facts
-    inhale acc(tmp195.bptree_BPTree_size, held222)
-    held223 := perm(tmp195.bptree_BPTree_fanout)
-    exhale acc(tmp195.bptree_BPTree_fanout, held223) // opaque call: only private locals keep their facts
-    inhale acc(tmp195.bptree_BPTree_fanout, held223)
-    label opq_w13
-    exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w13](perm(BTree(opq_q0))))
-    label opq_w14
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-    res0 := tmp193
+    tmp165 := errors_New(strLit_d340cf7aaa006dda())
+    res0 := tmp165
     goto ret_end
   }
   assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
-  tmp224 := bptree_BPTree_Set_g(globals().glob_handleToAddressMap, task.verificationTask_githubHandle, boxStr(task.verificationTask_gnoAddress))
+  tmp166 := bptree_BPTree_Set_g(globals().glob_handleToAddressMap, task.verificationTask_githubHandle, boxStr(task.verificationTask_gnoAddress))
   slot_reentry()
-  held225 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held225) // a call through an interface can re-enter and change this
-  held226 := 1/1
-  exhale acc(BTree(globals().glob_handleToAddressMap), held226) // a call through an interface can re-enter and change this
-  held227 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held227) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_addressToHandleMap, held227)
-  held228 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held228) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_handleToAddressMap, held228)
-  held229 := perm(globals().glob_oracle)
-  exhale acc(globals().glob_oracle, held229) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_oracle, held229)
-  if (held225 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held225) }
-  if (held226 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held226) }
+  held167 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held167) // a call through an interface can re-enter and change this
+  held168 := 1/1
+  exhale acc(BTree(globals().glob_handleToAddressMap), held168) // a call through an interface can re-enter and change this
+  held169 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held169) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_addressToHandleMap, held169)
+  held170 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held170) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_handleToAddressMap, held170)
+  held171 := perm(globals().glob_oracle)
+  exhale acc(globals().glob_oracle, held171) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_oracle, held171)
+  if (held167 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held167) }
+  if (held168 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held168) }
   assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
-  tmp230 := bptree_BPTree_Set_g(globals().glob_addressToHandleMap, task.verificationTask_gnoAddress, boxStr(task.verificationTask_githubHandle))
+  tmp172 := bptree_BPTree_Set_g(globals().glob_addressToHandleMap, task.verificationTask_gnoAddress, boxStr(task.verificationTask_githubHandle))
   slot_reentry()
-  held231 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held231) // a call through an interface can re-enter and change this
-  held232 := 1/1
-  exhale acc(BTree(globals().glob_handleToAddressMap), held232) // a call through an interface can re-enter and change this
-  held233 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held233) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_addressToHandleMap, held233)
-  held234 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held234) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_handleToAddressMap, held234)
-  held235 := perm(globals().glob_oracle)
-  exhale acc(globals().glob_oracle, held235) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_oracle, held235)
-  if (held231 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held231) }
-  if (held232 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held232) }
+  held173 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held173) // a call through an interface can re-enter and change this
+  held174 := 1/1
+  exhale acc(BTree(globals().glob_handleToAddressMap), held174) // a call through an interface can re-enter and change this
+  held175 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held175) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_addressToHandleMap, held175)
+  held176 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held176) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_handleToAddressMap, held176)
+  held177 := perm(globals().glob_oracle)
+  exhale acc(globals().glob_oracle, held177) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_oracle, held177)
+  if (held173 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held173) }
+  if (held174 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held174) }
   res0 := null
   label ret_end
   // deferred from line 58
@@ -1723,110 +1538,110 @@ method postGnorkleMessageHandler_Handle(h: postGnorkleMessageHandler_v, i: Ref, 
     held142 := perm(tmp124.bptree_BPTree_fanout)
     exhale acc(tmp124.bptree_BPTree_fanout, held142) // opaque call: only private locals keep their facts
     inhale acc(tmp124.bptree_BPTree_fanout, held142)
-    label opq_w15
+    label opq_w11
     exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w15](perm(BTree(opq_q0))))
-    label opq_w16
+    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w11](perm(BTree(opq_q0))))
+    label opq_w12
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
     if (perm(globals().glob_addressToHandleMap) > none) {
-  tmp236 := globals().glob_addressToHandleMap
+  tmp178 := globals().glob_addressToHandleMap
 } else {
-  tmp236 := null
+  tmp178 := null
 }
     if (perm(globals().glob_handleToAddressMap) > none) {
-  tmp237 := globals().glob_handleToAddressMap
+  tmp179 := globals().glob_handleToAddressMap
 } else {
-  tmp237 := null
+  tmp179 := null
 }
-    label opq_f238
+    label opq_f180
     exhale forall hr0: Ref :: { hr0.verificationTask_githubHandle } acc(hr0.verificationTask_githubHandle, perm(hr0.verificationTask_githubHandle)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.verificationTask_githubHandle } acc(hr0.verificationTask_githubHandle, old[opq_f238](perm(hr0.verificationTask_githubHandle)))
-    label opq_f239
+    inhale forall hr0: Ref :: { hr0.verificationTask_githubHandle } acc(hr0.verificationTask_githubHandle, old[opq_f180](perm(hr0.verificationTask_githubHandle)))
+    label opq_f181
     exhale forall hr0: Ref :: { hr0.verificationTask_gnoAddress } acc(hr0.verificationTask_gnoAddress, perm(hr0.verificationTask_gnoAddress)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.verificationTask_gnoAddress } acc(hr0.verificationTask_gnoAddress, old[opq_f239](perm(hr0.verificationTask_gnoAddress)))
+    inhale forall hr0: Ref :: { hr0.verificationTask_gnoAddress } acc(hr0.verificationTask_gnoAddress, old[opq_f181](perm(hr0.verificationTask_gnoAddress)))
     if (feedTasks != null) {
       if (perm(feedTasks.slice_arr) > none && perm(feedTasks.slice_off) > none && perm(feedTasks.slice_len) > none && perm(feedTasks.slice_cap) > none) {
-        opqg244 := true
-        opqh240 := feedTasks.slice_arr
-        opqh241 := feedTasks.slice_off
-        opqh242 := feedTasks.slice_len
-        opqh243 := feedTasks.slice_cap
+        opqg186 := true
+        opqh182 := feedTasks.slice_arr
+        opqh183 := feedTasks.slice_off
+        opqh184 := feedTasks.slice_len
+        opqh185 := feedTasks.slice_cap
       } else {
-        opqg244 := false
-        opqh240 := null
-        opqh241 := 0
-        opqh242 := 0
-        opqh243 := 0
+        opqg186 := false
+        opqh182 := null
+        opqh183 := 0
+        opqh184 := 0
+        opqh185 := 0
       }
     } else {
-      opqg244 := false
-      opqh240 := null
-      opqh241 := 0
-      opqh242 := 0
-      opqh243 := 0
+      opqg186 := false
+      opqh182 := null
+      opqh183 := 0
+      opqh184 := 0
+      opqh185 := 0
     }
-    opqs245 := new()
-    if (opqg244) {
-      inhale (feedTasks != null ==> (forall hq11: Int :: { aloc(opqh240, hq11) } opqh241 <= hq11 && hq11 < opqh241 + opqh243 ==> opqP_opq_l245(opqs245, hq11) == perm(aloc(opqh240, hq11).elem_Ref)))
-      label opq_l245 // opaque call: only private locals keep their facts
-      exhale (feedTasks != null ==> (forall hq11: Int :: { aloc(opqh240, hq11) } opqh241 <= hq11 && hq11 < opqh241 + opqh243 ==> acc(aloc(opqh240, hq11).elem_Ref, opqP_opq_l245(opqs245, hq11)))) // opaque call: only private locals keep their facts
-      inhale (feedTasks != null ==> (forall hq11: Int :: { aloc(opqh240, hq11) } opqh241 <= hq11 && hq11 < opqh241 + opqh243 ==> acc(aloc(opqh240, hq11).elem_Ref, opqP_opq_l245(opqs245, hq11))))
+    opqs187 := new()
+    if (opqg186) {
+      inhale (feedTasks != null ==> (forall hq3: Int :: { aloc(opqh182, hq3) } opqh183 <= hq3 && hq3 < opqh183 + opqh185 ==> opqP_opq_l187(opqs187, hq3) == perm(aloc(opqh182, hq3).elem_Ref)))
+      label opq_l187 // opaque call: only private locals keep their facts
+      exhale (feedTasks != null ==> (forall hq3: Int :: { aloc(opqh182, hq3) } opqh183 <= hq3 && hq3 < opqh183 + opqh185 ==> acc(aloc(opqh182, hq3).elem_Ref, opqP_opq_l187(opqs187, hq3)))) // opaque call: only private locals keep their facts
+      inhale (feedTasks != null ==> (forall hq3: Int :: { aloc(opqh182, hq3) } opqh183 <= hq3 && hq3 < opqh183 + opqh185 ==> acc(aloc(opqh182, hq3).elem_Ref, opqP_opq_l187(opqs187, hq3))))
     } else {
-      exhale (feedTasks != null ==> (forall hq11: Int :: { aloc(feedTasks.slice_arr, hq11) } feedTasks.slice_off <= hq11 && hq11 < feedTasks.slice_off + feedTasks.slice_cap ==> acc(aloc(feedTasks.slice_arr, hq11).elem_Ref))) // opaque call: only private locals keep their facts
-      inhale (feedTasks != null ==> (forall hq11: Int :: { aloc(feedTasks.slice_arr, hq11) } feedTasks.slice_off <= hq11 && hq11 < feedTasks.slice_off + feedTasks.slice_cap ==> acc(aloc(feedTasks.slice_arr, hq11).elem_Ref)))
+      exhale (feedTasks != null ==> (forall hq3: Int :: { aloc(feedTasks.slice_arr, hq3) } feedTasks.slice_off <= hq3 && hq3 < feedTasks.slice_off + feedTasks.slice_cap ==> acc(aloc(feedTasks.slice_arr, hq3).elem_Ref))) // opaque call: only private locals keep their facts
+      inhale (feedTasks != null ==> (forall hq3: Int :: { aloc(feedTasks.slice_arr, hq3) } feedTasks.slice_off <= hq3 && hq3 < feedTasks.slice_off + feedTasks.slice_cap ==> acc(aloc(feedTasks.slice_arr, hq3).elem_Ref)))
     }
-    held246 := perm(task.verificationTask_gnoAddress)
-    exhale acc(task.verificationTask_gnoAddress, held246) // opaque call: only private locals keep their facts
-    inhale acc(task.verificationTask_gnoAddress, held246)
-    held247 := perm(task.verificationTask_githubHandle)
-    exhale acc(task.verificationTask_githubHandle, held247) // opaque call: only private locals keep their facts
-    inhale acc(task.verificationTask_githubHandle, held247)
-    held248 := perm(globals().glob_oracle)
-    exhale acc(globals().glob_oracle, held248) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_oracle, held248)
-    held249 := perm(globals().glob_ownerAddress)
-    exhale acc(globals().glob_ownerAddress, held249) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_ownerAddress, held249)
-    held250 := perm(globals().glob_postHandler)
-    exhale acc(globals().glob_postHandler, held250) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_postHandler, held250)
-    held251 := 1/1
-    exhale acc(BTree(globals().glob_addressToHandleMap), held251) // opaque call: only private locals keep their facts
-    held252 := 1/1
-    exhale acc(BTree(globals().glob_handleToAddressMap), held252) // opaque call: only private locals keep their facts
-    if (held251 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held251) }
-    if (held252 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held252) }
-    held253 := perm(globals().glob_addressToHandleMap)
-    exhale acc(globals().glob_addressToHandleMap, held253) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_addressToHandleMap, held253)
-    held254 := perm(tmp236.bptree_BPTree_root)
-    exhale acc(tmp236.bptree_BPTree_root, held254) // opaque call: only private locals keep their facts
-    inhale acc(tmp236.bptree_BPTree_root, held254)
-    held255 := perm(tmp236.bptree_BPTree_size)
-    exhale acc(tmp236.bptree_BPTree_size, held255) // opaque call: only private locals keep their facts
-    inhale acc(tmp236.bptree_BPTree_size, held255)
-    held256 := perm(tmp236.bptree_BPTree_fanout)
-    exhale acc(tmp236.bptree_BPTree_fanout, held256) // opaque call: only private locals keep their facts
-    inhale acc(tmp236.bptree_BPTree_fanout, held256)
-    held257 := perm(globals().glob_handleToAddressMap)
-    exhale acc(globals().glob_handleToAddressMap, held257) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_handleToAddressMap, held257)
-    held258 := perm(tmp237.bptree_BPTree_root)
-    exhale acc(tmp237.bptree_BPTree_root, held258) // opaque call: only private locals keep their facts
-    inhale acc(tmp237.bptree_BPTree_root, held258)
-    held259 := perm(tmp237.bptree_BPTree_size)
-    exhale acc(tmp237.bptree_BPTree_size, held259) // opaque call: only private locals keep their facts
-    inhale acc(tmp237.bptree_BPTree_size, held259)
-    held260 := perm(tmp237.bptree_BPTree_fanout)
-    exhale acc(tmp237.bptree_BPTree_fanout, held260) // opaque call: only private locals keep their facts
-    inhale acc(tmp237.bptree_BPTree_fanout, held260)
-    label opq_w17
+    held188 := perm(task.verificationTask_gnoAddress)
+    exhale acc(task.verificationTask_gnoAddress, held188) // opaque call: only private locals keep their facts
+    inhale acc(task.verificationTask_gnoAddress, held188)
+    held189 := perm(task.verificationTask_githubHandle)
+    exhale acc(task.verificationTask_githubHandle, held189) // opaque call: only private locals keep their facts
+    inhale acc(task.verificationTask_githubHandle, held189)
+    held190 := perm(globals().glob_oracle)
+    exhale acc(globals().glob_oracle, held190) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_oracle, held190)
+    held191 := perm(globals().glob_ownerAddress)
+    exhale acc(globals().glob_ownerAddress, held191) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_ownerAddress, held191)
+    held192 := perm(globals().glob_postHandler)
+    exhale acc(globals().glob_postHandler, held192) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_postHandler, held192)
+    held193 := 1/1
+    exhale acc(BTree(globals().glob_addressToHandleMap), held193) // opaque call: only private locals keep their facts
+    held194 := 1/1
+    exhale acc(BTree(globals().glob_handleToAddressMap), held194) // opaque call: only private locals keep their facts
+    if (held193 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held193) }
+    if (held194 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held194) }
+    held195 := perm(globals().glob_addressToHandleMap)
+    exhale acc(globals().glob_addressToHandleMap, held195) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_addressToHandleMap, held195)
+    held196 := perm(tmp178.bptree_BPTree_root)
+    exhale acc(tmp178.bptree_BPTree_root, held196) // opaque call: only private locals keep their facts
+    inhale acc(tmp178.bptree_BPTree_root, held196)
+    held197 := perm(tmp178.bptree_BPTree_size)
+    exhale acc(tmp178.bptree_BPTree_size, held197) // opaque call: only private locals keep their facts
+    inhale acc(tmp178.bptree_BPTree_size, held197)
+    held198 := perm(tmp178.bptree_BPTree_fanout)
+    exhale acc(tmp178.bptree_BPTree_fanout, held198) // opaque call: only private locals keep their facts
+    inhale acc(tmp178.bptree_BPTree_fanout, held198)
+    held199 := perm(globals().glob_handleToAddressMap)
+    exhale acc(globals().glob_handleToAddressMap, held199) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_handleToAddressMap, held199)
+    held200 := perm(tmp179.bptree_BPTree_root)
+    exhale acc(tmp179.bptree_BPTree_root, held200) // opaque call: only private locals keep their facts
+    inhale acc(tmp179.bptree_BPTree_root, held200)
+    held201 := perm(tmp179.bptree_BPTree_size)
+    exhale acc(tmp179.bptree_BPTree_size, held201) // opaque call: only private locals keep their facts
+    inhale acc(tmp179.bptree_BPTree_size, held201)
+    held202 := perm(tmp179.bptree_BPTree_fanout)
+    exhale acc(tmp179.bptree_BPTree_fanout, held202) // opaque call: only private locals keep their facts
+    inhale acc(tmp179.bptree_BPTree_fanout, held202)
+    label opq_w13
     exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w17](perm(BTree(opq_q0))))
-    label opq_w18
+    inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w13](perm(BTree(opq_q0))))
+    label opq_w14
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
   }
 }
 
@@ -1839,103 +1654,103 @@ method GnorkleEntrypoint(cur: Ref, message: Seq[Int]) returns (res0: Seq[Int])
 {
   var result_g: Seq[Int]
   var err: Ref
-  var tmp293: Ref
-  var tmp294: Ref
-  var held295: Perm
-  var held296: Perm
-  var held297: Perm
-  var held298: Perm
-  var held299: Perm
-  var held300: Perm
-  var held301: Perm
-  var held302: Perm
-  var held303: Perm
-  var held304: Perm
-  var held305: Perm
-  var held306: Perm
-  var held307: Perm
-  var held308: Perm
-  var held309: Perm
-  var held310: Perm
-  var held311: Perm
-  var held312: Perm
-  var held313: Perm
+  var tmp235: Ref
+  var tmp236: Ref
+  var held237: Perm
+  var held238: Perm
+  var held239: Perm
+  var held240: Perm
+  var held241: Perm
+  var held242: Perm
+  var held243: Perm
+  var held244: Perm
+  var held245: Perm
+  var held246: Perm
+  var held247: Perm
+  var held248: Perm
+  var held249: Perm
+  var held250: Perm
+  var held251: Perm
+  var held252: Perm
+  var held253: Perm
+  var held254: Perm
+  var held255: Perm
   assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
   result_g, err := gnorkle_Instance_HandleMessage(globals().glob_oracle, message, box_postGnorkleMessageHandler(postGnorkleMessageHandler_v_mk()))
   if (perm(globals().glob_addressToHandleMap) > none) {
-    tmp293 := globals().glob_addressToHandleMap
+    tmp235 := globals().glob_addressToHandleMap
   } else {
-    tmp293 := null
+    tmp235 := null
   }
   if (perm(globals().glob_handleToAddressMap) > none) {
-    tmp294 := globals().glob_handleToAddressMap
+    tmp236 := globals().glob_handleToAddressMap
   } else {
-    tmp294 := null
+    tmp236 := null
   }
   slot_reentry()
-  held295 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held295) // a call through an interface can re-enter and change this
-  held296 := 1/1
-  exhale acc(BTree(globals().glob_handleToAddressMap), held296) // a call through an interface can re-enter and change this
-  held297 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held297) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_addressToHandleMap, held297)
-  held298 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held298) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_handleToAddressMap, held298)
-  held299 := perm(globals().glob_oracle)
-  exhale acc(globals().glob_oracle, held299) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_oracle, held299)
-  held300 := perm(globals().glob_postHandler)
-  exhale acc(globals().glob_postHandler, held300) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_postHandler, held300)
-  if (held295 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held295) }
-  if (held296 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held296) }
-  held301 := perm(globals().glob_oracle)
-  exhale acc(globals().glob_oracle, held301) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_oracle, held301)
-  held302 := perm(globals().glob_postHandler)
-  exhale acc(globals().glob_postHandler, held302) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_postHandler, held302)
-  held303 := perm(globals().glob_ownerAddress)
-  exhale acc(globals().glob_ownerAddress, held303) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_ownerAddress, held303)
-  held304 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held304) // opaque call: only private locals keep their facts
-  held305 := 1/1
-  exhale acc(BTree(globals().glob_handleToAddressMap), held305) // opaque call: only private locals keep their facts
-  if (held304 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held304) }
-  if (held305 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held305) }
-  held306 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held306) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_addressToHandleMap, held306)
-  held307 := perm(tmp293.bptree_BPTree_root)
-  exhale acc(tmp293.bptree_BPTree_root, held307) // opaque call: only private locals keep their facts
-  inhale acc(tmp293.bptree_BPTree_root, held307)
-  held308 := perm(tmp293.bptree_BPTree_size)
-  exhale acc(tmp293.bptree_BPTree_size, held308) // opaque call: only private locals keep their facts
-  inhale acc(tmp293.bptree_BPTree_size, held308)
-  held309 := perm(tmp293.bptree_BPTree_fanout)
-  exhale acc(tmp293.bptree_BPTree_fanout, held309) // opaque call: only private locals keep their facts
-  inhale acc(tmp293.bptree_BPTree_fanout, held309)
-  held310 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held310) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_handleToAddressMap, held310)
-  held311 := perm(tmp294.bptree_BPTree_root)
-  exhale acc(tmp294.bptree_BPTree_root, held311) // opaque call: only private locals keep their facts
-  inhale acc(tmp294.bptree_BPTree_root, held311)
-  held312 := perm(tmp294.bptree_BPTree_size)
-  exhale acc(tmp294.bptree_BPTree_size, held312) // opaque call: only private locals keep their facts
-  inhale acc(tmp294.bptree_BPTree_size, held312)
-  held313 := perm(tmp294.bptree_BPTree_fanout)
-  exhale acc(tmp294.bptree_BPTree_fanout, held313) // opaque call: only private locals keep their facts
-  inhale acc(tmp294.bptree_BPTree_fanout, held313)
-  label opq_w19
+  held237 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held237) // a call through an interface can re-enter and change this
+  held238 := 1/1
+  exhale acc(BTree(globals().glob_handleToAddressMap), held238) // a call through an interface can re-enter and change this
+  held239 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held239) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_addressToHandleMap, held239)
+  held240 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held240) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_handleToAddressMap, held240)
+  held241 := perm(globals().glob_oracle)
+  exhale acc(globals().glob_oracle, held241) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_oracle, held241)
+  held242 := perm(globals().glob_postHandler)
+  exhale acc(globals().glob_postHandler, held242) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_postHandler, held242)
+  if (held237 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held237) }
+  if (held238 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held238) }
+  held243 := perm(globals().glob_oracle)
+  exhale acc(globals().glob_oracle, held243) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_oracle, held243)
+  held244 := perm(globals().glob_postHandler)
+  exhale acc(globals().glob_postHandler, held244) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_postHandler, held244)
+  held245 := perm(globals().glob_ownerAddress)
+  exhale acc(globals().glob_ownerAddress, held245) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_ownerAddress, held245)
+  held246 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held246) // opaque call: only private locals keep their facts
+  held247 := 1/1
+  exhale acc(BTree(globals().glob_handleToAddressMap), held247) // opaque call: only private locals keep their facts
+  if (held246 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held246) }
+  if (held247 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held247) }
+  held248 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held248) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_addressToHandleMap, held248)
+  held249 := perm(tmp235.bptree_BPTree_root)
+  exhale acc(tmp235.bptree_BPTree_root, held249) // opaque call: only private locals keep their facts
+  inhale acc(tmp235.bptree_BPTree_root, held249)
+  held250 := perm(tmp235.bptree_BPTree_size)
+  exhale acc(tmp235.bptree_BPTree_size, held250) // opaque call: only private locals keep their facts
+  inhale acc(tmp235.bptree_BPTree_size, held250)
+  held251 := perm(tmp235.bptree_BPTree_fanout)
+  exhale acc(tmp235.bptree_BPTree_fanout, held251) // opaque call: only private locals keep their facts
+  inhale acc(tmp235.bptree_BPTree_fanout, held251)
+  held252 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held252) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_handleToAddressMap, held252)
+  held253 := perm(tmp236.bptree_BPTree_root)
+  exhale acc(tmp236.bptree_BPTree_root, held253) // opaque call: only private locals keep their facts
+  inhale acc(tmp236.bptree_BPTree_root, held253)
+  held254 := perm(tmp236.bptree_BPTree_size)
+  exhale acc(tmp236.bptree_BPTree_size, held254) // opaque call: only private locals keep their facts
+  inhale acc(tmp236.bptree_BPTree_size, held254)
+  held255 := perm(tmp236.bptree_BPTree_fanout)
+  exhale acc(tmp236.bptree_BPTree_fanout, held255) // opaque call: only private locals keep their facts
+  inhale acc(tmp236.bptree_BPTree_fanout, held255)
+  label opq_w15
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w19](perm(BTree(opq_q0))))
-  label opq_w20
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w15](perm(BTree(opq_q0))))
+  label opq_w16
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
   if ((err != null)) {
     assume false // panic
   }
@@ -1949,9 +1764,66 @@ method SetOwner(a0: Ref, owner: Seq[Int])
   ensures acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap))
   ensures globals().glob_ownerAddress == owner
 {
-  var tmp314: Seq[Int]
-  var tmp315: Ref
-  var tmp316: Ref
+  var tmp256: Seq[Int]
+  var tmp257: Ref
+  var tmp258: Ref
+  var held259: Perm
+  var held260: Perm
+  var held261: Perm
+  var held262: Perm
+  var held263: Perm
+  var held264: Perm
+  var held265: Perm
+  var held266: Perm
+  var held267: Perm
+  var held268: Perm
+  var held269: Perm
+  var held270: Perm
+  var held271: Perm
+  var held272: Perm
+  var held273: Perm
+  var held274: Perm
+  var held275: Perm
+  var held276: Perm
+  var held277: Perm
+  var tmp278: Ref
+  var tmp279: Ref
+  var tmp280: Ref
+  var held281: Perm
+  var held282: Perm
+  var held283: Perm
+  var held284: Perm
+  var held285: Perm
+  var held286: Perm
+  var held287: Perm
+  var held288: Perm
+  var held289: Perm
+  var held290: Perm
+  var held291: Perm
+  var held292: Perm
+  var held293: Perm
+  var held294: Perm
+  var held295: Perm
+  var held296: Perm
+  var held297: Perm
+  var held298: Perm
+  var held299: Perm
+  var tmp300: Ref
+  var tmp302: Ref
+  var tmp303: Ref
+  var tmp304: Ref
+  var opqh305: Ref
+  var opqh306: Int
+  var opqh307: Int
+  var opqh308: Int
+  var opqg309: Bool
+  var opqs310: Ref
+  var held311: Perm
+  var held312: Perm
+  var held313: Perm
+  var held314: Perm
+  var held315: Perm
+  var held316: Perm
   var held317: Perm
   var held318: Perm
   var held319: Perm
@@ -1965,333 +1837,276 @@ method SetOwner(a0: Ref, owner: Seq[Int])
   var held327: Perm
   var held328: Perm
   var held329: Perm
-  var held330: Perm
-  var held331: Perm
-  var held332: Perm
-  var held333: Perm
-  var held334: Perm
-  var held335: Perm
-  var tmp336: Ref
-  var tmp337: Ref
-  var tmp338: Ref
-  var held339: Perm
-  var held340: Perm
-  var held341: Perm
-  var held342: Perm
-  var held343: Perm
-  var held344: Perm
-  var held345: Perm
-  var held346: Perm
-  var held347: Perm
-  var held348: Perm
-  var held349: Perm
-  var held350: Perm
-  var held351: Perm
-  var held352: Perm
-  var held353: Perm
-  var held354: Perm
-  var held355: Perm
-  var held356: Perm
-  var held357: Perm
-  var tmp358: Ref
-  var tmp360: Ref
-  var tmp361: Ref
-  var tmp362: Ref
-  var opqh363: Ref
-  var opqh364: Int
-  var opqh365: Int
-  var opqh366: Int
-  var opqg367: Bool
-  var opqs368: Ref
-  var held369: Perm
-  var held370: Perm
-  var held371: Perm
-  var held372: Perm
-  var held373: Perm
-  var held374: Perm
-  var held375: Perm
-  var held376: Perm
-  var held377: Perm
-  var held378: Perm
-  var held379: Perm
-  var held380: Perm
-  var held381: Perm
-  var held382: Perm
-  var held383: Perm
-  var held384: Perm
-  var held385: Perm
-  var held386: Perm
-  var held387: Perm
   assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
-  tmp314 := unsafe_OriginCaller()
+  tmp256 := unsafe_OriginCaller()
   if (perm(globals().glob_addressToHandleMap) > none) {
-    tmp315 := globals().glob_addressToHandleMap
+    tmp257 := globals().glob_addressToHandleMap
   } else {
-    tmp315 := null
+    tmp257 := null
   }
   if (perm(globals().glob_handleToAddressMap) > none) {
-    tmp316 := globals().glob_handleToAddressMap
+    tmp258 := globals().glob_handleToAddressMap
   } else {
-    tmp316 := null
+    tmp258 := null
   }
   slot_reentry()
-  held317 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held317) // a call through an interface can re-enter and change this
-  held318 := 1/1
-  exhale acc(BTree(globals().glob_handleToAddressMap), held318) // a call through an interface can re-enter and change this
-  held319 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held319) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_addressToHandleMap, held319)
-  held320 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held320) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_handleToAddressMap, held320)
-  held321 := perm(globals().glob_oracle)
-  exhale acc(globals().glob_oracle, held321) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_oracle, held321)
-  held322 := perm(globals().glob_ownerAddress)
-  exhale acc(globals().glob_ownerAddress, held322) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_ownerAddress, held322)
-  if (held317 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held317) }
-  if (held318 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held318) }
-  held323 := perm(globals().glob_oracle)
-  exhale acc(globals().glob_oracle, held323) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_oracle, held323)
-  held324 := perm(globals().glob_ownerAddress)
-  exhale acc(globals().glob_ownerAddress, held324) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_ownerAddress, held324)
-  held325 := perm(globals().glob_postHandler)
-  exhale acc(globals().glob_postHandler, held325) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_postHandler, held325)
-  held326 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held326) // opaque call: only private locals keep their facts
-  held327 := 1/1
-  exhale acc(BTree(globals().glob_handleToAddressMap), held327) // opaque call: only private locals keep their facts
-  if (held326 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held326) }
-  if (held327 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held327) }
-  held328 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held328) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_addressToHandleMap, held328)
-  held329 := perm(tmp315.bptree_BPTree_root)
-  exhale acc(tmp315.bptree_BPTree_root, held329) // opaque call: only private locals keep their facts
-  inhale acc(tmp315.bptree_BPTree_root, held329)
-  held330 := perm(tmp315.bptree_BPTree_size)
-  exhale acc(tmp315.bptree_BPTree_size, held330) // opaque call: only private locals keep their facts
-  inhale acc(tmp315.bptree_BPTree_size, held330)
-  held331 := perm(tmp315.bptree_BPTree_fanout)
-  exhale acc(tmp315.bptree_BPTree_fanout, held331) // opaque call: only private locals keep their facts
-  inhale acc(tmp315.bptree_BPTree_fanout, held331)
-  held332 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held332) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_handleToAddressMap, held332)
-  held333 := perm(tmp316.bptree_BPTree_root)
-  exhale acc(tmp316.bptree_BPTree_root, held333) // opaque call: only private locals keep their facts
-  inhale acc(tmp316.bptree_BPTree_root, held333)
-  held334 := perm(tmp316.bptree_BPTree_size)
-  exhale acc(tmp316.bptree_BPTree_size, held334) // opaque call: only private locals keep their facts
-  inhale acc(tmp316.bptree_BPTree_size, held334)
-  held335 := perm(tmp316.bptree_BPTree_fanout)
-  exhale acc(tmp316.bptree_BPTree_fanout, held335) // opaque call: only private locals keep their facts
-  inhale acc(tmp316.bptree_BPTree_fanout, held335)
+  held259 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held259) // a call through an interface can re-enter and change this
+  held260 := 1/1
+  exhale acc(BTree(globals().glob_handleToAddressMap), held260) // a call through an interface can re-enter and change this
+  held261 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held261) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_addressToHandleMap, held261)
+  held262 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held262) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_handleToAddressMap, held262)
+  held263 := perm(globals().glob_oracle)
+  exhale acc(globals().glob_oracle, held263) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_oracle, held263)
+  held264 := perm(globals().glob_ownerAddress)
+  exhale acc(globals().glob_ownerAddress, held264) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_ownerAddress, held264)
+  if (held259 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held259) }
+  if (held260 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held260) }
+  held265 := perm(globals().glob_oracle)
+  exhale acc(globals().glob_oracle, held265) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_oracle, held265)
+  held266 := perm(globals().glob_ownerAddress)
+  exhale acc(globals().glob_ownerAddress, held266) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_ownerAddress, held266)
+  held267 := perm(globals().glob_postHandler)
+  exhale acc(globals().glob_postHandler, held267) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_postHandler, held267)
+  held268 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held268) // opaque call: only private locals keep their facts
+  held269 := 1/1
+  exhale acc(BTree(globals().glob_handleToAddressMap), held269) // opaque call: only private locals keep their facts
+  if (held268 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held268) }
+  if (held269 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held269) }
+  held270 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held270) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_addressToHandleMap, held270)
+  held271 := perm(tmp257.bptree_BPTree_root)
+  exhale acc(tmp257.bptree_BPTree_root, held271) // opaque call: only private locals keep their facts
+  inhale acc(tmp257.bptree_BPTree_root, held271)
+  held272 := perm(tmp257.bptree_BPTree_size)
+  exhale acc(tmp257.bptree_BPTree_size, held272) // opaque call: only private locals keep their facts
+  inhale acc(tmp257.bptree_BPTree_size, held272)
+  held273 := perm(tmp257.bptree_BPTree_fanout)
+  exhale acc(tmp257.bptree_BPTree_fanout, held273) // opaque call: only private locals keep their facts
+  inhale acc(tmp257.bptree_BPTree_fanout, held273)
+  held274 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held274) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_handleToAddressMap, held274)
+  held275 := perm(tmp258.bptree_BPTree_root)
+  exhale acc(tmp258.bptree_BPTree_root, held275) // opaque call: only private locals keep their facts
+  inhale acc(tmp258.bptree_BPTree_root, held275)
+  held276 := perm(tmp258.bptree_BPTree_size)
+  exhale acc(tmp258.bptree_BPTree_size, held276) // opaque call: only private locals keep their facts
+  inhale acc(tmp258.bptree_BPTree_size, held276)
+  held277 := perm(tmp258.bptree_BPTree_fanout)
+  exhale acc(tmp258.bptree_BPTree_fanout, held277) // opaque call: only private locals keep their facts
+  inhale acc(tmp258.bptree_BPTree_fanout, held277)
+  label opq_w17
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w17](perm(BTree(opq_q0))))
+  label opq_w18
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
+  if ((globals().glob_ownerAddress != tmp256)) {
+    assume false // panic
+  }
+  globals().glob_ownerAddress := owner
+  assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
+  tmp278 := gnorkle_Instance_ClearWhitelist(globals().glob_oracle, Seq[Int]())
+  if (perm(globals().glob_addressToHandleMap) > none) {
+    tmp279 := globals().glob_addressToHandleMap
+  } else {
+    tmp279 := null
+  }
+  if (perm(globals().glob_handleToAddressMap) > none) {
+    tmp280 := globals().glob_handleToAddressMap
+  } else {
+    tmp280 := null
+  }
+  slot_reentry()
+  held281 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held281) // a call through an interface can re-enter and change this
+  held282 := 1/1
+  exhale acc(BTree(globals().glob_handleToAddressMap), held282) // a call through an interface can re-enter and change this
+  held283 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held283) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_addressToHandleMap, held283)
+  held284 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held284) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_handleToAddressMap, held284)
+  held285 := perm(globals().glob_oracle)
+  exhale acc(globals().glob_oracle, held285) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_oracle, held285)
+  held286 := perm(globals().glob_ownerAddress)
+  exhale acc(globals().glob_ownerAddress, held286) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_ownerAddress, held286)
+  if (held281 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held281) }
+  if (held282 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held282) }
+  held287 := perm(globals().glob_oracle)
+  exhale acc(globals().glob_oracle, held287) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_oracle, held287)
+  held288 := perm(globals().glob_ownerAddress)
+  exhale acc(globals().glob_ownerAddress, held288) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_ownerAddress, held288)
+  held289 := perm(globals().glob_postHandler)
+  exhale acc(globals().glob_postHandler, held289) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_postHandler, held289)
+  held290 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held290) // opaque call: only private locals keep their facts
+  held291 := 1/1
+  exhale acc(BTree(globals().glob_handleToAddressMap), held291) // opaque call: only private locals keep their facts
+  if (held290 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held290) }
+  if (held291 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held291) }
+  held292 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held292) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_addressToHandleMap, held292)
+  held293 := perm(tmp279.bptree_BPTree_root)
+  exhale acc(tmp279.bptree_BPTree_root, held293) // opaque call: only private locals keep their facts
+  inhale acc(tmp279.bptree_BPTree_root, held293)
+  held294 := perm(tmp279.bptree_BPTree_size)
+  exhale acc(tmp279.bptree_BPTree_size, held294) // opaque call: only private locals keep their facts
+  inhale acc(tmp279.bptree_BPTree_size, held294)
+  held295 := perm(tmp279.bptree_BPTree_fanout)
+  exhale acc(tmp279.bptree_BPTree_fanout, held295) // opaque call: only private locals keep their facts
+  inhale acc(tmp279.bptree_BPTree_fanout, held295)
+  held296 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held296) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_handleToAddressMap, held296)
+  held297 := perm(tmp280.bptree_BPTree_root)
+  exhale acc(tmp280.bptree_BPTree_root, held297) // opaque call: only private locals keep their facts
+  inhale acc(tmp280.bptree_BPTree_root, held297)
+  held298 := perm(tmp280.bptree_BPTree_size)
+  exhale acc(tmp280.bptree_BPTree_size, held298) // opaque call: only private locals keep their facts
+  inhale acc(tmp280.bptree_BPTree_size, held298)
+  held299 := perm(tmp280.bptree_BPTree_fanout)
+  exhale acc(tmp280.bptree_BPTree_fanout, held299) // opaque call: only private locals keep their facts
+  inhale acc(tmp280.bptree_BPTree_fanout, held299)
+  label opq_w19
+  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w19](perm(BTree(opq_q0))))
+  label opq_w20
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
+  tmp300 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp300.slice_off := 0
+  tmp300.slice_len := 1
+  tmp300.slice_cap := 1
+  inhale 0 <= tmp300.slice_len && tmp300.slice_len <= tmp300.slice_cap
+  inhale forall q301: Int :: { aloc(tmp300.slice_arr, q301) } 0 <= q301 && q301 < 1 ==> acc(aloc(tmp300.slice_arr, q301).elem_Str)
+  aloc(tmp300.slice_arr, 0).elem_Str := globals().glob_ownerAddress
+  assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
+  tmp302 := gnorkle_Instance_AddToWhitelist(globals().glob_oracle, Seq[Int](), tmp300)
+  if (perm(globals().glob_addressToHandleMap) > none) {
+    tmp303 := globals().glob_addressToHandleMap
+  } else {
+    tmp303 := null
+  }
+  if (perm(globals().glob_handleToAddressMap) > none) {
+    tmp304 := globals().glob_handleToAddressMap
+  } else {
+    tmp304 := null
+  }
+  slot_reentry()
+  if (tmp300 != null) {
+    if (perm(tmp300.slice_arr) > none && perm(tmp300.slice_off) > none && perm(tmp300.slice_len) > none && perm(tmp300.slice_cap) > none) {
+      opqg309 := true
+      opqh305 := tmp300.slice_arr
+      opqh306 := tmp300.slice_off
+      opqh307 := tmp300.slice_len
+      opqh308 := tmp300.slice_cap
+    } else {
+      opqg309 := false
+      opqh305 := null
+      opqh306 := 0
+      opqh307 := 0
+      opqh308 := 0
+    }
+  } else {
+    opqg309 := false
+    opqh305 := null
+    opqh306 := 0
+    opqh307 := 0
+    opqh308 := 0
+  }
+  opqs310 := new()
+  if (opqg309) {
+    inhale (tmp300 != null ==> (forall hq5: Int :: { aloc(opqh305, hq5) } opqh306 <= hq5 && hq5 < opqh306 + opqh308 ==> opqP_opq_l310(opqs310, hq5) == perm(aloc(opqh305, hq5).elem_Str)))
+    label opq_l310 // a call with no contract can change this
+    exhale (tmp300 != null ==> (forall hq5: Int :: { aloc(opqh305, hq5) } opqh306 <= hq5 && hq5 < opqh306 + opqh308 ==> acc(aloc(opqh305, hq5).elem_Str, opqP_opq_l310(opqs310, hq5)))) // a call with no contract can change this
+    inhale (tmp300 != null ==> (forall hq5: Int :: { aloc(opqh305, hq5) } opqh306 <= hq5 && hq5 < opqh306 + opqh308 ==> acc(aloc(opqh305, hq5).elem_Str, opqP_opq_l310(opqs310, hq5))))
+  } else {
+    exhale (tmp300 != null ==> (forall hq5: Int :: { aloc(tmp300.slice_arr, hq5) } tmp300.slice_off <= hq5 && hq5 < tmp300.slice_off + tmp300.slice_cap ==> acc(aloc(tmp300.slice_arr, hq5).elem_Str))) // a call with no contract can change this
+    inhale (tmp300 != null ==> (forall hq5: Int :: { aloc(tmp300.slice_arr, hq5) } tmp300.slice_off <= hq5 && hq5 < tmp300.slice_off + tmp300.slice_cap ==> acc(aloc(tmp300.slice_arr, hq5).elem_Str)))
+  }
+  held311 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held311) // a call through an interface can re-enter and change this
+  held312 := 1/1
+  exhale acc(BTree(globals().glob_handleToAddressMap), held312) // a call through an interface can re-enter and change this
+  held313 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held313) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_addressToHandleMap, held313)
+  held314 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held314) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_handleToAddressMap, held314)
+  held315 := perm(globals().glob_oracle)
+  exhale acc(globals().glob_oracle, held315) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_oracle, held315)
+  held316 := perm(globals().glob_ownerAddress)
+  exhale acc(globals().glob_ownerAddress, held316) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_ownerAddress, held316)
+  if (held311 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held311) }
+  if (held312 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held312) }
+  held317 := perm(globals().glob_oracle)
+  exhale acc(globals().glob_oracle, held317) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_oracle, held317)
+  held318 := perm(globals().glob_ownerAddress)
+  exhale acc(globals().glob_ownerAddress, held318) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_ownerAddress, held318)
+  held319 := perm(globals().glob_postHandler)
+  exhale acc(globals().glob_postHandler, held319) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_postHandler, held319)
+  held320 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held320) // opaque call: only private locals keep their facts
+  held321 := 1/1
+  exhale acc(BTree(globals().glob_handleToAddressMap), held321) // opaque call: only private locals keep their facts
+  if (held320 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held320) }
+  if (held321 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held321) }
+  held322 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held322) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_addressToHandleMap, held322)
+  held323 := perm(tmp303.bptree_BPTree_root)
+  exhale acc(tmp303.bptree_BPTree_root, held323) // opaque call: only private locals keep their facts
+  inhale acc(tmp303.bptree_BPTree_root, held323)
+  held324 := perm(tmp303.bptree_BPTree_size)
+  exhale acc(tmp303.bptree_BPTree_size, held324) // opaque call: only private locals keep their facts
+  inhale acc(tmp303.bptree_BPTree_size, held324)
+  held325 := perm(tmp303.bptree_BPTree_fanout)
+  exhale acc(tmp303.bptree_BPTree_fanout, held325) // opaque call: only private locals keep their facts
+  inhale acc(tmp303.bptree_BPTree_fanout, held325)
+  held326 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held326) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_handleToAddressMap, held326)
+  held327 := perm(tmp304.bptree_BPTree_root)
+  exhale acc(tmp304.bptree_BPTree_root, held327) // opaque call: only private locals keep their facts
+  inhale acc(tmp304.bptree_BPTree_root, held327)
+  held328 := perm(tmp304.bptree_BPTree_size)
+  exhale acc(tmp304.bptree_BPTree_size, held328) // opaque call: only private locals keep their facts
+  inhale acc(tmp304.bptree_BPTree_size, held328)
+  held329 := perm(tmp304.bptree_BPTree_fanout)
+  exhale acc(tmp304.bptree_BPTree_fanout, held329) // opaque call: only private locals keep their facts
+  inhale acc(tmp304.bptree_BPTree_fanout, held329)
   label opq_w21
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w21](perm(BTree(opq_q0))))
   label opq_w22
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
-  if ((globals().glob_ownerAddress != tmp314)) {
-    assume false // panic
-  }
-  globals().glob_ownerAddress := owner
-  assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
-  tmp336 := gnorkle_Instance_ClearWhitelist(globals().glob_oracle, Seq[Int]())
-  if (perm(globals().glob_addressToHandleMap) > none) {
-    tmp337 := globals().glob_addressToHandleMap
-  } else {
-    tmp337 := null
-  }
-  if (perm(globals().glob_handleToAddressMap) > none) {
-    tmp338 := globals().glob_handleToAddressMap
-  } else {
-    tmp338 := null
-  }
-  slot_reentry()
-  held339 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held339) // a call through an interface can re-enter and change this
-  held340 := 1/1
-  exhale acc(BTree(globals().glob_handleToAddressMap), held340) // a call through an interface can re-enter and change this
-  held341 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held341) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_addressToHandleMap, held341)
-  held342 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held342) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_handleToAddressMap, held342)
-  held343 := perm(globals().glob_oracle)
-  exhale acc(globals().glob_oracle, held343) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_oracle, held343)
-  held344 := perm(globals().glob_ownerAddress)
-  exhale acc(globals().glob_ownerAddress, held344) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_ownerAddress, held344)
-  if (held339 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held339) }
-  if (held340 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held340) }
-  held345 := perm(globals().glob_oracle)
-  exhale acc(globals().glob_oracle, held345) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_oracle, held345)
-  held346 := perm(globals().glob_ownerAddress)
-  exhale acc(globals().glob_ownerAddress, held346) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_ownerAddress, held346)
-  held347 := perm(globals().glob_postHandler)
-  exhale acc(globals().glob_postHandler, held347) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_postHandler, held347)
-  held348 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held348) // opaque call: only private locals keep their facts
-  held349 := 1/1
-  exhale acc(BTree(globals().glob_handleToAddressMap), held349) // opaque call: only private locals keep their facts
-  if (held348 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held348) }
-  if (held349 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held349) }
-  held350 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held350) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_addressToHandleMap, held350)
-  held351 := perm(tmp337.bptree_BPTree_root)
-  exhale acc(tmp337.bptree_BPTree_root, held351) // opaque call: only private locals keep their facts
-  inhale acc(tmp337.bptree_BPTree_root, held351)
-  held352 := perm(tmp337.bptree_BPTree_size)
-  exhale acc(tmp337.bptree_BPTree_size, held352) // opaque call: only private locals keep their facts
-  inhale acc(tmp337.bptree_BPTree_size, held352)
-  held353 := perm(tmp337.bptree_BPTree_fanout)
-  exhale acc(tmp337.bptree_BPTree_fanout, held353) // opaque call: only private locals keep their facts
-  inhale acc(tmp337.bptree_BPTree_fanout, held353)
-  held354 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held354) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_handleToAddressMap, held354)
-  held355 := perm(tmp338.bptree_BPTree_root)
-  exhale acc(tmp338.bptree_BPTree_root, held355) // opaque call: only private locals keep their facts
-  inhale acc(tmp338.bptree_BPTree_root, held355)
-  held356 := perm(tmp338.bptree_BPTree_size)
-  exhale acc(tmp338.bptree_BPTree_size, held356) // opaque call: only private locals keep their facts
-  inhale acc(tmp338.bptree_BPTree_size, held356)
-  held357 := perm(tmp338.bptree_BPTree_fanout)
-  exhale acc(tmp338.bptree_BPTree_fanout, held357) // opaque call: only private locals keep their facts
-  inhale acc(tmp338.bptree_BPTree_fanout, held357)
-  label opq_w23
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w23](perm(BTree(opq_q0))))
-  label opq_w24
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
-  tmp358 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp358.slice_off := 0
-  tmp358.slice_len := 1
-  tmp358.slice_cap := 1
-  inhale 0 <= tmp358.slice_len && tmp358.slice_len <= tmp358.slice_cap
-  inhale forall q359: Int :: { aloc(tmp358.slice_arr, q359) } 0 <= q359 && q359 < 1 ==> acc(aloc(tmp358.slice_arr, q359).elem_Str)
-  aloc(tmp358.slice_arr, 0).elem_Str := globals().glob_ownerAddress
-  assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
-  tmp360 := gnorkle_Instance_AddToWhitelist(globals().glob_oracle, Seq[Int](), tmp358)
-  if (perm(globals().glob_addressToHandleMap) > none) {
-    tmp361 := globals().glob_addressToHandleMap
-  } else {
-    tmp361 := null
-  }
-  if (perm(globals().glob_handleToAddressMap) > none) {
-    tmp362 := globals().glob_handleToAddressMap
-  } else {
-    tmp362 := null
-  }
-  slot_reentry()
-  if (tmp358 != null) {
-    if (perm(tmp358.slice_arr) > none && perm(tmp358.slice_off) > none && perm(tmp358.slice_len) > none && perm(tmp358.slice_cap) > none) {
-      opqg367 := true
-      opqh363 := tmp358.slice_arr
-      opqh364 := tmp358.slice_off
-      opqh365 := tmp358.slice_len
-      opqh366 := tmp358.slice_cap
-    } else {
-      opqg367 := false
-      opqh363 := null
-      opqh364 := 0
-      opqh365 := 0
-      opqh366 := 0
-    }
-  } else {
-    opqg367 := false
-    opqh363 := null
-    opqh364 := 0
-    opqh365 := 0
-    opqh366 := 0
-  }
-  opqs368 := new()
-  if (opqg367) {
-    inhale (tmp358 != null ==> (forall hq13: Int :: { aloc(opqh363, hq13) } opqh364 <= hq13 && hq13 < opqh364 + opqh366 ==> opqP_opq_l368(opqs368, hq13) == perm(aloc(opqh363, hq13).elem_Str)))
-    label opq_l368 // a call with no contract can change this
-    exhale (tmp358 != null ==> (forall hq13: Int :: { aloc(opqh363, hq13) } opqh364 <= hq13 && hq13 < opqh364 + opqh366 ==> acc(aloc(opqh363, hq13).elem_Str, opqP_opq_l368(opqs368, hq13)))) // a call with no contract can change this
-    inhale (tmp358 != null ==> (forall hq13: Int :: { aloc(opqh363, hq13) } opqh364 <= hq13 && hq13 < opqh364 + opqh366 ==> acc(aloc(opqh363, hq13).elem_Str, opqP_opq_l368(opqs368, hq13))))
-  } else {
-    exhale (tmp358 != null ==> (forall hq13: Int :: { aloc(tmp358.slice_arr, hq13) } tmp358.slice_off <= hq13 && hq13 < tmp358.slice_off + tmp358.slice_cap ==> acc(aloc(tmp358.slice_arr, hq13).elem_Str))) // a call with no contract can change this
-    inhale (tmp358 != null ==> (forall hq13: Int :: { aloc(tmp358.slice_arr, hq13) } tmp358.slice_off <= hq13 && hq13 < tmp358.slice_off + tmp358.slice_cap ==> acc(aloc(tmp358.slice_arr, hq13).elem_Str)))
-  }
-  held369 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held369) // a call through an interface can re-enter and change this
-  held370 := 1/1
-  exhale acc(BTree(globals().glob_handleToAddressMap), held370) // a call through an interface can re-enter and change this
-  held371 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held371) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_addressToHandleMap, held371)
-  held372 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held372) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_handleToAddressMap, held372)
-  held373 := perm(globals().glob_oracle)
-  exhale acc(globals().glob_oracle, held373) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_oracle, held373)
-  held374 := perm(globals().glob_ownerAddress)
-  exhale acc(globals().glob_ownerAddress, held374) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_ownerAddress, held374)
-  if (held369 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held369) }
-  if (held370 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held370) }
-  held375 := perm(globals().glob_oracle)
-  exhale acc(globals().glob_oracle, held375) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_oracle, held375)
-  held376 := perm(globals().glob_ownerAddress)
-  exhale acc(globals().glob_ownerAddress, held376) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_ownerAddress, held376)
-  held377 := perm(globals().glob_postHandler)
-  exhale acc(globals().glob_postHandler, held377) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_postHandler, held377)
-  held378 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held378) // opaque call: only private locals keep their facts
-  held379 := 1/1
-  exhale acc(BTree(globals().glob_handleToAddressMap), held379) // opaque call: only private locals keep their facts
-  if (held378 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held378) }
-  if (held379 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held379) }
-  held380 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held380) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_addressToHandleMap, held380)
-  held381 := perm(tmp361.bptree_BPTree_root)
-  exhale acc(tmp361.bptree_BPTree_root, held381) // opaque call: only private locals keep their facts
-  inhale acc(tmp361.bptree_BPTree_root, held381)
-  held382 := perm(tmp361.bptree_BPTree_size)
-  exhale acc(tmp361.bptree_BPTree_size, held382) // opaque call: only private locals keep their facts
-  inhale acc(tmp361.bptree_BPTree_size, held382)
-  held383 := perm(tmp361.bptree_BPTree_fanout)
-  exhale acc(tmp361.bptree_BPTree_fanout, held383) // opaque call: only private locals keep their facts
-  inhale acc(tmp361.bptree_BPTree_fanout, held383)
-  held384 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held384) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_handleToAddressMap, held384)
-  held385 := perm(tmp362.bptree_BPTree_root)
-  exhale acc(tmp362.bptree_BPTree_root, held385) // opaque call: only private locals keep their facts
-  inhale acc(tmp362.bptree_BPTree_root, held385)
-  held386 := perm(tmp362.bptree_BPTree_size)
-  exhale acc(tmp362.bptree_BPTree_size, held386) // opaque call: only private locals keep their facts
-  inhale acc(tmp362.bptree_BPTree_size, held386)
-  held387 := perm(tmp362.bptree_BPTree_fanout)
-  exhale acc(tmp362.bptree_BPTree_fanout, held387) // opaque call: only private locals keep their facts
-  inhale acc(tmp362.bptree_BPTree_fanout, held387)
-  label opq_w25
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w25](perm(BTree(opq_q0))))
-  label opq_w26
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w26](perm(ClosureEnv(opq_q0))))
 }
 
 method GetHandleByAddress(cur: Ref, address_XXX: Seq[Int]) returns (res0: Seq[Int])
@@ -2345,148 +2160,148 @@ method Render(a0: Seq[Int]) returns (res0: Seq[Int])
 {
   var result_c: Ref
   var appendComma_c: Ref
-  var tmp388: Ref
-  var tmp389: Bool
-  var tmp390: Ref
-  var tmp415: Bool
-  var tmp416: Bool
-  var tmp391: Ref
-  var tmp392: Ref
-  var held393: Perm
-  var held394: Perm
-  var held395: Perm
-  var held396: Perm
-  var held397: Perm
-  var held398: Perm
-  var held399: Perm
-  var held400: Perm
-  var held401: Perm
-  var held402: Perm
-  var held403: Perm
-  var held404: Perm
-  var held405: Perm
-  var held406: Perm
-  var held407: Perm
-  var held408: Perm
-  var held409: Perm
-  var held410: Perm
-  var held411: Perm
-  var held412: Perm
-  var held413: Perm
-  var held414: Perm
+  var tmp330: Ref
+  var tmp331: Bool
+  var tmp332: Ref
+  var tmp357: Bool
+  var tmp358: Bool
+  var tmp333: Ref
+  var tmp334: Ref
+  var held335: Perm
+  var held336: Perm
+  var held337: Perm
+  var held338: Perm
+  var held339: Perm
+  var held340: Perm
+  var held341: Perm
+  var held342: Perm
+  var held343: Perm
+  var held344: Perm
+  var held345: Perm
+  var held346: Perm
+  var held347: Perm
+  var held348: Perm
+  var held349: Perm
+  var held350: Perm
+  var held351: Perm
+  var held352: Perm
+  var held353: Perm
+  var held354: Perm
+  var held355: Perm
+  var held356: Perm
   result_c := new(ptr_Str)
   result_c.ptr_Str := Seq(123)
   appendComma_c := new(ptr_Bool)
-  tmp388 := new(lit1_env_result_g, lit1_env_appendComma)
-  inhale closureTag(tmp388) == 1
-  tmp388.lit1_env_result_g := result_c
-  tmp388.lit1_env_appendComma := appendComma_c
-  fold ClosureEnv(tmp388)
+  tmp330 := new(lit1_env_result_g, lit1_env_appendComma)
+  inhale closureTag(tmp330) == 1
+  tmp330.lit1_env_result_g := result_c
+  tmp330.lit1_env_appendComma := appendComma_c
+  fold ClosureEnv(tmp330)
   if (perm(globals().glob_handleToAddressMap.bptree_BPTree_root) > none) {
-    tmp390 := globals().glob_handleToAddressMap.bptree_BPTree_root
+    tmp332 := globals().glob_handleToAddressMap.bptree_BPTree_root
   } else {
-    tmp390 := null
+    tmp332 := null
   }
-  tmp415 := perm(ClosureEnv(tmp388)) == none && perm(tmp388.lit1_env_result_g) >= 1/2
-  if (tmp415) {
-    fold ClosureEnv(tmp388)
+  tmp357 := perm(ClosureEnv(tmp330)) == none && perm(tmp330.lit1_env_result_g) >= 1/2
+  if (tmp357) {
+    fold ClosureEnv(tmp330)
   }
-  tmp416 := perm(ClosureEnv(tmp388)) > none
-  if (tmp416) {
-    exhale ClosureEnv(tmp388)
+  tmp358 := perm(ClosureEnv(tmp330)) > none
+  if (tmp358) {
+    exhale ClosureEnv(tmp330)
   }
   assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
-  tmp389 := bptree_BPTree_Iterate(globals().glob_handleToAddressMap, Seq[Int](), Seq[Int](), tmp388)
-  if (tmp416) {
-    inhale ClosureEnv(tmp388)
+  tmp331 := bptree_BPTree_Iterate(globals().glob_handleToAddressMap, Seq[Int](), Seq[Int](), tmp330)
+  if (tmp358) {
+    inhale ClosureEnv(tmp330)
   }
-  if (tmp415) {
-    unfold ClosureEnv(tmp388)
+  if (tmp357) {
+    unfold ClosureEnv(tmp330)
   }
   if (perm(globals().glob_addressToHandleMap) > none) {
-    tmp391 := globals().glob_addressToHandleMap
+    tmp333 := globals().glob_addressToHandleMap
   } else {
-    tmp391 := null
+    tmp333 := null
   }
   if (perm(globals().glob_handleToAddressMap) > none) {
-    tmp392 := globals().glob_handleToAddressMap
+    tmp334 := globals().glob_handleToAddressMap
   } else {
-    tmp392 := null
+    tmp334 := null
   }
   slot_reentry()
-  held393 := perm(globals().glob_handleToAddressMap.bptree_BPTree_root)
-  exhale acc(globals().glob_handleToAddressMap.bptree_BPTree_root, held393) // a call with no contract can change this
-  inhale acc(globals().glob_handleToAddressMap.bptree_BPTree_root, held393)
-  held394 := perm(globals().glob_handleToAddressMap.bptree_BPTree_size)
-  exhale acc(globals().glob_handleToAddressMap.bptree_BPTree_size, held394) // a call with no contract can change this
-  inhale acc(globals().glob_handleToAddressMap.bptree_BPTree_size, held394)
-  held395 := perm(globals().glob_handleToAddressMap.bptree_BPTree_fanout)
-  exhale acc(globals().glob_handleToAddressMap.bptree_BPTree_fanout, held395) // a call with no contract can change this
-  inhale acc(globals().glob_handleToAddressMap.bptree_BPTree_fanout, held395)
-  held396 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held396) // a call through an interface can re-enter and change this
-  held397 := perm(BTree(globals().glob_handleToAddressMap))
-  exhale acc(BTree(globals().glob_handleToAddressMap), held397) // a call through an interface can re-enter and change this
-  held398 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held398) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_addressToHandleMap, held398)
-  held399 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held399) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_handleToAddressMap, held399)
-  if (held396 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held396) }
-  if (held397 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held397) }
-  held400 := perm(appendComma_c.ptr_Bool)
-  exhale acc(appendComma_c.ptr_Bool, held400) // opaque call: only private locals keep their facts
-  inhale acc(appendComma_c.ptr_Bool, held400)
-  held401 := perm(result_c.ptr_Str)
-  exhale acc(result_c.ptr_Str, held401) // opaque call: only private locals keep their facts
-  inhale acc(result_c.ptr_Str, held401)
-  held402 := perm(globals().glob_oracle)
-  exhale acc(globals().glob_oracle, held402) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_oracle, held402)
-  held403 := perm(globals().glob_ownerAddress)
-  exhale acc(globals().glob_ownerAddress, held403) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_ownerAddress, held403)
-  held404 := perm(globals().glob_postHandler)
-  exhale acc(globals().glob_postHandler, held404) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_postHandler, held404)
-  held405 := 1/1
-  exhale acc(BTree(globals().glob_addressToHandleMap), held405) // opaque call: only private locals keep their facts
-  held406 := perm(BTree(globals().glob_handleToAddressMap))
-  exhale acc(BTree(globals().glob_handleToAddressMap), held406) // opaque call: only private locals keep their facts
-  if (held405 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held405) }
-  if (held406 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held406) }
-  held407 := perm(globals().glob_addressToHandleMap)
-  exhale acc(globals().glob_addressToHandleMap, held407) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_addressToHandleMap, held407)
-  held408 := perm(tmp391.bptree_BPTree_root)
-  exhale acc(tmp391.bptree_BPTree_root, held408) // opaque call: only private locals keep their facts
-  inhale acc(tmp391.bptree_BPTree_root, held408)
-  held409 := perm(tmp391.bptree_BPTree_size)
-  exhale acc(tmp391.bptree_BPTree_size, held409) // opaque call: only private locals keep their facts
-  inhale acc(tmp391.bptree_BPTree_size, held409)
-  held410 := perm(tmp391.bptree_BPTree_fanout)
-  exhale acc(tmp391.bptree_BPTree_fanout, held410) // opaque call: only private locals keep their facts
-  inhale acc(tmp391.bptree_BPTree_fanout, held410)
-  held411 := perm(globals().glob_handleToAddressMap)
-  exhale acc(globals().glob_handleToAddressMap, held411) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_handleToAddressMap, held411)
-  held412 := perm(tmp392.bptree_BPTree_root)
-  exhale acc(tmp392.bptree_BPTree_root, held412) // opaque call: only private locals keep their facts
-  inhale acc(tmp392.bptree_BPTree_root, held412)
-  held413 := perm(tmp392.bptree_BPTree_size)
-  exhale acc(tmp392.bptree_BPTree_size, held413) // opaque call: only private locals keep their facts
-  inhale acc(tmp392.bptree_BPTree_size, held413)
-  held414 := perm(tmp392.bptree_BPTree_fanout)
-  exhale acc(tmp392.bptree_BPTree_fanout, held414) // opaque call: only private locals keep their facts
-  inhale acc(tmp392.bptree_BPTree_fanout, held414)
-  label opq_w27
+  held335 := perm(globals().glob_handleToAddressMap.bptree_BPTree_root)
+  exhale acc(globals().glob_handleToAddressMap.bptree_BPTree_root, held335) // a call with no contract can change this
+  inhale acc(globals().glob_handleToAddressMap.bptree_BPTree_root, held335)
+  held336 := perm(globals().glob_handleToAddressMap.bptree_BPTree_size)
+  exhale acc(globals().glob_handleToAddressMap.bptree_BPTree_size, held336) // a call with no contract can change this
+  inhale acc(globals().glob_handleToAddressMap.bptree_BPTree_size, held336)
+  held337 := perm(globals().glob_handleToAddressMap.bptree_BPTree_fanout)
+  exhale acc(globals().glob_handleToAddressMap.bptree_BPTree_fanout, held337) // a call with no contract can change this
+  inhale acc(globals().glob_handleToAddressMap.bptree_BPTree_fanout, held337)
+  held338 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held338) // a call through an interface can re-enter and change this
+  held339 := perm(BTree(globals().glob_handleToAddressMap))
+  exhale acc(BTree(globals().glob_handleToAddressMap), held339) // a call through an interface can re-enter and change this
+  held340 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held340) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_addressToHandleMap, held340)
+  held341 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held341) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_handleToAddressMap, held341)
+  if (held338 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held338) }
+  if (held339 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held339) }
+  held342 := perm(appendComma_c.ptr_Bool)
+  exhale acc(appendComma_c.ptr_Bool, held342) // opaque call: only private locals keep their facts
+  inhale acc(appendComma_c.ptr_Bool, held342)
+  held343 := perm(result_c.ptr_Str)
+  exhale acc(result_c.ptr_Str, held343) // opaque call: only private locals keep their facts
+  inhale acc(result_c.ptr_Str, held343)
+  held344 := perm(globals().glob_oracle)
+  exhale acc(globals().glob_oracle, held344) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_oracle, held344)
+  held345 := perm(globals().glob_ownerAddress)
+  exhale acc(globals().glob_ownerAddress, held345) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_ownerAddress, held345)
+  held346 := perm(globals().glob_postHandler)
+  exhale acc(globals().glob_postHandler, held346) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_postHandler, held346)
+  held347 := 1/1
+  exhale acc(BTree(globals().glob_addressToHandleMap), held347) // opaque call: only private locals keep their facts
+  held348 := perm(BTree(globals().glob_handleToAddressMap))
+  exhale acc(BTree(globals().glob_handleToAddressMap), held348) // opaque call: only private locals keep their facts
+  if (held347 > none) { inhale acc(BTree(globals().glob_addressToHandleMap), held347) }
+  if (held348 > none) { inhale acc(BTree(globals().glob_handleToAddressMap), held348) }
+  held349 := perm(globals().glob_addressToHandleMap)
+  exhale acc(globals().glob_addressToHandleMap, held349) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_addressToHandleMap, held349)
+  held350 := perm(tmp333.bptree_BPTree_root)
+  exhale acc(tmp333.bptree_BPTree_root, held350) // opaque call: only private locals keep their facts
+  inhale acc(tmp333.bptree_BPTree_root, held350)
+  held351 := perm(tmp333.bptree_BPTree_size)
+  exhale acc(tmp333.bptree_BPTree_size, held351) // opaque call: only private locals keep their facts
+  inhale acc(tmp333.bptree_BPTree_size, held351)
+  held352 := perm(tmp333.bptree_BPTree_fanout)
+  exhale acc(tmp333.bptree_BPTree_fanout, held352) // opaque call: only private locals keep their facts
+  inhale acc(tmp333.bptree_BPTree_fanout, held352)
+  held353 := perm(globals().glob_handleToAddressMap)
+  exhale acc(globals().glob_handleToAddressMap, held353) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_handleToAddressMap, held353)
+  held354 := perm(tmp334.bptree_BPTree_root)
+  exhale acc(tmp334.bptree_BPTree_root, held354) // opaque call: only private locals keep their facts
+  inhale acc(tmp334.bptree_BPTree_root, held354)
+  held355 := perm(tmp334.bptree_BPTree_size)
+  exhale acc(tmp334.bptree_BPTree_size, held355) // opaque call: only private locals keep their facts
+  inhale acc(tmp334.bptree_BPTree_size, held355)
+  held356 := perm(tmp334.bptree_BPTree_fanout)
+  exhale acc(tmp334.bptree_BPTree_fanout, held356) // opaque call: only private locals keep their facts
+  inhale acc(tmp334.bptree_BPTree_fanout, held356)
+  label opq_w23
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w27](perm(BTree(opq_q0))))
-  label opq_w28
+  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w23](perm(BTree(opq_q0))))
+  label opq_w24
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w28](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp388)
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
+  unfold ClosureEnv(tmp330)
   res0 := (result_c.ptr_Str ++ Seq(125))
 }
 

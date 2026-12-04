@@ -286,6 +286,67 @@ adt Distributor_v {
   Distributor_v_mk(Distributor_v_root: Ref, Distributor_v_claimed: Ref)
 }
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+// ---- std/address ----
+// What the model takes on trust about an address.
+
+function gno0p9_address_IsValid(a: Seq[Int]): Bool
+
+// An address is its own string: the model makes string(a) and a.String()
+// the same key, which is what lets a balance be named either way.
+function gno0p9_address_String(a: Seq[Int]): Seq[Int]
+  ensures result == a
+
+// ---- std/bytes ----
+// Core bytes.Buffer and bytes slice helpers; every clause is restated in
+// oracle/bytes and run on the real GnoVM.
+
+method bytes_Buffer_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function bytes_Buffer_Len(b: Ref): Int
+  ensures result >= 0
+
+function bytes_Buffer_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method bytes_Buffer_Reset(b: Ref)
+  ensures true
+
+method bytes_Buffer_Grow(b: Ref, n: Int)
+  ensures true
+
+method bytes_NewBufferString(s: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+method bytes_Equal(a: Ref, b: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_Compare(a: Ref, b: Ref) returns (res0: Int)
+  ensures res0 == -(1) || res0 == 0 || res0 == 1
+
+method bytes_Contains(b: Ref, subslice: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasPrefix(s: Ref, prefix: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasSuffix(s: Ref, suffix: Ref) returns (res0: Bool)
+  ensures true
+
 // Bitmap, declared in another package
 adt Bitmap_v {
   Bitmap_v_mk(Bitmap_v_words: Ref, Bitmap_v_count: Int)
@@ -408,38 +469,36 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l323(sk, i) } opqP_opq_l323(sk, i) >= none }
   function opqP_opq_l334(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l334(sk, i) } opqP_opq_l334(sk, i) >= none }
-  function opqP_opq_l346(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l346(sk, i) } opqP_opq_l346(sk, i) >= none }
-  function opqP_opq_l358(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l358(sk, i) } opqP_opq_l358(sk, i) >= none }
-  function opqP_opq_l364(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l364(sk, i) } opqP_opq_l364(sk, i) >= none }
-  function opqP_opq_l370(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l370(sk, i) } opqP_opq_l370(sk, i) >= none }
-  function opqP_opq_l376(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l376(sk, i) } opqP_opq_l376(sk, i) >= none }
-  function opqP_opq_l386(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l386(sk, i) } opqP_opq_l386(sk, i) >= none }
-  function opqP_opq_l392(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l392(sk, i) } opqP_opq_l392(sk, i) >= none }
-  function opqP_opq_l398(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l398(sk, i) } opqP_opq_l398(sk, i) >= none }
-  function opqP_opq_l404(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l404(sk, i) } opqP_opq_l404(sk, i) >= none }
-  function opqP_opq_l414(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l414(sk, i) } opqP_opq_l414(sk, i) >= none }
-  function opqP_opq_l420(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l420(sk, i) } opqP_opq_l420(sk, i) >= none }
-  function opqP_opq_l426(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l426(sk, i) } opqP_opq_l426(sk, i) >= none }
-  function opqP_opq_l432(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l432(sk, i) } opqP_opq_l432(sk, i) >= none }
-  function opqP_opq_l441(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l441(sk, i) } opqP_opq_l441(sk, i) >= none }
-  function opqP_opq_l447(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l447(sk, i) } opqP_opq_l447(sk, i) >= none }
-  function opqP_opq_l453(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l453(sk, i) } opqP_opq_l453(sk, i) >= none }
+  function opqP_opq_l351(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l351(sk, i) } opqP_opq_l351(sk, i) >= none }
+  function opqP_opq_l357(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l357(sk, i) } opqP_opq_l357(sk, i) >= none }
+  function opqP_opq_l363(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l363(sk, i) } opqP_opq_l363(sk, i) >= none }
+  function opqP_opq_l369(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l369(sk, i) } opqP_opq_l369(sk, i) >= none }
+  function opqP_opq_l379(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l379(sk, i) } opqP_opq_l379(sk, i) >= none }
+  function opqP_opq_l385(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l385(sk, i) } opqP_opq_l385(sk, i) >= none }
+  function opqP_opq_l391(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l391(sk, i) } opqP_opq_l391(sk, i) >= none }
+  function opqP_opq_l397(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l397(sk, i) } opqP_opq_l397(sk, i) >= none }
+  function opqP_opq_l407(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l407(sk, i) } opqP_opq_l407(sk, i) >= none }
+  function opqP_opq_l413(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l413(sk, i) } opqP_opq_l413(sk, i) >= none }
+  function opqP_opq_l419(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l419(sk, i) } opqP_opq_l419(sk, i) >= none }
+  function opqP_opq_l425(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l425(sk, i) } opqP_opq_l425(sk, i) >= none }
+  function opqP_opq_l434(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l434(sk, i) } opqP_opq_l434(sk, i) >= none }
+  function opqP_opq_l440(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l440(sk, i) } opqP_opq_l440(sk, i) >= none }
+  function opqP_opq_l446(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l446(sk, i) } opqP_opq_l446(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -478,9 +537,6 @@ method Verify(a0: Ref, a1: Ref, a2: Ref)
 // Bitmap_Set_g, declared in a sibling file: no contract, so it promises nothing
 method Bitmap_Set_g(a0: Ref, a1: Int)
   returns (r0: Bool)
-// gno0p9_address_String, declared in package gno0p9: no contract, so it promises nothing
-method gno0p9_address_String(a0: Seq[Int])
-  returns (r0: Seq[Int])
 // binary.BigEndian, declared in another package: any value of its type
 function binary_BigEndian(): binary_bigEndian_v
 // *binary_bigEndian, declared outside this file: its heap fields

@@ -286,6 +286,57 @@ adt Feed_v {
   Feed_v_mk(Feed_v_id: Seq[Int], Feed_v_isLocked: Bool, Feed_v_valueDataType: Seq[Int], Feed_v_ingester: Ref, Feed_v_storage: Ref, Feed_v_tasks: Ref)
 }
 
+// ---- std/bytes ----
+// Core bytes.Buffer and bytes slice helpers; every clause is restated in
+// oracle/bytes and run on the real GnoVM.
+
+method bytes_Buffer_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function bytes_Buffer_Len(b: Ref): Int
+  ensures result >= 0
+
+function bytes_Buffer_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method bytes_Buffer_Reset(b: Ref)
+  ensures true
+
+method bytes_Buffer_Grow(b: Ref, n: Int)
+  ensures true
+
+method bytes_NewBufferString(s: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+method bytes_Equal(a: Ref, b: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_Compare(a: Ref, b: Ref) returns (res0: Int)
+  ensures res0 == -(1) || res0 == 0 || res0 == 1
+
+method bytes_Contains(b: Ref, subslice: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasPrefix(s: Ref, prefix: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasSuffix(s: Ref, suffix: Ref) returns (res0: Bool)
+  ensures true
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // feed_Value, declared in another package
 adt feed_Value_v {
   feed_Value_v_mk(feed_Value_v_String: Seq[Int], feed_Value_v_Time: time_Time_v)
@@ -448,30 +499,28 @@ function strLit_40bb17782d6f5fc8(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l105(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l105(sk, i) } opqP_opq_l105(sk, i) >= none }
-  function opqP_opq_l125(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l125(sk, i) } opqP_opq_l125(sk, i) >= none }
-  function opqP_opq_l135(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l135(sk, i) } opqP_opq_l135(sk, i) >= none }
-  function opqP_opq_l152(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l152(sk, i) } opqP_opq_l152(sk, i) >= none }
+  function opqP_opq_l71(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l71(sk, i) } opqP_opq_l71(sk, i) >= none }
+  function opqP_opq_l84(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l84(sk, i) } opqP_opq_l84(sk, i) >= none }
+  function opqP_opq_l101(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l101(sk, i) } opqP_opq_l101(sk, i) >= none }
+  function opqP_opq_l171(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l171(sk, i) } opqP_opq_l171(sk, i) >= none }
+  function opqP_opq_l181(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l181(sk, i) } opqP_opq_l181(sk, i) >= none }
+  function opqP_opq_l198(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l198(sk, i) } opqP_opq_l198(sk, i) >= none }
+  function opqP_opq_l204(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l204(sk, i) } opqP_opq_l204(sk, i) >= none }
   function opqP_opq_l222(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l222(sk, i) } opqP_opq_l222(sk, i) >= none }
-  function opqP_opq_l232(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l232(sk, i) } opqP_opq_l232(sk, i) >= none }
-  function opqP_opq_l249(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l249(sk, i) } opqP_opq_l249(sk, i) >= none }
-  function opqP_opq_l255(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l255(sk, i) } opqP_opq_l255(sk, i) >= none }
-  function opqP_opq_l273(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l273(sk, i) } opqP_opq_l273(sk, i) >= none }
-  function opqP_opq_l279(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l279(sk, i) } opqP_opq_l279(sk, i) >= none }
-  function opqP_opq_l297(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l297(sk, i) } opqP_opq_l297(sk, i) >= none }
-  function opqP_opq_l303(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l303(sk, i) } opqP_opq_l303(sk, i) >= none }
+  function opqP_opq_l228(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l228(sk, i) } opqP_opq_l228(sk, i) >= none }
+  function opqP_opq_l246(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l246(sk, i) } opqP_opq_l246(sk, i) >= none }
+  function opqP_opq_l252(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l252(sk, i) } opqP_opq_l252(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -502,9 +551,6 @@ domain NilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Fgnorkle_X2Fstorage_X2Fsimple_X2Fv0_X
 }
 // feed.ErrUndefined, declared in another package: any value of its type
 function feed_ErrUndefined(): Ref
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
-  returns (r0: Ref)
 // gnorkle_Ingester_Ingest, declared in package gnorkle: no contract, so it promises nothing
 method gnorkle_Ingester_Ingest(a0: Ref, a1: Seq[Int], a2: Seq[Int])
   returns (r0: Bool, r1: Ref)
@@ -580,46 +626,46 @@ method Feed_Type(f: Feed_v) returns (res0: Int)
 method Feed_Value(f: Feed_v) returns (res0: feed_Value_v, res1: Seq[Int], res2: Bool)
   ensures res1 == f.Feed_v_valueDataType && res2 == f.Feed_v_isLocked
 {
-  var tmp75: feed_Value_v
-  tmp75 := gnorkle_Storage_GetLatest(f.Feed_v_storage)
+  var tmp41: feed_Value_v
+  tmp41 := gnorkle_Storage_GetLatest(f.Feed_v_storage)
   slot_reentry()
-  label opq_f76
+  label opq_f42
   exhale forall hr0: Ref :: { hr0.Feed_id } acc(hr0.Feed_id, perm(hr0.Feed_id)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Feed_id } acc(hr0.Feed_id, old[opq_f76](perm(hr0.Feed_id)))
-  label opq_f77
+  inhale forall hr0: Ref :: { hr0.Feed_id } acc(hr0.Feed_id, old[opq_f42](perm(hr0.Feed_id)))
+  label opq_f43
   exhale forall hr0: Ref :: { hr0.Feed_ingester } acc(hr0.Feed_ingester, perm(hr0.Feed_ingester)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Feed_ingester } acc(hr0.Feed_ingester, old[opq_f77](perm(hr0.Feed_ingester)))
-  label opq_f78
+  inhale forall hr0: Ref :: { hr0.Feed_ingester } acc(hr0.Feed_ingester, old[opq_f43](perm(hr0.Feed_ingester)))
+  label opq_f44
   exhale forall hr0: Ref :: { hr0.Feed_isLocked } acc(hr0.Feed_isLocked, perm(hr0.Feed_isLocked)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Feed_isLocked } acc(hr0.Feed_isLocked, old[opq_f78](perm(hr0.Feed_isLocked)))
-  label opq_f79
+  inhale forall hr0: Ref :: { hr0.Feed_isLocked } acc(hr0.Feed_isLocked, old[opq_f44](perm(hr0.Feed_isLocked)))
+  label opq_f45
   exhale forall hr0: Ref :: { hr0.Feed_storage } acc(hr0.Feed_storage, perm(hr0.Feed_storage)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Feed_storage } acc(hr0.Feed_storage, old[opq_f79](perm(hr0.Feed_storage)))
-  label opq_f80
+  inhale forall hr0: Ref :: { hr0.Feed_storage } acc(hr0.Feed_storage, old[opq_f45](perm(hr0.Feed_storage)))
+  label opq_f46
   exhale forall hr0: Ref :: { hr0.Feed_tasks } acc(hr0.Feed_tasks, perm(hr0.Feed_tasks)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Feed_tasks } acc(hr0.Feed_tasks, old[opq_f80](perm(hr0.Feed_tasks)))
-  label opq_f81
+  inhale forall hr0: Ref :: { hr0.Feed_tasks } acc(hr0.Feed_tasks, old[opq_f46](perm(hr0.Feed_tasks)))
+  label opq_f47
   exhale forall hr0: Ref :: { hr0.Feed_valueDataType } acc(hr0.Feed_valueDataType, perm(hr0.Feed_valueDataType)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Feed_valueDataType } acc(hr0.Feed_valueDataType, old[opq_f81](perm(hr0.Feed_valueDataType)))
-  label opq_f82
+  inhale forall hr0: Ref :: { hr0.Feed_valueDataType } acc(hr0.Feed_valueDataType, old[opq_f47](perm(hr0.Feed_valueDataType)))
+  label opq_f48
   exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f82](perm(hr0.elem_Ref)))
-  label opq_f83
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f48](perm(hr0.elem_Ref)))
+  label opq_f49
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f83](perm(hr0.slice_arr)))
-  label opq_f84
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f49](perm(hr0.slice_arr)))
+  label opq_f50
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f84](perm(hr0.slice_cap)))
-  label opq_f85
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f50](perm(hr0.slice_cap)))
+  label opq_f51
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f85](perm(hr0.slice_len)))
-  label opq_f86
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f51](perm(hr0.slice_len)))
+  label opq_f52
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f86](perm(hr0.slice_off)))
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f52](perm(hr0.slice_off)))
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp75
+  res0 := tmp41
   res1 := f.Feed_v_valueDataType
   res2 := f.Feed_v_isLocked
 }

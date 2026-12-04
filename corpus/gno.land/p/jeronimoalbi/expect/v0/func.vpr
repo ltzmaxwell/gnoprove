@@ -302,6 +302,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
 
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -343,6 +361,103 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // Context, declared in another package
 adt Context_v {
   Context_v_mk(Context_v_t: Ref, Context_v_negated: Bool, Context_v_prefix: Seq[Int])
@@ -363,9 +478,89 @@ adt testingT_v {
   testingT_v_mk(testingT_v_buf: Ref)
 }
 
+// BooleanChecker, declared in another package
+adt BooleanChecker_v {
+  BooleanChecker_v_mk(BooleanChecker_v_ctx: Context_v, BooleanChecker_v_value: Bool)
+}
+
+// FloatChecker, declared in another package
+adt FloatChecker_v {
+  FloatChecker_v_mk(FloatChecker_v_ctx: Context_v, FloatChecker_v_value: Flt)
+}
+
+// IntChecker, declared in another package
+adt IntChecker_v {
+  IntChecker_v_mk(IntChecker_v_ctx: Context_v, IntChecker_v_value: Int)
+}
+
+// StringChecker, declared in another package
+adt StringChecker_v {
+  StringChecker_v_mk(StringChecker_v_ctx: Context_v, StringChecker_v_value: Seq[Int])
+}
+
+// UintChecker, declared in another package
+adt UintChecker_v {
+  UintChecker_v_mk(UintChecker_v_ctx: Context_v, UintChecker_v_value: Int)
+}
+
 // ValueChecker, declared in another package
 adt ValueChecker_v {
   ValueChecker_v_mk(ValueChecker_v_ctx: Context_v, ValueChecker_v_value: Ref)
+}
+
+// anon1537772a482d2456, an anonymous struct, keyed by its fields
+adt anon1537772a482d2456_v {
+  anon1537772a482d2456_v_mk(anon1537772a482d2456_v_buf: Ref)
+}
+
+// anon8e4b8c492171bc62, an anonymous struct, keyed by its fields
+adt anon8e4b8c492171bc62_v {
+  anon8e4b8c492171bc62_v_mk(anon8e4b8c492171bc62_v_ctx: Context_v, anon8e4b8c492171bc62_v_err: Ref)
+}
+
+// anonc0f06959b1c17313, an anonymous struct, keyed by its fields
+adt anonc0f06959b1c17313_v {
+  anonc0f06959b1c17313_v_mk(anonc0f06959b1c17313_v_ctx: Context_v, anonc0f06959b1c17313_v_fn: Ref)
+}
+
+// anon588cd01ef0e0d52a, an anonymous struct, keyed by its fields
+adt anon588cd01ef0e0d52a_v {
+  anon588cd01ef0e0d52a_v_mk(anon588cd01ef0e0d52a_v_ctx: Context_v, anon588cd01ef0e0d52a_v_msg: Seq[Int], anon588cd01ef0e0d52a_v_msgType: Seq[Int])
+}
+
+// anon7e96934cee9596b4, an anonymous struct, keyed by its fields
+adt anon7e96934cee9596b4_v {
+  anon7e96934cee9596b4_v_mk(anon7e96934cee9596b4_v_ctx: Context_v, anon7e96934cee9596b4_v_value: Ref)
+}
+
+// anonf7c9bc24d2f3c822, an anonymous struct, keyed by its fields
+adt anonf7c9bc24d2f3c822_v {
+  anonf7c9bc24d2f3c822_v_mk(anonf7c9bc24d2f3c822_v_ctx: Context_v, anonf7c9bc24d2f3c822_v_value: Bool)
+}
+
+// anonc42c4243046f22be, an anonymous struct, keyed by its fields
+adt anonc42c4243046f22be_v {
+  anonc42c4243046f22be_v_mk(anonc42c4243046f22be_v_ctx: Context_v, anonc42c4243046f22be_v_value: Flt)
+}
+
+// anon1b358548c771fabd, an anonymous struct, keyed by its fields
+adt anon1b358548c771fabd_v {
+  anon1b358548c771fabd_v_mk(anon1b358548c771fabd_v_ctx: Context_v, anon1b358548c771fabd_v_value: Int)
+}
+
+// anon6113c09bbd910a33, an anonymous struct, keyed by its fields
+adt anon6113c09bbd910a33_v {
+  anon6113c09bbd910a33_v_mk(anon6113c09bbd910a33_v_ctx: Context_v, anon6113c09bbd910a33_v_value: Seq[Int])
+}
+
+// anon3609e70f6923795c, an anonymous struct, keyed by its fields
+adt anon3609e70f6923795c_v {
+  anon3609e70f6923795c_v_mk(anon3609e70f6923795c_v_ctx: Context_v, anon3609e70f6923795c_v_value: Int)
+}
+
+// anon9e468ac07e8e8f6a, an anonymous struct, keyed by its fields
+adt anon9e468ac07e8e8f6a_v {
+  anon9e468ac07e8e8f6a_v_mk(anon9e468ac07e8e8f6a_v_t: Ref, anon9e468ac07e8e8f6a_v_negated: Bool, anon9e468ac07e8e8f6a_v_prefix: Seq[Int])
 }
 
 // What a function value captured, and who may open it.
@@ -790,13 +985,6 @@ function strLit_d247e48d04b97139(): Seq[Int]
   ensures result[20] == 112
   ensures result[21] == 101
 
-// A forget's held amounts, snapshotted per execution: the axiom makes
-// each one a non-negative permission, as a held one is.
-domain OpqP {
-  function opqP_opq_l181(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l181(sk, i) } opqP_opq_l181(sk, i) >= none }
-}
-
 // ---- declared outside this package ----
 // NewContext, declared in a sibling file: no contract, so it promises nothing
 method NewContext(a0: Ref)
@@ -805,13 +993,200 @@ method NewContext(a0: Ref)
 method Context_T(a0: Context_v)
   returns (r0: Ref)
 // *testingT, declared outside this file: its heap fields
-field testingT_buf: Ref
 // testingT by value, seen as an interface: an injective bridge
 domain Box_testingT {
   function box_testingT(v: testingT_v): Ref
   function unbox_testingT(r: Ref): testingT_v
   axiom { forall v: testingT_v :: {box_testingT(v)} unbox_testingT(box_testingT(v)) == v }
   axiom { forall v: testingT_v :: {box_testingT(v)} typeOf(box_testingT(v)) == 1 }
+}
+// *BooleanChecker, declared outside this file: its heap fields
+field BooleanChecker_ctx: Context_v
+field BooleanChecker_value: Bool
+// *Context, declared outside this file: its heap fields
+field Context_t: Ref
+field Context_negated: Bool
+field Context_prefix: Seq[Int]
+// *ErrorChecker, declared outside this file: its heap fields
+field ErrorChecker_ctx: Context_v
+field ErrorChecker_err: Ref
+// *FloatChecker, declared outside this file: its heap fields
+field FloatChecker_ctx: Context_v
+field FloatChecker_value: Flt
+// *IntChecker, declared outside this file: its heap fields
+field IntChecker_ctx: Context_v
+field IntChecker_value: Int
+// *MessageChecker, declared outside this file: its heap fields
+field MessageChecker_ctx: Context_v
+field MessageChecker_msg: Seq[Int]
+field MessageChecker_msgType: Seq[Int]
+// *StringChecker, declared outside this file: its heap fields
+field StringChecker_ctx: Context_v
+field StringChecker_value: Seq[Int]
+// *UintChecker, declared outside this file: its heap fields
+field UintChecker_ctx: Context_v
+field UintChecker_value: Int
+// *ValueChecker, declared outside this file: its heap fields
+field ValueChecker_ctx: Context_v
+field ValueChecker_value: Ref
+// *anon1537772a482d2456, declared outside this file: its heap fields
+field anon1537772a482d2456_buf: Ref
+// *anon8e4b8c492171bc62, declared outside this file: its heap fields
+// *anonc0f06959b1c17313, declared outside this file: its heap fields
+// *anon588cd01ef0e0d52a, declared outside this file: its heap fields
+// *anon7e96934cee9596b4, declared outside this file: its heap fields
+// *anonf7c9bc24d2f3c822, declared outside this file: its heap fields
+// *anonc42c4243046f22be, declared outside this file: its heap fields
+// *anon1b358548c771fabd, declared outside this file: its heap fields
+// *anon6113c09bbd910a33, declared outside this file: its heap fields
+// *anon3609e70f6923795c, declared outside this file: its heap fields
+// *anon9e468ac07e8e8f6a, declared outside this file: its heap fields
+// BooleanChecker by value, seen as an interface: an injective bridge
+domain Box_BooleanChecker {
+  function box_BooleanChecker(v: BooleanChecker_v): Ref
+  function unbox_BooleanChecker(r: Ref): BooleanChecker_v
+  axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} unbox_BooleanChecker(box_BooleanChecker(v)) == v }
+  axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} typeOf(box_BooleanChecker(v)) == 2 }
+}
+// Context by value, seen as an interface: an injective bridge
+domain Box_Context {
+  function box_Context(v: Context_v): Ref
+  function unbox_Context(r: Ref): Context_v
+  axiom { forall v: Context_v :: {box_Context(v)} unbox_Context(box_Context(v)) == v }
+  axiom { forall v: Context_v :: {box_Context(v)} typeOf(box_Context(v)) == 3 }
+}
+// ErrorChecker by value, seen as an interface: an injective bridge
+domain Box_ErrorChecker {
+  function box_ErrorChecker(v: ErrorChecker_v): Ref
+  function unbox_ErrorChecker(r: Ref): ErrorChecker_v
+  axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} unbox_ErrorChecker(box_ErrorChecker(v)) == v }
+  axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} typeOf(box_ErrorChecker(v)) == 4 }
+}
+// FloatChecker by value, seen as an interface: an injective bridge
+domain Box_FloatChecker {
+  function box_FloatChecker(v: FloatChecker_v): Ref
+  function unbox_FloatChecker(r: Ref): FloatChecker_v
+  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} unbox_FloatChecker(box_FloatChecker(v)) == v }
+  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} typeOf(box_FloatChecker(v)) == 5 }
+}
+// FuncChecker by value, seen as an interface: an injective bridge
+domain Box_FuncChecker {
+  function box_FuncChecker(v: FuncChecker_v): Ref
+  function unbox_FuncChecker(r: Ref): FuncChecker_v
+  axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} unbox_FuncChecker(box_FuncChecker(v)) == v }
+  axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} typeOf(box_FuncChecker(v)) == 6 }
+}
+// IntChecker by value, seen as an interface: an injective bridge
+domain Box_IntChecker {
+  function box_IntChecker(v: IntChecker_v): Ref
+  function unbox_IntChecker(r: Ref): IntChecker_v
+  axiom { forall v: IntChecker_v :: {box_IntChecker(v)} unbox_IntChecker(box_IntChecker(v)) == v }
+  axiom { forall v: IntChecker_v :: {box_IntChecker(v)} typeOf(box_IntChecker(v)) == 7 }
+}
+// MessageChecker by value, seen as an interface: an injective bridge
+domain Box_MessageChecker {
+  function box_MessageChecker(v: MessageChecker_v): Ref
+  function unbox_MessageChecker(r: Ref): MessageChecker_v
+  axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} unbox_MessageChecker(box_MessageChecker(v)) == v }
+  axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} typeOf(box_MessageChecker(v)) == 8 }
+}
+// StringChecker by value, seen as an interface: an injective bridge
+domain Box_StringChecker {
+  function box_StringChecker(v: StringChecker_v): Ref
+  function unbox_StringChecker(r: Ref): StringChecker_v
+  axiom { forall v: StringChecker_v :: {box_StringChecker(v)} unbox_StringChecker(box_StringChecker(v)) == v }
+  axiom { forall v: StringChecker_v :: {box_StringChecker(v)} typeOf(box_StringChecker(v)) == 9 }
+}
+// UintChecker by value, seen as an interface: an injective bridge
+domain Box_UintChecker {
+  function box_UintChecker(v: UintChecker_v): Ref
+  function unbox_UintChecker(r: Ref): UintChecker_v
+  axiom { forall v: UintChecker_v :: {box_UintChecker(v)} unbox_UintChecker(box_UintChecker(v)) == v }
+  axiom { forall v: UintChecker_v :: {box_UintChecker(v)} typeOf(box_UintChecker(v)) == 10 }
+}
+// ValueChecker by value, seen as an interface: an injective bridge
+domain Box_ValueChecker {
+  function box_ValueChecker(v: ValueChecker_v): Ref
+  function unbox_ValueChecker(r: Ref): ValueChecker_v
+  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} unbox_ValueChecker(box_ValueChecker(v)) == v }
+  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} typeOf(box_ValueChecker(v)) == 11 }
+}
+// anon1537772a482d2456 by value, seen as an interface: an injective bridge
+domain Box_anon1537772a482d2456 {
+  function box_anon1537772a482d2456(v: anon1537772a482d2456_v): Ref
+  function unbox_anon1537772a482d2456(r: Ref): anon1537772a482d2456_v
+  axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} unbox_anon1537772a482d2456(box_anon1537772a482d2456(v)) == v }
+  axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} typeOf(box_anon1537772a482d2456(v)) == 12 }
+}
+// anon8e4b8c492171bc62 by value, seen as an interface: an injective bridge
+domain Box_anon8e4b8c492171bc62 {
+  function box_anon8e4b8c492171bc62(v: anon8e4b8c492171bc62_v): Ref
+  function unbox_anon8e4b8c492171bc62(r: Ref): anon8e4b8c492171bc62_v
+  axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} unbox_anon8e4b8c492171bc62(box_anon8e4b8c492171bc62(v)) == v }
+  axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} typeOf(box_anon8e4b8c492171bc62(v)) == 13 }
+}
+// anonc0f06959b1c17313 by value, seen as an interface: an injective bridge
+domain Box_anonc0f06959b1c17313 {
+  function box_anonc0f06959b1c17313(v: anonc0f06959b1c17313_v): Ref
+  function unbox_anonc0f06959b1c17313(r: Ref): anonc0f06959b1c17313_v
+  axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} unbox_anonc0f06959b1c17313(box_anonc0f06959b1c17313(v)) == v }
+  axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} typeOf(box_anonc0f06959b1c17313(v)) == 14 }
+}
+// anon588cd01ef0e0d52a by value, seen as an interface: an injective bridge
+domain Box_anon588cd01ef0e0d52a {
+  function box_anon588cd01ef0e0d52a(v: anon588cd01ef0e0d52a_v): Ref
+  function unbox_anon588cd01ef0e0d52a(r: Ref): anon588cd01ef0e0d52a_v
+  axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} unbox_anon588cd01ef0e0d52a(box_anon588cd01ef0e0d52a(v)) == v }
+  axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} typeOf(box_anon588cd01ef0e0d52a(v)) == 15 }
+}
+// anon7e96934cee9596b4 by value, seen as an interface: an injective bridge
+domain Box_anon7e96934cee9596b4 {
+  function box_anon7e96934cee9596b4(v: anon7e96934cee9596b4_v): Ref
+  function unbox_anon7e96934cee9596b4(r: Ref): anon7e96934cee9596b4_v
+  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} unbox_anon7e96934cee9596b4(box_anon7e96934cee9596b4(v)) == v }
+  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} typeOf(box_anon7e96934cee9596b4(v)) == 16 }
+}
+// anonf7c9bc24d2f3c822 by value, seen as an interface: an injective bridge
+domain Box_anonf7c9bc24d2f3c822 {
+  function box_anonf7c9bc24d2f3c822(v: anonf7c9bc24d2f3c822_v): Ref
+  function unbox_anonf7c9bc24d2f3c822(r: Ref): anonf7c9bc24d2f3c822_v
+  axiom { forall v: anonf7c9bc24d2f3c822_v :: {box_anonf7c9bc24d2f3c822(v)} unbox_anonf7c9bc24d2f3c822(box_anonf7c9bc24d2f3c822(v)) == v }
+  axiom { forall v: anonf7c9bc24d2f3c822_v :: {box_anonf7c9bc24d2f3c822(v)} typeOf(box_anonf7c9bc24d2f3c822(v)) == 17 }
+}
+// anonc42c4243046f22be by value, seen as an interface: an injective bridge
+domain Box_anonc42c4243046f22be {
+  function box_anonc42c4243046f22be(v: anonc42c4243046f22be_v): Ref
+  function unbox_anonc42c4243046f22be(r: Ref): anonc42c4243046f22be_v
+  axiom { forall v: anonc42c4243046f22be_v :: {box_anonc42c4243046f22be(v)} unbox_anonc42c4243046f22be(box_anonc42c4243046f22be(v)) == v }
+  axiom { forall v: anonc42c4243046f22be_v :: {box_anonc42c4243046f22be(v)} typeOf(box_anonc42c4243046f22be(v)) == 18 }
+}
+// anon1b358548c771fabd by value, seen as an interface: an injective bridge
+domain Box_anon1b358548c771fabd {
+  function box_anon1b358548c771fabd(v: anon1b358548c771fabd_v): Ref
+  function unbox_anon1b358548c771fabd(r: Ref): anon1b358548c771fabd_v
+  axiom { forall v: anon1b358548c771fabd_v :: {box_anon1b358548c771fabd(v)} unbox_anon1b358548c771fabd(box_anon1b358548c771fabd(v)) == v }
+  axiom { forall v: anon1b358548c771fabd_v :: {box_anon1b358548c771fabd(v)} typeOf(box_anon1b358548c771fabd(v)) == 19 }
+}
+// anon6113c09bbd910a33 by value, seen as an interface: an injective bridge
+domain Box_anon6113c09bbd910a33 {
+  function box_anon6113c09bbd910a33(v: anon6113c09bbd910a33_v): Ref
+  function unbox_anon6113c09bbd910a33(r: Ref): anon6113c09bbd910a33_v
+  axiom { forall v: anon6113c09bbd910a33_v :: {box_anon6113c09bbd910a33(v)} unbox_anon6113c09bbd910a33(box_anon6113c09bbd910a33(v)) == v }
+  axiom { forall v: anon6113c09bbd910a33_v :: {box_anon6113c09bbd910a33(v)} typeOf(box_anon6113c09bbd910a33(v)) == 20 }
+}
+// anon3609e70f6923795c by value, seen as an interface: an injective bridge
+domain Box_anon3609e70f6923795c {
+  function box_anon3609e70f6923795c(v: anon3609e70f6923795c_v): Ref
+  function unbox_anon3609e70f6923795c(r: Ref): anon3609e70f6923795c_v
+  axiom { forall v: anon3609e70f6923795c_v :: {box_anon3609e70f6923795c(v)} unbox_anon3609e70f6923795c(box_anon3609e70f6923795c(v)) == v }
+  axiom { forall v: anon3609e70f6923795c_v :: {box_anon3609e70f6923795c(v)} typeOf(box_anon3609e70f6923795c(v)) == 21 }
+}
+// anon9e468ac07e8e8f6a by value, seen as an interface: an injective bridge
+domain Box_anon9e468ac07e8e8f6a {
+  function box_anon9e468ac07e8e8f6a(v: anon9e468ac07e8e8f6a_v): Ref
+  function unbox_anon9e468ac07e8e8f6a(r: Ref): anon9e468ac07e8e8f6a_v
+  axiom { forall v: anon9e468ac07e8e8f6a_v :: {box_anon9e468ac07e8e8f6a(v)} unbox_anon9e468ac07e8e8f6a(box_anon9e468ac07e8e8f6a(v)) == v }
+  axiom { forall v: anon9e468ac07e8e8f6a_v :: {box_anon9e468ac07e8e8f6a(v)} typeOf(box_anon9e468ac07e8e8f6a(v)) == 22 }
 }
 // ErrIncompatibleType, a package-level variable: any value of its type
 function glob_ErrIncompatibleType(): Ref
@@ -885,14 +1260,14 @@ method FuncChecker_Not(c: FuncChecker_v) returns (res0: FuncChecker_v)
 
 method handleCrossPanic(fn: Ref) returns (res0: Seq[Int], res1: Bool)
 {
-  var tmp195: Ref
+  var tmp6421: Ref
   var r: Ref
   var err: Ref
   var ok: Bool
-  var tmp196: Seq[Int]
+  var tmp6422: Seq[Int]
   var s: Seq[Int]
-  tmp195 := revive(fn)
-  r := tmp195
+  tmp6421 := revive(fn)
+  r := tmp6421
   if ((r == null)) {
     res0 := Seq[Int]()
     res1 := false
@@ -901,8 +1276,8 @@ method handleCrossPanic(fn: Ref) returns (res0: Seq[Int], res1: Bool)
   ok := (r != null && implIface(typeOf(r), -4))
   err := r
   if (ok) {
-    tmp196 := error_Error(err)
-    res0 := tmp196
+    tmp6422 := error_Error(err)
+    res0 := tmp6422
     res1 := true
     goto ret_end
   }

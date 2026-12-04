@@ -510,6 +510,40 @@ function addrset_ReadonlySet_Has(r: addrset_ReadonlySet_v, addr: Seq[Int]): Bool
   requires acc(ASet(r.addrset_ReadonlySet_v_set), wildcard)
   ensures result == amember(r.addrset_ReadonlySet_v_set, addr)
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -529,6 +563,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
@@ -571,6 +623,114 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
 // The DAO a council member set belongs to: distinct DAOs the realm holds never
 // share one (each New makes its own set).
 function membersOwner(s: Ref): Seq[Int]
@@ -583,6 +743,16 @@ adt gno__X2Eland__p__nt__commondao__v0_CommonDAO_v {
 // addrset_ReadonlySet, declared in another package
 adt addrset_ReadonlySet_v {
   addrset_ReadonlySet_v_mk(addrset_ReadonlySet_v_set: Ref)
+}
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
+}
+
+// time_Time, declared in another package
+adt time_Time_v {
+  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
 }
 
 // bptree_BPTree, declared in another package
@@ -693,13 +863,10 @@ method getDAO(daoID: Int) returns (res0: Ref)
   ensures (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} bstored(globals().glob_daos, k) == old(bstored(globals().glob_daos, k)))
   ensures (forall v: Ref :: {bkeyOf(globals().glob_daos, v)} bkeyOf(globals().glob_daos, v) == old(bkeyOf(globals().glob_daos, v)))
 {
-  var tmp0: Seq[Int]
-  var tmp1: Ref
-  var tmp2: Ref
-  var tmp3: Ref
-  var held4: Perm
-  var held5: Perm
-  var held6: Perm
+  var tmp3: Seq[Int]
+  var tmp4: Ref
+  var tmp5: Ref
+  var tmp6: Ref
   var held7: Perm
   var held8: Perm
   var held9: Perm
@@ -723,6 +890,9 @@ method getDAO(daoID: Int) returns (res0: Ref)
   var held27: Perm
   var held28: Perm
   var held29: Perm
+  var held30: Perm
+  var held31: Perm
+  var held32: Perm
   var key: Seq[Int]
   var v: Ref
   inhale inU64(daoID)
@@ -733,105 +903,105 @@ method getDAO(daoID: Int) returns (res0: Ref)
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> membersOwner((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council) == k)))) // a call that may re-enter owes the invariant
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard))))) // a call that may re-enter owes the invariant
   assert (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} ((bstored(globals().glob_invites, a) != null ==> typeOf(bstored(globals().glob_invites, a)) == -3) && ((bstored(globals().glob_invites, a) != null ==> |unboxStr(bstored(globals().glob_invites, a))| >= 0)))) // a call that may re-enter owes the invariant
-  tmp0 := makeIDKey(daoID)
+  tmp3 := makeIDKey(daoID)
   if (perm(globals().glob_creators) > none) {
-    tmp1 := globals().glob_creators
+    tmp4 := globals().glob_creators
   } else {
-    tmp1 := null
+    tmp4 := null
   }
   if (perm(globals().glob_daos) > none) {
-    tmp2 := globals().glob_daos
+    tmp5 := globals().glob_daos
   } else {
-    tmp2 := null
+    tmp5 := null
   }
   if (perm(globals().glob_invites) > none) {
-    tmp3 := globals().glob_invites
+    tmp6 := globals().glob_invites
   } else {
-    tmp3 := null
+    tmp6 := null
   }
   slot_reentry()
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard)))))
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard)))))
-  held4 := 1/1
-  exhale acc(BTree(globals().glob_creators), held4) // a call through an interface can re-enter and change this
-  held5 := 2/1
-  exhale acc(BTree(globals().glob_daos), held5) // a call through an interface can re-enter and change this
-  held6 := 1/1
-  exhale acc(BTree(globals().glob_invites), held6) // a call through an interface can re-enter and change this
-  held7 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held7) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_creators, held7)
-  held8 := perm(tmp1.bptree_BPTree_fanout)
-  exhale acc(tmp1.bptree_BPTree_fanout, held8) // a call through an interface can re-enter and change this
-  inhale acc(tmp1.bptree_BPTree_fanout, held8)
-  held9 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held9) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_daos, held9)
-  held10 := perm(tmp2.bptree_BPTree_fanout)
-  exhale acc(tmp2.bptree_BPTree_fanout, held10) // a call through an interface can re-enter and change this
-  inhale acc(tmp2.bptree_BPTree_fanout, held10)
-  held11 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held11) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_executing, held11)
-  held12 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held12) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_invites, held12)
-  held13 := perm(tmp3.bptree_BPTree_fanout)
-  exhale acc(tmp3.bptree_BPTree_fanout, held13) // a call through an interface can re-enter and change this
-  inhale acc(tmp3.bptree_BPTree_fanout, held13)
-  if (held4 > none) { inhale acc(BTree(globals().glob_creators), held4) }
-  if (held5 > none) { inhale acc(BTree(globals().glob_daos), held5) }
-  if (held6 > none) { inhale acc(BTree(globals().glob_invites), held6) }
+  held7 := 1/1
+  exhale acc(BTree(globals().glob_creators), held7) // a call through an interface can re-enter and change this
+  held8 := 2/1
+  exhale acc(BTree(globals().glob_daos), held8) // a call through an interface can re-enter and change this
+  held9 := 1/1
+  exhale acc(BTree(globals().glob_invites), held9) // a call through an interface can re-enter and change this
+  held10 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held10) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_creators, held10)
+  held11 := perm(tmp4.bptree_BPTree_fanout)
+  exhale acc(tmp4.bptree_BPTree_fanout, held11) // a call through an interface can re-enter and change this
+  inhale acc(tmp4.bptree_BPTree_fanout, held11)
+  held12 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held12) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_daos, held12)
+  held13 := perm(tmp5.bptree_BPTree_fanout)
+  exhale acc(tmp5.bptree_BPTree_fanout, held13) // a call through an interface can re-enter and change this
+  inhale acc(tmp5.bptree_BPTree_fanout, held13)
   held14 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held14) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_executing, held14) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_executing, held14)
-  held15 := 1/1
-  exhale acc(BTree(globals().glob_creators), held15) // opaque call: only private locals keep their facts
-  held16 := 2/1
-  exhale acc(BTree(globals().glob_daos), held16) // opaque call: only private locals keep their facts
-  held17 := 1/1
-  exhale acc(BTree(globals().glob_invites), held17) // opaque call: only private locals keep their facts
-  if (held15 > none) { inhale acc(BTree(globals().glob_creators), held15) }
-  if (held16 > none) { inhale acc(BTree(globals().glob_daos), held16) }
-  if (held17 > none) { inhale acc(BTree(globals().glob_invites), held17) }
-  held18 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held18) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_creators, held18)
-  held19 := perm(tmp1.bptree_BPTree_root)
-  exhale acc(tmp1.bptree_BPTree_root, held19) // opaque call: only private locals keep their facts
-  inhale acc(tmp1.bptree_BPTree_root, held19)
-  held20 := perm(tmp1.bptree_BPTree_size)
-  exhale acc(tmp1.bptree_BPTree_size, held20) // opaque call: only private locals keep their facts
-  inhale acc(tmp1.bptree_BPTree_size, held20)
-  held21 := perm(tmp1.bptree_BPTree_fanout)
-  exhale acc(tmp1.bptree_BPTree_fanout, held21) // opaque call: only private locals keep their facts
-  inhale acc(tmp1.bptree_BPTree_fanout, held21)
-  held22 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held22) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_daos, held22)
-  held23 := perm(tmp2.bptree_BPTree_root)
-  exhale acc(tmp2.bptree_BPTree_root, held23) // opaque call: only private locals keep their facts
-  inhale acc(tmp2.bptree_BPTree_root, held23)
-  held24 := perm(tmp2.bptree_BPTree_size)
-  exhale acc(tmp2.bptree_BPTree_size, held24) // opaque call: only private locals keep their facts
-  inhale acc(tmp2.bptree_BPTree_size, held24)
-  held25 := perm(tmp2.bptree_BPTree_fanout)
-  exhale acc(tmp2.bptree_BPTree_fanout, held25) // opaque call: only private locals keep their facts
-  inhale acc(tmp2.bptree_BPTree_fanout, held25)
-  held26 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held26) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_invites, held26)
-  held27 := perm(tmp3.bptree_BPTree_root)
-  exhale acc(tmp3.bptree_BPTree_root, held27) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.bptree_BPTree_root, held27)
-  held28 := perm(tmp3.bptree_BPTree_size)
-  exhale acc(tmp3.bptree_BPTree_size, held28) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.bptree_BPTree_size, held28)
-  held29 := perm(tmp3.bptree_BPTree_fanout)
-  exhale acc(tmp3.bptree_BPTree_fanout, held29) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.bptree_BPTree_fanout, held29)
+  held15 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held15) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_invites, held15)
+  held16 := perm(tmp6.bptree_BPTree_fanout)
+  exhale acc(tmp6.bptree_BPTree_fanout, held16) // a call through an interface can re-enter and change this
+  inhale acc(tmp6.bptree_BPTree_fanout, held16)
+  if (held7 > none) { inhale acc(BTree(globals().glob_creators), held7) }
+  if (held8 > none) { inhale acc(BTree(globals().glob_daos), held8) }
+  if (held9 > none) { inhale acc(BTree(globals().glob_invites), held9) }
+  held17 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held17) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held17)
+  held18 := 1/1
+  exhale acc(BTree(globals().glob_creators), held18) // opaque call: only private locals keep their facts
+  held19 := 2/1
+  exhale acc(BTree(globals().glob_daos), held19) // opaque call: only private locals keep their facts
+  held20 := 1/1
+  exhale acc(BTree(globals().glob_invites), held20) // opaque call: only private locals keep their facts
+  if (held18 > none) { inhale acc(BTree(globals().glob_creators), held18) }
+  if (held19 > none) { inhale acc(BTree(globals().glob_daos), held19) }
+  if (held20 > none) { inhale acc(BTree(globals().glob_invites), held20) }
+  held21 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held21) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_creators, held21)
+  held22 := perm(tmp4.bptree_BPTree_root)
+  exhale acc(tmp4.bptree_BPTree_root, held22) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.bptree_BPTree_root, held22)
+  held23 := perm(tmp4.bptree_BPTree_size)
+  exhale acc(tmp4.bptree_BPTree_size, held23) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.bptree_BPTree_size, held23)
+  held24 := perm(tmp4.bptree_BPTree_fanout)
+  exhale acc(tmp4.bptree_BPTree_fanout, held24) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.bptree_BPTree_fanout, held24)
+  held25 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held25) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_daos, held25)
+  held26 := perm(tmp5.bptree_BPTree_root)
+  exhale acc(tmp5.bptree_BPTree_root, held26) // opaque call: only private locals keep their facts
+  inhale acc(tmp5.bptree_BPTree_root, held26)
+  held27 := perm(tmp5.bptree_BPTree_size)
+  exhale acc(tmp5.bptree_BPTree_size, held27) // opaque call: only private locals keep their facts
+  inhale acc(tmp5.bptree_BPTree_size, held27)
+  held28 := perm(tmp5.bptree_BPTree_fanout)
+  exhale acc(tmp5.bptree_BPTree_fanout, held28) // opaque call: only private locals keep their facts
+  inhale acc(tmp5.bptree_BPTree_fanout, held28)
+  held29 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held29) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_invites, held29)
+  held30 := perm(tmp6.bptree_BPTree_root)
+  exhale acc(tmp6.bptree_BPTree_root, held30) // opaque call: only private locals keep their facts
+  inhale acc(tmp6.bptree_BPTree_root, held30)
+  held31 := perm(tmp6.bptree_BPTree_size)
+  exhale acc(tmp6.bptree_BPTree_size, held31) // opaque call: only private locals keep their facts
+  inhale acc(tmp6.bptree_BPTree_size, held31)
+  held32 := perm(tmp6.bptree_BPTree_fanout)
+  exhale acc(tmp6.bptree_BPTree_fanout, held32) // opaque call: only private locals keep their facts
+  inhale acc(tmp6.bptree_BPTree_fanout, held32)
   label opq_w1
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
@@ -841,7 +1011,7 @@ method getDAO(daoID: Int) returns (res0: Ref)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  key := tmp0
+  key := tmp3
   v := bptree_BPTree_Get(globals().glob_daos, key)
   if ((v != null)) {
     assert (typeOf(v) == 2 || v == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())
@@ -877,13 +1047,10 @@ method mustGetDAO(daoID: Int) returns (res0: Ref)
   ensures (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} bstored(globals().glob_daos, k) == old(bstored(globals().glob_daos, k)))
   ensures (forall v: Ref :: {bkeyOf(globals().glob_daos, v)} bkeyOf(globals().glob_daos, v) == old(bkeyOf(globals().glob_daos, v)))
 {
-  var tmp30: Ref
-  var tmp31: Ref
-  var tmp32: Ref
   var tmp33: Ref
-  var held34: Perm
-  var held35: Perm
-  var held36: Perm
+  var tmp34: Ref
+  var tmp35: Ref
+  var tmp36: Ref
   var held37: Perm
   var held38: Perm
   var held39: Perm
@@ -907,6 +1074,9 @@ method mustGetDAO(daoID: Int) returns (res0: Ref)
   var held57: Perm
   var held58: Perm
   var held59: Perm
+  var held60: Perm
+  var held61: Perm
+  var held62: Perm
   var dao: Ref
   inhale inU64(daoID)
   assert acc(BTree(globals().glob_daos)) && acc(BTree(globals().glob_invites)) && acc(BTree(globals().glob_creators)) // a call that may re-enter owes the invariant
@@ -916,105 +1086,105 @@ method mustGetDAO(daoID: Int) returns (res0: Ref)
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> membersOwner((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council) == k)))) // a call that may re-enter owes the invariant
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard))))) // a call that may re-enter owes the invariant
   assert (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} ((bstored(globals().glob_invites, a) != null ==> typeOf(bstored(globals().glob_invites, a)) == -3) && ((bstored(globals().glob_invites, a) != null ==> |unboxStr(bstored(globals().glob_invites, a))| >= 0)))) // a call that may re-enter owes the invariant
-  tmp30 := getDAO(daoID)
+  tmp33 := getDAO(daoID)
   if (perm(globals().glob_creators) > none) {
-    tmp31 := globals().glob_creators
+    tmp34 := globals().glob_creators
   } else {
-    tmp31 := null
+    tmp34 := null
   }
   if (perm(globals().glob_daos) > none) {
-    tmp32 := globals().glob_daos
+    tmp35 := globals().glob_daos
   } else {
-    tmp32 := null
+    tmp35 := null
   }
   if (perm(globals().glob_invites) > none) {
-    tmp33 := globals().glob_invites
+    tmp36 := globals().glob_invites
   } else {
-    tmp33 := null
+    tmp36 := null
   }
   slot_reentry()
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard)))))
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard)))))
-  held34 := 1/1
-  exhale acc(BTree(globals().glob_creators), held34) // a call through an interface can re-enter and change this
-  held35 := 2/1
-  exhale acc(BTree(globals().glob_daos), held35) // a call through an interface can re-enter and change this
-  held36 := 1/1
-  exhale acc(BTree(globals().glob_invites), held36) // a call through an interface can re-enter and change this
-  held37 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held37) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_creators, held37)
-  held38 := perm(tmp31.bptree_BPTree_fanout)
-  exhale acc(tmp31.bptree_BPTree_fanout, held38) // a call through an interface can re-enter and change this
-  inhale acc(tmp31.bptree_BPTree_fanout, held38)
-  held39 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held39) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_daos, held39)
-  held40 := perm(tmp32.bptree_BPTree_fanout)
-  exhale acc(tmp32.bptree_BPTree_fanout, held40) // a call through an interface can re-enter and change this
-  inhale acc(tmp32.bptree_BPTree_fanout, held40)
-  held41 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held41) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_executing, held41)
-  held42 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held42) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_invites, held42)
-  held43 := perm(tmp33.bptree_BPTree_fanout)
-  exhale acc(tmp33.bptree_BPTree_fanout, held43) // a call through an interface can re-enter and change this
-  inhale acc(tmp33.bptree_BPTree_fanout, held43)
-  if (held34 > none) { inhale acc(BTree(globals().glob_creators), held34) }
-  if (held35 > none) { inhale acc(BTree(globals().glob_daos), held35) }
-  if (held36 > none) { inhale acc(BTree(globals().glob_invites), held36) }
+  held37 := 1/1
+  exhale acc(BTree(globals().glob_creators), held37) // a call through an interface can re-enter and change this
+  held38 := 2/1
+  exhale acc(BTree(globals().glob_daos), held38) // a call through an interface can re-enter and change this
+  held39 := 1/1
+  exhale acc(BTree(globals().glob_invites), held39) // a call through an interface can re-enter and change this
+  held40 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held40) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_creators, held40)
+  held41 := perm(tmp34.bptree_BPTree_fanout)
+  exhale acc(tmp34.bptree_BPTree_fanout, held41) // a call through an interface can re-enter and change this
+  inhale acc(tmp34.bptree_BPTree_fanout, held41)
+  held42 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held42) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_daos, held42)
+  held43 := perm(tmp35.bptree_BPTree_fanout)
+  exhale acc(tmp35.bptree_BPTree_fanout, held43) // a call through an interface can re-enter and change this
+  inhale acc(tmp35.bptree_BPTree_fanout, held43)
   held44 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held44) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_executing, held44) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_executing, held44)
-  held45 := 1/1
-  exhale acc(BTree(globals().glob_creators), held45) // opaque call: only private locals keep their facts
-  held46 := 2/1
-  exhale acc(BTree(globals().glob_daos), held46) // opaque call: only private locals keep their facts
-  held47 := 1/1
-  exhale acc(BTree(globals().glob_invites), held47) // opaque call: only private locals keep their facts
-  if (held45 > none) { inhale acc(BTree(globals().glob_creators), held45) }
-  if (held46 > none) { inhale acc(BTree(globals().glob_daos), held46) }
-  if (held47 > none) { inhale acc(BTree(globals().glob_invites), held47) }
-  held48 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held48) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_creators, held48)
-  held49 := perm(tmp31.bptree_BPTree_root)
-  exhale acc(tmp31.bptree_BPTree_root, held49) // opaque call: only private locals keep their facts
-  inhale acc(tmp31.bptree_BPTree_root, held49)
-  held50 := perm(tmp31.bptree_BPTree_size)
-  exhale acc(tmp31.bptree_BPTree_size, held50) // opaque call: only private locals keep their facts
-  inhale acc(tmp31.bptree_BPTree_size, held50)
-  held51 := perm(tmp31.bptree_BPTree_fanout)
-  exhale acc(tmp31.bptree_BPTree_fanout, held51) // opaque call: only private locals keep their facts
-  inhale acc(tmp31.bptree_BPTree_fanout, held51)
-  held52 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held52) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_daos, held52)
-  held53 := perm(tmp32.bptree_BPTree_root)
-  exhale acc(tmp32.bptree_BPTree_root, held53) // opaque call: only private locals keep their facts
-  inhale acc(tmp32.bptree_BPTree_root, held53)
-  held54 := perm(tmp32.bptree_BPTree_size)
-  exhale acc(tmp32.bptree_BPTree_size, held54) // opaque call: only private locals keep their facts
-  inhale acc(tmp32.bptree_BPTree_size, held54)
-  held55 := perm(tmp32.bptree_BPTree_fanout)
-  exhale acc(tmp32.bptree_BPTree_fanout, held55) // opaque call: only private locals keep their facts
-  inhale acc(tmp32.bptree_BPTree_fanout, held55)
-  held56 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held56) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_invites, held56)
-  held57 := perm(tmp33.bptree_BPTree_root)
-  exhale acc(tmp33.bptree_BPTree_root, held57) // opaque call: only private locals keep their facts
-  inhale acc(tmp33.bptree_BPTree_root, held57)
-  held58 := perm(tmp33.bptree_BPTree_size)
-  exhale acc(tmp33.bptree_BPTree_size, held58) // opaque call: only private locals keep their facts
-  inhale acc(tmp33.bptree_BPTree_size, held58)
-  held59 := perm(tmp33.bptree_BPTree_fanout)
-  exhale acc(tmp33.bptree_BPTree_fanout, held59) // opaque call: only private locals keep their facts
-  inhale acc(tmp33.bptree_BPTree_fanout, held59)
+  held45 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held45) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_invites, held45)
+  held46 := perm(tmp36.bptree_BPTree_fanout)
+  exhale acc(tmp36.bptree_BPTree_fanout, held46) // a call through an interface can re-enter and change this
+  inhale acc(tmp36.bptree_BPTree_fanout, held46)
+  if (held37 > none) { inhale acc(BTree(globals().glob_creators), held37) }
+  if (held38 > none) { inhale acc(BTree(globals().glob_daos), held38) }
+  if (held39 > none) { inhale acc(BTree(globals().glob_invites), held39) }
+  held47 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held47) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held47)
+  held48 := 1/1
+  exhale acc(BTree(globals().glob_creators), held48) // opaque call: only private locals keep their facts
+  held49 := 2/1
+  exhale acc(BTree(globals().glob_daos), held49) // opaque call: only private locals keep their facts
+  held50 := 1/1
+  exhale acc(BTree(globals().glob_invites), held50) // opaque call: only private locals keep their facts
+  if (held48 > none) { inhale acc(BTree(globals().glob_creators), held48) }
+  if (held49 > none) { inhale acc(BTree(globals().glob_daos), held49) }
+  if (held50 > none) { inhale acc(BTree(globals().glob_invites), held50) }
+  held51 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held51) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_creators, held51)
+  held52 := perm(tmp34.bptree_BPTree_root)
+  exhale acc(tmp34.bptree_BPTree_root, held52) // opaque call: only private locals keep their facts
+  inhale acc(tmp34.bptree_BPTree_root, held52)
+  held53 := perm(tmp34.bptree_BPTree_size)
+  exhale acc(tmp34.bptree_BPTree_size, held53) // opaque call: only private locals keep their facts
+  inhale acc(tmp34.bptree_BPTree_size, held53)
+  held54 := perm(tmp34.bptree_BPTree_fanout)
+  exhale acc(tmp34.bptree_BPTree_fanout, held54) // opaque call: only private locals keep their facts
+  inhale acc(tmp34.bptree_BPTree_fanout, held54)
+  held55 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held55) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_daos, held55)
+  held56 := perm(tmp35.bptree_BPTree_root)
+  exhale acc(tmp35.bptree_BPTree_root, held56) // opaque call: only private locals keep their facts
+  inhale acc(tmp35.bptree_BPTree_root, held56)
+  held57 := perm(tmp35.bptree_BPTree_size)
+  exhale acc(tmp35.bptree_BPTree_size, held57) // opaque call: only private locals keep their facts
+  inhale acc(tmp35.bptree_BPTree_size, held57)
+  held58 := perm(tmp35.bptree_BPTree_fanout)
+  exhale acc(tmp35.bptree_BPTree_fanout, held58) // opaque call: only private locals keep their facts
+  inhale acc(tmp35.bptree_BPTree_fanout, held58)
+  held59 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held59) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_invites, held59)
+  held60 := perm(tmp36.bptree_BPTree_root)
+  exhale acc(tmp36.bptree_BPTree_root, held60) // opaque call: only private locals keep their facts
+  inhale acc(tmp36.bptree_BPTree_root, held60)
+  held61 := perm(tmp36.bptree_BPTree_size)
+  exhale acc(tmp36.bptree_BPTree_size, held61) // opaque call: only private locals keep their facts
+  inhale acc(tmp36.bptree_BPTree_size, held61)
+  held62 := perm(tmp36.bptree_BPTree_fanout)
+  exhale acc(tmp36.bptree_BPTree_fanout, held62) // opaque call: only private locals keep their facts
+  inhale acc(tmp36.bptree_BPTree_fanout, held62)
   label opq_w4
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w4](perm(BTree(opq_q0))))
@@ -1024,7 +1194,7 @@ method mustGetDAO(daoID: Int) returns (res0: Ref)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  dao := tmp30
+  dao := tmp33
   if ((dao == null)) {
     assume false // panic
   }
@@ -1049,13 +1219,10 @@ method makeIDKey(daoID: Int) returns (res0: Seq[Int])
   ensures (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard)))))
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} ((bstored(globals().glob_invites, a) != null ==> typeOf(bstored(globals().glob_invites, a)) == -3) && ((bstored(globals().glob_invites, a) != null ==> |unboxStr(bstored(globals().glob_invites, a))| >= 0))))
 {
-  var tmp60: Seq[Int]
-  var tmp61: Ref
-  var tmp62: Ref
-  var tmp63: Ref
-  var held64: Perm
-  var held65: Perm
-  var held66: Perm
+  var tmp63: Seq[Int]
+  var tmp64: Ref
+  var tmp65: Ref
+  var tmp66: Ref
   var held67: Perm
   var held68: Perm
   var held69: Perm
@@ -1079,6 +1246,9 @@ method makeIDKey(daoID: Int) returns (res0: Seq[Int])
   var held87: Perm
   var held88: Perm
   var held89: Perm
+  var held90: Perm
+  var held91: Perm
+  var held92: Perm
   inhale inU64(daoID)
   assert acc(BTree(globals().glob_daos)) && acc(BTree(globals().glob_invites)) && acc(BTree(globals().glob_creators)) // a call that may re-enter owes the invariant
   assert acc(globals().glob_daos.bptree_BPTree_fanout) && acc(globals().glob_invites.bptree_BPTree_fanout) && acc(globals().glob_creators.bptree_BPTree_fanout) // a call that may re-enter owes the invariant
@@ -1087,105 +1257,105 @@ method makeIDKey(daoID: Int) returns (res0: Seq[Int])
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> membersOwner((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council) == k)))) // a call that may re-enter owes the invariant
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard))))) // a call that may re-enter owes the invariant
   assert (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} ((bstored(globals().glob_invites, a) != null ==> typeOf(bstored(globals().glob_invites, a)) == -3) && ((bstored(globals().glob_invites, a) != null ==> |unboxStr(bstored(globals().glob_invites, a))| >= 0)))) // a call that may re-enter owes the invariant
-  tmp60 := seqid_ID_String(daoID)
+  tmp63 := seqid_ID_String(daoID)
   if (perm(globals().glob_creators) > none) {
-    tmp61 := globals().glob_creators
+    tmp64 := globals().glob_creators
   } else {
-    tmp61 := null
+    tmp64 := null
   }
   if (perm(globals().glob_daos) > none) {
-    tmp62 := globals().glob_daos
+    tmp65 := globals().glob_daos
   } else {
-    tmp62 := null
+    tmp65 := null
   }
   if (perm(globals().glob_invites) > none) {
-    tmp63 := globals().glob_invites
+    tmp66 := globals().glob_invites
   } else {
-    tmp63 := null
+    tmp66 := null
   }
   slot_reentry()
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard)))))
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard)))))
-  held64 := 1/1
-  exhale acc(BTree(globals().glob_creators), held64) // a call through an interface can re-enter and change this
-  held65 := 1/1
-  exhale acc(BTree(globals().glob_daos), held65) // a call through an interface can re-enter and change this
-  held66 := 1/1
-  exhale acc(BTree(globals().glob_invites), held66) // a call through an interface can re-enter and change this
-  held67 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held67) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_creators, held67)
-  held68 := perm(tmp61.bptree_BPTree_fanout)
-  exhale acc(tmp61.bptree_BPTree_fanout, held68) // a call through an interface can re-enter and change this
-  inhale acc(tmp61.bptree_BPTree_fanout, held68)
-  held69 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held69) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_daos, held69)
-  held70 := perm(tmp62.bptree_BPTree_fanout)
-  exhale acc(tmp62.bptree_BPTree_fanout, held70) // a call through an interface can re-enter and change this
-  inhale acc(tmp62.bptree_BPTree_fanout, held70)
-  held71 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held71) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_executing, held71)
-  held72 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held72) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_invites, held72)
-  held73 := perm(tmp63.bptree_BPTree_fanout)
-  exhale acc(tmp63.bptree_BPTree_fanout, held73) // a call through an interface can re-enter and change this
-  inhale acc(tmp63.bptree_BPTree_fanout, held73)
-  if (held64 > none) { inhale acc(BTree(globals().glob_creators), held64) }
-  if (held65 > none) { inhale acc(BTree(globals().glob_daos), held65) }
-  if (held66 > none) { inhale acc(BTree(globals().glob_invites), held66) }
+  held67 := 1/1
+  exhale acc(BTree(globals().glob_creators), held67) // a call through an interface can re-enter and change this
+  held68 := 1/1
+  exhale acc(BTree(globals().glob_daos), held68) // a call through an interface can re-enter and change this
+  held69 := 1/1
+  exhale acc(BTree(globals().glob_invites), held69) // a call through an interface can re-enter and change this
+  held70 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held70) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_creators, held70)
+  held71 := perm(tmp64.bptree_BPTree_fanout)
+  exhale acc(tmp64.bptree_BPTree_fanout, held71) // a call through an interface can re-enter and change this
+  inhale acc(tmp64.bptree_BPTree_fanout, held71)
+  held72 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held72) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_daos, held72)
+  held73 := perm(tmp65.bptree_BPTree_fanout)
+  exhale acc(tmp65.bptree_BPTree_fanout, held73) // a call through an interface can re-enter and change this
+  inhale acc(tmp65.bptree_BPTree_fanout, held73)
   held74 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held74) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_executing, held74) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_executing, held74)
-  held75 := 1/1
-  exhale acc(BTree(globals().glob_creators), held75) // opaque call: only private locals keep their facts
-  held76 := 1/1
-  exhale acc(BTree(globals().glob_daos), held76) // opaque call: only private locals keep their facts
-  held77 := 1/1
-  exhale acc(BTree(globals().glob_invites), held77) // opaque call: only private locals keep their facts
-  if (held75 > none) { inhale acc(BTree(globals().glob_creators), held75) }
-  if (held76 > none) { inhale acc(BTree(globals().glob_daos), held76) }
-  if (held77 > none) { inhale acc(BTree(globals().glob_invites), held77) }
-  held78 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held78) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_creators, held78)
-  held79 := perm(tmp61.bptree_BPTree_root)
-  exhale acc(tmp61.bptree_BPTree_root, held79) // opaque call: only private locals keep their facts
-  inhale acc(tmp61.bptree_BPTree_root, held79)
-  held80 := perm(tmp61.bptree_BPTree_size)
-  exhale acc(tmp61.bptree_BPTree_size, held80) // opaque call: only private locals keep their facts
-  inhale acc(tmp61.bptree_BPTree_size, held80)
-  held81 := perm(tmp61.bptree_BPTree_fanout)
-  exhale acc(tmp61.bptree_BPTree_fanout, held81) // opaque call: only private locals keep their facts
-  inhale acc(tmp61.bptree_BPTree_fanout, held81)
-  held82 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held82) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_daos, held82)
-  held83 := perm(tmp62.bptree_BPTree_root)
-  exhale acc(tmp62.bptree_BPTree_root, held83) // opaque call: only private locals keep their facts
-  inhale acc(tmp62.bptree_BPTree_root, held83)
-  held84 := perm(tmp62.bptree_BPTree_size)
-  exhale acc(tmp62.bptree_BPTree_size, held84) // opaque call: only private locals keep their facts
-  inhale acc(tmp62.bptree_BPTree_size, held84)
-  held85 := perm(tmp62.bptree_BPTree_fanout)
-  exhale acc(tmp62.bptree_BPTree_fanout, held85) // opaque call: only private locals keep their facts
-  inhale acc(tmp62.bptree_BPTree_fanout, held85)
-  held86 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held86) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_invites, held86)
-  held87 := perm(tmp63.bptree_BPTree_root)
-  exhale acc(tmp63.bptree_BPTree_root, held87) // opaque call: only private locals keep their facts
-  inhale acc(tmp63.bptree_BPTree_root, held87)
-  held88 := perm(tmp63.bptree_BPTree_size)
-  exhale acc(tmp63.bptree_BPTree_size, held88) // opaque call: only private locals keep their facts
-  inhale acc(tmp63.bptree_BPTree_size, held88)
-  held89 := perm(tmp63.bptree_BPTree_fanout)
-  exhale acc(tmp63.bptree_BPTree_fanout, held89) // opaque call: only private locals keep their facts
-  inhale acc(tmp63.bptree_BPTree_fanout, held89)
+  held75 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held75) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_invites, held75)
+  held76 := perm(tmp66.bptree_BPTree_fanout)
+  exhale acc(tmp66.bptree_BPTree_fanout, held76) // a call through an interface can re-enter and change this
+  inhale acc(tmp66.bptree_BPTree_fanout, held76)
+  if (held67 > none) { inhale acc(BTree(globals().glob_creators), held67) }
+  if (held68 > none) { inhale acc(BTree(globals().glob_daos), held68) }
+  if (held69 > none) { inhale acc(BTree(globals().glob_invites), held69) }
+  held77 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held77) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held77)
+  held78 := 1/1
+  exhale acc(BTree(globals().glob_creators), held78) // opaque call: only private locals keep their facts
+  held79 := 1/1
+  exhale acc(BTree(globals().glob_daos), held79) // opaque call: only private locals keep their facts
+  held80 := 1/1
+  exhale acc(BTree(globals().glob_invites), held80) // opaque call: only private locals keep their facts
+  if (held78 > none) { inhale acc(BTree(globals().glob_creators), held78) }
+  if (held79 > none) { inhale acc(BTree(globals().glob_daos), held79) }
+  if (held80 > none) { inhale acc(BTree(globals().glob_invites), held80) }
+  held81 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held81) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_creators, held81)
+  held82 := perm(tmp64.bptree_BPTree_root)
+  exhale acc(tmp64.bptree_BPTree_root, held82) // opaque call: only private locals keep their facts
+  inhale acc(tmp64.bptree_BPTree_root, held82)
+  held83 := perm(tmp64.bptree_BPTree_size)
+  exhale acc(tmp64.bptree_BPTree_size, held83) // opaque call: only private locals keep their facts
+  inhale acc(tmp64.bptree_BPTree_size, held83)
+  held84 := perm(tmp64.bptree_BPTree_fanout)
+  exhale acc(tmp64.bptree_BPTree_fanout, held84) // opaque call: only private locals keep their facts
+  inhale acc(tmp64.bptree_BPTree_fanout, held84)
+  held85 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held85) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_daos, held85)
+  held86 := perm(tmp65.bptree_BPTree_root)
+  exhale acc(tmp65.bptree_BPTree_root, held86) // opaque call: only private locals keep their facts
+  inhale acc(tmp65.bptree_BPTree_root, held86)
+  held87 := perm(tmp65.bptree_BPTree_size)
+  exhale acc(tmp65.bptree_BPTree_size, held87) // opaque call: only private locals keep their facts
+  inhale acc(tmp65.bptree_BPTree_size, held87)
+  held88 := perm(tmp65.bptree_BPTree_fanout)
+  exhale acc(tmp65.bptree_BPTree_fanout, held88) // opaque call: only private locals keep their facts
+  inhale acc(tmp65.bptree_BPTree_fanout, held88)
+  held89 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held89) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_invites, held89)
+  held90 := perm(tmp66.bptree_BPTree_root)
+  exhale acc(tmp66.bptree_BPTree_root, held90) // opaque call: only private locals keep their facts
+  inhale acc(tmp66.bptree_BPTree_root, held90)
+  held91 := perm(tmp66.bptree_BPTree_size)
+  exhale acc(tmp66.bptree_BPTree_size, held91) // opaque call: only private locals keep their facts
+  inhale acc(tmp66.bptree_BPTree_size, held91)
+  held92 := perm(tmp66.bptree_BPTree_fanout)
+  exhale acc(tmp66.bptree_BPTree_fanout, held92) // opaque call: only private locals keep their facts
+  inhale acc(tmp66.bptree_BPTree_fanout, held92)
   label opq_w7
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w7](perm(BTree(opq_q0))))
@@ -1195,7 +1365,7 @@ method makeIDKey(daoID: Int) returns (res0: Seq[Int])
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  res0 := tmp60
+  res0 := tmp63
 }
 
 method isCreator(addr: Seq[Int]) returns (res0: Bool)
@@ -1204,9 +1374,9 @@ method isCreator(addr: Seq[Int]) returns (res0: Bool)
   ensures acc(globals().glob_creators, 1/2)
   ensures acc(BTree(globals().glob_creators)) && acc(globals().glob_creators.bptree_BPTree_fanout) && res0 == (bstored(globals().glob_creators, gno0p9_address_String(addr)) != null)
 {
-  var tmp90: Ref
-  tmp90 := globals().glob_creators
-  res0 := bptree_BPTree_Has(tmp90, gno0p9_address_String(addr))
+  var tmp93: Ref
+  tmp93 := globals().glob_creators
+  res0 := bptree_BPTree_Has(tmp93, gno0p9_address_String(addr))
 }
 
 method subpathOf(daoID: Int) returns (res0: Seq[Int])
@@ -1233,14 +1403,11 @@ method daoAddress(daoID: Int) returns (res0: Seq[Int])
   ensures (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard)))))
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} ((bstored(globals().glob_invites, a) != null ==> typeOf(bstored(globals().glob_invites, a)) == -3) && ((bstored(globals().glob_invites, a) != null ==> |unboxStr(bstored(globals().glob_invites, a))| >= 0))))
 {
-  var tmp91: Seq[Int]
-  var tmp92: Seq[Int]
-  var tmp93: Ref
-  var tmp94: Ref
-  var tmp95: Ref
-  var held96: Perm
-  var held97: Perm
-  var held98: Perm
+  var tmp94: Seq[Int]
+  var tmp95: Seq[Int]
+  var tmp96: Ref
+  var tmp97: Ref
+  var tmp98: Ref
   var held99: Perm
   var held100: Perm
   var held101: Perm
@@ -1264,8 +1431,11 @@ method daoAddress(daoID: Int) returns (res0: Seq[Int])
   var held119: Perm
   var held120: Perm
   var held121: Perm
+  var held122: Perm
+  var held123: Perm
+  var held124: Perm
   inhale inU64(daoID)
-  tmp91 := subpathOf(daoID)
+  tmp94 := subpathOf(daoID)
   assert acc(BTree(globals().glob_daos)) && acc(BTree(globals().glob_invites)) && acc(BTree(globals().glob_creators)) // a call that may re-enter owes the invariant
   assert acc(globals().glob_daos.bptree_BPTree_fanout) && acc(globals().glob_invites.bptree_BPTree_fanout) && acc(globals().glob_creators.bptree_BPTree_fanout) // a call that may re-enter owes the invariant
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} (bstored(globals().glob_daos, k) != null ==> bkeyOf(globals().glob_daos, bstored(globals().glob_daos, k)) == k)) // a call that may re-enter owes the invariant
@@ -1273,105 +1443,105 @@ method daoAddress(daoID: Int) returns (res0: Seq[Int])
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> membersOwner((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council) == k)))) // a call that may re-enter owes the invariant
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard))))) // a call that may re-enter owes the invariant
   assert (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} ((bstored(globals().glob_invites, a) != null ==> typeOf(bstored(globals().glob_invites, a)) == -3) && ((bstored(globals().glob_invites, a) != null ==> |unboxStr(bstored(globals().glob_invites, a))| >= 0)))) // a call that may re-enter owes the invariant
-  tmp92 := chain_DerivePkgSubAddr(strLit_39c0fe37687ea7d3(), tmp91)
+  tmp95 := chain_DerivePkgSubAddr(strLit_39c0fe37687ea7d3(), tmp94)
   if (perm(globals().glob_creators) > none) {
-    tmp93 := globals().glob_creators
+    tmp96 := globals().glob_creators
   } else {
-    tmp93 := null
+    tmp96 := null
   }
   if (perm(globals().glob_daos) > none) {
-    tmp94 := globals().glob_daos
+    tmp97 := globals().glob_daos
   } else {
-    tmp94 := null
+    tmp97 := null
   }
   if (perm(globals().glob_invites) > none) {
-    tmp95 := globals().glob_invites
+    tmp98 := globals().glob_invites
   } else {
-    tmp95 := null
+    tmp98 := null
   }
   slot_reentry()
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard)))))
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard)))))
-  held96 := 1/1
-  exhale acc(BTree(globals().glob_creators), held96) // a call through an interface can re-enter and change this
-  held97 := 1/1
-  exhale acc(BTree(globals().glob_daos), held97) // a call through an interface can re-enter and change this
-  held98 := 1/1
-  exhale acc(BTree(globals().glob_invites), held98) // a call through an interface can re-enter and change this
-  held99 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held99) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_creators, held99)
-  held100 := perm(tmp93.bptree_BPTree_fanout)
-  exhale acc(tmp93.bptree_BPTree_fanout, held100) // a call through an interface can re-enter and change this
-  inhale acc(tmp93.bptree_BPTree_fanout, held100)
-  held101 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held101) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_daos, held101)
-  held102 := perm(tmp94.bptree_BPTree_fanout)
-  exhale acc(tmp94.bptree_BPTree_fanout, held102) // a call through an interface can re-enter and change this
-  inhale acc(tmp94.bptree_BPTree_fanout, held102)
-  held103 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held103) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_executing, held103)
-  held104 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held104) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_invites, held104)
-  held105 := perm(tmp95.bptree_BPTree_fanout)
-  exhale acc(tmp95.bptree_BPTree_fanout, held105) // a call through an interface can re-enter and change this
-  inhale acc(tmp95.bptree_BPTree_fanout, held105)
-  if (held96 > none) { inhale acc(BTree(globals().glob_creators), held96) }
-  if (held97 > none) { inhale acc(BTree(globals().glob_daos), held97) }
-  if (held98 > none) { inhale acc(BTree(globals().glob_invites), held98) }
+  held99 := 1/1
+  exhale acc(BTree(globals().glob_creators), held99) // a call through an interface can re-enter and change this
+  held100 := 1/1
+  exhale acc(BTree(globals().glob_daos), held100) // a call through an interface can re-enter and change this
+  held101 := 1/1
+  exhale acc(BTree(globals().glob_invites), held101) // a call through an interface can re-enter and change this
+  held102 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held102) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_creators, held102)
+  held103 := perm(tmp96.bptree_BPTree_fanout)
+  exhale acc(tmp96.bptree_BPTree_fanout, held103) // a call through an interface can re-enter and change this
+  inhale acc(tmp96.bptree_BPTree_fanout, held103)
+  held104 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held104) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_daos, held104)
+  held105 := perm(tmp97.bptree_BPTree_fanout)
+  exhale acc(tmp97.bptree_BPTree_fanout, held105) // a call through an interface can re-enter and change this
+  inhale acc(tmp97.bptree_BPTree_fanout, held105)
   held106 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held106) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_executing, held106) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_executing, held106)
-  held107 := 1/1
-  exhale acc(BTree(globals().glob_creators), held107) // opaque call: only private locals keep their facts
-  held108 := 1/1
-  exhale acc(BTree(globals().glob_daos), held108) // opaque call: only private locals keep their facts
-  held109 := 1/1
-  exhale acc(BTree(globals().glob_invites), held109) // opaque call: only private locals keep their facts
-  if (held107 > none) { inhale acc(BTree(globals().glob_creators), held107) }
-  if (held108 > none) { inhale acc(BTree(globals().glob_daos), held108) }
-  if (held109 > none) { inhale acc(BTree(globals().glob_invites), held109) }
-  held110 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held110) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_creators, held110)
-  held111 := perm(tmp93.bptree_BPTree_root)
-  exhale acc(tmp93.bptree_BPTree_root, held111) // opaque call: only private locals keep their facts
-  inhale acc(tmp93.bptree_BPTree_root, held111)
-  held112 := perm(tmp93.bptree_BPTree_size)
-  exhale acc(tmp93.bptree_BPTree_size, held112) // opaque call: only private locals keep their facts
-  inhale acc(tmp93.bptree_BPTree_size, held112)
-  held113 := perm(tmp93.bptree_BPTree_fanout)
-  exhale acc(tmp93.bptree_BPTree_fanout, held113) // opaque call: only private locals keep their facts
-  inhale acc(tmp93.bptree_BPTree_fanout, held113)
-  held114 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held114) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_daos, held114)
-  held115 := perm(tmp94.bptree_BPTree_root)
-  exhale acc(tmp94.bptree_BPTree_root, held115) // opaque call: only private locals keep their facts
-  inhale acc(tmp94.bptree_BPTree_root, held115)
-  held116 := perm(tmp94.bptree_BPTree_size)
-  exhale acc(tmp94.bptree_BPTree_size, held116) // opaque call: only private locals keep their facts
-  inhale acc(tmp94.bptree_BPTree_size, held116)
-  held117 := perm(tmp94.bptree_BPTree_fanout)
-  exhale acc(tmp94.bptree_BPTree_fanout, held117) // opaque call: only private locals keep their facts
-  inhale acc(tmp94.bptree_BPTree_fanout, held117)
-  held118 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held118) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_invites, held118)
-  held119 := perm(tmp95.bptree_BPTree_root)
-  exhale acc(tmp95.bptree_BPTree_root, held119) // opaque call: only private locals keep their facts
-  inhale acc(tmp95.bptree_BPTree_root, held119)
-  held120 := perm(tmp95.bptree_BPTree_size)
-  exhale acc(tmp95.bptree_BPTree_size, held120) // opaque call: only private locals keep their facts
-  inhale acc(tmp95.bptree_BPTree_size, held120)
-  held121 := perm(tmp95.bptree_BPTree_fanout)
-  exhale acc(tmp95.bptree_BPTree_fanout, held121) // opaque call: only private locals keep their facts
-  inhale acc(tmp95.bptree_BPTree_fanout, held121)
+  held107 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held107) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_invites, held107)
+  held108 := perm(tmp98.bptree_BPTree_fanout)
+  exhale acc(tmp98.bptree_BPTree_fanout, held108) // a call through an interface can re-enter and change this
+  inhale acc(tmp98.bptree_BPTree_fanout, held108)
+  if (held99 > none) { inhale acc(BTree(globals().glob_creators), held99) }
+  if (held100 > none) { inhale acc(BTree(globals().glob_daos), held100) }
+  if (held101 > none) { inhale acc(BTree(globals().glob_invites), held101) }
+  held109 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held109) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held109)
+  held110 := 1/1
+  exhale acc(BTree(globals().glob_creators), held110) // opaque call: only private locals keep their facts
+  held111 := 1/1
+  exhale acc(BTree(globals().glob_daos), held111) // opaque call: only private locals keep their facts
+  held112 := 1/1
+  exhale acc(BTree(globals().glob_invites), held112) // opaque call: only private locals keep their facts
+  if (held110 > none) { inhale acc(BTree(globals().glob_creators), held110) }
+  if (held111 > none) { inhale acc(BTree(globals().glob_daos), held111) }
+  if (held112 > none) { inhale acc(BTree(globals().glob_invites), held112) }
+  held113 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held113) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_creators, held113)
+  held114 := perm(tmp96.bptree_BPTree_root)
+  exhale acc(tmp96.bptree_BPTree_root, held114) // opaque call: only private locals keep their facts
+  inhale acc(tmp96.bptree_BPTree_root, held114)
+  held115 := perm(tmp96.bptree_BPTree_size)
+  exhale acc(tmp96.bptree_BPTree_size, held115) // opaque call: only private locals keep their facts
+  inhale acc(tmp96.bptree_BPTree_size, held115)
+  held116 := perm(tmp96.bptree_BPTree_fanout)
+  exhale acc(tmp96.bptree_BPTree_fanout, held116) // opaque call: only private locals keep their facts
+  inhale acc(tmp96.bptree_BPTree_fanout, held116)
+  held117 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held117) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_daos, held117)
+  held118 := perm(tmp97.bptree_BPTree_root)
+  exhale acc(tmp97.bptree_BPTree_root, held118) // opaque call: only private locals keep their facts
+  inhale acc(tmp97.bptree_BPTree_root, held118)
+  held119 := perm(tmp97.bptree_BPTree_size)
+  exhale acc(tmp97.bptree_BPTree_size, held119) // opaque call: only private locals keep their facts
+  inhale acc(tmp97.bptree_BPTree_size, held119)
+  held120 := perm(tmp97.bptree_BPTree_fanout)
+  exhale acc(tmp97.bptree_BPTree_fanout, held120) // opaque call: only private locals keep their facts
+  inhale acc(tmp97.bptree_BPTree_fanout, held120)
+  held121 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held121) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_invites, held121)
+  held122 := perm(tmp98.bptree_BPTree_root)
+  exhale acc(tmp98.bptree_BPTree_root, held122) // opaque call: only private locals keep their facts
+  inhale acc(tmp98.bptree_BPTree_root, held122)
+  held123 := perm(tmp98.bptree_BPTree_size)
+  exhale acc(tmp98.bptree_BPTree_size, held123) // opaque call: only private locals keep their facts
+  inhale acc(tmp98.bptree_BPTree_size, held123)
+  held124 := perm(tmp98.bptree_BPTree_fanout)
+  exhale acc(tmp98.bptree_BPTree_fanout, held124) // opaque call: only private locals keep their facts
+  inhale acc(tmp98.bptree_BPTree_fanout, held124)
   label opq_w10
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w10](perm(BTree(opq_q0))))
@@ -1381,14 +1551,14 @@ method daoAddress(daoID: Int) returns (res0: Seq[Int])
   label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  res0 := tmp92
+  res0 := tmp95
 }
 
 method assertCurrent(cur: Ref)
 {
-  var tmp122: Bool
-  tmp122 := gno0p9_realm_IsCurrent(cur)
-  if ((!tmp122)) {
+  var tmp125: Bool
+  tmp125 := gno0p9_realm_IsCurrent(cur)
+  if ((!tmp125)) {
     assume false // panic
   }
 }
@@ -1415,12 +1585,9 @@ method Invite(cur: Ref, invitee: Seq[Int])
   ensures (exists k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && (bstored(globals().glob_daos, k) != null && amember((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, callerOf(cur)))))
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} (a != gno0p9_address_String(invitee) ==> bstored(globals().glob_invites, a) == old(bstored(globals().glob_invites, a))))
 {
-  var tmp123: Ref
-  var tmp124: Ref
-  var tmp125: Ref
-  var held126: Perm
-  var held127: Perm
-  var held128: Perm
+  var tmp126: Ref
+  var tmp127: Ref
+  var tmp128: Ref
   var held129: Perm
   var held130: Perm
   var held131: Perm
@@ -1444,13 +1611,13 @@ method Invite(cur: Ref, invitee: Seq[Int])
   var held149: Perm
   var held150: Perm
   var held151: Perm
-  var tmp152: Ref
-  var tmp153: Ref
-  var tmp154: Ref
+  var held152: Perm
+  var held153: Perm
+  var held154: Perm
   var tmp155: Ref
-  var held156: Perm
-  var held157: Perm
-  var held158: Perm
+  var tmp156: Ref
+  var tmp157: Ref
+  var tmp158: Ref
   var held159: Perm
   var held160: Perm
   var held161: Perm
@@ -1474,12 +1641,15 @@ method Invite(cur: Ref, invitee: Seq[Int])
   var held179: Perm
   var held180: Perm
   var held181: Perm
+  var held182: Perm
+  var held183: Perm
+  var held184: Perm
   var dao: Ref
   var caller: Seq[Int]
-  var tmp182: Ref
-  var tmp183: Ref
-  var tmp184: Seq[Int]
-  var tmp185: Bool
+  var tmp185: Ref
+  var tmp186: Ref
+  var tmp187: Seq[Int]
+  var tmp188: Bool
   assert acc(BTree(globals().glob_daos)) && acc(BTree(globals().glob_invites)) && acc(BTree(globals().glob_creators)) // a call that may re-enter owes the invariant
   assert acc(globals().glob_daos.bptree_BPTree_fanout) && acc(globals().glob_invites.bptree_BPTree_fanout) && acc(globals().glob_creators.bptree_BPTree_fanout) // a call that may re-enter owes the invariant
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} (bstored(globals().glob_daos, k) != null ==> bkeyOf(globals().glob_daos, bstored(globals().glob_daos, k)) == k)) // a call that may re-enter owes the invariant
@@ -1489,103 +1659,103 @@ method Invite(cur: Ref, invitee: Seq[Int])
   assert (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} ((bstored(globals().glob_invites, a) != null ==> typeOf(bstored(globals().glob_invites, a)) == -3) && ((bstored(globals().glob_invites, a) != null ==> |unboxStr(bstored(globals().glob_invites, a))| >= 0)))) // a call that may re-enter owes the invariant
   assertCurrent(cur)
   if (perm(globals().glob_creators) > none) {
-    tmp123 := globals().glob_creators
+    tmp126 := globals().glob_creators
   } else {
-    tmp123 := null
+    tmp126 := null
   }
   if (perm(globals().glob_daos) > none) {
-    tmp124 := globals().glob_daos
+    tmp127 := globals().glob_daos
   } else {
-    tmp124 := null
+    tmp127 := null
   }
   if (perm(globals().glob_invites) > none) {
-    tmp125 := globals().glob_invites
+    tmp128 := globals().glob_invites
   } else {
-    tmp125 := null
+    tmp128 := null
   }
   slot_reentry()
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard)))))
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard)))))
-  held126 := 1/1
-  exhale acc(BTree(globals().glob_creators), held126) // a call through an interface can re-enter and change this
-  held127 := 1/1
-  exhale acc(BTree(globals().glob_daos), held127) // a call through an interface can re-enter and change this
-  held128 := 1/1
-  exhale acc(BTree(globals().glob_invites), held128) // a call through an interface can re-enter and change this
-  held129 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held129) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_creators, held129)
-  held130 := perm(tmp123.bptree_BPTree_fanout)
-  exhale acc(tmp123.bptree_BPTree_fanout, held130) // a call through an interface can re-enter and change this
-  inhale acc(tmp123.bptree_BPTree_fanout, held130)
-  held131 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held131) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_daos, held131)
-  held132 := perm(tmp124.bptree_BPTree_fanout)
-  exhale acc(tmp124.bptree_BPTree_fanout, held132) // a call through an interface can re-enter and change this
-  inhale acc(tmp124.bptree_BPTree_fanout, held132)
-  held133 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held133) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_executing, held133)
-  held134 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held134) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_invites, held134)
-  held135 := perm(tmp125.bptree_BPTree_fanout)
-  exhale acc(tmp125.bptree_BPTree_fanout, held135) // a call through an interface can re-enter and change this
-  inhale acc(tmp125.bptree_BPTree_fanout, held135)
-  if (held126 > none) { inhale acc(BTree(globals().glob_creators), held126) }
-  if (held127 > none) { inhale acc(BTree(globals().glob_daos), held127) }
-  if (held128 > none) { inhale acc(BTree(globals().glob_invites), held128) }
+  held129 := 1/1
+  exhale acc(BTree(globals().glob_creators), held129) // a call through an interface can re-enter and change this
+  held130 := 1/1
+  exhale acc(BTree(globals().glob_daos), held130) // a call through an interface can re-enter and change this
+  held131 := 1/1
+  exhale acc(BTree(globals().glob_invites), held131) // a call through an interface can re-enter and change this
+  held132 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held132) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_creators, held132)
+  held133 := perm(tmp126.bptree_BPTree_fanout)
+  exhale acc(tmp126.bptree_BPTree_fanout, held133) // a call through an interface can re-enter and change this
+  inhale acc(tmp126.bptree_BPTree_fanout, held133)
+  held134 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held134) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_daos, held134)
+  held135 := perm(tmp127.bptree_BPTree_fanout)
+  exhale acc(tmp127.bptree_BPTree_fanout, held135) // a call through an interface can re-enter and change this
+  inhale acc(tmp127.bptree_BPTree_fanout, held135)
   held136 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held136) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_executing, held136) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_executing, held136)
-  held137 := 1/1
-  exhale acc(BTree(globals().glob_creators), held137) // opaque call: only private locals keep their facts
-  held138 := 1/1
-  exhale acc(BTree(globals().glob_daos), held138) // opaque call: only private locals keep their facts
-  held139 := 1/1
-  exhale acc(BTree(globals().glob_invites), held139) // opaque call: only private locals keep their facts
-  if (held137 > none) { inhale acc(BTree(globals().glob_creators), held137) }
-  if (held138 > none) { inhale acc(BTree(globals().glob_daos), held138) }
-  if (held139 > none) { inhale acc(BTree(globals().glob_invites), held139) }
-  held140 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held140) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_creators, held140)
-  held141 := perm(tmp123.bptree_BPTree_root)
-  exhale acc(tmp123.bptree_BPTree_root, held141) // opaque call: only private locals keep their facts
-  inhale acc(tmp123.bptree_BPTree_root, held141)
-  held142 := perm(tmp123.bptree_BPTree_size)
-  exhale acc(tmp123.bptree_BPTree_size, held142) // opaque call: only private locals keep their facts
-  inhale acc(tmp123.bptree_BPTree_size, held142)
-  held143 := perm(tmp123.bptree_BPTree_fanout)
-  exhale acc(tmp123.bptree_BPTree_fanout, held143) // opaque call: only private locals keep their facts
-  inhale acc(tmp123.bptree_BPTree_fanout, held143)
-  held144 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held144) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_daos, held144)
-  held145 := perm(tmp124.bptree_BPTree_root)
-  exhale acc(tmp124.bptree_BPTree_root, held145) // opaque call: only private locals keep their facts
-  inhale acc(tmp124.bptree_BPTree_root, held145)
-  held146 := perm(tmp124.bptree_BPTree_size)
-  exhale acc(tmp124.bptree_BPTree_size, held146) // opaque call: only private locals keep their facts
-  inhale acc(tmp124.bptree_BPTree_size, held146)
-  held147 := perm(tmp124.bptree_BPTree_fanout)
-  exhale acc(tmp124.bptree_BPTree_fanout, held147) // opaque call: only private locals keep their facts
-  inhale acc(tmp124.bptree_BPTree_fanout, held147)
-  held148 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held148) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_invites, held148)
-  held149 := perm(tmp125.bptree_BPTree_root)
-  exhale acc(tmp125.bptree_BPTree_root, held149) // opaque call: only private locals keep their facts
-  inhale acc(tmp125.bptree_BPTree_root, held149)
-  held150 := perm(tmp125.bptree_BPTree_size)
-  exhale acc(tmp125.bptree_BPTree_size, held150) // opaque call: only private locals keep their facts
-  inhale acc(tmp125.bptree_BPTree_size, held150)
-  held151 := perm(tmp125.bptree_BPTree_fanout)
-  exhale acc(tmp125.bptree_BPTree_fanout, held151) // opaque call: only private locals keep their facts
-  inhale acc(tmp125.bptree_BPTree_fanout, held151)
+  held137 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held137) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_invites, held137)
+  held138 := perm(tmp128.bptree_BPTree_fanout)
+  exhale acc(tmp128.bptree_BPTree_fanout, held138) // a call through an interface can re-enter and change this
+  inhale acc(tmp128.bptree_BPTree_fanout, held138)
+  if (held129 > none) { inhale acc(BTree(globals().glob_creators), held129) }
+  if (held130 > none) { inhale acc(BTree(globals().glob_daos), held130) }
+  if (held131 > none) { inhale acc(BTree(globals().glob_invites), held131) }
+  held139 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held139) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held139)
+  held140 := 1/1
+  exhale acc(BTree(globals().glob_creators), held140) // opaque call: only private locals keep their facts
+  held141 := 1/1
+  exhale acc(BTree(globals().glob_daos), held141) // opaque call: only private locals keep their facts
+  held142 := 1/1
+  exhale acc(BTree(globals().glob_invites), held142) // opaque call: only private locals keep their facts
+  if (held140 > none) { inhale acc(BTree(globals().glob_creators), held140) }
+  if (held141 > none) { inhale acc(BTree(globals().glob_daos), held141) }
+  if (held142 > none) { inhale acc(BTree(globals().glob_invites), held142) }
+  held143 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held143) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_creators, held143)
+  held144 := perm(tmp126.bptree_BPTree_root)
+  exhale acc(tmp126.bptree_BPTree_root, held144) // opaque call: only private locals keep their facts
+  inhale acc(tmp126.bptree_BPTree_root, held144)
+  held145 := perm(tmp126.bptree_BPTree_size)
+  exhale acc(tmp126.bptree_BPTree_size, held145) // opaque call: only private locals keep their facts
+  inhale acc(tmp126.bptree_BPTree_size, held145)
+  held146 := perm(tmp126.bptree_BPTree_fanout)
+  exhale acc(tmp126.bptree_BPTree_fanout, held146) // opaque call: only private locals keep their facts
+  inhale acc(tmp126.bptree_BPTree_fanout, held146)
+  held147 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held147) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_daos, held147)
+  held148 := perm(tmp127.bptree_BPTree_root)
+  exhale acc(tmp127.bptree_BPTree_root, held148) // opaque call: only private locals keep their facts
+  inhale acc(tmp127.bptree_BPTree_root, held148)
+  held149 := perm(tmp127.bptree_BPTree_size)
+  exhale acc(tmp127.bptree_BPTree_size, held149) // opaque call: only private locals keep their facts
+  inhale acc(tmp127.bptree_BPTree_size, held149)
+  held150 := perm(tmp127.bptree_BPTree_fanout)
+  exhale acc(tmp127.bptree_BPTree_fanout, held150) // opaque call: only private locals keep their facts
+  inhale acc(tmp127.bptree_BPTree_fanout, held150)
+  held151 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held151) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_invites, held151)
+  held152 := perm(tmp128.bptree_BPTree_root)
+  exhale acc(tmp128.bptree_BPTree_root, held152) // opaque call: only private locals keep their facts
+  inhale acc(tmp128.bptree_BPTree_root, held152)
+  held153 := perm(tmp128.bptree_BPTree_size)
+  exhale acc(tmp128.bptree_BPTree_size, held153) // opaque call: only private locals keep their facts
+  inhale acc(tmp128.bptree_BPTree_size, held153)
+  held154 := perm(tmp128.bptree_BPTree_fanout)
+  exhale acc(tmp128.bptree_BPTree_fanout, held154) // opaque call: only private locals keep their facts
+  inhale acc(tmp128.bptree_BPTree_fanout, held154)
   label opq_w13
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w13](perm(BTree(opq_q0))))
@@ -1605,105 +1775,105 @@ method Invite(cur: Ref, invitee: Seq[Int])
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> membersOwner((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council) == k)))) // a call that may re-enter owes the invariant
   assert (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard))))) // a call that may re-enter owes the invariant
   assert (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} ((bstored(globals().glob_invites, a) != null ==> typeOf(bstored(globals().glob_invites, a)) == -3) && ((bstored(globals().glob_invites, a) != null ==> |unboxStr(bstored(globals().glob_invites, a))| >= 0)))) // a call that may re-enter owes the invariant
-  tmp152 := mustGetDAO(1)
+  tmp155 := mustGetDAO(1)
   if (perm(globals().glob_creators) > none) {
-    tmp153 := globals().glob_creators
+    tmp156 := globals().glob_creators
   } else {
-    tmp153 := null
+    tmp156 := null
   }
   if (perm(globals().glob_daos) > none) {
-    tmp154 := globals().glob_daos
+    tmp157 := globals().glob_daos
   } else {
-    tmp154 := null
+    tmp157 := null
   }
   if (perm(globals().glob_invites) > none) {
-    tmp155 := globals().glob_invites
+    tmp158 := globals().glob_invites
   } else {
-    tmp155 := null
+    tmp158 := null
   }
   slot_reentry()
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO()) && (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard)))))
   exhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard))))) // a call through an interface can re-enter and change this
   inhale (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard)))))
-  held156 := 1/1
-  exhale acc(BTree(globals().glob_creators), held156) // a call through an interface can re-enter and change this
-  held157 := 1/1
-  exhale acc(BTree(globals().glob_daos), held157) // a call through an interface can re-enter and change this
-  held158 := 1/1
-  exhale acc(BTree(globals().glob_invites), held158) // a call through an interface can re-enter and change this
-  held159 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held159) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_creators, held159)
-  held160 := perm(tmp153.bptree_BPTree_fanout)
-  exhale acc(tmp153.bptree_BPTree_fanout, held160) // a call through an interface can re-enter and change this
-  inhale acc(tmp153.bptree_BPTree_fanout, held160)
-  held161 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held161) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_daos, held161)
-  held162 := perm(tmp154.bptree_BPTree_fanout)
-  exhale acc(tmp154.bptree_BPTree_fanout, held162) // a call through an interface can re-enter and change this
-  inhale acc(tmp154.bptree_BPTree_fanout, held162)
-  held163 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held163) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_executing, held163)
-  held164 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held164) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_invites, held164)
-  held165 := perm(tmp155.bptree_BPTree_fanout)
-  exhale acc(tmp155.bptree_BPTree_fanout, held165) // a call through an interface can re-enter and change this
-  inhale acc(tmp155.bptree_BPTree_fanout, held165)
-  if (held156 > none) { inhale acc(BTree(globals().glob_creators), held156) }
-  if (held157 > none) { inhale acc(BTree(globals().glob_daos), held157) }
-  if (held158 > none) { inhale acc(BTree(globals().glob_invites), held158) }
+  held159 := 1/1
+  exhale acc(BTree(globals().glob_creators), held159) // a call through an interface can re-enter and change this
+  held160 := 1/1
+  exhale acc(BTree(globals().glob_daos), held160) // a call through an interface can re-enter and change this
+  held161 := 1/1
+  exhale acc(BTree(globals().glob_invites), held161) // a call through an interface can re-enter and change this
+  held162 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held162) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_creators, held162)
+  held163 := perm(tmp156.bptree_BPTree_fanout)
+  exhale acc(tmp156.bptree_BPTree_fanout, held163) // a call through an interface can re-enter and change this
+  inhale acc(tmp156.bptree_BPTree_fanout, held163)
+  held164 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held164) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_daos, held164)
+  held165 := perm(tmp157.bptree_BPTree_fanout)
+  exhale acc(tmp157.bptree_BPTree_fanout, held165) // a call through an interface can re-enter and change this
+  inhale acc(tmp157.bptree_BPTree_fanout, held165)
   held166 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held166) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_executing, held166) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_executing, held166)
-  held167 := 1/1
-  exhale acc(BTree(globals().glob_creators), held167) // opaque call: only private locals keep their facts
-  held168 := 1/1
-  exhale acc(BTree(globals().glob_daos), held168) // opaque call: only private locals keep their facts
-  held169 := 1/1
-  exhale acc(BTree(globals().glob_invites), held169) // opaque call: only private locals keep their facts
-  if (held167 > none) { inhale acc(BTree(globals().glob_creators), held167) }
-  if (held168 > none) { inhale acc(BTree(globals().glob_daos), held168) }
-  if (held169 > none) { inhale acc(BTree(globals().glob_invites), held169) }
-  held170 := perm(globals().glob_creators)
-  exhale acc(globals().glob_creators, held170) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_creators, held170)
-  held171 := perm(tmp153.bptree_BPTree_root)
-  exhale acc(tmp153.bptree_BPTree_root, held171) // opaque call: only private locals keep their facts
-  inhale acc(tmp153.bptree_BPTree_root, held171)
-  held172 := perm(tmp153.bptree_BPTree_size)
-  exhale acc(tmp153.bptree_BPTree_size, held172) // opaque call: only private locals keep their facts
-  inhale acc(tmp153.bptree_BPTree_size, held172)
-  held173 := perm(tmp153.bptree_BPTree_fanout)
-  exhale acc(tmp153.bptree_BPTree_fanout, held173) // opaque call: only private locals keep their facts
-  inhale acc(tmp153.bptree_BPTree_fanout, held173)
-  held174 := perm(globals().glob_daos)
-  exhale acc(globals().glob_daos, held174) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_daos, held174)
-  held175 := perm(tmp154.bptree_BPTree_root)
-  exhale acc(tmp154.bptree_BPTree_root, held175) // opaque call: only private locals keep their facts
-  inhale acc(tmp154.bptree_BPTree_root, held175)
-  held176 := perm(tmp154.bptree_BPTree_size)
-  exhale acc(tmp154.bptree_BPTree_size, held176) // opaque call: only private locals keep their facts
-  inhale acc(tmp154.bptree_BPTree_size, held176)
-  held177 := perm(tmp154.bptree_BPTree_fanout)
-  exhale acc(tmp154.bptree_BPTree_fanout, held177) // opaque call: only private locals keep their facts
-  inhale acc(tmp154.bptree_BPTree_fanout, held177)
-  held178 := perm(globals().glob_invites)
-  exhale acc(globals().glob_invites, held178) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_invites, held178)
-  held179 := perm(tmp155.bptree_BPTree_root)
-  exhale acc(tmp155.bptree_BPTree_root, held179) // opaque call: only private locals keep their facts
-  inhale acc(tmp155.bptree_BPTree_root, held179)
-  held180 := perm(tmp155.bptree_BPTree_size)
-  exhale acc(tmp155.bptree_BPTree_size, held180) // opaque call: only private locals keep their facts
-  inhale acc(tmp155.bptree_BPTree_size, held180)
-  held181 := perm(tmp155.bptree_BPTree_fanout)
-  exhale acc(tmp155.bptree_BPTree_fanout, held181) // opaque call: only private locals keep their facts
-  inhale acc(tmp155.bptree_BPTree_fanout, held181)
+  held167 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held167) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_invites, held167)
+  held168 := perm(tmp158.bptree_BPTree_fanout)
+  exhale acc(tmp158.bptree_BPTree_fanout, held168) // a call through an interface can re-enter and change this
+  inhale acc(tmp158.bptree_BPTree_fanout, held168)
+  if (held159 > none) { inhale acc(BTree(globals().glob_creators), held159) }
+  if (held160 > none) { inhale acc(BTree(globals().glob_daos), held160) }
+  if (held161 > none) { inhale acc(BTree(globals().glob_invites), held161) }
+  held169 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held169) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held169)
+  held170 := 1/1
+  exhale acc(BTree(globals().glob_creators), held170) // opaque call: only private locals keep their facts
+  held171 := 1/1
+  exhale acc(BTree(globals().glob_daos), held171) // opaque call: only private locals keep their facts
+  held172 := 1/1
+  exhale acc(BTree(globals().glob_invites), held172) // opaque call: only private locals keep their facts
+  if (held170 > none) { inhale acc(BTree(globals().glob_creators), held170) }
+  if (held171 > none) { inhale acc(BTree(globals().glob_daos), held171) }
+  if (held172 > none) { inhale acc(BTree(globals().glob_invites), held172) }
+  held173 := perm(globals().glob_creators)
+  exhale acc(globals().glob_creators, held173) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_creators, held173)
+  held174 := perm(tmp156.bptree_BPTree_root)
+  exhale acc(tmp156.bptree_BPTree_root, held174) // opaque call: only private locals keep their facts
+  inhale acc(tmp156.bptree_BPTree_root, held174)
+  held175 := perm(tmp156.bptree_BPTree_size)
+  exhale acc(tmp156.bptree_BPTree_size, held175) // opaque call: only private locals keep their facts
+  inhale acc(tmp156.bptree_BPTree_size, held175)
+  held176 := perm(tmp156.bptree_BPTree_fanout)
+  exhale acc(tmp156.bptree_BPTree_fanout, held176) // opaque call: only private locals keep their facts
+  inhale acc(tmp156.bptree_BPTree_fanout, held176)
+  held177 := perm(globals().glob_daos)
+  exhale acc(globals().glob_daos, held177) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_daos, held177)
+  held178 := perm(tmp157.bptree_BPTree_root)
+  exhale acc(tmp157.bptree_BPTree_root, held178) // opaque call: only private locals keep their facts
+  inhale acc(tmp157.bptree_BPTree_root, held178)
+  held179 := perm(tmp157.bptree_BPTree_size)
+  exhale acc(tmp157.bptree_BPTree_size, held179) // opaque call: only private locals keep their facts
+  inhale acc(tmp157.bptree_BPTree_size, held179)
+  held180 := perm(tmp157.bptree_BPTree_fanout)
+  exhale acc(tmp157.bptree_BPTree_fanout, held180) // opaque call: only private locals keep their facts
+  inhale acc(tmp157.bptree_BPTree_fanout, held180)
+  held181 := perm(globals().glob_invites)
+  exhale acc(globals().glob_invites, held181) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_invites, held181)
+  held182 := perm(tmp158.bptree_BPTree_root)
+  exhale acc(tmp158.bptree_BPTree_root, held182) // opaque call: only private locals keep their facts
+  inhale acc(tmp158.bptree_BPTree_root, held182)
+  held183 := perm(tmp158.bptree_BPTree_size)
+  exhale acc(tmp158.bptree_BPTree_size, held183) // opaque call: only private locals keep their facts
+  inhale acc(tmp158.bptree_BPTree_size, held183)
+  held184 := perm(tmp158.bptree_BPTree_fanout)
+  exhale acc(tmp158.bptree_BPTree_fanout, held184) // opaque call: only private locals keep their facts
+  inhale acc(tmp158.bptree_BPTree_fanout, held184)
   label opq_w16
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w16](perm(BTree(opq_q0))))
@@ -1713,15 +1883,15 @@ method Invite(cur: Ref, invitee: Seq[Int])
   label opq_w18
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
-  dao := tmp152
+  dao := tmp155
   caller := gno0p9_realm_Address(gno0p9_realm_Previous(cur))
-  tmp182 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_Council(gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_mk(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing))
-  if ((!addrset_ReadonlySet_Has(addrset_ReadonlySet_v_mk(tmp182.addrset_ReadonlySet_set), caller))) {
+  tmp185 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_Council(gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_mk(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing))
+  if ((!addrset_ReadonlySet_Has(addrset_ReadonlySet_v_mk(tmp185.addrset_ReadonlySet_set), caller))) {
     assume false // panic
   }
-  tmp183 := globals().glob_invites
-  tmp184 := gno0p9_address_String(invitee)
-  tmp185 := bptree_BPTree_Set_g(tmp183, tmp184, boxStr(gno0p9_address_String(caller)))
+  tmp186 := globals().glob_invites
+  tmp187 := gno0p9_address_String(invitee)
+  tmp188 := bptree_BPTree_Set_g(tmp186, tmp187, boxStr(gno0p9_address_String(caller)))
 }
 
 method IsInvited(addr: Seq[Int]) returns (res0: Bool)
@@ -1743,9 +1913,9 @@ method IsInvited(addr: Seq[Int]) returns (res0: Bool)
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} ((bstored(globals().glob_invites, a) != null ==> typeOf(bstored(globals().glob_invites, a)) == -3) && ((bstored(globals().glob_invites, a) != null ==> |unboxStr(bstored(globals().glob_invites, a))| >= 0))))
   ensures res0 == (bstored(globals().glob_invites, gno0p9_address_String(addr)) != null)
 {
-  var tmp186: Bool
-  tmp186 := isInvited(addr)
-  res0 := tmp186
+  var tmp189: Bool
+  tmp189 := isInvited(addr)
+  res0 := tmp189
 }
 
 method isInvited(addr: Seq[Int]) returns (res0: Bool)
@@ -1755,9 +1925,9 @@ method isInvited(addr: Seq[Int]) returns (res0: Bool)
   ensures acc(BTree(globals().glob_invites)) && acc(globals().glob_invites.bptree_BPTree_fanout) && res0 == (bstored(globals().glob_invites, gno0p9_address_String(addr)) != null)
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} bstored(globals().glob_invites, a) == old(bstored(globals().glob_invites, a)))
 {
-  var tmp187: Ref
-  tmp187 := globals().glob_invites
-  res0 := bptree_BPTree_Has(tmp187, gno0p9_address_String(addr))
+  var tmp190: Ref
+  tmp190 := globals().glob_invites
+  res0 := bptree_BPTree_Has(tmp190, gno0p9_address_String(addr))
 }
 
 method assertIsInvited(addr: Seq[Int])
@@ -1767,9 +1937,9 @@ method assertIsInvited(addr: Seq[Int])
   ensures acc(BTree(globals().glob_invites)) && acc(globals().glob_invites.bptree_BPTree_fanout)
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} bstored(globals().glob_invites, a) == old(bstored(globals().glob_invites, a)))
 {
-  var tmp188: Bool
-  tmp188 := isInvited(addr)
-  if ((!tmp188)) {
+  var tmp191: Bool
+  tmp191 := isInvited(addr)
+  if ((!tmp191)) {
     assume false // panic
   }
 }
@@ -1810,9 +1980,9 @@ method assertCallerIsCouncilMember(caller: Seq[Int], dao: Ref)
   ensures acc(globals().glob_executing, 1/2)
   ensures acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc(ASet(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard) && amember(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, caller)
 {
-  var tmp189: Ref
-  tmp189 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_Council(gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_mk(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing))
-  if ((!addrset_ReadonlySet_Has(addrset_ReadonlySet_v_mk(tmp189.addrset_ReadonlySet_set), caller))) {
+  var tmp192: Ref
+  tmp192 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_Council(gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_mk(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing))
+  if ((!addrset_ReadonlySet_Has(addrset_ReadonlySet_v_mk(tmp192.addrset_ReadonlySet_set), caller))) {
     assume false // panic
   }
 }
@@ -1828,13 +1998,13 @@ method init()
   ensures (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> acc(ASet((bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)).gno__X2Eland__p__nt__commondao__v0_CommonDAO_council), wildcard)))))
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_invites, a)} ((bstored(globals().glob_invites, a) != null ==> typeOf(bstored(globals().glob_invites, a)) == -3) && ((bstored(globals().glob_invites, a) != null ==> |unboxStr(bstored(globals().glob_invites, a))| >= 0))))
 {
-  var tmp190: Ref
-  var tmp191: Ref
-  var tmp192: Ref
-  tmp190 := bptree_NewBPTree32()
-  globals().glob_daos := tmp190
-  tmp191 := bptree_NewBPTree32()
-  globals().glob_invites := tmp191
-  tmp192 := bptree_NewBPTree32()
-  globals().glob_creators := tmp192
+  var tmp193: Ref
+  var tmp194: Ref
+  var tmp195: Ref
+  tmp193 := bptree_NewBPTree32()
+  globals().glob_daos := tmp193
+  tmp194 := bptree_NewBPTree32()
+  globals().glob_invites := tmp194
+  tmp195 := bptree_NewBPTree32()
+  globals().glob_creators := tmp195
 }

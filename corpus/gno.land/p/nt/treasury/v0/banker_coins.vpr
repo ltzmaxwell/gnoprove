@@ -292,6 +292,40 @@ adt coinsPayment_v {
   coinsPayment_v_mk(coinsPayment_v_coins: Ref, coinsPayment_v_toAddress: Seq[Int])
 }
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // ---- std/realm ----
 // What a realm frame is, taken from the VM rather than guessed:
 // gnovm/pkg/gnolang/uverse.go declares `.grealm` as three fields --
@@ -565,6 +599,24 @@ function banker_Banker_TotalCoin(b: Ref, denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
   ensures result == coinTotal(denom)
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+// ---- std/address ----
+// What the model takes on trust about an address.
+
+function gno0p9_address_IsValid(a: Seq[Int]): Bool
+
+// An address is its own string: the model makes string(a) and a.String()
+// the same key, which is what lets a balance be named either way.
+function gno0p9_address_String(a: Seq[Int]): Seq[Int]
+  ensures result == a
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -584,6 +636,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
@@ -626,19 +696,153 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
-// Balance, declared in another package
-adt Balance_v {
-  Balance_v_mk(Balance_v_Denom: Seq[Int], Balance_v_Amount: Int)
-}
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- md/format ----
+// Pure markdown formatting helpers from gno.land/p/moul/md/v0.
+// Every function takes immutable strings and returns a formatted string
+// without mutating caller state or re-entering. Verified on GnoVM by oracle/md.
+
+function md_Bold(text: Seq[Int]): Seq[Int]
+
+function md_Italic(text: Seq[Int]): Seq[Int]
+
+function md_Strikethrough(text: Seq[Int]): Seq[Int]
+
+function md_H1(text: Seq[Int]): Seq[Int]
+
+function md_H2(text: Seq[Int]): Seq[Int]
+
+function md_H3(text: Seq[Int]): Seq[Int]
+
+function md_H4(text: Seq[Int]): Seq[Int]
+
+function md_H5(text: Seq[Int]): Seq[Int]
+
+function md_H6(text: Seq[Int]): Seq[Int]
+
+function md_BulletItem(item: Seq[Int]): Seq[Int]
+
+function md_Blockquote(text: Seq[Int]): Seq[Int]
+
+function md_InlineCode(code: Seq[Int]): Seq[Int]
+
+function md_CodeBlock(content: Seq[Int]): Seq[Int]
+
+function md_LanguageCodeBlock(language: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_HorizontalRule(): Seq[Int]
+  ensures |result| > 0
+
+function md_Link(text: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_UserLink(user: Seq[Int]): Seq[Int]
+
+function md_Image(altText: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_Paragraph(content: Seq[Int]): Seq[Int]
+
+function md_CollapsibleSection(title: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_EscapeURL(url: Seq[Int]): Seq[Int]
+
+function md_EscapeText(text: Seq[Int]): Seq[Int]
 
 // chain_Coin, declared in another package
 adt chain_Coin_v {
   chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
-// grc20Payment, declared in another package
-adt grc20Payment_v {
-  grc20Payment_v_mk(grc20Payment_v_tokenKey: Seq[Int], grc20Payment_v_amount: Int, grc20Payment_v_toAddress: Seq[Int])
+// Balance, declared in another package
+adt Balance_v {
+  Balance_v_mk(Balance_v_Denom: Seq[Int], Balance_v_Amount: Int)
 }
 
 // Elements of a slice of struct values: a value, so not a Ref.
@@ -664,31 +868,6 @@ function strLit_50972cf4a4489a2d(): Seq[Int]
   ensures result[3] == 110
   ensures result[4] == 115
 
-// A forget's held amounts, snapshotted per execution: the axiom makes
-// each one a non-negative permission, as a held one is.
-domain OpqP {
-  function opqP_opq_l25(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l25(sk, i) } opqP_opq_l25(sk, i) >= none }
-  function opqP_opq_l33(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l33(sk, i) } opqP_opq_l33(sk, i) >= none }
-  function opqP_opq_l43(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l43(sk, i) } opqP_opq_l43(sk, i) >= none }
-  function opqP_opq_l49(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l49(sk, i) } opqP_opq_l49(sk, i) >= none }
-  function opqP_opq_l55(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l55(sk, i) } opqP_opq_l55(sk, i) >= none }
-  function opqP_opq_l61(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l61(sk, i) } opqP_opq_l61(sk, i) >= none }
-  function opqP_opq_l87(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l87(sk, i) } opqP_opq_l87(sk, i) >= none }
-  function opqP_opq_l93(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l93(sk, i) } opqP_opq_l93(sk, i) >= none }
-  function opqP_opq_l99(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l99(sk, i) } opqP_opq_l99(sk, i) >= none }
-  function opqP_opq_l105(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l105(sk, i) } opqP_opq_l105(sk, i) >= none }
-}
-
 // ---- declared outside this package ----
 // ErrSpoofedRealm, a package-level variable: any value of its type
 function glob_ErrSpoofedRealm(): Ref
@@ -709,51 +888,14 @@ method slot_reentry()
 // panictoerr_PanicToError, declared in package panictoerr: no contract, so it promises nothing
 method panictoerr_PanicToError(a0: Ref)
   returns (r0: Ref)
-// gno0p9_address_String, declared in package gno0p9: no contract, so it promises nothing
-method gno0p9_address_String(a0: Seq[Int])
-  returns (r0: Seq[Int])
-// ErrBankerNotFound, a package-level variable: any value of its type
-function glob_ErrBankerNotFound(): Ref
-// ErrDuplicateBanker, a package-level variable: any value of its type
-function glob_ErrDuplicateBanker(): Ref
-// ErrGRC20TokenNotFound, a package-level variable: any value of its type
-function glob_ErrGRC20TokenNotFound(): Ref
-// ErrNoBankerProvided, a package-level variable: any value of its type
-function glob_ErrNoBankerProvided(): Ref
-// ErrNoListerProvided, a package-level variable: any value of its type
-function glob_ErrNoListerProvided(): Ref
 // ErrNoOwnerProvided, a package-level variable: any value of its type
 function glob_ErrNoOwnerProvided(): Ref
-// ErrNonCanonicalBanker, a package-level error: errors.New never returns nil
-function glob_ErrNonCanonicalBanker(): Ref
-  ensures result != null
-// ErrNonCanonicalBankerImpl, a package-level variable: any value of its type
-function glob_ErrNonCanonicalBankerImpl(): Ref
-// ErrSendPaymentFailed, a package-level variable: any value of its type
-function glob_ErrSendPaymentFailed(): Ref
 // banker_IsCanonical, declared in package banker: no contract, so it promises nothing
 method banker_IsCanonical(a0: Ref)
   returns (r0: Bool)
-// chain_Coins_String, declared in package chain: no contract, so it promises nothing
-method chain_Coins_String(a0: Ref)
-  returns (r0: Seq[Int])
-// chain_Coins_Add, declared in package chain: no contract, so it promises nothing
-method chain_Coins_Add(a0: Ref, a1: Ref)
-  returns (r0: Ref)
-// *grc20Payment, declared outside this file: its heap fields
-field grc20Payment_tokenKey: Seq[Int]
-field grc20Payment_amount: Int
-field grc20Payment_toAddress: Seq[Int]
-// grc20Payment by value, seen as an interface: an injective bridge
-domain Box_grc20Payment {
-  function box_grc20Payment(v: grc20Payment_v): Ref
-  function unbox_grc20Payment(r: Ref): grc20Payment_v
-  axiom { forall v: grc20Payment_v :: {box_grc20Payment(v)} unbox_grc20Payment(box_grc20Payment(v)) == v }
-  axiom { forall v: grc20Payment_v :: {box_grc20Payment(v)} typeOf(box_grc20Payment(v)) == 3 }
-}
-// chain_Coin_IsPositive, declared in package chain: no contract, so it promises nothing
-method chain_Coin_IsPositive(a0: chain_Coin_v)
-  returns (r0: Bool)
+// ErrNonCanonicalBanker, a package-level error: errors.New never returns nil
+function glob_ErrNonCanonicalBanker(): Ref
+  ensures result != null
 
 method CoinsBanker_ID(recv: CoinsBanker_v) returns (res0: Seq[Int])
   ensures res0 == Seq(67, 111, 105, 110, 115)
@@ -769,42 +911,42 @@ method CoinsBanker_Balances(cb: Ref) returns (res0: Ref)
   ensures acc(cb.CoinsBanker_owner, 1/2) && acc(cb.CoinsBanker_banker, 1/2)
 {
   var coins: Ref
-  var tmp5: Ref
+  var tmp8: Ref
   var balances: Ref
-  var tmp7: Ref
-  var tmp8: Int
+  var tmp10: Ref
+  var tmp11: Int
   var i: Int
-  var tmp9: Perm
-  var tmp10: Perm
-  var tmp11: Perm
   var tmp12: Perm
+  var tmp13: Perm
+  var tmp14: Perm
+  var tmp15: Perm
   coins := banker_Banker_GetCoins(cb.CoinsBanker_banker, cb.CoinsBanker_owner)
   inhale 0 <= coins.slice_len && coins.slice_len <= 9223372036854775807
-  tmp5 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp5.slice_off := 0
-  tmp5.slice_len := coins.slice_len
-  tmp5.slice_cap := coins.slice_len
-  inhale 0 <= tmp5.slice_len && tmp5.slice_len <= tmp5.slice_cap
-  inhale forall q6: Int :: { aloc(tmp5.slice_arr, q6) } 0 <= q6 && q6 < coins.slice_len ==> acc(aloc(tmp5.slice_arr, q6).elem_Balance_v)
-  balances := tmp5
-  tmp7 := coins
-  tmp8 := tmp7.slice_len
-  inhale 0 <= tmp8 && tmp8 <= 9223372036854775807
+  tmp8 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp8.slice_off := 0
+  tmp8.slice_len := coins.slice_len
+  tmp8.slice_cap := coins.slice_len
+  inhale 0 <= tmp8.slice_len && tmp8.slice_len <= tmp8.slice_cap
+  inhale forall q9: Int :: { aloc(tmp8.slice_arr, q9) } 0 <= q9 && q9 < coins.slice_len ==> acc(aloc(tmp8.slice_arr, q9).elem_Balance_v)
+  balances := tmp8
+  tmp10 := coins
+  tmp11 := tmp10.slice_len
+  inhale 0 <= tmp11 && tmp11 <= 9223372036854775807
   i := 0
-  tmp9 := perm(tmp7.slice_arr)
-  tmp10 := perm(tmp7.slice_off)
-  tmp11 := perm(tmp7.slice_len)
-  tmp12 := perm(tmp7.slice_cap)
-  while (i < tmp8)
-    invariant tmp9 >= none && acc(tmp7.slice_arr, tmp9)
-    invariant tmp10 >= none && acc(tmp7.slice_off, tmp10)
-    invariant tmp11 >= none && acc(tmp7.slice_len, tmp11)
-    invariant tmp12 >= none && acc(tmp7.slice_cap, tmp12)
-    invariant tmp7.slice_off >= 0 && 0 <= tmp7.slice_len && tmp7.slice_len <= tmp7.slice_cap
-    invariant tmp8 == tmp7.slice_len
+  tmp12 := perm(tmp10.slice_arr)
+  tmp13 := perm(tmp10.slice_off)
+  tmp14 := perm(tmp10.slice_len)
+  tmp15 := perm(tmp10.slice_cap)
+  while (i < tmp11)
+    invariant tmp12 >= none && acc(tmp10.slice_arr, tmp12)
+    invariant tmp13 >= none && acc(tmp10.slice_off, tmp13)
+    invariant tmp14 >= none && acc(tmp10.slice_len, tmp14)
+    invariant tmp15 >= none && acc(tmp10.slice_cap, tmp15)
+    invariant tmp10.slice_off >= 0 && 0 <= tmp10.slice_len && tmp10.slice_len <= tmp10.slice_cap
+    invariant tmp11 == tmp10.slice_len
     invariant 0 <= i
   {
-    inhale 0 <= tmp8 && tmp8 <= 9223372036854775807
+    inhale 0 <= tmp11 && tmp11 <= 9223372036854775807
     inhale inI64(aloc(coins.slice_arr, coins.slice_off + i).elem_chain_Coin_v.chain_Coin_v_Amount)
     aloc(balances.slice_arr, balances.slice_off + i).elem_Balance_v := Balance_v_mk(aloc(coins.slice_arr, coins.slice_off + i).elem_chain_Coin_v.chain_Coin_v_Denom, aloc(coins.slice_arr, coins.slice_off + i).elem_chain_Coin_v.chain_Coin_v_Amount)
     i := i + 1
@@ -817,136 +959,76 @@ method CoinsBanker_Address(cb: Ref) returns (res0: Seq[Int])
   ensures acc(cb.CoinsBanker_owner, 1/2)
   ensures res0 == cb.CoinsBanker_owner
 {
-  var tmp13: Seq[Int]
-  var held14: Perm
-  var held15: Perm
-  var held16: Perm
-  tmp13 := gno0p9_address_String(cb.CoinsBanker_owner)
-  slot_reentry()
-  held14 := perm(cb.CoinsBanker_owner)
-  exhale acc(cb.CoinsBanker_owner, held14) // a call through an interface can re-enter and change this
-  inhale acc(cb.CoinsBanker_owner, held14)
-  held15 := perm(cb.CoinsBanker_owner)
-  exhale acc(cb.CoinsBanker_owner, held15) // opaque call: only private locals keep their facts
-  inhale acc(cb.CoinsBanker_owner, held15)
-  held16 := perm(cb.CoinsBanker_banker)
-  exhale acc(cb.CoinsBanker_banker, held16) // opaque call: only private locals keep their facts
-  inhale acc(cb.CoinsBanker_banker, held16)
-  label opq_w1
-  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w1](perm(Bank())))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp13
+  res0 := gno0p9_address_String(cb.CoinsBanker_owner)
 }
 
 method coinsPayment_BankerID(recv: coinsPayment_v) returns (res0: Seq[Int])
   ensures res0 == Seq(67, 111, 105, 110, 115)
 {
-  var tmp18: Seq[Int]
-  tmp18 := CoinsBanker_ID(CoinsBanker_v_mk(Seq[Int](), null))
-  res0 := tmp18
+  var tmp17: Seq[Int]
+  tmp17 := CoinsBanker_ID(CoinsBanker_v_mk(Seq[Int](), null))
+  res0 := tmp17
 }
 
 method coinsPayment_String(cp: coinsPayment_v) returns (res0: Seq[Int])
   ensures |res0| >= 4
 {
-  var tmp19: Seq[Int]
-  var opqh20: Ref
-  var opqh21: Int
-  var opqh22: Int
-  var opqh23: Int
-  var opqg24: Bool
-  var opqs25: Ref
-  var tmp26: Seq[Int]
-  var tmp27: Seq[Int]
-  var opqh28: Ref
-  var opqh29: Int
-  var opqh30: Int
-  var opqh31: Int
-  var opqg32: Bool
-  var opqs33: Ref
-  tmp19 := chain_Coins_String(cp.coinsPayment_v_coins)
+  var tmp18: Seq[Int]
+  tmp18 := (chain_Coins_String(cp.coinsPayment_v_coins) ++ Seq(32, 116, 111, 32))
+  res0 := (tmp18 ++ gno0p9_address_String(cp.coinsPayment_v_toAddress))
+}
+
+method NewCoinsPayment(coins: Ref, toAddress: Seq[Int]) returns (res0: Ref)
+  requires coins.slice_len >= 0 && coins.slice_off >= 0 && coins.slice_len <= coins.slice_cap
+  ensures res0 != null
+{
+  var tmp19: Ref
+  var tmp21: Ref
+  var cz: Ref
+  var tmp22: Ref
+  var tmp23: Int
+  var i_range: Int
+  var tmp24: Perm
+  var tmp25: Perm
+  var tmp26: Perm
+  var tmp27: Perm
+  var c: chain_Coin_v
+  tmp19 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp19.slice_off := 0
+  tmp19.slice_len := 0
+  tmp19.slice_cap := 0
+  inhale 0 <= tmp19.slice_len && tmp19.slice_len <= tmp19.slice_cap
+  inhale forall q20: Int :: { aloc(tmp19.slice_arr, q20) } 0 <= q20 && q20 < 0 ==> acc(aloc(tmp19.slice_arr, q20).elem_chain_Coin_v)
+  inhale validCoins(tmp19) // valid by the literal's denoms and amounts
+  tmp21 := chain_Coins_Add(tmp19, coins)
   slot_reentry()
-  if (cp.coinsPayment_v_coins != null) {
-    if (perm(cp.coinsPayment_v_coins.slice_arr) > none && perm(cp.coinsPayment_v_coins.slice_off) > none && perm(cp.coinsPayment_v_coins.slice_len) > none && perm(cp.coinsPayment_v_coins.slice_cap) > none) {
-      opqg24 := true
-      opqh20 := cp.coinsPayment_v_coins.slice_arr
-      opqh21 := cp.coinsPayment_v_coins.slice_off
-      opqh22 := cp.coinsPayment_v_coins.slice_len
-      opqh23 := cp.coinsPayment_v_coins.slice_cap
-    } else {
-      opqg24 := false
-      opqh20 := null
-      opqh21 := 0
-      opqh22 := 0
-      opqh23 := 0
+  cz := tmp21
+  tmp22 := cz
+  tmp23 := tmp22.slice_len
+  inhale 0 <= tmp23 && tmp23 <= 9223372036854775807
+  i_range := 0
+  tmp24 := perm(tmp22.slice_arr)
+  tmp25 := perm(tmp22.slice_off)
+  tmp26 := perm(tmp22.slice_len)
+  tmp27 := perm(tmp22.slice_cap)
+  while (i_range < tmp23)
+    invariant tmp24 >= none && acc(tmp22.slice_arr, tmp24)
+    invariant tmp25 >= none && acc(tmp22.slice_off, tmp25)
+    invariant tmp26 >= none && acc(tmp22.slice_len, tmp26)
+    invariant tmp27 >= none && acc(tmp22.slice_cap, tmp27)
+    invariant tmp22.slice_off >= 0 && 0 <= tmp22.slice_len && tmp22.slice_len <= tmp22.slice_cap
+    invariant forall q28: Int :: { aloc(tmp22.slice_arr, q28) } tmp22.slice_off <= q28 && q28 < tmp22.slice_off + tmp22.slice_cap ==> acc(aloc(tmp22.slice_arr, q28).elem_chain_Coin_v, tmp24)
+    invariant tmp23 == tmp22.slice_len
+    invariant 0 <= i_range
+  {
+    c := aloc(tmp22.slice_arr, tmp22.slice_off + i_range).elem_chain_Coin_v
+    inhale 0 <= tmp23 && tmp23 <= 9223372036854775807
+    if ((!chain_Coin_IsPositive(c))) {
+      assume false // panic
     }
-  } else {
-    opqg24 := false
-    opqh20 := null
-    opqh21 := 0
-    opqh22 := 0
-    opqh23 := 0
+    i_range := i_range + 1
   }
-  opqs25 := new()
-  if (opqg24) {
-    inhale (opqh20 != null ==> (forall hq1: Int :: { aloc(opqh20, hq1) } opqh21 <= hq1 && hq1 < opqh21 + opqh23 ==> opqP_opq_l25(opqs25, hq1) == perm(aloc(opqh20, hq1).elem_chain_Coin_v)))
-    label opq_l25 // a call with no contract can change this
-    exhale (opqh20 != null ==> (forall hq1: Int :: { aloc(opqh20, hq1) } opqh21 <= hq1 && hq1 < opqh21 + opqh23 ==> acc(aloc(opqh20, hq1).elem_chain_Coin_v, opqP_opq_l25(opqs25, hq1)))) // a call with no contract can change this
-    inhale (opqh20 != null ==> (forall hq1: Int :: { aloc(opqh20, hq1) } opqh21 <= hq1 && hq1 < opqh21 + opqh23 ==> acc(aloc(opqh20, hq1).elem_chain_Coin_v, opqP_opq_l25(opqs25, hq1))))
-  } else {
-    exhale (cp.coinsPayment_v_coins != null ==> (forall hq1: Int :: { aloc(cp.coinsPayment_v_coins.slice_arr, hq1) } cp.coinsPayment_v_coins.slice_off <= hq1 && hq1 < cp.coinsPayment_v_coins.slice_off + cp.coinsPayment_v_coins.slice_cap ==> acc(aloc(cp.coinsPayment_v_coins.slice_arr, hq1).elem_chain_Coin_v))) // a call with no contract can change this
-    inhale (cp.coinsPayment_v_coins != null ==> (forall hq1: Int :: { aloc(cp.coinsPayment_v_coins.slice_arr, hq1) } cp.coinsPayment_v_coins.slice_off <= hq1 && hq1 < cp.coinsPayment_v_coins.slice_off + cp.coinsPayment_v_coins.slice_cap ==> acc(aloc(cp.coinsPayment_v_coins.slice_arr, hq1).elem_chain_Coin_v)))
-  }
-  label opq_w3
-  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w3](perm(Bank())))
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  tmp26 := (tmp19 ++ Seq(32, 116, 111, 32))
-  tmp27 := gno0p9_address_String(cp.coinsPayment_v_toAddress)
-  slot_reentry()
-  if (cp.coinsPayment_v_coins != null) {
-    if (perm(cp.coinsPayment_v_coins.slice_arr) > none && perm(cp.coinsPayment_v_coins.slice_off) > none && perm(cp.coinsPayment_v_coins.slice_len) > none && perm(cp.coinsPayment_v_coins.slice_cap) > none) {
-      opqg32 := true
-      opqh28 := cp.coinsPayment_v_coins.slice_arr
-      opqh29 := cp.coinsPayment_v_coins.slice_off
-      opqh30 := cp.coinsPayment_v_coins.slice_len
-      opqh31 := cp.coinsPayment_v_coins.slice_cap
-    } else {
-      opqg32 := false
-      opqh28 := null
-      opqh29 := 0
-      opqh30 := 0
-      opqh31 := 0
-    }
-  } else {
-    opqg32 := false
-    opqh28 := null
-    opqh29 := 0
-    opqh30 := 0
-    opqh31 := 0
-  }
-  opqs33 := new()
-  if (opqg32) {
-    inhale (opqh28 != null ==> (forall hq5: Int :: { aloc(opqh28, hq5) } opqh29 <= hq5 && hq5 < opqh29 + opqh31 ==> opqP_opq_l33(opqs33, hq5) == perm(aloc(opqh28, hq5).elem_chain_Coin_v)))
-    label opq_l33 // opaque call: only private locals keep their facts
-    exhale (opqh28 != null ==> (forall hq5: Int :: { aloc(opqh28, hq5) } opqh29 <= hq5 && hq5 < opqh29 + opqh31 ==> acc(aloc(opqh28, hq5).elem_chain_Coin_v, opqP_opq_l33(opqs33, hq5)))) // opaque call: only private locals keep their facts
-    inhale (opqh28 != null ==> (forall hq5: Int :: { aloc(opqh28, hq5) } opqh29 <= hq5 && hq5 < opqh29 + opqh31 ==> acc(aloc(opqh28, hq5).elem_chain_Coin_v, opqP_opq_l33(opqs33, hq5))))
-  } else {
-    exhale (cp.coinsPayment_v_coins != null ==> (forall hq5: Int :: { aloc(cp.coinsPayment_v_coins.slice_arr, hq5) } cp.coinsPayment_v_coins.slice_off <= hq5 && hq5 < cp.coinsPayment_v_coins.slice_off + cp.coinsPayment_v_coins.slice_cap ==> acc(aloc(cp.coinsPayment_v_coins.slice_arr, hq5).elem_chain_Coin_v))) // opaque call: only private locals keep their facts
-    inhale (cp.coinsPayment_v_coins != null ==> (forall hq5: Int :: { aloc(cp.coinsPayment_v_coins.slice_arr, hq5) } cp.coinsPayment_v_coins.slice_off <= hq5 && hq5 < cp.coinsPayment_v_coins.slice_off + cp.coinsPayment_v_coins.slice_cap ==> acc(aloc(cp.coinsPayment_v_coins.slice_arr, hq5).elem_chain_Coin_v)))
-  }
-  label opq_w5
-  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w5](perm(Bank())))
-  label opq_w6
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  res0 := (tmp26 ++ tmp27)
+  res0 := box_coinsPayment(coinsPayment_v_mk(cz, toAddress))
 }
 
 // CoinsBanker_Send: not translated: its contract below is ASSUMED, not checked
@@ -959,8 +1041,3 @@ method NewCoinsBankerWithOwner(owner: Seq[Int], banker_: Ref)
   returns (res0: Ref, res1: Ref)
   ensures (owner == Seq[Int]() ==> res0 == null)
   ensures (res0 != null ==> res1 == null && res0.CoinsBanker_owner == owner)
-
-// NewCoinsPayment: not translated: its contract below is ASSUMED, not checked
-method NewCoinsPayment(coins: Ref, toAddress: Seq[Int])
-  returns (res0: Ref)
-  ensures res0 != null

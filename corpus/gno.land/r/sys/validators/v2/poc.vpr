@@ -323,6 +323,139 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- std/address ----
+// What the model takes on trust about an address.
+
+function gno0p9_address_IsValid(a: Seq[Int]): Bool
+
+// An address is its own string: the model makes string(a) and a.String()
+// the same key, which is what lets a balance be named either way.
+function gno0p9_address_String(a: Seq[Int]): Seq[Int]
+  ensures result == a
+
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // dao_ProposalRequest, declared in another package
 adt dao_ProposalRequest_v {
   dao_ProposalRequest_v_mk(dao_ProposalRequest_v_title: Seq[Int], dao_ProposalRequest_v_description: Seq[Int], dao_ProposalRequest_v_executor: Ref, dao_ProposalRequest_v_filter: Ref)
@@ -331,6 +464,11 @@ adt dao_ProposalRequest_v {
 // gno__X2Eland__p__sys__validators__v0_Validator, declared in another package
 adt gno__X2Eland__p__sys__validators__v0_Validator_v {
   gno__X2Eland__p__sys__validators__v0_Validator_v_mk(gno__X2Eland__p__sys__validators__v0_Validator_v_Address: Seq[Int], gno__X2Eland__p__sys__validators__v0_Validator_v_PubKey: Seq[Int], gno__X2Eland__p__sys__validators__v0_Validator_v_VotingPower: Int)
+}
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
 // strings_Builder, declared in another package
@@ -411,22 +549,14 @@ function strLit_d73c9df544dea2ed(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l9(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l9(sk, i) } opqP_opq_l9(sk, i) >= none }
-  function opqP_opq_l20(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l20(sk, i) } opqP_opq_l20(sk, i) >= none }
-  function opqP_opq_l31(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l31(sk, i) } opqP_opq_l31(sk, i) >= none }
-  function opqP_opq_l65(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l65(sk, i) } opqP_opq_l65(sk, i) >= none }
-  function opqP_opq_l91(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l91(sk, i) } opqP_opq_l91(sk, i) >= none }
-  function opqP_opq_l100(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l100(sk, i) } opqP_opq_l100(sk, i) >= none }
-  function opqP_opq_l110(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l110(sk, i) } opqP_opq_l110(sk, i) >= none }
-  function opqP_opq_l126(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l126(sk, i) } opqP_opq_l126(sk, i) >= none }
+  function opqP_opq_l35(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l35(sk, i) } opqP_opq_l35(sk, i) >= none }
+  function opqP_opq_l61(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l61(sk, i) } opqP_opq_l61(sk, i) >= none }
+  function opqP_opq_l70(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l70(sk, i) } opqP_opq_l70(sk, i) >= none }
+  function opqP_opq_l86(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l86(sk, i) } opqP_opq_l86(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -442,9 +572,6 @@ method slot_reentry()
 // *strings_Builder, declared outside this file: its heap fields
 field strings_Builder_addr: Ref
 field strings_Builder_buf: Ref
-// strings_Builder_WriteString, declared in package strings: no contract, so it promises nothing
-method strings_Builder_WriteString(a0: Ref, a1: Seq[Int])
-  returns (r0: Int, r1: Ref)
 // ufmt_Sprintf_2, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_2(a0: Seq[Int], a1: Ref)
   returns (r0: Seq[Int])
@@ -460,9 +587,6 @@ method addValidator(a0: gno__X2Eland__p__sys__validators__v0_Validator_v)
 // dao_NewSimpleExecutor, declared in package dao: no contract, so it promises nothing
 method dao_NewSimpleExecutor(a0: Int, a1: Ref, a2: Ref, a3: Seq[Int])
   returns (r0: Ref)
-// strings_Builder_String, declared in package strings: no contract, so it promises nothing
-method strings_Builder_String(a0: Ref)
-  returns (r0: Seq[Int])
 // dao_NewProposalRequest, declared in package dao: no contract, so it promises nothing
 method dao_NewProposalRequest(a0: Seq[Int], a1: Seq[Int], a2: Ref)
   returns (r0: dao_ProposalRequest_v)
@@ -485,21 +609,21 @@ method IsValidator(addr: Seq[Int]) returns (res0: Bool)
   requires acc(globals().glob_vp, 1/2)
   ensures acc(globals().glob_vp, 1/2)
 {
-  var tmp114: Bool
-  var held115: Perm
-  var held116: Perm
-  tmp114 := gno__X2Eland__p__sys__validators__v0_ValsetProtocol_IsValidator(globals().glob_vp, addr)
+  var tmp74: Bool
+  var held75: Perm
+  var held76: Perm
+  tmp74 := gno__X2Eland__p__sys__validators__v0_ValsetProtocol_IsValidator(globals().glob_vp, addr)
   slot_reentry()
-  held115 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held115) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_vp, held115)
-  held116 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held116) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_vp, held116)
+  held75 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held75) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_vp, held75)
+  held76 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held76) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_vp, held76)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp114
+  res0 := tmp74
 }
 
 method GetValidator(addr: Seq[Int]) returns (res0: gno__X2Eland__p__sys__validators__v0_Validator_v)
@@ -508,16 +632,16 @@ method GetValidator(addr: Seq[Int]) returns (res0: gno__X2Eland__p__sys__validat
 {
   var validator: gno__X2Eland__p__sys__validators__v0_Validator_v
   var err: Ref
-  var held117: Perm
-  var held118: Perm
+  var held77: Perm
+  var held78: Perm
   validator, err := gno__X2Eland__p__sys__validators__v0_ValsetProtocol_GetValidator(globals().glob_vp, addr)
   slot_reentry()
-  held117 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held117) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_vp, held117)
-  held118 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held118) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_vp, held118)
+  held77 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held77) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_vp, held77)
+  held78 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held78) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_vp, held78)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
@@ -533,58 +657,58 @@ method GetValidators() returns (res0: Ref)
   requires acc(globals().glob_vp, 1/2)
   ensures acc(globals().glob_vp, 1/2)
 {
-  var tmp119: Ref
-  var held120: Perm
-  var opqh121: Ref
-  var opqh122: Int
-  var opqh123: Int
-  var opqh124: Int
-  var opqg125: Bool
-  var opqs126: Ref
-  var held127: Perm
-  tmp119 := gno__X2Eland__p__sys__validators__v0_ValsetProtocol_GetValidators(globals().glob_vp)
+  var tmp79: Ref
+  var held80: Perm
+  var opqh81: Ref
+  var opqh82: Int
+  var opqh83: Int
+  var opqh84: Int
+  var opqg85: Bool
+  var opqs86: Ref
+  var held87: Perm
+  tmp79 := gno__X2Eland__p__sys__validators__v0_ValsetProtocol_GetValidators(globals().glob_vp)
   slot_reentry()
-  held120 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held120) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_vp, held120)
+  held80 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held80) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_vp, held80)
   if (res0 != null) {
     if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
-      opqg125 := true
-      opqh121 := res0.slice_arr
-      opqh122 := res0.slice_off
-      opqh123 := res0.slice_len
-      opqh124 := res0.slice_cap
+      opqg85 := true
+      opqh81 := res0.slice_arr
+      opqh82 := res0.slice_off
+      opqh83 := res0.slice_len
+      opqh84 := res0.slice_cap
     } else {
-      opqg125 := false
-      opqh121 := null
-      opqh122 := 0
-      opqh123 := 0
-      opqh124 := 0
+      opqg85 := false
+      opqh81 := null
+      opqh82 := 0
+      opqh83 := 0
+      opqh84 := 0
     }
   } else {
-    opqg125 := false
-    opqh121 := null
-    opqh122 := 0
-    opqh123 := 0
-    opqh124 := 0
+    opqg85 := false
+    opqh81 := null
+    opqh82 := 0
+    opqh83 := 0
+    opqh84 := 0
   }
-  opqs126 := new()
-  if (opqg125) {
-    inhale (res0 != null ==> (forall hq51: Int :: { aloc(opqh121, hq51) } opqh122 <= hq51 && hq51 < opqh122 + opqh124 ==> opqP_opq_l126(opqs126, hq51) == perm(aloc(opqh121, hq51).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
-    label opq_l126 // opaque call: only private locals keep their facts
-    exhale (res0 != null ==> (forall hq51: Int :: { aloc(opqh121, hq51) } opqh122 <= hq51 && hq51 < opqh122 + opqh124 ==> acc(aloc(opqh121, hq51).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l126(opqs126, hq51)))) // opaque call: only private locals keep their facts
-    inhale (res0 != null ==> (forall hq51: Int :: { aloc(opqh121, hq51) } opqh122 <= hq51 && hq51 < opqh122 + opqh124 ==> acc(aloc(opqh121, hq51).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l126(opqs126, hq51))))
+  opqs86 := new()
+  if (opqg85) {
+    inhale (res0 != null ==> (forall hq27: Int :: { aloc(opqh81, hq27) } opqh82 <= hq27 && hq27 < opqh82 + opqh84 ==> opqP_opq_l86(opqs86, hq27) == perm(aloc(opqh81, hq27).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    label opq_l86 // opaque call: only private locals keep their facts
+    exhale (res0 != null ==> (forall hq27: Int :: { aloc(opqh81, hq27) } opqh82 <= hq27 && hq27 < opqh82 + opqh84 ==> acc(aloc(opqh81, hq27).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l86(opqs86, hq27)))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq27: Int :: { aloc(opqh81, hq27) } opqh82 <= hq27 && hq27 < opqh82 + opqh84 ==> acc(aloc(opqh81, hq27).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l86(opqs86, hq27))))
   } else {
-    exhale (res0 != null ==> (forall hq51: Int :: { aloc(res0.slice_arr, hq51) } res0.slice_off <= hq51 && hq51 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq51).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
-    inhale (res0 != null ==> (forall hq51: Int :: { aloc(res0.slice_arr, hq51) } res0.slice_off <= hq51 && hq51 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq51).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
+    exhale (res0 != null ==> (forall hq27: Int :: { aloc(res0.slice_arr, hq27) } res0.slice_off <= hq27 && hq27 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq27).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq27: Int :: { aloc(res0.slice_arr, hq27) } res0.slice_off <= hq27 && hq27 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq27).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
   }
-  held127 := perm(globals().glob_vp)
-  exhale acc(globals().glob_vp, held127) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_vp, held127)
+  held87 := perm(globals().glob_vp)
+  exhale acc(globals().glob_vp, held87) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_vp, held87)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  res0 := tmp119
+  res0 := tmp79
 }
 
 // NewPropRequest: not translated: its contract below is ASSUMED, not checked

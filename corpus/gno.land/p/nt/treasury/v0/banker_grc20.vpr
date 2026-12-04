@@ -293,6 +293,14 @@ adt grc20Payment_v {
   grc20Payment_v_mk(grc20Payment_v_tokenKey: Seq[Int], grc20Payment_v_amount: Int, grc20Payment_v_toAddress: Seq[Int])
 }
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -312,6 +320,68 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+// ---- std/address ----
+// What the model takes on trust about an address.
+
+function gno0p9_address_IsValid(a: Seq[Int]): Bool
+
+// An address is its own string: the model makes string(a) and a.String()
+// the same key, which is what lets a balance be named either way.
+function gno0p9_address_String(a: Seq[Int]): Seq[Int]
+  ensures result == a
+
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
 
 // ---- std/realm ----
 // What a realm frame is, taken from the VM rather than guessed:
@@ -627,14 +697,153 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
-// coinsPayment, declared in another package
-adt coinsPayment_v {
-  coinsPayment_v_mk(coinsPayment_v_coins: Ref, coinsPayment_v_toAddress: Seq[Int])
-}
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- md/format ----
+// Pure markdown formatting helpers from gno.land/p/moul/md/v0.
+// Every function takes immutable strings and returns a formatted string
+// without mutating caller state or re-entering. Verified on GnoVM by oracle/md.
+
+function md_Bold(text: Seq[Int]): Seq[Int]
+
+function md_Italic(text: Seq[Int]): Seq[Int]
+
+function md_Strikethrough(text: Seq[Int]): Seq[Int]
+
+function md_H1(text: Seq[Int]): Seq[Int]
+
+function md_H2(text: Seq[Int]): Seq[Int]
+
+function md_H3(text: Seq[Int]): Seq[Int]
+
+function md_H4(text: Seq[Int]): Seq[Int]
+
+function md_H5(text: Seq[Int]): Seq[Int]
+
+function md_H6(text: Seq[Int]): Seq[Int]
+
+function md_BulletItem(item: Seq[Int]): Seq[Int]
+
+function md_Blockquote(text: Seq[Int]): Seq[Int]
+
+function md_InlineCode(code: Seq[Int]): Seq[Int]
+
+function md_CodeBlock(content: Seq[Int]): Seq[Int]
+
+function md_LanguageCodeBlock(language: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_HorizontalRule(): Seq[Int]
+  ensures |result| > 0
+
+function md_Link(text: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_UserLink(user: Seq[Int]): Seq[Int]
+
+function md_Image(altText: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_Paragraph(content: Seq[Int]): Seq[Int]
+
+function md_CollapsibleSection(title: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_EscapeURL(url: Seq[Int]): Seq[Int]
+
+function md_EscapeText(text: Seq[Int]): Seq[Int]
 
 // chain_Coin, declared in another package
 adt chain_Coin_v {
   chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
+}
+
+// coinsPayment, declared in another package
+adt coinsPayment_v {
+  coinsPayment_v_mk(coinsPayment_v_coins: Ref, coinsPayment_v_toAddress: Seq[Int])
 }
 
 // Balance, declared in another package
@@ -712,24 +921,24 @@ method appendBalance_v(s: Ref, x: Balance_v) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l11(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l11(sk, i) } opqP_opq_l11(sk, i) >= none }
-  function opqP_opq_l17(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l17(sk, i) } opqP_opq_l17(sk, i) >= none }
-  function opqP_opq_l32(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l32(sk, i) } opqP_opq_l32(sk, i) >= none }
-  function opqP_opq_l38(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l38(sk, i) } opqP_opq_l38(sk, i) >= none }
-  function opqP_opq_l54(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l54(sk, i) } opqP_opq_l54(sk, i) >= none }
-  function opqP_opq_l60(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l60(sk, i) } opqP_opq_l60(sk, i) >= none }
-  function opqP_opq_l76(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l76(sk, i) } opqP_opq_l76(sk, i) >= none }
-  function opqP_opq_l89(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l89(sk, i) } opqP_opq_l89(sk, i) >= none }
-  function opqP_opq_l97(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l97(sk, i) } opqP_opq_l97(sk, i) >= none }
+  function opqP_opq_l14(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l14(sk, i) } opqP_opq_l14(sk, i) >= none }
+  function opqP_opq_l20(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l20(sk, i) } opqP_opq_l20(sk, i) >= none }
+  function opqP_opq_l35(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l35(sk, i) } opqP_opq_l35(sk, i) >= none }
+  function opqP_opq_l41(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l41(sk, i) } opqP_opq_l41(sk, i) >= none }
+  function opqP_opq_l57(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l57(sk, i) } opqP_opq_l57(sk, i) >= none }
+  function opqP_opq_l63(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l63(sk, i) } opqP_opq_l63(sk, i) >= none }
+  function opqP_opq_l79(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l79(sk, i) } opqP_opq_l79(sk, i) >= none }
+  function opqP_opq_l92(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l92(sk, i) } opqP_opq_l92(sk, i) >= none }
+  function opqP_opq_l100(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l100(sk, i) } opqP_opq_l100(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -802,9 +1011,6 @@ field grc20_Token_origRealm: Seq[Int]
 // grc20_Token_BalanceOf, declared in package grc20: no contract, so it promises nothing
 method grc20_Token_BalanceOf(a0: grc20_Token_v, a1: Seq[Int])
   returns (r0: Int)
-// gno0p9_address_String, declared in package gno0p9: no contract, so it promises nothing
-method gno0p9_address_String(a0: Seq[Int])
-  returns (r0: Seq[Int])
 
 method GRC20Banker_ID(recv: GRC20Banker_v) returns (res0: Seq[Int])
   ensures res0 == Seq(71, 82, 67, 50, 48)
@@ -817,35 +1023,14 @@ method GRC20Banker_Address(gb: Ref) returns (res0: Seq[Int])
   ensures acc(gb.GRC20Banker_owner, 1/2)
   ensures res0 == gb.GRC20Banker_owner
 {
-  var tmp99: Seq[Int]
-  var held100: Perm
-  var held101: Perm
-  var held102: Perm
-  tmp99 := gno0p9_address_String(gb.GRC20Banker_owner)
-  slot_reentry()
-  held100 := perm(gb.GRC20Banker_owner)
-  exhale acc(gb.GRC20Banker_owner, held100) // a call through an interface can re-enter and change this
-  inhale acc(gb.GRC20Banker_owner, held100)
-  held101 := perm(gb.GRC20Banker_owner)
-  exhale acc(gb.GRC20Banker_owner, held101) // opaque call: only private locals keep their facts
-  inhale acc(gb.GRC20Banker_owner, held101)
-  held102 := perm(gb.GRC20Banker_lister)
-  exhale acc(gb.GRC20Banker_lister, held102) // opaque call: only private locals keep their facts
-  inhale acc(gb.GRC20Banker_lister, held102)
-  label opq_w1
-  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w1](perm(Bank())))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp99
+  res0 := gno0p9_address_String(gb.GRC20Banker_owner)
 }
 
 method NewGRC20BankerWithOwner(owner: Seq[Int], lister: Ref) returns (res0: Ref, res1: Ref)
   ensures (owner == Seq[Int]() ==> res0 == null)
   ensures (res0 != null ==> res1 == null && res0.GRC20Banker_owner == owner)
 {
-  var tmp103: Ref
+  var tmp102: Ref
   if ((owner == Seq[Int]())) {
     res0 := null
     res1 := glob_ErrNoOwnerProvided()
@@ -856,11 +1041,11 @@ method NewGRC20BankerWithOwner(owner: Seq[Int], lister: Ref) returns (res0: Ref,
     res1 := glob_ErrNoListerProvided()
     goto ret_end
   }
-  tmp103 := new(GRC20Banker_owner, GRC20Banker_lister)
-  inhale typeOf(tmp103) == 3
-  tmp103.GRC20Banker_owner := owner
-  tmp103.GRC20Banker_lister := lister
-  res0 := tmp103
+  tmp102 := new(GRC20Banker_owner, GRC20Banker_lister)
+  inhale typeOf(tmp102) == 3
+  tmp102.GRC20Banker_owner := owner
+  tmp102.GRC20Banker_lister := lister
+  res0 := tmp102
   res1 := null
   label ret_end
 }
@@ -868,31 +1053,22 @@ method NewGRC20BankerWithOwner(owner: Seq[Int], lister: Ref) returns (res0: Ref,
 method grc20Payment_BankerID(recv: grc20Payment_v) returns (res0: Seq[Int])
   ensures res0 == Seq(71, 82, 67, 50, 48)
 {
-  var tmp104: Seq[Int]
+  var tmp103: Seq[Int]
   inhale inI64(recv.grc20Payment_v_amount)
-  tmp104 := GRC20Banker_ID(GRC20Banker_v_mk(Seq[Int](), null))
-  res0 := tmp104
+  tmp103 := GRC20Banker_ID(GRC20Banker_v_mk(Seq[Int](), null))
+  res0 := tmp103
 }
 
 method grc20Payment_String(gp: grc20Payment_v) returns (res0: Seq[Int])
   ensures |res0| >= 4
 {
   var amount: Seq[Int]
-  var tmp105: Seq[Int]
-  var tmp106: Seq[Int]
+  var tmp104: Seq[Int]
   inhale inI64(gp.grc20Payment_v_amount)
   inhale inI64(gp.grc20Payment_v_amount)
   amount := strconv_Itoa(gp.grc20Payment_v_amount)
-  tmp105 := ((amount ++ gp.grc20Payment_v_tokenKey) ++ Seq(32, 116, 111, 32))
-  tmp106 := gno0p9_address_String(gp.grc20Payment_v_toAddress)
-  slot_reentry()
-  label opq_w3
-  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w3](perm(Bank())))
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := (tmp105 ++ tmp106)
+  tmp104 := ((amount ++ gp.grc20Payment_v_tokenKey) ++ Seq(32, 116, 111, 32))
+  res0 := (tmp104 ++ gno0p9_address_String(gp.grc20Payment_v_toAddress))
 }
 
 method NewGRC20Payment(tokenKey: Seq[Int], amount: Int, toAddress: Seq[Int]) returns (res0: Ref)

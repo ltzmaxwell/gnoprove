@@ -292,6 +292,14 @@ function gno0p9_address_IsValid(a: Seq[Int]): Bool
 function gno0p9_address_String(a: Seq[Int]): Seq[Int]
   ensures result == a
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // dao_ProposalRequest, declared in another package
 adt dao_ProposalRequest_v {
   dao_ProposalRequest_v_mk(dao_ProposalRequest_v_title: Seq[Int], dao_ProposalRequest_v_description: Seq[Int], dao_ProposalRequest_v_executor: Ref, dao_ProposalRequest_v_filter: Ref)
@@ -444,8 +452,8 @@ function strLit_ccfd10d9c887469b(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l49(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l49(sk, i) } opqP_opq_l49(sk, i) >= none }
+  function opqP_opq_l45(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l45(sk, i) } opqP_opq_l45(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -518,47 +526,43 @@ method NewValidatorProposalRequest(cur: Ref, addr: Seq[Int]) returns (res0: dao_
   var held12: Perm
   var validator: gno__X2Eland__p__sys__validators__v0_Validator_v
   var tmp13: Seq[Int]
-  var held14: Perm
-  var held15: Perm
-  var held16: Perm
-  var held17: Perm
   var title: Seq[Int]
-  var tmp18: Seq[Int]
-  var tmp19: Seq[Int]
-  var tmp20: Seq[Int]
-  var tmp21: Ref
-  var tmp22: Ref
-  var tmp23: Ref
+  var tmp14: Seq[Int]
+  var tmp15: Seq[Int]
+  var tmp16: Seq[Int]
+  var tmp17: Ref
+  var tmp18: Ref
+  var tmp19: Ref
+  var held20: Perm
+  var held21: Perm
+  var held22: Perm
+  var held23: Perm
   var held24: Perm
   var held25: Perm
-  var held26: Perm
+  var tmp26: Seq[Int]
   var held27: Perm
   var held28: Perm
   var held29: Perm
-  var tmp30: Seq[Int]
-  var held31: Perm
-  var held32: Perm
+  var held30: Perm
+  var description: Seq[Int]
+  var tmp31: Ref
+  var tmp32: gno__X2Eland__r__sys__validators__v0_ValoperChange_v
   var held33: Perm
   var held34: Perm
-  var description: Seq[Int]
-  var tmp35: Ref
-  var tmp36: gno__X2Eland__r__sys__validators__v0_ValoperChange_v
-  var held37: Perm
-  var held38: Perm
-  var held39: Perm
-  var held40: Perm
-  var tmp41: Ref
-  var tmp43: dao_ProposalRequest_v
-  var opqh44: Ref
-  var opqh45: Int
-  var opqh46: Int
-  var opqh47: Int
-  var opqg48: Bool
-  var opqs49: Ref
-  var held50: Perm
-  var held51: Perm
-  var held52: Perm
-  var held53: Perm
+  var held35: Perm
+  var held36: Perm
+  var tmp37: Ref
+  var tmp39: dao_ProposalRequest_v
+  var opqh40: Ref
+  var opqh41: Int
+  var opqh42: Int
+  var opqh43: Int
+  var opqg44: Bool
+  var opqs45: Ref
+  var held46: Perm
+  var held47: Perm
+  var held48: Perm
+  var held49: Perm
   tmp0 := valopers_GetByAddr(addr)
   slot_reentry()
   held1 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
@@ -621,192 +625,176 @@ method NewValidatorProposalRequest(cur: Ref, addr: Seq[Int]) returns (res0: dao_
     }
   }
   tmp13 := ufmt_Sprintf_2(strLit_878ce678f4342696(), boxStr(valoper.valopers_Valoper_v_Moniker))
+  title := tmp13
+  tmp14 := valoper.valopers_Valoper_v_Moniker
+  tmp15 := valoper.valopers_Valoper_v_OperatorAddress
+  tmp17 := valoper.valopers_Valoper_v_auth
+  if (perm(tmp17.authorizable_Authorizable_Ownable) > none) {
+    tmp18 := tmp17.authorizable_Authorizable_Ownable
+  } else {
+    tmp18 := null
+  }
+  if (perm(tmp17.authorizable_Authorizable_authorized) > none) {
+    tmp19 := tmp17.authorizable_Authorizable_authorized
+  } else {
+    tmp19 := null
+  }
+  tmp16 := valopers_Valoper_Render(valoper)
   slot_reentry()
-  held14 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
-  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held14) // opaque call: only private locals keep their facts
-  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held14)
-  held15 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
-  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held15) // opaque call: only private locals keep their facts
-  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held15)
-  held16 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
-  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held16) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held16)
-  held17 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
-  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held17) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held17)
+  held20 := perm(tmp17.authorizable_Authorizable_Ownable)
+  exhale acc(tmp17.authorizable_Authorizable_Ownable, held20) // a call with no contract can change this
+  inhale acc(tmp17.authorizable_Authorizable_Ownable, held20)
+  held21 := perm(tmp17.authorizable_Authorizable_authorized)
+  exhale acc(tmp17.authorizable_Authorizable_authorized, held21) // a call with no contract can change this
+  inhale acc(tmp17.authorizable_Authorizable_authorized, held21)
+  held22 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
+  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held22) // opaque call: only private locals keep their facts
+  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held22)
+  held23 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
+  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held23) // opaque call: only private locals keep their facts
+  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held23)
+  held24 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
+  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held24) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held24)
+  held25 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
+  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held25) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held25)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  title := tmp13
-  tmp18 := valoper.valopers_Valoper_v_Moniker
-  tmp19 := valoper.valopers_Valoper_v_OperatorAddress
-  tmp21 := valoper.valopers_Valoper_v_auth
-  if (perm(tmp21.authorizable_Authorizable_Ownable) > none) {
-    tmp22 := tmp21.authorizable_Authorizable_Ownable
-  } else {
-    tmp22 := null
-  }
-  if (perm(tmp21.authorizable_Authorizable_authorized) > none) {
-    tmp23 := tmp21.authorizable_Authorizable_authorized
-  } else {
-    tmp23 := null
-  }
-  tmp20 := valopers_Valoper_Render(valoper)
+  tmp26 := ufmt_Sprintf_4(strLit_fe0aabfdc79284a4(), boxStr(tmp14), boxN_address(tmp15), boxStr(tmp16))
   slot_reentry()
-  held24 := perm(tmp21.authorizable_Authorizable_Ownable)
-  exhale acc(tmp21.authorizable_Authorizable_Ownable, held24) // a call with no contract can change this
-  inhale acc(tmp21.authorizable_Authorizable_Ownable, held24)
-  held25 := perm(tmp21.authorizable_Authorizable_authorized)
-  exhale acc(tmp21.authorizable_Authorizable_authorized, held25) // a call with no contract can change this
-  inhale acc(tmp21.authorizable_Authorizable_authorized, held25)
-  held26 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
-  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held26) // opaque call: only private locals keep their facts
-  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held26)
-  held27 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
-  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held27) // opaque call: only private locals keep their facts
-  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held27)
-  held28 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
-  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held28) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held28)
-  held29 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
-  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held29) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held29)
+  held27 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
+  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held27) // opaque call: only private locals keep their facts
+  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held27)
+  held28 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
+  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held28) // opaque call: only private locals keep their facts
+  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held28)
+  held29 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
+  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held29) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held29)
+  held30 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
+  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held30) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held30)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  tmp30 := ufmt_Sprintf_4(strLit_fe0aabfdc79284a4(), boxStr(tmp18), boxN_address(tmp19), boxStr(tmp20))
+  description := tmp26
+  tmp31 := cross(cur)
+  tmp32 := validators_NewValoperChange(valoper.valopers_Valoper_v_OperatorAddress, votingPower)
   slot_reentry()
-  held31 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
-  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held31) // opaque call: only private locals keep their facts
-  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held31)
-  held32 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
-  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held32) // opaque call: only private locals keep their facts
-  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held32)
-  held33 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
-  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held33) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held33)
-  held34 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
-  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held34) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held34)
+  held33 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
+  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held33) // opaque call: only private locals keep their facts
+  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held33)
+  held34 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
+  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held34) // opaque call: only private locals keep their facts
+  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held34)
+  held35 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
+  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held35) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held35)
+  held36 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
+  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held36) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held36)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  description := tmp30
-  tmp35 := cross(cur)
-  tmp36 := validators_NewValoperChange(valoper.valopers_Valoper_v_OperatorAddress, votingPower)
+  tmp37 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp37.slice_off := 0
+  tmp37.slice_len := 1
+  tmp37.slice_cap := 1
+  inhale 0 <= tmp37.slice_len && tmp37.slice_len <= tmp37.slice_cap
+  inhale forall q38: Int :: { aloc(tmp37.slice_arr, q38) } 0 <= q38 && q38 < 1 ==> acc(aloc(tmp37.slice_arr, q38).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v)
+  inhale aloc(tmp37.slice_arr, tmp37.slice_off + 0).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v == tmp32
+  tmp39 := validators_NewValidatorProposalRequest(tmp31, tmp37, title, description)
   slot_reentry()
-  held37 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
-  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held37) // opaque call: only private locals keep their facts
-  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held37)
-  held38 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
-  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held38) // opaque call: only private locals keep their facts
-  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held38)
-  held39 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
-  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held39) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held39)
-  held40 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
-  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held40) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held40)
+  if (tmp37 != null) {
+    if (perm(tmp37.slice_arr) > none && perm(tmp37.slice_off) > none && perm(tmp37.slice_len) > none && perm(tmp37.slice_cap) > none) {
+      opqg44 := true
+      opqh40 := tmp37.slice_arr
+      opqh41 := tmp37.slice_off
+      opqh42 := tmp37.slice_len
+      opqh43 := tmp37.slice_cap
+    } else {
+      opqg44 := false
+      opqh40 := null
+      opqh41 := 0
+      opqh42 := 0
+      opqh43 := 0
+    }
+  } else {
+    opqg44 := false
+    opqh40 := null
+    opqh41 := 0
+    opqh42 := 0
+    opqh43 := 0
+  }
+  opqs45 := new()
+  if (opqg44) {
+    inhale (tmp37 != null ==> (forall hq1: Int :: { aloc(opqh40, hq1) } opqh41 <= hq1 && hq1 < opqh41 + opqh43 ==> opqP_opq_l45(opqs45, hq1) == perm(aloc(opqh40, hq1).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v)))
+    label opq_l45 // a call with no contract can change this
+    exhale (tmp37 != null ==> (forall hq1: Int :: { aloc(opqh40, hq1) } opqh41 <= hq1 && hq1 < opqh41 + opqh43 ==> acc(aloc(opqh40, hq1).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v, opqP_opq_l45(opqs45, hq1)))) // a call with no contract can change this
+    inhale (tmp37 != null ==> (forall hq1: Int :: { aloc(opqh40, hq1) } opqh41 <= hq1 && hq1 < opqh41 + opqh43 ==> acc(aloc(opqh40, hq1).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v, opqP_opq_l45(opqs45, hq1))))
+  } else {
+    exhale (tmp37 != null ==> (forall hq1: Int :: { aloc(tmp37.slice_arr, hq1) } tmp37.slice_off <= hq1 && hq1 < tmp37.slice_off + tmp37.slice_cap ==> acc(aloc(tmp37.slice_arr, hq1).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v))) // a call with no contract can change this
+    inhale (tmp37 != null ==> (forall hq1: Int :: { aloc(tmp37.slice_arr, hq1) } tmp37.slice_off <= hq1 && hq1 < tmp37.slice_off + tmp37.slice_cap ==> acc(aloc(tmp37.slice_arr, hq1).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v)))
+  }
+  held46 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
+  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held46) // opaque call: only private locals keep their facts
+  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held46)
+  held47 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
+  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held47) // opaque call: only private locals keep their facts
+  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held47)
+  held48 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
+  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held48) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held48)
+  held49 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
+  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held49) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held49)
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  tmp41 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp41.slice_off := 0
-  tmp41.slice_len := 1
-  tmp41.slice_cap := 1
-  inhale 0 <= tmp41.slice_len && tmp41.slice_len <= tmp41.slice_cap
-  inhale forall q42: Int :: { aloc(tmp41.slice_arr, q42) } 0 <= q42 && q42 < 1 ==> acc(aloc(tmp41.slice_arr, q42).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v)
-  inhale aloc(tmp41.slice_arr, tmp41.slice_off + 0).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v == tmp36
-  tmp43 := validators_NewValidatorProposalRequest(tmp35, tmp41, title, description)
-  slot_reentry()
-  if (tmp41 != null) {
-    if (perm(tmp41.slice_arr) > none && perm(tmp41.slice_off) > none && perm(tmp41.slice_len) > none && perm(tmp41.slice_cap) > none) {
-      opqg48 := true
-      opqh44 := tmp41.slice_arr
-      opqh45 := tmp41.slice_off
-      opqh46 := tmp41.slice_len
-      opqh47 := tmp41.slice_cap
-    } else {
-      opqg48 := false
-      opqh44 := null
-      opqh45 := 0
-      opqh46 := 0
-      opqh47 := 0
-    }
-  } else {
-    opqg48 := false
-    opqh44 := null
-    opqh45 := 0
-    opqh46 := 0
-    opqh47 := 0
-  }
-  opqs49 := new()
-  if (opqg48) {
-    inhale (tmp41 != null ==> (forall hq1: Int :: { aloc(opqh44, hq1) } opqh45 <= hq1 && hq1 < opqh45 + opqh47 ==> opqP_opq_l49(opqs49, hq1) == perm(aloc(opqh44, hq1).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v)))
-    label opq_l49 // a call with no contract can change this
-    exhale (tmp41 != null ==> (forall hq1: Int :: { aloc(opqh44, hq1) } opqh45 <= hq1 && hq1 < opqh45 + opqh47 ==> acc(aloc(opqh44, hq1).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v, opqP_opq_l49(opqs49, hq1)))) // a call with no contract can change this
-    inhale (tmp41 != null ==> (forall hq1: Int :: { aloc(opqh44, hq1) } opqh45 <= hq1 && hq1 < opqh45 + opqh47 ==> acc(aloc(opqh44, hq1).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v, opqP_opq_l49(opqs49, hq1))))
-  } else {
-    exhale (tmp41 != null ==> (forall hq1: Int :: { aloc(tmp41.slice_arr, hq1) } tmp41.slice_off <= hq1 && hq1 < tmp41.slice_off + tmp41.slice_cap ==> acc(aloc(tmp41.slice_arr, hq1).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v))) // a call with no contract can change this
-    inhale (tmp41 != null ==> (forall hq1: Int :: { aloc(tmp41.slice_arr, hq1) } tmp41.slice_off <= hq1 && hq1 < tmp41.slice_off + tmp41.slice_cap ==> acc(aloc(tmp41.slice_arr, hq1).elem_gno__X2Eland__r__sys__validators__v0_ValoperChange_v)))
-  }
-  held50 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
-  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held50) // opaque call: only private locals keep their facts
-  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held50)
-  held51 := perm(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
-  exhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held51) // opaque call: only private locals keep their facts
-  inhale acc(valoper.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held51)
-  held52 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable)
-  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held52) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_Ownable, held52)
-  held53 := perm(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized)
-  exhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held53) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.valopers_Valoper_v_auth.authorizable_Authorizable_authorized, held53)
-  label opq_w8
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  res0 := tmp43
+  res0 := tmp39
 }
 
 method ProposeNewInstructionsProposalRequest(cur: Ref, newInstructions: Seq[Int]) returns (res0: dao_ProposalRequest_v)
   ensures true
 {
-  var tmp54: Ref
-  var tmp55: dao_ProposalRequest_v
-  tmp54 := cross(cur)
-  tmp55 := valopers_NewInstructionsProposalRequest(tmp54, newInstructions)
+  var tmp50: Ref
+  var tmp51: dao_ProposalRequest_v
+  tmp50 := cross(cur)
+  tmp51 := valopers_NewInstructionsProposalRequest(tmp50, newInstructions)
   slot_reentry()
-  label opq_w9
+  label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  res0 := tmp55
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+  res0 := tmp51
 }
 
 method ProposeAuthorityRotationProposalRequest(cur: Ref, newContractPath: Seq[Int]) returns (res0: dao_ProposalRequest_v)
   ensures true
 {
-  var tmp56: Ref
-  var tmp57: dao_ProposalRequest_v
-  tmp56 := cross(cur)
-  tmp57 := valopers_NewAuthorityRotationProposalRequest(tmp56, newContractPath)
+  var tmp52: Ref
+  var tmp53: dao_ProposalRequest_v
+  tmp52 := cross(cur)
+  tmp53 := valopers_NewAuthorityRotationProposalRequest(tmp52, newContractPath)
   slot_reentry()
-  label opq_w10
+  label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  res0 := tmp57
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
+  res0 := tmp53
 }
 
 method ProposeNewMinFeeProposalRequest(cur: Ref, newMinFee: Int) returns (res0: dao_ProposalRequest_v)
   ensures true
 {
-  var tmp58: Ref
-  var tmp59: dao_ProposalRequest_v
+  var tmp54: Ref
+  var tmp55: dao_ProposalRequest_v
   inhale inI64(newMinFee)
-  tmp58 := cross(cur)
-  tmp59 := sysparams_NewSysParamUint64PropRequest(tmp58, Seq(110, 111, 100, 101), strLit_5649593d51713938(), strLit_ccfd10d9c887469b(), wrapU64(newMinFee))
+  tmp54 := cross(cur)
+  tmp55 := sysparams_NewSysParamUint64PropRequest(tmp54, Seq(110, 111, 100, 101), strLit_5649593d51713938(), strLit_ccfd10d9c887469b(), wrapU64(newMinFee))
   slot_reentry()
-  label opq_w11
+  label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  res0 := tmp59
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
+  res0 := tmp55
 }

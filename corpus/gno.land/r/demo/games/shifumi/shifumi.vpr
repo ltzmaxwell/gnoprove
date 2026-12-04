@@ -470,6 +470,14 @@ method avl_Tree_ReverseIterateByOffset_game(t: Ref, offset: Int, count: Int, cb:
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
   ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -489,6 +497,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // ---- std/address ----
 // What the model takes on trust about an address.
@@ -739,9 +765,9 @@ domain BoxNamed_int64 {
   function boxN_int64(v: Int): Ref
   axiom { forall v: Int :: {boxN_int64(v)} unboxInt(boxN_int64(v)) == v && typeOf(boxN_int64(v)) == -10 }
 }
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
-  returns (r0: Ref)
+// seqid_ID_Next, declared in package seqid: no contract, so it promises nothing
+method seqid_ID_Next(a0: Ref)
+  returns (r0: Int)
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -752,9 +778,6 @@ method havoc_games()
   requires (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4))
   ensures  acc(globals().glob_games, wildcard) && acc(TreeOf_game(globals().glob_games)) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> obj(globals().glob_games, k) != null && keyOf(globals().glob_games, obj(globals().glob_games, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> acc(obj(globals().glob_games, k).anonfedf444cab5db258_player1) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_player2) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_move1) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_move2))
   ensures (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4))
-// seqid_ID_Next, declared in package seqid: no contract, so it promises nothing
-method seqid_ID_Next(a0: Ref)
-  returns (r0: Int)
 // seqid_ID_String, declared in package seqid: no contract, so it promises nothing
 method seqid_ID_String(a0: Int)
   returns (r0: Seq[Int])
@@ -791,99 +814,26 @@ domain Box_anonfedf444cab5db258 {
 
 method game_play(g: Ref, player: Seq[Int], move: Int) returns (res0: Ref)
   requires acc(globals().glob_games, wildcard) && acc(TreeOf_game(globals().glob_games)) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> obj(globals().glob_games, k) != null && keyOf(globals().glob_games, obj(globals().glob_games, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> acc(obj(globals().glob_games, k).anonfedf444cab5db258_player1) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_player2) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_move1) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_move2))
-  requires (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4))
   requires has(globals().glob_games, keyOf(globals().glob_games, g)) && obj(globals().glob_games, keyOf(globals().glob_games, g)) == g
   requires (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4))
   ensures acc(globals().glob_games, wildcard) && acc(TreeOf_game(globals().glob_games)) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> obj(globals().glob_games, k) != null && keyOf(globals().glob_games, obj(globals().glob_games, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> acc(obj(globals().glob_games, k).anonfedf444cab5db258_player1) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_player2) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_move1) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_move2))
-  ensures (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4))
   ensures has(globals().glob_games, keyOf(globals().glob_games, g)) && obj(globals().glob_games, keyOf(globals().glob_games, g)) == g
   ensures (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4))
 {
   var tmp0: Ref
-  var held1: Perm
-  var held2: Perm
-  var held3: Perm
-  var held4: Perm
-  var held5: Perm
-  var tmp6: Ref
-  var held7: Perm
-  var held8: Perm
-  var held9: Perm
-  var held10: Perm
-  var held11: Perm
-  var tmp12: Ref
-  var held13: Perm
-  var held14: Perm
-  var held15: Perm
-  var held16: Perm
-  var held17: Perm
+  var tmp1: Ref
+  var tmp2: Ref
   inhale perm(g.anonfedf444cab5db258_move1) > none ==> inI64(g.anonfedf444cab5db258_move1)
   inhale perm(g.anonfedf444cab5db258_move2) > none ==> inI64(g.anonfedf444cab5db258_move2)
   inhale inI64(move)
   if ((!((move > 0) && (move < 4)))) {
-    assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
     tmp0 := errors_New(strLit_2e6f338e6d15fd3d())
-    slot_reentry()
-    havoc_games()
-    held1 := perm(g.anonfedf444cab5db258_player1)
-    exhale acc(g.anonfedf444cab5db258_player1, held1) // opaque call: only private locals keep their facts
-    inhale acc(g.anonfedf444cab5db258_player1, held1)
-    held2 := perm(g.anonfedf444cab5db258_player2)
-    exhale acc(g.anonfedf444cab5db258_player2, held2) // opaque call: only private locals keep their facts
-    inhale acc(g.anonfedf444cab5db258_player2, held2)
-    held3 := perm(g.anonfedf444cab5db258_move1)
-    exhale acc(g.anonfedf444cab5db258_move1, held3) // opaque call: only private locals keep their facts
-    inhale acc(g.anonfedf444cab5db258_move1, held3)
-    held4 := perm(g.anonfedf444cab5db258_move2)
-    exhale acc(g.anonfedf444cab5db258_move2, held4) // opaque call: only private locals keep their facts
-    inhale acc(g.anonfedf444cab5db258_move2, held4)
-    held5 := perm(globals().glob_games)
-    exhale acc(globals().glob_games, held5) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_games, held5)
-    label opq_w1
-    exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w1](perm(TreeOf_game(opq_q0))))
-    label opq_w2
-    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w2](perm(Tree(opq_q0))))
-    label opq_w3
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-    inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
     res0 := tmp0
     goto ret_end
   }
   if (((player != g.anonfedf444cab5db258_player1) && (player != g.anonfedf444cab5db258_player2))) {
-    assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
-    tmp6 := errors_New(strLit_ec4790c8d8f8e145())
-    slot_reentry()
-    havoc_games()
-    held7 := perm(g.anonfedf444cab5db258_player1)
-    exhale acc(g.anonfedf444cab5db258_player1, held7) // opaque call: only private locals keep their facts
-    inhale acc(g.anonfedf444cab5db258_player1, held7)
-    held8 := perm(g.anonfedf444cab5db258_player2)
-    exhale acc(g.anonfedf444cab5db258_player2, held8) // opaque call: only private locals keep their facts
-    inhale acc(g.anonfedf444cab5db258_player2, held8)
-    held9 := perm(g.anonfedf444cab5db258_move1)
-    exhale acc(g.anonfedf444cab5db258_move1, held9) // opaque call: only private locals keep their facts
-    inhale acc(g.anonfedf444cab5db258_move1, held9)
-    held10 := perm(g.anonfedf444cab5db258_move2)
-    exhale acc(g.anonfedf444cab5db258_move2, held10) // opaque call: only private locals keep their facts
-    inhale acc(g.anonfedf444cab5db258_move2, held10)
-    held11 := perm(globals().glob_games)
-    exhale acc(globals().glob_games, held11) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_games, held11)
-    label opq_w4
-    exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w4](perm(TreeOf_game(opq_q0))))
-    label opq_w5
-    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
-    label opq_w6
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-    inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
-    res0 := tmp6
+    tmp1 := errors_New(strLit_ec4790c8d8f8e145())
+    res0 := tmp1
     goto ret_end
   }
   if (((player == g.anonfedf444cab5db258_player1) && (g.anonfedf444cab5db258_move1 == 0))) {
@@ -896,36 +846,8 @@ method game_play(g: Ref, player: Seq[Int], move: Int) returns (res0: Ref)
     res0 := null
     goto ret_end
   }
-  assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
-  tmp12 := errors_New(strLit_c24d02139bbebf72())
-  slot_reentry()
-  havoc_games()
-  held13 := perm(g.anonfedf444cab5db258_player1)
-  exhale acc(g.anonfedf444cab5db258_player1, held13) // opaque call: only private locals keep their facts
-  inhale acc(g.anonfedf444cab5db258_player1, held13)
-  held14 := perm(g.anonfedf444cab5db258_player2)
-  exhale acc(g.anonfedf444cab5db258_player2, held14) // opaque call: only private locals keep their facts
-  inhale acc(g.anonfedf444cab5db258_player2, held14)
-  held15 := perm(g.anonfedf444cab5db258_move1)
-  exhale acc(g.anonfedf444cab5db258_move1, held15) // opaque call: only private locals keep their facts
-  inhale acc(g.anonfedf444cab5db258_move1, held15)
-  held16 := perm(g.anonfedf444cab5db258_move2)
-  exhale acc(g.anonfedf444cab5db258_move2, held16) // opaque call: only private locals keep their facts
-  inhale acc(g.anonfedf444cab5db258_move2, held16)
-  held17 := perm(globals().glob_games)
-  exhale acc(globals().glob_games, held17) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_games, held17)
-  label opq_w7
-  exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w7](perm(TreeOf_game(opq_q0))))
-  label opq_w8
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w8](perm(Tree(opq_q0))))
-  label opq_w9
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
-  res0 := tmp12
+  tmp2 := errors_New(strLit_c24d02139bbebf72())
+  res0 := tmp2
   label ret_end
 }
 
@@ -963,60 +885,153 @@ method NewGame(cur: Ref, player: Seq[Int]) returns (res0: Int)
   ensures acc(globals().glob_games, wildcard) && acc(TreeOf_game(globals().glob_games)) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> obj(globals().glob_games, k) != null && keyOf(globals().glob_games, obj(globals().glob_games, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> acc(obj(globals().glob_games, k).anonfedf444cab5db258_player1) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_player2) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_move1) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_move2)) && acc(globals().glob_id, 1/2) && acc(globals().glob_id.ptr_Int)
   ensures (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4))
 {
-  var tmp18: Ref
-  var tmp19: Int
+  var tmp3: Ref
+  var tmp4: Int
+  var held5: Perm
+  var held6: Perm
+  var held7: Perm
+  var held8: Perm
+  var held9: Perm
+  var held10: Perm
+  var tmp11: Seq[Int]
+  var held12: Perm
+  var held13: Perm
+  var held14: Perm
+  var held15: Perm
+  var held16: Perm
+  var tmp17: Ref
+  var held18: Perm
+  var held19: Perm
   var held20: Perm
   var held21: Perm
   var held22: Perm
-  var held23: Perm
+  var tmp23: Seq[Int]
   var held24: Perm
   var held25: Perm
-  var tmp26: Seq[Int]
+  var held26: Perm
   var held27: Perm
   var held28: Perm
-  var held29: Perm
-  var held30: Perm
-  var held31: Perm
-  var tmp32: Ref
-  var held33: Perm
-  var held34: Perm
-  var held35: Perm
-  var held36: Perm
-  var held37: Perm
-  var tmp38: Seq[Int]
-  var held39: Perm
-  var held40: Perm
-  var held41: Perm
-  var held42: Perm
-  var held43: Perm
-  var tmp44: Ref
-  var tmp45: Bool
-  tmp18 := globals().glob_games
+  var tmp29: Ref
+  var tmp30: Bool
+  tmp3 := globals().glob_games
   inhale inU64(globals().glob_id.ptr_Int)
   assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
-  tmp19 := seqid_ID_Next(globals().glob_id)
+  tmp4 := seqid_ID_Next(globals().glob_id)
   slot_reentry()
-  held20 := perm(globals().glob_id.ptr_Int)
-  exhale acc(globals().glob_id.ptr_Int, held20) // a call with no contract can change this
-  inhale acc(globals().glob_id.ptr_Int, held20)
-  held21 := perm(globals().glob_id)
-  held22 := (held21 > none ? perm(globals().glob_id.ptr_Int) : none)
-  if (held21 > none) {
-    exhale acc(globals().glob_id.ptr_Int, held22) // a call through an interface can re-enter and change this
+  held5 := perm(globals().glob_id.ptr_Int)
+  exhale acc(globals().glob_id.ptr_Int, held5) // a call with no contract can change this
+  inhale acc(globals().glob_id.ptr_Int, held5)
+  held6 := perm(globals().glob_id)
+  held7 := (held6 > none ? perm(globals().glob_id.ptr_Int) : none)
+  if (held6 > none) {
+    exhale acc(globals().glob_id.ptr_Int, held7) // a call through an interface can re-enter and change this
   }
-  exhale acc(globals().glob_id, held21) // a call through an interface can re-enter and change this
-  if (held21 > none) { inhale acc(globals().glob_id, held21) }
-  if (held21 > none) { inhale acc(globals().glob_id.ptr_Int, held22) }
+  exhale acc(globals().glob_id, held6) // a call through an interface can re-enter and change this
+  if (held6 > none) { inhale acc(globals().glob_id, held6) }
+  if (held6 > none) { inhale acc(globals().glob_id.ptr_Int, held7) }
   havoc_games()
-  held23 := perm(globals().glob_games)
-  exhale acc(globals().glob_games, held23) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_games, held23)
+  held8 := perm(globals().glob_games)
+  exhale acc(globals().glob_games, held8) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_games, held8)
+  held9 := perm(globals().glob_id)
+  exhale acc(globals().glob_id, held9) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_id, held9)
+  held10 := perm(globals().glob_id.ptr_Int)
+  exhale acc(globals().glob_id.ptr_Int, held10) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_id.ptr_Int, held10)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w1](perm(TreeOf_game(opq_q0))))
+  label opq_w2
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w2](perm(Tree(opq_q0))))
+  label opq_w3
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
+  inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
+  assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
+  tmp11 := seqid_ID_String(tmp4)
+  slot_reentry()
+  held12 := perm(globals().glob_id)
+  held13 := (held12 > none ? perm(globals().glob_id.ptr_Int) : none)
+  if (held12 > none) {
+    exhale acc(globals().glob_id.ptr_Int, held13) // a call through an interface can re-enter and change this
+  }
+  exhale acc(globals().glob_id, held12) // a call through an interface can re-enter and change this
+  if (held12 > none) { inhale acc(globals().glob_id, held12) }
+  if (held12 > none) { inhale acc(globals().glob_id.ptr_Int, held13) }
+  havoc_games()
+  held14 := perm(globals().glob_games)
+  exhale acc(globals().glob_games, held14) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_games, held14)
+  held15 := perm(globals().glob_id)
+  exhale acc(globals().glob_id, held15) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_id, held15)
+  held16 := perm(globals().glob_id.ptr_Int)
+  exhale acc(globals().glob_id.ptr_Int, held16) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_id.ptr_Int, held16)
+  label opq_w4
+  exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w4](perm(TreeOf_game(opq_q0))))
+  label opq_w5
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
+  assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
+  tmp17 := gno0p9_realm_Previous(cur)
+  slot_reentry()
+  held18 := perm(globals().glob_id)
+  held19 := (held18 > none ? perm(globals().glob_id.ptr_Int) : none)
+  if (held18 > none) {
+    exhale acc(globals().glob_id.ptr_Int, held19) // a call through an interface can re-enter and change this
+  }
+  exhale acc(globals().glob_id, held18) // a call through an interface can re-enter and change this
+  if (held18 > none) { inhale acc(globals().glob_id, held18) }
+  if (held18 > none) { inhale acc(globals().glob_id.ptr_Int, held19) }
+  havoc_games()
+  held20 := perm(globals().glob_games)
+  exhale acc(globals().glob_games, held20) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_games, held20)
+  held21 := perm(globals().glob_id)
+  exhale acc(globals().glob_id, held21) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_id, held21)
+  held22 := perm(globals().glob_id.ptr_Int)
+  exhale acc(globals().glob_id.ptr_Int, held22) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_id.ptr_Int, held22)
+  label opq_w7
+  exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w7](perm(TreeOf_game(opq_q0))))
+  label opq_w8
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w8](perm(Tree(opq_q0))))
+  label opq_w9
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
+  inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
+  assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
+  tmp23 := gno0p9_realm_Address(tmp17)
+  slot_reentry()
   held24 := perm(globals().glob_id)
-  exhale acc(globals().glob_id, held24) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_id, held24)
-  held25 := perm(globals().glob_id.ptr_Int)
-  exhale acc(globals().glob_id.ptr_Int, held25) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_id.ptr_Int, held25)
+  held25 := (held24 > none ? perm(globals().glob_id.ptr_Int) : none)
+  if (held24 > none) {
+    exhale acc(globals().glob_id.ptr_Int, held25) // a call through an interface can re-enter and change this
+  }
+  exhale acc(globals().glob_id, held24) // a call through an interface can re-enter and change this
+  if (held24 > none) { inhale acc(globals().glob_id, held24) }
+  if (held24 > none) { inhale acc(globals().glob_id.ptr_Int, held25) }
+  havoc_games()
+  held26 := perm(globals().glob_games)
+  exhale acc(globals().glob_games, held26) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_games, held26)
+  held27 := perm(globals().glob_id)
+  exhale acc(globals().glob_id, held27) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_id, held27)
+  held28 := perm(globals().glob_id.ptr_Int)
+  exhale acc(globals().glob_id.ptr_Int, held28) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_id.ptr_Int, held28)
   label opq_w10
   exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w10](perm(TreeOf_game(opq_q0))))
@@ -1027,106 +1042,13 @@ method NewGame(cur: Ref, player: Seq[Int]) returns (res0: Int)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
-  assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
-  tmp26 := seqid_ID_String(tmp19)
-  slot_reentry()
-  held27 := perm(globals().glob_id)
-  held28 := (held27 > none ? perm(globals().glob_id.ptr_Int) : none)
-  if (held27 > none) {
-    exhale acc(globals().glob_id.ptr_Int, held28) // a call through an interface can re-enter and change this
-  }
-  exhale acc(globals().glob_id, held27) // a call through an interface can re-enter and change this
-  if (held27 > none) { inhale acc(globals().glob_id, held27) }
-  if (held27 > none) { inhale acc(globals().glob_id.ptr_Int, held28) }
-  havoc_games()
-  held29 := perm(globals().glob_games)
-  exhale acc(globals().glob_games, held29) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_games, held29)
-  held30 := perm(globals().glob_id)
-  exhale acc(globals().glob_id, held30) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_id, held30)
-  held31 := perm(globals().glob_id.ptr_Int)
-  exhale acc(globals().glob_id.ptr_Int, held31) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_id.ptr_Int, held31)
-  label opq_w13
-  exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w13](perm(TreeOf_game(opq_q0))))
-  label opq_w14
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w14](perm(Tree(opq_q0))))
-  label opq_w15
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
-  inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
-  assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
-  tmp32 := gno0p9_realm_Previous(cur)
-  slot_reentry()
-  held33 := perm(globals().glob_id)
-  held34 := (held33 > none ? perm(globals().glob_id.ptr_Int) : none)
-  if (held33 > none) {
-    exhale acc(globals().glob_id.ptr_Int, held34) // a call through an interface can re-enter and change this
-  }
-  exhale acc(globals().glob_id, held33) // a call through an interface can re-enter and change this
-  if (held33 > none) { inhale acc(globals().glob_id, held33) }
-  if (held33 > none) { inhale acc(globals().glob_id.ptr_Int, held34) }
-  havoc_games()
-  held35 := perm(globals().glob_games)
-  exhale acc(globals().glob_games, held35) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_games, held35)
-  held36 := perm(globals().glob_id)
-  exhale acc(globals().glob_id, held36) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_id, held36)
-  held37 := perm(globals().glob_id.ptr_Int)
-  exhale acc(globals().glob_id.ptr_Int, held37) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_id.ptr_Int, held37)
-  label opq_w16
-  exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w16](perm(TreeOf_game(opq_q0))))
-  label opq_w17
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w17](perm(Tree(opq_q0))))
-  label opq_w18
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
-  inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
-  assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
-  tmp38 := gno0p9_realm_Address(tmp32)
-  slot_reentry()
-  held39 := perm(globals().glob_id)
-  held40 := (held39 > none ? perm(globals().glob_id.ptr_Int) : none)
-  if (held39 > none) {
-    exhale acc(globals().glob_id.ptr_Int, held40) // a call through an interface can re-enter and change this
-  }
-  exhale acc(globals().glob_id, held39) // a call through an interface can re-enter and change this
-  if (held39 > none) { inhale acc(globals().glob_id, held39) }
-  if (held39 > none) { inhale acc(globals().glob_id.ptr_Int, held40) }
-  havoc_games()
-  held41 := perm(globals().glob_games)
-  exhale acc(globals().glob_games, held41) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_games, held41)
-  held42 := perm(globals().glob_id)
-  exhale acc(globals().glob_id, held42) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_id, held42)
-  held43 := perm(globals().glob_id.ptr_Int)
-  exhale acc(globals().glob_id.ptr_Int, held43) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_id.ptr_Int, held43)
-  label opq_w19
-  exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w19](perm(TreeOf_game(opq_q0))))
-  label opq_w20
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w20](perm(Tree(opq_q0))))
-  label opq_w21
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
-  inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
-  tmp44 := new(anonfedf444cab5db258_player1, anonfedf444cab5db258_player2, anonfedf444cab5db258_move1, anonfedf444cab5db258_move2)
-  inhale typeOf(tmp44) == 1
-  tmp44.anonfedf444cab5db258_player1 := tmp38
-  tmp44.anonfedf444cab5db258_player2 := player
-  tmp44.anonfedf444cab5db258_move1 := 0
-  tmp44.anonfedf444cab5db258_move2 := 0
-  tmp45 := avl_Tree_Set_game(tmp18, tmp26, (tmp44 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fshifumi_X2Egame() : tmp44))
+  tmp29 := new(anonfedf444cab5db258_player1, anonfedf444cab5db258_player2, anonfedf444cab5db258_move1, anonfedf444cab5db258_move2)
+  inhale typeOf(tmp29) == 1
+  tmp29.anonfedf444cab5db258_player1 := tmp23
+  tmp29.anonfedf444cab5db258_player2 := player
+  tmp29.anonfedf444cab5db258_move1 := 0
+  tmp29.anonfedf444cab5db258_move2 := 0
+  tmp30 := avl_Tree_Set_game(tmp3, tmp11, (tmp29 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fshifumi_X2Egame() : tmp29))
   inhale inU64(globals().glob_id.ptr_Int)
   res0 := wrapI64(globals().glob_id.ptr_Int)
 }
@@ -1137,12 +1059,27 @@ method Play(cur: Ref, idx: Int, move: Int)
   ensures acc(globals().glob_games, wildcard) && acc(TreeOf_game(globals().glob_games)) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> obj(globals().glob_games, k) != null && keyOf(globals().glob_games, obj(globals().glob_games, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> acc(obj(globals().glob_games, k).anonfedf444cab5db258_player1) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_player2) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_move1) && acc(obj(globals().glob_games, k).anonfedf444cab5db258_move2))
   ensures (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4))
 {
-  var tmp46: Ref
-  var tmp47: Seq[Int]
-  var held48: Perm
-  var tmp49: Ref
+  var tmp31: Ref
+  var tmp32: Seq[Int]
+  var held33: Perm
+  var tmp34: Ref
   var v: Ref
-  var tmp50: Ref
+  var tmp35: Ref
+  var held36: Perm
+  var held37: Perm
+  var held38: Perm
+  var held39: Perm
+  var held40: Perm
+  var held41: Perm
+  var held42: Perm
+  var held43: Perm
+  var held44: Perm
+  var held45: Perm
+  var held46: Perm
+  var held47: Perm
+  var held48: Perm
+  var tmp49: Seq[Int]
+  var held50: Perm
   var held51: Perm
   var held52: Perm
   var held53: Perm
@@ -1155,222 +1092,142 @@ method Play(cur: Ref, idx: Int, move: Int)
   var held60: Perm
   var held61: Perm
   var held62: Perm
-  var held63: Perm
-  var tmp64: Seq[Int]
-  var held65: Perm
-  var held66: Perm
-  var held67: Perm
-  var held68: Perm
-  var held69: Perm
-  var held70: Perm
-  var held71: Perm
-  var held72: Perm
-  var held73: Perm
-  var held74: Perm
-  var held75: Perm
-  var held76: Perm
-  var held77: Perm
-  var tmp78: Ref
-  var held79: Perm
-  var held80: Perm
-  var held81: Perm
-  var held82: Perm
-  var held83: Perm
-  var held84: Perm
-  var held85: Perm
-  var held86: Perm
-  var held87: Perm
-  var held88: Perm
-  var held89: Perm
-  var held90: Perm
-  var held91: Perm
+  var tmp63: Ref
   var err: Ref
   inhale inI64(idx)
   inhale inI64(move)
-  tmp46 := globals().glob_games
+  tmp31 := globals().glob_games
   assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
-  tmp47 := seqid_ID_String(wrapU64(idx))
+  tmp32 := seqid_ID_String(wrapU64(idx))
   slot_reentry()
   havoc_games()
-  held48 := perm(globals().glob_games)
-  exhale acc(globals().glob_games, held48) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_games, held48)
-  label opq_w22
+  held33 := perm(globals().glob_games)
+  exhale acc(globals().glob_games, held33) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_games, held33)
+  label opq_w13
   exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w22](perm(TreeOf_game(opq_q0))))
-  label opq_w23
+  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w13](perm(TreeOf_game(opq_q0))))
+  label opq_w14
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w23](perm(Tree(opq_q0))))
-  label opq_w24
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w14](perm(Tree(opq_q0))))
+  label opq_w15
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
-  tmp49 := avl_Tree_Get_game(tmp46, tmp47)
-  v := tmp49
+  tmp34 := avl_Tree_Get_game(tmp31, tmp32)
+  v := tmp34
   if ((v == null)) {
     assume false // panic
   }
   assert (typeOf(v) == 1 || v == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fshifumi_X2Egame())
   assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
-  tmp50 := gno0p9_realm_Previous(cur)
+  tmp35 := gno0p9_realm_Previous(cur)
   slot_reentry()
   havoc_games()
-  held51 := perm(v.ptr_Bool)
-  exhale acc(v.ptr_Bool, held51) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Bool, held51)
-  held52 := perm(v.ptr_Ref)
-  exhale acc(v.ptr_Ref, held52) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Ref, held52)
-  held53 := perm(v.ptr_Int)
-  exhale acc(v.ptr_Int, held53) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Int, held53)
-  held54 := perm(v.ptr_Str)
-  exhale acc(v.ptr_Str, held54) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Str, held54)
-  held55 := perm(v.anonfedf444cab5db258_player1)
-  exhale acc(v.anonfedf444cab5db258_player1, held55) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player1, held55)
-  held56 := perm(v.anonfedf444cab5db258_player2)
-  exhale acc(v.anonfedf444cab5db258_player2, held56) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player2, held56)
-  held57 := perm(v.anonfedf444cab5db258_move1)
-  exhale acc(v.anonfedf444cab5db258_move1, held57) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move1, held57)
-  held58 := perm(v.anonfedf444cab5db258_move2)
-  exhale acc(v.anonfedf444cab5db258_move2, held58) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move2, held58)
-  held59 := perm(v.anonfedf444cab5db258_player1)
-  exhale acc(v.anonfedf444cab5db258_player1, held59) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player1, held59)
-  held60 := perm(v.anonfedf444cab5db258_player2)
-  exhale acc(v.anonfedf444cab5db258_player2, held60) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player2, held60)
-  held61 := perm(v.anonfedf444cab5db258_move1)
-  exhale acc(v.anonfedf444cab5db258_move1, held61) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move1, held61)
-  held62 := perm(v.anonfedf444cab5db258_move2)
-  exhale acc(v.anonfedf444cab5db258_move2, held62) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move2, held62)
-  held63 := perm(globals().glob_games)
-  exhale acc(globals().glob_games, held63) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_games, held63)
-  label opq_w25
+  held36 := perm(v.ptr_Bool)
+  exhale acc(v.ptr_Bool, held36) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Bool, held36)
+  held37 := perm(v.ptr_Ref)
+  exhale acc(v.ptr_Ref, held37) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Ref, held37)
+  held38 := perm(v.ptr_Int)
+  exhale acc(v.ptr_Int, held38) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Int, held38)
+  held39 := perm(v.ptr_Str)
+  exhale acc(v.ptr_Str, held39) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Str, held39)
+  held40 := perm(v.anonfedf444cab5db258_player1)
+  exhale acc(v.anonfedf444cab5db258_player1, held40) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_player1, held40)
+  held41 := perm(v.anonfedf444cab5db258_player2)
+  exhale acc(v.anonfedf444cab5db258_player2, held41) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_player2, held41)
+  held42 := perm(v.anonfedf444cab5db258_move1)
+  exhale acc(v.anonfedf444cab5db258_move1, held42) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_move1, held42)
+  held43 := perm(v.anonfedf444cab5db258_move2)
+  exhale acc(v.anonfedf444cab5db258_move2, held43) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_move2, held43)
+  held44 := perm(v.anonfedf444cab5db258_player1)
+  exhale acc(v.anonfedf444cab5db258_player1, held44) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_player1, held44)
+  held45 := perm(v.anonfedf444cab5db258_player2)
+  exhale acc(v.anonfedf444cab5db258_player2, held45) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_player2, held45)
+  held46 := perm(v.anonfedf444cab5db258_move1)
+  exhale acc(v.anonfedf444cab5db258_move1, held46) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_move1, held46)
+  held47 := perm(v.anonfedf444cab5db258_move2)
+  exhale acc(v.anonfedf444cab5db258_move2, held47) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_move2, held47)
+  held48 := perm(globals().glob_games)
+  exhale acc(globals().glob_games, held48) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_games, held48)
+  label opq_w16
   exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w25](perm(TreeOf_game(opq_q0))))
-  label opq_w26
+  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w16](perm(TreeOf_game(opq_q0))))
+  label opq_w17
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w26](perm(Tree(opq_q0))))
-  label opq_w27
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w17](perm(Tree(opq_q0))))
+  label opq_w18
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w27](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
   assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
-  tmp64 := gno0p9_realm_Address(tmp50)
+  tmp49 := gno0p9_realm_Address(tmp35)
   slot_reentry()
   havoc_games()
-  held65 := perm(v.ptr_Bool)
-  exhale acc(v.ptr_Bool, held65) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Bool, held65)
-  held66 := perm(v.ptr_Ref)
-  exhale acc(v.ptr_Ref, held66) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Ref, held66)
-  held67 := perm(v.ptr_Int)
-  exhale acc(v.ptr_Int, held67) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Int, held67)
-  held68 := perm(v.ptr_Str)
-  exhale acc(v.ptr_Str, held68) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Str, held68)
-  held69 := perm(v.anonfedf444cab5db258_player1)
-  exhale acc(v.anonfedf444cab5db258_player1, held69) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player1, held69)
-  held70 := perm(v.anonfedf444cab5db258_player2)
-  exhale acc(v.anonfedf444cab5db258_player2, held70) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player2, held70)
-  held71 := perm(v.anonfedf444cab5db258_move1)
-  exhale acc(v.anonfedf444cab5db258_move1, held71) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move1, held71)
-  held72 := perm(v.anonfedf444cab5db258_move2)
-  exhale acc(v.anonfedf444cab5db258_move2, held72) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move2, held72)
-  held73 := perm(v.anonfedf444cab5db258_player1)
-  exhale acc(v.anonfedf444cab5db258_player1, held73) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player1, held73)
-  held74 := perm(v.anonfedf444cab5db258_player2)
-  exhale acc(v.anonfedf444cab5db258_player2, held74) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player2, held74)
-  held75 := perm(v.anonfedf444cab5db258_move1)
-  exhale acc(v.anonfedf444cab5db258_move1, held75) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move1, held75)
-  held76 := perm(v.anonfedf444cab5db258_move2)
-  exhale acc(v.anonfedf444cab5db258_move2, held76) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move2, held76)
-  held77 := perm(globals().glob_games)
-  exhale acc(globals().glob_games, held77) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_games, held77)
-  label opq_w28
+  held50 := perm(v.ptr_Bool)
+  exhale acc(v.ptr_Bool, held50) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Bool, held50)
+  held51 := perm(v.ptr_Ref)
+  exhale acc(v.ptr_Ref, held51) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Ref, held51)
+  held52 := perm(v.ptr_Int)
+  exhale acc(v.ptr_Int, held52) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Int, held52)
+  held53 := perm(v.ptr_Str)
+  exhale acc(v.ptr_Str, held53) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Str, held53)
+  held54 := perm(v.anonfedf444cab5db258_player1)
+  exhale acc(v.anonfedf444cab5db258_player1, held54) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_player1, held54)
+  held55 := perm(v.anonfedf444cab5db258_player2)
+  exhale acc(v.anonfedf444cab5db258_player2, held55) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_player2, held55)
+  held56 := perm(v.anonfedf444cab5db258_move1)
+  exhale acc(v.anonfedf444cab5db258_move1, held56) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_move1, held56)
+  held57 := perm(v.anonfedf444cab5db258_move2)
+  exhale acc(v.anonfedf444cab5db258_move2, held57) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_move2, held57)
+  held58 := perm(v.anonfedf444cab5db258_player1)
+  exhale acc(v.anonfedf444cab5db258_player1, held58) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_player1, held58)
+  held59 := perm(v.anonfedf444cab5db258_player2)
+  exhale acc(v.anonfedf444cab5db258_player2, held59) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_player2, held59)
+  held60 := perm(v.anonfedf444cab5db258_move1)
+  exhale acc(v.anonfedf444cab5db258_move1, held60) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_move1, held60)
+  held61 := perm(v.anonfedf444cab5db258_move2)
+  exhale acc(v.anonfedf444cab5db258_move2, held61) // opaque call: only private locals keep their facts
+  inhale acc(v.anonfedf444cab5db258_move2, held61)
+  held62 := perm(globals().glob_games)
+  exhale acc(globals().glob_games, held62) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_games, held62)
+  label opq_w19
   exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w28](perm(TreeOf_game(opq_q0))))
-  label opq_w29
+  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w19](perm(TreeOf_game(opq_q0))))
+  label opq_w20
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w29](perm(Tree(opq_q0))))
-  label opq_w30
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w20](perm(Tree(opq_q0))))
+  label opq_w21
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w30](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
   inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
-  assert (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // a call that may re-enter owes the invariant
-  tmp78 := game_play((v == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fshifumi_X2Egame() ? null : v), tmp64, move)
-  slot_reentry()
-  havoc_games()
-  held79 := perm(v.ptr_Bool)
-  exhale acc(v.ptr_Bool, held79) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Bool, held79)
-  held80 := perm(v.ptr_Ref)
-  exhale acc(v.ptr_Ref, held80) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Ref, held80)
-  held81 := perm(v.ptr_Int)
-  exhale acc(v.ptr_Int, held81) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Int, held81)
-  held82 := perm(v.ptr_Str)
-  exhale acc(v.ptr_Str, held82) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Str, held82)
-  held83 := perm(v.anonfedf444cab5db258_player1)
-  exhale acc(v.anonfedf444cab5db258_player1, held83) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player1, held83)
-  held84 := perm(v.anonfedf444cab5db258_player2)
-  exhale acc(v.anonfedf444cab5db258_player2, held84) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player2, held84)
-  held85 := perm(v.anonfedf444cab5db258_move1)
-  exhale acc(v.anonfedf444cab5db258_move1, held85) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move1, held85)
-  held86 := perm(v.anonfedf444cab5db258_move2)
-  exhale acc(v.anonfedf444cab5db258_move2, held86) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move2, held86)
-  held87 := perm(v.anonfedf444cab5db258_player1)
-  exhale acc(v.anonfedf444cab5db258_player1, held87) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player1, held87)
-  held88 := perm(v.anonfedf444cab5db258_player2)
-  exhale acc(v.anonfedf444cab5db258_player2, held88) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_player2, held88)
-  held89 := perm(v.anonfedf444cab5db258_move1)
-  exhale acc(v.anonfedf444cab5db258_move1, held89) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move1, held89)
-  held90 := perm(v.anonfedf444cab5db258_move2)
-  exhale acc(v.anonfedf444cab5db258_move2, held90) // opaque call: only private locals keep their facts
-  inhale acc(v.anonfedf444cab5db258_move2, held90)
-  held91 := perm(globals().glob_games)
-  exhale acc(globals().glob_games, held91) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_games, held91)
-  label opq_w31
-  exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w31](perm(TreeOf_game(opq_q0))))
-  label opq_w32
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w32](perm(Tree(opq_q0))))
-  label opq_w33
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w33](perm(ClosureEnv(opq_q0))))
-  inhale (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move1 && obj(globals().glob_games, k).anonfedf444cab5db258_move1 < 4 && 0 <= obj(globals().glob_games, k).anonfedf444cab5db258_move2 && obj(globals().glob_games, k).anonfedf444cab5db258_move2 < 4)) // every entry re-establishes it
-  err := tmp78
+  tmp63 := game_play((v == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fshifumi_X2Egame() ? null : v), tmp49, move)
+  err := tmp63
   if ((err != null)) {
     assume false // panic
   }

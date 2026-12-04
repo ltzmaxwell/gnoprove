@@ -322,6 +322,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -368,90 +457,75 @@ function strLit_79d7c477e0eaa88f(): Seq[Int]
   ensures result[3] == 96
   ensures result[4] == 10
 
-// A forget's held amounts, snapshotted per execution: the axiom makes
-// each one a non-negative permission, as a held one is.
-domain OpqP {
-  function opqP_opq_l16(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l16(sk, i) } opqP_opq_l16(sk, i) >= none }
-}
-
-// ---- declared outside this package ----
-// strings_Join, declared in package strings: no contract, so it promises nothing
-method strings_Join(a0: Ref, a1: Seq[Int])
-  returns (r0: Seq[Int])
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
-
 method New() returns (res0: Ref)
   ensures res0 != null && res0.MD_elements.slice_len == 0
 {
-  var tmp0: Ref
-  var tmp2: Ref
-  tmp0 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp0.slice_off := 0
-  tmp0.slice_len := 0
-  tmp0.slice_cap := 0
-  inhale 0 <= tmp0.slice_len && tmp0.slice_len <= tmp0.slice_cap
-  inhale forall q1: Int :: { aloc(tmp0.slice_arr, q1) } 0 <= q1 && q1 < 0 ==> acc(aloc(tmp0.slice_arr, q1).elem_Str)
-  tmp2 := new(MD_elements)
-  inhale typeOf(tmp2) == 1
-  tmp2.MD_elements := tmp0
-  res0 := tmp2
+  var tmp3: Ref
+  var tmp5: Ref
+  tmp3 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp3.slice_off := 0
+  tmp3.slice_len := 0
+  tmp3.slice_cap := 0
+  inhale 0 <= tmp3.slice_len && tmp3.slice_len <= tmp3.slice_cap
+  inhale forall q4: Int :: { aloc(tmp3.slice_arr, q4) } 0 <= q4 && q4 < 0 ==> acc(aloc(tmp3.slice_arr, q4).elem_Str)
+  tmp5 := new(MD_elements)
+  inhale typeOf(tmp5) == 1
+  tmp5.MD_elements := tmp3
+  res0 := tmp5
 }
 
 method MD_H1(m: Ref, text: Seq[Int])
   requires acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap
   ensures acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap && m.MD_elements.slice_len == old(m.MD_elements.slice_len) + 1
 {
-  var tmp3: Ref
-  tmp3 := appendStr(m.MD_elements, (Seq(35, 32) ++ text))
-  m.MD_elements := tmp3
+  var tmp6: Ref
+  tmp6 := appendStr(m.MD_elements, (Seq(35, 32) ++ text))
+  m.MD_elements := tmp6
 }
 
 method MD_H3(m: Ref, text: Seq[Int])
   requires acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap
   ensures acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap && m.MD_elements.slice_len == old(m.MD_elements.slice_len) + 1
 {
-  var tmp4: Ref
-  tmp4 := appendStr(m.MD_elements, (Seq(35, 35, 35, 32) ++ text))
-  m.MD_elements := tmp4
+  var tmp7: Ref
+  tmp7 := appendStr(m.MD_elements, (Seq(35, 35, 35, 32) ++ text))
+  m.MD_elements := tmp7
 }
 
 method MD_P(m: Ref, text: Seq[Int])
   requires acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap
   ensures acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap && m.MD_elements.slice_len == old(m.MD_elements.slice_len) + 1
 {
-  var tmp5: Ref
-  tmp5 := appendStr(m.MD_elements, text)
-  m.MD_elements := tmp5
+  var tmp8: Ref
+  tmp8 := appendStr(m.MD_elements, text)
+  m.MD_elements := tmp8
 }
 
 method MD_Code(m: Ref, text: Seq[Int])
   requires acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap
   ensures acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap && m.MD_elements.slice_len == old(m.MD_elements.slice_len) + 1
 {
-  var tmp6: Ref
-  tmp6 := appendStr(m.MD_elements, ((strLit_f136642e44ac7b9f() ++ text) ++ strLit_79d7c477e0eaa88f()))
-  m.MD_elements := tmp6
+  var tmp9: Ref
+  tmp9 := appendStr(m.MD_elements, ((strLit_f136642e44ac7b9f() ++ text) ++ strLit_79d7c477e0eaa88f()))
+  m.MD_elements := tmp9
 }
 
 method MD_Im(m: Ref, path: Seq[Int], caption: Seq[Int])
   requires acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap
   ensures acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap && m.MD_elements.slice_len == old(m.MD_elements.slice_len) + 1
 {
-  var tmp7: Ref
-  tmp7 := appendStr(m.MD_elements, ((((((Seq(33, 91) ++ caption) ++ Seq(93, 40)) ++ path) ++ Seq(32, 34)) ++ caption) ++ Seq(34, 41)))
-  m.MD_elements := tmp7
+  var tmp10: Ref
+  tmp10 := appendStr(m.MD_elements, ((((((Seq(33, 91) ++ caption) ++ Seq(93, 40)) ++ path) ++ Seq(32, 34)) ++ caption) ++ Seq(34, 41)))
+  m.MD_elements := tmp10
 }
 
 method MD_Bullet(m: Ref, point: Seq[Int])
   requires acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap
   ensures acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap && m.MD_elements.slice_len == old(m.MD_elements.slice_len) + 1
 {
-  var tmp8: Ref
-  tmp8 := appendStr(m.MD_elements, (Seq(45, 32) ++ point))
-  m.MD_elements := tmp8
+  var tmp11: Ref
+  tmp11 := appendStr(m.MD_elements, (Seq(45, 32) ++ point))
+  m.MD_elements := tmp11
 }
 
 method Link(text: Seq[Int], url: Seq[Int], title: Ref) returns (res0: Seq[Int])
@@ -474,99 +548,7 @@ method MD_Render(m: Ref) returns (res0: Seq[Int])
   requires acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap
   ensures acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap
 {
-  var tmp9: Seq[Int]
-  var tmp10: Ref
-  var opqh11: Ref
-  var opqh12: Int
-  var opqh13: Int
-  var opqh14: Int
-  var opqg15: Bool
-  var opqs16: Ref
-  var held17: Perm
-  var held18: Perm
-  var held19: Perm
-  var held20: Perm
-  var held21: Perm
-  var held22: Perm
-  var held23: Perm
-  var held24: Perm
-  var held25: Perm
-  var held26: Perm
-  var held27: Perm
-  tmp9 := strings_Join(m.MD_elements, Seq(10, 10))
-  if (perm(m.MD_elements) > none) {
-    tmp10 := m.MD_elements
-  } else {
-    tmp10 := null
-  }
-  slot_reentry()
-  if (m.MD_elements != null) {
-    if (perm(m.MD_elements.slice_arr) > none && perm(m.MD_elements.slice_off) > none && perm(m.MD_elements.slice_len) > none && perm(m.MD_elements.slice_cap) > none) {
-      opqg15 := true
-      opqh11 := m.MD_elements.slice_arr
-      opqh12 := m.MD_elements.slice_off
-      opqh13 := m.MD_elements.slice_len
-      opqh14 := m.MD_elements.slice_cap
-    } else {
-      opqg15 := false
-      opqh11 := null
-      opqh12 := 0
-      opqh13 := 0
-      opqh14 := 0
-    }
-  } else {
-    opqg15 := false
-    opqh11 := null
-    opqh12 := 0
-    opqh13 := 0
-    opqh14 := 0
-  }
-  opqs16 := new()
-  if (opqg15) {
-    inhale (opqh11 != null ==> (forall hq1: Int :: { aloc(opqh11, hq1) } opqh12 <= hq1 && hq1 < opqh12 + opqh14 ==> opqP_opq_l16(opqs16, hq1) == perm(aloc(opqh11, hq1).elem_Str)))
-    label opq_l16 // a call with no contract can change this
-    exhale (opqh11 != null ==> (forall hq1: Int :: { aloc(opqh11, hq1) } opqh12 <= hq1 && hq1 < opqh12 + opqh14 ==> acc(aloc(opqh11, hq1).elem_Str, opqP_opq_l16(opqs16, hq1)))) // a call with no contract can change this
-    inhale (opqh11 != null ==> (forall hq1: Int :: { aloc(opqh11, hq1) } opqh12 <= hq1 && hq1 < opqh12 + opqh14 ==> acc(aloc(opqh11, hq1).elem_Str, opqP_opq_l16(opqs16, hq1))))
-  } else {
-    exhale (m.MD_elements != null ==> (forall hq1: Int :: { aloc(m.MD_elements.slice_arr, hq1) } m.MD_elements.slice_off <= hq1 && hq1 < m.MD_elements.slice_off + m.MD_elements.slice_cap ==> acc(aloc(m.MD_elements.slice_arr, hq1).elem_Str))) // a call with no contract can change this
-    inhale (m.MD_elements != null ==> (forall hq1: Int :: { aloc(m.MD_elements.slice_arr, hq1) } m.MD_elements.slice_off <= hq1 && hq1 < m.MD_elements.slice_off + m.MD_elements.slice_cap ==> acc(aloc(m.MD_elements.slice_arr, hq1).elem_Str)))
-  }
-  held17 := perm(m.MD_elements)
-  exhale acc(m.MD_elements, held17) // a call through an interface can re-enter and change this
-  inhale acc(m.MD_elements, held17)
-  held18 := perm(tmp10.slice_arr)
-  exhale acc(tmp10.slice_arr, held18) // a call through an interface can re-enter and change this
-  inhale acc(tmp10.slice_arr, held18)
-  held19 := perm(tmp10.slice_cap)
-  exhale acc(tmp10.slice_cap, held19) // a call through an interface can re-enter and change this
-  inhale acc(tmp10.slice_cap, held19)
-  held20 := perm(tmp10.slice_len)
-  exhale acc(tmp10.slice_len, held20) // a call through an interface can re-enter and change this
-  inhale acc(tmp10.slice_len, held20)
-  held21 := perm(tmp10.slice_off)
-  exhale acc(tmp10.slice_off, held21) // a call through an interface can re-enter and change this
-  inhale acc(tmp10.slice_off, held21)
-  inhale tmp10.slice_off >= 0 && 0 <= tmp10.slice_len && tmp10.slice_len <= tmp10.slice_cap
-  held22 := perm(m.MD_elements)
-  exhale acc(m.MD_elements, held22) // opaque call: only private locals keep their facts
-  inhale acc(m.MD_elements, held22)
-  held23 := perm(m.MD_elements)
-  exhale acc(m.MD_elements, held23) // opaque call: only private locals keep their facts
-  inhale acc(m.MD_elements, held23)
-  held24 := perm(tmp10.slice_arr)
-  exhale acc(tmp10.slice_arr, held24) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.slice_arr, held24)
-  held25 := perm(tmp10.slice_cap)
-  exhale acc(tmp10.slice_cap, held25) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.slice_cap, held25)
-  held26 := perm(tmp10.slice_len)
-  exhale acc(tmp10.slice_len, held26) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.slice_len, held26)
-  held27 := perm(tmp10.slice_off)
-  exhale acc(tmp10.slice_off, held27) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.slice_off, held27)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp9
+  var tmp12: Seq[Int]
+  tmp12 := strings_Join(m.MD_elements, Seq(10, 10))
+  res0 := tmp12
 }

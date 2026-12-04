@@ -314,6 +314,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
 
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -355,6 +373,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
 // ---- std/address ----
 // What the model takes on trust about an address.
 
@@ -364,6 +471,25 @@ function gno0p9_address_IsValid(a: Seq[Int]): Bool
 // the same key, which is what lets a balance be named either way.
 function gno0p9_address_String(a: Seq[Int]): Seq[Int]
   ensures result == a
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
 
 // ---- avl/ledger ----
 // An avl.Tree used as a balance sheet: each key holds a non-negative
@@ -523,9 +649,53 @@ method avl_Tree_ReverseIterateByOffset(t: Ref, offset: Int, count: Int, cb: Ref)
   ensures keyCount(t) == old(keyCount(t))
   ensures (forall k: Seq[Int] :: {bal(t, k)} bal(t, k) == old(bal(t, k)))
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // avl_Tree, declared in another package
 adt avl_Tree_v {
   avl_Tree_v_mk(avl_Tree_v_node: Ref)
+}
+
+// time_Time, declared in another package
+adt time_Time_v {
+  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
+}
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
 // users_UserData, declared in another package
@@ -561,18 +731,12 @@ domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EBoard {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EBoard(): Ref
   axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EBoard() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EBoard()) == 2 }
 }
-// strings_Split, declared in package strings: no contract, so it promises nothing
-method strings_Split(a0: Seq[Int], a1: Seq[Int])
+// users_ResolveAddress, declared in package users: no contract, so it promises nothing
+method users_ResolveAddress(a0: Seq[Int])
   returns (r0: Ref)
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// strings_SplitN, declared in package strings: no contract, so it promises nothing
-method strings_SplitN(a0: Seq[Int], a1: Seq[Int], a2: Int)
-  returns (r0: Ref)
-// users_ResolveAddress, declared in package users: no contract, so it promises nothing
-method users_ResolveAddress(a0: Seq[Int])
-  returns (r0: Ref)
 // *users_UserData, declared outside this file: its heap fields
 field users_UserData_addr: Seq[Int]
 field users_UserData_username: Seq[Int]
@@ -585,16 +749,16 @@ method getBoard(bid: Int) returns (res0: Ref)
   requires acc(globals().glob_gBoards, 1/2)
   ensures acc(globals().glob_gBoards, 1/2)
 {
-  var tmp0: Seq[Int]
+  var tmp3: Seq[Int]
   var bidkey: Seq[Int]
-  var tmp1: Ref
+  var tmp4: Ref
   var board_: Ref
   var board: Ref
   inhale inU64(bid)
-  tmp0 := boardIDKey(bid)
-  bidkey := tmp0
-  tmp1 := avl_Tree_Get(globals().glob_gBoards, bidkey)
-  board_ := tmp1
+  tmp3 := boardIDKey(bid)
+  bidkey := tmp3
+  tmp4 := avl_Tree_Get(globals().glob_gBoards, bidkey)
+  board_ := tmp4
   if ((board_ == null)) {
     res0 := null
     goto ret_end
@@ -650,63 +814,56 @@ method padZero(u64: Int, length: Int) returns (res0: Seq[Int])
 
 method boardIDKey(bid: Int) returns (res0: Seq[Int])
 {
-  var tmp2: Seq[Int]
+  var tmp5: Seq[Int]
   inhale inU64(bid)
-  tmp2 := padZero(bid, 10)
-  res0 := tmp2
+  tmp5 := padZero(bid, 10)
+  res0 := tmp5
 }
 
 method postIDKey(pid: Int) returns (res0: Seq[Int])
 {
-  var tmp3: Seq[Int]
+  var tmp6: Seq[Int]
   inhale inU64(pid)
-  tmp3 := padZero(pid, 10)
-  res0 := tmp3
+  tmp6 := padZero(pid, 10)
+  res0 := tmp6
 }
 
 method indentBody(indent: Seq[Int], body: Seq[Int]) returns (res0: Seq[Int])
 {
-  var tmp4: Ref
+  var tmp7: Ref
   var lines: Ref
   var res: Seq[Int]
-  var tmp5: Ref
-  var tmp6: Int
+  var tmp8: Ref
+  var tmp9: Int
   var i: Int
-  var tmp7: Perm
-  var tmp8: Perm
-  var tmp9: Perm
   var tmp10: Perm
+  var tmp11: Perm
+  var tmp12: Perm
+  var tmp13: Perm
   var line: Seq[Int]
-  tmp4 := strings_Split(body, Seq(10))
-  slot_reentry()
-  label opq_w1
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  lines := tmp4
+  tmp7 := strings_Split(body, Seq(10))
+  lines := tmp7
   res := Seq[Int]()
-  tmp5 := lines
-  tmp6 := tmp5.slice_len
-  inhale 0 <= tmp6 && tmp6 <= 9223372036854775807
+  tmp8 := lines
+  tmp9 := tmp8.slice_len
+  inhale 0 <= tmp9 && tmp9 <= 9223372036854775807
   i := 0
-  tmp7 := perm(tmp5.slice_arr)
-  tmp8 := perm(tmp5.slice_off)
-  tmp9 := perm(tmp5.slice_len)
-  tmp10 := perm(tmp5.slice_cap)
-  while (i < tmp6)
-    invariant tmp7 >= none && acc(tmp5.slice_arr, tmp7)
-    invariant tmp8 >= none && acc(tmp5.slice_off, tmp8)
-    invariant tmp9 >= none && acc(tmp5.slice_len, tmp9)
-    invariant tmp10 >= none && acc(tmp5.slice_cap, tmp10)
-    invariant tmp5.slice_off >= 0 && 0 <= tmp5.slice_len && tmp5.slice_len <= tmp5.slice_cap
-    invariant forall q11: Int :: { aloc(tmp5.slice_arr, q11) } tmp5.slice_off <= q11 && q11 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, q11).elem_Str, tmp7)
-    invariant tmp6 == tmp5.slice_len
+  tmp10 := perm(tmp8.slice_arr)
+  tmp11 := perm(tmp8.slice_off)
+  tmp12 := perm(tmp8.slice_len)
+  tmp13 := perm(tmp8.slice_cap)
+  while (i < tmp9)
+    invariant tmp10 >= none && acc(tmp8.slice_arr, tmp10)
+    invariant tmp11 >= none && acc(tmp8.slice_off, tmp11)
+    invariant tmp12 >= none && acc(tmp8.slice_len, tmp12)
+    invariant tmp13 >= none && acc(tmp8.slice_cap, tmp13)
+    invariant tmp8.slice_off >= 0 && 0 <= tmp8.slice_len && tmp8.slice_len <= tmp8.slice_cap
+    invariant forall q14: Int :: { aloc(tmp8.slice_arr, q14) } tmp8.slice_off <= q14 && q14 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, q14).elem_Str, tmp10)
+    invariant tmp9 == tmp8.slice_len
     invariant 0 <= i
   {
-    line := aloc(tmp5.slice_arr, tmp5.slice_off + i).elem_Str
-    inhale 0 <= tmp6 && tmp6 <= 9223372036854775807
+    line := aloc(tmp8.slice_arr, tmp8.slice_off + i).elem_Str
+    inhale 0 <= tmp9 && tmp9 <= 9223372036854775807
     if ((i > 0)) {
       res := res ++ (Seq(10))
     }
@@ -718,19 +875,12 @@ method indentBody(indent: Seq[Int], body: Seq[Int]) returns (res0: Seq[Int])
 
 method summaryOf(str: Seq[Int], length: Int) returns (res0: Seq[Int])
 {
-  var tmp12: Ref
+  var tmp15: Ref
   var lines: Ref
   var line: Seq[Int]
   inhale inI64(length)
-  tmp12 := strings_SplitN(str, Seq(10), 2)
-  slot_reentry()
-  label opq_w3
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w3](perm(Tree(opq_q0))))
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  lines := tmp12
+  tmp15 := strings_SplitN(str, Seq(10), 2)
+  lines := tmp15
   line := aloc(lines.slice_arr, lines.slice_off + 0).elem_Str
   inhale |line| <= 9223372036854775807
   if ((|line| > length)) {
@@ -746,44 +896,44 @@ method summaryOf(str: Seq[Int], length: Int) returns (res0: Seq[Int])
 
 method displayAddressMD(addr: Seq[Int]) returns (res0: Seq[Int])
 {
-  var tmp13: Ref
+  var tmp16: Ref
   var user: Ref
-  var tmp14: Seq[Int]
-  var tmp15: Seq[Int]
-  var tmp16: Seq[Int]
   var tmp17: Seq[Int]
-  tmp13 := users_ResolveAddress(addr)
+  var tmp18: Seq[Int]
+  var tmp19: Seq[Int]
+  var tmp20: Seq[Int]
+  tmp16 := users_ResolveAddress(addr)
   slot_reentry()
-  label opq_w5
+  label opq_w1
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
-  label opq_w6
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))
+  label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  user := tmp13
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  user := tmp16
   if ((user == null)) {
-    tmp14 := ((Seq(91) ++ gno0p9_address_String(addr)) ++ strLit_9a616b5334f60715())
-    res0 := ((tmp14 ++ gno0p9_address_String(addr)) ++ Seq(41))
+    tmp17 := ((Seq(91) ++ gno0p9_address_String(addr)) ++ strLit_9a616b5334f60715())
+    res0 := ((tmp17 ++ gno0p9_address_String(addr)) ++ Seq(41))
     goto ret_end
   } else {
-    tmp15 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
+    tmp18 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
     slot_reentry()
-    label opq_w7
+    label opq_w3
     exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w7](perm(Tree(opq_q0))))
-    label opq_w8
+    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w3](perm(Tree(opq_q0))))
+    label opq_w4
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-    tmp16 := ((Seq(91, 64) ++ tmp15) ++ strLit_9a616b5334f60715())
-    tmp17 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+    tmp19 := ((Seq(91, 64) ++ tmp18) ++ strLit_9a616b5334f60715())
+    tmp20 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
     slot_reentry()
-    label opq_w9
+    label opq_w5
     exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w9](perm(Tree(opq_q0))))
-    label opq_w10
+    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
+    label opq_w6
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-    res0 := ((tmp16 ++ tmp17) ++ Seq(41))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+    res0 := ((tmp19 ++ tmp20) ++ Seq(41))
     goto ret_end
   }
   label ret_end
@@ -791,30 +941,30 @@ method displayAddressMD(addr: Seq[Int]) returns (res0: Seq[Int])
 
 method usernameOf(addr: Seq[Int]) returns (res0: Seq[Int])
 {
-  var tmp18: Ref
+  var tmp21: Ref
   var user: Ref
-  var tmp19: Seq[Int]
-  tmp18 := users_ResolveAddress(addr)
+  var tmp22: Seq[Int]
+  tmp21 := users_ResolveAddress(addr)
   slot_reentry()
-  label opq_w11
+  label opq_w7
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w11](perm(Tree(opq_q0))))
-  label opq_w12
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w7](perm(Tree(opq_q0))))
+  label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  user := tmp18
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+  user := tmp21
   if ((user == null)) {
     res0 := Seq[Int]()
     goto ret_end
   }
-  tmp19 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
+  tmp22 := users_UserData_Name(users_UserData_v_mk(user.users_UserData_addr, user.users_UserData_username, user.users_UserData_deleted))
   slot_reentry()
-  label opq_w13
+  label opq_w9
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w13](perm(Tree(opq_q0))))
-  label opq_w14
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w9](perm(Tree(opq_q0))))
+  label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  res0 := tmp19
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
+  res0 := tmp22
   label ret_end
 }

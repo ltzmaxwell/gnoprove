@@ -309,6 +309,77 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
 
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -350,6 +421,105 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// time_Time, declared in another package
+adt time_Time_v {
+  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
+}
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
+}
+
 // gno__X2Eland__p__nt__commondao__v0_CommonDAO, declared in another package
 adt gno__X2Eland__p__nt__commondao__v0_CommonDAO_v {
   gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_mk(gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_id: Int, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_name: Seq[Int], gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_description: Seq[Int], gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_purpose: Seq[Int], gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_addr: Seq[Int], gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_parent: Ref, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_children: Ref, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_council: Ref, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_genID: Int, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_kinds: Ref, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_activeProposals: Ref, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_finishedProposals: Ref, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_deleted: Bool, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_treasuryFrozen: Bool, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_maxActiveProposals: Int, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_proposing: Bool, gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_executing: Bool)
@@ -358,11 +528,6 @@ adt gno__X2Eland__p__nt__commondao__v0_CommonDAO_v {
 // gno__X2Eland__p__nt__commondao__v0_Proposal, declared in another package
 adt gno__X2Eland__p__nt__commondao__v0_Proposal_v {
   gno__X2Eland__p__nt__commondao__v0_Proposal_v_mk(gno__X2Eland__p__nt__commondao__v0_Proposal_v_id: Int, gno__X2Eland__p__nt__commondao__v0_Proposal_v_status: Seq[Int], gno__X2Eland__p__nt__commondao__v0_Proposal_v_definition: Ref, gno__X2Eland__p__nt__commondao__v0_Proposal_v_creator: Seq[Int], gno__X2Eland__p__nt__commondao__v0_Proposal_v_record: Ref, gno__X2Eland__p__nt__commondao__v0_Proposal_v_electorate: Ref, gno__X2Eland__p__nt__commondao__v0_Proposal_v_statusReason: Seq[Int], gno__X2Eland__p__nt__commondao__v0_Proposal_v_votingDeadline: time_Time_v, gno__X2Eland__p__nt__commondao__v0_Proposal_v_createdAt: time_Time_v)
-}
-
-// time_Time, declared in another package
-adt time_Time_v {
-  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
 }
 
 // What a function value captured, and who may open it.
@@ -461,23 +626,23 @@ method leaveExecute()
 
 method getDAO(daoID: Int) returns (res0: Ref)
 {
-  var tmp0: Seq[Int]
+  var tmp3: Seq[Int]
   var key: Seq[Int]
-  var tmp1: Ref
+  var tmp4: Ref
   var v: Ref
   inhale inU64(daoID)
-  tmp0 := makeIDKey(daoID)
+  tmp3 := makeIDKey(daoID)
   slot_reentry()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  key := tmp0
-  tmp1 := bptree_BPTree_Get(glob_daos(), key)
+  key := tmp3
+  tmp4 := bptree_BPTree_Get(glob_daos(), key)
   slot_reentry()
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  v := tmp1
+  v := tmp4
   if ((v != null)) {
     assume typeOf(v) == 1 // the tree holds only DAOs
     assert (typeOf(v) == 1 || v == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())
@@ -490,15 +655,15 @@ method getDAO(daoID: Int) returns (res0: Ref)
 
 method mustGetDAO(daoID: Int) returns (res0: Ref)
 {
-  var tmp2: Ref
+  var tmp5: Ref
   var dao: Ref
   inhale inU64(daoID)
-  tmp2 := getDAO(daoID)
+  tmp5 := getDAO(daoID)
   slot_reentry()
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  dao := tmp2
+  dao := tmp5
   if ((dao == null)) {
     assume false // panic
   }
@@ -507,14 +672,14 @@ method mustGetDAO(daoID: Int) returns (res0: Ref)
 
 method makeIDKey(daoID: Int) returns (res0: Seq[Int])
 {
-  var tmp3: Seq[Int]
+  var tmp6: Seq[Int]
   inhale inU64(daoID)
-  tmp3 := seqid_ID_String(daoID)
+  tmp6 := seqid_ID_String(daoID)
   slot_reentry()
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := tmp3
+  res0 := tmp6
 }
 
 method subpathOf(daoID: Int) returns (res0: Seq[Int])
@@ -525,25 +690,25 @@ method subpathOf(daoID: Int) returns (res0: Seq[Int])
 
 method assertCurrent(cur: Ref)
 {
-  var tmp4: Bool
-  tmp4 := gno0p9_realm_IsCurrent(cur)
+  var tmp7: Bool
+  tmp7 := gno0p9_realm_IsCurrent(cur)
   slot_reentry()
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  if ((!tmp4)) {
+  if ((!tmp7)) {
     assume false // panic
   }
 }
 
 method Vote(cur: Ref, daoID: Int, proposalID: Int, vote: Seq[Int], reason: Seq[Int])
 {
-  var tmp5: Ref
-  var dao: Ref
-  var tmp6: Ref
-  var tmp7: Seq[Int]
-  var caller: Seq[Int]
   var tmp8: Ref
+  var dao: Ref
+  var tmp9: Ref
+  var tmp10: Seq[Int]
+  var caller: Seq[Int]
+  var tmp11: Ref
   var err: Ref
   inhale inU64(daoID)
   inhale inU64(proposalID)
@@ -552,29 +717,29 @@ method Vote(cur: Ref, daoID: Int, proposalID: Int, vote: Seq[Int], reason: Seq[I
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  tmp5 := mustGetDAO(daoID)
+  tmp8 := mustGetDAO(daoID)
   slot_reentry()
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  dao := tmp5
-  tmp6 := gno0p9_realm_Previous(cur)
+  dao := tmp8
+  tmp9 := gno0p9_realm_Previous(cur)
   slot_reentry()
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  tmp7 := gno0p9_realm_Address(tmp6)
+  tmp10 := gno0p9_realm_Address(tmp9)
   slot_reentry()
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  caller := tmp7
-  tmp8 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_Vote(dao, caller, proposalID, vote, reason)
+  caller := tmp10
+  tmp11 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_Vote(dao, caller, proposalID, vote, reason)
   slot_reentry()
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  err := tmp8
+  err := tmp11
   if ((err != null)) {
     assume false // panic
   }
@@ -587,104 +752,104 @@ method Execute(cur: Ref, daoID: Int, proposalID: Int)
   ensures !(globals().glob_executing)
 {
   var opq_d1: Bool
-  var held9: Perm
-  var tmp10: Ref
-  var held11: Perm
+  var held12: Perm
+  var tmp13: Ref
+  var held14: Perm
   var dao: Ref
-  var tmp12: Ref
-  var held13: Perm
+  var tmp15: Ref
+  var held16: Perm
   var p: Ref
   var op: Int
-  var tmp14: Ref
-  var held15: Perm
+  var tmp17: Ref
+  var held18: Perm
   var f: Ref
   var ok: Bool
-  var tmp16: Int
-  var held17: Perm
-  var tmp18: Seq[Int]
-  var tmp19: Ref
+  var tmp19: Int
   var held20: Perm
+  var tmp21: Seq[Int]
+  var tmp22: Ref
+  var held23: Perm
   var sub: Ref
-  var tmp21: Ref
-  var held22: Perm
+  var tmp24: Ref
+  var held25: Perm
   var err: Ref
   inhale inU64(daoID)
   inhale inU64(proposalID)
   opq_d1 := false
   assertCurrent(cur)
   slot_reentry()
-  held9 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held9) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_executing, held9)
+  held12 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held12) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held12)
   label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
   enterExecute()
   opq_d1 := true
-  tmp10 := mustGetDAO(daoID)
+  tmp13 := mustGetDAO(daoID)
   slot_reentry()
-  held11 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held11) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_executing, held11)
+  held14 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held14) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held14)
   label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  dao := tmp10
+  dao := tmp13
   inhale acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard) // the DAO read out of the tree is readable
-  tmp12 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_GetProposal(gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_mk(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing), proposalID)
+  tmp15 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_GetProposal(gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_mk(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing), proposalID)
   slot_reentry()
-  held13 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held13) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_executing, held13)
+  held16 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held16) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held16)
   label opq_w13
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
-  p := tmp12
+  p := tmp15
   if ((p == null)) {
     assume false // panic
   }
   op := daoID
   inhale acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_id, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_status, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_definition, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_creator, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_record, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_electorate, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_statusReason, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_votingDeadline, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_createdAt, wildcard) // the proposal the DAO returns is readable
-  tmp14 := gno__X2Eland__p__nt__commondao__v0_Proposal_Definition(gno__X2Eland__p__nt__commondao__v0_Proposal_v_mk(p.gno__X2Eland__p__nt__commondao__v0_Proposal_id, p.gno__X2Eland__p__nt__commondao__v0_Proposal_status, p.gno__X2Eland__p__nt__commondao__v0_Proposal_definition, p.gno__X2Eland__p__nt__commondao__v0_Proposal_creator, p.gno__X2Eland__p__nt__commondao__v0_Proposal_record, p.gno__X2Eland__p__nt__commondao__v0_Proposal_electorate, p.gno__X2Eland__p__nt__commondao__v0_Proposal_statusReason, p.gno__X2Eland__p__nt__commondao__v0_Proposal_votingDeadline, p.gno__X2Eland__p__nt__commondao__v0_Proposal_createdAt))
+  tmp17 := gno__X2Eland__p__nt__commondao__v0_Proposal_Definition(gno__X2Eland__p__nt__commondao__v0_Proposal_v_mk(p.gno__X2Eland__p__nt__commondao__v0_Proposal_id, p.gno__X2Eland__p__nt__commondao__v0_Proposal_status, p.gno__X2Eland__p__nt__commondao__v0_Proposal_definition, p.gno__X2Eland__p__nt__commondao__v0_Proposal_creator, p.gno__X2Eland__p__nt__commondao__v0_Proposal_record, p.gno__X2Eland__p__nt__commondao__v0_Proposal_electorate, p.gno__X2Eland__p__nt__commondao__v0_Proposal_statusReason, p.gno__X2Eland__p__nt__commondao__v0_Proposal_votingDeadline, p.gno__X2Eland__p__nt__commondao__v0_Proposal_createdAt))
   slot_reentry()
-  held15 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held15) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_executing, held15)
+  held18 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held18) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held18)
   label opq_w14
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  ok := (tmp14 != null && implIface(typeOf(tmp14), 3))
-  f := tmp14
+  ok := (tmp17 != null && implIface(typeOf(tmp17), 3))
+  f := tmp17
   if (ok) {
-    tmp16 := Funded_FundingDAOID(f)
+    tmp19 := Funded_FundingDAOID(f)
     slot_reentry()
-    held17 := perm(globals().glob_executing)
-    exhale acc(globals().glob_executing, held17) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_executing, held17)
+    held20 := perm(globals().glob_executing)
+    exhale acc(globals().glob_executing, held20) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_executing, held20)
     label opq_w15
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
-    op := tmp16
+    op := tmp19
   }
-  tmp18 := subpathOf(op)
-  tmp19 := gno0p9_realm_Sub(cur, tmp18)
+  tmp21 := subpathOf(op)
+  tmp22 := gno0p9_realm_Sub(cur, tmp21)
   slot_reentry()
-  held20 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held20) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_executing, held20)
+  held23 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held23) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held23)
   label opq_w16
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
-  sub := tmp19
-  tmp21 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_Execute(dao, proposalID, sub)
+  sub := tmp22
+  tmp24 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_Execute(dao, proposalID, sub)
   slot_reentry()
-  held22 := perm(globals().glob_executing)
-  exhale acc(globals().glob_executing, held22) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_executing, held22)
+  held25 := perm(globals().glob_executing)
+  exhale acc(globals().glob_executing, held25) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_executing, held25)
   label opq_w17
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
-  err := tmp21
+  err := tmp24
   assert globals().glob_executing
   if ((err != null)) {
     assume false // panic

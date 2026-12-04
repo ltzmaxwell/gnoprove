@@ -275,6 +275,45 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
+}
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -353,17 +392,14 @@ function strLit_ee5d5bb5bfab1783(): Seq[Int]
   ensures result[30] == 50
 
 // ---- declared outside this package ----
-// chain_PackageAddress, declared in package chain: no contract, so it promises nothing
-method chain_PackageAddress(a0: Seq[Int])
-  returns (r0: Seq[Int])
+// gno0p9_realm_IsEphemeral, declared in package gno0p9: no contract, so it promises nothing
+method gno0p9_realm_IsEphemeral(a0: Ref)
+  returns (r0: Bool)
 // stash, a package-level variable: any value of its type
 function glob_stash(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// gno0p9_realm_IsEphemeral, declared in package gno0p9: no contract, so it promises nothing
-method gno0p9_realm_IsEphemeral(a0: Ref)
-  returns (r0: Bool)
 // gno0p9_realm_String, declared in package gno0p9: no contract, so it promises nothing
 method gno0p9_realm_String(a0: Ref)
   returns (r0: Seq[Int])

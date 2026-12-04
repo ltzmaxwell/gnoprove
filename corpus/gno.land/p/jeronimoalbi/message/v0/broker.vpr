@@ -287,6 +287,14 @@ adt Broker_v {
   Broker_v_mk(Broker_v_callbacks: Ref)
 }
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -327,6 +335,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
+
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
 
 // ---- std/address ----
 // What the model takes on trust about an address.
@@ -578,18 +675,16 @@ function strLit_540ccf03a471771c(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l34(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l34(sk, i) } opqP_opq_l34(sk, i) >= none }
-  function opqP_opq_l69(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l69(sk, i) } opqP_opq_l69(sk, i) >= none }
-  function opqP_opq_l105(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l105(sk, i) } opqP_opq_l105(sk, i) >= none }
-  function opqP_opq_l140(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l140(sk, i) } opqP_opq_l140(sk, i) >= none }
-  function opqP_opq_l174(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l174(sk, i) } opqP_opq_l174(sk, i) >= none }
-  function opqP_opq_l218(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l218(sk, i) } opqP_opq_l218(sk, i) >= none }
+  function opqP_opq_l37(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l37(sk, i) } opqP_opq_l37(sk, i) >= none }
+  function opqP_opq_l72(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l72(sk, i) } opqP_opq_l72(sk, i) >= none }
+  function opqP_opq_l109(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l109(sk, i) } opqP_opq_l109(sk, i) >= none }
+  function opqP_opq_l143(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l143(sk, i) } opqP_opq_l143(sk, i) >= none }
+  function opqP_opq_l187(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l187(sk, i) } opqP_opq_l187(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -662,9 +757,6 @@ method ulist_List_Append_2(a0: Ref, a1: Ref)
 // ulist_List_TotalSize, declared in package ulist: no contract, so it promises nothing
 method ulist_List_TotalSize(a0: Ref)
   returns (r0: Int)
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
-  returns (r0: Ref)
 // ulist_List_Delete_2, declared in package ulist: no contract, so it promises nothing
 method ulist_List_Delete_2(a0: Ref, a1: Int)
   returns (r0: Ref)
@@ -681,36 +773,36 @@ method ulist_List_Iterator(a0: Ref, a1: Int, a2: Int, a3: Ref)
 method NewBroker() returns (res0: Ref)
   ensures res0 != null
 {
-  var tmp0: Ref
-  var tmp1: Ref
-  tmp0 := new(Broker_callbacks)
-  inhale typeOf(tmp0) == 1
-  tmp1 := new(avl_Tree_node)
-  inhale typeOf(tmp1) == 2
-  tmp1.avl_Tree_node := null
-  tmp0.Broker_callbacks := tmp1
-  res0 := tmp0
+  var tmp3: Ref
+  var tmp4: Ref
+  tmp3 := new(Broker_callbacks)
+  inhale typeOf(tmp3) == 1
+  tmp4 := new(avl_Tree_node)
+  inhale typeOf(tmp4) == 2
+  tmp4.avl_Tree_node := null
+  tmp3.Broker_callbacks := tmp4
+  res0 := tmp3
 }
 
 method Broker_Topics(b: Broker_v) returns (res0: Ref)
   requires acc(Tree(b.Broker_v_callbacks), 1/2)
   ensures acc(Tree(b.Broker_v_callbacks), 1/2)
-  ensures (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_len ==> acc(aloc(res0.slice_arr, q2).elem_Str, 1/4)) && (forall k: Int :: {viewStr(res0)[k]} (0 <= k && k < |viewStr(res0)| ==> viewStr(res0)[k] != Seq(42)))
+  ensures (forall q5: Int :: { aloc(res0.slice_arr, q5) } res0.slice_off <= q5 && q5 < res0.slice_off + res0.slice_len ==> acc(aloc(res0.slice_arr, q5).elem_Str, 1/4)) && (forall k: Int :: {viewStr(res0)[k]} (0 <= k && k < |viewStr(res0)| ==> viewStr(res0)[k] != Seq(42)))
 {
   var topics_c: Ref
-  var tmp7: Ref
-  var tmp8: Bool
+  var tmp10: Ref
+  var tmp11: Bool
   topics_c := new(ptr_Ref)
   topics_c.ptr_Ref := new(slice_arr, slice_off, slice_len, slice_cap)
   topics_c.ptr_Ref.slice_off := 0
   topics_c.ptr_Ref.slice_len := 0
   topics_c.ptr_Ref.slice_cap := 0
-  tmp7 := new(lit1_env_topics)
-  inhale closureTag(tmp7) == 1
-  tmp7.lit1_env_topics := topics_c
-  fold ClosureEnv(tmp7)
-  tmp8 := avl_Tree_Iterate(b.Broker_v_callbacks, Seq[Int](), Seq[Int](), tmp7)
-  unfold ClosureEnv(tmp7)
+  tmp10 := new(lit1_env_topics)
+  inhale closureTag(tmp10) == 1
+  tmp10.lit1_env_topics := topics_c
+  fold ClosureEnv(tmp10)
+  tmp11 := avl_Tree_Iterate(b.Broker_v_callbacks, Seq[Int](), Seq[Int](), tmp10)
+  unfold ClosureEnv(tmp10)
   res0 := topics_c.ptr_Ref
 }
 
@@ -720,50 +812,31 @@ method Broker_Unsubscribe(b: Ref, topic: Seq[Int], id: Int) returns (unsubscribe
   ensures (res1 != null ==> !(unsubscribed))
 {
   var key: Seq[Int]
-  var tmp80: Ref
+  var tmp83: Ref
   var v: Ref
-  var tmp81: Ref
-  var tmp82: Ref
-  var held83: Perm
-  var held99: Perm
-  var opqh100: Ref
-  var opqh101: Int
-  var opqh102: Int
-  var opqh103: Int
-  var opqg104: Bool
-  var opqs105: Ref
-  var held106: Perm
-  var held107: Perm
-  var held108: Perm
-  var held109: Perm
+  var tmp84: Ref
+  var callbacks: Ref
+  var i: Int
+  var tmp85: Ref
+  var tmp86: Ref
+  var held87: Perm
+  var held103: Perm
+  var opqh104: Ref
+  var opqh105: Int
+  var opqh106: Int
+  var opqh107: Int
+  var opqg108: Bool
+  var opqs109: Ref
   var held110: Perm
   var held111: Perm
   var held112: Perm
   var held113: Perm
   var held114: Perm
   var held115: Perm
-  var callbacks: Ref
-  var i: Int
-  var tmp116: Ref
-  var tmp117: Ref
+  var held116: Perm
+  var held117: Perm
   var held118: Perm
-  var held134: Perm
-  var opqh135: Ref
-  var opqh136: Int
-  var opqh137: Int
-  var opqh138: Int
-  var opqg139: Bool
-  var opqs140: Ref
-  var held141: Perm
-  var held142: Perm
-  var held143: Perm
-  var held144: Perm
-  var held145: Perm
-  var held146: Perm
-  var held147: Perm
-  var held148: Perm
-  var held149: Perm
-  var held150: Perm
+  var held119: Perm
   inhale inI64(id)
   key := strings_TrimSpace(topic)
   if ((key == Seq[Int]())) {
@@ -776,267 +849,143 @@ method Broker_Unsubscribe(b: Ref, topic: Seq[Int], id: Int) returns (unsubscribe
     res1 := glob_ErrRequiredSubscriptionID()
     goto ret_end
   }
-  tmp80 := avl_Tree_Get(b.Broker_callbacks, key)
-  v := tmp80
+  tmp83 := avl_Tree_Get(b.Broker_callbacks, key)
+  v := tmp83
   if ((v == null)) {
     unsubscribed := false
-    tmp81 := errors_New((strLit_540ccf03a471771c() ++ key))
-    if (perm(v.ptr_Ref) > none) {
-      tmp82 := v.ptr_Ref
-    } else {
-      tmp82 := null
-    }
-    slot_reentry()
-    held83 := perm(b.Broker_callbacks)
-    exhale acc(b.Broker_callbacks, held83) // a call through an interface can re-enter and change this
-    inhale acc(b.Broker_callbacks, held83)
-    label opq_f84
-    exhale forall hr0: Ref :: { hr0.Broker_callbacks } acc(hr0.Broker_callbacks, perm(hr0.Broker_callbacks)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Broker_callbacks } acc(hr0.Broker_callbacks, old[opq_f84](perm(hr0.Broker_callbacks)))
-    label opq_f85
-    exhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, perm(hr0.Message_Data)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, old[opq_f85](perm(hr0.Message_Data)))
-    label opq_f86
-    exhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, perm(hr0.Message_Topic)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, old[opq_f86](perm(hr0.Message_Topic)))
-    label opq_f87
-    exhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, perm(hr0.Message_Data)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, old[opq_f87](perm(hr0.Message_Data)))
-    label opq_f88
-    exhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, perm(hr0.Message_Topic)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, old[opq_f88](perm(hr0.Message_Topic)))
-    label opq_f89
-    exhale forall hr0: Ref :: { hr0.anonaa77f9df3bbd8340_callbacks } acc(hr0.anonaa77f9df3bbd8340_callbacks, perm(hr0.anonaa77f9df3bbd8340_callbacks)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.anonaa77f9df3bbd8340_callbacks } acc(hr0.anonaa77f9df3bbd8340_callbacks, old[opq_f89](perm(hr0.anonaa77f9df3bbd8340_callbacks)))
-    label opq_f90
-    exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f90](perm(hr0.elem_Str)))
-    label opq_f91
-    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f91](perm(hr0.ptr_Bool)))
-    label opq_f92
-    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f92](perm(hr0.ptr_Int)))
-    label opq_f93
-    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f93](perm(hr0.ptr_Ref)))
-    label opq_f94
-    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f94](perm(hr0.ptr_Str)))
-    label opq_f95
-    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f95](perm(hr0.slice_arr)))
-    label opq_f96
-    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f96](perm(hr0.slice_cap)))
-    label opq_f97
-    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f97](perm(hr0.slice_len)))
-    label opq_f98
-    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f98](perm(hr0.slice_off)))
-    held99 := perm(b.Broker_callbacks)
-    exhale acc(b.Broker_callbacks, held99) // opaque call: only private locals keep their facts
-    inhale acc(b.Broker_callbacks, held99)
-    if (tmp82 != null) {
-      if (perm(tmp82.slice_arr) > none && perm(tmp82.slice_off) > none && perm(tmp82.slice_len) > none && perm(tmp82.slice_cap) > none) {
-        opqg104 := true
-        opqh100 := tmp82.slice_arr
-        opqh101 := tmp82.slice_off
-        opqh102 := tmp82.slice_len
-        opqh103 := tmp82.slice_cap
-      } else {
-        opqg104 := false
-        opqh100 := null
-        opqh101 := 0
-        opqh102 := 0
-        opqh103 := 0
-      }
-    } else {
-      opqg104 := false
-      opqh100 := null
-      opqh101 := 0
-      opqh102 := 0
-      opqh103 := 0
-    }
-    opqs105 := new()
-    if (opqg104) {
-      inhale (tmp82 != null ==> ((forall hq11: Int :: { aloc(opqh100, hq11) } opqh101 <= hq11 && hq11 < opqh101 + opqh103 ==> opqP_opq_l105(opqs105, hq11) == perm(aloc(opqh100, hq11).elem_Str))))
-      label opq_l105 // opaque call: only private locals keep their facts
-      exhale (tmp82 != null ==> ((forall hq11: Int :: { aloc(opqh100, hq11) } opqh101 <= hq11 && hq11 < opqh101 + opqh103 ==> acc(aloc(opqh100, hq11).elem_Str, opqP_opq_l105(opqs105, hq11))))) // opaque call: only private locals keep their facts
-      inhale (tmp82 != null ==> ((forall hq11: Int :: { aloc(opqh100, hq11) } opqh101 <= hq11 && hq11 < opqh101 + opqh103 ==> acc(aloc(opqh100, hq11).elem_Str, opqP_opq_l105(opqs105, hq11)))))
-    } else {
-      exhale (tmp82 != null ==> (perm(tmp82.slice_arr) > none && perm(tmp82.slice_off) > none && perm(tmp82.slice_len) > none && perm(tmp82.slice_cap) > none ==> (forall hq11: Int :: { aloc(tmp82.slice_arr, hq11) } tmp82.slice_off <= hq11 && hq11 < tmp82.slice_off + tmp82.slice_cap ==> acc(aloc(tmp82.slice_arr, hq11).elem_Str)))) // opaque call: only private locals keep their facts
-      inhale (tmp82 != null ==> (perm(tmp82.slice_arr) > none && perm(tmp82.slice_off) > none && perm(tmp82.slice_len) > none && perm(tmp82.slice_cap) > none ==> (forall hq11: Int :: { aloc(tmp82.slice_arr, hq11) } tmp82.slice_off <= hq11 && hq11 < tmp82.slice_off + tmp82.slice_cap ==> acc(aloc(tmp82.slice_arr, hq11).elem_Str))))
-    }
-    held106 := perm(v.ptr_Ref)
-    exhale acc(v.ptr_Ref, held106) // opaque call: only private locals keep their facts
-    inhale acc(v.ptr_Ref, held106)
-    held107 := perm(v.ptr_Bool)
-    exhale acc(v.ptr_Bool, held107) // opaque call: only private locals keep their facts
-    inhale acc(v.ptr_Bool, held107)
-    held108 := perm(v.Broker_callbacks)
-    exhale acc(v.Broker_callbacks, held108) // opaque call: only private locals keep their facts
-    inhale acc(v.Broker_callbacks, held108)
-    held109 := perm(v.Message_Topic)
-    exhale acc(v.Message_Topic, held109) // opaque call: only private locals keep their facts
-    inhale acc(v.Message_Topic, held109)
-    held110 := perm(v.Message_Data)
-    exhale acc(v.Message_Data, held110) // opaque call: only private locals keep their facts
-    inhale acc(v.Message_Data, held110)
-    held111 := perm(v.ptr_Str)
-    exhale acc(v.ptr_Str, held111) // opaque call: only private locals keep their facts
-    inhale acc(v.ptr_Str, held111)
-    held112 := perm(v.ptr_Int)
-    exhale acc(v.ptr_Int, held112) // opaque call: only private locals keep their facts
-    inhale acc(v.ptr_Int, held112)
-    held113 := perm(v.Message_Topic)
-    exhale acc(v.Message_Topic, held113) // opaque call: only private locals keep their facts
-    inhale acc(v.Message_Topic, held113)
-    held114 := perm(v.Message_Data)
-    exhale acc(v.Message_Data, held114) // opaque call: only private locals keep their facts
-    inhale acc(v.Message_Data, held114)
-    held115 := perm(v.anonaa77f9df3bbd8340_callbacks)
-    exhale acc(v.anonaa77f9df3bbd8340_callbacks, held115) // opaque call: only private locals keep their facts
-    inhale acc(v.anonaa77f9df3bbd8340_callbacks, held115)
-    label opq_w1
-    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))
-    label opq_w2
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-    res1 := tmp81
+    tmp84 := errors_New((strLit_540ccf03a471771c() ++ key))
+    res1 := tmp84
     goto ret_end
   }
   assert (typeOf(v) == 3 || v == nilBox__pgno_X2Eland_X2Fp_X2Fmoul_X2Fulist_X2Fv0_X2EList())
   callbacks := (v == nilBox__pgno_X2Eland_X2Fp_X2Fmoul_X2Fulist_X2Fv0_X2EList() ? null : v)
   i := wrapI64((id - 1))
-  tmp116 := ulist_List_Delete_2(callbacks, i)
+  tmp85 := ulist_List_Delete_2(callbacks, i)
   if (perm(v.ptr_Ref) > none) {
-    tmp117 := v.ptr_Ref
+    tmp86 := v.ptr_Ref
   } else {
-    tmp117 := null
+    tmp86 := null
   }
   slot_reentry()
-  held118 := perm(b.Broker_callbacks)
-  exhale acc(b.Broker_callbacks, held118) // a call through an interface can re-enter and change this
-  inhale acc(b.Broker_callbacks, held118)
-  label opq_f119
+  held87 := perm(b.Broker_callbacks)
+  exhale acc(b.Broker_callbacks, held87) // a call through an interface can re-enter and change this
+  inhale acc(b.Broker_callbacks, held87)
+  label opq_f88
   exhale forall hr0: Ref :: { hr0.Broker_callbacks } acc(hr0.Broker_callbacks, perm(hr0.Broker_callbacks)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Broker_callbacks } acc(hr0.Broker_callbacks, old[opq_f119](perm(hr0.Broker_callbacks)))
-  label opq_f120
+  inhale forall hr0: Ref :: { hr0.Broker_callbacks } acc(hr0.Broker_callbacks, old[opq_f88](perm(hr0.Broker_callbacks)))
+  label opq_f89
   exhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, perm(hr0.Message_Data)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, old[opq_f120](perm(hr0.Message_Data)))
-  label opq_f121
+  inhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, old[opq_f89](perm(hr0.Message_Data)))
+  label opq_f90
   exhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, perm(hr0.Message_Topic)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, old[opq_f121](perm(hr0.Message_Topic)))
-  label opq_f122
+  inhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, old[opq_f90](perm(hr0.Message_Topic)))
+  label opq_f91
   exhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, perm(hr0.Message_Data)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, old[opq_f122](perm(hr0.Message_Data)))
-  label opq_f123
+  inhale forall hr0: Ref :: { hr0.Message_Data } acc(hr0.Message_Data, old[opq_f91](perm(hr0.Message_Data)))
+  label opq_f92
   exhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, perm(hr0.Message_Topic)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, old[opq_f123](perm(hr0.Message_Topic)))
-  label opq_f124
+  inhale forall hr0: Ref :: { hr0.Message_Topic } acc(hr0.Message_Topic, old[opq_f92](perm(hr0.Message_Topic)))
+  label opq_f93
   exhale forall hr0: Ref :: { hr0.anonaa77f9df3bbd8340_callbacks } acc(hr0.anonaa77f9df3bbd8340_callbacks, perm(hr0.anonaa77f9df3bbd8340_callbacks)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.anonaa77f9df3bbd8340_callbacks } acc(hr0.anonaa77f9df3bbd8340_callbacks, old[opq_f124](perm(hr0.anonaa77f9df3bbd8340_callbacks)))
-  label opq_f125
+  inhale forall hr0: Ref :: { hr0.anonaa77f9df3bbd8340_callbacks } acc(hr0.anonaa77f9df3bbd8340_callbacks, old[opq_f93](perm(hr0.anonaa77f9df3bbd8340_callbacks)))
+  label opq_f94
   exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f125](perm(hr0.elem_Str)))
-  label opq_f126
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f94](perm(hr0.elem_Str)))
+  label opq_f95
   exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f126](perm(hr0.ptr_Bool)))
-  label opq_f127
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f95](perm(hr0.ptr_Bool)))
+  label opq_f96
   exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f127](perm(hr0.ptr_Int)))
-  label opq_f128
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f96](perm(hr0.ptr_Int)))
+  label opq_f97
   exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f128](perm(hr0.ptr_Ref)))
-  label opq_f129
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f97](perm(hr0.ptr_Ref)))
+  label opq_f98
   exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f129](perm(hr0.ptr_Str)))
-  label opq_f130
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f98](perm(hr0.ptr_Str)))
+  label opq_f99
   exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f130](perm(hr0.slice_arr)))
-  label opq_f131
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f99](perm(hr0.slice_arr)))
+  label opq_f100
   exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f131](perm(hr0.slice_cap)))
-  label opq_f132
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f100](perm(hr0.slice_cap)))
+  label opq_f101
   exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f132](perm(hr0.slice_len)))
-  label opq_f133
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f101](perm(hr0.slice_len)))
+  label opq_f102
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f133](perm(hr0.slice_off)))
-  held134 := perm(b.Broker_callbacks)
-  exhale acc(b.Broker_callbacks, held134) // opaque call: only private locals keep their facts
-  inhale acc(b.Broker_callbacks, held134)
-  if (tmp117 != null) {
-    if (perm(tmp117.slice_arr) > none && perm(tmp117.slice_off) > none && perm(tmp117.slice_len) > none && perm(tmp117.slice_cap) > none) {
-      opqg139 := true
-      opqh135 := tmp117.slice_arr
-      opqh136 := tmp117.slice_off
-      opqh137 := tmp117.slice_len
-      opqh138 := tmp117.slice_cap
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f102](perm(hr0.slice_off)))
+  held103 := perm(b.Broker_callbacks)
+  exhale acc(b.Broker_callbacks, held103) // opaque call: only private locals keep their facts
+  inhale acc(b.Broker_callbacks, held103)
+  if (tmp86 != null) {
+    if (perm(tmp86.slice_arr) > none && perm(tmp86.slice_off) > none && perm(tmp86.slice_len) > none && perm(tmp86.slice_cap) > none) {
+      opqg108 := true
+      opqh104 := tmp86.slice_arr
+      opqh105 := tmp86.slice_off
+      opqh106 := tmp86.slice_len
+      opqh107 := tmp86.slice_cap
     } else {
-      opqg139 := false
-      opqh135 := null
-      opqh136 := 0
-      opqh137 := 0
-      opqh138 := 0
+      opqg108 := false
+      opqh104 := null
+      opqh105 := 0
+      opqh106 := 0
+      opqh107 := 0
     }
   } else {
-    opqg139 := false
-    opqh135 := null
-    opqh136 := 0
-    opqh137 := 0
-    opqh138 := 0
+    opqg108 := false
+    opqh104 := null
+    opqh105 := 0
+    opqh106 := 0
+    opqh107 := 0
   }
-  opqs140 := new()
-  if (opqg139) {
-    inhale (tmp117 != null ==> ((forall hq16: Int :: { aloc(opqh135, hq16) } opqh136 <= hq16 && hq16 < opqh136 + opqh138 ==> opqP_opq_l140(opqs140, hq16) == perm(aloc(opqh135, hq16).elem_Str))))
-    label opq_l140 // opaque call: only private locals keep their facts
-    exhale (tmp117 != null ==> ((forall hq16: Int :: { aloc(opqh135, hq16) } opqh136 <= hq16 && hq16 < opqh136 + opqh138 ==> acc(aloc(opqh135, hq16).elem_Str, opqP_opq_l140(opqs140, hq16))))) // opaque call: only private locals keep their facts
-    inhale (tmp117 != null ==> ((forall hq16: Int :: { aloc(opqh135, hq16) } opqh136 <= hq16 && hq16 < opqh136 + opqh138 ==> acc(aloc(opqh135, hq16).elem_Str, opqP_opq_l140(opqs140, hq16)))))
+  opqs109 := new()
+  if (opqg108) {
+    inhale (tmp86 != null ==> ((forall hq11: Int :: { aloc(opqh104, hq11) } opqh105 <= hq11 && hq11 < opqh105 + opqh107 ==> opqP_opq_l109(opqs109, hq11) == perm(aloc(opqh104, hq11).elem_Str))))
+    label opq_l109 // opaque call: only private locals keep their facts
+    exhale (tmp86 != null ==> ((forall hq11: Int :: { aloc(opqh104, hq11) } opqh105 <= hq11 && hq11 < opqh105 + opqh107 ==> acc(aloc(opqh104, hq11).elem_Str, opqP_opq_l109(opqs109, hq11))))) // opaque call: only private locals keep their facts
+    inhale (tmp86 != null ==> ((forall hq11: Int :: { aloc(opqh104, hq11) } opqh105 <= hq11 && hq11 < opqh105 + opqh107 ==> acc(aloc(opqh104, hq11).elem_Str, opqP_opq_l109(opqs109, hq11)))))
   } else {
-    exhale (tmp117 != null ==> (perm(tmp117.slice_arr) > none && perm(tmp117.slice_off) > none && perm(tmp117.slice_len) > none && perm(tmp117.slice_cap) > none ==> (forall hq16: Int :: { aloc(tmp117.slice_arr, hq16) } tmp117.slice_off <= hq16 && hq16 < tmp117.slice_off + tmp117.slice_cap ==> acc(aloc(tmp117.slice_arr, hq16).elem_Str)))) // opaque call: only private locals keep their facts
-    inhale (tmp117 != null ==> (perm(tmp117.slice_arr) > none && perm(tmp117.slice_off) > none && perm(tmp117.slice_len) > none && perm(tmp117.slice_cap) > none ==> (forall hq16: Int :: { aloc(tmp117.slice_arr, hq16) } tmp117.slice_off <= hq16 && hq16 < tmp117.slice_off + tmp117.slice_cap ==> acc(aloc(tmp117.slice_arr, hq16).elem_Str))))
+    exhale (tmp86 != null ==> (perm(tmp86.slice_arr) > none && perm(tmp86.slice_off) > none && perm(tmp86.slice_len) > none && perm(tmp86.slice_cap) > none ==> (forall hq11: Int :: { aloc(tmp86.slice_arr, hq11) } tmp86.slice_off <= hq11 && hq11 < tmp86.slice_off + tmp86.slice_cap ==> acc(aloc(tmp86.slice_arr, hq11).elem_Str)))) // opaque call: only private locals keep their facts
+    inhale (tmp86 != null ==> (perm(tmp86.slice_arr) > none && perm(tmp86.slice_off) > none && perm(tmp86.slice_len) > none && perm(tmp86.slice_cap) > none ==> (forall hq11: Int :: { aloc(tmp86.slice_arr, hq11) } tmp86.slice_off <= hq11 && hq11 < tmp86.slice_off + tmp86.slice_cap ==> acc(aloc(tmp86.slice_arr, hq11).elem_Str))))
   }
-  held141 := perm(v.ptr_Ref)
-  exhale acc(v.ptr_Ref, held141) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Ref, held141)
-  held142 := perm(v.ptr_Bool)
-  exhale acc(v.ptr_Bool, held142) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Bool, held142)
-  held143 := perm(v.Broker_callbacks)
-  exhale acc(v.Broker_callbacks, held143) // opaque call: only private locals keep their facts
-  inhale acc(v.Broker_callbacks, held143)
-  held144 := perm(v.Message_Topic)
-  exhale acc(v.Message_Topic, held144) // opaque call: only private locals keep their facts
-  inhale acc(v.Message_Topic, held144)
-  held145 := perm(v.Message_Data)
-  exhale acc(v.Message_Data, held145) // opaque call: only private locals keep their facts
-  inhale acc(v.Message_Data, held145)
-  held146 := perm(v.ptr_Str)
-  exhale acc(v.ptr_Str, held146) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Str, held146)
-  held147 := perm(v.ptr_Int)
-  exhale acc(v.ptr_Int, held147) // opaque call: only private locals keep their facts
-  inhale acc(v.ptr_Int, held147)
-  held148 := perm(v.Message_Topic)
-  exhale acc(v.Message_Topic, held148) // opaque call: only private locals keep their facts
-  inhale acc(v.Message_Topic, held148)
-  held149 := perm(v.Message_Data)
-  exhale acc(v.Message_Data, held149) // opaque call: only private locals keep their facts
-  inhale acc(v.Message_Data, held149)
-  held150 := perm(v.anonaa77f9df3bbd8340_callbacks)
-  exhale acc(v.anonaa77f9df3bbd8340_callbacks, held150) // opaque call: only private locals keep their facts
-  inhale acc(v.anonaa77f9df3bbd8340_callbacks, held150)
-  label opq_w3
+  held110 := perm(v.ptr_Ref)
+  exhale acc(v.ptr_Ref, held110) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Ref, held110)
+  held111 := perm(v.ptr_Bool)
+  exhale acc(v.ptr_Bool, held111) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Bool, held111)
+  held112 := perm(v.Broker_callbacks)
+  exhale acc(v.Broker_callbacks, held112) // opaque call: only private locals keep their facts
+  inhale acc(v.Broker_callbacks, held112)
+  held113 := perm(v.Message_Topic)
+  exhale acc(v.Message_Topic, held113) // opaque call: only private locals keep their facts
+  inhale acc(v.Message_Topic, held113)
+  held114 := perm(v.Message_Data)
+  exhale acc(v.Message_Data, held114) // opaque call: only private locals keep their facts
+  inhale acc(v.Message_Data, held114)
+  held115 := perm(v.ptr_Str)
+  exhale acc(v.ptr_Str, held115) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Str, held115)
+  held116 := perm(v.ptr_Int)
+  exhale acc(v.ptr_Int, held116) // opaque call: only private locals keep their facts
+  inhale acc(v.ptr_Int, held116)
+  held117 := perm(v.Message_Topic)
+  exhale acc(v.Message_Topic, held117) // opaque call: only private locals keep their facts
+  inhale acc(v.Message_Topic, held117)
+  held118 := perm(v.Message_Data)
+  exhale acc(v.Message_Data, held118) // opaque call: only private locals keep their facts
+  inhale acc(v.Message_Data, held118)
+  held119 := perm(v.anonaa77f9df3bbd8340_callbacks)
+  exhale acc(v.anonaa77f9df3bbd8340_callbacks, held119) // opaque call: only private locals keep their facts
+  inhale acc(v.anonaa77f9df3bbd8340_callbacks, held119)
+  label opq_w1
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w3](perm(Tree(opq_q0))))
-  label opq_w4
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))
+  label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  unsubscribed := (tmp116 == null)
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  unsubscribed := (tmp85 == null)
   res1 := null
   label ret_end
 }
@@ -1057,29 +1006,29 @@ method Broker_Publish(b: Broker_v, topic: Seq[Int], data: Ref)
   ensures (topic == Seq(42) ==> res0 == glob_ErrInvalidTopic())
 
 // a function literal, checked against LedgerIterCb
-method lit1(fval: Ref, ctx3: Ref, ctx4: Seq[Int], ctx5: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
+method lit1(fval: Ref, ctx6: Ref, ctx7: Seq[Int], ctx8: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval) && closureTag(fval) == 1
-  requires acc(Tree(ctx3), wildcard)
-  requires (typeOf(value) == -10 && (bal(ctx3, key) == unboxInt(value)))
-  requires (ctx4 == Seq[Int]() || !strLt(key, ctx4)) && (ctx5 == Seq[Int]() || strLt(key, ctx5))
-  requires ctx4 == Seq[Int]()
-  requires ctx5 == Seq[Int]()
+  requires acc(Tree(ctx6), wildcard)
+  requires (typeOf(value) == -10 && (bal(ctx6, key) == unboxInt(value)))
+  requires (ctx7 == Seq[Int]() || !strLt(key, ctx7)) && (ctx8 == Seq[Int]() || strLt(key, ctx8))
+  requires ctx7 == Seq[Int]()
+  requires ctx8 == Seq[Int]()
   ensures  ClosureEnv(fval)
-  ensures acc(Tree(ctx3), wildcard)
-  ensures (typeOf(value) == -10 && (bal(ctx3, key) == unboxInt(value)))
-  ensures  ctx4 == Seq[Int]()
-  ensures  ctx5 == Seq[Int]()
+  ensures acc(Tree(ctx6), wildcard)
+  ensures (typeOf(value) == -10 && (bal(ctx6, key) == unboxInt(value)))
+  ensures  ctx7 == Seq[Int]()
+  ensures  ctx8 == Seq[Int]()
 {
   var topic: Seq[Int]
-  var tmp6: Ref
+  var tmp9: Ref
   unfold ClosureEnv(fval)
   topic := key
   if ((topic == Seq(42))) {
     res0 := false
     goto ret_end
   }
-  tmp6 := appendStr(fval.lit1_env_topics.ptr_Ref, topic)
-  fval.lit1_env_topics.ptr_Ref := tmp6
+  tmp9 := appendStr(fval.lit1_env_topics.ptr_Ref, topic)
+  fval.lit1_env_topics.ptr_Ref := tmp9
   res0 := false
   label ret_end
   fold ClosureEnv(fval)

@@ -292,6 +292,25 @@ adt Storage_v {
   Storage_v_mk(Storage_v_values: Ref, Storage_v_maxValues: Int)
 }
 
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
 // feed_Value, declared in another package
 adt feed_Value_v {
   feed_Value_v_mk(feed_Value_v_String: Seq[Int], feed_Value_v_Time: time_Time_v)
@@ -339,24 +358,9 @@ method appendfeed_Value_v(s: Ref, x: feed_Value_v) returns (r: Ref)
              acc(aloc(r.slice_arr, k).elem_feed_Value_v)
   ensures  viewfeed_Value_v(r) == old(viewfeed_Value_v(s)) ++ Seq(x)
 
-// A forget's held amounts, snapshotted per execution: the axiom makes
-// each one a non-negative permission, as a held one is.
-domain OpqP {
-  function opqP_opq_l11(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l11(sk, i) } opqP_opq_l11(sk, i) >= none }
-  function opqP_opq_l23(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l23(sk, i) } opqP_opq_l23(sk, i) >= none }
-}
-
 // ---- declared outside this package ----
 // storage.ErrUndefined, declared in another package: any value of its type
 function storage_ErrUndefined(): Ref
-// time_Now, declared in package time: no contract, so it promises nothing
-method time_Now()
-  returns (r0: time_Time_v)
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
 
 method NewStorage(maxValues: Int) returns (res0: Ref)
   ensures res0 != null && acc(res0.Storage_values) && acc(res0.Storage_values.slice_arr) && acc(res0.Storage_values.slice_off) && acc(res0.Storage_values.slice_len) && acc(res0.Storage_values.slice_cap) && res0.Storage_values.slice_off >= 0 && 0 <= res0.Storage_values.slice_len && res0.Storage_values.slice_len <= res0.Storage_values.slice_cap && acc(res0.Storage_maxValues)
@@ -386,166 +390,23 @@ method Storage_Put(s: Ref, value: Seq[Int]) returns (res0: Ref)
   var tmp3: time_Time_v
   var tmp4: Ref
   var tmp5: Ref
-  var opqh6: Ref
-  var opqh7: Int
-  var opqh8: Int
-  var opqh9: Int
-  var opqg10: Bool
-  var opqs11: Ref
-  var held12: Perm
-  var held13: Perm
-  var held14: Perm
-  var held15: Perm
-  var held16: Perm
-  var held17: Perm
-  var opqh18: Ref
-  var opqh19: Int
-  var opqh20: Int
-  var opqh21: Int
-  var opqg22: Bool
-  var opqs23: Ref
-  var held24: Perm
-  var held25: Perm
-  var held26: Perm
-  var held27: Perm
-  var held28: Perm
-  var held29: Perm
-  var held30: Perm
-  var tmp31: Ref
-  var tmp32: Ref
   inhale perm(s.Storage_maxValues) > none ==> inU64(s.Storage_maxValues)
   if ((s == null)) {
     res0 := storage_ErrUndefined()
     goto ret_end
   }
   tmp3 := time_Now()
-  if (perm(s.Storage_values) > none) {
-    tmp4 := s.Storage_values
-  } else {
-    tmp4 := null
-  }
-  if (perm(s.Storage_values) > none) {
-    tmp5 := s.Storage_values
-  } else {
-    tmp5 := null
-  }
-  slot_reentry()
-  if (tmp5 != null) {
-    if (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none) {
-      opqg10 := true
-      opqh6 := tmp5.slice_arr
-      opqh7 := tmp5.slice_off
-      opqh8 := tmp5.slice_len
-      opqh9 := tmp5.slice_cap
-    } else {
-      opqg10 := false
-      opqh6 := null
-      opqh7 := 0
-      opqh8 := 0
-      opqh9 := 0
-    }
-  } else {
-    opqg10 := false
-    opqh6 := null
-    opqh7 := 0
-    opqh8 := 0
-    opqh9 := 0
-  }
-  opqs11 := new()
-  if (opqg10) {
-    inhale (forall q1: Int :: { aloc(opqh6, q1) } opqh7 <= q1 && q1 < opqh7 + opqh9 ==> opqP_opq_l11(opqs11, q1) == perm(aloc(opqh6, q1).elem_feed_Value_v))
-    label opq_l11 // a call through an interface can re-enter and change this
-    exhale (forall q1: Int :: { aloc(opqh6, q1) } opqh7 <= q1 && q1 < opqh7 + opqh9 ==> acc(aloc(opqh6, q1).elem_feed_Value_v, opqP_opq_l11(opqs11, q1))) // a call through an interface can re-enter and change this
-    inhale (forall q1: Int :: { aloc(opqh6, q1) } opqh7 <= q1 && q1 < opqh7 + opqh9 ==> acc(aloc(opqh6, q1).elem_feed_Value_v, opqP_opq_l11(opqs11, q1)))
-  } else {
-    exhale (forall q1: Int :: { aloc(tmp5.slice_arr, q1) } tmp5.slice_off <= q1 && q1 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, q1).elem_feed_Value_v)) // a call through an interface can re-enter and change this
-    inhale (forall q1: Int :: { aloc(tmp5.slice_arr, q1) } tmp5.slice_off <= q1 && q1 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, q1).elem_feed_Value_v))
-  }
-  held12 := perm(s.Storage_maxValues)
-  exhale acc(s.Storage_maxValues, held12) // a call through an interface can re-enter and change this
-  inhale acc(s.Storage_maxValues, held12)
-  held13 := perm(s.Storage_values)
-  exhale acc(s.Storage_values, held13) // a call through an interface can re-enter and change this
-  inhale acc(s.Storage_values, held13)
-  held14 := perm(tmp5.slice_arr)
-  exhale acc(tmp5.slice_arr, held14) // a call through an interface can re-enter and change this
-  inhale acc(tmp5.slice_arr, held14)
-  held15 := perm(tmp5.slice_cap)
-  exhale acc(tmp5.slice_cap, held15) // a call through an interface can re-enter and change this
-  inhale acc(tmp5.slice_cap, held15)
-  held16 := perm(tmp5.slice_len)
-  exhale acc(tmp5.slice_len, held16) // a call through an interface can re-enter and change this
-  inhale acc(tmp5.slice_len, held16)
-  held17 := perm(tmp5.slice_off)
-  exhale acc(tmp5.slice_off, held17) // a call through an interface can re-enter and change this
-  inhale acc(tmp5.slice_off, held17)
-  inhale tmp5.slice_off >= 0 && 0 <= tmp5.slice_len && tmp5.slice_len <= tmp5.slice_cap
-  if (tmp4 != null) {
-    if (perm(tmp4.slice_arr) > none && perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none) {
-      opqg22 := true
-      opqh18 := tmp4.slice_arr
-      opqh19 := tmp4.slice_off
-      opqh20 := tmp4.slice_len
-      opqh21 := tmp4.slice_cap
-    } else {
-      opqg22 := false
-      opqh18 := null
-      opqh19 := 0
-      opqh20 := 0
-      opqh21 := 0
-    }
-  } else {
-    opqg22 := false
-    opqh18 := null
-    opqh19 := 0
-    opqh20 := 0
-    opqh21 := 0
-  }
-  opqs23 := new()
-  if (opqg22) {
-    inhale (tmp4 != null ==> (forall hq1: Int :: { aloc(opqh18, hq1) } opqh19 <= hq1 && hq1 < opqh19 + opqh21 ==> opqP_opq_l23(opqs23, hq1) == perm(aloc(opqh18, hq1).elem_feed_Value_v)))
-    label opq_l23 // opaque call: only private locals keep their facts
-    exhale (tmp4 != null ==> (forall hq1: Int :: { aloc(opqh18, hq1) } opqh19 <= hq1 && hq1 < opqh19 + opqh21 ==> acc(aloc(opqh18, hq1).elem_feed_Value_v, opqP_opq_l23(opqs23, hq1)))) // opaque call: only private locals keep their facts
-    inhale (tmp4 != null ==> (forall hq1: Int :: { aloc(opqh18, hq1) } opqh19 <= hq1 && hq1 < opqh19 + opqh21 ==> acc(aloc(opqh18, hq1).elem_feed_Value_v, opqP_opq_l23(opqs23, hq1))))
-  } else {
-    exhale (tmp4 != null ==> (forall hq1: Int :: { aloc(tmp4.slice_arr, hq1) } tmp4.slice_off <= hq1 && hq1 < tmp4.slice_off + tmp4.slice_cap ==> acc(aloc(tmp4.slice_arr, hq1).elem_feed_Value_v))) // opaque call: only private locals keep their facts
-    inhale (tmp4 != null ==> (forall hq1: Int :: { aloc(tmp4.slice_arr, hq1) } tmp4.slice_off <= hq1 && hq1 < tmp4.slice_off + tmp4.slice_cap ==> acc(aloc(tmp4.slice_arr, hq1).elem_feed_Value_v)))
-  }
-  held24 := perm(s.Storage_values)
-  exhale acc(s.Storage_values, held24) // opaque call: only private locals keep their facts
-  inhale acc(s.Storage_values, held24)
-  held25 := perm(s.Storage_maxValues)
-  exhale acc(s.Storage_maxValues, held25) // opaque call: only private locals keep their facts
-  inhale acc(s.Storage_maxValues, held25)
-  held26 := perm(s.Storage_values)
-  exhale acc(s.Storage_values, held26) // opaque call: only private locals keep their facts
-  inhale acc(s.Storage_values, held26)
-  held27 := perm(tmp5.slice_arr)
-  exhale acc(tmp5.slice_arr, held27) // opaque call: only private locals keep their facts
-  inhale acc(tmp5.slice_arr, held27)
-  held28 := perm(tmp5.slice_cap)
-  exhale acc(tmp5.slice_cap, held28) // opaque call: only private locals keep their facts
-  inhale acc(tmp5.slice_cap, held28)
-  held29 := perm(tmp5.slice_len)
-  exhale acc(tmp5.slice_len, held29) // opaque call: only private locals keep their facts
-  inhale acc(tmp5.slice_len, held29)
-  held30 := perm(tmp5.slice_off)
-  exhale acc(tmp5.slice_off, held30) // opaque call: only private locals keep their facts
-  inhale acc(tmp5.slice_off, held30)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  tmp31 := appendfeed_Value_v(s.Storage_values, feed_Value_v_mk(value, tmp3))
-  s.Storage_values := tmp31
+  tmp4 := appendfeed_Value_v(s.Storage_values, feed_Value_v_mk(value, tmp3))
+  s.Storage_values := tmp4
   inhale 0 <= s.Storage_values.slice_len && s.Storage_values.slice_len <= 9223372036854775807
   inhale inU64(s.Storage_maxValues)
   if ((wrapU64(s.Storage_values.slice_len) > s.Storage_maxValues)) {
-    tmp32 := new(slice_arr, slice_off, slice_len, slice_cap)
-    tmp32.slice_arr := s.Storage_values.slice_arr
-    tmp32.slice_off := s.Storage_values.slice_off + 1
-    tmp32.slice_len := s.Storage_values.slice_len - 1
-    tmp32.slice_cap := s.Storage_values.slice_cap - 1
-    s.Storage_values := tmp32
+    tmp5 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp5.slice_arr := s.Storage_values.slice_arr
+    tmp5.slice_off := s.Storage_values.slice_off + 1
+    tmp5.slice_len := s.Storage_values.slice_len - 1
+    tmp5.slice_cap := s.Storage_values.slice_cap - 1
+    s.Storage_values := tmp5
   }
   res0 := null
   label ret_end

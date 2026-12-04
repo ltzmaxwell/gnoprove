@@ -323,6 +323,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
 // Handler, declared in another package
 adt Handler_v {
   Handler_v_mk(Handler_v_Pattern: Seq[Int], Handler_v_Fn: Ref, Handler_v_FnRlm: Ref)
@@ -400,65 +489,51 @@ function strLit_5e2e9d5a6f7e69c3(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l14(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l14(sk, i) } opqP_opq_l14(sk, i) >= none }
-  function opqP_opq_l25(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l25(sk, i) } opqP_opq_l25(sk, i) >= none }
-  function opqP_opq_l36(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l36(sk, i) } opqP_opq_l36(sk, i) >= none }
-  function opqP_opq_l100(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l100(sk, i) } opqP_opq_l100(sk, i) >= none }
-  function opqP_opq_l108(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l108(sk, i) } opqP_opq_l108(sk, i) >= none }
+  function opqP_opq_l19(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l19(sk, i) } opqP_opq_l19(sk, i) >= none }
+  function opqP_opq_l85(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l85(sk, i) } opqP_opq_l85(sk, i) >= none }
+  function opqP_opq_l93(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l93(sk, i) } opqP_opq_l93(sk, i) >= none }
+  function opqP_opq_l111(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l111(sk, i) } opqP_opq_l111(sk, i) >= none }
+  function opqP_opq_l118(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l118(sk, i) } opqP_opq_l118(sk, i) >= none }
   function opqP_opq_l126(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l126(sk, i) } opqP_opq_l126(sk, i) >= none }
-  function opqP_opq_l133(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l133(sk, i) } opqP_opq_l133(sk, i) >= none }
-  function opqP_opq_l141(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l141(sk, i) } opqP_opq_l141(sk, i) >= none }
+  function opqP_opq_l142(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l142(sk, i) } opqP_opq_l142(sk, i) >= none }
+  function opqP_opq_l149(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l149(sk, i) } opqP_opq_l149(sk, i) >= none }
   function opqP_opq_l157(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l157(sk, i) } opqP_opq_l157(sk, i) >= none }
-  function opqP_opq_l164(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l164(sk, i) } opqP_opq_l164(sk, i) >= none }
-  function opqP_opq_l172(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l172(sk, i) } opqP_opq_l172(sk, i) >= none }
-  function opqP_opq_l188(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l188(sk, i) } opqP_opq_l188(sk, i) >= none }
-  function opqP_opq_l199(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l199(sk, i) } opqP_opq_l199(sk, i) >= none }
-  function opqP_opq_l210(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l210(sk, i) } opqP_opq_l210(sk, i) >= none }
+  function opqP_opq_l175(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l175(sk, i) } opqP_opq_l175(sk, i) >= none }
+  function opqP_opq_l260(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l260(sk, i) } opqP_opq_l260(sk, i) >= none }
+  function opqP_opq_l268(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l268(sk, i) } opqP_opq_l268(sk, i) >= none }
+  function opqP_opq_l286(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l286(sk, i) } opqP_opq_l286(sk, i) >= none }
   function opqP_opq_l293(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l293(sk, i) } opqP_opq_l293(sk, i) >= none }
   function opqP_opq_l301(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l301(sk, i) } opqP_opq_l301(sk, i) >= none }
-  function opqP_opq_l319(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l319(sk, i) } opqP_opq_l319(sk, i) >= none }
-  function opqP_opq_l326(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l326(sk, i) } opqP_opq_l326(sk, i) >= none }
-  function opqP_opq_l334(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l334(sk, i) } opqP_opq_l334(sk, i) >= none }
-  function opqP_opq_l350(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l350(sk, i) } opqP_opq_l350(sk, i) >= none }
-  function opqP_opq_l357(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l357(sk, i) } opqP_opq_l357(sk, i) >= none }
-  function opqP_opq_l365(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l365(sk, i) } opqP_opq_l365(sk, i) >= none }
+  function opqP_opq_l317(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l317(sk, i) } opqP_opq_l317(sk, i) >= none }
+  function opqP_opq_l324(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l324(sk, i) } opqP_opq_l324(sk, i) >= none }
+  function opqP_opq_l332(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l332(sk, i) } opqP_opq_l332(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
-// strings_Cut, declared in package strings: no contract, so it promises nothing
-method strings_Cut(a0: Seq[Int], a1: Seq[Int])
-  returns (r0: Seq[Int], r1: Seq[Int], r2: Bool)
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
 // url_ParseQuery, declared in package url: no contract, so it promises nothing
 method url_ParseQuery(a0: Seq[Int])
   returns (r0: Ref, r1: Ref)
-// strings_Split, declared in package strings: no contract, so it promises nothing
-method strings_Split(a0: Seq[Int], a1: Seq[Int])
-  returns (r0: Ref)
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
 // *Request, declared outside this file: its heap fields
 field Request_Path: Seq[Int]
 field Request_RawPath: Seq[Int]
@@ -486,61 +561,61 @@ method error_Error(a0: Ref)
 method ResponseWriter_Write(a0: Ref, a1: Seq[Int])
 
 method NewRouter() returns (res0: Ref)
-  ensures res0 != null && acc(res0.Router_routes) && acc(res0.Router_routes.slice_arr) && acc(res0.Router_routes.slice_off) && acc(res0.Router_routes.slice_len) && acc(res0.Router_routes.slice_cap) && res0.Router_routes.slice_off >= 0 && 0 <= res0.Router_routes.slice_len && res0.Router_routes.slice_len <= res0.Router_routes.slice_cap && (forall q0: Int :: { aloc(res0.Router_routes.slice_arr, q0) } res0.Router_routes.slice_off <= q0 && q0 < res0.Router_routes.slice_off + res0.Router_routes.slice_cap ==> acc(aloc(res0.Router_routes.slice_arr, q0).elem_Handler_v))
+  ensures res0 != null && acc(res0.Router_routes) && acc(res0.Router_routes.slice_arr) && acc(res0.Router_routes.slice_off) && acc(res0.Router_routes.slice_len) && acc(res0.Router_routes.slice_cap) && res0.Router_routes.slice_off >= 0 && 0 <= res0.Router_routes.slice_len && res0.Router_routes.slice_len <= res0.Router_routes.slice_cap && (forall q3: Int :: { aloc(res0.Router_routes.slice_arr, q3) } res0.Router_routes.slice_off <= q3 && q3 < res0.Router_routes.slice_off + res0.Router_routes.slice_cap ==> acc(aloc(res0.Router_routes.slice_arr, q3).elem_Handler_v))
 {
-  var tmp1: Ref
-  var tmp3: Ref
   var tmp4: Ref
-  tmp1 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp1.slice_off := 0
-  tmp1.slice_len := 0
-  tmp1.slice_cap := 0
-  inhale 0 <= tmp1.slice_len && tmp1.slice_len <= tmp1.slice_cap
-  inhale forall q2: Int :: { aloc(tmp1.slice_arr, q2) } 0 <= q2 && q2 < 0 ==> acc(aloc(tmp1.slice_arr, q2).elem_Handler_v)
-  tmp3 := closure(1)
-  fold ClosureEnv(tmp3)
-  tmp4 := new(Router_routes, Router_NotFoundHandler)
-  inhale typeOf(tmp4) == 1
-  tmp4.Router_routes := tmp1
-  tmp4.Router_NotFoundHandler := tmp3
-  res0 := tmp4
+  var tmp6: Ref
+  var tmp7: Ref
+  tmp4 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp4.slice_off := 0
+  tmp4.slice_len := 0
+  tmp4.slice_cap := 0
+  inhale 0 <= tmp4.slice_len && tmp4.slice_len <= tmp4.slice_cap
+  inhale forall q5: Int :: { aloc(tmp4.slice_arr, q5) } 0 <= q5 && q5 < 0 ==> acc(aloc(tmp4.slice_arr, q5).elem_Handler_v)
+  tmp6 := closure(1)
+  fold ClosureEnv(tmp6)
+  tmp7 := new(Router_routes, Router_NotFoundHandler)
+  inhale typeOf(tmp7) == 1
+  tmp7.Router_routes := tmp4
+  tmp7.Router_NotFoundHandler := tmp6
+  res0 := tmp7
 }
 
 method Router_HandleFunc(r: Ref, pattern: Seq[Int], fn: Ref)
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q372: Int :: { aloc(r.Router_routes.slice_arr, q372) } r.Router_routes.slice_off <= q372 && q372 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q372).elem_Handler_v))
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q373: Int :: { aloc(r.Router_routes.slice_arr, q373) } r.Router_routes.slice_off <= q373 && q373 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q373).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q339: Int :: { aloc(r.Router_routes.slice_arr, q339) } r.Router_routes.slice_off <= q339 && q339 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q339).elem_Handler_v))
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q340: Int :: { aloc(r.Router_routes.slice_arr, q340) } r.Router_routes.slice_off <= q340 && q340 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q340).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
 {
   var route: Handler_v
-  var tmp374: Ref
+  var tmp341: Ref
   route := Handler_v_mk(pattern, fn, null)
-  tmp374 := appendHandler_v(r.Router_routes, route)
-  r.Router_routes := tmp374
+  tmp341 := appendHandler_v(r.Router_routes, route)
+  r.Router_routes := tmp341
 }
 
 method Router_HandleFuncRlm(r: Ref, pattern: Seq[Int], fn: Ref)
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q375: Int :: { aloc(r.Router_routes.slice_arr, q375) } r.Router_routes.slice_off <= q375 && q375 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q375).elem_Handler_v))
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q376: Int :: { aloc(r.Router_routes.slice_arr, q376) } r.Router_routes.slice_off <= q376 && q376 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q376).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q342: Int :: { aloc(r.Router_routes.slice_arr, q342) } r.Router_routes.slice_off <= q342 && q342 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q342).elem_Handler_v))
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q343: Int :: { aloc(r.Router_routes.slice_arr, q343) } r.Router_routes.slice_off <= q343 && q343 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q343).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
 {
   var route: Handler_v
-  var tmp377: Ref
+  var tmp344: Ref
   route := Handler_v_mk(pattern, null, fn)
-  tmp377 := appendHandler_v(r.Router_routes, route)
-  r.Router_routes := tmp377
+  tmp344 := appendHandler_v(r.Router_routes, route)
+  r.Router_routes := tmp344
 }
 
 method Router_HandleErrFunc(r: Ref, pattern: Seq[Int], fn: Ref)
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q378: Int :: { aloc(r.Router_routes.slice_arr, q378) } r.Router_routes.slice_off <= q378 && q378 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q378).elem_Handler_v))
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q379: Int :: { aloc(r.Router_routes.slice_arr, q379) } r.Router_routes.slice_off <= q379 && q379 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q379).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q345: Int :: { aloc(r.Router_routes.slice_arr, q345) } r.Router_routes.slice_off <= q345 && q345 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q345).elem_Handler_v))
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q346: Int :: { aloc(r.Router_routes.slice_arr, q346) } r.Router_routes.slice_off <= q346 && q346 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q346).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
 {
-  var tmp403: Ref
+  var tmp370: Ref
   var handler: Ref
-  tmp403 := new(lit2_env_fn)
-  inhale closureTag(tmp403) == 2
-  tmp403.lit2_env_fn := fn
-  fold ClosureEnv(tmp403)
-  handler := tmp403
+  tmp370 := new(lit2_env_fn)
+  inhale closureTag(tmp370) == 2
+  tmp370.lit2_env_fn := fn
+  fold ClosureEnv(tmp370)
+  handler := tmp370
   Router_HandleFunc(r, pattern, handler)
-  unfold ClosureEnv(tmp403)
+  unfold ClosureEnv(tmp370)
 }
 
 method Router_SetNotFoundHandler(r: Ref, handler: Ref)
@@ -553,134 +628,134 @@ method Router_SetNotFoundHandler(r: Ref, handler: Ref)
 // Router_Render: not translated: its contract below is ASSUMED, not checked
 method Router_Render(r: Ref, reqPath: Seq[Int])
   returns (res0: Seq[Int])
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q404: Int :: { aloc(r.Router_routes.slice_arr, q404) } r.Router_routes.slice_off <= q404 && q404 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q404).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q405: Int :: { aloc(r.Router_routes.slice_arr, q405) } r.Router_routes.slice_off <= q405 && q405 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q405).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q371: Int :: { aloc(r.Router_routes.slice_arr, q371) } r.Router_routes.slice_off <= q371 && q371 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q371).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q372: Int :: { aloc(r.Router_routes.slice_arr, q372) } r.Router_routes.slice_off <= q372 && q372 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q372).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
 
 // Router_RenderRlm: not translated: its contract below is ASSUMED, not checked
 method Router_RenderRlm(r: Ref, a0: Int, rlm: Ref, reqPath: Seq[Int])
   returns (res0: Seq[Int])
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q406: Int :: { aloc(r.Router_routes.slice_arr, q406) } r.Router_routes.slice_off <= q406 && q406 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q406).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q407: Int :: { aloc(r.Router_routes.slice_arr, q407) } r.Router_routes.slice_off <= q407 && q407 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q407).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q373: Int :: { aloc(r.Router_routes.slice_arr, q373) } r.Router_routes.slice_off <= q373 && q373 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q373).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q374: Int :: { aloc(r.Router_routes.slice_arr, q374) } r.Router_routes.slice_off <= q374 && q374 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q374).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
 
 // a function literal, lifted out of mux
 method lit2(fval: Ref, res: Ref, req: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 2
   ensures  ClosureEnv(fval)
 {
-  var tmp380: Ref
-  var tmp381: Ref
-  var tmp401: Bool
-  var tmp402: Bool
-  var tmp382: Ref
-  var tmp383: Ref
-  var held384: Perm
-  var held385: Perm
-  var held386: Perm
-  var held387: Perm
-  var held388: Perm
-  var held389: Perm
-  var held390: Perm
+  var tmp347: Ref
+  var tmp348: Ref
+  var tmp368: Bool
+  var tmp369: Bool
+  var tmp349: Ref
+  var tmp350: Ref
+  var held351: Perm
+  var held352: Perm
+  var held353: Perm
+  var held354: Perm
+  var held355: Perm
+  var held356: Perm
+  var held357: Perm
   var err: Ref
-  var tmp391: Seq[Int]
-  var tmp392: Ref
-  var held393: Perm
-  var held394: Perm
-  var held395: Perm
-  var held396: Perm
-  var held397: Perm
-  var held398: Perm
-  var held399: Perm
-  var held400: Perm
+  var tmp358: Seq[Int]
+  var tmp359: Ref
+  var held360: Perm
+  var held361: Perm
+  var held362: Perm
+  var held363: Perm
+  var held364: Perm
+  var held365: Perm
+  var held366: Perm
+  var held367: Perm
   unfold ClosureEnv(fval)
-  tmp381 := fval.lit2_env_fn
-  tmp401 := perm(ClosureEnv(fval)) == none && perm(fval.lit2_env_fn) >= 1/2
-  if (tmp401) {
+  tmp348 := fval.lit2_env_fn
+  tmp368 := perm(ClosureEnv(fval)) == none && perm(fval.lit2_env_fn) >= 1/2
+  if (tmp368) {
     fold ClosureEnv(fval)
   }
-  tmp402 := perm(ClosureEnv(fval)) > none
-  if (tmp402) {
+  tmp369 := perm(ClosureEnv(fval)) > none
+  if (tmp369) {
     exhale ClosureEnv(fval)
   }
-  tmp380 := fnvalue_Ref_Ref_r_Ref(tmp381, res, req)
-  if (tmp402) {
+  tmp347 := fnvalue_Ref_Ref_r_Ref(tmp348, res, req)
+  if (tmp369) {
     inhale ClosureEnv(fval)
   }
-  if (tmp401) {
+  if (tmp368) {
     unfold ClosureEnv(fval)
   }
   if (perm(req.Request_Query) > none) {
-    tmp382 := req.Request_Query
+    tmp349 := req.Request_Query
   } else {
-    tmp382 := null
+    tmp349 := null
   }
   slot_reentry()
   if (perm(req.Request_Query) > none) {
-    tmp383 := req.Request_Query
+    tmp350 := req.Request_Query
   } else {
-    tmp383 := null
+    tmp350 := null
   }
-  exhale (tmp382 != null ==> (forall hk180: Seq[Int] :: { tmp382.map_Str_Ref[hk180] } hk180 in domain(tmp382.map_Str_Ref) ==> tmp382.map_Str_Ref[hk180] != null ==> ((forall hr181: Int :: { aloc(tmp382.map_Str_Ref[hk180].slice_arr, hr181) } tmp382.map_Str_Ref[hk180].slice_off <= hr181 && hr181 < tmp382.map_Str_Ref[hk180].slice_off + tmp382.map_Str_Ref[hk180].slice_cap ==> acc(aloc(tmp382.map_Str_Ref[hk180].slice_arr, hr181).elem_Str))))) // opaque call: only private locals keep their facts
-  inhale (tmp382 != null ==> (forall hk180: Seq[Int] :: { tmp382.map_Str_Ref[hk180] } hk180 in domain(tmp382.map_Str_Ref) ==> tmp382.map_Str_Ref[hk180] != null ==> ((forall hr181: Int :: { aloc(tmp382.map_Str_Ref[hk180].slice_arr, hr181) } tmp382.map_Str_Ref[hk180].slice_off <= hr181 && hr181 < tmp382.map_Str_Ref[hk180].slice_off + tmp382.map_Str_Ref[hk180].slice_cap ==> acc(aloc(tmp382.map_Str_Ref[hk180].slice_arr, hr181).elem_Str))))) // opaque call: only private locals keep their facts
-  held384 := perm(fval.lit2_env_fn)
-  exhale acc(fval.lit2_env_fn, held384) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_fn, held384)
-  held385 := perm(res.ResponseWriter_output)
-  exhale acc(res.ResponseWriter_output, held385) // opaque call: only private locals keep their facts
-  inhale acc(res.ResponseWriter_output, held385)
-  held386 := perm(req.Request_Path)
-  exhale acc(req.Request_Path, held386) // opaque call: only private locals keep their facts
-  inhale acc(req.Request_Path, held386)
-  held387 := perm(req.Request_RawPath)
-  exhale acc(req.Request_RawPath, held387) // opaque call: only private locals keep their facts
-  inhale acc(req.Request_RawPath, held387)
-  held388 := perm(req.Request_HandlerPath)
-  exhale acc(req.Request_HandlerPath, held388) // opaque call: only private locals keep their facts
-  inhale acc(req.Request_HandlerPath, held388)
-  held389 := perm(req.Request_Query)
-  exhale acc(req.Request_Query, held389) // opaque call: only private locals keep their facts
-  inhale acc(req.Request_Query, held389)
-  held390 := perm(tmp382.map_Str_Ref)
-  exhale acc(tmp382.map_Str_Ref, held390) // opaque call: only private locals keep their facts
-  inhale acc(tmp382.map_Str_Ref, held390)
+  exhale (tmp349 != null ==> (forall hk152: Seq[Int] :: { tmp349.map_Str_Ref[hk152] } hk152 in domain(tmp349.map_Str_Ref) ==> tmp349.map_Str_Ref[hk152] != null ==> ((forall hr153: Int :: { aloc(tmp349.map_Str_Ref[hk152].slice_arr, hr153) } tmp349.map_Str_Ref[hk152].slice_off <= hr153 && hr153 < tmp349.map_Str_Ref[hk152].slice_off + tmp349.map_Str_Ref[hk152].slice_cap ==> acc(aloc(tmp349.map_Str_Ref[hk152].slice_arr, hr153).elem_Str))))) // opaque call: only private locals keep their facts
+  inhale (tmp349 != null ==> (forall hk152: Seq[Int] :: { tmp349.map_Str_Ref[hk152] } hk152 in domain(tmp349.map_Str_Ref) ==> tmp349.map_Str_Ref[hk152] != null ==> ((forall hr153: Int :: { aloc(tmp349.map_Str_Ref[hk152].slice_arr, hr153) } tmp349.map_Str_Ref[hk152].slice_off <= hr153 && hr153 < tmp349.map_Str_Ref[hk152].slice_off + tmp349.map_Str_Ref[hk152].slice_cap ==> acc(aloc(tmp349.map_Str_Ref[hk152].slice_arr, hr153).elem_Str))))) // opaque call: only private locals keep their facts
+  held351 := perm(fval.lit2_env_fn)
+  exhale acc(fval.lit2_env_fn, held351) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_fn, held351)
+  held352 := perm(res.ResponseWriter_output)
+  exhale acc(res.ResponseWriter_output, held352) // opaque call: only private locals keep their facts
+  inhale acc(res.ResponseWriter_output, held352)
+  held353 := perm(req.Request_Path)
+  exhale acc(req.Request_Path, held353) // opaque call: only private locals keep their facts
+  inhale acc(req.Request_Path, held353)
+  held354 := perm(req.Request_RawPath)
+  exhale acc(req.Request_RawPath, held354) // opaque call: only private locals keep their facts
+  inhale acc(req.Request_RawPath, held354)
+  held355 := perm(req.Request_HandlerPath)
+  exhale acc(req.Request_HandlerPath, held355) // opaque call: only private locals keep their facts
+  inhale acc(req.Request_HandlerPath, held355)
+  held356 := perm(req.Request_Query)
+  exhale acc(req.Request_Query, held356) // opaque call: only private locals keep their facts
+  inhale acc(req.Request_Query, held356)
+  held357 := perm(tmp349.map_Str_Ref)
+  exhale acc(tmp349.map_Str_Ref, held357) // opaque call: only private locals keep their facts
+  inhale acc(tmp349.map_Str_Ref, held357)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  err := tmp380
+  err := tmp347
   if ((err != null)) {
-    tmp391 := error_Error(err)
-    ResponseWriter_Write(res, (strLit_5e2e9d5a6f7e69c3() ++ tmp391))
+    tmp358 := error_Error(err)
+    ResponseWriter_Write(res, (strLit_5e2e9d5a6f7e69c3() ++ tmp358))
     if (perm(req.Request_Query) > none) {
-      tmp392 := req.Request_Query
+      tmp359 := req.Request_Query
     } else {
-      tmp392 := null
+      tmp359 := null
     }
     slot_reentry()
-    held393 := perm(res.ResponseWriter_output)
-    exhale acc(res.ResponseWriter_output, held393) // a call with no contract can change this
-    inhale acc(res.ResponseWriter_output, held393)
-    exhale (tmp392 != null ==> (forall hk184: Seq[Int] :: { tmp392.map_Str_Ref[hk184] } hk184 in domain(tmp392.map_Str_Ref) ==> tmp392.map_Str_Ref[hk184] != null ==> ((forall hr185: Int :: { aloc(tmp392.map_Str_Ref[hk184].slice_arr, hr185) } tmp392.map_Str_Ref[hk184].slice_off <= hr185 && hr185 < tmp392.map_Str_Ref[hk184].slice_off + tmp392.map_Str_Ref[hk184].slice_cap ==> acc(aloc(tmp392.map_Str_Ref[hk184].slice_arr, hr185).elem_Str))))) // opaque call: only private locals keep their facts
-    inhale (tmp392 != null ==> (forall hk184: Seq[Int] :: { tmp392.map_Str_Ref[hk184] } hk184 in domain(tmp392.map_Str_Ref) ==> tmp392.map_Str_Ref[hk184] != null ==> ((forall hr185: Int :: { aloc(tmp392.map_Str_Ref[hk184].slice_arr, hr185) } tmp392.map_Str_Ref[hk184].slice_off <= hr185 && hr185 < tmp392.map_Str_Ref[hk184].slice_off + tmp392.map_Str_Ref[hk184].slice_cap ==> acc(aloc(tmp392.map_Str_Ref[hk184].slice_arr, hr185).elem_Str))))) // opaque call: only private locals keep their facts
-    held394 := perm(fval.lit2_env_fn)
-    exhale acc(fval.lit2_env_fn, held394) // opaque call: only private locals keep their facts
-    inhale acc(fval.lit2_env_fn, held394)
-    held395 := perm(res.ResponseWriter_output)
-    exhale acc(res.ResponseWriter_output, held395) // opaque call: only private locals keep their facts
-    inhale acc(res.ResponseWriter_output, held395)
-    held396 := perm(req.Request_Path)
-    exhale acc(req.Request_Path, held396) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_Path, held396)
-    held397 := perm(req.Request_RawPath)
-    exhale acc(req.Request_RawPath, held397) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_RawPath, held397)
-    held398 := perm(req.Request_HandlerPath)
-    exhale acc(req.Request_HandlerPath, held398) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_HandlerPath, held398)
-    held399 := perm(req.Request_Query)
-    exhale acc(req.Request_Query, held399) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_Query, held399)
-    held400 := perm(tmp392.map_Str_Ref)
-    exhale acc(tmp392.map_Str_Ref, held400) // opaque call: only private locals keep their facts
-    inhale acc(tmp392.map_Str_Ref, held400)
+    held360 := perm(res.ResponseWriter_output)
+    exhale acc(res.ResponseWriter_output, held360) // a call with no contract can change this
+    inhale acc(res.ResponseWriter_output, held360)
+    exhale (tmp359 != null ==> (forall hk156: Seq[Int] :: { tmp359.map_Str_Ref[hk156] } hk156 in domain(tmp359.map_Str_Ref) ==> tmp359.map_Str_Ref[hk156] != null ==> ((forall hr157: Int :: { aloc(tmp359.map_Str_Ref[hk156].slice_arr, hr157) } tmp359.map_Str_Ref[hk156].slice_off <= hr157 && hr157 < tmp359.map_Str_Ref[hk156].slice_off + tmp359.map_Str_Ref[hk156].slice_cap ==> acc(aloc(tmp359.map_Str_Ref[hk156].slice_arr, hr157).elem_Str))))) // opaque call: only private locals keep their facts
+    inhale (tmp359 != null ==> (forall hk156: Seq[Int] :: { tmp359.map_Str_Ref[hk156] } hk156 in domain(tmp359.map_Str_Ref) ==> tmp359.map_Str_Ref[hk156] != null ==> ((forall hr157: Int :: { aloc(tmp359.map_Str_Ref[hk156].slice_arr, hr157) } tmp359.map_Str_Ref[hk156].slice_off <= hr157 && hr157 < tmp359.map_Str_Ref[hk156].slice_off + tmp359.map_Str_Ref[hk156].slice_cap ==> acc(aloc(tmp359.map_Str_Ref[hk156].slice_arr, hr157).elem_Str))))) // opaque call: only private locals keep their facts
+    held361 := perm(fval.lit2_env_fn)
+    exhale acc(fval.lit2_env_fn, held361) // opaque call: only private locals keep their facts
+    inhale acc(fval.lit2_env_fn, held361)
+    held362 := perm(res.ResponseWriter_output)
+    exhale acc(res.ResponseWriter_output, held362) // opaque call: only private locals keep their facts
+    inhale acc(res.ResponseWriter_output, held362)
+    held363 := perm(req.Request_Path)
+    exhale acc(req.Request_Path, held363) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_Path, held363)
+    held364 := perm(req.Request_RawPath)
+    exhale acc(req.Request_RawPath, held364) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_RawPath, held364)
+    held365 := perm(req.Request_HandlerPath)
+    exhale acc(req.Request_HandlerPath, held365) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_HandlerPath, held365)
+    held366 := perm(req.Request_Query)
+    exhale acc(req.Request_Query, held366) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_Query, held366)
+    held367 := perm(tmp359.map_Str_Ref)
+    exhale acc(tmp359.map_Str_Ref, held367) // opaque call: only private locals keep their facts
+    inhale acc(tmp359.map_Str_Ref, held367)
     label opq_w2
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))

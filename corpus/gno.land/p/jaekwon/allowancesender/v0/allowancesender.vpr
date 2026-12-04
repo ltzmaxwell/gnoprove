@@ -275,6 +275,12 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// Sized integers: the VM wraps on overflow, and so does this model.
+function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
+function wrapI64(a: Int): Int
+  ensures inI64(result)
+{ inI64(a) ? a : (a + 9223372036854775808) % 18446744073709551616 - 9223372036854775808 }
+
 // AllowanceSender: heap fields for *AllowanceSender, an ADT for AllowanceSender by value
 field AllowanceSender_inner: Ref
 field AllowanceSender_payer: Seq[Int]
@@ -284,6 +290,40 @@ field AllowanceSender_closed: Bool
 adt AllowanceSender_v {
   AllowanceSender_v_mk(AllowanceSender_v_inner: Ref, AllowanceSender_v_payer: Seq[Int], AllowanceSender_v_limit: Ref, AllowanceSender_v_spent: Ref, AllowanceSender_v_closed: Bool)
 }
+
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
 
 // ---- std/realm ----
 // What a realm frame is, taken from the VM rather than guessed:
@@ -572,6 +612,16 @@ method overflow_Sub64p(a: Int, b: Int) returns (res0: Int)
   ensures res0 == a - b
   ensures -(9223372036854775808) <= res0 && res0 <= 9223372036854775807
 
+// ---- std/address ----
+// What the model takes on trust about an address.
+
+function gno0p9_address_IsValid(a: Seq[Int]): Bool
+
+// An address is its own string: the model makes string(a) and a.String()
+// the same key, which is what lets a balance be named either way.
+function gno0p9_address_String(a: Seq[Int]): Seq[Int]
+  ensures result == a
+
 // chain_Coin, declared in another package
 adt chain_Coin_v {
   chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
@@ -742,133 +792,26 @@ method copychain_Coin_v(d: Ref, s: Ref) returns (n: Int)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l8(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l8(sk, i) } opqP_opq_l8(sk, i) >= none }
-  function opqP_opq_l14(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l14(sk, i) } opqP_opq_l14(sk, i) >= none }
-  function opqP_opq_l20(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l20(sk, i) } opqP_opq_l20(sk, i) >= none }
-  function opqP_opq_l48(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l48(sk, i) } opqP_opq_l48(sk, i) >= none }
-  function opqP_opq_l54(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l54(sk, i) } opqP_opq_l54(sk, i) >= none }
-  function opqP_opq_l65(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l65(sk, i) } opqP_opq_l65(sk, i) >= none }
-  function opqP_opq_l73(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l73(sk, i) } opqP_opq_l73(sk, i) >= none }
-  function opqP_opq_l79(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l79(sk, i) } opqP_opq_l79(sk, i) >= none }
-  function opqP_opq_l85(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l85(sk, i) } opqP_opq_l85(sk, i) >= none }
-  function opqP_opq_l96(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l96(sk, i) } opqP_opq_l96(sk, i) >= none }
-  function opqP_opq_l105(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l105(sk, i) } opqP_opq_l105(sk, i) >= none }
-  function opqP_opq_l111(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l111(sk, i) } opqP_opq_l111(sk, i) >= none }
-  function opqP_opq_l122(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l122(sk, i) } opqP_opq_l122(sk, i) >= none }
-  function opqP_opq_l128(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l128(sk, i) } opqP_opq_l128(sk, i) >= none }
-  function opqP_opq_l134(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l134(sk, i) } opqP_opq_l134(sk, i) >= none }
-  function opqP_opq_l143(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l143(sk, i) } opqP_opq_l143(sk, i) >= none }
-  function opqP_opq_l149(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l149(sk, i) } opqP_opq_l149(sk, i) >= none }
-  function opqP_opq_l160(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l160(sk, i) } opqP_opq_l160(sk, i) >= none }
-  function opqP_opq_l166(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l166(sk, i) } opqP_opq_l166(sk, i) >= none }
-  function opqP_opq_l172(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l172(sk, i) } opqP_opq_l172(sk, i) >= none }
-  function opqP_opq_l181(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l181(sk, i) } opqP_opq_l181(sk, i) >= none }
-  function opqP_opq_l187(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l187(sk, i) } opqP_opq_l187(sk, i) >= none }
-  function opqP_opq_l193(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l193(sk, i) } opqP_opq_l193(sk, i) >= none }
-  function opqP_opq_l204(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l204(sk, i) } opqP_opq_l204(sk, i) >= none }
-  function opqP_opq_l210(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l210(sk, i) } opqP_opq_l210(sk, i) >= none }
-  function opqP_opq_l218(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l218(sk, i) } opqP_opq_l218(sk, i) >= none }
-  function opqP_opq_l224(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l224(sk, i) } opqP_opq_l224(sk, i) >= none }
-  function opqP_opq_l235(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l235(sk, i) } opqP_opq_l235(sk, i) >= none }
-  function opqP_opq_l241(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l241(sk, i) } opqP_opq_l241(sk, i) >= none }
-  function opqP_opq_l247(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l247(sk, i) } opqP_opq_l247(sk, i) >= none }
-  function opqP_opq_l256(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l256(sk, i) } opqP_opq_l256(sk, i) >= none }
-  function opqP_opq_l262(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l262(sk, i) } opqP_opq_l262(sk, i) >= none }
-  function opqP_opq_l273(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l273(sk, i) } opqP_opq_l273(sk, i) >= none }
-  function opqP_opq_l279(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l279(sk, i) } opqP_opq_l279(sk, i) >= none }
-  function opqP_opq_l285(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l285(sk, i) } opqP_opq_l285(sk, i) >= none }
-  function opqP_opq_l294(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l294(sk, i) } opqP_opq_l294(sk, i) >= none }
-  function opqP_opq_l300(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l300(sk, i) } opqP_opq_l300(sk, i) >= none }
-  function opqP_opq_l306(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l306(sk, i) } opqP_opq_l306(sk, i) >= none }
-  function opqP_opq_l317(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l317(sk, i) } opqP_opq_l317(sk, i) >= none }
-  function opqP_opq_l323(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l323(sk, i) } opqP_opq_l323(sk, i) >= none }
-  function opqP_opq_l329(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l329(sk, i) } opqP_opq_l329(sk, i) >= none }
-  function opqP_opq_l364(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l364(sk, i) } opqP_opq_l364(sk, i) >= none }
-  function opqP_opq_l370(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l370(sk, i) } opqP_opq_l370(sk, i) >= none }
-  function opqP_opq_l381(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l381(sk, i) } opqP_opq_l381(sk, i) >= none }
-  function opqP_opq_l387(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l387(sk, i) } opqP_opq_l387(sk, i) >= none }
-  function opqP_opq_l404(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l404(sk, i) } opqP_opq_l404(sk, i) >= none }
-  function opqP_opq_l410(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l410(sk, i) } opqP_opq_l410(sk, i) >= none }
-  function opqP_opq_l429(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l429(sk, i) } opqP_opq_l429(sk, i) >= none }
-  function opqP_opq_l442(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l442(sk, i) } opqP_opq_l442(sk, i) >= none }
+  function opqP_opq_l22(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l22(sk, i) } opqP_opq_l22(sk, i) >= none }
+  function opqP_opq_l28(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l28(sk, i) } opqP_opq_l28(sk, i) >= none }
+  function opqP_opq_l39(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l39(sk, i) } opqP_opq_l39(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
 // banker_IsCanonical, declared in package banker: no contract, so it promises nothing
 method banker_IsCanonical(a0: Ref)
   returns (r0: Bool)
-// gno0p9_address_IsValid, declared in package gno0p9: no contract, so it promises nothing
-method gno0p9_address_IsValid(a0: Seq[Int])
-  returns (r0: Bool)
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
 // overflow_Add64, declared in package overflow: no contract, so it promises nothing
 method overflow_Add64(a0: Int, a1: Int)
   returns (r0: Int, r1: Bool)
-// chain_Coins_Add, declared in package chain: no contract, so it promises nothing
-method chain_Coins_Add(a0: Ref, a1: Ref)
-  returns (r0: Ref)
-// gno0p9_address_String, declared in package gno0p9: no contract, so it promises nothing
-method gno0p9_address_String(a0: Seq[Int])
-  returns (r0: Seq[Int])
-// chain_Coins_String, declared in package chain: no contract, so it promises nothing
-method chain_Coins_String(a0: Ref)
-  returns (r0: Seq[Int])
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
 // chain_Emit_11, declared in package chain: an assumed clause-less contract, so it changes nothing
 method chain_Emit_11(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: Seq[Int], a5: Seq[Int], a6: Seq[Int], a7: Seq[Int], a8: Seq[Int], a9: Seq[Int], a10: Seq[Int])
-// chain_NewCoin, declared in package chain: no contract, so it promises nothing
-method chain_NewCoin(a0: Seq[Int], a1: Int)
-  returns (r0: chain_Coin_v)
 // chain_Emit_5, declared in package chain: an assumed clause-less contract, so it changes nothing
 method chain_Emit_5(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: Seq[Int])
 
@@ -876,18 +819,96 @@ method AllowanceSender_Cap(a: Ref) returns (res0: Ref)
   requires acc(a.AllowanceSender_limit, 1/2) && acc(a.AllowanceSender_limit.slice_arr, 1/2) && acc(a.AllowanceSender_limit.slice_off, 1/2) && acc(a.AllowanceSender_limit.slice_len, 1/2) && acc(a.AllowanceSender_limit.slice_cap, 1/2) && a.AllowanceSender_limit.slice_off >= 0 && 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= a.AllowanceSender_limit.slice_cap
   ensures acc(a.AllowanceSender_limit, 1/2) && acc(a.AllowanceSender_limit.slice_arr, 1/2) && acc(a.AllowanceSender_limit.slice_off, 1/2) && acc(a.AllowanceSender_limit.slice_len, 1/2) && acc(a.AllowanceSender_limit.slice_cap, 1/2) && a.AllowanceSender_limit.slice_off >= 0 && 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= a.AllowanceSender_limit.slice_cap && a.AllowanceSender_limit == old(a.AllowanceSender_limit)
 {
-  var tmp331: Ref
-  tmp331 := cloneCoins(a.AllowanceSender_limit)
-  res0 := tmp331
+  var tmp47: Ref
+  tmp47 := cloneCoins(a.AllowanceSender_limit)
+  res0 := tmp47
 }
 
 method AllowanceSender_Spent(a: Ref) returns (res0: Ref)
   requires acc(a.AllowanceSender_spent, 1/2) && acc(a.AllowanceSender_spent.slice_arr, 1/2) && acc(a.AllowanceSender_spent.slice_off, 1/2) && acc(a.AllowanceSender_spent.slice_len, 1/2) && acc(a.AllowanceSender_spent.slice_cap, 1/2) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap
   ensures acc(a.AllowanceSender_spent, 1/2) && acc(a.AllowanceSender_spent.slice_arr, 1/2) && acc(a.AllowanceSender_spent.slice_off, 1/2) && acc(a.AllowanceSender_spent.slice_len, 1/2) && acc(a.AllowanceSender_spent.slice_cap, 1/2) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap && a.AllowanceSender_spent == old(a.AllowanceSender_spent)
 {
-  var tmp332: Ref
-  tmp332 := cloneCoins(a.AllowanceSender_spent)
-  res0 := tmp332
+  var tmp48: Ref
+  tmp48 := cloneCoins(a.AllowanceSender_spent)
+  res0 := tmp48
+}
+
+method AllowanceSender_Remaining(a: Ref) returns (res0: Ref)
+  requires acc(a.AllowanceSender_limit, 1/2) && acc(a.AllowanceSender_limit.slice_arr, 1/2) && acc(a.AllowanceSender_limit.slice_off, 1/2) && acc(a.AllowanceSender_limit.slice_len, 1/2) && acc(a.AllowanceSender_limit.slice_cap, 1/2) && a.AllowanceSender_limit.slice_off >= 0 && 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= a.AllowanceSender_limit.slice_cap && acc(a.AllowanceSender_spent, 1/2) && acc(a.AllowanceSender_spent.slice_arr, 1/2) && acc(a.AllowanceSender_spent.slice_off, 1/2) && acc(a.AllowanceSender_spent.slice_len, 1/2) && acc(a.AllowanceSender_spent.slice_cap, 1/2) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap
+  ensures acc(a.AllowanceSender_limit, 1/2) && acc(a.AllowanceSender_limit.slice_arr, 1/2) && acc(a.AllowanceSender_limit.slice_off, 1/2) && acc(a.AllowanceSender_limit.slice_len, 1/2) && acc(a.AllowanceSender_limit.slice_cap, 1/2) && a.AllowanceSender_limit.slice_off >= 0 && 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= a.AllowanceSender_limit.slice_cap && acc(a.AllowanceSender_spent, 1/2) && acc(a.AllowanceSender_spent.slice_arr, 1/2) && acc(a.AllowanceSender_spent.slice_off, 1/2) && acc(a.AllowanceSender_spent.slice_len, 1/2) && acc(a.AllowanceSender_spent.slice_cap, 1/2) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap
+  ensures a.AllowanceSender_limit == old(a.AllowanceSender_limit) && a.AllowanceSender_spent == old(a.AllowanceSender_spent) && res0.slice_len <= a.AllowanceSender_limit.slice_len
+{
+  var tmp49: Ref
+  var out: Ref
+  var tmp51: Ref
+  var tmp52: Int
+  var i_range: Int
+  var tmp53: Perm
+  var tmp54: Perm
+  var tmp55: Perm
+  var tmp56: Perm
+  var tmp58: Perm
+  var tmp59: Perm
+  var tmp60: Perm
+  var tmp61: Perm
+  var c: chain_Coin_v
+  var tmp63: Int
+  var rem: Int
+  var tmp64: Ref
+  inhale 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= 9223372036854775807
+  if ((a.AllowanceSender_limit.slice_len == 0)) {
+    res0 := null
+    goto ret_end
+  }
+  inhale 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= 9223372036854775807
+  tmp49 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp49.slice_off := 0
+  tmp49.slice_len := 0
+  tmp49.slice_cap := a.AllowanceSender_limit.slice_len
+  inhale 0 <= tmp49.slice_len && tmp49.slice_len <= tmp49.slice_cap
+  inhale forall q50: Int :: { aloc(tmp49.slice_arr, q50) } 0 <= q50 && q50 < a.AllowanceSender_limit.slice_len ==> acc(aloc(tmp49.slice_arr, q50).elem_chain_Coin_v)
+  out := tmp49
+  tmp51 := a.AllowanceSender_limit
+  tmp52 := tmp51.slice_len
+  inhale 0 <= tmp52 && tmp52 <= 9223372036854775807
+  i_range := 0
+  tmp53 := perm(tmp51.slice_arr)
+  tmp54 := perm(tmp51.slice_off)
+  tmp55 := perm(tmp51.slice_len)
+  tmp56 := perm(tmp51.slice_cap)
+  tmp58 := perm(out.slice_arr)
+  tmp59 := perm(out.slice_off)
+  tmp60 := perm(out.slice_len)
+  tmp61 := perm(out.slice_cap)
+  while (i_range < tmp52)
+    invariant tmp53 >= none && acc(tmp51.slice_arr, tmp53)
+    invariant tmp54 >= none && acc(tmp51.slice_off, tmp54)
+    invariant tmp55 >= none && acc(tmp51.slice_len, tmp55)
+    invariant tmp56 >= none && acc(tmp51.slice_cap, tmp56)
+    invariant tmp51.slice_off >= 0 && 0 <= tmp51.slice_len && tmp51.slice_len <= tmp51.slice_cap
+    invariant forall q57: Int :: { aloc(tmp51.slice_arr, q57) } tmp51.slice_off <= q57 && q57 < tmp51.slice_off + tmp51.slice_cap ==> acc(aloc(tmp51.slice_arr, q57).elem_chain_Coin_v, tmp53)
+    invariant tmp52 == tmp51.slice_len
+    invariant tmp58 >= none && acc(out.slice_arr, tmp58)
+    invariant tmp59 >= none && acc(out.slice_off, tmp59)
+    invariant tmp60 >= none && acc(out.slice_len, tmp60)
+    invariant tmp61 >= none && acc(out.slice_cap, tmp61)
+    invariant out.slice_off >= 0 && 0 <= out.slice_len && out.slice_len <= out.slice_cap
+    invariant forall q62: Int :: { aloc(out.slice_arr, q62) } out.slice_off <= q62 && q62 < out.slice_off + out.slice_cap ==> acc(aloc(out.slice_arr, q62).elem_chain_Coin_v, tmp58)
+    invariant 0 <= i_range
+  {
+    c := aloc(tmp51.slice_arr, tmp51.slice_off + i_range).elem_chain_Coin_v
+    inhale 0 <= tmp52 && tmp52 <= 9223372036854775807
+    inhale inI64(c.chain_Coin_v_Amount)
+    tmp63 := c.chain_Coin_v_Amount
+    rem := wrapI64((tmp63 - chain_Coins_AmountOf(a.AllowanceSender_spent, c.chain_Coin_v_Denom)))
+    if ((rem > 0)) {
+      tmp64 := appendchain_Coin_v(out, chain_NewCoin(c.chain_Coin_v_Denom, rem))
+      out := tmp64
+    }
+    i_range := i_range + 1
+  }
+  res0 := out
+  label ret_end
 }
 
 method AllowanceSender_Closed(a: Ref) returns (res0: Bool)
@@ -901,345 +922,13 @@ method AllowanceSender_Close(a: Ref)
   requires acc(a.AllowanceSender_closed) && acc(a.AllowanceSender_spent, 1/2) && acc(a.AllowanceSender_spent.slice_arr, 1/2) && acc(a.AllowanceSender_spent.slice_off, 1/2) && acc(a.AllowanceSender_spent.slice_len, 1/2) && acc(a.AllowanceSender_spent.slice_cap, 1/2) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap && acc(a.AllowanceSender_payer, 1/2)
   ensures acc(a.AllowanceSender_closed) && a.AllowanceSender_closed && a.AllowanceSender_spent == old(a.AllowanceSender_spent)
 {
-  var tmp388: Seq[Int]
-  var tmp389: Ref
-  var tmp390: Ref
-  var tmp391: Ref
-  var held392: Perm
-  var held393: Perm
-  var held394: Perm
-  var held395: Perm
-  var held396: Perm
-  var held397: Perm
-  var held398: Perm
-  var opqh399: Ref
-  var opqh400: Int
-  var opqh401: Int
-  var opqh402: Int
-  var opqg403: Bool
-  var opqs404: Ref
-  var opqh405: Ref
-  var opqh406: Int
-  var opqh407: Int
-  var opqh408: Int
-  var opqg409: Bool
-  var opqs410: Ref
-  var held411: Perm
-  var held412: Perm
-  var held413: Perm
-  var held414: Perm
-  var held415: Perm
-  var held416: Perm
-  var held417: Perm
-  var held418: Perm
-  var held419: Perm
-  var held420: Perm
-  var tmp421: Seq[Int]
-  var tmp422: Ref
-  var tmp423: Ref
-  var opqh424: Ref
-  var opqh425: Int
-  var opqh426: Int
-  var opqh427: Int
-  var opqg428: Bool
-  var opqs429: Ref
-  var held430: Perm
-  var held431: Perm
-  var held432: Perm
-  var held433: Perm
-  var held434: Perm
-  var held435: Perm
-  var held436: Perm
-  var opqh437: Ref
-  var opqh438: Int
-  var opqh439: Int
-  var opqh440: Int
-  var opqg441: Bool
-  var opqs442: Ref
-  var held443: Perm
-  var held444: Perm
-  var held445: Perm
-  var held446: Perm
-  var held447: Perm
-  var held448: Perm
-  var held449: Perm
-  var held450: Perm
-  var held451: Perm
-  var held452: Perm
+  var tmp65: Seq[Int]
   if (a.AllowanceSender_closed) {
     goto ret_end
   }
   a.AllowanceSender_closed := true
-  tmp388 := gno0p9_address_String(a.AllowanceSender_payer)
-  if (perm(a.AllowanceSender_limit) > none) {
-    tmp389 := a.AllowanceSender_limit
-  } else {
-    tmp389 := null
-  }
-  if (perm(a.AllowanceSender_spent) > none) {
-    tmp390 := a.AllowanceSender_spent
-  } else {
-    tmp390 := null
-  }
-  if (perm(a.AllowanceSender_spent) > none) {
-    tmp391 := a.AllowanceSender_spent
-  } else {
-    tmp391 := null
-  }
-  slot_reentry()
-  held392 := perm(a.AllowanceSender_closed)
-  exhale acc(a.AllowanceSender_closed, held392) // a call through an interface can re-enter and change this
-  inhale acc(a.AllowanceSender_closed, held392)
-  held393 := perm(a.AllowanceSender_payer)
-  exhale acc(a.AllowanceSender_payer, held393) // a call through an interface can re-enter and change this
-  inhale acc(a.AllowanceSender_payer, held393)
-  held394 := perm(a.AllowanceSender_spent)
-  exhale acc(a.AllowanceSender_spent, held394) // a call through an interface can re-enter and change this
-  inhale acc(a.AllowanceSender_spent, held394)
-  held395 := perm(tmp391.slice_arr)
-  exhale acc(tmp391.slice_arr, held395) // a call through an interface can re-enter and change this
-  inhale acc(tmp391.slice_arr, held395)
-  held396 := perm(tmp391.slice_cap)
-  exhale acc(tmp391.slice_cap, held396) // a call through an interface can re-enter and change this
-  inhale acc(tmp391.slice_cap, held396)
-  held397 := perm(tmp391.slice_len)
-  exhale acc(tmp391.slice_len, held397) // a call through an interface can re-enter and change this
-  inhale acc(tmp391.slice_len, held397)
-  held398 := perm(tmp391.slice_off)
-  exhale acc(tmp391.slice_off, held398) // a call through an interface can re-enter and change this
-  inhale acc(tmp391.slice_off, held398)
-  inhale tmp391.slice_off >= 0 && 0 <= tmp391.slice_len && tmp391.slice_len <= tmp391.slice_cap
-  if (tmp389 != null) {
-    if (perm(tmp389.slice_arr) > none && perm(tmp389.slice_off) > none && perm(tmp389.slice_len) > none && perm(tmp389.slice_cap) > none) {
-      opqg403 := true
-      opqh399 := tmp389.slice_arr
-      opqh400 := tmp389.slice_off
-      opqh401 := tmp389.slice_len
-      opqh402 := tmp389.slice_cap
-    } else {
-      opqg403 := false
-      opqh399 := null
-      opqh400 := 0
-      opqh401 := 0
-      opqh402 := 0
-    }
-  } else {
-    opqg403 := false
-    opqh399 := null
-    opqh400 := 0
-    opqh401 := 0
-    opqh402 := 0
-  }
-  opqs404 := new()
-  if (opqg403) {
-    inhale (tmp389 != null ==> (forall hq115: Int :: { aloc(opqh399, hq115) } opqh400 <= hq115 && hq115 < opqh400 + opqh402 ==> opqP_opq_l404(opqs404, hq115) == perm(aloc(opqh399, hq115).elem_chain_Coin_v)))
-    label opq_l404 // opaque call: only private locals keep their facts
-    exhale (tmp389 != null ==> (forall hq115: Int :: { aloc(opqh399, hq115) } opqh400 <= hq115 && hq115 < opqh400 + opqh402 ==> acc(aloc(opqh399, hq115).elem_chain_Coin_v, opqP_opq_l404(opqs404, hq115)))) // opaque call: only private locals keep their facts
-    inhale (tmp389 != null ==> (forall hq115: Int :: { aloc(opqh399, hq115) } opqh400 <= hq115 && hq115 < opqh400 + opqh402 ==> acc(aloc(opqh399, hq115).elem_chain_Coin_v, opqP_opq_l404(opqs404, hq115))))
-  } else {
-    exhale (tmp389 != null ==> (forall hq115: Int :: { aloc(tmp389.slice_arr, hq115) } tmp389.slice_off <= hq115 && hq115 < tmp389.slice_off + tmp389.slice_cap ==> acc(aloc(tmp389.slice_arr, hq115).elem_chain_Coin_v))) // opaque call: only private locals keep their facts
-    inhale (tmp389 != null ==> (forall hq115: Int :: { aloc(tmp389.slice_arr, hq115) } tmp389.slice_off <= hq115 && hq115 < tmp389.slice_off + tmp389.slice_cap ==> acc(aloc(tmp389.slice_arr, hq115).elem_chain_Coin_v)))
-  }
-  if (tmp390 != null) {
-    if (perm(tmp390.slice_arr) > none && perm(tmp390.slice_off) > none && perm(tmp390.slice_len) > none && perm(tmp390.slice_cap) > none) {
-      opqg409 := true
-      opqh405 := tmp390.slice_arr
-      opqh406 := tmp390.slice_off
-      opqh407 := tmp390.slice_len
-      opqh408 := tmp390.slice_cap
-    } else {
-      opqg409 := false
-      opqh405 := null
-      opqh406 := 0
-      opqh407 := 0
-      opqh408 := 0
-    }
-  } else {
-    opqg409 := false
-    opqh405 := null
-    opqh406 := 0
-    opqh407 := 0
-    opqh408 := 0
-  }
-  opqs410 := new()
-  if (opqg409) {
-    inhale (tmp390 != null ==> (forall hq117: Int :: { aloc(opqh405, hq117) } opqh406 <= hq117 && hq117 < opqh406 + opqh408 ==> opqP_opq_l410(opqs410, hq117) == perm(aloc(opqh405, hq117).elem_chain_Coin_v)))
-    label opq_l410 // opaque call: only private locals keep their facts
-    exhale (tmp390 != null ==> (forall hq117: Int :: { aloc(opqh405, hq117) } opqh406 <= hq117 && hq117 < opqh406 + opqh408 ==> acc(aloc(opqh405, hq117).elem_chain_Coin_v, opqP_opq_l410(opqs410, hq117)))) // opaque call: only private locals keep their facts
-    inhale (tmp390 != null ==> (forall hq117: Int :: { aloc(opqh405, hq117) } opqh406 <= hq117 && hq117 < opqh406 + opqh408 ==> acc(aloc(opqh405, hq117).elem_chain_Coin_v, opqP_opq_l410(opqs410, hq117))))
-  } else {
-    exhale (tmp390 != null ==> (forall hq117: Int :: { aloc(tmp390.slice_arr, hq117) } tmp390.slice_off <= hq117 && hq117 < tmp390.slice_off + tmp390.slice_cap ==> acc(aloc(tmp390.slice_arr, hq117).elem_chain_Coin_v))) // opaque call: only private locals keep their facts
-    inhale (tmp390 != null ==> (forall hq117: Int :: { aloc(tmp390.slice_arr, hq117) } tmp390.slice_off <= hq117 && hq117 < tmp390.slice_off + tmp390.slice_cap ==> acc(aloc(tmp390.slice_arr, hq117).elem_chain_Coin_v)))
-  }
-  held411 := perm(a.AllowanceSender_inner)
-  exhale acc(a.AllowanceSender_inner, held411) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_inner, held411)
-  held412 := perm(a.AllowanceSender_payer)
-  exhale acc(a.AllowanceSender_payer, held412) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_payer, held412)
-  held413 := perm(a.AllowanceSender_limit)
-  exhale acc(a.AllowanceSender_limit, held413) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_limit, held413)
-  held414 := perm(a.AllowanceSender_spent)
-  exhale acc(a.AllowanceSender_spent, held414) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_spent, held414)
-  held415 := perm(a.AllowanceSender_closed)
-  exhale acc(a.AllowanceSender_closed, held415) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_closed, held415)
-  held416 := perm(a.AllowanceSender_spent)
-  exhale acc(a.AllowanceSender_spent, held416) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_spent, held416)
-  held417 := perm(tmp391.slice_arr)
-  exhale acc(tmp391.slice_arr, held417) // opaque call: only private locals keep their facts
-  inhale acc(tmp391.slice_arr, held417)
-  held418 := perm(tmp391.slice_cap)
-  exhale acc(tmp391.slice_cap, held418) // opaque call: only private locals keep their facts
-  inhale acc(tmp391.slice_cap, held418)
-  held419 := perm(tmp391.slice_len)
-  exhale acc(tmp391.slice_len, held419) // opaque call: only private locals keep their facts
-  inhale acc(tmp391.slice_len, held419)
-  held420 := perm(tmp391.slice_off)
-  exhale acc(tmp391.slice_off, held420) // opaque call: only private locals keep their facts
-  inhale acc(tmp391.slice_off, held420)
-  label opq_w1
-  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w1](perm(Bank())))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  tmp421 := chain_Coins_String(a.AllowanceSender_spent)
-  if (perm(a.AllowanceSender_limit) > none) {
-    tmp422 := a.AllowanceSender_limit
-  } else {
-    tmp422 := null
-  }
-  if (perm(a.AllowanceSender_spent) > none) {
-    tmp423 := a.AllowanceSender_spent
-  } else {
-    tmp423 := null
-  }
-  slot_reentry()
-  if (a.AllowanceSender_spent != null) {
-    if (perm(a.AllowanceSender_spent.slice_arr) > none && perm(a.AllowanceSender_spent.slice_off) > none && perm(a.AllowanceSender_spent.slice_len) > none && perm(a.AllowanceSender_spent.slice_cap) > none) {
-      opqg428 := true
-      opqh424 := a.AllowanceSender_spent.slice_arr
-      opqh425 := a.AllowanceSender_spent.slice_off
-      opqh426 := a.AllowanceSender_spent.slice_len
-      opqh427 := a.AllowanceSender_spent.slice_cap
-    } else {
-      opqg428 := false
-      opqh424 := null
-      opqh425 := 0
-      opqh426 := 0
-      opqh427 := 0
-    }
-  } else {
-    opqg428 := false
-    opqh424 := null
-    opqh425 := 0
-    opqh426 := 0
-    opqh427 := 0
-  }
-  opqs429 := new()
-  if (opqg428) {
-    inhale (opqh424 != null ==> (forall hq119: Int :: { aloc(opqh424, hq119) } opqh425 <= hq119 && hq119 < opqh425 + opqh427 ==> opqP_opq_l429(opqs429, hq119) == perm(aloc(opqh424, hq119).elem_chain_Coin_v)))
-    label opq_l429 // a call with no contract can change this
-    exhale (opqh424 != null ==> (forall hq119: Int :: { aloc(opqh424, hq119) } opqh425 <= hq119 && hq119 < opqh425 + opqh427 ==> acc(aloc(opqh424, hq119).elem_chain_Coin_v, opqP_opq_l429(opqs429, hq119)))) // a call with no contract can change this
-    inhale (opqh424 != null ==> (forall hq119: Int :: { aloc(opqh424, hq119) } opqh425 <= hq119 && hq119 < opqh425 + opqh427 ==> acc(aloc(opqh424, hq119).elem_chain_Coin_v, opqP_opq_l429(opqs429, hq119))))
-  } else {
-    exhale (a.AllowanceSender_spent != null ==> (forall hq119: Int :: { aloc(a.AllowanceSender_spent.slice_arr, hq119) } a.AllowanceSender_spent.slice_off <= hq119 && hq119 < a.AllowanceSender_spent.slice_off + a.AllowanceSender_spent.slice_cap ==> acc(aloc(a.AllowanceSender_spent.slice_arr, hq119).elem_chain_Coin_v))) // a call with no contract can change this
-    inhale (a.AllowanceSender_spent != null ==> (forall hq119: Int :: { aloc(a.AllowanceSender_spent.slice_arr, hq119) } a.AllowanceSender_spent.slice_off <= hq119 && hq119 < a.AllowanceSender_spent.slice_off + a.AllowanceSender_spent.slice_cap ==> acc(aloc(a.AllowanceSender_spent.slice_arr, hq119).elem_chain_Coin_v)))
-  }
-  held430 := perm(a.AllowanceSender_closed)
-  exhale acc(a.AllowanceSender_closed, held430) // a call through an interface can re-enter and change this
-  inhale acc(a.AllowanceSender_closed, held430)
-  held431 := perm(a.AllowanceSender_payer)
-  exhale acc(a.AllowanceSender_payer, held431) // a call through an interface can re-enter and change this
-  inhale acc(a.AllowanceSender_payer, held431)
-  held432 := perm(a.AllowanceSender_spent)
-  exhale acc(a.AllowanceSender_spent, held432) // a call through an interface can re-enter and change this
-  inhale acc(a.AllowanceSender_spent, held432)
-  held433 := perm(tmp423.slice_arr)
-  exhale acc(tmp423.slice_arr, held433) // a call through an interface can re-enter and change this
-  inhale acc(tmp423.slice_arr, held433)
-  held434 := perm(tmp423.slice_cap)
-  exhale acc(tmp423.slice_cap, held434) // a call through an interface can re-enter and change this
-  inhale acc(tmp423.slice_cap, held434)
-  held435 := perm(tmp423.slice_len)
-  exhale acc(tmp423.slice_len, held435) // a call through an interface can re-enter and change this
-  inhale acc(tmp423.slice_len, held435)
-  held436 := perm(tmp423.slice_off)
-  exhale acc(tmp423.slice_off, held436) // a call through an interface can re-enter and change this
-  inhale acc(tmp423.slice_off, held436)
-  inhale tmp423.slice_off >= 0 && 0 <= tmp423.slice_len && tmp423.slice_len <= tmp423.slice_cap
-  if (tmp422 != null) {
-    if (perm(tmp422.slice_arr) > none && perm(tmp422.slice_off) > none && perm(tmp422.slice_len) > none && perm(tmp422.slice_cap) > none) {
-      opqg441 := true
-      opqh437 := tmp422.slice_arr
-      opqh438 := tmp422.slice_off
-      opqh439 := tmp422.slice_len
-      opqh440 := tmp422.slice_cap
-    } else {
-      opqg441 := false
-      opqh437 := null
-      opqh438 := 0
-      opqh439 := 0
-      opqh440 := 0
-    }
-  } else {
-    opqg441 := false
-    opqh437 := null
-    opqh438 := 0
-    opqh439 := 0
-    opqh440 := 0
-  }
-  opqs442 := new()
-  if (opqg441) {
-    inhale (tmp422 != null ==> (forall hq121: Int :: { aloc(opqh437, hq121) } opqh438 <= hq121 && hq121 < opqh438 + opqh440 ==> opqP_opq_l442(opqs442, hq121) == perm(aloc(opqh437, hq121).elem_chain_Coin_v)))
-    label opq_l442 // opaque call: only private locals keep their facts
-    exhale (tmp422 != null ==> (forall hq121: Int :: { aloc(opqh437, hq121) } opqh438 <= hq121 && hq121 < opqh438 + opqh440 ==> acc(aloc(opqh437, hq121).elem_chain_Coin_v, opqP_opq_l442(opqs442, hq121)))) // opaque call: only private locals keep their facts
-    inhale (tmp422 != null ==> (forall hq121: Int :: { aloc(opqh437, hq121) } opqh438 <= hq121 && hq121 < opqh438 + opqh440 ==> acc(aloc(opqh437, hq121).elem_chain_Coin_v, opqP_opq_l442(opqs442, hq121))))
-  } else {
-    exhale (tmp422 != null ==> (forall hq121: Int :: { aloc(tmp422.slice_arr, hq121) } tmp422.slice_off <= hq121 && hq121 < tmp422.slice_off + tmp422.slice_cap ==> acc(aloc(tmp422.slice_arr, hq121).elem_chain_Coin_v))) // opaque call: only private locals keep their facts
-    inhale (tmp422 != null ==> (forall hq121: Int :: { aloc(tmp422.slice_arr, hq121) } tmp422.slice_off <= hq121 && hq121 < tmp422.slice_off + tmp422.slice_cap ==> acc(aloc(tmp422.slice_arr, hq121).elem_chain_Coin_v)))
-  }
-  held443 := perm(a.AllowanceSender_inner)
-  exhale acc(a.AllowanceSender_inner, held443) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_inner, held443)
-  held444 := perm(a.AllowanceSender_payer)
-  exhale acc(a.AllowanceSender_payer, held444) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_payer, held444)
-  held445 := perm(a.AllowanceSender_limit)
-  exhale acc(a.AllowanceSender_limit, held445) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_limit, held445)
-  held446 := perm(a.AllowanceSender_spent)
-  exhale acc(a.AllowanceSender_spent, held446) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_spent, held446)
-  held447 := perm(a.AllowanceSender_closed)
-  exhale acc(a.AllowanceSender_closed, held447) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_closed, held447)
-  held448 := perm(a.AllowanceSender_spent)
-  exhale acc(a.AllowanceSender_spent, held448) // opaque call: only private locals keep their facts
-  inhale acc(a.AllowanceSender_spent, held448)
-  held449 := perm(tmp423.slice_arr)
-  exhale acc(tmp423.slice_arr, held449) // opaque call: only private locals keep their facts
-  inhale acc(tmp423.slice_arr, held449)
-  held450 := perm(tmp423.slice_cap)
-  exhale acc(tmp423.slice_cap, held450) // opaque call: only private locals keep their facts
-  inhale acc(tmp423.slice_cap, held450)
-  held451 := perm(tmp423.slice_len)
-  exhale acc(tmp423.slice_len, held451) // opaque call: only private locals keep their facts
-  inhale acc(tmp423.slice_len, held451)
-  held452 := perm(tmp423.slice_off)
-  exhale acc(tmp423.slice_off, held452) // opaque call: only private locals keep their facts
-  inhale acc(tmp423.slice_off, held452)
-  label opq_w3
-  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
-  inhale acc(Bank(), old[opq_w3](perm(Bank())))
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  chain_Emit_5(strLit_4ec02ae42f967a08(), strLit_e0c8cfa78940eb22(), tmp388, strLit_05d12230e368b156(), tmp421)
+  tmp65 := gno0p9_address_String(a.AllowanceSender_payer)
+  chain_Emit_5(strLit_4ec02ae42f967a08(), strLit_e0c8cfa78940eb22(), tmp65, strLit_05d12230e368b156(), chain_Coins_String(a.AllowanceSender_spent))
   label ret_end
 }
 
@@ -1252,23 +941,23 @@ method AllowanceSender_Payer(a: Ref) returns (res0: Seq[Int])
 
 method cloneCoins(src: Ref) returns (res0: Ref)
 {
-  var tmp453: Ref
+  var tmp66: Ref
   var out: Ref
-  var tmp455: Int
+  var tmp68: Int
   inhale 0 <= src.slice_len && src.slice_len <= 9223372036854775807
   if ((src.slice_len == 0)) {
     res0 := null
     goto ret_end
   }
   inhale 0 <= src.slice_len && src.slice_len <= 9223372036854775807
-  tmp453 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp453.slice_off := 0
-  tmp453.slice_len := src.slice_len
-  tmp453.slice_cap := src.slice_len
-  inhale 0 <= tmp453.slice_len && tmp453.slice_len <= tmp453.slice_cap
-  inhale forall q454: Int :: { aloc(tmp453.slice_arr, q454) } 0 <= q454 && q454 < src.slice_len ==> acc(aloc(tmp453.slice_arr, q454).elem_chain_Coin_v)
-  out := tmp453
-  tmp455 := copychain_Coin_v(out, src)
+  tmp66 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp66.slice_off := 0
+  tmp66.slice_len := src.slice_len
+  tmp66.slice_cap := src.slice_len
+  inhale 0 <= tmp66.slice_len && tmp66.slice_len <= tmp66.slice_cap
+  inhale forall q67: Int :: { aloc(tmp66.slice_arr, q67) } 0 <= q67 && q67 < src.slice_len ==> acc(aloc(tmp66.slice_arr, q67).elem_chain_Coin_v)
+  out := tmp66
+  tmp68 := copychain_Coin_v(out, src)
   res0 := out
   label ret_end
 }
@@ -1284,10 +973,3 @@ method AllowanceSender_Send(a: Ref, to: Seq[Int], amt: Ref)
   requires acc(a.AllowanceSender_closed, 1/2) && acc(a.AllowanceSender_spent) && acc(a.AllowanceSender_spent.slice_arr) && acc(a.AllowanceSender_spent.slice_off) && acc(a.AllowanceSender_spent.slice_len) && acc(a.AllowanceSender_spent.slice_cap) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap && acc(a.AllowanceSender_limit, 1/2) && acc(a.AllowanceSender_limit.slice_arr, 1/2) && acc(a.AllowanceSender_limit.slice_off, 1/2) && acc(a.AllowanceSender_limit.slice_len, 1/2) && acc(a.AllowanceSender_limit.slice_cap, 1/2) && a.AllowanceSender_limit.slice_off >= 0 && 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= a.AllowanceSender_limit.slice_cap && acc(a.AllowanceSender_payer, 1/2)
   ensures acc(a.AllowanceSender_closed, 1/2) && acc(a.AllowanceSender_spent) && acc(a.AllowanceSender_spent.slice_arr) && acc(a.AllowanceSender_spent.slice_off) && acc(a.AllowanceSender_spent.slice_len) && acc(a.AllowanceSender_spent.slice_cap) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap && acc(a.AllowanceSender_limit, 1/2) && acc(a.AllowanceSender_limit.slice_arr, 1/2) && acc(a.AllowanceSender_limit.slice_off, 1/2) && acc(a.AllowanceSender_limit.slice_len, 1/2) && acc(a.AllowanceSender_limit.slice_cap, 1/2) && a.AllowanceSender_limit.slice_off >= 0 && 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= a.AllowanceSender_limit.slice_cap && acc(a.AllowanceSender_payer, 1/2)
   ensures a.AllowanceSender_closed == old(a.AllowanceSender_closed)
-
-// AllowanceSender_Remaining: not translated: its contract below is ASSUMED, not checked
-method AllowanceSender_Remaining(a: Ref)
-  returns (res0: Ref)
-  requires acc(a.AllowanceSender_limit, 1/2) && acc(a.AllowanceSender_limit.slice_arr, 1/2) && acc(a.AllowanceSender_limit.slice_off, 1/2) && acc(a.AllowanceSender_limit.slice_len, 1/2) && acc(a.AllowanceSender_limit.slice_cap, 1/2) && a.AllowanceSender_limit.slice_off >= 0 && 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= a.AllowanceSender_limit.slice_cap && acc(a.AllowanceSender_spent, 1/2) && acc(a.AllowanceSender_spent.slice_arr, 1/2) && acc(a.AllowanceSender_spent.slice_off, 1/2) && acc(a.AllowanceSender_spent.slice_len, 1/2) && acc(a.AllowanceSender_spent.slice_cap, 1/2) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap
-  ensures acc(a.AllowanceSender_limit, 1/2) && acc(a.AllowanceSender_limit.slice_arr, 1/2) && acc(a.AllowanceSender_limit.slice_off, 1/2) && acc(a.AllowanceSender_limit.slice_len, 1/2) && acc(a.AllowanceSender_limit.slice_cap, 1/2) && a.AllowanceSender_limit.slice_off >= 0 && 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= a.AllowanceSender_limit.slice_cap && acc(a.AllowanceSender_spent, 1/2) && acc(a.AllowanceSender_spent.slice_arr, 1/2) && acc(a.AllowanceSender_spent.slice_off, 1/2) && acc(a.AllowanceSender_spent.slice_len, 1/2) && acc(a.AllowanceSender_spent.slice_cap, 1/2) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap
-  ensures a.AllowanceSender_limit == old(a.AllowanceSender_limit) && a.AllowanceSender_spent == old(a.AllowanceSender_spent) && res0.slice_len <= a.AllowanceSender_limit.slice_len

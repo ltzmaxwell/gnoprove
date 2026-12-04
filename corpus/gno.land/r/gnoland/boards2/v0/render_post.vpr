@@ -295,6 +295,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
 
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -335,6 +353,153 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
+
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- md/format ----
+// Pure markdown formatting helpers from gno.land/p/moul/md/v0.
+// Every function takes immutable strings and returns a formatted string
+// without mutating caller state or re-entering. Verified on GnoVM by oracle/md.
+
+function md_Bold(text: Seq[Int]): Seq[Int]
+
+function md_Italic(text: Seq[Int]): Seq[Int]
+
+function md_Strikethrough(text: Seq[Int]): Seq[Int]
+
+function md_H1(text: Seq[Int]): Seq[Int]
+
+function md_H2(text: Seq[Int]): Seq[Int]
+
+function md_H3(text: Seq[Int]): Seq[Int]
+
+function md_H4(text: Seq[Int]): Seq[Int]
+
+function md_H5(text: Seq[Int]): Seq[Int]
+
+function md_H6(text: Seq[Int]): Seq[Int]
+
+function md_BulletItem(item: Seq[Int]): Seq[Int]
+
+function md_Blockquote(text: Seq[Int]): Seq[Int]
+
+function md_InlineCode(code: Seq[Int]): Seq[Int]
+
+function md_CodeBlock(content: Seq[Int]): Seq[Int]
+
+function md_LanguageCodeBlock(language: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_HorizontalRule(): Seq[Int]
+  ensures |result| > 0
+
+function md_Link(text: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_UserLink(user: Seq[Int]): Seq[Int]
+
+function md_Image(altText: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_Paragraph(content: Seq[Int]): Seq[Int]
+
+function md_CollapsibleSection(title: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_EscapeURL(url: Seq[Int]): Seq[Int]
+
+function md_EscapeText(text: Seq[Int]): Seq[Int]
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
 
 // ---- std/realm ----
 // What a realm frame is, taken from the VM rather than guessed:
@@ -609,14 +774,72 @@ function banker_Banker_TotalCoin(b: Ref, denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
   ensures result == coinTotal(denom)
 
-// strings_Builder, declared in another package
-adt strings_Builder_v {
-  strings_Builder_v_mk(strings_Builder_v_addr: Ref, strings_Builder_v_buf: Ref)
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
 // time_Time, declared in another package
 adt time_Time_v {
   time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
+}
+
+// strings_Builder, declared in another package
+adt strings_Builder_v {
+  strings_Builder_v_mk(strings_Builder_v_addr: Ref, strings_Builder_v_buf: Ref)
 }
 
 // boards_Board, declared in another package
@@ -709,14 +932,29 @@ adt ThreadMeta_v {
   ThreadMeta_v_mk(ThreadMeta_v_AllReplies: Ref)
 }
 
-// bptree_BPTree, declared in another package
-adt bptree_BPTree_v {
-  bptree_BPTree_v_mk(bptree_BPTree_v_root: Ref, bptree_BPTree_v_size: Int, bptree_BPTree_v_fanout: Int)
+// anon458135002e1e7254, an anonymous struct, keyed by its fields
+adt anon458135002e1e7254_v {
+  anon458135002e1e7254_v_mk(anon458135002e1e7254_v_AllReplies: Ref)
+}
+
+// anoncd1a5c5f9878378e, an anonymous struct, keyed by its fields
+adt anoncd1a5c5f9878378e_v {
+  anoncd1a5c5f9878378e_v_mk(anoncd1a5c5f9878378e_v_HiddenThreads: Ref)
+}
+
+// anon24a0da01f14f7bd9, an anonymous struct, keyed by its fields
+adt anon24a0da01f14f7bd9_v {
+  anon24a0da01f14f7bd9_v_mk(anon24a0da01f14f7bd9_v_User: Seq[Int], anon24a0da01f14f7bd9_v_Role: Seq[Int])
 }
 
 // anonf144ff391f7a317b, an anonymous struct, keyed by its fields
 adt anonf144ff391f7a317b_v {
   anonf144ff391f7a317b_v_mk(anonf144ff391f7a317b_v_realm: Bool, anonf144ff391f7a317b_v_realmMembers: Bool)
+}
+
+// bptree_BPTree, declared in another package
+adt bptree_BPTree_v {
+  bptree_BPTree_v_mk(bptree_BPTree_v_root: Ref, bptree_BPTree_v_size: Int, bptree_BPTree_v_fanout: Int)
 }
 
 // mdform_Form, declared in another package
@@ -2355,90 +2593,34 @@ function strLit_2ed0cb1ddf5614c6(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l1217(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1217(sk, i) } opqP_opq_l1217(sk, i) >= none }
   function opqP_opq_l1248(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l1248(sk, i) } opqP_opq_l1248(sk, i) >= none }
-  function opqP_opq_l1279(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1279(sk, i) } opqP_opq_l1279(sk, i) >= none }
-  function opqP_opq_l1312(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1312(sk, i) } opqP_opq_l1312(sk, i) >= none }
-  function opqP_opq_l1343(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1343(sk, i) } opqP_opq_l1343(sk, i) >= none }
-  function opqP_opq_l1374(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1374(sk, i) } opqP_opq_l1374(sk, i) >= none }
-  function opqP_opq_l1406(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1406(sk, i) } opqP_opq_l1406(sk, i) >= none }
-  function opqP_opq_l1438(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1438(sk, i) } opqP_opq_l1438(sk, i) >= none }
-  function opqP_opq_l1470(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1470(sk, i) } opqP_opq_l1470(sk, i) >= none }
-  function opqP_opq_l1502(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1502(sk, i) } opqP_opq_l1502(sk, i) >= none }
-  function opqP_opq_l1533(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1533(sk, i) } opqP_opq_l1533(sk, i) >= none }
-  function opqP_opq_l1549(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1549(sk, i) } opqP_opq_l1549(sk, i) >= none }
-  function opqP_opq_l1597(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1597(sk, i) } opqP_opq_l1597(sk, i) >= none }
-  function opqP_opq_l1628(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1628(sk, i) } opqP_opq_l1628(sk, i) >= none }
-  function opqP_opq_l3317(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3317(sk, i) } opqP_opq_l3317(sk, i) >= none }
-  function opqP_opq_l3339(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3339(sk, i) } opqP_opq_l3339(sk, i) >= none }
-  function opqP_opq_l3345(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3345(sk, i) } opqP_opq_l3345(sk, i) >= none }
-  function opqP_opq_l3361(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3361(sk, i) } opqP_opq_l3361(sk, i) >= none }
-  function opqP_opq_l3367(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3367(sk, i) } opqP_opq_l3367(sk, i) >= none }
-  function opqP_opq_l3386(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3386(sk, i) } opqP_opq_l3386(sk, i) >= none }
-  function opqP_opq_l3392(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3392(sk, i) } opqP_opq_l3392(sk, i) >= none }
-  function opqP_opq_l3398(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3398(sk, i) } opqP_opq_l3398(sk, i) >= none }
-  function opqP_opq_l3406(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3406(sk, i) } opqP_opq_l3406(sk, i) >= none }
-  function opqP_opq_l3412(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3412(sk, i) } opqP_opq_l3412(sk, i) >= none }
-  function opqP_opq_l3451(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3451(sk, i) } opqP_opq_l3451(sk, i) >= none }
-  function opqP_opq_l3488(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3488(sk, i) } opqP_opq_l3488(sk, i) >= none }
-  function opqP_opq_l3525(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3525(sk, i) } opqP_opq_l3525(sk, i) >= none }
-  function opqP_opq_l3561(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3561(sk, i) } opqP_opq_l3561(sk, i) >= none }
-  function opqP_opq_l3597(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3597(sk, i) } opqP_opq_l3597(sk, i) >= none }
-  function opqP_opq_l3634(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3634(sk, i) } opqP_opq_l3634(sk, i) >= none }
-  function opqP_opq_l3671(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3671(sk, i) } opqP_opq_l3671(sk, i) >= none }
-  function opqP_opq_l3708(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3708(sk, i) } opqP_opq_l3708(sk, i) >= none }
-  function opqP_opq_l3745(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3745(sk, i) } opqP_opq_l3745(sk, i) >= none }
-  function opqP_opq_l3781(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3781(sk, i) } opqP_opq_l3781(sk, i) >= none }
-  function opqP_opq_l3818(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3818(sk, i) } opqP_opq_l3818(sk, i) >= none }
-  function opqP_opq_l3855(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3855(sk, i) } opqP_opq_l3855(sk, i) >= none }
-  function opqP_opq_l3892(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3892(sk, i) } opqP_opq_l3892(sk, i) >= none }
-  function opqP_opq_l3928(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3928(sk, i) } opqP_opq_l3928(sk, i) >= none }
-  function opqP_opq_l3951(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3951(sk, i) } opqP_opq_l3951(sk, i) >= none }
-  function opqP_opq_l3957(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3957(sk, i) } opqP_opq_l3957(sk, i) >= none }
-  function opqP_opq_l3979(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3979(sk, i) } opqP_opq_l3979(sk, i) >= none }
-  function opqP_opq_l4015(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l4015(sk, i) } opqP_opq_l4015(sk, i) >= none }
+  function opqP_opq_l1340(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1340(sk, i) } opqP_opq_l1340(sk, i) >= none }
+  function opqP_opq_l1434(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1434(sk, i) } opqP_opq_l1434(sk, i) >= none }
+  function opqP_opq_l1526(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1526(sk, i) } opqP_opq_l1526(sk, i) >= none }
+  function opqP_opq_l1622(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1622(sk, i) } opqP_opq_l1622(sk, i) >= none }
+  function opqP_opq_l5571(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l5571(sk, i) } opqP_opq_l5571(sk, i) >= none }
+  function opqP_opq_l5577(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l5577(sk, i) } opqP_opq_l5577(sk, i) >= none }
+  function opqP_opq_l5596(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l5596(sk, i) } opqP_opq_l5596(sk, i) >= none }
+  function opqP_opq_l5602(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l5602(sk, i) } opqP_opq_l5602(sk, i) >= none }
+  function opqP_opq_l5608(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l5608(sk, i) } opqP_opq_l5608(sk, i) >= none }
+  function opqP_opq_l5616(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l5616(sk, i) } opqP_opq_l5616(sk, i) >= none }
+  function opqP_opq_l5622(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l5622(sk, i) } opqP_opq_l5622(sk, i) >= none }
+  function opqP_opq_l6196(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l6196(sk, i) } opqP_opq_l6196(sk, i) >= none }
+  function opqP_opq_l6202(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l6202(sk, i) } opqP_opq_l6202(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -2519,6 +2701,12 @@ field mux_Handler_FnRlm: Ref
 field BoardMeta_HiddenThreads: Ref
 // *ThreadMeta, declared outside this file: its heap fields
 field ThreadMeta_AllReplies: Ref
+// *anon458135002e1e7254, declared outside this file: its heap fields
+// *anoncd1a5c5f9878378e, declared outside this file: its heap fields
+// *anon24a0da01f14f7bd9, declared outside this file: its heap fields
+// *anonf144ff391f7a317b, declared outside this file: its heap fields
+field anonf144ff391f7a317b_realm: Bool
+field anonf144ff391f7a317b_realmMembers: Bool
 // The package's own state; see globals.go.
 function globals(): Ref
 // gBannedUsers, declared in another file of this package.
@@ -2543,21 +2731,9 @@ method slot_reentry()
 // getThread, declared in a sibling file: no contract, so it promises nothing
 method getThread(a0: Ref, a1: Int)
   returns (r0: Ref, r1: Bool)
-// md_EscapeText, declared in package md: no contract, so it promises nothing
-method md_EscapeText(a0: Seq[Int])
-  returns (r0: Seq[Int])
-// md_H2, declared in package md: no contract, so it promises nothing
-method md_H2(a0: Seq[Int])
-  returns (r0: Seq[Int])
-// strings_Builder_WriteString, declared in package strings: no contract, so it promises nothing
-method strings_Builder_WriteString(a0: Ref, a1: Seq[Int])
-  returns (r0: Int, r1: Ref)
 // boards_PostStorage_Size, declared in package boards: no contract, so it promises nothing
 method boards_PostStorage_Size(a0: Ref)
   returns (r0: Int)
-// strings_Builder_String, declared in package strings: no contract, so it promises nothing
-method strings_Builder_String(a0: Ref)
-  returns (r0: Seq[Int])
 // renderTopLevelReplies, declared in a sibling file: no contract, so it promises nothing
 method renderTopLevelReplies(a0: Ref, a1: Seq[Int], a2: Seq[Int], a3: Int, a4: Ref)
   returns (r0: Seq[Int])
@@ -2573,9 +2749,6 @@ method getRoleBadge(a0: Ref)
 // time_Time_Format, declared in package time: no contract, so it promises nothing
 method time_Time_Format(a0: time_Time_v, a1: Seq[Int])
   returns (r0: Seq[Int])
-// md_Bold, declared in package md: no contract, so it promises nothing
-method md_Bold(a0: Seq[Int])
-  returns (r0: Seq[Int])
 // boards_IsThread, declared in package boards: no contract, so it promises nothing
 method boards_IsThread(a0: Ref)
   returns (r0: Bool)
@@ -2584,9 +2757,6 @@ method boards_ID_String(a0: Int)
   returns (r0: Seq[Int])
 // makeReplyURI, declared in a sibling file: no contract, so it promises nothing
 method makeReplyURI(a0: Ref)
-  returns (r0: Seq[Int])
-// md_Link, declared in package md: no contract, so it promises nothing
-method md_Link(a0: Seq[Int], a1: Seq[Int])
   returns (r0: Seq[Int])
 // makeFlaggingReasonsURI, declared in a sibling file: no contract, so it promises nothing
 method makeFlaggingReasonsURI(a0: Ref)
@@ -2627,9 +2797,6 @@ method makeEditPostURI(a0: Ref)
 // makeDeletePostURI, declared in a sibling file: no contract, so it promises nothing
 method makeDeletePostURI(a0: Ref)
   returns (r0: Seq[Int])
-// strings_Join, declared in package strings: no contract, so it promises nothing
-method strings_Join(a0: Ref, a1: Seq[Int])
-  returns (r0: Seq[Int])
 // maxRenderedBodies, declared in a sibling file: no contract, so it promises nothing
 method maxRenderedBodies()
   returns (r0: Int)
@@ -2653,12 +2820,6 @@ method mdform_Form_Input_8(a0: Ref, a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4
 // mdform_Form_Input_4, declared in package mdform: no contract, so it promises nothing
 method mdform_Form_Input_4(a0: Ref, a1: Seq[Int], a2: Seq[Int], a3: Seq[Int])
   returns (r0: Ref)
-// md_H1, declared in package md: no contract, so it promises nothing
-method md_H1(a0: Seq[Int])
-  returns (r0: Seq[Int])
-// md_Paragraph, declared in package md: no contract, so it promises nothing
-method md_Paragraph(a0: Seq[Int])
-  returns (r0: Seq[Int])
 // ufmt_Sprintf_3, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_3(a0: Seq[Int], a1: Ref, a2: Ref)
   returns (r0: Seq[Int])

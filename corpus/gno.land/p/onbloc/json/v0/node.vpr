@@ -277,6 +277,9 @@ domain Arr {
 
 // Sized integers: the VM wraps on overflow, and so does this model.
 function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
+function wrapI64(a: Int): Int
+  ensures inI64(result)
+{ inI64(a) ? a : (a + 9223372036854775808) % 18446744073709551616 - 9223372036854775808 }
 
 // Node: heap fields for *Node, an ADT for Node by value
 field Node_prev: Ref
@@ -291,6 +294,14 @@ field Node_modified: Bool
 adt Node_v {
   Node_v_mk(Node_v_prev: Ref, Node_v_next: Ref, Node_v_key: Ref, Node_v_data: Ref, Node_v_value: Ref, Node_v_nodeType: Int, Node_v_index: Ref, Node_v_borders: Seq[Int], Node_v_modified: Bool)
 }
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
 
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
@@ -311,6 +322,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
@@ -353,10 +382,137 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
-// buffer, declared in another package
-adt buffer_v {
-  buffer_v_mk(buffer_v_data: Ref, buffer_v_length: Int, buffer_v_index: Int, buffer_v_last: Int, buffer_v_state: Int, buffer_v_class: Int)
-}
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- std/bytes ----
+// Core bytes.Buffer and bytes slice helpers; every clause is restated in
+// oracle/bytes and run on the real GnoVM.
+
+method bytes_Buffer_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function bytes_Buffer_Len(b: Ref): Int
+  ensures result >= 0
+
+function bytes_Buffer_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method bytes_Buffer_Reset(b: Ref)
+  ensures true
+
+method bytes_Buffer_Grow(b: Ref, n: Int)
+  ensures true
+
+method bytes_NewBufferString(s: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+method bytes_Equal(a: Ref, b: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_Compare(a: Ref, b: Ref) returns (res0: Int)
+  ensures res0 == -(1) || res0 == 0 || res0 == 1
+
+method bytes_Contains(b: Ref, subslice: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasPrefix(s: Ref, prefix: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasSuffix(s: Ref, suffix: Ref) returns (res0: Bool)
+  ensures true
 
 // strings_Builder, declared in another package
 adt strings_Builder_v {
@@ -655,62 +811,56 @@ function strLit_006a067bb2ee4dbc(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l14(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l14(sk, i) } opqP_opq_l14(sk, i) >= none }
-  function opqP_opq_l27(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l27(sk, i) } opqP_opq_l27(sk, i) >= none }
-  function opqP_opq_l33(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l33(sk, i) } opqP_opq_l33(sk, i) >= none }
+  function opqP_opq_l19(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l19(sk, i) } opqP_opq_l19(sk, i) >= none }
+  function opqP_opq_l25(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l25(sk, i) } opqP_opq_l25(sk, i) >= none }
+  function opqP_opq_l31(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l31(sk, i) } opqP_opq_l31(sk, i) >= none }
   function opqP_opq_l39(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l39(sk, i) } opqP_opq_l39(sk, i) >= none }
-  function opqP_opq_l52(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l52(sk, i) } opqP_opq_l52(sk, i) >= none }
-  function opqP_opq_l58(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l58(sk, i) } opqP_opq_l58(sk, i) >= none }
-  function opqP_opq_l64(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l64(sk, i) } opqP_opq_l64(sk, i) >= none }
-  function opqP_opq_l71(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l71(sk, i) } opqP_opq_l71(sk, i) >= none }
-  function opqP_opq_l77(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l77(sk, i) } opqP_opq_l77(sk, i) >= none }
-  function opqP_opq_l83(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l83(sk, i) } opqP_opq_l83(sk, i) >= none }
-  function opqP_opq_l90(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l90(sk, i) } opqP_opq_l90(sk, i) >= none }
-  function opqP_opq_l96(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l96(sk, i) } opqP_opq_l96(sk, i) >= none }
-  function opqP_opq_l102(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l102(sk, i) } opqP_opq_l102(sk, i) >= none }
-  function opqP_opq_l108(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l108(sk, i) } opqP_opq_l108(sk, i) >= none }
-  function opqP_opq_l114(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l114(sk, i) } opqP_opq_l114(sk, i) >= none }
-  function opqP_opq_l120(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l120(sk, i) } opqP_opq_l120(sk, i) >= none }
-  function opqP_opq_l155(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l155(sk, i) } opqP_opq_l155(sk, i) >= none }
-  function opqP_opq_l161(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l161(sk, i) } opqP_opq_l161(sk, i) >= none }
-  function opqP_opq_l167(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l167(sk, i) } opqP_opq_l167(sk, i) >= none }
+  function opqP_opq_l45(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l45(sk, i) } opqP_opq_l45(sk, i) >= none }
+  function opqP_opq_l51(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l51(sk, i) } opqP_opq_l51(sk, i) >= none }
+  function opqP_opq_l86(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l86(sk, i) } opqP_opq_l86(sk, i) >= none }
+  function opqP_opq_l92(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l92(sk, i) } opqP_opq_l92(sk, i) >= none }
+  function opqP_opq_l98(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l98(sk, i) } opqP_opq_l98(sk, i) >= none }
+  function opqP_opq_l105(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l105(sk, i) } opqP_opq_l105(sk, i) >= none }
+  function opqP_opq_l111(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l111(sk, i) } opqP_opq_l111(sk, i) >= none }
+  function opqP_opq_l117(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l117(sk, i) } opqP_opq_l117(sk, i) >= none }
+  function opqP_opq_l123(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l123(sk, i) } opqP_opq_l123(sk, i) >= none }
+  function opqP_opq_l140(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l140(sk, i) } opqP_opq_l140(sk, i) >= none }
+  function opqP_opq_l146(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l146(sk, i) } opqP_opq_l146(sk, i) >= none }
+  function opqP_opq_l152(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l152(sk, i) } opqP_opq_l152(sk, i) >= none }
+  function opqP_opq_l162(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l162(sk, i) } opqP_opq_l162(sk, i) >= none }
+  function opqP_opq_l168(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l168(sk, i) } opqP_opq_l168(sk, i) >= none }
   function opqP_opq_l174(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l174(sk, i) } opqP_opq_l174(sk, i) >= none }
-  function opqP_opq_l180(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l180(sk, i) } opqP_opq_l180(sk, i) >= none }
-  function opqP_opq_l186(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l186(sk, i) } opqP_opq_l186(sk, i) >= none }
-  function opqP_opq_l192(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l192(sk, i) } opqP_opq_l192(sk, i) >= none }
+  function opqP_opq_l202(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l202(sk, i) } opqP_opq_l202(sk, i) >= none }
   function opqP_opq_l208(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l208(sk, i) } opqP_opq_l208(sk, i) >= none }
   function opqP_opq_l214(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l214(sk, i) } opqP_opq_l214(sk, i) >= none }
   function opqP_opq_l220(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l220(sk, i) } opqP_opq_l220(sk, i) >= none }
-  function opqP_opq_l227(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l227(sk, i) } opqP_opq_l227(sk, i) >= none }
-  function opqP_opq_l233(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l233(sk, i) } opqP_opq_l233(sk, i) >= none }
+  function opqP_opq_l226(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l226(sk, i) } opqP_opq_l226(sk, i) >= none }
+  function opqP_opq_l232(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l232(sk, i) } opqP_opq_l232(sk, i) >= none }
   function opqP_opq_l239(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l239(sk, i) } opqP_opq_l239(sk, i) >= none }
   function opqP_opq_l245(sk: Ref, i: Int): Perm
@@ -719,174 +869,112 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l251(sk, i) } opqP_opq_l251(sk, i) >= none }
   function opqP_opq_l257(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l257(sk, i) } opqP_opq_l257(sk, i) >= none }
-  function opqP_opq_l266(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l266(sk, i) } opqP_opq_l266(sk, i) >= none }
-  function opqP_opq_l272(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l272(sk, i) } opqP_opq_l272(sk, i) >= none }
-  function opqP_opq_l278(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l278(sk, i) } opqP_opq_l278(sk, i) >= none }
-  function opqP_opq_l284(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l284(sk, i) } opqP_opq_l284(sk, i) >= none }
-  function opqP_opq_l290(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l290(sk, i) } opqP_opq_l290(sk, i) >= none }
-  function opqP_opq_l296(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l296(sk, i) } opqP_opq_l296(sk, i) >= none }
-  function opqP_opq_l303(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l303(sk, i) } opqP_opq_l303(sk, i) >= none }
-  function opqP_opq_l309(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l309(sk, i) } opqP_opq_l309(sk, i) >= none }
-  function opqP_opq_l315(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l315(sk, i) } opqP_opq_l315(sk, i) >= none }
-  function opqP_opq_l343(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l343(sk, i) } opqP_opq_l343(sk, i) >= none }
-  function opqP_opq_l349(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l349(sk, i) } opqP_opq_l349(sk, i) >= none }
-  function opqP_opq_l355(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l355(sk, i) } opqP_opq_l355(sk, i) >= none }
-  function opqP_opq_l361(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l361(sk, i) } opqP_opq_l361(sk, i) >= none }
-  function opqP_opq_l367(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l367(sk, i) } opqP_opq_l367(sk, i) >= none }
-  function opqP_opq_l373(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l373(sk, i) } opqP_opq_l373(sk, i) >= none }
+  function opqP_opq_l263(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l263(sk, i) } opqP_opq_l263(sk, i) >= none }
+  function opqP_opq_l269(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l269(sk, i) } opqP_opq_l269(sk, i) >= none }
+  function opqP_opq_l275(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l275(sk, i) } opqP_opq_l275(sk, i) >= none }
+  function opqP_opq_l281(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l281(sk, i) } opqP_opq_l281(sk, i) >= none }
+  function opqP_opq_l287(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l287(sk, i) } opqP_opq_l287(sk, i) >= none }
+  function opqP_opq_l293(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l293(sk, i) } opqP_opq_l293(sk, i) >= none }
+  function opqP_opq_l299(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l299(sk, i) } opqP_opq_l299(sk, i) >= none }
+  function opqP_opq_l305(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l305(sk, i) } opqP_opq_l305(sk, i) >= none }
+  function opqP_opq_l311(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l311(sk, i) } opqP_opq_l311(sk, i) >= none }
+  function opqP_opq_l317(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l317(sk, i) } opqP_opq_l317(sk, i) >= none }
+  function opqP_opq_l323(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l323(sk, i) } opqP_opq_l323(sk, i) >= none }
+  function opqP_opq_l329(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l329(sk, i) } opqP_opq_l329(sk, i) >= none }
+  function opqP_opq_l335(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l335(sk, i) } opqP_opq_l335(sk, i) >= none }
+  function opqP_opq_l341(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l341(sk, i) } opqP_opq_l341(sk, i) >= none }
+  function opqP_opq_l356(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l356(sk, i) } opqP_opq_l356(sk, i) >= none }
+  function opqP_opq_l362(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l362(sk, i) } opqP_opq_l362(sk, i) >= none }
+  function opqP_opq_l368(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l368(sk, i) } opqP_opq_l368(sk, i) >= none }
+  function opqP_opq_l374(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l374(sk, i) } opqP_opq_l374(sk, i) >= none }
   function opqP_opq_l380(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l380(sk, i) } opqP_opq_l380(sk, i) >= none }
   function opqP_opq_l386(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l386(sk, i) } opqP_opq_l386(sk, i) >= none }
-  function opqP_opq_l392(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l392(sk, i) } opqP_opq_l392(sk, i) >= none }
-  function opqP_opq_l398(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l398(sk, i) } opqP_opq_l398(sk, i) >= none }
-  function opqP_opq_l404(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l404(sk, i) } opqP_opq_l404(sk, i) >= none }
-  function opqP_opq_l410(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l410(sk, i) } opqP_opq_l410(sk, i) >= none }
-  function opqP_opq_l416(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l416(sk, i) } opqP_opq_l416(sk, i) >= none }
-  function opqP_opq_l422(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l422(sk, i) } opqP_opq_l422(sk, i) >= none }
-  function opqP_opq_l428(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l428(sk, i) } opqP_opq_l428(sk, i) >= none }
+  function opqP_opq_l395(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l395(sk, i) } opqP_opq_l395(sk, i) >= none }
+  function opqP_opq_l401(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l401(sk, i) } opqP_opq_l401(sk, i) >= none }
+  function opqP_opq_l407(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l407(sk, i) } opqP_opq_l407(sk, i) >= none }
+  function opqP_opq_l413(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l413(sk, i) } opqP_opq_l413(sk, i) >= none }
+  function opqP_opq_l419(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l419(sk, i) } opqP_opq_l419(sk, i) >= none }
+  function opqP_opq_l425(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l425(sk, i) } opqP_opq_l425(sk, i) >= none }
   function opqP_opq_l434(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l434(sk, i) } opqP_opq_l434(sk, i) >= none }
   function opqP_opq_l440(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l440(sk, i) } opqP_opq_l440(sk, i) >= none }
   function opqP_opq_l446(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l446(sk, i) } opqP_opq_l446(sk, i) >= none }
-  function opqP_opq_l452(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l452(sk, i) } opqP_opq_l452(sk, i) >= none }
-  function opqP_opq_l458(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l458(sk, i) } opqP_opq_l458(sk, i) >= none }
-  function opqP_opq_l464(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l464(sk, i) } opqP_opq_l464(sk, i) >= none }
-  function opqP_opq_l470(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l470(sk, i) } opqP_opq_l470(sk, i) >= none }
-  function opqP_opq_l476(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l476(sk, i) } opqP_opq_l476(sk, i) >= none }
-  function opqP_opq_l482(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l482(sk, i) } opqP_opq_l482(sk, i) >= none }
-  function opqP_opq_l497(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l497(sk, i) } opqP_opq_l497(sk, i) >= none }
-  function opqP_opq_l503(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l503(sk, i) } opqP_opq_l503(sk, i) >= none }
-  function opqP_opq_l509(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l509(sk, i) } opqP_opq_l509(sk, i) >= none }
-  function opqP_opq_l517(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l517(sk, i) } opqP_opq_l517(sk, i) >= none }
-  function opqP_opq_l523(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l523(sk, i) } opqP_opq_l523(sk, i) >= none }
-  function opqP_opq_l529(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l529(sk, i) } opqP_opq_l529(sk, i) >= none }
-  function opqP_opq_l536(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l536(sk, i) } opqP_opq_l536(sk, i) >= none }
-  function opqP_opq_l542(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l542(sk, i) } opqP_opq_l542(sk, i) >= none }
-  function opqP_opq_l548(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l548(sk, i) } opqP_opq_l548(sk, i) >= none }
-  function opqP_opq_l554(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l554(sk, i) } opqP_opq_l554(sk, i) >= none }
-  function opqP_opq_l560(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l560(sk, i) } opqP_opq_l560(sk, i) >= none }
-  function opqP_opq_l566(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l566(sk, i) } opqP_opq_l566(sk, i) >= none }
+  function opqP_opq_l453(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l453(sk, i) } opqP_opq_l453(sk, i) >= none }
+  function opqP_opq_l459(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l459(sk, i) } opqP_opq_l459(sk, i) >= none }
+  function opqP_opq_l465(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l465(sk, i) } opqP_opq_l465(sk, i) >= none }
+  function opqP_opq_l494(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l494(sk, i) } opqP_opq_l494(sk, i) >= none }
+  function opqP_opq_l500(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l500(sk, i) } opqP_opq_l500(sk, i) >= none }
+  function opqP_opq_l506(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l506(sk, i) } opqP_opq_l506(sk, i) >= none }
+  function opqP_opq_l514(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l514(sk, i) } opqP_opq_l514(sk, i) >= none }
+  function opqP_opq_l520(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l520(sk, i) } opqP_opq_l520(sk, i) >= none }
+  function opqP_opq_l526(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l526(sk, i) } opqP_opq_l526(sk, i) >= none }
+  function opqP_opq_l533(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l533(sk, i) } opqP_opq_l533(sk, i) >= none }
+  function opqP_opq_l539(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l539(sk, i) } opqP_opq_l539(sk, i) >= none }
+  function opqP_opq_l545(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l545(sk, i) } opqP_opq_l545(sk, i) >= none }
+  function opqP_opq_l555(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l555(sk, i) } opqP_opq_l555(sk, i) >= none }
+  function opqP_opq_l561(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l561(sk, i) } opqP_opq_l561(sk, i) >= none }
+  function opqP_opq_l567(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l567(sk, i) } opqP_opq_l567(sk, i) >= none }
   function opqP_opq_l575(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l575(sk, i) } opqP_opq_l575(sk, i) >= none }
   function opqP_opq_l581(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l581(sk, i) } opqP_opq_l581(sk, i) >= none }
   function opqP_opq_l587(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l587(sk, i) } opqP_opq_l587(sk, i) >= none }
+  function opqP_opq_l598(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l598(sk, i) } opqP_opq_l598(sk, i) >= none }
   function opqP_opq_l604(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l604(sk, i) } opqP_opq_l604(sk, i) >= none }
   function opqP_opq_l610(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l610(sk, i) } opqP_opq_l610(sk, i) >= none }
-  function opqP_opq_l616(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l616(sk, i) } opqP_opq_l616(sk, i) >= none }
-  function opqP_opq_l625(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l625(sk, i) } opqP_opq_l625(sk, i) >= none }
-  function opqP_opq_l631(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l631(sk, i) } opqP_opq_l631(sk, i) >= none }
-  function opqP_opq_l637(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l637(sk, i) } opqP_opq_l637(sk, i) >= none }
-  function opqP_opq_l647(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l647(sk, i) } opqP_opq_l647(sk, i) >= none }
-  function opqP_opq_l653(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l653(sk, i) } opqP_opq_l653(sk, i) >= none }
-  function opqP_opq_l659(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l659(sk, i) } opqP_opq_l659(sk, i) >= none }
-  function opqP_opq_l670(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l670(sk, i) } opqP_opq_l670(sk, i) >= none }
-  function opqP_opq_l676(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l676(sk, i) } opqP_opq_l676(sk, i) >= none }
-  function opqP_opq_l682(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l682(sk, i) } opqP_opq_l682(sk, i) >= none }
-  function opqP_opq_l693(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l693(sk, i) } opqP_opq_l693(sk, i) >= none }
-  function opqP_opq_l699(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l699(sk, i) } opqP_opq_l699(sk, i) >= none }
-  function opqP_opq_l705(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l705(sk, i) } opqP_opq_l705(sk, i) >= none }
-  function opqP_opq_l714(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l714(sk, i) } opqP_opq_l714(sk, i) >= none }
-  function opqP_opq_l720(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l720(sk, i) } opqP_opq_l720(sk, i) >= none }
-  function opqP_opq_l726(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l726(sk, i) } opqP_opq_l726(sk, i) >= none }
-  function opqP_opq_l737(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l737(sk, i) } opqP_opq_l737(sk, i) >= none }
-  function opqP_opq_l743(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l743(sk, i) } opqP_opq_l743(sk, i) >= none }
-  function opqP_opq_l749(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l749(sk, i) } opqP_opq_l749(sk, i) >= none }
-  function opqP_opq_l756(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l756(sk, i) } opqP_opq_l756(sk, i) >= none }
-  function opqP_opq_l762(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l762(sk, i) } opqP_opq_l762(sk, i) >= none }
-  function opqP_opq_l768(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l768(sk, i) } opqP_opq_l768(sk, i) >= none }
-  function opqP_opq_l775(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l775(sk, i) } opqP_opq_l775(sk, i) >= none }
-  function opqP_opq_l781(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l781(sk, i) } opqP_opq_l781(sk, i) >= none }
-  function opqP_opq_l787(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l787(sk, i) } opqP_opq_l787(sk, i) >= none }
-  function opqP_opq_l794(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l794(sk, i) } opqP_opq_l794(sk, i) >= none }
-  function opqP_opq_l800(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l800(sk, i) } opqP_opq_l800(sk, i) >= none }
-  function opqP_opq_l806(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l806(sk, i) } opqP_opq_l806(sk, i) >= none }
-  function opqP_opq_l817(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l817(sk, i) } opqP_opq_l817(sk, i) >= none }
-  function opqP_opq_l823(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l823(sk, i) } opqP_opq_l823(sk, i) >= none }
-  function opqP_opq_l829(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l829(sk, i) } opqP_opq_l829(sk, i) >= none }
-  function opqP_opq_l840(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l840(sk, i) } opqP_opq_l840(sk, i) >= none }
-  function opqP_opq_l846(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l846(sk, i) } opqP_opq_l846(sk, i) >= none }
-  function opqP_opq_l852(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l852(sk, i) } opqP_opq_l852(sk, i) >= none }
+  function opqP_opq_l621(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l621(sk, i) } opqP_opq_l621(sk, i) >= none }
+  function opqP_opq_l627(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l627(sk, i) } opqP_opq_l627(sk, i) >= none }
+  function opqP_opq_l633(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l633(sk, i) } opqP_opq_l633(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -899,9 +987,11 @@ field buffer_state: Int
 field buffer_class: Int
 // errKeyRequired, a package-level variable: any value of its type
 function glob_errKeyRequired(): Ref
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
-  returns (r0: Ref)
+// errNilNode, a package-level variable: any value of its type
+function glob_errNilNode(): Ref
+// ValueType_String, declared in a sibling file: no contract, so it promises nothing
+method ValueType_String(a0: Int)
+  returns (r0: Seq[Int])
 // errEmptyBooleanNode, a package-level variable: any value of its type
 function glob_errEmptyBooleanNode(): Ref
 // errEmptyByteSlice, a package-level variable: any value of its type
@@ -928,8 +1018,6 @@ function glob_errInvalidToken(): Ref
 function glob_errMalformedBooleanValue(): Ref
 // errMultipleDecimalPoints, a package-level variable: any value of its type
 function glob_errMultipleDecimalPoints(): Ref
-// errNilNode, a package-level variable: any value of its type
-function glob_errNilNode(): Ref
 // errNonDigitCharacters, a package-level variable: any value of its type
 function glob_errNonDigitCharacters(): Ref
 // errNotArrayNode, a package-level variable: any value of its type
@@ -959,9 +1047,6 @@ function glob_trueLiteral(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// ValueType_String, declared in a sibling file: no contract, so it promises nothing
-method ValueType_String(a0: Int)
-  returns (r0: Seq[Int])
 // ufmt_Errorf_2, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Errorf_2(a0: Seq[Int], a1: Ref)
   returns (r0: Ref)
@@ -990,14 +1075,82 @@ method error_Error(a0: Ref)
 // *strings_Builder, declared outside this file: its heap fields
 field strings_Builder_addr: Ref
 field strings_Builder_buf: Ref
-// strings_Builder_WriteString, declared in package strings: no contract, so it promises nothing
-method strings_Builder_WriteString(a0: Ref, a1: Seq[Int])
-  returns (r0: Int, r1: Ref)
-// strings_Builder_String, declared in package strings: no contract, so it promises nothing
-method strings_Builder_String(a0: Ref)
-  returns (r0: Seq[Int])
+
+method NewNode(prev: Ref, b: Ref, typ: Int, key: Ref) returns (res0: Ref, res1: Ref)
+  requires acc(key.ptr_Ref, 1/2)
+  requires b != null
+  requires key != null
+  requires acc(b.buffer_data, 1/2) && acc(b.buffer_data.slice_arr, 1/2) && acc(b.buffer_data.slice_off, 1/2) && acc(b.buffer_data.slice_len, 1/2) && acc(b.buffer_data.slice_cap, 1/2) && b.buffer_data.slice_off >= 0 && 0 <= b.buffer_data.slice_len && b.buffer_data.slice_len <= b.buffer_data.slice_cap && acc(b.buffer_index, 1/2)
+  requires (prev != null ==> acc(prev.Node_nodeType, 1/2) && acc(prev.Node_next) && acc(prev.Node_next.map_Str_Ref))
+  ensures acc(key.ptr_Ref, 1/2)
+  ensures (res1 != null ==> res0 == null)
+  ensures (res1 == null ==> res0 != null && res0.Node_nodeType == typ && res0.Node_prev == prev)
+{
+  var tmp3: Ref
+  var curr: Ref
+  var tmp4: Ref
+  var tmp5: Bool
+  var size_c: Ref
+  var tmp6: Ref
+  var tmp7: Seq[Int]
+  var tmp8: Bool
+  var tmp9: Ref
+  inhale perm(prev.Node_nodeType) > none ==> inI64(prev.Node_nodeType)
+  inhale inI64(typ)
+  inhale inI64(b.buffer_index)
+  tmp3 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp3) == 1
+  tmp3.Node_prev := prev
+  tmp3.Node_next := null
+  tmp3.Node_key := key.ptr_Ref
+  tmp3.Node_data := b.buffer_data
+  tmp3.Node_value := null
+  tmp3.Node_nodeType := typ
+  tmp3.Node_index := null
+  tmp3.Node_borders := Seq(b.buffer_index, 0)
+  tmp3.Node_modified := false
+  curr := tmp3
+  if (((typ == 4) || (typ == 5))) {
+    tmp4 := new(map_Str_Ref)
+    tmp4.map_Str_Ref := Map[Seq[Int], Ref]()
+    curr.Node_next := tmp4
+  }
+  if ((prev != null)) {
+    tmp5 := Node_IsArray(prev)
+    if (tmp5) {
+      size_c := new(ptr_Int)
+      inhale |prev.Node_next.map_Str_Ref| <= 9223372036854775807
+      size_c.ptr_Int := |prev.Node_next.map_Str_Ref|
+      curr.Node_index := size_c
+      tmp6 := prev.Node_next
+      inhale inI64(size_c.ptr_Int)
+      tmp7 := strconv_Itoa(size_c.ptr_Int)
+      tmp6.map_Str_Ref := tmp6.map_Str_Ref[tmp7 := curr]
+    } else {
+      tmp8 := Node_IsObject(prev)
+      if (tmp8) {
+        if ((key == null)) {
+          res0 := null
+          res1 := glob_errKeyRequired()
+          goto ret_end
+        }
+        prev.Node_next.map_Str_Ref := prev.Node_next.map_Str_Ref[key.ptr_Ref.ptr_Str := curr]
+      } else {
+        res0 := null
+        tmp9 := errors_New(strLit_65b5b7a4711ba7b8())
+        res1 := tmp9
+        goto ret_end
+      }
+    }
+  }
+  res0 := curr
+  res1 := null
+  label ret_end
+}
 
 method Node_load(n: Ref) returns (res0: Ref)
+  requires acc(n.Node_value, 1/2)
+  ensures acc(n.Node_value, 1/2)
 {
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
   res0 := n.Node_value
@@ -1033,7 +1186,7 @@ method Node_HasKey(n: Ref, key: Seq[Int]) returns (res0: Bool)
   ensures (n != null && (key in domain(n.Node_next.map_Str_Ref) ? n.Node_next.map_Str_Ref[key] : null) != null ==> res0)
   ensures (n != null && !(res0) ==> (key in domain(n.Node_next.map_Str_Ref) ? n.Node_next.map_Str_Ref[key] : null) == null)
 {
-  var tmp43: Ref
+  var tmp10: Ref
   var ok: Bool
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
   if ((n == null)) {
@@ -1041,7 +1194,7 @@ method Node_HasKey(n: Ref, key: Seq[Int]) returns (res0: Bool)
     goto ret_end
   }
   ok := (key in domain(n.Node_next.map_Str_Ref))
-  tmp43 := (ok ? n.Node_next.map_Str_Ref[key] : null)
+  tmp10 := (ok ? n.Node_next.map_Str_Ref[key] : null)
   res0 := ok
   label ret_end
 }
@@ -1102,27 +1255,92 @@ method Node_Index(n: Ref) returns (res0: Int)
   label ret_end
 }
 
+method Node_MustIndex(n: Ref, expectIdx: Int) returns (res0: Ref)
+  requires n != null && n.Node_nodeType == 5
+  requires acc(n.Node_nodeType, 1/2) && acc(n.Node_next, 1/2) && acc(n.Node_next.map_Str_Ref, 1/2)
+  ensures (expectIdx >= 0 ==> res0 == (strconv_Itoa(expectIdx) in domain(n.Node_next.map_Str_Ref) ? n.Node_next.map_Str_Ref[strconv_Itoa(expectIdx)] : null))
+{
+  var val: Ref
+  var err: Ref
+  inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
+  inhale inI64(expectIdx)
+  val, err := Node_GetIndex(n, expectIdx)
+  if ((err != null)) {
+    assume false // panic
+  }
+  res0 := val
+}
+
+method Node_GetIndex(n: Ref, idx: Int) returns (res0: Ref, res1: Ref)
+  requires (n != null ==> acc(n.Node_nodeType, 1/2) && acc(n.Node_next, 1/2) && acc(n.Node_next.map_Str_Ref, 1/2))
+  ensures (res1 != null ==> res0 == null)
+  ensures (res1 == null ==> n != null && n.Node_nodeType == 5)
+  ensures (res1 == null && idx >= 0 ==> res0 == (strconv_Itoa(idx) in domain(n.Node_next.map_Str_Ref) ? n.Node_next.map_Str_Ref[strconv_Itoa(idx)] : null))
+{
+  var idx_l: Int
+  var tmp153: Bool
+  var tmp154: Int
+  var tmp155: Ref
+  var child: Ref
+  var ok: Bool
+  inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
+  inhale inI64(idx)
+  idx_l := idx
+  if ((n == null)) {
+    res0 := null
+    res1 := glob_errNilNode()
+    goto ret_end
+  }
+  tmp153 := Node_IsArray(n)
+  if ((!tmp153)) {
+    res0 := null
+    res1 := glob_errNotArrayNode()
+    goto ret_end
+  }
+  tmp154 := Node_Size(n)
+  if ((idx_l > tmp154)) {
+    res0 := null
+    tmp155 := errors_New(strLit_c83d480ca088b38d())
+    res1 := tmp155
+    goto ret_end
+  }
+  if ((idx_l < 0)) {
+    inhale |n.Node_next.map_Str_Ref| <= 9223372036854775807
+    idx_l := wrapI64(idx_l + (|n.Node_next.map_Str_Ref|))
+  }
+  ok := (strconv_Itoa(idx_l) in domain(n.Node_next.map_Str_Ref))
+  child := (ok ? n.Node_next.map_Str_Ref[strconv_Itoa(idx_l)] : null)
+  if ((!ok)) {
+    res0 := null
+    res1 := glob_errIndexNotFound()
+    goto ret_end
+  }
+  res0 := child
+  res1 := null
+  label ret_end
+}
+
 method NullNode(key: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Node_nodeType == 7
   ensures acc(res0.Node_key) && acc(res0.Node_value) && acc(res0.Node_nodeType) && acc(res0.Node_modified)
   ensures res0.Node_value == null && res0.Node_modified
 {
   var key_c: Ref
-  var tmp316: Ref
+  var tmp175: Ref
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp316 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp316) == 1
-  tmp316.Node_prev := null
-  tmp316.Node_next := null
-  tmp316.Node_key := key_c
-  tmp316.Node_data := null
-  tmp316.Node_value := null
-  tmp316.Node_nodeType := 7
-  tmp316.Node_index := null
-  tmp316.Node_borders := Seq(0, 0)
-  tmp316.Node_modified := true
-  res0 := tmp316
+  tmp175 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp175) == 1
+  tmp175.Node_prev := null
+  tmp175.Node_next := null
+  tmp175.Node_key := key_c
+  tmp175.Node_data := null
+  tmp175.Node_value := null
+  tmp175.Node_nodeType := 7
+  tmp175.Node_index := null
+  tmp175.Node_borders := Seq(0, 0)
+  tmp175.Node_modified := true
+  res0 := tmp175
 }
 
 method NumberNode(key: Seq[Int], value: Flt) returns (res0: Ref)
@@ -1131,21 +1349,21 @@ method NumberNode(key: Seq[Int], value: Flt) returns (res0: Ref)
   ensures res0.Node_value == boxFlt(value) && res0.Node_modified
 {
   var key_c: Ref
-  var tmp317: Ref
+  var tmp176: Ref
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp317 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp317) == 1
-  tmp317.Node_prev := null
-  tmp317.Node_next := null
-  tmp317.Node_key := key_c
-  tmp317.Node_data := null
-  tmp317.Node_value := boxFlt(value)
-  tmp317.Node_nodeType := 2
-  tmp317.Node_index := null
-  tmp317.Node_borders := Seq(0, 0)
-  tmp317.Node_modified := true
-  res0 := tmp317
+  tmp176 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp176) == 1
+  tmp176.Node_prev := null
+  tmp176.Node_next := null
+  tmp176.Node_key := key_c
+  tmp176.Node_data := null
+  tmp176.Node_value := boxFlt(value)
+  tmp176.Node_nodeType := 2
+  tmp176.Node_index := null
+  tmp176.Node_borders := Seq(0, 0)
+  tmp176.Node_modified := true
+  res0 := tmp176
 }
 
 method StringNode(key: Seq[Int], value: Seq[Int]) returns (res0: Ref)
@@ -1154,21 +1372,21 @@ method StringNode(key: Seq[Int], value: Seq[Int]) returns (res0: Ref)
   ensures res0.Node_value == boxStr(value) && res0.Node_modified
 {
   var key_c: Ref
-  var tmp318: Ref
+  var tmp177: Ref
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp318 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp318) == 1
-  tmp318.Node_prev := null
-  tmp318.Node_next := null
-  tmp318.Node_key := key_c
-  tmp318.Node_data := null
-  tmp318.Node_value := boxStr(value)
-  tmp318.Node_nodeType := 1
-  tmp318.Node_index := null
-  tmp318.Node_borders := Seq(0, 0)
-  tmp318.Node_modified := true
-  res0 := tmp318
+  tmp177 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp177) == 1
+  tmp177.Node_prev := null
+  tmp177.Node_next := null
+  tmp177.Node_key := key_c
+  tmp177.Node_data := null
+  tmp177.Node_value := boxStr(value)
+  tmp177.Node_nodeType := 1
+  tmp177.Node_index := null
+  tmp177.Node_borders := Seq(0, 0)
+  tmp177.Node_modified := true
+  res0 := tmp177
 }
 
 method BoolNode(key: Seq[Int], value: Bool) returns (res0: Ref)
@@ -1177,21 +1395,21 @@ method BoolNode(key: Seq[Int], value: Bool) returns (res0: Ref)
   ensures res0.Node_value == boxBool(value) && res0.Node_modified
 {
   var key_c: Ref
-  var tmp319: Ref
+  var tmp178: Ref
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp319 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp319) == 1
-  tmp319.Node_prev := null
-  tmp319.Node_next := null
-  tmp319.Node_key := key_c
-  tmp319.Node_data := null
-  tmp319.Node_value := boxBool(value)
-  tmp319.Node_nodeType := 6
-  tmp319.Node_index := null
-  tmp319.Node_borders := Seq(0, 0)
-  tmp319.Node_modified := true
-  res0 := tmp319
+  tmp178 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp178) == 1
+  tmp178.Node_prev := null
+  tmp178.Node_next := null
+  tmp178.Node_key := key_c
+  tmp178.Node_data := null
+  tmp178.Node_value := boxBool(value)
+  tmp178.Node_nodeType := 6
+  tmp178.Node_index := null
+  tmp178.Node_borders := Seq(0, 0)
+  tmp178.Node_modified := true
+  res0 := tmp178
 }
 
 method ArrayNode(key: Seq[Int], value: Ref) returns (res0: Ref)
@@ -1201,64 +1419,64 @@ method ArrayNode(key: Seq[Int], value: Ref) returns (res0: Ref)
   ensures |res0.Node_next.map_Str_Ref| == value.slice_len
 {
   var key_c: Ref
-  var tmp320: Ref
+  var tmp179: Ref
   var curr: Ref
-  var tmp321: Ref
-  var tmp322: Ref
-  var tmp323: Int
+  var tmp180: Ref
+  var tmp181: Ref
+  var tmp182: Int
   var i: Int
-  var tmp324: Perm
-  var tmp325: Perm
-  var tmp326: Perm
-  var tmp327: Perm
+  var tmp183: Perm
+  var tmp184: Perm
+  var tmp185: Perm
+  var tmp186: Perm
   var v: Ref
   var idx_c: Ref
-  var tmp329: Ref
-  var tmp330: Seq[Int]
+  var tmp188: Ref
+  var tmp189: Seq[Int]
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp320 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp320) == 1
-  tmp320.Node_prev := null
-  tmp320.Node_next := null
-  tmp320.Node_key := key_c
-  tmp320.Node_data := null
-  tmp320.Node_value := null
-  tmp320.Node_nodeType := 5
-  tmp320.Node_index := null
-  tmp320.Node_borders := Seq(0, 0)
-  tmp320.Node_modified := true
-  curr := tmp320
-  tmp321 := new(map_Str_Ref)
-  tmp321.map_Str_Ref := Map[Seq[Int], Ref]()
-  curr.Node_next := tmp321
+  tmp179 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp179) == 1
+  tmp179.Node_prev := null
+  tmp179.Node_next := null
+  tmp179.Node_key := key_c
+  tmp179.Node_data := null
+  tmp179.Node_value := null
+  tmp179.Node_nodeType := 5
+  tmp179.Node_index := null
+  tmp179.Node_borders := Seq(0, 0)
+  tmp179.Node_modified := true
+  curr := tmp179
+  tmp180 := new(map_Str_Ref)
+  tmp180.map_Str_Ref := Map[Seq[Int], Ref]()
+  curr.Node_next := tmp180
   if ((value != null)) {
     curr.Node_value := value
-    tmp322 := value
-    tmp323 := tmp322.slice_len
-    inhale 0 <= tmp323 && tmp323 <= 9223372036854775807
+    tmp181 := value
+    tmp182 := tmp181.slice_len
+    inhale 0 <= tmp182 && tmp182 <= 9223372036854775807
     i := 0
-    tmp324 := perm(tmp322.slice_arr)
-    tmp325 := perm(tmp322.slice_off)
-    tmp326 := perm(tmp322.slice_len)
-    tmp327 := perm(tmp322.slice_cap)
-    while (i < tmp323)
-      invariant tmp324 >= none && acc(tmp322.slice_arr, tmp324)
-      invariant tmp325 >= none && acc(tmp322.slice_off, tmp325)
-      invariant tmp326 >= none && acc(tmp322.slice_len, tmp326)
-      invariant tmp327 >= none && acc(tmp322.slice_cap, tmp327)
-      invariant tmp322.slice_off >= 0 && 0 <= tmp322.slice_len && tmp322.slice_len <= tmp322.slice_cap
-      invariant forall q328: Int :: { aloc(tmp322.slice_arr, q328) } tmp322.slice_off <= q328 && q328 < tmp322.slice_off + tmp322.slice_cap ==> acc(aloc(tmp322.slice_arr, q328).elem_Ref, tmp324)
-      invariant tmp323 == tmp322.slice_len
+    tmp183 := perm(tmp181.slice_arr)
+    tmp184 := perm(tmp181.slice_off)
+    tmp185 := perm(tmp181.slice_len)
+    tmp186 := perm(tmp181.slice_cap)
+    while (i < tmp182)
+      invariant tmp183 >= none && acc(tmp181.slice_arr, tmp183)
+      invariant tmp184 >= none && acc(tmp181.slice_off, tmp184)
+      invariant tmp185 >= none && acc(tmp181.slice_len, tmp185)
+      invariant tmp186 >= none && acc(tmp181.slice_cap, tmp186)
+      invariant tmp181.slice_off >= 0 && 0 <= tmp181.slice_len && tmp181.slice_len <= tmp181.slice_cap
+      invariant forall q187: Int :: { aloc(tmp181.slice_arr, q187) } tmp181.slice_off <= q187 && q187 < tmp181.slice_off + tmp181.slice_cap ==> acc(aloc(tmp181.slice_arr, q187).elem_Ref, tmp183)
+      invariant tmp182 == tmp181.slice_len
       invariant 0 <= i
     {
-      v := aloc(tmp322.slice_arr, tmp322.slice_off + i).elem_Ref
-      inhale 0 <= tmp323 && tmp323 <= 9223372036854775807
+      v := aloc(tmp181.slice_arr, tmp181.slice_off + i).elem_Ref
+      inhale 0 <= tmp182 && tmp182 <= 9223372036854775807
       idx_c := new(ptr_Int)
       idx_c.ptr_Int := i
-      tmp329 := curr.Node_next
-      tmp330 := strconv_Itoa(i)
-      tmp329.map_Str_Ref := tmp329.map_Str_Ref[tmp330 := v]
+      tmp188 := curr.Node_next
+      tmp189 := strconv_Itoa(i)
+      tmp188.map_Str_Ref := tmp188.map_Str_Ref[tmp189 := v]
       v.Node_prev := curr
       v.Node_index := idx_c
       i := i + 1
@@ -1273,48 +1491,48 @@ method ObjectNode(key: Seq[Int], value: Ref) returns (res0: Ref)
   ensures |res0.Node_next.map_Str_Ref| == |value.map_Str_Ref|
 {
   var key_c: Ref
-  var tmp331: Ref
+  var tmp190: Ref
   var curr: Ref
-  var tmp332: Seq[Seq[Int]]
-  var tmp333: Int
+  var tmp191: Seq[Seq[Int]]
+  var tmp192: Int
   var key_s: Seq[Int]
   var val: Ref
   var vkey_c: Ref
-  var tmp334: Ref
+  var tmp193: Ref
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp331 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp331) == 1
-  tmp331.Node_prev := null
-  tmp331.Node_next := value
-  tmp331.Node_key := key_c
-  tmp331.Node_data := null
-  tmp331.Node_value := null
-  tmp331.Node_nodeType := 4
-  tmp331.Node_index := null
-  tmp331.Node_borders := Seq(0, 0)
-  tmp331.Node_modified := true
-  curr := tmp331
+  tmp190 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp190) == 1
+  tmp190.Node_prev := null
+  tmp190.Node_next := value
+  tmp190.Node_key := key_c
+  tmp190.Node_data := null
+  tmp190.Node_value := null
+  tmp190.Node_nodeType := 4
+  tmp190.Node_index := null
+  tmp190.Node_borders := Seq(0, 0)
+  tmp190.Node_modified := true
+  curr := tmp190
   if ((value != null)) {
     curr.Node_value := value
-    tmp332 := enum(value.map_Str_Ref)
-    tmp333 := 0
-    while (tmp333 < |tmp332|)
-      invariant 0 <= tmp333
-      invariant tmp332 == enum(value.map_Str_Ref)
+    tmp191 := enum(value.map_Str_Ref)
+    tmp192 := 0
+    while (tmp192 < |tmp191|)
+      invariant 0 <= tmp192
+      invariant tmp191 == enum(value.map_Str_Ref)
     {
-      key_s := tmp332[tmp333]
+      key_s := tmp191[tmp192]
       val := value.map_Str_Ref[key_s]
       vkey_c := new(ptr_Str)
       vkey_c.ptr_Str := key_s
       val.Node_prev := curr
       val.Node_key := vkey_c
-      tmp333 := tmp333 + 1
+      tmp192 := tmp192 + 1
     }
   } else {
-    tmp334 := new(map_Str_Ref)
-    tmp334.map_Str_Ref := Map[Seq[Int], Ref]()
-    curr.Node_next := tmp334
+    tmp193 := new(map_Str_Ref)
+    tmp193.map_Str_Ref := Map[Seq[Int], Ref]()
+    curr.Node_next := tmp193
   }
   res0 := curr
 }
@@ -1380,6 +1598,8 @@ method Node_IsNumber(n: Ref) returns (res0: Bool)
 }
 
 method Node_ready(n: Ref) returns (res0: Bool)
+  requires acc(n.Node_borders, 1/2)
+  ensures acc(n.Node_borders, 1/2)
 {
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
   inhale inI64(n.Node_borders[1])
@@ -1387,24 +1607,26 @@ method Node_ready(n: Ref) returns (res0: Bool)
 }
 
 method Node_source(n: Ref) returns (res0: Ref)
+  requires acc(n.Node_data, 1/2) && acc(n.Node_data.slice_arr, 1/2) && acc(n.Node_data.slice_off, 1/2) && acc(n.Node_data.slice_len, 1/2) && acc(n.Node_data.slice_cap, 1/2) && n.Node_data.slice_off >= 0 && 0 <= n.Node_data.slice_len && n.Node_data.slice_len <= n.Node_data.slice_cap && acc(n.Node_borders, 1/2) && acc(n.Node_modified, 1/2)
+  ensures acc(n.Node_data, 1/2) && acc(n.Node_data.slice_arr, 1/2) && acc(n.Node_data.slice_off, 1/2) && acc(n.Node_data.slice_len, 1/2) && acc(n.Node_data.slice_cap, 1/2) && n.Node_data.slice_off >= 0 && 0 <= n.Node_data.slice_len && n.Node_data.slice_len <= n.Node_data.slice_cap && acc(n.Node_borders, 1/2) && acc(n.Node_modified, 1/2)
 {
-  var tmp335: Bool
-  var tmp336: Ref
+  var tmp194: Bool
+  var tmp195: Ref
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
   if ((n == null)) {
     res0 := null
     goto ret_end
   }
-  tmp335 := Node_ready(n)
-  if (((tmp335 && (!n.Node_modified)) && (n.Node_data != null))) {
+  tmp194 := Node_ready(n)
+  if (((tmp194 && (!n.Node_modified)) && (n.Node_data != null))) {
     inhale inI64(n.Node_borders[0])
     inhale inI64(n.Node_borders[1])
-    tmp336 := new(slice_arr, slice_off, slice_len, slice_cap)
-    tmp336.slice_arr := n.Node_data.slice_arr
-    tmp336.slice_off := n.Node_data.slice_off + n.Node_borders[0]
-    tmp336.slice_len := n.Node_borders[1] - n.Node_borders[0]
-    tmp336.slice_cap := n.Node_data.slice_cap - n.Node_borders[0]
-    res0 := tmp336
+    tmp195 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp195.slice_arr := n.Node_data.slice_arr
+    tmp195.slice_off := n.Node_data.slice_off + n.Node_borders[0]
+    tmp195.slice_len := n.Node_borders[1] - n.Node_borders[0]
+    tmp195.slice_cap := n.Node_data.slice_cap - n.Node_borders[0]
+    res0 := tmp195
     goto ret_end
   }
   res0 := null
@@ -1433,15 +1655,15 @@ method Node_GetNull(n: Ref) returns (res0: Ref, res1: Ref)
   ensures res0 == null
   ensures (res1 == null ==> n != null && n.Node_nodeType == 7)
 {
-  var tmp337: Bool
+  var tmp196: Bool
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
   if ((n == null)) {
     res0 := null
     res1 := glob_errNilNode()
     goto ret_end
   }
-  tmp337 := Node_IsNull(n)
-  if ((!tmp337)) {
+  tmp196 := Node_IsNull(n)
+  if ((!tmp196)) {
     res0 := null
     res1 := glob_errNotNullNode()
     goto ret_end
@@ -1466,66 +1688,61 @@ method Node_MustNull(n: Ref) returns (res0: Ref)
   res0 := v
 }
 
-method Node_mark(n: Ref)
+method Node_Path(n: Ref) returns (res0: Seq[Int])
+  requires (n != null ==> acc(n.Node_prev, 1/2) && acc(n.Node_key, 1/2) && acc(n.Node_index, 1/2))
+  ensures (n == null ==> res0 == Seq[Int]())
+  ensures (n != null && n.Node_prev == null ==> res0 == Seq(36))
 {
-  var node: Ref
+  var sb_c: Ref
+  var tmp473: Int
+  var tmp474: Ref
+  var tmp475: Seq[Int]
+  var tmp476: Int
+  var tmp477: Ref
+  var tmp478: Seq[Int]
+  var tmp479: Int
+  var tmp480: Ref
+  var tmp481: Int
+  var tmp482: Int
+  var tmp483: Ref
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
-  node := n
-  while (((node != null) && (!node.Node_modified)))
-  {
-    node.Node_modified := true
-    node := node.Node_prev
+  if ((n == null)) {
+    res0 := Seq[Int]()
+    goto ret_end
   }
+  sb_c := new(strings_Builder_addr, strings_Builder_buf)
+  inhale typeOf(sb_c) == 4
+  sb_c.strings_Builder_addr := null
+  sb_c.strings_Builder_buf := null
+  if ((n.Node_prev == null)) {
+    tmp473, tmp474 := strings_Builder_WriteString(sb_c, Seq(36))
+  } else {
+    tmp475 := Node_Path(n.Node_prev)
+    tmp476, tmp477 := strings_Builder_WriteString(sb_c, tmp475)
+    if ((n.Node_key != null)) {
+      tmp478 := Node_Key(n)
+      tmp479, tmp480 := strings_Builder_WriteString(sb_c, ((Seq(91, 39) ++ tmp478) ++ Seq(39, 93)))
+    } else {
+      tmp481 := Node_Index(n)
+      tmp482, tmp483 := strings_Builder_WriteString(sb_c, ((Seq(91) ++ strconv_Itoa(tmp481)) ++ Seq(93)))
+    }
+  }
+  res0 := strings_Builder_String(sb_c)
+  label ret_end
 }
 
 method Node_isContainer(n: Ref) returns (res0: Bool)
+  requires acc(n.Node_nodeType, 1/2)
+  ensures acc(n.Node_nodeType, 1/2)
 {
-  var tmp727: Bool
-  var tmp728: Bool
+  var tmp484: Bool
+  var tmp485: Bool
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
-  tmp727 := Node_IsArray(n)
-  if (!(tmp727)) {
-    tmp728 := Node_IsObject(n)
+  tmp484 := Node_IsArray(n)
+  if (!(tmp484)) {
+    tmp485 := Node_IsObject(n)
   }
-  res0 := (tmp727 || tmp728)
-}
-
-method Node_isSameOrParentNode(n: Ref, nd: Ref) returns (res0: Bool)
-{
-  var tmp855: Bool
-  var tmp856: Bool
-  inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
-  inhale perm(nd.Node_nodeType) > none ==> inI64(nd.Node_nodeType)
-  tmp855 := (n == nd)
-  if (!(tmp855)) {
-    tmp856 := Node_isParentNode(n, nd)
-  }
-  res0 := (tmp855 || tmp856)
-}
-
-method Node_isParentNode(n: Ref, nd: Ref) returns (res0: Bool)
-{
-  var opq_via: Bool
-  var curr: Ref
-  inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
-  inhale perm(nd.Node_nodeType) > none ==> inI64(nd.Node_nodeType)
-  opq_via := false
-  if ((n == null)) {
-    res0 := false
-    goto ret_end
-  }
-  curr := nd.Node_prev
-  while ((curr != null))
-  {
-    if ((curr == n)) {
-      opq_via := true
-      res0 := true
-      goto ret_end
-    }
-    curr := curr.Node_prev
-  }
-  res0 := false
-  label ret_end
+  res0 := (tmp484 || tmp485)
 }
 
 method cptrs(cpy: Ref) returns (res0: Ref)
@@ -1570,18 +1787,6 @@ method Must(root: Ref, expect: Ref) returns (res0: Ref)
   res0 := root
 }
 
-// NewNode: not translated: its contract below is ASSUMED, not checked
-method NewNode(prev: Ref, b: Ref, typ: Int, key: Ref)
-  returns (res0: Ref, res1: Ref)
-  requires acc(key.ptr_Ref, 1/2)
-  requires b != null
-  requires key != null
-  requires acc(b.buffer_data, 1/2) && acc(b.buffer_data.slice_arr, 1/2) && acc(b.buffer_data.slice_off, 1/2) && acc(b.buffer_data.slice_len, 1/2) && acc(b.buffer_data.slice_cap, 1/2) && b.buffer_data.slice_off >= 0 && 0 <= b.buffer_data.slice_len && b.buffer_data.slice_len <= b.buffer_data.slice_cap && acc(b.buffer_index, 1/2)
-  requires (prev != null ==> acc(prev.Node_nodeType, 1/2) && acc(prev.Node_next) && acc(prev.Node_next.map_Str_Ref))
-  ensures acc(key.ptr_Ref, 1/2)
-  ensures (res1 != null ==> res0 == null)
-  ensures (res1 == null ==> res0 != null && res0.Node_nodeType == typ && res0.Node_prev == prev)
-
 // Node_GetKey: not translated: its contract below is ASSUMED, not checked
 method Node_GetKey(n: Ref, key: Seq[Int])
   returns (res0: Ref, res1: Ref)
@@ -1619,21 +1824,6 @@ method Node_Delete(n: Ref)
   requires (n != null ==> acc(n.Node_prev, 1/2))
   ensures (n == null ==> res0 != null)
   ensures (n != null && n.Node_prev == null ==> res0 == null)
-
-// Node_MustIndex: not translated: its contract below is ASSUMED, not checked
-method Node_MustIndex(n: Ref, expectIdx: Int)
-  returns (res0: Ref)
-  requires n != null && n.Node_nodeType == 5
-  requires acc(n.Node_nodeType, 1/2) && acc(n.Node_next, 1/2) && acc(n.Node_next.map_Str_Ref, 1/2)
-  ensures (expectIdx >= 0 ==> res0 == (strconv_Itoa(expectIdx) in domain(n.Node_next.map_Str_Ref) ? n.Node_next.map_Str_Ref[strconv_Itoa(expectIdx)] : null))
-
-// Node_GetIndex: not translated: its contract below is ASSUMED, not checked
-method Node_GetIndex(n: Ref, idx: Int)
-  returns (res0: Ref, res1: Ref)
-  requires (n != null ==> acc(n.Node_nodeType, 1/2) && acc(n.Node_next, 1/2) && acc(n.Node_next.map_Str_Ref, 1/2))
-  ensures (res1 != null ==> res0 == null)
-  ensures (res1 == null ==> n != null && n.Node_nodeType == 5)
-  ensures (res1 == null && idx >= 0 ==> res0 == (strconv_Itoa(idx) in domain(n.Node_next.map_Str_Ref) ? n.Node_next.map_Str_Ref[strconv_Itoa(idx)] : null))
 
 // Node_DeleteIndex: not translated: its contract below is ASSUMED, not checked
 method Node_DeleteIndex(n: Ref, idx: Int)
@@ -1761,20 +1951,26 @@ method Node_String(n: Ref)
   requires (n != null ==> acc(n.Node_borders, 1/2) && acc(n.Node_data, 1/2) && acc(n.Node_data.slice_arr, 1/2) && acc(n.Node_data.slice_off, 1/2) && acc(n.Node_data.slice_len, 1/2) && acc(n.Node_data.slice_cap, 1/2) && n.Node_data.slice_off >= 0 && 0 <= n.Node_data.slice_len && n.Node_data.slice_len <= n.Node_data.slice_cap && acc(n.Node_modified, 1/2))
   ensures (n == null ==> res0 == Seq[Int]())
 
-// Node_Path: not translated: its contract below is ASSUMED, not checked
-method Node_Path(n: Ref)
-  returns (res0: Seq[Int])
-  requires (n != null ==> acc(n.Node_prev, 1/2) && acc(n.Node_key, 1/2) && acc(n.Node_index, 1/2))
-  ensures (n == null ==> res0 == Seq[Int]())
-  ensures (n != null && n.Node_prev == null ==> res0 == Seq(36))
+// Node_mark: not translated, so it promises nothing
+method Node_mark(n: Ref)
 
 // Node_remove: not translated, so it promises nothing
 method Node_remove(n: Ref, v: Ref)
   returns (res0: Ref)
 
-// Node_dropIndex: not translated, so it promises nothing
+// Node_dropIndex: not translated: its contract below is ASSUMED, not checked
 method Node_dropIndex(n: Ref, idx: Int)
+  requires acc(n.Node_next) && acc(n.Node_next.map_Str_Ref)
+  ensures acc(n.Node_next) && acc(n.Node_next.map_Str_Ref)
 
 // Node_append: not translated, so it promises nothing
 method Node_append(n: Ref, key: Ref, val: Ref)
   returns (res0: Ref)
+
+// Node_isSameOrParentNode: not translated, so it promises nothing
+method Node_isSameOrParentNode(n: Ref, nd: Ref)
+  returns (res0: Bool)
+
+// Node_isParentNode: not translated, so it promises nothing
+method Node_isParentNode(n: Ref, nd: Ref)
+  returns (res0: Bool)

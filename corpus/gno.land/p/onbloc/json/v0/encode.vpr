@@ -275,6 +275,57 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// ---- std/bytes ----
+// Core bytes.Buffer and bytes slice helpers; every clause is restated in
+// oracle/bytes and run on the real GnoVM.
+
+method bytes_Buffer_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function bytes_Buffer_Len(b: Ref): Int
+  ensures result >= 0
+
+function bytes_Buffer_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method bytes_Buffer_Reset(b: Ref)
+  ensures true
+
+method bytes_Buffer_Grow(b: Ref, n: Int)
+  ensures true
+
+method bytes_NewBufferString(s: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+method bytes_Equal(a: Ref, b: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_Compare(a: Ref, b: Ref) returns (res0: Int)
+  ensures res0 == -(1) || res0 == 0 || res0 == 1
+
+method bytes_Contains(b: Ref, subslice: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasPrefix(s: Ref, prefix: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasSuffix(s: Ref, suffix: Ref) returns (res0: Bool)
+  ensures true
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -294,6 +345,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
@@ -335,6 +404,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
+
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
 
 // bytes_Buffer, declared in another package
 adt bytes_Buffer_v {
@@ -431,260 +589,150 @@ function strLit_a711e833fccdecfc(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l9(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l9(sk, i) } opqP_opq_l9(sk, i) >= none }
-  function opqP_opq_l15(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l15(sk, i) } opqP_opq_l15(sk, i) >= none }
-  function opqP_opq_l21(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l21(sk, i) } opqP_opq_l21(sk, i) >= none }
-  function opqP_opq_l27(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l27(sk, i) } opqP_opq_l27(sk, i) >= none }
-  function opqP_opq_l33(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l33(sk, i) } opqP_opq_l33(sk, i) >= none }
-  function opqP_opq_l48(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l48(sk, i) } opqP_opq_l48(sk, i) >= none }
-  function opqP_opq_l69(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l69(sk, i) } opqP_opq_l69(sk, i) >= none }
-  function opqP_opq_l75(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l75(sk, i) } opqP_opq_l75(sk, i) >= none }
-  function opqP_opq_l81(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l81(sk, i) } opqP_opq_l81(sk, i) >= none }
-  function opqP_opq_l87(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l87(sk, i) } opqP_opq_l87(sk, i) >= none }
-  function opqP_opq_l93(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l93(sk, i) } opqP_opq_l93(sk, i) >= none }
-  function opqP_opq_l103(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l103(sk, i) } opqP_opq_l103(sk, i) >= none }
-  function opqP_opq_l109(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l109(sk, i) } opqP_opq_l109(sk, i) >= none }
-  function opqP_opq_l115(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l115(sk, i) } opqP_opq_l115(sk, i) >= none }
-  function opqP_opq_l121(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l121(sk, i) } opqP_opq_l121(sk, i) >= none }
-  function opqP_opq_l127(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l127(sk, i) } opqP_opq_l127(sk, i) >= none }
-  function opqP_opq_l142(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l142(sk, i) } opqP_opq_l142(sk, i) >= none }
-  function opqP_opq_l163(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l163(sk, i) } opqP_opq_l163(sk, i) >= none }
-  function opqP_opq_l169(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l169(sk, i) } opqP_opq_l169(sk, i) >= none }
-  function opqP_opq_l175(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l175(sk, i) } opqP_opq_l175(sk, i) >= none }
-  function opqP_opq_l181(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l181(sk, i) } opqP_opq_l181(sk, i) >= none }
-  function opqP_opq_l187(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l187(sk, i) } opqP_opq_l187(sk, i) >= none }
-  function opqP_opq_l201(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l201(sk, i) } opqP_opq_l201(sk, i) >= none }
-  function opqP_opq_l222(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l222(sk, i) } opqP_opq_l222(sk, i) >= none }
-  function opqP_opq_l228(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l228(sk, i) } opqP_opq_l228(sk, i) >= none }
-  function opqP_opq_l234(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l234(sk, i) } opqP_opq_l234(sk, i) >= none }
-  function opqP_opq_l240(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l240(sk, i) } opqP_opq_l240(sk, i) >= none }
-  function opqP_opq_l246(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l246(sk, i) } opqP_opq_l246(sk, i) >= none }
+  function opqP_opq_l18(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l18(sk, i) } opqP_opq_l18(sk, i) >= none }
+  function opqP_opq_l39(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l39(sk, i) } opqP_opq_l39(sk, i) >= none }
+  function opqP_opq_l45(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l45(sk, i) } opqP_opq_l45(sk, i) >= none }
+  function opqP_opq_l51(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l51(sk, i) } opqP_opq_l51(sk, i) >= none }
+  function opqP_opq_l57(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l57(sk, i) } opqP_opq_l57(sk, i) >= none }
+  function opqP_opq_l63(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l63(sk, i) } opqP_opq_l63(sk, i) >= none }
+  function opqP_opq_l79(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l79(sk, i) } opqP_opq_l79(sk, i) >= none }
+  function opqP_opq_l100(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l100(sk, i) } opqP_opq_l100(sk, i) >= none }
+  function opqP_opq_l106(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l106(sk, i) } opqP_opq_l106(sk, i) >= none }
+  function opqP_opq_l112(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l112(sk, i) } opqP_opq_l112(sk, i) >= none }
+  function opqP_opq_l118(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l118(sk, i) } opqP_opq_l118(sk, i) >= none }
+  function opqP_opq_l124(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l124(sk, i) } opqP_opq_l124(sk, i) >= none }
+  function opqP_opq_l138(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l138(sk, i) } opqP_opq_l138(sk, i) >= none }
+  function opqP_opq_l159(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l159(sk, i) } opqP_opq_l159(sk, i) >= none }
+  function opqP_opq_l165(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l165(sk, i) } opqP_opq_l165(sk, i) >= none }
+  function opqP_opq_l171(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l171(sk, i) } opqP_opq_l171(sk, i) >= none }
+  function opqP_opq_l177(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l177(sk, i) } opqP_opq_l177(sk, i) >= none }
+  function opqP_opq_l183(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l183(sk, i) } opqP_opq_l183(sk, i) >= none }
+  function opqP_opq_l191(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l191(sk, i) } opqP_opq_l191(sk, i) >= none }
+  function opqP_opq_l200(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l200(sk, i) } opqP_opq_l200(sk, i) >= none }
+  function opqP_opq_l206(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l206(sk, i) } opqP_opq_l206(sk, i) >= none }
+  function opqP_opq_l212(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l212(sk, i) } opqP_opq_l212(sk, i) >= none }
+  function opqP_opq_l218(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l218(sk, i) } opqP_opq_l218(sk, i) >= none }
+  function opqP_opq_l224(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l224(sk, i) } opqP_opq_l224(sk, i) >= none }
+  function opqP_opq_l233(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l233(sk, i) } opqP_opq_l233(sk, i) >= none }
+  function opqP_opq_l242(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l242(sk, i) } opqP_opq_l242(sk, i) >= none }
+  function opqP_opq_l248(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l248(sk, i) } opqP_opq_l248(sk, i) >= none }
   function opqP_opq_l254(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l254(sk, i) } opqP_opq_l254(sk, i) >= none }
-  function opqP_opq_l263(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l263(sk, i) } opqP_opq_l263(sk, i) >= none }
-  function opqP_opq_l269(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l269(sk, i) } opqP_opq_l269(sk, i) >= none }
-  function opqP_opq_l275(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l275(sk, i) } opqP_opq_l275(sk, i) >= none }
-  function opqP_opq_l281(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l281(sk, i) } opqP_opq_l281(sk, i) >= none }
-  function opqP_opq_l287(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l287(sk, i) } opqP_opq_l287(sk, i) >= none }
-  function opqP_opq_l296(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l296(sk, i) } opqP_opq_l296(sk, i) >= none }
-  function opqP_opq_l305(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l305(sk, i) } opqP_opq_l305(sk, i) >= none }
-  function opqP_opq_l311(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l311(sk, i) } opqP_opq_l311(sk, i) >= none }
-  function opqP_opq_l317(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l317(sk, i) } opqP_opq_l317(sk, i) >= none }
-  function opqP_opq_l323(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l323(sk, i) } opqP_opq_l323(sk, i) >= none }
-  function opqP_opq_l336(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l336(sk, i) } opqP_opq_l336(sk, i) >= none }
-  function opqP_opq_l357(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l357(sk, i) } opqP_opq_l357(sk, i) >= none }
-  function opqP_opq_l363(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l363(sk, i) } opqP_opq_l363(sk, i) >= none }
-  function opqP_opq_l369(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l369(sk, i) } opqP_opq_l369(sk, i) >= none }
-  function opqP_opq_l375(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l375(sk, i) } opqP_opq_l375(sk, i) >= none }
-  function opqP_opq_l381(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l381(sk, i) } opqP_opq_l381(sk, i) >= none }
-  function opqP_opq_l391(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l391(sk, i) } opqP_opq_l391(sk, i) >= none }
-  function opqP_opq_l397(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l397(sk, i) } opqP_opq_l397(sk, i) >= none }
-  function opqP_opq_l403(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l403(sk, i) } opqP_opq_l403(sk, i) >= none }
-  function opqP_opq_l409(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l409(sk, i) } opqP_opq_l409(sk, i) >= none }
-  function opqP_opq_l415(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l415(sk, i) } opqP_opq_l415(sk, i) >= none }
-  function opqP_opq_l426(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l426(sk, i) } opqP_opq_l426(sk, i) >= none }
-  function opqP_opq_l432(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l432(sk, i) } opqP_opq_l432(sk, i) >= none }
-  function opqP_opq_l438(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l438(sk, i) } opqP_opq_l438(sk, i) >= none }
-  function opqP_opq_l444(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l444(sk, i) } opqP_opq_l444(sk, i) >= none }
-  function opqP_opq_l450(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l450(sk, i) } opqP_opq_l450(sk, i) >= none }
-  function opqP_opq_l463(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l463(sk, i) } opqP_opq_l463(sk, i) >= none }
-  function opqP_opq_l484(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l484(sk, i) } opqP_opq_l484(sk, i) >= none }
-  function opqP_opq_l490(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l490(sk, i) } opqP_opq_l490(sk, i) >= none }
-  function opqP_opq_l496(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l496(sk, i) } opqP_opq_l496(sk, i) >= none }
-  function opqP_opq_l502(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l502(sk, i) } opqP_opq_l502(sk, i) >= none }
-  function opqP_opq_l508(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l508(sk, i) } opqP_opq_l508(sk, i) >= none }
-  function opqP_opq_l518(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l518(sk, i) } opqP_opq_l518(sk, i) >= none }
-  function opqP_opq_l524(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l524(sk, i) } opqP_opq_l524(sk, i) >= none }
+  function opqP_opq_l260(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l260(sk, i) } opqP_opq_l260(sk, i) >= none }
+  function opqP_opq_l273(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l273(sk, i) } opqP_opq_l273(sk, i) >= none }
+  function opqP_opq_l294(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l294(sk, i) } opqP_opq_l294(sk, i) >= none }
+  function opqP_opq_l300(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l300(sk, i) } opqP_opq_l300(sk, i) >= none }
+  function opqP_opq_l306(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l306(sk, i) } opqP_opq_l306(sk, i) >= none }
+  function opqP_opq_l312(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l312(sk, i) } opqP_opq_l312(sk, i) >= none }
+  function opqP_opq_l318(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l318(sk, i) } opqP_opq_l318(sk, i) >= none }
+  function opqP_opq_l328(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l328(sk, i) } opqP_opq_l328(sk, i) >= none }
+  function opqP_opq_l334(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l334(sk, i) } opqP_opq_l334(sk, i) >= none }
+  function opqP_opq_l340(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l340(sk, i) } opqP_opq_l340(sk, i) >= none }
+  function opqP_opq_l346(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l346(sk, i) } opqP_opq_l346(sk, i) >= none }
+  function opqP_opq_l352(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l352(sk, i) } opqP_opq_l352(sk, i) >= none }
+  function opqP_opq_l367(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l367(sk, i) } opqP_opq_l367(sk, i) >= none }
+  function opqP_opq_l388(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l388(sk, i) } opqP_opq_l388(sk, i) >= none }
+  function opqP_opq_l394(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l394(sk, i) } opqP_opq_l394(sk, i) >= none }
+  function opqP_opq_l400(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l400(sk, i) } opqP_opq_l400(sk, i) >= none }
+  function opqP_opq_l406(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l406(sk, i) } opqP_opq_l406(sk, i) >= none }
+  function opqP_opq_l412(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l412(sk, i) } opqP_opq_l412(sk, i) >= none }
+  function opqP_opq_l422(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l422(sk, i) } opqP_opq_l422(sk, i) >= none }
+  function opqP_opq_l428(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l428(sk, i) } opqP_opq_l428(sk, i) >= none }
+  function opqP_opq_l434(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l434(sk, i) } opqP_opq_l434(sk, i) >= none }
+  function opqP_opq_l440(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l440(sk, i) } opqP_opq_l440(sk, i) >= none }
+  function opqP_opq_l446(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l446(sk, i) } opqP_opq_l446(sk, i) >= none }
+  function opqP_opq_l462(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l462(sk, i) } opqP_opq_l462(sk, i) >= none }
+  function opqP_opq_l483(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l483(sk, i) } opqP_opq_l483(sk, i) >= none }
+  function opqP_opq_l489(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l489(sk, i) } opqP_opq_l489(sk, i) >= none }
+  function opqP_opq_l495(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l495(sk, i) } opqP_opq_l495(sk, i) >= none }
+  function opqP_opq_l501(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l501(sk, i) } opqP_opq_l501(sk, i) >= none }
+  function opqP_opq_l507(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l507(sk, i) } opqP_opq_l507(sk, i) >= none }
   function opqP_opq_l530(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l530(sk, i) } opqP_opq_l530(sk, i) >= none }
   function opqP_opq_l536(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l536(sk, i) } opqP_opq_l536(sk, i) >= none }
   function opqP_opq_l542(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l542(sk, i) } opqP_opq_l542(sk, i) >= none }
-  function opqP_opq_l552(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l552(sk, i) } opqP_opq_l552(sk, i) >= none }
-  function opqP_opq_l558(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l558(sk, i) } opqP_opq_l558(sk, i) >= none }
-  function opqP_opq_l564(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l564(sk, i) } opqP_opq_l564(sk, i) >= none }
-  function opqP_opq_l570(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l570(sk, i) } opqP_opq_l570(sk, i) >= none }
-  function opqP_opq_l576(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l576(sk, i) } opqP_opq_l576(sk, i) >= none }
-  function opqP_opq_l587(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l587(sk, i) } opqP_opq_l587(sk, i) >= none }
-  function opqP_opq_l593(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l593(sk, i) } opqP_opq_l593(sk, i) >= none }
-  function opqP_opq_l599(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l599(sk, i) } opqP_opq_l599(sk, i) >= none }
-  function opqP_opq_l605(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l605(sk, i) } opqP_opq_l605(sk, i) >= none }
-  function opqP_opq_l611(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l611(sk, i) } opqP_opq_l611(sk, i) >= none }
-  function opqP_opq_l624(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l624(sk, i) } opqP_opq_l624(sk, i) >= none }
-  function opqP_opq_l645(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l645(sk, i) } opqP_opq_l645(sk, i) >= none }
-  function opqP_opq_l651(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l651(sk, i) } opqP_opq_l651(sk, i) >= none }
-  function opqP_opq_l657(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l657(sk, i) } opqP_opq_l657(sk, i) >= none }
-  function opqP_opq_l663(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l663(sk, i) } opqP_opq_l663(sk, i) >= none }
-  function opqP_opq_l669(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l669(sk, i) } opqP_opq_l669(sk, i) >= none }
-  function opqP_opq_l679(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l679(sk, i) } opqP_opq_l679(sk, i) >= none }
-  function opqP_opq_l685(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l685(sk, i) } opqP_opq_l685(sk, i) >= none }
-  function opqP_opq_l691(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l691(sk, i) } opqP_opq_l691(sk, i) >= none }
-  function opqP_opq_l697(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l697(sk, i) } opqP_opq_l697(sk, i) >= none }
-  function opqP_opq_l703(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l703(sk, i) } opqP_opq_l703(sk, i) >= none }
-  function opqP_opq_l714(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l714(sk, i) } opqP_opq_l714(sk, i) >= none }
-  function opqP_opq_l720(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l720(sk, i) } opqP_opq_l720(sk, i) >= none }
-  function opqP_opq_l726(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l726(sk, i) } opqP_opq_l726(sk, i) >= none }
-  function opqP_opq_l732(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l732(sk, i) } opqP_opq_l732(sk, i) >= none }
-  function opqP_opq_l738(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l738(sk, i) } opqP_opq_l738(sk, i) >= none }
-  function opqP_opq_l748(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l748(sk, i) } opqP_opq_l748(sk, i) >= none }
-  function opqP_opq_l754(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l754(sk, i) } opqP_opq_l754(sk, i) >= none }
-  function opqP_opq_l760(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l760(sk, i) } opqP_opq_l760(sk, i) >= none }
-  function opqP_opq_l766(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l766(sk, i) } opqP_opq_l766(sk, i) >= none }
-  function opqP_opq_l772(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l772(sk, i) } opqP_opq_l772(sk, i) >= none }
-  function opqP_opq_l797(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l797(sk, i) } opqP_opq_l797(sk, i) >= none }
-  function opqP_opq_l803(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l803(sk, i) } opqP_opq_l803(sk, i) >= none }
-  function opqP_opq_l809(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l809(sk, i) } opqP_opq_l809(sk, i) >= none }
-  function opqP_opq_l815(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l815(sk, i) } opqP_opq_l815(sk, i) >= none }
-  function opqP_opq_l821(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l821(sk, i) } opqP_opq_l821(sk, i) >= none }
-  function opqP_opq_l831(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l831(sk, i) } opqP_opq_l831(sk, i) >= none }
-  function opqP_opq_l837(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l837(sk, i) } opqP_opq_l837(sk, i) >= none }
-  function opqP_opq_l843(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l843(sk, i) } opqP_opq_l843(sk, i) >= none }
-  function opqP_opq_l849(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l849(sk, i) } opqP_opq_l849(sk, i) >= none }
-  function opqP_opq_l855(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l855(sk, i) } opqP_opq_l855(sk, i) >= none }
-  function opqP_opq_l865(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l865(sk, i) } opqP_opq_l865(sk, i) >= none }
-  function opqP_opq_l871(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l871(sk, i) } opqP_opq_l871(sk, i) >= none }
-  function opqP_opq_l877(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l877(sk, i) } opqP_opq_l877(sk, i) >= none }
-  function opqP_opq_l883(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l883(sk, i) } opqP_opq_l883(sk, i) >= none }
-  function opqP_opq_l889(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l889(sk, i) } opqP_opq_l889(sk, i) >= none }
-  function opqP_opq_l929(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l929(sk, i) } opqP_opq_l929(sk, i) >= none }
-  function opqP_opq_l935(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l935(sk, i) } opqP_opq_l935(sk, i) >= none }
-  function opqP_opq_l941(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l941(sk, i) } opqP_opq_l941(sk, i) >= none }
-  function opqP_opq_l947(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l947(sk, i) } opqP_opq_l947(sk, i) >= none }
-  function opqP_opq_l953(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l953(sk, i) } opqP_opq_l953(sk, i) >= none }
-  function opqP_opq_l963(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l963(sk, i) } opqP_opq_l963(sk, i) >= none }
-  function opqP_opq_l969(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l969(sk, i) } opqP_opq_l969(sk, i) >= none }
-  function opqP_opq_l975(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l975(sk, i) } opqP_opq_l975(sk, i) >= none }
-  function opqP_opq_l981(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l981(sk, i) } opqP_opq_l981(sk, i) >= none }
-  function opqP_opq_l987(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l987(sk, i) } opqP_opq_l987(sk, i) >= none }
-  function opqP_opq_l997(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l997(sk, i) } opqP_opq_l997(sk, i) >= none }
-  function opqP_opq_l1003(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1003(sk, i) } opqP_opq_l1003(sk, i) >= none }
-  function opqP_opq_l1009(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1009(sk, i) } opqP_opq_l1009(sk, i) >= none }
-  function opqP_opq_l1015(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1015(sk, i) } opqP_opq_l1015(sk, i) >= none }
-  function opqP_opq_l1021(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1021(sk, i) } opqP_opq_l1021(sk, i) >= none }
+  function opqP_opq_l548(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l548(sk, i) } opqP_opq_l548(sk, i) >= none }
+  function opqP_opq_l554(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l554(sk, i) } opqP_opq_l554(sk, i) >= none }
+  function opqP_opq_l584(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l584(sk, i) } opqP_opq_l584(sk, i) >= none }
+  function opqP_opq_l590(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l590(sk, i) } opqP_opq_l590(sk, i) >= none }
+  function opqP_opq_l596(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l596(sk, i) } opqP_opq_l596(sk, i) >= none }
+  function opqP_opq_l602(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l602(sk, i) } opqP_opq_l602(sk, i) >= none }
+  function opqP_opq_l608(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l608(sk, i) } opqP_opq_l608(sk, i) >= none }
+  function opqP_opq_l619(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l619(sk, i) } opqP_opq_l619(sk, i) >= none }
+  function opqP_opq_l625(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l625(sk, i) } opqP_opq_l625(sk, i) >= none }
+  function opqP_opq_l631(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l631(sk, i) } opqP_opq_l631(sk, i) >= none }
+  function opqP_opq_l637(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l637(sk, i) } opqP_opq_l637(sk, i) >= none }
+  function opqP_opq_l643(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l643(sk, i) } opqP_opq_l643(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -702,9 +750,9 @@ field Node_modified: Bool
 field bytes_Buffer_buf: Ref
 field bytes_Buffer_off: Int
 field bytes_Buffer_lastRead: Int
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
-  returns (r0: Ref)
+// Node_ready, declared in a sibling file: no contract, so it promises nothing
+method Node_ready(a0: Ref)
+  returns (r0: Bool)
 // errEmptyBooleanNode, a package-level variable: any value of its type
 function glob_errEmptyBooleanNode(): Ref
 // errEmptyByteSlice, a package-level variable: any value of its type
@@ -764,9 +812,6 @@ function glob_trueLiteral(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// Node_ready, declared in a sibling file: no contract, so it promises nothing
-method Node_ready(a0: Ref)
-  returns (r0: Bool)
 // Node_source, declared in a sibling file: no contract, so it promises nothing
 method Node_source(a0: Ref)
   returns (r0: Ref)
@@ -779,9 +824,6 @@ method Node_GetNumeric(a0: Ref)
 // strconv_FormatFloat, declared in package strconv: no contract, so it promises nothing
 method strconv_FormatFloat(a0: Flt, a1: Int, a2: Int, a3: Int)
   returns (r0: Seq[Int])
-// bytes_Buffer_WriteString, declared in package bytes: no contract, so it promises nothing
-method bytes_Buffer_WriteString(a0: Ref, a1: Seq[Int])
-  returns (r0: Int, r1: Ref)
 // Node_GetString, declared in a sibling file: no contract, so it promises nothing
 method Node_GetString(a0: Ref)
   returns (r0: Seq[Int], r1: Ref)
@@ -794,9 +836,6 @@ method ufmt_Sprintf_2(a0: Seq[Int], a1: Ref)
 // Node_GetBool, declared in a sibling file: no contract, so it promises nothing
 method Node_GetBool(a0: Ref)
   returns (r0: Bool, r1: Ref)
-// bytes_Buffer_WriteByte, declared in package bytes: no contract, so it promises nothing
-method bytes_Buffer_WriteByte(a0: Ref, a1: Int)
-  returns (r0: Ref)
 // ufmt_Errorf_2, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Errorf_2(a0: Seq[Int], a1: Ref)
   returns (r0: Ref)

@@ -294,6 +294,57 @@ adt buffer_v {
   buffer_v_mk(buffer_v_data: Ref, buffer_v_length: Int, buffer_v_index: Int, buffer_v_last: Int, buffer_v_state: Int, buffer_v_class: Int)
 }
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+// ---- std/bytes ----
+// Core bytes.Buffer and bytes slice helpers; every clause is restated in
+// oracle/bytes and run on the real GnoVM.
+
+method bytes_Buffer_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function bytes_Buffer_Len(b: Ref): Int
+  ensures result >= 0
+
+function bytes_Buffer_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method bytes_Buffer_Reset(b: Ref)
+  ensures true
+
+method bytes_Buffer_Grow(b: Ref, n: Int)
+  ensures true
+
+method bytes_NewBufferString(s: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+method bytes_Equal(a: Ref, b: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_Compare(a: Ref, b: Ref) returns (res0: Int)
+  ensures res0 == -(1) || res0 == 0 || res0 == 1
+
+method bytes_Contains(b: Ref, subslice: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasPrefix(s: Ref, prefix: Ref) returns (res0: Bool)
+  ensures true
+
+method bytes_HasSuffix(s: Ref, suffix: Ref) returns (res0: Bool)
+  ensures true
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -313,6 +364,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
@@ -354,6 +423,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
+
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
 
 // A Gno map is a reference, so its contents sit in an object.
 field map_Int_Bool: Map[Int, Bool]
@@ -464,100 +622,19 @@ function strLit_4480283dd3e6d360(): Seq[Int]
   ensures result[21] == 37
   ensures result[22] == 84
 
-// A forget's held amounts, snapshotted per execution: the axiom makes
-// each one a non-negative permission, as a held one is.
-domain OpqP {
-  function opqP_opq_l27(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l27(sk, i) } opqP_opq_l27(sk, i) >= none }
-  function opqP_opq_l39(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l39(sk, i) } opqP_opq_l39(sk, i) >= none }
-  function opqP_opq_l45(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l45(sk, i) } opqP_opq_l45(sk, i) >= none }
-  function opqP_opq_l51(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l51(sk, i) } opqP_opq_l51(sk, i) >= none }
-  function opqP_opq_l57(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l57(sk, i) } opqP_opq_l57(sk, i) >= none }
-  function opqP_opq_l65(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l65(sk, i) } opqP_opq_l65(sk, i) >= none }
-  function opqP_opq_l77(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l77(sk, i) } opqP_opq_l77(sk, i) >= none }
-  function opqP_opq_l83(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l83(sk, i) } opqP_opq_l83(sk, i) >= none }
-  function opqP_opq_l89(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l89(sk, i) } opqP_opq_l89(sk, i) >= none }
-  function opqP_opq_l95(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l95(sk, i) } opqP_opq_l95(sk, i) >= none }
-}
-
 // ---- declared outside this package ----
 // io.EOF, declared in another package: any value of its type
 function io_EOF(): Ref
 // significantTokens, a package-level variable: any value of its type
 function glob_significantTokens(): Seq[Bool]
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
-  returns (r0: Ref)
-// errEmptyBooleanNode, a package-level variable: any value of its type
-function glob_errEmptyBooleanNode(): Ref
-// errEmptyByteSlice, a package-level variable: any value of its type
-function glob_errEmptyByteSlice(): Ref
-// errEmptyStringNode, a package-level variable: any value of its type
-function glob_errEmptyStringNode(): Ref
-// errIndexNotFound, a package-level variable: any value of its type
-function glob_errIndexNotFound(): Ref
-// errInvalidAppend, a package-level variable: any value of its type
-function glob_errInvalidAppend(): Ref
-// errInvalidAppendCycle, a package-level variable: any value of its type
-function glob_errInvalidAppendCycle(): Ref
-// errInvalidEscapeSequence, a package-level variable: any value of its type
-function glob_errInvalidEscapeSequence(): Ref
-// errInvalidExponentValue, a package-level variable: any value of its type
-function glob_errInvalidExponentValue(): Ref
-// errInvalidStringInput, a package-level variable: any value of its type
-function glob_errInvalidStringInput(): Ref
-// errInvalidStringValue, a package-level variable: any value of its type
-function glob_errInvalidStringValue(): Ref
-// errInvalidToken, a package-level variable: any value of its type
-function glob_errInvalidToken(): Ref
-// errKeyRequired, a package-level variable: any value of its type
-function glob_errKeyRequired(): Ref
-// errMalformedBooleanValue, a package-level variable: any value of its type
-function glob_errMalformedBooleanValue(): Ref
-// errMultipleDecimalPoints, a package-level variable: any value of its type
-function glob_errMultipleDecimalPoints(): Ref
-// errNilNode, a package-level variable: any value of its type
-function glob_errNilNode(): Ref
-// errNonDigitCharacters, a package-level variable: any value of its type
-function glob_errNonDigitCharacters(): Ref
-// errNotArrayNode, a package-level variable: any value of its type
-function glob_errNotArrayNode(): Ref
-// errNotBoolNode, a package-level variable: any value of its type
-function glob_errNotBoolNode(): Ref
-// errNotNullNode, a package-level variable: any value of its type
-function glob_errNotNullNode(): Ref
-// errNotNumberNode, a package-level variable: any value of its type
-function glob_errNotNumberNode(): Ref
-// errNotObjectNode, a package-level variable: any value of its type
-function glob_errNotObjectNode(): Ref
-// errNotStringNode, a package-level variable: any value of its type
-function glob_errNotStringNode(): Ref
-// errNumericRangeExceeded, a package-level variable: any value of its type
-function glob_errNumericRangeExceeded(): Ref
-// errUnmatchedParenthesis, a package-level variable: any value of its type
-function glob_errUnmatchedParenthesis(): Ref
 // errUnmatchedQuotePath, a package-level variable: any value of its type
 function glob_errUnmatchedQuotePath(): Ref
-// falseLiteral, a package-level variable: any value of its type
-function glob_falseLiteral(): Ref
-// nullLiteral, a package-level variable: any value of its type
-function glob_nullLiteral(): Ref
-// trueLiteral, a package-level variable: any value of its type
-function glob_trueLiteral(): Ref
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
+// errUnmatchedParenthesis, a package-level variable: any value of its type
+function glob_errUnmatchedParenthesis(): Ref
 // numIndex, a package-level variable: any value of its type
 function glob_numIndex(): Seq[Bool]
+// errInvalidToken, a package-level variable: any value of its type
+function glob_errInvalidToken(): Ref
 // filterTokens, a package-level variable: any value of its type
 function glob_filterTokens(): Seq[Bool]
 // StateTransitionTable, a package-level variable: any value of its type
@@ -572,17 +649,17 @@ method ufmt_Errorf_2(a0: Seq[Int], a1: Ref)
 
 method newBuffer(data: Ref) returns (res0: Ref)
 {
-  var tmp0: Ref
+  var tmp3: Ref
   inhale 0 <= data.slice_len && data.slice_len <= 9223372036854775807
-  tmp0 := new(buffer_data, buffer_length, buffer_index, buffer_last, buffer_state, buffer_class)
-  inhale typeOf(tmp0) == 1
-  tmp0.buffer_data := data
-  tmp0.buffer_length := data.slice_len
-  tmp0.buffer_index := 0
-  tmp0.buffer_last := 0
-  tmp0.buffer_state := 0
-  tmp0.buffer_class := 0
-  res0 := tmp0
+  tmp3 := new(buffer_data, buffer_length, buffer_index, buffer_last, buffer_state, buffer_class)
+  inhale typeOf(tmp3) == 1
+  tmp3.buffer_data := data
+  tmp3.buffer_length := data.slice_len
+  tmp3.buffer_index := 0
+  tmp3.buffer_last := 0
+  tmp3.buffer_state := 0
+  tmp3.buffer_class := 0
+  res0 := tmp3
 }
 
 method buffer_first(b: Ref) returns (res0: Int, res1: Ref)
@@ -651,14 +728,14 @@ method buffer_next(b: Ref) returns (res0: Int, res1: Ref)
 
 method buffer_step(b: Ref) returns (res0: Ref)
 {
-  var tmp1: Int
+  var tmp4: Int
   var err: Ref
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
   inhale perm(b.buffer_last) > none ==> inI8(b.buffer_last)
   inhale perm(b.buffer_state) > none ==> inI8(b.buffer_state)
   inhale perm(b.buffer_class) > none ==> inI8(b.buffer_class)
-  tmp1, err := buffer_next(b)
+  tmp4, err := buffer_next(b)
   res0 := err
 }
 
@@ -686,7 +763,7 @@ method buffer_move(b: Ref, pos: Int) returns (res0: Ref)
 method buffer_slice(b: Ref, pos: Int) returns (res0: Ref, res1: Ref)
 {
   var end: Int
-  var tmp2: Ref
+  var tmp5: Ref
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
   inhale perm(b.buffer_last) > none ==> inI8(b.buffer_last)
@@ -702,12 +779,12 @@ method buffer_slice(b: Ref, pos: Int) returns (res0: Ref, res1: Ref)
     goto ret_end
   }
   inhale inI64(b.buffer_index)
-  tmp2 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp2.slice_arr := b.buffer_data.slice_arr
-  tmp2.slice_off := b.buffer_data.slice_off + b.buffer_index
-  tmp2.slice_len := end - b.buffer_index
-  tmp2.slice_cap := b.buffer_data.slice_cap - b.buffer_index
-  res0 := tmp2
+  tmp5 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp5.slice_arr := b.buffer_data.slice_arr
+  tmp5.slice_off := b.buffer_data.slice_off + b.buffer_index
+  tmp5.slice_len := end - b.buffer_index
+  tmp5.slice_cap := b.buffer_data.slice_cap - b.buffer_index
+  res0 := tmp5
   res1 := null
   label ret_end
 }
@@ -716,7 +793,7 @@ method buffer_sliceFromIndices(b: Ref, start: Int, stop: Int) returns (res0: Ref
 {
   var start_l: Int
   var stop_l: Int
-  var tmp3: Ref
+  var tmp6: Ref
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
   inhale perm(b.buffer_last) > none ==> inI8(b.buffer_last)
@@ -736,19 +813,19 @@ method buffer_sliceFromIndices(b: Ref, start: Int, stop: Int) returns (res0: Ref
     inhale inI64(b.buffer_length)
     stop_l := b.buffer_length
   }
-  tmp3 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp3.slice_arr := b.buffer_data.slice_arr
-  tmp3.slice_off := b.buffer_data.slice_off + start_l
-  tmp3.slice_len := stop_l - start_l
-  tmp3.slice_cap := b.buffer_data.slice_cap - start_l
-  res0 := tmp3
+  tmp6 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp6.slice_arr := b.buffer_data.slice_arr
+  tmp6.slice_off := b.buffer_data.slice_off + start_l
+  tmp6.slice_len := stop_l - start_l
+  tmp6.slice_cap := b.buffer_data.slice_cap - start_l
+  res0 := tmp6
 }
 
 method buffer_skip(b: Ref, bs: Int) returns (res0: Ref)
 {
   var opq_via: Bool
-  var tmp4: Bool
-  var tmp5: Bool
+  var tmp7: Bool
+  var tmp8: Bool
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
   inhale perm(b.buffer_last) > none ==> inI8(b.buffer_last)
@@ -762,11 +839,11 @@ method buffer_skip(b: Ref, bs: Int) returns (res0: Ref)
     inhale inI64(b.buffer_length)
     inhale inI64(b.buffer_index)
     inhale inU8(aloc(b.buffer_data.slice_arr, b.buffer_data.slice_off + b.buffer_index).elem_Int)
-    tmp4 := (aloc(b.buffer_data.slice_arr, b.buffer_data.slice_off + b.buffer_index).elem_Int == bs)
-    if (tmp4) {
-      tmp5 := buffer_backslash(b)
+    tmp7 := (aloc(b.buffer_data.slice_arr, b.buffer_data.slice_off + b.buffer_index).elem_Int == bs)
+    if (tmp7) {
+      tmp8 := buffer_backslash(b)
     }
-    if ((tmp4 && (!tmp5))) {
+    if ((tmp7 && (!tmp8))) {
       opq_via := true
       res0 := null
       goto ret_end
@@ -780,15 +857,15 @@ method buffer_skip(b: Ref, bs: Int) returns (res0: Ref)
 
 method buffer_skipAndReturnIndex(b: Ref) returns (res0: Int, res1: Ref)
 {
-  var tmp6: Ref
+  var tmp9: Ref
   var err: Ref
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
   inhale perm(b.buffer_last) > none ==> inI8(b.buffer_last)
   inhale perm(b.buffer_state) > none ==> inI8(b.buffer_state)
   inhale perm(b.buffer_class) > none ==> inI8(b.buffer_class)
-  tmp6 := buffer_step(b)
-  err := tmp6
+  tmp9 := buffer_step(b)
+  err := tmp9
   if ((err != null)) {
     res0 := 0
     res1 := err
@@ -805,7 +882,7 @@ method buffer_skipUntil(b: Ref, endTokens: Ref) returns (res0: Int, res1: Ref)
   var opq_via: Bool
   var currentByte: Int
   var err: Ref
-  var tmp7: Bool
+  var tmp10: Bool
   var exists_g: Bool
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
@@ -826,7 +903,7 @@ method buffer_skipUntil(b: Ref, endTokens: Ref) returns (res0: Int, res1: Ref)
       goto ret_end
     }
     exists_g := (currentByte in domain(endTokens.map_Int_Bool))
-    tmp7 := (exists_g ? endTokens.map_Int_Bool[currentByte] : false)
+    tmp10 := (exists_g ? endTokens.map_Int_Bool[currentByte] : false)
     if (exists_g) {
       opq_via := true
       inhale inI64(b.buffer_index)
@@ -927,7 +1004,7 @@ method pathStateContainsValidPathToken(c: Int) returns (res0: Bool)
 method buffer_numeric(b: Ref, token: Bool) returns (res0: Ref)
 {
   var opq_via: Bool
-  var tmp96: Int
+  var tmp18: Int
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
   inhale perm(b.buffer_last) > none ==> inI8(b.buffer_last)
@@ -941,8 +1018,8 @@ method buffer_numeric(b: Ref, token: Bool) returns (res0: Ref)
   {
     inhale inI64(b.buffer_index)
     inhale inI64(b.buffer_length)
-    tmp96 := buffer_getClasses(b, 34)
-    b.buffer_class := tmp96
+    tmp18 := buffer_getClasses(b, 34)
+    b.buffer_class := tmp18
     inhale inI8(b.buffer_class)
     if ((b.buffer_class == -1)) {
       opq_via := true
@@ -1019,7 +1096,7 @@ method buffer_getClasses(b: Ref, c: Int) returns (res0: Int)
 
 method buffer_getState(b: Ref) returns (res0: Int)
 {
-  var tmp97: Int
+  var tmp19: Int
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
   inhale perm(b.buffer_last) > none ==> inI8(b.buffer_last)
@@ -1027,8 +1104,8 @@ method buffer_getState(b: Ref) returns (res0: Int)
   inhale perm(b.buffer_class) > none ==> inI8(b.buffer_class)
   inhale inI8(b.buffer_state)
   b.buffer_last := b.buffer_state
-  tmp97 := buffer_getClasses(b, 34)
-  b.buffer_class := tmp97
+  tmp19 := buffer_getClasses(b, 34)
+  b.buffer_class := tmp19
   inhale inI8(b.buffer_class)
   if ((b.buffer_class == -1)) {
     res0 := -1
@@ -1046,7 +1123,7 @@ method buffer_getState(b: Ref) returns (res0: Int)
 method buffer_string(b: Ref, search: Int, token: Bool) returns (res0: Ref)
 {
   var opq_via: Bool
-  var tmp98: Int
+  var tmp20: Int
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
   inhale perm(b.buffer_last) > none ==> inI8(b.buffer_last)
@@ -1061,8 +1138,8 @@ method buffer_string(b: Ref, search: Int, token: Bool) returns (res0: Ref)
   {
     inhale inI64(b.buffer_index)
     inhale inI64(b.buffer_length)
-    tmp98 := buffer_getClasses(b, search)
-    b.buffer_class := tmp98
+    tmp20 := buffer_getClasses(b, search)
+    b.buffer_class := tmp20
     inhale inI8(b.buffer_class)
     if ((b.buffer_class == -1)) {
       opq_via := true

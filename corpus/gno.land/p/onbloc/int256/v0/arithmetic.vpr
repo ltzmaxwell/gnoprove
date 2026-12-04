@@ -275,6 +275,14 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // uint256_Uint, declared in another package
 adt uint256_Uint_v {
   uint256_Uint_v_mk(uint256_Uint_v_arr: Seq[Int])
@@ -296,12 +304,6 @@ field Int_value: Ref
 // uint256_Uint_Add, declared in package uint256: no contract, so it promises nothing
 method uint256_Uint_Add(a0: Ref, a1: Ref, a2: Ref)
   returns (r0: Ref)
-// int1, a package-level variable: any value of its type
-function glob_int1(): Ref
-// uint0, a package-level variable: any value of its type
-function glob_uint0(): Ref
-// uint1, a package-level variable: any value of its type
-function glob_uint1(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -319,6 +321,8 @@ method uint256_Uint_Neg(a0: Ref, a1: Ref)
   returns (r0: Ref)
 // *uint256_Uint, declared outside this file: its heap fields
 field uint256_Uint_arr: Seq[Int]
+// uint0, a package-level variable: any value of its type
+function glob_uint0(): Ref
 // Int_IsZero, declared in a sibling file: no contract, so it promises nothing
 method Int_IsZero(a0: Ref)
   returns (r0: Bool)
@@ -355,7 +359,6 @@ method Int_Add(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   var held5: Perm
   var held6: Perm
   var held7: Perm
-  var held8: Perm
   tmp0 := uint256_Uint_Add(z.Int_value, x.Int_value, y.Int_value)
   slot_reentry()
   held1 := perm(x.Int_value)
@@ -379,9 +382,6 @@ method Int_Add(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   held7 := perm(z.Int_value)
   exhale acc(z.Int_value, held7) // opaque call: only private locals keep their facts
   inhale acc(z.Int_value, held7)
-  held8 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held8) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held8)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -394,33 +394,29 @@ method Int_AddUint256(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   ensures acc(z.Int_value) && acc(x.Int_value, 1/2)
   ensures res0 == z
 {
-  var tmp9: Ref
+  var tmp8: Ref
+  var held9: Perm
   var held10: Perm
   var held11: Perm
   var held12: Perm
   var held13: Perm
-  var held14: Perm
-  var held15: Perm
-  tmp9 := uint256_Uint_Add(z.Int_value, x.Int_value, y)
+  tmp8 := uint256_Uint_Add(z.Int_value, x.Int_value, y)
   slot_reentry()
-  held10 := perm(x.Int_value)
-  exhale acc(x.Int_value, held10) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held10)
-  held11 := perm(z.Int_value)
-  exhale acc(z.Int_value, held11) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held11)
-  held12 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held12) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held12)
-  held13 := perm(x.Int_value)
-  exhale acc(x.Int_value, held13) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held13)
-  held14 := perm(z.Int_value)
-  exhale acc(z.Int_value, held14) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held14)
-  held15 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held15) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held15)
+  held9 := perm(x.Int_value)
+  exhale acc(x.Int_value, held9) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held9)
+  held10 := perm(z.Int_value)
+  exhale acc(z.Int_value, held10) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held10)
+  held11 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held11) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held11)
+  held12 := perm(x.Int_value)
+  exhale acc(x.Int_value, held12) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held12)
+  held13 := perm(z.Int_value)
+  exhale acc(z.Int_value, held13) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held13)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
@@ -433,41 +429,37 @@ method Int_Sub(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   ensures acc(z.Int_value) && acc(x.Int_value, 1/2) && acc(y.Int_value, 1/2)
   ensures res0 == z
 {
-  var tmp16: Ref
+  var tmp14: Ref
+  var held15: Perm
+  var held16: Perm
   var held17: Perm
   var held18: Perm
   var held19: Perm
   var held20: Perm
   var held21: Perm
-  var held22: Perm
-  var held23: Perm
-  var held24: Perm
-  tmp16 := uint256_Uint_Sub(z.Int_value, x.Int_value, y.Int_value)
+  tmp14 := uint256_Uint_Sub(z.Int_value, x.Int_value, y.Int_value)
   slot_reentry()
-  held17 := perm(x.Int_value)
-  exhale acc(x.Int_value, held17) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held17)
-  held18 := perm(y.Int_value)
-  exhale acc(y.Int_value, held18) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held18)
-  held19 := perm(z.Int_value)
-  exhale acc(z.Int_value, held19) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held19)
-  held20 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held20) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held20)
-  held21 := perm(x.Int_value)
-  exhale acc(x.Int_value, held21) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held21)
-  held22 := perm(y.Int_value)
-  exhale acc(y.Int_value, held22) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held22)
-  held23 := perm(z.Int_value)
-  exhale acc(z.Int_value, held23) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held23)
-  held24 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held24) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held24)
+  held15 := perm(x.Int_value)
+  exhale acc(x.Int_value, held15) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held15)
+  held16 := perm(y.Int_value)
+  exhale acc(y.Int_value, held16) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held16)
+  held17 := perm(z.Int_value)
+  exhale acc(z.Int_value, held17) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held17)
+  held18 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held18) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held18)
+  held19 := perm(x.Int_value)
+  exhale acc(x.Int_value, held19) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held19)
+  held20 := perm(y.Int_value)
+  exhale acc(y.Int_value, held20) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held20)
+  held21 := perm(z.Int_value)
+  exhale acc(z.Int_value, held21) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held21)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
@@ -480,33 +472,29 @@ method Int_SubUint256(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   ensures acc(z.Int_value) && acc(x.Int_value, 1/2)
   ensures res0 == z
 {
-  var tmp25: Ref
+  var tmp22: Ref
+  var held23: Perm
+  var held24: Perm
+  var held25: Perm
   var held26: Perm
   var held27: Perm
-  var held28: Perm
-  var held29: Perm
-  var held30: Perm
-  var held31: Perm
-  tmp25 := uint256_Uint_Sub(z.Int_value, x.Int_value, y)
+  tmp22 := uint256_Uint_Sub(z.Int_value, x.Int_value, y)
   slot_reentry()
+  held23 := perm(x.Int_value)
+  exhale acc(x.Int_value, held23) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held23)
+  held24 := perm(z.Int_value)
+  exhale acc(z.Int_value, held24) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held24)
+  held25 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held25) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held25)
   held26 := perm(x.Int_value)
-  exhale acc(x.Int_value, held26) // a call through an interface can re-enter and change this
+  exhale acc(x.Int_value, held26) // opaque call: only private locals keep their facts
   inhale acc(x.Int_value, held26)
   held27 := perm(z.Int_value)
-  exhale acc(z.Int_value, held27) // a call through an interface can re-enter and change this
+  exhale acc(z.Int_value, held27) // opaque call: only private locals keep their facts
   inhale acc(z.Int_value, held27)
-  held28 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held28) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held28)
-  held29 := perm(x.Int_value)
-  exhale acc(x.Int_value, held29) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held29)
-  held30 := perm(z.Int_value)
-  exhale acc(z.Int_value, held30) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held30)
-  held31 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held31) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held31)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
@@ -519,54 +507,58 @@ method Int_Mul(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   ensures acc(z.Int_value) && acc(x.Int_value, 1/2) && acc(y.Int_value, 1/2)
   ensures res0 == z
 {
-  var tmp32: Ref
+  var tmp28: Ref
+  var held29: Perm
+  var held30: Perm
+  var held31: Perm
+  var held32: Perm
   var held33: Perm
   var held34: Perm
   var held35: Perm
-  var held36: Perm
-  var held37: Perm
-  var held38: Perm
+  var tmp36: Ref
+  var tmp37: Int
+  var tmp38: Ref
   var held39: Perm
   var held40: Perm
-  var tmp41: Ref
-  var tmp42: Int
-  var tmp43: Ref
+  var held41: Perm
+  var held42: Perm
+  var held43: Perm
   var held44: Perm
   var held45: Perm
   var held46: Perm
-  var held47: Perm
-  var held48: Perm
+  var tmp47: Int
+  var xAbs: Ref
+  var xSign: Int
+  var tmp48: Ref
   var held49: Perm
   var held50: Perm
   var held51: Perm
   var held52: Perm
-  var tmp53: Int
-  var xAbs: Ref
-  var xSign: Int
-  var tmp54: Ref
+  var held53: Perm
+  var held54: Perm
   var held55: Perm
-  var held56: Perm
-  var held57: Perm
-  var held58: Perm
+  var tmp56: Ref
+  var tmp57: Int
+  var tmp58: Ref
   var held59: Perm
   var held60: Perm
   var held61: Perm
   var held62: Perm
-  var tmp63: Ref
-  var tmp64: Int
-  var tmp65: Ref
+  var held63: Perm
+  var held64: Perm
+  var held65: Perm
   var held66: Perm
-  var held67: Perm
-  var held68: Perm
+  var tmp67: Int
+  var yAbs: Ref
+  var ySign: Int
+  var tmp68: Ref
   var held69: Perm
   var held70: Perm
   var held71: Perm
   var held72: Perm
   var held73: Perm
   var held74: Perm
-  var tmp75: Int
-  var yAbs: Ref
-  var ySign: Int
+  var held75: Perm
   var tmp76: Ref
   var held77: Perm
   var held78: Perm
@@ -575,212 +567,184 @@ method Int_Mul(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   var held81: Perm
   var held82: Perm
   var held83: Perm
-  var held84: Perm
-  var tmp85: Ref
-  var held86: Perm
-  var held87: Perm
-  var held88: Perm
-  var held89: Perm
-  var held90: Perm
-  var held91: Perm
-  var held92: Perm
-  var held93: Perm
-  tmp32 := Int_Abs(x)
+  tmp28 := Int_Abs(x)
   slot_reentry()
+  held29 := perm(x.Int_value)
+  exhale acc(x.Int_value, held29) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held29)
+  held30 := perm(y.Int_value)
+  exhale acc(y.Int_value, held30) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held30)
+  held31 := perm(z.Int_value)
+  exhale acc(z.Int_value, held31) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held31)
+  held32 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held32) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held32)
   held33 := perm(x.Int_value)
-  exhale acc(x.Int_value, held33) // a call through an interface can re-enter and change this
+  exhale acc(x.Int_value, held33) // opaque call: only private locals keep their facts
   inhale acc(x.Int_value, held33)
   held34 := perm(y.Int_value)
-  exhale acc(y.Int_value, held34) // a call through an interface can re-enter and change this
+  exhale acc(y.Int_value, held34) // opaque call: only private locals keep their facts
   inhale acc(y.Int_value, held34)
   held35 := perm(z.Int_value)
-  exhale acc(z.Int_value, held35) // a call through an interface can re-enter and change this
+  exhale acc(z.Int_value, held35) // opaque call: only private locals keep their facts
   inhale acc(z.Int_value, held35)
-  held36 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held36) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held36)
-  held37 := perm(x.Int_value)
-  exhale acc(x.Int_value, held37) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held37)
-  held38 := perm(y.Int_value)
-  exhale acc(y.Int_value, held38) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held38)
-  held39 := perm(z.Int_value)
-  exhale acc(z.Int_value, held39) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held39)
-  held40 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held40) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held40)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  tmp41 := tmp32
+  tmp36 := tmp28
   if (perm(x.Int_value) > none) {
-    tmp43 := x.Int_value
+    tmp38 := x.Int_value
   } else {
-    tmp43 := null
+    tmp38 := null
   }
-  tmp42 := Int_Sign(x)
+  tmp37 := Int_Sign(x)
   slot_reentry()
+  held39 := perm(x.Int_value)
+  exhale acc(x.Int_value, held39) // a call with no contract can change this
+  inhale acc(x.Int_value, held39)
+  held40 := perm(x.Int_value)
+  exhale acc(x.Int_value, held40) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held40)
+  held41 := perm(y.Int_value)
+  exhale acc(y.Int_value, held41) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held41)
+  held42 := perm(z.Int_value)
+  exhale acc(z.Int_value, held42) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held42)
+  held43 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held43) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held43)
   held44 := perm(x.Int_value)
-  exhale acc(x.Int_value, held44) // a call with no contract can change this
+  exhale acc(x.Int_value, held44) // opaque call: only private locals keep their facts
   inhale acc(x.Int_value, held44)
-  held45 := perm(x.Int_value)
-  exhale acc(x.Int_value, held45) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held45)
-  held46 := perm(y.Int_value)
-  exhale acc(y.Int_value, held46) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held46)
-  held47 := perm(z.Int_value)
-  exhale acc(z.Int_value, held47) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held47)
-  held48 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held48) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held48)
-  held49 := perm(x.Int_value)
-  exhale acc(x.Int_value, held49) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held49)
-  held50 := perm(y.Int_value)
-  exhale acc(y.Int_value, held50) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held50)
-  held51 := perm(z.Int_value)
-  exhale acc(z.Int_value, held51) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held51)
-  held52 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held52) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held52)
+  held45 := perm(y.Int_value)
+  exhale acc(y.Int_value, held45) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held45)
+  held46 := perm(z.Int_value)
+  exhale acc(z.Int_value, held46) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held46)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  tmp53 := tmp42
-  xAbs := tmp41
-  xSign := tmp53
-  tmp54 := Int_Abs(y)
+  tmp47 := tmp37
+  xAbs := tmp36
+  xSign := tmp47
+  tmp48 := Int_Abs(y)
   slot_reentry()
-  held55 := perm(x.Int_value)
-  exhale acc(x.Int_value, held55) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held55)
-  held56 := perm(y.Int_value)
-  exhale acc(y.Int_value, held56) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held56)
-  held57 := perm(z.Int_value)
-  exhale acc(z.Int_value, held57) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held57)
-  held58 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held58) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held58)
-  held59 := perm(x.Int_value)
-  exhale acc(x.Int_value, held59) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held59)
-  held60 := perm(y.Int_value)
-  exhale acc(y.Int_value, held60) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held60)
-  held61 := perm(z.Int_value)
-  exhale acc(z.Int_value, held61) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held61)
-  held62 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held62) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held62)
+  held49 := perm(x.Int_value)
+  exhale acc(x.Int_value, held49) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held49)
+  held50 := perm(y.Int_value)
+  exhale acc(y.Int_value, held50) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held50)
+  held51 := perm(z.Int_value)
+  exhale acc(z.Int_value, held51) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held51)
+  held52 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held52) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held52)
+  held53 := perm(x.Int_value)
+  exhale acc(x.Int_value, held53) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held53)
+  held54 := perm(y.Int_value)
+  exhale acc(y.Int_value, held54) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held54)
+  held55 := perm(z.Int_value)
+  exhale acc(z.Int_value, held55) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held55)
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  tmp63 := tmp54
+  tmp56 := tmp48
   if (perm(y.Int_value) > none) {
-    tmp65 := y.Int_value
+    tmp58 := y.Int_value
   } else {
-    tmp65 := null
+    tmp58 := null
   }
-  tmp64 := Int_Sign(y)
+  tmp57 := Int_Sign(y)
   slot_reentry()
-  held66 := perm(y.Int_value)
-  exhale acc(y.Int_value, held66) // a call with no contract can change this
-  inhale acc(y.Int_value, held66)
-  held67 := perm(x.Int_value)
-  exhale acc(x.Int_value, held67) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held67)
-  held68 := perm(y.Int_value)
-  exhale acc(y.Int_value, held68) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held68)
-  held69 := perm(z.Int_value)
-  exhale acc(z.Int_value, held69) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held69)
-  held70 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held70) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held70)
-  held71 := perm(x.Int_value)
-  exhale acc(x.Int_value, held71) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held71)
-  held72 := perm(y.Int_value)
-  exhale acc(y.Int_value, held72) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held72)
-  held73 := perm(z.Int_value)
-  exhale acc(z.Int_value, held73) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held73)
-  held74 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held74) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held74)
+  held59 := perm(y.Int_value)
+  exhale acc(y.Int_value, held59) // a call with no contract can change this
+  inhale acc(y.Int_value, held59)
+  held60 := perm(x.Int_value)
+  exhale acc(x.Int_value, held60) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held60)
+  held61 := perm(y.Int_value)
+  exhale acc(y.Int_value, held61) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held61)
+  held62 := perm(z.Int_value)
+  exhale acc(z.Int_value, held62) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held62)
+  held63 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held63) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held63)
+  held64 := perm(x.Int_value)
+  exhale acc(x.Int_value, held64) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held64)
+  held65 := perm(y.Int_value)
+  exhale acc(y.Int_value, held65) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held65)
+  held66 := perm(z.Int_value)
+  exhale acc(z.Int_value, held66) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held66)
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  tmp75 := tmp64
-  yAbs := tmp63
-  ySign := tmp75
-  tmp76 := uint256_Uint_Mul(z.Int_value, xAbs, yAbs)
+  tmp67 := tmp57
+  yAbs := tmp56
+  ySign := tmp67
+  tmp68 := uint256_Uint_Mul(z.Int_value, xAbs, yAbs)
   slot_reentry()
-  held77 := perm(x.Int_value)
-  exhale acc(x.Int_value, held77) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held77)
-  held78 := perm(y.Int_value)
-  exhale acc(y.Int_value, held78) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held78)
-  held79 := perm(z.Int_value)
-  exhale acc(z.Int_value, held79) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held79)
-  held80 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held80) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held80)
-  held81 := perm(x.Int_value)
-  exhale acc(x.Int_value, held81) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held81)
-  held82 := perm(y.Int_value)
-  exhale acc(y.Int_value, held82) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held82)
-  held83 := perm(z.Int_value)
-  exhale acc(z.Int_value, held83) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held83)
-  held84 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held84) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held84)
+  held69 := perm(x.Int_value)
+  exhale acc(x.Int_value, held69) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held69)
+  held70 := perm(y.Int_value)
+  exhale acc(y.Int_value, held70) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held70)
+  held71 := perm(z.Int_value)
+  exhale acc(z.Int_value, held71) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held71)
+  held72 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held72) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held72)
+  held73 := perm(x.Int_value)
+  exhale acc(x.Int_value, held73) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held73)
+  held74 := perm(y.Int_value)
+  exhale acc(y.Int_value, held74) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held74)
+  held75 := perm(z.Int_value)
+  exhale acc(z.Int_value, held75) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held75)
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
   if ((xSign != ySign)) {
-    tmp85 := uint256_Uint_Neg(z.Int_value, z.Int_value)
+    tmp76 := uint256_Uint_Neg(z.Int_value, z.Int_value)
     slot_reentry()
-    held86 := perm(x.Int_value)
-    exhale acc(x.Int_value, held86) // a call through an interface can re-enter and change this
-    inhale acc(x.Int_value, held86)
-    held87 := perm(y.Int_value)
-    exhale acc(y.Int_value, held87) // a call through an interface can re-enter and change this
-    inhale acc(y.Int_value, held87)
-    held88 := perm(z.Int_value)
-    exhale acc(z.Int_value, held88) // a call through an interface can re-enter and change this
-    inhale acc(z.Int_value, held88)
-    held89 := perm(res0.Int_value)
-    exhale acc(res0.Int_value, held89) // opaque call: only private locals keep their facts
-    inhale acc(res0.Int_value, held89)
-    held90 := perm(x.Int_value)
-    exhale acc(x.Int_value, held90) // opaque call: only private locals keep their facts
-    inhale acc(x.Int_value, held90)
-    held91 := perm(y.Int_value)
-    exhale acc(y.Int_value, held91) // opaque call: only private locals keep their facts
-    inhale acc(y.Int_value, held91)
-    held92 := perm(z.Int_value)
-    exhale acc(z.Int_value, held92) // opaque call: only private locals keep their facts
-    inhale acc(z.Int_value, held92)
-    held93 := perm(glob_int1().Int_value)
-    exhale acc(glob_int1().Int_value, held93) // opaque call: only private locals keep their facts
-    inhale acc(glob_int1().Int_value, held93)
+    held77 := perm(x.Int_value)
+    exhale acc(x.Int_value, held77) // a call through an interface can re-enter and change this
+    inhale acc(x.Int_value, held77)
+    held78 := perm(y.Int_value)
+    exhale acc(y.Int_value, held78) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held78)
+    held79 := perm(z.Int_value)
+    exhale acc(z.Int_value, held79) // a call through an interface can re-enter and change this
+    inhale acc(z.Int_value, held79)
+    held80 := perm(res0.Int_value)
+    exhale acc(res0.Int_value, held80) // opaque call: only private locals keep their facts
+    inhale acc(res0.Int_value, held80)
+    held81 := perm(x.Int_value)
+    exhale acc(x.Int_value, held81) // opaque call: only private locals keep their facts
+    inhale acc(x.Int_value, held81)
+    held82 := perm(y.Int_value)
+    exhale acc(y.Int_value, held82) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held82)
+    held83 := perm(z.Int_value)
+    exhale acc(z.Int_value, held83) // opaque call: only private locals keep their facts
+    inhale acc(z.Int_value, held83)
     label opq_w10
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
@@ -794,98 +758,86 @@ method Int_Abs(z: Ref) returns (res0: Ref)
   ensures acc(z.Int_value, 1/2)
   ensures res0 != null
 {
-  var tmp94: Int
-  var tmp95: Ref
-  var tmp110: Perm
-  var held96: Perm
-  var held97: Perm
-  var held98: Perm
-  var held99: Perm
+  var tmp84: Int
+  var tmp85: Ref
+  var tmp97: Perm
+  var held86: Perm
+  var held87: Perm
+  var held88: Perm
   var absValue_c: Ref
-  var tmp100: Ref
-  var tmp111: Perm
-  var held101: Perm
-  var held102: Perm
-  var held103: Perm
-  var held104: Perm
-  var tmp105: Ref
-  var tmp112: Perm
-  var held106: Perm
-  var held107: Perm
-  var held108: Perm
-  var held109: Perm
+  var tmp89: Ref
+  var tmp98: Perm
+  var held90: Perm
+  var held91: Perm
+  var held92: Perm
+  var tmp93: Ref
+  var tmp99: Perm
+  var held94: Perm
+  var held95: Perm
+  var held96: Perm
   if (perm(z.Int_value) > none) {
-    tmp95 := z.Int_value
+    tmp85 := z.Int_value
   } else {
-    tmp95 := null
+    tmp85 := null
   }
-  tmp110 := perm(absValue_c.uint256_Uint_arr)
-  exhale acc(absValue_c.uint256_Uint_arr, tmp110) // absValue's address left the frame: a re-entry may write it
-  tmp94 := Int_Sign(z)
-  inhale acc(absValue_c.uint256_Uint_arr, tmp110)
+  tmp97 := perm(absValue_c.uint256_Uint_arr)
+  exhale acc(absValue_c.uint256_Uint_arr, tmp97) // absValue's address left the frame: a re-entry may write it
+  tmp84 := Int_Sign(z)
+  inhale acc(absValue_c.uint256_Uint_arr, tmp97)
   if (perm(absValue_c.uint256_Uint_arr) > none) { inhale |absValue_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
   slot_reentry()
-  held96 := perm(z.Int_value)
-  exhale acc(z.Int_value, held96) // a call with no contract can change this
-  inhale acc(z.Int_value, held96)
-  held97 := perm(z.Int_value)
-  exhale acc(z.Int_value, held97) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held97)
-  held98 := perm(z.Int_value)
-  exhale acc(z.Int_value, held98) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held98)
-  held99 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held99) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held99)
+  held86 := perm(z.Int_value)
+  exhale acc(z.Int_value, held86) // a call with no contract can change this
+  inhale acc(z.Int_value, held86)
+  held87 := perm(z.Int_value)
+  exhale acc(z.Int_value, held87) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held87)
+  held88 := perm(z.Int_value)
+  exhale acc(z.Int_value, held88) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held88)
   label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  if ((tmp94 >= 0)) {
+  if ((tmp84 >= 0)) {
     res0 := z.Int_value
     goto ret_end
   }
   absValue_c := new(uint256_Uint_arr)
   inhale typeOf(absValue_c) == 1
   absValue_c.uint256_Uint_arr := Seq(0, 0, 0, 0)
-  tmp111 := perm(absValue_c.uint256_Uint_arr)
-  exhale acc(absValue_c.uint256_Uint_arr, tmp111) // absValue's address left the frame: a re-entry may write it
-  tmp100 := uint256_Uint_Sub(absValue_c, glob_uint0(), z.Int_value)
-  inhale acc(absValue_c.uint256_Uint_arr, tmp111)
+  tmp98 := perm(absValue_c.uint256_Uint_arr)
+  exhale acc(absValue_c.uint256_Uint_arr, tmp98) // absValue's address left the frame: a re-entry may write it
+  tmp89 := uint256_Uint_Sub(absValue_c, glob_uint0(), z.Int_value)
+  inhale acc(absValue_c.uint256_Uint_arr, tmp98)
   if (perm(absValue_c.uint256_Uint_arr) > none) { inhale |absValue_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
   slot_reentry()
-  held101 := perm(z.Int_value)
-  exhale acc(z.Int_value, held101) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held101)
-  held102 := perm(absValue_c.uint256_Uint_arr)
-  exhale acc(absValue_c.uint256_Uint_arr, held102) // opaque call: only private locals keep their facts
-  inhale acc(absValue_c.uint256_Uint_arr, held102)
-  held103 := perm(z.Int_value)
-  exhale acc(z.Int_value, held103) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held103)
-  held104 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held104) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held104)
+  held90 := perm(z.Int_value)
+  exhale acc(z.Int_value, held90) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held90)
+  held91 := perm(absValue_c.uint256_Uint_arr)
+  exhale acc(absValue_c.uint256_Uint_arr, held91) // opaque call: only private locals keep their facts
+  inhale acc(absValue_c.uint256_Uint_arr, held91)
+  held92 := perm(z.Int_value)
+  exhale acc(z.Int_value, held92) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held92)
   label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  tmp112 := perm(absValue_c.uint256_Uint_arr)
-  exhale acc(absValue_c.uint256_Uint_arr, tmp112) // absValue's address left the frame: a re-entry may write it
-  tmp105 := uint256_Uint_Neg(tmp100, z.Int_value)
-  inhale acc(absValue_c.uint256_Uint_arr, tmp112)
+  tmp99 := perm(absValue_c.uint256_Uint_arr)
+  exhale acc(absValue_c.uint256_Uint_arr, tmp99) // absValue's address left the frame: a re-entry may write it
+  tmp93 := uint256_Uint_Neg(tmp89, z.Int_value)
+  inhale acc(absValue_c.uint256_Uint_arr, tmp99)
   if (perm(absValue_c.uint256_Uint_arr) > none) { inhale |absValue_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
   slot_reentry()
-  held106 := perm(z.Int_value)
-  exhale acc(z.Int_value, held106) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held106)
-  held107 := perm(absValue_c.uint256_Uint_arr)
-  exhale acc(absValue_c.uint256_Uint_arr, held107) // opaque call: only private locals keep their facts
-  inhale acc(absValue_c.uint256_Uint_arr, held107)
-  held108 := perm(z.Int_value)
-  exhale acc(z.Int_value, held108) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held108)
-  held109 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held109) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held109)
+  held94 := perm(z.Int_value)
+  exhale acc(z.Int_value, held94) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held94)
+  held95 := perm(absValue_c.uint256_Uint_arr)
+  exhale acc(absValue_c.uint256_Uint_arr, held95) // opaque call: only private locals keep their facts
+  inhale acc(absValue_c.uint256_Uint_arr, held95)
+  held96 := perm(z.Int_value)
+  exhale acc(z.Int_value, held96) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held96)
   label opq_w13
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
@@ -900,54 +852,69 @@ method Int_Div(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   ensures acc(z.Int_value) && acc(x.Int_value, 1/2) && acc(y.Int_value, 1/2)
   ensures res0 == z
 {
-  var tmp113: Bool
-  var tmp114: Ref
+  var tmp100: Bool
+  var tmp101: Ref
+  var held102: Perm
+  var held103: Perm
+  var held104: Perm
+  var held105: Perm
+  var held106: Perm
+  var held107: Perm
+  var held108: Perm
+  var held109: Perm
+  var tmp110: Ref
+  var held111: Perm
+  var held112: Perm
+  var held113: Perm
+  var held114: Perm
   var held115: Perm
   var held116: Perm
   var held117: Perm
-  var held118: Perm
-  var held119: Perm
-  var held120: Perm
+  var tmp118: Ref
+  var tmp119: Int
+  var tmp120: Ref
   var held121: Perm
   var held122: Perm
   var held123: Perm
-  var tmp124: Ref
+  var held124: Perm
   var held125: Perm
   var held126: Perm
   var held127: Perm
   var held128: Perm
-  var held129: Perm
-  var held130: Perm
+  var tmp129: Int
+  var xAbs: Ref
+  var xSign: Int
+  var tmp130: Ref
   var held131: Perm
   var held132: Perm
-  var tmp133: Ref
-  var tmp134: Int
-  var tmp135: Ref
+  var held133: Perm
+  var held134: Perm
+  var held135: Perm
   var held136: Perm
   var held137: Perm
-  var held138: Perm
-  var held139: Perm
-  var held140: Perm
+  var tmp138: Ref
+  var tmp139: Int
+  var tmp140: Ref
   var held141: Perm
   var held142: Perm
   var held143: Perm
   var held144: Perm
-  var tmp145: Int
-  var xAbs: Ref
-  var xSign: Int
-  var tmp146: Ref
+  var held145: Perm
+  var held146: Perm
   var held147: Perm
   var held148: Perm
-  var held149: Perm
-  var held150: Perm
+  var tmp149: Int
+  var yAbs: Ref
+  var ySign: Int
+  var tmp150: Ref
   var held151: Perm
   var held152: Perm
   var held153: Perm
   var held154: Perm
-  var tmp155: Ref
-  var tmp156: Int
-  var tmp157: Ref
-  var held158: Perm
+  var held155: Perm
+  var held156: Perm
+  var held157: Perm
+  var tmp158: Ref
   var held159: Perm
   var held160: Perm
   var held161: Perm
@@ -955,11 +922,238 @@ method Int_Div(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   var held163: Perm
   var held164: Perm
   var held165: Perm
-  var held166: Perm
-  var tmp167: Int
-  var yAbs: Ref
-  var ySign: Int
-  var tmp168: Ref
+  if (perm(y.Int_value) > none) {
+    tmp101 := y.Int_value
+  } else {
+    tmp101 := null
+  }
+  tmp100 := Int_IsZero(y)
+  slot_reentry()
+  held102 := perm(y.Int_value)
+  exhale acc(y.Int_value, held102) // a call with no contract can change this
+  inhale acc(y.Int_value, held102)
+  held103 := perm(x.Int_value)
+  exhale acc(x.Int_value, held103) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held103)
+  held104 := perm(y.Int_value)
+  exhale acc(y.Int_value, held104) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held104)
+  held105 := perm(z.Int_value)
+  exhale acc(z.Int_value, held105) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held105)
+  held106 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held106) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held106)
+  held107 := perm(x.Int_value)
+  exhale acc(x.Int_value, held107) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held107)
+  held108 := perm(y.Int_value)
+  exhale acc(y.Int_value, held108) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held108)
+  held109 := perm(z.Int_value)
+  exhale acc(z.Int_value, held109) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held109)
+  label opq_w14
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
+  if (tmp100) {
+    assume false // panic
+  }
+  tmp110 := Int_Abs(x)
+  slot_reentry()
+  held111 := perm(x.Int_value)
+  exhale acc(x.Int_value, held111) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held111)
+  held112 := perm(y.Int_value)
+  exhale acc(y.Int_value, held112) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held112)
+  held113 := perm(z.Int_value)
+  exhale acc(z.Int_value, held113) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held113)
+  held114 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held114) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held114)
+  held115 := perm(x.Int_value)
+  exhale acc(x.Int_value, held115) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held115)
+  held116 := perm(y.Int_value)
+  exhale acc(y.Int_value, held116) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held116)
+  held117 := perm(z.Int_value)
+  exhale acc(z.Int_value, held117) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held117)
+  label opq_w15
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
+  tmp118 := tmp110
+  if (perm(x.Int_value) > none) {
+    tmp120 := x.Int_value
+  } else {
+    tmp120 := null
+  }
+  tmp119 := Int_Sign(x)
+  slot_reentry()
+  held121 := perm(x.Int_value)
+  exhale acc(x.Int_value, held121) // a call with no contract can change this
+  inhale acc(x.Int_value, held121)
+  held122 := perm(x.Int_value)
+  exhale acc(x.Int_value, held122) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held122)
+  held123 := perm(y.Int_value)
+  exhale acc(y.Int_value, held123) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held123)
+  held124 := perm(z.Int_value)
+  exhale acc(z.Int_value, held124) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held124)
+  held125 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held125) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held125)
+  held126 := perm(x.Int_value)
+  exhale acc(x.Int_value, held126) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held126)
+  held127 := perm(y.Int_value)
+  exhale acc(y.Int_value, held127) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held127)
+  held128 := perm(z.Int_value)
+  exhale acc(z.Int_value, held128) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held128)
+  label opq_w16
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
+  tmp129 := tmp119
+  xAbs := tmp118
+  xSign := tmp129
+  tmp130 := Int_Abs(y)
+  slot_reentry()
+  held131 := perm(x.Int_value)
+  exhale acc(x.Int_value, held131) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held131)
+  held132 := perm(y.Int_value)
+  exhale acc(y.Int_value, held132) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held132)
+  held133 := perm(z.Int_value)
+  exhale acc(z.Int_value, held133) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held133)
+  held134 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held134) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held134)
+  held135 := perm(x.Int_value)
+  exhale acc(x.Int_value, held135) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held135)
+  held136 := perm(y.Int_value)
+  exhale acc(y.Int_value, held136) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held136)
+  held137 := perm(z.Int_value)
+  exhale acc(z.Int_value, held137) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held137)
+  label opq_w17
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
+  tmp138 := tmp130
+  if (perm(y.Int_value) > none) {
+    tmp140 := y.Int_value
+  } else {
+    tmp140 := null
+  }
+  tmp139 := Int_Sign(y)
+  slot_reentry()
+  held141 := perm(y.Int_value)
+  exhale acc(y.Int_value, held141) // a call with no contract can change this
+  inhale acc(y.Int_value, held141)
+  held142 := perm(x.Int_value)
+  exhale acc(x.Int_value, held142) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held142)
+  held143 := perm(y.Int_value)
+  exhale acc(y.Int_value, held143) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held143)
+  held144 := perm(z.Int_value)
+  exhale acc(z.Int_value, held144) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held144)
+  held145 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held145) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held145)
+  held146 := perm(x.Int_value)
+  exhale acc(x.Int_value, held146) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held146)
+  held147 := perm(y.Int_value)
+  exhale acc(y.Int_value, held147) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held147)
+  held148 := perm(z.Int_value)
+  exhale acc(z.Int_value, held148) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held148)
+  label opq_w18
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
+  tmp149 := tmp139
+  yAbs := tmp138
+  ySign := tmp149
+  tmp150 := uint256_Uint_Div(z.Int_value, xAbs, yAbs)
+  slot_reentry()
+  held151 := perm(x.Int_value)
+  exhale acc(x.Int_value, held151) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held151)
+  held152 := perm(y.Int_value)
+  exhale acc(y.Int_value, held152) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held152)
+  held153 := perm(z.Int_value)
+  exhale acc(z.Int_value, held153) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held153)
+  held154 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held154) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held154)
+  held155 := perm(x.Int_value)
+  exhale acc(x.Int_value, held155) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held155)
+  held156 := perm(y.Int_value)
+  exhale acc(y.Int_value, held156) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held156)
+  held157 := perm(z.Int_value)
+  exhale acc(z.Int_value, held157) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held157)
+  label opq_w19
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w19](perm(ClosureEnv(opq_q0))))
+  if ((xSign != ySign)) {
+    tmp158 := uint256_Uint_Neg(z.Int_value, z.Int_value)
+    slot_reentry()
+    held159 := perm(x.Int_value)
+    exhale acc(x.Int_value, held159) // a call through an interface can re-enter and change this
+    inhale acc(x.Int_value, held159)
+    held160 := perm(y.Int_value)
+    exhale acc(y.Int_value, held160) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held160)
+    held161 := perm(z.Int_value)
+    exhale acc(z.Int_value, held161) // a call through an interface can re-enter and change this
+    inhale acc(z.Int_value, held161)
+    held162 := perm(res0.Int_value)
+    exhale acc(res0.Int_value, held162) // opaque call: only private locals keep their facts
+    inhale acc(res0.Int_value, held162)
+    held163 := perm(x.Int_value)
+    exhale acc(x.Int_value, held163) // opaque call: only private locals keep their facts
+    inhale acc(x.Int_value, held163)
+    held164 := perm(y.Int_value)
+    exhale acc(y.Int_value, held164) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held164)
+    held165 := perm(z.Int_value)
+    exhale acc(z.Int_value, held165) // opaque call: only private locals keep their facts
+    inhale acc(z.Int_value, held165)
+    label opq_w20
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
+  }
+  res0 := z
+}
+
+method Int_Quo(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
+  requires z != null && x != null && y != null
+  requires !(Int_IsZero(y))
+  requires acc(z.Int_value) && acc(x.Int_value, 1/2) && acc(y.Int_value, 1/2)
+  ensures acc(z.Int_value) && acc(x.Int_value, 1/2) && acc(y.Int_value, 1/2)
+  ensures res0 == z
+{
+  var tmp166: Bool
+  var tmp167: Ref
+  var held168: Perm
   var held169: Perm
   var held170: Perm
   var held171: Perm
@@ -967,198 +1161,76 @@ method Int_Div(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   var held173: Perm
   var held174: Perm
   var held175: Perm
-  var held176: Perm
-  var tmp177: Ref
+  var tmp176: Ref
+  var held177: Perm
   var held178: Perm
   var held179: Perm
   var held180: Perm
   var held181: Perm
   var held182: Perm
   var held183: Perm
-  var held184: Perm
-  var held185: Perm
+  var tmp184: Ref
+  var tmp185: Int
+  var tmp186: Ref
+  var held187: Perm
+  var held188: Perm
+  var held189: Perm
+  var held190: Perm
+  var held191: Perm
+  var held192: Perm
+  var held193: Perm
+  var held194: Perm
+  var tmp195: Int
+  var xAbs: Ref
+  var xSign: Int
+  var tmp196: Ref
+  var held197: Perm
+  var held198: Perm
+  var held199: Perm
+  var held200: Perm
+  var held201: Perm
+  var held202: Perm
+  var held203: Perm
+  var tmp204: Ref
+  var tmp205: Int
+  var tmp206: Ref
+  var held207: Perm
+  var held208: Perm
+  var held209: Perm
+  var held210: Perm
+  var held211: Perm
+  var held212: Perm
+  var held213: Perm
+  var held214: Perm
+  var tmp215: Int
+  var yAbs: Ref
+  var ySign: Int
+  var tmp216: Ref
+  var held217: Perm
+  var held218: Perm
+  var held219: Perm
+  var held220: Perm
+  var held221: Perm
+  var held222: Perm
+  var held223: Perm
+  var tmp224: Ref
+  var held225: Perm
+  var held226: Perm
+  var held227: Perm
+  var held228: Perm
+  var held229: Perm
+  var held230: Perm
+  var held231: Perm
   if (perm(y.Int_value) > none) {
-    tmp114 := y.Int_value
+    tmp167 := y.Int_value
   } else {
-    tmp114 := null
+    tmp167 := null
   }
-  tmp113 := Int_IsZero(y)
+  tmp166 := Int_IsZero(y)
   slot_reentry()
-  held115 := perm(y.Int_value)
-  exhale acc(y.Int_value, held115) // a call with no contract can change this
-  inhale acc(y.Int_value, held115)
-  held116 := perm(x.Int_value)
-  exhale acc(x.Int_value, held116) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held116)
-  held117 := perm(y.Int_value)
-  exhale acc(y.Int_value, held117) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held117)
-  held118 := perm(z.Int_value)
-  exhale acc(z.Int_value, held118) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held118)
-  held119 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held119) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held119)
-  held120 := perm(x.Int_value)
-  exhale acc(x.Int_value, held120) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held120)
-  held121 := perm(y.Int_value)
-  exhale acc(y.Int_value, held121) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held121)
-  held122 := perm(z.Int_value)
-  exhale acc(z.Int_value, held122) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held122)
-  held123 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held123) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held123)
-  label opq_w14
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  if (tmp113) {
-    assume false // panic
-  }
-  tmp124 := Int_Abs(x)
-  slot_reentry()
-  held125 := perm(x.Int_value)
-  exhale acc(x.Int_value, held125) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held125)
-  held126 := perm(y.Int_value)
-  exhale acc(y.Int_value, held126) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held126)
-  held127 := perm(z.Int_value)
-  exhale acc(z.Int_value, held127) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held127)
-  held128 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held128) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held128)
-  held129 := perm(x.Int_value)
-  exhale acc(x.Int_value, held129) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held129)
-  held130 := perm(y.Int_value)
-  exhale acc(y.Int_value, held130) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held130)
-  held131 := perm(z.Int_value)
-  exhale acc(z.Int_value, held131) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held131)
-  held132 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held132) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held132)
-  label opq_w15
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
-  tmp133 := tmp124
-  if (perm(x.Int_value) > none) {
-    tmp135 := x.Int_value
-  } else {
-    tmp135 := null
-  }
-  tmp134 := Int_Sign(x)
-  slot_reentry()
-  held136 := perm(x.Int_value)
-  exhale acc(x.Int_value, held136) // a call with no contract can change this
-  inhale acc(x.Int_value, held136)
-  held137 := perm(x.Int_value)
-  exhale acc(x.Int_value, held137) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held137)
-  held138 := perm(y.Int_value)
-  exhale acc(y.Int_value, held138) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held138)
-  held139 := perm(z.Int_value)
-  exhale acc(z.Int_value, held139) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held139)
-  held140 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held140) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held140)
-  held141 := perm(x.Int_value)
-  exhale acc(x.Int_value, held141) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held141)
-  held142 := perm(y.Int_value)
-  exhale acc(y.Int_value, held142) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held142)
-  held143 := perm(z.Int_value)
-  exhale acc(z.Int_value, held143) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held143)
-  held144 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held144) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held144)
-  label opq_w16
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
-  tmp145 := tmp134
-  xAbs := tmp133
-  xSign := tmp145
-  tmp146 := Int_Abs(y)
-  slot_reentry()
-  held147 := perm(x.Int_value)
-  exhale acc(x.Int_value, held147) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held147)
-  held148 := perm(y.Int_value)
-  exhale acc(y.Int_value, held148) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held148)
-  held149 := perm(z.Int_value)
-  exhale acc(z.Int_value, held149) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held149)
-  held150 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held150) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held150)
-  held151 := perm(x.Int_value)
-  exhale acc(x.Int_value, held151) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held151)
-  held152 := perm(y.Int_value)
-  exhale acc(y.Int_value, held152) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held152)
-  held153 := perm(z.Int_value)
-  exhale acc(z.Int_value, held153) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held153)
-  held154 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held154) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held154)
-  label opq_w17
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
-  tmp155 := tmp146
-  if (perm(y.Int_value) > none) {
-    tmp157 := y.Int_value
-  } else {
-    tmp157 := null
-  }
-  tmp156 := Int_Sign(y)
-  slot_reentry()
-  held158 := perm(y.Int_value)
-  exhale acc(y.Int_value, held158) // a call with no contract can change this
-  inhale acc(y.Int_value, held158)
-  held159 := perm(x.Int_value)
-  exhale acc(x.Int_value, held159) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held159)
-  held160 := perm(y.Int_value)
-  exhale acc(y.Int_value, held160) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held160)
-  held161 := perm(z.Int_value)
-  exhale acc(z.Int_value, held161) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held161)
-  held162 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held162) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held162)
-  held163 := perm(x.Int_value)
-  exhale acc(x.Int_value, held163) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held163)
-  held164 := perm(y.Int_value)
-  exhale acc(y.Int_value, held164) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held164)
-  held165 := perm(z.Int_value)
-  exhale acc(z.Int_value, held165) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held165)
-  held166 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held166) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held166)
-  label opq_w18
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
-  tmp167 := tmp156
-  yAbs := tmp155
-  ySign := tmp167
-  tmp168 := uint256_Uint_Div(z.Int_value, xAbs, yAbs)
-  slot_reentry()
+  held168 := perm(y.Int_value)
+  exhale acc(y.Int_value, held168) // a call with no contract can change this
+  inhale acc(y.Int_value, held168)
   held169 := perm(x.Int_value)
   exhale acc(x.Int_value, held169) // a call through an interface can re-enter and change this
   inhale acc(x.Int_value, held169)
@@ -1180,366 +1252,190 @@ method Int_Div(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   held175 := perm(z.Int_value)
   exhale acc(z.Int_value, held175) // opaque call: only private locals keep their facts
   inhale acc(z.Int_value, held175)
-  held176 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held176) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held176)
-  label opq_w19
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w19](perm(ClosureEnv(opq_q0))))
-  if ((xSign != ySign)) {
-    tmp177 := uint256_Uint_Neg(z.Int_value, z.Int_value)
-    slot_reentry()
-    held178 := perm(x.Int_value)
-    exhale acc(x.Int_value, held178) // a call through an interface can re-enter and change this
-    inhale acc(x.Int_value, held178)
-    held179 := perm(y.Int_value)
-    exhale acc(y.Int_value, held179) // a call through an interface can re-enter and change this
-    inhale acc(y.Int_value, held179)
-    held180 := perm(z.Int_value)
-    exhale acc(z.Int_value, held180) // a call through an interface can re-enter and change this
-    inhale acc(z.Int_value, held180)
-    held181 := perm(res0.Int_value)
-    exhale acc(res0.Int_value, held181) // opaque call: only private locals keep their facts
-    inhale acc(res0.Int_value, held181)
-    held182 := perm(x.Int_value)
-    exhale acc(x.Int_value, held182) // opaque call: only private locals keep their facts
-    inhale acc(x.Int_value, held182)
-    held183 := perm(y.Int_value)
-    exhale acc(y.Int_value, held183) // opaque call: only private locals keep their facts
-    inhale acc(y.Int_value, held183)
-    held184 := perm(z.Int_value)
-    exhale acc(z.Int_value, held184) // opaque call: only private locals keep their facts
-    inhale acc(z.Int_value, held184)
-    held185 := perm(glob_int1().Int_value)
-    exhale acc(glob_int1().Int_value, held185) // opaque call: only private locals keep their facts
-    inhale acc(glob_int1().Int_value, held185)
-    label opq_w20
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
-  }
-  res0 := z
-}
-
-method Int_Quo(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
-  requires z != null && x != null && y != null
-  requires !(Int_IsZero(y))
-  requires acc(z.Int_value) && acc(x.Int_value, 1/2) && acc(y.Int_value, 1/2)
-  ensures acc(z.Int_value) && acc(x.Int_value, 1/2) && acc(y.Int_value, 1/2)
-  ensures res0 == z
-{
-  var tmp186: Bool
-  var tmp187: Ref
-  var held188: Perm
-  var held189: Perm
-  var held190: Perm
-  var held191: Perm
-  var held192: Perm
-  var held193: Perm
-  var held194: Perm
-  var held195: Perm
-  var held196: Perm
-  var tmp197: Ref
-  var held198: Perm
-  var held199: Perm
-  var held200: Perm
-  var held201: Perm
-  var held202: Perm
-  var held203: Perm
-  var held204: Perm
-  var held205: Perm
-  var tmp206: Ref
-  var tmp207: Int
-  var tmp208: Ref
-  var held209: Perm
-  var held210: Perm
-  var held211: Perm
-  var held212: Perm
-  var held213: Perm
-  var held214: Perm
-  var held215: Perm
-  var held216: Perm
-  var held217: Perm
-  var tmp218: Int
-  var xAbs: Ref
-  var xSign: Int
-  var tmp219: Ref
-  var held220: Perm
-  var held221: Perm
-  var held222: Perm
-  var held223: Perm
-  var held224: Perm
-  var held225: Perm
-  var held226: Perm
-  var held227: Perm
-  var tmp228: Ref
-  var tmp229: Int
-  var tmp230: Ref
-  var held231: Perm
-  var held232: Perm
-  var held233: Perm
-  var held234: Perm
-  var held235: Perm
-  var held236: Perm
-  var held237: Perm
-  var held238: Perm
-  var held239: Perm
-  var tmp240: Int
-  var yAbs: Ref
-  var ySign: Int
-  var tmp241: Ref
-  var held242: Perm
-  var held243: Perm
-  var held244: Perm
-  var held245: Perm
-  var held246: Perm
-  var held247: Perm
-  var held248: Perm
-  var held249: Perm
-  var tmp250: Ref
-  var held251: Perm
-  var held252: Perm
-  var held253: Perm
-  var held254: Perm
-  var held255: Perm
-  var held256: Perm
-  var held257: Perm
-  var held258: Perm
-  if (perm(y.Int_value) > none) {
-    tmp187 := y.Int_value
-  } else {
-    tmp187 := null
-  }
-  tmp186 := Int_IsZero(y)
-  slot_reentry()
-  held188 := perm(y.Int_value)
-  exhale acc(y.Int_value, held188) // a call with no contract can change this
-  inhale acc(y.Int_value, held188)
-  held189 := perm(x.Int_value)
-  exhale acc(x.Int_value, held189) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held189)
-  held190 := perm(y.Int_value)
-  exhale acc(y.Int_value, held190) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held190)
-  held191 := perm(z.Int_value)
-  exhale acc(z.Int_value, held191) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held191)
-  held192 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held192) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held192)
-  held193 := perm(x.Int_value)
-  exhale acc(x.Int_value, held193) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held193)
-  held194 := perm(y.Int_value)
-  exhale acc(y.Int_value, held194) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held194)
-  held195 := perm(z.Int_value)
-  exhale acc(z.Int_value, held195) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held195)
-  held196 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held196) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held196)
   label opq_w21
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
-  if (tmp186) {
+  if (tmp166) {
     assume false // panic
   }
-  tmp197 := Int_Abs(x)
+  tmp176 := Int_Abs(x)
   slot_reentry()
-  held198 := perm(x.Int_value)
-  exhale acc(x.Int_value, held198) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held198)
-  held199 := perm(y.Int_value)
-  exhale acc(y.Int_value, held199) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held199)
-  held200 := perm(z.Int_value)
-  exhale acc(z.Int_value, held200) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held200)
-  held201 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held201) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held201)
-  held202 := perm(x.Int_value)
-  exhale acc(x.Int_value, held202) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held202)
-  held203 := perm(y.Int_value)
-  exhale acc(y.Int_value, held203) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held203)
-  held204 := perm(z.Int_value)
-  exhale acc(z.Int_value, held204) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held204)
-  held205 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held205) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held205)
+  held177 := perm(x.Int_value)
+  exhale acc(x.Int_value, held177) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held177)
+  held178 := perm(y.Int_value)
+  exhale acc(y.Int_value, held178) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held178)
+  held179 := perm(z.Int_value)
+  exhale acc(z.Int_value, held179) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held179)
+  held180 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held180) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held180)
+  held181 := perm(x.Int_value)
+  exhale acc(x.Int_value, held181) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held181)
+  held182 := perm(y.Int_value)
+  exhale acc(y.Int_value, held182) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held182)
+  held183 := perm(z.Int_value)
+  exhale acc(z.Int_value, held183) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held183)
   label opq_w22
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
-  tmp206 := tmp197
+  tmp184 := tmp176
   if (perm(x.Int_value) > none) {
-    tmp208 := x.Int_value
+    tmp186 := x.Int_value
   } else {
-    tmp208 := null
+    tmp186 := null
   }
-  tmp207 := Int_Sign(x)
+  tmp185 := Int_Sign(x)
   slot_reentry()
-  held209 := perm(x.Int_value)
-  exhale acc(x.Int_value, held209) // a call with no contract can change this
-  inhale acc(x.Int_value, held209)
-  held210 := perm(x.Int_value)
-  exhale acc(x.Int_value, held210) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held210)
-  held211 := perm(y.Int_value)
-  exhale acc(y.Int_value, held211) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held211)
-  held212 := perm(z.Int_value)
-  exhale acc(z.Int_value, held212) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held212)
-  held213 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held213) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held213)
-  held214 := perm(x.Int_value)
-  exhale acc(x.Int_value, held214) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held214)
-  held215 := perm(y.Int_value)
-  exhale acc(y.Int_value, held215) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held215)
-  held216 := perm(z.Int_value)
-  exhale acc(z.Int_value, held216) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held216)
-  held217 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held217) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held217)
+  held187 := perm(x.Int_value)
+  exhale acc(x.Int_value, held187) // a call with no contract can change this
+  inhale acc(x.Int_value, held187)
+  held188 := perm(x.Int_value)
+  exhale acc(x.Int_value, held188) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held188)
+  held189 := perm(y.Int_value)
+  exhale acc(y.Int_value, held189) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held189)
+  held190 := perm(z.Int_value)
+  exhale acc(z.Int_value, held190) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held190)
+  held191 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held191) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held191)
+  held192 := perm(x.Int_value)
+  exhale acc(x.Int_value, held192) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held192)
+  held193 := perm(y.Int_value)
+  exhale acc(y.Int_value, held193) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held193)
+  held194 := perm(z.Int_value)
+  exhale acc(z.Int_value, held194) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held194)
   label opq_w23
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w23](perm(ClosureEnv(opq_q0))))
-  tmp218 := tmp207
-  xAbs := tmp206
-  xSign := tmp218
-  tmp219 := Int_Abs(y)
+  tmp195 := tmp185
+  xAbs := tmp184
+  xSign := tmp195
+  tmp196 := Int_Abs(y)
   slot_reentry()
-  held220 := perm(x.Int_value)
-  exhale acc(x.Int_value, held220) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held220)
-  held221 := perm(y.Int_value)
-  exhale acc(y.Int_value, held221) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held221)
-  held222 := perm(z.Int_value)
-  exhale acc(z.Int_value, held222) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held222)
-  held223 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held223) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held223)
-  held224 := perm(x.Int_value)
-  exhale acc(x.Int_value, held224) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held224)
-  held225 := perm(y.Int_value)
-  exhale acc(y.Int_value, held225) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held225)
-  held226 := perm(z.Int_value)
-  exhale acc(z.Int_value, held226) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held226)
-  held227 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held227) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held227)
+  held197 := perm(x.Int_value)
+  exhale acc(x.Int_value, held197) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held197)
+  held198 := perm(y.Int_value)
+  exhale acc(y.Int_value, held198) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held198)
+  held199 := perm(z.Int_value)
+  exhale acc(z.Int_value, held199) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held199)
+  held200 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held200) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held200)
+  held201 := perm(x.Int_value)
+  exhale acc(x.Int_value, held201) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held201)
+  held202 := perm(y.Int_value)
+  exhale acc(y.Int_value, held202) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held202)
+  held203 := perm(z.Int_value)
+  exhale acc(z.Int_value, held203) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held203)
   label opq_w24
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
-  tmp228 := tmp219
+  tmp204 := tmp196
   if (perm(y.Int_value) > none) {
-    tmp230 := y.Int_value
+    tmp206 := y.Int_value
   } else {
-    tmp230 := null
+    tmp206 := null
   }
-  tmp229 := Int_Sign(y)
+  tmp205 := Int_Sign(y)
   slot_reentry()
-  held231 := perm(y.Int_value)
-  exhale acc(y.Int_value, held231) // a call with no contract can change this
-  inhale acc(y.Int_value, held231)
-  held232 := perm(x.Int_value)
-  exhale acc(x.Int_value, held232) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held232)
-  held233 := perm(y.Int_value)
-  exhale acc(y.Int_value, held233) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held233)
-  held234 := perm(z.Int_value)
-  exhale acc(z.Int_value, held234) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held234)
-  held235 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held235) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held235)
-  held236 := perm(x.Int_value)
-  exhale acc(x.Int_value, held236) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held236)
-  held237 := perm(y.Int_value)
-  exhale acc(y.Int_value, held237) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held237)
-  held238 := perm(z.Int_value)
-  exhale acc(z.Int_value, held238) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held238)
-  held239 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held239) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held239)
+  held207 := perm(y.Int_value)
+  exhale acc(y.Int_value, held207) // a call with no contract can change this
+  inhale acc(y.Int_value, held207)
+  held208 := perm(x.Int_value)
+  exhale acc(x.Int_value, held208) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held208)
+  held209 := perm(y.Int_value)
+  exhale acc(y.Int_value, held209) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held209)
+  held210 := perm(z.Int_value)
+  exhale acc(z.Int_value, held210) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held210)
+  held211 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held211) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held211)
+  held212 := perm(x.Int_value)
+  exhale acc(x.Int_value, held212) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held212)
+  held213 := perm(y.Int_value)
+  exhale acc(y.Int_value, held213) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held213)
+  held214 := perm(z.Int_value)
+  exhale acc(z.Int_value, held214) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held214)
   label opq_w25
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w25](perm(ClosureEnv(opq_q0))))
-  tmp240 := tmp229
-  yAbs := tmp228
-  ySign := tmp240
-  tmp241 := uint256_Uint_Div(z.Int_value, xAbs, yAbs)
+  tmp215 := tmp205
+  yAbs := tmp204
+  ySign := tmp215
+  tmp216 := uint256_Uint_Div(z.Int_value, xAbs, yAbs)
   slot_reentry()
-  held242 := perm(x.Int_value)
-  exhale acc(x.Int_value, held242) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held242)
-  held243 := perm(y.Int_value)
-  exhale acc(y.Int_value, held243) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held243)
-  held244 := perm(z.Int_value)
-  exhale acc(z.Int_value, held244) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held244)
-  held245 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held245) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held245)
-  held246 := perm(x.Int_value)
-  exhale acc(x.Int_value, held246) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held246)
-  held247 := perm(y.Int_value)
-  exhale acc(y.Int_value, held247) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held247)
-  held248 := perm(z.Int_value)
-  exhale acc(z.Int_value, held248) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held248)
-  held249 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held249) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held249)
+  held217 := perm(x.Int_value)
+  exhale acc(x.Int_value, held217) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held217)
+  held218 := perm(y.Int_value)
+  exhale acc(y.Int_value, held218) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held218)
+  held219 := perm(z.Int_value)
+  exhale acc(z.Int_value, held219) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held219)
+  held220 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held220) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held220)
+  held221 := perm(x.Int_value)
+  exhale acc(x.Int_value, held221) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held221)
+  held222 := perm(y.Int_value)
+  exhale acc(y.Int_value, held222) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held222)
+  held223 := perm(z.Int_value)
+  exhale acc(z.Int_value, held223) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held223)
   label opq_w26
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w26](perm(ClosureEnv(opq_q0))))
   if ((xSign != ySign)) {
-    tmp250 := uint256_Uint_Neg(z.Int_value, z.Int_value)
+    tmp224 := uint256_Uint_Neg(z.Int_value, z.Int_value)
     slot_reentry()
-    held251 := perm(x.Int_value)
-    exhale acc(x.Int_value, held251) // a call through an interface can re-enter and change this
-    inhale acc(x.Int_value, held251)
-    held252 := perm(y.Int_value)
-    exhale acc(y.Int_value, held252) // a call through an interface can re-enter and change this
-    inhale acc(y.Int_value, held252)
-    held253 := perm(z.Int_value)
-    exhale acc(z.Int_value, held253) // a call through an interface can re-enter and change this
-    inhale acc(z.Int_value, held253)
-    held254 := perm(res0.Int_value)
-    exhale acc(res0.Int_value, held254) // opaque call: only private locals keep their facts
-    inhale acc(res0.Int_value, held254)
-    held255 := perm(x.Int_value)
-    exhale acc(x.Int_value, held255) // opaque call: only private locals keep their facts
-    inhale acc(x.Int_value, held255)
-    held256 := perm(y.Int_value)
-    exhale acc(y.Int_value, held256) // opaque call: only private locals keep their facts
-    inhale acc(y.Int_value, held256)
-    held257 := perm(z.Int_value)
-    exhale acc(z.Int_value, held257) // opaque call: only private locals keep their facts
-    inhale acc(z.Int_value, held257)
-    held258 := perm(glob_int1().Int_value)
-    exhale acc(glob_int1().Int_value, held258) // opaque call: only private locals keep their facts
-    inhale acc(glob_int1().Int_value, held258)
+    held225 := perm(x.Int_value)
+    exhale acc(x.Int_value, held225) // a call through an interface can re-enter and change this
+    inhale acc(x.Int_value, held225)
+    held226 := perm(y.Int_value)
+    exhale acc(y.Int_value, held226) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held226)
+    held227 := perm(z.Int_value)
+    exhale acc(z.Int_value, held227) // a call through an interface can re-enter and change this
+    inhale acc(z.Int_value, held227)
+    held228 := perm(res0.Int_value)
+    exhale acc(res0.Int_value, held228) // opaque call: only private locals keep their facts
+    inhale acc(res0.Int_value, held228)
+    held229 := perm(x.Int_value)
+    exhale acc(x.Int_value, held229) // opaque call: only private locals keep their facts
+    inhale acc(x.Int_value, held229)
+    held230 := perm(y.Int_value)
+    exhale acc(y.Int_value, held230) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held230)
+    held231 := perm(z.Int_value)
+    exhale acc(z.Int_value, held231) // opaque call: only private locals keep their facts
+    inhale acc(z.Int_value, held231)
     label opq_w27
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w27](perm(ClosureEnv(opq_q0))))
@@ -1554,11 +1450,43 @@ method Int_Rem(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   ensures acc(z.Int_value) && acc(x.Int_value, 1/2) && acc(y.Int_value, 1/2)
   ensures res0 == z
 {
-  var tmp259: Bool
-  var tmp260: Ref
-  var tmp335: Perm
-  var held261: Perm
-  var held262: Perm
+  var tmp232: Bool
+  var tmp233: Ref
+  var tmp301: Perm
+  var held234: Perm
+  var held235: Perm
+  var held236: Perm
+  var held237: Perm
+  var held238: Perm
+  var held239: Perm
+  var held240: Perm
+  var held241: Perm
+  var tmp242: Ref
+  var tmp302: Perm
+  var held243: Perm
+  var held244: Perm
+  var held245: Perm
+  var held246: Perm
+  var held247: Perm
+  var held248: Perm
+  var held249: Perm
+  var tmp250: Ref
+  var tmp251: Int
+  var tmp252: Ref
+  var tmp303: Perm
+  var held253: Perm
+  var held254: Perm
+  var held255: Perm
+  var held256: Perm
+  var held257: Perm
+  var held258: Perm
+  var held259: Perm
+  var held260: Perm
+  var tmp261: Int
+  var xAbs: Ref
+  var xSign: Int
+  var tmp262: Ref
+  var tmp304: Perm
   var held263: Perm
   var held264: Perm
   var held265: Perm
@@ -1566,9 +1494,12 @@ method Int_Rem(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   var held267: Perm
   var held268: Perm
   var held269: Perm
+  var yAbs: Ref
+  var q_c: Ref
+  var r_c: Ref
   var tmp270: Ref
-  var tmp336: Perm
-  var held271: Perm
+  var tmp271: Ref
+  var tmp305: Perm
   var held272: Perm
   var held273: Perm
   var held274: Perm
@@ -1576,10 +1507,10 @@ method Int_Rem(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   var held276: Perm
   var held277: Perm
   var held278: Perm
-  var tmp279: Ref
-  var tmp280: Int
+  var held279: Perm
+  var held280: Perm
   var tmp281: Ref
-  var tmp337: Perm
+  var tmp306: Perm
   var held282: Perm
   var held283: Perm
   var held284: Perm
@@ -1589,11 +1520,9 @@ method Int_Rem(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   var held288: Perm
   var held289: Perm
   var held290: Perm
-  var tmp291: Int
-  var xAbs: Ref
-  var xSign: Int
-  var tmp292: Ref
-  var tmp338: Perm
+  var tmp291: Ref
+  var tmp307: Perm
+  var held292: Perm
   var held293: Perm
   var held294: Perm
   var held295: Perm
@@ -1602,324 +1531,263 @@ method Int_Rem(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   var held298: Perm
   var held299: Perm
   var held300: Perm
-  var yAbs: Ref
-  var q_c: Ref
-  var r_c: Ref
-  var tmp301: Ref
-  var tmp302: Ref
-  var tmp339: Perm
-  var held303: Perm
-  var held304: Perm
-  var held305: Perm
-  var held306: Perm
-  var held307: Perm
-  var held308: Perm
-  var held309: Perm
-  var held310: Perm
-  var held311: Perm
-  var held312: Perm
-  var tmp313: Ref
-  var tmp340: Perm
-  var held314: Perm
-  var held315: Perm
-  var held316: Perm
-  var held317: Perm
-  var held318: Perm
-  var held319: Perm
-  var held320: Perm
-  var held321: Perm
-  var held322: Perm
-  var held323: Perm
-  var tmp324: Ref
-  var tmp341: Perm
-  var held325: Perm
-  var held326: Perm
-  var held327: Perm
-  var held328: Perm
-  var held329: Perm
-  var held330: Perm
-  var held331: Perm
-  var held332: Perm
-  var held333: Perm
-  var held334: Perm
   if (perm(y.Int_value) > none) {
-    tmp260 := y.Int_value
+    tmp233 := y.Int_value
   } else {
-    tmp260 := null
+    tmp233 := null
   }
-  tmp335 := perm(r_c.uint256_Uint_arr)
-  exhale acc(r_c.uint256_Uint_arr, tmp335) // r's address left the frame: a re-entry may write it
-  tmp259 := Int_IsZero(y)
-  inhale acc(r_c.uint256_Uint_arr, tmp335)
+  tmp301 := perm(r_c.uint256_Uint_arr)
+  exhale acc(r_c.uint256_Uint_arr, tmp301) // r's address left the frame: a re-entry may write it
+  tmp232 := Int_IsZero(y)
+  inhale acc(r_c.uint256_Uint_arr, tmp301)
   if (perm(r_c.uint256_Uint_arr) > none) { inhale |r_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
   slot_reentry()
-  held261 := perm(y.Int_value)
-  exhale acc(y.Int_value, held261) // a call with no contract can change this
-  inhale acc(y.Int_value, held261)
-  held262 := perm(x.Int_value)
-  exhale acc(x.Int_value, held262) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held262)
-  held263 := perm(y.Int_value)
-  exhale acc(y.Int_value, held263) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held263)
-  held264 := perm(z.Int_value)
-  exhale acc(z.Int_value, held264) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held264)
-  held265 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held265) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held265)
-  held266 := perm(x.Int_value)
-  exhale acc(x.Int_value, held266) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held266)
-  held267 := perm(y.Int_value)
-  exhale acc(y.Int_value, held267) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held267)
-  held268 := perm(z.Int_value)
-  exhale acc(z.Int_value, held268) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held268)
-  held269 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held269) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held269)
+  held234 := perm(y.Int_value)
+  exhale acc(y.Int_value, held234) // a call with no contract can change this
+  inhale acc(y.Int_value, held234)
+  held235 := perm(x.Int_value)
+  exhale acc(x.Int_value, held235) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held235)
+  held236 := perm(y.Int_value)
+  exhale acc(y.Int_value, held236) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held236)
+  held237 := perm(z.Int_value)
+  exhale acc(z.Int_value, held237) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held237)
+  held238 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held238) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held238)
+  held239 := perm(x.Int_value)
+  exhale acc(x.Int_value, held239) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held239)
+  held240 := perm(y.Int_value)
+  exhale acc(y.Int_value, held240) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held240)
+  held241 := perm(z.Int_value)
+  exhale acc(z.Int_value, held241) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held241)
   label opq_w28
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w28](perm(ClosureEnv(opq_q0))))
-  if (tmp259) {
+  if (tmp232) {
     assume false // panic
   }
-  tmp336 := perm(r_c.uint256_Uint_arr)
-  exhale acc(r_c.uint256_Uint_arr, tmp336) // r's address left the frame: a re-entry may write it
-  tmp270 := Int_Abs(x)
-  inhale acc(r_c.uint256_Uint_arr, tmp336)
+  tmp302 := perm(r_c.uint256_Uint_arr)
+  exhale acc(r_c.uint256_Uint_arr, tmp302) // r's address left the frame: a re-entry may write it
+  tmp242 := Int_Abs(x)
+  inhale acc(r_c.uint256_Uint_arr, tmp302)
   if (perm(r_c.uint256_Uint_arr) > none) { inhale |r_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
   slot_reentry()
-  held271 := perm(x.Int_value)
-  exhale acc(x.Int_value, held271) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held271)
-  held272 := perm(y.Int_value)
-  exhale acc(y.Int_value, held272) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held272)
-  held273 := perm(z.Int_value)
-  exhale acc(z.Int_value, held273) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held273)
-  held274 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held274) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held274)
-  held275 := perm(x.Int_value)
-  exhale acc(x.Int_value, held275) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held275)
-  held276 := perm(y.Int_value)
-  exhale acc(y.Int_value, held276) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held276)
-  held277 := perm(z.Int_value)
-  exhale acc(z.Int_value, held277) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held277)
-  held278 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held278) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held278)
+  held243 := perm(x.Int_value)
+  exhale acc(x.Int_value, held243) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held243)
+  held244 := perm(y.Int_value)
+  exhale acc(y.Int_value, held244) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held244)
+  held245 := perm(z.Int_value)
+  exhale acc(z.Int_value, held245) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held245)
+  held246 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held246) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held246)
+  held247 := perm(x.Int_value)
+  exhale acc(x.Int_value, held247) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held247)
+  held248 := perm(y.Int_value)
+  exhale acc(y.Int_value, held248) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held248)
+  held249 := perm(z.Int_value)
+  exhale acc(z.Int_value, held249) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held249)
   label opq_w29
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w29](perm(ClosureEnv(opq_q0))))
-  tmp279 := tmp270
+  tmp250 := tmp242
   if (perm(x.Int_value) > none) {
-    tmp281 := x.Int_value
+    tmp252 := x.Int_value
   } else {
-    tmp281 := null
+    tmp252 := null
   }
-  tmp337 := perm(r_c.uint256_Uint_arr)
-  exhale acc(r_c.uint256_Uint_arr, tmp337) // r's address left the frame: a re-entry may write it
-  tmp280 := Int_Sign(x)
-  inhale acc(r_c.uint256_Uint_arr, tmp337)
+  tmp303 := perm(r_c.uint256_Uint_arr)
+  exhale acc(r_c.uint256_Uint_arr, tmp303) // r's address left the frame: a re-entry may write it
+  tmp251 := Int_Sign(x)
+  inhale acc(r_c.uint256_Uint_arr, tmp303)
   if (perm(r_c.uint256_Uint_arr) > none) { inhale |r_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
   slot_reentry()
-  held282 := perm(x.Int_value)
-  exhale acc(x.Int_value, held282) // a call with no contract can change this
-  inhale acc(x.Int_value, held282)
-  held283 := perm(x.Int_value)
-  exhale acc(x.Int_value, held283) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held283)
-  held284 := perm(y.Int_value)
-  exhale acc(y.Int_value, held284) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held284)
-  held285 := perm(z.Int_value)
-  exhale acc(z.Int_value, held285) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held285)
-  held286 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held286) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held286)
-  held287 := perm(x.Int_value)
-  exhale acc(x.Int_value, held287) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held287)
-  held288 := perm(y.Int_value)
-  exhale acc(y.Int_value, held288) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held288)
-  held289 := perm(z.Int_value)
-  exhale acc(z.Int_value, held289) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held289)
-  held290 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held290) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held290)
+  held253 := perm(x.Int_value)
+  exhale acc(x.Int_value, held253) // a call with no contract can change this
+  inhale acc(x.Int_value, held253)
+  held254 := perm(x.Int_value)
+  exhale acc(x.Int_value, held254) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held254)
+  held255 := perm(y.Int_value)
+  exhale acc(y.Int_value, held255) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held255)
+  held256 := perm(z.Int_value)
+  exhale acc(z.Int_value, held256) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held256)
+  held257 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held257) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held257)
+  held258 := perm(x.Int_value)
+  exhale acc(x.Int_value, held258) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held258)
+  held259 := perm(y.Int_value)
+  exhale acc(y.Int_value, held259) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held259)
+  held260 := perm(z.Int_value)
+  exhale acc(z.Int_value, held260) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held260)
   label opq_w30
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w30](perm(ClosureEnv(opq_q0))))
-  tmp291 := tmp280
-  xAbs := tmp279
-  xSign := tmp291
-  tmp338 := perm(r_c.uint256_Uint_arr)
-  exhale acc(r_c.uint256_Uint_arr, tmp338) // r's address left the frame: a re-entry may write it
-  tmp292 := Int_Abs(y)
-  inhale acc(r_c.uint256_Uint_arr, tmp338)
+  tmp261 := tmp251
+  xAbs := tmp250
+  xSign := tmp261
+  tmp304 := perm(r_c.uint256_Uint_arr)
+  exhale acc(r_c.uint256_Uint_arr, tmp304) // r's address left the frame: a re-entry may write it
+  tmp262 := Int_Abs(y)
+  inhale acc(r_c.uint256_Uint_arr, tmp304)
   if (perm(r_c.uint256_Uint_arr) > none) { inhale |r_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
   slot_reentry()
-  held293 := perm(x.Int_value)
-  exhale acc(x.Int_value, held293) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held293)
-  held294 := perm(y.Int_value)
-  exhale acc(y.Int_value, held294) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held294)
-  held295 := perm(z.Int_value)
-  exhale acc(z.Int_value, held295) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held295)
-  held296 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held296) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held296)
-  held297 := perm(x.Int_value)
-  exhale acc(x.Int_value, held297) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held297)
-  held298 := perm(y.Int_value)
-  exhale acc(y.Int_value, held298) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held298)
-  held299 := perm(z.Int_value)
-  exhale acc(z.Int_value, held299) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held299)
-  held300 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held300) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held300)
+  held263 := perm(x.Int_value)
+  exhale acc(x.Int_value, held263) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held263)
+  held264 := perm(y.Int_value)
+  exhale acc(y.Int_value, held264) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held264)
+  held265 := perm(z.Int_value)
+  exhale acc(z.Int_value, held265) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held265)
+  held266 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held266) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held266)
+  held267 := perm(x.Int_value)
+  exhale acc(x.Int_value, held267) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held267)
+  held268 := perm(y.Int_value)
+  exhale acc(y.Int_value, held268) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held268)
+  held269 := perm(z.Int_value)
+  exhale acc(z.Int_value, held269) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held269)
   label opq_w31
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w31](perm(ClosureEnv(opq_q0))))
-  yAbs := tmp292
+  yAbs := tmp262
   q_c := new(uint256_Uint_arr)
   inhale typeOf(q_c) == 1
   q_c.uint256_Uint_arr := Seq(0, 0, 0, 0)
   r_c := new(uint256_Uint_arr)
   inhale typeOf(r_c) == 1
   r_c.uint256_Uint_arr := Seq(0, 0, 0, 0)
-  tmp339 := perm(r_c.uint256_Uint_arr)
-  exhale acc(r_c.uint256_Uint_arr, tmp339) // r's address left the frame: a re-entry may write it
-  tmp301, tmp302 := uint256_Uint_DivMod(q_c, xAbs, yAbs, r_c)
-  inhale acc(r_c.uint256_Uint_arr, tmp339)
+  tmp305 := perm(r_c.uint256_Uint_arr)
+  exhale acc(r_c.uint256_Uint_arr, tmp305) // r's address left the frame: a re-entry may write it
+  tmp270, tmp271 := uint256_Uint_DivMod(q_c, xAbs, yAbs, r_c)
+  inhale acc(r_c.uint256_Uint_arr, tmp305)
   if (perm(r_c.uint256_Uint_arr) > none) { inhale |r_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
   slot_reentry()
-  held303 := perm(x.Int_value)
-  exhale acc(x.Int_value, held303) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held303)
-  held304 := perm(y.Int_value)
-  exhale acc(y.Int_value, held304) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held304)
-  held305 := perm(z.Int_value)
-  exhale acc(z.Int_value, held305) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held305)
-  held306 := perm(q_c.uint256_Uint_arr)
-  exhale acc(q_c.uint256_Uint_arr, held306) // opaque call: only private locals keep their facts
-  inhale acc(q_c.uint256_Uint_arr, held306)
-  held307 := perm(r_c.uint256_Uint_arr)
-  exhale acc(r_c.uint256_Uint_arr, held307) // opaque call: only private locals keep their facts
-  inhale acc(r_c.uint256_Uint_arr, held307)
-  held308 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held308) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held308)
-  held309 := perm(x.Int_value)
-  exhale acc(x.Int_value, held309) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held309)
-  held310 := perm(y.Int_value)
-  exhale acc(y.Int_value, held310) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held310)
-  held311 := perm(z.Int_value)
-  exhale acc(z.Int_value, held311) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held311)
-  held312 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held312) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held312)
+  held272 := perm(x.Int_value)
+  exhale acc(x.Int_value, held272) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held272)
+  held273 := perm(y.Int_value)
+  exhale acc(y.Int_value, held273) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held273)
+  held274 := perm(z.Int_value)
+  exhale acc(z.Int_value, held274) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held274)
+  held275 := perm(q_c.uint256_Uint_arr)
+  exhale acc(q_c.uint256_Uint_arr, held275) // opaque call: only private locals keep their facts
+  inhale acc(q_c.uint256_Uint_arr, held275)
+  held276 := perm(r_c.uint256_Uint_arr)
+  exhale acc(r_c.uint256_Uint_arr, held276) // opaque call: only private locals keep their facts
+  inhale acc(r_c.uint256_Uint_arr, held276)
+  held277 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held277) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held277)
+  held278 := perm(x.Int_value)
+  exhale acc(x.Int_value, held278) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held278)
+  held279 := perm(y.Int_value)
+  exhale acc(y.Int_value, held279) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held279)
+  held280 := perm(z.Int_value)
+  exhale acc(z.Int_value, held280) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held280)
   label opq_w32
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w32](perm(ClosureEnv(opq_q0))))
   if ((xSign < 0)) {
-    tmp340 := perm(r_c.uint256_Uint_arr)
-    exhale acc(r_c.uint256_Uint_arr, tmp340) // r's address left the frame: a re-entry may write it
-    tmp313 := uint256_Uint_Neg(r_c, r_c)
-    inhale acc(r_c.uint256_Uint_arr, tmp340)
+    tmp306 := perm(r_c.uint256_Uint_arr)
+    exhale acc(r_c.uint256_Uint_arr, tmp306) // r's address left the frame: a re-entry may write it
+    tmp281 := uint256_Uint_Neg(r_c, r_c)
+    inhale acc(r_c.uint256_Uint_arr, tmp306)
     if (perm(r_c.uint256_Uint_arr) > none) { inhale |r_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
     slot_reentry()
-    held314 := perm(x.Int_value)
-    exhale acc(x.Int_value, held314) // a call through an interface can re-enter and change this
-    inhale acc(x.Int_value, held314)
-    held315 := perm(y.Int_value)
-    exhale acc(y.Int_value, held315) // a call through an interface can re-enter and change this
-    inhale acc(y.Int_value, held315)
-    held316 := perm(z.Int_value)
-    exhale acc(z.Int_value, held316) // a call through an interface can re-enter and change this
-    inhale acc(z.Int_value, held316)
-    held317 := perm(q_c.uint256_Uint_arr)
-    exhale acc(q_c.uint256_Uint_arr, held317) // opaque call: only private locals keep their facts
-    inhale acc(q_c.uint256_Uint_arr, held317)
-    held318 := perm(r_c.uint256_Uint_arr)
-    exhale acc(r_c.uint256_Uint_arr, held318) // opaque call: only private locals keep their facts
-    inhale acc(r_c.uint256_Uint_arr, held318)
-    held319 := perm(res0.Int_value)
-    exhale acc(res0.Int_value, held319) // opaque call: only private locals keep their facts
-    inhale acc(res0.Int_value, held319)
-    held320 := perm(x.Int_value)
-    exhale acc(x.Int_value, held320) // opaque call: only private locals keep their facts
-    inhale acc(x.Int_value, held320)
-    held321 := perm(y.Int_value)
-    exhale acc(y.Int_value, held321) // opaque call: only private locals keep their facts
-    inhale acc(y.Int_value, held321)
-    held322 := perm(z.Int_value)
-    exhale acc(z.Int_value, held322) // opaque call: only private locals keep their facts
-    inhale acc(z.Int_value, held322)
-    held323 := perm(glob_int1().Int_value)
-    exhale acc(glob_int1().Int_value, held323) // opaque call: only private locals keep their facts
-    inhale acc(glob_int1().Int_value, held323)
+    held282 := perm(x.Int_value)
+    exhale acc(x.Int_value, held282) // a call through an interface can re-enter and change this
+    inhale acc(x.Int_value, held282)
+    held283 := perm(y.Int_value)
+    exhale acc(y.Int_value, held283) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held283)
+    held284 := perm(z.Int_value)
+    exhale acc(z.Int_value, held284) // a call through an interface can re-enter and change this
+    inhale acc(z.Int_value, held284)
+    held285 := perm(q_c.uint256_Uint_arr)
+    exhale acc(q_c.uint256_Uint_arr, held285) // opaque call: only private locals keep their facts
+    inhale acc(q_c.uint256_Uint_arr, held285)
+    held286 := perm(r_c.uint256_Uint_arr)
+    exhale acc(r_c.uint256_Uint_arr, held286) // opaque call: only private locals keep their facts
+    inhale acc(r_c.uint256_Uint_arr, held286)
+    held287 := perm(res0.Int_value)
+    exhale acc(res0.Int_value, held287) // opaque call: only private locals keep their facts
+    inhale acc(res0.Int_value, held287)
+    held288 := perm(x.Int_value)
+    exhale acc(x.Int_value, held288) // opaque call: only private locals keep their facts
+    inhale acc(x.Int_value, held288)
+    held289 := perm(y.Int_value)
+    exhale acc(y.Int_value, held289) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held289)
+    held290 := perm(z.Int_value)
+    exhale acc(z.Int_value, held290) // opaque call: only private locals keep their facts
+    inhale acc(z.Int_value, held290)
     label opq_w33
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w33](perm(ClosureEnv(opq_q0))))
   }
-  tmp341 := perm(r_c.uint256_Uint_arr)
-  exhale acc(r_c.uint256_Uint_arr, tmp341) // r's address left the frame: a re-entry may write it
-  tmp324 := uint256_Uint_Set_g(z.Int_value, r_c)
-  inhale acc(r_c.uint256_Uint_arr, tmp341)
+  tmp307 := perm(r_c.uint256_Uint_arr)
+  exhale acc(r_c.uint256_Uint_arr, tmp307) // r's address left the frame: a re-entry may write it
+  tmp291 := uint256_Uint_Set_g(z.Int_value, r_c)
+  inhale acc(r_c.uint256_Uint_arr, tmp307)
   if (perm(r_c.uint256_Uint_arr) > none) { inhale |r_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
   slot_reentry()
-  held325 := perm(x.Int_value)
-  exhale acc(x.Int_value, held325) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held325)
-  held326 := perm(y.Int_value)
-  exhale acc(y.Int_value, held326) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held326)
-  held327 := perm(z.Int_value)
-  exhale acc(z.Int_value, held327) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held327)
-  held328 := perm(q_c.uint256_Uint_arr)
-  exhale acc(q_c.uint256_Uint_arr, held328) // opaque call: only private locals keep their facts
-  inhale acc(q_c.uint256_Uint_arr, held328)
-  held329 := perm(r_c.uint256_Uint_arr)
-  exhale acc(r_c.uint256_Uint_arr, held329) // opaque call: only private locals keep their facts
-  inhale acc(r_c.uint256_Uint_arr, held329)
-  held330 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held330) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held330)
-  held331 := perm(x.Int_value)
-  exhale acc(x.Int_value, held331) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held331)
-  held332 := perm(y.Int_value)
-  exhale acc(y.Int_value, held332) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held332)
-  held333 := perm(z.Int_value)
-  exhale acc(z.Int_value, held333) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held333)
-  held334 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held334) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held334)
+  held292 := perm(x.Int_value)
+  exhale acc(x.Int_value, held292) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held292)
+  held293 := perm(y.Int_value)
+  exhale acc(y.Int_value, held293) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held293)
+  held294 := perm(z.Int_value)
+  exhale acc(z.Int_value, held294) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held294)
+  held295 := perm(q_c.uint256_Uint_arr)
+  exhale acc(q_c.uint256_Uint_arr, held295) // opaque call: only private locals keep their facts
+  inhale acc(q_c.uint256_Uint_arr, held295)
+  held296 := perm(r_c.uint256_Uint_arr)
+  exhale acc(r_c.uint256_Uint_arr, held296) // opaque call: only private locals keep their facts
+  inhale acc(r_c.uint256_Uint_arr, held296)
+  held297 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held297) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held297)
+  held298 := perm(x.Int_value)
+  exhale acc(x.Int_value, held298) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held298)
+  held299 := perm(y.Int_value)
+  exhale acc(y.Int_value, held299) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held299)
+  held300 := perm(z.Int_value)
+  exhale acc(z.Int_value, held300) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held300)
   label opq_w34
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w34](perm(ClosureEnv(opq_q0))))
@@ -1933,45 +1801,41 @@ method Int_Mod(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   ensures acc(z.Int_value) && acc(x.Int_value, 1/2) && acc(y.Int_value, 1/2)
   ensures res0 == z
 {
-  var tmp342: Ref
-  var held343: Perm
-  var held344: Perm
-  var held345: Perm
-  var held346: Perm
-  var held347: Perm
-  var held348: Perm
-  var held349: Perm
-  var held350: Perm
-  tmp342 := Int_ModE(z, x, y)
+  var tmp308: Ref
+  var held309: Perm
+  var held310: Perm
+  var held311: Perm
+  var held312: Perm
+  var held313: Perm
+  var held314: Perm
+  var held315: Perm
+  tmp308 := Int_ModE(z, x, y)
   slot_reentry()
-  held343 := perm(x.Int_value)
-  exhale acc(x.Int_value, held343) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held343)
-  held344 := perm(y.Int_value)
-  exhale acc(y.Int_value, held344) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held344)
-  held345 := perm(z.Int_value)
-  exhale acc(z.Int_value, held345) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held345)
-  held346 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held346) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held346)
-  held347 := perm(x.Int_value)
-  exhale acc(x.Int_value, held347) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held347)
-  held348 := perm(y.Int_value)
-  exhale acc(y.Int_value, held348) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held348)
-  held349 := perm(z.Int_value)
-  exhale acc(z.Int_value, held349) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held349)
-  held350 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held350) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held350)
+  held309 := perm(x.Int_value)
+  exhale acc(x.Int_value, held309) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held309)
+  held310 := perm(y.Int_value)
+  exhale acc(y.Int_value, held310) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held310)
+  held311 := perm(z.Int_value)
+  exhale acc(z.Int_value, held311) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held311)
+  held312 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held312) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held312)
+  held313 := perm(x.Int_value)
+  exhale acc(x.Int_value, held313) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held313)
+  held314 := perm(y.Int_value)
+  exhale acc(y.Int_value, held314) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held314)
+  held315 := perm(z.Int_value)
+  exhale acc(z.Int_value, held315) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held315)
   label opq_w35
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w35](perm(ClosureEnv(opq_q0))))
-  res0 := tmp342
+  res0 := tmp308
 }
 
 method Int_DivE(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
@@ -1981,57 +1845,92 @@ method Int_DivE(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   ensures acc(z.Int_value) && acc(x.Int_value, 1/2) && acc(y.Int_value, 1/2)
   ensures res0 == z
 {
-  var tmp351: Bool
-  var tmp352: Ref
+  var tmp316: Bool
+  var tmp317: Ref
+  var held318: Perm
+  var held319: Perm
+  var held320: Perm
+  var held321: Perm
+  var held322: Perm
+  var held323: Perm
+  var held324: Perm
+  var held325: Perm
+  var tmp326: Ref
+  var held327: Perm
+  var held328: Perm
+  var held329: Perm
+  var held330: Perm
+  var held331: Perm
+  var held332: Perm
+  var held333: Perm
+  var tmp334: Ref
+  var tmp335: Ref
+  var tmp336: Ref
+  var held337: Perm
+  var held338: Perm
+  var held339: Perm
+  var held340: Perm
+  var held341: Perm
+  var held342: Perm
+  var held343: Perm
+  var held344: Perm
+  var r: Ref
+  var tmp345: Int
+  var tmp346: Ref
+  var held347: Perm
+  var held348: Perm
+  var held349: Perm
+  var held350: Perm
+  var held351: Perm
+  var held352: Perm
   var held353: Perm
   var held354: Perm
   var held355: Perm
   var held356: Perm
-  var held357: Perm
-  var held358: Perm
+  var tmp357: Int
+  var tmp358: Ref
   var held359: Perm
   var held360: Perm
   var held361: Perm
-  var tmp362: Ref
+  var held362: Perm
   var held363: Perm
   var held364: Perm
   var held365: Perm
   var held366: Perm
   var held367: Perm
   var held368: Perm
-  var held369: Perm
+  var tmp369: Ref
   var held370: Perm
-  var tmp371: Ref
-  var tmp372: Ref
-  var tmp373: Ref
+  var held371: Perm
+  var held372: Perm
+  var held373: Perm
   var held374: Perm
   var held375: Perm
   var held376: Perm
   var held377: Perm
   var held378: Perm
-  var held379: Perm
+  var tmp379: Ref
   var held380: Perm
   var held381: Perm
   var held382: Perm
-  var r: Ref
-  var tmp383: Int
-  var tmp384: Ref
+  var held383: Perm
+  var held384: Perm
   var held385: Perm
   var held386: Perm
   var held387: Perm
   var held388: Perm
   var held389: Perm
-  var held390: Perm
+  var tmp390: Ref
   var held391: Perm
   var held392: Perm
   var held393: Perm
   var held394: Perm
   var held395: Perm
-  var tmp396: Int
-  var tmp397: Ref
+  var held396: Perm
+  var held397: Perm
   var held398: Perm
   var held399: Perm
-  var held400: Perm
+  var tmp400: Ref
   var held401: Perm
   var held402: Perm
   var held403: Perm
@@ -2040,392 +1939,321 @@ method Int_DivE(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   var held406: Perm
   var held407: Perm
   var held408: Perm
-  var tmp409: Ref
+  var held409: Perm
   var held410: Perm
-  var held411: Perm
-  var held412: Perm
-  var held413: Perm
-  var held414: Perm
-  var held415: Perm
-  var held416: Perm
-  var held417: Perm
-  var held418: Perm
-  var held419: Perm
-  var tmp420: Ref
-  var held421: Perm
-  var held422: Perm
-  var held423: Perm
-  var held424: Perm
-  var held425: Perm
-  var held426: Perm
-  var held427: Perm
-  var held428: Perm
-  var held429: Perm
-  var held430: Perm
-  var held431: Perm
-  var tmp432: Ref
-  var held433: Perm
-  var held434: Perm
-  var held435: Perm
-  var held436: Perm
-  var held437: Perm
-  var held438: Perm
-  var held439: Perm
-  var held440: Perm
-  var held441: Perm
-  var held442: Perm
-  var tmp443: Ref
-  var held444: Perm
-  var held445: Perm
-  var held446: Perm
-  var held447: Perm
-  var held448: Perm
-  var held449: Perm
-  var held450: Perm
-  var held451: Perm
-  var held452: Perm
-  var held453: Perm
-  var held454: Perm
   if (perm(y.Int_value) > none) {
-    tmp352 := y.Int_value
+    tmp317 := y.Int_value
   } else {
-    tmp352 := null
+    tmp317 := null
   }
-  tmp351 := Int_IsZero(y)
+  tmp316 := Int_IsZero(y)
   slot_reentry()
-  held353 := perm(y.Int_value)
-  exhale acc(y.Int_value, held353) // a call with no contract can change this
-  inhale acc(y.Int_value, held353)
-  held354 := perm(x.Int_value)
-  exhale acc(x.Int_value, held354) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held354)
-  held355 := perm(y.Int_value)
-  exhale acc(y.Int_value, held355) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held355)
-  held356 := perm(z.Int_value)
-  exhale acc(z.Int_value, held356) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held356)
-  held357 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held357) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held357)
-  held358 := perm(x.Int_value)
-  exhale acc(x.Int_value, held358) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held358)
-  held359 := perm(y.Int_value)
-  exhale acc(y.Int_value, held359) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held359)
-  held360 := perm(z.Int_value)
-  exhale acc(z.Int_value, held360) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held360)
-  held361 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held361) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held361)
+  held318 := perm(y.Int_value)
+  exhale acc(y.Int_value, held318) // a call with no contract can change this
+  inhale acc(y.Int_value, held318)
+  held319 := perm(x.Int_value)
+  exhale acc(x.Int_value, held319) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held319)
+  held320 := perm(y.Int_value)
+  exhale acc(y.Int_value, held320) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held320)
+  held321 := perm(z.Int_value)
+  exhale acc(z.Int_value, held321) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held321)
+  held322 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held322) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held322)
+  held323 := perm(x.Int_value)
+  exhale acc(x.Int_value, held323) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held323)
+  held324 := perm(y.Int_value)
+  exhale acc(y.Int_value, held324) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held324)
+  held325 := perm(z.Int_value)
+  exhale acc(z.Int_value, held325) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held325)
   label opq_w36
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w36](perm(ClosureEnv(opq_q0))))
-  if (tmp351) {
+  if (tmp316) {
     assume false // panic
   }
-  tmp362 := Int_Quo(z, x, y)
+  tmp326 := Int_Quo(z, x, y)
   slot_reentry()
-  held363 := perm(x.Int_value)
-  exhale acc(x.Int_value, held363) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held363)
-  held364 := perm(y.Int_value)
-  exhale acc(y.Int_value, held364) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held364)
-  held365 := perm(z.Int_value)
-  exhale acc(z.Int_value, held365) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held365)
-  held366 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held366) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held366)
-  held367 := perm(x.Int_value)
-  exhale acc(x.Int_value, held367) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held367)
-  held368 := perm(y.Int_value)
-  exhale acc(y.Int_value, held368) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held368)
-  held369 := perm(z.Int_value)
-  exhale acc(z.Int_value, held369) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held369)
-  held370 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held370) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held370)
+  held327 := perm(x.Int_value)
+  exhale acc(x.Int_value, held327) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held327)
+  held328 := perm(y.Int_value)
+  exhale acc(y.Int_value, held328) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held328)
+  held329 := perm(z.Int_value)
+  exhale acc(z.Int_value, held329) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held329)
+  held330 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held330) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held330)
+  held331 := perm(x.Int_value)
+  exhale acc(x.Int_value, held331) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held331)
+  held332 := perm(y.Int_value)
+  exhale acc(y.Int_value, held332) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held332)
+  held333 := perm(z.Int_value)
+  exhale acc(z.Int_value, held333) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held333)
   label opq_w37
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w37](perm(ClosureEnv(opq_q0))))
-  tmp371 := new(Int_value)
-  inhale typeOf(tmp371) == 2
-  tmp372 := new(uint256_Uint_arr)
-  inhale typeOf(tmp372) == 1
-  tmp372.uint256_Uint_arr := Seq(0, 0, 0, 0)
-  tmp371.Int_value := tmp372
-  tmp373 := Int_Rem(tmp371, x, y)
+  tmp334 := new(Int_value)
+  inhale typeOf(tmp334) == 2
+  tmp335 := new(uint256_Uint_arr)
+  inhale typeOf(tmp335) == 1
+  tmp335.uint256_Uint_arr := Seq(0, 0, 0, 0)
+  tmp334.Int_value := tmp335
+  tmp336 := Int_Rem(tmp334, x, y)
   slot_reentry()
-  held374 := perm(x.Int_value)
-  exhale acc(x.Int_value, held374) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held374)
-  held375 := perm(y.Int_value)
-  exhale acc(y.Int_value, held375) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held375)
-  held376 := perm(z.Int_value)
-  exhale acc(z.Int_value, held376) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held376)
-  held377 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held377) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held377)
-  held378 := perm(x.Int_value)
-  exhale acc(x.Int_value, held378) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held378)
-  held379 := perm(y.Int_value)
-  exhale acc(y.Int_value, held379) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held379)
-  held380 := perm(z.Int_value)
-  exhale acc(z.Int_value, held380) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held380)
-  held381 := perm(tmp362.Int_value)
-  exhale acc(tmp362.Int_value, held381) // opaque call: only private locals keep their facts
-  inhale acc(tmp362.Int_value, held381)
-  held382 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held382) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held382)
+  held337 := perm(x.Int_value)
+  exhale acc(x.Int_value, held337) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held337)
+  held338 := perm(y.Int_value)
+  exhale acc(y.Int_value, held338) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held338)
+  held339 := perm(z.Int_value)
+  exhale acc(z.Int_value, held339) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held339)
+  held340 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held340) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held340)
+  held341 := perm(x.Int_value)
+  exhale acc(x.Int_value, held341) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held341)
+  held342 := perm(y.Int_value)
+  exhale acc(y.Int_value, held342) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held342)
+  held343 := perm(z.Int_value)
+  exhale acc(z.Int_value, held343) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held343)
+  held344 := perm(tmp326.Int_value)
+  exhale acc(tmp326.Int_value, held344) // opaque call: only private locals keep their facts
+  inhale acc(tmp326.Int_value, held344)
   label opq_w38
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w38](perm(ClosureEnv(opq_q0))))
-  r := tmp373
+  r := tmp336
   if (perm(r.Int_value) > none) {
-    tmp384 := r.Int_value
+    tmp346 := r.Int_value
   } else {
-    tmp384 := null
+    tmp346 := null
   }
-  tmp383 := Int_Sign(r)
+  tmp345 := Int_Sign(r)
   slot_reentry()
-  held385 := perm(r.Int_value)
-  exhale acc(r.Int_value, held385) // a call with no contract can change this
-  inhale acc(r.Int_value, held385)
-  held386 := perm(x.Int_value)
-  exhale acc(x.Int_value, held386) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held386)
-  held387 := perm(y.Int_value)
-  exhale acc(y.Int_value, held387) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held387)
-  held388 := perm(z.Int_value)
-  exhale acc(z.Int_value, held388) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held388)
-  held389 := perm(r.Int_value)
-  exhale acc(r.Int_value, held389) // opaque call: only private locals keep their facts
-  inhale acc(r.Int_value, held389)
-  held390 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held390) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held390)
-  held391 := perm(x.Int_value)
-  exhale acc(x.Int_value, held391) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held391)
-  held392 := perm(y.Int_value)
-  exhale acc(y.Int_value, held392) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held392)
-  held393 := perm(z.Int_value)
-  exhale acc(z.Int_value, held393) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held393)
-  held394 := perm(tmp362.Int_value)
-  exhale acc(tmp362.Int_value, held394) // opaque call: only private locals keep their facts
-  inhale acc(tmp362.Int_value, held394)
-  held395 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held395) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held395)
+  held347 := perm(r.Int_value)
+  exhale acc(r.Int_value, held347) // a call with no contract can change this
+  inhale acc(r.Int_value, held347)
+  held348 := perm(x.Int_value)
+  exhale acc(x.Int_value, held348) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held348)
+  held349 := perm(y.Int_value)
+  exhale acc(y.Int_value, held349) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held349)
+  held350 := perm(z.Int_value)
+  exhale acc(z.Int_value, held350) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held350)
+  held351 := perm(r.Int_value)
+  exhale acc(r.Int_value, held351) // opaque call: only private locals keep their facts
+  inhale acc(r.Int_value, held351)
+  held352 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held352) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held352)
+  held353 := perm(x.Int_value)
+  exhale acc(x.Int_value, held353) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held353)
+  held354 := perm(y.Int_value)
+  exhale acc(y.Int_value, held354) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held354)
+  held355 := perm(z.Int_value)
+  exhale acc(z.Int_value, held355) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held355)
+  held356 := perm(tmp326.Int_value)
+  exhale acc(tmp326.Int_value, held356) // opaque call: only private locals keep their facts
+  inhale acc(tmp326.Int_value, held356)
   label opq_w39
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w39](perm(ClosureEnv(opq_q0))))
-  if ((tmp383 < 0)) {
+  if ((tmp345 < 0)) {
     if (perm(y.Int_value) > none) {
-      tmp397 := y.Int_value
+      tmp358 := y.Int_value
     } else {
-      tmp397 := null
+      tmp358 := null
     }
-    tmp396 := Int_Sign(y)
+    tmp357 := Int_Sign(y)
     slot_reentry()
-    held398 := perm(y.Int_value)
-    exhale acc(y.Int_value, held398) // a call with no contract can change this
-    inhale acc(y.Int_value, held398)
-    held399 := perm(x.Int_value)
-    exhale acc(x.Int_value, held399) // a call through an interface can re-enter and change this
-    inhale acc(x.Int_value, held399)
-    held400 := perm(y.Int_value)
-    exhale acc(y.Int_value, held400) // a call through an interface can re-enter and change this
-    inhale acc(y.Int_value, held400)
-    held401 := perm(z.Int_value)
-    exhale acc(z.Int_value, held401) // a call through an interface can re-enter and change this
-    inhale acc(z.Int_value, held401)
-    held402 := perm(r.Int_value)
-    exhale acc(r.Int_value, held402) // opaque call: only private locals keep their facts
-    inhale acc(r.Int_value, held402)
-    held403 := perm(res0.Int_value)
-    exhale acc(res0.Int_value, held403) // opaque call: only private locals keep their facts
-    inhale acc(res0.Int_value, held403)
-    held404 := perm(x.Int_value)
-    exhale acc(x.Int_value, held404) // opaque call: only private locals keep their facts
-    inhale acc(x.Int_value, held404)
-    held405 := perm(y.Int_value)
-    exhale acc(y.Int_value, held405) // opaque call: only private locals keep their facts
-    inhale acc(y.Int_value, held405)
-    held406 := perm(z.Int_value)
-    exhale acc(z.Int_value, held406) // opaque call: only private locals keep their facts
-    inhale acc(z.Int_value, held406)
-    held407 := perm(tmp362.Int_value)
-    exhale acc(tmp362.Int_value, held407) // opaque call: only private locals keep their facts
-    inhale acc(tmp362.Int_value, held407)
-    held408 := perm(glob_int1().Int_value)
-    exhale acc(glob_int1().Int_value, held408) // opaque call: only private locals keep their facts
-    inhale acc(glob_int1().Int_value, held408)
+    held359 := perm(y.Int_value)
+    exhale acc(y.Int_value, held359) // a call with no contract can change this
+    inhale acc(y.Int_value, held359)
+    held360 := perm(x.Int_value)
+    exhale acc(x.Int_value, held360) // a call through an interface can re-enter and change this
+    inhale acc(x.Int_value, held360)
+    held361 := perm(y.Int_value)
+    exhale acc(y.Int_value, held361) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held361)
+    held362 := perm(z.Int_value)
+    exhale acc(z.Int_value, held362) // a call through an interface can re-enter and change this
+    inhale acc(z.Int_value, held362)
+    held363 := perm(r.Int_value)
+    exhale acc(r.Int_value, held363) // opaque call: only private locals keep their facts
+    inhale acc(r.Int_value, held363)
+    held364 := perm(res0.Int_value)
+    exhale acc(res0.Int_value, held364) // opaque call: only private locals keep their facts
+    inhale acc(res0.Int_value, held364)
+    held365 := perm(x.Int_value)
+    exhale acc(x.Int_value, held365) // opaque call: only private locals keep their facts
+    inhale acc(x.Int_value, held365)
+    held366 := perm(y.Int_value)
+    exhale acc(y.Int_value, held366) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held366)
+    held367 := perm(z.Int_value)
+    exhale acc(z.Int_value, held367) // opaque call: only private locals keep their facts
+    inhale acc(z.Int_value, held367)
+    held368 := perm(tmp326.Int_value)
+    exhale acc(tmp326.Int_value, held368) // opaque call: only private locals keep their facts
+    inhale acc(tmp326.Int_value, held368)
     label opq_w40
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w40](perm(ClosureEnv(opq_q0))))
-    if ((tmp396 > 0)) {
-      tmp409 := NewInt(1)
+    if ((tmp357 > 0)) {
+      tmp369 := NewInt(1)
       slot_reentry()
-      held410 := perm(x.Int_value)
-      exhale acc(x.Int_value, held410) // a call through an interface can re-enter and change this
-      inhale acc(x.Int_value, held410)
-      held411 := perm(y.Int_value)
-      exhale acc(y.Int_value, held411) // a call through an interface can re-enter and change this
-      inhale acc(y.Int_value, held411)
-      held412 := perm(z.Int_value)
-      exhale acc(z.Int_value, held412) // a call through an interface can re-enter and change this
-      inhale acc(z.Int_value, held412)
-      held413 := perm(r.Int_value)
-      exhale acc(r.Int_value, held413) // opaque call: only private locals keep their facts
-      inhale acc(r.Int_value, held413)
-      held414 := perm(res0.Int_value)
-      exhale acc(res0.Int_value, held414) // opaque call: only private locals keep their facts
-      inhale acc(res0.Int_value, held414)
-      held415 := perm(x.Int_value)
-      exhale acc(x.Int_value, held415) // opaque call: only private locals keep their facts
-      inhale acc(x.Int_value, held415)
-      held416 := perm(y.Int_value)
-      exhale acc(y.Int_value, held416) // opaque call: only private locals keep their facts
-      inhale acc(y.Int_value, held416)
-      held417 := perm(z.Int_value)
-      exhale acc(z.Int_value, held417) // opaque call: only private locals keep their facts
-      inhale acc(z.Int_value, held417)
-      held418 := perm(tmp362.Int_value)
-      exhale acc(tmp362.Int_value, held418) // opaque call: only private locals keep their facts
-      inhale acc(tmp362.Int_value, held418)
-      held419 := perm(glob_int1().Int_value)
-      exhale acc(glob_int1().Int_value, held419) // opaque call: only private locals keep their facts
-      inhale acc(glob_int1().Int_value, held419)
+      held370 := perm(x.Int_value)
+      exhale acc(x.Int_value, held370) // a call through an interface can re-enter and change this
+      inhale acc(x.Int_value, held370)
+      held371 := perm(y.Int_value)
+      exhale acc(y.Int_value, held371) // a call through an interface can re-enter and change this
+      inhale acc(y.Int_value, held371)
+      held372 := perm(z.Int_value)
+      exhale acc(z.Int_value, held372) // a call through an interface can re-enter and change this
+      inhale acc(z.Int_value, held372)
+      held373 := perm(r.Int_value)
+      exhale acc(r.Int_value, held373) // opaque call: only private locals keep their facts
+      inhale acc(r.Int_value, held373)
+      held374 := perm(res0.Int_value)
+      exhale acc(res0.Int_value, held374) // opaque call: only private locals keep their facts
+      inhale acc(res0.Int_value, held374)
+      held375 := perm(x.Int_value)
+      exhale acc(x.Int_value, held375) // opaque call: only private locals keep their facts
+      inhale acc(x.Int_value, held375)
+      held376 := perm(y.Int_value)
+      exhale acc(y.Int_value, held376) // opaque call: only private locals keep their facts
+      inhale acc(y.Int_value, held376)
+      held377 := perm(z.Int_value)
+      exhale acc(z.Int_value, held377) // opaque call: only private locals keep their facts
+      inhale acc(z.Int_value, held377)
+      held378 := perm(tmp326.Int_value)
+      exhale acc(tmp326.Int_value, held378) // opaque call: only private locals keep their facts
+      inhale acc(tmp326.Int_value, held378)
       label opq_w41
       exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
       inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w41](perm(ClosureEnv(opq_q0))))
-      tmp420 := Int_Sub(z, z, tmp409)
+      tmp379 := Int_Sub(z, z, tmp369)
       slot_reentry()
-      held421 := perm(x.Int_value)
-      exhale acc(x.Int_value, held421) // a call through an interface can re-enter and change this
-      inhale acc(x.Int_value, held421)
-      held422 := perm(y.Int_value)
-      exhale acc(y.Int_value, held422) // a call through an interface can re-enter and change this
-      inhale acc(y.Int_value, held422)
-      held423 := perm(z.Int_value)
-      exhale acc(z.Int_value, held423) // a call through an interface can re-enter and change this
-      inhale acc(z.Int_value, held423)
-      held424 := perm(r.Int_value)
-      exhale acc(r.Int_value, held424) // opaque call: only private locals keep their facts
-      inhale acc(r.Int_value, held424)
-      held425 := perm(res0.Int_value)
-      exhale acc(res0.Int_value, held425) // opaque call: only private locals keep their facts
-      inhale acc(res0.Int_value, held425)
-      held426 := perm(x.Int_value)
-      exhale acc(x.Int_value, held426) // opaque call: only private locals keep their facts
-      inhale acc(x.Int_value, held426)
-      held427 := perm(y.Int_value)
-      exhale acc(y.Int_value, held427) // opaque call: only private locals keep their facts
-      inhale acc(y.Int_value, held427)
-      held428 := perm(z.Int_value)
-      exhale acc(z.Int_value, held428) // opaque call: only private locals keep their facts
-      inhale acc(z.Int_value, held428)
-      held429 := perm(tmp362.Int_value)
-      exhale acc(tmp362.Int_value, held429) // opaque call: only private locals keep their facts
-      inhale acc(tmp362.Int_value, held429)
-      held430 := perm(tmp409.Int_value)
-      exhale acc(tmp409.Int_value, held430) // opaque call: only private locals keep their facts
-      inhale acc(tmp409.Int_value, held430)
-      held431 := perm(glob_int1().Int_value)
-      exhale acc(glob_int1().Int_value, held431) // opaque call: only private locals keep their facts
-      inhale acc(glob_int1().Int_value, held431)
+      held380 := perm(x.Int_value)
+      exhale acc(x.Int_value, held380) // a call through an interface can re-enter and change this
+      inhale acc(x.Int_value, held380)
+      held381 := perm(y.Int_value)
+      exhale acc(y.Int_value, held381) // a call through an interface can re-enter and change this
+      inhale acc(y.Int_value, held381)
+      held382 := perm(z.Int_value)
+      exhale acc(z.Int_value, held382) // a call through an interface can re-enter and change this
+      inhale acc(z.Int_value, held382)
+      held383 := perm(r.Int_value)
+      exhale acc(r.Int_value, held383) // opaque call: only private locals keep their facts
+      inhale acc(r.Int_value, held383)
+      held384 := perm(res0.Int_value)
+      exhale acc(res0.Int_value, held384) // opaque call: only private locals keep their facts
+      inhale acc(res0.Int_value, held384)
+      held385 := perm(x.Int_value)
+      exhale acc(x.Int_value, held385) // opaque call: only private locals keep their facts
+      inhale acc(x.Int_value, held385)
+      held386 := perm(y.Int_value)
+      exhale acc(y.Int_value, held386) // opaque call: only private locals keep their facts
+      inhale acc(y.Int_value, held386)
+      held387 := perm(z.Int_value)
+      exhale acc(z.Int_value, held387) // opaque call: only private locals keep their facts
+      inhale acc(z.Int_value, held387)
+      held388 := perm(tmp326.Int_value)
+      exhale acc(tmp326.Int_value, held388) // opaque call: only private locals keep their facts
+      inhale acc(tmp326.Int_value, held388)
+      held389 := perm(tmp369.Int_value)
+      exhale acc(tmp369.Int_value, held389) // opaque call: only private locals keep their facts
+      inhale acc(tmp369.Int_value, held389)
       label opq_w42
       exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
       inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w42](perm(ClosureEnv(opq_q0))))
     } else {
-      tmp432 := NewInt(1)
+      tmp390 := NewInt(1)
       slot_reentry()
-      held433 := perm(x.Int_value)
-      exhale acc(x.Int_value, held433) // a call through an interface can re-enter and change this
-      inhale acc(x.Int_value, held433)
-      held434 := perm(y.Int_value)
-      exhale acc(y.Int_value, held434) // a call through an interface can re-enter and change this
-      inhale acc(y.Int_value, held434)
-      held435 := perm(z.Int_value)
-      exhale acc(z.Int_value, held435) // a call through an interface can re-enter and change this
-      inhale acc(z.Int_value, held435)
-      held436 := perm(r.Int_value)
-      exhale acc(r.Int_value, held436) // opaque call: only private locals keep their facts
-      inhale acc(r.Int_value, held436)
-      held437 := perm(res0.Int_value)
-      exhale acc(res0.Int_value, held437) // opaque call: only private locals keep their facts
-      inhale acc(res0.Int_value, held437)
-      held438 := perm(x.Int_value)
-      exhale acc(x.Int_value, held438) // opaque call: only private locals keep their facts
-      inhale acc(x.Int_value, held438)
-      held439 := perm(y.Int_value)
-      exhale acc(y.Int_value, held439) // opaque call: only private locals keep their facts
-      inhale acc(y.Int_value, held439)
-      held440 := perm(z.Int_value)
-      exhale acc(z.Int_value, held440) // opaque call: only private locals keep their facts
-      inhale acc(z.Int_value, held440)
-      held441 := perm(tmp362.Int_value)
-      exhale acc(tmp362.Int_value, held441) // opaque call: only private locals keep their facts
-      inhale acc(tmp362.Int_value, held441)
-      held442 := perm(glob_int1().Int_value)
-      exhale acc(glob_int1().Int_value, held442) // opaque call: only private locals keep their facts
-      inhale acc(glob_int1().Int_value, held442)
+      held391 := perm(x.Int_value)
+      exhale acc(x.Int_value, held391) // a call through an interface can re-enter and change this
+      inhale acc(x.Int_value, held391)
+      held392 := perm(y.Int_value)
+      exhale acc(y.Int_value, held392) // a call through an interface can re-enter and change this
+      inhale acc(y.Int_value, held392)
+      held393 := perm(z.Int_value)
+      exhale acc(z.Int_value, held393) // a call through an interface can re-enter and change this
+      inhale acc(z.Int_value, held393)
+      held394 := perm(r.Int_value)
+      exhale acc(r.Int_value, held394) // opaque call: only private locals keep their facts
+      inhale acc(r.Int_value, held394)
+      held395 := perm(res0.Int_value)
+      exhale acc(res0.Int_value, held395) // opaque call: only private locals keep their facts
+      inhale acc(res0.Int_value, held395)
+      held396 := perm(x.Int_value)
+      exhale acc(x.Int_value, held396) // opaque call: only private locals keep their facts
+      inhale acc(x.Int_value, held396)
+      held397 := perm(y.Int_value)
+      exhale acc(y.Int_value, held397) // opaque call: only private locals keep their facts
+      inhale acc(y.Int_value, held397)
+      held398 := perm(z.Int_value)
+      exhale acc(z.Int_value, held398) // opaque call: only private locals keep their facts
+      inhale acc(z.Int_value, held398)
+      held399 := perm(tmp326.Int_value)
+      exhale acc(tmp326.Int_value, held399) // opaque call: only private locals keep their facts
+      inhale acc(tmp326.Int_value, held399)
       label opq_w43
       exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
       inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w43](perm(ClosureEnv(opq_q0))))
-      tmp443 := Int_Add(z, z, tmp432)
+      tmp400 := Int_Add(z, z, tmp390)
       slot_reentry()
-      held444 := perm(x.Int_value)
-      exhale acc(x.Int_value, held444) // a call through an interface can re-enter and change this
-      inhale acc(x.Int_value, held444)
-      held445 := perm(y.Int_value)
-      exhale acc(y.Int_value, held445) // a call through an interface can re-enter and change this
-      inhale acc(y.Int_value, held445)
-      held446 := perm(z.Int_value)
-      exhale acc(z.Int_value, held446) // a call through an interface can re-enter and change this
-      inhale acc(z.Int_value, held446)
-      held447 := perm(r.Int_value)
-      exhale acc(r.Int_value, held447) // opaque call: only private locals keep their facts
-      inhale acc(r.Int_value, held447)
-      held448 := perm(res0.Int_value)
-      exhale acc(res0.Int_value, held448) // opaque call: only private locals keep their facts
-      inhale acc(res0.Int_value, held448)
-      held449 := perm(x.Int_value)
-      exhale acc(x.Int_value, held449) // opaque call: only private locals keep their facts
-      inhale acc(x.Int_value, held449)
-      held450 := perm(y.Int_value)
-      exhale acc(y.Int_value, held450) // opaque call: only private locals keep their facts
-      inhale acc(y.Int_value, held450)
-      held451 := perm(z.Int_value)
-      exhale acc(z.Int_value, held451) // opaque call: only private locals keep their facts
-      inhale acc(z.Int_value, held451)
-      held452 := perm(tmp362.Int_value)
-      exhale acc(tmp362.Int_value, held452) // opaque call: only private locals keep their facts
-      inhale acc(tmp362.Int_value, held452)
-      held453 := perm(tmp432.Int_value)
-      exhale acc(tmp432.Int_value, held453) // opaque call: only private locals keep their facts
-      inhale acc(tmp432.Int_value, held453)
-      held454 := perm(glob_int1().Int_value)
-      exhale acc(glob_int1().Int_value, held454) // opaque call: only private locals keep their facts
-      inhale acc(glob_int1().Int_value, held454)
+      held401 := perm(x.Int_value)
+      exhale acc(x.Int_value, held401) // a call through an interface can re-enter and change this
+      inhale acc(x.Int_value, held401)
+      held402 := perm(y.Int_value)
+      exhale acc(y.Int_value, held402) // a call through an interface can re-enter and change this
+      inhale acc(y.Int_value, held402)
+      held403 := perm(z.Int_value)
+      exhale acc(z.Int_value, held403) // a call through an interface can re-enter and change this
+      inhale acc(z.Int_value, held403)
+      held404 := perm(r.Int_value)
+      exhale acc(r.Int_value, held404) // opaque call: only private locals keep their facts
+      inhale acc(r.Int_value, held404)
+      held405 := perm(res0.Int_value)
+      exhale acc(res0.Int_value, held405) // opaque call: only private locals keep their facts
+      inhale acc(res0.Int_value, held405)
+      held406 := perm(x.Int_value)
+      exhale acc(x.Int_value, held406) // opaque call: only private locals keep their facts
+      inhale acc(x.Int_value, held406)
+      held407 := perm(y.Int_value)
+      exhale acc(y.Int_value, held407) // opaque call: only private locals keep their facts
+      inhale acc(y.Int_value, held407)
+      held408 := perm(z.Int_value)
+      exhale acc(z.Int_value, held408) // opaque call: only private locals keep their facts
+      inhale acc(z.Int_value, held408)
+      held409 := perm(tmp326.Int_value)
+      exhale acc(tmp326.Int_value, held409) // opaque call: only private locals keep their facts
+      inhale acc(tmp326.Int_value, held409)
+      held410 := perm(tmp390.Int_value)
+      exhale acc(tmp390.Int_value, held410) // opaque call: only private locals keep their facts
+      inhale acc(tmp390.Int_value, held410)
       label opq_w44
       exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
       inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w44](perm(ClosureEnv(opq_q0))))
@@ -2441,292 +2269,268 @@ method Int_ModE(z: Ref, x: Ref, y: Ref) returns (res0: Ref)
   ensures acc(z.Int_value) && acc(x.Int_value, 1/2) && acc(y.Int_value, 1/2)
   ensures res0 == z
 {
-  var tmp455: Bool
-  var tmp456: Ref
+  var tmp411: Bool
+  var tmp412: Ref
+  var held413: Perm
+  var held414: Perm
+  var held415: Perm
+  var held416: Perm
+  var held417: Perm
+  var held418: Perm
+  var held419: Perm
+  var held420: Perm
+  var tmp421: Ref
+  var held422: Perm
+  var held423: Perm
+  var held424: Perm
+  var held425: Perm
+  var held426: Perm
+  var held427: Perm
+  var held428: Perm
+  var tmp429: Int
+  var tmp430: Ref
+  var held431: Perm
+  var held432: Perm
+  var held433: Perm
+  var held434: Perm
+  var held435: Perm
+  var held436: Perm
+  var held437: Perm
+  var held438: Perm
+  var held439: Perm
+  var tmp440: Int
+  var tmp441: Ref
+  var held442: Perm
+  var held443: Perm
+  var held444: Perm
+  var held445: Perm
+  var held446: Perm
+  var held447: Perm
+  var held448: Perm
+  var held449: Perm
+  var held450: Perm
+  var tmp451: Ref
+  var held452: Perm
+  var held453: Perm
+  var held454: Perm
+  var held455: Perm
+  var held456: Perm
   var held457: Perm
   var held458: Perm
   var held459: Perm
-  var held460: Perm
+  var tmp460: Ref
   var held461: Perm
   var held462: Perm
   var held463: Perm
   var held464: Perm
   var held465: Perm
-  var tmp466: Ref
+  var held466: Perm
   var held467: Perm
   var held468: Perm
-  var held469: Perm
-  var held470: Perm
-  var held471: Perm
-  var held472: Perm
-  var held473: Perm
-  var held474: Perm
-  var tmp475: Int
-  var tmp476: Ref
-  var held477: Perm
-  var held478: Perm
-  var held479: Perm
-  var held480: Perm
-  var held481: Perm
-  var held482: Perm
-  var held483: Perm
-  var held484: Perm
-  var held485: Perm
-  var held486: Perm
-  var tmp487: Int
-  var tmp488: Ref
-  var held489: Perm
-  var held490: Perm
-  var held491: Perm
-  var held492: Perm
-  var held493: Perm
-  var held494: Perm
-  var held495: Perm
-  var held496: Perm
-  var held497: Perm
-  var held498: Perm
-  var tmp499: Ref
-  var held500: Perm
-  var held501: Perm
-  var held502: Perm
-  var held503: Perm
-  var held504: Perm
-  var held505: Perm
-  var held506: Perm
-  var held507: Perm
-  var held508: Perm
-  var tmp509: Ref
-  var held510: Perm
-  var held511: Perm
-  var held512: Perm
-  var held513: Perm
-  var held514: Perm
-  var held515: Perm
-  var held516: Perm
-  var held517: Perm
-  var held518: Perm
   if (perm(y.Int_value) > none) {
-    tmp456 := y.Int_value
+    tmp412 := y.Int_value
   } else {
-    tmp456 := null
+    tmp412 := null
   }
-  tmp455 := Int_IsZero(y)
+  tmp411 := Int_IsZero(y)
   slot_reentry()
-  held457 := perm(y.Int_value)
-  exhale acc(y.Int_value, held457) // a call with no contract can change this
-  inhale acc(y.Int_value, held457)
-  held458 := perm(x.Int_value)
-  exhale acc(x.Int_value, held458) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held458)
-  held459 := perm(y.Int_value)
-  exhale acc(y.Int_value, held459) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held459)
-  held460 := perm(z.Int_value)
-  exhale acc(z.Int_value, held460) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held460)
-  held461 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held461) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held461)
-  held462 := perm(x.Int_value)
-  exhale acc(x.Int_value, held462) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held462)
-  held463 := perm(y.Int_value)
-  exhale acc(y.Int_value, held463) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held463)
-  held464 := perm(z.Int_value)
-  exhale acc(z.Int_value, held464) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held464)
-  held465 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held465) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held465)
+  held413 := perm(y.Int_value)
+  exhale acc(y.Int_value, held413) // a call with no contract can change this
+  inhale acc(y.Int_value, held413)
+  held414 := perm(x.Int_value)
+  exhale acc(x.Int_value, held414) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held414)
+  held415 := perm(y.Int_value)
+  exhale acc(y.Int_value, held415) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held415)
+  held416 := perm(z.Int_value)
+  exhale acc(z.Int_value, held416) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held416)
+  held417 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held417) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held417)
+  held418 := perm(x.Int_value)
+  exhale acc(x.Int_value, held418) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held418)
+  held419 := perm(y.Int_value)
+  exhale acc(y.Int_value, held419) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held419)
+  held420 := perm(z.Int_value)
+  exhale acc(z.Int_value, held420) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held420)
   label opq_w45
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w45](perm(ClosureEnv(opq_q0))))
-  if (tmp455) {
+  if (tmp411) {
     assume false // panic
   }
-  tmp466 := Int_Rem(z, x, y)
+  tmp421 := Int_Rem(z, x, y)
   slot_reentry()
-  held467 := perm(x.Int_value)
-  exhale acc(x.Int_value, held467) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held467)
-  held468 := perm(y.Int_value)
-  exhale acc(y.Int_value, held468) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held468)
-  held469 := perm(z.Int_value)
-  exhale acc(z.Int_value, held469) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held469)
-  held470 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held470) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held470)
-  held471 := perm(x.Int_value)
-  exhale acc(x.Int_value, held471) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held471)
-  held472 := perm(y.Int_value)
-  exhale acc(y.Int_value, held472) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held472)
-  held473 := perm(z.Int_value)
-  exhale acc(z.Int_value, held473) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held473)
-  held474 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held474) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held474)
+  held422 := perm(x.Int_value)
+  exhale acc(x.Int_value, held422) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held422)
+  held423 := perm(y.Int_value)
+  exhale acc(y.Int_value, held423) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held423)
+  held424 := perm(z.Int_value)
+  exhale acc(z.Int_value, held424) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held424)
+  held425 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held425) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held425)
+  held426 := perm(x.Int_value)
+  exhale acc(x.Int_value, held426) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held426)
+  held427 := perm(y.Int_value)
+  exhale acc(y.Int_value, held427) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held427)
+  held428 := perm(z.Int_value)
+  exhale acc(z.Int_value, held428) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held428)
   label opq_w46
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w46](perm(ClosureEnv(opq_q0))))
   if (perm(z.Int_value) > none) {
-    tmp476 := z.Int_value
+    tmp430 := z.Int_value
   } else {
-    tmp476 := null
+    tmp430 := null
   }
-  tmp475 := Int_Sign(z)
+  tmp429 := Int_Sign(z)
   slot_reentry()
-  held477 := perm(z.Int_value)
-  exhale acc(z.Int_value, held477) // a call with no contract can change this
-  inhale acc(z.Int_value, held477)
-  held478 := perm(x.Int_value)
-  exhale acc(x.Int_value, held478) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held478)
-  held479 := perm(y.Int_value)
-  exhale acc(y.Int_value, held479) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held479)
-  held480 := perm(z.Int_value)
-  exhale acc(z.Int_value, held480) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held480)
-  held481 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held481) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held481)
-  held482 := perm(x.Int_value)
-  exhale acc(x.Int_value, held482) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held482)
-  held483 := perm(y.Int_value)
-  exhale acc(y.Int_value, held483) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held483)
-  held484 := perm(z.Int_value)
-  exhale acc(z.Int_value, held484) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held484)
-  held485 := perm(tmp466.Int_value)
-  exhale acc(tmp466.Int_value, held485) // opaque call: only private locals keep their facts
-  inhale acc(tmp466.Int_value, held485)
-  held486 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held486) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held486)
+  held431 := perm(z.Int_value)
+  exhale acc(z.Int_value, held431) // a call with no contract can change this
+  inhale acc(z.Int_value, held431)
+  held432 := perm(x.Int_value)
+  exhale acc(x.Int_value, held432) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held432)
+  held433 := perm(y.Int_value)
+  exhale acc(y.Int_value, held433) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held433)
+  held434 := perm(z.Int_value)
+  exhale acc(z.Int_value, held434) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held434)
+  held435 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held435) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held435)
+  held436 := perm(x.Int_value)
+  exhale acc(x.Int_value, held436) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held436)
+  held437 := perm(y.Int_value)
+  exhale acc(y.Int_value, held437) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held437)
+  held438 := perm(z.Int_value)
+  exhale acc(z.Int_value, held438) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held438)
+  held439 := perm(tmp421.Int_value)
+  exhale acc(tmp421.Int_value, held439) // opaque call: only private locals keep their facts
+  inhale acc(tmp421.Int_value, held439)
   label opq_w47
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w47](perm(ClosureEnv(opq_q0))))
-  if ((tmp475 >= 0)) {
+  if ((tmp429 >= 0)) {
     res0 := z
     goto ret_end
   }
   if (perm(y.Int_value) > none) {
-    tmp488 := y.Int_value
+    tmp441 := y.Int_value
   } else {
-    tmp488 := null
+    tmp441 := null
   }
-  tmp487 := Int_Sign(y)
+  tmp440 := Int_Sign(y)
   slot_reentry()
-  held489 := perm(y.Int_value)
-  exhale acc(y.Int_value, held489) // a call with no contract can change this
-  inhale acc(y.Int_value, held489)
-  held490 := perm(x.Int_value)
-  exhale acc(x.Int_value, held490) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held490)
-  held491 := perm(y.Int_value)
-  exhale acc(y.Int_value, held491) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held491)
-  held492 := perm(z.Int_value)
-  exhale acc(z.Int_value, held492) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held492)
-  held493 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held493) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held493)
-  held494 := perm(x.Int_value)
-  exhale acc(x.Int_value, held494) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held494)
-  held495 := perm(y.Int_value)
-  exhale acc(y.Int_value, held495) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held495)
-  held496 := perm(z.Int_value)
-  exhale acc(z.Int_value, held496) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held496)
-  held497 := perm(tmp466.Int_value)
-  exhale acc(tmp466.Int_value, held497) // opaque call: only private locals keep their facts
-  inhale acc(tmp466.Int_value, held497)
-  held498 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held498) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held498)
+  held442 := perm(y.Int_value)
+  exhale acc(y.Int_value, held442) // a call with no contract can change this
+  inhale acc(y.Int_value, held442)
+  held443 := perm(x.Int_value)
+  exhale acc(x.Int_value, held443) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held443)
+  held444 := perm(y.Int_value)
+  exhale acc(y.Int_value, held444) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held444)
+  held445 := perm(z.Int_value)
+  exhale acc(z.Int_value, held445) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held445)
+  held446 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held446) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held446)
+  held447 := perm(x.Int_value)
+  exhale acc(x.Int_value, held447) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held447)
+  held448 := perm(y.Int_value)
+  exhale acc(y.Int_value, held448) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held448)
+  held449 := perm(z.Int_value)
+  exhale acc(z.Int_value, held449) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held449)
+  held450 := perm(tmp421.Int_value)
+  exhale acc(tmp421.Int_value, held450) // opaque call: only private locals keep their facts
+  inhale acc(tmp421.Int_value, held450)
   label opq_w48
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w48](perm(ClosureEnv(opq_q0))))
-  if ((tmp487 > 0)) {
-    tmp499 := Int_Add(z, z, y)
+  if ((tmp440 > 0)) {
+    tmp451 := Int_Add(z, z, y)
     slot_reentry()
-    held500 := perm(x.Int_value)
-    exhale acc(x.Int_value, held500) // a call through an interface can re-enter and change this
-    inhale acc(x.Int_value, held500)
-    held501 := perm(y.Int_value)
-    exhale acc(y.Int_value, held501) // a call through an interface can re-enter and change this
-    inhale acc(y.Int_value, held501)
-    held502 := perm(z.Int_value)
-    exhale acc(z.Int_value, held502) // a call through an interface can re-enter and change this
-    inhale acc(z.Int_value, held502)
-    held503 := perm(res0.Int_value)
-    exhale acc(res0.Int_value, held503) // opaque call: only private locals keep their facts
-    inhale acc(res0.Int_value, held503)
-    held504 := perm(x.Int_value)
-    exhale acc(x.Int_value, held504) // opaque call: only private locals keep their facts
-    inhale acc(x.Int_value, held504)
-    held505 := perm(y.Int_value)
-    exhale acc(y.Int_value, held505) // opaque call: only private locals keep their facts
-    inhale acc(y.Int_value, held505)
-    held506 := perm(z.Int_value)
-    exhale acc(z.Int_value, held506) // opaque call: only private locals keep their facts
-    inhale acc(z.Int_value, held506)
-    held507 := perm(tmp466.Int_value)
-    exhale acc(tmp466.Int_value, held507) // opaque call: only private locals keep their facts
-    inhale acc(tmp466.Int_value, held507)
-    held508 := perm(glob_int1().Int_value)
-    exhale acc(glob_int1().Int_value, held508) // opaque call: only private locals keep their facts
-    inhale acc(glob_int1().Int_value, held508)
+    held452 := perm(x.Int_value)
+    exhale acc(x.Int_value, held452) // a call through an interface can re-enter and change this
+    inhale acc(x.Int_value, held452)
+    held453 := perm(y.Int_value)
+    exhale acc(y.Int_value, held453) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held453)
+    held454 := perm(z.Int_value)
+    exhale acc(z.Int_value, held454) // a call through an interface can re-enter and change this
+    inhale acc(z.Int_value, held454)
+    held455 := perm(res0.Int_value)
+    exhale acc(res0.Int_value, held455) // opaque call: only private locals keep their facts
+    inhale acc(res0.Int_value, held455)
+    held456 := perm(x.Int_value)
+    exhale acc(x.Int_value, held456) // opaque call: only private locals keep their facts
+    inhale acc(x.Int_value, held456)
+    held457 := perm(y.Int_value)
+    exhale acc(y.Int_value, held457) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held457)
+    held458 := perm(z.Int_value)
+    exhale acc(z.Int_value, held458) // opaque call: only private locals keep their facts
+    inhale acc(z.Int_value, held458)
+    held459 := perm(tmp421.Int_value)
+    exhale acc(tmp421.Int_value, held459) // opaque call: only private locals keep their facts
+    inhale acc(tmp421.Int_value, held459)
     label opq_w49
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w49](perm(ClosureEnv(opq_q0))))
-    res0 := tmp499
+    res0 := tmp451
     goto ret_end
   }
-  tmp509 := Int_Sub(z, z, y)
+  tmp460 := Int_Sub(z, z, y)
   slot_reentry()
-  held510 := perm(x.Int_value)
-  exhale acc(x.Int_value, held510) // a call through an interface can re-enter and change this
-  inhale acc(x.Int_value, held510)
-  held511 := perm(y.Int_value)
-  exhale acc(y.Int_value, held511) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held511)
-  held512 := perm(z.Int_value)
-  exhale acc(z.Int_value, held512) // a call through an interface can re-enter and change this
-  inhale acc(z.Int_value, held512)
-  held513 := perm(res0.Int_value)
-  exhale acc(res0.Int_value, held513) // opaque call: only private locals keep their facts
-  inhale acc(res0.Int_value, held513)
-  held514 := perm(x.Int_value)
-  exhale acc(x.Int_value, held514) // opaque call: only private locals keep their facts
-  inhale acc(x.Int_value, held514)
-  held515 := perm(y.Int_value)
-  exhale acc(y.Int_value, held515) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held515)
-  held516 := perm(z.Int_value)
-  exhale acc(z.Int_value, held516) // opaque call: only private locals keep their facts
-  inhale acc(z.Int_value, held516)
-  held517 := perm(tmp466.Int_value)
-  exhale acc(tmp466.Int_value, held517) // opaque call: only private locals keep their facts
-  inhale acc(tmp466.Int_value, held517)
-  held518 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held518) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held518)
+  held461 := perm(x.Int_value)
+  exhale acc(x.Int_value, held461) // a call through an interface can re-enter and change this
+  inhale acc(x.Int_value, held461)
+  held462 := perm(y.Int_value)
+  exhale acc(y.Int_value, held462) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held462)
+  held463 := perm(z.Int_value)
+  exhale acc(z.Int_value, held463) // a call through an interface can re-enter and change this
+  inhale acc(z.Int_value, held463)
+  held464 := perm(res0.Int_value)
+  exhale acc(res0.Int_value, held464) // opaque call: only private locals keep their facts
+  inhale acc(res0.Int_value, held464)
+  held465 := perm(x.Int_value)
+  exhale acc(x.Int_value, held465) // opaque call: only private locals keep their facts
+  inhale acc(x.Int_value, held465)
+  held466 := perm(y.Int_value)
+  exhale acc(y.Int_value, held466) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held466)
+  held467 := perm(z.Int_value)
+  exhale acc(z.Int_value, held467) // opaque call: only private locals keep their facts
+  inhale acc(z.Int_value, held467)
+  held468 := perm(tmp421.Int_value)
+  exhale acc(tmp421.Int_value, held468) // opaque call: only private locals keep their facts
+  inhale acc(tmp421.Int_value, held468)
   label opq_w50
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w50](perm(ClosureEnv(opq_q0))))
-  res0 := tmp509
+  res0 := tmp460
   label ret_end
 }
 
@@ -2735,96 +2539,183 @@ method AddDelta(z: Ref, x: Ref, y: Ref)
   requires acc(y.Int_value, 1/2)
   ensures acc(y.Int_value, 1/2)
 {
-  var tmp519: Int
-  var tmp520: Ref
-  var held521: Perm
-  var held522: Perm
-  var held523: Perm
-  var held524: Perm
-  var tmp525: Ref
-  var held526: Perm
-  var held527: Perm
-  var held528: Perm
-  var tmp529: Ref
-  var held530: Perm
-  var held531: Perm
-  var held532: Perm
-  var tmp533: Ref
-  var held534: Perm
-  var held535: Perm
-  var held536: Perm
+  var tmp469: Int
+  var tmp470: Ref
+  var held471: Perm
+  var held472: Perm
+  var held473: Perm
+  var tmp474: Ref
+  var held475: Perm
+  var held476: Perm
+  var tmp477: Ref
+  var held478: Perm
+  var held479: Perm
+  var tmp480: Ref
+  var held481: Perm
+  var held482: Perm
   if (perm(y.Int_value) > none) {
-    tmp520 := y.Int_value
+    tmp470 := y.Int_value
   } else {
-    tmp520 := null
+    tmp470 := null
   }
-  tmp519 := Int_Sign(y)
+  tmp469 := Int_Sign(y)
   slot_reentry()
-  held521 := perm(y.Int_value)
-  exhale acc(y.Int_value, held521) // a call with no contract can change this
-  inhale acc(y.Int_value, held521)
-  held522 := perm(y.Int_value)
-  exhale acc(y.Int_value, held522) // a call through an interface can re-enter and change this
-  inhale acc(y.Int_value, held522)
-  held523 := perm(y.Int_value)
-  exhale acc(y.Int_value, held523) // opaque call: only private locals keep their facts
-  inhale acc(y.Int_value, held523)
-  held524 := perm(glob_int1().Int_value)
-  exhale acc(glob_int1().Int_value, held524) // opaque call: only private locals keep their facts
-  inhale acc(glob_int1().Int_value, held524)
+  held471 := perm(y.Int_value)
+  exhale acc(y.Int_value, held471) // a call with no contract can change this
+  inhale acc(y.Int_value, held471)
+  held472 := perm(y.Int_value)
+  exhale acc(y.Int_value, held472) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held472)
+  held473 := perm(y.Int_value)
+  exhale acc(y.Int_value, held473) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held473)
   label opq_w51
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w51](perm(ClosureEnv(opq_q0))))
-  if ((tmp519 >= 0)) {
-    tmp525 := uint256_Uint_Add(z, x, y.Int_value)
+  if ((tmp469 >= 0)) {
+    tmp474 := uint256_Uint_Add(z, x, y.Int_value)
     slot_reentry()
-    held526 := perm(y.Int_value)
-    exhale acc(y.Int_value, held526) // a call through an interface can re-enter and change this
-    inhale acc(y.Int_value, held526)
-    held527 := perm(y.Int_value)
-    exhale acc(y.Int_value, held527) // opaque call: only private locals keep their facts
-    inhale acc(y.Int_value, held527)
-    held528 := perm(glob_int1().Int_value)
-    exhale acc(glob_int1().Int_value, held528) // opaque call: only private locals keep their facts
-    inhale acc(glob_int1().Int_value, held528)
+    held475 := perm(y.Int_value)
+    exhale acc(y.Int_value, held475) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held475)
+    held476 := perm(y.Int_value)
+    exhale acc(y.Int_value, held476) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held476)
     label opq_w52
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w52](perm(ClosureEnv(opq_q0))))
   } else {
-    tmp529 := Int_Abs(y)
+    tmp477 := Int_Abs(y)
     slot_reentry()
-    held530 := perm(y.Int_value)
-    exhale acc(y.Int_value, held530) // a call through an interface can re-enter and change this
-    inhale acc(y.Int_value, held530)
-    held531 := perm(y.Int_value)
-    exhale acc(y.Int_value, held531) // opaque call: only private locals keep their facts
-    inhale acc(y.Int_value, held531)
-    held532 := perm(glob_int1().Int_value)
-    exhale acc(glob_int1().Int_value, held532) // opaque call: only private locals keep their facts
-    inhale acc(glob_int1().Int_value, held532)
+    held478 := perm(y.Int_value)
+    exhale acc(y.Int_value, held478) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held478)
+    held479 := perm(y.Int_value)
+    exhale acc(y.Int_value, held479) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held479)
     label opq_w53
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w53](perm(ClosureEnv(opq_q0))))
-    tmp533 := uint256_Uint_Sub(z, x, tmp529)
+    tmp480 := uint256_Uint_Sub(z, x, tmp477)
     slot_reentry()
-    held534 := perm(y.Int_value)
-    exhale acc(y.Int_value, held534) // a call through an interface can re-enter and change this
-    inhale acc(y.Int_value, held534)
-    held535 := perm(y.Int_value)
-    exhale acc(y.Int_value, held535) // opaque call: only private locals keep their facts
-    inhale acc(y.Int_value, held535)
-    held536 := perm(glob_int1().Int_value)
-    exhale acc(glob_int1().Int_value, held536) // opaque call: only private locals keep their facts
-    inhale acc(glob_int1().Int_value, held536)
+    held481 := perm(y.Int_value)
+    exhale acc(y.Int_value, held481) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held481)
+    held482 := perm(y.Int_value)
+    exhale acc(y.Int_value, held482) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held482)
     label opq_w54
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w54](perm(ClosureEnv(opq_q0))))
   }
 }
 
-// AddDeltaOverflow: not translated: its contract below is ASSUMED, not checked
-method AddDeltaOverflow(z: Ref, x: Ref, y: Ref)
-  returns (res0: Bool)
+method AddDeltaOverflow(z: Ref, x: Ref, y: Ref) returns (res0: Bool)
   requires z != null && x != null && y != null
   requires acc(y.Int_value, 1/2)
   ensures acc(y.Int_value, 1/2)
+{
+  var overflow: Bool
+  var tmp483: Int
+  var tmp484: Ref
+  var tmp499: Perm
+  var held485: Perm
+  var held486: Perm
+  var held487: Perm
+  var tmp488: Ref
+  var tmp500: Perm
+  var held489: Perm
+  var held490: Perm
+  var absY_c: Ref
+  var tmp491: Ref
+  var tmp501: Perm
+  var held492: Perm
+  var held493: Perm
+  var held494: Perm
+  var tmp495: Ref
+  var tmp502: Perm
+  var held496: Perm
+  var held497: Perm
+  var held498: Perm
+  if (perm(y.Int_value) > none) {
+    tmp484 := y.Int_value
+  } else {
+    tmp484 := null
+  }
+  tmp499 := perm(absY_c.uint256_Uint_arr)
+  exhale acc(absY_c.uint256_Uint_arr, tmp499) // absY's address left the frame: a re-entry may write it
+  tmp483 := Int_Sign(y)
+  inhale acc(absY_c.uint256_Uint_arr, tmp499)
+  if (perm(absY_c.uint256_Uint_arr) > none) { inhale |absY_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
+  slot_reentry()
+  held485 := perm(y.Int_value)
+  exhale acc(y.Int_value, held485) // a call with no contract can change this
+  inhale acc(y.Int_value, held485)
+  held486 := perm(y.Int_value)
+  exhale acc(y.Int_value, held486) // a call through an interface can re-enter and change this
+  inhale acc(y.Int_value, held486)
+  held487 := perm(y.Int_value)
+  exhale acc(y.Int_value, held487) // opaque call: only private locals keep their facts
+  inhale acc(y.Int_value, held487)
+  label opq_w55
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w55](perm(ClosureEnv(opq_q0))))
+  if ((tmp483 >= 0)) {
+    tmp500 := perm(absY_c.uint256_Uint_arr)
+    exhale acc(absY_c.uint256_Uint_arr, tmp500) // absY's address left the frame: a re-entry may write it
+    tmp488, overflow := uint256_Uint_AddOverflow(z, x, y.Int_value)
+    inhale acc(absY_c.uint256_Uint_arr, tmp500)
+    if (perm(absY_c.uint256_Uint_arr) > none) { inhale |absY_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
+    slot_reentry()
+    held489 := perm(y.Int_value)
+    exhale acc(y.Int_value, held489) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held489)
+    held490 := perm(y.Int_value)
+    exhale acc(y.Int_value, held490) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held490)
+    label opq_w56
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w56](perm(ClosureEnv(opq_q0))))
+  } else {
+    absY_c := new(uint256_Uint_arr)
+    inhale typeOf(absY_c) == 1
+    absY_c.uint256_Uint_arr := Seq(0, 0, 0, 0)
+    tmp501 := perm(absY_c.uint256_Uint_arr)
+    exhale acc(absY_c.uint256_Uint_arr, tmp501) // absY's address left the frame: a re-entry may write it
+    tmp491 := uint256_Uint_Sub(absY_c, glob_uint0(), y.Int_value)
+    inhale acc(absY_c.uint256_Uint_arr, tmp501)
+    if (perm(absY_c.uint256_Uint_arr) > none) { inhale |absY_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
+    slot_reentry()
+    held492 := perm(y.Int_value)
+    exhale acc(y.Int_value, held492) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held492)
+    held493 := perm(absY_c.uint256_Uint_arr)
+    exhale acc(absY_c.uint256_Uint_arr, held493) // opaque call: only private locals keep their facts
+    inhale acc(absY_c.uint256_Uint_arr, held493)
+    held494 := perm(y.Int_value)
+    exhale acc(y.Int_value, held494) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held494)
+    label opq_w57
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w57](perm(ClosureEnv(opq_q0))))
+    tmp502 := perm(absY_c.uint256_Uint_arr)
+    exhale acc(absY_c.uint256_Uint_arr, tmp502) // absY's address left the frame: a re-entry may write it
+    tmp495, overflow := uint256_Uint_SubOverflow(z, x, absY_c)
+    inhale acc(absY_c.uint256_Uint_arr, tmp502)
+    if (perm(absY_c.uint256_Uint_arr) > none) { inhale |absY_c.uint256_Uint_arr.uint256_Uint_v_arr| == 4 }
+    slot_reentry()
+    held496 := perm(y.Int_value)
+    exhale acc(y.Int_value, held496) // a call through an interface can re-enter and change this
+    inhale acc(y.Int_value, held496)
+    held497 := perm(absY_c.uint256_Uint_arr)
+    exhale acc(absY_c.uint256_Uint_arr, held497) // opaque call: only private locals keep their facts
+    inhale acc(absY_c.uint256_Uint_arr, held497)
+    held498 := perm(y.Int_value)
+    exhale acc(y.Int_value, held498) // opaque call: only private locals keep their facts
+    inhale acc(y.Int_value, held498)
+    label opq_w58
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w58](perm(ClosureEnv(opq_q0))))
+  }
+  res0 := overflow
+}

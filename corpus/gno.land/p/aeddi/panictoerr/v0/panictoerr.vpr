@@ -275,6 +275,14 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // The callback may panic or abort, so it promises nothing about how it
 // returns -- only that a normal return leaves the caller's state alone.
 // a call through any function value bound to MightPanic
@@ -300,9 +308,6 @@ predicate ClosureEnv(fval: Ref) {
 method slot_reentry()
 // revive, declared in a sibling file: no contract, so it promises nothing
 method revive(a0: Ref)
-  returns (r0: Ref)
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
   returns (r0: Ref)
 // ufmt_Sprint_1, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprint_1(a0: Ref)

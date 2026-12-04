@@ -286,6 +286,14 @@ function wrapI64(a: Int): Int
 { inI64(a) ? a : (a + 9223372036854775808) % 18446744073709551616 - 9223372036854775808 }
 function inU64(a: Int): Bool { 0 <= a && a <= 18446744073709551615 }
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -305,6 +313,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // Dec, declared in another package
 adt Dec_v {
@@ -539,15 +565,12 @@ domain OpqP {
 }
 
 // ---- declared outside this package ----
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
-  returns (r0: Ref)
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
 // mulAdd128, declared in a sibling file: no contract, so it promises nothing
 method mulAdd128(a0: Int, a1: Int, a2: Int, a3: Int)
   returns (r0: Int, r1: Int, r2: Bool)
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
 // pow10tab, a package-level variable: any value of its type
 function glob_pow10tab(): Seq[Int]
 // mkDec, declared in a sibling file: no contract, so it promises nothing
@@ -593,10 +616,6 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
   if ((s == Seq[Int]())) {
     res0 := Dec_v_mk(false, 0, 0)
     tmp0 := errors_New(strLit_c52c162b281c1611())
-    slot_reentry()
-    label opq_w1
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
     res1 := tmp0
     goto ret_end
   }
@@ -619,10 +638,6 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
         opq_via := true
         res0 := Dec_v_mk(false, 0, 0)
         tmp3 := errors_New((strLit_ee57dc2732a9e36a() ++ s))
-        slot_reentry()
-        label opq_w2
-        exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-        inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
         res1 := tmp3
         goto ret_end
       }
@@ -633,10 +648,6 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
       opq_via := true
       res0 := Dec_v_mk(false, 0, 0)
       tmp4 := errors_New((strLit_49038a597ce5d9fb() ++ s))
-      slot_reentry()
-      label opq_w3
-      exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-      inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
       res1 := tmp4
       goto ret_end
     }
@@ -645,10 +656,6 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
         opq_via := true
         res0 := Dec_v_mk(false, 0, 0)
         tmp5 := errors_New((((strLit_29df4f5577194293() ++ strconv_Itoa(18)) ++ strLit_44039563b75ca9d8()) ++ s))
-        slot_reentry()
-        label opq_w4
-        exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-        inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
         res1 := tmp5
         goto ret_end
       }
@@ -656,17 +663,13 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
     }
     hi, lo, ok := mulAdd128(hi, lo, 10, wrapU8((c - 48)))
     slot_reentry()
-    label opq_w5
+    label opq_w1
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
     if ((!ok)) {
       opq_via := true
       res0 := Dec_v_mk(false, 0, 0)
       tmp6 := errors_New((strLit_3900f1f7dc926b6e() ++ s))
-      slot_reentry()
-      label opq_w6
-      exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-      inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
       res1 := tmp6
       goto ret_end
     }
@@ -674,17 +677,13 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
     label cont1
     i := wrapI64(i + 1)
   }
-  label opq_w7
+  label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   opq_via := false
   if ((digits == 0)) {
     res0 := Dec_v_mk(false, 0, 0)
     tmp7 := errors_New((strLit_90effd42749c2018() ++ s))
-    slot_reentry()
-    label opq_w8
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
     res1 := tmp7
     goto ret_end
   }
@@ -694,31 +693,27 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
   inhale inU64(glob_pow10tab()[wrapI64((18 - frac))])
   hi, lo, ok := mulAdd128(hi, lo, glob_pow10tab()[wrapI64((18 - frac))], 0)
   slot_reentry()
-  label opq_w9
+  label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   if ((!ok)) {
     res0 := Dec_v_mk(false, 0, 0)
     tmp8 := errors_New((strLit_3900f1f7dc926b6e() ++ s))
-    slot_reentry()
-    label opq_w10
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
     res1 := tmp8
     goto ret_end
   }
   tmp9 := mkDec(neg, hi, lo)
   slot_reentry()
-  label opq_w11
+  label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
   res0 := tmp9
   res1 := null
   label ret_end
   if (opq_via) {
-    label opq_w12
+    label opq_w5
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
   }
 }
 
@@ -729,9 +724,9 @@ method MustParse(s: Seq[Int]) returns (res0: Dec_v)
   var err: Ref
   d, err := Parse(s)
   slot_reentry()
-  label opq_w13
+  label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
   if ((err != null)) {
     assume false // panic
   }
@@ -756,19 +751,19 @@ method Dec_String(d: Dec_v) returns (res0: Seq[Int])
   inhale inU64(d.Dec_v_lo)
   tmp10 := from128(d.Dec_v_hi, d.Dec_v_lo)
   slot_reentry()
-  label opq_w14
+  label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
   intHi, intLo, tmp11, rem := divmod256by128(tmp10, 0, 1000000000000000000)
   slot_reentry()
-  label opq_w15
+  label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
   tmp12 := u128Decimal(intHi, intLo)
   slot_reentry()
-  label opq_w16
+  label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
   out := tmp12
   if ((rem != 0)) {
     tmp13 := padDigits(rem, 18)
@@ -813,15 +808,15 @@ method Dec_StringFixed(d: Dec_v, places: Int) returns (res0: Seq[Int])
   inhale inU64(d.Dec_v_lo)
   tmp14 := from128(d.Dec_v_hi, d.Dec_v_lo)
   slot_reentry()
-  label opq_w17
+  label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
   inhale inU64(glob_pow10tab()[wrapI64((18 - places))])
   qHi, qLo := divRound(tmp14, 0, glob_pow10tab()[wrapI64((18 - places))], 0)
   slot_reentry()
-  label opq_w18
+  label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
   tmp15 := qHi
   tmp16 := qLo
   tmp17 := 0
@@ -831,21 +826,21 @@ method Dec_StringFixed(d: Dec_v, places: Int) returns (res0: Seq[Int])
   if ((places > 0)) {
     tmp18 := from128(qHi, qLo)
     slot_reentry()
-    label opq_w19
+    label opq_w12
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w19](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
     inhale inU64(glob_pow10tab()[places])
     intHi, intLo, tmp19, rem := divmod256by128(tmp18, 0, glob_pow10tab()[places])
     slot_reentry()
-    label opq_w20
+    label opq_w13
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
   }
   tmp20 := u128Decimal(intHi, intLo)
   slot_reentry()
-  label opq_w21
+  label opq_w14
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
   out := tmp20
   if ((places > 0)) {
     tmp21 := padDigits(rem, places)

@@ -422,6 +422,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
 // ---- std/address ----
 // What the model takes on trust about an address.
 
@@ -1333,12 +1422,10 @@ function strLit_0281dc108eafe78a(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l128(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l128(sk, i) } opqP_opq_l128(sk, i) >= none }
-  function opqP_opq_l612(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l612(sk, i) } opqP_opq_l612(sk, i) >= none }
-  function opqP_opq_l685(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l685(sk, i) } opqP_opq_l685(sk, i) >= none }
+  function opqP_opq_l74(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l74(sk, i) } opqP_opq_l74(sk, i) >= none }
+  function opqP_opq_l391(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l391(sk, i) } opqP_opq_l391(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1350,9 +1437,6 @@ domain BoxNamed_int64 {
 // ufmt_Sprintf_5, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_5(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref, a4: Ref)
   returns (r0: Seq[Int])
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
 // base64.StdEncoding, declared in another package: any value of its type
 function base64_StdEncoding(): Ref
 // *base64_Encoding, declared outside this file: its heap fields
@@ -1360,6 +1444,9 @@ field base64_Encoding_encode: Seq[Int]
 field base64_Encoding_decodeMap: Seq[Int]
 field base64_Encoding_padChar: Int
 field base64_Encoding_strict: Bool
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
 // base64_Encoding_EncodeToString, declared in package base64: no contract, so it promises nothing
 method base64_Encoding_EncodeToString(a0: Ref, a1: Ref)
   returns (r0: Seq[Int])
@@ -1439,9 +1526,6 @@ domain Box_Text {
   axiom { forall v: Text_v :: {box_Text(v)} unbox_Text(box_Text(v)) == v }
   axiom { forall v: Text_v :: {box_Text(v)} typeOf(box_Text(v)) == 11 }
 }
-// strings_Join, declared in package strings: no contract, so it promises nothing
-method strings_Join(a0: Ref, a1: Seq[Int])
-  returns (r0: Seq[Int])
 // ufmt_Sprintf_6, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_6(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref, a4: Ref, a5: Ref)
   returns (r0: Seq[Int])
@@ -1455,32 +1539,48 @@ method ufmt_Sprintf_9(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref, a4: Ref, a5: Ref,
 method NewCanvas(width: Int, height: Int) returns (res0: Ref)
   ensures res0 != null && res0.Canvas_Width == width && res0.Canvas_Height == height && res0.Canvas_Style == null
 {
-  var tmp0: Ref
+  var tmp3: Ref
   inhale inI64(width)
   inhale inI64(height)
-  tmp0 := new(Canvas_Width, Canvas_Height, Canvas_ViewBox, Canvas_Elems, Canvas_Style)
-  inhale typeOf(tmp0) == 1
-  tmp0.Canvas_Width := width
-  tmp0.Canvas_Height := height
-  tmp0.Canvas_ViewBox := Seq[Int]()
-  tmp0.Canvas_Elems := null
-  tmp0.Canvas_Style := null
-  res0 := tmp0
+  tmp3 := new(Canvas_Width, Canvas_Height, Canvas_ViewBox, Canvas_Elems, Canvas_Style)
+  inhale typeOf(tmp3) == 1
+  tmp3.Canvas_Width := width
+  tmp3.Canvas_Height := height
+  tmp3.Canvas_ViewBox := Seq[Int]()
+  tmp3.Canvas_Elems := null
+  tmp3.Canvas_Style := null
+  res0 := tmp3
 }
 
 method Canvas_AddStyle(c: Ref, key: Seq[Int], value: Seq[Int]) returns (res0: Ref)
   requires c.Canvas_Style == null || acc(c.Canvas_Style)
   ensures acc(c.Canvas_Style) && res0 == c
 {
-  var tmp1: Ref
-  var tmp2: Bool
+  var tmp4: Ref
+  var tmp5: Bool
   inhale perm(c.Canvas_Width) > none ==> inI64(c.Canvas_Width)
   inhale perm(c.Canvas_Height) > none ==> inI64(c.Canvas_Height)
   if ((c.Canvas_Style == null)) {
-    tmp1 := avl_NewTree()
-    c.Canvas_Style := tmp1
+    tmp4 := avl_NewTree()
+    c.Canvas_Style := tmp4
   }
-  tmp2 := avl_Tree_Set_g(c.Canvas_Style, key, boxStr(value))
+  tmp5 := avl_Tree_Set_g(c.Canvas_Style, key, boxStr(value))
+  res0 := c
+}
+
+method Canvas_WithViewBox(c: Ref, x: Int, y: Int, width: Int, height: Int) returns (res0: Ref)
+  requires acc(c.Canvas_ViewBox)
+  ensures acc(c.Canvas_ViewBox) && res0 == c
+{
+  var tmp6: Seq[Int]
+  inhale perm(c.Canvas_Width) > none ==> inI64(c.Canvas_Width)
+  inhale perm(c.Canvas_Height) > none ==> inI64(c.Canvas_Height)
+  inhale inI64(x)
+  inhale inI64(y)
+  inhale inI64(width)
+  inhale inI64(height)
+  tmp6 := ufmt_Sprintf_5(strLit_f0690fbb81197abb(), boxInt(x), boxInt(y), boxInt(width), boxInt(height))
+  c.Canvas_ViewBox := tmp6
   res0 := c
 }
 
@@ -1489,169 +1589,111 @@ method Canvas_Append(c: Ref, elem_g: Ref)
   requires elem_g.slice_len >= 0 && elem_g.slice_off >= 0 && elem_g.slice_len <= elem_g.slice_cap
   ensures acc(c.Canvas_Elems) && acc(c.Canvas_Elems.slice_arr) && acc(c.Canvas_Elems.slice_off) && acc(c.Canvas_Elems.slice_len) && acc(c.Canvas_Elems.slice_cap) && c.Canvas_Elems.slice_off >= 0 && 0 <= c.Canvas_Elems.slice_len && c.Canvas_Elems.slice_len <= c.Canvas_Elems.slice_cap && c.Canvas_Elems.slice_len == old(c.Canvas_Elems.slice_len) + elem_g.slice_len
 {
-  var tmp670: Ref
+  var tmp449: Ref
   inhale perm(c.Canvas_Width) > none ==> inI64(c.Canvas_Width)
   inhale perm(c.Canvas_Height) > none ==> inI64(c.Canvas_Height)
-  tmp670 := appendAllRef(c.Canvas_Elems, elem_g)
-  c.Canvas_Elems := tmp670
+  tmp449 := appendAllRef(c.Canvas_Elems, elem_g)
+  c.Canvas_Elems := tmp449
 }
 
 method BaseAttrs_String(b: BaseAttrs_v) returns (res0: Seq[Int])
   ensures (b.BaseAttrs_v_ID == Seq[Int]() && b.BaseAttrs_v_Class == Seq[Int]() && b.BaseAttrs_v_Style == Seq[Int]() && b.BaseAttrs_v_Stroke == Seq[Int]() && b.BaseAttrs_v_StrokeWidth == Seq[Int]() && b.BaseAttrs_v_Opacity == Seq[Int]() && b.BaseAttrs_v_Transform == Seq[Int]() && b.BaseAttrs_v_Visibility == Seq[Int]() ==> res0 == Seq[Int]())
 {
   var elems: Ref
-  var tmp671: Ref
-  var tmp672: Ref
-  var tmp673: Ref
-  var tmp674: Ref
-  var tmp675: Ref
-  var tmp676: Ref
-  var tmp677: Ref
-  var tmp678: Ref
-  var tmp679: Seq[Int]
-  var opqh680: Ref
-  var opqh681: Int
-  var opqh682: Int
-  var opqh683: Int
-  var opqg684: Bool
-  var opqs685: Ref
+  var tmp450: Ref
+  var tmp451: Ref
+  var tmp452: Ref
+  var tmp453: Ref
+  var tmp454: Ref
+  var tmp455: Ref
+  var tmp456: Ref
+  var tmp457: Ref
+  var tmp458: Seq[Int]
   elems := new(slice_arr, slice_off, slice_len, slice_cap)
   elems.slice_off := 0
   elems.slice_len := 0
   elems.slice_cap := 0
   if ((b.BaseAttrs_v_ID != Seq[Int]())) {
-    tmp671 := appendStr(elems, ((Seq(105, 100, 61, 34) ++ b.BaseAttrs_v_ID) ++ Seq(34)))
-    elems := tmp671
+    tmp450 := appendStr(elems, ((Seq(105, 100, 61, 34) ++ b.BaseAttrs_v_ID) ++ Seq(34)))
+    elems := tmp450
   }
   if ((b.BaseAttrs_v_Class != Seq[Int]())) {
-    tmp672 := appendStr(elems, ((strLit_1eea07dd981355ec() ++ b.BaseAttrs_v_Class) ++ Seq(34)))
-    elems := tmp672
+    tmp451 := appendStr(elems, ((strLit_1eea07dd981355ec() ++ b.BaseAttrs_v_Class) ++ Seq(34)))
+    elems := tmp451
   }
   if ((b.BaseAttrs_v_Style != Seq[Int]())) {
-    tmp673 := appendStr(elems, ((strLit_1bd638cab715f989() ++ b.BaseAttrs_v_Style) ++ Seq(34)))
-    elems := tmp673
+    tmp452 := appendStr(elems, ((strLit_1bd638cab715f989() ++ b.BaseAttrs_v_Style) ++ Seq(34)))
+    elems := tmp452
   }
   if ((b.BaseAttrs_v_Stroke != Seq[Int]())) {
-    tmp674 := appendStr(elems, ((strLit_d6b5d189a73dbfee() ++ b.BaseAttrs_v_Stroke) ++ Seq(34)))
-    elems := tmp674
+    tmp453 := appendStr(elems, ((strLit_d6b5d189a73dbfee() ++ b.BaseAttrs_v_Stroke) ++ Seq(34)))
+    elems := tmp453
   }
   if ((b.BaseAttrs_v_StrokeWidth != Seq[Int]())) {
-    tmp675 := appendStr(elems, ((strLit_a1133a6798a91cfb() ++ b.BaseAttrs_v_StrokeWidth) ++ Seq(34)))
-    elems := tmp675
+    tmp454 := appendStr(elems, ((strLit_a1133a6798a91cfb() ++ b.BaseAttrs_v_StrokeWidth) ++ Seq(34)))
+    elems := tmp454
   }
   if ((b.BaseAttrs_v_Opacity != Seq[Int]())) {
-    tmp676 := appendStr(elems, ((strLit_9e3d318ddc5d82d9() ++ b.BaseAttrs_v_Opacity) ++ Seq(34)))
-    elems := tmp676
+    tmp455 := appendStr(elems, ((strLit_9e3d318ddc5d82d9() ++ b.BaseAttrs_v_Opacity) ++ Seq(34)))
+    elems := tmp455
   }
   if ((b.BaseAttrs_v_Transform != Seq[Int]())) {
-    tmp677 := appendStr(elems, ((strLit_c3a84e209cd28790() ++ b.BaseAttrs_v_Transform) ++ Seq(34)))
-    elems := tmp677
+    tmp456 := appendStr(elems, ((strLit_c3a84e209cd28790() ++ b.BaseAttrs_v_Transform) ++ Seq(34)))
+    elems := tmp456
   }
   if ((b.BaseAttrs_v_Visibility != Seq[Int]())) {
-    tmp678 := appendStr(elems, ((strLit_a70438b0d054459e() ++ b.BaseAttrs_v_Visibility) ++ Seq(34)))
-    elems := tmp678
+    tmp457 := appendStr(elems, ((strLit_a70438b0d054459e() ++ b.BaseAttrs_v_Visibility) ++ Seq(34)))
+    elems := tmp457
   }
   inhale 0 <= elems.slice_len && elems.slice_len <= 9223372036854775807
   if ((elems.slice_len == 0)) {
     res0 := Seq[Int]()
     goto ret_end
   }
-  tmp679 := strings_Join(elems, Seq(32))
-  slot_reentry()
-  if (elems != null) {
-    if (perm(elems.slice_arr) > none && perm(elems.slice_off) > none && perm(elems.slice_len) > none && perm(elems.slice_cap) > none) {
-      opqg684 := true
-      opqh680 := elems.slice_arr
-      opqh681 := elems.slice_off
-      opqh682 := elems.slice_len
-      opqh683 := elems.slice_cap
-    } else {
-      opqg684 := false
-      opqh680 := null
-      opqh681 := 0
-      opqh682 := 0
-      opqh683 := 0
-    }
-  } else {
-    opqg684 := false
-    opqh680 := null
-    opqh681 := 0
-    opqh682 := 0
-    opqh683 := 0
-  }
-  opqs685 := new()
-  if (opqg684) {
-    inhale (elems != null ==> (forall hq38: Int :: { aloc(opqh680, hq38) } opqh681 <= hq38 && hq38 < opqh681 + opqh683 ==> opqP_opq_l685(opqs685, hq38) == perm(aloc(opqh680, hq38).elem_Str)))
-    label opq_l685 // a call with no contract can change this
-    exhale (elems != null ==> (forall hq38: Int :: { aloc(opqh680, hq38) } opqh681 <= hq38 && hq38 < opqh681 + opqh683 ==> acc(aloc(opqh680, hq38).elem_Str, opqP_opq_l685(opqs685, hq38)))) // a call with no contract can change this
-    inhale (elems != null ==> (forall hq38: Int :: { aloc(opqh680, hq38) } opqh681 <= hq38 && hq38 < opqh681 + opqh683 ==> acc(aloc(opqh680, hq38).elem_Str, opqP_opq_l685(opqs685, hq38))))
-  } else {
-    exhale (elems != null ==> (forall hq38: Int :: { aloc(elems.slice_arr, hq38) } elems.slice_off <= hq38 && hq38 < elems.slice_off + elems.slice_cap ==> acc(aloc(elems.slice_arr, hq38).elem_Str))) // a call with no contract can change this
-    inhale (elems != null ==> (forall hq38: Int :: { aloc(elems.slice_arr, hq38) } elems.slice_off <= hq38 && hq38 < elems.slice_off + elems.slice_cap ==> acc(aloc(elems.slice_arr, hq38).elem_Str)))
-  }
-  label opq_w1
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp679
+  tmp458 := strings_Join(elems, Seq(32))
+  res0 := tmp458
   label ret_end
 }
 
 method Circle_String(c: Circle_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp686: Int
-  var tmp687: Int
-  var tmp688: Int
-  var tmp689: Seq[Int]
-  var tmp690: Seq[Int]
-  var tmp691: Seq[Int]
+  var tmp459: Int
+  var tmp460: Int
+  var tmp461: Int
+  var tmp462: Seq[Int]
+  var tmp463: Seq[Int]
+  var tmp464: Seq[Int]
   inhale inI64(c.Circle_v_CX)
   inhale inI64(c.Circle_v_CY)
   inhale inI64(c.Circle_v_R)
   inhale inI64(c.Circle_v_CX)
-  tmp686 := c.Circle_v_CX
+  tmp459 := c.Circle_v_CX
   inhale inI64(c.Circle_v_CY)
-  tmp687 := c.Circle_v_CY
+  tmp460 := c.Circle_v_CY
   inhale inI64(c.Circle_v_R)
-  tmp688 := c.Circle_v_R
-  tmp689 := c.Circle_v_Fill
-  tmp690 := BaseAttrs_String(c.Circle_v_Attr)
-  slot_reentry()
-  label opq_w3
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w3](perm(Tree(opq_q0))))
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  tmp691 := ufmt_Sprintf_6(strLit_525de2e32b2fe2cd(), boxInt(tmp686), boxInt(tmp687), boxInt(tmp688), boxStr(tmp689), boxStr(tmp690))
-  slot_reentry()
-  label opq_w5
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
-  label opq_w6
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  res0 := tmp691
+  tmp461 := c.Circle_v_R
+  tmp462 := c.Circle_v_Fill
+  tmp463 := BaseAttrs_String(c.Circle_v_Attr)
+  tmp464 := ufmt_Sprintf_6(strLit_525de2e32b2fe2cd(), boxInt(tmp459), boxInt(tmp460), boxInt(tmp461), boxStr(tmp462), boxStr(tmp463))
+  res0 := tmp464
 }
 
 method NewCircle(cx: Int, cy: Int, r: Int, fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Circle_CX == cx && res0.Circle_CY == cy && res0.Circle_R == r && res0.Circle_Fill == fill
 {
-  var tmp692: Ref
+  var tmp465: Ref
   inhale inI64(cx)
   inhale inI64(cy)
   inhale inI64(r)
-  tmp692 := new(Circle_CX, Circle_CY, Circle_R, Circle_Fill, Circle_Attr)
-  inhale typeOf(tmp692) == 12
-  tmp692.Circle_CX := cx
-  tmp692.Circle_CY := cy
-  tmp692.Circle_R := r
-  tmp692.Circle_Fill := fill
-  tmp692.Circle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp692
+  tmp465 := new(Circle_CX, Circle_CY, Circle_R, Circle_Fill, Circle_Attr)
+  inhale typeOf(tmp465) == 12
+  tmp465.Circle_CX := cx
+  tmp465.Circle_CY := cy
+  tmp465.Circle_R := r
+  tmp465.Circle_Fill := fill
+  tmp465.Circle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp465
 }
 
 method Circle_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1668,60 +1710,46 @@ method Circle_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
 method Ellipse_String(e: Ellipse_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp693: Int
-  var tmp694: Int
-  var tmp695: Int
-  var tmp696: Int
-  var tmp697: Seq[Int]
-  var tmp698: Seq[Int]
-  var tmp699: Seq[Int]
+  var tmp466: Int
+  var tmp467: Int
+  var tmp468: Int
+  var tmp469: Int
+  var tmp470: Seq[Int]
+  var tmp471: Seq[Int]
+  var tmp472: Seq[Int]
   inhale inI64(e.Ellipse_v_CX)
   inhale inI64(e.Ellipse_v_CY)
   inhale inI64(e.Ellipse_v_RX)
   inhale inI64(e.Ellipse_v_RY)
   inhale inI64(e.Ellipse_v_CX)
-  tmp693 := e.Ellipse_v_CX
+  tmp466 := e.Ellipse_v_CX
   inhale inI64(e.Ellipse_v_CY)
-  tmp694 := e.Ellipse_v_CY
+  tmp467 := e.Ellipse_v_CY
   inhale inI64(e.Ellipse_v_RX)
-  tmp695 := e.Ellipse_v_RX
+  tmp468 := e.Ellipse_v_RX
   inhale inI64(e.Ellipse_v_RY)
-  tmp696 := e.Ellipse_v_RY
-  tmp697 := e.Ellipse_v_Fill
-  tmp698 := BaseAttrs_String(e.Ellipse_v_Attr)
-  slot_reentry()
-  label opq_w7
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w7](perm(Tree(opq_q0))))
-  label opq_w8
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  tmp699 := ufmt_Sprintf_7(strLit_9a299f0e65e2fa38(), boxInt(tmp693), boxInt(tmp694), boxInt(tmp695), boxInt(tmp696), boxStr(tmp697), boxStr(tmp698))
-  slot_reentry()
-  label opq_w9
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w9](perm(Tree(opq_q0))))
-  label opq_w10
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  res0 := tmp699
+  tmp469 := e.Ellipse_v_RY
+  tmp470 := e.Ellipse_v_Fill
+  tmp471 := BaseAttrs_String(e.Ellipse_v_Attr)
+  tmp472 := ufmt_Sprintf_7(strLit_9a299f0e65e2fa38(), boxInt(tmp466), boxInt(tmp467), boxInt(tmp468), boxInt(tmp469), boxStr(tmp470), boxStr(tmp471))
+  res0 := tmp472
 }
 
 method NewEllipse(cx: Int, cy: Int, fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Ellipse_CX == cx && res0.Ellipse_CY == cy && res0.Ellipse_Fill == fill
 {
-  var tmp700: Ref
+  var tmp473: Ref
   inhale inI64(cx)
   inhale inI64(cy)
-  tmp700 := new(Ellipse_CX, Ellipse_CY, Ellipse_RX, Ellipse_RY, Ellipse_Fill, Ellipse_Attr)
-  inhale typeOf(tmp700) == 13
-  tmp700.Ellipse_CX := cx
-  tmp700.Ellipse_CY := cy
-  tmp700.Ellipse_RX := 0
-  tmp700.Ellipse_RY := 0
-  tmp700.Ellipse_Fill := fill
-  tmp700.Ellipse_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp700
+  tmp473 := new(Ellipse_CX, Ellipse_CY, Ellipse_RX, Ellipse_RY, Ellipse_Fill, Ellipse_Attr)
+  inhale typeOf(tmp473) == 13
+  tmp473.Ellipse_CX := cx
+  tmp473.Ellipse_CY := cy
+  tmp473.Ellipse_RX := 0
+  tmp473.Ellipse_RY := 0
+  tmp473.Ellipse_Fill := fill
+  tmp473.Ellipse_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp473
 }
 
 method Ellipse_WithClass(e: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1739,15 +1767,15 @@ method Ellipse_WithClass(e: Ref, class: Seq[Int]) returns (res0: Ref)
 method Rectangle_String(r: Rectangle_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp701: Int
-  var tmp702: Int
-  var tmp703: Int
-  var tmp704: Int
-  var tmp705: Int
-  var tmp706: Int
-  var tmp707: Seq[Int]
-  var tmp708: Seq[Int]
-  var tmp709: Seq[Int]
+  var tmp474: Int
+  var tmp475: Int
+  var tmp476: Int
+  var tmp477: Int
+  var tmp478: Int
+  var tmp479: Int
+  var tmp480: Seq[Int]
+  var tmp481: Seq[Int]
+  var tmp482: Seq[Int]
   inhale inI64(r.Rectangle_v_X)
   inhale inI64(r.Rectangle_v_Y)
   inhale inI64(r.Rectangle_v_Width)
@@ -1755,56 +1783,42 @@ method Rectangle_String(r: Rectangle_v) returns (res0: Seq[Int])
   inhale inI64(r.Rectangle_v_RX)
   inhale inI64(r.Rectangle_v_RY)
   inhale inI64(r.Rectangle_v_X)
-  tmp701 := r.Rectangle_v_X
+  tmp474 := r.Rectangle_v_X
   inhale inI64(r.Rectangle_v_Y)
-  tmp702 := r.Rectangle_v_Y
+  tmp475 := r.Rectangle_v_Y
   inhale inI64(r.Rectangle_v_Width)
-  tmp703 := r.Rectangle_v_Width
+  tmp476 := r.Rectangle_v_Width
   inhale inI64(r.Rectangle_v_Height)
-  tmp704 := r.Rectangle_v_Height
+  tmp477 := r.Rectangle_v_Height
   inhale inI64(r.Rectangle_v_RX)
-  tmp705 := r.Rectangle_v_RX
+  tmp478 := r.Rectangle_v_RX
   inhale inI64(r.Rectangle_v_RY)
-  tmp706 := r.Rectangle_v_RY
-  tmp707 := r.Rectangle_v_Fill
-  tmp708 := BaseAttrs_String(r.Rectangle_v_Attr)
-  slot_reentry()
-  label opq_w11
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w11](perm(Tree(opq_q0))))
-  label opq_w12
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  tmp709 := ufmt_Sprintf_9(strLit_b0a13feb327c2629(), boxInt(tmp701), boxInt(tmp702), boxInt(tmp703), boxInt(tmp704), boxInt(tmp705), boxInt(tmp706), boxStr(tmp707), boxStr(tmp708))
-  slot_reentry()
-  label opq_w13
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w13](perm(Tree(opq_q0))))
-  label opq_w14
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  res0 := tmp709
+  tmp479 := r.Rectangle_v_RY
+  tmp480 := r.Rectangle_v_Fill
+  tmp481 := BaseAttrs_String(r.Rectangle_v_Attr)
+  tmp482 := ufmt_Sprintf_9(strLit_b0a13feb327c2629(), boxInt(tmp474), boxInt(tmp475), boxInt(tmp476), boxInt(tmp477), boxInt(tmp478), boxInt(tmp479), boxStr(tmp480), boxStr(tmp481))
+  res0 := tmp482
 }
 
 method NewRectangle(x: Int, y: Int, width: Int, height: Int, fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Rectangle_X == x && res0.Rectangle_Y == y && res0.Rectangle_Width == width && res0.Rectangle_Height == height && res0.Rectangle_Fill == fill
 {
-  var tmp710: Ref
+  var tmp483: Ref
   inhale inI64(x)
   inhale inI64(y)
   inhale inI64(width)
   inhale inI64(height)
-  tmp710 := new(Rectangle_X, Rectangle_Y, Rectangle_Width, Rectangle_Height, Rectangle_RX, Rectangle_RY, Rectangle_Fill, Rectangle_Attr)
-  inhale typeOf(tmp710) == 14
-  tmp710.Rectangle_X := x
-  tmp710.Rectangle_Y := y
-  tmp710.Rectangle_Width := width
-  tmp710.Rectangle_Height := height
-  tmp710.Rectangle_RX := 0
-  tmp710.Rectangle_RY := 0
-  tmp710.Rectangle_Fill := fill
-  tmp710.Rectangle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp710
+  tmp483 := new(Rectangle_X, Rectangle_Y, Rectangle_Width, Rectangle_Height, Rectangle_RX, Rectangle_RY, Rectangle_Fill, Rectangle_Attr)
+  inhale typeOf(tmp483) == 14
+  tmp483.Rectangle_X := x
+  tmp483.Rectangle_Y := y
+  tmp483.Rectangle_Width := width
+  tmp483.Rectangle_Height := height
+  tmp483.Rectangle_RX := 0
+  tmp483.Rectangle_RY := 0
+  tmp483.Rectangle_Fill := fill
+  tmp483.Rectangle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp483
 }
 
 method Rectangle_WithClass(r: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1824,41 +1838,27 @@ method Rectangle_WithClass(r: Ref, class: Seq[Int]) returns (res0: Ref)
 method Path_String(p: Path_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp711: Seq[Int]
-  var tmp712: Seq[Int]
-  var tmp713: Seq[Int]
-  var tmp714: Seq[Int]
-  tmp711 := p.Path_v_D
-  tmp712 := p.Path_v_Fill
-  tmp713 := BaseAttrs_String(p.Path_v_Attr)
-  slot_reentry()
-  label opq_w15
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w15](perm(Tree(opq_q0))))
-  label opq_w16
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
-  tmp714 := ufmt_Sprintf_4(strLit_ec03ea52a89690ac(), boxStr(tmp711), boxStr(tmp712), boxStr(tmp713))
-  slot_reentry()
-  label opq_w17
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w17](perm(Tree(opq_q0))))
-  label opq_w18
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
-  res0 := tmp714
+  var tmp484: Seq[Int]
+  var tmp485: Seq[Int]
+  var tmp486: Seq[Int]
+  var tmp487: Seq[Int]
+  tmp484 := p.Path_v_D
+  tmp485 := p.Path_v_Fill
+  tmp486 := BaseAttrs_String(p.Path_v_Attr)
+  tmp487 := ufmt_Sprintf_4(strLit_ec03ea52a89690ac(), boxStr(tmp484), boxStr(tmp485), boxStr(tmp486))
+  res0 := tmp487
 }
 
 method NewPath(d: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Path_D == d && res0.Path_Fill == fill
 {
-  var tmp715: Ref
-  tmp715 := new(Path_D, Path_Fill, Path_Attr)
-  inhale typeOf(tmp715) == 15
-  tmp715.Path_D := d
-  tmp715.Path_Fill := fill
-  tmp715.Path_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp715
+  var tmp488: Ref
+  tmp488 := new(Path_D, Path_Fill, Path_Attr)
+  inhale typeOf(tmp488) == 15
+  tmp488.Path_D := d
+  tmp488.Path_Fill := fill
+  tmp488.Path_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp488
 }
 
 method Path_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1872,41 +1872,27 @@ method Path_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
 method Polygon_String(p: Polygon_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp716: Seq[Int]
-  var tmp717: Seq[Int]
-  var tmp718: Seq[Int]
-  var tmp719: Seq[Int]
-  tmp716 := p.Polygon_v_Points
-  tmp717 := p.Polygon_v_Fill
-  tmp718 := BaseAttrs_String(p.Polygon_v_Attr)
-  slot_reentry()
-  label opq_w19
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w19](perm(Tree(opq_q0))))
-  label opq_w20
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
-  tmp719 := ufmt_Sprintf_4(strLit_315ac8084557f766(), boxStr(tmp716), boxStr(tmp717), boxStr(tmp718))
-  slot_reentry()
-  label opq_w21
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w21](perm(Tree(opq_q0))))
-  label opq_w22
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
-  res0 := tmp719
+  var tmp489: Seq[Int]
+  var tmp490: Seq[Int]
+  var tmp491: Seq[Int]
+  var tmp492: Seq[Int]
+  tmp489 := p.Polygon_v_Points
+  tmp490 := p.Polygon_v_Fill
+  tmp491 := BaseAttrs_String(p.Polygon_v_Attr)
+  tmp492 := ufmt_Sprintf_4(strLit_315ac8084557f766(), boxStr(tmp489), boxStr(tmp490), boxStr(tmp491))
+  res0 := tmp492
 }
 
 method NewPolygon(points: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Polygon_Points == points && res0.Polygon_Fill == fill
 {
-  var tmp720: Ref
-  tmp720 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
-  inhale typeOf(tmp720) == 16
-  tmp720.Polygon_Points := points
-  tmp720.Polygon_Fill := fill
-  tmp720.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp720
+  var tmp493: Ref
+  tmp493 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
+  inhale typeOf(tmp493) == 16
+  tmp493.Polygon_Points := points
+  tmp493.Polygon_Fill := fill
+  tmp493.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp493
 }
 
 method Polygon_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1920,41 +1906,27 @@ method Polygon_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
 method Polyline_String(p: Polyline_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp721: Seq[Int]
-  var tmp722: Seq[Int]
-  var tmp723: Seq[Int]
-  var tmp724: Seq[Int]
-  tmp721 := p.Polyline_v_Points
-  tmp722 := p.Polyline_v_Fill
-  tmp723 := BaseAttrs_String(p.Polyline_v_Attr)
-  slot_reentry()
-  label opq_w23
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w23](perm(Tree(opq_q0))))
-  label opq_w24
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
-  tmp724 := ufmt_Sprintf_4(strLit_a3d92fb32c2c04d6(), boxStr(tmp721), boxStr(tmp722), boxStr(tmp723))
-  slot_reentry()
-  label opq_w25
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w25](perm(Tree(opq_q0))))
-  label opq_w26
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w26](perm(ClosureEnv(opq_q0))))
-  res0 := tmp724
+  var tmp494: Seq[Int]
+  var tmp495: Seq[Int]
+  var tmp496: Seq[Int]
+  var tmp497: Seq[Int]
+  tmp494 := p.Polyline_v_Points
+  tmp495 := p.Polyline_v_Fill
+  tmp496 := BaseAttrs_String(p.Polyline_v_Attr)
+  tmp497 := ufmt_Sprintf_4(strLit_a3d92fb32c2c04d6(), boxStr(tmp494), boxStr(tmp495), boxStr(tmp496))
+  res0 := tmp497
 }
 
 method NewPolyline(points: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Polygon_Points == points && res0.Polygon_Fill == fill
 {
-  var tmp725: Ref
-  tmp725 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
-  inhale typeOf(tmp725) == 17
-  tmp725.Polygon_Points := points
-  tmp725.Polygon_Fill := fill
-  tmp725.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp725
+  var tmp498: Ref
+  tmp498 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
+  inhale typeOf(tmp498) == 17
+  tmp498.Polygon_Points := points
+  tmp498.Polygon_Fill := fill
+  tmp498.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp498
 }
 
 method Polyline_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1968,64 +1940,50 @@ method Polyline_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
 method Text_String(c: Text_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp726: Int
-  var tmp727: Int
-  var tmp728: Int
-  var tmp729: Int
-  var tmp730: Seq[Int]
-  var tmp731: Seq[Int]
-  var tmp732: Seq[Int]
-  var tmp733: Seq[Int]
+  var tmp499: Int
+  var tmp500: Int
+  var tmp501: Int
+  var tmp502: Int
+  var tmp503: Seq[Int]
+  var tmp504: Seq[Int]
+  var tmp505: Seq[Int]
+  var tmp506: Seq[Int]
   inhale inI64(c.Text_v_X)
   inhale inI64(c.Text_v_Y)
   inhale inI64(c.Text_v_DX)
   inhale inI64(c.Text_v_DY)
   inhale inI64(c.Text_v_X)
-  tmp726 := c.Text_v_X
+  tmp499 := c.Text_v_X
   inhale inI64(c.Text_v_Y)
-  tmp727 := c.Text_v_Y
+  tmp500 := c.Text_v_Y
   inhale inI64(c.Text_v_DX)
-  tmp728 := c.Text_v_DX
+  tmp501 := c.Text_v_DX
   inhale inI64(c.Text_v_DY)
-  tmp729 := c.Text_v_DY
-  tmp730 := c.Text_v_Rotate
-  tmp731 := c.Text_v_Fill
-  tmp732 := BaseAttrs_String(c.Text_v_Attr)
-  slot_reentry()
-  label opq_w27
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w27](perm(Tree(opq_q0))))
-  label opq_w28
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w28](perm(ClosureEnv(opq_q0))))
-  tmp733 := ufmt_Sprintf_9(strLit_a9a34db344f6e598(), boxInt(tmp726), boxInt(tmp727), boxInt(tmp728), boxInt(tmp729), boxStr(tmp730), boxStr(tmp731), boxStr(tmp732), boxStr(c.Text_v_Text))
-  slot_reentry()
-  label opq_w29
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w29](perm(Tree(opq_q0))))
-  label opq_w30
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w30](perm(ClosureEnv(opq_q0))))
-  res0 := tmp733
+  tmp502 := c.Text_v_DY
+  tmp503 := c.Text_v_Rotate
+  tmp504 := c.Text_v_Fill
+  tmp505 := BaseAttrs_String(c.Text_v_Attr)
+  tmp506 := ufmt_Sprintf_9(strLit_a9a34db344f6e598(), boxInt(tmp499), boxInt(tmp500), boxInt(tmp501), boxInt(tmp502), boxStr(tmp503), boxStr(tmp504), boxStr(tmp505), boxStr(c.Text_v_Text))
+  res0 := tmp506
 }
 
 method NewText(x: Int, y: Int, text: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Text_X == x && res0.Text_Y == y && res0.Text_Text == text && res0.Text_Fill == fill
 {
-  var tmp734: Ref
+  var tmp507: Ref
   inhale inI64(x)
   inhale inI64(y)
-  tmp734 := new(Text_X, Text_Y, Text_DX, Text_DY, Text_Rotate, Text_Text, Text_Fill, Text_Attr)
-  inhale typeOf(tmp734) == 18
-  tmp734.Text_X := x
-  tmp734.Text_Y := y
-  tmp734.Text_DX := 0
-  tmp734.Text_DY := 0
-  tmp734.Text_Rotate := Seq[Int]()
-  tmp734.Text_Text := text
-  tmp734.Text_Fill := fill
-  tmp734.Text_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp734
+  tmp507 := new(Text_X, Text_Y, Text_DX, Text_DY, Text_Rotate, Text_Text, Text_Fill, Text_Attr)
+  inhale typeOf(tmp507) == 18
+  tmp507.Text_X := x
+  tmp507.Text_Y := y
+  tmp507.Text_DX := 0
+  tmp507.Text_DY := 0
+  tmp507.Text_Rotate := Seq[Int]()
+  tmp507.Text_Text := text
+  tmp507.Text_Fill := fill
+  tmp507.Text_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp507
 }
 
 method Text_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -2043,13 +2001,13 @@ method Text_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
 method NewGroup(fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Group_Fill == fill && res0.Group_Elems.slice_len == 0
 {
-  var tmp1132: Ref
-  tmp1132 := new(Group_Elems, Group_Fill, Group_Attr)
-  inhale typeOf(tmp1132) == 19
-  tmp1132.Group_Elems := null
-  tmp1132.Group_Fill := fill
-  tmp1132.Group_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp1132
+  var tmp687: Ref
+  tmp687 := new(Group_Elems, Group_Fill, Group_Attr)
+  inhale typeOf(tmp687) == 19
+  tmp687.Group_Elems := null
+  tmp687.Group_Fill := fill
+  tmp687.Group_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp687
 }
 
 method Group_Append(g: Ref, elem_g: Ref)
@@ -2057,9 +2015,9 @@ method Group_Append(g: Ref, elem_g: Ref)
   requires elem_g.slice_len >= 0 && elem_g.slice_off >= 0 && elem_g.slice_len <= elem_g.slice_cap
   ensures acc(g.Group_Elems) && acc(g.Group_Elems.slice_arr) && acc(g.Group_Elems.slice_off) && acc(g.Group_Elems.slice_len) && acc(g.Group_Elems.slice_cap) && g.Group_Elems.slice_off >= 0 && 0 <= g.Group_Elems.slice_len && g.Group_Elems.slice_len <= g.Group_Elems.slice_cap && g.Group_Elems.slice_len == old(g.Group_Elems.slice_len) + elem_g.slice_len
 {
-  var tmp1133: Ref
-  tmp1133 := appendAllRef(g.Group_Elems, elem_g)
-  g.Group_Elems := tmp1133
+  var tmp688: Ref
+  tmp688 := appendAllRef(g.Group_Elems, elem_g)
+  g.Group_Elems := tmp688
 }
 
 method Group_WithClass(g: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -2069,12 +2027,6 @@ method Group_WithClass(g: Ref, class: Seq[Int]) returns (res0: Ref)
   g.Group_Attr := BaseAttrs_v_mk(g.Group_Attr.BaseAttrs_v_ID, class, g.Group_Attr.BaseAttrs_v_Style, g.Group_Attr.BaseAttrs_v_Stroke, g.Group_Attr.BaseAttrs_v_StrokeWidth, g.Group_Attr.BaseAttrs_v_Opacity, g.Group_Attr.BaseAttrs_v_Transform, g.Group_Attr.BaseAttrs_v_Visibility)
   res0 := g
 }
-
-// Canvas_WithViewBox: not translated: its contract below is ASSUMED, not checked
-method Canvas_WithViewBox(c: Ref, x: Int, y: Int, width: Int, height: Int)
-  returns (res0: Ref)
-  requires acc(c.Canvas_ViewBox)
-  ensures acc(c.Canvas_ViewBox) && res0 == c
 
 // Canvas_Render: not translated: its contract below is ASSUMED, not checked
 method Canvas_Render(c: Canvas_v, alt: Seq[Int])

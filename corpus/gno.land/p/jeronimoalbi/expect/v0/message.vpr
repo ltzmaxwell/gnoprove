@@ -303,6 +303,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
 
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -343,6 +361,103 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
+
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
 
 // Context, declared in another package
 adt Context_v {
@@ -511,90 +626,90 @@ method MessageChecker_Not(c: MessageChecker_v) returns (res0: MessageChecker_v)
 method MessageChecker_WithMessage(c: MessageChecker_v, msg: Seq[Int])
   requires c.MessageChecker_v_ctx.Context_v_t != null
 {
-  var tmp0: Ref
-  var tmp1: Ref
-  var tmp2: Ref
-  var held3: Perm
-  var held4: Perm
+  var tmp3: Ref
+  var tmp4: Ref
   var tmp5: Ref
-  var tmp6: Ref
+  var held6: Perm
   var held7: Perm
-  var held8: Perm
-  var held9: Perm
-  var tmp10: Context_v
-  var tmp11: Bool
-  var tmp38: Ref
-  var tmp39: Bool
-  var tmp40: Ref
-  var tmp41: Ref
-  var held42: Perm
-  var held43: Perm
-  var held44: Perm
+  var tmp8: Ref
+  var tmp9: Ref
+  var held10: Perm
+  var held11: Perm
+  var held12: Perm
+  var tmp13: Context_v
+  var tmp14: Bool
+  var tmp31: Ref
+  var tmp32: Bool
+  var tmp33: Ref
+  var tmp34: Ref
+  var held35: Perm
+  var held36: Perm
+  var held37: Perm
   if (perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf) > none) {
-    tmp1 := c.MessageChecker_v_ctx.Context_v_t.testingT_buf
+    tmp4 := c.MessageChecker_v_ctx.Context_v_t.testingT_buf
   } else {
-    tmp1 := null
+    tmp4 := null
   }
-  tmp2 := unbox_testingT(c.MessageChecker_v_ctx.Context_v_t).testingT_v_buf
-  tmp0 := Context_T(c.MessageChecker_v_ctx)
+  tmp5 := unbox_testingT(c.MessageChecker_v_ctx.Context_v_t).testingT_v_buf
+  tmp3 := Context_T(c.MessageChecker_v_ctx)
   slot_reentry()
-  held3 := perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held3) // a call with no contract can change this
-  inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held3)
-  held4 := perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held4) // opaque call: only private locals keep their facts
-  inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held4)
+  held6 := perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held6) // a call with no contract can change this
+  inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held6)
+  held7 := perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held7) // opaque call: only private locals keep their facts
+  inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held7)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  if (perm(tmp0.testingT_buf) > none) {
-    tmp5 := tmp0.testingT_buf
+  if (perm(tmp3.testingT_buf) > none) {
+    tmp8 := tmp3.testingT_buf
   } else {
-    tmp5 := null
+    tmp8 := null
   }
-  tmp6 := unbox_testingT(tmp0).testingT_v_buf
-  TestingT_Helper(tmp0)
+  tmp9 := unbox_testingT(tmp3).testingT_v_buf
+  TestingT_Helper(tmp3)
   slot_reentry()
-  held7 := perm(tmp0.testingT_buf)
-  exhale acc(tmp0.testingT_buf, held7) // a call with no contract can change this
-  inhale acc(tmp0.testingT_buf, held7)
-  held8 := perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held8) // opaque call: only private locals keep their facts
-  inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held8)
-  held9 := perm(tmp0.testingT_buf)
-  exhale acc(tmp0.testingT_buf, held9) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.testingT_buf, held9)
+  held10 := perm(tmp3.testingT_buf)
+  exhale acc(tmp3.testingT_buf, held10) // a call with no contract can change this
+  inhale acc(tmp3.testingT_buf, held10)
+  held11 := perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held11) // opaque call: only private locals keep their facts
+  inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held11)
+  held12 := perm(tmp3.testingT_buf)
+  exhale acc(tmp3.testingT_buf, held12) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.testingT_buf, held12)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  tmp10 := c.MessageChecker_v_ctx
-  tmp11 := (c.MessageChecker_v_msg == msg)
-  tmp38 := new(lit1_env_c, lit1_env_msg)
-  inhale closureTag(tmp38) == 1
-  tmp38.lit1_env_c := c
-  tmp38.lit1_env_msg := msg
-  fold ClosureEnv(tmp38)
-  if (perm(tmp10.Context_v_t.testingT_buf) > none) {
-    tmp40 := tmp10.Context_v_t.testingT_buf
+  tmp13 := c.MessageChecker_v_ctx
+  tmp14 := (c.MessageChecker_v_msg == msg)
+  tmp31 := new(lit1_env_c, lit1_env_msg)
+  inhale closureTag(tmp31) == 1
+  tmp31.lit1_env_c := c
+  tmp31.lit1_env_msg := msg
+  fold ClosureEnv(tmp31)
+  if (perm(tmp13.Context_v_t.testingT_buf) > none) {
+    tmp33 := tmp13.Context_v_t.testingT_buf
   } else {
-    tmp40 := null
+    tmp33 := null
   }
-  tmp41 := unbox_testingT(tmp10.Context_v_t).testingT_v_buf
-  tmp39 := Context_CheckExpectation(tmp10, tmp11, tmp38)
+  tmp34 := unbox_testingT(tmp13.Context_v_t).testingT_v_buf
+  tmp32 := Context_CheckExpectation(tmp13, tmp14, tmp31)
   slot_reentry()
-  held42 := perm(tmp10.Context_v_t.testingT_buf)
-  exhale acc(tmp10.Context_v_t.testingT_buf, held42) // a call with no contract can change this
-  inhale acc(tmp10.Context_v_t.testingT_buf, held42)
-  held43 := perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held43) // opaque call: only private locals keep their facts
-  inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held43)
-  held44 := perm(tmp0.testingT_buf)
-  exhale acc(tmp0.testingT_buf, held44) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.testingT_buf, held44)
+  held35 := perm(tmp13.Context_v_t.testingT_buf)
+  exhale acc(tmp13.Context_v_t.testingT_buf, held35) // a call with no contract can change this
+  inhale acc(tmp13.Context_v_t.testingT_buf, held35)
+  held36 := perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held36) // opaque call: only private locals keep their facts
+  inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held36)
+  held37 := perm(tmp3.testingT_buf)
+  exhale acc(tmp3.testingT_buf, held37) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.testingT_buf, held37)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp38)
+  unfold ClosureEnv(tmp31)
 }
 
 // a function literal, lifted out of expect
@@ -602,112 +717,64 @@ method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   requires ClosureEnv(fval) && closureTag(fval) == 1
   ensures  ClosureEnv(fval)
 {
-  var tmp12: Bool
-  var tmp13: Ref
-  var tmp14: Ref
-  var tmp15: MessageChecker_v
-  var held16: Perm
-  var held17: Perm
-  var held18: Perm
+  var tmp15: Bool
+  var tmp16: Ref
+  var tmp17: Ref
+  var tmp18: MessageChecker_v
   var held19: Perm
   var held20: Perm
-  var tmp21: Seq[Int]
-  var tmp22: Ref
-  var tmp23: Ref
-  var tmp24: Ref
-  var tmp25: MessageChecker_v
-  var held26: Perm
-  var held27: Perm
-  var held28: Perm
-  var held29: Perm
-  var tmp30: Seq[Int]
-  var tmp31: Ref
-  var tmp32: Ref
-  var tmp33: MessageChecker_v
-  var held34: Perm
-  var held35: Perm
-  var held36: Perm
-  var held37: Perm
+  var held21: Perm
+  var held22: Perm
+  var held23: Perm
+  var tmp24: Seq[Int]
+  var tmp25: Ref
+  var tmp26: Ref
+  var tmp27: Ref
+  var tmp28: Seq[Int]
+  var tmp29: Ref
+  var tmp30: Ref
   unfold ClosureEnv(fval)
   if (perm(ctx.Context_v_t.testingT_buf) > none) {
-    tmp13 := ctx.Context_v_t.testingT_buf
+    tmp16 := ctx.Context_v_t.testingT_buf
   } else {
-    tmp13 := null
+    tmp16 := null
   }
-  tmp14 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
-  tmp12 := Context_IsNegated(ctx)
+  tmp17 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
+  tmp15 := Context_IsNegated(ctx)
   if (perm(fval.lit1_env_c) > none) {
-    tmp15 := fval.lit1_env_c
+    tmp18 := fval.lit1_env_c
   }
   slot_reentry()
-  held16 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held16) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held16)
-  held17 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held17) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held17)
-  held18 := perm(fval.lit1_env_msg)
-  exhale acc(fval.lit1_env_msg, held18) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_msg, held18)
-  held19 := perm(fval.lit1_env_c)
-  exhale acc(fval.lit1_env_c, held19) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_c, held19)
-  held20 := perm(tmp15.MessageChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp15.MessageChecker_v_ctx.Context_v_t.testingT_buf, held20) // opaque call: only private locals keep their facts
-  inhale acc(tmp15.MessageChecker_v_ctx.Context_v_t.testingT_buf, held20)
+  held19 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held19) // a call with no contract can change this
+  inhale acc(ctx.Context_v_t.testingT_buf, held19)
+  held20 := perm(ctx.Context_v_t.testingT_buf)
+  exhale acc(ctx.Context_v_t.testingT_buf, held20) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.testingT_buf, held20)
+  held21 := perm(fval.lit1_env_msg)
+  exhale acc(fval.lit1_env_msg, held21) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_msg, held21)
+  held22 := perm(fval.lit1_env_c)
+  exhale acc(fval.lit1_env_c, held22) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_c, held22)
+  held23 := perm(tmp18.MessageChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(tmp18.MessageChecker_v_ctx.Context_v_t.testingT_buf, held23) // opaque call: only private locals keep their facts
+  inhale acc(tmp18.MessageChecker_v_ctx.Context_v_t.testingT_buf, held23)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  if ((!tmp12)) {
-    tmp22 := boxStr(fval.lit1_env_c.MessageChecker_v_msgType)
-    tmp23 := boxStr(fval.lit1_env_c.MessageChecker_v_msg)
-    tmp24 := boxStr(fval.lit1_env_msg)
-    tmp21 := ufmt_Sprintf_4(strLit_50c305637c03547c(), tmp22, tmp23, tmp24)
-    if (perm(fval.lit1_env_c) > none) {
-      tmp25 := fval.lit1_env_c
-    }
-    slot_reentry()
-    held26 := perm(ctx.Context_v_t.testingT_buf)
-    exhale acc(ctx.Context_v_t.testingT_buf, held26) // opaque call: only private locals keep their facts
-    inhale acc(ctx.Context_v_t.testingT_buf, held26)
-    held27 := perm(fval.lit1_env_msg)
-    exhale acc(fval.lit1_env_msg, held27) // opaque call: only private locals keep their facts
-    inhale acc(fval.lit1_env_msg, held27)
-    held28 := perm(fval.lit1_env_c)
-    exhale acc(fval.lit1_env_c, held28) // opaque call: only private locals keep their facts
-    inhale acc(fval.lit1_env_c, held28)
-    held29 := perm(tmp25.MessageChecker_v_ctx.Context_v_t.testingT_buf)
-    exhale acc(tmp25.MessageChecker_v_ctx.Context_v_t.testingT_buf, held29) // opaque call: only private locals keep their facts
-    inhale acc(tmp25.MessageChecker_v_ctx.Context_v_t.testingT_buf, held29)
-    label opq_w5
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-    res0 := tmp21
+  if ((!tmp15)) {
+    tmp25 := boxStr(fval.lit1_env_c.MessageChecker_v_msgType)
+    tmp26 := boxStr(fval.lit1_env_c.MessageChecker_v_msg)
+    tmp27 := boxStr(fval.lit1_env_msg)
+    tmp24 := ufmt_Sprintf_4(strLit_50c305637c03547c(), tmp25, tmp26, tmp27)
+    res0 := tmp24
     goto ret_end
   }
-  tmp31 := boxStr(fval.lit1_env_c.MessageChecker_v_msgType)
-  tmp32 := boxStr(fval.lit1_env_c.MessageChecker_v_msg)
-  tmp30 := ufmt_Sprintf_3(strLit_1a30b0b264141751(), tmp31, tmp32)
-  if (perm(fval.lit1_env_c) > none) {
-    tmp33 := fval.lit1_env_c
-  }
-  slot_reentry()
-  held34 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held34) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held34)
-  held35 := perm(fval.lit1_env_msg)
-  exhale acc(fval.lit1_env_msg, held35) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_msg, held35)
-  held36 := perm(fval.lit1_env_c)
-  exhale acc(fval.lit1_env_c, held36) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_c, held36)
-  held37 := perm(tmp33.MessageChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp33.MessageChecker_v_ctx.Context_v_t.testingT_buf, held37) // opaque call: only private locals keep their facts
-  inhale acc(tmp33.MessageChecker_v_ctx.Context_v_t.testingT_buf, held37)
-  label opq_w6
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  res0 := tmp30
+  tmp29 := boxStr(fval.lit1_env_c.MessageChecker_v_msgType)
+  tmp30 := boxStr(fval.lit1_env_c.MessageChecker_v_msg)
+  tmp28 := ufmt_Sprintf_3(strLit_1a30b0b264141751(), tmp29, tmp30)
+  res0 := tmp28
   label ret_end
   fold ClosureEnv(fval)
 }

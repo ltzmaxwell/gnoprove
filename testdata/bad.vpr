@@ -1352,6 +1352,40 @@ method ownable_Ownable_DropOwnership(o: Ref, _: Int, rlm: Ref) returns (res0: Re
   ensures (res0 == null ==> o != null && callerOf(rlm) == old(ownerOf(o)) && ownerOf(o) == Seq[Int]())
   ensures (res0 != null && o != null ==> ownerOf(o) == old(ownerOf(o)))
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // a call through any function value bound to Visitor
 method Visitor_call(fval: Ref, c: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
@@ -1449,6 +1483,11 @@ adt gno__X2Eland__p__nt__avl__v0_Tree_v {
   gno__X2Eland__p__nt__avl__v0_Tree_v_mk(gno__X2Eland__p__nt__avl__v0_Tree_v_node: Ref)
 }
 
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
+}
+
 // mux_Router, declared in another package
 adt mux_Router_v {
   mux_Router_v_mk(mux_Router_v_routes: Ref, mux_Router_v_NotFoundHandler: Ref)
@@ -1457,11 +1496,6 @@ adt mux_Router_v {
 // mux_Handler, declared in another package
 adt mux_Handler_v {
   mux_Handler_v_mk(mux_Handler_v_Pattern: Seq[Int], mux_Handler_v_Fn: Ref, mux_Handler_v_FnRlm: Ref)
-}
-
-// chain_Coin, declared in another package
-adt chain_Coin_v {
-  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
 // anon494a5ec07eef781d, an anonymous struct, keyed by its fields

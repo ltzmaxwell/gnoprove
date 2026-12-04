@@ -445,24 +445,6 @@ method gno__X2Eland__p__nt__avl__v0_Tree_ReverseIterateByOffset(t: Ref, offset: 
   ensures (forall k: Seq[Int] :: {bal(t, k)} bal(t, k) == old(bal(t, k)))
   
 
-// A, declared in another package
-adt A_v {
-  A_v_mk(A_v_A: Seq[Int])
-}
-
-// B, declared in another package
-adt B_v {
-  B_v_mk(B_v_A: Ref, B_v_B: Seq[Int])
-}
-
-// S, declared in another package
-adt S_v {
-  S_v_mk(S_v_S: Seq[Int])
-}
-
-// A Gno map is a reference, so its contents sit in an object.
-field map_Str_Int: Map[Seq[Int], Int]
-
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -515,17 +497,6 @@ function strLit_2127bdcf1a4dd821(): Seq[Int]
   ensures result[4] == 101
   ensures result[5] == 49
 
-// A forget's held amounts, snapshotted per execution: the axiom makes
-// each one a non-negative permission, as a held one is.
-domain OpqP {
-  function opqP_opq_l9(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l9(sk, i) } opqP_opq_l9(sk, i) >= none }
-  function opqP_opq_l27(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l27(sk, i) } opqP_opq_l27(sk, i) >= none }
-  function opqP_opq_l45(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l45(sk, i) } opqP_opq_l45(sk, i) >= none }
-}
-
 // ---- declared outside this package ----
 // a int64 seen as an interface: injective, and tagged int64 alone, not as its underlying type
 domain BoxNamed_int64 {
@@ -535,39 +506,6 @@ domain BoxNamed_int64 {
 // avl_NewNode, declared in package avl: no contract, so it promises nothing
 method avl_NewNode(a0: Seq[Int], a1: Ref)
   returns (r0: Ref)
-// G, a package-level variable: any value of its type
-function glob_G(): Ref
-// a, a package-level variable: any value of its type
-function glob_a(): Ref
-// *A, declared outside this file: its heap fields
-field A_A: Seq[Int]
-// a2, a package-level variable: any value of its type
-function glob_a2(): Ref
-// b, a package-level variable: any value of its type
-function glob_b(): Seq[Ref]
-// *B, declared outside this file: its heap fields
-field B_A: Ref
-field B_B: Seq[Int]
-// bs, a package-level variable: any value of its type
-function glob_bs(): Ref
-// i, a package-level variable: any value of its type
-function glob_i(): Ref
-// m, a package-level variable: any value of its type
-function glob_m(): Ref
-// ref, a package-level variable: any value of its type
-function glob_ref(): Ref
-// root, a package-level variable: any value of its type
-function glob_root(): Ref
-// s, a package-level variable: any value of its type
-function glob_s(): Ref
-// *S, declared outside this file: its heap fields
-field S_S: Seq[Int]
-// saved, a package-level variable: any value of its type
-function glob_saved(): Ref
-// saved2, a package-level variable: any value of its type
-function glob_saved2(): Ref
-// tree, a package-level variable: any value of its type
-function glob_tree(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -578,10 +516,62 @@ method gno__X2Eland__p__nt__avl__v0_Node_Set_g(a0: Ref, a1: Seq[Int], a2: Ref)
 method gno__X2Eland__p__nt__avl__v0_Node_Size(a0: Ref)
   returns (r0: Int)
 
-// init: not translated, so it promises nothing
 method init(top: Int)
+  requires acc(globals().glob_node)
+  ensures acc(globals().glob_node)
+{
+  var tmp0: Ref
+  var held1: Perm
+  tmp0 := avl_NewNode(Seq(107, 101, 121, 48), boxStr(strLit_2127bccf1a4dd66e()))
+  inhale rlm(tmp0) == 1 // a library allocation
+  slot_reentry()
+  held1 := perm(globals().glob_node)
+  exhale acc(globals().glob_node, held1) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_node, held1)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  globals().glob_node := tmp0
+}
 
-// main: not translated: its contract below is ASSUMED, not checked
 method main(cur: Ref)
+  requires acc(globals().glob_node)
   requires frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 116, 101, 115, 116)
+  ensures acc(globals().glob_node)
   ensures gno__X2Eland__p__nt__avl__v0_Node_Size(globals().glob_node) == 2
+{
+  var top1: Int
+  var updated: Bool
+  var tmp2: Ref
+  var held3: Perm
+  var tmp4: Int
+  var held5: Perm
+  inhale frameOf(cur) == top1
+  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 116, 101, 115, 116) // the crossing entry runs in its own realm
+  tmp2, updated := gno__X2Eland__p__nt__avl__v0_Node_Set_g(globals().glob_node, Seq(107, 101, 121, 49), boxStr(strLit_2127bdcf1a4dd821()))
+  slot_reentry()
+  held3 := perm(globals().glob_node)
+  exhale acc(globals().glob_node, held3) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_node, held3)
+  label opq_w3
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w3](perm(Tree(opq_q0))))
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  globals().glob_node := tmp2
+  tmp4 := gno__X2Eland__p__nt__avl__v0_Node_Size(globals().glob_node)
+  slot_reentry()
+  held5 := perm(globals().glob_node)
+  exhale acc(globals().glob_node, held5) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_node, held5)
+  label opq_w5
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+}

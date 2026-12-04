@@ -438,6 +438,40 @@ function callerOf(r: Ref): Seq[Int]
 
 // originCaller(): a realm-context builtin, read from the frame model
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -457,6 +491,32 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
 
 // ---- avl/ledger ----
 // An avl.Tree used as a balance sheet: each key holds a non-negative
@@ -619,6 +679,11 @@ method avl_Tree_ReverseIterateByOffset(t: Ref, offset: Int, count: Int, cb: Ref)
 // RoyaltyInfo, declared in another package
 adt RoyaltyInfo_v {
   RoyaltyInfo_v_mk(RoyaltyInfo_v_Receiver: Seq[Int], RoyaltyInfo_v_Bps: Int)
+}
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
 // avl_Tree, declared in another package
@@ -867,9 +932,6 @@ domain Box_anon459f50879b4a8b58 {
   axiom { forall v: anon459f50879b4a8b58_v :: {box_anon459f50879b4a8b58(v)} unbox_anon459f50879b4a8b58(box_anon459f50879b4a8b58(v)) == v }
   axiom { forall v: anon459f50879b4a8b58_v :: {box_anon459f50879b4a8b58(v)} typeOf(box_anon459f50879b4a8b58(v)) == 12 }
 }
-// strconv_FormatInt, declared in package strconv: no contract, so it promises nothing
-method strconv_FormatInt(a0: Int, a1: Int)
-  returns (r0: Seq[Int])
 // chain_Emit_11, declared in package chain: an assumed clause-less contract, so it changes nothing
 method chain_Emit_11(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: Seq[Int], a5: Seq[Int], a6: Seq[Int], a7: Seq[Int], a8: Seq[Int], a9: Seq[Int], a10: Seq[Int])
 
@@ -2197,15 +2259,6 @@ method Ledger_emitRoyaltyUpdate(led: Ref, scope: Seq[Int], tokenID: Seq[Int], re
   var held279: Perm
   var held280: Perm
   var tmp281: Seq[Int]
-  var tmp282: Seq[Int]
-  var tmp283: Ref
-  var held284: Perm
-  var held285: Perm
-  var held286: Perm
-  var held287: Perm
-  var held288: Perm
-  var held289: Perm
-  var held290: Perm
   inhale inI64(bps)
   tmp272 := grc721_Token_ID(led.Ledger_core)
   if (perm(led.Ledger_st) > none) {
@@ -2245,44 +2298,7 @@ method Ledger_emitRoyaltyUpdate(led: Ref, scope: Seq[Int], tokenID: Seq[Int], re
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w42](perm(ClosureEnv(opq_q0))))
   tmp281 := gno0p9_address_String(receiver)
-  tmp282 := strconv_FormatInt(bps, 10)
-  if (perm(led.Ledger_st) > none) {
-    tmp283 := led.Ledger_st
-  } else {
-    tmp283 := null
-  }
-  slot_reentry()
-  held284 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held284) // a call through an interface can re-enter and change this
-  inhale acc(led.Ledger_core, held284)
-  held285 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held285) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held285)
-  held286 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held286) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held286)
-  held287 := perm(tmp283.storage_maxBps)
-  exhale acc(tmp283.storage_maxBps, held287) // opaque call: only private locals keep their facts
-  inhale acc(tmp283.storage_maxBps, held287)
-  held288 := perm(tmp283.storage_hasDefault)
-  exhale acc(tmp283.storage_hasDefault, held288) // opaque call: only private locals keep their facts
-  inhale acc(tmp283.storage_hasDefault, held288)
-  held289 := perm(tmp283.storage_def)
-  exhale acc(tmp283.storage_def, held289) // opaque call: only private locals keep their facts
-  inhale acc(tmp283.storage_def, held289)
-  held290 := perm(tmp283.storage_perToken)
-  exhale acc(tmp283.storage_perToken, held290) // opaque call: only private locals keep their facts
-  inhale acc(tmp283.storage_perToken, held290)
-  label opq_w43
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w43](perm(MapTree(opq_q0))))
-  label opq_w44
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w44](perm(Tree(opq_q0))))
-  label opq_w45
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w45](perm(ClosureEnv(opq_q0))))
-  chain_Emit_11(strLit_effb299088a1a6de(), strLit_26c4b17d50b3c152(), tmp272, strLit_c1074ffbe7efe44b(), scope, strLit_e41e9308d33a41ff(), tokenID, strLit_05e1ad671457ea90(), tmp281, Seq(98, 112, 115), tmp282)
+  chain_Emit_11(strLit_effb299088a1a6de(), strLit_26c4b17d50b3c152(), tmp272, strLit_c1074ffbe7efe44b(), scope, strLit_e41e9308d33a41ff(), tokenID, strLit_05e1ad671457ea90(), tmp281, Seq(98, 112, 115), strconv_FormatInt(bps, 10))
 }
 
 method Ledger_validate(led: Ref, receiver: Seq[Int], bps: Int) returns (res0: Ref)
@@ -2314,65 +2330,65 @@ method Ledger_OnBurn(led: Ref, tid: Seq[Int])
   ensures acc(led.Ledger_st.storage_perToken) && acc(led.Ledger_st.storage_hasDefault, 1/2) && acc(led.Ledger_st.storage_def, 1/2)
   ensures stored(led.Ledger_st.storage_perToken, grc721_TokenID_String(tid)) == null && led.Ledger_st.storage_hasDefault == old(led.Ledger_st.storage_hasDefault) && led.Ledger_st.storage_def == old(led.Ledger_st.storage_def)
 {
-  var tmp291: Ref
-  var tmp292: Seq[Int]
-  var tmp293: Ref
-  var held294: Perm
-  var held295: Perm
-  var held296: Perm
-  var held297: Perm
-  var held298: Perm
-  var held299: Perm
-  var held300: Perm
-  var held301: Perm
-  var held302: Perm
-  var tmp303: Ref
-  var tmp304: Bool
-  tmp291 := led.Ledger_st.storage_perToken
-  tmp292 := grc721_TokenID_String(tid)
+  var tmp282: Ref
+  var tmp283: Seq[Int]
+  var tmp284: Ref
+  var held285: Perm
+  var held286: Perm
+  var held287: Perm
+  var held288: Perm
+  var held289: Perm
+  var held290: Perm
+  var held291: Perm
+  var held292: Perm
+  var held293: Perm
+  var tmp294: Ref
+  var tmp295: Bool
+  tmp282 := led.Ledger_st.storage_perToken
+  tmp283 := grc721_TokenID_String(tid)
   if (perm(led.Ledger_st) > none) {
-    tmp293 := led.Ledger_st
+    tmp284 := led.Ledger_st
   } else {
-    tmp293 := null
+    tmp284 := null
   }
   slot_reentry()
-  held294 := perm(tmp293.storage_def)
-  exhale acc(tmp293.storage_def, held294) // a call through an interface can re-enter and change this
-  inhale acc(tmp293.storage_def, held294)
-  held295 := perm(tmp293.storage_hasDefault)
-  exhale acc(tmp293.storage_hasDefault, held295) // a call through an interface can re-enter and change this
-  inhale acc(tmp293.storage_hasDefault, held295)
-  held296 := perm(tmp293.storage_perToken)
-  exhale acc(tmp293.storage_perToken, held296) // a call through an interface can re-enter and change this
-  inhale acc(tmp293.storage_perToken, held296)
-  held297 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held297) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held297)
-  held298 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held298) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held298)
-  held299 := perm(tmp293.storage_maxBps)
-  exhale acc(tmp293.storage_maxBps, held299) // opaque call: only private locals keep their facts
-  inhale acc(tmp293.storage_maxBps, held299)
-  held300 := perm(tmp293.storage_hasDefault)
-  exhale acc(tmp293.storage_hasDefault, held300) // opaque call: only private locals keep their facts
-  inhale acc(tmp293.storage_hasDefault, held300)
-  held301 := perm(tmp293.storage_def)
-  exhale acc(tmp293.storage_def, held301) // opaque call: only private locals keep their facts
-  inhale acc(tmp293.storage_def, held301)
-  held302 := perm(tmp293.storage_perToken)
-  exhale acc(tmp293.storage_perToken, held302) // opaque call: only private locals keep their facts
-  inhale acc(tmp293.storage_perToken, held302)
-  label opq_w46
+  held285 := perm(tmp284.storage_def)
+  exhale acc(tmp284.storage_def, held285) // a call through an interface can re-enter and change this
+  inhale acc(tmp284.storage_def, held285)
+  held286 := perm(tmp284.storage_hasDefault)
+  exhale acc(tmp284.storage_hasDefault, held286) // a call through an interface can re-enter and change this
+  inhale acc(tmp284.storage_hasDefault, held286)
+  held287 := perm(tmp284.storage_perToken)
+  exhale acc(tmp284.storage_perToken, held287) // a call through an interface can re-enter and change this
+  inhale acc(tmp284.storage_perToken, held287)
+  held288 := perm(led.Ledger_core)
+  exhale acc(led.Ledger_core, held288) // opaque call: only private locals keep their facts
+  inhale acc(led.Ledger_core, held288)
+  held289 := perm(led.Ledger_st)
+  exhale acc(led.Ledger_st, held289) // opaque call: only private locals keep their facts
+  inhale acc(led.Ledger_st, held289)
+  held290 := perm(tmp284.storage_maxBps)
+  exhale acc(tmp284.storage_maxBps, held290) // opaque call: only private locals keep their facts
+  inhale acc(tmp284.storage_maxBps, held290)
+  held291 := perm(tmp284.storage_hasDefault)
+  exhale acc(tmp284.storage_hasDefault, held291) // opaque call: only private locals keep their facts
+  inhale acc(tmp284.storage_hasDefault, held291)
+  held292 := perm(tmp284.storage_def)
+  exhale acc(tmp284.storage_def, held292) // opaque call: only private locals keep their facts
+  inhale acc(tmp284.storage_def, held292)
+  held293 := perm(tmp284.storage_perToken)
+  exhale acc(tmp284.storage_perToken, held293) // opaque call: only private locals keep their facts
+  inhale acc(tmp284.storage_perToken, held293)
+  label opq_w43
   exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w46](perm(MapTree(opq_q0))))
-  label opq_w47
+  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w43](perm(MapTree(opq_q0))))
+  label opq_w44
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w47](perm(Tree(opq_q0))))
-  label opq_w48
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w44](perm(Tree(opq_q0))))
+  label opq_w45
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w48](perm(ClosureEnv(opq_q0))))
-  tmp303, tmp304 := avl_Tree_Remove_storage(tmp291, tmp292)
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w45](perm(ClosureEnv(opq_q0))))
+  tmp294, tmp295 := avl_Tree_Remove_storage(tmp282, tmp283)
 }
 
 // NewRoyalty: not translated: its contract below is ASSUMED, not checked

@@ -275,6 +275,12 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// Sized integers: the VM wraps on overflow, and so does this model.
+function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
+function wrapI64(a: Int): Int
+  ensures inI64(result)
+{ inI64(a) ? a : (a + 9223372036854775808) % 18446744073709551616 - 9223372036854775808 }
+
 // Table: heap fields for *Table, an ADT for Table by value
 field Table_Headings: Ref
 field Table_Rows: Ref
@@ -322,6 +328,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
+
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
 
 // strings_Builder, declared in another package
 adt strings_Builder_v {
@@ -482,64 +577,35 @@ function strLit_9e797259ad86c730(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l20(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l20(sk, i) } opqP_opq_l20(sk, i) >= none }
-  function opqP_opq_l26(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l26(sk, i) } opqP_opq_l26(sk, i) >= none }
-  function opqP_opq_l49(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l49(sk, i) } opqP_opq_l49(sk, i) >= none }
-  function opqP_opq_l55(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l55(sk, i) } opqP_opq_l55(sk, i) >= none }
-  function opqP_opq_l90(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l90(sk, i) } opqP_opq_l90(sk, i) >= none }
-  function opqP_opq_l96(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l96(sk, i) } opqP_opq_l96(sk, i) >= none }
-  function opqP_opq_l120(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l120(sk, i) } opqP_opq_l120(sk, i) >= none }
-  function opqP_opq_l126(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l126(sk, i) } opqP_opq_l126(sk, i) >= none }
-  function opqP_opq_l155(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l155(sk, i) } opqP_opq_l155(sk, i) >= none }
-  function opqP_opq_l163(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l163(sk, i) } opqP_opq_l163(sk, i) >= none }
+  function opqP_opq_l46(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l46(sk, i) } opqP_opq_l46(sk, i) >= none }
+  function opqP_opq_l52(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l52(sk, i) } opqP_opq_l52(sk, i) >= none }
+  function opqP_opq_l108(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l108(sk, i) } opqP_opq_l108(sk, i) >= none }
+  function opqP_opq_l114(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l114(sk, i) } opqP_opq_l114(sk, i) >= none }
+  function opqP_opq_l182(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l182(sk, i) } opqP_opq_l182(sk, i) >= none }
   function opqP_opq_l188(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l188(sk, i) } opqP_opq_l188(sk, i) >= none }
-  function opqP_opq_l194(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l194(sk, i) } opqP_opq_l194(sk, i) >= none }
-  function opqP_opq_l220(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l220(sk, i) } opqP_opq_l220(sk, i) >= none }
-  function opqP_opq_l226(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l226(sk, i) } opqP_opq_l226(sk, i) >= none }
-  function opqP_opq_l252(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l252(sk, i) } opqP_opq_l252(sk, i) >= none }
-  function opqP_opq_l258(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l258(sk, i) } opqP_opq_l258(sk, i) >= none }
-  function opqP_opq_l453(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l453(sk, i) } opqP_opq_l453(sk, i) >= none }
-  function opqP_opq_l459(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l459(sk, i) } opqP_opq_l459(sk, i) >= none }
-  function opqP_opq_l482(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l482(sk, i) } opqP_opq_l482(sk, i) >= none }
-  function opqP_opq_l490(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l490(sk, i) } opqP_opq_l490(sk, i) >= none }
-  function opqP_opq_l496(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l496(sk, i) } opqP_opq_l496(sk, i) >= none }
-  function opqP_opq_l518(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l518(sk, i) } opqP_opq_l518(sk, i) >= none }
-  function opqP_opq_l857(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l857(sk, i) } opqP_opq_l857(sk, i) >= none }
-  function opqP_opq_l878(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l878(sk, i) } opqP_opq_l878(sk, i) >= none }
-  function opqP_opq_l942(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l942(sk, i) } opqP_opq_l942(sk, i) >= none }
-  function opqP_opq_l974(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l974(sk, i) } opqP_opq_l974(sk, i) >= none }
+  function opqP_opq_l245(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l245(sk, i) } opqP_opq_l245(sk, i) >= none }
+  function opqP_opq_l251(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l251(sk, i) } opqP_opq_l251(sk, i) >= none }
+  function opqP_opq_l292(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l292(sk, i) } opqP_opq_l292(sk, i) >= none }
+  function opqP_opq_l321(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l321(sk, i) } opqP_opq_l321(sk, i) >= none }
+  function opqP_opq_l379(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l379(sk, i) } opqP_opq_l379(sk, i) >= none }
+  function opqP_opq_l385(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l385(sk, i) } opqP_opq_l385(sk, i) >= none }
+  function opqP_opq_l743(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l743(sk, i) } opqP_opq_l743(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
-// url_URL_Query, declared in package url: no contract, so it promises nothing
-method url_URL_Query(a0: Ref)
-  returns (r0: Ref)
 // *url_URL, declared outside this file: its heap fields
 field url_URL_Scheme: Seq[Int]
 field url_URL_Opaque: Seq[Int]
@@ -552,6 +618,9 @@ field url_URL_ForceQuery: Bool
 field url_URL_RawQuery: Seq[Int]
 field url_URL_Fragment: Seq[Int]
 field url_URL_RawFragment: Seq[Int]
+// url_URL_Query, declared in package url: no contract, so it promises nothing
+method url_URL_Query(a0: Ref)
+  returns (r0: Ref)
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -563,14 +632,8 @@ field strings_Builder_addr: Ref
 field strings_Builder_buf: Ref
 // SortRows, declared in a sibling file: no contract, so it promises nothing
 method SortRows(a0: Ref, a1: Int, a2: Bool)
-// strings_Builder_WriteString, declared in package strings: no contract, so it promises nothing
-method strings_Builder_WriteString(a0: Ref, a1: Seq[Int])
-  returns (r0: Int, r1: Ref)
 // ufmt_Sprintf_2, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_2(a0: Seq[Int], a1: Ref)
-  returns (r0: Seq[Int])
-// strings_Builder_String, declared in package strings: no contract, so it promises nothing
-method strings_Builder_String(a0: Ref)
   returns (r0: Seq[Int])
 // url_Values_Del, declared in package url: no contract, so it promises nothing
 method url_Values_Del(a0: Ref, a1: Seq[Int])
@@ -586,12 +649,2037 @@ method url_URL_String(a0: Ref)
 method md_Link_2(a0: Seq[Int], a1: Seq[Int])
   returns (r0: Seq[Int])
 
-// Render: not translated: its contract below is ASSUMED, not checked
-method Render(u: Ref, table: Ref, paramPrefix: Seq[Int])
-  returns (res0: Seq[Int])
+method Render(u: Ref, table: Ref, paramPrefix: Seq[Int]) returns (res0: Seq[Int])
+  requires acc(u.url_URL_Scheme, 1/2) && acc(u.url_URL_Opaque, 1/2) && acc(u.url_URL_User, 1/2) && acc(u.url_URL_Host, 1/2) && acc(u.url_URL_Path, 1/2) && acc(u.url_URL_RawPath, 1/2) && acc(u.url_URL_OmitHost, 1/2) && acc(u.url_URL_ForceQuery, 1/2) && acc(u.url_URL_RawQuery, 1/2) && acc(u.url_URL_Fragment, 1/2) && acc(u.url_URL_RawFragment, 1/2)
+  requires acc(table.Table_Headings, 1/2) && acc(table.Table_Headings.slice_arr, 1/2) && acc(table.Table_Headings.slice_off, 1/2) && acc(table.Table_Headings.slice_len, 1/2) && acc(table.Table_Headings.slice_cap, 1/2) && table.Table_Headings.slice_off >= 0 && 0 <= table.Table_Headings.slice_len && table.Table_Headings.slice_len <= table.Table_Headings.slice_cap && acc(table.Table_Rows, 1/2) && acc(table.Table_Rows.slice_arr, 1/2) && acc(table.Table_Rows.slice_off, 1/2) && acc(table.Table_Rows.slice_len, 1/2) && acc(table.Table_Rows.slice_cap, 1/2) && table.Table_Rows.slice_off >= 0 && 0 <= table.Table_Rows.slice_len && table.Table_Rows.slice_len <= table.Table_Rows.slice_cap
   requires u != null && table != null
+  ensures acc(u.url_URL_Scheme, 1/2) && acc(u.url_URL_Opaque, 1/2) && acc(u.url_URL_User, 1/2) && acc(u.url_URL_Host, 1/2) && acc(u.url_URL_Path, 1/2) && acc(u.url_URL_RawPath, 1/2) && acc(u.url_URL_OmitHost, 1/2) && acc(u.url_URL_ForceQuery, 1/2) && acc(u.url_URL_RawQuery, 1/2) && acc(u.url_URL_Fragment, 1/2) && acc(u.url_URL_RawFragment, 1/2)
+  ensures acc(table.Table_Headings, 1/2) && acc(table.Table_Headings.slice_arr, 1/2) && acc(table.Table_Headings.slice_off, 1/2) && acc(table.Table_Headings.slice_len, 1/2) && acc(table.Table_Headings.slice_cap, 1/2) && table.Table_Headings.slice_off >= 0 && 0 <= table.Table_Headings.slice_len && table.Table_Headings.slice_len <= table.Table_Headings.slice_cap && acc(table.Table_Rows, 1/2) && acc(table.Table_Rows.slice_arr, 1/2) && acc(table.Table_Rows.slice_off, 1/2) && acc(table.Table_Rows.slice_len, 1/2) && acc(table.Table_Rows.slice_cap, 1/2) && table.Table_Rows.slice_off >= 0 && 0 <= table.Table_Rows.slice_len && table.Table_Rows.slice_len <= table.Table_Rows.slice_cap
   ensures table.Table_Rows.slice_len == old(table.Table_Rows.slice_len)
+{
+  var opq_via: Bool
+  var direction: Seq[Int]
+  var currentHeading: Seq[Int]
+  var tmp3: Ref
+  var tmp4: Ref
+  var tmp5: Ref
+  var tmp6: Ref
+  var tmp7: Ref
+  var tmp8: Ref
+  var held9: Perm
+  var held10: Perm
+  var held11: Perm
+  var held12: Perm
+  var held13: Perm
+  var held14: Perm
+  var held15: Perm
+  var held16: Perm
+  var held17: Perm
+  var held18: Perm
+  var held19: Perm
+  var held20: Perm
+  var held21: Perm
+  var held22: Perm
+  var held23: Perm
+  var held24: Perm
+  var held25: Perm
+  var held26: Perm
+  var held27: Perm
+  var held28: Perm
+  var held29: Perm
+  var held30: Perm
+  var held31: Perm
+  var held32: Perm
+  var held33: Perm
+  var held34: Perm
+  var held35: Perm
+  var held36: Perm
+  var held37: Perm
+  var held38: Perm
+  var held39: Perm
+  var held40: Perm
+  var opqh41: Ref
+  var opqh42: Int
+  var opqh43: Int
+  var opqh44: Int
+  var opqg45: Bool
+  var opqs46: Ref
+  var opqh47: Ref
+  var opqh48: Int
+  var opqh49: Int
+  var opqh50: Int
+  var opqg51: Bool
+  var opqs52: Ref
+  var held53: Perm
+  var held54: Perm
+  var held55: Perm
+  var held56: Perm
+  var held57: Perm
+  var held58: Perm
+  var held59: Perm
+  var held60: Perm
+  var held61: Perm
+  var held62: Perm
+  var held63: Perm
+  var held64: Perm
+  var held65: Perm
+  var held66: Perm
+  var held67: Perm
+  var held68: Perm
+  var held69: Perm
+  var held70: Perm
+  var held71: Perm
+  var held72: Perm
+  var held73: Perm
+  var held74: Perm
+  var held75: Perm
+  var tmp76: Seq[Int]
+  var tmp77: Ref
+  var tmp78: Ref
+  var tmp79: Ref
+  var tmp80: Ref
+  var held81: Perm
+  var held82: Perm
+  var held83: Perm
+  var held84: Perm
+  var held85: Perm
+  var held86: Perm
+  var held87: Perm
+  var held88: Perm
+  var held89: Perm
+  var held90: Perm
+  var held91: Perm
+  var held92: Perm
+  var held93: Perm
+  var held94: Perm
+  var held95: Perm
+  var held96: Perm
+  var held97: Perm
+  var held98: Perm
+  var held99: Perm
+  var held100: Perm
+  var held101: Perm
+  var held102: Perm
+  var opqh103: Ref
+  var opqh104: Int
+  var opqh105: Int
+  var opqh106: Int
+  var opqg107: Bool
+  var opqs108: Ref
+  var opqh109: Ref
+  var opqh110: Int
+  var opqh111: Int
+  var opqh112: Int
+  var opqg113: Bool
+  var opqs114: Ref
+  var held115: Perm
+  var held116: Perm
+  var held117: Perm
+  var held118: Perm
+  var held119: Perm
+  var held120: Perm
+  var held121: Perm
+  var held122: Perm
+  var held123: Perm
+  var held124: Perm
+  var held125: Perm
+  var held126: Perm
+  var held127: Perm
+  var held128: Perm
+  var held129: Perm
+  var held130: Perm
+  var held131: Perm
+  var held132: Perm
+  var held133: Perm
+  var held134: Perm
+  var held135: Perm
+  var held136: Perm
+  var held137: Perm
+  var held138: Perm
+  var h: Seq[Int]
+  var tmp139: Ref
+  var tmp140: Ref
+  var tmp141: Ref
+  var tmp142: Ref
+  var tmp143: Ref
+  var tmp144: Ref
+  var held145: Perm
+  var held146: Perm
+  var held147: Perm
+  var held148: Perm
+  var held149: Perm
+  var held150: Perm
+  var held151: Perm
+  var held152: Perm
+  var held153: Perm
+  var held154: Perm
+  var held155: Perm
+  var held156: Perm
+  var held157: Perm
+  var held158: Perm
+  var held159: Perm
+  var held160: Perm
+  var held161: Perm
+  var held162: Perm
+  var held163: Perm
+  var held164: Perm
+  var held165: Perm
+  var held166: Perm
+  var held167: Perm
+  var held168: Perm
+  var held169: Perm
+  var held170: Perm
+  var held171: Perm
+  var held172: Perm
+  var held173: Perm
+  var held174: Perm
+  var held175: Perm
+  var held176: Perm
+  var opqh177: Ref
+  var opqh178: Int
+  var opqh179: Int
+  var opqh180: Int
+  var opqg181: Bool
+  var opqs182: Ref
+  var opqh183: Ref
+  var opqh184: Int
+  var opqh185: Int
+  var opqh186: Int
+  var opqg187: Bool
+  var opqs188: Ref
+  var held189: Perm
+  var held190: Perm
+  var held191: Perm
+  var held192: Perm
+  var held193: Perm
+  var held194: Perm
+  var held195: Perm
+  var held196: Perm
+  var held197: Perm
+  var held198: Perm
+  var held199: Perm
+  var held200: Perm
+  var held201: Perm
+  var held202: Perm
+  var held203: Perm
+  var held204: Perm
+  var held205: Perm
+  var held206: Perm
+  var held207: Perm
+  var held208: Perm
+  var held209: Perm
+  var held210: Perm
+  var held211: Perm
+  var held212: Perm
+  var tmp213: Seq[Int]
+  var tmp214: Ref
+  var tmp215: Ref
+  var tmp216: Ref
+  var tmp217: Ref
+  var held218: Perm
+  var held219: Perm
+  var held220: Perm
+  var held221: Perm
+  var held222: Perm
+  var held223: Perm
+  var held224: Perm
+  var held225: Perm
+  var held226: Perm
+  var held227: Perm
+  var held228: Perm
+  var held229: Perm
+  var held230: Perm
+  var held231: Perm
+  var held232: Perm
+  var held233: Perm
+  var held234: Perm
+  var held235: Perm
+  var held236: Perm
+  var held237: Perm
+  var held238: Perm
+  var held239: Perm
+  var opqh240: Ref
+  var opqh241: Int
+  var opqh242: Int
+  var opqh243: Int
+  var opqg244: Bool
+  var opqs245: Ref
+  var opqh246: Ref
+  var opqh247: Int
+  var opqh248: Int
+  var opqh249: Int
+  var opqg250: Bool
+  var opqs251: Ref
+  var held252: Perm
+  var held253: Perm
+  var held254: Perm
+  var held255: Perm
+  var held256: Perm
+  var held257: Perm
+  var held258: Perm
+  var held259: Perm
+  var held260: Perm
+  var held261: Perm
+  var held262: Perm
+  var held263: Perm
+  var held264: Perm
+  var held265: Perm
+  var held266: Perm
+  var held267: Perm
+  var held268: Perm
+  var held269: Perm
+  var held270: Perm
+  var held271: Perm
+  var held272: Perm
+  var held273: Perm
+  var held274: Perm
+  var held275: Perm
+  var held276: Perm
+  var h_s: Seq[Int]
+  var sb_c: Ref
+  var colIndex: Int
+  var tmp277: Ref
+  var tmp278: Int
+  var i: Int
+  var tmp279: Perm
+  var tmp280: Perm
+  var tmp281: Perm
+  var tmp282: Perm
+  var tmp284: Ref
+  var tmp285: Ref
+  var tmp286: Ref
+  var opqh287: Ref
+  var opqh288: Int
+  var opqh289: Int
+  var opqh290: Int
+  var opqg291: Bool
+  var opqs292: Ref
+  var held293: Perm
+  var held294: Perm
+  var held295: Perm
+  var held296: Perm
+  var held297: Perm
+  var held298: Perm
+  var held299: Perm
+  var held300: Perm
+  var held301: Perm
+  var held302: Perm
+  var held303: Perm
+  var held304: Perm
+  var held305: Perm
+  var held306: Perm
+  var held307: Perm
+  var held308: Perm
+  var held309: Perm
+  var held310: Perm
+  var held311: Perm
+  var held312: Perm
+  var held313: Perm
+  var held314: Perm
+  var held315: Perm
+  var opqh316: Ref
+  var opqh317: Int
+  var opqh318: Int
+  var opqh319: Int
+  var opqg320: Bool
+  var opqs321: Ref
+  var held322: Perm
+  var held323: Perm
+  var held324: Perm
+  var held325: Perm
+  var held326: Perm
+  var held327: Perm
+  var held328: Perm
+  var held329: Perm
+  var held330: Perm
+  var held331: Perm
+  var held332: Perm
+  var held333: Perm
+  var held334: Perm
+  var held335: Perm
+  var held336: Perm
+  var held337: Perm
+  var held338: Perm
+  var held339: Perm
+  var held340: Perm
+  var held341: Perm
+  var held342: Perm
+  var held343: Perm
+  var held344: Perm
+  var held345: Perm
+  var tmp346: Seq[Int]
+  var tmp347: Ref
+  var tmp348: Ref
+  var tmp349: Ref
+  var tmp350: Ref
+  var held351: Perm
+  var held352: Perm
+  var held353: Perm
+  var held354: Perm
+  var held355: Perm
+  var held356: Perm
+  var held357: Perm
+  var held358: Perm
+  var held359: Perm
+  var held360: Perm
+  var held361: Perm
+  var held362: Perm
+  var held363: Perm
+  var held364: Perm
+  var held365: Perm
+  var held366: Perm
+  var held367: Perm
+  var held368: Perm
+  var held369: Perm
+  var held370: Perm
+  var held371: Perm
+  var held372: Perm
+  var held373: Perm
+  var opqh374: Ref
+  var opqh375: Int
+  var opqh376: Int
+  var opqh377: Int
+  var opqg378: Bool
+  var opqs379: Ref
+  var opqh380: Ref
+  var opqh381: Int
+  var opqh382: Int
+  var opqh383: Int
+  var opqg384: Bool
+  var opqs385: Ref
+  var held386: Perm
+  var held387: Perm
+  var held388: Perm
+  var held389: Perm
+  var held390: Perm
+  var held391: Perm
+  var held392: Perm
+  var held393: Perm
+  var held394: Perm
+  var held395: Perm
+  var held396: Perm
+  var held397: Perm
+  var held398: Perm
+  var held399: Perm
+  var held400: Perm
+  var held401: Perm
+  var held402: Perm
+  var held403: Perm
+  var held404: Perm
+  var held405: Perm
+  var held406: Perm
+  var held407: Perm
+  var held408: Perm
+  var held409: Perm
+  var tmp410: Int
+  var tmp411: Ref
+  var tmp412: Int
+  var tmp413: Ref
+  var numCols: Int
+  var tmp414: Ref
+  var tmp415: Int
+  var tmp416: Perm
+  var tmp417: Perm
+  var tmp418: Perm
+  var tmp419: Perm
+  var row: Ref
+  var tmp421: Seq[Int]
+  var tmp422: Seq[Int]
+  var tmp423: Seq[Int]
+  var tmp424: Seq[Int]
+  var tmp425: Seq[Int]
+  var tmp426: Seq[Int]
+  var tmp427: Seq[Int]
+  var tmp428: Int
+  var tmp429: Ref
+  var tmp430: Ref
+  var tmp431: Int
+  var i_range: Int
+  var tmp432: Perm
+  var tmp433: Perm
+  var tmp434: Perm
+  var tmp435: Perm
+  var cell: Seq[Int]
+  var tmp437: Int
+  var tmp438: Ref
+  var tmp439: Int
+  var tmp440: Ref
+  opq_via := false
+  direction := Seq[Int]()
+  currentHeading := Seq[Int]()
+  if (perm(u.url_URL_User) > none) {
+    tmp4 := u.url_URL_User
+  } else {
+    tmp4 := null
+  }
+  tmp3 := url_URL_Query(u)
+  if (perm(table.Table_Headings) > none) {
+    tmp5 := table.Table_Headings
+  } else {
+    tmp5 := null
+  }
+  if (perm(table.Table_Rows) > none) {
+    tmp6 := table.Table_Rows
+  } else {
+    tmp6 := null
+  }
+  if (perm(table.Table_Headings) > none) {
+    tmp7 := table.Table_Headings
+  } else {
+    tmp7 := null
+  }
+  if (perm(table.Table_Rows) > none) {
+    tmp8 := table.Table_Rows
+  } else {
+    tmp8 := null
+  }
+  slot_reentry()
+  held9 := perm(u.url_URL_Scheme)
+  exhale acc(u.url_URL_Scheme, held9) // a call with no contract can change this
+  inhale acc(u.url_URL_Scheme, held9)
+  held10 := perm(u.url_URL_Opaque)
+  exhale acc(u.url_URL_Opaque, held10) // a call with no contract can change this
+  inhale acc(u.url_URL_Opaque, held10)
+  held11 := perm(u.url_URL_User)
+  exhale acc(u.url_URL_User, held11) // a call with no contract can change this
+  inhale acc(u.url_URL_User, held11)
+  held12 := perm(u.url_URL_Host)
+  exhale acc(u.url_URL_Host, held12) // a call with no contract can change this
+  inhale acc(u.url_URL_Host, held12)
+  held13 := perm(u.url_URL_Path)
+  exhale acc(u.url_URL_Path, held13) // a call with no contract can change this
+  inhale acc(u.url_URL_Path, held13)
+  held14 := perm(u.url_URL_RawPath)
+  exhale acc(u.url_URL_RawPath, held14) // a call with no contract can change this
+  inhale acc(u.url_URL_RawPath, held14)
+  held15 := perm(u.url_URL_OmitHost)
+  exhale acc(u.url_URL_OmitHost, held15) // a call with no contract can change this
+  inhale acc(u.url_URL_OmitHost, held15)
+  held16 := perm(u.url_URL_ForceQuery)
+  exhale acc(u.url_URL_ForceQuery, held16) // a call with no contract can change this
+  inhale acc(u.url_URL_ForceQuery, held16)
+  held17 := perm(u.url_URL_RawQuery)
+  exhale acc(u.url_URL_RawQuery, held17) // a call with no contract can change this
+  inhale acc(u.url_URL_RawQuery, held17)
+  held18 := perm(u.url_URL_Fragment)
+  exhale acc(u.url_URL_Fragment, held18) // a call with no contract can change this
+  inhale acc(u.url_URL_Fragment, held18)
+  held19 := perm(u.url_URL_RawFragment)
+  exhale acc(u.url_URL_RawFragment, held19) // a call with no contract can change this
+  inhale acc(u.url_URL_RawFragment, held19)
+  held20 := perm(table.Table_Headings)
+  exhale acc(table.Table_Headings, held20) // a call through an interface can re-enter and change this
+  inhale acc(table.Table_Headings, held20)
+  held21 := perm(tmp7.slice_arr)
+  exhale acc(tmp7.slice_arr, held21) // a call through an interface can re-enter and change this
+  inhale acc(tmp7.slice_arr, held21)
+  held22 := perm(tmp7.slice_cap)
+  exhale acc(tmp7.slice_cap, held22) // a call through an interface can re-enter and change this
+  inhale acc(tmp7.slice_cap, held22)
+  held23 := perm(tmp7.slice_len)
+  exhale acc(tmp7.slice_len, held23) // a call through an interface can re-enter and change this
+  inhale acc(tmp7.slice_len, held23)
+  held24 := perm(tmp7.slice_off)
+  exhale acc(tmp7.slice_off, held24) // a call through an interface can re-enter and change this
+  inhale acc(tmp7.slice_off, held24)
+  held25 := perm(table.Table_Rows)
+  exhale acc(table.Table_Rows, held25) // a call through an interface can re-enter and change this
+  inhale acc(table.Table_Rows, held25)
+  held26 := perm(tmp8.slice_arr)
+  exhale acc(tmp8.slice_arr, held26) // a call through an interface can re-enter and change this
+  inhale acc(tmp8.slice_arr, held26)
+  held27 := perm(tmp8.slice_cap)
+  exhale acc(tmp8.slice_cap, held27) // a call through an interface can re-enter and change this
+  inhale acc(tmp8.slice_cap, held27)
+  held28 := perm(tmp8.slice_len)
+  exhale acc(tmp8.slice_len, held28) // a call through an interface can re-enter and change this
+  inhale acc(tmp8.slice_len, held28)
+  held29 := perm(tmp8.slice_off)
+  exhale acc(tmp8.slice_off, held29) // a call through an interface can re-enter and change this
+  inhale acc(tmp8.slice_off, held29)
+  held30 := perm(u.url_URL_ForceQuery)
+  exhale acc(u.url_URL_ForceQuery, held30) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_ForceQuery, held30)
+  held31 := perm(u.url_URL_Fragment)
+  exhale acc(u.url_URL_Fragment, held31) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Fragment, held31)
+  held32 := perm(u.url_URL_Host)
+  exhale acc(u.url_URL_Host, held32) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Host, held32)
+  held33 := perm(u.url_URL_OmitHost)
+  exhale acc(u.url_URL_OmitHost, held33) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_OmitHost, held33)
+  held34 := perm(u.url_URL_Opaque)
+  exhale acc(u.url_URL_Opaque, held34) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Opaque, held34)
+  held35 := perm(u.url_URL_Path)
+  exhale acc(u.url_URL_Path, held35) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Path, held35)
+  held36 := perm(u.url_URL_RawFragment)
+  exhale acc(u.url_URL_RawFragment, held36) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_RawFragment, held36)
+  held37 := perm(u.url_URL_RawPath)
+  exhale acc(u.url_URL_RawPath, held37) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_RawPath, held37)
+  held38 := perm(u.url_URL_RawQuery)
+  exhale acc(u.url_URL_RawQuery, held38) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_RawQuery, held38)
+  held39 := perm(u.url_URL_Scheme)
+  exhale acc(u.url_URL_Scheme, held39) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Scheme, held39)
+  held40 := perm(u.url_URL_User)
+  exhale acc(u.url_URL_User, held40) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_User, held40)
+  inhale tmp7.slice_off >= 0 && 0 <= tmp7.slice_len && tmp7.slice_len <= tmp7.slice_cap
+  inhale tmp8.slice_off >= 0 && 0 <= tmp8.slice_len && tmp8.slice_len <= tmp8.slice_cap
+  exhale (tmp6 != null ==> (forall hq2: Int :: { aloc(tmp6.slice_arr, hq2) } tmp6.slice_off <= hq2 && hq2 < tmp6.slice_off + tmp6.slice_cap ==> aloc(tmp6.slice_arr, hq2).elem_Ref != null ==> ((forall hr3: Int :: { aloc(aloc(tmp6.slice_arr, hq2).elem_Ref.slice_arr, hr3) } aloc(tmp6.slice_arr, hq2).elem_Ref.slice_off <= hr3 && hr3 < aloc(tmp6.slice_arr, hq2).elem_Ref.slice_off + aloc(tmp6.slice_arr, hq2).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp6.slice_arr, hq2).elem_Ref.slice_arr, hr3).elem_Str))))) // opaque call: only private locals keep their facts
+  inhale (tmp6 != null ==> (forall hq2: Int :: { aloc(tmp6.slice_arr, hq2) } tmp6.slice_off <= hq2 && hq2 < tmp6.slice_off + tmp6.slice_cap ==> aloc(tmp6.slice_arr, hq2).elem_Ref != null ==> ((forall hr3: Int :: { aloc(aloc(tmp6.slice_arr, hq2).elem_Ref.slice_arr, hr3) } aloc(tmp6.slice_arr, hq2).elem_Ref.slice_off <= hr3 && hr3 < aloc(tmp6.slice_arr, hq2).elem_Ref.slice_off + aloc(tmp6.slice_arr, hq2).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp6.slice_arr, hq2).elem_Ref.slice_arr, hr3).elem_Str))))) // opaque call: only private locals keep their facts
+  if (tmp5 != null) {
+    if (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none) {
+      opqg45 := true
+      opqh41 := tmp5.slice_arr
+      opqh42 := tmp5.slice_off
+      opqh43 := tmp5.slice_len
+      opqh44 := tmp5.slice_cap
+    } else {
+      opqg45 := false
+      opqh41 := null
+      opqh42 := 0
+      opqh43 := 0
+      opqh44 := 0
+    }
+  } else {
+    opqg45 := false
+    opqh41 := null
+    opqh42 := 0
+    opqh43 := 0
+    opqh44 := 0
+  }
+  opqs46 := new()
+  if (opqg45) {
+    inhale (tmp5 != null ==> (forall hq1: Int :: { aloc(opqh41, hq1) } opqh42 <= hq1 && hq1 < opqh42 + opqh44 ==> opqP_opq_l46(opqs46, hq1) == perm(aloc(opqh41, hq1).elem_Str)))
+    label opq_l46 // opaque call: only private locals keep their facts
+    exhale (tmp5 != null ==> (forall hq1: Int :: { aloc(opqh41, hq1) } opqh42 <= hq1 && hq1 < opqh42 + opqh44 ==> acc(aloc(opqh41, hq1).elem_Str, opqP_opq_l46(opqs46, hq1)))) // opaque call: only private locals keep their facts
+    inhale (tmp5 != null ==> (forall hq1: Int :: { aloc(opqh41, hq1) } opqh42 <= hq1 && hq1 < opqh42 + opqh44 ==> acc(aloc(opqh41, hq1).elem_Str, opqP_opq_l46(opqs46, hq1))))
+  } else {
+    exhale (tmp5 != null ==> (forall hq1: Int :: { aloc(tmp5.slice_arr, hq1) } tmp5.slice_off <= hq1 && hq1 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq1).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp5 != null ==> (forall hq1: Int :: { aloc(tmp5.slice_arr, hq1) } tmp5.slice_off <= hq1 && hq1 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq1).elem_Str)))
+  }
+  if (tmp6 != null) {
+    if (perm(tmp6.slice_arr) > none && perm(tmp6.slice_off) > none && perm(tmp6.slice_len) > none && perm(tmp6.slice_cap) > none) {
+      opqg51 := true
+      opqh47 := tmp6.slice_arr
+      opqh48 := tmp6.slice_off
+      opqh49 := tmp6.slice_len
+      opqh50 := tmp6.slice_cap
+    } else {
+      opqg51 := false
+      opqh47 := null
+      opqh48 := 0
+      opqh49 := 0
+      opqh50 := 0
+    }
+  } else {
+    opqg51 := false
+    opqh47 := null
+    opqh48 := 0
+    opqh49 := 0
+    opqh50 := 0
+  }
+  opqs52 := new()
+  if (opqg51) {
+    inhale (tmp6 != null ==> (forall hq4: Int :: { aloc(opqh47, hq4) } opqh48 <= hq4 && hq4 < opqh48 + opqh50 ==> opqP_opq_l52(opqs52, hq4) == perm(aloc(opqh47, hq4).elem_Ref)))
+    label opq_l52 // opaque call: only private locals keep their facts
+    exhale (tmp6 != null ==> (forall hq4: Int :: { aloc(opqh47, hq4) } opqh48 <= hq4 && hq4 < opqh48 + opqh50 ==> acc(aloc(opqh47, hq4).elem_Ref, opqP_opq_l52(opqs52, hq4)))) // opaque call: only private locals keep their facts
+    inhale (tmp6 != null ==> (forall hq4: Int :: { aloc(opqh47, hq4) } opqh48 <= hq4 && hq4 < opqh48 + opqh50 ==> acc(aloc(opqh47, hq4).elem_Ref, opqP_opq_l52(opqs52, hq4))))
+  } else {
+    exhale (tmp6 != null ==> (forall hq4: Int :: { aloc(tmp6.slice_arr, hq4) } tmp6.slice_off <= hq4 && hq4 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq4).elem_Ref))) // opaque call: only private locals keep their facts
+    inhale (tmp6 != null ==> (forall hq4: Int :: { aloc(tmp6.slice_arr, hq4) } tmp6.slice_off <= hq4 && hq4 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq4).elem_Ref)))
+  }
+  held53 := perm(table.Table_Headings)
+  exhale acc(table.Table_Headings, held53) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Headings, held53)
+  held54 := perm(table.Table_Rows)
+  exhale acc(table.Table_Rows, held54) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Rows, held54)
+  held55 := perm(u.url_URL_Scheme)
+  exhale acc(u.url_URL_Scheme, held55) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Scheme, held55)
+  held56 := perm(u.url_URL_Opaque)
+  exhale acc(u.url_URL_Opaque, held56) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Opaque, held56)
+  held57 := perm(u.url_URL_User)
+  exhale acc(u.url_URL_User, held57) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_User, held57)
+  held58 := perm(u.url_URL_Host)
+  exhale acc(u.url_URL_Host, held58) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Host, held58)
+  held59 := perm(u.url_URL_Path)
+  exhale acc(u.url_URL_Path, held59) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Path, held59)
+  held60 := perm(u.url_URL_RawPath)
+  exhale acc(u.url_URL_RawPath, held60) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawPath, held60)
+  held61 := perm(u.url_URL_OmitHost)
+  exhale acc(u.url_URL_OmitHost, held61) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_OmitHost, held61)
+  held62 := perm(u.url_URL_ForceQuery)
+  exhale acc(u.url_URL_ForceQuery, held62) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_ForceQuery, held62)
+  held63 := perm(u.url_URL_RawQuery)
+  exhale acc(u.url_URL_RawQuery, held63) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawQuery, held63)
+  held64 := perm(u.url_URL_Fragment)
+  exhale acc(u.url_URL_Fragment, held64) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Fragment, held64)
+  held65 := perm(u.url_URL_RawFragment)
+  exhale acc(u.url_URL_RawFragment, held65) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawFragment, held65)
+  held66 := perm(table.Table_Headings)
+  exhale acc(table.Table_Headings, held66) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Headings, held66)
+  held67 := perm(tmp7.slice_arr)
+  exhale acc(tmp7.slice_arr, held67) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.slice_arr, held67)
+  held68 := perm(tmp7.slice_cap)
+  exhale acc(tmp7.slice_cap, held68) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.slice_cap, held68)
+  held69 := perm(tmp7.slice_len)
+  exhale acc(tmp7.slice_len, held69) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.slice_len, held69)
+  held70 := perm(tmp7.slice_off)
+  exhale acc(tmp7.slice_off, held70) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.slice_off, held70)
+  held71 := perm(table.Table_Rows)
+  exhale acc(table.Table_Rows, held71) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Rows, held71)
+  held72 := perm(tmp8.slice_arr)
+  exhale acc(tmp8.slice_arr, held72) // opaque call: only private locals keep their facts
+  inhale acc(tmp8.slice_arr, held72)
+  held73 := perm(tmp8.slice_cap)
+  exhale acc(tmp8.slice_cap, held73) // opaque call: only private locals keep their facts
+  inhale acc(tmp8.slice_cap, held73)
+  held74 := perm(tmp8.slice_len)
+  exhale acc(tmp8.slice_len, held74) // opaque call: only private locals keep their facts
+  inhale acc(tmp8.slice_len, held74)
+  held75 := perm(tmp8.slice_off)
+  exhale acc(tmp8.slice_off, held75) // opaque call: only private locals keep their facts
+  inhale acc(tmp8.slice_off, held75)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  tmp76 := url_Values_Get(tmp3, (paramPrefix ++ strLit_bb8c2bf9ba926975()))
+  if (perm(table.Table_Headings) > none) {
+    tmp77 := table.Table_Headings
+  } else {
+    tmp77 := null
+  }
+  if (perm(table.Table_Rows) > none) {
+    tmp78 := table.Table_Rows
+  } else {
+    tmp78 := null
+  }
+  if (perm(table.Table_Headings) > none) {
+    tmp79 := table.Table_Headings
+  } else {
+    tmp79 := null
+  }
+  if (perm(table.Table_Rows) > none) {
+    tmp80 := table.Table_Rows
+  } else {
+    tmp80 := null
+  }
+  slot_reentry()
+  exhale (tmp3 != null ==> (forall hk5: Seq[Int] :: { tmp3.map_Str_Ref[hk5] } hk5 in domain(tmp3.map_Str_Ref) ==> tmp3.map_Str_Ref[hk5] != null ==> ((forall hr6: Int :: { aloc(tmp3.map_Str_Ref[hk5].slice_arr, hr6) } tmp3.map_Str_Ref[hk5].slice_off <= hr6 && hr6 < tmp3.map_Str_Ref[hk5].slice_off + tmp3.map_Str_Ref[hk5].slice_cap ==> acc(aloc(tmp3.map_Str_Ref[hk5].slice_arr, hr6).elem_Str))))) // a call with no contract can change this
+  inhale (tmp3 != null ==> (forall hk5: Seq[Int] :: { tmp3.map_Str_Ref[hk5] } hk5 in domain(tmp3.map_Str_Ref) ==> tmp3.map_Str_Ref[hk5] != null ==> ((forall hr6: Int :: { aloc(tmp3.map_Str_Ref[hk5].slice_arr, hr6) } tmp3.map_Str_Ref[hk5].slice_off <= hr6 && hr6 < tmp3.map_Str_Ref[hk5].slice_off + tmp3.map_Str_Ref[hk5].slice_cap ==> acc(aloc(tmp3.map_Str_Ref[hk5].slice_arr, hr6).elem_Str))))) // a call with no contract can change this
+  held81 := perm(tmp3.map_Str_Ref)
+  exhale acc(tmp3.map_Str_Ref, held81) // a call with no contract can change this
+  inhale acc(tmp3.map_Str_Ref, held81)
+  held82 := perm(table.Table_Headings)
+  exhale acc(table.Table_Headings, held82) // a call through an interface can re-enter and change this
+  inhale acc(table.Table_Headings, held82)
+  held83 := perm(tmp79.slice_arr)
+  exhale acc(tmp79.slice_arr, held83) // a call through an interface can re-enter and change this
+  inhale acc(tmp79.slice_arr, held83)
+  held84 := perm(tmp79.slice_cap)
+  exhale acc(tmp79.slice_cap, held84) // a call through an interface can re-enter and change this
+  inhale acc(tmp79.slice_cap, held84)
+  held85 := perm(tmp79.slice_len)
+  exhale acc(tmp79.slice_len, held85) // a call through an interface can re-enter and change this
+  inhale acc(tmp79.slice_len, held85)
+  held86 := perm(tmp79.slice_off)
+  exhale acc(tmp79.slice_off, held86) // a call through an interface can re-enter and change this
+  inhale acc(tmp79.slice_off, held86)
+  held87 := perm(table.Table_Rows)
+  exhale acc(table.Table_Rows, held87) // a call through an interface can re-enter and change this
+  inhale acc(table.Table_Rows, held87)
+  held88 := perm(tmp80.slice_arr)
+  exhale acc(tmp80.slice_arr, held88) // a call through an interface can re-enter and change this
+  inhale acc(tmp80.slice_arr, held88)
+  held89 := perm(tmp80.slice_cap)
+  exhale acc(tmp80.slice_cap, held89) // a call through an interface can re-enter and change this
+  inhale acc(tmp80.slice_cap, held89)
+  held90 := perm(tmp80.slice_len)
+  exhale acc(tmp80.slice_len, held90) // a call through an interface can re-enter and change this
+  inhale acc(tmp80.slice_len, held90)
+  held91 := perm(tmp80.slice_off)
+  exhale acc(tmp80.slice_off, held91) // a call through an interface can re-enter and change this
+  inhale acc(tmp80.slice_off, held91)
+  held92 := perm(u.url_URL_ForceQuery)
+  exhale acc(u.url_URL_ForceQuery, held92) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_ForceQuery, held92)
+  held93 := perm(u.url_URL_Fragment)
+  exhale acc(u.url_URL_Fragment, held93) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Fragment, held93)
+  held94 := perm(u.url_URL_Host)
+  exhale acc(u.url_URL_Host, held94) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Host, held94)
+  held95 := perm(u.url_URL_OmitHost)
+  exhale acc(u.url_URL_OmitHost, held95) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_OmitHost, held95)
+  held96 := perm(u.url_URL_Opaque)
+  exhale acc(u.url_URL_Opaque, held96) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Opaque, held96)
+  held97 := perm(u.url_URL_Path)
+  exhale acc(u.url_URL_Path, held97) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Path, held97)
+  held98 := perm(u.url_URL_RawFragment)
+  exhale acc(u.url_URL_RawFragment, held98) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_RawFragment, held98)
+  held99 := perm(u.url_URL_RawPath)
+  exhale acc(u.url_URL_RawPath, held99) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_RawPath, held99)
+  held100 := perm(u.url_URL_RawQuery)
+  exhale acc(u.url_URL_RawQuery, held100) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_RawQuery, held100)
+  held101 := perm(u.url_URL_Scheme)
+  exhale acc(u.url_URL_Scheme, held101) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Scheme, held101)
+  held102 := perm(u.url_URL_User)
+  exhale acc(u.url_URL_User, held102) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_User, held102)
+  inhale tmp79.slice_off >= 0 && 0 <= tmp79.slice_len && tmp79.slice_len <= tmp79.slice_cap
+  inhale tmp80.slice_off >= 0 && 0 <= tmp80.slice_len && tmp80.slice_len <= tmp80.slice_cap
+  exhale (tmp78 != null ==> (forall hq9: Int :: { aloc(tmp78.slice_arr, hq9) } tmp78.slice_off <= hq9 && hq9 < tmp78.slice_off + tmp78.slice_cap ==> aloc(tmp78.slice_arr, hq9).elem_Ref != null ==> ((forall hr10: Int :: { aloc(aloc(tmp78.slice_arr, hq9).elem_Ref.slice_arr, hr10) } aloc(tmp78.slice_arr, hq9).elem_Ref.slice_off <= hr10 && hr10 < aloc(tmp78.slice_arr, hq9).elem_Ref.slice_off + aloc(tmp78.slice_arr, hq9).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp78.slice_arr, hq9).elem_Ref.slice_arr, hr10).elem_Str))))) // opaque call: only private locals keep their facts
+  inhale (tmp78 != null ==> (forall hq9: Int :: { aloc(tmp78.slice_arr, hq9) } tmp78.slice_off <= hq9 && hq9 < tmp78.slice_off + tmp78.slice_cap ==> aloc(tmp78.slice_arr, hq9).elem_Ref != null ==> ((forall hr10: Int :: { aloc(aloc(tmp78.slice_arr, hq9).elem_Ref.slice_arr, hr10) } aloc(tmp78.slice_arr, hq9).elem_Ref.slice_off <= hr10 && hr10 < aloc(tmp78.slice_arr, hq9).elem_Ref.slice_off + aloc(tmp78.slice_arr, hq9).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp78.slice_arr, hq9).elem_Ref.slice_arr, hr10).elem_Str))))) // opaque call: only private locals keep their facts
+  if (tmp77 != null) {
+    if (perm(tmp77.slice_arr) > none && perm(tmp77.slice_off) > none && perm(tmp77.slice_len) > none && perm(tmp77.slice_cap) > none) {
+      opqg107 := true
+      opqh103 := tmp77.slice_arr
+      opqh104 := tmp77.slice_off
+      opqh105 := tmp77.slice_len
+      opqh106 := tmp77.slice_cap
+    } else {
+      opqg107 := false
+      opqh103 := null
+      opqh104 := 0
+      opqh105 := 0
+      opqh106 := 0
+    }
+  } else {
+    opqg107 := false
+    opqh103 := null
+    opqh104 := 0
+    opqh105 := 0
+    opqh106 := 0
+  }
+  opqs108 := new()
+  if (opqg107) {
+    inhale (tmp77 != null ==> (forall hq8: Int :: { aloc(opqh103, hq8) } opqh104 <= hq8 && hq8 < opqh104 + opqh106 ==> opqP_opq_l108(opqs108, hq8) == perm(aloc(opqh103, hq8).elem_Str)))
+    label opq_l108 // opaque call: only private locals keep their facts
+    exhale (tmp77 != null ==> (forall hq8: Int :: { aloc(opqh103, hq8) } opqh104 <= hq8 && hq8 < opqh104 + opqh106 ==> acc(aloc(opqh103, hq8).elem_Str, opqP_opq_l108(opqs108, hq8)))) // opaque call: only private locals keep their facts
+    inhale (tmp77 != null ==> (forall hq8: Int :: { aloc(opqh103, hq8) } opqh104 <= hq8 && hq8 < opqh104 + opqh106 ==> acc(aloc(opqh103, hq8).elem_Str, opqP_opq_l108(opqs108, hq8))))
+  } else {
+    exhale (tmp77 != null ==> (forall hq8: Int :: { aloc(tmp77.slice_arr, hq8) } tmp77.slice_off <= hq8 && hq8 < tmp77.slice_off + tmp77.slice_cap ==> acc(aloc(tmp77.slice_arr, hq8).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp77 != null ==> (forall hq8: Int :: { aloc(tmp77.slice_arr, hq8) } tmp77.slice_off <= hq8 && hq8 < tmp77.slice_off + tmp77.slice_cap ==> acc(aloc(tmp77.slice_arr, hq8).elem_Str)))
+  }
+  if (tmp78 != null) {
+    if (perm(tmp78.slice_arr) > none && perm(tmp78.slice_off) > none && perm(tmp78.slice_len) > none && perm(tmp78.slice_cap) > none) {
+      opqg113 := true
+      opqh109 := tmp78.slice_arr
+      opqh110 := tmp78.slice_off
+      opqh111 := tmp78.slice_len
+      opqh112 := tmp78.slice_cap
+    } else {
+      opqg113 := false
+      opqh109 := null
+      opqh110 := 0
+      opqh111 := 0
+      opqh112 := 0
+    }
+  } else {
+    opqg113 := false
+    opqh109 := null
+    opqh110 := 0
+    opqh111 := 0
+    opqh112 := 0
+  }
+  opqs114 := new()
+  if (opqg113) {
+    inhale (tmp78 != null ==> (forall hq11: Int :: { aloc(opqh109, hq11) } opqh110 <= hq11 && hq11 < opqh110 + opqh112 ==> opqP_opq_l114(opqs114, hq11) == perm(aloc(opqh109, hq11).elem_Ref)))
+    label opq_l114 // opaque call: only private locals keep their facts
+    exhale (tmp78 != null ==> (forall hq11: Int :: { aloc(opqh109, hq11) } opqh110 <= hq11 && hq11 < opqh110 + opqh112 ==> acc(aloc(opqh109, hq11).elem_Ref, opqP_opq_l114(opqs114, hq11)))) // opaque call: only private locals keep their facts
+    inhale (tmp78 != null ==> (forall hq11: Int :: { aloc(opqh109, hq11) } opqh110 <= hq11 && hq11 < opqh110 + opqh112 ==> acc(aloc(opqh109, hq11).elem_Ref, opqP_opq_l114(opqs114, hq11))))
+  } else {
+    exhale (tmp78 != null ==> (forall hq11: Int :: { aloc(tmp78.slice_arr, hq11) } tmp78.slice_off <= hq11 && hq11 < tmp78.slice_off + tmp78.slice_cap ==> acc(aloc(tmp78.slice_arr, hq11).elem_Ref))) // opaque call: only private locals keep their facts
+    inhale (tmp78 != null ==> (forall hq11: Int :: { aloc(tmp78.slice_arr, hq11) } tmp78.slice_off <= hq11 && hq11 < tmp78.slice_off + tmp78.slice_cap ==> acc(aloc(tmp78.slice_arr, hq11).elem_Ref)))
+  }
+  held115 := perm(table.Table_Headings)
+  exhale acc(table.Table_Headings, held115) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Headings, held115)
+  held116 := perm(table.Table_Rows)
+  exhale acc(table.Table_Rows, held116) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Rows, held116)
+  held117 := perm(u.url_URL_Scheme)
+  exhale acc(u.url_URL_Scheme, held117) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Scheme, held117)
+  held118 := perm(u.url_URL_Opaque)
+  exhale acc(u.url_URL_Opaque, held118) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Opaque, held118)
+  held119 := perm(u.url_URL_User)
+  exhale acc(u.url_URL_User, held119) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_User, held119)
+  held120 := perm(u.url_URL_Host)
+  exhale acc(u.url_URL_Host, held120) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Host, held120)
+  held121 := perm(u.url_URL_Path)
+  exhale acc(u.url_URL_Path, held121) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Path, held121)
+  held122 := perm(u.url_URL_RawPath)
+  exhale acc(u.url_URL_RawPath, held122) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawPath, held122)
+  held123 := perm(u.url_URL_OmitHost)
+  exhale acc(u.url_URL_OmitHost, held123) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_OmitHost, held123)
+  held124 := perm(u.url_URL_ForceQuery)
+  exhale acc(u.url_URL_ForceQuery, held124) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_ForceQuery, held124)
+  held125 := perm(u.url_URL_RawQuery)
+  exhale acc(u.url_URL_RawQuery, held125) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawQuery, held125)
+  held126 := perm(u.url_URL_Fragment)
+  exhale acc(u.url_URL_Fragment, held126) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Fragment, held126)
+  held127 := perm(u.url_URL_RawFragment)
+  exhale acc(u.url_URL_RawFragment, held127) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawFragment, held127)
+  held128 := perm(tmp3.map_Str_Ref)
+  exhale acc(tmp3.map_Str_Ref, held128) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.map_Str_Ref, held128)
+  held129 := perm(table.Table_Headings)
+  exhale acc(table.Table_Headings, held129) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Headings, held129)
+  held130 := perm(tmp79.slice_arr)
+  exhale acc(tmp79.slice_arr, held130) // opaque call: only private locals keep their facts
+  inhale acc(tmp79.slice_arr, held130)
+  held131 := perm(tmp79.slice_cap)
+  exhale acc(tmp79.slice_cap, held131) // opaque call: only private locals keep their facts
+  inhale acc(tmp79.slice_cap, held131)
+  held132 := perm(tmp79.slice_len)
+  exhale acc(tmp79.slice_len, held132) // opaque call: only private locals keep their facts
+  inhale acc(tmp79.slice_len, held132)
+  held133 := perm(tmp79.slice_off)
+  exhale acc(tmp79.slice_off, held133) // opaque call: only private locals keep their facts
+  inhale acc(tmp79.slice_off, held133)
+  held134 := perm(table.Table_Rows)
+  exhale acc(table.Table_Rows, held134) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Rows, held134)
+  held135 := perm(tmp80.slice_arr)
+  exhale acc(tmp80.slice_arr, held135) // opaque call: only private locals keep their facts
+  inhale acc(tmp80.slice_arr, held135)
+  held136 := perm(tmp80.slice_cap)
+  exhale acc(tmp80.slice_cap, held136) // opaque call: only private locals keep their facts
+  inhale acc(tmp80.slice_cap, held136)
+  held137 := perm(tmp80.slice_len)
+  exhale acc(tmp80.slice_len, held137) // opaque call: only private locals keep their facts
+  inhale acc(tmp80.slice_len, held137)
+  held138 := perm(tmp80.slice_off)
+  exhale acc(tmp80.slice_off, held138) // opaque call: only private locals keep their facts
+  inhale acc(tmp80.slice_off, held138)
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  h := tmp76
+  if ((h != Seq[Int]())) {
+    direction := Seq(97, 115, 99)
+    currentHeading := h
+  } else {
+    if (perm(u.url_URL_User) > none) {
+      tmp140 := u.url_URL_User
+    } else {
+      tmp140 := null
+    }
+    tmp139 := url_URL_Query(u)
+    if (perm(table.Table_Headings) > none) {
+      tmp141 := table.Table_Headings
+    } else {
+      tmp141 := null
+    }
+    if (perm(table.Table_Rows) > none) {
+      tmp142 := table.Table_Rows
+    } else {
+      tmp142 := null
+    }
+    if (perm(table.Table_Headings) > none) {
+      tmp143 := table.Table_Headings
+    } else {
+      tmp143 := null
+    }
+    if (perm(table.Table_Rows) > none) {
+      tmp144 := table.Table_Rows
+    } else {
+      tmp144 := null
+    }
+    slot_reentry()
+    held145 := perm(u.url_URL_Scheme)
+    exhale acc(u.url_URL_Scheme, held145) // a call with no contract can change this
+    inhale acc(u.url_URL_Scheme, held145)
+    held146 := perm(u.url_URL_Opaque)
+    exhale acc(u.url_URL_Opaque, held146) // a call with no contract can change this
+    inhale acc(u.url_URL_Opaque, held146)
+    held147 := perm(u.url_URL_User)
+    exhale acc(u.url_URL_User, held147) // a call with no contract can change this
+    inhale acc(u.url_URL_User, held147)
+    held148 := perm(u.url_URL_Host)
+    exhale acc(u.url_URL_Host, held148) // a call with no contract can change this
+    inhale acc(u.url_URL_Host, held148)
+    held149 := perm(u.url_URL_Path)
+    exhale acc(u.url_URL_Path, held149) // a call with no contract can change this
+    inhale acc(u.url_URL_Path, held149)
+    held150 := perm(u.url_URL_RawPath)
+    exhale acc(u.url_URL_RawPath, held150) // a call with no contract can change this
+    inhale acc(u.url_URL_RawPath, held150)
+    held151 := perm(u.url_URL_OmitHost)
+    exhale acc(u.url_URL_OmitHost, held151) // a call with no contract can change this
+    inhale acc(u.url_URL_OmitHost, held151)
+    held152 := perm(u.url_URL_ForceQuery)
+    exhale acc(u.url_URL_ForceQuery, held152) // a call with no contract can change this
+    inhale acc(u.url_URL_ForceQuery, held152)
+    held153 := perm(u.url_URL_RawQuery)
+    exhale acc(u.url_URL_RawQuery, held153) // a call with no contract can change this
+    inhale acc(u.url_URL_RawQuery, held153)
+    held154 := perm(u.url_URL_Fragment)
+    exhale acc(u.url_URL_Fragment, held154) // a call with no contract can change this
+    inhale acc(u.url_URL_Fragment, held154)
+    held155 := perm(u.url_URL_RawFragment)
+    exhale acc(u.url_URL_RawFragment, held155) // a call with no contract can change this
+    inhale acc(u.url_URL_RawFragment, held155)
+    held156 := perm(table.Table_Headings)
+    exhale acc(table.Table_Headings, held156) // a call through an interface can re-enter and change this
+    inhale acc(table.Table_Headings, held156)
+    held157 := perm(tmp143.slice_arr)
+    exhale acc(tmp143.slice_arr, held157) // a call through an interface can re-enter and change this
+    inhale acc(tmp143.slice_arr, held157)
+    held158 := perm(tmp143.slice_cap)
+    exhale acc(tmp143.slice_cap, held158) // a call through an interface can re-enter and change this
+    inhale acc(tmp143.slice_cap, held158)
+    held159 := perm(tmp143.slice_len)
+    exhale acc(tmp143.slice_len, held159) // a call through an interface can re-enter and change this
+    inhale acc(tmp143.slice_len, held159)
+    held160 := perm(tmp143.slice_off)
+    exhale acc(tmp143.slice_off, held160) // a call through an interface can re-enter and change this
+    inhale acc(tmp143.slice_off, held160)
+    held161 := perm(table.Table_Rows)
+    exhale acc(table.Table_Rows, held161) // a call through an interface can re-enter and change this
+    inhale acc(table.Table_Rows, held161)
+    held162 := perm(tmp144.slice_arr)
+    exhale acc(tmp144.slice_arr, held162) // a call through an interface can re-enter and change this
+    inhale acc(tmp144.slice_arr, held162)
+    held163 := perm(tmp144.slice_cap)
+    exhale acc(tmp144.slice_cap, held163) // a call through an interface can re-enter and change this
+    inhale acc(tmp144.slice_cap, held163)
+    held164 := perm(tmp144.slice_len)
+    exhale acc(tmp144.slice_len, held164) // a call through an interface can re-enter and change this
+    inhale acc(tmp144.slice_len, held164)
+    held165 := perm(tmp144.slice_off)
+    exhale acc(tmp144.slice_off, held165) // a call through an interface can re-enter and change this
+    inhale acc(tmp144.slice_off, held165)
+    held166 := perm(u.url_URL_ForceQuery)
+    exhale acc(u.url_URL_ForceQuery, held166) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_ForceQuery, held166)
+    held167 := perm(u.url_URL_Fragment)
+    exhale acc(u.url_URL_Fragment, held167) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Fragment, held167)
+    held168 := perm(u.url_URL_Host)
+    exhale acc(u.url_URL_Host, held168) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Host, held168)
+    held169 := perm(u.url_URL_OmitHost)
+    exhale acc(u.url_URL_OmitHost, held169) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_OmitHost, held169)
+    held170 := perm(u.url_URL_Opaque)
+    exhale acc(u.url_URL_Opaque, held170) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Opaque, held170)
+    held171 := perm(u.url_URL_Path)
+    exhale acc(u.url_URL_Path, held171) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Path, held171)
+    held172 := perm(u.url_URL_RawFragment)
+    exhale acc(u.url_URL_RawFragment, held172) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_RawFragment, held172)
+    held173 := perm(u.url_URL_RawPath)
+    exhale acc(u.url_URL_RawPath, held173) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_RawPath, held173)
+    held174 := perm(u.url_URL_RawQuery)
+    exhale acc(u.url_URL_RawQuery, held174) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_RawQuery, held174)
+    held175 := perm(u.url_URL_Scheme)
+    exhale acc(u.url_URL_Scheme, held175) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Scheme, held175)
+    held176 := perm(u.url_URL_User)
+    exhale acc(u.url_URL_User, held176) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_User, held176)
+    inhale tmp143.slice_off >= 0 && 0 <= tmp143.slice_len && tmp143.slice_len <= tmp143.slice_cap
+    inhale tmp144.slice_off >= 0 && 0 <= tmp144.slice_len && tmp144.slice_len <= tmp144.slice_cap
+    exhale (tmp142 != null ==> (forall hq16: Int :: { aloc(tmp142.slice_arr, hq16) } tmp142.slice_off <= hq16 && hq16 < tmp142.slice_off + tmp142.slice_cap ==> aloc(tmp142.slice_arr, hq16).elem_Ref != null ==> ((forall hr17: Int :: { aloc(aloc(tmp142.slice_arr, hq16).elem_Ref.slice_arr, hr17) } aloc(tmp142.slice_arr, hq16).elem_Ref.slice_off <= hr17 && hr17 < aloc(tmp142.slice_arr, hq16).elem_Ref.slice_off + aloc(tmp142.slice_arr, hq16).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp142.slice_arr, hq16).elem_Ref.slice_arr, hr17).elem_Str))))) // opaque call: only private locals keep their facts
+    inhale (tmp142 != null ==> (forall hq16: Int :: { aloc(tmp142.slice_arr, hq16) } tmp142.slice_off <= hq16 && hq16 < tmp142.slice_off + tmp142.slice_cap ==> aloc(tmp142.slice_arr, hq16).elem_Ref != null ==> ((forall hr17: Int :: { aloc(aloc(tmp142.slice_arr, hq16).elem_Ref.slice_arr, hr17) } aloc(tmp142.slice_arr, hq16).elem_Ref.slice_off <= hr17 && hr17 < aloc(tmp142.slice_arr, hq16).elem_Ref.slice_off + aloc(tmp142.slice_arr, hq16).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp142.slice_arr, hq16).elem_Ref.slice_arr, hr17).elem_Str))))) // opaque call: only private locals keep their facts
+    exhale (tmp3 != null ==> (forall hk19: Seq[Int] :: { tmp3.map_Str_Ref[hk19] } hk19 in domain(tmp3.map_Str_Ref) ==> tmp3.map_Str_Ref[hk19] != null ==> ((forall hr20: Int :: { aloc(tmp3.map_Str_Ref[hk19].slice_arr, hr20) } tmp3.map_Str_Ref[hk19].slice_off <= hr20 && hr20 < tmp3.map_Str_Ref[hk19].slice_off + tmp3.map_Str_Ref[hk19].slice_cap ==> acc(aloc(tmp3.map_Str_Ref[hk19].slice_arr, hr20).elem_Str))))) // opaque call: only private locals keep their facts
+    inhale (tmp3 != null ==> (forall hk19: Seq[Int] :: { tmp3.map_Str_Ref[hk19] } hk19 in domain(tmp3.map_Str_Ref) ==> tmp3.map_Str_Ref[hk19] != null ==> ((forall hr20: Int :: { aloc(tmp3.map_Str_Ref[hk19].slice_arr, hr20) } tmp3.map_Str_Ref[hk19].slice_off <= hr20 && hr20 < tmp3.map_Str_Ref[hk19].slice_off + tmp3.map_Str_Ref[hk19].slice_cap ==> acc(aloc(tmp3.map_Str_Ref[hk19].slice_arr, hr20).elem_Str))))) // opaque call: only private locals keep their facts
+    if (tmp141 != null) {
+      if (perm(tmp141.slice_arr) > none && perm(tmp141.slice_off) > none && perm(tmp141.slice_len) > none && perm(tmp141.slice_cap) > none) {
+        opqg181 := true
+        opqh177 := tmp141.slice_arr
+        opqh178 := tmp141.slice_off
+        opqh179 := tmp141.slice_len
+        opqh180 := tmp141.slice_cap
+      } else {
+        opqg181 := false
+        opqh177 := null
+        opqh178 := 0
+        opqh179 := 0
+        opqh180 := 0
+      }
+    } else {
+      opqg181 := false
+      opqh177 := null
+      opqh178 := 0
+      opqh179 := 0
+      opqh180 := 0
+    }
+    opqs182 := new()
+    if (opqg181) {
+      inhale (tmp141 != null ==> (forall hq15: Int :: { aloc(opqh177, hq15) } opqh178 <= hq15 && hq15 < opqh178 + opqh180 ==> opqP_opq_l182(opqs182, hq15) == perm(aloc(opqh177, hq15).elem_Str)))
+      label opq_l182 // opaque call: only private locals keep their facts
+      exhale (tmp141 != null ==> (forall hq15: Int :: { aloc(opqh177, hq15) } opqh178 <= hq15 && hq15 < opqh178 + opqh180 ==> acc(aloc(opqh177, hq15).elem_Str, opqP_opq_l182(opqs182, hq15)))) // opaque call: only private locals keep their facts
+      inhale (tmp141 != null ==> (forall hq15: Int :: { aloc(opqh177, hq15) } opqh178 <= hq15 && hq15 < opqh178 + opqh180 ==> acc(aloc(opqh177, hq15).elem_Str, opqP_opq_l182(opqs182, hq15))))
+    } else {
+      exhale (tmp141 != null ==> (forall hq15: Int :: { aloc(tmp141.slice_arr, hq15) } tmp141.slice_off <= hq15 && hq15 < tmp141.slice_off + tmp141.slice_cap ==> acc(aloc(tmp141.slice_arr, hq15).elem_Str))) // opaque call: only private locals keep their facts
+      inhale (tmp141 != null ==> (forall hq15: Int :: { aloc(tmp141.slice_arr, hq15) } tmp141.slice_off <= hq15 && hq15 < tmp141.slice_off + tmp141.slice_cap ==> acc(aloc(tmp141.slice_arr, hq15).elem_Str)))
+    }
+    if (tmp142 != null) {
+      if (perm(tmp142.slice_arr) > none && perm(tmp142.slice_off) > none && perm(tmp142.slice_len) > none && perm(tmp142.slice_cap) > none) {
+        opqg187 := true
+        opqh183 := tmp142.slice_arr
+        opqh184 := tmp142.slice_off
+        opqh185 := tmp142.slice_len
+        opqh186 := tmp142.slice_cap
+      } else {
+        opqg187 := false
+        opqh183 := null
+        opqh184 := 0
+        opqh185 := 0
+        opqh186 := 0
+      }
+    } else {
+      opqg187 := false
+      opqh183 := null
+      opqh184 := 0
+      opqh185 := 0
+      opqh186 := 0
+    }
+    opqs188 := new()
+    if (opqg187) {
+      inhale (tmp142 != null ==> (forall hq18: Int :: { aloc(opqh183, hq18) } opqh184 <= hq18 && hq18 < opqh184 + opqh186 ==> opqP_opq_l188(opqs188, hq18) == perm(aloc(opqh183, hq18).elem_Ref)))
+      label opq_l188 // opaque call: only private locals keep their facts
+      exhale (tmp142 != null ==> (forall hq18: Int :: { aloc(opqh183, hq18) } opqh184 <= hq18 && hq18 < opqh184 + opqh186 ==> acc(aloc(opqh183, hq18).elem_Ref, opqP_opq_l188(opqs188, hq18)))) // opaque call: only private locals keep their facts
+      inhale (tmp142 != null ==> (forall hq18: Int :: { aloc(opqh183, hq18) } opqh184 <= hq18 && hq18 < opqh184 + opqh186 ==> acc(aloc(opqh183, hq18).elem_Ref, opqP_opq_l188(opqs188, hq18))))
+    } else {
+      exhale (tmp142 != null ==> (forall hq18: Int :: { aloc(tmp142.slice_arr, hq18) } tmp142.slice_off <= hq18 && hq18 < tmp142.slice_off + tmp142.slice_cap ==> acc(aloc(tmp142.slice_arr, hq18).elem_Ref))) // opaque call: only private locals keep their facts
+      inhale (tmp142 != null ==> (forall hq18: Int :: { aloc(tmp142.slice_arr, hq18) } tmp142.slice_off <= hq18 && hq18 < tmp142.slice_off + tmp142.slice_cap ==> acc(aloc(tmp142.slice_arr, hq18).elem_Ref)))
+    }
+    held189 := perm(table.Table_Headings)
+    exhale acc(table.Table_Headings, held189) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Headings, held189)
+    held190 := perm(table.Table_Rows)
+    exhale acc(table.Table_Rows, held190) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Rows, held190)
+    held191 := perm(u.url_URL_Scheme)
+    exhale acc(u.url_URL_Scheme, held191) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Scheme, held191)
+    held192 := perm(u.url_URL_Opaque)
+    exhale acc(u.url_URL_Opaque, held192) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Opaque, held192)
+    held193 := perm(u.url_URL_User)
+    exhale acc(u.url_URL_User, held193) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_User, held193)
+    held194 := perm(u.url_URL_Host)
+    exhale acc(u.url_URL_Host, held194) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Host, held194)
+    held195 := perm(u.url_URL_Path)
+    exhale acc(u.url_URL_Path, held195) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Path, held195)
+    held196 := perm(u.url_URL_RawPath)
+    exhale acc(u.url_URL_RawPath, held196) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawPath, held196)
+    held197 := perm(u.url_URL_OmitHost)
+    exhale acc(u.url_URL_OmitHost, held197) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_OmitHost, held197)
+    held198 := perm(u.url_URL_ForceQuery)
+    exhale acc(u.url_URL_ForceQuery, held198) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_ForceQuery, held198)
+    held199 := perm(u.url_URL_RawQuery)
+    exhale acc(u.url_URL_RawQuery, held199) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawQuery, held199)
+    held200 := perm(u.url_URL_Fragment)
+    exhale acc(u.url_URL_Fragment, held200) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Fragment, held200)
+    held201 := perm(u.url_URL_RawFragment)
+    exhale acc(u.url_URL_RawFragment, held201) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawFragment, held201)
+    held202 := perm(tmp3.map_Str_Ref)
+    exhale acc(tmp3.map_Str_Ref, held202) // opaque call: only private locals keep their facts
+    inhale acc(tmp3.map_Str_Ref, held202)
+    held203 := perm(table.Table_Headings)
+    exhale acc(table.Table_Headings, held203) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Headings, held203)
+    held204 := perm(tmp143.slice_arr)
+    exhale acc(tmp143.slice_arr, held204) // opaque call: only private locals keep their facts
+    inhale acc(tmp143.slice_arr, held204)
+    held205 := perm(tmp143.slice_cap)
+    exhale acc(tmp143.slice_cap, held205) // opaque call: only private locals keep their facts
+    inhale acc(tmp143.slice_cap, held205)
+    held206 := perm(tmp143.slice_len)
+    exhale acc(tmp143.slice_len, held206) // opaque call: only private locals keep their facts
+    inhale acc(tmp143.slice_len, held206)
+    held207 := perm(tmp143.slice_off)
+    exhale acc(tmp143.slice_off, held207) // opaque call: only private locals keep their facts
+    inhale acc(tmp143.slice_off, held207)
+    held208 := perm(table.Table_Rows)
+    exhale acc(table.Table_Rows, held208) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Rows, held208)
+    held209 := perm(tmp144.slice_arr)
+    exhale acc(tmp144.slice_arr, held209) // opaque call: only private locals keep their facts
+    inhale acc(tmp144.slice_arr, held209)
+    held210 := perm(tmp144.slice_cap)
+    exhale acc(tmp144.slice_cap, held210) // opaque call: only private locals keep their facts
+    inhale acc(tmp144.slice_cap, held210)
+    held211 := perm(tmp144.slice_len)
+    exhale acc(tmp144.slice_len, held211) // opaque call: only private locals keep their facts
+    inhale acc(tmp144.slice_len, held211)
+    held212 := perm(tmp144.slice_off)
+    exhale acc(tmp144.slice_off, held212) // opaque call: only private locals keep their facts
+    inhale acc(tmp144.slice_off, held212)
+    label opq_w3
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
+    tmp213 := url_Values_Get(tmp139, (paramPrefix ++ strLit_dbafd92e2fe14b35()))
+    if (perm(table.Table_Headings) > none) {
+      tmp214 := table.Table_Headings
+    } else {
+      tmp214 := null
+    }
+    if (perm(table.Table_Rows) > none) {
+      tmp215 := table.Table_Rows
+    } else {
+      tmp215 := null
+    }
+    if (perm(table.Table_Headings) > none) {
+      tmp216 := table.Table_Headings
+    } else {
+      tmp216 := null
+    }
+    if (perm(table.Table_Rows) > none) {
+      tmp217 := table.Table_Rows
+    } else {
+      tmp217 := null
+    }
+    slot_reentry()
+    exhale (tmp139 != null ==> (forall hk21: Seq[Int] :: { tmp139.map_Str_Ref[hk21] } hk21 in domain(tmp139.map_Str_Ref) ==> tmp139.map_Str_Ref[hk21] != null ==> ((forall hr22: Int :: { aloc(tmp139.map_Str_Ref[hk21].slice_arr, hr22) } tmp139.map_Str_Ref[hk21].slice_off <= hr22 && hr22 < tmp139.map_Str_Ref[hk21].slice_off + tmp139.map_Str_Ref[hk21].slice_cap ==> acc(aloc(tmp139.map_Str_Ref[hk21].slice_arr, hr22).elem_Str))))) // a call with no contract can change this
+    inhale (tmp139 != null ==> (forall hk21: Seq[Int] :: { tmp139.map_Str_Ref[hk21] } hk21 in domain(tmp139.map_Str_Ref) ==> tmp139.map_Str_Ref[hk21] != null ==> ((forall hr22: Int :: { aloc(tmp139.map_Str_Ref[hk21].slice_arr, hr22) } tmp139.map_Str_Ref[hk21].slice_off <= hr22 && hr22 < tmp139.map_Str_Ref[hk21].slice_off + tmp139.map_Str_Ref[hk21].slice_cap ==> acc(aloc(tmp139.map_Str_Ref[hk21].slice_arr, hr22).elem_Str))))) // a call with no contract can change this
+    held218 := perm(tmp139.map_Str_Ref)
+    exhale acc(tmp139.map_Str_Ref, held218) // a call with no contract can change this
+    inhale acc(tmp139.map_Str_Ref, held218)
+    held219 := perm(table.Table_Headings)
+    exhale acc(table.Table_Headings, held219) // a call through an interface can re-enter and change this
+    inhale acc(table.Table_Headings, held219)
+    held220 := perm(tmp216.slice_arr)
+    exhale acc(tmp216.slice_arr, held220) // a call through an interface can re-enter and change this
+    inhale acc(tmp216.slice_arr, held220)
+    held221 := perm(tmp216.slice_cap)
+    exhale acc(tmp216.slice_cap, held221) // a call through an interface can re-enter and change this
+    inhale acc(tmp216.slice_cap, held221)
+    held222 := perm(tmp216.slice_len)
+    exhale acc(tmp216.slice_len, held222) // a call through an interface can re-enter and change this
+    inhale acc(tmp216.slice_len, held222)
+    held223 := perm(tmp216.slice_off)
+    exhale acc(tmp216.slice_off, held223) // a call through an interface can re-enter and change this
+    inhale acc(tmp216.slice_off, held223)
+    held224 := perm(table.Table_Rows)
+    exhale acc(table.Table_Rows, held224) // a call through an interface can re-enter and change this
+    inhale acc(table.Table_Rows, held224)
+    held225 := perm(tmp217.slice_arr)
+    exhale acc(tmp217.slice_arr, held225) // a call through an interface can re-enter and change this
+    inhale acc(tmp217.slice_arr, held225)
+    held226 := perm(tmp217.slice_cap)
+    exhale acc(tmp217.slice_cap, held226) // a call through an interface can re-enter and change this
+    inhale acc(tmp217.slice_cap, held226)
+    held227 := perm(tmp217.slice_len)
+    exhale acc(tmp217.slice_len, held227) // a call through an interface can re-enter and change this
+    inhale acc(tmp217.slice_len, held227)
+    held228 := perm(tmp217.slice_off)
+    exhale acc(tmp217.slice_off, held228) // a call through an interface can re-enter and change this
+    inhale acc(tmp217.slice_off, held228)
+    held229 := perm(u.url_URL_ForceQuery)
+    exhale acc(u.url_URL_ForceQuery, held229) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_ForceQuery, held229)
+    held230 := perm(u.url_URL_Fragment)
+    exhale acc(u.url_URL_Fragment, held230) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Fragment, held230)
+    held231 := perm(u.url_URL_Host)
+    exhale acc(u.url_URL_Host, held231) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Host, held231)
+    held232 := perm(u.url_URL_OmitHost)
+    exhale acc(u.url_URL_OmitHost, held232) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_OmitHost, held232)
+    held233 := perm(u.url_URL_Opaque)
+    exhale acc(u.url_URL_Opaque, held233) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Opaque, held233)
+    held234 := perm(u.url_URL_Path)
+    exhale acc(u.url_URL_Path, held234) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Path, held234)
+    held235 := perm(u.url_URL_RawFragment)
+    exhale acc(u.url_URL_RawFragment, held235) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_RawFragment, held235)
+    held236 := perm(u.url_URL_RawPath)
+    exhale acc(u.url_URL_RawPath, held236) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_RawPath, held236)
+    held237 := perm(u.url_URL_RawQuery)
+    exhale acc(u.url_URL_RawQuery, held237) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_RawQuery, held237)
+    held238 := perm(u.url_URL_Scheme)
+    exhale acc(u.url_URL_Scheme, held238) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Scheme, held238)
+    held239 := perm(u.url_URL_User)
+    exhale acc(u.url_URL_User, held239) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_User, held239)
+    inhale tmp216.slice_off >= 0 && 0 <= tmp216.slice_len && tmp216.slice_len <= tmp216.slice_cap
+    inhale tmp217.slice_off >= 0 && 0 <= tmp217.slice_len && tmp217.slice_len <= tmp217.slice_cap
+    exhale (tmp215 != null ==> (forall hq25: Int :: { aloc(tmp215.slice_arr, hq25) } tmp215.slice_off <= hq25 && hq25 < tmp215.slice_off + tmp215.slice_cap ==> aloc(tmp215.slice_arr, hq25).elem_Ref != null ==> ((forall hr26: Int :: { aloc(aloc(tmp215.slice_arr, hq25).elem_Ref.slice_arr, hr26) } aloc(tmp215.slice_arr, hq25).elem_Ref.slice_off <= hr26 && hr26 < aloc(tmp215.slice_arr, hq25).elem_Ref.slice_off + aloc(tmp215.slice_arr, hq25).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp215.slice_arr, hq25).elem_Ref.slice_arr, hr26).elem_Str))))) // opaque call: only private locals keep their facts
+    inhale (tmp215 != null ==> (forall hq25: Int :: { aloc(tmp215.slice_arr, hq25) } tmp215.slice_off <= hq25 && hq25 < tmp215.slice_off + tmp215.slice_cap ==> aloc(tmp215.slice_arr, hq25).elem_Ref != null ==> ((forall hr26: Int :: { aloc(aloc(tmp215.slice_arr, hq25).elem_Ref.slice_arr, hr26) } aloc(tmp215.slice_arr, hq25).elem_Ref.slice_off <= hr26 && hr26 < aloc(tmp215.slice_arr, hq25).elem_Ref.slice_off + aloc(tmp215.slice_arr, hq25).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp215.slice_arr, hq25).elem_Ref.slice_arr, hr26).elem_Str))))) // opaque call: only private locals keep their facts
+    exhale (tmp3 != null ==> (forall hk30: Seq[Int] :: { tmp3.map_Str_Ref[hk30] } hk30 in domain(tmp3.map_Str_Ref) ==> tmp3.map_Str_Ref[hk30] != null ==> ((forall hr31: Int :: { aloc(tmp3.map_Str_Ref[hk30].slice_arr, hr31) } tmp3.map_Str_Ref[hk30].slice_off <= hr31 && hr31 < tmp3.map_Str_Ref[hk30].slice_off + tmp3.map_Str_Ref[hk30].slice_cap ==> acc(aloc(tmp3.map_Str_Ref[hk30].slice_arr, hr31).elem_Str))))) // opaque call: only private locals keep their facts
+    inhale (tmp3 != null ==> (forall hk30: Seq[Int] :: { tmp3.map_Str_Ref[hk30] } hk30 in domain(tmp3.map_Str_Ref) ==> tmp3.map_Str_Ref[hk30] != null ==> ((forall hr31: Int :: { aloc(tmp3.map_Str_Ref[hk30].slice_arr, hr31) } tmp3.map_Str_Ref[hk30].slice_off <= hr31 && hr31 < tmp3.map_Str_Ref[hk30].slice_off + tmp3.map_Str_Ref[hk30].slice_cap ==> acc(aloc(tmp3.map_Str_Ref[hk30].slice_arr, hr31).elem_Str))))) // opaque call: only private locals keep their facts
+    if (tmp214 != null) {
+      if (perm(tmp214.slice_arr) > none && perm(tmp214.slice_off) > none && perm(tmp214.slice_len) > none && perm(tmp214.slice_cap) > none) {
+        opqg244 := true
+        opqh240 := tmp214.slice_arr
+        opqh241 := tmp214.slice_off
+        opqh242 := tmp214.slice_len
+        opqh243 := tmp214.slice_cap
+      } else {
+        opqg244 := false
+        opqh240 := null
+        opqh241 := 0
+        opqh242 := 0
+        opqh243 := 0
+      }
+    } else {
+      opqg244 := false
+      opqh240 := null
+      opqh241 := 0
+      opqh242 := 0
+      opqh243 := 0
+    }
+    opqs245 := new()
+    if (opqg244) {
+      inhale (tmp214 != null ==> (forall hq24: Int :: { aloc(opqh240, hq24) } opqh241 <= hq24 && hq24 < opqh241 + opqh243 ==> opqP_opq_l245(opqs245, hq24) == perm(aloc(opqh240, hq24).elem_Str)))
+      label opq_l245 // opaque call: only private locals keep their facts
+      exhale (tmp214 != null ==> (forall hq24: Int :: { aloc(opqh240, hq24) } opqh241 <= hq24 && hq24 < opqh241 + opqh243 ==> acc(aloc(opqh240, hq24).elem_Str, opqP_opq_l245(opqs245, hq24)))) // opaque call: only private locals keep their facts
+      inhale (tmp214 != null ==> (forall hq24: Int :: { aloc(opqh240, hq24) } opqh241 <= hq24 && hq24 < opqh241 + opqh243 ==> acc(aloc(opqh240, hq24).elem_Str, opqP_opq_l245(opqs245, hq24))))
+    } else {
+      exhale (tmp214 != null ==> (forall hq24: Int :: { aloc(tmp214.slice_arr, hq24) } tmp214.slice_off <= hq24 && hq24 < tmp214.slice_off + tmp214.slice_cap ==> acc(aloc(tmp214.slice_arr, hq24).elem_Str))) // opaque call: only private locals keep their facts
+      inhale (tmp214 != null ==> (forall hq24: Int :: { aloc(tmp214.slice_arr, hq24) } tmp214.slice_off <= hq24 && hq24 < tmp214.slice_off + tmp214.slice_cap ==> acc(aloc(tmp214.slice_arr, hq24).elem_Str)))
+    }
+    if (tmp215 != null) {
+      if (perm(tmp215.slice_arr) > none && perm(tmp215.slice_off) > none && perm(tmp215.slice_len) > none && perm(tmp215.slice_cap) > none) {
+        opqg250 := true
+        opqh246 := tmp215.slice_arr
+        opqh247 := tmp215.slice_off
+        opqh248 := tmp215.slice_len
+        opqh249 := tmp215.slice_cap
+      } else {
+        opqg250 := false
+        opqh246 := null
+        opqh247 := 0
+        opqh248 := 0
+        opqh249 := 0
+      }
+    } else {
+      opqg250 := false
+      opqh246 := null
+      opqh247 := 0
+      opqh248 := 0
+      opqh249 := 0
+    }
+    opqs251 := new()
+    if (opqg250) {
+      inhale (tmp215 != null ==> (forall hq27: Int :: { aloc(opqh246, hq27) } opqh247 <= hq27 && hq27 < opqh247 + opqh249 ==> opqP_opq_l251(opqs251, hq27) == perm(aloc(opqh246, hq27).elem_Ref)))
+      label opq_l251 // opaque call: only private locals keep their facts
+      exhale (tmp215 != null ==> (forall hq27: Int :: { aloc(opqh246, hq27) } opqh247 <= hq27 && hq27 < opqh247 + opqh249 ==> acc(aloc(opqh246, hq27).elem_Ref, opqP_opq_l251(opqs251, hq27)))) // opaque call: only private locals keep their facts
+      inhale (tmp215 != null ==> (forall hq27: Int :: { aloc(opqh246, hq27) } opqh247 <= hq27 && hq27 < opqh247 + opqh249 ==> acc(aloc(opqh246, hq27).elem_Ref, opqP_opq_l251(opqs251, hq27))))
+    } else {
+      exhale (tmp215 != null ==> (forall hq27: Int :: { aloc(tmp215.slice_arr, hq27) } tmp215.slice_off <= hq27 && hq27 < tmp215.slice_off + tmp215.slice_cap ==> acc(aloc(tmp215.slice_arr, hq27).elem_Ref))) // opaque call: only private locals keep their facts
+      inhale (tmp215 != null ==> (forall hq27: Int :: { aloc(tmp215.slice_arr, hq27) } tmp215.slice_off <= hq27 && hq27 < tmp215.slice_off + tmp215.slice_cap ==> acc(aloc(tmp215.slice_arr, hq27).elem_Ref)))
+    }
+    held252 := perm(table.Table_Headings)
+    exhale acc(table.Table_Headings, held252) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Headings, held252)
+    held253 := perm(table.Table_Rows)
+    exhale acc(table.Table_Rows, held253) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Rows, held253)
+    held254 := perm(u.url_URL_Scheme)
+    exhale acc(u.url_URL_Scheme, held254) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Scheme, held254)
+    held255 := perm(u.url_URL_Opaque)
+    exhale acc(u.url_URL_Opaque, held255) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Opaque, held255)
+    held256 := perm(u.url_URL_User)
+    exhale acc(u.url_URL_User, held256) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_User, held256)
+    held257 := perm(u.url_URL_Host)
+    exhale acc(u.url_URL_Host, held257) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Host, held257)
+    held258 := perm(u.url_URL_Path)
+    exhale acc(u.url_URL_Path, held258) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Path, held258)
+    held259 := perm(u.url_URL_RawPath)
+    exhale acc(u.url_URL_RawPath, held259) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawPath, held259)
+    held260 := perm(u.url_URL_OmitHost)
+    exhale acc(u.url_URL_OmitHost, held260) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_OmitHost, held260)
+    held261 := perm(u.url_URL_ForceQuery)
+    exhale acc(u.url_URL_ForceQuery, held261) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_ForceQuery, held261)
+    held262 := perm(u.url_URL_RawQuery)
+    exhale acc(u.url_URL_RawQuery, held262) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawQuery, held262)
+    held263 := perm(u.url_URL_Fragment)
+    exhale acc(u.url_URL_Fragment, held263) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Fragment, held263)
+    held264 := perm(u.url_URL_RawFragment)
+    exhale acc(u.url_URL_RawFragment, held264) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawFragment, held264)
+    held265 := perm(tmp139.map_Str_Ref)
+    exhale acc(tmp139.map_Str_Ref, held265) // opaque call: only private locals keep their facts
+    inhale acc(tmp139.map_Str_Ref, held265)
+    held266 := perm(tmp3.map_Str_Ref)
+    exhale acc(tmp3.map_Str_Ref, held266) // opaque call: only private locals keep their facts
+    inhale acc(tmp3.map_Str_Ref, held266)
+    held267 := perm(table.Table_Headings)
+    exhale acc(table.Table_Headings, held267) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Headings, held267)
+    held268 := perm(tmp216.slice_arr)
+    exhale acc(tmp216.slice_arr, held268) // opaque call: only private locals keep their facts
+    inhale acc(tmp216.slice_arr, held268)
+    held269 := perm(tmp216.slice_cap)
+    exhale acc(tmp216.slice_cap, held269) // opaque call: only private locals keep their facts
+    inhale acc(tmp216.slice_cap, held269)
+    held270 := perm(tmp216.slice_len)
+    exhale acc(tmp216.slice_len, held270) // opaque call: only private locals keep their facts
+    inhale acc(tmp216.slice_len, held270)
+    held271 := perm(tmp216.slice_off)
+    exhale acc(tmp216.slice_off, held271) // opaque call: only private locals keep their facts
+    inhale acc(tmp216.slice_off, held271)
+    held272 := perm(table.Table_Rows)
+    exhale acc(table.Table_Rows, held272) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Rows, held272)
+    held273 := perm(tmp217.slice_arr)
+    exhale acc(tmp217.slice_arr, held273) // opaque call: only private locals keep their facts
+    inhale acc(tmp217.slice_arr, held273)
+    held274 := perm(tmp217.slice_cap)
+    exhale acc(tmp217.slice_cap, held274) // opaque call: only private locals keep their facts
+    inhale acc(tmp217.slice_cap, held274)
+    held275 := perm(tmp217.slice_len)
+    exhale acc(tmp217.slice_len, held275) // opaque call: only private locals keep their facts
+    inhale acc(tmp217.slice_len, held275)
+    held276 := perm(tmp217.slice_off)
+    exhale acc(tmp217.slice_off, held276) // opaque call: only private locals keep their facts
+    inhale acc(tmp217.slice_off, held276)
+    label opq_w4
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+    h_s := tmp213
+    if ((h_s != Seq[Int]())) {
+      direction := Seq(100, 101, 115, 99)
+      currentHeading := h_s
+    }
+  }
+  sb_c := new(strings_Builder_addr, strings_Builder_buf)
+  inhale typeOf(sb_c) == 1
+  sb_c.strings_Builder_addr := null
+  sb_c.strings_Builder_buf := null
+  colIndex := -1
+  tmp277 := table.Table_Headings
+  tmp278 := tmp277.slice_len
+  inhale 0 <= tmp278 && tmp278 <= 9223372036854775807
+  i := 0
+  tmp279 := perm(tmp277.slice_arr)
+  tmp280 := perm(tmp277.slice_off)
+  tmp281 := perm(tmp277.slice_len)
+  tmp282 := perm(tmp277.slice_cap)
+  while (i < tmp278)
+    invariant tmp279 >= none && acc(tmp277.slice_arr, tmp279)
+    invariant tmp280 >= none && acc(tmp277.slice_off, tmp280)
+    invariant tmp281 >= none && acc(tmp277.slice_len, tmp281)
+    invariant tmp282 >= none && acc(tmp277.slice_cap, tmp282)
+    invariant tmp277.slice_off >= 0 && 0 <= tmp277.slice_len && tmp277.slice_len <= tmp277.slice_cap
+    invariant forall q283: Int :: { aloc(tmp277.slice_arr, q283) } tmp277.slice_off <= q283 && q283 < tmp277.slice_off + tmp277.slice_cap ==> acc(aloc(tmp277.slice_arr, q283).elem_Str, tmp279)
+    invariant tmp278 == tmp277.slice_len
+    invariant 0 <= i
+  {
+    h := aloc(tmp277.slice_arr, tmp277.slice_off + i).elem_Str
+    inhale 0 <= tmp278 && tmp278 <= 9223372036854775807
+    if ((h == currentHeading)) {
+      colIndex := i
+      goto brk1
+    }
+    i := i + 1
+  }
+  label brk1
+  if ((colIndex != -1)) {
+    SortRows(table.Table_Rows, colIndex, (direction == Seq(97, 115, 99)))
+    if (perm(table.Table_Headings) > none) {
+      tmp284 := table.Table_Headings
+    } else {
+      tmp284 := null
+    }
+    if (perm(table.Table_Headings) > none) {
+      tmp285 := table.Table_Headings
+    } else {
+      tmp285 := null
+    }
+    if (perm(table.Table_Rows) > none) {
+      tmp286 := table.Table_Rows
+    } else {
+      tmp286 := null
+    }
+    slot_reentry()
+    exhale (table.Table_Rows != null ==> (forall hq32: Int :: { aloc(table.Table_Rows.slice_arr, hq32) } table.Table_Rows.slice_off <= hq32 && hq32 < table.Table_Rows.slice_off + table.Table_Rows.slice_cap ==> aloc(table.Table_Rows.slice_arr, hq32).elem_Ref != null ==> ((forall hr33: Int :: { aloc(aloc(table.Table_Rows.slice_arr, hq32).elem_Ref.slice_arr, hr33) } aloc(table.Table_Rows.slice_arr, hq32).elem_Ref.slice_off <= hr33 && hr33 < aloc(table.Table_Rows.slice_arr, hq32).elem_Ref.slice_off + aloc(table.Table_Rows.slice_arr, hq32).elem_Ref.slice_cap ==> acc(aloc(aloc(table.Table_Rows.slice_arr, hq32).elem_Ref.slice_arr, hr33).elem_Str))))) // a call with no contract can change this
+    inhale (table.Table_Rows != null ==> (forall hq32: Int :: { aloc(table.Table_Rows.slice_arr, hq32) } table.Table_Rows.slice_off <= hq32 && hq32 < table.Table_Rows.slice_off + table.Table_Rows.slice_cap ==> aloc(table.Table_Rows.slice_arr, hq32).elem_Ref != null ==> ((forall hr33: Int :: { aloc(aloc(table.Table_Rows.slice_arr, hq32).elem_Ref.slice_arr, hr33) } aloc(table.Table_Rows.slice_arr, hq32).elem_Ref.slice_off <= hr33 && hr33 < aloc(table.Table_Rows.slice_arr, hq32).elem_Ref.slice_off + aloc(table.Table_Rows.slice_arr, hq32).elem_Ref.slice_cap ==> acc(aloc(aloc(table.Table_Rows.slice_arr, hq32).elem_Ref.slice_arr, hr33).elem_Str))))) // a call with no contract can change this
+    if (table.Table_Rows != null) {
+      if (perm(table.Table_Rows.slice_arr) > none && perm(table.Table_Rows.slice_off) > none && perm(table.Table_Rows.slice_len) > none && perm(table.Table_Rows.slice_cap) > none) {
+        opqg291 := true
+        opqh287 := table.Table_Rows.slice_arr
+        opqh288 := table.Table_Rows.slice_off
+        opqh289 := table.Table_Rows.slice_len
+        opqh290 := table.Table_Rows.slice_cap
+      } else {
+        opqg291 := false
+        opqh287 := null
+        opqh288 := 0
+        opqh289 := 0
+        opqh290 := 0
+      }
+    } else {
+      opqg291 := false
+      opqh287 := null
+      opqh288 := 0
+      opqh289 := 0
+      opqh290 := 0
+    }
+    opqs292 := new()
+    if (opqg291) {
+      inhale (opqh287 != null ==> (forall hq34: Int :: { aloc(opqh287, hq34) } opqh288 <= hq34 && hq34 < opqh288 + opqh290 ==> opqP_opq_l292(opqs292, hq34) == perm(aloc(opqh287, hq34).elem_Ref)))
+      label opq_l292 // a call with no contract can change this
+      exhale (opqh287 != null ==> (forall hq34: Int :: { aloc(opqh287, hq34) } opqh288 <= hq34 && hq34 < opqh288 + opqh290 ==> acc(aloc(opqh287, hq34).elem_Ref, opqP_opq_l292(opqs292, hq34)))) // a call with no contract can change this
+      inhale (opqh287 != null ==> (forall hq34: Int :: { aloc(opqh287, hq34) } opqh288 <= hq34 && hq34 < opqh288 + opqh290 ==> acc(aloc(opqh287, hq34).elem_Ref, opqP_opq_l292(opqs292, hq34))))
+    } else {
+      exhale (table.Table_Rows != null ==> (forall hq34: Int :: { aloc(table.Table_Rows.slice_arr, hq34) } table.Table_Rows.slice_off <= hq34 && hq34 < table.Table_Rows.slice_off + table.Table_Rows.slice_cap ==> acc(aloc(table.Table_Rows.slice_arr, hq34).elem_Ref))) // a call with no contract can change this
+      inhale (table.Table_Rows != null ==> (forall hq34: Int :: { aloc(table.Table_Rows.slice_arr, hq34) } table.Table_Rows.slice_off <= hq34 && hq34 < table.Table_Rows.slice_off + table.Table_Rows.slice_cap ==> acc(aloc(table.Table_Rows.slice_arr, hq34).elem_Ref)))
+    }
+    held293 := perm(table.Table_Headings)
+    exhale acc(table.Table_Headings, held293) // a call through an interface can re-enter and change this
+    inhale acc(table.Table_Headings, held293)
+    held294 := perm(tmp285.slice_arr)
+    exhale acc(tmp285.slice_arr, held294) // a call through an interface can re-enter and change this
+    inhale acc(tmp285.slice_arr, held294)
+    held295 := perm(tmp285.slice_cap)
+    exhale acc(tmp285.slice_cap, held295) // a call through an interface can re-enter and change this
+    inhale acc(tmp285.slice_cap, held295)
+    held296 := perm(tmp285.slice_len)
+    exhale acc(tmp285.slice_len, held296) // a call through an interface can re-enter and change this
+    inhale acc(tmp285.slice_len, held296)
+    held297 := perm(tmp285.slice_off)
+    exhale acc(tmp285.slice_off, held297) // a call through an interface can re-enter and change this
+    inhale acc(tmp285.slice_off, held297)
+    held298 := perm(table.Table_Rows)
+    exhale acc(table.Table_Rows, held298) // a call through an interface can re-enter and change this
+    inhale acc(table.Table_Rows, held298)
+    held299 := perm(tmp286.slice_arr)
+    exhale acc(tmp286.slice_arr, held299) // a call through an interface can re-enter and change this
+    inhale acc(tmp286.slice_arr, held299)
+    held300 := perm(tmp286.slice_cap)
+    exhale acc(tmp286.slice_cap, held300) // a call through an interface can re-enter and change this
+    inhale acc(tmp286.slice_cap, held300)
+    held301 := perm(tmp286.slice_len)
+    exhale acc(tmp286.slice_len, held301) // a call through an interface can re-enter and change this
+    inhale acc(tmp286.slice_len, held301)
+    held302 := perm(tmp286.slice_off)
+    exhale acc(tmp286.slice_off, held302) // a call through an interface can re-enter and change this
+    inhale acc(tmp286.slice_off, held302)
+    held303 := perm(u.url_URL_ForceQuery)
+    exhale acc(u.url_URL_ForceQuery, held303) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_ForceQuery, held303)
+    held304 := perm(u.url_URL_Fragment)
+    exhale acc(u.url_URL_Fragment, held304) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Fragment, held304)
+    held305 := perm(u.url_URL_Host)
+    exhale acc(u.url_URL_Host, held305) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Host, held305)
+    held306 := perm(u.url_URL_OmitHost)
+    exhale acc(u.url_URL_OmitHost, held306) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_OmitHost, held306)
+    held307 := perm(u.url_URL_Opaque)
+    exhale acc(u.url_URL_Opaque, held307) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Opaque, held307)
+    held308 := perm(u.url_URL_Path)
+    exhale acc(u.url_URL_Path, held308) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Path, held308)
+    held309 := perm(u.url_URL_RawFragment)
+    exhale acc(u.url_URL_RawFragment, held309) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_RawFragment, held309)
+    held310 := perm(u.url_URL_RawPath)
+    exhale acc(u.url_URL_RawPath, held310) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_RawPath, held310)
+    held311 := perm(u.url_URL_RawQuery)
+    exhale acc(u.url_URL_RawQuery, held311) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_RawQuery, held311)
+    held312 := perm(u.url_URL_Scheme)
+    exhale acc(u.url_URL_Scheme, held312) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_Scheme, held312)
+    held313 := perm(u.url_URL_User)
+    exhale acc(u.url_URL_User, held313) // a call through an interface can re-enter and change this
+    inhale acc(u.url_URL_User, held313)
+    inhale tmp285.slice_off >= 0 && 0 <= tmp285.slice_len && tmp285.slice_len <= tmp285.slice_cap
+    inhale tmp286.slice_off >= 0 && 0 <= tmp286.slice_len && tmp286.slice_len <= tmp286.slice_cap
+    exhale (tmp3 != null ==> (forall hk40: Seq[Int] :: { tmp3.map_Str_Ref[hk40] } hk40 in domain(tmp3.map_Str_Ref) ==> tmp3.map_Str_Ref[hk40] != null ==> ((forall hr41: Int :: { aloc(tmp3.map_Str_Ref[hk40].slice_arr, hr41) } tmp3.map_Str_Ref[hk40].slice_off <= hr41 && hr41 < tmp3.map_Str_Ref[hk40].slice_off + tmp3.map_Str_Ref[hk40].slice_cap ==> acc(aloc(tmp3.map_Str_Ref[hk40].slice_arr, hr41).elem_Str))))) // opaque call: only private locals keep their facts
+    inhale (tmp3 != null ==> (forall hk40: Seq[Int] :: { tmp3.map_Str_Ref[hk40] } hk40 in domain(tmp3.map_Str_Ref) ==> tmp3.map_Str_Ref[hk40] != null ==> ((forall hr41: Int :: { aloc(tmp3.map_Str_Ref[hk40].slice_arr, hr41) } tmp3.map_Str_Ref[hk40].slice_off <= hr41 && hr41 < tmp3.map_Str_Ref[hk40].slice_off + tmp3.map_Str_Ref[hk40].slice_cap ==> acc(aloc(tmp3.map_Str_Ref[hk40].slice_arr, hr41).elem_Str))))) // opaque call: only private locals keep their facts
+    held314 := perm(sb_c.strings_Builder_addr)
+    exhale acc(sb_c.strings_Builder_addr, held314) // opaque call: only private locals keep their facts
+    inhale acc(sb_c.strings_Builder_addr, held314)
+    held315 := perm(sb_c.strings_Builder_buf)
+    exhale acc(sb_c.strings_Builder_buf, held315) // opaque call: only private locals keep their facts
+    inhale acc(sb_c.strings_Builder_buf, held315)
+    if (tmp284 != null) {
+      if (perm(tmp284.slice_arr) > none && perm(tmp284.slice_off) > none && perm(tmp284.slice_len) > none && perm(tmp284.slice_cap) > none) {
+        opqg320 := true
+        opqh316 := tmp284.slice_arr
+        opqh317 := tmp284.slice_off
+        opqh318 := tmp284.slice_len
+        opqh319 := tmp284.slice_cap
+      } else {
+        opqg320 := false
+        opqh316 := null
+        opqh317 := 0
+        opqh318 := 0
+        opqh319 := 0
+      }
+    } else {
+      opqg320 := false
+      opqh316 := null
+      opqh317 := 0
+      opqh318 := 0
+      opqh319 := 0
+    }
+    opqs321 := new()
+    if (opqg320) {
+      inhale (tmp284 != null ==> (forall hq36: Int :: { aloc(opqh316, hq36) } opqh317 <= hq36 && hq36 < opqh317 + opqh319 ==> opqP_opq_l321(opqs321, hq36) == perm(aloc(opqh316, hq36).elem_Str)))
+      label opq_l321 // opaque call: only private locals keep their facts
+      exhale (tmp284 != null ==> (forall hq36: Int :: { aloc(opqh316, hq36) } opqh317 <= hq36 && hq36 < opqh317 + opqh319 ==> acc(aloc(opqh316, hq36).elem_Str, opqP_opq_l321(opqs321, hq36)))) // opaque call: only private locals keep their facts
+      inhale (tmp284 != null ==> (forall hq36: Int :: { aloc(opqh316, hq36) } opqh317 <= hq36 && hq36 < opqh317 + opqh319 ==> acc(aloc(opqh316, hq36).elem_Str, opqP_opq_l321(opqs321, hq36))))
+    } else {
+      exhale (tmp284 != null ==> (forall hq36: Int :: { aloc(tmp284.slice_arr, hq36) } tmp284.slice_off <= hq36 && hq36 < tmp284.slice_off + tmp284.slice_cap ==> acc(aloc(tmp284.slice_arr, hq36).elem_Str))) // opaque call: only private locals keep their facts
+      inhale (tmp284 != null ==> (forall hq36: Int :: { aloc(tmp284.slice_arr, hq36) } tmp284.slice_off <= hq36 && hq36 < tmp284.slice_off + tmp284.slice_cap ==> acc(aloc(tmp284.slice_arr, hq36).elem_Str)))
+    }
+    held322 := perm(table.Table_Headings)
+    exhale acc(table.Table_Headings, held322) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Headings, held322)
+    held323 := perm(table.Table_Rows)
+    exhale acc(table.Table_Rows, held323) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Rows, held323)
+    held324 := perm(u.url_URL_Scheme)
+    exhale acc(u.url_URL_Scheme, held324) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Scheme, held324)
+    held325 := perm(u.url_URL_Opaque)
+    exhale acc(u.url_URL_Opaque, held325) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Opaque, held325)
+    held326 := perm(u.url_URL_User)
+    exhale acc(u.url_URL_User, held326) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_User, held326)
+    held327 := perm(u.url_URL_Host)
+    exhale acc(u.url_URL_Host, held327) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Host, held327)
+    held328 := perm(u.url_URL_Path)
+    exhale acc(u.url_URL_Path, held328) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Path, held328)
+    held329 := perm(u.url_URL_RawPath)
+    exhale acc(u.url_URL_RawPath, held329) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawPath, held329)
+    held330 := perm(u.url_URL_OmitHost)
+    exhale acc(u.url_URL_OmitHost, held330) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_OmitHost, held330)
+    held331 := perm(u.url_URL_ForceQuery)
+    exhale acc(u.url_URL_ForceQuery, held331) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_ForceQuery, held331)
+    held332 := perm(u.url_URL_RawQuery)
+    exhale acc(u.url_URL_RawQuery, held332) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawQuery, held332)
+    held333 := perm(u.url_URL_Fragment)
+    exhale acc(u.url_URL_Fragment, held333) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Fragment, held333)
+    held334 := perm(u.url_URL_RawFragment)
+    exhale acc(u.url_URL_RawFragment, held334) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawFragment, held334)
+    held335 := perm(tmp3.map_Str_Ref)
+    exhale acc(tmp3.map_Str_Ref, held335) // opaque call: only private locals keep their facts
+    inhale acc(tmp3.map_Str_Ref, held335)
+    held336 := perm(table.Table_Headings)
+    exhale acc(table.Table_Headings, held336) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Headings, held336)
+    held337 := perm(tmp285.slice_arr)
+    exhale acc(tmp285.slice_arr, held337) // opaque call: only private locals keep their facts
+    inhale acc(tmp285.slice_arr, held337)
+    held338 := perm(tmp285.slice_cap)
+    exhale acc(tmp285.slice_cap, held338) // opaque call: only private locals keep their facts
+    inhale acc(tmp285.slice_cap, held338)
+    held339 := perm(tmp285.slice_len)
+    exhale acc(tmp285.slice_len, held339) // opaque call: only private locals keep their facts
+    inhale acc(tmp285.slice_len, held339)
+    held340 := perm(tmp285.slice_off)
+    exhale acc(tmp285.slice_off, held340) // opaque call: only private locals keep their facts
+    inhale acc(tmp285.slice_off, held340)
+    held341 := perm(table.Table_Rows)
+    exhale acc(table.Table_Rows, held341) // opaque call: only private locals keep their facts
+    inhale acc(table.Table_Rows, held341)
+    held342 := perm(tmp286.slice_arr)
+    exhale acc(tmp286.slice_arr, held342) // opaque call: only private locals keep their facts
+    inhale acc(tmp286.slice_arr, held342)
+    held343 := perm(tmp286.slice_cap)
+    exhale acc(tmp286.slice_cap, held343) // opaque call: only private locals keep their facts
+    inhale acc(tmp286.slice_cap, held343)
+    held344 := perm(tmp286.slice_len)
+    exhale acc(tmp286.slice_len, held344) // opaque call: only private locals keep their facts
+    inhale acc(tmp286.slice_len, held344)
+    held345 := perm(tmp286.slice_off)
+    exhale acc(tmp286.slice_off, held345) // opaque call: only private locals keep their facts
+    inhale acc(tmp286.slice_off, held345)
+    label opq_w5
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
+  }
+  tmp346 := buildHeader(u, table.Table_Headings, currentHeading, direction, paramPrefix)
+  if (perm(table.Table_Headings) > none) {
+    tmp347 := table.Table_Headings
+  } else {
+    tmp347 := null
+  }
+  if (perm(table.Table_Rows) > none) {
+    tmp348 := table.Table_Rows
+  } else {
+    tmp348 := null
+  }
+  if (perm(table.Table_Headings) > none) {
+    tmp349 := table.Table_Headings
+  } else {
+    tmp349 := null
+  }
+  if (perm(table.Table_Rows) > none) {
+    tmp350 := table.Table_Rows
+  } else {
+    tmp350 := null
+  }
+  slot_reentry()
+  held351 := perm(table.Table_Headings)
+  exhale acc(table.Table_Headings, held351) // a call through an interface can re-enter and change this
+  inhale acc(table.Table_Headings, held351)
+  held352 := perm(tmp349.slice_arr)
+  exhale acc(tmp349.slice_arr, held352) // a call through an interface can re-enter and change this
+  inhale acc(tmp349.slice_arr, held352)
+  held353 := perm(tmp349.slice_cap)
+  exhale acc(tmp349.slice_cap, held353) // a call through an interface can re-enter and change this
+  inhale acc(tmp349.slice_cap, held353)
+  held354 := perm(tmp349.slice_len)
+  exhale acc(tmp349.slice_len, held354) // a call through an interface can re-enter and change this
+  inhale acc(tmp349.slice_len, held354)
+  held355 := perm(tmp349.slice_off)
+  exhale acc(tmp349.slice_off, held355) // a call through an interface can re-enter and change this
+  inhale acc(tmp349.slice_off, held355)
+  held356 := perm(table.Table_Rows)
+  exhale acc(table.Table_Rows, held356) // a call through an interface can re-enter and change this
+  inhale acc(table.Table_Rows, held356)
+  held357 := perm(tmp350.slice_arr)
+  exhale acc(tmp350.slice_arr, held357) // a call through an interface can re-enter and change this
+  inhale acc(tmp350.slice_arr, held357)
+  held358 := perm(tmp350.slice_cap)
+  exhale acc(tmp350.slice_cap, held358) // a call through an interface can re-enter and change this
+  inhale acc(tmp350.slice_cap, held358)
+  held359 := perm(tmp350.slice_len)
+  exhale acc(tmp350.slice_len, held359) // a call through an interface can re-enter and change this
+  inhale acc(tmp350.slice_len, held359)
+  held360 := perm(tmp350.slice_off)
+  exhale acc(tmp350.slice_off, held360) // a call through an interface can re-enter and change this
+  inhale acc(tmp350.slice_off, held360)
+  held361 := perm(u.url_URL_ForceQuery)
+  exhale acc(u.url_URL_ForceQuery, held361) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_ForceQuery, held361)
+  held362 := perm(u.url_URL_Fragment)
+  exhale acc(u.url_URL_Fragment, held362) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Fragment, held362)
+  held363 := perm(u.url_URL_Host)
+  exhale acc(u.url_URL_Host, held363) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Host, held363)
+  held364 := perm(u.url_URL_OmitHost)
+  exhale acc(u.url_URL_OmitHost, held364) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_OmitHost, held364)
+  held365 := perm(u.url_URL_Opaque)
+  exhale acc(u.url_URL_Opaque, held365) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Opaque, held365)
+  held366 := perm(u.url_URL_Path)
+  exhale acc(u.url_URL_Path, held366) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Path, held366)
+  held367 := perm(u.url_URL_RawFragment)
+  exhale acc(u.url_URL_RawFragment, held367) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_RawFragment, held367)
+  held368 := perm(u.url_URL_RawPath)
+  exhale acc(u.url_URL_RawPath, held368) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_RawPath, held368)
+  held369 := perm(u.url_URL_RawQuery)
+  exhale acc(u.url_URL_RawQuery, held369) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_RawQuery, held369)
+  held370 := perm(u.url_URL_Scheme)
+  exhale acc(u.url_URL_Scheme, held370) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_Scheme, held370)
+  held371 := perm(u.url_URL_User)
+  exhale acc(u.url_URL_User, held371) // a call through an interface can re-enter and change this
+  inhale acc(u.url_URL_User, held371)
+  inhale tmp349.slice_off >= 0 && 0 <= tmp349.slice_len && tmp349.slice_len <= tmp349.slice_cap
+  inhale tmp350.slice_off >= 0 && 0 <= tmp350.slice_len && tmp350.slice_len <= tmp350.slice_cap
+  exhale (tmp348 != null ==> (forall hq44: Int :: { aloc(tmp348.slice_arr, hq44) } tmp348.slice_off <= hq44 && hq44 < tmp348.slice_off + tmp348.slice_cap ==> aloc(tmp348.slice_arr, hq44).elem_Ref != null ==> ((forall hr45: Int :: { aloc(aloc(tmp348.slice_arr, hq44).elem_Ref.slice_arr, hr45) } aloc(tmp348.slice_arr, hq44).elem_Ref.slice_off <= hr45 && hr45 < aloc(tmp348.slice_arr, hq44).elem_Ref.slice_off + aloc(tmp348.slice_arr, hq44).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp348.slice_arr, hq44).elem_Ref.slice_arr, hr45).elem_Str))))) // opaque call: only private locals keep their facts
+  inhale (tmp348 != null ==> (forall hq44: Int :: { aloc(tmp348.slice_arr, hq44) } tmp348.slice_off <= hq44 && hq44 < tmp348.slice_off + tmp348.slice_cap ==> aloc(tmp348.slice_arr, hq44).elem_Ref != null ==> ((forall hr45: Int :: { aloc(aloc(tmp348.slice_arr, hq44).elem_Ref.slice_arr, hr45) } aloc(tmp348.slice_arr, hq44).elem_Ref.slice_off <= hr45 && hr45 < aloc(tmp348.slice_arr, hq44).elem_Ref.slice_off + aloc(tmp348.slice_arr, hq44).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp348.slice_arr, hq44).elem_Ref.slice_arr, hr45).elem_Str))))) // opaque call: only private locals keep their facts
+  exhale (tmp3 != null ==> (forall hk47: Seq[Int] :: { tmp3.map_Str_Ref[hk47] } hk47 in domain(tmp3.map_Str_Ref) ==> tmp3.map_Str_Ref[hk47] != null ==> ((forall hr48: Int :: { aloc(tmp3.map_Str_Ref[hk47].slice_arr, hr48) } tmp3.map_Str_Ref[hk47].slice_off <= hr48 && hr48 < tmp3.map_Str_Ref[hk47].slice_off + tmp3.map_Str_Ref[hk47].slice_cap ==> acc(aloc(tmp3.map_Str_Ref[hk47].slice_arr, hr48).elem_Str))))) // opaque call: only private locals keep their facts
+  inhale (tmp3 != null ==> (forall hk47: Seq[Int] :: { tmp3.map_Str_Ref[hk47] } hk47 in domain(tmp3.map_Str_Ref) ==> tmp3.map_Str_Ref[hk47] != null ==> ((forall hr48: Int :: { aloc(tmp3.map_Str_Ref[hk47].slice_arr, hr48) } tmp3.map_Str_Ref[hk47].slice_off <= hr48 && hr48 < tmp3.map_Str_Ref[hk47].slice_off + tmp3.map_Str_Ref[hk47].slice_cap ==> acc(aloc(tmp3.map_Str_Ref[hk47].slice_arr, hr48).elem_Str))))) // opaque call: only private locals keep their facts
+  held372 := perm(sb_c.strings_Builder_addr)
+  exhale acc(sb_c.strings_Builder_addr, held372) // opaque call: only private locals keep their facts
+  inhale acc(sb_c.strings_Builder_addr, held372)
+  held373 := perm(sb_c.strings_Builder_buf)
+  exhale acc(sb_c.strings_Builder_buf, held373) // opaque call: only private locals keep their facts
+  inhale acc(sb_c.strings_Builder_buf, held373)
+  if (tmp347 != null) {
+    if (perm(tmp347.slice_arr) > none && perm(tmp347.slice_off) > none && perm(tmp347.slice_len) > none && perm(tmp347.slice_cap) > none) {
+      opqg378 := true
+      opqh374 := tmp347.slice_arr
+      opqh375 := tmp347.slice_off
+      opqh376 := tmp347.slice_len
+      opqh377 := tmp347.slice_cap
+    } else {
+      opqg378 := false
+      opqh374 := null
+      opqh375 := 0
+      opqh376 := 0
+      opqh377 := 0
+    }
+  } else {
+    opqg378 := false
+    opqh374 := null
+    opqh375 := 0
+    opqh376 := 0
+    opqh377 := 0
+  }
+  opqs379 := new()
+  if (opqg378) {
+    inhale (tmp347 != null ==> (forall hq43: Int :: { aloc(opqh374, hq43) } opqh375 <= hq43 && hq43 < opqh375 + opqh377 ==> opqP_opq_l379(opqs379, hq43) == perm(aloc(opqh374, hq43).elem_Str)))
+    label opq_l379 // opaque call: only private locals keep their facts
+    exhale (tmp347 != null ==> (forall hq43: Int :: { aloc(opqh374, hq43) } opqh375 <= hq43 && hq43 < opqh375 + opqh377 ==> acc(aloc(opqh374, hq43).elem_Str, opqP_opq_l379(opqs379, hq43)))) // opaque call: only private locals keep their facts
+    inhale (tmp347 != null ==> (forall hq43: Int :: { aloc(opqh374, hq43) } opqh375 <= hq43 && hq43 < opqh375 + opqh377 ==> acc(aloc(opqh374, hq43).elem_Str, opqP_opq_l379(opqs379, hq43))))
+  } else {
+    exhale (tmp347 != null ==> (forall hq43: Int :: { aloc(tmp347.slice_arr, hq43) } tmp347.slice_off <= hq43 && hq43 < tmp347.slice_off + tmp347.slice_cap ==> acc(aloc(tmp347.slice_arr, hq43).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp347 != null ==> (forall hq43: Int :: { aloc(tmp347.slice_arr, hq43) } tmp347.slice_off <= hq43 && hq43 < tmp347.slice_off + tmp347.slice_cap ==> acc(aloc(tmp347.slice_arr, hq43).elem_Str)))
+  }
+  if (tmp348 != null) {
+    if (perm(tmp348.slice_arr) > none && perm(tmp348.slice_off) > none && perm(tmp348.slice_len) > none && perm(tmp348.slice_cap) > none) {
+      opqg384 := true
+      opqh380 := tmp348.slice_arr
+      opqh381 := tmp348.slice_off
+      opqh382 := tmp348.slice_len
+      opqh383 := tmp348.slice_cap
+    } else {
+      opqg384 := false
+      opqh380 := null
+      opqh381 := 0
+      opqh382 := 0
+      opqh383 := 0
+    }
+  } else {
+    opqg384 := false
+    opqh380 := null
+    opqh381 := 0
+    opqh382 := 0
+    opqh383 := 0
+  }
+  opqs385 := new()
+  if (opqg384) {
+    inhale (tmp348 != null ==> (forall hq46: Int :: { aloc(opqh380, hq46) } opqh381 <= hq46 && hq46 < opqh381 + opqh383 ==> opqP_opq_l385(opqs385, hq46) == perm(aloc(opqh380, hq46).elem_Ref)))
+    label opq_l385 // opaque call: only private locals keep their facts
+    exhale (tmp348 != null ==> (forall hq46: Int :: { aloc(opqh380, hq46) } opqh381 <= hq46 && hq46 < opqh381 + opqh383 ==> acc(aloc(opqh380, hq46).elem_Ref, opqP_opq_l385(opqs385, hq46)))) // opaque call: only private locals keep their facts
+    inhale (tmp348 != null ==> (forall hq46: Int :: { aloc(opqh380, hq46) } opqh381 <= hq46 && hq46 < opqh381 + opqh383 ==> acc(aloc(opqh380, hq46).elem_Ref, opqP_opq_l385(opqs385, hq46))))
+  } else {
+    exhale (tmp348 != null ==> (forall hq46: Int :: { aloc(tmp348.slice_arr, hq46) } tmp348.slice_off <= hq46 && hq46 < tmp348.slice_off + tmp348.slice_cap ==> acc(aloc(tmp348.slice_arr, hq46).elem_Ref))) // opaque call: only private locals keep their facts
+    inhale (tmp348 != null ==> (forall hq46: Int :: { aloc(tmp348.slice_arr, hq46) } tmp348.slice_off <= hq46 && hq46 < tmp348.slice_off + tmp348.slice_cap ==> acc(aloc(tmp348.slice_arr, hq46).elem_Ref)))
+  }
+  held386 := perm(table.Table_Headings)
+  exhale acc(table.Table_Headings, held386) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Headings, held386)
+  held387 := perm(table.Table_Rows)
+  exhale acc(table.Table_Rows, held387) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Rows, held387)
+  held388 := perm(u.url_URL_Scheme)
+  exhale acc(u.url_URL_Scheme, held388) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Scheme, held388)
+  held389 := perm(u.url_URL_Opaque)
+  exhale acc(u.url_URL_Opaque, held389) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Opaque, held389)
+  held390 := perm(u.url_URL_User)
+  exhale acc(u.url_URL_User, held390) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_User, held390)
+  held391 := perm(u.url_URL_Host)
+  exhale acc(u.url_URL_Host, held391) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Host, held391)
+  held392 := perm(u.url_URL_Path)
+  exhale acc(u.url_URL_Path, held392) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Path, held392)
+  held393 := perm(u.url_URL_RawPath)
+  exhale acc(u.url_URL_RawPath, held393) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawPath, held393)
+  held394 := perm(u.url_URL_OmitHost)
+  exhale acc(u.url_URL_OmitHost, held394) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_OmitHost, held394)
+  held395 := perm(u.url_URL_ForceQuery)
+  exhale acc(u.url_URL_ForceQuery, held395) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_ForceQuery, held395)
+  held396 := perm(u.url_URL_RawQuery)
+  exhale acc(u.url_URL_RawQuery, held396) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawQuery, held396)
+  held397 := perm(u.url_URL_Fragment)
+  exhale acc(u.url_URL_Fragment, held397) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Fragment, held397)
+  held398 := perm(u.url_URL_RawFragment)
+  exhale acc(u.url_URL_RawFragment, held398) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawFragment, held398)
+  held399 := perm(tmp3.map_Str_Ref)
+  exhale acc(tmp3.map_Str_Ref, held399) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.map_Str_Ref, held399)
+  held400 := perm(table.Table_Headings)
+  exhale acc(table.Table_Headings, held400) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Headings, held400)
+  held401 := perm(tmp349.slice_arr)
+  exhale acc(tmp349.slice_arr, held401) // opaque call: only private locals keep their facts
+  inhale acc(tmp349.slice_arr, held401)
+  held402 := perm(tmp349.slice_cap)
+  exhale acc(tmp349.slice_cap, held402) // opaque call: only private locals keep their facts
+  inhale acc(tmp349.slice_cap, held402)
+  held403 := perm(tmp349.slice_len)
+  exhale acc(tmp349.slice_len, held403) // opaque call: only private locals keep their facts
+  inhale acc(tmp349.slice_len, held403)
+  held404 := perm(tmp349.slice_off)
+  exhale acc(tmp349.slice_off, held404) // opaque call: only private locals keep their facts
+  inhale acc(tmp349.slice_off, held404)
+  held405 := perm(table.Table_Rows)
+  exhale acc(table.Table_Rows, held405) // opaque call: only private locals keep their facts
+  inhale acc(table.Table_Rows, held405)
+  held406 := perm(tmp350.slice_arr)
+  exhale acc(tmp350.slice_arr, held406) // opaque call: only private locals keep their facts
+  inhale acc(tmp350.slice_arr, held406)
+  held407 := perm(tmp350.slice_cap)
+  exhale acc(tmp350.slice_cap, held407) // opaque call: only private locals keep their facts
+  inhale acc(tmp350.slice_cap, held407)
+  held408 := perm(tmp350.slice_len)
+  exhale acc(tmp350.slice_len, held408) // opaque call: only private locals keep their facts
+  inhale acc(tmp350.slice_len, held408)
+  held409 := perm(tmp350.slice_off)
+  exhale acc(tmp350.slice_off, held409) // opaque call: only private locals keep their facts
+  inhale acc(tmp350.slice_off, held409)
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  tmp410, tmp411 := strings_Builder_WriteString(sb_c, tmp346)
+  tmp412, tmp413 := strings_Builder_WriteString(sb_c, Seq(10))
+  inhale 0 <= table.Table_Headings.slice_len && table.Table_Headings.slice_len <= 9223372036854775807
+  numCols := table.Table_Headings.slice_len
+  tmp414 := table.Table_Rows
+  tmp415 := tmp414.slice_len
+  inhale 0 <= tmp415 && tmp415 <= 9223372036854775807
+  i := 0
+  tmp416 := perm(tmp414.slice_arr)
+  tmp417 := perm(tmp414.slice_off)
+  tmp418 := perm(tmp414.slice_len)
+  tmp419 := perm(tmp414.slice_cap)
+  while (i < tmp415)
+    invariant tmp416 >= none && acc(tmp414.slice_arr, tmp416)
+    invariant tmp417 >= none && acc(tmp414.slice_off, tmp417)
+    invariant tmp418 >= none && acc(tmp414.slice_len, tmp418)
+    invariant tmp419 >= none && acc(tmp414.slice_cap, tmp419)
+    invariant tmp414.slice_off >= 0 && 0 <= tmp414.slice_len && tmp414.slice_len <= tmp414.slice_cap
+    invariant forall q420: Int :: { aloc(tmp414.slice_arr, q420) } tmp414.slice_off <= q420 && q420 < tmp414.slice_off + tmp414.slice_cap ==> acc(aloc(tmp414.slice_arr, q420).elem_Ref, tmp416)
+    invariant tmp415 == tmp414.slice_len
+    invariant 0 <= i
+  {
+    row := aloc(tmp414.slice_arr, tmp414.slice_off + i).elem_Ref
+    inhale 0 <= tmp415 && tmp415 <= 9223372036854775807
+    inhale 0 <= row.slice_len && row.slice_len <= 9223372036854775807
+    if ((row.slice_len != numCols)) {
+      opq_via := true
+      tmp421 := ufmt_Sprintf_2(Seq(37, 100), boxInt(wrapI64((i + 1))))
+      tmp422 := ((strLit_82a8d47df540a7bc() ++ tmp421) ++ strLit_8908de2848716027())
+      inhale 0 <= row.slice_len && row.slice_len <= 9223372036854775807
+      tmp423 := ufmt_Sprintf_2(Seq(37, 100), boxInt(row.slice_len))
+      tmp424 := ((tmp422 ++ tmp423) ++ strLit_396f0cca90fb42fc())
+      tmp425 := ufmt_Sprintf_2(Seq(37, 100), boxInt(numCols))
+      tmp426 := ((tmp424 ++ tmp425) ++ strLit_67cff4c8935336ed())
+      tmp427 := ufmt_Sprintf_2(Seq(37, 100), boxInt(numCols))
+      res0 := ((tmp426 ++ tmp427) ++ strLit_c22380d2d34abf82())
+      goto ret_end
+    }
+    tmp428, tmp429 := strings_Builder_WriteString(sb_c, Seq(124))
+    tmp430 := row
+    tmp431 := tmp430.slice_len
+    inhale 0 <= tmp431 && tmp431 <= 9223372036854775807
+    i_range := 0
+    tmp432 := perm(tmp430.slice_arr)
+    tmp433 := perm(tmp430.slice_off)
+    tmp434 := perm(tmp430.slice_len)
+    tmp435 := perm(tmp430.slice_cap)
+    while (i_range < tmp431)
+      invariant tmp432 >= none && acc(tmp430.slice_arr, tmp432)
+      invariant tmp433 >= none && acc(tmp430.slice_off, tmp433)
+      invariant tmp434 >= none && acc(tmp430.slice_len, tmp434)
+      invariant tmp435 >= none && acc(tmp430.slice_cap, tmp435)
+      invariant tmp430.slice_off >= 0 && 0 <= tmp430.slice_len && tmp430.slice_len <= tmp430.slice_cap
+      invariant forall q436: Int :: { aloc(tmp430.slice_arr, q436) } tmp430.slice_off <= q436 && q436 < tmp430.slice_off + tmp430.slice_cap ==> acc(aloc(tmp430.slice_arr, q436).elem_Str, tmp432)
+      invariant tmp431 == tmp430.slice_len
+      invariant 0 <= i_range
+    {
+      cell := aloc(tmp430.slice_arr, tmp430.slice_off + i_range).elem_Str
+      inhale 0 <= tmp431 && tmp431 <= 9223372036854775807
+      tmp437, tmp438 := strings_Builder_WriteString(sb_c, ((Seq(32) ++ cell) ++ Seq(32, 124)))
+      i_range := i_range + 1
+    }
+    tmp439, tmp440 := strings_Builder_WriteString(sb_c, Seq(10))
+    i := i + 1
+  }
+  res0 := strings_Builder_String(sb_c)
+  label ret_end
+}
 
-// buildHeader: not translated, so it promises nothing
+// buildHeader: not translated: its contract below is ASSUMED, not checked
 method buildHeader(u: Ref, headings: Ref, currentHeading: Seq[Int], direction: Seq[Int], paramPrefix: Seq[Int])
   returns (res0: Seq[Int])
+  requires acc(u.url_URL_Scheme, 1/2) && acc(u.url_URL_Opaque, 1/2) && acc(u.url_URL_User, 1/2) && acc(u.url_URL_Host, 1/2) && acc(u.url_URL_Path, 1/2) && acc(u.url_URL_RawPath, 1/2) && acc(u.url_URL_OmitHost, 1/2) && acc(u.url_URL_ForceQuery, 1/2) && acc(u.url_URL_RawQuery, 1/2) && acc(u.url_URL_Fragment, 1/2) && acc(u.url_URL_RawFragment, 1/2)
+  ensures acc(u.url_URL_Scheme, 1/2) && acc(u.url_URL_Opaque, 1/2) && acc(u.url_URL_User, 1/2) && acc(u.url_URL_Host, 1/2) && acc(u.url_URL_Path, 1/2) && acc(u.url_URL_RawPath, 1/2) && acc(u.url_URL_OmitHost, 1/2) && acc(u.url_URL_ForceQuery, 1/2) && acc(u.url_URL_RawQuery, 1/2) && acc(u.url_URL_Fragment, 1/2) && acc(u.url_URL_RawFragment, 1/2)

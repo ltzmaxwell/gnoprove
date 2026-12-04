@@ -442,6 +442,40 @@ function bptree_BPTree_Has(t: Ref, key: Seq[Int]): Bool
 function bptree_BPTree_Size(t: Ref): Int
   requires acc(BTree(t), wildcard)
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -461,6 +495,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
@@ -502,6 +554,100 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
+
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
+}
 
 // bptree_BPTree, declared in another package
 adt bptree_BPTree_v {
@@ -655,26 +801,20 @@ method appendStr(s: Ref, x: Seq[Int]) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l39(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l39(sk, i) } opqP_opq_l39(sk, i) >= none }
-  function opqP_opq_l50(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l50(sk, i) } opqP_opq_l50(sk, i) >= none }
-  function opqP_opq_l66(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l66(sk, i) } opqP_opq_l66(sk, i) >= none }
-  function opqP_opq_l72(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l72(sk, i) } opqP_opq_l72(sk, i) >= none }
-  function opqP_opq_l83(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l83(sk, i) } opqP_opq_l83(sk, i) >= none }
-  function opqP_opq_l89(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l89(sk, i) } opqP_opq_l89(sk, i) >= none }
-  function opqP_opq_l103(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l103(sk, i) } opqP_opq_l103(sk, i) >= none }
-  function opqP_opq_l109(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l109(sk, i) } opqP_opq_l109(sk, i) >= none }
-  function opqP_opq_l120(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l120(sk, i) } opqP_opq_l120(sk, i) >= none }
-  function opqP_opq_l126(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l126(sk, i) } opqP_opq_l126(sk, i) >= none }
+  function opqP_opq_l42(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l42(sk, i) } opqP_opq_l42(sk, i) >= none }
+  function opqP_opq_l58(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l58(sk, i) } opqP_opq_l58(sk, i) >= none }
+  function opqP_opq_l64(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l64(sk, i) } opqP_opq_l64(sk, i) >= none }
+  function opqP_opq_l75(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l75(sk, i) } opqP_opq_l75(sk, i) >= none }
+  function opqP_opq_l81(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l81(sk, i) } opqP_opq_l81(sk, i) >= none }
+  function opqP_opq_l95(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l95(sk, i) } opqP_opq_l95(sk, i) >= none }
+  function opqP_opq_l101(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l101(sk, i) } opqP_opq_l101(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -703,9 +843,6 @@ method sysparams_GetValsetEffective()
 // runtime_ChainHeight, declared in package runtime: no contract, so it promises nothing
 method runtime_ChainHeight()
   returns (r0: Int)
-// strconv_FormatInt, declared in package strconv: no contract, so it promises nothing
-method strconv_FormatInt(a0: Int, a1: Int)
-  returns (r0: Seq[Int])
 // chain_Emit_11, declared in package chain: an assumed clause-less contract, so it changes nothing
 method chain_Emit_11(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: Seq[Int], a5: Seq[Int], a6: Seq[Int], a7: Seq[Int], a8: Seq[Int], a9: Seq[Int], a10: Seq[Int])
 // sort_Strings, declared in package sort: no contract, so it promises nothing
@@ -728,11 +865,11 @@ field gno__X2Eland__p__sys__validators__v0_Validator_VotingPower: Int
 
 method assertValopersCaller(a0: Int, rlm: Ref)
 {
-  var tmp0: Bool
+  var tmp3: Bool
   var caller: Seq[Int]
   inhale inI64(a0)
-  tmp0 := gno0p9_realm_IsCurrent(rlm)
-  if ((!tmp0)) {
+  tmp3 := gno0p9_realm_IsCurrent(rlm)
+  if ((!tmp3)) {
     assume false // panic
   }
   caller := gno0p9_realm_PkgPath(gno0p9_realm_Previous(rlm))
@@ -746,216 +883,216 @@ method NotifyValoperChanged(cur: Ref, op: Seq[Int], signingPubKey: Seq[Int], sig
   requires acc(BTree(glob_valoperCache()))
   ensures acc(BTree(glob_valoperCache()))
 {
-  var held1: Perm
-  var held2: Perm
-  var held3: Perm
   var held4: Perm
   var held5: Perm
-  var tmp6: Ref
-  var tmp7: Bool
+  var held6: Perm
+  var held7: Perm
   var held8: Perm
+  var tmp9: Ref
+  var tmp10: Bool
+  var held11: Perm
   assertValopersCaller(0, cur)
   slot_reentry()
-  held1 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held1) // a call through an interface can re-enter and change this
-  if (held1 > none) { inhale acc(BTree(glob_valoperCache()), held1) }
-  held2 := perm(glob_valoperCache().bptree_BPTree_root)
-  exhale acc(glob_valoperCache().bptree_BPTree_root, held2) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_root, held2)
-  held3 := perm(glob_valoperCache().bptree_BPTree_size)
-  exhale acc(glob_valoperCache().bptree_BPTree_size, held3) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_size, held3)
-  held4 := perm(glob_valoperCache().bptree_BPTree_fanout)
-  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held4) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held4)
-  held5 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held5) // opaque call: only private locals keep their facts
-  if (held5 > none) { inhale acc(BTree(glob_valoperCache()), held5) }
+  held4 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held4) // a call through an interface can re-enter and change this
+  if (held4 > none) { inhale acc(BTree(glob_valoperCache()), held4) }
+  held5 := perm(glob_valoperCache().bptree_BPTree_root)
+  exhale acc(glob_valoperCache().bptree_BPTree_root, held5) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_root, held5)
+  held6 := perm(glob_valoperCache().bptree_BPTree_size)
+  exhale acc(glob_valoperCache().bptree_BPTree_size, held6) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_size, held6)
+  held7 := perm(glob_valoperCache().bptree_BPTree_fanout)
+  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held7) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held7)
+  held8 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held8) // opaque call: only private locals keep their facts
+  if (held8 > none) { inhale acc(BTree(glob_valoperCache()), held8) }
   label opq_w1
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  tmp6 := glob_valoperCache()
-  tmp7 := bptree_BPTree_Set_g(tmp6, gno0p9_address_String(op), box_cacheEntry(cacheEntry_v_mk(signingPubKey, signingAddress, keepRunning)))
+  tmp9 := glob_valoperCache()
+  tmp10 := bptree_BPTree_Set_g(tmp9, gno0p9_address_String(op), box_cacheEntry(cacheEntry_v_mk(signingPubKey, signingAddress, keepRunning)))
   slot_reentry()
-  held8 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held8) // a call through an interface can re-enter and change this
-  if (held8 > none) { inhale acc(BTree(glob_valoperCache()), held8) }
+  held11 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held11) // a call through an interface can re-enter and change this
+  if (held11 > none) { inhale acc(BTree(glob_valoperCache()), held11) }
 }
 
 method AssertGenesisValopersConsistent(cur: Ref)
   requires acc(BTree(glob_valoperCache()), wildcard)
 {
-  var tmp131: Int
+  var tmp106: Int
+  var held107: Perm
+  var held108: Perm
+  var held109: Perm
+  var held110: Perm
+  var held111: Perm
+  var tmp112: Ref
+  var seen: Ref
+  var tmp113: Ref
+  var tmp115: Ref
+  var tmp116: Bool
+  var tmp117: Ref
+  var held118: Perm
+  var held119: Perm
+  var held120: Perm
+  var held121: Perm
+  var held122: Perm
+  var held123: Perm
+  var held124: Perm
+  var held125: Perm
+  var held126: Perm
+  var tmp127: Ref
+  var held128: Perm
+  var held129: Perm
+  var held130: Perm
+  var held131: Perm
   var held132: Perm
   var held133: Perm
-  var held134: Perm
-  var held135: Perm
-  var held136: Perm
-  var tmp137: Ref
-  var seen: Ref
-  var tmp138: Ref
-  var tmp140: Ref
-  var tmp141: Bool
-  var tmp142: Ref
-  var held143: Perm
-  var held144: Perm
-  var held145: Perm
-  var held146: Perm
-  var held147: Perm
-  var held148: Perm
-  var held149: Perm
-  var held150: Perm
-  var held151: Perm
-  var tmp152: Ref
-  var held153: Perm
-  var held154: Perm
-  var held155: Perm
-  var held156: Perm
-  var held157: Perm
-  var held158: Perm
-  var tmp159: Ref
-  var tmp160: Int
+  var tmp134: Ref
+  var tmp135: Int
   var i_range: Int
-  var tmp161: Perm
-  var tmp162: Perm
-  var tmp163: Ref
-  var tmp164: Perm
-  var tmp165: Perm
-  var tmp166: Perm
-  var tmp167: Perm
+  var tmp136: Perm
+  var tmp137: Perm
+  var tmp138: Ref
+  var tmp139: Perm
+  var tmp140: Perm
+  var tmp141: Perm
+  var tmp142: Perm
   var v: gno__X2Eland__p__sys__validators__v0_Validator_v
-  tmp131 := runtime_ChainHeight()
+  tmp106 := runtime_ChainHeight()
   slot_reentry()
-  held132 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held132) // a call through an interface can re-enter and change this
-  if (held132 > none) { inhale acc(BTree(glob_valoperCache()), held132) }
-  held133 := perm(glob_valoperCache().bptree_BPTree_root)
-  exhale acc(glob_valoperCache().bptree_BPTree_root, held133) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_root, held133)
-  held134 := perm(glob_valoperCache().bptree_BPTree_size)
-  exhale acc(glob_valoperCache().bptree_BPTree_size, held134) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_size, held134)
-  held135 := perm(glob_valoperCache().bptree_BPTree_fanout)
-  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held135) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held135)
-  held136 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held136) // opaque call: only private locals keep their facts
-  if (held136 > none) { inhale acc(BTree(glob_valoperCache()), held136) }
+  held107 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held107) // a call through an interface can re-enter and change this
+  if (held107 > none) { inhale acc(BTree(glob_valoperCache()), held107) }
+  held108 := perm(glob_valoperCache().bptree_BPTree_root)
+  exhale acc(glob_valoperCache().bptree_BPTree_root, held108) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_root, held108)
+  held109 := perm(glob_valoperCache().bptree_BPTree_size)
+  exhale acc(glob_valoperCache().bptree_BPTree_size, held109) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_size, held109)
+  held110 := perm(glob_valoperCache().bptree_BPTree_fanout)
+  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held110) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held110)
+  held111 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held111) // opaque call: only private locals keep their facts
+  if (held111 > none) { inhale acc(BTree(glob_valoperCache()), held111) }
   label opq_w3
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  if ((tmp131 != 0)) {
+  if ((tmp106 != 0)) {
     assume false // panic
   }
-  tmp137 := new(map_Str_Bool)
-  tmp137.map_Str_Bool := Map[Seq[Int], Bool]()
-  seen := tmp137
-  tmp138 := glob_valoperCache()
-  tmp140 := new(lit1_env_seen)
-  inhale closureTag(tmp140) == 1
-  tmp140.lit1_env_seen := seen
-  fold ClosureEnv(tmp140)
-  if (perm(tmp138.bptree_BPTree_root) > none) {
-    tmp142 := tmp138.bptree_BPTree_root
+  tmp112 := new(map_Str_Bool)
+  tmp112.map_Str_Bool := Map[Seq[Int], Bool]()
+  seen := tmp112
+  tmp113 := glob_valoperCache()
+  tmp115 := new(lit1_env_seen)
+  inhale closureTag(tmp115) == 1
+  tmp115.lit1_env_seen := seen
+  fold ClosureEnv(tmp115)
+  if (perm(tmp113.bptree_BPTree_root) > none) {
+    tmp117 := tmp113.bptree_BPTree_root
   } else {
-    tmp142 := null
+    tmp117 := null
   }
-  tmp141 := bptree_BPTree_Iterate(tmp138, Seq[Int](), Seq[Int](), tmp140)
+  tmp116 := bptree_BPTree_Iterate(tmp113, Seq[Int](), Seq[Int](), tmp115)
   slot_reentry()
-  held143 := perm(tmp138.bptree_BPTree_root)
-  exhale acc(tmp138.bptree_BPTree_root, held143) // a call with no contract can change this
-  inhale acc(tmp138.bptree_BPTree_root, held143)
-  held144 := perm(tmp138.bptree_BPTree_size)
-  exhale acc(tmp138.bptree_BPTree_size, held144) // a call with no contract can change this
-  inhale acc(tmp138.bptree_BPTree_size, held144)
-  held145 := perm(tmp138.bptree_BPTree_fanout)
-  exhale acc(tmp138.bptree_BPTree_fanout, held145) // a call with no contract can change this
-  inhale acc(tmp138.bptree_BPTree_fanout, held145)
-  held146 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held146) // a call through an interface can re-enter and change this
-  if (held146 > none) { inhale acc(BTree(glob_valoperCache()), held146) }
-  held147 := perm(seen.map_Str_Bool)
-  exhale acc(seen.map_Str_Bool, held147) // opaque call: only private locals keep their facts
-  inhale acc(seen.map_Str_Bool, held147)
-  held148 := perm(glob_valoperCache().bptree_BPTree_root)
-  exhale acc(glob_valoperCache().bptree_BPTree_root, held148) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_root, held148)
-  held149 := perm(glob_valoperCache().bptree_BPTree_size)
-  exhale acc(glob_valoperCache().bptree_BPTree_size, held149) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_size, held149)
-  held150 := perm(glob_valoperCache().bptree_BPTree_fanout)
-  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held150) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held150)
-  held151 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held151) // opaque call: only private locals keep their facts
-  if (held151 > none) { inhale acc(BTree(glob_valoperCache()), held151) }
+  held118 := perm(tmp113.bptree_BPTree_root)
+  exhale acc(tmp113.bptree_BPTree_root, held118) // a call with no contract can change this
+  inhale acc(tmp113.bptree_BPTree_root, held118)
+  held119 := perm(tmp113.bptree_BPTree_size)
+  exhale acc(tmp113.bptree_BPTree_size, held119) // a call with no contract can change this
+  inhale acc(tmp113.bptree_BPTree_size, held119)
+  held120 := perm(tmp113.bptree_BPTree_fanout)
+  exhale acc(tmp113.bptree_BPTree_fanout, held120) // a call with no contract can change this
+  inhale acc(tmp113.bptree_BPTree_fanout, held120)
+  held121 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held121) // a call through an interface can re-enter and change this
+  if (held121 > none) { inhale acc(BTree(glob_valoperCache()), held121) }
+  held122 := perm(seen.map_Str_Bool)
+  exhale acc(seen.map_Str_Bool, held122) // opaque call: only private locals keep their facts
+  inhale acc(seen.map_Str_Bool, held122)
+  held123 := perm(glob_valoperCache().bptree_BPTree_root)
+  exhale acc(glob_valoperCache().bptree_BPTree_root, held123) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_root, held123)
+  held124 := perm(glob_valoperCache().bptree_BPTree_size)
+  exhale acc(glob_valoperCache().bptree_BPTree_size, held124) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_size, held124)
+  held125 := perm(glob_valoperCache().bptree_BPTree_fanout)
+  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held125) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held125)
+  held126 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held126) // opaque call: only private locals keep their facts
+  if (held126 > none) { inhale acc(BTree(glob_valoperCache()), held126) }
   label opq_w5
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w5](perm(BTree(opq_q0))))
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp140)
-  tmp152 := sysparams_GetValsetEntries()
+  unfold ClosureEnv(tmp115)
+  tmp127 := sysparams_GetValsetEntries()
   slot_reentry()
-  held153 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held153) // a call through an interface can re-enter and change this
-  if (held153 > none) { inhale acc(BTree(glob_valoperCache()), held153) }
-  held154 := perm(seen.map_Str_Bool)
-  exhale acc(seen.map_Str_Bool, held154) // opaque call: only private locals keep their facts
-  inhale acc(seen.map_Str_Bool, held154)
-  held155 := perm(glob_valoperCache().bptree_BPTree_root)
-  exhale acc(glob_valoperCache().bptree_BPTree_root, held155) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_root, held155)
-  held156 := perm(glob_valoperCache().bptree_BPTree_size)
-  exhale acc(glob_valoperCache().bptree_BPTree_size, held156) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_size, held156)
-  held157 := perm(glob_valoperCache().bptree_BPTree_fanout)
-  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held157) // opaque call: only private locals keep their facts
-  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held157)
-  held158 := perm(BTree(glob_valoperCache()))
-  exhale acc(BTree(glob_valoperCache()), held158) // opaque call: only private locals keep their facts
-  if (held158 > none) { inhale acc(BTree(glob_valoperCache()), held158) }
+  held128 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held128) // a call through an interface can re-enter and change this
+  if (held128 > none) { inhale acc(BTree(glob_valoperCache()), held128) }
+  held129 := perm(seen.map_Str_Bool)
+  exhale acc(seen.map_Str_Bool, held129) // opaque call: only private locals keep their facts
+  inhale acc(seen.map_Str_Bool, held129)
+  held130 := perm(glob_valoperCache().bptree_BPTree_root)
+  exhale acc(glob_valoperCache().bptree_BPTree_root, held130) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_root, held130)
+  held131 := perm(glob_valoperCache().bptree_BPTree_size)
+  exhale acc(glob_valoperCache().bptree_BPTree_size, held131) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_size, held131)
+  held132 := perm(glob_valoperCache().bptree_BPTree_fanout)
+  exhale acc(glob_valoperCache().bptree_BPTree_fanout, held132) // opaque call: only private locals keep their facts
+  inhale acc(glob_valoperCache().bptree_BPTree_fanout, held132)
+  held133 := perm(BTree(glob_valoperCache()))
+  exhale acc(BTree(glob_valoperCache()), held133) // opaque call: only private locals keep their facts
+  if (held133 > none) { inhale acc(BTree(glob_valoperCache()), held133) }
   label opq_w7
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w7](perm(BTree(opq_q0))))
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  tmp159 := tmp152
-  tmp160 := tmp159.slice_len
-  inhale 0 <= tmp160 && tmp160 <= 9223372036854775807
+  tmp134 := tmp127
+  tmp135 := tmp134.slice_len
+  inhale 0 <= tmp135 && tmp135 <= 9223372036854775807
   i_range := 0
-  tmp161 := perm(ClosureEnv(tmp140))
-  tmp162 := perm(tmp140.lit1_env_seen)
-  if (tmp162 > none) {
-    tmp163 := tmp140.lit1_env_seen
+  tmp136 := perm(ClosureEnv(tmp115))
+  tmp137 := perm(tmp115.lit1_env_seen)
+  if (tmp137 > none) {
+    tmp138 := tmp115.lit1_env_seen
   }
-  tmp164 := perm(tmp159.slice_arr)
-  tmp165 := perm(tmp159.slice_off)
-  tmp166 := perm(tmp159.slice_len)
-  tmp167 := perm(tmp159.slice_cap)
-  while (i_range < tmp160)
-    invariant tmp161 >= none && acc(ClosureEnv(tmp140), tmp161)
-    invariant tmp162 >= none && acc(tmp140.lit1_env_seen, tmp162)
-    invariant tmp162 > none ==> tmp140.lit1_env_seen == tmp163
-    invariant tmp164 >= none && acc(tmp159.slice_arr, tmp164)
-    invariant tmp165 >= none && acc(tmp159.slice_off, tmp165)
-    invariant tmp166 >= none && acc(tmp159.slice_len, tmp166)
-    invariant tmp167 >= none && acc(tmp159.slice_cap, tmp167)
-    invariant tmp159.slice_off >= 0 && 0 <= tmp159.slice_len && tmp159.slice_len <= tmp159.slice_cap
-    invariant forall q168: Int :: { aloc(tmp159.slice_arr, q168) } tmp159.slice_off <= q168 && q168 < tmp159.slice_off + tmp159.slice_cap ==> acc(aloc(tmp159.slice_arr, q168).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, tmp164)
-    invariant tmp160 == tmp159.slice_len
+  tmp139 := perm(tmp134.slice_arr)
+  tmp140 := perm(tmp134.slice_off)
+  tmp141 := perm(tmp134.slice_len)
+  tmp142 := perm(tmp134.slice_cap)
+  while (i_range < tmp135)
+    invariant tmp136 >= none && acc(ClosureEnv(tmp115), tmp136)
+    invariant tmp137 >= none && acc(tmp115.lit1_env_seen, tmp137)
+    invariant tmp137 > none ==> tmp115.lit1_env_seen == tmp138
+    invariant tmp139 >= none && acc(tmp134.slice_arr, tmp139)
+    invariant tmp140 >= none && acc(tmp134.slice_off, tmp140)
+    invariant tmp141 >= none && acc(tmp134.slice_len, tmp141)
+    invariant tmp142 >= none && acc(tmp134.slice_cap, tmp142)
+    invariant tmp134.slice_off >= 0 && 0 <= tmp134.slice_len && tmp134.slice_len <= tmp134.slice_cap
+    invariant forall q143: Int :: { aloc(tmp134.slice_arr, q143) } tmp134.slice_off <= q143 && q143 < tmp134.slice_off + tmp134.slice_cap ==> acc(aloc(tmp134.slice_arr, q143).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, tmp139)
+    invariant tmp135 == tmp134.slice_len
     invariant 0 <= i_range
   {
-    v := aloc(tmp159.slice_arr, tmp159.slice_off + i_range).elem_gno__X2Eland__p__sys__validators__v0_Validator_v
-    inhale 0 <= tmp160 && tmp160 <= 9223372036854775807
+    v := aloc(tmp134.slice_arr, tmp134.slice_off + i_range).elem_gno__X2Eland__p__sys__validators__v0_Validator_v
+    inhale 0 <= tmp135 && tmp135 <= 9223372036854775807
     if ((!(gno0p9_address_String(v.gno__X2Eland__p__sys__validators__v0_Validator_v_Address) in domain(seen.map_Str_Bool) ? seen.map_Str_Bool[gno0p9_address_String(v.gno__X2Eland__p__sys__validators__v0_Validator_v_Address)] : false))) {
       assume false // panic
     }
@@ -973,12 +1110,12 @@ method lit1(fval: Ref, lit1_unused1: Seq[Int], raw: Ref) returns (res0: Bool)
   ensures  ClosureEnv(fval)
 {
   var entry: cacheEntry_v
-  var tmp139: Seq[Int]
+  var tmp114: Seq[Int]
   unfold ClosureEnv(fval)
   assert typeOf(raw) == 1
   entry := unbox_cacheEntry(raw)
-  tmp139 := gno0p9_address_String(entry.cacheEntry_v_SigningAddress)
-  fval.lit1_env_seen.map_Str_Bool := fval.lit1_env_seen.map_Str_Bool[tmp139 := true]
+  tmp114 := gno0p9_address_String(entry.cacheEntry_v_SigningAddress)
+  fval.lit1_env_seen.map_Str_Bool := fval.lit1_env_seen.map_Str_Bool[tmp114 := true]
   res0 := false
   label ret_end
   fold ClosureEnv(fval)

@@ -796,9 +796,11 @@ method ReadOnlyTree_Remove(roTree: Ref, key: Seq[Int]) returns (value: Ref, remo
   assume false // panic
 }
 
-// ReadOnlyTree_getSafeValue: not translated, so it promises nothing
+// ReadOnlyTree_getSafeValue: not translated: its contract below is ASSUMED, not checked
 method ReadOnlyTree_getSafeValue(roTree: Ref, value: Ref)
   returns (res0: Ref)
+  requires acc(roTree.ReadOnlyTree_makeEntrySafeFn, 1/2)
+  ensures acc(roTree.ReadOnlyTree_makeEntrySafeFn, 1/2)
 
 // ReadOnlyTree_Iterate: not translated: its contract below is ASSUMED, not checked
 method ReadOnlyTree_Iterate(roTree: Ref, start: Seq[Int], end: Seq[Int], cb: Ref)

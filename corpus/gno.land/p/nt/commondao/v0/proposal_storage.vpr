@@ -341,6 +341,33 @@ function bptree_BPTree_Has(t: Ref, key: Seq[Int]): Bool
 function bptree_BPTree_Size(t: Ref): Int
   requires acc(BTree(t), wildcard)
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
 // seqid.ID.String turns an ID into its decimal text, reading nothing, so a
 // specification may name it. Nothing is claimed about the text itself.
 function seqid_ID_String(i: Int): Seq[Int]
@@ -352,14 +379,14 @@ method StorageVisitor_call(fval: Ref, p: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   ensures  ClosureEnv(fval)
 
-// Proposal, declared in another package
-adt Proposal_v {
-  Proposal_v_mk(Proposal_v_id: Int, Proposal_v_status: Seq[Int], Proposal_v_definition: Ref, Proposal_v_creator: Seq[Int], Proposal_v_record: Ref, Proposal_v_electorate: Ref, Proposal_v_statusReason: Seq[Int], Proposal_v_votingDeadline: time_Time_v, Proposal_v_createdAt: time_Time_v)
-}
-
 // time_Time, declared in another package
 adt time_Time_v {
   time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
+}
+
+// Proposal, declared in another package
+adt Proposal_v {
+  Proposal_v_mk(Proposal_v_id: Int, Proposal_v_status: Seq[Int], Proposal_v_definition: Ref, Proposal_v_creator: Seq[Int], Proposal_v_record: Ref, Proposal_v_electorate: Ref, Proposal_v_statusReason: Seq[Int], Proposal_v_votingDeadline: time_Time_v, Proposal_v_createdAt: time_Time_v)
 }
 
 // executionDef, declared in another package

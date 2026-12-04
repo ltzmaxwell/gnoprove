@@ -275,6 +275,50 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// ---- std/address ----
+// What the model takes on trust about an address.
+
+function gno0p9_address_IsValid(a: Seq[Int]): Bool
+
+// An address is its own string: the model makes string(a) and a.String()
+// the same key, which is what lets a balance be named either way.
+function gno0p9_address_String(a: Seq[Int]): Seq[Int]
+  ensures result == a
+
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -294,6 +338,82 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+// ---- md/format ----
+// Pure markdown formatting helpers from gno.land/p/moul/md/v0.
+// Every function takes immutable strings and returns a formatted string
+// without mutating caller state or re-entering. Verified on GnoVM by oracle/md.
+
+function md_Bold(text: Seq[Int]): Seq[Int]
+
+function md_Italic(text: Seq[Int]): Seq[Int]
+
+function md_Strikethrough(text: Seq[Int]): Seq[Int]
+
+function md_H1(text: Seq[Int]): Seq[Int]
+
+function md_H2(text: Seq[Int]): Seq[Int]
+
+function md_H3(text: Seq[Int]): Seq[Int]
+
+function md_H4(text: Seq[Int]): Seq[Int]
+
+function md_H5(text: Seq[Int]): Seq[Int]
+
+function md_H6(text: Seq[Int]): Seq[Int]
+
+function md_BulletItem(item: Seq[Int]): Seq[Int]
+
+function md_Blockquote(text: Seq[Int]): Seq[Int]
+
+function md_InlineCode(code: Seq[Int]): Seq[Int]
+
+function md_CodeBlock(content: Seq[Int]): Seq[Int]
+
+function md_LanguageCodeBlock(language: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_HorizontalRule(): Seq[Int]
+  ensures |result| > 0
+
+function md_Link(text: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_UserLink(user: Seq[Int]): Seq[Int]
+
+function md_Image(altText: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_Paragraph(content: Seq[Int]): Seq[Int]
+
+function md_CollapsibleSection(title: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_EscapeURL(url: Seq[Int]): Seq[Int]
+
+function md_EscapeText(text: Seq[Int]): Seq[Int]
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
 
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
@@ -336,19 +456,103 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
 // dao_ProposalRequest, declared in another package
 adt dao_ProposalRequest_v {
   dao_ProposalRequest_v_mk(dao_ProposalRequest_v_title: Seq[Int], dao_ProposalRequest_v_description: Seq[Int], dao_ProposalRequest_v_executor: Ref, dao_ProposalRequest_v_filter: Ref)
 }
 
-// addrset_Set, declared in another package
-adt addrset_Set_v {
-  addrset_Set_v_mk(addrset_Set_v_tree: avl_Tree_v)
-}
-
-// avl_Tree, declared in another package
-adt avl_Tree_v {
-  avl_Tree_v_mk(avl_Tree_v_node: Ref)
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
 // What a function value captured, and who may open it.
@@ -605,42 +809,27 @@ function strLit_dd798692560222ec(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l8(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l8(sk, i) } opqP_opq_l8(sk, i) >= none }
-  function opqP_opq_l17(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l17(sk, i) } opqP_opq_l17(sk, i) >= none }
-  function opqP_opq_l42(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l42(sk, i) } opqP_opq_l42(sk, i) >= none }
-  function opqP_opq_l48(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l48(sk, i) } opqP_opq_l48(sk, i) >= none }
-  function opqP_opq_l56(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l56(sk, i) } opqP_opq_l56(sk, i) >= none }
-  function opqP_opq_l62(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l62(sk, i) } opqP_opq_l62(sk, i) >= none }
-  function opqP_opq_l87(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l87(sk, i) } opqP_opq_l87(sk, i) >= none }
-  function opqP_opq_l93(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l93(sk, i) } opqP_opq_l93(sk, i) >= none }
-  function opqP_opq_l101(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l101(sk, i) } opqP_opq_l101(sk, i) >= none }
-  function opqP_opq_l107(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l107(sk, i) } opqP_opq_l107(sk, i) >= none }
+  function opqP_opq_l11(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l11(sk, i) } opqP_opq_l11(sk, i) >= none }
+  function opqP_opq_l20(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l20(sk, i) } opqP_opq_l20(sk, i) >= none }
+  function opqP_opq_l43(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l43(sk, i) } opqP_opq_l43(sk, i) >= none }
+  function opqP_opq_l49(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l49(sk, i) } opqP_opq_l49(sk, i) >= none }
+  function opqP_opq_l80(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l80(sk, i) } opqP_opq_l80(sk, i) >= none }
+  function opqP_opq_l86(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l86(sk, i) } opqP_opq_l86(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
 // NewSysParamStringsPropRequestWithTitle, declared in a sibling file: no contract, so it promises nothing
 method NewSysParamStringsPropRequestWithTitle(a0: Ref, a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: Seq[Int], a5: Ref)
   returns (r0: dao_ProposalRequest_v)
-// The package's own state; see globals.go.
-function globals(): Ref
-// runSubmittersGrants, declared in another file of this package.
-field glob_runSubmittersGrants: Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// gno0p9_address_String, declared in package gno0p9: no contract, so it promises nothing
-method gno0p9_address_String(a0: Seq[Int])
-  returns (r0: Seq[Int])
 // NewSysParamStringsPropRequestAddWithTitle, declared in a sibling file: no contract, so it promises nothing
 method NewSysParamStringsPropRequestAddWithTitle(a0: Ref, a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: Seq[Int], a5: Ref)
   returns (r0: dao_ProposalRequest_v)
@@ -651,126 +840,470 @@ method NewSysParamStringsPropRequestRemoveWithTitle(a0: Ref, a1: Seq[Int], a2: S
 method ProposeUnlockTransferRequest(cur: Ref) returns (res0: dao_ProposalRequest_v)
   ensures true
 {
-  var tmp0: Ref
-  var tmp2: dao_ProposalRequest_v
-  var opqh3: Ref
-  var opqh4: Int
-  var opqh5: Int
-  var opqh6: Int
-  var opqg7: Bool
-  var opqs8: Ref
-  tmp0 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp0.slice_off := 0
-  tmp0.slice_len := 0
-  tmp0.slice_cap := 0
-  inhale 0 <= tmp0.slice_len && tmp0.slice_len <= tmp0.slice_cap
-  inhale forall q1: Int :: { aloc(tmp0.slice_arr, q1) } 0 <= q1 && q1 < 0 ==> acc(aloc(tmp0.slice_arr, q1).elem_Str)
-  tmp2 := NewSysParamStringsPropRequestWithTitle(cur, Seq(98, 97, 110, 107), Seq(112), strLit_17900163c6733391(), strLit_284c223959d88d6c(), tmp0)
+  var tmp3: Ref
+  var tmp5: dao_ProposalRequest_v
+  var opqh6: Ref
+  var opqh7: Int
+  var opqh8: Int
+  var opqh9: Int
+  var opqg10: Bool
+  var opqs11: Ref
+  tmp3 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp3.slice_off := 0
+  tmp3.slice_len := 0
+  tmp3.slice_cap := 0
+  inhale 0 <= tmp3.slice_len && tmp3.slice_len <= tmp3.slice_cap
+  inhale forall q4: Int :: { aloc(tmp3.slice_arr, q4) } 0 <= q4 && q4 < 0 ==> acc(aloc(tmp3.slice_arr, q4).elem_Str)
+  tmp5 := NewSysParamStringsPropRequestWithTitle(cur, Seq(98, 97, 110, 107), Seq(112), strLit_17900163c6733391(), strLit_284c223959d88d6c(), tmp3)
   slot_reentry()
-  if (tmp0 != null) {
-    if (perm(tmp0.slice_arr) > none && perm(tmp0.slice_off) > none && perm(tmp0.slice_len) > none && perm(tmp0.slice_cap) > none) {
-      opqg7 := true
-      opqh3 := tmp0.slice_arr
-      opqh4 := tmp0.slice_off
-      opqh5 := tmp0.slice_len
-      opqh6 := tmp0.slice_cap
+  if (tmp3 != null) {
+    if (perm(tmp3.slice_arr) > none && perm(tmp3.slice_off) > none && perm(tmp3.slice_len) > none && perm(tmp3.slice_cap) > none) {
+      opqg10 := true
+      opqh6 := tmp3.slice_arr
+      opqh7 := tmp3.slice_off
+      opqh8 := tmp3.slice_len
+      opqh9 := tmp3.slice_cap
     } else {
-      opqg7 := false
-      opqh3 := null
-      opqh4 := 0
-      opqh5 := 0
-      opqh6 := 0
+      opqg10 := false
+      opqh6 := null
+      opqh7 := 0
+      opqh8 := 0
+      opqh9 := 0
     }
   } else {
-    opqg7 := false
-    opqh3 := null
-    opqh4 := 0
-    opqh5 := 0
-    opqh6 := 0
+    opqg10 := false
+    opqh6 := null
+    opqh7 := 0
+    opqh8 := 0
+    opqh9 := 0
   }
-  opqs8 := new()
-  if (opqg7) {
-    inhale (tmp0 != null ==> (forall hq1: Int :: { aloc(opqh3, hq1) } opqh4 <= hq1 && hq1 < opqh4 + opqh6 ==> opqP_opq_l8(opqs8, hq1) == perm(aloc(opqh3, hq1).elem_Str)))
-    label opq_l8 // a call with no contract can change this
-    exhale (tmp0 != null ==> (forall hq1: Int :: { aloc(opqh3, hq1) } opqh4 <= hq1 && hq1 < opqh4 + opqh6 ==> acc(aloc(opqh3, hq1).elem_Str, opqP_opq_l8(opqs8, hq1)))) // a call with no contract can change this
-    inhale (tmp0 != null ==> (forall hq1: Int :: { aloc(opqh3, hq1) } opqh4 <= hq1 && hq1 < opqh4 + opqh6 ==> acc(aloc(opqh3, hq1).elem_Str, opqP_opq_l8(opqs8, hq1))))
+  opqs11 := new()
+  if (opqg10) {
+    inhale (tmp3 != null ==> (forall hq1: Int :: { aloc(opqh6, hq1) } opqh7 <= hq1 && hq1 < opqh7 + opqh9 ==> opqP_opq_l11(opqs11, hq1) == perm(aloc(opqh6, hq1).elem_Str)))
+    label opq_l11 // a call with no contract can change this
+    exhale (tmp3 != null ==> (forall hq1: Int :: { aloc(opqh6, hq1) } opqh7 <= hq1 && hq1 < opqh7 + opqh9 ==> acc(aloc(opqh6, hq1).elem_Str, opqP_opq_l11(opqs11, hq1)))) // a call with no contract can change this
+    inhale (tmp3 != null ==> (forall hq1: Int :: { aloc(opqh6, hq1) } opqh7 <= hq1 && hq1 < opqh7 + opqh9 ==> acc(aloc(opqh6, hq1).elem_Str, opqP_opq_l11(opqs11, hq1))))
   } else {
-    exhale (tmp0 != null ==> (forall hq1: Int :: { aloc(tmp0.slice_arr, hq1) } tmp0.slice_off <= hq1 && hq1 < tmp0.slice_off + tmp0.slice_cap ==> acc(aloc(tmp0.slice_arr, hq1).elem_Str))) // a call with no contract can change this
-    inhale (tmp0 != null ==> (forall hq1: Int :: { aloc(tmp0.slice_arr, hq1) } tmp0.slice_off <= hq1 && hq1 < tmp0.slice_off + tmp0.slice_cap ==> acc(aloc(tmp0.slice_arr, hq1).elem_Str)))
+    exhale (tmp3 != null ==> (forall hq1: Int :: { aloc(tmp3.slice_arr, hq1) } tmp3.slice_off <= hq1 && hq1 < tmp3.slice_off + tmp3.slice_cap ==> acc(aloc(tmp3.slice_arr, hq1).elem_Str))) // a call with no contract can change this
+    inhale (tmp3 != null ==> (forall hq1: Int :: { aloc(tmp3.slice_arr, hq1) } tmp3.slice_off <= hq1 && hq1 < tmp3.slice_off + tmp3.slice_cap ==> acc(aloc(tmp3.slice_arr, hq1).elem_Str)))
   }
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp2
+  res0 := tmp5
 }
 
 method ProposeLockTransferRequest(cur: Ref) returns (res0: dao_ProposalRequest_v)
   ensures true
 {
-  var tmp9: Ref
-  var tmp11: dao_ProposalRequest_v
-  var opqh12: Ref
-  var opqh13: Int
-  var opqh14: Int
-  var opqh15: Int
-  var opqg16: Bool
-  var opqs17: Ref
-  var held18: Perm
-  tmp9 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp9.slice_off := 0
-  tmp9.slice_len := 1
-  tmp9.slice_cap := 1
-  inhale 0 <= tmp9.slice_len && tmp9.slice_len <= tmp9.slice_cap
-  inhale forall q10: Int :: { aloc(tmp9.slice_arr, q10) } 0 <= q10 && q10 < 1 ==> acc(aloc(tmp9.slice_arr, q10).elem_Str)
-  aloc(tmp9.slice_arr, 0).elem_Str := strLit_dcefcd182e7de8fa()
-  tmp11 := NewSysParamStringsPropRequestWithTitle(cur, Seq(98, 97, 110, 107), Seq(112), strLit_17900163c6733391(), strLit_10a0c6034e7d7599(), tmp9)
+  var tmp12: Ref
+  var tmp14: dao_ProposalRequest_v
+  var opqh15: Ref
+  var opqh16: Int
+  var opqh17: Int
+  var opqh18: Int
+  var opqg19: Bool
+  var opqs20: Ref
+  tmp12 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp12.slice_off := 0
+  tmp12.slice_len := 1
+  tmp12.slice_cap := 1
+  inhale 0 <= tmp12.slice_len && tmp12.slice_len <= tmp12.slice_cap
+  inhale forall q13: Int :: { aloc(tmp12.slice_arr, q13) } 0 <= q13 && q13 < 1 ==> acc(aloc(tmp12.slice_arr, q13).elem_Str)
+  aloc(tmp12.slice_arr, 0).elem_Str := strLit_dcefcd182e7de8fa()
+  tmp14 := NewSysParamStringsPropRequestWithTitle(cur, Seq(98, 97, 110, 107), Seq(112), strLit_17900163c6733391(), strLit_10a0c6034e7d7599(), tmp12)
   slot_reentry()
-  if (tmp9 != null) {
-    if (perm(tmp9.slice_arr) > none && perm(tmp9.slice_off) > none && perm(tmp9.slice_len) > none && perm(tmp9.slice_cap) > none) {
-      opqg16 := true
-      opqh12 := tmp9.slice_arr
-      opqh13 := tmp9.slice_off
-      opqh14 := tmp9.slice_len
-      opqh15 := tmp9.slice_cap
+  if (tmp12 != null) {
+    if (perm(tmp12.slice_arr) > none && perm(tmp12.slice_off) > none && perm(tmp12.slice_len) > none && perm(tmp12.slice_cap) > none) {
+      opqg19 := true
+      opqh15 := tmp12.slice_arr
+      opqh16 := tmp12.slice_off
+      opqh17 := tmp12.slice_len
+      opqh18 := tmp12.slice_cap
     } else {
-      opqg16 := false
-      opqh12 := null
-      opqh13 := 0
-      opqh14 := 0
-      opqh15 := 0
+      opqg19 := false
+      opqh15 := null
+      opqh16 := 0
+      opqh17 := 0
+      opqh18 := 0
     }
   } else {
-    opqg16 := false
-    opqh12 := null
-    opqh13 := 0
-    opqh14 := 0
-    opqh15 := 0
+    opqg19 := false
+    opqh15 := null
+    opqh16 := 0
+    opqh17 := 0
+    opqh18 := 0
   }
-  opqs17 := new()
-  if (opqg16) {
-    inhale (tmp9 != null ==> (forall hq3: Int :: { aloc(opqh12, hq3) } opqh13 <= hq3 && hq3 < opqh13 + opqh15 ==> opqP_opq_l17(opqs17, hq3) == perm(aloc(opqh12, hq3).elem_Str)))
-    label opq_l17 // a call with no contract can change this
-    exhale (tmp9 != null ==> (forall hq3: Int :: { aloc(opqh12, hq3) } opqh13 <= hq3 && hq3 < opqh13 + opqh15 ==> acc(aloc(opqh12, hq3).elem_Str, opqP_opq_l17(opqs17, hq3)))) // a call with no contract can change this
-    inhale (tmp9 != null ==> (forall hq3: Int :: { aloc(opqh12, hq3) } opqh13 <= hq3 && hq3 < opqh13 + opqh15 ==> acc(aloc(opqh12, hq3).elem_Str, opqP_opq_l17(opqs17, hq3))))
+  opqs20 := new()
+  if (opqg19) {
+    inhale (tmp12 != null ==> (forall hq3: Int :: { aloc(opqh15, hq3) } opqh16 <= hq3 && hq3 < opqh16 + opqh18 ==> opqP_opq_l20(opqs20, hq3) == perm(aloc(opqh15, hq3).elem_Str)))
+    label opq_l20 // a call with no contract can change this
+    exhale (tmp12 != null ==> (forall hq3: Int :: { aloc(opqh15, hq3) } opqh16 <= hq3 && hq3 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq3).elem_Str, opqP_opq_l20(opqs20, hq3)))) // a call with no contract can change this
+    inhale (tmp12 != null ==> (forall hq3: Int :: { aloc(opqh15, hq3) } opqh16 <= hq3 && hq3 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq3).elem_Str, opqP_opq_l20(opqs20, hq3))))
   } else {
-    exhale (tmp9 != null ==> (forall hq3: Int :: { aloc(tmp9.slice_arr, hq3) } tmp9.slice_off <= hq3 && hq3 < tmp9.slice_off + tmp9.slice_cap ==> acc(aloc(tmp9.slice_arr, hq3).elem_Str))) // a call with no contract can change this
-    inhale (tmp9 != null ==> (forall hq3: Int :: { aloc(tmp9.slice_arr, hq3) } tmp9.slice_off <= hq3 && hq3 < tmp9.slice_off + tmp9.slice_cap ==> acc(aloc(tmp9.slice_arr, hq3).elem_Str)))
+    exhale (tmp12 != null ==> (forall hq3: Int :: { aloc(tmp12.slice_arr, hq3) } tmp12.slice_off <= hq3 && hq3 < tmp12.slice_off + tmp12.slice_cap ==> acc(aloc(tmp12.slice_arr, hq3).elem_Str))) // a call with no contract can change this
+    inhale (tmp12 != null ==> (forall hq3: Int :: { aloc(tmp12.slice_arr, hq3) } tmp12.slice_off <= hq3 && hq3 < tmp12.slice_off + tmp12.slice_cap ==> acc(aloc(tmp12.slice_arr, hq3).elem_Str)))
   }
-  held18 := perm(globals().glob_runSubmittersGrants)
-  exhale acc(globals().glob_runSubmittersGrants, held18) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_runSubmittersGrants, held18)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp11
+  res0 := tmp14
 }
 
-// ProposeAddUnrestrictedAcctsRequest: not translated: its contract below is ASSUMED, not checked
-method ProposeAddUnrestrictedAcctsRequest(cur: Ref, addrs: Ref)
-  returns (res0: dao_ProposalRequest_v)
-  requires acc(addrs.slice_arr) && acc(addrs.slice_off) && acc(addrs.slice_len) && acc(addrs.slice_cap) && (forall q109: Int :: { aloc(addrs.slice_arr, q109) } addrs.slice_off <= q109 && q109 < addrs.slice_off + addrs.slice_cap ==> acc(aloc(addrs.slice_arr, q109).elem_Str))
+method ProposeAddUnrestrictedAcctsRequest(cur: Ref, addrs: Ref) returns (res0: dao_ProposalRequest_v)
+  requires acc(addrs.slice_arr) && acc(addrs.slice_off) && acc(addrs.slice_len) && acc(addrs.slice_cap) && (forall q21: Int :: { aloc(addrs.slice_arr, q21) } addrs.slice_off <= q21 && q21 < addrs.slice_off + addrs.slice_cap ==> acc(aloc(addrs.slice_arr, q21).elem_Str))
+  requires addrs.slice_len >= 0 && addrs.slice_off >= 0 && addrs.slice_len <= addrs.slice_cap
+{
+  var tmp22: Ref
+  var addrStrings: Ref
+  var tmp24: Ref
+  var tmp25: Int
+  var i_range: Int
+  var tmp26: Perm
+  var tmp27: Perm
+  var tmp28: Perm
+  var tmp29: Perm
+  var tmp31: Perm
+  var tmp32: Perm
+  var tmp33: Perm
+  var tmp34: Perm
+  var addr: Seq[Int]
+  var s: Seq[Int]
+  var tmp36: Ref
+  var tmp37: dao_ProposalRequest_v
+  var opqh38: Ref
+  var opqh39: Int
+  var opqh40: Int
+  var opqh41: Int
+  var opqg42: Bool
+  var opqs43: Ref
+  var opqh44: Ref
+  var opqh45: Int
+  var opqh46: Int
+  var opqh47: Int
+  var opqg48: Bool
+  var opqs49: Ref
+  var held50: Perm
+  var held51: Perm
+  var held52: Perm
+  var held53: Perm
+  var held54: Perm
+  var held55: Perm
+  var held56: Perm
+  var held57: Perm
+  inhale 0 <= addrs.slice_len && addrs.slice_len <= 9223372036854775807
+  tmp22 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp22.slice_off := 0
+  tmp22.slice_len := 0
+  tmp22.slice_cap := addrs.slice_len
+  inhale 0 <= tmp22.slice_len && tmp22.slice_len <= tmp22.slice_cap
+  inhale forall q23: Int :: { aloc(tmp22.slice_arr, q23) } 0 <= q23 && q23 < addrs.slice_len ==> acc(aloc(tmp22.slice_arr, q23).elem_Str)
+  addrStrings := tmp22
+  tmp24 := addrs
+  tmp25 := tmp24.slice_len
+  inhale 0 <= tmp25 && tmp25 <= 9223372036854775807
+  i_range := 0
+  tmp26 := perm(tmp24.slice_arr)
+  tmp27 := perm(tmp24.slice_off)
+  tmp28 := perm(tmp24.slice_len)
+  tmp29 := perm(tmp24.slice_cap)
+  tmp31 := perm(addrStrings.slice_arr)
+  tmp32 := perm(addrStrings.slice_off)
+  tmp33 := perm(addrStrings.slice_len)
+  tmp34 := perm(addrStrings.slice_cap)
+  while (i_range < tmp25)
+    invariant tmp26 >= none && acc(tmp24.slice_arr, tmp26)
+    invariant tmp27 >= none && acc(tmp24.slice_off, tmp27)
+    invariant tmp28 >= none && acc(tmp24.slice_len, tmp28)
+    invariant tmp29 >= none && acc(tmp24.slice_cap, tmp29)
+    invariant tmp24.slice_off >= 0 && 0 <= tmp24.slice_len && tmp24.slice_len <= tmp24.slice_cap
+    invariant forall q30: Int :: { aloc(tmp24.slice_arr, q30) } tmp24.slice_off <= q30 && q30 < tmp24.slice_off + tmp24.slice_cap ==> acc(aloc(tmp24.slice_arr, q30).elem_Str, tmp26)
+    invariant tmp25 == tmp24.slice_len
+    invariant tmp31 >= none && acc(addrStrings.slice_arr, tmp31)
+    invariant tmp32 >= none && acc(addrStrings.slice_off, tmp32)
+    invariant tmp33 >= none && acc(addrStrings.slice_len, tmp33)
+    invariant tmp34 >= none && acc(addrStrings.slice_cap, tmp34)
+    invariant addrStrings.slice_off >= 0 && 0 <= addrStrings.slice_len && addrStrings.slice_len <= addrStrings.slice_cap
+    invariant forall q35: Int :: { aloc(addrStrings.slice_arr, q35) } addrStrings.slice_off <= q35 && q35 < addrStrings.slice_off + addrStrings.slice_cap ==> acc(aloc(addrStrings.slice_arr, q35).elem_Str, tmp31)
+    invariant 0 <= i_range
+  {
+    addr := aloc(tmp24.slice_arr, tmp24.slice_off + i_range).elem_Str
+    inhale 0 <= tmp25 && tmp25 <= 9223372036854775807
+    s := gno0p9_address_String(addr)
+    tmp36 := appendStr(addrStrings, s)
+    addrStrings := tmp36
+    i_range := i_range + 1
+  }
+  tmp37 := NewSysParamStringsPropRequestAddWithTitle(cur, Seq(97, 117, 116, 104), Seq(112), strLit_2ccaa1a9ad79f74c(), strLit_62c72739610ac907(), addrStrings)
+  slot_reentry()
+  if (addrStrings != null) {
+    if (perm(addrStrings.slice_arr) > none && perm(addrStrings.slice_off) > none && perm(addrStrings.slice_len) > none && perm(addrStrings.slice_cap) > none) {
+      opqg42 := true
+      opqh38 := addrStrings.slice_arr
+      opqh39 := addrStrings.slice_off
+      opqh40 := addrStrings.slice_len
+      opqh41 := addrStrings.slice_cap
+    } else {
+      opqg42 := false
+      opqh38 := null
+      opqh39 := 0
+      opqh40 := 0
+      opqh41 := 0
+    }
+  } else {
+    opqg42 := false
+    opqh38 := null
+    opqh39 := 0
+    opqh40 := 0
+    opqh41 := 0
+  }
+  opqs43 := new()
+  if (opqg42) {
+    inhale (addrStrings != null ==> (forall hq5: Int :: { aloc(opqh38, hq5) } opqh39 <= hq5 && hq5 < opqh39 + opqh41 ==> opqP_opq_l43(opqs43, hq5) == perm(aloc(opqh38, hq5).elem_Str)))
+    label opq_l43 // a call with no contract can change this
+    exhale (addrStrings != null ==> (forall hq5: Int :: { aloc(opqh38, hq5) } opqh39 <= hq5 && hq5 < opqh39 + opqh41 ==> acc(aloc(opqh38, hq5).elem_Str, opqP_opq_l43(opqs43, hq5)))) // a call with no contract can change this
+    inhale (addrStrings != null ==> (forall hq5: Int :: { aloc(opqh38, hq5) } opqh39 <= hq5 && hq5 < opqh39 + opqh41 ==> acc(aloc(opqh38, hq5).elem_Str, opqP_opq_l43(opqs43, hq5))))
+  } else {
+    exhale (addrStrings != null ==> (forall hq5: Int :: { aloc(addrStrings.slice_arr, hq5) } addrStrings.slice_off <= hq5 && hq5 < addrStrings.slice_off + addrStrings.slice_cap ==> acc(aloc(addrStrings.slice_arr, hq5).elem_Str))) // a call with no contract can change this
+    inhale (addrStrings != null ==> (forall hq5: Int :: { aloc(addrStrings.slice_arr, hq5) } addrStrings.slice_off <= hq5 && hq5 < addrStrings.slice_off + addrStrings.slice_cap ==> acc(aloc(addrStrings.slice_arr, hq5).elem_Str)))
+  }
+  if (addrs != null) {
+    if (perm(addrs.slice_arr) > none && perm(addrs.slice_off) > none && perm(addrs.slice_len) > none && perm(addrs.slice_cap) > none) {
+      opqg48 := true
+      opqh44 := addrs.slice_arr
+      opqh45 := addrs.slice_off
+      opqh46 := addrs.slice_len
+      opqh47 := addrs.slice_cap
+    } else {
+      opqg48 := false
+      opqh44 := null
+      opqh45 := 0
+      opqh46 := 0
+      opqh47 := 0
+    }
+  } else {
+    opqg48 := false
+    opqh44 := null
+    opqh45 := 0
+    opqh46 := 0
+    opqh47 := 0
+  }
+  opqs49 := new()
+  if (opqg48) {
+    inhale (forall q21: Int :: { aloc(opqh44, q21) } opqh45 <= q21 && q21 < opqh45 + opqh47 ==> opqP_opq_l49(opqs49, q21) == perm(aloc(opqh44, q21).elem_Str))
+    label opq_l49 // a call through an interface can re-enter and change this
+    exhale (forall q21: Int :: { aloc(opqh44, q21) } opqh45 <= q21 && q21 < opqh45 + opqh47 ==> acc(aloc(opqh44, q21).elem_Str, opqP_opq_l49(opqs49, q21))) // a call through an interface can re-enter and change this
+    inhale (forall q21: Int :: { aloc(opqh44, q21) } opqh45 <= q21 && q21 < opqh45 + opqh47 ==> acc(aloc(opqh44, q21).elem_Str, opqP_opq_l49(opqs49, q21)))
+  } else {
+    exhale (forall q21: Int :: { aloc(addrs.slice_arr, q21) } addrs.slice_off <= q21 && q21 < addrs.slice_off + addrs.slice_cap ==> acc(aloc(addrs.slice_arr, q21).elem_Str)) // a call through an interface can re-enter and change this
+    inhale (forall q21: Int :: { aloc(addrs.slice_arr, q21) } addrs.slice_off <= q21 && q21 < addrs.slice_off + addrs.slice_cap ==> acc(aloc(addrs.slice_arr, q21).elem_Str))
+  }
+  held50 := perm(addrs.slice_arr)
+  exhale acc(addrs.slice_arr, held50) // a call through an interface can re-enter and change this
+  inhale acc(addrs.slice_arr, held50)
+  held51 := perm(addrs.slice_cap)
+  exhale acc(addrs.slice_cap, held51) // a call through an interface can re-enter and change this
+  inhale acc(addrs.slice_cap, held51)
+  held52 := perm(addrs.slice_len)
+  exhale acc(addrs.slice_len, held52) // a call through an interface can re-enter and change this
+  inhale acc(addrs.slice_len, held52)
+  held53 := perm(addrs.slice_off)
+  exhale acc(addrs.slice_off, held53) // a call through an interface can re-enter and change this
+  inhale acc(addrs.slice_off, held53)
+  inhale addrs.slice_off >= 0 && 0 <= addrs.slice_len && addrs.slice_len <= addrs.slice_cap
+  held54 := perm(addrs.slice_arr)
+  exhale acc(addrs.slice_arr, held54) // opaque call: only private locals keep their facts
+  inhale acc(addrs.slice_arr, held54)
+  held55 := perm(addrs.slice_cap)
+  exhale acc(addrs.slice_cap, held55) // opaque call: only private locals keep their facts
+  inhale acc(addrs.slice_cap, held55)
+  held56 := perm(addrs.slice_len)
+  exhale acc(addrs.slice_len, held56) // opaque call: only private locals keep their facts
+  inhale acc(addrs.slice_len, held56)
+  held57 := perm(addrs.slice_off)
+  exhale acc(addrs.slice_off, held57) // opaque call: only private locals keep their facts
+  inhale acc(addrs.slice_off, held57)
+  label opq_w3
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
+  res0 := tmp37
+}
 
-// ProposeRemoveUnrestrictedAcctsRequest: not translated: its contract below is ASSUMED, not checked
-method ProposeRemoveUnrestrictedAcctsRequest(cur: Ref, addrs: Ref)
-  returns (res0: dao_ProposalRequest_v)
-  requires acc(addrs.slice_arr) && acc(addrs.slice_off) && acc(addrs.slice_len) && acc(addrs.slice_cap) && (forall q110: Int :: { aloc(addrs.slice_arr, q110) } addrs.slice_off <= q110 && q110 < addrs.slice_off + addrs.slice_cap ==> acc(aloc(addrs.slice_arr, q110).elem_Str))
+method ProposeRemoveUnrestrictedAcctsRequest(cur: Ref, addrs: Ref) returns (res0: dao_ProposalRequest_v)
+  requires acc(addrs.slice_arr) && acc(addrs.slice_off) && acc(addrs.slice_len) && acc(addrs.slice_cap) && (forall q58: Int :: { aloc(addrs.slice_arr, q58) } addrs.slice_off <= q58 && q58 < addrs.slice_off + addrs.slice_cap ==> acc(aloc(addrs.slice_arr, q58).elem_Str))
+  requires addrs.slice_len >= 0 && addrs.slice_off >= 0 && addrs.slice_len <= addrs.slice_cap
+{
+  var tmp59: Ref
+  var addrStrings: Ref
+  var tmp61: Ref
+  var tmp62: Int
+  var i_range: Int
+  var tmp63: Perm
+  var tmp64: Perm
+  var tmp65: Perm
+  var tmp66: Perm
+  var tmp68: Perm
+  var tmp69: Perm
+  var tmp70: Perm
+  var tmp71: Perm
+  var addr: Seq[Int]
+  var s: Seq[Int]
+  var tmp73: Ref
+  var tmp74: dao_ProposalRequest_v
+  var opqh75: Ref
+  var opqh76: Int
+  var opqh77: Int
+  var opqh78: Int
+  var opqg79: Bool
+  var opqs80: Ref
+  var opqh81: Ref
+  var opqh82: Int
+  var opqh83: Int
+  var opqh84: Int
+  var opqg85: Bool
+  var opqs86: Ref
+  var held87: Perm
+  var held88: Perm
+  var held89: Perm
+  var held90: Perm
+  var held91: Perm
+  var held92: Perm
+  var held93: Perm
+  var held94: Perm
+  inhale 0 <= addrs.slice_len && addrs.slice_len <= 9223372036854775807
+  tmp59 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp59.slice_off := 0
+  tmp59.slice_len := 0
+  tmp59.slice_cap := addrs.slice_len
+  inhale 0 <= tmp59.slice_len && tmp59.slice_len <= tmp59.slice_cap
+  inhale forall q60: Int :: { aloc(tmp59.slice_arr, q60) } 0 <= q60 && q60 < addrs.slice_len ==> acc(aloc(tmp59.slice_arr, q60).elem_Str)
+  addrStrings := tmp59
+  tmp61 := addrs
+  tmp62 := tmp61.slice_len
+  inhale 0 <= tmp62 && tmp62 <= 9223372036854775807
+  i_range := 0
+  tmp63 := perm(tmp61.slice_arr)
+  tmp64 := perm(tmp61.slice_off)
+  tmp65 := perm(tmp61.slice_len)
+  tmp66 := perm(tmp61.slice_cap)
+  tmp68 := perm(addrStrings.slice_arr)
+  tmp69 := perm(addrStrings.slice_off)
+  tmp70 := perm(addrStrings.slice_len)
+  tmp71 := perm(addrStrings.slice_cap)
+  while (i_range < tmp62)
+    invariant tmp63 >= none && acc(tmp61.slice_arr, tmp63)
+    invariant tmp64 >= none && acc(tmp61.slice_off, tmp64)
+    invariant tmp65 >= none && acc(tmp61.slice_len, tmp65)
+    invariant tmp66 >= none && acc(tmp61.slice_cap, tmp66)
+    invariant tmp61.slice_off >= 0 && 0 <= tmp61.slice_len && tmp61.slice_len <= tmp61.slice_cap
+    invariant forall q67: Int :: { aloc(tmp61.slice_arr, q67) } tmp61.slice_off <= q67 && q67 < tmp61.slice_off + tmp61.slice_cap ==> acc(aloc(tmp61.slice_arr, q67).elem_Str, tmp63)
+    invariant tmp62 == tmp61.slice_len
+    invariant tmp68 >= none && acc(addrStrings.slice_arr, tmp68)
+    invariant tmp69 >= none && acc(addrStrings.slice_off, tmp69)
+    invariant tmp70 >= none && acc(addrStrings.slice_len, tmp70)
+    invariant tmp71 >= none && acc(addrStrings.slice_cap, tmp71)
+    invariant addrStrings.slice_off >= 0 && 0 <= addrStrings.slice_len && addrStrings.slice_len <= addrStrings.slice_cap
+    invariant forall q72: Int :: { aloc(addrStrings.slice_arr, q72) } addrStrings.slice_off <= q72 && q72 < addrStrings.slice_off + addrStrings.slice_cap ==> acc(aloc(addrStrings.slice_arr, q72).elem_Str, tmp68)
+    invariant 0 <= i_range
+  {
+    addr := aloc(tmp61.slice_arr, tmp61.slice_off + i_range).elem_Str
+    inhale 0 <= tmp62 && tmp62 <= 9223372036854775807
+    s := gno0p9_address_String(addr)
+    tmp73 := appendStr(addrStrings, s)
+    addrStrings := tmp73
+    i_range := i_range + 1
+  }
+  tmp74 := NewSysParamStringsPropRequestRemoveWithTitle(cur, Seq(97, 117, 116, 104), Seq(112), strLit_2ccaa1a9ad79f74c(), strLit_dd798692560222ec(), addrStrings)
+  slot_reentry()
+  if (addrStrings != null) {
+    if (perm(addrStrings.slice_arr) > none && perm(addrStrings.slice_off) > none && perm(addrStrings.slice_len) > none && perm(addrStrings.slice_cap) > none) {
+      opqg79 := true
+      opqh75 := addrStrings.slice_arr
+      opqh76 := addrStrings.slice_off
+      opqh77 := addrStrings.slice_len
+      opqh78 := addrStrings.slice_cap
+    } else {
+      opqg79 := false
+      opqh75 := null
+      opqh76 := 0
+      opqh77 := 0
+      opqh78 := 0
+    }
+  } else {
+    opqg79 := false
+    opqh75 := null
+    opqh76 := 0
+    opqh77 := 0
+    opqh78 := 0
+  }
+  opqs80 := new()
+  if (opqg79) {
+    inhale (addrStrings != null ==> (forall hq11: Int :: { aloc(opqh75, hq11) } opqh76 <= hq11 && hq11 < opqh76 + opqh78 ==> opqP_opq_l80(opqs80, hq11) == perm(aloc(opqh75, hq11).elem_Str)))
+    label opq_l80 // a call with no contract can change this
+    exhale (addrStrings != null ==> (forall hq11: Int :: { aloc(opqh75, hq11) } opqh76 <= hq11 && hq11 < opqh76 + opqh78 ==> acc(aloc(opqh75, hq11).elem_Str, opqP_opq_l80(opqs80, hq11)))) // a call with no contract can change this
+    inhale (addrStrings != null ==> (forall hq11: Int :: { aloc(opqh75, hq11) } opqh76 <= hq11 && hq11 < opqh76 + opqh78 ==> acc(aloc(opqh75, hq11).elem_Str, opqP_opq_l80(opqs80, hq11))))
+  } else {
+    exhale (addrStrings != null ==> (forall hq11: Int :: { aloc(addrStrings.slice_arr, hq11) } addrStrings.slice_off <= hq11 && hq11 < addrStrings.slice_off + addrStrings.slice_cap ==> acc(aloc(addrStrings.slice_arr, hq11).elem_Str))) // a call with no contract can change this
+    inhale (addrStrings != null ==> (forall hq11: Int :: { aloc(addrStrings.slice_arr, hq11) } addrStrings.slice_off <= hq11 && hq11 < addrStrings.slice_off + addrStrings.slice_cap ==> acc(aloc(addrStrings.slice_arr, hq11).elem_Str)))
+  }
+  if (addrs != null) {
+    if (perm(addrs.slice_arr) > none && perm(addrs.slice_off) > none && perm(addrs.slice_len) > none && perm(addrs.slice_cap) > none) {
+      opqg85 := true
+      opqh81 := addrs.slice_arr
+      opqh82 := addrs.slice_off
+      opqh83 := addrs.slice_len
+      opqh84 := addrs.slice_cap
+    } else {
+      opqg85 := false
+      opqh81 := null
+      opqh82 := 0
+      opqh83 := 0
+      opqh84 := 0
+    }
+  } else {
+    opqg85 := false
+    opqh81 := null
+    opqh82 := 0
+    opqh83 := 0
+    opqh84 := 0
+  }
+  opqs86 := new()
+  if (opqg85) {
+    inhale (forall q50: Int :: { aloc(opqh81, q50) } opqh82 <= q50 && q50 < opqh82 + opqh84 ==> opqP_opq_l86(opqs86, q50) == perm(aloc(opqh81, q50).elem_Str))
+    label opq_l86 // a call through an interface can re-enter and change this
+    exhale (forall q50: Int :: { aloc(opqh81, q50) } opqh82 <= q50 && q50 < opqh82 + opqh84 ==> acc(aloc(opqh81, q50).elem_Str, opqP_opq_l86(opqs86, q50))) // a call through an interface can re-enter and change this
+    inhale (forall q50: Int :: { aloc(opqh81, q50) } opqh82 <= q50 && q50 < opqh82 + opqh84 ==> acc(aloc(opqh81, q50).elem_Str, opqP_opq_l86(opqs86, q50)))
+  } else {
+    exhale (forall q50: Int :: { aloc(addrs.slice_arr, q50) } addrs.slice_off <= q50 && q50 < addrs.slice_off + addrs.slice_cap ==> acc(aloc(addrs.slice_arr, q50).elem_Str)) // a call through an interface can re-enter and change this
+    inhale (forall q50: Int :: { aloc(addrs.slice_arr, q50) } addrs.slice_off <= q50 && q50 < addrs.slice_off + addrs.slice_cap ==> acc(aloc(addrs.slice_arr, q50).elem_Str))
+  }
+  held87 := perm(addrs.slice_arr)
+  exhale acc(addrs.slice_arr, held87) // a call through an interface can re-enter and change this
+  inhale acc(addrs.slice_arr, held87)
+  held88 := perm(addrs.slice_cap)
+  exhale acc(addrs.slice_cap, held88) // a call through an interface can re-enter and change this
+  inhale acc(addrs.slice_cap, held88)
+  held89 := perm(addrs.slice_len)
+  exhale acc(addrs.slice_len, held89) // a call through an interface can re-enter and change this
+  inhale acc(addrs.slice_len, held89)
+  held90 := perm(addrs.slice_off)
+  exhale acc(addrs.slice_off, held90) // a call through an interface can re-enter and change this
+  inhale acc(addrs.slice_off, held90)
+  inhale addrs.slice_off >= 0 && 0 <= addrs.slice_len && addrs.slice_len <= addrs.slice_cap
+  held91 := perm(addrs.slice_arr)
+  exhale acc(addrs.slice_arr, held91) // opaque call: only private locals keep their facts
+  inhale acc(addrs.slice_arr, held91)
+  held92 := perm(addrs.slice_cap)
+  exhale acc(addrs.slice_cap, held92) // opaque call: only private locals keep their facts
+  inhale acc(addrs.slice_cap, held92)
+  held93 := perm(addrs.slice_len)
+  exhale acc(addrs.slice_len, held93) // opaque call: only private locals keep their facts
+  inhale acc(addrs.slice_len, held93)
+  held94 := perm(addrs.slice_off)
+  exhale acc(addrs.slice_off, held94) // opaque call: only private locals keep their facts
+  inhale acc(addrs.slice_off, held94)
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  res0 := tmp74
+}

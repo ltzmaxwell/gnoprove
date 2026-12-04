@@ -354,6 +354,14 @@ function bptree_BPTree_Has(t: Ref, key: Seq[Int]): Bool
 function bptree_BPTree_Size(t: Ref): Int
   requires acc(BTree(t), wildcard)
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -395,6 +403,114 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -415,14 +531,32 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
 
-// Board, declared in another package
-adt Board_v {
-  Board_v_mk(Board_v_ID: Int, Board_v_Name: Seq[Int], Board_v_Aliases: Ref, Board_v_Readonly: Bool, Board_v_Threads: Ref, Board_v_ThreadsSequence: Ref, Board_v_Permissions: Ref, Board_v_Creator: Seq[Int], Board_v_Meta: Ref, Board_v_CreatedAt: time_Time_v, Board_v_UpdatedAt: time_Time_v)
-}
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // time_Time, declared in another package
 adt time_Time_v {
   time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
+}
+
+// Board, declared in another package
+adt Board_v {
+  Board_v_mk(Board_v_ID: Int, Board_v_Name: Seq[Int], Board_v_Aliases: Ref, Board_v_Readonly: Bool, Board_v_Threads: Ref, Board_v_ThreadsSequence: Ref, Board_v_Permissions: Ref, Board_v_Creator: Seq[Int], Board_v_Meta: Ref, Board_v_CreatedAt: time_Time_v, Board_v_UpdatedAt: time_Time_v)
 }
 
 // postStorage, declared in another package
@@ -668,9 +802,6 @@ domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EBoard {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EBoard(): Ref
   axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EBoard() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2EBoard()) == 4 }
 }
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
-  returns (r0: Ref)
 // a =gno.land/p/translated/boards.ID seen as an interface: injective, and tagged =gno.land/p/translated/boards.ID alone, not as its underlying type
 domain BoxNamed_ID {
   function boxN_ID(v: Int): Ref
@@ -689,25 +820,42 @@ method bptree_BPTree_IterateByOffset(a0: Ref, a1: Int, a2: Int, a3: Ref)
 // ID_Key, declared in a sibling file: no contract, so it promises nothing
 method ID_Key(a0: Int)
   returns (r0: Seq[Int])
-// strings_ToLower, declared in package strings: no contract, so it promises nothing
-method strings_ToLower(a0: Seq[Int])
-  returns (r0: Seq[Int])
 
 method NewStorage() returns (res0: Ref)
   ensures res0 != null
 {
-  var tmp0: Ref
-  var tmp1: Ref
-  var tmp2: Ref
-  tmp0 := bptree_NewBPTree32()
+  var tmp3: Ref
+  var tmp4: Ref
+  var tmp5: Ref
+  tmp3 := bptree_NewBPTree32()
   slot_reentry()
-  tmp1 := bptree_NewBPTree32()
+  tmp4 := bptree_NewBPTree32()
   slot_reentry()
-  tmp2 := new(anon580edadcb0a65cbe_byID, anon580edadcb0a65cbe_byName)
-  inhale typeOf(tmp2) == 1
-  tmp2.anon580edadcb0a65cbe_byID := tmp0
-  tmp2.anon580edadcb0a65cbe_byName := tmp1
-  res0 := (tmp2 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2Estorage() : tmp2)
+  tmp5 := new(anon580edadcb0a65cbe_byID, anon580edadcb0a65cbe_byName)
+  inhale typeOf(tmp5) == 1
+  tmp5.anon580edadcb0a65cbe_byID := tmp3
+  tmp5.anon580edadcb0a65cbe_byName := tmp4
+  res0 := (tmp5 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards_X2Estorage() : tmp5)
+}
+
+method storage_GetByName(s: storage_v, name: Seq[Int]) returns (res0: Ref, res1: Bool)
+  requires acc(BTree(s.storage_v_byID), 1/2) && acc(BTree(s.storage_v_byName), 1/2)
+  ensures acc(BTree(s.storage_v_byID), 1/2) && acc(BTree(s.storage_v_byName), 1/2)
+{
+  var tmp101: Seq[Int]
+  var key: Seq[Int]
+  var v: Ref
+  tmp101 := makeBoardNameKey(name)
+  key := tmp101
+  v := bptree_BPTree_Get(s.storage_v_byName, key)
+  if ((v == null)) {
+    res0 := null
+    res1 := false
+    goto ret_end
+  }
+  assert typeOf(v) == 5
+  res0, res1 := storage_Get(s, unboxInt(v))
+  label ret_end
 }
 
 method storage_Size(s: storage_v) returns (res0: Int)
@@ -719,9 +867,9 @@ method storage_Size(s: storage_v) returns (res0: Int)
 
 method makeBoardKey(boardID: Int) returns (res0: Seq[Int])
 {
-  var tmp902: Seq[Int]
+  var tmp517: Seq[Int]
   inhale inU64(boardID)
-  tmp902 := ID_Key(boardID)
+  tmp517 := ID_Key(boardID)
   slot_reentry()
   label opq_w1
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
@@ -729,24 +877,15 @@ method makeBoardKey(boardID: Int) returns (res0: Seq[Int])
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp902
+  res0 := tmp517
 }
 
 method makeBoardNameKey(name: Seq[Int]) returns (res0: Seq[Int])
 {
   var name_l: Seq[Int]
-  var tmp903: Seq[Int]
   name_l := name
   name_l := strings_TrimSpace(name_l)
-  tmp903 := strings_ToLower(name_l)
-  slot_reentry()
-  label opq_w3
-  exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := tmp903
+  res0 := strings_ToLower(name_l)
 }
 
 // storage_Get: not translated: its contract below is ASSUMED, not checked
@@ -754,12 +893,6 @@ method storage_Get(s: storage_v, boardID: Int)
   returns (res0: Ref, res1: Bool)
   requires acc(BTree(s.storage_v_byID), 1/2)
   ensures acc(BTree(s.storage_v_byID), 1/2) && ((res1 ==> res0 != null))
-
-// storage_GetByName: not translated: its contract below is ASSUMED, not checked
-method storage_GetByName(s: storage_v, name: Seq[Int])
-  returns (res0: Ref, res1: Bool)
-  requires acc(BTree(s.storage_v_byID), 1/2) && acc(BTree(s.storage_v_byName), 1/2)
-  ensures acc(BTree(s.storage_v_byID), 1/2) && acc(BTree(s.storage_v_byName), 1/2)
 
 // storage_Remove: not translated, so it promises nothing
 method storage_Remove(s: Ref, boardID: Int)

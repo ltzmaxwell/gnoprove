@@ -286,10 +286,17 @@ adt printer_v {
 }
 
 // errMsg: heap fields for *errMsg, an ADT for errMsg by value
-field errMsg_msg: Seq[Int]
 adt errMsg_v {
   errMsg_v_mk(errMsg_v_msg: Seq[Int])
 }
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
 
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
@@ -310,6 +317,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
@@ -351,6 +376,105 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
+
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// anon3b5f8db2659cda0e, an anonymous struct, keyed by its fields
+adt anon3b5f8db2659cda0e_v {
+  anon3b5f8db2659cda0e_v_mk(anon3b5f8db2659cda0e_v_buf: Ref)
+}
+
+// anon5e9884839cce3903, an anonymous struct, keyed by its fields
+adt anon5e9884839cce3903_v {
+  anon5e9884839cce3903_v_mk(anon5e9884839cce3903_v_msg: Seq[Int])
+}
 
 // strings_Builder, declared in another package
 adt strings_Builder_v {
@@ -669,186 +793,10 @@ function strLit_4dd640e5b37ba1d8(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l8(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l8(sk, i) } opqP_opq_l8(sk, i) >= none }
-  function opqP_opq_l18(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l18(sk, i) } opqP_opq_l18(sk, i) >= none }
-  function opqP_opq_l76(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l76(sk, i) } opqP_opq_l76(sk, i) >= none }
-  function opqP_opq_l84(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l84(sk, i) } opqP_opq_l84(sk, i) >= none }
-  function opqP_opq_l93(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l93(sk, i) } opqP_opq_l93(sk, i) >= none }
-  function opqP_opq_l170(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l170(sk, i) } opqP_opq_l170(sk, i) >= none }
-  function opqP_opq_l177(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l177(sk, i) } opqP_opq_l177(sk, i) >= none }
-  function opqP_opq_l189(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l189(sk, i) } opqP_opq_l189(sk, i) >= none }
-  function opqP_opq_l198(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l198(sk, i) } opqP_opq_l198(sk, i) >= none }
-  function opqP_opq_l208(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l208(sk, i) } opqP_opq_l208(sk, i) >= none }
-  function opqP_opq_l218(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l218(sk, i) } opqP_opq_l218(sk, i) >= none }
-  function opqP_opq_l228(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l228(sk, i) } opqP_opq_l228(sk, i) >= none }
-  function opqP_opq_l238(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l238(sk, i) } opqP_opq_l238(sk, i) >= none }
-  function opqP_opq_l248(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l248(sk, i) } opqP_opq_l248(sk, i) >= none }
-  function opqP_opq_l258(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l258(sk, i) } opqP_opq_l258(sk, i) >= none }
-  function opqP_opq_l268(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l268(sk, i) } opqP_opq_l268(sk, i) >= none }
-  function opqP_opq_l278(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l278(sk, i) } opqP_opq_l278(sk, i) >= none }
-  function opqP_opq_l288(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l288(sk, i) } opqP_opq_l288(sk, i) >= none }
-  function opqP_opq_l298(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l298(sk, i) } opqP_opq_l298(sk, i) >= none }
-  function opqP_opq_l309(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l309(sk, i) } opqP_opq_l309(sk, i) >= none }
-  function opqP_opq_l317(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l317(sk, i) } opqP_opq_l317(sk, i) >= none }
-  function opqP_opq_l326(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l326(sk, i) } opqP_opq_l326(sk, i) >= none }
-  function opqP_opq_l336(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l336(sk, i) } opqP_opq_l336(sk, i) >= none }
-  function opqP_opq_l346(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l346(sk, i) } opqP_opq_l346(sk, i) >= none }
-  function opqP_opq_l357(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l357(sk, i) } opqP_opq_l357(sk, i) >= none }
-  function opqP_opq_l368(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l368(sk, i) } opqP_opq_l368(sk, i) >= none }
-  function opqP_opq_l376(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l376(sk, i) } opqP_opq_l376(sk, i) >= none }
-  function opqP_opq_l390(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l390(sk, i) } opqP_opq_l390(sk, i) >= none }
-  function opqP_opq_l398(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l398(sk, i) } opqP_opq_l398(sk, i) >= none }
-  function opqP_opq_l407(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l407(sk, i) } opqP_opq_l407(sk, i) >= none }
-  function opqP_opq_l416(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l416(sk, i) } opqP_opq_l416(sk, i) >= none }
-  function opqP_opq_l425(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l425(sk, i) } opqP_opq_l425(sk, i) >= none }
-  function opqP_opq_l434(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l434(sk, i) } opqP_opq_l434(sk, i) >= none }
-  function opqP_opq_l443(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l443(sk, i) } opqP_opq_l443(sk, i) >= none }
-  function opqP_opq_l452(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l452(sk, i) } opqP_opq_l452(sk, i) >= none }
-  function opqP_opq_l461(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l461(sk, i) } opqP_opq_l461(sk, i) >= none }
-  function opqP_opq_l472(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l472(sk, i) } opqP_opq_l472(sk, i) >= none }
-  function opqP_opq_l480(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l480(sk, i) } opqP_opq_l480(sk, i) >= none }
-  function opqP_opq_l490(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l490(sk, i) } opqP_opq_l490(sk, i) >= none }
-  function opqP_opq_l500(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l500(sk, i) } opqP_opq_l500(sk, i) >= none }
-  function opqP_opq_l510(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l510(sk, i) } opqP_opq_l510(sk, i) >= none }
-  function opqP_opq_l520(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l520(sk, i) } opqP_opq_l520(sk, i) >= none }
-  function opqP_opq_l530(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l530(sk, i) } opqP_opq_l530(sk, i) >= none }
-  function opqP_opq_l540(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l540(sk, i) } opqP_opq_l540(sk, i) >= none }
-  function opqP_opq_l550(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l550(sk, i) } opqP_opq_l550(sk, i) >= none }
-  function opqP_opq_l560(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l560(sk, i) } opqP_opq_l560(sk, i) >= none }
-  function opqP_opq_l570(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l570(sk, i) } opqP_opq_l570(sk, i) >= none }
-  function opqP_opq_l580(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l580(sk, i) } opqP_opq_l580(sk, i) >= none }
-  function opqP_opq_l591(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l591(sk, i) } opqP_opq_l591(sk, i) >= none }
-  function opqP_opq_l599(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l599(sk, i) } opqP_opq_l599(sk, i) >= none }
-  function opqP_opq_l609(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l609(sk, i) } opqP_opq_l609(sk, i) >= none }
-  function opqP_opq_l620(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l620(sk, i) } opqP_opq_l620(sk, i) >= none }
-  function opqP_opq_l628(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l628(sk, i) } opqP_opq_l628(sk, i) >= none }
-  function opqP_opq_l637(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l637(sk, i) } opqP_opq_l637(sk, i) >= none }
-  function opqP_opq_l645(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l645(sk, i) } opqP_opq_l645(sk, i) >= none }
-  function opqP_opq_l656(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l656(sk, i) } opqP_opq_l656(sk, i) >= none }
-  function opqP_opq_l664(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l664(sk, i) } opqP_opq_l664(sk, i) >= none }
-  function opqP_opq_l674(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l674(sk, i) } opqP_opq_l674(sk, i) >= none }
-  function opqP_opq_l683(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l683(sk, i) } opqP_opq_l683(sk, i) >= none }
-  function opqP_opq_l694(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l694(sk, i) } opqP_opq_l694(sk, i) >= none }
-  function opqP_opq_l702(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l702(sk, i) } opqP_opq_l702(sk, i) >= none }
-  function opqP_opq_l711(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l711(sk, i) } opqP_opq_l711(sk, i) >= none }
-  function opqP_opq_l719(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l719(sk, i) } opqP_opq_l719(sk, i) >= none }
-  function opqP_opq_l727(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l727(sk, i) } opqP_opq_l727(sk, i) >= none }
-  function opqP_opq_l735(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l735(sk, i) } opqP_opq_l735(sk, i) >= none }
-  function opqP_opq_l743(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l743(sk, i) } opqP_opq_l743(sk, i) >= none }
-  function opqP_opq_l751(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l751(sk, i) } opqP_opq_l751(sk, i) >= none }
-  function opqP_opq_l759(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l759(sk, i) } opqP_opq_l759(sk, i) >= none }
-  function opqP_opq_l767(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l767(sk, i) } opqP_opq_l767(sk, i) >= none }
-  function opqP_opq_l775(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l775(sk, i) } opqP_opq_l775(sk, i) >= none }
-  function opqP_opq_l783(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l783(sk, i) } opqP_opq_l783(sk, i) >= none }
-  function opqP_opq_l791(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l791(sk, i) } opqP_opq_l791(sk, i) >= none }
-  function opqP_opq_l799(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l799(sk, i) } opqP_opq_l799(sk, i) >= none }
-  function opqP_opq_l807(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l807(sk, i) } opqP_opq_l807(sk, i) >= none }
-  function opqP_opq_l815(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l815(sk, i) } opqP_opq_l815(sk, i) >= none }
-  function opqP_opq_l823(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l823(sk, i) } opqP_opq_l823(sk, i) >= none }
-  function opqP_opq_l831(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l831(sk, i) } opqP_opq_l831(sk, i) >= none }
-  function opqP_opq_l841(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l841(sk, i) } opqP_opq_l841(sk, i) >= none }
-  function opqP_opq_l857(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l857(sk, i) } opqP_opq_l857(sk, i) >= none }
-  function opqP_opq_l863(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l863(sk, i) } opqP_opq_l863(sk, i) >= none }
-  function opqP_opq_l870(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l870(sk, i) } opqP_opq_l870(sk, i) >= none }
-  function opqP_opq_l880(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l880(sk, i) } opqP_opq_l880(sk, i) >= none }
-  function opqP_opq_l896(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l896(sk, i) } opqP_opq_l896(sk, i) >= none }
-  function opqP_opq_l902(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l902(sk, i) } opqP_opq_l902(sk, i) >= none }
-  function opqP_opq_l909(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l909(sk, i) } opqP_opq_l909(sk, i) >= none }
-  function opqP_opq_l919(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l919(sk, i) } opqP_opq_l919(sk, i) >= none }
-  function opqP_opq_l935(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l935(sk, i) } opqP_opq_l935(sk, i) >= none }
-  function opqP_opq_l944(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l944(sk, i) } opqP_opq_l944(sk, i) >= none }
-  function opqP_opq_l950(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l950(sk, i) } opqP_opq_l950(sk, i) >= none }
-  function opqP_opq_l957(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l957(sk, i) } opqP_opq_l957(sk, i) >= none }
+  function opqP_opq_l11(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l11(sk, i) } opqP_opq_l11(sk, i) >= none }
+  function opqP_opq_l2153(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2153(sk, i) } opqP_opq_l2153(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -858,6 +806,38 @@ method utf8_AppendRune(a0: Ref, a1: Int)
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
+// *anon3b5f8db2659cda0e, declared outside this file: its heap fields
+field anon3b5f8db2659cda0e_buf: Ref
+// *anon5e9884839cce3903, declared outside this file: its heap fields
+field anon5e9884839cce3903_msg: Seq[Int]
+// errMsg by value, seen as an interface: an injective bridge
+domain Box_errMsg {
+  function box_errMsg(v: errMsg_v): Ref
+  function unbox_errMsg(r: Ref): errMsg_v
+  axiom { forall v: errMsg_v :: {box_errMsg(v)} unbox_errMsg(box_errMsg(v)) == v }
+  axiom { forall v: errMsg_v :: {box_errMsg(v)} typeOf(box_errMsg(v)) == 2 }
+}
+// printer by value, seen as an interface: an injective bridge
+domain Box_printer {
+  function box_printer(v: printer_v): Ref
+  function unbox_printer(r: Ref): printer_v
+  axiom { forall v: printer_v :: {box_printer(v)} unbox_printer(box_printer(v)) == v }
+  axiom { forall v: printer_v :: {box_printer(v)} typeOf(box_printer(v)) == 3 }
+}
+// anon3b5f8db2659cda0e by value, seen as an interface: an injective bridge
+domain Box_anon3b5f8db2659cda0e {
+  function box_anon3b5f8db2659cda0e(v: anon3b5f8db2659cda0e_v): Ref
+  function unbox_anon3b5f8db2659cda0e(r: Ref): anon3b5f8db2659cda0e_v
+  axiom { forall v: anon3b5f8db2659cda0e_v :: {box_anon3b5f8db2659cda0e(v)} unbox_anon3b5f8db2659cda0e(box_anon3b5f8db2659cda0e(v)) == v }
+  axiom { forall v: anon3b5f8db2659cda0e_v :: {box_anon3b5f8db2659cda0e(v)} typeOf(box_anon3b5f8db2659cda0e(v)) == 4 }
+}
+// anon5e9884839cce3903 by value, seen as an interface: an injective bridge
+domain Box_anon5e9884839cce3903 {
+  function box_anon5e9884839cce3903(v: anon5e9884839cce3903_v): Ref
+  function unbox_anon5e9884839cce3903(r: Ref): anon5e9884839cce3903_v
+  axiom { forall v: anon5e9884839cce3903_v :: {box_anon5e9884839cce3903(v)} unbox_anon5e9884839cce3903(box_anon5e9884839cce3903(v)) == v }
+  axiom { forall v: anon5e9884839cce3903_v :: {box_anon5e9884839cce3903(v)} typeOf(box_anon5e9884839cce3903(v)) == 5 }
+}
 // error_Error, declared in a sibling file: no contract, so it promises nothing
 method error_Error(a0: Ref)
   returns (r0: Seq[Int])
@@ -883,119 +863,2280 @@ field strings_Builder_buf: Ref
 // a nil *struct strings_Builder held by an interface: not nil, tagged apart from a live one
 domain NilBox__pstrings_X2EBuilder {
   function nilBox__pstrings_X2EBuilder(): Ref
-  axiom { nilBox__pstrings_X2EBuilder() != null && typeOf(nilBox__pstrings_X2EBuilder()) == 7 }
+  axiom { nilBox__pstrings_X2EBuilder() != null && typeOf(nilBox__pstrings_X2EBuilder()) == 10 }
 }
-// strings_Builder_String, declared in package strings: no contract, so it promises nothing
-method strings_Builder_String(a0: Ref)
-  returns (r0: Seq[Int])
-// strconv_FormatBool, declared in package strconv: no contract, so it promises nothing
-method strconv_FormatBool(a0: Bool)
-  returns (r0: Seq[Int])
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
-  returns (r0: Ref)
 // a nil *struct errMsg held by an interface: not nil, tagged apart from a live one
 domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg(): Ref
-  axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg()) == 9 }
+  axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg()) == 12 }
 }
 
+field ptr_Flt: Flt
+
 method buffer_write_g(b: Ref, p: Ref)
+  requires acc(b.ptr_Ref)
+  requires p.slice_len >= 0 && p.slice_off >= 0 && p.slice_len <= p.slice_cap
+  ensures acc(b.ptr_Ref)
 {
-  var tmp0: Ref
-  tmp0 := appendAllInt(b.ptr_Ref, p)
-  b.ptr_Ref := tmp0
+  var tmp3: Ref
+  tmp3 := appendAllInt(b.ptr_Ref, p)
+  b.ptr_Ref := tmp3
 }
 
 method buffer_writeByte(b: Ref, c: Int)
+  requires acc(b.ptr_Ref)
+  ensures acc(b.ptr_Ref)
 {
-  var tmp1: Ref
+  var tmp4: Ref
   inhale inU8(c)
-  tmp1 := appendInt(b.ptr_Ref, c)
-  b.ptr_Ref := tmp1
+  tmp4 := appendInt(b.ptr_Ref, c)
+  b.ptr_Ref := tmp4
 }
 
 method buffer_writeRune(b: Ref, r: Int)
+  requires acc(b.ptr_Ref)
+  ensures acc(b.ptr_Ref)
 {
-  var tmp2: Ref
-  var opqh3: Ref
-  var opqh4: Int
-  var opqh5: Int
-  var opqh6: Int
-  var opqg7: Bool
-  var opqs8: Ref
-  var held9: Perm
+  var tmp5: Ref
+  var opqh6: Ref
+  var opqh7: Int
+  var opqh8: Int
+  var opqh9: Int
+  var opqg10: Bool
+  var opqs11: Ref
+  var held12: Perm
   inhale inI32(r)
-  tmp2 := utf8_AppendRune(b.ptr_Ref, r)
+  tmp5 := utf8_AppendRune(b.ptr_Ref, r)
   slot_reentry()
   if (b.ptr_Ref != null) {
     if (perm(b.ptr_Ref.slice_arr) > none && perm(b.ptr_Ref.slice_off) > none && perm(b.ptr_Ref.slice_len) > none && perm(b.ptr_Ref.slice_cap) > none) {
-      opqg7 := true
-      opqh3 := b.ptr_Ref.slice_arr
-      opqh4 := b.ptr_Ref.slice_off
-      opqh5 := b.ptr_Ref.slice_len
-      opqh6 := b.ptr_Ref.slice_cap
+      opqg10 := true
+      opqh6 := b.ptr_Ref.slice_arr
+      opqh7 := b.ptr_Ref.slice_off
+      opqh8 := b.ptr_Ref.slice_len
+      opqh9 := b.ptr_Ref.slice_cap
     } else {
-      opqg7 := false
-      opqh3 := null
-      opqh4 := 0
-      opqh5 := 0
-      opqh6 := 0
+      opqg10 := false
+      opqh6 := null
+      opqh7 := 0
+      opqh8 := 0
+      opqh9 := 0
     }
   } else {
-    opqg7 := false
-    opqh3 := null
-    opqh4 := 0
-    opqh5 := 0
-    opqh6 := 0
+    opqg10 := false
+    opqh6 := null
+    opqh7 := 0
+    opqh8 := 0
+    opqh9 := 0
   }
-  opqs8 := new()
-  if (opqg7) {
-    inhale (opqh3 != null ==> (forall hq1: Int :: { aloc(opqh3, hq1) } opqh4 <= hq1 && hq1 < opqh4 + opqh6 ==> opqP_opq_l8(opqs8, hq1) == perm(aloc(opqh3, hq1).elem_Int)))
-    label opq_l8 // a call with no contract can change this
-    exhale (opqh3 != null ==> (forall hq1: Int :: { aloc(opqh3, hq1) } opqh4 <= hq1 && hq1 < opqh4 + opqh6 ==> acc(aloc(opqh3, hq1).elem_Int, opqP_opq_l8(opqs8, hq1)))) // a call with no contract can change this
-    inhale (opqh3 != null ==> (forall hq1: Int :: { aloc(opqh3, hq1) } opqh4 <= hq1 && hq1 < opqh4 + opqh6 ==> acc(aloc(opqh3, hq1).elem_Int, opqP_opq_l8(opqs8, hq1))))
+  opqs11 := new()
+  if (opqg10) {
+    inhale (opqh6 != null ==> (forall hq1: Int :: { aloc(opqh6, hq1) } opqh7 <= hq1 && hq1 < opqh7 + opqh9 ==> opqP_opq_l11(opqs11, hq1) == perm(aloc(opqh6, hq1).elem_Int)))
+    label opq_l11 // a call with no contract can change this
+    exhale (opqh6 != null ==> (forall hq1: Int :: { aloc(opqh6, hq1) } opqh7 <= hq1 && hq1 < opqh7 + opqh9 ==> acc(aloc(opqh6, hq1).elem_Int, opqP_opq_l11(opqs11, hq1)))) // a call with no contract can change this
+    inhale (opqh6 != null ==> (forall hq1: Int :: { aloc(opqh6, hq1) } opqh7 <= hq1 && hq1 < opqh7 + opqh9 ==> acc(aloc(opqh6, hq1).elem_Int, opqP_opq_l11(opqs11, hq1))))
   } else {
     exhale (b.ptr_Ref != null ==> (forall hq1: Int :: { aloc(b.ptr_Ref.slice_arr, hq1) } b.ptr_Ref.slice_off <= hq1 && hq1 < b.ptr_Ref.slice_off + b.ptr_Ref.slice_cap ==> acc(aloc(b.ptr_Ref.slice_arr, hq1).elem_Int))) // a call with no contract can change this
     inhale (b.ptr_Ref != null ==> (forall hq1: Int :: { aloc(b.ptr_Ref.slice_arr, hq1) } b.ptr_Ref.slice_off <= hq1 && hq1 < b.ptr_Ref.slice_off + b.ptr_Ref.slice_cap ==> acc(aloc(b.ptr_Ref.slice_arr, hq1).elem_Int)))
   }
-  held9 := perm(b.ptr_Ref)
-  exhale acc(b.ptr_Ref, held9) // opaque call: only private locals keep their facts
-  inhale acc(b.ptr_Ref, held9)
+  held12 := perm(b.ptr_Ref)
+  exhale acc(b.ptr_Ref, held12) // opaque call: only private locals keep their facts
+  inhale acc(b.ptr_Ref, held12)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  b.ptr_Ref := tmp2
+  b.ptr_Ref := tmp5
 }
 
 method newPrinter() returns (res0: Ref)
 {
-  var tmp10: Ref
-  tmp10 := new(printer_buf)
-  inhale typeOf(tmp10) == 1
-  tmp10.printer_buf := new(ptr_Ref)
-  tmp10.printer_buf.ptr_Ref := null
-  res0 := tmp10
+  var tmp13: Ref
+  tmp13 := new(printer_buf)
+  inhale typeOf(tmp13) == 1
+  tmp13.printer_buf := new(ptr_Ref)
+  tmp13.printer_buf.ptr_Ref := null
+  res0 := tmp13
+}
+
+method writeHex(p: Ref, verb: Int, arg: Ref)
+  requires acc(p.printer_buf.ptr_Ref, 1/2) && acc(p.printer_buf.ptr_Ref.slice_arr, 1/2) && acc(p.printer_buf.ptr_Ref.slice_off, 1/2) && acc(p.printer_buf.ptr_Ref.slice_len, 1/2) && acc(p.printer_buf.ptr_Ref.slice_cap, 1/2) && p.printer_buf.ptr_Ref.slice_off >= 0 && 0 <= p.printer_buf.ptr_Ref.slice_len && p.printer_buf.ptr_Ref.slice_len <= p.printer_buf.ptr_Ref.slice_cap
+  ensures acc(p.printer_buf.ptr_Ref, 1/2) && acc(p.printer_buf.ptr_Ref.slice_arr, 1/2) && acc(p.printer_buf.ptr_Ref.slice_off, 1/2) && acc(p.printer_buf.ptr_Ref.slice_len, 1/2) && acc(p.printer_buf.ptr_Ref.slice_cap, 1/2) && p.printer_buf.ptr_Ref.slice_off >= 0 && 0 <= p.printer_buf.ptr_Ref.slice_len && p.printer_buf.ptr_Ref.slice_len <= p.printer_buf.ptr_Ref.slice_cap
+{
+  var tmp2372: Int
+  var tmp2373: Ref
+  var held2389: Perm
+  var held2390: Perm
+  var held2391: Perm
+  var held2392: Perm
+  var held2393: Perm
+  var held2394: Perm
+  var held2395: Perm
+  var held2396: Perm
+  var held2397: Perm
+  var held2398: Perm
+  var tmp2399: Ref
+  var held2415: Perm
+  var held2416: Perm
+  var held2417: Perm
+  var held2418: Perm
+  var held2419: Perm
+  var held2420: Perm
+  var held2421: Perm
+  var held2422: Perm
+  var held2423: Perm
+  var held2424: Perm
+  var held2425: Perm
+  var held2426: Perm
+  var held2427: Perm
+  var held2428: Perm
+  var held2429: Perm
+  var held2430: Perm
+  var held2431: Perm
+  var held2432: Perm
+  var held2433: Perm
+  inhale inI32(verb)
+  if (typeOf(arg) == -12) {
+    tmp2372 := unboxInt(arg)
+    tmp2373 := p.printer_buf.ptr_Ref
+    buffer_writeString(tmp2373, strconv_FormatUint(tmp2372, 16))
+    slot_reentry()
+    label opq_f2374
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2374](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2375
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2375](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2376
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2376](perm(hr0.elem_Int)))
+    label opq_f2377
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2377](perm(hr0.elem_Ref)))
+    label opq_f2378
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2378](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2379
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2379](perm(hr0.printer_buf)))
+    label opq_f2380
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2380](perm(hr0.ptr_Bool)))
+    label opq_f2381
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2381](perm(hr0.ptr_Flt)))
+    label opq_f2382
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2382](perm(hr0.ptr_Int)))
+    label opq_f2383
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2383](perm(hr0.ptr_Ref)))
+    label opq_f2384
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2384](perm(hr0.ptr_Str)))
+    label opq_f2385
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2385](perm(hr0.slice_arr)))
+    label opq_f2386
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2386](perm(hr0.slice_cap)))
+    label opq_f2387
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2387](perm(hr0.slice_len)))
+    label opq_f2388
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2388](perm(hr0.slice_off)))
+    held2389 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2389) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2389)
+    held2390 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2390) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2390)
+    held2391 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2391) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2391)
+    held2392 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2392) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2392)
+    held2393 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2393) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2393)
+    held2394 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2394) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2394)
+    held2395 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2395) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2395)
+    held2396 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2396) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2396)
+    held2397 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2397) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2397)
+    held2398 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2398) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2398)
+    label opq_w2
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  } else {
+      tmp2399 := arg
+      buffer_writeString(p.printer_buf.ptr_Ref, strLit_180b08dd695fe695())
+      slot_reentry()
+      label opq_f2400
+      exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2400](perm(hr0.anon3b5f8db2659cda0e_buf)))
+      label opq_f2401
+      exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2401](perm(hr0.anon5e9884839cce3903_msg)))
+      label opq_f2402
+      exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2402](perm(hr0.elem_Int)))
+      label opq_f2403
+      exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2403](perm(hr0.elem_Ref)))
+      label opq_f2404
+      exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2404](perm(hr0.anon5e9884839cce3903_msg)))
+      label opq_f2405
+      exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2405](perm(hr0.printer_buf)))
+      label opq_f2406
+      exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2406](perm(hr0.ptr_Bool)))
+      label opq_f2407
+      exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2407](perm(hr0.ptr_Flt)))
+      label opq_f2408
+      exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2408](perm(hr0.ptr_Int)))
+      label opq_f2409
+      exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2409](perm(hr0.ptr_Ref)))
+      label opq_f2410
+      exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2410](perm(hr0.ptr_Str)))
+      label opq_f2411
+      exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2411](perm(hr0.slice_arr)))
+      label opq_f2412
+      exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2412](perm(hr0.slice_cap)))
+      label opq_f2413
+      exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2413](perm(hr0.slice_len)))
+      label opq_f2414
+      exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2414](perm(hr0.slice_off)))
+      held2415 := perm(arg.ptr_Ref)
+      exhale acc(arg.ptr_Ref, held2415) // opaque call: only private locals keep their facts
+      inhale acc(arg.ptr_Ref, held2415)
+      held2416 := perm(arg.ptr_Bool)
+      exhale acc(arg.ptr_Bool, held2416) // opaque call: only private locals keep their facts
+      inhale acc(arg.ptr_Bool, held2416)
+      held2417 := perm(arg.ptr_Int)
+      exhale acc(arg.ptr_Int, held2417) // opaque call: only private locals keep their facts
+      inhale acc(arg.ptr_Int, held2417)
+      held2418 := perm(arg.ptr_Flt)
+      exhale acc(arg.ptr_Flt, held2418) // opaque call: only private locals keep their facts
+      inhale acc(arg.ptr_Flt, held2418)
+      held2419 := perm(arg.anon5e9884839cce3903_msg)
+      exhale acc(arg.anon5e9884839cce3903_msg, held2419) // opaque call: only private locals keep their facts
+      inhale acc(arg.anon5e9884839cce3903_msg, held2419)
+      held2420 := perm(arg.printer_buf.ptr_Ref)
+      exhale acc(arg.printer_buf.ptr_Ref, held2420) // opaque call: only private locals keep their facts
+      inhale acc(arg.printer_buf.ptr_Ref, held2420)
+      held2421 := perm(arg.ptr_Str)
+      exhale acc(arg.ptr_Str, held2421) // opaque call: only private locals keep their facts
+      inhale acc(arg.ptr_Str, held2421)
+      held2422 := perm(arg.anon3b5f8db2659cda0e_buf)
+      exhale acc(arg.anon3b5f8db2659cda0e_buf, held2422) // opaque call: only private locals keep their facts
+      inhale acc(arg.anon3b5f8db2659cda0e_buf, held2422)
+      held2423 := perm(arg.anon5e9884839cce3903_msg)
+      exhale acc(arg.anon5e9884839cce3903_msg, held2423) // opaque call: only private locals keep their facts
+      inhale acc(arg.anon5e9884839cce3903_msg, held2423)
+      held2424 := perm(p.printer_buf.ptr_Ref)
+      exhale acc(p.printer_buf.ptr_Ref, held2424) // opaque call: only private locals keep their facts
+      inhale acc(p.printer_buf.ptr_Ref, held2424)
+      held2425 := perm(tmp2399.ptr_Ref)
+      exhale acc(tmp2399.ptr_Ref, held2425) // opaque call: only private locals keep their facts
+      inhale acc(tmp2399.ptr_Ref, held2425)
+      held2426 := perm(tmp2399.ptr_Bool)
+      exhale acc(tmp2399.ptr_Bool, held2426) // opaque call: only private locals keep their facts
+      inhale acc(tmp2399.ptr_Bool, held2426)
+      held2427 := perm(tmp2399.ptr_Int)
+      exhale acc(tmp2399.ptr_Int, held2427) // opaque call: only private locals keep their facts
+      inhale acc(tmp2399.ptr_Int, held2427)
+      held2428 := perm(tmp2399.ptr_Flt)
+      exhale acc(tmp2399.ptr_Flt, held2428) // opaque call: only private locals keep their facts
+      inhale acc(tmp2399.ptr_Flt, held2428)
+      held2429 := perm(tmp2399.anon5e9884839cce3903_msg)
+      exhale acc(tmp2399.anon5e9884839cce3903_msg, held2429) // opaque call: only private locals keep their facts
+      inhale acc(tmp2399.anon5e9884839cce3903_msg, held2429)
+      held2430 := perm(tmp2399.printer_buf.ptr_Ref)
+      exhale acc(tmp2399.printer_buf.ptr_Ref, held2430) // opaque call: only private locals keep their facts
+      inhale acc(tmp2399.printer_buf.ptr_Ref, held2430)
+      held2431 := perm(tmp2399.ptr_Str)
+      exhale acc(tmp2399.ptr_Str, held2431) // opaque call: only private locals keep their facts
+      inhale acc(tmp2399.ptr_Str, held2431)
+      held2432 := perm(tmp2399.anon3b5f8db2659cda0e_buf)
+      exhale acc(tmp2399.anon3b5f8db2659cda0e_buf, held2432) // opaque call: only private locals keep their facts
+      inhale acc(tmp2399.anon3b5f8db2659cda0e_buf, held2432)
+      held2433 := perm(tmp2399.anon5e9884839cce3903_msg)
+      exhale acc(tmp2399.anon5e9884839cce3903_msg, held2433) // opaque call: only private locals keep their facts
+      inhale acc(tmp2399.anon5e9884839cce3903_msg, held2433)
+      label opq_w3
+      exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+      inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
+  }
+}
+
+method writeQuotedString(p: Ref, verb: Int, arg: Ref)
+  requires acc(p.printer_buf.ptr_Ref, 1/2) && acc(p.printer_buf.ptr_Ref.slice_arr, 1/2) && acc(p.printer_buf.ptr_Ref.slice_off, 1/2) && acc(p.printer_buf.ptr_Ref.slice_len, 1/2) && acc(p.printer_buf.ptr_Ref.slice_cap, 1/2) && p.printer_buf.ptr_Ref.slice_off >= 0 && 0 <= p.printer_buf.ptr_Ref.slice_len && p.printer_buf.ptr_Ref.slice_len <= p.printer_buf.ptr_Ref.slice_cap
+  ensures acc(p.printer_buf.ptr_Ref, 1/2) && acc(p.printer_buf.ptr_Ref.slice_arr, 1/2) && acc(p.printer_buf.ptr_Ref.slice_off, 1/2) && acc(p.printer_buf.ptr_Ref.slice_len, 1/2) && acc(p.printer_buf.ptr_Ref.slice_cap, 1/2) && p.printer_buf.ptr_Ref.slice_off >= 0 && 0 <= p.printer_buf.ptr_Ref.slice_len && p.printer_buf.ptr_Ref.slice_len <= p.printer_buf.ptr_Ref.slice_cap
+{
+  var tmp2434: Seq[Int]
+  var tmp2435: Ref
+  var tmp2436: Seq[Int]
+  var tmp2437: Ref
+  var tmp2438: Ref
+  var held2454: Perm
+  var held2455: Perm
+  var held2456: Perm
+  var held2457: Perm
+  var held2458: Perm
+  var held2459: Perm
+  var held2460: Perm
+  var held2461: Perm
+  var held2462: Perm
+  var held2463: Perm
+  var held2464: Perm
+  var held2465: Perm
+  var held2466: Perm
+  var held2467: Perm
+  var held2468: Perm
+  var held2469: Perm
+  var tmp2470: Ref
+  var tmp2471: Ref
+  var held2487: Perm
+  var held2488: Perm
+  var held2489: Perm
+  var held2490: Perm
+  var held2491: Perm
+  var held2492: Perm
+  var held2493: Perm
+  var held2494: Perm
+  var held2495: Perm
+  var held2496: Perm
+  var held2497: Perm
+  var held2498: Perm
+  var held2499: Perm
+  var held2500: Perm
+  var held2501: Perm
+  var held2502: Perm
+  var tmp2503: Ref
+  var tmp2504: Ref
+  var tmp2505: Ref
+  var held2521: Perm
+  var held2522: Perm
+  var held2523: Perm
+  var held2524: Perm
+  var held2525: Perm
+  var held2526: Perm
+  var held2527: Perm
+  var held2528: Perm
+  var held2529: Perm
+  var held2530: Perm
+  var held2531: Perm
+  var held2532: Perm
+  var held2533: Perm
+  var held2534: Perm
+  var held2535: Perm
+  var held2536: Perm
+  var held2537: Perm
+  var held2538: Perm
+  var held2539: Perm
+  var held2540: Perm
+  var held2541: Perm
+  var held2542: Perm
+  var held2543: Perm
+  var held2544: Perm
+  var held2545: Perm
+  inhale inI32(verb)
+  if (typeOf(arg) == -3) {
+    tmp2434 := unboxStr(arg)
+    tmp2435 := p.printer_buf.ptr_Ref
+    tmp2436 := strconv_Quote(tmp2434)
+    if (perm(p.printer_buf) > none) {
+      tmp2437 := p.printer_buf
+    } else {
+      tmp2437 := null
+    }
+    if (perm(tmp2437.ptr_Ref) > none) {
+      tmp2438 := tmp2437.ptr_Ref
+    } else {
+      tmp2438 := null
+    }
+    slot_reentry()
+    label opq_f2439
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2439](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2440
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2440](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2441
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2441](perm(hr0.elem_Int)))
+    label opq_f2442
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2442](perm(hr0.elem_Ref)))
+    label opq_f2443
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2443](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2444
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2444](perm(hr0.printer_buf)))
+    label opq_f2445
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2445](perm(hr0.ptr_Bool)))
+    label opq_f2446
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2446](perm(hr0.ptr_Flt)))
+    label opq_f2447
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2447](perm(hr0.ptr_Int)))
+    label opq_f2448
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2448](perm(hr0.ptr_Ref)))
+    label opq_f2449
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2449](perm(hr0.ptr_Str)))
+    label opq_f2450
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2450](perm(hr0.slice_arr)))
+    label opq_f2451
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2451](perm(hr0.slice_cap)))
+    label opq_f2452
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2452](perm(hr0.slice_len)))
+    label opq_f2453
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2453](perm(hr0.slice_off)))
+    held2454 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2454) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2454)
+    held2455 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2455) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2455)
+    held2456 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2456) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2456)
+    held2457 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2457) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2457)
+    held2458 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2458) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2458)
+    held2459 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2459) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2459)
+    held2460 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2460) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2460)
+    held2461 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2461) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2461)
+    held2462 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2462) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2462)
+    held2463 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2463) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2463)
+    held2464 := perm(p.printer_buf)
+    exhale acc(p.printer_buf, held2464) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf, held2464)
+    held2465 := perm(tmp2437.ptr_Ref)
+    exhale acc(tmp2437.ptr_Ref, held2465) // opaque call: only private locals keep their facts
+    inhale acc(tmp2437.ptr_Ref, held2465)
+    held2466 := perm(tmp2438.slice_arr)
+    exhale acc(tmp2438.slice_arr, held2466) // opaque call: only private locals keep their facts
+    inhale acc(tmp2438.slice_arr, held2466)
+    held2467 := perm(tmp2438.slice_cap)
+    exhale acc(tmp2438.slice_cap, held2467) // opaque call: only private locals keep their facts
+    inhale acc(tmp2438.slice_cap, held2467)
+    held2468 := perm(tmp2438.slice_len)
+    exhale acc(tmp2438.slice_len, held2468) // opaque call: only private locals keep their facts
+    inhale acc(tmp2438.slice_len, held2468)
+    held2469 := perm(tmp2438.slice_off)
+    exhale acc(tmp2438.slice_off, held2469) // opaque call: only private locals keep their facts
+    inhale acc(tmp2438.slice_off, held2469)
+    label opq_w4
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+    buffer_writeString(tmp2435, tmp2436)
+    if (perm(p.printer_buf) > none) {
+      tmp2470 := p.printer_buf
+    } else {
+      tmp2470 := null
+    }
+    if (perm(tmp2470.ptr_Ref) > none) {
+      tmp2471 := tmp2470.ptr_Ref
+    } else {
+      tmp2471 := null
+    }
+    slot_reentry()
+    label opq_f2472
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2472](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2473
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2473](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2474
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2474](perm(hr0.elem_Int)))
+    label opq_f2475
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2475](perm(hr0.elem_Ref)))
+    label opq_f2476
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2476](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2477
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2477](perm(hr0.printer_buf)))
+    label opq_f2478
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2478](perm(hr0.ptr_Bool)))
+    label opq_f2479
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2479](perm(hr0.ptr_Flt)))
+    label opq_f2480
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2480](perm(hr0.ptr_Int)))
+    label opq_f2481
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2481](perm(hr0.ptr_Ref)))
+    label opq_f2482
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2482](perm(hr0.ptr_Str)))
+    label opq_f2483
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2483](perm(hr0.slice_arr)))
+    label opq_f2484
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2484](perm(hr0.slice_cap)))
+    label opq_f2485
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2485](perm(hr0.slice_len)))
+    label opq_f2486
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2486](perm(hr0.slice_off)))
+    held2487 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2487) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2487)
+    held2488 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2488) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2488)
+    held2489 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2489) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2489)
+    held2490 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2490) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2490)
+    held2491 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2491) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2491)
+    held2492 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2492) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2492)
+    held2493 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2493) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2493)
+    held2494 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2494) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2494)
+    held2495 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2495) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2495)
+    held2496 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2496) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2496)
+    held2497 := perm(p.printer_buf)
+    exhale acc(p.printer_buf, held2497) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf, held2497)
+    held2498 := perm(tmp2470.ptr_Ref)
+    exhale acc(tmp2470.ptr_Ref, held2498) // opaque call: only private locals keep their facts
+    inhale acc(tmp2470.ptr_Ref, held2498)
+    held2499 := perm(tmp2471.slice_arr)
+    exhale acc(tmp2471.slice_arr, held2499) // opaque call: only private locals keep their facts
+    inhale acc(tmp2471.slice_arr, held2499)
+    held2500 := perm(tmp2471.slice_cap)
+    exhale acc(tmp2471.slice_cap, held2500) // opaque call: only private locals keep their facts
+    inhale acc(tmp2471.slice_cap, held2500)
+    held2501 := perm(tmp2471.slice_len)
+    exhale acc(tmp2471.slice_len, held2501) // opaque call: only private locals keep their facts
+    inhale acc(tmp2471.slice_len, held2501)
+    held2502 := perm(tmp2471.slice_off)
+    exhale acc(tmp2471.slice_off, held2502) // opaque call: only private locals keep their facts
+    inhale acc(tmp2471.slice_off, held2502)
+    label opq_w5
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
+  } else {
+      tmp2503 := arg
+      buffer_writeString(p.printer_buf.ptr_Ref, strLit_180b08dd695fe695())
+      if (perm(p.printer_buf) > none) {
+        tmp2504 := p.printer_buf
+      } else {
+        tmp2504 := null
+      }
+      if (perm(tmp2504.ptr_Ref) > none) {
+        tmp2505 := tmp2504.ptr_Ref
+      } else {
+        tmp2505 := null
+      }
+      slot_reentry()
+      label opq_f2506
+      exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2506](perm(hr0.anon3b5f8db2659cda0e_buf)))
+      label opq_f2507
+      exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2507](perm(hr0.anon5e9884839cce3903_msg)))
+      label opq_f2508
+      exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2508](perm(hr0.elem_Int)))
+      label opq_f2509
+      exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2509](perm(hr0.elem_Ref)))
+      label opq_f2510
+      exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2510](perm(hr0.anon5e9884839cce3903_msg)))
+      label opq_f2511
+      exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2511](perm(hr0.printer_buf)))
+      label opq_f2512
+      exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2512](perm(hr0.ptr_Bool)))
+      label opq_f2513
+      exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2513](perm(hr0.ptr_Flt)))
+      label opq_f2514
+      exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2514](perm(hr0.ptr_Int)))
+      label opq_f2515
+      exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2515](perm(hr0.ptr_Ref)))
+      label opq_f2516
+      exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2516](perm(hr0.ptr_Str)))
+      label opq_f2517
+      exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2517](perm(hr0.slice_arr)))
+      label opq_f2518
+      exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2518](perm(hr0.slice_cap)))
+      label opq_f2519
+      exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2519](perm(hr0.slice_len)))
+      label opq_f2520
+      exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+      inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2520](perm(hr0.slice_off)))
+      held2521 := perm(arg.ptr_Ref)
+      exhale acc(arg.ptr_Ref, held2521) // opaque call: only private locals keep their facts
+      inhale acc(arg.ptr_Ref, held2521)
+      held2522 := perm(arg.ptr_Bool)
+      exhale acc(arg.ptr_Bool, held2522) // opaque call: only private locals keep their facts
+      inhale acc(arg.ptr_Bool, held2522)
+      held2523 := perm(arg.ptr_Int)
+      exhale acc(arg.ptr_Int, held2523) // opaque call: only private locals keep their facts
+      inhale acc(arg.ptr_Int, held2523)
+      held2524 := perm(arg.ptr_Flt)
+      exhale acc(arg.ptr_Flt, held2524) // opaque call: only private locals keep their facts
+      inhale acc(arg.ptr_Flt, held2524)
+      held2525 := perm(arg.anon5e9884839cce3903_msg)
+      exhale acc(arg.anon5e9884839cce3903_msg, held2525) // opaque call: only private locals keep their facts
+      inhale acc(arg.anon5e9884839cce3903_msg, held2525)
+      held2526 := perm(arg.printer_buf.ptr_Ref)
+      exhale acc(arg.printer_buf.ptr_Ref, held2526) // opaque call: only private locals keep their facts
+      inhale acc(arg.printer_buf.ptr_Ref, held2526)
+      held2527 := perm(arg.ptr_Str)
+      exhale acc(arg.ptr_Str, held2527) // opaque call: only private locals keep their facts
+      inhale acc(arg.ptr_Str, held2527)
+      held2528 := perm(arg.anon3b5f8db2659cda0e_buf)
+      exhale acc(arg.anon3b5f8db2659cda0e_buf, held2528) // opaque call: only private locals keep their facts
+      inhale acc(arg.anon3b5f8db2659cda0e_buf, held2528)
+      held2529 := perm(arg.anon5e9884839cce3903_msg)
+      exhale acc(arg.anon5e9884839cce3903_msg, held2529) // opaque call: only private locals keep their facts
+      inhale acc(arg.anon5e9884839cce3903_msg, held2529)
+      held2530 := perm(p.printer_buf.ptr_Ref)
+      exhale acc(p.printer_buf.ptr_Ref, held2530) // opaque call: only private locals keep their facts
+      inhale acc(p.printer_buf.ptr_Ref, held2530)
+      held2531 := perm(tmp2503.ptr_Ref)
+      exhale acc(tmp2503.ptr_Ref, held2531) // opaque call: only private locals keep their facts
+      inhale acc(tmp2503.ptr_Ref, held2531)
+      held2532 := perm(tmp2503.ptr_Bool)
+      exhale acc(tmp2503.ptr_Bool, held2532) // opaque call: only private locals keep their facts
+      inhale acc(tmp2503.ptr_Bool, held2532)
+      held2533 := perm(tmp2503.ptr_Int)
+      exhale acc(tmp2503.ptr_Int, held2533) // opaque call: only private locals keep their facts
+      inhale acc(tmp2503.ptr_Int, held2533)
+      held2534 := perm(tmp2503.ptr_Flt)
+      exhale acc(tmp2503.ptr_Flt, held2534) // opaque call: only private locals keep their facts
+      inhale acc(tmp2503.ptr_Flt, held2534)
+      held2535 := perm(tmp2503.anon5e9884839cce3903_msg)
+      exhale acc(tmp2503.anon5e9884839cce3903_msg, held2535) // opaque call: only private locals keep their facts
+      inhale acc(tmp2503.anon5e9884839cce3903_msg, held2535)
+      held2536 := perm(tmp2503.printer_buf.ptr_Ref)
+      exhale acc(tmp2503.printer_buf.ptr_Ref, held2536) // opaque call: only private locals keep their facts
+      inhale acc(tmp2503.printer_buf.ptr_Ref, held2536)
+      held2537 := perm(tmp2503.ptr_Str)
+      exhale acc(tmp2503.ptr_Str, held2537) // opaque call: only private locals keep their facts
+      inhale acc(tmp2503.ptr_Str, held2537)
+      held2538 := perm(tmp2503.anon3b5f8db2659cda0e_buf)
+      exhale acc(tmp2503.anon3b5f8db2659cda0e_buf, held2538) // opaque call: only private locals keep their facts
+      inhale acc(tmp2503.anon3b5f8db2659cda0e_buf, held2538)
+      held2539 := perm(tmp2503.anon5e9884839cce3903_msg)
+      exhale acc(tmp2503.anon5e9884839cce3903_msg, held2539) // opaque call: only private locals keep their facts
+      inhale acc(tmp2503.anon5e9884839cce3903_msg, held2539)
+      held2540 := perm(p.printer_buf)
+      exhale acc(p.printer_buf, held2540) // opaque call: only private locals keep their facts
+      inhale acc(p.printer_buf, held2540)
+      held2541 := perm(tmp2504.ptr_Ref)
+      exhale acc(tmp2504.ptr_Ref, held2541) // opaque call: only private locals keep their facts
+      inhale acc(tmp2504.ptr_Ref, held2541)
+      held2542 := perm(tmp2505.slice_arr)
+      exhale acc(tmp2505.slice_arr, held2542) // opaque call: only private locals keep their facts
+      inhale acc(tmp2505.slice_arr, held2542)
+      held2543 := perm(tmp2505.slice_cap)
+      exhale acc(tmp2505.slice_cap, held2543) // opaque call: only private locals keep their facts
+      inhale acc(tmp2505.slice_cap, held2543)
+      held2544 := perm(tmp2505.slice_len)
+      exhale acc(tmp2505.slice_len, held2544) // opaque call: only private locals keep their facts
+      inhale acc(tmp2505.slice_len, held2544)
+      held2545 := perm(tmp2505.slice_off)
+      exhale acc(tmp2505.slice_off, held2545) // opaque call: only private locals keep their facts
+      inhale acc(tmp2505.slice_off, held2545)
+      label opq_w6
+      exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+      inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  }
+}
+
+method writeType(p: Ref, arg: Ref)
+  requires acc(p.printer_buf.ptr_Ref, 1/2) && acc(p.printer_buf.ptr_Ref.slice_arr, 1/2) && acc(p.printer_buf.ptr_Ref.slice_off, 1/2) && acc(p.printer_buf.ptr_Ref.slice_len, 1/2) && acc(p.printer_buf.ptr_Ref.slice_cap, 1/2) && p.printer_buf.ptr_Ref.slice_off >= 0 && 0 <= p.printer_buf.ptr_Ref.slice_len && p.printer_buf.ptr_Ref.slice_len <= p.printer_buf.ptr_Ref.slice_cap
+  ensures acc(p.printer_buf.ptr_Ref, 1/2) && acc(p.printer_buf.ptr_Ref.slice_arr, 1/2) && acc(p.printer_buf.ptr_Ref.slice_off, 1/2) && acc(p.printer_buf.ptr_Ref.slice_len, 1/2) && acc(p.printer_buf.ptr_Ref.slice_cap, 1/2) && p.printer_buf.ptr_Ref.slice_off >= 0 && 0 <= p.printer_buf.ptr_Ref.slice_len && p.printer_buf.ptr_Ref.slice_len <= p.printer_buf.ptr_Ref.slice_cap
+{
+  var held2561: Perm
+  var held2562: Perm
+  var held2563: Perm
+  var held2564: Perm
+  var held2565: Perm
+  var held2566: Perm
+  var held2567: Perm
+  var held2568: Perm
+  var held2569: Perm
+  var held2570: Perm
+  var held2586: Perm
+  var held2587: Perm
+  var held2588: Perm
+  var held2589: Perm
+  var held2590: Perm
+  var held2591: Perm
+  var held2592: Perm
+  var held2593: Perm
+  var held2594: Perm
+  var held2595: Perm
+  var held2611: Perm
+  var held2612: Perm
+  var held2613: Perm
+  var held2614: Perm
+  var held2615: Perm
+  var held2616: Perm
+  var held2617: Perm
+  var held2618: Perm
+  var held2619: Perm
+  var held2620: Perm
+  var held2636: Perm
+  var held2637: Perm
+  var held2638: Perm
+  var held2639: Perm
+  var held2640: Perm
+  var held2641: Perm
+  var held2642: Perm
+  var held2643: Perm
+  var held2644: Perm
+  var held2645: Perm
+  var held2661: Perm
+  var held2662: Perm
+  var held2663: Perm
+  var held2664: Perm
+  var held2665: Perm
+  var held2666: Perm
+  var held2667: Perm
+  var held2668: Perm
+  var held2669: Perm
+  var held2670: Perm
+  var held2686: Perm
+  var held2687: Perm
+  var held2688: Perm
+  var held2689: Perm
+  var held2690: Perm
+  var held2691: Perm
+  var held2692: Perm
+  var held2693: Perm
+  var held2694: Perm
+  var held2695: Perm
+  var held2711: Perm
+  var held2712: Perm
+  var held2713: Perm
+  var held2714: Perm
+  var held2715: Perm
+  var held2716: Perm
+  var held2717: Perm
+  var held2718: Perm
+  var held2719: Perm
+  var held2720: Perm
+  var held2736: Perm
+  var held2737: Perm
+  var held2738: Perm
+  var held2739: Perm
+  var held2740: Perm
+  var held2741: Perm
+  var held2742: Perm
+  var held2743: Perm
+  var held2744: Perm
+  var held2745: Perm
+  var held2761: Perm
+  var held2762: Perm
+  var held2763: Perm
+  var held2764: Perm
+  var held2765: Perm
+  var held2766: Perm
+  var held2767: Perm
+  var held2768: Perm
+  var held2769: Perm
+  var held2770: Perm
+  var held2786: Perm
+  var held2787: Perm
+  var held2788: Perm
+  var held2789: Perm
+  var held2790: Perm
+  var held2791: Perm
+  var held2792: Perm
+  var held2793: Perm
+  var held2794: Perm
+  var held2795: Perm
+  var held2811: Perm
+  var held2812: Perm
+  var held2813: Perm
+  var held2814: Perm
+  var held2815: Perm
+  var held2816: Perm
+  var held2817: Perm
+  var held2818: Perm
+  var held2819: Perm
+  var held2820: Perm
+  var held2836: Perm
+  var held2837: Perm
+  var held2838: Perm
+  var held2839: Perm
+  var held2840: Perm
+  var held2841: Perm
+  var held2842: Perm
+  var held2843: Perm
+  var held2844: Perm
+  var held2845: Perm
+  var held2861: Perm
+  var held2862: Perm
+  var held2863: Perm
+  var held2864: Perm
+  var held2865: Perm
+  var held2866: Perm
+  var held2867: Perm
+  var held2868: Perm
+  var held2869: Perm
+  var held2870: Perm
+  var held2886: Perm
+  var held2887: Perm
+  var held2888: Perm
+  var held2889: Perm
+  var held2890: Perm
+  var held2891: Perm
+  var held2892: Perm
+  var held2893: Perm
+  var held2894: Perm
+  var held2895: Perm
+  var held2911: Perm
+  var held2912: Perm
+  var held2913: Perm
+  var held2914: Perm
+  var held2915: Perm
+  var held2916: Perm
+  var held2917: Perm
+  var held2918: Perm
+  var held2919: Perm
+  var held2920: Perm
+  if (typeOf(arg) == -2) {
+    buffer_writeString(p.printer_buf.ptr_Ref, Seq(98, 111, 111, 108))
+    slot_reentry()
+    label opq_f2546
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2546](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2547
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2547](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2548
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2548](perm(hr0.elem_Int)))
+    label opq_f2549
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2549](perm(hr0.elem_Ref)))
+    label opq_f2550
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2550](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2551
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2551](perm(hr0.printer_buf)))
+    label opq_f2552
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2552](perm(hr0.ptr_Bool)))
+    label opq_f2553
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2553](perm(hr0.ptr_Flt)))
+    label opq_f2554
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2554](perm(hr0.ptr_Int)))
+    label opq_f2555
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2555](perm(hr0.ptr_Ref)))
+    label opq_f2556
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2556](perm(hr0.ptr_Str)))
+    label opq_f2557
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2557](perm(hr0.slice_arr)))
+    label opq_f2558
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2558](perm(hr0.slice_cap)))
+    label opq_f2559
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2559](perm(hr0.slice_len)))
+    label opq_f2560
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2560](perm(hr0.slice_off)))
+    held2561 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2561) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2561)
+    held2562 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2562) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2562)
+    held2563 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2563) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2563)
+    held2564 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2564) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2564)
+    held2565 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2565) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2565)
+    held2566 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2566) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2566)
+    held2567 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2567) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2567)
+    held2568 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2568) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2568)
+    held2569 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2569) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2569)
+    held2570 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2570) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2570)
+    label opq_w7
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == -1) {
+    buffer_writeString(p.printer_buf.ptr_Ref, Seq(105, 110, 116))
+    slot_reentry()
+    label opq_f2571
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2571](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2572
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2572](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2573
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2573](perm(hr0.elem_Int)))
+    label opq_f2574
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2574](perm(hr0.elem_Ref)))
+    label opq_f2575
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2575](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2576
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2576](perm(hr0.printer_buf)))
+    label opq_f2577
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2577](perm(hr0.ptr_Bool)))
+    label opq_f2578
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2578](perm(hr0.ptr_Flt)))
+    label opq_f2579
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2579](perm(hr0.ptr_Int)))
+    label opq_f2580
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2580](perm(hr0.ptr_Ref)))
+    label opq_f2581
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2581](perm(hr0.ptr_Str)))
+    label opq_f2582
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2582](perm(hr0.slice_arr)))
+    label opq_f2583
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2583](perm(hr0.slice_cap)))
+    label opq_f2584
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2584](perm(hr0.slice_len)))
+    label opq_f2585
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2585](perm(hr0.slice_off)))
+    held2586 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2586) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2586)
+    held2587 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2587) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2587)
+    held2588 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2588) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2588)
+    held2589 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2589) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2589)
+    held2590 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2590) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2590)
+    held2591 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2591) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2591)
+    held2592 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2592) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2592)
+    held2593 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2593) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2593)
+    held2594 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2594) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2594)
+    held2595 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2595) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2595)
+    label opq_w8
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == -7) {
+    buffer_writeString(p.printer_buf.ptr_Ref, Seq(105, 110, 116, 56))
+    slot_reentry()
+    label opq_f2596
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2596](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2597
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2597](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2598
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2598](perm(hr0.elem_Int)))
+    label opq_f2599
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2599](perm(hr0.elem_Ref)))
+    label opq_f2600
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2600](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2601
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2601](perm(hr0.printer_buf)))
+    label opq_f2602
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2602](perm(hr0.ptr_Bool)))
+    label opq_f2603
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2603](perm(hr0.ptr_Flt)))
+    label opq_f2604
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2604](perm(hr0.ptr_Int)))
+    label opq_f2605
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2605](perm(hr0.ptr_Ref)))
+    label opq_f2606
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2606](perm(hr0.ptr_Str)))
+    label opq_f2607
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2607](perm(hr0.slice_arr)))
+    label opq_f2608
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2608](perm(hr0.slice_cap)))
+    label opq_f2609
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2609](perm(hr0.slice_len)))
+    label opq_f2610
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2610](perm(hr0.slice_off)))
+    held2611 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2611) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2611)
+    held2612 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2612) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2612)
+    held2613 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2613) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2613)
+    held2614 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2614) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2614)
+    held2615 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2615) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2615)
+    held2616 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2616) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2616)
+    held2617 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2617) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2617)
+    held2618 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2618) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2618)
+    held2619 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2619) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2619)
+    held2620 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2620) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2620)
+    label opq_w9
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == -8) {
+    buffer_writeString(p.printer_buf.ptr_Ref, strLit_f9e84c8f42970271())
+    slot_reentry()
+    label opq_f2621
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2621](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2622
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2622](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2623
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2623](perm(hr0.elem_Int)))
+    label opq_f2624
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2624](perm(hr0.elem_Ref)))
+    label opq_f2625
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2625](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2626
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2626](perm(hr0.printer_buf)))
+    label opq_f2627
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2627](perm(hr0.ptr_Bool)))
+    label opq_f2628
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2628](perm(hr0.ptr_Flt)))
+    label opq_f2629
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2629](perm(hr0.ptr_Int)))
+    label opq_f2630
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2630](perm(hr0.ptr_Ref)))
+    label opq_f2631
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2631](perm(hr0.ptr_Str)))
+    label opq_f2632
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2632](perm(hr0.slice_arr)))
+    label opq_f2633
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2633](perm(hr0.slice_cap)))
+    label opq_f2634
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2634](perm(hr0.slice_len)))
+    label opq_f2635
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2635](perm(hr0.slice_off)))
+    held2636 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2636) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2636)
+    held2637 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2637) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2637)
+    held2638 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2638) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2638)
+    held2639 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2639) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2639)
+    held2640 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2640) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2640)
+    held2641 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2641) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2641)
+    held2642 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2642) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2642)
+    held2643 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2643) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2643)
+    held2644 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2644) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2644)
+    held2645 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2645) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2645)
+    label opq_w10
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == -9) {
+    buffer_writeString(p.printer_buf.ptr_Ref, strLit_f9e1c08f4291a8df())
+    slot_reentry()
+    label opq_f2646
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2646](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2647
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2647](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2648
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2648](perm(hr0.elem_Int)))
+    label opq_f2649
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2649](perm(hr0.elem_Ref)))
+    label opq_f2650
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2650](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2651
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2651](perm(hr0.printer_buf)))
+    label opq_f2652
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2652](perm(hr0.ptr_Bool)))
+    label opq_f2653
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2653](perm(hr0.ptr_Flt)))
+    label opq_f2654
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2654](perm(hr0.ptr_Int)))
+    label opq_f2655
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2655](perm(hr0.ptr_Ref)))
+    label opq_f2656
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2656](perm(hr0.ptr_Str)))
+    label opq_f2657
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2657](perm(hr0.slice_arr)))
+    label opq_f2658
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2658](perm(hr0.slice_cap)))
+    label opq_f2659
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2659](perm(hr0.slice_len)))
+    label opq_f2660
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2660](perm(hr0.slice_off)))
+    held2661 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2661) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2661)
+    held2662 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2662) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2662)
+    held2663 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2663) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2663)
+    held2664 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2664) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2664)
+    held2665 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2665) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2665)
+    held2666 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2666) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2666)
+    held2667 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2667) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2667)
+    held2668 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2668) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2668)
+    held2669 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2669) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2669)
+    held2670 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2670) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2670)
+    label opq_w11
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == -10) {
+    buffer_writeString(p.printer_buf.ptr_Ref, strLit_f9d0c88f42834344())
+    slot_reentry()
+    label opq_f2671
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2671](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2672
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2672](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2673
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2673](perm(hr0.elem_Int)))
+    label opq_f2674
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2674](perm(hr0.elem_Ref)))
+    label opq_f2675
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2675](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2676
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2676](perm(hr0.printer_buf)))
+    label opq_f2677
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2677](perm(hr0.ptr_Bool)))
+    label opq_f2678
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2678](perm(hr0.ptr_Flt)))
+    label opq_f2679
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2679](perm(hr0.ptr_Int)))
+    label opq_f2680
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2680](perm(hr0.ptr_Ref)))
+    label opq_f2681
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2681](perm(hr0.ptr_Str)))
+    label opq_f2682
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2682](perm(hr0.slice_arr)))
+    label opq_f2683
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2683](perm(hr0.slice_cap)))
+    label opq_f2684
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2684](perm(hr0.slice_len)))
+    label opq_f2685
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2685](perm(hr0.slice_off)))
+    held2686 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2686) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2686)
+    held2687 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2687) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2687)
+    held2688 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2688) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2688)
+    held2689 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2689) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2689)
+    held2690 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2690) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2690)
+    held2691 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2691) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2691)
+    held2692 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2692) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2692)
+    held2693 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2693) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2693)
+    held2694 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2694) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2694)
+    held2695 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2695) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2695)
+    label opq_w12
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == -11) {
+    buffer_writeString(p.printer_buf.ptr_Ref, Seq(117, 105, 110, 116))
+    slot_reentry()
+    label opq_f2696
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2696](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2697
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2697](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2698
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2698](perm(hr0.elem_Int)))
+    label opq_f2699
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2699](perm(hr0.elem_Ref)))
+    label opq_f2700
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2700](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2701
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2701](perm(hr0.printer_buf)))
+    label opq_f2702
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2702](perm(hr0.ptr_Bool)))
+    label opq_f2703
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2703](perm(hr0.ptr_Flt)))
+    label opq_f2704
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2704](perm(hr0.ptr_Int)))
+    label opq_f2705
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2705](perm(hr0.ptr_Ref)))
+    label opq_f2706
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2706](perm(hr0.ptr_Str)))
+    label opq_f2707
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2707](perm(hr0.slice_arr)))
+    label opq_f2708
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2708](perm(hr0.slice_cap)))
+    label opq_f2709
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2709](perm(hr0.slice_len)))
+    label opq_f2710
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2710](perm(hr0.slice_off)))
+    held2711 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2711) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2711)
+    held2712 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2712) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2712)
+    held2713 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2713) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2713)
+    held2714 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2714) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2714)
+    held2715 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2715) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2715)
+    held2716 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2716) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2716)
+    held2717 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2717) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2717)
+    held2718 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2718) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2718)
+    held2719 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2719) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2719)
+    held2720 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2720) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2720)
+    label opq_w13
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == -12) {
+    buffer_writeString(p.printer_buf.ptr_Ref, strLit_34fa7f24f14f37fb())
+    slot_reentry()
+    label opq_f2721
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2721](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2722
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2722](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2723
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2723](perm(hr0.elem_Int)))
+    label opq_f2724
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2724](perm(hr0.elem_Ref)))
+    label opq_f2725
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2725](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2726
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2726](perm(hr0.printer_buf)))
+    label opq_f2727
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2727](perm(hr0.ptr_Bool)))
+    label opq_f2728
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2728](perm(hr0.ptr_Flt)))
+    label opq_f2729
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2729](perm(hr0.ptr_Int)))
+    label opq_f2730
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2730](perm(hr0.ptr_Ref)))
+    label opq_f2731
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2731](perm(hr0.ptr_Str)))
+    label opq_f2732
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2732](perm(hr0.slice_arr)))
+    label opq_f2733
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2733](perm(hr0.slice_cap)))
+    label opq_f2734
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2734](perm(hr0.slice_len)))
+    label opq_f2735
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2735](perm(hr0.slice_off)))
+    held2736 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2736) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2736)
+    held2737 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2737) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2737)
+    held2738 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2738) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2738)
+    held2739 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2739) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2739)
+    held2740 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2740) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2740)
+    held2741 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2741) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2741)
+    held2742 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2742) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2742)
+    held2743 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2743) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2743)
+    held2744 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2744) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2744)
+    held2745 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2745) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2745)
+    label opq_w14
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == -13) {
+    buffer_writeString(p.printer_buf.ptr_Ref, strLit_54bf46c60981dbb2())
+    slot_reentry()
+    label opq_f2746
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2746](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2747
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2747](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2748
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2748](perm(hr0.elem_Int)))
+    label opq_f2749
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2749](perm(hr0.elem_Ref)))
+    label opq_f2750
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2750](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2751
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2751](perm(hr0.printer_buf)))
+    label opq_f2752
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2752](perm(hr0.ptr_Bool)))
+    label opq_f2753
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2753](perm(hr0.ptr_Flt)))
+    label opq_f2754
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2754](perm(hr0.ptr_Int)))
+    label opq_f2755
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2755](perm(hr0.ptr_Ref)))
+    label opq_f2756
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2756](perm(hr0.ptr_Str)))
+    label opq_f2757
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2757](perm(hr0.slice_arr)))
+    label opq_f2758
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2758](perm(hr0.slice_cap)))
+    label opq_f2759
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2759](perm(hr0.slice_len)))
+    label opq_f2760
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2760](perm(hr0.slice_off)))
+    held2761 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2761) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2761)
+    held2762 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2762) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2762)
+    held2763 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2763) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2763)
+    held2764 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2764) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2764)
+    held2765 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2765) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2765)
+    held2766 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2766) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2766)
+    held2767 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2767) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2767)
+    held2768 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2768) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2768)
+    held2769 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2769) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2769)
+    held2770 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2770) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2770)
+    label opq_w15
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == -14) {
+    buffer_writeString(p.printer_buf.ptr_Ref, strLit_54c64ac60988012c())
+    slot_reentry()
+    label opq_f2771
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2771](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2772
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2772](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2773
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2773](perm(hr0.elem_Int)))
+    label opq_f2774
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2774](perm(hr0.elem_Ref)))
+    label opq_f2775
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2775](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2776
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2776](perm(hr0.printer_buf)))
+    label opq_f2777
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2777](perm(hr0.ptr_Bool)))
+    label opq_f2778
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2778](perm(hr0.ptr_Flt)))
+    label opq_f2779
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2779](perm(hr0.ptr_Int)))
+    label opq_f2780
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2780](perm(hr0.ptr_Ref)))
+    label opq_f2781
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2781](perm(hr0.ptr_Str)))
+    label opq_f2782
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2782](perm(hr0.slice_arr)))
+    label opq_f2783
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2783](perm(hr0.slice_cap)))
+    label opq_f2784
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2784](perm(hr0.slice_len)))
+    label opq_f2785
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2785](perm(hr0.slice_off)))
+    held2786 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2786) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2786)
+    held2787 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2787) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2787)
+    held2788 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2788) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2788)
+    held2789 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2789) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2789)
+    held2790 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2790) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2790)
+    held2791 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2791) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2791)
+    held2792 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2792) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2792)
+    held2793 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2793) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2793)
+    held2794 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2794) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2794)
+    held2795 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2795) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2795)
+    label opq_w16
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == -15) {
+    buffer_writeString(p.printer_buf.ptr_Ref, strLit_54d746c609966d93())
+    slot_reentry()
+    label opq_f2796
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2796](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2797
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2797](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2798
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2798](perm(hr0.elem_Int)))
+    label opq_f2799
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2799](perm(hr0.elem_Ref)))
+    label opq_f2800
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2800](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2801
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2801](perm(hr0.printer_buf)))
+    label opq_f2802
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2802](perm(hr0.ptr_Bool)))
+    label opq_f2803
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2803](perm(hr0.ptr_Flt)))
+    label opq_f2804
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2804](perm(hr0.ptr_Int)))
+    label opq_f2805
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2805](perm(hr0.ptr_Ref)))
+    label opq_f2806
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2806](perm(hr0.ptr_Str)))
+    label opq_f2807
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2807](perm(hr0.slice_arr)))
+    label opq_f2808
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2808](perm(hr0.slice_cap)))
+    label opq_f2809
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2809](perm(hr0.slice_len)))
+    label opq_f2810
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2810](perm(hr0.slice_off)))
+    held2811 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2811) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2811)
+    held2812 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2812) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2812)
+    held2813 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2813) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2813)
+    held2814 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2814) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2814)
+    held2815 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2815) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2815)
+    held2816 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2816) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2816)
+    held2817 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2817) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2817)
+    held2818 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2818) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2818)
+    held2819 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2819) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2819)
+    held2820 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2820) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2820)
+    label opq_w17
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == -3) {
+    buffer_writeString(p.printer_buf.ptr_Ref, strLit_704be0d8faaffc58())
+    slot_reentry()
+    label opq_f2821
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2821](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2822
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2822](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2823
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2823](perm(hr0.elem_Int)))
+    label opq_f2824
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2824](perm(hr0.elem_Ref)))
+    label opq_f2825
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2825](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2826
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2826](perm(hr0.printer_buf)))
+    label opq_f2827
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2827](perm(hr0.ptr_Bool)))
+    label opq_f2828
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2828](perm(hr0.ptr_Flt)))
+    label opq_f2829
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2829](perm(hr0.ptr_Int)))
+    label opq_f2830
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2830](perm(hr0.ptr_Ref)))
+    label opq_f2831
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2831](perm(hr0.ptr_Str)))
+    label opq_f2832
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2832](perm(hr0.slice_arr)))
+    label opq_f2833
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2833](perm(hr0.slice_cap)))
+    label opq_f2834
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2834](perm(hr0.slice_len)))
+    label opq_f2835
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2835](perm(hr0.slice_off)))
+    held2836 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2836) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2836)
+    held2837 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2837) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2837)
+    held2838 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2838) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2838)
+    held2839 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2839) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2839)
+    held2840 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2840) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2840)
+    held2841 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2841) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2841)
+    held2842 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2842) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2842)
+    held2843 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2843) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2843)
+    held2844 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2844) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2844)
+    held2845 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2845) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2845)
+    label opq_w18
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == 7) {
+    buffer_writeString(p.printer_buf.ptr_Ref, strLit_ddeef4436a05117f())
+    slot_reentry()
+    label opq_f2846
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2846](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2847
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2847](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2848
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2848](perm(hr0.elem_Int)))
+    label opq_f2849
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2849](perm(hr0.elem_Ref)))
+    label opq_f2850
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2850](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2851
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2851](perm(hr0.printer_buf)))
+    label opq_f2852
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2852](perm(hr0.ptr_Bool)))
+    label opq_f2853
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2853](perm(hr0.ptr_Flt)))
+    label opq_f2854
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2854](perm(hr0.ptr_Int)))
+    label opq_f2855
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2855](perm(hr0.ptr_Ref)))
+    label opq_f2856
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2856](perm(hr0.ptr_Str)))
+    label opq_f2857
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2857](perm(hr0.slice_arr)))
+    label opq_f2858
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2858](perm(hr0.slice_cap)))
+    label opq_f2859
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2859](perm(hr0.slice_len)))
+    label opq_f2860
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2860](perm(hr0.slice_off)))
+    held2861 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2861) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2861)
+    held2862 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2862) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2862)
+    held2863 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2863) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2863)
+    held2864 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2864) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2864)
+    held2865 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2865) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2865)
+    held2866 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2866) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2866)
+    held2867 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2867) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2867)
+    held2868 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2868) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2868)
+    held2869 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2869) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2869)
+    held2870 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2870) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2870)
+    label opq_w19
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w19](perm(ClosureEnv(opq_q0))))
+  } else {
+  if (typeOf(arg) == 8) {
+    buffer_writeString(p.printer_buf.ptr_Ref, strLit_35b41cc6bb2b385d())
+    slot_reentry()
+    label opq_f2871
+    exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2871](perm(hr0.anon3b5f8db2659cda0e_buf)))
+    label opq_f2872
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2872](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2873
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2873](perm(hr0.elem_Int)))
+    label opq_f2874
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2874](perm(hr0.elem_Ref)))
+    label opq_f2875
+    exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2875](perm(hr0.anon5e9884839cce3903_msg)))
+    label opq_f2876
+    exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2876](perm(hr0.printer_buf)))
+    label opq_f2877
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2877](perm(hr0.ptr_Bool)))
+    label opq_f2878
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2878](perm(hr0.ptr_Flt)))
+    label opq_f2879
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2879](perm(hr0.ptr_Int)))
+    label opq_f2880
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2880](perm(hr0.ptr_Ref)))
+    label opq_f2881
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2881](perm(hr0.ptr_Str)))
+    label opq_f2882
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2882](perm(hr0.slice_arr)))
+    label opq_f2883
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2883](perm(hr0.slice_cap)))
+    label opq_f2884
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2884](perm(hr0.slice_len)))
+    label opq_f2885
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2885](perm(hr0.slice_off)))
+    held2886 := perm(arg.ptr_Ref)
+    exhale acc(arg.ptr_Ref, held2886) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Ref, held2886)
+    held2887 := perm(arg.ptr_Bool)
+    exhale acc(arg.ptr_Bool, held2887) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Bool, held2887)
+    held2888 := perm(arg.ptr_Int)
+    exhale acc(arg.ptr_Int, held2888) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Int, held2888)
+    held2889 := perm(arg.ptr_Flt)
+    exhale acc(arg.ptr_Flt, held2889) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Flt, held2889)
+    held2890 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2890) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2890)
+    held2891 := perm(arg.printer_buf.ptr_Ref)
+    exhale acc(arg.printer_buf.ptr_Ref, held2891) // opaque call: only private locals keep their facts
+    inhale acc(arg.printer_buf.ptr_Ref, held2891)
+    held2892 := perm(arg.ptr_Str)
+    exhale acc(arg.ptr_Str, held2892) // opaque call: only private locals keep their facts
+    inhale acc(arg.ptr_Str, held2892)
+    held2893 := perm(arg.anon3b5f8db2659cda0e_buf)
+    exhale acc(arg.anon3b5f8db2659cda0e_buf, held2893) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon3b5f8db2659cda0e_buf, held2893)
+    held2894 := perm(arg.anon5e9884839cce3903_msg)
+    exhale acc(arg.anon5e9884839cce3903_msg, held2894) // opaque call: only private locals keep their facts
+    inhale acc(arg.anon5e9884839cce3903_msg, held2894)
+    held2895 := perm(p.printer_buf.ptr_Ref)
+    exhale acc(p.printer_buf.ptr_Ref, held2895) // opaque call: only private locals keep their facts
+    inhale acc(p.printer_buf.ptr_Ref, held2895)
+    label opq_w20
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
+  } else {
+                                buffer_writeString(p.printer_buf.ptr_Ref, strLit_498865c7bd1f3959())
+                                slot_reentry()
+                                label opq_f2896
+                                exhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, perm(hr0.anon3b5f8db2659cda0e_buf)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.anon3b5f8db2659cda0e_buf } acc(hr0.anon3b5f8db2659cda0e_buf, old[opq_f2896](perm(hr0.anon3b5f8db2659cda0e_buf)))
+                                label opq_f2897
+                                exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2897](perm(hr0.anon5e9884839cce3903_msg)))
+                                label opq_f2898
+                                exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f2898](perm(hr0.elem_Int)))
+                                label opq_f2899
+                                exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f2899](perm(hr0.elem_Ref)))
+                                label opq_f2900
+                                exhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, perm(hr0.anon5e9884839cce3903_msg)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.anon5e9884839cce3903_msg } acc(hr0.anon5e9884839cce3903_msg, old[opq_f2900](perm(hr0.anon5e9884839cce3903_msg)))
+                                label opq_f2901
+                                exhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, perm(hr0.printer_buf)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.printer_buf } acc(hr0.printer_buf, old[opq_f2901](perm(hr0.printer_buf)))
+                                label opq_f2902
+                                exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f2902](perm(hr0.ptr_Bool)))
+                                label opq_f2903
+                                exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f2903](perm(hr0.ptr_Flt)))
+                                label opq_f2904
+                                exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f2904](perm(hr0.ptr_Int)))
+                                label opq_f2905
+                                exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f2905](perm(hr0.ptr_Ref)))
+                                label opq_f2906
+                                exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f2906](perm(hr0.ptr_Str)))
+                                label opq_f2907
+                                exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f2907](perm(hr0.slice_arr)))
+                                label opq_f2908
+                                exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f2908](perm(hr0.slice_cap)))
+                                label opq_f2909
+                                exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f2909](perm(hr0.slice_len)))
+                                label opq_f2910
+                                exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+                                inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f2910](perm(hr0.slice_off)))
+                                held2911 := perm(arg.ptr_Ref)
+                                exhale acc(arg.ptr_Ref, held2911) // opaque call: only private locals keep their facts
+                                inhale acc(arg.ptr_Ref, held2911)
+                                held2912 := perm(arg.ptr_Bool)
+                                exhale acc(arg.ptr_Bool, held2912) // opaque call: only private locals keep their facts
+                                inhale acc(arg.ptr_Bool, held2912)
+                                held2913 := perm(arg.ptr_Int)
+                                exhale acc(arg.ptr_Int, held2913) // opaque call: only private locals keep their facts
+                                inhale acc(arg.ptr_Int, held2913)
+                                held2914 := perm(arg.ptr_Flt)
+                                exhale acc(arg.ptr_Flt, held2914) // opaque call: only private locals keep their facts
+                                inhale acc(arg.ptr_Flt, held2914)
+                                held2915 := perm(arg.anon5e9884839cce3903_msg)
+                                exhale acc(arg.anon5e9884839cce3903_msg, held2915) // opaque call: only private locals keep their facts
+                                inhale acc(arg.anon5e9884839cce3903_msg, held2915)
+                                held2916 := perm(arg.printer_buf.ptr_Ref)
+                                exhale acc(arg.printer_buf.ptr_Ref, held2916) // opaque call: only private locals keep their facts
+                                inhale acc(arg.printer_buf.ptr_Ref, held2916)
+                                held2917 := perm(arg.ptr_Str)
+                                exhale acc(arg.ptr_Str, held2917) // opaque call: only private locals keep their facts
+                                inhale acc(arg.ptr_Str, held2917)
+                                held2918 := perm(arg.anon3b5f8db2659cda0e_buf)
+                                exhale acc(arg.anon3b5f8db2659cda0e_buf, held2918) // opaque call: only private locals keep their facts
+                                inhale acc(arg.anon3b5f8db2659cda0e_buf, held2918)
+                                held2919 := perm(arg.anon5e9884839cce3903_msg)
+                                exhale acc(arg.anon5e9884839cce3903_msg, held2919) // opaque call: only private locals keep their facts
+                                inhale acc(arg.anon5e9884839cce3903_msg, held2919)
+                                held2920 := perm(p.printer_buf.ptr_Ref)
+                                exhale acc(p.printer_buf.ptr_Ref, held2920) // opaque call: only private locals keep their facts
+                                inhale acc(p.printer_buf.ptr_Ref, held2920)
+                                label opq_w21
+                                exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+                                inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+}
+
+method typeToString(v: Ref) returns (res0: Seq[Int], res1: Ref)
+{
+  var tmp3174: Ref
+  if (typeOf(v) == -3) {
+    res0 := strLit_704be0d8faaffc58()
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -1) {
+    res0 := Seq(105, 110, 116)
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -7) {
+    res0 := Seq(105, 110, 116, 56)
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -8) {
+    res0 := strLit_f9e84c8f42970271()
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -9) {
+    res0 := strLit_f9e1c08f4291a8df()
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -10) {
+    res0 := strLit_f9d0c88f42834344()
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -11) {
+    res0 := Seq(117, 105, 110, 116)
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -12) {
+    res0 := strLit_34fa7f24f14f37fb()
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -13) {
+    res0 := strLit_54bf46c60981dbb2()
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -14) {
+    res0 := strLit_54c64ac60988012c()
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -15) {
+    res0 := strLit_54d746c609966d93()
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -6) {
+    res0 := strLit_8d029aa3885d5a30()
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -5) {
+    res0 := strLit_8cf8aea3885527a7()
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(v) == -2) {
+    res0 := Seq(98, 111, 111, 108)
+    res1 := null
+    goto ret_end
+  } else {
+                                res0 := Seq[Int]()
+                                tmp3174 := errors_New(strLit_4dd640e5b37ba1d8())
+                                res1 := tmp3174
+                                goto ret_end
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  }
+  label ret_end
 }
 
 method errMsg_Error(e: Ref) returns (res0: Seq[Int])
 {
-  res0 := e.errMsg_msg
+  res0 := e.anon5e9884839cce3903_msg
 }
 
-// buffer_writeString: not translated, so it promises nothing
+// buffer_writeString: not translated: its contract below is ASSUMED, not checked
 method buffer_writeString(b: Ref, s: Seq[Int])
+  requires acc(b.ptr_Ref)
+  ensures acc(b.ptr_Ref)
 
 // Sprint: not translated: its contract below is ASSUMED, not checked
 method Sprint(a: Ref)
   returns (res0: Seq[Int])
   ensures (a.slice_len == 0 ==> res0 == Seq[Int]())
 
-// printer_doPrint: not translated, so it promises nothing
+// printer_doPrint: not translated: its contract below is ASSUMED, not checked
 method printer_doPrint(p: Ref, args: Ref)
+  requires acc(p.printer_buf.ptr_Ref, 1/2) && acc(p.printer_buf.ptr_Ref.slice_arr, 1/2) && acc(p.printer_buf.ptr_Ref.slice_off, 1/2) && acc(p.printer_buf.ptr_Ref.slice_len, 1/2) && acc(p.printer_buf.ptr_Ref.slice_cap, 1/2) && p.printer_buf.ptr_Ref.slice_off >= 0 && 0 <= p.printer_buf.ptr_Ref.slice_len && p.printer_buf.ptr_Ref.slice_len <= p.printer_buf.ptr_Ref.slice_cap
+  ensures acc(p.printer_buf.ptr_Ref, 1/2) && acc(p.printer_buf.ptr_Ref.slice_arr, 1/2) && acc(p.printer_buf.ptr_Ref.slice_off, 1/2) && acc(p.printer_buf.ptr_Ref.slice_len, 1/2) && acc(p.printer_buf.ptr_Ref.slice_cap, 1/2) && p.printer_buf.ptr_Ref.slice_off >= 0 && 0 <= p.printer_buf.ptr_Ref.slice_len && p.printer_buf.ptr_Ref.slice_len <= p.printer_buf.ptr_Ref.slice_cap
 
-// printer_doPrintln: not translated, so it promises nothing
+// printer_doPrintln: not translated: its contract below is ASSUMED, not checked
 method printer_doPrintln(p: Ref, a: Ref)
+  requires acc(p.printer_buf.ptr_Ref, 1/2) && acc(p.printer_buf.ptr_Ref.slice_arr, 1/2) && acc(p.printer_buf.ptr_Ref.slice_off, 1/2) && acc(p.printer_buf.ptr_Ref.slice_len, 1/2) && acc(p.printer_buf.ptr_Ref.slice_cap, 1/2) && p.printer_buf.ptr_Ref.slice_off >= 0 && 0 <= p.printer_buf.ptr_Ref.slice_len && p.printer_buf.ptr_Ref.slice_len <= p.printer_buf.ptr_Ref.slice_cap
+  ensures acc(p.printer_buf.ptr_Ref, 1/2) && acc(p.printer_buf.ptr_Ref.slice_arr, 1/2) && acc(p.printer_buf.ptr_Ref.slice_off, 1/2) && acc(p.printer_buf.ptr_Ref.slice_len, 1/2) && acc(p.printer_buf.ptr_Ref.slice_cap, 1/2) && p.printer_buf.ptr_Ref.slice_off >= 0 && 0 <= p.printer_buf.ptr_Ref.slice_len && p.printer_buf.ptr_Ref.slice_len <= p.printer_buf.ptr_Ref.slice_cap
 
 // Sprintf: not translated: its contract below is ASSUMED, not checked
 method Sprintf(format: Seq[Int], a: Ref)
@@ -1022,15 +3163,6 @@ method writeFloatWithPrecision(p: Ref, verb: Int, arg: Ref, precision: Int)
 
 // writeBool: not translated, so it promises nothing
 method writeBool(p: Ref, verb: Int, arg: Ref)
-
-// writeHex: not translated, so it promises nothing
-method writeHex(p: Ref, verb: Int, arg: Ref)
-
-// writeQuotedString: not translated, so it promises nothing
-method writeQuotedString(p: Ref, verb: Int, arg: Ref)
-
-// writeType: not translated, so it promises nothing
-method writeType(p: Ref, arg: Ref)
 
 // Fprintf: not translated: its contract below is ASSUMED, not checked
 method Fprintf(w: Ref, format: Seq[Int], a: Ref)
@@ -1085,10 +3217,6 @@ method Appendln(b: Ref, a: Ref)
 // fallback: not translated, so it promises nothing
 method fallback(verb: Int, arg: Ref)
   returns (res0: Seq[Int])
-
-// typeToString: not translated, so it promises nothing
-method typeToString(v: Ref)
-  returns (res0: Seq[Int], res1: Ref)
 
 // Errorf: not translated: its contract below is ASSUMED, not checked
 method Errorf(format: Seq[Int], args: Ref)

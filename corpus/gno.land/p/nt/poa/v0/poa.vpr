@@ -284,6 +284,24 @@ adt PoA_v {
   PoA_v_mk(PoA_v_validators: Ref)
 }
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+// ---- std/address ----
+// What the model takes on trust about an address.
+
+function gno0p9_address_IsValid(a: Seq[Int]): Bool
+
+// An address is its own string: the model makes string(a) and a.String()
+// the same key, which is what lets a balance be named either way.
+function gno0p9_address_String(a: Seq[Int]): Seq[Int]
+  ensures result == a
+
 // validators_Validator, declared in another package
 adt validators_Validator_v {
   validators_Validator_v_mk(validators_Validator_v_Address: Seq[Int], validators_Validator_v_PubKey: Seq[Int], validators_Validator_v_VotingPower: Int)
@@ -303,9 +321,6 @@ function validators_ErrValidatorExists(): Ref
 // ErrInvalidVotingPower, a package-level error: errors.New never returns nil
 function glob_ErrInvalidVotingPower(): Ref
   ensures result != null
-// gno0p9_address_String, declared in package gno0p9: no contract, so it promises nothing
-method gno0p9_address_String(a0: Seq[Int])
-  returns (r0: Seq[Int])
 // bptree_BPTree_Set_g, declared in package bptree: no contract, so it promises nothing
 method bptree_BPTree_Set_g(a0: Ref, a1: Seq[Int], a2: Ref)
   returns (r0: Bool)
@@ -331,12 +346,9 @@ method PoA_AddValidator(p: Ref, address_XXX: Seq[Int], pubKey: Seq[Int], power: 
   var held2: Perm
   var v: validators_Validator_v
   var tmp3: Ref
-  var tmp4: Seq[Int]
+  var tmp4: Bool
   var held5: Perm
   var held6: Perm
-  var tmp7: Bool
-  var held8: Perm
-  var held9: Perm
   inhale inU64(power)
   tmp0 := PoA_IsValidator(p, address_XXX)
   slot_reentry()
@@ -361,7 +373,7 @@ method PoA_AddValidator(p: Ref, address_XXX: Seq[Int], pubKey: Seq[Int], power: 
   }
   v := validators_Validator_v_mk(address_XXX, pubKey, power)
   tmp3 := p.PoA_validators
-  tmp4 := gno0p9_address_String(address_XXX)
+  tmp4 := bptree_BPTree_Set_g(tmp3, gno0p9_address_String(address_XXX), box_validators_Validator(v))
   slot_reentry()
   held5 := perm(p.PoA_validators)
   exhale acc(p.PoA_validators, held5) // a call through an interface can re-enter and change this
@@ -372,17 +384,6 @@ method PoA_AddValidator(p: Ref, address_XXX: Seq[Int], pubKey: Seq[Int], power: 
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  tmp7 := bptree_BPTree_Set_g(tmp3, tmp4, box_validators_Validator(v))
-  slot_reentry()
-  held8 := perm(p.PoA_validators)
-  exhale acc(p.PoA_validators, held8) // a call through an interface can re-enter and change this
-  inhale acc(p.PoA_validators, held8)
-  held9 := perm(p.PoA_validators)
-  exhale acc(p.PoA_validators, held9) // opaque call: only private locals keep their facts
-  inhale acc(p.PoA_validators, held9)
-  label opq_w3
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   res0 := v
   res1 := null
   label ret_end
@@ -392,35 +393,21 @@ method PoA_IsValidator(p: Ref, address_XXX: Seq[Int]) returns (res0: Bool)
   requires acc(p.PoA_validators, 1/2)
   ensures acc(p.PoA_validators, 1/2)
 {
-  var tmp10: Ref
-  var tmp11: Seq[Int]
-  var held12: Perm
-  var held13: Perm
-  var tmp14: Bool
-  var held15: Perm
-  var held16: Perm
-  tmp10 := p.PoA_validators
-  tmp11 := gno0p9_address_String(address_XXX)
+  var tmp7: Ref
+  var tmp8: Bool
+  var held9: Perm
+  var held10: Perm
+  tmp7 := p.PoA_validators
+  tmp8 := bptree_BPTree_Has(tmp7, gno0p9_address_String(address_XXX))
   slot_reentry()
-  held12 := perm(p.PoA_validators)
-  exhale acc(p.PoA_validators, held12) // a call through an interface can re-enter and change this
-  inhale acc(p.PoA_validators, held12)
-  held13 := perm(p.PoA_validators)
-  exhale acc(p.PoA_validators, held13) // opaque call: only private locals keep their facts
-  inhale acc(p.PoA_validators, held13)
-  label opq_w4
+  held9 := perm(p.PoA_validators)
+  exhale acc(p.PoA_validators, held9) // a call through an interface can re-enter and change this
+  inhale acc(p.PoA_validators, held9)
+  held10 := perm(p.PoA_validators)
+  exhale acc(p.PoA_validators, held10) // opaque call: only private locals keep their facts
+  inhale acc(p.PoA_validators, held10)
+  label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  tmp14 := bptree_BPTree_Has(tmp10, tmp11)
-  slot_reentry()
-  held15 := perm(p.PoA_validators)
-  exhale acc(p.PoA_validators, held15) // a call through an interface can re-enter and change this
-  inhale acc(p.PoA_validators, held15)
-  held16 := perm(p.PoA_validators)
-  exhale acc(p.PoA_validators, held16) // opaque call: only private locals keep their facts
-  inhale acc(p.PoA_validators, held16)
-  label opq_w5
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  res0 := tmp14
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
+  res0 := tmp8
 }

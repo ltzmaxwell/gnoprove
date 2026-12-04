@@ -286,6 +286,25 @@ function wrapU64(a: Int): Int
   ensures inU64(result)
 { inU64(a) ? a : a % 18446744073709551616 }
 
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -327,6 +346,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -347,6 +455,37 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
 
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
+// time_Time, declared in another package
+adt time_Time_v {
+  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
+}
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -358,81 +497,81 @@ method NewPermissionSet(perms: Ref) returns (res0: Ref)
   ensures (perms.slice_len != 0 ==> res0.slice_len != 0)
 {
   var max: Int
-  var tmp0: Ref
-  var tmp1: Int
+  var tmp3: Ref
+  var tmp4: Int
   var i_range: Int
-  var tmp2: Perm
-  var tmp3: Perm
-  var tmp4: Perm
   var tmp5: Perm
+  var tmp6: Perm
+  var tmp7: Perm
+  var tmp8: Perm
   var p: Int
-  var tmp7: Ref
+  var tmp10: Ref
   var s: Ref
-  var tmp9: Ref
-  var tmp10: Int
+  var tmp12: Ref
+  var tmp13: Int
   var i_range2: Int
-  var tmp11: Perm
-  var tmp12: Perm
-  var tmp13: Perm
   var tmp14: Perm
+  var tmp15: Perm
+  var tmp16: Perm
+  var tmp17: Perm
   var idx: Int
   inhale 0 <= perms.slice_len && perms.slice_len <= 9223372036854775807
   if ((perms.slice_len == 0)) {
     res0 := null
     goto ret_end
   }
-  tmp0 := perms
-  tmp1 := tmp0.slice_len
-  inhale 0 <= tmp1 && tmp1 <= 9223372036854775807
+  tmp3 := perms
+  tmp4 := tmp3.slice_len
+  inhale 0 <= tmp4 && tmp4 <= 9223372036854775807
   i_range := 0
-  tmp2 := perm(tmp0.slice_arr)
-  tmp3 := perm(tmp0.slice_off)
-  tmp4 := perm(tmp0.slice_len)
-  tmp5 := perm(tmp0.slice_cap)
-  while (i_range < tmp1)
-    invariant tmp2 >= none && acc(tmp0.slice_arr, tmp2)
-    invariant tmp3 >= none && acc(tmp0.slice_off, tmp3)
-    invariant tmp4 >= none && acc(tmp0.slice_len, tmp4)
-    invariant tmp5 >= none && acc(tmp0.slice_cap, tmp5)
-    invariant tmp0.slice_off >= 0 && 0 <= tmp0.slice_len && tmp0.slice_len <= tmp0.slice_cap
-    invariant forall q6: Int :: { aloc(tmp0.slice_arr, q6) } tmp0.slice_off <= q6 && q6 < tmp0.slice_off + tmp0.slice_cap ==> acc(aloc(tmp0.slice_arr, q6).elem_Int, tmp2)
-    invariant tmp1 == tmp0.slice_len
+  tmp5 := perm(tmp3.slice_arr)
+  tmp6 := perm(tmp3.slice_off)
+  tmp7 := perm(tmp3.slice_len)
+  tmp8 := perm(tmp3.slice_cap)
+  while (i_range < tmp4)
+    invariant tmp5 >= none && acc(tmp3.slice_arr, tmp5)
+    invariant tmp6 >= none && acc(tmp3.slice_off, tmp6)
+    invariant tmp7 >= none && acc(tmp3.slice_len, tmp7)
+    invariant tmp8 >= none && acc(tmp3.slice_cap, tmp8)
+    invariant tmp3.slice_off >= 0 && 0 <= tmp3.slice_len && tmp3.slice_len <= tmp3.slice_cap
+    invariant forall q9: Int :: { aloc(tmp3.slice_arr, q9) } tmp3.slice_off <= q9 && q9 < tmp3.slice_off + tmp3.slice_cap ==> acc(aloc(tmp3.slice_arr, q9).elem_Int, tmp5)
+    invariant tmp4 == tmp3.slice_len
     invariant 0 <= i_range
   {
-    p := aloc(tmp0.slice_arr, tmp0.slice_off + i_range).elem_Int
-    inhale 0 <= tmp1 && tmp1 <= 9223372036854775807
+    p := aloc(tmp3.slice_arr, tmp3.slice_off + i_range).elem_Int
+    inhale 0 <= tmp4 && tmp4 <= 9223372036854775807
     if ((p > max)) {
       max := p
     }
     i_range := i_range + 1
   }
-  tmp7 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp7.slice_off := 0
-  tmp7.slice_len := wrapI64(((64 == -1 ? wrapI64(-(max)) : gnoQuo(max, 64)) + 1))
-  tmp7.slice_cap := wrapI64(((64 == -1 ? wrapI64(-(max)) : gnoQuo(max, 64)) + 1))
-  inhale 0 <= tmp7.slice_len && tmp7.slice_len <= tmp7.slice_cap
-  inhale forall q8: Int :: { aloc(tmp7.slice_arr, q8) } 0 <= q8 && q8 < wrapI64(((64 == -1 ? wrapI64(-(max)) : gnoQuo(max, 64)) + 1)) ==> acc(aloc(tmp7.slice_arr, q8).elem_Int)
-  s := tmp7
-  tmp9 := perms
-  tmp10 := tmp9.slice_len
-  inhale 0 <= tmp10 && tmp10 <= 9223372036854775807
+  tmp10 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp10.slice_off := 0
+  tmp10.slice_len := wrapI64(((64 == -1 ? wrapI64(-(max)) : gnoQuo(max, 64)) + 1))
+  tmp10.slice_cap := wrapI64(((64 == -1 ? wrapI64(-(max)) : gnoQuo(max, 64)) + 1))
+  inhale 0 <= tmp10.slice_len && tmp10.slice_len <= tmp10.slice_cap
+  inhale forall q11: Int :: { aloc(tmp10.slice_arr, q11) } 0 <= q11 && q11 < wrapI64(((64 == -1 ? wrapI64(-(max)) : gnoQuo(max, 64)) + 1)) ==> acc(aloc(tmp10.slice_arr, q11).elem_Int)
+  s := tmp10
+  tmp12 := perms
+  tmp13 := tmp12.slice_len
+  inhale 0 <= tmp13 && tmp13 <= 9223372036854775807
   i_range2 := 0
-  tmp11 := perm(tmp9.slice_arr)
-  tmp12 := perm(tmp9.slice_off)
-  tmp13 := perm(tmp9.slice_len)
-  tmp14 := perm(tmp9.slice_cap)
-  while (i_range2 < tmp10)
-    invariant tmp11 >= none && acc(tmp9.slice_arr, tmp11)
-    invariant tmp12 >= none && acc(tmp9.slice_off, tmp12)
-    invariant tmp13 >= none && acc(tmp9.slice_len, tmp13)
-    invariant tmp14 >= none && acc(tmp9.slice_cap, tmp14)
-    invariant tmp9.slice_off >= 0 && 0 <= tmp9.slice_len && tmp9.slice_len <= tmp9.slice_cap
-    invariant forall q15: Int :: { aloc(tmp9.slice_arr, q15) } tmp9.slice_off <= q15 && q15 < tmp9.slice_off + tmp9.slice_cap ==> acc(aloc(tmp9.slice_arr, q15).elem_Int, tmp11)
-    invariant tmp10 == tmp9.slice_len
+  tmp14 := perm(tmp12.slice_arr)
+  tmp15 := perm(tmp12.slice_off)
+  tmp16 := perm(tmp12.slice_len)
+  tmp17 := perm(tmp12.slice_cap)
+  while (i_range2 < tmp13)
+    invariant tmp14 >= none && acc(tmp12.slice_arr, tmp14)
+    invariant tmp15 >= none && acc(tmp12.slice_off, tmp15)
+    invariant tmp16 >= none && acc(tmp12.slice_len, tmp16)
+    invariant tmp17 >= none && acc(tmp12.slice_cap, tmp17)
+    invariant tmp12.slice_off >= 0 && 0 <= tmp12.slice_len && tmp12.slice_len <= tmp12.slice_cap
+    invariant forall q18: Int :: { aloc(tmp12.slice_arr, q18) } tmp12.slice_off <= q18 && q18 < tmp12.slice_off + tmp12.slice_cap ==> acc(aloc(tmp12.slice_arr, q18).elem_Int, tmp14)
+    invariant tmp13 == tmp12.slice_len
     invariant 0 <= i_range2
   {
-    p := aloc(tmp9.slice_arr, tmp9.slice_off + i_range2).elem_Int
-    inhale 0 <= tmp10 && tmp10 <= 9223372036854775807
+    p := aloc(tmp12.slice_arr, tmp12.slice_off + i_range2).elem_Int
+    inhale 0 <= tmp13 && tmp13 <= 9223372036854775807
     idx := (64 == -1 ? wrapI64(-(p)) : gnoQuo(p, 64))
     aloc(s.slice_arr, s.slice_off + idx).elem_Int := bOr(aloc(s.slice_arr, s.slice_off + idx).elem_Int, wrapU64(bShl(1, gnoRem(p, 64))))
     i_range2 := i_range2 + 1
@@ -460,35 +599,35 @@ method PermissionSet_IsEmpty(s: Ref) returns (res0: Bool)
   ensures (s.slice_len == 0 ==> res0)
 {
   var opq_via: Bool
-  var tmp16: Ref
-  var tmp17: Int
+  var tmp19: Ref
+  var tmp20: Int
   var i_range: Int
-  var tmp18: Perm
-  var tmp19: Perm
-  var tmp20: Perm
   var tmp21: Perm
+  var tmp22: Perm
+  var tmp23: Perm
+  var tmp24: Perm
   var v: Int
   opq_via := false
-  tmp16 := s
-  tmp17 := tmp16.slice_len
-  inhale 0 <= tmp17 && tmp17 <= 9223372036854775807
+  tmp19 := s
+  tmp20 := tmp19.slice_len
+  inhale 0 <= tmp20 && tmp20 <= 9223372036854775807
   i_range := 0
-  tmp18 := perm(tmp16.slice_arr)
-  tmp19 := perm(tmp16.slice_off)
-  tmp20 := perm(tmp16.slice_len)
-  tmp21 := perm(tmp16.slice_cap)
-  while (i_range < tmp17)
-    invariant tmp18 >= none && acc(tmp16.slice_arr, tmp18)
-    invariant tmp19 >= none && acc(tmp16.slice_off, tmp19)
-    invariant tmp20 >= none && acc(tmp16.slice_len, tmp20)
-    invariant tmp21 >= none && acc(tmp16.slice_cap, tmp21)
-    invariant tmp16.slice_off >= 0 && 0 <= tmp16.slice_len && tmp16.slice_len <= tmp16.slice_cap
-    invariant forall q22: Int :: { aloc(tmp16.slice_arr, q22) } tmp16.slice_off <= q22 && q22 < tmp16.slice_off + tmp16.slice_cap ==> acc(aloc(tmp16.slice_arr, q22).elem_Int, tmp18)
-    invariant tmp17 == tmp16.slice_len
+  tmp21 := perm(tmp19.slice_arr)
+  tmp22 := perm(tmp19.slice_off)
+  tmp23 := perm(tmp19.slice_len)
+  tmp24 := perm(tmp19.slice_cap)
+  while (i_range < tmp20)
+    invariant tmp21 >= none && acc(tmp19.slice_arr, tmp21)
+    invariant tmp22 >= none && acc(tmp19.slice_off, tmp22)
+    invariant tmp23 >= none && acc(tmp19.slice_len, tmp23)
+    invariant tmp24 >= none && acc(tmp19.slice_cap, tmp24)
+    invariant tmp19.slice_off >= 0 && 0 <= tmp19.slice_len && tmp19.slice_len <= tmp19.slice_cap
+    invariant forall q25: Int :: { aloc(tmp19.slice_arr, q25) } tmp19.slice_off <= q25 && q25 < tmp19.slice_off + tmp19.slice_cap ==> acc(aloc(tmp19.slice_arr, q25).elem_Int, tmp21)
+    invariant tmp20 == tmp19.slice_len
     invariant 0 <= i_range
   {
-    v := aloc(tmp16.slice_arr, tmp16.slice_off + i_range).elem_Int
-    inhale 0 <= tmp17 && tmp17 <= 9223372036854775807
+    v := aloc(tmp19.slice_arr, tmp19.slice_off + i_range).elem_Int
+    inhale 0 <= tmp20 && tmp20 <= 9223372036854775807
     if ((v != 0)) {
       opq_via := true
       res0 := false

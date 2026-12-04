@@ -327,6 +327,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -335,12 +424,12 @@ predicate ClosureEnv(fval: Ref) {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l11(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l11(sk, i) } opqP_opq_l11(sk, i) >= none }
-  function opqP_opq_l17(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l17(sk, i) } opqP_opq_l17(sk, i) >= none }
-  function opqP_opq_l26(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l26(sk, i) } opqP_opq_l26(sk, i) >= none }
+  function opqP_opq_l14(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l14(sk, i) } opqP_opq_l14(sk, i) >= none }
+  function opqP_opq_l20(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l20(sk, i) } opqP_opq_l20(sk, i) >= none }
+  function opqP_opq_l29(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l29(sk, i) } opqP_opq_l29(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -386,20 +475,20 @@ method rowSorter_Less(rs: rowSorter_v, i: Int, j: Int) returns (res0: Bool)
 method rowSorter_Swap(rs: rowSorter_v, i: Int, j: Int)
 {
   var rs_l: rowSorter_v
-  var tmp0: Int
-  var tmp1: Int
-  var tmp2: Ref
-  var tmp3: Ref
+  var tmp3: Int
+  var tmp4: Int
+  var tmp5: Ref
+  var tmp6: Ref
   inhale inI64(rs.rowSorter_v_colIndex)
   inhale inI64(i)
   inhale inI64(j)
   rs_l := rs
-  tmp0 := i
-  tmp1 := j
-  tmp2 := aloc(rs_l.rowSorter_v_rows.slice_arr, rs_l.rowSorter_v_rows.slice_off + j).elem_Ref
-  tmp3 := aloc(rs_l.rowSorter_v_rows.slice_arr, rs_l.rowSorter_v_rows.slice_off + i).elem_Ref
-  aloc(rs_l.rowSorter_v_rows.slice_arr, rs_l.rowSorter_v_rows.slice_off + tmp0).elem_Ref := tmp2
-  aloc(rs_l.rowSorter_v_rows.slice_arr, rs_l.rowSorter_v_rows.slice_off + tmp1).elem_Ref := tmp3
+  tmp3 := i
+  tmp4 := j
+  tmp5 := aloc(rs_l.rowSorter_v_rows.slice_arr, rs_l.rowSorter_v_rows.slice_off + j).elem_Ref
+  tmp6 := aloc(rs_l.rowSorter_v_rows.slice_arr, rs_l.rowSorter_v_rows.slice_off + i).elem_Ref
+  aloc(rs_l.rowSorter_v_rows.slice_arr, rs_l.rowSorter_v_rows.slice_off + tmp3).elem_Ref := tmp5
+  aloc(rs_l.rowSorter_v_rows.slice_arr, rs_l.rowSorter_v_rows.slice_off + tmp4).elem_Ref := tmp6
 }
 
 method SortRows(rows: Ref, colIndex: Int, ascending: Bool)
@@ -407,142 +496,142 @@ method SortRows(rows: Ref, colIndex: Int, ascending: Bool)
   requires rows.slice_len >= 0 && rows.slice_off >= 0 && rows.slice_len <= rows.slice_cap
   ensures rows.slice_len == old(rows.slice_len)
 {
-  var tmp4: Ref
-  var tmp5: Ref
-  var opqh6: Ref
-  var opqh7: Int
-  var opqh8: Int
-  var opqh9: Int
-  var opqg10: Bool
-  var opqs11: Ref
-  var opqh12: Ref
-  var opqh13: Int
-  var opqh14: Int
-  var opqh15: Int
-  var opqg16: Bool
-  var opqs17: Ref
-  var held18: Perm
-  var held19: Perm
-  var held20: Perm
-  var opqh21: Ref
-  var opqh22: Int
-  var opqh23: Int
-  var opqh24: Int
-  var opqg25: Bool
-  var opqs26: Ref
+  var tmp7: Ref
+  var tmp8: Ref
+  var opqh9: Ref
+  var opqh10: Int
+  var opqh11: Int
+  var opqh12: Int
+  var opqg13: Bool
+  var opqs14: Ref
+  var opqh15: Ref
+  var opqh16: Int
+  var opqh17: Int
+  var opqh18: Int
+  var opqg19: Bool
+  var opqs20: Ref
+  var held21: Perm
+  var held22: Perm
+  var held23: Perm
+  var opqh24: Ref
+  var opqh25: Int
+  var opqh26: Int
+  var opqh27: Int
+  var opqg28: Bool
+  var opqs29: Ref
   inhale inI64(colIndex)
   if (perm(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_rows) > none) {
-    tmp4 := box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_rows
+    tmp7 := box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_rows
   } else {
-    tmp4 := null
+    tmp7 := null
   }
-  tmp5 := unbox_rowSorter(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending))).rowSorter_v_rows
+  tmp8 := unbox_rowSorter(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending))).rowSorter_v_rows
   sort_Sort(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)))
   slot_reentry()
-  exhale (tmp4 != null ==> (perm(tmp4.slice_arr) > none && perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none ==> (forall hq0: Int :: { aloc(tmp4.slice_arr, hq0) } tmp4.slice_off <= hq0 && hq0 < tmp4.slice_off + tmp4.slice_cap ==> aloc(tmp4.slice_arr, hq0).elem_Ref != null ==> ((forall hr1: Int :: { aloc(aloc(tmp4.slice_arr, hq0).elem_Ref.slice_arr, hr1) } aloc(tmp4.slice_arr, hq0).elem_Ref.slice_off <= hr1 && hr1 < aloc(tmp4.slice_arr, hq0).elem_Ref.slice_off + aloc(tmp4.slice_arr, hq0).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp4.slice_arr, hq0).elem_Ref.slice_arr, hr1).elem_Str)))))) // a call with no contract can change this
-  inhale (tmp4 != null ==> (perm(tmp4.slice_arr) > none && perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none ==> (forall hq0: Int :: { aloc(tmp4.slice_arr, hq0) } tmp4.slice_off <= hq0 && hq0 < tmp4.slice_off + tmp4.slice_cap ==> aloc(tmp4.slice_arr, hq0).elem_Ref != null ==> ((forall hr1: Int :: { aloc(aloc(tmp4.slice_arr, hq0).elem_Ref.slice_arr, hr1) } aloc(tmp4.slice_arr, hq0).elem_Ref.slice_off <= hr1 && hr1 < aloc(tmp4.slice_arr, hq0).elem_Ref.slice_off + aloc(tmp4.slice_arr, hq0).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp4.slice_arr, hq0).elem_Ref.slice_arr, hr1).elem_Str)))))) // a call with no contract can change this
-  exhale (tmp5 != null ==> (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp5.slice_arr, hq3) } tmp5.slice_off <= hq3 && hq3 < tmp5.slice_off + tmp5.slice_cap ==> aloc(tmp5.slice_arr, hq3).elem_Ref != null ==> ((forall hr4: Int :: { aloc(aloc(tmp5.slice_arr, hq3).elem_Ref.slice_arr, hr4) } aloc(tmp5.slice_arr, hq3).elem_Ref.slice_off <= hr4 && hr4 < aloc(tmp5.slice_arr, hq3).elem_Ref.slice_off + aloc(tmp5.slice_arr, hq3).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp5.slice_arr, hq3).elem_Ref.slice_arr, hr4).elem_Str)))))) // a call with no contract can change this
-  inhale (tmp5 != null ==> (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp5.slice_arr, hq3) } tmp5.slice_off <= hq3 && hq3 < tmp5.slice_off + tmp5.slice_cap ==> aloc(tmp5.slice_arr, hq3).elem_Ref != null ==> ((forall hr4: Int :: { aloc(aloc(tmp5.slice_arr, hq3).elem_Ref.slice_arr, hr4) } aloc(tmp5.slice_arr, hq3).elem_Ref.slice_off <= hr4 && hr4 < aloc(tmp5.slice_arr, hq3).elem_Ref.slice_off + aloc(tmp5.slice_arr, hq3).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp5.slice_arr, hq3).elem_Ref.slice_arr, hr4).elem_Str)))))) // a call with no contract can change this
-  if (tmp4 != null) {
-    if (perm(tmp4.slice_arr) > none && perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none) {
-      opqg10 := true
-      opqh6 := tmp4.slice_arr
-      opqh7 := tmp4.slice_off
-      opqh8 := tmp4.slice_len
-      opqh9 := tmp4.slice_cap
+  exhale (tmp7 != null ==> (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none ==> (forall hq0: Int :: { aloc(tmp7.slice_arr, hq0) } tmp7.slice_off <= hq0 && hq0 < tmp7.slice_off + tmp7.slice_cap ==> aloc(tmp7.slice_arr, hq0).elem_Ref != null ==> ((forall hr1: Int :: { aloc(aloc(tmp7.slice_arr, hq0).elem_Ref.slice_arr, hr1) } aloc(tmp7.slice_arr, hq0).elem_Ref.slice_off <= hr1 && hr1 < aloc(tmp7.slice_arr, hq0).elem_Ref.slice_off + aloc(tmp7.slice_arr, hq0).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp7.slice_arr, hq0).elem_Ref.slice_arr, hr1).elem_Str)))))) // a call with no contract can change this
+  inhale (tmp7 != null ==> (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none ==> (forall hq0: Int :: { aloc(tmp7.slice_arr, hq0) } tmp7.slice_off <= hq0 && hq0 < tmp7.slice_off + tmp7.slice_cap ==> aloc(tmp7.slice_arr, hq0).elem_Ref != null ==> ((forall hr1: Int :: { aloc(aloc(tmp7.slice_arr, hq0).elem_Ref.slice_arr, hr1) } aloc(tmp7.slice_arr, hq0).elem_Ref.slice_off <= hr1 && hr1 < aloc(tmp7.slice_arr, hq0).elem_Ref.slice_off + aloc(tmp7.slice_arr, hq0).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp7.slice_arr, hq0).elem_Ref.slice_arr, hr1).elem_Str)))))) // a call with no contract can change this
+  exhale (tmp8 != null ==> (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp8.slice_arr, hq3) } tmp8.slice_off <= hq3 && hq3 < tmp8.slice_off + tmp8.slice_cap ==> aloc(tmp8.slice_arr, hq3).elem_Ref != null ==> ((forall hr4: Int :: { aloc(aloc(tmp8.slice_arr, hq3).elem_Ref.slice_arr, hr4) } aloc(tmp8.slice_arr, hq3).elem_Ref.slice_off <= hr4 && hr4 < aloc(tmp8.slice_arr, hq3).elem_Ref.slice_off + aloc(tmp8.slice_arr, hq3).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp8.slice_arr, hq3).elem_Ref.slice_arr, hr4).elem_Str)))))) // a call with no contract can change this
+  inhale (tmp8 != null ==> (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp8.slice_arr, hq3) } tmp8.slice_off <= hq3 && hq3 < tmp8.slice_off + tmp8.slice_cap ==> aloc(tmp8.slice_arr, hq3).elem_Ref != null ==> ((forall hr4: Int :: { aloc(aloc(tmp8.slice_arr, hq3).elem_Ref.slice_arr, hr4) } aloc(tmp8.slice_arr, hq3).elem_Ref.slice_off <= hr4 && hr4 < aloc(tmp8.slice_arr, hq3).elem_Ref.slice_off + aloc(tmp8.slice_arr, hq3).elem_Ref.slice_cap ==> acc(aloc(aloc(tmp8.slice_arr, hq3).elem_Ref.slice_arr, hr4).elem_Str)))))) // a call with no contract can change this
+  if (tmp7 != null) {
+    if (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none) {
+      opqg13 := true
+      opqh9 := tmp7.slice_arr
+      opqh10 := tmp7.slice_off
+      opqh11 := tmp7.slice_len
+      opqh12 := tmp7.slice_cap
     } else {
-      opqg10 := false
-      opqh6 := null
-      opqh7 := 0
-      opqh8 := 0
-      opqh9 := 0
+      opqg13 := false
+      opqh9 := null
+      opqh10 := 0
+      opqh11 := 0
+      opqh12 := 0
     }
   } else {
-    opqg10 := false
-    opqh6 := null
-    opqh7 := 0
-    opqh8 := 0
-    opqh9 := 0
+    opqg13 := false
+    opqh9 := null
+    opqh10 := 0
+    opqh11 := 0
+    opqh12 := 0
   }
-  opqs11 := new()
-  if (opqg10) {
-    inhale (tmp4 != null ==> ((forall hq2: Int :: { aloc(opqh6, hq2) } opqh7 <= hq2 && hq2 < opqh7 + opqh9 ==> opqP_opq_l11(opqs11, hq2) == perm(aloc(opqh6, hq2).elem_Ref))))
-    label opq_l11 // a call with no contract can change this
-    exhale (tmp4 != null ==> ((forall hq2: Int :: { aloc(opqh6, hq2) } opqh7 <= hq2 && hq2 < opqh7 + opqh9 ==> acc(aloc(opqh6, hq2).elem_Ref, opqP_opq_l11(opqs11, hq2))))) // a call with no contract can change this
-    inhale (tmp4 != null ==> ((forall hq2: Int :: { aloc(opqh6, hq2) } opqh7 <= hq2 && hq2 < opqh7 + opqh9 ==> acc(aloc(opqh6, hq2).elem_Ref, opqP_opq_l11(opqs11, hq2)))))
+  opqs14 := new()
+  if (opqg13) {
+    inhale (tmp7 != null ==> ((forall hq2: Int :: { aloc(opqh9, hq2) } opqh10 <= hq2 && hq2 < opqh10 + opqh12 ==> opqP_opq_l14(opqs14, hq2) == perm(aloc(opqh9, hq2).elem_Ref))))
+    label opq_l14 // a call with no contract can change this
+    exhale (tmp7 != null ==> ((forall hq2: Int :: { aloc(opqh9, hq2) } opqh10 <= hq2 && hq2 < opqh10 + opqh12 ==> acc(aloc(opqh9, hq2).elem_Ref, opqP_opq_l14(opqs14, hq2))))) // a call with no contract can change this
+    inhale (tmp7 != null ==> ((forall hq2: Int :: { aloc(opqh9, hq2) } opqh10 <= hq2 && hq2 < opqh10 + opqh12 ==> acc(aloc(opqh9, hq2).elem_Ref, opqP_opq_l14(opqs14, hq2)))))
   } else {
-    exhale (tmp4 != null ==> (perm(tmp4.slice_arr) > none && perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none ==> (forall hq2: Int :: { aloc(tmp4.slice_arr, hq2) } tmp4.slice_off <= hq2 && hq2 < tmp4.slice_off + tmp4.slice_cap ==> acc(aloc(tmp4.slice_arr, hq2).elem_Ref)))) // a call with no contract can change this
-    inhale (tmp4 != null ==> (perm(tmp4.slice_arr) > none && perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none ==> (forall hq2: Int :: { aloc(tmp4.slice_arr, hq2) } tmp4.slice_off <= hq2 && hq2 < tmp4.slice_off + tmp4.slice_cap ==> acc(aloc(tmp4.slice_arr, hq2).elem_Ref))))
+    exhale (tmp7 != null ==> (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none ==> (forall hq2: Int :: { aloc(tmp7.slice_arr, hq2) } tmp7.slice_off <= hq2 && hq2 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq2).elem_Ref)))) // a call with no contract can change this
+    inhale (tmp7 != null ==> (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none ==> (forall hq2: Int :: { aloc(tmp7.slice_arr, hq2) } tmp7.slice_off <= hq2 && hq2 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq2).elem_Ref))))
   }
-  if (tmp5 != null) {
-    if (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none) {
-      opqg16 := true
-      opqh12 := tmp5.slice_arr
-      opqh13 := tmp5.slice_off
-      opqh14 := tmp5.slice_len
-      opqh15 := tmp5.slice_cap
+  if (tmp8 != null) {
+    if (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none) {
+      opqg19 := true
+      opqh15 := tmp8.slice_arr
+      opqh16 := tmp8.slice_off
+      opqh17 := tmp8.slice_len
+      opqh18 := tmp8.slice_cap
     } else {
-      opqg16 := false
-      opqh12 := null
-      opqh13 := 0
-      opqh14 := 0
-      opqh15 := 0
+      opqg19 := false
+      opqh15 := null
+      opqh16 := 0
+      opqh17 := 0
+      opqh18 := 0
     }
   } else {
-    opqg16 := false
-    opqh12 := null
-    opqh13 := 0
-    opqh14 := 0
-    opqh15 := 0
+    opqg19 := false
+    opqh15 := null
+    opqh16 := 0
+    opqh17 := 0
+    opqh18 := 0
   }
-  opqs17 := new()
-  if (opqg16) {
-    inhale (tmp5 != null ==> ((forall hq5: Int :: { aloc(opqh12, hq5) } opqh13 <= hq5 && hq5 < opqh13 + opqh15 ==> opqP_opq_l17(opqs17, hq5) == perm(aloc(opqh12, hq5).elem_Ref))))
-    label opq_l17 // a call with no contract can change this
-    exhale (tmp5 != null ==> ((forall hq5: Int :: { aloc(opqh12, hq5) } opqh13 <= hq5 && hq5 < opqh13 + opqh15 ==> acc(aloc(opqh12, hq5).elem_Ref, opqP_opq_l17(opqs17, hq5))))) // a call with no contract can change this
-    inhale (tmp5 != null ==> ((forall hq5: Int :: { aloc(opqh12, hq5) } opqh13 <= hq5 && hq5 < opqh13 + opqh15 ==> acc(aloc(opqh12, hq5).elem_Ref, opqP_opq_l17(opqs17, hq5)))))
+  opqs20 := new()
+  if (opqg19) {
+    inhale (tmp8 != null ==> ((forall hq5: Int :: { aloc(opqh15, hq5) } opqh16 <= hq5 && hq5 < opqh16 + opqh18 ==> opqP_opq_l20(opqs20, hq5) == perm(aloc(opqh15, hq5).elem_Ref))))
+    label opq_l20 // a call with no contract can change this
+    exhale (tmp8 != null ==> ((forall hq5: Int :: { aloc(opqh15, hq5) } opqh16 <= hq5 && hq5 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq5).elem_Ref, opqP_opq_l20(opqs20, hq5))))) // a call with no contract can change this
+    inhale (tmp8 != null ==> ((forall hq5: Int :: { aloc(opqh15, hq5) } opqh16 <= hq5 && hq5 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq5).elem_Ref, opqP_opq_l20(opqs20, hq5)))))
   } else {
-    exhale (tmp5 != null ==> (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp5.slice_arr, hq5) } tmp5.slice_off <= hq5 && hq5 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq5).elem_Ref)))) // a call with no contract can change this
-    inhale (tmp5 != null ==> (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp5.slice_arr, hq5) } tmp5.slice_off <= hq5 && hq5 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq5).elem_Ref))))
+    exhale (tmp8 != null ==> (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp8.slice_arr, hq5) } tmp8.slice_off <= hq5 && hq5 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, hq5).elem_Ref)))) // a call with no contract can change this
+    inhale (tmp8 != null ==> (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp8.slice_arr, hq5) } tmp8.slice_off <= hq5 && hq5 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, hq5).elem_Ref))))
   }
-  held18 := perm(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_rows)
-  exhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_rows, held18) // a call with no contract can change this
-  inhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_rows, held18)
-  held19 := perm(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_colIndex)
-  exhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_colIndex, held19) // a call with no contract can change this
-  inhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_colIndex, held19)
-  held20 := perm(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_ascending)
-  exhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_ascending, held20) // a call with no contract can change this
-  inhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_ascending, held20)
+  held21 := perm(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_rows)
+  exhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_rows, held21) // a call with no contract can change this
+  inhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_rows, held21)
+  held22 := perm(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_colIndex)
+  exhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_colIndex, held22) // a call with no contract can change this
+  inhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_colIndex, held22)
+  held23 := perm(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_ascending)
+  exhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_ascending, held23) // a call with no contract can change this
+  inhale acc(box_rowSorter(rowSorter_v_mk(rows, colIndex, ascending)).rowSorter_ascending, held23)
   exhale (rows != null ==> (forall hq6: Int :: { aloc(rows.slice_arr, hq6) } rows.slice_off <= hq6 && hq6 < rows.slice_off + rows.slice_cap ==> aloc(rows.slice_arr, hq6).elem_Ref != null ==> ((forall hr7: Int :: { aloc(aloc(rows.slice_arr, hq6).elem_Ref.slice_arr, hr7) } aloc(rows.slice_arr, hq6).elem_Ref.slice_off <= hr7 && hr7 < aloc(rows.slice_arr, hq6).elem_Ref.slice_off + aloc(rows.slice_arr, hq6).elem_Ref.slice_cap ==> acc(aloc(aloc(rows.slice_arr, hq6).elem_Ref.slice_arr, hr7).elem_Str))))) // opaque call: only private locals keep their facts
   inhale (rows != null ==> (forall hq6: Int :: { aloc(rows.slice_arr, hq6) } rows.slice_off <= hq6 && hq6 < rows.slice_off + rows.slice_cap ==> aloc(rows.slice_arr, hq6).elem_Ref != null ==> ((forall hr7: Int :: { aloc(aloc(rows.slice_arr, hq6).elem_Ref.slice_arr, hr7) } aloc(rows.slice_arr, hq6).elem_Ref.slice_off <= hr7 && hr7 < aloc(rows.slice_arr, hq6).elem_Ref.slice_off + aloc(rows.slice_arr, hq6).elem_Ref.slice_cap ==> acc(aloc(aloc(rows.slice_arr, hq6).elem_Ref.slice_arr, hr7).elem_Str))))) // opaque call: only private locals keep their facts
   if (rows != null) {
     if (perm(rows.slice_arr) > none && perm(rows.slice_off) > none && perm(rows.slice_len) > none && perm(rows.slice_cap) > none) {
-      opqg25 := true
-      opqh21 := rows.slice_arr
-      opqh22 := rows.slice_off
-      opqh23 := rows.slice_len
-      opqh24 := rows.slice_cap
+      opqg28 := true
+      opqh24 := rows.slice_arr
+      opqh25 := rows.slice_off
+      opqh26 := rows.slice_len
+      opqh27 := rows.slice_cap
     } else {
-      opqg25 := false
-      opqh21 := null
-      opqh22 := 0
-      opqh23 := 0
-      opqh24 := 0
+      opqg28 := false
+      opqh24 := null
+      opqh25 := 0
+      opqh26 := 0
+      opqh27 := 0
     }
   } else {
-    opqg25 := false
-    opqh21 := null
-    opqh22 := 0
-    opqh23 := 0
-    opqh24 := 0
+    opqg28 := false
+    opqh24 := null
+    opqh25 := 0
+    opqh26 := 0
+    opqh27 := 0
   }
-  opqs26 := new()
-  if (opqg25) {
-    inhale (rows != null ==> (forall hq8: Int :: { aloc(opqh21, hq8) } opqh22 <= hq8 && hq8 < opqh22 + opqh24 ==> opqP_opq_l26(opqs26, hq8) == perm(aloc(opqh21, hq8).elem_Ref)))
-    label opq_l26 // opaque call: only private locals keep their facts
-    exhale (rows != null ==> (forall hq8: Int :: { aloc(opqh21, hq8) } opqh22 <= hq8 && hq8 < opqh22 + opqh24 ==> acc(aloc(opqh21, hq8).elem_Ref, opqP_opq_l26(opqs26, hq8)))) // opaque call: only private locals keep their facts
-    inhale (rows != null ==> (forall hq8: Int :: { aloc(opqh21, hq8) } opqh22 <= hq8 && hq8 < opqh22 + opqh24 ==> acc(aloc(opqh21, hq8).elem_Ref, opqP_opq_l26(opqs26, hq8))))
+  opqs29 := new()
+  if (opqg28) {
+    inhale (rows != null ==> (forall hq8: Int :: { aloc(opqh24, hq8) } opqh25 <= hq8 && hq8 < opqh25 + opqh27 ==> opqP_opq_l29(opqs29, hq8) == perm(aloc(opqh24, hq8).elem_Ref)))
+    label opq_l29 // opaque call: only private locals keep their facts
+    exhale (rows != null ==> (forall hq8: Int :: { aloc(opqh24, hq8) } opqh25 <= hq8 && hq8 < opqh25 + opqh27 ==> acc(aloc(opqh24, hq8).elem_Ref, opqP_opq_l29(opqs29, hq8)))) // opaque call: only private locals keep their facts
+    inhale (rows != null ==> (forall hq8: Int :: { aloc(opqh24, hq8) } opqh25 <= hq8 && hq8 < opqh25 + opqh27 ==> acc(aloc(opqh24, hq8).elem_Ref, opqP_opq_l29(opqs29, hq8))))
   } else {
     exhale (rows != null ==> (forall hq8: Int :: { aloc(rows.slice_arr, hq8) } rows.slice_off <= hq8 && hq8 < rows.slice_off + rows.slice_cap ==> acc(aloc(rows.slice_arr, hq8).elem_Ref))) // opaque call: only private locals keep their facts
     inhale (rows != null ==> (forall hq8: Int :: { aloc(rows.slice_arr, hq8) } rows.slice_off <= hq8 && hq8 < rows.slice_off + rows.slice_cap ==> acc(aloc(rows.slice_arr, hq8).elem_Ref)))

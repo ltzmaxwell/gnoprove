@@ -295,6 +295,40 @@ function gno0p9_address_IsValid(a: Seq[Int]): Bool
 function gno0p9_address_String(a: Seq[Int]): Seq[Int]
   ensures result == a
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -336,6 +370,114 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -355,6 +497,82 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+// ---- md/format ----
+// Pure markdown formatting helpers from gno.land/p/moul/md/v0.
+// Every function takes immutable strings and returns a formatted string
+// without mutating caller state or re-entering. Verified on GnoVM by oracle/md.
+
+function md_Bold(text: Seq[Int]): Seq[Int]
+
+function md_Italic(text: Seq[Int]): Seq[Int]
+
+function md_Strikethrough(text: Seq[Int]): Seq[Int]
+
+function md_H1(text: Seq[Int]): Seq[Int]
+
+function md_H2(text: Seq[Int]): Seq[Int]
+
+function md_H3(text: Seq[Int]): Seq[Int]
+
+function md_H4(text: Seq[Int]): Seq[Int]
+
+function md_H5(text: Seq[Int]): Seq[Int]
+
+function md_H6(text: Seq[Int]): Seq[Int]
+
+function md_BulletItem(item: Seq[Int]): Seq[Int]
+
+function md_Blockquote(text: Seq[Int]): Seq[Int]
+
+function md_InlineCode(code: Seq[Int]): Seq[Int]
+
+function md_CodeBlock(content: Seq[Int]): Seq[Int]
+
+function md_LanguageCodeBlock(language: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_HorizontalRule(): Seq[Int]
+  ensures |result| > 0
+
+function md_Link(text: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_UserLink(user: Seq[Int]): Seq[Int]
+
+function md_Image(altText: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_Paragraph(content: Seq[Int]): Seq[Int]
+
+function md_CollapsibleSection(title: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_EscapeURL(url: Seq[Int]): Seq[Int]
+
+function md_EscapeText(text: Seq[Int]): Seq[Int]
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
 
 // ---- std/realm ----
 // What a realm frame is, taken from the VM rather than guessed:
@@ -637,14 +855,19 @@ adt bptree_BPTree_v {
   bptree_BPTree_v_mk(bptree_BPTree_v_root: Ref, bptree_BPTree_v_size: Int, bptree_BPTree_v_fanout: Int)
 }
 
-// anonf144ff391f7a317b, an anonymous struct, keyed by its fields
-adt anonf144ff391f7a317b_v {
-  anonf144ff391f7a317b_v_mk(anonf144ff391f7a317b_v_realm: Bool, anonf144ff391f7a317b_v_realmMembers: Bool)
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
 }
 
 // time_Time, declared in another package
 adt time_Time_v {
   time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
+}
+
+// anonf144ff391f7a317b, an anonymous struct, keyed by its fields
+adt anonf144ff391f7a317b_v {
+  anonf144ff391f7a317b_v_mk(anonf144ff391f7a317b_v_realm: Bool, anonf144ff391f7a317b_v_realmMembers: Bool)
 }
 
 // boards_Board, declared in another package
@@ -735,6 +958,21 @@ adt BoardMeta_v {
 // ThreadMeta, declared in another package
 adt ThreadMeta_v {
   ThreadMeta_v_mk(ThreadMeta_v_AllReplies: Ref)
+}
+
+// anon458135002e1e7254, an anonymous struct, keyed by its fields
+adt anon458135002e1e7254_v {
+  anon458135002e1e7254_v_mk(anon458135002e1e7254_v_AllReplies: Ref)
+}
+
+// anoncd1a5c5f9878378e, an anonymous struct, keyed by its fields
+adt anoncd1a5c5f9878378e_v {
+  anoncd1a5c5f9878378e_v_mk(anoncd1a5c5f9878378e_v_HiddenThreads: Ref)
+}
+
+// anon24a0da01f14f7bd9, an anonymous struct, keyed by its fields
+adt anon24a0da01f14f7bd9_v {
+  anon24a0da01f14f7bd9_v_mk(anon24a0da01f14f7bd9_v_User: Seq[Int], anon24a0da01f14f7bd9_v_Role: Seq[Int])
 }
 
 // A Gno map is a reference, so its contents sit in an object.
@@ -909,8 +1147,8 @@ function glob_reBoardName(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// time_Now, declared in package time: no contract, so it promises nothing
-method time_Now()
+// time_Time_Add, declared in package time: no contract, so it promises nothing
+method time_Time_Add(a0: time_Time_v, a1: Int)
   returns (r0: time_Time_v)
 // *boards_Board, declared outside this file: its heap fields
 field boards_Board_ID: Int
@@ -978,9 +1216,12 @@ field mux_Handler_FnRlm: Ref
 field BoardMeta_HiddenThreads: Ref
 // *ThreadMeta, declared outside this file: its heap fields
 field ThreadMeta_AllReplies: Ref
-// time_Time_Add, declared in package time: no contract, so it promises nothing
-method time_Time_Add(a0: time_Time_v, a1: Int)
-  returns (r0: time_Time_v)
+// *anon458135002e1e7254, declared outside this file: its heap fields
+// *anoncd1a5c5f9878378e, declared outside this file: its heap fields
+// *anon24a0da01f14f7bd9, declared outside this file: its heap fields
+// *anonf144ff391f7a317b, declared outside this file: its heap fields
+field anonf144ff391f7a317b_realm: Bool
+field anonf144ff391f7a317b_realmMembers: Bool
 // a =gno.land/p/gnoland/boards/v0.ID seen as an interface: injective, and tagged =gno.land/p/gnoland/boards/v0.ID alone, not as its underlying type
 domain BoxNamed_gno_X2Eland_p_gnoland_boards_v0__ID {
   function boxN_gno_X2Eland_p_gnoland_boards_v0__ID(v: Int): Ref
@@ -1042,9 +1283,6 @@ method chain_Emit_9(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: 
 // bptree_BPTree_Get, declared in package bptree: no contract, so it promises nothing
 method bptree_BPTree_Get(a0: Ref, a1: Seq[Int])
   returns (r0: Ref)
-// time_Time_Before, declared in package time: no contract, so it promises nothing
-method time_Time_Before(a0: time_Time_v, a1: time_Time_v)
-  returns (r0: Bool)
 
 method IsBanned(boardID: Int, user: Seq[Int]) returns (res0: Bool)
   requires gno0p9_address_IsValid(user)
@@ -1052,35 +1290,35 @@ method IsBanned(boardID: Int, user: Seq[Int]) returns (res0: Bool)
 {
   var banned: Ref
   var found: Bool
-  var held406: Perm
-  var held407: Perm
-  var held408: Perm
-  var held409: Perm
-  var held410: Perm
-  var tmp411: Bool
-  var held412: Perm
-  var held413: Perm
-  var held414: Perm
-  var held415: Perm
-  var held416: Perm
+  var held1181: Perm
+  var held1182: Perm
+  var held1183: Perm
+  var held1184: Perm
+  var held1185: Perm
+  var tmp1186: Bool
+  var held1187: Perm
+  var held1188: Perm
+  var held1189: Perm
+  var held1190: Perm
+  var held1191: Perm
   inhale inU64(boardID)
   banned, found := getBannedUsers(boardID)
   slot_reentry()
-  held406 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held406) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held406)
-  held407 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held407) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held407)
-  held408 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held408) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held408)
-  held409 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held409) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held409)
-  held410 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held410) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held410)
+  held1181 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held1181) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held1181)
+  held1182 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held1182) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held1182)
+  held1183 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held1183) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held1183)
+  held1184 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held1184) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held1184)
+  held1185 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held1185) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held1185)
   label opq_w1
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w1](perm(Bank())))
@@ -1088,23 +1326,23 @@ method IsBanned(boardID: Int, user: Seq[Int]) returns (res0: Bool)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   if (found) {
-    tmp411 := bptree_BPTree_Has(banned, gno0p9_address_String(user))
+    tmp1186 := bptree_BPTree_Has(banned, gno0p9_address_String(user))
     slot_reentry()
-    held412 := perm(globals().glob_gBannedUsers)
-    exhale acc(globals().glob_gBannedUsers, held412) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gBannedUsers, held412)
-    held413 := perm(globals().glob_gFlaggingThresholds)
-    exhale acc(globals().glob_gFlaggingThresholds, held413) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gFlaggingThresholds, held413)
-    held414 := perm(globals().glob_gInviteRequests)
-    exhale acc(globals().glob_gInviteRequests, held414) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gInviteRequests, held414)
-    held415 := perm(globals().glob_gListedBoardsByID)
-    exhale acc(globals().glob_gListedBoardsByID, held415) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gListedBoardsByID, held415)
-    held416 := perm(globals().glob_gLocked)
-    exhale acc(globals().glob_gLocked, held416) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_gLocked, held416)
+    held1187 := perm(globals().glob_gBannedUsers)
+    exhale acc(globals().glob_gBannedUsers, held1187) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gBannedUsers, held1187)
+    held1188 := perm(globals().glob_gFlaggingThresholds)
+    exhale acc(globals().glob_gFlaggingThresholds, held1188) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gFlaggingThresholds, held1188)
+    held1189 := perm(globals().glob_gInviteRequests)
+    exhale acc(globals().glob_gInviteRequests, held1189) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gInviteRequests, held1189)
+    held1190 := perm(globals().glob_gListedBoardsByID)
+    exhale acc(globals().glob_gListedBoardsByID, held1190) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gListedBoardsByID, held1190)
+    held1191 := perm(globals().glob_gLocked)
+    exhale acc(globals().glob_gLocked, held1191) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_gLocked, held1191)
     label opq_w3
     exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
     inhale acc(Bank(), old[opq_w3](perm(Bank())))
@@ -1112,7 +1350,7 @@ method IsBanned(boardID: Int, user: Seq[Int]) returns (res0: Bool)
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
   }
-  res0 := (found && tmp411)
+  res0 := (found && tmp1186)
 }
 
 method assertAddressIsValid(addr: Seq[Int])
@@ -1120,6 +1358,87 @@ method assertAddressIsValid(addr: Seq[Int])
   if ((!gno0p9_address_IsValid(addr))) {
     assume false // panic
   }
+}
+
+method assertUserIsNotBanned(boardID: Int, user: Seq[Int])
+{
+  var banned: Ref
+  var found: Bool
+  var held1192: Perm
+  var held1193: Perm
+  var held1194: Perm
+  var held1195: Perm
+  var held1196: Perm
+  var tmp1197: Ref
+  var held1198: Perm
+  var held1199: Perm
+  var held1200: Perm
+  var held1201: Perm
+  var held1202: Perm
+  var v: Ref
+  var until: time_Time_v
+  var tmp1203: time_Time_v
+  inhale inU64(boardID)
+  banned, found := getBannedUsers(boardID)
+  slot_reentry()
+  held1192 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held1192) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held1192)
+  held1193 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held1193) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held1193)
+  held1194 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held1194) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held1194)
+  held1195 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held1195) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held1195)
+  held1196 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held1196) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held1196)
+  label opq_w5
+  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
+  inhale acc(Bank(), old[opq_w5](perm(Bank())))
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  if ((!found)) {
+    goto ret_end
+  }
+  tmp1197 := bptree_BPTree_Get(banned, gno0p9_address_String(user))
+  slot_reentry()
+  held1198 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held1198) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held1198)
+  held1199 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held1199) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held1199)
+  held1200 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held1200) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held1200)
+  held1201 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held1201) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held1201)
+  held1202 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held1202) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held1202)
+  label opq_w7
+  exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
+  inhale acc(Bank(), old[opq_w7](perm(Bank())))
+  label opq_w8
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+  v := tmp1197
+  if ((v == null)) {
+    goto ret_end
+  }
+  assert typeOf(v) == 3
+  until := unbox_time_Time(v)
+  tmp1203 := time_Now()
+  if (time_Time_Before(tmp1203, until)) {
+    assume false // panic
+  }
+  label ret_end
 }
 
 // Ban: not translated: its contract below is ASSUMED, not checked
@@ -1131,6 +1450,3 @@ method Ban(cur: Ref, boardID: Int, user: Seq[Int], hours: Int, reason: Seq[Int])
 method Unban(cur: Ref, boardID: Int, user: Seq[Int], reason: Seq[Int])
   requires gno0p9_address_IsValid(user)
   ensures !(bannedOf(boardID, user))
-
-// assertUserIsNotBanned: not translated, so it promises nothing
-method assertUserIsNotBanned(boardID: Int, user: Seq[Int])

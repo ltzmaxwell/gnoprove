@@ -345,6 +345,114 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -365,94 +473,35 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
 
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // time_Time, declared in another package
 adt time_Time_v {
   time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
-}
-
-// Board, declared in another package
-adt Board_v {
-  Board_v_mk(Board_v_ID: Int, Board_v_Name: Seq[Int], Board_v_Aliases: Ref, Board_v_Readonly: Bool, Board_v_Threads: Ref, Board_v_ThreadsSequence: Ref, Board_v_Permissions: Ref, Board_v_Creator: Seq[Int], Board_v_Meta: Ref, Board_v_CreatedAt: time_Time_v, Board_v_UpdatedAt: time_Time_v)
-}
-
-// postStorage, declared in another package
-adt postStorage_v {
-  postStorage_v_mk(postStorage_v_posts: Ref)
-}
-
-// idGenerator, declared in another package
-adt idGenerator_v {
-  idGenerator_v_mk(idGenerator_v_last: Int)
-}
-
-// Flag, declared in another package
-adt Flag_v {
-  Flag_v_mk(Flag_v_User: Seq[Int], Flag_v_Reason: Seq[Int])
-}
-
-// repostStorage, declared in another package
-adt repostStorage_v {
-  repostStorage_v_mk(repostStorage_v_reposts: Ref)
-}
-
-// flagStorage, declared in another package
-adt flagStorage_v {
-  flagStorage_v_mk(flagStorage_v_flags: Ref)
-}
-
-// User, declared in another package
-adt User_v {
-  User_v_mk(User_v_Address: Seq[Int], User_v_Roles: Ref)
-}
-
-// storage, declared in another package
-adt storage_v {
-  storage_v_mk(storage_v_byID: Ref, storage_v_byName: Ref)
-}
-
-// anoncbc66d6788cb3049, an anonymous struct, keyed by its fields
-adt anoncbc66d6788cb3049_v {
-  anoncbc66d6788cb3049_v_mk(anoncbc66d6788cb3049_v_Address: Seq[Int], anoncbc66d6788cb3049_v_Roles: Ref)
-}
-
-// anonbcc3a3524cbb9af7, an anonymous struct, keyed by its fields
-adt anonbcc3a3524cbb9af7_v {
-  anonbcc3a3524cbb9af7_v_mk(anonbcc3a3524cbb9af7_v_ID: Int, anonbcc3a3524cbb9af7_v_Name: Seq[Int], anonbcc3a3524cbb9af7_v_Aliases: Ref, anonbcc3a3524cbb9af7_v_Readonly: Bool, anonbcc3a3524cbb9af7_v_Threads: Ref, anonbcc3a3524cbb9af7_v_ThreadsSequence: Ref, anonbcc3a3524cbb9af7_v_Permissions: Ref, anonbcc3a3524cbb9af7_v_Creator: Seq[Int], anonbcc3a3524cbb9af7_v_Meta: Ref, anonbcc3a3524cbb9af7_v_CreatedAt: time_Time_v, anonbcc3a3524cbb9af7_v_UpdatedAt: time_Time_v)
-}
-
-// anonf82ebeefd02c9a99, an anonymous struct, keyed by its fields
-adt anonf82ebeefd02c9a99_v {
-  anonf82ebeefd02c9a99_v_mk(anonf82ebeefd02c9a99_v_ID: Int, anonf82ebeefd02c9a99_v_ParentID: Int, anonf82ebeefd02c9a99_v_ThreadID: Int, anonf82ebeefd02c9a99_v_OriginalBoardID: Int, anonf82ebeefd02c9a99_v_Board: Ref, anonf82ebeefd02c9a99_v_Title: Seq[Int], anonf82ebeefd02c9a99_v_Body: Seq[Int], anonf82ebeefd02c9a99_v_Hidden: Bool, anonf82ebeefd02c9a99_v_Readonly: Bool, anonf82ebeefd02c9a99_v_Replies: Ref, anonf82ebeefd02c9a99_v_Reposts: Ref, anonf82ebeefd02c9a99_v_Flags: Ref, anonf82ebeefd02c9a99_v_Creator: Seq[Int], anonf82ebeefd02c9a99_v_Meta: Ref, anonf82ebeefd02c9a99_v_CreatedAt: time_Time_v, anonf82ebeefd02c9a99_v_UpdatedAt: time_Time_v)
-}
-
-// anon2d04ce8bf0064fc9, an anonymous struct, keyed by its fields
-adt anon2d04ce8bf0064fc9_v {
-  anon2d04ce8bf0064fc9_v_mk(anon2d04ce8bf0064fc9_v_User: Seq[Int], anon2d04ce8bf0064fc9_v_Reason: Seq[Int])
-}
-
-// anon580edadcb0a65cbe, an anonymous struct, keyed by its fields
-adt anon580edadcb0a65cbe_v {
-  anon580edadcb0a65cbe_v_mk(anon580edadcb0a65cbe_v_byID: Ref, anon580edadcb0a65cbe_v_byName: Ref)
-}
-
-// anon782c226675b36904, an anonymous struct, keyed by its fields
-adt anon782c226675b36904_v {
-  anon782c226675b36904_v_mk(anon782c226675b36904_v_flags: Ref)
-}
-
-// anonf59070ce4ce9028a, an anonymous struct, keyed by its fields
-adt anonf59070ce4ce9028a_v {
-  anonf59070ce4ce9028a_v_mk(anonf59070ce4ce9028a_v_last: Int)
-}
-
-// anon591792f8d46e5174, an anonymous struct, keyed by its fields
-adt anon591792f8d46e5174_v {
-  anon591792f8d46e5174_v_mk(anon591792f8d46e5174_v_posts: Ref)
-}
-
-// anon1638a7c9762ef01b, an anonymous struct, keyed by its fields
-adt anon1638a7c9762ef01b_v {
-  anon1638a7c9762ef01b_v_mk(anon1638a7c9762ef01b_v_reposts: Ref)
 }
 
 // What a function value captured, and who may open it.
@@ -460,51 +509,17 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
-// ---- declared outside this package ----
-// *Board, declared outside this file: its heap fields
-field Board_ID: Int
-field Board_Name: Seq[Int]
-field Board_Aliases: Ref
-field Board_Readonly: Bool
-field Board_Threads: Ref
-field Board_ThreadsSequence: Ref
-field Board_Permissions: Ref
-field Board_Creator: Seq[Int]
-field Board_Meta: Ref
-field Board_CreatedAt: time_Time_v
-field Board_UpdatedAt: time_Time_v
-// *postStorage, declared outside this file: its heap fields
-// *idGenerator, declared outside this file: its heap fields
-// *Flag, declared outside this file: its heap fields
-field Flag_User: Seq[Int]
-field Flag_Reason: Seq[Int]
-// *repostStorage, declared outside this file: its heap fields
-// *flagStorage, declared outside this file: its heap fields
-// *User, declared outside this file: its heap fields
-field User_Address: Seq[Int]
-field User_Roles: Ref
-// *storage, declared outside this file: its heap fields
-// *anoncbc66d6788cb3049, declared outside this file: its heap fields
-// *anonbcc3a3524cbb9af7, declared outside this file: its heap fields
-// *anonf82ebeefd02c9a99, declared outside this file: its heap fields
-// *anon2d04ce8bf0064fc9, declared outside this file: its heap fields
-// *anon580edadcb0a65cbe, declared outside this file: its heap fields
-field anon580edadcb0a65cbe_byID: Ref
-field anon580edadcb0a65cbe_byName: Ref
-// *anon782c226675b36904, declared outside this file: its heap fields
-field anon782c226675b36904_flags: Ref
-// *anonf59070ce4ce9028a, declared outside this file: its heap fields
-field anonf59070ce4ce9028a_last: Int
-// *anon591792f8d46e5174, declared outside this file: its heap fields
-field anon591792f8d46e5174_posts: Ref
-// *anon1638a7c9762ef01b, declared outside this file: its heap fields
-field anon1638a7c9762ef01b_reposts: Ref
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
-// strings_SplitN, declared in package strings: no contract, so it promises nothing
-method strings_SplitN(a0: Seq[Int], a1: Seq[Int], a2: Int)
-  returns (r0: Ref)
+method Post_Summary(post: Post_v) returns (res0: Seq[Int])
+  ensures res0 == SummaryOf(post.Post_v_Body, 80)
+{
+  var tmp3: Seq[Int]
+  inhale inU64(post.Post_v_ID)
+  inhale inU64(post.Post_v_ParentID)
+  inhale inU64(post.Post_v_ThreadID)
+  inhale inU64(post.Post_v_OriginalBoardID)
+  tmp3 := SummaryOf(post.Post_v_Body, 80)
+  res0 := tmp3
+}
 
 method Post_SetID(post: Ref, v: Int)
   requires acc(post.Post_ID)
@@ -722,7 +737,7 @@ method SummaryOf(text: Seq[Int], length: Int) returns (res0: Seq[Int])
   ensures (text == Seq[Int]() ==> res0 == Seq[Int]())
 {
   var text_l: Seq[Int]
-  var tmp86: Ref
+  var tmp4: Ref
   var lines: Ref
   var line: Seq[Int]
   inhale inI64(length)
@@ -732,12 +747,8 @@ method SummaryOf(text: Seq[Int], length: Int) returns (res0: Seq[Int])
     res0 := Seq[Int]()
     goto ret_end
   }
-  tmp86 := strings_SplitN(text_l, Seq(10), 2)
-  slot_reentry()
-  label opq_w1
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  lines := tmp86
+  tmp4 := strings_SplitN(text_l, Seq(10), 2)
+  lines := tmp4
   line := aloc(lines.slice_arr, lines.slice_off + 0).elem_Str
   inhale |line| <= 9223372036854775807
   if ((|line| > length)) {
@@ -751,8 +762,3 @@ method SummaryOf(text: Seq[Int], length: Int) returns (res0: Seq[Int])
   res0 := line
   label ret_end
 }
-
-// Post_Summary: not translated: its contract below is ASSUMED, not checked
-method Post_Summary(post: Post_v)
-  returns (res0: Seq[Int])
-  ensures res0 == SummaryOf(post.Post_v_Body, 80)

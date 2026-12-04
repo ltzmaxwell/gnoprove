@@ -294,7 +294,7 @@ field glob_e1: Ref
 
 field glob_e2: Ref
 
-field glob_last: time_Time_v
+field glob_last: Ref
 
 // Buf: heap fields for *Buf, an ADT for Buf by value
 field Buf_arr: Ref
@@ -315,6 +315,25 @@ field Pos_y: Int
 adt Pos_v {
   Pos_v_mk(Pos_v_x: Int, Pos_v_y: Int)
 }
+
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
 
 // checkpoint_Entry, declared in another package
 adt checkpoint_Entry_v {
@@ -337,15 +356,12 @@ predicate ClosureEnv(fval: Ref) {
 // *checkpoint_Entry, declared outside this file: its heap fields
 field checkpoint_Entry_Height: Int
 field checkpoint_Entry_Value: Int
-// time_Now, declared in package time: no contract, so it promises nothing
-method time_Now()
-  returns (r0: time_Time_v)
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
 // time_Since, declared in package time: no contract, so it promises nothing
 method time_Since(a0: time_Time_v)
   returns (r0: Int)
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
 
 method window(b: Ref) returns (res0: Ref)
   requires acc(b.Buf_arr) && acc(b.Buf_arr.slice_arr) && acc(b.Buf_arr.slice_off) && acc(b.Buf_arr.slice_len) && acc(b.Buf_arr.slice_cap) && b.Buf_arr.slice_off >= 0 && 0 <= b.Buf_arr.slice_len && b.Buf_arr.slice_len <= b.Buf_arr.slice_cap && (forall q0: Int :: { aloc(b.Buf_arr.slice_arr, q0) } b.Buf_arr.slice_off <= q0 && q0 < b.Buf_arr.slice_off + b.Buf_arr.slice_cap ==> acc(aloc(b.Buf_arr.slice_arr, q0).elem_Int)) && b.Buf_arr.slice_len == 4
@@ -540,48 +556,13 @@ method setImported(ht: Int)
   globals().glob_e1.checkpoint_Entry_Value := tmp22.checkpoint_Entry_v_Value
 }
 
+// Touch: not translated, so it promises nothing
 method Touch()
-  requires acc(globals().glob_last)
-  ensures acc(globals().glob_last)
-{
-  var tmp23: time_Time_v
-  var held24: Perm
-  var held25: Perm
-  tmp23 := time_Now()
-  slot_reentry()
-  held24 := perm(globals().glob_last)
-  exhale acc(globals().glob_last, held24) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_last, held24)
-  held25 := perm(globals().glob_last)
-  exhale acc(globals().glob_last, held25) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_last, held25)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  globals().glob_last := tmp23
-}
 
-method keepLast() returns (res0: Int)
-  requires acc(globals().glob_last, 1/2)
-  ensures acc(globals().glob_last, 1/2)
+// keepLast: not translated: its contract below is ASSUMED, not checked
+method keepLast()
+  returns (res0: Int)
   ensures globals().glob_last == old(globals().glob_last) && res0 == 1
-{
-  var tmp26: Int
-  var held27: Perm
-  var held28: Perm
-  tmp26 := time_Since(globals().glob_last)
-  slot_reentry()
-  held27 := perm(globals().glob_last)
-  exhale acc(globals().glob_last, held27) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_last, held27)
-  held28 := perm(globals().glob_last)
-  exhale acc(globals().glob_last, held28) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_last, held28)
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := 1
-}
 
 // a function literal, lifted out of demo
 method lit1(fval: Ref) returns (res0: Int)

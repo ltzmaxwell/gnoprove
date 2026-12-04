@@ -278,6 +278,40 @@ domain Arr {
 // Sized integers: the VM wraps on overflow, and so does this model.
 function inU64(a: Int): Bool { 0 <= a && a <= 18446744073709551615 }
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strconv and run on the VM. Bounds are
@@ -297,6 +331,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
+
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
 
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
@@ -338,6 +390,153 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13))
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
+
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- md/format ----
+// Pure markdown formatting helpers from gno.land/p/moul/md/v0.
+// Every function takes immutable strings and returns a formatted string
+// without mutating caller state or re-entering. Verified on GnoVM by oracle/md.
+
+function md_Bold(text: Seq[Int]): Seq[Int]
+
+function md_Italic(text: Seq[Int]): Seq[Int]
+
+function md_Strikethrough(text: Seq[Int]): Seq[Int]
+
+function md_H1(text: Seq[Int]): Seq[Int]
+
+function md_H2(text: Seq[Int]): Seq[Int]
+
+function md_H3(text: Seq[Int]): Seq[Int]
+
+function md_H4(text: Seq[Int]): Seq[Int]
+
+function md_H5(text: Seq[Int]): Seq[Int]
+
+function md_H6(text: Seq[Int]): Seq[Int]
+
+function md_BulletItem(item: Seq[Int]): Seq[Int]
+
+function md_Blockquote(text: Seq[Int]): Seq[Int]
+
+function md_InlineCode(code: Seq[Int]): Seq[Int]
+
+function md_CodeBlock(content: Seq[Int]): Seq[Int]
+
+function md_LanguageCodeBlock(language: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_HorizontalRule(): Seq[Int]
+  ensures |result| > 0
+
+function md_Link(text: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_UserLink(user: Seq[Int]): Seq[Int]
+
+function md_Image(altText: Seq[Int], url: Seq[Int]): Seq[Int]
+
+function md_Paragraph(content: Seq[Int]): Seq[Int]
+
+function md_CollapsibleSection(title: Seq[Int], content: Seq[Int]): Seq[Int]
+
+function md_EscapeURL(url: Seq[Int]): Seq[Int]
+
+function md_EscapeText(text: Seq[Int]): Seq[Int]
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
 
 // ---- std/realm ----
 // What a realm frame is, taken from the VM rather than guessed:
@@ -612,11 +811,40 @@ function banker_Banker_TotalCoin(b: Ref, denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
   ensures result == coinTotal(denom)
 
+// ---- std/time ----
+// The standard time package: immutable Time value comparisons and queries.
+// Every clause is restated in oracle/time and run on the GnoVM.
+
+method time_Now() returns (res0: time_Time_v)
+
+function time_Time_Before(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_After(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> !(result))
+
+function time_Time_Equal(t: time_Time_v, u: time_Time_v): Bool
+  ensures (t == u ==> result)
+
+function time_Time_IsZero(t: time_Time_v): Bool
+
+function time_Time_Unix(t: time_Time_v): Int
+
 // boardFrozen and threadFrozen are the realm's readonly flags, held abstract:
 // the contract names the flag a call changes, not the storage it lives in.
 function boardFrozen(id: Int): Bool
 
 function threadFrozen(threadID: Int): Bool
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
+}
+
+// time_Time, declared in another package
+adt time_Time_v {
+  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
+}
 
 // anonf144ff391f7a317b, an anonymous struct, keyed by its fields
 adt anonf144ff391f7a317b_v {
@@ -626,11 +854,6 @@ adt anonf144ff391f7a317b_v {
 // bptree_BPTree, declared in another package
 adt bptree_BPTree_v {
   bptree_BPTree_v_mk(bptree_BPTree_v_root: Ref, bptree_BPTree_v_size: Int, bptree_BPTree_v_fanout: Int)
-}
-
-// time_Time, declared in another package
-adt time_Time_v {
-  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
 }
 
 // boards_Board, declared in another package
@@ -721,6 +944,21 @@ adt BoardMeta_v {
 // ThreadMeta, declared in another package
 adt ThreadMeta_v {
   ThreadMeta_v_mk(ThreadMeta_v_AllReplies: Ref)
+}
+
+// anon458135002e1e7254, an anonymous struct, keyed by its fields
+adt anon458135002e1e7254_v {
+  anon458135002e1e7254_v_mk(anon458135002e1e7254_v_AllReplies: Ref)
+}
+
+// anoncd1a5c5f9878378e, an anonymous struct, keyed by its fields
+adt anoncd1a5c5f9878378e_v {
+  anoncd1a5c5f9878378e_v_mk(anoncd1a5c5f9878378e_v_HiddenThreads: Ref)
+}
+
+// anon24a0da01f14f7bd9, an anonymous struct, keyed by its fields
+adt anon24a0da01f14f7bd9_v {
+  anon24a0da01f14f7bd9_v_mk(anon24a0da01f14f7bd9_v_User: Seq[Int], anon24a0da01f14f7bd9_v_Role: Seq[Int])
 }
 
 // A Gno map is a reference, so its contents sit in an object.
@@ -943,14 +1181,14 @@ field mux_Handler_FnRlm: Ref
 field BoardMeta_HiddenThreads: Ref
 // *ThreadMeta, declared outside this file: its heap fields
 field ThreadMeta_AllReplies: Ref
+// *anon458135002e1e7254, declared outside this file: its heap fields
+// *anoncd1a5c5f9878378e, declared outside this file: its heap fields
+// *anon24a0da01f14f7bd9, declared outside this file: its heap fields
 // gno0p9_address_String, declared in package gno0p9: no contract, so it promises nothing
 method gno0p9_address_String(a0: Seq[Int])
   returns (r0: Seq[Int])
 // boards_ID_String, declared in package boards: no contract, so it promises nothing
 method boards_ID_String(a0: Int)
-  returns (r0: Seq[Int])
-// strconv_FormatBool, declared in package strconv: no contract, so it promises nothing
-method strconv_FormatBool(a0: Bool)
   returns (r0: Seq[Int])
 // chain_Emit_7, declared in package chain: an assumed clause-less contract, so it changes nothing
 method chain_Emit_7(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: Seq[Int], a5: Seq[Int], a6: Seq[Int])
@@ -967,37 +1205,37 @@ method FreezeBoard(cur: Ref, boardID: Int)
   ensures acc(globals().glob_gLocked, 1/2) && acc(globals().glob_gLocked.anonf144ff391f7a317b_realm, 1/2) && acc(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers, 1/2)
   ensures boardFrozen(boardID)
 {
-  var held0: Perm
-  var held1: Perm
-  var held2: Perm
   var held3: Perm
   var held4: Perm
   var held5: Perm
+  var held6: Perm
+  var held7: Perm
+  var held8: Perm
   inhale inU64(boardID)
   setBoardReadonly(0, cur, boardID, true)
   slot_reentry()
-  held0 := perm(globals().glob_gLocked)
-  held1 := (held0 > none ? perm(globals().glob_gLocked.anonf144ff391f7a317b_realm) : none)
-  held2 := (held0 > none ? perm(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers) : none)
-  if (held0 > none) {
-    exhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers, held2) // a call through an interface can re-enter and change this
-  }
-  if (held0 > none) {
-    exhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realm, held1) // a call through an interface can re-enter and change this
-  }
-  exhale acc(globals().glob_gLocked, held0) // a call through an interface can re-enter and change this
-  if (held0 > none) { inhale acc(globals().glob_gLocked, held0) }
-  if (held0 > none) { inhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realm, held1) }
-  if (held0 > none) { inhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers, held2) }
   held3 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held3) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held3)
-  held4 := perm(globals().glob_gLocked.anonf144ff391f7a317b_realm)
-  exhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realm, held4) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realm, held4)
-  held5 := perm(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers)
-  exhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers, held5) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers, held5)
+  held4 := (held3 > none ? perm(globals().glob_gLocked.anonf144ff391f7a317b_realm) : none)
+  held5 := (held3 > none ? perm(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers) : none)
+  if (held3 > none) {
+    exhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers, held5) // a call through an interface can re-enter and change this
+  }
+  if (held3 > none) {
+    exhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realm, held4) // a call through an interface can re-enter and change this
+  }
+  exhale acc(globals().glob_gLocked, held3) // a call through an interface can re-enter and change this
+  if (held3 > none) { inhale acc(globals().glob_gLocked, held3) }
+  if (held3 > none) { inhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realm, held4) }
+  if (held3 > none) { inhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers, held5) }
+  held6 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held6) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held6)
+  held7 := perm(globals().glob_gLocked.anonf144ff391f7a317b_realm)
+  exhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realm, held7) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realm, held7)
+  held8 := perm(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers)
+  exhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers, held8) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers, held8)
   label opq_w1
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w1](perm(Bank())))
@@ -1010,29 +1248,29 @@ method UnfreezeBoard(cur: Ref, boardID: Int)
   requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm)
   ensures !(boardFrozen(boardID))
 {
-  var held6: Perm
-  var held7: Perm
-  var held8: Perm
   var held9: Perm
   var held10: Perm
+  var held11: Perm
+  var held12: Perm
+  var held13: Perm
   inhale inU64(boardID)
   setBoardReadonly(0, cur, boardID, false)
   slot_reentry()
-  held6 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held6) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held6)
-  held7 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held7) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held7)
-  held8 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held8) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held8)
-  held9 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held9) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held9)
-  held10 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held10) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held10)
+  held9 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held9) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held9)
+  held10 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held10) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held10)
+  held11 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held11) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held11)
+  held12 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held12) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held12)
+  held13 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held13) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held13)
   label opq_w3
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w3](perm(Bank())))
@@ -1045,38 +1283,38 @@ method IsBoardFrozen(boardID: Int) returns (res0: Bool)
   requires boardID != 0
   ensures res0 == boardFrozen(boardID)
 {
-  var tmp11: Ref
-  var held12: Perm
-  var held13: Perm
-  var held14: Perm
+  var tmp14: Ref
   var held15: Perm
   var held16: Perm
+  var held17: Perm
+  var held18: Perm
+  var held19: Perm
   var board: Ref
   inhale inU64(boardID)
-  tmp11 := mustGetBoard(boardID)
+  tmp14 := mustGetBoard(boardID)
   slot_reentry()
-  held12 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held12) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held12)
-  held13 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held13) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held13)
-  held14 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held14) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held14)
-  held15 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held15) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held15)
-  held16 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held16) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held16)
+  held15 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held15) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held15)
+  held16 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held16) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held16)
+  held17 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held17) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held17)
+  held18 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held18) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held18)
+  held19 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held19) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held19)
   label opq_w5
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w5](perm(Bank())))
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  board := tmp11
+  board := tmp14
   res0 := board.boards_Board_Readonly
 }
 
@@ -1084,30 +1322,30 @@ method FreezeThread(cur: Ref, boardID: Int, threadID: Int)
   requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm) && !(boardFrozen(boardID)) && !(threadFrozen(threadID))
   ensures threadFrozen(threadID)
 {
-  var held17: Perm
-  var held18: Perm
-  var held19: Perm
   var held20: Perm
   var held21: Perm
+  var held22: Perm
+  var held23: Perm
+  var held24: Perm
   inhale inU64(boardID)
   inhale inU64(threadID)
   setThreadReadonly(0, cur, boardID, threadID, true)
   slot_reentry()
-  held17 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held17) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held17)
-  held18 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held18) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held18)
-  held19 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held19) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held19)
-  held20 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held20) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held20)
-  held21 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held21) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held21)
+  held20 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held20) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held20)
+  held21 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held21) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held21)
+  held22 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held22) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held22)
+  held23 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held23) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held23)
+  held24 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held24) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held24)
   label opq_w7
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w7](perm(Bank())))
@@ -1120,30 +1358,30 @@ method UnfreezeThread(cur: Ref, boardID: Int, threadID: Int)
   requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm) && !(boardFrozen(boardID))
   ensures !(threadFrozen(threadID))
 {
-  var held22: Perm
-  var held23: Perm
-  var held24: Perm
   var held25: Perm
   var held26: Perm
+  var held27: Perm
+  var held28: Perm
+  var held29: Perm
   inhale inU64(boardID)
   inhale inU64(threadID)
   setThreadReadonly(0, cur, boardID, threadID, false)
   slot_reentry()
-  held22 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held22) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held22)
-  held23 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held23) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held23)
-  held24 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held24) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held24)
-  held25 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held25) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held25)
-  held26 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held26) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held26)
+  held25 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held25) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held25)
+  held26 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held26) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held26)
+  held27 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held27) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held27)
+  held28 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held28) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held28)
+  held29 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held29) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held29)
   label opq_w9
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w9](perm(Bank())))

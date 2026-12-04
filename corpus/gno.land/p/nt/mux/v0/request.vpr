@@ -275,6 +275,12 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// Sized integers: the VM wraps on overflow, and so does this model.
+function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
+function wrapI64(a: Int): Int
+  ensures inI64(result)
+{ inI64(a) ? a : (a + 9223372036854775808) % 18446744073709551616 - 9223372036854775808 }
+
 // Request: heap fields for *Request, an ADT for Request by value
 field Request_Path: Seq[Int]
 field Request_RawPath: Seq[Int]
@@ -325,38 +331,178 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
-// A Gno map is a reference, so its contents sit in an object.
-field map_Str_Ref: Map[Seq[Int], Ref]
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
 
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
 }
 
-// A forget's held amounts, snapshotted per execution: the axiom makes
-// each one a non-negative permission, as a held one is.
-domain OpqP {
-  function opqP_opq_l14(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l14(sk, i) } opqP_opq_l14(sk, i) >= none }
-  function opqP_opq_l35(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l35(sk, i) } opqP_opq_l35(sk, i) >= none }
-  function opqP_opq_l41(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l41(sk, i) } opqP_opq_l41(sk, i) >= none }
-}
-
-// ---- declared outside this package ----
-// strings_Split, declared in package strings: no contract, so it promises nothing
-method strings_Split(a0: Seq[Int], a1: Seq[Int])
-  returns (r0: Ref)
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
-// strings_Join, declared in package strings: no contract, so it promises nothing
-method strings_Join(a0: Ref, a1: Seq[Int])
-  returns (r0: Seq[Int])
-
-// Request_GetVar: not translated: its contract below is ASSUMED, not checked
-method Request_GetVar(r: Ref, key: Seq[Int])
-  returns (res0: Seq[Int])
+method Request_GetVar(r: Ref, key: Seq[Int]) returns (res0: Seq[Int])
   requires acc(r.Request_HandlerPath, 1/2) && acc(r.Request_Path, 1/2)
   ensures acc(r.Request_HandlerPath, 1/2) && acc(r.Request_Path, 1/2)
+{
+  var opq_via: Bool
+  var tmp3: Ref
+  var handlerParts: Ref
+  var tmp4: Ref
+  var reqParts: Ref
+  var reqIndex: Int
+  var handlerIndex: Int
+  var tmp5: Perm
+  var tmp6: Perm
+  var tmp7: Perm
+  var tmp8: Perm
+  var handlerPart: Seq[Int]
+  var tmp10: Ref
+  var wildcardParts: Ref
+  var tmp11: Seq[Int]
+  var tmp12: Bool
+  var parameter: Seq[Int]
+  opq_via := false
+  tmp3 := strings_Split(r.Request_HandlerPath, Seq(47))
+  handlerParts := tmp3
+  tmp4 := strings_Split(r.Request_Path, Seq(47))
+  reqParts := tmp4
+  reqIndex := 0
+  handlerIndex := 0
+  tmp5 := perm(handlerParts.slice_arr)
+  tmp6 := perm(handlerParts.slice_off)
+  tmp7 := perm(handlerParts.slice_len)
+  tmp8 := perm(handlerParts.slice_cap)
+  while ((handlerIndex < handlerParts.slice_len))
+    invariant tmp5 >= none && acc(handlerParts.slice_arr, tmp5)
+    invariant tmp6 >= none && acc(handlerParts.slice_off, tmp6)
+    invariant tmp7 >= none && acc(handlerParts.slice_len, tmp7)
+    invariant tmp8 >= none && acc(handlerParts.slice_cap, tmp8)
+    invariant handlerParts.slice_off >= 0 && 0 <= handlerParts.slice_len && handlerParts.slice_len <= handlerParts.slice_cap
+    invariant forall q9: Int :: { aloc(handlerParts.slice_arr, q9) } handlerParts.slice_off <= q9 && q9 < handlerParts.slice_off + handlerParts.slice_cap ==> acc(aloc(handlerParts.slice_arr, q9).elem_Str, tmp5)
+  {
+    inhale 0 <= handlerParts.slice_len && handlerParts.slice_len <= 9223372036854775807
+    handlerPart := aloc(handlerParts.slice_arr, handlerParts.slice_off + handlerIndex).elem_Str
+    if (true == (handlerPart == Seq(42))) {
+      tmp10 := new(slice_arr, slice_off, slice_len, slice_cap)
+      tmp10.slice_arr := reqParts.slice_arr
+      tmp10.slice_off := reqParts.slice_off + reqIndex
+      tmp10.slice_len := reqParts.slice_len - reqIndex
+      tmp10.slice_cap := reqParts.slice_cap - reqIndex
+      wildcardParts := tmp10
+      inhale 0 <= reqParts.slice_len && reqParts.slice_len <= 9223372036854775807
+      reqIndex := reqParts.slice_len
+      opq_via := true
+      tmp11 := strings_Join(wildcardParts, Seq(47))
+      res0 := tmp11
+      goto ret_end
+    } else {
+    tmp12 := strings_HasPrefix(handlerPart, Seq(123))
+    if (true == (tmp12 && strings_HasSuffix(handlerPart, Seq(125)))) {
+      inhale |handlerPart| <= 9223372036854775807
+      parameter := handlerPart[1..wrapI64((|handlerPart| - 1))]
+      if ((parameter == key)) {
+        opq_via := true
+        res0 := aloc(reqParts.slice_arr, reqParts.slice_off + reqIndex).elem_Str
+        goto ret_end
+      }
+      reqIndex := wrapI64(reqIndex + 1)
+    } else {
+          inhale 0 <= reqParts.slice_len && reqParts.slice_len <= 9223372036854775807
+          if (((reqIndex >= reqParts.slice_len) || (handlerPart != aloc(reqParts.slice_arr, reqParts.slice_off + reqIndex).elem_Str))) {
+            opq_via := true
+            res0 := Seq[Int]()
+            goto ret_end
+          }
+          reqIndex := wrapI64(reqIndex + 1)
+    }
+    }
+    handlerIndex := wrapI64(handlerIndex + 1)
+  }
+  res0 := Seq[Int]()
+  label ret_end
+}

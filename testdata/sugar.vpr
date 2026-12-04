@@ -684,6 +684,14 @@ method overflow_Sub64p(a: Int, b: Int) returns (res0: Int)
   ensures res0 == a - b
   ensures -(9223372036854775808) <= res0 && res0 <= 9223372036854775807
 
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 method Votes_DelegateOf(v: Ref, account: Seq[Int]) returns (res0: Seq[Int])
   requires acc(v.Votes_delegates, 1/4)
   ensures acc(v.Votes_delegates, 1/4)
@@ -768,17 +776,6 @@ domain BoxNamed_int64 {
   function boxN_int64(v: Int): Ref
   axiom { forall v: Int :: {boxN_int64(v)} unboxInt(boxN_int64(v)) == v && typeOf(boxN_int64(v)) == -10 }
 }
-// errors_New, declared in package errors: no contract, so it promises nothing
-method errors_New(a0: Seq[Int])
-  returns (r0: Ref)
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
-// a call through an interface may re-enter: the tree games and its objects may now
-// be anything an exported function leaves, so its invariants alone survive
-method havoc_games()
-  requires acc(globals().glob_games, wildcard) && acc(TreeOf_game(globals().glob_games)) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> obj(globals().glob_games, k) != null && keyOf(globals().glob_games, obj(globals().glob_games, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> acc(obj(globals().glob_games, k).game_player1) && acc(obj(globals().glob_games, k).game_player2) && acc(obj(globals().glob_games, k).game_move1) && acc(obj(globals().glob_games, k).game_move2))
-  ensures  acc(globals().glob_games, wildcard) && acc(TreeOf_game(globals().glob_games)) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> obj(globals().glob_games, k) != null && keyOf(globals().glob_games, obj(globals().glob_games, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_games, k)} has(globals().glob_games, k) ==> acc(obj(globals().glob_games, k).game_player1) && acc(obj(globals().glob_games, k).game_player2) && acc(obj(globals().glob_games, k).game_move1) && acc(obj(globals().glob_games, k).game_move2))
 // ErrInvalidAddress, a package-level error: errors.New never returns nil
 function glob_ErrInvalidAddress(): Ref
   ensures result != null
@@ -807,86 +804,19 @@ method game_play(g: Ref, player: Seq[Int], move: Int) returns (res0: Ref)
   ensures (forall k: Seq[Int] :: {obj(globals().glob_games, k)} (has(globals().glob_games, k) ==> 0 <= obj(globals().glob_games, k).game_move1 && obj(globals().glob_games, k).game_move1 < 4 && 0 <= obj(globals().glob_games, k).game_move2 && obj(globals().glob_games, k).game_move2 < 4))
 {
   var tmp0: Ref
-  var held1: Perm
-  var held2: Perm
-  var held3: Perm
-  var held4: Perm
-  var held5: Perm
-  var tmp6: Ref
-  var held7: Perm
-  var held8: Perm
-  var held9: Perm
-  var held10: Perm
-  var held11: Perm
-  var tmp12: Ref
-  var held13: Perm
-  var held14: Perm
-  var held15: Perm
-  var held16: Perm
-  var held17: Perm
+  var tmp1: Ref
+  var tmp2: Ref
   inhale perm(g.game_move1) > none ==> inI64(g.game_move1)
   inhale perm(g.game_move2) > none ==> inI64(g.game_move2)
   inhale inI64(move)
   if ((!((move > 0) && (move < 4)))) {
     tmp0 := errors_New(strLit_2e6f338e6d15fd3d())
-    slot_reentry()
-    havoc_games()
-    held1 := perm(g.game_player1)
-    exhale acc(g.game_player1, held1) // opaque call: only private locals keep their facts
-    inhale acc(g.game_player1, held1)
-    held2 := perm(g.game_player2)
-    exhale acc(g.game_player2, held2) // opaque call: only private locals keep their facts
-    inhale acc(g.game_player2, held2)
-    held3 := perm(g.game_move1)
-    exhale acc(g.game_move1, held3) // opaque call: only private locals keep their facts
-    inhale acc(g.game_move1, held3)
-    held4 := perm(g.game_move2)
-    exhale acc(g.game_move2, held4) // opaque call: only private locals keep their facts
-    inhale acc(g.game_move2, held4)
-    held5 := perm(globals().glob_games)
-    exhale acc(globals().glob_games, held5) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_games, held5)
-    label opq_w1
-    exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w1](perm(TreeOf_game(opq_q0))))
-    label opq_w2
-    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w2](perm(Tree(opq_q0))))
-    label opq_w3
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
     res0 := tmp0
     goto ret_end
   }
   if (((player != g.game_player1) && (player != g.game_player2))) {
-    tmp6 := errors_New(strLit_ec4790c8d8f8e145())
-    slot_reentry()
-    havoc_games()
-    held7 := perm(g.game_player1)
-    exhale acc(g.game_player1, held7) // opaque call: only private locals keep their facts
-    inhale acc(g.game_player1, held7)
-    held8 := perm(g.game_player2)
-    exhale acc(g.game_player2, held8) // opaque call: only private locals keep their facts
-    inhale acc(g.game_player2, held8)
-    held9 := perm(g.game_move1)
-    exhale acc(g.game_move1, held9) // opaque call: only private locals keep their facts
-    inhale acc(g.game_move1, held9)
-    held10 := perm(g.game_move2)
-    exhale acc(g.game_move2, held10) // opaque call: only private locals keep their facts
-    inhale acc(g.game_move2, held10)
-    held11 := perm(globals().glob_games)
-    exhale acc(globals().glob_games, held11) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_games, held11)
-    label opq_w4
-    exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w4](perm(TreeOf_game(opq_q0))))
-    label opq_w5
-    exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
-    label opq_w6
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-    res0 := tmp6
+    tmp1 := errors_New(strLit_ec4790c8d8f8e145())
+    res0 := tmp1
     goto ret_end
   }
   if (((player == g.game_player1) && (g.game_move1 == 0))) {
@@ -899,34 +829,8 @@ method game_play(g: Ref, player: Seq[Int], move: Int) returns (res0: Ref)
     res0 := null
     goto ret_end
   }
-  tmp12 := errors_New(strLit_c24d02139bbebf72())
-  slot_reentry()
-  havoc_games()
-  held13 := perm(g.game_player1)
-  exhale acc(g.game_player1, held13) // opaque call: only private locals keep their facts
-  inhale acc(g.game_player1, held13)
-  held14 := perm(g.game_player2)
-  exhale acc(g.game_player2, held14) // opaque call: only private locals keep their facts
-  inhale acc(g.game_player2, held14)
-  held15 := perm(g.game_move1)
-  exhale acc(g.game_move1, held15) // opaque call: only private locals keep their facts
-  inhale acc(g.game_move1, held15)
-  held16 := perm(g.game_move2)
-  exhale acc(g.game_move2, held16) // opaque call: only private locals keep their facts
-  inhale acc(g.game_move2, held16)
-  held17 := perm(globals().glob_games)
-  exhale acc(globals().glob_games, held17) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_games, held17)
-  label opq_w7
-  exhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), perm(TreeOf_game(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { TreeOf_game(opq_q0) } acc(TreeOf_game(opq_q0), old[opq_w7](perm(TreeOf_game(opq_q0))))
-  label opq_w8
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w8](perm(Tree(opq_q0))))
-  label opq_w9
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  res0 := tmp12
+  tmp2 := errors_New(strLit_c24d02139bbebf72())
+  res0 := tmp2
   label ret_end
 }
 
@@ -956,13 +860,13 @@ method PrivateLedger_balanceOf(led: PrivateLedger_v, addr: Seq[Int]) returns (re
   ensures acc(Tree(led.PrivateLedger_v_balances), 1/2)
   ensures res0 == bal(led.PrivateLedger_v_balances, addr)
 {
-  var tmp18: Ref
-  var tmp19: Ref
+  var tmp3: Ref
+  var tmp4: Ref
   var balance: Ref
   inhale inI64(led.PrivateLedger_v_totalSupply)
-  tmp18 := led.PrivateLedger_v_balances
-  tmp19 := avl_Tree_Get(tmp18, gno0p9_address_String(addr))
-  balance := tmp19
+  tmp3 := led.PrivateLedger_v_balances
+  tmp4 := avl_Tree_Get(tmp3, gno0p9_address_String(addr))
+  balance := tmp4
   if ((balance == null)) {
     res0 := 0
     goto ret_end
@@ -973,22 +877,22 @@ method PrivateLedger_balanceOf(led: PrivateLedger_v, addr: Seq[Int]) returns (re
 }
 
 method PrivateLedger_Mint(led: Ref, addr: Seq[Int], amount: Int) returns (res0: Ref)
-  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
+  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
   requires acc(led.PrivateLedger_allowances, 1/4)
   requires led.PrivateLedger_totalSupply == sum(led.PrivateLedger_balances)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) <= led.PrivateLedger_totalSupply)
-  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
+  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
   ensures led.PrivateLedger_balances == old(led.PrivateLedger_balances)
   ensures acc(led.PrivateLedger_allowances, 1/4)
   ensures led.PrivateLedger_totalSupply == sum(led.PrivateLedger_balances)
   ensures (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) <= led.PrivateLedger_totalSupply)
 {
-  var tmp20: Int
-  var tmp21: Int
+  var tmp5: Int
+  var tmp6: Int
   var currentBalance: Int
-  var tmp22: Int
+  var tmp7: Int
   var newBalance: Int
-  var tmp23: Bool
+  var tmp8: Bool
   inhale perm(led.PrivateLedger_totalSupply) > none ==> inI64(led.PrivateLedger_totalSupply)
   inhale inI64(amount)
   if ((!gno0p9_address_IsValid(addr))) {
@@ -1000,17 +904,17 @@ method PrivateLedger_Mint(led: Ref, addr: Seq[Int], amount: Int) returns (res0: 
     goto ret_end
   }
   inhale inI64(led.PrivateLedger_totalSupply)
-  tmp20 := overflow_Sub64p(9223372036854775807, led.PrivateLedger_totalSupply)
-  if ((amount > tmp20)) {
+  tmp5 := overflow_Sub64p(9223372036854775807, led.PrivateLedger_totalSupply)
+  if ((amount > tmp5)) {
     res0 := glob_ErrMintOverflow()
     goto ret_end
   }
   led.PrivateLedger_totalSupply := wrapI64(led.PrivateLedger_totalSupply + (amount))
-  tmp21 := PrivateLedger_balanceOf(PrivateLedger_v_mk(led.PrivateLedger_totalSupply, led.PrivateLedger_balances, led.PrivateLedger_allowances), addr)
-  currentBalance := tmp21
-  tmp22 := overflow_Add64p(currentBalance, amount)
-  newBalance := tmp22
-  tmp23 := avl_Tree_Set_g(led.PrivateLedger_balances, addr, boxN_int64(newBalance))
+  tmp6 := PrivateLedger_balanceOf(PrivateLedger_v_mk(led.PrivateLedger_totalSupply, led.PrivateLedger_balances, led.PrivateLedger_allowances), addr)
+  currentBalance := tmp6
+  tmp7 := overflow_Add64p(currentBalance, amount)
+  newBalance := tmp7
+  tmp8 := avl_Tree_Set_g(led.PrivateLedger_balances, addr, boxN_int64(newBalance))
   res0 := null
   label ret_end
 }
@@ -1020,12 +924,12 @@ method Votes_Balance(v: Ref, account: Seq[Int]) returns (res0: Int)
   ensures acc(v.Votes_balances, 1/4) && acc(Tree(v.Votes_balances), 1/2)
   ensures res0 == bal(v.Votes_balances, account)
 {
-  var tmp24: Ref
-  var tmp25: Ref
+  var tmp9: Ref
+  var tmp10: Ref
   var raw: Ref
-  tmp24 := v.Votes_balances
-  tmp25 := avl_Tree_Get(tmp24, gno0p9_address_String(account))
-  raw := tmp25
+  tmp9 := v.Votes_balances
+  tmp10 := avl_Tree_Get(tmp9, gno0p9_address_String(account))
+  raw := tmp10
   if ((raw != null)) {
     assert typeOf(raw) == -10
     res0 := unboxInt(raw)
@@ -1043,19 +947,19 @@ method Votes_setBalance(v: Ref, account: Seq[Int], amount: Int)
   ensures (forall k: Seq[Int] :: {bal(v.Votes_balances, k)} (k != account ==> bal(v.Votes_balances, k) == old(bal(v.Votes_balances, k))))
   ensures sum(v.Votes_balances) == old(sum(v.Votes_balances)) - old(bal(v.Votes_balances, account)) + amount
 {
-  var tmp26: Ref
-  var tmp27: Ref
-  var tmp28: Bool
-  var tmp29: Ref
-  var tmp30: Bool
+  var tmp11: Ref
+  var tmp12: Ref
+  var tmp13: Bool
+  var tmp14: Ref
+  var tmp15: Bool
   inhale inI64(amount)
   if ((amount == 0)) {
-    tmp26 := v.Votes_balances
-    tmp27, tmp28 := avl_Tree_Remove(tmp26, gno0p9_address_String(account))
+    tmp11 := v.Votes_balances
+    tmp12, tmp13 := avl_Tree_Remove(tmp11, gno0p9_address_String(account))
     goto ret_end
   }
-  tmp29 := v.Votes_balances
-  tmp30 := avl_Tree_Set_g(tmp29, gno0p9_address_String(account), boxN_int64(amount))
+  tmp14 := v.Votes_balances
+  tmp15 := avl_Tree_Set_g(tmp14, gno0p9_address_String(account), boxN_int64(amount))
   label ret_end
 }
 
@@ -1084,14 +988,14 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
   ensures acc(Tree(v.Votes_balances))
   ensures sum(v.Votes_balances) == old(sum(v.Votes_balances))
 {
-  var tmp31: Int
+  var tmp16: Int
   var fromBalance: Int
   var toBalance: Int
   var ok: Bool
-  var tmp32: Int
-  var tmp33: Seq[Int]
-  var tmp34: Seq[Int]
-  var tmp35: Ref
+  var tmp17: Int
+  var tmp18: Seq[Int]
+  var tmp19: Seq[Int]
+  var tmp20: Ref
   var err: Ref
   inhale inI64(height)
   inhale inI64(amount)
@@ -1099,8 +1003,8 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
     res0 := glob_ErrNegativeAmount()
     goto ret_end
   }
-  tmp31 := Votes_Balance(v, from)
-  fromBalance := tmp31
+  tmp16 := Votes_Balance(v, from)
+  fromBalance := tmp16
   if ((fromBalance < amount)) {
     res0 := glob_ErrInsufficientBalance()
     goto ret_end
@@ -1109,16 +1013,16 @@ method Votes_Transfer(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount:
     res0 := null
     goto ret_end
   }
-  tmp32 := Votes_Balance(v, to)
-  toBalance, ok := addChecked(tmp32, amount)
+  tmp17 := Votes_Balance(v, to)
+  toBalance, ok := addChecked(tmp17, amount)
   if ((!ok)) {
     res0 := glob_ErrOverflow()
     goto ret_end
   }
-  tmp33 := Votes_DelegateOf(v, from)
-  tmp34 := Votes_DelegateOf(v, to)
-  tmp35 := Votes_movePower(v, height, tmp33, tmp34, amount)
-  err := tmp35
+  tmp18 := Votes_DelegateOf(v, from)
+  tmp19 := Votes_DelegateOf(v, to)
+  tmp20 := Votes_movePower(v, height, tmp18, tmp19, amount)
+  err := tmp20
   if ((err != null)) {
     res0 := err
     goto ret_end
@@ -1140,13 +1044,13 @@ method Bump(a: Seq[Int]) returns (res: Seq[Int])
 }
 
 method Put(s: Ref, i: Int, v: Int)
-  requires acc(s.slice_arr) && acc(s.slice_off) && acc(s.slice_len) && acc(s.slice_cap) && (forall q36: Int :: { aloc(s.slice_arr, q36) } s.slice_off <= q36 && q36 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, q36).elem_Int)) && 0 <= i && i < s.slice_len
+  requires acc(s.slice_arr) && acc(s.slice_off) && acc(s.slice_len) && acc(s.slice_cap) && (forall q21: Int :: { aloc(s.slice_arr, q21) } s.slice_off <= q21 && q21 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, q21).elem_Int)) && 0 <= i && i < s.slice_len
   requires s.slice_len >= 0 && s.slice_off >= 0 && s.slice_len <= s.slice_cap
-  ensures acc(s.slice_arr) && acc(s.slice_off) && acc(s.slice_len) && acc(s.slice_cap) && (forall q37: Int :: { aloc(s.slice_arr, q37) } s.slice_off <= q37 && q37 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, q37).elem_Int)) && 0 <= i && i < s.slice_len
+  ensures acc(s.slice_arr) && acc(s.slice_off) && acc(s.slice_len) && acc(s.slice_cap) && (forall q22: Int :: { aloc(s.slice_arr, q22) } s.slice_off <= q22 && q22 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, q22).elem_Int)) && 0 <= i && i < s.slice_len
   ensures s.slice_len <= s.slice_cap
   ensures aloc(s.slice_arr, s.slice_off + i).elem_Int == v
   ensures |viewInt(s)| == |old(viewInt(s))|
-  ensures (forall q38: Int :: { aloc(s.slice_arr, q38) } s.slice_off <= q38 && q38 < s.slice_off + s.slice_len ==> acc(aloc(s.slice_arr, q38).elem_Int, 1/4)) && (forall k: Int :: {viewInt(s)[k]} (0 <= k && k < |viewInt(s)| && k != i ==> viewInt(s)[k] == old(viewInt(s))[k]))
+  ensures (forall q23: Int :: { aloc(s.slice_arr, q23) } s.slice_off <= q23 && q23 < s.slice_off + s.slice_len ==> acc(aloc(s.slice_arr, q23).elem_Int, 1/4)) && (forall k: Int :: {viewInt(s)[k]} (0 <= k && k < |viewInt(s)| && k != i ==> viewInt(s)[k] == old(viewInt(s))[k]))
 {
   var s_l: Ref
   inhale inI64(i)

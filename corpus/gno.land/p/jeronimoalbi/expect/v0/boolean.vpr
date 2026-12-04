@@ -302,6 +302,24 @@ function strconv_FormatUint(i: Int, base: Int): Seq[Int]
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
 
+function strconv_FormatInt(i: Int, base: Int): Seq[Int]
+  ensures (base == 10 ==> |result| >= 1 && (result[0] == 45) == (i < 0))
+  ensures (base == 10 ==> result == strconv_Itoa(i))
+
+function strconv_FormatBool(b: Bool): Seq[Int]
+  ensures (b ==> result == Seq(116, 114, 117, 101))
+  ensures (!(b) ==> result == Seq(102, 97, 108, 115, 101))
+
+method strconv_ParseBool(str: Seq[Int]) returns (result0: Bool, result1: Ref)
+  ensures (str == Seq(116, 114, 117, 101) ==> result0 && result1 == null)
+  ensures (str == Seq(102, 97, 108, 115, 101) ==> !(result0) && result1 == null)
+
+method strconv_ParseInt(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
+method strconv_ParseUint(s: Seq[Int], base: Int, bitSize: Int) returns (result0: Int, result1: Ref)
+  ensures (base == 10 && bitSize == 64 && s == Seq(48) ==> result0 == 0 && result1 == null)
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -343,6 +361,103 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
+// ---- std/errors ----
+// The standard errors package: errors.New allocates a fresh non-nil error
+// without mutating any caller state. Restated and run on the GnoVM by
+// oracle/errors_new.
+
+method errors_New(text: Seq[Int]) returns (res0: Ref)
+  ensures res0 != null
+
 // Context, declared in another package
 adt Context_v {
   Context_v_mk(Context_v_t: Ref, Context_v_negated: Bool, Context_v_prefix: Seq[Int])
@@ -351,6 +466,101 @@ adt Context_v {
 // testingT, declared in another package
 adt testingT_v {
   testingT_v_mk(testingT_v_buf: Ref)
+}
+
+// ErrorChecker, declared in another package
+adt ErrorChecker_v {
+  ErrorChecker_v_mk(ErrorChecker_v_ctx: Context_v, ErrorChecker_v_err: Ref)
+}
+
+// FloatChecker, declared in another package
+adt FloatChecker_v {
+  FloatChecker_v_mk(FloatChecker_v_ctx: Context_v, FloatChecker_v_value: Flt)
+}
+
+// FuncChecker, declared in another package
+adt FuncChecker_v {
+  FuncChecker_v_mk(FuncChecker_v_ctx: Context_v, FuncChecker_v_fn: Ref)
+}
+
+// IntChecker, declared in another package
+adt IntChecker_v {
+  IntChecker_v_mk(IntChecker_v_ctx: Context_v, IntChecker_v_value: Int)
+}
+
+// MessageChecker, declared in another package
+adt MessageChecker_v {
+  MessageChecker_v_mk(MessageChecker_v_ctx: Context_v, MessageChecker_v_msg: Seq[Int], MessageChecker_v_msgType: Seq[Int])
+}
+
+// StringChecker, declared in another package
+adt StringChecker_v {
+  StringChecker_v_mk(StringChecker_v_ctx: Context_v, StringChecker_v_value: Seq[Int])
+}
+
+// UintChecker, declared in another package
+adt UintChecker_v {
+  UintChecker_v_mk(UintChecker_v_ctx: Context_v, UintChecker_v_value: Int)
+}
+
+// ValueChecker, declared in another package
+adt ValueChecker_v {
+  ValueChecker_v_mk(ValueChecker_v_ctx: Context_v, ValueChecker_v_value: Ref)
+}
+
+// anon1537772a482d2456, an anonymous struct, keyed by its fields
+adt anon1537772a482d2456_v {
+  anon1537772a482d2456_v_mk(anon1537772a482d2456_v_buf: Ref)
+}
+
+// anon8e4b8c492171bc62, an anonymous struct, keyed by its fields
+adt anon8e4b8c492171bc62_v {
+  anon8e4b8c492171bc62_v_mk(anon8e4b8c492171bc62_v_ctx: Context_v, anon8e4b8c492171bc62_v_err: Ref)
+}
+
+// anonc0f06959b1c17313, an anonymous struct, keyed by its fields
+adt anonc0f06959b1c17313_v {
+  anonc0f06959b1c17313_v_mk(anonc0f06959b1c17313_v_ctx: Context_v, anonc0f06959b1c17313_v_fn: Ref)
+}
+
+// anon588cd01ef0e0d52a, an anonymous struct, keyed by its fields
+adt anon588cd01ef0e0d52a_v {
+  anon588cd01ef0e0d52a_v_mk(anon588cd01ef0e0d52a_v_ctx: Context_v, anon588cd01ef0e0d52a_v_msg: Seq[Int], anon588cd01ef0e0d52a_v_msgType: Seq[Int])
+}
+
+// anon7e96934cee9596b4, an anonymous struct, keyed by its fields
+adt anon7e96934cee9596b4_v {
+  anon7e96934cee9596b4_v_mk(anon7e96934cee9596b4_v_ctx: Context_v, anon7e96934cee9596b4_v_value: Ref)
+}
+
+// anonf7c9bc24d2f3c822, an anonymous struct, keyed by its fields
+adt anonf7c9bc24d2f3c822_v {
+  anonf7c9bc24d2f3c822_v_mk(anonf7c9bc24d2f3c822_v_ctx: Context_v, anonf7c9bc24d2f3c822_v_value: Bool)
+}
+
+// anonc42c4243046f22be, an anonymous struct, keyed by its fields
+adt anonc42c4243046f22be_v {
+  anonc42c4243046f22be_v_mk(anonc42c4243046f22be_v_ctx: Context_v, anonc42c4243046f22be_v_value: Flt)
+}
+
+// anon1b358548c771fabd, an anonymous struct, keyed by its fields
+adt anon1b358548c771fabd_v {
+  anon1b358548c771fabd_v_mk(anon1b358548c771fabd_v_ctx: Context_v, anon1b358548c771fabd_v_value: Int)
+}
+
+// anon6113c09bbd910a33, an anonymous struct, keyed by its fields
+adt anon6113c09bbd910a33_v {
+  anon6113c09bbd910a33_v_mk(anon6113c09bbd910a33_v_ctx: Context_v, anon6113c09bbd910a33_v_value: Seq[Int])
+}
+
+// anon3609e70f6923795c, an anonymous struct, keyed by its fields
+adt anon3609e70f6923795c_v {
+  anon3609e70f6923795c_v_mk(anon3609e70f6923795c_v_ctx: Context_v, anon3609e70f6923795c_v_value: Int)
+}
+
+// anon9e468ac07e8e8f6a, an anonymous struct, keyed by its fields
+adt anon9e468ac07e8e8f6a_v {
+  anon9e468ac07e8e8f6a_v_mk(anon9e468ac07e8e8f6a_v_t: Ref, anon9e468ac07e8e8f6a_v_negated: Bool, anon9e468ac07e8e8f6a_v_prefix: Seq[Int])
 }
 
 // What a function value captured, and who may open it.
@@ -593,7 +803,6 @@ function strLit_7897a2c37b74dc7d(): Seq[Int]
 method Context_T(a0: Context_v)
   returns (r0: Ref)
 // *testingT, declared outside this file: its heap fields
-field testingT_buf: Ref
 // testingT by value, seen as an interface: an injective bridge
 domain Box_testingT {
   function box_testingT(v: testingT_v): Ref
@@ -601,8 +810,6 @@ domain Box_testingT {
   axiom { forall v: testingT_v :: {box_testingT(v)} unbox_testingT(box_testingT(v)) == v }
   axiom { forall v: testingT_v :: {box_testingT(v)} typeOf(box_testingT(v)) == 1 }
 }
-// ErrIncompatibleType, a package-level variable: any value of its type
-function glob_ErrIncompatibleType(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -623,12 +830,198 @@ method Context_CheckExpectation(a0: Context_v, a1: Bool, a2: Ref)
 // Stringer_String, declared in a sibling file: no contract, so it promises nothing
 method Stringer_String(a0: Ref)
   returns (r0: Seq[Int])
-// strconv_ParseBool, declared in package strconv: no contract, so it promises nothing
-method strconv_ParseBool(a0: Seq[Int])
-  returns (r0: Bool, r1: Ref)
-// strconv_FormatBool, declared in package strconv: no contract, so it promises nothing
-method strconv_FormatBool(a0: Bool)
-  returns (r0: Seq[Int])
+// *Context, declared outside this file: its heap fields
+field Context_t: Ref
+field Context_negated: Bool
+field Context_prefix: Seq[Int]
+// *ErrorChecker, declared outside this file: its heap fields
+field ErrorChecker_ctx: Context_v
+field ErrorChecker_err: Ref
+// *FloatChecker, declared outside this file: its heap fields
+field FloatChecker_ctx: Context_v
+field FloatChecker_value: Flt
+// *FuncChecker, declared outside this file: its heap fields
+field FuncChecker_ctx: Context_v
+field FuncChecker_fn: Ref
+// *IntChecker, declared outside this file: its heap fields
+field IntChecker_ctx: Context_v
+field IntChecker_value: Int
+// *MessageChecker, declared outside this file: its heap fields
+field MessageChecker_ctx: Context_v
+field MessageChecker_msg: Seq[Int]
+field MessageChecker_msgType: Seq[Int]
+// *StringChecker, declared outside this file: its heap fields
+field StringChecker_ctx: Context_v
+field StringChecker_value: Seq[Int]
+// *UintChecker, declared outside this file: its heap fields
+field UintChecker_ctx: Context_v
+field UintChecker_value: Int
+// *ValueChecker, declared outside this file: its heap fields
+field ValueChecker_ctx: Context_v
+field ValueChecker_value: Ref
+// *anon1537772a482d2456, declared outside this file: its heap fields
+field anon1537772a482d2456_buf: Ref
+// *anon8e4b8c492171bc62, declared outside this file: its heap fields
+// *anonc0f06959b1c17313, declared outside this file: its heap fields
+// *anon588cd01ef0e0d52a, declared outside this file: its heap fields
+// *anon7e96934cee9596b4, declared outside this file: its heap fields
+// *anonf7c9bc24d2f3c822, declared outside this file: its heap fields
+// *anonc42c4243046f22be, declared outside this file: its heap fields
+// *anon1b358548c771fabd, declared outside this file: its heap fields
+// *anon6113c09bbd910a33, declared outside this file: its heap fields
+// *anon3609e70f6923795c, declared outside this file: its heap fields
+// *anon9e468ac07e8e8f6a, declared outside this file: its heap fields
+// BooleanChecker by value, seen as an interface: an injective bridge
+domain Box_BooleanChecker {
+  function box_BooleanChecker(v: BooleanChecker_v): Ref
+  function unbox_BooleanChecker(r: Ref): BooleanChecker_v
+  axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} unbox_BooleanChecker(box_BooleanChecker(v)) == v }
+  axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} typeOf(box_BooleanChecker(v)) == 4 }
+}
+// Context by value, seen as an interface: an injective bridge
+domain Box_Context {
+  function box_Context(v: Context_v): Ref
+  function unbox_Context(r: Ref): Context_v
+  axiom { forall v: Context_v :: {box_Context(v)} unbox_Context(box_Context(v)) == v }
+  axiom { forall v: Context_v :: {box_Context(v)} typeOf(box_Context(v)) == 5 }
+}
+// ErrorChecker by value, seen as an interface: an injective bridge
+domain Box_ErrorChecker {
+  function box_ErrorChecker(v: ErrorChecker_v): Ref
+  function unbox_ErrorChecker(r: Ref): ErrorChecker_v
+  axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} unbox_ErrorChecker(box_ErrorChecker(v)) == v }
+  axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} typeOf(box_ErrorChecker(v)) == 6 }
+}
+// FloatChecker by value, seen as an interface: an injective bridge
+domain Box_FloatChecker {
+  function box_FloatChecker(v: FloatChecker_v): Ref
+  function unbox_FloatChecker(r: Ref): FloatChecker_v
+  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} unbox_FloatChecker(box_FloatChecker(v)) == v }
+  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} typeOf(box_FloatChecker(v)) == 7 }
+}
+// FuncChecker by value, seen as an interface: an injective bridge
+domain Box_FuncChecker {
+  function box_FuncChecker(v: FuncChecker_v): Ref
+  function unbox_FuncChecker(r: Ref): FuncChecker_v
+  axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} unbox_FuncChecker(box_FuncChecker(v)) == v }
+  axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} typeOf(box_FuncChecker(v)) == 8 }
+}
+// IntChecker by value, seen as an interface: an injective bridge
+domain Box_IntChecker {
+  function box_IntChecker(v: IntChecker_v): Ref
+  function unbox_IntChecker(r: Ref): IntChecker_v
+  axiom { forall v: IntChecker_v :: {box_IntChecker(v)} unbox_IntChecker(box_IntChecker(v)) == v }
+  axiom { forall v: IntChecker_v :: {box_IntChecker(v)} typeOf(box_IntChecker(v)) == 9 }
+}
+// MessageChecker by value, seen as an interface: an injective bridge
+domain Box_MessageChecker {
+  function box_MessageChecker(v: MessageChecker_v): Ref
+  function unbox_MessageChecker(r: Ref): MessageChecker_v
+  axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} unbox_MessageChecker(box_MessageChecker(v)) == v }
+  axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} typeOf(box_MessageChecker(v)) == 10 }
+}
+// StringChecker by value, seen as an interface: an injective bridge
+domain Box_StringChecker {
+  function box_StringChecker(v: StringChecker_v): Ref
+  function unbox_StringChecker(r: Ref): StringChecker_v
+  axiom { forall v: StringChecker_v :: {box_StringChecker(v)} unbox_StringChecker(box_StringChecker(v)) == v }
+  axiom { forall v: StringChecker_v :: {box_StringChecker(v)} typeOf(box_StringChecker(v)) == 11 }
+}
+// UintChecker by value, seen as an interface: an injective bridge
+domain Box_UintChecker {
+  function box_UintChecker(v: UintChecker_v): Ref
+  function unbox_UintChecker(r: Ref): UintChecker_v
+  axiom { forall v: UintChecker_v :: {box_UintChecker(v)} unbox_UintChecker(box_UintChecker(v)) == v }
+  axiom { forall v: UintChecker_v :: {box_UintChecker(v)} typeOf(box_UintChecker(v)) == 12 }
+}
+// ValueChecker by value, seen as an interface: an injective bridge
+domain Box_ValueChecker {
+  function box_ValueChecker(v: ValueChecker_v): Ref
+  function unbox_ValueChecker(r: Ref): ValueChecker_v
+  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} unbox_ValueChecker(box_ValueChecker(v)) == v }
+  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} typeOf(box_ValueChecker(v)) == 13 }
+}
+// anon1537772a482d2456 by value, seen as an interface: an injective bridge
+domain Box_anon1537772a482d2456 {
+  function box_anon1537772a482d2456(v: anon1537772a482d2456_v): Ref
+  function unbox_anon1537772a482d2456(r: Ref): anon1537772a482d2456_v
+  axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} unbox_anon1537772a482d2456(box_anon1537772a482d2456(v)) == v }
+  axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} typeOf(box_anon1537772a482d2456(v)) == 14 }
+}
+// anon8e4b8c492171bc62 by value, seen as an interface: an injective bridge
+domain Box_anon8e4b8c492171bc62 {
+  function box_anon8e4b8c492171bc62(v: anon8e4b8c492171bc62_v): Ref
+  function unbox_anon8e4b8c492171bc62(r: Ref): anon8e4b8c492171bc62_v
+  axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} unbox_anon8e4b8c492171bc62(box_anon8e4b8c492171bc62(v)) == v }
+  axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} typeOf(box_anon8e4b8c492171bc62(v)) == 15 }
+}
+// anonc0f06959b1c17313 by value, seen as an interface: an injective bridge
+domain Box_anonc0f06959b1c17313 {
+  function box_anonc0f06959b1c17313(v: anonc0f06959b1c17313_v): Ref
+  function unbox_anonc0f06959b1c17313(r: Ref): anonc0f06959b1c17313_v
+  axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} unbox_anonc0f06959b1c17313(box_anonc0f06959b1c17313(v)) == v }
+  axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} typeOf(box_anonc0f06959b1c17313(v)) == 16 }
+}
+// anon588cd01ef0e0d52a by value, seen as an interface: an injective bridge
+domain Box_anon588cd01ef0e0d52a {
+  function box_anon588cd01ef0e0d52a(v: anon588cd01ef0e0d52a_v): Ref
+  function unbox_anon588cd01ef0e0d52a(r: Ref): anon588cd01ef0e0d52a_v
+  axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} unbox_anon588cd01ef0e0d52a(box_anon588cd01ef0e0d52a(v)) == v }
+  axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} typeOf(box_anon588cd01ef0e0d52a(v)) == 17 }
+}
+// anon7e96934cee9596b4 by value, seen as an interface: an injective bridge
+domain Box_anon7e96934cee9596b4 {
+  function box_anon7e96934cee9596b4(v: anon7e96934cee9596b4_v): Ref
+  function unbox_anon7e96934cee9596b4(r: Ref): anon7e96934cee9596b4_v
+  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} unbox_anon7e96934cee9596b4(box_anon7e96934cee9596b4(v)) == v }
+  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} typeOf(box_anon7e96934cee9596b4(v)) == 18 }
+}
+// anonf7c9bc24d2f3c822 by value, seen as an interface: an injective bridge
+domain Box_anonf7c9bc24d2f3c822 {
+  function box_anonf7c9bc24d2f3c822(v: anonf7c9bc24d2f3c822_v): Ref
+  function unbox_anonf7c9bc24d2f3c822(r: Ref): anonf7c9bc24d2f3c822_v
+  axiom { forall v: anonf7c9bc24d2f3c822_v :: {box_anonf7c9bc24d2f3c822(v)} unbox_anonf7c9bc24d2f3c822(box_anonf7c9bc24d2f3c822(v)) == v }
+  axiom { forall v: anonf7c9bc24d2f3c822_v :: {box_anonf7c9bc24d2f3c822(v)} typeOf(box_anonf7c9bc24d2f3c822(v)) == 19 }
+}
+// anonc42c4243046f22be by value, seen as an interface: an injective bridge
+domain Box_anonc42c4243046f22be {
+  function box_anonc42c4243046f22be(v: anonc42c4243046f22be_v): Ref
+  function unbox_anonc42c4243046f22be(r: Ref): anonc42c4243046f22be_v
+  axiom { forall v: anonc42c4243046f22be_v :: {box_anonc42c4243046f22be(v)} unbox_anonc42c4243046f22be(box_anonc42c4243046f22be(v)) == v }
+  axiom { forall v: anonc42c4243046f22be_v :: {box_anonc42c4243046f22be(v)} typeOf(box_anonc42c4243046f22be(v)) == 20 }
+}
+// anon1b358548c771fabd by value, seen as an interface: an injective bridge
+domain Box_anon1b358548c771fabd {
+  function box_anon1b358548c771fabd(v: anon1b358548c771fabd_v): Ref
+  function unbox_anon1b358548c771fabd(r: Ref): anon1b358548c771fabd_v
+  axiom { forall v: anon1b358548c771fabd_v :: {box_anon1b358548c771fabd(v)} unbox_anon1b358548c771fabd(box_anon1b358548c771fabd(v)) == v }
+  axiom { forall v: anon1b358548c771fabd_v :: {box_anon1b358548c771fabd(v)} typeOf(box_anon1b358548c771fabd(v)) == 21 }
+}
+// anon6113c09bbd910a33 by value, seen as an interface: an injective bridge
+domain Box_anon6113c09bbd910a33 {
+  function box_anon6113c09bbd910a33(v: anon6113c09bbd910a33_v): Ref
+  function unbox_anon6113c09bbd910a33(r: Ref): anon6113c09bbd910a33_v
+  axiom { forall v: anon6113c09bbd910a33_v :: {box_anon6113c09bbd910a33(v)} unbox_anon6113c09bbd910a33(box_anon6113c09bbd910a33(v)) == v }
+  axiom { forall v: anon6113c09bbd910a33_v :: {box_anon6113c09bbd910a33(v)} typeOf(box_anon6113c09bbd910a33(v)) == 22 }
+}
+// anon3609e70f6923795c by value, seen as an interface: an injective bridge
+domain Box_anon3609e70f6923795c {
+  function box_anon3609e70f6923795c(v: anon3609e70f6923795c_v): Ref
+  function unbox_anon3609e70f6923795c(r: Ref): anon3609e70f6923795c_v
+  axiom { forall v: anon3609e70f6923795c_v :: {box_anon3609e70f6923795c(v)} unbox_anon3609e70f6923795c(box_anon3609e70f6923795c(v)) == v }
+  axiom { forall v: anon3609e70f6923795c_v :: {box_anon3609e70f6923795c(v)} typeOf(box_anon3609e70f6923795c(v)) == 23 }
+}
+// anon9e468ac07e8e8f6a by value, seen as an interface: an injective bridge
+domain Box_anon9e468ac07e8e8f6a {
+  function box_anon9e468ac07e8e8f6a(v: anon9e468ac07e8e8f6a_v): Ref
+  function unbox_anon9e468ac07e8e8f6a(r: Ref): anon9e468ac07e8e8f6a_v
+  axiom { forall v: anon9e468ac07e8e8f6a_v :: {box_anon9e468ac07e8e8f6a(v)} unbox_anon9e468ac07e8e8f6a(box_anon9e468ac07e8e8f6a(v)) == v }
+  axiom { forall v: anon9e468ac07e8e8f6a_v :: {box_anon9e468ac07e8e8f6a(v)} typeOf(box_anon9e468ac07e8e8f6a(v)) == 24 }
+}
+// ErrIncompatibleType, a package-level variable: any value of its type
+function glob_ErrIncompatibleType(): Ref
+
+field ptr_Flt: Flt
 
 method NewBooleanChecker(ctx: Context_v, value: Bool) returns (res0: BooleanChecker_v)
   ensures res0.BooleanChecker_v_value == value
@@ -649,173 +1042,173 @@ method BooleanChecker_Not(c: BooleanChecker_v) returns (res0: BooleanChecker_v)
 method BooleanChecker_ToEqual(c: BooleanChecker_v, v: Bool)
   requires c.BooleanChecker_v_ctx.Context_v_t != null
 {
-  var tmp0: Ref
-  var tmp1: Ref
-  var tmp2: Ref
-  var held3: Perm
-  var held4: Perm
+  var tmp3: Ref
+  var tmp4: Ref
   var tmp5: Ref
-  var tmp6: Ref
+  var held6: Perm
   var held7: Perm
-  var held8: Perm
-  var held9: Perm
-  var tmp10: Context_v
-  var tmp11: Bool
-  var tmp47: Ref
-  var tmp48: Bool
-  var tmp49: Ref
-  var tmp50: Ref
-  var held51: Perm
-  var held52: Perm
-  var held53: Perm
-  if (perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf) > none) {
-    tmp1 := c.BooleanChecker_v_ctx.Context_v_t.testingT_buf
+  var tmp8: Ref
+  var tmp9: Ref
+  var held10: Perm
+  var held11: Perm
+  var held12: Perm
+  var tmp13: Context_v
+  var tmp14: Bool
+  var tmp28: Ref
+  var tmp29: Bool
+  var tmp30: Ref
+  var tmp31: Ref
+  var held32: Perm
+  var held33: Perm
+  var held34: Perm
+  if (perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) > none) {
+    tmp4 := c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf
   } else {
-    tmp1 := null
+    tmp4 := null
   }
-  tmp2 := unbox_testingT(c.BooleanChecker_v_ctx.Context_v_t).testingT_v_buf
-  tmp0 := Context_T(c.BooleanChecker_v_ctx)
+  tmp5 := unbox_testingT(c.BooleanChecker_v_ctx.Context_v_t).testingT_v_buf
+  tmp3 := Context_T(c.BooleanChecker_v_ctx)
   slot_reentry()
-  held3 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held3) // a call with no contract can change this
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held3)
-  held4 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held4) // opaque call: only private locals keep their facts
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held4)
+  held6 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held6) // a call with no contract can change this
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held6)
+  held7 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held7) // opaque call: only private locals keep their facts
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held7)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  if (perm(tmp0.testingT_buf) > none) {
-    tmp5 := tmp0.testingT_buf
+  if (perm(tmp3.anon1537772a482d2456_buf) > none) {
+    tmp8 := tmp3.anon1537772a482d2456_buf
   } else {
-    tmp5 := null
+    tmp8 := null
   }
-  tmp6 := unbox_testingT(tmp0).testingT_v_buf
-  TestingT_Helper(tmp0)
+  tmp9 := unbox_testingT(tmp3).testingT_v_buf
+  TestingT_Helper(tmp3)
   slot_reentry()
-  held7 := perm(tmp0.testingT_buf)
-  exhale acc(tmp0.testingT_buf, held7) // a call with no contract can change this
-  inhale acc(tmp0.testingT_buf, held7)
-  held8 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held8) // opaque call: only private locals keep their facts
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held8)
-  held9 := perm(tmp0.testingT_buf)
-  exhale acc(tmp0.testingT_buf, held9) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.testingT_buf, held9)
+  held10 := perm(tmp3.anon1537772a482d2456_buf)
+  exhale acc(tmp3.anon1537772a482d2456_buf, held10) // a call with no contract can change this
+  inhale acc(tmp3.anon1537772a482d2456_buf, held10)
+  held11 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held11) // opaque call: only private locals keep their facts
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held11)
+  held12 := perm(tmp3.anon1537772a482d2456_buf)
+  exhale acc(tmp3.anon1537772a482d2456_buf, held12) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.anon1537772a482d2456_buf, held12)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  tmp10 := c.BooleanChecker_v_ctx
-  tmp11 := (c.BooleanChecker_v_value == v)
-  tmp47 := new(lit1_env_c, lit1_env_v)
-  inhale closureTag(tmp47) == 1
-  tmp47.lit1_env_c := c
-  tmp47.lit1_env_v := v
-  fold ClosureEnv(tmp47)
-  if (perm(tmp10.Context_v_t.testingT_buf) > none) {
-    tmp49 := tmp10.Context_v_t.testingT_buf
+  tmp13 := c.BooleanChecker_v_ctx
+  tmp14 := (c.BooleanChecker_v_value == v)
+  tmp28 := new(lit1_env_c, lit1_env_v)
+  inhale closureTag(tmp28) == 1
+  tmp28.lit1_env_c := c
+  tmp28.lit1_env_v := v
+  fold ClosureEnv(tmp28)
+  if (perm(tmp13.Context_v_t.anon1537772a482d2456_buf) > none) {
+    tmp30 := tmp13.Context_v_t.anon1537772a482d2456_buf
   } else {
-    tmp49 := null
+    tmp30 := null
   }
-  tmp50 := unbox_testingT(tmp10.Context_v_t).testingT_v_buf
-  tmp48 := Context_CheckExpectation(tmp10, tmp11, tmp47)
+  tmp31 := unbox_testingT(tmp13.Context_v_t).testingT_v_buf
+  tmp29 := Context_CheckExpectation(tmp13, tmp14, tmp28)
   slot_reentry()
-  held51 := perm(tmp10.Context_v_t.testingT_buf)
-  exhale acc(tmp10.Context_v_t.testingT_buf, held51) // a call with no contract can change this
-  inhale acc(tmp10.Context_v_t.testingT_buf, held51)
-  held52 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held52) // opaque call: only private locals keep their facts
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held52)
-  held53 := perm(tmp0.testingT_buf)
-  exhale acc(tmp0.testingT_buf, held53) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.testingT_buf, held53)
+  held32 := perm(tmp13.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(tmp13.Context_v_t.anon1537772a482d2456_buf, held32) // a call with no contract can change this
+  inhale acc(tmp13.Context_v_t.anon1537772a482d2456_buf, held32)
+  held33 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held33) // opaque call: only private locals keep their facts
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held33)
+  held34 := perm(tmp3.anon1537772a482d2456_buf)
+  exhale acc(tmp3.anon1537772a482d2456_buf, held34) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.anon1537772a482d2456_buf, held34)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp47)
+  unfold ClosureEnv(tmp28)
 }
 
 method BooleanChecker_ToBeFalsy(c: BooleanChecker_v)
   requires c.BooleanChecker_v_ctx.Context_v_t != null
 {
+  var tmp35: Ref
+  var tmp36: Ref
+  var tmp37: Ref
+  var held38: Perm
+  var held39: Perm
+  var tmp40: Ref
+  var tmp41: Ref
+  var held42: Perm
+  var held43: Perm
+  var held44: Perm
+  var tmp45: Context_v
+  var tmp46: Bool
+  var tmp52: Ref
+  var tmp53: Bool
   var tmp54: Ref
   var tmp55: Ref
-  var tmp56: Ref
+  var held56: Perm
   var held57: Perm
   var held58: Perm
-  var tmp59: Ref
-  var tmp60: Ref
-  var held61: Perm
-  var held62: Perm
-  var held63: Perm
-  var tmp64: Context_v
-  var tmp65: Bool
-  var tmp71: Ref
-  var tmp72: Bool
-  var tmp73: Ref
-  var tmp74: Ref
-  var held75: Perm
-  var held76: Perm
-  var held77: Perm
-  if (perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf) > none) {
-    tmp55 := c.BooleanChecker_v_ctx.Context_v_t.testingT_buf
+  if (perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) > none) {
+    tmp36 := c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf
   } else {
-    tmp55 := null
+    tmp36 := null
   }
-  tmp56 := unbox_testingT(c.BooleanChecker_v_ctx.Context_v_t).testingT_v_buf
-  tmp54 := Context_T(c.BooleanChecker_v_ctx)
+  tmp37 := unbox_testingT(c.BooleanChecker_v_ctx.Context_v_t).testingT_v_buf
+  tmp35 := Context_T(c.BooleanChecker_v_ctx)
   slot_reentry()
-  held57 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held57) // a call with no contract can change this
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held57)
-  held58 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held58) // opaque call: only private locals keep their facts
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held58)
+  held38 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held38) // a call with no contract can change this
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held38)
+  held39 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held39) // opaque call: only private locals keep their facts
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held39)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  if (perm(tmp54.testingT_buf) > none) {
-    tmp59 := tmp54.testingT_buf
+  if (perm(tmp35.anon1537772a482d2456_buf) > none) {
+    tmp40 := tmp35.anon1537772a482d2456_buf
   } else {
-    tmp59 := null
+    tmp40 := null
   }
-  tmp60 := unbox_testingT(tmp54).testingT_v_buf
-  TestingT_Helper(tmp54)
+  tmp41 := unbox_testingT(tmp35).testingT_v_buf
+  TestingT_Helper(tmp35)
   slot_reentry()
-  held61 := perm(tmp54.testingT_buf)
-  exhale acc(tmp54.testingT_buf, held61) // a call with no contract can change this
-  inhale acc(tmp54.testingT_buf, held61)
-  held62 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held62) // opaque call: only private locals keep their facts
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held62)
-  held63 := perm(tmp54.testingT_buf)
-  exhale acc(tmp54.testingT_buf, held63) // opaque call: only private locals keep their facts
-  inhale acc(tmp54.testingT_buf, held63)
+  held42 := perm(tmp35.anon1537772a482d2456_buf)
+  exhale acc(tmp35.anon1537772a482d2456_buf, held42) // a call with no contract can change this
+  inhale acc(tmp35.anon1537772a482d2456_buf, held42)
+  held43 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held43) // opaque call: only private locals keep their facts
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held43)
+  held44 := perm(tmp35.anon1537772a482d2456_buf)
+  exhale acc(tmp35.anon1537772a482d2456_buf, held44) // opaque call: only private locals keep their facts
+  inhale acc(tmp35.anon1537772a482d2456_buf, held44)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  tmp64 := c.BooleanChecker_v_ctx
-  tmp65 := (!c.BooleanChecker_v_value)
-  tmp71 := new()
-  inhale closureTag(tmp71) == 2
-  fold ClosureEnv(tmp71)
-  if (perm(tmp64.Context_v_t.testingT_buf) > none) {
-    tmp73 := tmp64.Context_v_t.testingT_buf
+  tmp45 := c.BooleanChecker_v_ctx
+  tmp46 := (!c.BooleanChecker_v_value)
+  tmp52 := new()
+  inhale closureTag(tmp52) == 2
+  fold ClosureEnv(tmp52)
+  if (perm(tmp45.Context_v_t.anon1537772a482d2456_buf) > none) {
+    tmp54 := tmp45.Context_v_t.anon1537772a482d2456_buf
   } else {
-    tmp73 := null
+    tmp54 := null
   }
-  tmp74 := unbox_testingT(tmp64.Context_v_t).testingT_v_buf
-  tmp72 := Context_CheckExpectation(tmp64, tmp65, tmp71)
+  tmp55 := unbox_testingT(tmp45.Context_v_t).testingT_v_buf
+  tmp53 := Context_CheckExpectation(tmp45, tmp46, tmp52)
   slot_reentry()
-  held75 := perm(tmp64.Context_v_t.testingT_buf)
-  exhale acc(tmp64.Context_v_t.testingT_buf, held75) // a call with no contract can change this
-  inhale acc(tmp64.Context_v_t.testingT_buf, held75)
-  held76 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held76) // opaque call: only private locals keep their facts
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held76)
-  held77 := perm(tmp54.testingT_buf)
-  exhale acc(tmp54.testingT_buf, held77) // opaque call: only private locals keep their facts
-  inhale acc(tmp54.testingT_buf, held77)
+  held56 := perm(tmp45.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(tmp45.Context_v_t.anon1537772a482d2456_buf, held56) // a call with no contract can change this
+  inhale acc(tmp45.Context_v_t.anon1537772a482d2456_buf, held56)
+  held57 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held57) // opaque call: only private locals keep their facts
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held57)
+  held58 := perm(tmp35.anon1537772a482d2456_buf)
+  exhale acc(tmp35.anon1537772a482d2456_buf, held58) // opaque call: only private locals keep their facts
+  inhale acc(tmp35.anon1537772a482d2456_buf, held58)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
@@ -824,265 +1217,836 @@ method BooleanChecker_ToBeFalsy(c: BooleanChecker_v)
 method BooleanChecker_ToBeTruthy(c: BooleanChecker_v)
   requires c.BooleanChecker_v_ctx.Context_v_t != null
 {
+  var tmp59: Ref
+  var tmp60: Ref
+  var tmp61: Ref
+  var held62: Perm
+  var held63: Perm
+  var tmp64: Ref
+  var tmp65: Ref
+  var held66: Perm
+  var held67: Perm
+  var held68: Perm
+  var tmp69: Context_v
+  var tmp70: Bool
+  var tmp76: Ref
+  var tmp77: Bool
   var tmp78: Ref
   var tmp79: Ref
-  var tmp80: Ref
+  var held80: Perm
   var held81: Perm
   var held82: Perm
-  var tmp83: Ref
-  var tmp84: Ref
-  var held85: Perm
-  var held86: Perm
-  var held87: Perm
-  var tmp88: Context_v
-  var tmp89: Bool
-  var tmp95: Ref
-  var tmp96: Bool
-  var tmp97: Ref
-  var tmp98: Ref
-  var held99: Perm
-  var held100: Perm
-  var held101: Perm
-  if (perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf) > none) {
-    tmp79 := c.BooleanChecker_v_ctx.Context_v_t.testingT_buf
+  if (perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf) > none) {
+    tmp60 := c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf
   } else {
-    tmp79 := null
+    tmp60 := null
   }
-  tmp80 := unbox_testingT(c.BooleanChecker_v_ctx.Context_v_t).testingT_v_buf
-  tmp78 := Context_T(c.BooleanChecker_v_ctx)
+  tmp61 := unbox_testingT(c.BooleanChecker_v_ctx.Context_v_t).testingT_v_buf
+  tmp59 := Context_T(c.BooleanChecker_v_ctx)
   slot_reentry()
-  held81 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held81) // a call with no contract can change this
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held81)
-  held82 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held82) // opaque call: only private locals keep their facts
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held82)
+  held62 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held62) // a call with no contract can change this
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held62)
+  held63 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held63) // opaque call: only private locals keep their facts
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held63)
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  if (perm(tmp78.testingT_buf) > none) {
-    tmp83 := tmp78.testingT_buf
+  if (perm(tmp59.anon1537772a482d2456_buf) > none) {
+    tmp64 := tmp59.anon1537772a482d2456_buf
   } else {
-    tmp83 := null
+    tmp64 := null
   }
-  tmp84 := unbox_testingT(tmp78).testingT_v_buf
-  TestingT_Helper(tmp78)
+  tmp65 := unbox_testingT(tmp59).testingT_v_buf
+  TestingT_Helper(tmp59)
   slot_reentry()
-  held85 := perm(tmp78.testingT_buf)
-  exhale acc(tmp78.testingT_buf, held85) // a call with no contract can change this
-  inhale acc(tmp78.testingT_buf, held85)
-  held86 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held86) // opaque call: only private locals keep their facts
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held86)
-  held87 := perm(tmp78.testingT_buf)
-  exhale acc(tmp78.testingT_buf, held87) // opaque call: only private locals keep their facts
-  inhale acc(tmp78.testingT_buf, held87)
+  held66 := perm(tmp59.anon1537772a482d2456_buf)
+  exhale acc(tmp59.anon1537772a482d2456_buf, held66) // a call with no contract can change this
+  inhale acc(tmp59.anon1537772a482d2456_buf, held66)
+  held67 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held67) // opaque call: only private locals keep their facts
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held67)
+  held68 := perm(tmp59.anon1537772a482d2456_buf)
+  exhale acc(tmp59.anon1537772a482d2456_buf, held68) // opaque call: only private locals keep their facts
+  inhale acc(tmp59.anon1537772a482d2456_buf, held68)
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  tmp88 := c.BooleanChecker_v_ctx
-  tmp89 := c.BooleanChecker_v_value
-  tmp95 := new()
-  inhale closureTag(tmp95) == 3
-  fold ClosureEnv(tmp95)
-  if (perm(tmp88.Context_v_t.testingT_buf) > none) {
-    tmp97 := tmp88.Context_v_t.testingT_buf
+  tmp69 := c.BooleanChecker_v_ctx
+  tmp70 := c.BooleanChecker_v_value
+  tmp76 := new()
+  inhale closureTag(tmp76) == 3
+  fold ClosureEnv(tmp76)
+  if (perm(tmp69.Context_v_t.anon1537772a482d2456_buf) > none) {
+    tmp78 := tmp69.Context_v_t.anon1537772a482d2456_buf
   } else {
-    tmp97 := null
+    tmp78 := null
   }
-  tmp98 := unbox_testingT(tmp88.Context_v_t).testingT_v_buf
-  tmp96 := Context_CheckExpectation(tmp88, tmp89, tmp95)
+  tmp79 := unbox_testingT(tmp69.Context_v_t).testingT_v_buf
+  tmp77 := Context_CheckExpectation(tmp69, tmp70, tmp76)
   slot_reentry()
-  held99 := perm(tmp88.Context_v_t.testingT_buf)
-  exhale acc(tmp88.Context_v_t.testingT_buf, held99) // a call with no contract can change this
-  inhale acc(tmp88.Context_v_t.testingT_buf, held99)
-  held100 := perm(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held100) // opaque call: only private locals keep their facts
-  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held100)
-  held101 := perm(tmp78.testingT_buf)
-  exhale acc(tmp78.testingT_buf, held101) // opaque call: only private locals keep their facts
-  inhale acc(tmp78.testingT_buf, held101)
+  held80 := perm(tmp69.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(tmp69.Context_v_t.anon1537772a482d2456_buf, held80) // a call with no contract can change this
+  inhale acc(tmp69.Context_v_t.anon1537772a482d2456_buf, held80)
+  held81 := perm(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held81) // opaque call: only private locals keep their facts
+  inhale acc(c.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held81)
+  held82 := perm(tmp59.anon1537772a482d2456_buf)
+  exhale acc(tmp59.anon1537772a482d2456_buf, held82) // opaque call: only private locals keep their facts
+  inhale acc(tmp59.anon1537772a482d2456_buf, held82)
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
 }
 
-method formatBoolean(value: Bool) returns (res0: Seq[Int])
+method asBoolean(value: Ref) returns (res0: Bool, res1: Ref)
 {
-  var tmp109: Seq[Int]
-  tmp109 := strconv_FormatBool(value)
-  slot_reentry()
-  label opq_w10
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  res0 := tmp109
+  var s: Seq[Int]
+  var tmp83: Bool
+  var tmp84: Seq[Int]
+  var tmp85: Ref
+  var tmp86: Ref
+  var tmp87: Seq[Int]
+  var tmp88: Context_v
+  var tmp89: Ref
+  var tmp90: Context_v
+  var tmp91: Context_v
+  var tmp92: Context_v
+  var tmp93: Context_v
+  var tmp94: Context_v
+  var tmp95: Context_v
+  var tmp96: Context_v
+  var tmp97: Context_v
+  var tmp98: Context_v
+  var tmp99: Context_v
+  var tmp100: Context_v
+  var tmp101: Context_v
+  var tmp102: Context_v
+  var tmp103: Context_v
+  var tmp104: Context_v
+  var tmp105: Context_v
+  var tmp106: Context_v
+  var tmp107: Ref
+  var held108: Perm
+  var held166: Perm
+  var held167: Perm
+  var held168: Perm
+  var held169: Perm
+  var held170: Perm
+  var held171: Perm
+  var held172: Perm
+  var held173: Perm
+  var held174: Perm
+  var held175: Perm
+  var held176: Perm
+  var held177: Perm
+  var held178: Perm
+  var held179: Perm
+  var held180: Perm
+  var held181: Perm
+  var held182: Perm
+  var held183: Perm
+  var held184: Perm
+  var held185: Perm
+  var held186: Perm
+  var held187: Perm
+  var held188: Perm
+  var held189: Perm
+  var held190: Perm
+  var held191: Perm
+  var held192: Perm
+  var held193: Perm
+  var held194: Perm
+  var held195: Perm
+  var held196: Perm
+  var held197: Perm
+  var held198: Perm
+  var held199: Perm
+  var held200: Perm
+  var held201: Perm
+  var held202: Perm
+  var held203: Perm
+  var held204: Perm
+  var held205: Perm
+  var held206: Perm
+  var held207: Perm
+  var held208: Perm
+  var held209: Perm
+  var held210: Perm
+  var held211: Perm
+  var held212: Perm
+  var held213: Perm
+  var held214: Perm
+  var held215: Perm
+  var held216: Perm
+  var held217: Perm
+  var held218: Perm
+  var held219: Perm
+  var held220: Perm
+  var held221: Perm
+  var held222: Perm
+  var held223: Perm
+  var held224: Perm
+  var held225: Perm
+  var held226: Perm
+  var held227: Perm
+  var held228: Perm
+  var held229: Perm
+  var held230: Perm
+  var held231: Perm
+  var held232: Perm
+  var held233: Perm
+  var held234: Perm
+  var held235: Perm
+  var held236: Perm
+  var held237: Perm
+  var held238: Perm
+  var held239: Perm
+  var held240: Perm
+  var held241: Perm
+  var held242: Perm
+  var held243: Perm
+  var held244: Perm
+  var held245: Perm
+  var held246: Perm
+  var held247: Perm
+  var held248: Perm
+  var held249: Perm
+  var held250: Perm
+  var held251: Perm
+  var held252: Perm
+  var held253: Perm
+  var held254: Perm
+  var held255: Perm
+  var held256: Perm
+  var held257: Perm
+  var tmp258: Ref
+  if ((value == null)) {
+    res0 := false
+    res1 := null
+    goto ret_end
+  }
+  if (typeOf(value) == -2) {
+    tmp83 := unboxBool(value)
+    res0 := tmp83
+    res1 := null
+    goto ret_end
+  } else {
+  if (typeOf(value) == -3) {
+    tmp84 := unboxStr(value)
+    s := tmp84
+  } else {
+  if (typeOf(value) == 2) {
+    tmp85 := value
+    s := viewInt(tmp85)
+  } else {
+  if ((value != null && implIface(typeOf(value), 3))) {
+    tmp86 := value
+    tmp87 := Stringer_String(tmp86)
+    if (perm(value.BooleanChecker_ctx) > none) {
+      tmp88 := value.BooleanChecker_ctx
+    }
+    if (perm(value.Context_t) > none) {
+      tmp89 := value.Context_t
+    } else {
+      tmp89 := null
+    }
+    if (perm(value.ErrorChecker_ctx) > none) {
+      tmp90 := value.ErrorChecker_ctx
+    }
+    if (perm(value.FloatChecker_ctx) > none) {
+      tmp91 := value.FloatChecker_ctx
+    }
+    if (perm(value.FuncChecker_ctx) > none) {
+      tmp92 := value.FuncChecker_ctx
+    }
+    if (perm(value.IntChecker_ctx) > none) {
+      tmp93 := value.IntChecker_ctx
+    }
+    if (perm(value.MessageChecker_ctx) > none) {
+      tmp94 := value.MessageChecker_ctx
+    }
+    if (perm(value.StringChecker_ctx) > none) {
+      tmp95 := value.StringChecker_ctx
+    }
+    if (perm(value.UintChecker_ctx) > none) {
+      tmp96 := value.UintChecker_ctx
+    }
+    if (perm(value.ValueChecker_ctx) > none) {
+      tmp97 := value.ValueChecker_ctx
+    }
+    if (perm(value.ErrorChecker_ctx) > none) {
+      tmp98 := value.ErrorChecker_ctx
+    }
+    if (perm(value.FuncChecker_ctx) > none) {
+      tmp99 := value.FuncChecker_ctx
+    }
+    if (perm(value.MessageChecker_ctx) > none) {
+      tmp100 := value.MessageChecker_ctx
+    }
+    if (perm(value.ValueChecker_ctx) > none) {
+      tmp101 := value.ValueChecker_ctx
+    }
+    if (perm(value.BooleanChecker_ctx) > none) {
+      tmp102 := value.BooleanChecker_ctx
+    }
+    if (perm(value.FloatChecker_ctx) > none) {
+      tmp103 := value.FloatChecker_ctx
+    }
+    if (perm(value.IntChecker_ctx) > none) {
+      tmp104 := value.IntChecker_ctx
+    }
+    if (perm(value.StringChecker_ctx) > none) {
+      tmp105 := value.StringChecker_ctx
+    }
+    if (perm(value.UintChecker_ctx) > none) {
+      tmp106 := value.UintChecker_ctx
+    }
+    if (perm(value.Context_t) > none) {
+      tmp107 := value.Context_t
+    } else {
+      tmp107 := null
+    }
+    slot_reentry()
+    held108 := perm(tmp86.ptr_Str)
+    exhale acc(tmp86.ptr_Str, held108) // a call with no contract can change this
+    inhale acc(tmp86.ptr_Str, held108)
+    label opq_f109
+    exhale forall hr0: Ref :: { hr0.BooleanChecker_ctx } acc(hr0.BooleanChecker_ctx, perm(hr0.BooleanChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.BooleanChecker_ctx } acc(hr0.BooleanChecker_ctx, old[opq_f109](perm(hr0.BooleanChecker_ctx)))
+    label opq_f110
+    exhale forall hr0: Ref :: { hr0.BooleanChecker_value } acc(hr0.BooleanChecker_value, perm(hr0.BooleanChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.BooleanChecker_value } acc(hr0.BooleanChecker_value, old[opq_f110](perm(hr0.BooleanChecker_value)))
+    label opq_f111
+    exhale forall hr0: Ref :: { hr0.Context_negated } acc(hr0.Context_negated, perm(hr0.Context_negated)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.Context_negated } acc(hr0.Context_negated, old[opq_f111](perm(hr0.Context_negated)))
+    label opq_f112
+    exhale forall hr0: Ref :: { hr0.Context_prefix } acc(hr0.Context_prefix, perm(hr0.Context_prefix)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.Context_prefix } acc(hr0.Context_prefix, old[opq_f112](perm(hr0.Context_prefix)))
+    label opq_f113
+    exhale forall hr0: Ref :: { hr0.Context_t } acc(hr0.Context_t, perm(hr0.Context_t)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.Context_t } acc(hr0.Context_t, old[opq_f113](perm(hr0.Context_t)))
+    label opq_f114
+    exhale forall hr0: Ref :: { hr0.ErrorChecker_ctx } acc(hr0.ErrorChecker_ctx, perm(hr0.ErrorChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ErrorChecker_ctx } acc(hr0.ErrorChecker_ctx, old[opq_f114](perm(hr0.ErrorChecker_ctx)))
+    label opq_f115
+    exhale forall hr0: Ref :: { hr0.ErrorChecker_err } acc(hr0.ErrorChecker_err, perm(hr0.ErrorChecker_err)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ErrorChecker_err } acc(hr0.ErrorChecker_err, old[opq_f115](perm(hr0.ErrorChecker_err)))
+    label opq_f116
+    exhale forall hr0: Ref :: { hr0.FloatChecker_ctx } acc(hr0.FloatChecker_ctx, perm(hr0.FloatChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FloatChecker_ctx } acc(hr0.FloatChecker_ctx, old[opq_f116](perm(hr0.FloatChecker_ctx)))
+    label opq_f117
+    exhale forall hr0: Ref :: { hr0.FloatChecker_value } acc(hr0.FloatChecker_value, perm(hr0.FloatChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FloatChecker_value } acc(hr0.FloatChecker_value, old[opq_f117](perm(hr0.FloatChecker_value)))
+    label opq_f118
+    exhale forall hr0: Ref :: { hr0.FuncChecker_ctx } acc(hr0.FuncChecker_ctx, perm(hr0.FuncChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FuncChecker_ctx } acc(hr0.FuncChecker_ctx, old[opq_f118](perm(hr0.FuncChecker_ctx)))
+    label opq_f119
+    exhale forall hr0: Ref :: { hr0.FuncChecker_fn } acc(hr0.FuncChecker_fn, perm(hr0.FuncChecker_fn)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FuncChecker_fn } acc(hr0.FuncChecker_fn, old[opq_f119](perm(hr0.FuncChecker_fn)))
+    label opq_f120
+    exhale forall hr0: Ref :: { hr0.IntChecker_ctx } acc(hr0.IntChecker_ctx, perm(hr0.IntChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.IntChecker_ctx } acc(hr0.IntChecker_ctx, old[opq_f120](perm(hr0.IntChecker_ctx)))
+    label opq_f121
+    exhale forall hr0: Ref :: { hr0.IntChecker_value } acc(hr0.IntChecker_value, perm(hr0.IntChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.IntChecker_value } acc(hr0.IntChecker_value, old[opq_f121](perm(hr0.IntChecker_value)))
+    label opq_f122
+    exhale forall hr0: Ref :: { hr0.MessageChecker_ctx } acc(hr0.MessageChecker_ctx, perm(hr0.MessageChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.MessageChecker_ctx } acc(hr0.MessageChecker_ctx, old[opq_f122](perm(hr0.MessageChecker_ctx)))
+    label opq_f123
+    exhale forall hr0: Ref :: { hr0.MessageChecker_msg } acc(hr0.MessageChecker_msg, perm(hr0.MessageChecker_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.MessageChecker_msg } acc(hr0.MessageChecker_msg, old[opq_f123](perm(hr0.MessageChecker_msg)))
+    label opq_f124
+    exhale forall hr0: Ref :: { hr0.MessageChecker_msgType } acc(hr0.MessageChecker_msgType, perm(hr0.MessageChecker_msgType)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.MessageChecker_msgType } acc(hr0.MessageChecker_msgType, old[opq_f124](perm(hr0.MessageChecker_msgType)))
+    label opq_f125
+    exhale forall hr0: Ref :: { hr0.StringChecker_ctx } acc(hr0.StringChecker_ctx, perm(hr0.StringChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.StringChecker_ctx } acc(hr0.StringChecker_ctx, old[opq_f125](perm(hr0.StringChecker_ctx)))
+    label opq_f126
+    exhale forall hr0: Ref :: { hr0.StringChecker_value } acc(hr0.StringChecker_value, perm(hr0.StringChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.StringChecker_value } acc(hr0.StringChecker_value, old[opq_f126](perm(hr0.StringChecker_value)))
+    label opq_f127
+    exhale forall hr0: Ref :: { hr0.UintChecker_ctx } acc(hr0.UintChecker_ctx, perm(hr0.UintChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.UintChecker_ctx } acc(hr0.UintChecker_ctx, old[opq_f127](perm(hr0.UintChecker_ctx)))
+    label opq_f128
+    exhale forall hr0: Ref :: { hr0.UintChecker_value } acc(hr0.UintChecker_value, perm(hr0.UintChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.UintChecker_value } acc(hr0.UintChecker_value, old[opq_f128](perm(hr0.UintChecker_value)))
+    label opq_f129
+    exhale forall hr0: Ref :: { hr0.ValueChecker_ctx } acc(hr0.ValueChecker_ctx, perm(hr0.ValueChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ValueChecker_ctx } acc(hr0.ValueChecker_ctx, old[opq_f129](perm(hr0.ValueChecker_ctx)))
+    label opq_f130
+    exhale forall hr0: Ref :: { hr0.ValueChecker_value } acc(hr0.ValueChecker_value, perm(hr0.ValueChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ValueChecker_value } acc(hr0.ValueChecker_value, old[opq_f130](perm(hr0.ValueChecker_value)))
+    label opq_f131
+    exhale forall hr0: Ref :: { hr0.anon1537772a482d2456_buf } acc(hr0.anon1537772a482d2456_buf, perm(hr0.anon1537772a482d2456_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon1537772a482d2456_buf } acc(hr0.anon1537772a482d2456_buf, old[opq_f131](perm(hr0.anon1537772a482d2456_buf)))
+    label opq_f132
+    exhale forall hr0: Ref :: { hr0.IntChecker_ctx } acc(hr0.IntChecker_ctx, perm(hr0.IntChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.IntChecker_ctx } acc(hr0.IntChecker_ctx, old[opq_f132](perm(hr0.IntChecker_ctx)))
+    label opq_f133
+    exhale forall hr0: Ref :: { hr0.IntChecker_value } acc(hr0.IntChecker_value, perm(hr0.IntChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.IntChecker_value } acc(hr0.IntChecker_value, old[opq_f133](perm(hr0.IntChecker_value)))
+    label opq_f134
+    exhale forall hr0: Ref :: { hr0.UintChecker_ctx } acc(hr0.UintChecker_ctx, perm(hr0.UintChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.UintChecker_ctx } acc(hr0.UintChecker_ctx, old[opq_f134](perm(hr0.UintChecker_ctx)))
+    label opq_f135
+    exhale forall hr0: Ref :: { hr0.UintChecker_value } acc(hr0.UintChecker_value, perm(hr0.UintChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.UintChecker_value } acc(hr0.UintChecker_value, old[opq_f135](perm(hr0.UintChecker_value)))
+    label opq_f136
+    exhale forall hr0: Ref :: { hr0.MessageChecker_ctx } acc(hr0.MessageChecker_ctx, perm(hr0.MessageChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.MessageChecker_ctx } acc(hr0.MessageChecker_ctx, old[opq_f136](perm(hr0.MessageChecker_ctx)))
+    label opq_f137
+    exhale forall hr0: Ref :: { hr0.MessageChecker_msg } acc(hr0.MessageChecker_msg, perm(hr0.MessageChecker_msg)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.MessageChecker_msg } acc(hr0.MessageChecker_msg, old[opq_f137](perm(hr0.MessageChecker_msg)))
+    label opq_f138
+    exhale forall hr0: Ref :: { hr0.MessageChecker_msgType } acc(hr0.MessageChecker_msgType, perm(hr0.MessageChecker_msgType)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.MessageChecker_msgType } acc(hr0.MessageChecker_msgType, old[opq_f138](perm(hr0.MessageChecker_msgType)))
+    label opq_f139
+    exhale forall hr0: Ref :: { hr0.StringChecker_ctx } acc(hr0.StringChecker_ctx, perm(hr0.StringChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.StringChecker_ctx } acc(hr0.StringChecker_ctx, old[opq_f139](perm(hr0.StringChecker_ctx)))
+    label opq_f140
+    exhale forall hr0: Ref :: { hr0.StringChecker_value } acc(hr0.StringChecker_value, perm(hr0.StringChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.StringChecker_value } acc(hr0.StringChecker_value, old[opq_f140](perm(hr0.StringChecker_value)))
+    label opq_f141
+    exhale forall hr0: Ref :: { hr0.ValueChecker_ctx } acc(hr0.ValueChecker_ctx, perm(hr0.ValueChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ValueChecker_ctx } acc(hr0.ValueChecker_ctx, old[opq_f141](perm(hr0.ValueChecker_ctx)))
+    label opq_f142
+    exhale forall hr0: Ref :: { hr0.ValueChecker_value } acc(hr0.ValueChecker_value, perm(hr0.ValueChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ValueChecker_value } acc(hr0.ValueChecker_value, old[opq_f142](perm(hr0.ValueChecker_value)))
+    label opq_f143
+    exhale forall hr0: Ref :: { hr0.ErrorChecker_ctx } acc(hr0.ErrorChecker_ctx, perm(hr0.ErrorChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ErrorChecker_ctx } acc(hr0.ErrorChecker_ctx, old[opq_f143](perm(hr0.ErrorChecker_ctx)))
+    label opq_f144
+    exhale forall hr0: Ref :: { hr0.ErrorChecker_err } acc(hr0.ErrorChecker_err, perm(hr0.ErrorChecker_err)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ErrorChecker_err } acc(hr0.ErrorChecker_err, old[opq_f144](perm(hr0.ErrorChecker_err)))
+    label opq_f145
+    exhale forall hr0: Ref :: { hr0.Context_negated } acc(hr0.Context_negated, perm(hr0.Context_negated)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.Context_negated } acc(hr0.Context_negated, old[opq_f145](perm(hr0.Context_negated)))
+    label opq_f146
+    exhale forall hr0: Ref :: { hr0.Context_prefix } acc(hr0.Context_prefix, perm(hr0.Context_prefix)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.Context_prefix } acc(hr0.Context_prefix, old[opq_f146](perm(hr0.Context_prefix)))
+    label opq_f147
+    exhale forall hr0: Ref :: { hr0.Context_t } acc(hr0.Context_t, perm(hr0.Context_t)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.Context_t } acc(hr0.Context_t, old[opq_f147](perm(hr0.Context_t)))
+    label opq_f148
+    exhale forall hr0: Ref :: { hr0.FuncChecker_ctx } acc(hr0.FuncChecker_ctx, perm(hr0.FuncChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FuncChecker_ctx } acc(hr0.FuncChecker_ctx, old[opq_f148](perm(hr0.FuncChecker_ctx)))
+    label opq_f149
+    exhale forall hr0: Ref :: { hr0.FuncChecker_fn } acc(hr0.FuncChecker_fn, perm(hr0.FuncChecker_fn)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FuncChecker_fn } acc(hr0.FuncChecker_fn, old[opq_f149](perm(hr0.FuncChecker_fn)))
+    label opq_f150
+    exhale forall hr0: Ref :: { hr0.FloatChecker_ctx } acc(hr0.FloatChecker_ctx, perm(hr0.FloatChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FloatChecker_ctx } acc(hr0.FloatChecker_ctx, old[opq_f150](perm(hr0.FloatChecker_ctx)))
+    label opq_f151
+    exhale forall hr0: Ref :: { hr0.FloatChecker_value } acc(hr0.FloatChecker_value, perm(hr0.FloatChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.FloatChecker_value } acc(hr0.FloatChecker_value, old[opq_f151](perm(hr0.FloatChecker_value)))
+    label opq_f152
+    exhale forall hr0: Ref :: { hr0.BooleanChecker_ctx } acc(hr0.BooleanChecker_ctx, perm(hr0.BooleanChecker_ctx)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.BooleanChecker_ctx } acc(hr0.BooleanChecker_ctx, old[opq_f152](perm(hr0.BooleanChecker_ctx)))
+    label opq_f153
+    exhale forall hr0: Ref :: { hr0.BooleanChecker_value } acc(hr0.BooleanChecker_value, perm(hr0.BooleanChecker_value)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.BooleanChecker_value } acc(hr0.BooleanChecker_value, old[opq_f153](perm(hr0.BooleanChecker_value)))
+    label opq_f154
+    exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f154](perm(hr0.elem_Int)))
+    label opq_f155
+    exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f155](perm(hr0.elem_Ref)))
+    label opq_f156
+    exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f156](perm(hr0.ptr_Bool)))
+    label opq_f157
+    exhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, perm(hr0.ptr_Flt)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Flt } acc(hr0.ptr_Flt, old[opq_f157](perm(hr0.ptr_Flt)))
+    label opq_f158
+    exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f158](perm(hr0.ptr_Int)))
+    label opq_f159
+    exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f159](perm(hr0.ptr_Ref)))
+    label opq_f160
+    exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f160](perm(hr0.ptr_Str)))
+    label opq_f161
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f161](perm(hr0.slice_arr)))
+    label opq_f162
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f162](perm(hr0.slice_cap)))
+    label opq_f163
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f163](perm(hr0.slice_len)))
+    label opq_f164
+    exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f164](perm(hr0.slice_off)))
+    label opq_f165
+    exhale forall hr0: Ref :: { hr0.anon1537772a482d2456_buf } acc(hr0.anon1537772a482d2456_buf, perm(hr0.anon1537772a482d2456_buf)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.anon1537772a482d2456_buf } acc(hr0.anon1537772a482d2456_buf, old[opq_f165](perm(hr0.anon1537772a482d2456_buf)))
+    held166 := perm(tmp86.ptr_Str)
+    exhale acc(tmp86.ptr_Str, held166) // opaque call: only private locals keep their facts
+    inhale acc(tmp86.ptr_Str, held166)
+    held167 := perm(unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held167) // opaque call: only private locals keep their facts
+    inhale acc(unbox_BooleanChecker(value).BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held167)
+    held168 := perm(unbox_Context(value).Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_Context(value).Context_v_t.anon1537772a482d2456_buf, held168) // opaque call: only private locals keep their facts
+    inhale acc(unbox_Context(value).Context_v_t.anon1537772a482d2456_buf, held168)
+    held169 := perm(unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held169) // opaque call: only private locals keep their facts
+    inhale acc(unbox_ErrorChecker(value).ErrorChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held169)
+    held170 := perm(unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held170) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held170)
+    held171 := perm(unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held171) // opaque call: only private locals keep their facts
+    inhale acc(unbox_FuncChecker(value).FuncChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held171)
+    held172 := perm(unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held172) // opaque call: only private locals keep their facts
+    inhale acc(unbox_IntChecker(value).IntChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held172)
+    held173 := perm(unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held173) // opaque call: only private locals keep their facts
+    inhale acc(unbox_MessageChecker(value).MessageChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held173)
+    held174 := perm(unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held174) // opaque call: only private locals keep their facts
+    inhale acc(unbox_StringChecker(value).StringChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held174)
+    held175 := perm(unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held175) // opaque call: only private locals keep their facts
+    inhale acc(unbox_UintChecker(value).UintChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held175)
+    held176 := perm(unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held176) // opaque call: only private locals keep their facts
+    inhale acc(unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held176)
+    held177 := perm(unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t.anon1537772a482d2456_buf, held177) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon8e4b8c492171bc62(value).anon8e4b8c492171bc62_v_ctx.Context_v_t.anon1537772a482d2456_buf, held177)
+    held178 := perm(unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t.anon1537772a482d2456_buf, held178) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anonc0f06959b1c17313(value).anonc0f06959b1c17313_v_ctx.Context_v_t.anon1537772a482d2456_buf, held178)
+    held179 := perm(unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t.anon1537772a482d2456_buf, held179) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon588cd01ef0e0d52a(value).anon588cd01ef0e0d52a_v_ctx.Context_v_t.anon1537772a482d2456_buf, held179)
+    held180 := perm(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t.anon1537772a482d2456_buf, held180) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t.anon1537772a482d2456_buf, held180)
+    held181 := perm(unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t.anon1537772a482d2456_buf, held181) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anonf7c9bc24d2f3c822(value).anonf7c9bc24d2f3c822_v_ctx.Context_v_t.anon1537772a482d2456_buf, held181)
+    held182 := perm(unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t.anon1537772a482d2456_buf, held182) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anonc42c4243046f22be(value).anonc42c4243046f22be_v_ctx.Context_v_t.anon1537772a482d2456_buf, held182)
+    held183 := perm(unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t.anon1537772a482d2456_buf, held183) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon1b358548c771fabd(value).anon1b358548c771fabd_v_ctx.Context_v_t.anon1537772a482d2456_buf, held183)
+    held184 := perm(unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t.anon1537772a482d2456_buf, held184) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon6113c09bbd910a33(value).anon6113c09bbd910a33_v_ctx.Context_v_t.anon1537772a482d2456_buf, held184)
+    held185 := perm(unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t.anon1537772a482d2456_buf, held185) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon3609e70f6923795c(value).anon3609e70f6923795c_v_ctx.Context_v_t.anon1537772a482d2456_buf, held185)
+    held186 := perm(unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t.anon1537772a482d2456_buf)
+    exhale acc(unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t.anon1537772a482d2456_buf, held186) // opaque call: only private locals keep their facts
+    inhale acc(unbox_anon9e468ac07e8e8f6a(value).anon9e468ac07e8e8f6a_v_t.anon1537772a482d2456_buf, held186)
+    held187 := perm(value.ptr_Ref)
+    exhale acc(value.ptr_Ref, held187) // opaque call: only private locals keep their facts
+    inhale acc(value.ptr_Ref, held187)
+    held188 := perm(value.ptr_Bool)
+    exhale acc(value.ptr_Bool, held188) // opaque call: only private locals keep their facts
+    inhale acc(value.ptr_Bool, held188)
+    held189 := perm(value.ptr_Int)
+    exhale acc(value.ptr_Int, held189) // opaque call: only private locals keep their facts
+    inhale acc(value.ptr_Int, held189)
+    held190 := perm(value.ptr_Flt)
+    exhale acc(value.ptr_Flt, held190) // opaque call: only private locals keep their facts
+    inhale acc(value.ptr_Flt, held190)
+    held191 := perm(value.BooleanChecker_ctx)
+    exhale acc(value.BooleanChecker_ctx, held191) // opaque call: only private locals keep their facts
+    inhale acc(value.BooleanChecker_ctx, held191)
+    held192 := perm(tmp88.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp88.Context_v_t.anon1537772a482d2456_buf, held192) // opaque call: only private locals keep their facts
+    inhale acc(tmp88.Context_v_t.anon1537772a482d2456_buf, held192)
+    held193 := perm(value.BooleanChecker_value)
+    exhale acc(value.BooleanChecker_value, held193) // opaque call: only private locals keep their facts
+    inhale acc(value.BooleanChecker_value, held193)
+    held194 := perm(value.Context_t)
+    exhale acc(value.Context_t, held194) // opaque call: only private locals keep their facts
+    inhale acc(value.Context_t, held194)
+    held195 := perm(tmp89.anon1537772a482d2456_buf)
+    exhale acc(tmp89.anon1537772a482d2456_buf, held195) // opaque call: only private locals keep their facts
+    inhale acc(tmp89.anon1537772a482d2456_buf, held195)
+    held196 := perm(value.Context_negated)
+    exhale acc(value.Context_negated, held196) // opaque call: only private locals keep their facts
+    inhale acc(value.Context_negated, held196)
+    held197 := perm(value.Context_prefix)
+    exhale acc(value.Context_prefix, held197) // opaque call: only private locals keep their facts
+    inhale acc(value.Context_prefix, held197)
+    held198 := perm(value.ErrorChecker_ctx)
+    exhale acc(value.ErrorChecker_ctx, held198) // opaque call: only private locals keep their facts
+    inhale acc(value.ErrorChecker_ctx, held198)
+    held199 := perm(tmp90.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp90.Context_v_t.anon1537772a482d2456_buf, held199) // opaque call: only private locals keep their facts
+    inhale acc(tmp90.Context_v_t.anon1537772a482d2456_buf, held199)
+    held200 := perm(value.ErrorChecker_err)
+    exhale acc(value.ErrorChecker_err, held200) // opaque call: only private locals keep their facts
+    inhale acc(value.ErrorChecker_err, held200)
+    held201 := perm(value.FloatChecker_ctx)
+    exhale acc(value.FloatChecker_ctx, held201) // opaque call: only private locals keep their facts
+    inhale acc(value.FloatChecker_ctx, held201)
+    held202 := perm(tmp91.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp91.Context_v_t.anon1537772a482d2456_buf, held202) // opaque call: only private locals keep their facts
+    inhale acc(tmp91.Context_v_t.anon1537772a482d2456_buf, held202)
+    held203 := perm(value.FloatChecker_value)
+    exhale acc(value.FloatChecker_value, held203) // opaque call: only private locals keep their facts
+    inhale acc(value.FloatChecker_value, held203)
+    held204 := perm(value.FuncChecker_ctx)
+    exhale acc(value.FuncChecker_ctx, held204) // opaque call: only private locals keep their facts
+    inhale acc(value.FuncChecker_ctx, held204)
+    held205 := perm(tmp92.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp92.Context_v_t.anon1537772a482d2456_buf, held205) // opaque call: only private locals keep their facts
+    inhale acc(tmp92.Context_v_t.anon1537772a482d2456_buf, held205)
+    held206 := perm(value.FuncChecker_fn)
+    exhale acc(value.FuncChecker_fn, held206) // opaque call: only private locals keep their facts
+    inhale acc(value.FuncChecker_fn, held206)
+    held207 := perm(value.IntChecker_ctx)
+    exhale acc(value.IntChecker_ctx, held207) // opaque call: only private locals keep their facts
+    inhale acc(value.IntChecker_ctx, held207)
+    held208 := perm(tmp93.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp93.Context_v_t.anon1537772a482d2456_buf, held208) // opaque call: only private locals keep their facts
+    inhale acc(tmp93.Context_v_t.anon1537772a482d2456_buf, held208)
+    held209 := perm(value.IntChecker_value)
+    exhale acc(value.IntChecker_value, held209) // opaque call: only private locals keep their facts
+    inhale acc(value.IntChecker_value, held209)
+    held210 := perm(value.MessageChecker_ctx)
+    exhale acc(value.MessageChecker_ctx, held210) // opaque call: only private locals keep their facts
+    inhale acc(value.MessageChecker_ctx, held210)
+    held211 := perm(tmp94.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp94.Context_v_t.anon1537772a482d2456_buf, held211) // opaque call: only private locals keep their facts
+    inhale acc(tmp94.Context_v_t.anon1537772a482d2456_buf, held211)
+    held212 := perm(value.MessageChecker_msg)
+    exhale acc(value.MessageChecker_msg, held212) // opaque call: only private locals keep their facts
+    inhale acc(value.MessageChecker_msg, held212)
+    held213 := perm(value.MessageChecker_msgType)
+    exhale acc(value.MessageChecker_msgType, held213) // opaque call: only private locals keep their facts
+    inhale acc(value.MessageChecker_msgType, held213)
+    held214 := perm(value.ptr_Str)
+    exhale acc(value.ptr_Str, held214) // opaque call: only private locals keep their facts
+    inhale acc(value.ptr_Str, held214)
+    held215 := perm(value.StringChecker_ctx)
+    exhale acc(value.StringChecker_ctx, held215) // opaque call: only private locals keep their facts
+    inhale acc(value.StringChecker_ctx, held215)
+    held216 := perm(tmp95.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp95.Context_v_t.anon1537772a482d2456_buf, held216) // opaque call: only private locals keep their facts
+    inhale acc(tmp95.Context_v_t.anon1537772a482d2456_buf, held216)
+    held217 := perm(value.StringChecker_value)
+    exhale acc(value.StringChecker_value, held217) // opaque call: only private locals keep their facts
+    inhale acc(value.StringChecker_value, held217)
+    held218 := perm(value.UintChecker_ctx)
+    exhale acc(value.UintChecker_ctx, held218) // opaque call: only private locals keep their facts
+    inhale acc(value.UintChecker_ctx, held218)
+    held219 := perm(tmp96.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp96.Context_v_t.anon1537772a482d2456_buf, held219) // opaque call: only private locals keep their facts
+    inhale acc(tmp96.Context_v_t.anon1537772a482d2456_buf, held219)
+    held220 := perm(value.UintChecker_value)
+    exhale acc(value.UintChecker_value, held220) // opaque call: only private locals keep their facts
+    inhale acc(value.UintChecker_value, held220)
+    held221 := perm(value.ValueChecker_ctx)
+    exhale acc(value.ValueChecker_ctx, held221) // opaque call: only private locals keep their facts
+    inhale acc(value.ValueChecker_ctx, held221)
+    held222 := perm(tmp97.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp97.Context_v_t.anon1537772a482d2456_buf, held222) // opaque call: only private locals keep their facts
+    inhale acc(tmp97.Context_v_t.anon1537772a482d2456_buf, held222)
+    held223 := perm(value.ValueChecker_value)
+    exhale acc(value.ValueChecker_value, held223) // opaque call: only private locals keep their facts
+    inhale acc(value.ValueChecker_value, held223)
+    held224 := perm(value.anon1537772a482d2456_buf)
+    exhale acc(value.anon1537772a482d2456_buf, held224) // opaque call: only private locals keep their facts
+    inhale acc(value.anon1537772a482d2456_buf, held224)
+    held225 := perm(value.anon1537772a482d2456_buf)
+    exhale acc(value.anon1537772a482d2456_buf, held225) // opaque call: only private locals keep their facts
+    inhale acc(value.anon1537772a482d2456_buf, held225)
+    held226 := perm(value.ErrorChecker_ctx)
+    exhale acc(value.ErrorChecker_ctx, held226) // opaque call: only private locals keep their facts
+    inhale acc(value.ErrorChecker_ctx, held226)
+    held227 := perm(tmp98.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp98.Context_v_t.anon1537772a482d2456_buf, held227) // opaque call: only private locals keep their facts
+    inhale acc(tmp98.Context_v_t.anon1537772a482d2456_buf, held227)
+    held228 := perm(value.ErrorChecker_err)
+    exhale acc(value.ErrorChecker_err, held228) // opaque call: only private locals keep their facts
+    inhale acc(value.ErrorChecker_err, held228)
+    held229 := perm(value.FuncChecker_ctx)
+    exhale acc(value.FuncChecker_ctx, held229) // opaque call: only private locals keep their facts
+    inhale acc(value.FuncChecker_ctx, held229)
+    held230 := perm(tmp99.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp99.Context_v_t.anon1537772a482d2456_buf, held230) // opaque call: only private locals keep their facts
+    inhale acc(tmp99.Context_v_t.anon1537772a482d2456_buf, held230)
+    held231 := perm(value.FuncChecker_fn)
+    exhale acc(value.FuncChecker_fn, held231) // opaque call: only private locals keep their facts
+    inhale acc(value.FuncChecker_fn, held231)
+    held232 := perm(value.MessageChecker_ctx)
+    exhale acc(value.MessageChecker_ctx, held232) // opaque call: only private locals keep their facts
+    inhale acc(value.MessageChecker_ctx, held232)
+    held233 := perm(tmp100.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp100.Context_v_t.anon1537772a482d2456_buf, held233) // opaque call: only private locals keep their facts
+    inhale acc(tmp100.Context_v_t.anon1537772a482d2456_buf, held233)
+    held234 := perm(value.MessageChecker_msg)
+    exhale acc(value.MessageChecker_msg, held234) // opaque call: only private locals keep their facts
+    inhale acc(value.MessageChecker_msg, held234)
+    held235 := perm(value.MessageChecker_msgType)
+    exhale acc(value.MessageChecker_msgType, held235) // opaque call: only private locals keep their facts
+    inhale acc(value.MessageChecker_msgType, held235)
+    held236 := perm(value.ValueChecker_ctx)
+    exhale acc(value.ValueChecker_ctx, held236) // opaque call: only private locals keep their facts
+    inhale acc(value.ValueChecker_ctx, held236)
+    held237 := perm(tmp101.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp101.Context_v_t.anon1537772a482d2456_buf, held237) // opaque call: only private locals keep their facts
+    inhale acc(tmp101.Context_v_t.anon1537772a482d2456_buf, held237)
+    held238 := perm(value.ValueChecker_value)
+    exhale acc(value.ValueChecker_value, held238) // opaque call: only private locals keep their facts
+    inhale acc(value.ValueChecker_value, held238)
+    held239 := perm(value.BooleanChecker_ctx)
+    exhale acc(value.BooleanChecker_ctx, held239) // opaque call: only private locals keep their facts
+    inhale acc(value.BooleanChecker_ctx, held239)
+    held240 := perm(tmp102.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp102.Context_v_t.anon1537772a482d2456_buf, held240) // opaque call: only private locals keep their facts
+    inhale acc(tmp102.Context_v_t.anon1537772a482d2456_buf, held240)
+    held241 := perm(value.BooleanChecker_value)
+    exhale acc(value.BooleanChecker_value, held241) // opaque call: only private locals keep their facts
+    inhale acc(value.BooleanChecker_value, held241)
+    held242 := perm(value.FloatChecker_ctx)
+    exhale acc(value.FloatChecker_ctx, held242) // opaque call: only private locals keep their facts
+    inhale acc(value.FloatChecker_ctx, held242)
+    held243 := perm(tmp103.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp103.Context_v_t.anon1537772a482d2456_buf, held243) // opaque call: only private locals keep their facts
+    inhale acc(tmp103.Context_v_t.anon1537772a482d2456_buf, held243)
+    held244 := perm(value.FloatChecker_value)
+    exhale acc(value.FloatChecker_value, held244) // opaque call: only private locals keep their facts
+    inhale acc(value.FloatChecker_value, held244)
+    held245 := perm(value.IntChecker_ctx)
+    exhale acc(value.IntChecker_ctx, held245) // opaque call: only private locals keep their facts
+    inhale acc(value.IntChecker_ctx, held245)
+    held246 := perm(tmp104.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp104.Context_v_t.anon1537772a482d2456_buf, held246) // opaque call: only private locals keep their facts
+    inhale acc(tmp104.Context_v_t.anon1537772a482d2456_buf, held246)
+    held247 := perm(value.IntChecker_value)
+    exhale acc(value.IntChecker_value, held247) // opaque call: only private locals keep their facts
+    inhale acc(value.IntChecker_value, held247)
+    held248 := perm(value.StringChecker_ctx)
+    exhale acc(value.StringChecker_ctx, held248) // opaque call: only private locals keep their facts
+    inhale acc(value.StringChecker_ctx, held248)
+    held249 := perm(tmp105.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp105.Context_v_t.anon1537772a482d2456_buf, held249) // opaque call: only private locals keep their facts
+    inhale acc(tmp105.Context_v_t.anon1537772a482d2456_buf, held249)
+    held250 := perm(value.StringChecker_value)
+    exhale acc(value.StringChecker_value, held250) // opaque call: only private locals keep their facts
+    inhale acc(value.StringChecker_value, held250)
+    held251 := perm(value.UintChecker_ctx)
+    exhale acc(value.UintChecker_ctx, held251) // opaque call: only private locals keep their facts
+    inhale acc(value.UintChecker_ctx, held251)
+    held252 := perm(tmp106.Context_v_t.anon1537772a482d2456_buf)
+    exhale acc(tmp106.Context_v_t.anon1537772a482d2456_buf, held252) // opaque call: only private locals keep their facts
+    inhale acc(tmp106.Context_v_t.anon1537772a482d2456_buf, held252)
+    held253 := perm(value.UintChecker_value)
+    exhale acc(value.UintChecker_value, held253) // opaque call: only private locals keep their facts
+    inhale acc(value.UintChecker_value, held253)
+    held254 := perm(value.Context_t)
+    exhale acc(value.Context_t, held254) // opaque call: only private locals keep their facts
+    inhale acc(value.Context_t, held254)
+    held255 := perm(tmp107.anon1537772a482d2456_buf)
+    exhale acc(tmp107.anon1537772a482d2456_buf, held255) // opaque call: only private locals keep their facts
+    inhale acc(tmp107.anon1537772a482d2456_buf, held255)
+    held256 := perm(value.Context_negated)
+    exhale acc(value.Context_negated, held256) // opaque call: only private locals keep their facts
+    inhale acc(value.Context_negated, held256)
+    held257 := perm(value.Context_prefix)
+    exhale acc(value.Context_prefix, held257) // opaque call: only private locals keep their facts
+    inhale acc(value.Context_prefix, held257)
+    label opq_w10
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
+    s := tmp87
+  } else {
+            tmp258 := value
+            res0 := false
+            res1 := glob_ErrIncompatibleType()
+            goto ret_end
+  }
+  }
+  }
+  }
+  if ((s != Seq[Int]())) {
+    res0, res1 := strconv_ParseBool(s)
+    goto ret_end
+  }
+  res0 := false
+  res1 := null
+  label ret_end
 }
 
-// asBoolean: not translated, so it promises nothing
-method asBoolean(value: Ref)
-  returns (res0: Bool, res1: Ref)
+method formatBoolean(value: Bool) returns (res0: Seq[Int])
+{
+  res0 := strconv_FormatBool(value)
+}
 
 // a function literal, lifted out of expect
 method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   requires ClosureEnv(fval) && closureTag(fval) == 1
   ensures  ClosureEnv(fval)
 {
-  var tmp12: Seq[Int]
-  var tmp13: Bool
-  var tmp14: BooleanChecker_v
-  var held15: Perm
-  var held16: Perm
-  var held17: Perm
-  var held18: Perm
+  var tmp15: Seq[Int]
   var got: Seq[Int]
-  var tmp19: Bool
-  var tmp20: Ref
-  var tmp21: Ref
-  var tmp22: BooleanChecker_v
+  var tmp16: Bool
+  var tmp17: Ref
+  var tmp18: Ref
+  var tmp19: BooleanChecker_v
+  var held20: Perm
+  var held21: Perm
+  var held22: Perm
   var held23: Perm
   var held24: Perm
-  var held25: Perm
-  var held26: Perm
-  var held27: Perm
-  var tmp28: Seq[Int]
-  var tmp29: Bool
-  var tmp30: BooleanChecker_v
-  var held31: Perm
-  var held32: Perm
-  var held33: Perm
-  var held34: Perm
+  var tmp25: Seq[Int]
   var want: Seq[Int]
-  var tmp35: Seq[Int]
-  var tmp36: BooleanChecker_v
-  var held37: Perm
-  var held38: Perm
-  var held39: Perm
-  var held40: Perm
-  var tmp41: Seq[Int]
-  var tmp42: BooleanChecker_v
-  var held43: Perm
-  var held44: Perm
-  var held45: Perm
-  var held46: Perm
+  var tmp26: Seq[Int]
+  var tmp27: Seq[Int]
   unfold ClosureEnv(fval)
-  tmp13 := fval.lit1_env_c.BooleanChecker_v_value
-  tmp12 := formatBoolean(tmp13)
+  tmp15 := formatBoolean(fval.lit1_env_c.BooleanChecker_v_value)
+  got := tmp15
+  if (perm(ctx.Context_v_t.anon1537772a482d2456_buf) > none) {
+    tmp17 := ctx.Context_v_t.anon1537772a482d2456_buf
+  } else {
+    tmp17 := null
+  }
+  tmp18 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
+  tmp16 := Context_IsNegated(ctx)
   if (perm(fval.lit1_env_c) > none) {
-    tmp14 := fval.lit1_env_c
+    tmp19 := fval.lit1_env_c
   }
   slot_reentry()
-  held15 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held15) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held15)
-  held16 := perm(fval.lit1_env_v)
-  exhale acc(fval.lit1_env_v, held16) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_v, held16)
-  held17 := perm(fval.lit1_env_c)
-  exhale acc(fval.lit1_env_c, held17) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_c, held17)
-  held18 := perm(tmp14.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp14.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held18) // opaque call: only private locals keep their facts
-  inhale acc(tmp14.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held18)
+  held20 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held20) // a call with no contract can change this
+  inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held20)
+  held21 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held21) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held21)
+  held22 := perm(fval.lit1_env_v)
+  exhale acc(fval.lit1_env_v, held22) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_v, held22)
+  held23 := perm(fval.lit1_env_c)
+  exhale acc(fval.lit1_env_c, held23) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_c, held23)
+  held24 := perm(tmp19.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(tmp19.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held24) // opaque call: only private locals keep their facts
+  inhale acc(tmp19.BooleanChecker_v_ctx.Context_v_t.anon1537772a482d2456_buf, held24)
   label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  got := tmp12
-  if (perm(ctx.Context_v_t.testingT_buf) > none) {
-    tmp20 := ctx.Context_v_t.testingT_buf
-  } else {
-    tmp20 := null
-  }
-  tmp21 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
-  tmp19 := Context_IsNegated(ctx)
-  if (perm(fval.lit1_env_c) > none) {
-    tmp22 := fval.lit1_env_c
-  }
-  slot_reentry()
-  held23 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held23) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held23)
-  held24 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held24) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held24)
-  held25 := perm(fval.lit1_env_v)
-  exhale acc(fval.lit1_env_v, held25) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_v, held25)
-  held26 := perm(fval.lit1_env_c)
-  exhale acc(fval.lit1_env_c, held26) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_c, held26)
-  held27 := perm(tmp22.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp22.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held27) // opaque call: only private locals keep their facts
-  inhale acc(tmp22.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held27)
-  label opq_w12
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  if ((!tmp19)) {
-    tmp29 := fval.lit1_env_v
-    tmp28 := formatBoolean(tmp29)
-    if (perm(fval.lit1_env_c) > none) {
-      tmp30 := fval.lit1_env_c
-    }
-    slot_reentry()
-    held31 := perm(ctx.Context_v_t.testingT_buf)
-    exhale acc(ctx.Context_v_t.testingT_buf, held31) // opaque call: only private locals keep their facts
-    inhale acc(ctx.Context_v_t.testingT_buf, held31)
-    held32 := perm(fval.lit1_env_v)
-    exhale acc(fval.lit1_env_v, held32) // opaque call: only private locals keep their facts
-    inhale acc(fval.lit1_env_v, held32)
-    held33 := perm(fval.lit1_env_c)
-    exhale acc(fval.lit1_env_c, held33) // opaque call: only private locals keep their facts
-    inhale acc(fval.lit1_env_c, held33)
-    held34 := perm(tmp30.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-    exhale acc(tmp30.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held34) // opaque call: only private locals keep their facts
-    inhale acc(tmp30.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held34)
-    label opq_w13
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
-    want := tmp28
-    tmp35 := ufmt_Sprintf_3(strLit_e9115455d30d0fc5(), boxStr(got), boxStr(want))
-    if (perm(fval.lit1_env_c) > none) {
-      tmp36 := fval.lit1_env_c
-    }
-    slot_reentry()
-    held37 := perm(ctx.Context_v_t.testingT_buf)
-    exhale acc(ctx.Context_v_t.testingT_buf, held37) // opaque call: only private locals keep their facts
-    inhale acc(ctx.Context_v_t.testingT_buf, held37)
-    held38 := perm(fval.lit1_env_v)
-    exhale acc(fval.lit1_env_v, held38) // opaque call: only private locals keep their facts
-    inhale acc(fval.lit1_env_v, held38)
-    held39 := perm(fval.lit1_env_c)
-    exhale acc(fval.lit1_env_c, held39) // opaque call: only private locals keep their facts
-    inhale acc(fval.lit1_env_c, held39)
-    held40 := perm(tmp36.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-    exhale acc(tmp36.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held40) // opaque call: only private locals keep their facts
-    inhale acc(tmp36.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held40)
-    label opq_w14
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-    res0 := tmp35
+  if ((!tmp16)) {
+    tmp25 := formatBoolean(fval.lit1_env_v)
+    want := tmp25
+    tmp26 := ufmt_Sprintf_3(strLit_e9115455d30d0fc5(), boxStr(got), boxStr(want))
+    res0 := tmp26
     goto ret_end
   }
-  tmp41 := ufmt_Sprintf_2(strLit_551ffa64ad6346a8(), boxStr(got))
-  if (perm(fval.lit1_env_c) > none) {
-    tmp42 := fval.lit1_env_c
-  }
-  slot_reentry()
-  held43 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held43) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held43)
-  held44 := perm(fval.lit1_env_v)
-  exhale acc(fval.lit1_env_v, held44) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_v, held44)
-  held45 := perm(fval.lit1_env_c)
-  exhale acc(fval.lit1_env_c, held45) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_c, held45)
-  held46 := perm(tmp42.BooleanChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(tmp42.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held46) // opaque call: only private locals keep their facts
-  inhale acc(tmp42.BooleanChecker_v_ctx.Context_v_t.testingT_buf, held46)
-  label opq_w15
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
-  res0 := tmp41
+  tmp27 := ufmt_Sprintf_2(strLit_551ffa64ad6346a8(), boxStr(got))
+  res0 := tmp27
   label ret_end
   fold ClosureEnv(fval)
 }
@@ -1092,30 +2056,30 @@ method lit2(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   requires ClosureEnv(fval) && closureTag(fval) == 2
   ensures  ClosureEnv(fval)
 {
-  var tmp66: Bool
-  var tmp67: Ref
-  var tmp68: Ref
-  var held69: Perm
-  var held70: Perm
+  var tmp47: Bool
+  var tmp48: Ref
+  var tmp49: Ref
+  var held50: Perm
+  var held51: Perm
   unfold ClosureEnv(fval)
-  if (perm(ctx.Context_v_t.testingT_buf) > none) {
-    tmp67 := ctx.Context_v_t.testingT_buf
+  if (perm(ctx.Context_v_t.anon1537772a482d2456_buf) > none) {
+    tmp48 := ctx.Context_v_t.anon1537772a482d2456_buf
   } else {
-    tmp67 := null
+    tmp48 := null
   }
-  tmp68 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
-  tmp66 := Context_IsNegated(ctx)
+  tmp49 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
+  tmp47 := Context_IsNegated(ctx)
   slot_reentry()
-  held69 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held69) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held69)
-  held70 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held70) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held70)
-  label opq_w16
+  held50 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held50) // a call with no contract can change this
+  inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held50)
+  held51 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held51) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held51)
+  label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
-  if ((!tmp66)) {
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
+  if ((!tmp47)) {
     res0 := strLit_031cb13c535dd4a9()
     goto ret_end
   }
@@ -1129,30 +2093,30 @@ method lit3(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   requires ClosureEnv(fval) && closureTag(fval) == 3
   ensures  ClosureEnv(fval)
 {
-  var tmp90: Bool
-  var tmp91: Ref
-  var tmp92: Ref
-  var held93: Perm
-  var held94: Perm
+  var tmp71: Bool
+  var tmp72: Ref
+  var tmp73: Ref
+  var held74: Perm
+  var held75: Perm
   unfold ClosureEnv(fval)
-  if (perm(ctx.Context_v_t.testingT_buf) > none) {
-    tmp91 := ctx.Context_v_t.testingT_buf
+  if (perm(ctx.Context_v_t.anon1537772a482d2456_buf) > none) {
+    tmp72 := ctx.Context_v_t.anon1537772a482d2456_buf
   } else {
-    tmp91 := null
+    tmp72 := null
   }
-  tmp92 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
-  tmp90 := Context_IsNegated(ctx)
+  tmp73 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
+  tmp71 := Context_IsNegated(ctx)
   slot_reentry()
-  held93 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held93) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held93)
-  held94 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held94) // opaque call: only private locals keep their facts
-  inhale acc(ctx.Context_v_t.testingT_buf, held94)
-  label opq_w17
+  held74 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held74) // a call with no contract can change this
+  inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held74)
+  held75 := perm(ctx.Context_v_t.anon1537772a482d2456_buf)
+  exhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held75) // opaque call: only private locals keep their facts
+  inhale acc(ctx.Context_v_t.anon1537772a482d2456_buf, held75)
+  label opq_w13
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
-  if ((!tmp90)) {
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
+  if ((!tmp71)) {
     res0 := strLit_dfb8b74cadd6ea92()
     goto ret_end
   }

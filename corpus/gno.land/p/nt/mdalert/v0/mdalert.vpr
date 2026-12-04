@@ -325,6 +325,95 @@ function strings_TrimSpace(s: Seq[Int]): Seq[Int]
   ensures (|result| > 0 ==> result[|result| - 1] != 32 && (result[|result| - 1] < 9 || result[|result| - 1] > 13))
   ensures (|s| > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[|s| - 1] < 128 && s[|s| - 1] != 32 && (s[|s| - 1] < 9 || s[|s| - 1] > 13) ==> result == s)
 
+function strings_TrimPrefix(s: Seq[Int], prefix: Seq[Int]): Seq[Int]
+  ensures (strings_HasPrefix(s, prefix) ==> s == (prefix ++ result))
+  ensures (!(strings_HasPrefix(s, prefix)) ==> result == s)
+
+function strings_TrimSuffix(s: Seq[Int], suffix: Seq[Int]): Seq[Int]
+  ensures (strings_HasSuffix(s, suffix) ==> s == (result ++ suffix))
+  ensures (!(strings_HasSuffix(s, suffix)) ==> result == s)
+
+function strings_ToLower(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_ToUpper(s: Seq[Int]): Seq[Int]
+  ensures (|s| == 0 ==> |result| == 0)
+
+function strings_EqualFold(s: Seq[Int], t: Seq[Int]): Bool
+  ensures (s == t ==> result)
+
+method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, result1: Ref)
+  ensures result0 == |s| && result1 == null
+
+method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
+  ensures result0 >= 1 && result1 == null
+
+function strings_Builder_Len(b: Ref): Int
+  ensures result >= 0
+
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
 // strings_Builder, declared in another package
 adt strings_Builder_v {
   strings_Builder_v_mk(strings_Builder_v_addr: Ref, strings_Builder_v_buf: Ref)
@@ -395,15 +484,6 @@ function strLit_1f533030b2e06a2f(): Seq[Int]
   ensures result[5] == 78
   ensures result[6] == 71
 
-// A forget's held amounts, snapshotted per execution: the axiom makes
-// each one a non-negative permission, as a held one is.
-domain OpqP {
-  function opqP_opq_l28(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l28(sk, i) } opqP_opq_l28(sk, i) >= none }
-  function opqP_opq_l37(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l37(sk, i) } opqP_opq_l37(sk, i) >= none }
-}
-
 // ---- declared outside this package ----
 // *strings_Builder, declared outside this file: its heap fields
 field strings_Builder_addr: Ref
@@ -414,15 +494,6 @@ method ufmt_Sprintf_4(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref)
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// strings_Builder_WriteString, declared in package strings: no contract, so it promises nothing
-method strings_Builder_WriteString(a0: Ref, a1: Seq[Int])
-  returns (r0: Int, r1: Ref)
-// strings_Split, declared in package strings: no contract, so it promises nothing
-method strings_Split(a0: Seq[Int], a1: Seq[Int])
-  returns (r0: Ref)
-// strings_Builder_String, declared in package strings: no contract, so it promises nothing
-method strings_Builder_String(a0: Ref)
-  returns (r0: Seq[Int])
 // ufmt_Sprintf, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf(a0: Seq[Int], a1: Ref)
   returns (r0: Seq[Int])
@@ -442,6 +513,74 @@ domain Box_anonea4fdaa14e15e84e {
   axiom { forall v: anonea4fdaa14e15e84e_v :: {box_anonea4fdaa14e15e84e(v)} typeOf(box_anonea4fdaa14e15e84e(v)) == 3 }
 }
 
+method Alert_String(a: Alert_v) returns (res0: Seq[Int])
+  ensures (a.Alert_v_Type == Seq[Int]() ==> res0 == Seq[Int]())
+{
+  var alertType: Seq[Int]
+  var msg: Seq[Int]
+  var fold_g: Seq[Int]
+  var b_c: Ref
+  var tmp3: Seq[Int]
+  var header: Seq[Int]
+  var tmp4: Int
+  var tmp5: Ref
+  var tmp6: Ref
+  var lines: Ref
+  var tmp7: Ref
+  var tmp8: Int
+  var i_range: Int
+  var tmp9: Perm
+  var tmp10: Perm
+  var tmp11: Perm
+  var tmp12: Perm
+  var line: Seq[Int]
+  var tmp14: Int
+  var tmp15: Ref
+  alertType := a.Alert_v_Type
+  msg := strings_TrimSpace(a.Alert_v_Message)
+  if (((msg == Seq[Int]()) || (alertType == Seq[Int]()))) {
+    res0 := Seq[Int]()
+    goto ret_end
+  }
+  if (a.Alert_v_Folded) {
+    fold_g := Seq(45)
+  }
+  b_c := new(strings_Builder_addr, strings_Builder_buf)
+  inhale typeOf(b_c) == 1
+  b_c.strings_Builder_addr := null
+  b_c.strings_Builder_buf := null
+  tmp3 := ufmt_Sprintf_4(strLit_8245efb301563dde(), boxStr(alertType), boxStr(fold_g), boxStr(a.Alert_v_Title))
+  header := tmp3
+  tmp4, tmp5 := strings_Builder_WriteString(b_c, (strings_TrimSpace(header) ++ Seq(10)))
+  tmp6 := strings_Split(msg, Seq(10))
+  lines := tmp6
+  tmp7 := lines
+  tmp8 := tmp7.slice_len
+  inhale 0 <= tmp8 && tmp8 <= 9223372036854775807
+  i_range := 0
+  tmp9 := perm(tmp7.slice_arr)
+  tmp10 := perm(tmp7.slice_off)
+  tmp11 := perm(tmp7.slice_len)
+  tmp12 := perm(tmp7.slice_cap)
+  while (i_range < tmp8)
+    invariant tmp9 >= none && acc(tmp7.slice_arr, tmp9)
+    invariant tmp10 >= none && acc(tmp7.slice_off, tmp10)
+    invariant tmp11 >= none && acc(tmp7.slice_len, tmp11)
+    invariant tmp12 >= none && acc(tmp7.slice_cap, tmp12)
+    invariant tmp7.slice_off >= 0 && 0 <= tmp7.slice_len && tmp7.slice_len <= tmp7.slice_cap
+    invariant forall q13: Int :: { aloc(tmp7.slice_arr, q13) } tmp7.slice_off <= q13 && q13 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, q13).elem_Str, tmp9)
+    invariant tmp8 == tmp7.slice_len
+    invariant 0 <= i_range
+  {
+    line := aloc(tmp7.slice_arr, tmp7.slice_off + i_range).elem_Str
+    inhale 0 <= tmp8 && tmp8 <= 9223372036854775807
+    tmp14, tmp15 := strings_Builder_WriteString(b_c, ((Seq(62, 32) ++ line) ++ Seq(10)))
+    i_range := i_range + 1
+  }
+  res0 := strings_Builder_String(b_c)
+  label ret_end
+}
+
 method New(t: Seq[Int], title: Seq[Int], msg: Seq[Int], folded: Bool) returns (res0: Alert_v)
   ensures res0.Alert_v_Type == t && res0.Alert_v_Title == title && res0.Alert_v_Message == msg && res0.Alert_v_Folded == folded
 {
@@ -451,91 +590,86 @@ method New(t: Seq[Int], title: Seq[Int], msg: Seq[Int], folded: Bool) returns (r
 method Caution(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp38: Alert_v
-  var tmp39: Seq[Int]
-  tmp38 := New(strLit_af7671a0aa71ace6(), title, msg, false)
-  tmp39 := Alert_String(tmp38)
+  var tmp16: Alert_v
+  var tmp17: Seq[Int]
+  tmp16 := New(strLit_af7671a0aa71ace6(), title, msg, false)
+  tmp17 := Alert_String(tmp16)
   slot_reentry()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp39
+  res0 := tmp17
 }
 
 method Info(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp59: Alert_v
-  var tmp60: Seq[Int]
-  tmp59 := New(Seq(73, 78, 70, 79), title, msg, false)
-  tmp60 := Alert_String(tmp59)
+  var tmp37: Alert_v
+  var tmp38: Seq[Int]
+  tmp37 := New(Seq(73, 78, 70, 79), title, msg, false)
+  tmp38 := Alert_String(tmp37)
   slot_reentry()
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp60
+  res0 := tmp38
 }
 
 method Note(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp80: Alert_v
-  var tmp81: Seq[Int]
-  tmp80 := New(Seq(78, 79, 84, 69), title, msg, false)
-  tmp81 := Alert_String(tmp80)
+  var tmp58: Alert_v
+  var tmp59: Seq[Int]
+  tmp58 := New(Seq(78, 79, 84, 69), title, msg, false)
+  tmp59 := Alert_String(tmp58)
   slot_reentry()
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  res0 := tmp81
+  res0 := tmp59
 }
 
 method Success(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp101: Alert_v
-  var tmp102: Seq[Int]
-  tmp101 := New(strLit_ac4bd8302b4026f0(), title, msg, false)
-  tmp102 := Alert_String(tmp101)
+  var tmp79: Alert_v
+  var tmp80: Seq[Int]
+  tmp79 := New(strLit_ac4bd8302b4026f0(), title, msg, false)
+  tmp80 := Alert_String(tmp79)
   slot_reentry()
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := tmp102
+  res0 := tmp80
 }
 
 method Tip(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp122: Alert_v
-  var tmp123: Seq[Int]
-  tmp122 := New(Seq(84, 73, 80), title, msg, false)
-  tmp123 := Alert_String(tmp122)
+  var tmp100: Alert_v
+  var tmp101: Seq[Int]
+  tmp100 := New(Seq(84, 73, 80), title, msg, false)
+  tmp101 := Alert_String(tmp100)
   slot_reentry()
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  res0 := tmp123
+  res0 := tmp101
 }
 
 method Warning(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp143: Alert_v
-  var tmp144: Seq[Int]
-  tmp143 := New(strLit_1f533030b2e06a2f(), title, msg, false)
-  tmp144 := Alert_String(tmp143)
+  var tmp121: Alert_v
+  var tmp122: Seq[Int]
+  tmp121 := New(strLit_1f533030b2e06a2f(), title, msg, false)
+  tmp122 := Alert_String(tmp121)
   slot_reentry()
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  res0 := tmp144
+  res0 := tmp122
 }
-
-// Alert_String: not translated: its contract below is ASSUMED, not checked
-method Alert_String(a: Alert_v)
-  returns (res0: Seq[Int])
-  ensures (a.Alert_v_Type == Seq[Int]() ==> res0 == Seq[Int]())
 
 // Cautionf: not translated: its contract below is ASSUMED, not checked
 method Cautionf(title: Seq[Int], format: Seq[Int], a: Ref)

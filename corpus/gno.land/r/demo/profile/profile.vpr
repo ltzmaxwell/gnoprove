@@ -343,6 +343,45 @@ method avl_Tree_Size(t: Ref) returns (res0: Int)
   requires acc(Tree(t), 1/4)
   ensures acc(Tree(t), 1/4)
 
+// ---- std/chain ----
+// Core chain.Coin, chain.Coins, and address derivation helpers; every clause
+// is restated in oracle/chain and run on the real GnoVM.
+
+function chain_NewCoin(denom: Seq[Int], amount: Int): chain_Coin_v
+  ensures result.chain_Coin_v_Denom == denom && result.chain_Coin_v_Amount == amount
+
+function chain_Coin_IsPositive(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount > 0)
+
+function chain_Coin_IsNegative(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount < 0)
+
+function chain_Coin_IsZero(c: chain_Coin_v): Bool
+  ensures result == (c.chain_Coin_v_Amount == 0)
+
+function chain_Coin_String(c: chain_Coin_v): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_String(cz: Ref): Seq[Int]
+  ensures |result| >= 0
+
+function chain_Coins_IsZero(cz: Ref): Bool
+  ensures true
+
+method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
+  ensures true
+
+function chain_CoinDenom(pkgPath: Seq[Int], coinName: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function chain_PackageAddress(pkgPath: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+// chain_Coin, declared in another package
+adt chain_Coin_v {
+  chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
+}
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -486,9 +525,6 @@ method chain_Emit_5(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: 
 // ufmt_Sprintf_2, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_2(a0: Seq[Int], a1: Ref)
   returns (r0: Seq[Int])
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
 
 method SetStringField(cur: Ref, field_g: Seq[Int], value: Seq[Int]) returns (res0: Bool)
   requires acc(Tree(glob_fields()))
@@ -553,8 +589,6 @@ method SetBoolField(cur: Ref, field_g: Seq[Int], value: Bool) returns (res0: Boo
   var updated: Bool
   var event: Seq[Int]
   var tmp3: Seq[Int]
-  var held4: Perm
-  var held5: Perm
   inhale frameOf(cur) == top2
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 112, 114, 111, 102, 105, 108, 101) // the crossing entry runs in its own realm
   addr := frameRealmAddr(framePrev(frameOf(cur)))
@@ -566,19 +600,6 @@ method SetBoolField(cur: Ref, field_g: Seq[Int], value: Bool) returns (res0: Boo
     event := strLit_4c584828994f2015()
   }
   tmp3 := ufmt_Sprintf_2(Seq(37, 116), boxBool(value))
-  slot_reentry()
-  held4 := perm(Tree(glob_fields()))
-  exhale acc(Tree(glob_fields()), held4) // a call through an interface can re-enter and change this
-  if (held4 > none) { inhale acc(Tree(glob_fields()), held4) }
-  held5 := perm(Tree(glob_fields()))
-  exhale acc(Tree(glob_fields()), held5) // opaque call: only private locals keep their facts
-  if (held5 > none) { inhale acc(Tree(glob_fields()), held5) }
-  label opq_w1
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   chain_Emit_5(event, strLit_924fb655ccf9c75f(), strLit_b1b49acfa5f3ce2f(), field_g, tmp3)
   res0 := updated
 }
@@ -591,11 +612,11 @@ method GetStringField(addr: Seq[Int], field_g: Seq[Int], def: Seq[Int], top3: In
   ensures ((treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g)) != null ==> typeOf(treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g))) == -3) && ((treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g)) != null ==> res0 == unboxStr(treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g))))))
 {
   var key: Seq[Int]
-  var tmp6: Ref
+  var tmp4: Ref
   var value: Ref
   key := ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g)
-  tmp6 := avl_Tree_Get(glob_fields(), key)
-  value := tmp6
+  tmp4 := avl_Tree_Get(glob_fields(), key)
+  value := tmp4
   if ((value != null)) {
     assert typeOf(value) == -3
     res0 := unboxStr(value)
@@ -613,11 +634,11 @@ method GetBoolField(addr: Seq[Int], field_g: Seq[Int], def: Bool, top4: Int) ret
   ensures ((treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g)) != null ==> typeOf(treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g))) == -2) && ((treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g)) != null ==> res0 == unboxBool(treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g))))))
 {
   var key: Seq[Int]
-  var tmp7: Ref
+  var tmp5: Ref
   var value: Ref
   key := ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g)
-  tmp7 := avl_Tree_Get(glob_fields(), key)
-  value := tmp7
+  tmp5 := avl_Tree_Get(glob_fields(), key)
+  value := tmp5
   if ((value != null)) {
     assert typeOf(value) == -2
     res0 := unboxBool(value)
@@ -635,12 +656,12 @@ method GetIntField(addr: Seq[Int], field_g: Seq[Int], def: Int, top5: Int) retur
   ensures ((treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g)) != null ==> typeOf(treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g))) == -1) && ((treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g)) != null ==> res0 == unboxInt(treeStored(glob_fields(), ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g))))))
 {
   var key: Seq[Int]
-  var tmp8: Ref
+  var tmp6: Ref
   var value: Ref
   inhale inI64(def)
   key := ((gno0p9_address_String(addr) ++ Seq(58)) ++ field_g)
-  tmp8 := avl_Tree_Get(glob_fields(), key)
-  value := tmp8
+  tmp6 := avl_Tree_Get(glob_fields(), key)
+  value := tmp6
   if ((value != null)) {
     assert typeOf(value) == -1
     res0 := unboxInt(value)
