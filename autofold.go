@@ -56,9 +56,6 @@ func (p autoFoldPred) stmt(kw string) string {
 // proof.
 func applyAutoFold(vpr string) string {
 	preds := predicateBodies(vpr)
-	if len(preds) == 0 {
-		return vpr
-	}
 
 	// Map each bodied predicate name to the set of Viper field names in its body.
 	predFields := map[string]map[string]bool{}
@@ -74,7 +71,7 @@ func applyAutoFold(vpr string) string {
 			predFields[name] = fs
 		}
 	}
-	if len(predFields) == 0 {
+	if len(predFields) == 0 && !strings.Contains(vpr, "while (") {
 		return vpr
 	}
 
@@ -139,7 +136,7 @@ func applyAutoFold(vpr string) string {
 
 		reqs := clausePreds(head, "requires", predFields)
 		enss := clausePreds(head, "ensures", predFields)
-		if len(enss) == 0 {
+		if len(enss) == 0 && !strings.Contains(body, "while (") {
 			continue
 		}
 		reqSet := map[string]bool{}
@@ -220,6 +217,9 @@ func applyAutoFold(vpr string) string {
 		newBody := body
 		if len(chosen) > 0 || len(foldOnly) > 0 {
 			newBody = injectAutoFold(body, chosen, foldOnly)
+		}
+		if strings.Contains(newBody, "while (") {
+			newBody = carryPredFieldsInLoops(head, newBody, chosen, preds)
 		}
 		if newHead == head && newBody == body {
 			continue
@@ -384,4 +384,112 @@ func autoUnfoldContracts(head string, reqs, enss []autoFoldPred, predFields map[
 		return head
 	}
 	return strings.Join(lines, "\n")
+}
+
+// carryPredFieldsInLoops injects `invariant acc(arg.field[, share])` into any
+// while-loop inside an -auto-fold method for single-argument predicates that
+// were unfolded at method entry, whenever the loop's existing invariant block
+// does not already mention that field permission.
+func carryPredFieldsInLoops(head, body string, chosen []autoFoldPred, preds map[string][]string) string {
+	var carry []string
+	seen := map[string]bool{}
+	// Direct single-hop field permissions preserved in both requires and ensures
+	// (e.g. from type invariants `//@ invariant Vault(v): ...` or `//@ preserves owns(x.f)`).
+	reqAcc, ensAcc := map[string]bool{}, map[string]bool{}
+	for _, line := range strings.Split(head, "\n") {
+		tr := strings.TrimSpace(line)
+		var dst map[string]bool
+		if strings.HasPrefix(tr, "requires ") {
+			dst = reqAcc
+		} else if strings.HasPrefix(tr, "ensures ") {
+			dst = ensAcc
+		} else {
+			continue
+		}
+		if strings.Contains(tr, "forall") || strings.Contains(tr, "==>") {
+			continue
+		}
+		for _, a := range accTerms(tr) {
+			loc := accLocation(a)
+			dot := strings.IndexByte(loc, '.')
+			if dot <= 0 || strings.LastIndexByte(loc, '.') != dot || strings.ContainsAny(loc, "()[] ") {
+				continue
+			}
+			field := loc[dot+1:]
+			if strings.HasPrefix(field, "slice_") {
+				continue
+			}
+			dst[strings.TrimSpace(a)] = true
+		}
+	}
+	for a := range reqAcc {
+		if ensAcc[a] && !seen[a] {
+			seen[a] = true
+			carry = append(carry, a)
+		}
+	}
+	for _, p := range chosen {
+		if p.guard != "" || strings.Contains(p.args, ",") {
+			continue
+		}
+		arg := strings.TrimSpace(p.args)
+		if arg == "" {
+			continue
+		}
+		for _, a := range preds[p.name] {
+			loc := accLocation(a)
+			// Only direct single-hop fields `formal.FieldName` (no nested calls/aloc).
+			dot := strings.IndexByte(loc, '.')
+			if dot <= 0 || strings.LastIndexByte(loc, '.') != dot || strings.ContainsAny(loc, "()[] ") {
+				continue
+			}
+			field := loc[dot+1:]
+			clause := fmt.Sprintf("acc(%s.%s)", arg, field)
+			if p.share != "" {
+				clause = fmt.Sprintf("acc(%s.%s, %s)", arg, field, p.share)
+			}
+			if !seen[clause] {
+				seen[clause] = true
+				carry = append(carry, clause)
+			}
+		}
+	}
+	if len(carry) == 0 {
+		return body
+	}
+	lines := strings.Split(body, "\n")
+	var out []string
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		out = append(out, line)
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "while (") {
+			continue
+		}
+		// Inspect existing invariant block right after `while (...)`.
+		var invBlock strings.Builder
+		for j := i + 1; j < len(lines); j++ {
+			t := strings.TrimSpace(lines[j])
+			if strings.HasPrefix(t, "invariant ") || strings.HasPrefix(t, "decreases") {
+				invBlock.WriteString(t)
+				invBlock.WriteByte('\n')
+				continue
+			}
+			break
+		}
+		existing := invBlock.String()
+		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+		for _, c := range carry {
+			// Skip if the loop already mentions acc(arg.field (any share).
+			prefix := strings.TrimSuffix(c, ")")
+			if comma := strings.IndexByte(prefix, ','); comma >= 0 {
+				prefix = prefix[:comma]
+			}
+			if strings.Contains(existing, prefix) {
+				continue
+			}
+			out = append(out, indent+"  invariant "+c)
+		}
+	}
+	return strings.Join(out, "\n")
 }

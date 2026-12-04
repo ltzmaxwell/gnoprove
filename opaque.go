@@ -1321,14 +1321,21 @@ func (t *translator) isPrimitiveUfmtCall(callee string, call *gnolang.CallExpr) 
 		if typ == nil {
 			return false
 		}
-		if _, isBasic := typ.Underlying().(*types.Basic); !isBasic {
+		if named, isNamed := types.Unalias(typ).(*types.Named); isNamed {
+			pkgPath := ""
+			if named.Obj().Pkg() != nil {
+				pkgPath = named.Obj().Pkg().Path()
+			}
+			name := named.Obj().Name()
+			if (pkgPath == "" && name == "address") ||
+				(pkgPath == "time" && name == "Time") ||
+				(pkgPath == "chain" && name == "Coin") {
+				continue
+			}
 			return false
 		}
-		// Reject named types with methods other than builtin `address`.
-		if named, isNamed := types.Unalias(typ).(*types.Named); isNamed {
-			if named.Obj().Name() != "address" || named.Obj().Pkg() != nil {
-				return false
-			}
+		if _, isBasic := typ.Underlying().(*types.Basic); !isBasic {
+			return false
 		}
 	}
 	return true

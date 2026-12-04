@@ -3894,6 +3894,9 @@ func (t *translator) reachOf(out []string, expr string, typ types.Type, path []s
 		}
 		return append(out, expr+"."+m)
 	case *types.Struct:
+		if isEmptyStruct(typ) {
+			return out // empty struct has zero fields and cannot reach mutable heap
+		}
 		return t.structValueReach(out, expr, typ, path, caps, union)
 	case *types.Array:
 		// An array is copied by value, but its elements may alias the

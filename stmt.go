@@ -1842,6 +1842,16 @@ func (t *translator) argType(a string, e gnolang.Expr) string {
 		if f == "ptr_Str" || f == "elem_Str" {
 			return "Seq[Int]"
 		}
+		switch f {
+		case "ptr_SeqBool":
+			return "Seq[Bool]"
+		case "ptr_SeqStr":
+			return "Seq[Seq[Int]]"
+		case "ptr_SeqRef":
+			return "Seq[Ref]"
+		case "ptr_SeqFlt":
+			return "Seq[Flt]"
+		}
 	}
 	if base, ok := strings.CutSuffix(a, "_g"); ok && ident(base) == a && t.types[base] != "" {
 		return t.types[base] // a local whose Gno name is a Viper keyword

@@ -161,8 +161,12 @@ func (t *translator) globalGrants(clause string, depth int, scale *big.Rat) []gl
 			}
 			continue
 		}
+		c := clause[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_') || (i > 0 && isIdentByte(clause[i-1])) {
+			continue
+		}
 		m := callHeadRe.FindStringSubmatch(clause[i:])
-		if m == nil || (i > 0 && isIdentByte(clause[i-1])) {
+		if m == nil {
 			continue
 		}
 		open := i + len(m[0]) - 1
@@ -245,7 +249,13 @@ func (t *translator) predFootprint(p, args string, g globalGrant, depth int, sca
 	}
 	pa, ok := t.predAcc[p]
 	bodiless := !ok || pa.body == "" // notePreds keeps no entry for a bodiless predicate
-	if bodiless || len(pa.formals) != len(as) || strings.Contains(pa.body, "forall") || depth > 8 {
+	selfRec := 0
+	for _, q := range t.grantPreds {
+		if q == p {
+			selfRec++
+		}
+	}
+	if bodiless || len(pa.formals) != len(as) || strings.Contains(pa.body, "forall") || depth > 8 || selfRec >= 2 {
 		var out []globalGrant
 		for _, a := range as {
 			h := g

@@ -657,6 +657,14 @@ func ptrField(viper string) string {
 		return "ptr_Ref"
 	case "Flt":
 		return "ptr_Flt"
+	case "Seq[Bool]":
+		return "ptr_SeqBool"
+	case "Seq[Seq[Int]]":
+		return "ptr_SeqStr"
+	case "Seq[Ref]":
+		return "ptr_SeqRef"
+	case "Seq[Flt]":
+		return "ptr_SeqFlt"
 	}
 	return ""
 }

@@ -888,8 +888,17 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 		}
 	}
 	t.listPureAssumed()
-	if strings.Contains(declarations, "ptr_Flt") || strings.Contains(generated.String(), "ptr_Flt") || strings.Contains(methods, "ptr_Flt") {
-		generated.WriteString("\nfield ptr_Flt: Flt\n")
+	genStr := generated.String()
+	for _, pf := range [][2]string{
+		{"ptr_Flt", "Flt"},
+		{"ptr_SeqBool", "Seq[Bool]"},
+		{"ptr_SeqStr", "Seq[Seq[Int]]"},
+		{"ptr_SeqRef", "Seq[Ref]"},
+		{"ptr_SeqFlt", "Seq[Flt]"},
+	} {
+		if strings.Contains(declarations, pf[0]) || strings.Contains(genStr, pf[0]) || strings.Contains(methods, pf[0]) {
+			generated.WriteString("\nfield " + pf[0] + ": " + pf[1] + "\n")
+		}
 	}
 	all := declarations + generated.String() + methods
 	all = t.unifyShapeFields(splitPredicateDecls(t.fillPredForgers(all)))
