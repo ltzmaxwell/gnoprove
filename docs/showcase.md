@@ -13,6 +13,7 @@ Each file under `examples/annotated/` pairs the buggy public logic (`*Buggy`) wi
 | 5 | `gno.land/p/moul/fifo/v0/fifo.gno` (`New`, `Append`, `Prepend`) | `New(maxSize)` does not clamp negative `maxSize` (unlike `SetMaxSize`), and `Append`/`Prepend` only guard `maxSize == 0` | [05_fifo_negative_maxsize.gno](../examples/annotated/05_fifo_negative_maxsize.gno) |
 | 6 | `gno.land/r/demo/disperse/util.gno:23` (`splitString`, `parseTokens`) | `splitString` leaves `pos = 0` on all-digit strings (`"100"` -> `("", "100")`), and `parseTokens` discards `strconv.Atoi` errors | [06_disperse_splitstring.gno](../examples/annotated/06_disperse_splitstring.gno) |
 | 7 | `gno.land/r/demo/counter/counter.gno:7` (`Increment`) | Unchecked `counter++` wraps from `MaxInt64` to `MinInt64` | [07_counter_overflow.gno](../examples/annotated/07_counter_overflow.gno) |
+| 8 | `gno.land/r/gnoland/boards2/v0/public_ban.gno:36,89` (`Ban`, `IsBanned`) | `Ban` overflows `time.Duration` on large `hours` (setting `until` in the past); `IsBanned` ignores expiry | [08_boards2_ban_overflow_and_expiry.gno](../examples/annotated/08_boards2_ban_overflow_and_expiry.gno) |
 
 ---
 
@@ -135,3 +136,21 @@ Each file under `examples/annotated/` pairs the buggy public logic (`*Buggy`) wi
   no vacuity: all 4 bodies can be run to the end
   ```
   `IncrementFixed` verifies with zero errors.
+
+## 8. `r/gnoland/boards2/v0` — `Ban` `time.Duration` overflow & `IsBanned` ignoring expiry
+
+- **Source**: `gno.land/r/gnoland/boards2/v0/public_ban.gno:36,89-92`
+- **Command**:
+  ```sh
+  gnoprove -check-overflow -verify -vacuity examples/annotated/08_boards2_ban_overflow_and_expiry.gno
+  ```
+- **Silicon output**:
+  ```text
+  no vacuity: all 6 contracts are satisfiable
+  examples/annotated/08_boards2_ban_overflow_and_expiry.gno:23: in BanDurationBuggy: [0] Assert might fail. Assertion int64 bounds(3600000000000 * wrapI64(hours)) might not hold. (integer overflow/underflow)
+      generated: assert inI64((3600000000000 * wrapI64(hours))) // overflow
+  examples/annotated/08_boards2_ban_overflow_and_expiry.gno:37: in IsBannedBuggy: [1] Postcondition of IsBannedBuggy might not hold. Assertion now >= until ==> !result might not hold.
+      generated: ensures (now >= until ==> !(res0))
+  no vacuity: all 6 bodies can be run to the end
+  ```
+  Both `BanDurationFixed` and `IsBannedFixed` verify with zero errors.
