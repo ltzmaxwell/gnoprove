@@ -78,7 +78,7 @@ func TestEveryCallBindsTheRightResults(t *testing.T) {
 func TestProbesAreWellFormed(t *testing.T) {
 	for _, gno := range gnoFiles(t) {
 		t.Run(short(gno), func(t *testing.T) {
-			vpr, tr, err := translatePackage([]string{gno}, false)
+			vpr, tr, err := cachedTranslate("", gno)
 			if err != nil {
 				t.Fatalf("translate: %v", err)
 			}

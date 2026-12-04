@@ -110,14 +110,11 @@ func TestLaunderAssertionsAreRef(t *testing.T) {
 	}
 	checked, asserts := 0, 0
 	for _, f := range files {
+		realmDir := ""
 		if strings.Contains(f, string(filepath.Separator)+"realms"+string(filepath.Separator)) {
-			if _, err := loadRealms(filepath.Dir(f)); err != nil {
-				continue
-			}
-		} else {
-			realmFiles, realmFileSet = map[string]string{}, map[string]bool{}
+			realmDir = filepath.Dir(f)
 		}
-		vpr, tr, err := translatePackage([]string{f}, false)
+		vpr, tr, err := cachedTranslate(realmDir, f)
 		if err != nil || len(tr.errs) > 0 {
 			continue
 		}

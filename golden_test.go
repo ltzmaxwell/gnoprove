@@ -22,7 +22,7 @@ var update = flag.Bool("update", false, "rewrite the .vpr files instead of compa
 func TestGolden(t *testing.T) {
 	for _, gno := range gnoFiles(t) {
 		t.Run(short(gno), func(t *testing.T) {
-			got, _, err := translatePackage([]string{gno}, false)
+			got, _, err := cachedTranslate("", gno)
 			if err != nil {
 				t.Fatalf("translate: %v", err)
 			}
@@ -578,7 +578,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/opq/tp_deep.gno":                           15, // R2: OnMint, OnTransfer and friends forget a deep field with no parent exhaled
 	}
 	for _, gno := range gnoFiles(t) {
-		_, tr, err := translatePackage([]string{gno}, false)
+		_, tr, err := cachedTranslate("", gno)
 		if err != nil {
 			t.Fatalf("%s: %v", gno, err)
 		}

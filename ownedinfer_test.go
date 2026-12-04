@@ -241,14 +241,7 @@ func TestResolverInnermost(t *testing.T) {
 		runs = append(runs, []string{"", f})
 	}
 	for _, r := range runs {
-		if r[0] != "" {
-			if _, err := loadRealms(r[0]); err != nil {
-				continue
-			}
-		} else {
-			realmFiles, realmFileSet = map[string]string{}, map[string]bool{}
-		}
-		_, tr, err := translatePackage([]string{r[1]}, false)
+		_, tr, err := cachedTranslate(r[0], r[1])
 		if err != nil || tr.pt == nil || tr.ti == nil {
 			continue
 		}
