@@ -689,6 +689,17 @@ function strLit_591cc9c59726571c(): Seq[Int]
   ensures result[19] == 41
   ensures result[20] == 10
 
+// mapDelete_Str_gno__X2Eland__p__sys__validators__v0_Validator_v models Gno's delete(m, k) on map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v. A nil map is a no-op; otherwise k
+// leaves the domain, every other key keeps its presence and value, and the
+// map length drops by 1 iff k was present.
+method mapDelete_Str_gno__X2Eland__p__sys__validators__v0_Validator_v(m: Ref, k: Seq[Int])
+  requires m != null ==> acc(m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  ensures  m != null ==> acc(m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)
+  ensures  m != null ==> !(k in domain(m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v))
+  ensures  m != null ==> (forall j: Seq[Int] :: { j in domain(m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v) } j != k ==> (j in domain(m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)) == (j in domain(old(m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v))))
+  ensures  m != null ==> (forall j: Seq[Int] :: { m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v[j] } j != k && (j in domain(m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)) ==> m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v[j] == old(m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)[j])
+  ensures  m != null ==> |m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v| == |old(m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)| - (k in domain(old(m.map_Str_gno__X2Eland__p__sys__validators__v0_Validator_v)) ? 1 : 0)
+
 // a 16-byte string constant
 function strLit_2a0ec64383536d7f(): Seq[Int]
   ensures |result| == 16

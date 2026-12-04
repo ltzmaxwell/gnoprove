@@ -548,12 +548,12 @@ method PrivateLedger_balanceOf(led: PrivateLedger_v, addr: Seq[Int]) returns (re
 }
 
 method PrivateLedger_Transfer(led: Ref, from: Seq[Int], to: Seq[Int], amount: Int) returns (res0: Ref)
-  requires acc(led.PrivateLedger_totalSupply, 1/2) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
+  requires acc(led.PrivateLedger_totalSupply, 1/2) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
   requires acc(led.PrivateLedger_allowances, 1/4)
   requires led.PrivateLedger_totalSupply == sum(led.PrivateLedger_balances)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) <= led.PrivateLedger_totalSupply)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) >= 0)
-  ensures acc(led.PrivateLedger_totalSupply, 1/2) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
+  ensures acc(led.PrivateLedger_totalSupply, 1/2) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
   ensures led.PrivateLedger_totalSupply == old(led.PrivateLedger_totalSupply) && led.PrivateLedger_balances == old(led.PrivateLedger_balances)
   ensures acc(led.PrivateLedger_allowances, 1/4)
   ensures led.PrivateLedger_totalSupply == old(led.PrivateLedger_totalSupply)
@@ -619,12 +619,12 @@ method PrivateLedger_Transfer(led: Ref, from: Seq[Int], to: Seq[Int], amount: In
 }
 
 method PrivateLedger_Mint(led: Ref, addr: Seq[Int], amount: Int) returns (res0: Ref)
-  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
+  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
   requires acc(led.PrivateLedger_allowances, 1/4)
   requires led.PrivateLedger_totalSupply == sum(led.PrivateLedger_balances)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) <= led.PrivateLedger_totalSupply)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) >= 0)
-  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
+  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
   ensures led.PrivateLedger_balances == old(led.PrivateLedger_balances)
   ensures acc(led.PrivateLedger_allowances, 1/4)
   ensures (res0 == null ==> amount >= 0 && bal(led.PrivateLedger_balances, addr) == old(bal(led.PrivateLedger_balances, addr)) + amount && led.PrivateLedger_totalSupply == old(led.PrivateLedger_totalSupply) + amount)
@@ -665,12 +665,12 @@ method PrivateLedger_Mint(led: Ref, addr: Seq[Int], amount: Int) returns (res0: 
 }
 
 method PrivateLedger_Burn(led: Ref, addr: Seq[Int], amount: Int) returns (res0: Ref)
-  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
+  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
   requires acc(led.PrivateLedger_allowances, 1/4)
   requires led.PrivateLedger_totalSupply == sum(led.PrivateLedger_balances)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) <= led.PrivateLedger_totalSupply)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) >= 0)
-  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
+  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
   ensures led.PrivateLedger_balances == old(led.PrivateLedger_balances)
   ensures acc(led.PrivateLedger_allowances, 1/4)
   ensures (res0 == null ==> amount >= 0 && old(bal(led.PrivateLedger_balances, addr)) >= amount && bal(led.PrivateLedger_balances, addr) == old(bal(led.PrivateLedger_balances, addr)) - amount && led.PrivateLedger_totalSupply == old(led.PrivateLedger_totalSupply) - amount)

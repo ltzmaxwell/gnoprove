@@ -143,7 +143,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/onbloc/json/v0/builder.gno":                          35,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/json/v0/decode.gno":                           278,  // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/json/v0/encode.gno":                           59,  // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/onbloc/json/v0/node.gno":                             79,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/onbloc/json/v0/node.gno":                             74,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/piechart/v0/piechart.gno":                    43,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/tablesort/v0/render.gno":                     10,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/urlfilter/v0/urlfilter.gno":                  6,    // a contract-less call may write through an interface/any argument
@@ -172,8 +172,8 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gov/dao/memberstore/v0/memberstore.gno":              4,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/sys/namereg/v0/namereg.gno":                          2,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/sys/params/run_submitters.gno":                       3,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/r/sys/validators/v0/cache.gno":                         1,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/r/sys/validators/v0/proposal.gno":                      18,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/sys/validators/v0/cache.gno":                         0,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/sys/validators/v0/proposal.gno":                      17,   // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm1.gno":                                              1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm2.gno":                                              2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm4.gno":                                              3,    // a contract-less call may write through an interface/any argument
@@ -224,7 +224,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_launder_m_pstamp_recv.gno":                         1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_pdata_ptr_deref.gno":                       1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_bare_embed.gno":                      1,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_launder_rdata_composites.gno":                      6,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_launder_rdata_composites.gno":                      5,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_construct.gno":                       1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_conv_embed_pun.gno":                  1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_launder_rdata_conv_iface_box.gno":                  1,    // a contract-less call may write through an interface/any argument
@@ -258,10 +258,10 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_map1.gno":                                          3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_map2.gno":                                          3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_map3.gno":                                          3,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_map4.gno":                                          1,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_map4a.gno":                                         1,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_map5.gno":                                          1,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_mapnil.gno":                                        2,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map4.gno":                                          0,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map4a.gno":                                         0,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_map5.gno":                                          0,    // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_mapnil.gno":                                        0,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_method_iface.gno":                                  7,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_natbind0.gno":                                      16,   // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_p_attacker_via_iface_filetest.gno":                 3,    // a contract-less call may write through an interface/any argument
@@ -475,7 +475,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/opq/mname1.gno":                                               0,    // T203: the collision is one prover line, not a refusal
 		"testdata/opq/nr_conv.gno":                                              3,    // T247: the pointer-to-array conversion index is unsupported
 		"testdata/opq/nr_float.gno":                                             0,    // T247: a *float64 cell does not exist; the reach stays refused
-		"testdata/valuesweep.gno":                                               2,    // time.Time auto-loads std/time module
+		"testdata/valuesweep.gno":                                               0,    // time.Time auto-loads std/time module; value-only types stay opaque ADT globals
 		"testdata/opq/mname2.gno":                                               0,    // T203: the collision is one prover line, not a refusal
 		"testdata/opq/mname3.gno":                                               0,    // T203: the collision is one prover line, not a refusal
 		"testdata/opq/p11.gno":                                                  1,    // the loop does not see the pointer it writes

@@ -659,7 +659,19 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 				}
 			}
 		}
+		// If a user ghost block declares an `assume [pure] func` for a Go
+		// function/method (e.g. a stronger custom contract for strings.SplitN),
+		// skip the matching speclib declaration so Viper never sees two.
+		blockAssumes := map[string]bool{}
+		for _, d := range blocks {
+			if k := assumeDeclSigKey(d); k != "" {
+				blockAssumes[k] = true
+			}
+		}
 		for _, decl := range decls {
+			if k := assumeDeclSigKey(decl); k != "" && blockAssumes[k] {
+				continue
+			}
 			if n := ghostCallName(decl); n != "" {
 				if t.refuseGhostCollision(n, lineSpan(1)) {
 					continue
@@ -675,7 +687,9 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			t.noteGhostExempt(out)
 			t.tinv.treePred = t.tinv.treePred || strings.Contains("\n"+out, "\npredicate Tree(")
 			t.notePreds(out)
-			t.out.WriteString("\n" + out + "\n")
+			if strings.TrimSpace(out) != "" {
+				t.out.WriteString("\n" + out + "\n")
+			}
 		}
 		t.specModule, t.specModuleArg, t.specOwner = "", "", ""
 		for j, decl := range blocks {

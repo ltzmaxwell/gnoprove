@@ -1407,7 +1407,7 @@ func (t *translator) specNamesType(file *gnolang.FileNode, typ *types.Named) boo
 	}
 	mods = append(mods, dropImpliedForSpec(mods, append(impliedModules(file), t.pkgImplied...))...)
 	decls, _ := expandSpec(t, mods, map[string]bool{}, t.pkgHasValueMap)
-	re := regexp.MustCompile(`\b` + regexp.QuoteMeta(typ.Obj().Pkg().Name()+"."+typ.Obj().Name()) + `\b`)
+	re := regexp.MustCompile(`\*` + regexp.QuoteMeta(typ.Obj().Pkg().Name()+"."+typ.Obj().Name()) + `\b`)
 	return re.MatchString(strings.Join(decls, "\n"))
 }
 

@@ -165,7 +165,10 @@ func TestLaunderAssertionsAreRef(t *testing.T) {
 			// The guard must read the same slice on the same line, as
 			// sliceWriteCheck emits it; a guarded rlm is never checked by
 			// an unrelated .slice_* elsewhere in the file (T325 A240).
-			if !strings.HasSuffix(m[2], ".slice_arr") && !guardNamesSlice(m[1], m[2]) {
+			// delete(m, k) emits a nil-map guard (m != null) ==> rlm(m) == 1.
+			g := strings.TrimSpace(m[1])
+			nilGuard := g == "("+m[2]+" != null)" || g == m[2]+" != null"
+			if !strings.HasSuffix(m[2], ".slice_arr") && !guardNamesSlice(m[1], m[2]) && !nilGuard {
 				t.Errorf("%s: guarded rlm(%s) does not read %s.slice_len/.slice_cap in its guard %q", f, m[2], m[2], m[1])
 			}
 			asserts++

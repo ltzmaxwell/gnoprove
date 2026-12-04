@@ -581,6 +581,51 @@ func (t *translator) ghostError(src, err string) string {
 //
 //	assume func (t *avl.Tree) Set(key string, value any) bool
 //	  ensures sum(t) == old(sum(t)) - old(bal(t, key)) + value
+// assumeDeclSigKey extracts a canonical key for an `assume [pure] func`
+// declaration (e.g. "strings.SplitN" or "strings.Builder.Grow") so a user
+// ghost block overrides an implied speclib declaration of the same function.
+func assumeDeclSigKey(decl string) string {
+	body := strings.TrimSpace(decl)
+	for {
+		line, rest, found := strings.Cut(body, "\n")
+		t := strings.TrimSpace(line)
+		if t != "" && !strings.HasPrefix(t, "//") {
+			break
+		}
+		if !found {
+			return ""
+		}
+		body = rest
+	}
+	for _, kw := range []string{"assume pure func ", "assume func "} {
+		rest, ok := strings.CutPrefix(body, kw)
+		if !ok {
+			continue
+		}
+		rest = strings.TrimSpace(rest)
+		if strings.HasPrefix(rest, "(") {
+			closeAt := strings.Index(rest, ")")
+			if closeAt < 0 {
+				return ""
+			}
+			fields := strings.Fields(rest[1:closeAt])
+			if len(fields) != 2 {
+				return ""
+			}
+			recvType := strings.TrimPrefix(fields[1], "*")
+			after := strings.TrimSpace(rest[closeAt+1:])
+			if open := strings.Index(after, "("); open > 0 {
+				return recvType + "." + strings.TrimSpace(after[:open])
+			}
+			return ""
+		}
+		if open := strings.Index(rest, "("); open > 0 {
+			return strings.TrimSpace(rest[:open])
+		}
+	}
+	return ""
+}
+
 func (t *translator) ghostAssume(src string, pure bool) string {
 	kw := "assume func "
 	if pure {
@@ -680,6 +725,9 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		params = strings.TrimSuffix(params, ", ")
 	}
 
+	if t.assumedLib[name] {
+		return ""
+	}
 	// After the parameters: an optional result type, then the clauses.
 	// The result type, if there is one, is the rest of the signature LINE --
 	// trimming the whole tail first would pull the next line's `requires`

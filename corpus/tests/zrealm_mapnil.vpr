@@ -275,36 +275,6 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
-// fooer, declared in another package
-adt fooer_v {
-  fooer_v_mk()
-}
-
-// Struct, declared in another package
-adt Struct_v {
-  Struct_v_mk(Struct_v_A: Int)
-}
-
-// StructB, declared in another package
-adt StructB_v {
-  StructB_v_mk(StructB_v_B: Ref)
-}
-
-// StructA, declared in another package
-adt StructA_v {
-  StructA_v_mk(StructA_v_A: Ref)
-}
-
-// tests_TestRealmObject2, declared in another package
-adt tests_TestRealmObject2_v {
-  tests_TestRealmObject2_v_mk(tests_TestRealmObject2_v_Field: Seq[Int])
-}
-
-// S, declared in another package
-adt S_v {
-  S_v_mk(S_v_v: Ref)
-}
-
 // A Gno map is a reference, so its contents sit in an object.
 field map_Str_Int: Map[Seq[Int], Int]
 
@@ -335,39 +305,67 @@ domain RealmClass {
   axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
+// a 5-byte string constant
+function strLit_e5cde7fdda328454(): Seq[Int]
+  ensures |result| == 5
+  ensures result == Seq(97, 100, 109, 105, 110)
+  ensures result[0] == 97
+  ensures result[1] == 100
+  ensures result[2] == 109
+  ensures result[3] == 105
+  ensures result[4] == 110
+
+// rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/crossrealm.
+function rlm(o: Ref): Int
+
+// mapDelete_Str_Int models Gno's delete(m, k) on map_Str_Int. A nil map is a no-op; otherwise k
+// leaves the domain, every other key keeps its presence and value, and the
+// map length drops by 1 iff k was present.
+method mapDelete_Str_Int(m: Ref, k: Seq[Int])
+  requires m != null ==> acc(m.map_Str_Int)
+  ensures  m != null ==> acc(m.map_Str_Int)
+  ensures  m != null ==> !(k in domain(m.map_Str_Int))
+  ensures  m != null ==> (forall j: Seq[Int] :: { j in domain(m.map_Str_Int) } j != k ==> (j in domain(m.map_Str_Int)) == (j in domain(old(m.map_Str_Int))))
+  ensures  m != null ==> (forall j: Seq[Int] :: { m.map_Str_Int[j] } j != k && (j in domain(m.map_Str_Int)) ==> m.map_Str_Int[j] == old(m.map_Str_Int)[j])
+  ensures  m != null ==> |m.map_Str_Int| == |old(m.map_Str_Int)| - (k in domain(old(m.map_Str_Int)) ? 1 : 0)
+
 // ---- declared outside this package ----
 // crossrealm_b_SetObject, declared in package crossrealm_b: no contract, so it promises nothing
 method crossrealm_b_SetObject(a0: Ref, a1: Ref)
-// f, a package-level variable: any value of its type
-function glob_f(): Ref
-// *fooer, declared outside this file: its heap fields
-// m, a package-level variable: any value of its type
-function glob_m(): Ref
-// ourS, a package-level variable: any value of its type
-function glob_ourS(): Ref
-// *Struct, declared outside this file: its heap fields
-field Struct_A: Int
-// s, a package-level variable: any value of its type
-function glob_s(): Ref
-// s_g, a package-level variable: any value of its type
-function glob_s_g_g(): Ref
-// sb, a package-level variable: any value of its type
-function glob_sb(): Ref
-// *StructB, declared outside this file: its heap fields
-field StructB_B: Ref
-// *StructA, declared outside this file: its heap fields
-field StructA_A: Ref
-// *tests_TestRealmObject2, declared outside this file: its heap fields
-field tests_TestRealmObject2_Field: Seq[Int]
-// The package's own state; see globals.go.
-function globals(): Ref
-// v, declared in another file of this package.
-field glob_v: Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
 // crossrealm_b.Object, declared in another package: any value of its type
 function crossrealm_b_Object(): Ref
 
-// main: not translated, so it promises nothing
 method main(cur: Ref)
+{
+  var top: Int
+  var m: Ref
+  var tmp0: Int
+  var tmp1: Ref
+  var held2: Perm
+  var held3: Perm
+  var rm: Ref
+  inhale frameOf(cur) == top
+  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
+  m := null
+  assert frameOf(cur) == top // cross: r must be the topmost crossing frame's cur
+  inhale frameOf(tmp1) == tmp0
+  inhale framePrev(tmp0) == cur // cross: tmp1's previous realm is r
+  crossrealm_b_SetObject(tmp1, m)
+  slot_reentry()
+  held2 := perm(m.map_Str_Int)
+  exhale acc(m.map_Str_Int, held2) // a call with no contract can change this
+  inhale acc(m.map_Str_Int, held2)
+  held3 := perm(m.map_Str_Int)
+  exhale acc(m.map_Str_Int, held3) // opaque call: only private locals keep their facts
+  inhale acc(m.map_Str_Int, held3)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  assert typeOf(crossrealm_b_Object()) == 1
+  rm := crossrealm_b_Object()
+  assert (rm != null) ==> rlm(rm) == 1 // write check: cannot directly modify readonly tainted object
+  mapDelete_Str_Int(rm, strLit_e5cde7fdda328454())
+}

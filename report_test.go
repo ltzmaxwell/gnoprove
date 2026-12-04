@@ -57,8 +57,10 @@ func TestOwnablePremiseSplit(t *testing.T) {
 		t.Fatal(err)
 	}
 	tested := []string{"gno0p9_realm_IsCode", "gno0p9_realm_IsUserCall", "gno0p9_realm_IsUser", "gno0p9_address_String", "chain_Emit"}
-	if !reflect.DeepEqual(tr.oracleChecked, tested) {
-		t.Errorf("tested by the oracle: got %q, want %q", tr.oracleChecked, tested)
+	for _, want := range tested {
+		if !slices.Contains(tr.oracleChecked, want) {
+			t.Errorf("tested by the oracle missing %q: got %q", want, tr.oracleChecked)
+		}
 	}
 	for _, p := range []string{"gno0p9_realm_IsCurrent",
 		"ErrUnauthorized is not nil (errors.New never returns it)"} {

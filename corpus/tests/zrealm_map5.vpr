@@ -315,6 +315,17 @@ domain RealmClass {
   axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
+// mapDelete_Str_Int models Gno's delete(m, k) on map_Str_Int. A nil map is a no-op; otherwise k
+// leaves the domain, every other key keeps its presence and value, and the
+// map length drops by 1 iff k was present.
+method mapDelete_Str_Int(m: Ref, k: Seq[Int])
+  requires m != null ==> acc(m.map_Str_Int)
+  ensures  m != null ==> acc(m.map_Str_Int)
+  ensures  m != null ==> !(k in domain(m.map_Str_Int))
+  ensures  m != null ==> (forall j: Seq[Int] :: { j in domain(m.map_Str_Int) } j != k ==> (j in domain(m.map_Str_Int)) == (j in domain(old(m.map_Str_Int))))
+  ensures  m != null ==> (forall j: Seq[Int] :: { m.map_Str_Int[j] } j != k && (j in domain(m.map_Str_Int)) ==> m.map_Str_Int[j] == old(m.map_Str_Int)[j])
+  ensures  m != null ==> |m.map_Str_Int| == |old(m.map_Str_Int)| - (k in domain(old(m.map_Str_Int)) ? 1 : 0)
+
 method init(top: Int)
   requires acc(globals().glob_m)
   ensures acc(globals().glob_m)
@@ -328,5 +339,14 @@ method init(top: Int)
   globals().glob_m := tmp0
 }
 
-// main: not translated, so it promises nothing
 method main(cur: Ref)
+  requires acc(globals().glob_m)
+  ensures acc(globals().glob_m)
+{
+  var top1: Int
+  inhale frameOf(cur) == top1
+  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 116, 101, 115, 116) // the crossing entry runs in its own realm
+  inhale rlm(globals().glob_m) == 1 // an own package var
+  assert (globals().glob_m != null) ==> rlm(globals().glob_m) == 1 // write check: cannot directly modify readonly tainted object
+  mapDelete_Str_Int(globals().glob_m, Seq(1))
+}

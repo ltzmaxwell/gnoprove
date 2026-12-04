@@ -342,6 +342,69 @@ method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1:
 function strings_Builder_Len(b: Ref): Int
   ensures result >= 0
 
+function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
+  ensures result >= 0
+  ensures (s == Seq[Int]() && substr == Seq[Int]() ==> result == 1)
+
+function strings_LastIndex(s: Seq[Int], substr: Seq[Int]): Int
+  ensures -(1) <= result
+  ensures (result >= 0 ==> result + |substr| <= |s|)
+
+function strings_Compare(a: Seq[Int], b: Seq[Int]): Int
+  ensures (result == 0) == (a == b)
+  ensures result == -(1) || result == 0 || result == 1
+
+function strings_Replace(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int], n: Int): Seq[Int]
+  ensures (n == 0 ==> result == s)
+
+function strings_ReplaceAll(s: Seq[Int], old_g: Seq[Int], newStr: Seq[Int]): Seq[Int]
+  ensures (old_g == newStr ==> result == s)
+
+function strings_Trim(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimLeft(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function strings_TrimRight(s: Seq[Int], cutset: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+method strings_Cut(s: Seq[Int], sep: Seq[Int]) returns (result0: Seq[Int], result1: Seq[Int], result2: Bool)
+  ensures (result2 ==> s == ((result0 ++ sep) ++ result1))
+  ensures (!(result2) ==> result0 == s && result1 == Seq[Int]())
+
+method strings_CutPrefix(s: Seq[Int], prefix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (prefix ++ result0))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_CutSuffix(s: Seq[Int], suffix: Seq[Int]) returns (result0: Seq[Int], result1: Bool)
+  ensures (result1 ==> s == (result0 ++ suffix))
+  ensures (!(result1) ==> result0 == s)
+
+method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
+  ensures |res0| >= 0
+
+method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+
+method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+
+method strings_Fields(s: Seq[Int]) returns (res0: Ref)
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+
+function strings_Builder_String(b: Ref): Seq[Int]
+  ensures |result| >= 0
+
+method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
+  ensures res0 == null
+
+method strings_Builder_Grow(b: Ref, n: Int)
+  ensures true
+
+method strings_Builder_Reset(b: Ref)
+  ensures true
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -372,66 +435,73 @@ domain RealmClass {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l6(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l6(sk, i) } opqP_opq_l6(sk, i) >= none }
-  function opqP_opq_l13(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l13(sk, i) } opqP_opq_l13(sk, i) >= none }
+  function opqP_opq_l10(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l10(sk, i) } opqP_opq_l10(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
 // names, a package-level variable: any value of its type
 function glob_names(): Ref
-// strings_Join, declared in package strings: no contract, so it promises nothing
-method strings_Join(a0: Ref, a1: Seq[Int])
+// readonly_First, declared in package readonly: no contract, so it promises nothing
+method readonly_First(a0: Ref)
   returns (r0: Seq[Int])
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
-// readonly_First, declared in package readonly: no contract, so it promises nothing
-method readonly_First(a0: Ref)
-  returns (r0: Seq[Int])
 
 method Joined(cur: Ref)
 {
   var top: Int
-  var tmp0: Seq[Int]
-  var opqh1: Ref
-  var opqh2: Int
-  var opqh3: Int
-  var opqh4: Int
-  var opqg5: Bool
-  var opqs6: Ref
+  var tmp3: Seq[Int]
   inhale frameOf(cur) == top
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 48, 55, 99, 114, 111, 110, 108, 121) // the crossing entry runs in its own realm
-  tmp0 := strings_Join(glob_names(), Seq(44))
+  tmp3 := strings_Join(glob_names(), Seq(44))
+  inhale |tmp3| <= 9223372036854775807
+  if ((|tmp3| == 0)) {
+  }
+}
+
+method Peeked(cur: Ref)
+{
+  var top1: Int
+  var tmp4: Seq[Int]
+  var opqh5: Ref
+  var opqh6: Int
+  var opqh7: Int
+  var opqh8: Int
+  var opqg9: Bool
+  var opqs10: Ref
+  inhale frameOf(cur) == top1
+  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 48, 55, 99, 114, 111, 110, 108, 121) // the crossing entry runs in its own realm
+  tmp4 := readonly_First(glob_names())
   slot_reentry()
   if (glob_names() != null) {
     if (perm(glob_names().slice_arr) > none && perm(glob_names().slice_off) > none && perm(glob_names().slice_len) > none && perm(glob_names().slice_cap) > none) {
-      opqg5 := true
-      opqh1 := glob_names().slice_arr
-      opqh2 := glob_names().slice_off
-      opqh3 := glob_names().slice_len
-      opqh4 := glob_names().slice_cap
+      opqg9 := true
+      opqh5 := glob_names().slice_arr
+      opqh6 := glob_names().slice_off
+      opqh7 := glob_names().slice_len
+      opqh8 := glob_names().slice_cap
     } else {
-      opqg5 := false
-      opqh1 := null
-      opqh2 := 0
-      opqh3 := 0
-      opqh4 := 0
+      opqg9 := false
+      opqh5 := null
+      opqh6 := 0
+      opqh7 := 0
+      opqh8 := 0
     }
   } else {
-    opqg5 := false
-    opqh1 := null
-    opqh2 := 0
-    opqh3 := 0
-    opqh4 := 0
+    opqg9 := false
+    opqh5 := null
+    opqh6 := 0
+    opqh7 := 0
+    opqh8 := 0
   }
-  opqs6 := new()
-  if (opqg5) {
-    inhale (opqh1 != null ==> (forall hq1: Int :: { aloc(opqh1, hq1) } opqh2 <= hq1 && hq1 < opqh2 + opqh4 ==> opqP_opq_l6(opqs6, hq1) == perm(aloc(opqh1, hq1).elem_Str)))
-    label opq_l6 // a call with no contract can change this
-    exhale (opqh1 != null ==> (forall hq1: Int :: { aloc(opqh1, hq1) } opqh2 <= hq1 && hq1 < opqh2 + opqh4 ==> acc(aloc(opqh1, hq1).elem_Str, opqP_opq_l6(opqs6, hq1)))) // a call with no contract can change this
-    inhale (opqh1 != null ==> (forall hq1: Int :: { aloc(opqh1, hq1) } opqh2 <= hq1 && hq1 < opqh2 + opqh4 ==> acc(aloc(opqh1, hq1).elem_Str, opqP_opq_l6(opqs6, hq1))))
+  opqs10 := new()
+  if (opqg9) {
+    inhale (opqh5 != null ==> (forall hq1: Int :: { aloc(opqh5, hq1) } opqh6 <= hq1 && hq1 < opqh6 + opqh8 ==> opqP_opq_l10(opqs10, hq1) == perm(aloc(opqh5, hq1).elem_Str)))
+    label opq_l10 // a call with no contract can change this
+    exhale (opqh5 != null ==> (forall hq1: Int :: { aloc(opqh5, hq1) } opqh6 <= hq1 && hq1 < opqh6 + opqh8 ==> acc(aloc(opqh5, hq1).elem_Str, opqP_opq_l10(opqs10, hq1)))) // a call with no contract can change this
+    inhale (opqh5 != null ==> (forall hq1: Int :: { aloc(opqh5, hq1) } opqh6 <= hq1 && hq1 < opqh6 + opqh8 ==> acc(aloc(opqh5, hq1).elem_Str, opqP_opq_l10(opqs10, hq1))))
   } else {
     exhale (glob_names() != null ==> (forall hq1: Int :: { aloc(glob_names().slice_arr, hq1) } glob_names().slice_off <= hq1 && hq1 < glob_names().slice_off + glob_names().slice_cap ==> acc(aloc(glob_names().slice_arr, hq1).elem_Str))) // a call with no contract can change this
     inhale (glob_names() != null ==> (forall hq1: Int :: { aloc(glob_names().slice_arr, hq1) } glob_names().slice_off <= hq1 && hq1 < glob_names().slice_off + glob_names().slice_cap ==> acc(aloc(glob_names().slice_arr, hq1).elem_Str)))
@@ -439,59 +509,6 @@ method Joined(cur: Ref)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  inhale |tmp0| <= 9223372036854775807
-  if ((|tmp0| == 0)) {
-  }
-}
-
-method Peeked(cur: Ref)
-{
-  var top1: Int
-  var tmp7: Seq[Int]
-  var opqh8: Ref
-  var opqh9: Int
-  var opqh10: Int
-  var opqh11: Int
-  var opqg12: Bool
-  var opqs13: Ref
-  inhale frameOf(cur) == top1
-  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 48, 55, 99, 114, 111, 110, 108, 121) // the crossing entry runs in its own realm
-  tmp7 := readonly_First(glob_names())
-  slot_reentry()
-  if (glob_names() != null) {
-    if (perm(glob_names().slice_arr) > none && perm(glob_names().slice_off) > none && perm(glob_names().slice_len) > none && perm(glob_names().slice_cap) > none) {
-      opqg12 := true
-      opqh8 := glob_names().slice_arr
-      opqh9 := glob_names().slice_off
-      opqh10 := glob_names().slice_len
-      opqh11 := glob_names().slice_cap
-    } else {
-      opqg12 := false
-      opqh8 := null
-      opqh9 := 0
-      opqh10 := 0
-      opqh11 := 0
-    }
-  } else {
-    opqg12 := false
-    opqh8 := null
-    opqh9 := 0
-    opqh10 := 0
-    opqh11 := 0
-  }
-  opqs13 := new()
-  if (opqg12) {
-    inhale (opqh8 != null ==> (forall hq3: Int :: { aloc(opqh8, hq3) } opqh9 <= hq3 && hq3 < opqh9 + opqh11 ==> opqP_opq_l13(opqs13, hq3) == perm(aloc(opqh8, hq3).elem_Str)))
-    label opq_l13 // a call with no contract can change this
-    exhale (opqh8 != null ==> (forall hq3: Int :: { aloc(opqh8, hq3) } opqh9 <= hq3 && hq3 < opqh9 + opqh11 ==> acc(aloc(opqh8, hq3).elem_Str, opqP_opq_l13(opqs13, hq3)))) // a call with no contract can change this
-    inhale (opqh8 != null ==> (forall hq3: Int :: { aloc(opqh8, hq3) } opqh9 <= hq3 && hq3 < opqh9 + opqh11 ==> acc(aloc(opqh8, hq3).elem_Str, opqP_opq_l13(opqs13, hq3))))
-  } else {
-    exhale (glob_names() != null ==> (forall hq3: Int :: { aloc(glob_names().slice_arr, hq3) } glob_names().slice_off <= hq3 && hq3 < glob_names().slice_off + glob_names().slice_cap ==> acc(aloc(glob_names().slice_arr, hq3).elem_Str))) // a call with no contract can change this
-    inhale (glob_names() != null ==> (forall hq3: Int :: { aloc(glob_names().slice_arr, hq3) } glob_names().slice_off <= hq3 && hq3 < glob_names().slice_off + glob_names().slice_cap ==> acc(aloc(glob_names().slice_arr, hq3).elem_Str)))
-  }
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  if ((tmp7 == Seq[Int]())) {
+  if ((tmp4 == Seq[Int]())) {
   }
 }

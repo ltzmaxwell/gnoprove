@@ -877,11 +877,11 @@ method PrivateLedger_balanceOf(led: PrivateLedger_v, addr: Seq[Int]) returns (re
 }
 
 method PrivateLedger_Mint(led: Ref, addr: Seq[Int], amount: Int) returns (res0: Ref)
-  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
+  requires acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
   requires acc(led.PrivateLedger_allowances, 1/4)
   requires led.PrivateLedger_totalSupply == sum(led.PrivateLedger_balances)
   requires (forall k: Seq[Int] :: {bal(led.PrivateLedger_balances, k)} bal(led.PrivateLedger_balances, k) <= led.PrivateLedger_totalSupply)
-  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances)) && acc(Tree(led.PrivateLedger_allowances), 1/2)
+  ensures acc(led.PrivateLedger_totalSupply) && acc(led.PrivateLedger_balances, 1/2) && acc(Tree(led.PrivateLedger_balances))
   ensures led.PrivateLedger_balances == old(led.PrivateLedger_balances)
   ensures acc(led.PrivateLedger_allowances, 1/4)
   ensures led.PrivateLedger_totalSupply == sum(led.PrivateLedger_balances)

@@ -683,15 +683,6 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
-
-method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
-  ensures res0 == null
-
-method strings_Builder_Grow(b: Ref, n: Int)
-  ensures true
-
 method strings_Builder_Reset(b: Ref)
   ensures true
 
@@ -4470,6 +4461,7 @@ method Canonicalize(name: Seq[Int]) returns (res0: Seq[Int])
   var tmp395: Ref
   var tmp396: Ref
   var tmp397: Ref
+  var tmp398: Seq[Int]
   b_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(b_c) == 4
   b_c.strings_Builder_addr := null
@@ -4503,15 +4495,16 @@ method Canonicalize(name: Seq[Int]) returns (res0: Seq[Int])
     }
     i := wrapI64(i + 1)
   }
-  res0 := strings_Builder_String(b_c)
+  tmp398 := strings_Builder_String(b_c)
+  res0 := tmp398
 }
 
 method NewErrNotWhitelisted(a0: Int, caller: Ref) returns (res0: ErrNotWhitelisted_v)
 {
-  var tmp398: Seq[Int]
+  var tmp399: Seq[Int]
   inhale inI64(a0)
-  tmp398 := gno0p9_realm_String(caller)
-  res0 := ErrNotWhitelisted_v_mk(tmp398)
+  tmp399 := gno0p9_realm_String(caller)
+  res0 := ErrNotWhitelisted_v_mk(tmp399)
 }
 
 method ErrNotWhitelisted_Error(e: ErrNotWhitelisted_v) returns (res0: Seq[Int])
@@ -4531,23 +4524,23 @@ method init()
   ensures (forall cn: Seq[Int] :: {bstored(globals().glob_canonicalStore, cn)} ((bstored(globals().glob_canonicalStore, cn) != null ==> typeOf(bstored(globals().glob_canonicalStore, cn)) == -3) && ((bstored(globals().glob_canonicalStore, cn) != null ==> bstored(globals().glob_nameStore, unboxStr(bstored(globals().glob_canonicalStore, cn))) != null))))
   ensures (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (bstored(globals().glob_nameStore, n) != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, bstored(globals().glob_nameStore, n))) == bstored(globals().glob_nameStore, n)))
 {
-  var tmp399: Ref
   var tmp400: Ref
   var tmp401: Ref
-  var chainID: Seq[Int]
   var tmp402: Ref
-  var tmp403: Bool
+  var chainID: Seq[Int]
+  var tmp403: Ref
+  var tmp404: Bool
   inhale acc(ASet(globals().glob_controllers))
-  tmp399 := bptree_NewBPTree32()
-  globals().glob_nameStore := tmp399
   tmp400 := bptree_NewBPTree32()
-  globals().glob_addressStore := tmp400
+  globals().glob_nameStore := tmp400
   tmp401 := bptree_NewBPTree32()
-  globals().glob_canonicalStore := tmp401
+  globals().glob_addressStore := tmp401
+  tmp402 := bptree_NewBPTree32()
+  globals().glob_canonicalStore := tmp402
   chainID := runtime_ChainID()
   if ((chainID == Seq(100, 101, 118))) {
-    tmp402 := globals().glob_controllers
-    tmp403 := addrset_Set_Add(tmp402, chain_PackageAddress(strLit_a09820051b16f927()))
+    tmp403 := globals().glob_controllers
+    tmp404 := addrset_Set_Add(tmp403, chain_PackageAddress(strLit_a09820051b16f927()))
   }
 }
 
@@ -4573,7 +4566,7 @@ method AddControllerAtGenesis(a0: Ref, addr: Seq[Int])
   ensures runtime_ChainHeight() == 0
 {
   var height: Int
-  var tmp404: Bool
+  var tmp405: Bool
   height := runtime_ChainHeight()
   if ((height > 0)) {
     assume false // panic
@@ -4581,7 +4574,7 @@ method AddControllerAtGenesis(a0: Ref, addr: Seq[Int])
   if ((!gno0p9_address_IsValid(addr))) {
     assume false // panic
   }
-  tmp404 := addrset_Set_Add(globals().glob_controllers, addr)
+  tmp405 := addrset_Set_Add(globals().glob_controllers, addr)
 }
 
 method applyControllerSwap(toAdd: Seq[Int], toRemove: Seq[Int]) returns (res0: Ref)
@@ -4604,10 +4597,10 @@ method applyControllerSwap(toAdd: Seq[Int], toRemove: Seq[Int]) returns (res0: R
   ensures (forall cn: Seq[Int] :: {bstored(globals().glob_canonicalStore, cn)} ((bstored(globals().glob_canonicalStore, cn) != null ==> typeOf(bstored(globals().glob_canonicalStore, cn)) == -3) && ((bstored(globals().glob_canonicalStore, cn) != null ==> bstored(globals().glob_nameStore, unboxStr(bstored(globals().glob_canonicalStore, cn))) != null))))
   ensures (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (bstored(globals().glob_nameStore, n) != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, bstored(globals().glob_nameStore, n))) == bstored(globals().glob_nameStore, n)))
 {
-  var tmp528: Ref
-  var err: Ref
   var tmp529: Ref
-  var tmp530: ErrNotWhitelisted_v
+  var err: Ref
+  var tmp530: Ref
+  var tmp531: ErrNotWhitelisted_v
   var alreadyOut: Bool
   assert acc(BTree(globals().glob_nameStore)) && acc(BTree(globals().glob_addressStore)) && acc(BTree(globals().glob_canonicalStore)) && acc(ASet(globals().glob_controllers)) // a call that may re-enter owes the invariant
   assert acc(globals().glob_nameStore.bptree_BPTree_fanout) && acc(globals().glob_addressStore.bptree_BPTree_fanout) && acc(globals().glob_canonicalStore.bptree_BPTree_fanout) // a call that may re-enter owes the invariant
@@ -4617,8 +4610,8 @@ method applyControllerSwap(toAdd: Seq[Int], toRemove: Seq[Int]) returns (res0: R
   assert (forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==> (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData())) && ((bstored(globals().glob_addressStore, a) != null ==> bstored(globals().glob_nameStore, (bstored(globals().glob_addressStore, a) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) == bstored(globals().glob_addressStore, a))))) // a call that may re-enter owes the invariant
   assert (forall cn: Seq[Int] :: {bstored(globals().glob_canonicalStore, cn)} ((bstored(globals().glob_canonicalStore, cn) != null ==> typeOf(bstored(globals().glob_canonicalStore, cn)) == -3) && ((bstored(globals().glob_canonicalStore, cn) != null ==> bstored(globals().glob_nameStore, unboxStr(bstored(globals().glob_canonicalStore, cn))) != null)))) // a call that may re-enter owes the invariant
   assert (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (bstored(globals().glob_nameStore, n) != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, bstored(globals().glob_nameStore, n))) == bstored(globals().glob_nameStore, n))) // a call that may re-enter owes the invariant
-  tmp528 := addToWhitelist(toAdd)
-  err := tmp528
+  tmp529 := addToWhitelist(toAdd)
+  err := tmp529
   if (((err != null) && !(ifaceRefEq(err, glob_ErrAlreadyWhitelisted())))) {
     res0 := err
     goto ret_end
@@ -4631,11 +4624,11 @@ method applyControllerSwap(toAdd: Seq[Int], toRemove: Seq[Int]) returns (res0: R
   assert (forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==> (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData())) && ((bstored(globals().glob_addressStore, a) != null ==> bstored(globals().glob_nameStore, (bstored(globals().glob_addressStore, a) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) == bstored(globals().glob_addressStore, a))))) // a call that may re-enter owes the invariant
   assert (forall cn: Seq[Int] :: {bstored(globals().glob_canonicalStore, cn)} ((bstored(globals().glob_canonicalStore, cn) != null ==> typeOf(bstored(globals().glob_canonicalStore, cn)) == -3) && ((bstored(globals().glob_canonicalStore, cn) != null ==> bstored(globals().glob_nameStore, unboxStr(bstored(globals().glob_canonicalStore, cn))) != null)))) // a call that may re-enter owes the invariant
   assert (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (bstored(globals().glob_nameStore, n) != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, bstored(globals().glob_nameStore, n))) == bstored(globals().glob_nameStore, n))) // a call that may re-enter owes the invariant
-  tmp529 := deleteFromWhitelist(toRemove)
-  err := tmp529
+  tmp530 := deleteFromWhitelist(toRemove)
+  err := tmp530
   if ((err != null)) {
     alreadyOut := typeOf(err) == 3
-    tmp530 := unbox_ErrNotWhitelisted(err)
+    tmp531 := unbox_ErrNotWhitelisted(err)
     if ((!alreadyOut)) {
       res0 := err
       goto ret_end
@@ -4688,14 +4681,14 @@ method deleteFromWhitelist(addr: Seq[Int]) returns (res0: Ref)
   ensures (forall cn: Seq[Int] :: {bstored(globals().glob_canonicalStore, cn)} ((bstored(globals().glob_canonicalStore, cn) != null ==> typeOf(bstored(globals().glob_canonicalStore, cn)) == -3) && ((bstored(globals().glob_canonicalStore, cn) != null ==> bstored(globals().glob_nameStore, unboxStr(bstored(globals().glob_canonicalStore, cn))) != null))))
   ensures (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (bstored(globals().glob_nameStore, n) != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, bstored(globals().glob_nameStore, n))) == bstored(globals().glob_nameStore, n)))
 {
-  var tmp631: Bool
+  var tmp632: Bool
   var ok: Bool
   if ((!addrset_Set_Has(globals().glob_controllers, addr))) {
     res0 := box_ErrNotWhitelisted(ErrNotWhitelisted_v_mk(((strLit_cf891b65682b0db6() ++ gno0p9_address_String(addr)) ++ Seq(32, 125))))
     goto ret_end
   }
-  tmp631 := addrset_Set_Remove(globals().glob_controllers, addr)
-  ok := tmp631
+  tmp632 := addrset_Set_Remove(globals().glob_controllers, addr)
+  ok := tmp632
   if ((!ok)) {
     res0 := glob_ErrWhitelistRemoveFailed()
     goto ret_end
@@ -4724,9 +4717,9 @@ method addToWhitelist(newCaller: Seq[Int]) returns (res0: Ref)
   ensures (forall cn: Seq[Int] :: {bstored(globals().glob_canonicalStore, cn)} ((bstored(globals().glob_canonicalStore, cn) != null ==> typeOf(bstored(globals().glob_canonicalStore, cn)) == -3) && ((bstored(globals().glob_canonicalStore, cn) != null ==> bstored(globals().glob_nameStore, unboxStr(bstored(globals().glob_canonicalStore, cn))) != null))))
   ensures (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (bstored(globals().glob_nameStore, n) != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, bstored(globals().glob_nameStore, n))) == bstored(globals().glob_nameStore, n)))
 {
-  var tmp632: Bool
-  tmp632 := addrset_Set_Add(globals().glob_controllers, newCaller)
-  if ((!tmp632)) {
+  var tmp633: Bool
+  tmp633 := addrset_Set_Add(globals().glob_controllers, newCaller)
+  if ((!tmp633)) {
     res0 := glob_ErrAlreadyWhitelisted()
     goto ret_end
   }

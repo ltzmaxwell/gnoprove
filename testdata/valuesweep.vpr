@@ -294,7 +294,7 @@ field glob_e1: Ref
 
 field glob_e2: Ref
 
-field glob_last: Ref
+field glob_last: time_Time_v
 
 // Buf: heap fields for *Buf, an ADT for Buf by value
 field Buf_arr: Ref
@@ -556,13 +556,36 @@ method setImported(ht: Int)
   globals().glob_e1.checkpoint_Entry_Value := tmp22.checkpoint_Entry_v_Value
 }
 
-// Touch: not translated, so it promises nothing
 method Touch()
+  requires acc(globals().glob_last)
+  ensures acc(globals().glob_last)
+{
+  var tmp23: time_Time_v
+  tmp23 := time_Now()
+  globals().glob_last := tmp23
+}
 
-// keepLast: not translated: its contract below is ASSUMED, not checked
-method keepLast()
-  returns (res0: Int)
+method keepLast() returns (res0: Int)
+  requires acc(globals().glob_last, 1/2)
+  ensures acc(globals().glob_last, 1/2)
   ensures globals().glob_last == old(globals().glob_last) && res0 == 1
+{
+  var tmp24: Int
+  var held25: Perm
+  var held26: Perm
+  tmp24 := time_Since(globals().glob_last)
+  slot_reentry()
+  held25 := perm(globals().glob_last)
+  exhale acc(globals().glob_last, held25) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_last, held25)
+  held26 := perm(globals().glob_last)
+  exhale acc(globals().glob_last, held26) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_last, held26)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  res0 := 1
+}
 
 // a function literal, lifted out of demo
 method lit1(fval: Ref) returns (res0: Int)

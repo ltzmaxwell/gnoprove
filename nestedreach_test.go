@@ -131,8 +131,9 @@ func TestNestedReachSites(t *testing.T) {
 		}
 	}
 
-	// A *float64 pointee has no cell in this encoding: all five refuse.
-	tr, typ := nestedShapeType(t, "func F(cb func(ps []*float64)) {}\n")
+	// A *float64 pointee now has a ptr_Flt cell (all five walks accept it);
+	// a *[1]S pointee (Seq[S_v]) has no cell in this encoding, so all five refuse.
+	tr, typ := nestedShapeType(t, "type S struct{ X int }\nfunc F(cb func(ps []*[1]S)) {}\n")
 	ptr := typ.Underlying().(*types.Slice).Elem().(*types.Pointer)
 	refused, _, _, _ := nestedWalks(tr, ptr)
 	for k, r := range refused {
@@ -150,7 +151,7 @@ func TestNestedReachSites(t *testing.T) {
 	}
 
 	// End to end: the accepted witnesses forget the closure's fields
-	// type-wide; the float pointee is still refused.
+	// type-wide; *float64 now forgets ptr_Flt cleanly too.
 	cases := []struct{ file, field string }{
 		{"testdata/opq/nr_reaim.gno", "elem_Int"},
 		{"testdata/opq/nr_role.gno", "Role_X"},
@@ -173,16 +174,11 @@ func TestNestedReachSites(t *testing.T) {
 			t.Fatalf("%s: no type-wide forget of %s", c.file, c.field)
 		}
 	}
-	_, tr, err := translatePackage([]string{"testdata/opq/nr_float.gno"}, false)
+	vpr, tr, err := translatePackage([]string{"testdata/opq/nr_float.gno"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for _, e := range tr.errs {
-		found = found || strings.Contains(e, "*float64") &&
-			strings.Contains(e, "whose reach the model cannot bound")
-	}
-	if !found {
-		t.Fatalf("nr_float.gno: a *float64 pointee no longer refuses")
+	if len(tr.errs) > 0 || !strings.Contains(vpr, "field ptr_Flt: Flt") {
+		t.Fatalf("nr_float.gno: expected ptr_Flt translation with no refusals, got errs=%v", tr.errs)
 	}
 }
