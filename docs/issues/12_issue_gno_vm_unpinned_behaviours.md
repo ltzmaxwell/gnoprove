@@ -1,4 +1,4 @@
-# Issue: Add VM regression tests pinning two untested GnoVM semantics relied on by realms and verifiers
+# Issue: Add GnoVM regression tests pinning two untested VM semantics relied on by realms
 
 **Target:** `gnolang/gno`
 **Severity:** Info
@@ -6,7 +6,6 @@
 ---
 
 ### Summary
-While validating [`gnoprove`](https://github.com/ltzmaxwell/gnoprove)'s semantics against the live GnoVM (`check-premises.sh`, `oracle/`), we noted two VM behaviors that realm proofs and contracts rely on but that currently have no dedicated VM regression test pinning them in `gnolang/gno` (currently only pinned by `gnoprove`'s external `oracle/` suite).
+While checking realm-verification assumptions against the live GnoVM, we found two VM behaviors that realm contracts rely on but that currently have no dedicated VM regression test in `gnolang/gno`. Adding minimal `gno test` cases in `gnovm/tests/files/` will ensure future VM changes cannot silently alter these behaviors without failing CI.
 
-### Suggested Fix
-Port the corresponding minimal `gno test` cases into `gnovm/tests/files/` so future GnoVM changes cannot silently alter these semantics without failing CI.
+*(Noted while validating GnoVM semantics with [gnoprove](https://github.com/ltzmaxwell/gnoprove).)*

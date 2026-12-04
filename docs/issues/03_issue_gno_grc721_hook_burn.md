@@ -6,12 +6,16 @@
 ---
 
 ### Summary
-In `examples/gno.land/p/nt/grc721/v0/token.gno:333`, `TransferFrom` invokes the registered extension hook `ext.OnTransfer(from, to, tid)` **before** emitting `TransferEvent` and returning `nil`. Because `ext.OnTransfer` runs with arbitrary extension code (and no reentrancy lock on the ledger), a hook can call `Burn(tid)` or re-transfer `tid` right after the transfer, leaving `OwnerOf(tid)` empty/changed immediately after `TransferFrom` succeeds.
+In `examples/gno.land/p/nt/grc721/v0/token.gno:333`, `TransferFrom` invokes the registered extension hook `ext.OnTransfer(from, to, tid)` **before** emitting `TransferEvent` and returning `nil`. Because there is no reentrancy lock on the ledger, an extension's `OnTransfer` hook can call `Burn(tid)` (or re-transfer `tid`) during `TransferFrom`, leaving `OwnerOf(tid)` empty right after `TransferFrom` succeeds.
 
-### How `gnoprove` surfaced it
-When formally verifying `p/nt/grc721/v0` (`grc721-ledger.json`, 15/15 functions), `gnoprove` flagged `ext.OnTransfer`, `ext.OnMint`, and `ext.OnBurn` as **RE-ENTERED** dynamic calls: the postcondition *"after `TransferFrom`, `to` owns `tid`"* only verifies when no extension hook is registered (or when hooks are prevented from re-entering `Burn`/`TransferFrom`). A live GnoVM test confirms `OwnerOf(tid)` is empty after `TransferFrom` when `OnTransfer` burns `tid`.
+### Minimal Showcase (`gnoprove`)
+Annotating `TransferFrom` with the expected postcondition (`OwnerOf(tid) == to` on `err == nil`) and running:
+```sh
+gnoprove -audit ledger.gno
+```
+flags `ext.OnTransfer` as a **RE-ENTERED** dynamic call: the postcondition fails unless no extension hook is registered or `TransferFrom` is guarded against re-entry (`//@ noreentry`). A live GnoVM test with a hook that calls `Burn(tid)` confirms `OwnerOf(tid)` is empty immediately after `TransferFrom` returns `nil`.
 
 ### Suggested Fix
-Either:
-- Add a reentrancy guard around `TransferFrom`/`Mint`/`Burn` while invoking `ext.On*` hooks, or
-- Document explicitly that `TransferFrom` postconditions (and `TransferEvent` ordering) do not hold if an extension mutates ledger state inside `OnTransfer`, and emit `TransferEvent` before invoking `ext.OnTransfer`.
+Guard `TransferFrom`/`Mint`/`Burn` against re-entry during `ext.On*` callbacks (or emit `TransferEvent` before calling `ext.OnTransfer` and document that post-transfer ownership is not guaranteed if an extension mutates state).
+
+*(Surfaced with [gnoprove](https://github.com/ltzmaxwell/gnoprove).)*

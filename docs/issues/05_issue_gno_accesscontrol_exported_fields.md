@@ -20,10 +20,12 @@ type Roles struct {
 	Ownable     *ownable.Ownable
 }
 ```
-Any caller holding a `*Role` (e.g. returned from `FindRole`) or `*Roles` can directly mutate `Holders`, `Ownable`, `Roles`, or `UserToRoles`, bypassing admin checks and desynchronizing `Role.Holders` from `Roles.UserToRoles`.
+Any caller holding a `*Role` (e.g., returned from `FindRole`) or `*Roles` can mutate `Holders`, `Ownable`, `Roles`, or `UserToRoles` directly, bypassing admin checks and desynchronizing `Role.Holders` from `Roles.UserToRoles`.
 
-### How `gnoprove` surfaced it
-When verifying `p/nt/accesscontrol/v0` (`access-accesscontrol.json`), `gnoprove` could not state or enforce a sound `GrantRole`/`RevokeRole` or `Holders`↔`UserToRoles` consistency invariant because the exported fields allow direct external mutation outside the package's methods.
+### Minimal Showcase (`gnoprove`)
+Because `Holders`, `Ownable`, `Roles`, and `UserToRoles` are exported, no realm or package invariant over role membership can be enforced across calls — `gnoprove -audit` refuses any invariant over escaped mutable fields.
 
 ### Suggested Fix
-Unexport `Holders`, `Ownable`, `Roles`, and `UserToRoles` (exposing read-only getters where needed) so all role-membership mutations flow through the admin-checked methods.
+Unexport `Holders`, `Ownable`, `Roles`, and `UserToRoles` and expose read-only getters where needed so all mutations flow through admin-checked methods.
+
+*(Surfaced with [gnoprove](https://github.com/ltzmaxwell/gnoprove).)*

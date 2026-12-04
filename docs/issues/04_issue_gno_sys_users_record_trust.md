@@ -6,10 +6,16 @@
 ---
 
 ### Summary
-In `examples/gno.land/r/sys/users/store.gno:232-281`, `(*UserData).UpdateName`, `UpdateNameIgnoreCanonical`, and `Delete` validate that `rlm.Address()` is a whitelisted controller, but never check that the receiver `u *UserData` is actually the canonical record stored in `addressStore` / `nameStore` for `u.addr`. A whitelisted controller passing a freshly constructed or stale `*UserData` pointer can corrupt the bijection between `nameStore` and `addressStore`.
+In `examples/gno.land/r/sys/users/store.gno:232-281`, `(*UserData).UpdateName`, `UpdateNameIgnoreCanonical`, and `Delete` check that `rlm.Address()` is a whitelisted controller, but never verify that the receiver `u *UserData` is actually the canonical record stored in `addressStore` for `u.addr`. A controller passing a stale or freshly constructed `*UserData` can break the bijection between `nameStore` and `addressStore`.
 
-### How `gnoprove` surfaced it
-While formally verifying `r/sys/users/store.gno` (`users-store.json`, 39/39 functions), `gnoprove` could only prove the core bijection invariant (`nameStore` ↔ `addressStore`) by adding an explicit precondition assuming the receiver `u` is a record `r/sys/users` itself handed out (`docs/details.md:687`). Without that extra assumption, Silicon rejects the proof because an arbitrary `*UserData` breaks the store invariant.
+### Minimal Showcase (`gnoprove`)
+When checking the `nameStore` ↔ `addressStore` bijection invariant on `r/sys/users/store.gno`:
+```sh
+gnoprove -audit store.gno
+```
+the proof of `UpdateName` and `Delete` **fails** unless you add an extra precondition assuming `u` is already the stored record (`addressStore.Get(u.addr) == u`).
 
 ### Suggested Fix
-Verify in `updateName` / `delete` that `addressStore.Get(u.addr.String()) == u` (rejecting any forged or stale `*UserData` receiver with an error), eliminating the implicit trust assumption on controllers.
+Check `addressStore.Get(u.addr.String()) == u` inside `updateName` and `delete` and return an error if the receiver does not match the stored record.
+
+*(Surfaced with [gnoprove](https://github.com/ltzmaxwell/gnoprove).)*
