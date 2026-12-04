@@ -10,10 +10,12 @@ Viper: Silicon (the pinned image) and Carbon (the pinned image). Every proof
 records a certificate, and the tool is honest about the residue it leaves for
 you.
 
-**Known soundness gap, found 2026-11-12, fix in progress.** gnoprove can
-report `verified` for a false claim when a pointer, slice or map is passed to
-a function of another package that has no contract. Six certificates are
-under recheck because of it. See
+**Cross-package mutation soundness fix landed (2026-11-12 issue resolved).**
+Contract-less calls into another package now havoc all reachable heap state
+(pointers, slices, maps, structs, and interfaces) or refuse by name when reach
+cannot be bounded (`TestOpaque*`, `TestForget*`). Six older certificates still
+fail `-recheck` under the stricter sound model and remain unproved until their
+foreign calls carry VM-tested contracts and they are re-issued. See
 [What it does not promise](#what-it-does-not-promise).
 
 What it covers is measured in [docs/coverage.md](coverage.md), the
@@ -93,27 +95,29 @@ decision behind them.
 
 Read this part before trusting an answer.
 
-- **A call into another package with no contract is modelled wrongly in this
-  version** (found 2026-11-12, fix in progress). The model treats such a call
-  as if it could not change the data its arguments reach. It can:
+- **A call into another package with no contract havocs reachable state** (the
+  2026-11-12 soundness gap is fixed). Previously, the model treated a
+  contract-less cross-package call as if it could not mutate data reachable
+  from its arguments:
 
   ```go
   p := &a.T{}
   a.Set(p)     // package a, no contract; it sets p.X = 7
-  return p.X   // "// @ ensures res0 == 0" is reported verified; the VM returns 7
+  return p.X   // previously reported verified; now rejected because p.X is havocked
   ```
 
-  Any proof of a function that passes a pointer, slice or map (or a value
-  holding one) to a contract-less function of another package, and then
-  states something about that data, may rest on this. With a first version
-  of the fix, six certificates no longer recheck:
+  Calls to contract-less foreign functions now havoc every reachable heap cell
+  (or refuse by name when reach cannot be bounded, pinned by `TestOpaque*` and
+  `TestForget*`). Six older certificates issued before the fix no longer
+  `-recheck`:
   `testdata/certs/dao-govdao.json`, `testdata/certs/dao-proxy.json`,
   `testdata/certs/grc20factory.json`, `testdata/certs/names-namereg.json`,
   `corpus/gno.land/r/gnoland/wugnot/wugnot.cert.json` and
   `corpus/gno.land/r/gov/dao/dao.cert.json`. Their claims have not been shown
-  false. Their proofs kept facts across such calls (into the tree and ledger
-  libraries), so they are not valid proofs until those calls have contracts
-  tested on the VM. Treat these six as unproved until they are re-issued.
+  false, but they fail `-recheck` under the sound model (uncontracted foreign
+  calls, dynamic function arguments, or opaque calls in quantified loops).
+  Treat these six as unproved until those calls have contracts tested on the
+  VM and the certificates are re-issued.
 
 - **The generated Viper is a *model* of Gno.** If the model is wrong, the
   prover will cheerfully prove the wrong thing. The excerpts under
@@ -454,11 +458,13 @@ Read this part before trusting an answer.
 - Maps, on Viper's own `Map` held in an object -- a Gno map is a reference,
   so two variables naming it see each other's writes. A key that is not
   there reads as the zero value, which is Gno's answer and not Viper's, so
-  the test is part of the translation. `delete` is refused: Viper's map can
-  be extended and read but not narrowed. Ranging over one walks an
-  uninterpreted enumeration of its keys, so what is proved has to hold for
-  any order -- which is the promise Go makes; changing the map during the
-  walk is refused, because the keys are listed once, at entry.
+  the test is part of the translation. `delete(m, k)` is modelled via a
+  per-type helper method (nil-safe, realm write-checked, removing `k` from
+  the domain while preserving all other entries and updating `len(m)`).
+  Ranging over one walks an uninterpreted enumeration of its keys, so what
+  is proved has to hold for any order -- which is the promise Go makes;
+  changing the map (by assignment or `delete`) during the walk is refused,
+  because the keys are listed once, at entry.
 - Floats are carried, not described: an uninterpreted sort, with the
   operators as functions of their arguments and literals as constants named
   after their text. A float can be stored, passed, returned and compared;

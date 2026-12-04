@@ -601,6 +601,9 @@ var preludeNames = func() map[string]bool {
 // isHelperName reports a name of a builtin model slices.go declares on
 // demand: append, appendAll or copy, then an element field's suffix.
 func isHelperName(name string) bool {
+	if strings.HasPrefix(name, "mapDelete_") {
+		return true
+	}
 	for _, p := range []string{"appendAll", "append", "copy"} {
 		if rest, ok := strings.CutPrefix(name, p); ok {
 			switch {
@@ -1424,7 +1427,7 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 				// the divisor is an expression the function already has.
 				*pre = append(*pre, fmt.Sprintf("%sassert %s != 0 // safety: division", indent, right))
 			}
-			return t.intResult(x, x.Op, left, right, fmt.Sprintf("%s(%s, %s)", fn, left, right))
+			return t.intResult(x, x.Op, left, right, fmt.Sprintf("%s(%s, %s)", fn, left, right), pre, indent)
 		}
 		// Bit operations have no Viper operator: they go through the
 		// uninterpreted functions in the Bits domain.
@@ -1434,14 +1437,14 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 			if t.nopanicOn() && (x.Op == gnolang.SHL || x.Op == gnolang.SHR) {
 				t.nopanicRefuse(x.GetSpan(), "shift")
 			}
-			return t.intResult(x, x.Op, left, right, fmt.Sprintf("%s(%s, %s)", fn, left, right))
+			return t.intResult(x, x.Op, left, right, fmt.Sprintf("%s(%s, %s)", fn, left, right), pre, indent)
 		}
 		op := binaryOp(x.Op)
 		if op == "" {
 			t.errorf(x.GetSpan(), "operator %s is unsupported", x.Op)
 			return "0"
 		}
-		return t.intResult(x, x.Op, left, right, fmt.Sprintf("(%s %s %s)", left, op, right))
+		return t.intResult(x, x.Op, left, right, fmt.Sprintf("(%s %s %s)", left, op, right), pre, indent)
 	case *gnolang.UnaryExpr:
 		// ^x is a bit operation, not arithmetic negation.
 		// On a sized integer it is exact: 2^n-1-x unsigned, -x-1 signed.
@@ -1479,7 +1482,7 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 			return v.ExactString()
 		}
 		operand := t.expr(x.X, pre, indent)
-		return t.intResult(x, x.Op, operand, "", fmt.Sprintf("(%s%s)", op, operand))
+		return t.intResult(x, x.Op, operand, "", fmt.Sprintf("(%s%s)", op, operand), pre, indent)
 	case *gnolang.TypeAssertExpr:
 		value, test := t.typeAssert(x, pre, indent)
 		if t.nopanicOn() && t.pure[t.inMethod] {
@@ -1551,6 +1554,8 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 				return fmt.Sprintf("%s.slice_cap", t.expr(x.Args[0], pre, indent))
 			case "copy":
 				return t.copySlice(x, pre, indent)
+			case "delete":
+				return t.deleteMap(x, pre, indent)
 			case "new":
 				return t.newObject(x, pre, indent)
 			case "min", "max":
@@ -3051,15 +3056,26 @@ func (t *translator) sharedGlobal(x *gnolang.NameExpr) bool {
 
 // intResult is the value v of an integer operator as the VM computes it:
 // + - * << and unary - wrap, and / overflows only at MinInt / -1.
-// Comparisons and the rest pass through.
-func (t *translator) intResult(x gnolang.Expr, op gnolang.Word, left, right, v string) string {
+// Comparisons and the rest pass through. With -check-overflow, each sized
+// +, -, *, unary -, and signed MinInt/-1 asserts the exact result fits.
+func (t *translator) intResult(x gnolang.Expr, op gnolang.Word, left, right, v string, pre *[]string, indent string) string {
 	typ := t.ti.at(x.GetSpan())
+	emitOverflow := func(cond string) {
+		if !checkOverflow || pre == nil || t.pure[t.inMethod] {
+			return
+		}
+		if len(t.guardConds) > 0 {
+			cond = "(" + strings.Join(t.guardConds, " && ") + ") ==> " + cond
+		}
+		*pre = append(*pre, fmt.Sprintf("%sassert %s // overflow", indent, cond))
+	}
 	switch op {
 	case gnolang.ADD, gnolang.SUB, gnolang.MUL:
 		if t.viperOf(typ) != "Int" && t.viperTypeAt(x) != "Int" {
 			return v
 		}
-		if intWidth(typ) != "" {
+		if w := intWidth(typ); w != "" {
+			emitOverflow(fmt.Sprintf("in%s(%s)", w, v))
 			return wrapTo(typ, v)
 		}
 		t.errorf(x.GetSpan(), "the width of this integer arithmetic is not known, so how it wraps is not either")
@@ -3068,6 +3084,7 @@ func (t *translator) intResult(x gnolang.Expr, op gnolang.Word, left, right, v s
 		return wrapTo(typ, v)
 	case gnolang.QUO:
 		if w := intWidth(typ); w != "" && w[0] == 'I' {
+			emitOverflow(fmt.Sprintf("(%s == -1 ==> in%s(-(%s)))", right, w, left))
 			return fmt.Sprintf("(%s == -1 ? %s : %s)", right, wrapTo(typ, "-("+left+")"), v)
 		}
 	}

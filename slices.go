@@ -232,6 +232,73 @@ func (t *translator) makeMap(typ types.Type, call *gnolang.CallExpr, pre *[]stri
 	return tmp
 }
 
+// deleteMap translates delete(m, k). A nil map is a no-op; a non-nil map
+// checks realm write ownership and calls a per-type Viper helper method whose
+// postconditions remove k from domain(m.<field>) while preserving all other
+// entries and updating |m.<field>|.
+func (t *translator) deleteMap(call *gnolang.CallExpr, pre *[]string, indent string) string {
+	if len(call.Args) != 2 {
+		t.errorf(call.GetSpan(), "delete takes a map and a key")
+		return ""
+	}
+	mt := nonNil(t.ti.at(call.Args[0].GetSpan()))
+	if !isMapType(mt) {
+		t.errorf(call.GetSpan(), "delete takes a map")
+		return ""
+	}
+	if t.floatMapKey(mt, call.GetSpan()) {
+		return ""
+	}
+	if t.nopanicOn() {
+		if what := t.nopanicMapKey(mt); what != "" {
+			t.nopanicRefuse(call.GetSpan(), what)
+			return ""
+		}
+	}
+	field := t.mapField(mt)
+	if field == "" {
+		t.errorf(call.GetSpan(), "a map with this key or value type is unsupported")
+		return ""
+	}
+	t.noteGlobalWriteTo(call.Args[0])
+	m := t.expr(call.Args[0], pre, indent)
+	k := t.expr(call.Args[1], pre, indent)
+	k, ok := t.mapKey(mt, k, call.Args[1].GetSpan())
+	if !ok {
+		return ""
+	}
+	*pre = append(*pre, t.sliceWriteCheck(call.Args[0], m, m+" != null", indent)...)
+	name := t.mapDeleteHelper(mt, field)
+	*pre = append(*pre, fmt.Sprintf("%s%s(%s, %s)", indent, name, m, k))
+	return ""
+}
+
+// mapDeleteHelper declares the model of delete(m, k) for one map field type,
+// once. Viper's Map has no built-in removal operator, so an abstract method
+// specifies the exact domain, value, and cardinality postconditions.
+func (t *translator) mapDeleteHelper(typ types.Type, field string) string {
+	name := "mapDelete_" + strings.TrimPrefix(field, "map_")
+	if t.helpers[name] != "" {
+		return name
+	}
+	mt := nonNil(typ).(*types.Map)
+	ktype := t.viperOf(mt.Key())
+	t.helpers[name] = fmt.Sprintf(`
+// %s models Gno's delete(m, k) on %s. A nil map is a no-op; otherwise k
+// leaves the domain, every other key keeps its presence and value, and the
+// map length drops by 1 iff k was present.
+method %s(m: Ref, k: %s)
+  requires m != null ==> acc(m.%s)
+  ensures  m != null ==> acc(m.%s)
+  ensures  m != null ==> !(k in domain(m.%s))
+  ensures  m != null ==> (forall j: %s :: { j in domain(m.%s) } j != k ==> (j in domain(m.%s)) == (j in domain(old(m.%s))))
+  ensures  m != null ==> (forall j: %s :: { m.%s[j] } j != k && (j in domain(m.%s)) ==> m.%s[j] == old(m.%s)[j])
+  ensures  m != null ==> |m.%s| == |old(m.%s)| - (k in domain(old(m.%s)) ? 1 : 0)
+`, name, field, name, ktype, field, field, field, ktype, field, field, field, ktype, field, field, field, field, field, field, field)
+	t.helperOrder = append(t.helperOrder, name)
+	return name
+}
+
 // allocSlice emits a fresh header over fresh backing memory, and the
 // permission to every cell up to the capacity. The permissions are inhaled
 // because the memory is new: nobody else can be holding them.

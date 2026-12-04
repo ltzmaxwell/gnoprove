@@ -8,14 +8,14 @@
 # 1. Install (or grab a prebuilt binary from GitHub Releases)
 go install github.com/ltzmaxwell/gnoprove@latest
 
-# Optional: download pinned Z3 into ~/.gnoprove/z3/bin (or pass -z3 to an existing z3)
+# Optional: download pinned Z3 into ~/.gnoprove/z3/bin (auto-detected when installed)
 curl -fsSL https://raw.githubusercontent.com/ltzmaxwell/gnoprove/main/get-z3.sh | sh
 
 # 2. Audit any annotated .gno file (verify + vacuity + strict-ai + auto-fold + counterexample)
-gnoprove -audit -warm -z3 ~/.gnoprove/z3/bin path/to/file.gno
+gnoprove -audit -warm path/to/file.gno
 
-# 3. Optional: machine-readable JSON, SARIF, or runnable GnoVM counterexample repro
-gnoprove -audit -warm -output-json -repro -z3 ~/.gnoprove/z3/bin path/to/file.gno
+# 3. Optional: integer overflow checks, JSON/SARIF output, or runnable GnoVM repro
+gnoprove -audit -warm -check-overflow -output-json -repro path/to/file.gno
 gnoprove -init   # scaffolds .github/workflows/gnoprove-audit.yml + .gnoprove/SKILL.md
 ```
 
@@ -125,9 +125,11 @@ their certificates say so.
 
 ## Notes
 
-- **Known gap:** when a pointer, slice or map is passed to another package's
-  function that has no contract, gnoprove can still report `verified` for
-  a false claim. The fix is in progress; the six cases above do not rely on it.
+- **Cross-package mutation soundness:** fixed — when a pointer, slice, or map
+  is passed to a contract-less foreign function, gnoprove now forgets reachable
+  facts (or refuses unbounded reaches) rather than assuming no mutation. Older
+  certificates whose foreign calls lack contracts fail `-recheck` until those
+  calls are specified and re-certified.
 - Proofs cover excerpts; whole-package proofs are next.
 - The full list of limits: [What it does not promise](docs/details.md#what-it-does-not-promise).
 

@@ -1147,6 +1147,15 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 
 			case *gnolang.IncDecStmt:
 				mark(x.X)
+			case *gnolang.CallExpr:
+				if fn, ok := x.Func.(*gnolang.NameExpr); ok && fn.Name == "delete" && t.ti.isBuiltin(fn.GetSpan()) && len(x.Args) == 2 {
+					if n, ok := x.Args[0].(*gnolang.NameExpr); ok && t.ti.isGlobal(n.GetSpan()) && isMapType(t.ti.at(n.GetSpan())) {
+						if _, seen := t.globalMap[string(n.Name)]; !seen {
+							t.globalMap[string(n.Name)] = true
+						}
+						t.noteGlobal(string(n.Name), t.viperOf(t.ti.at(n.GetSpan())))
+					}
+				}
 			case *gnolang.RangeStmt:
 				if x.Op == gnolang.ASSIGN {
 					for _, e := range []gnolang.Expr{x.Key, x.Value} {

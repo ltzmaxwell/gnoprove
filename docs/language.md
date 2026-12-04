@@ -922,6 +922,7 @@ avl/ledger
   pure func sum(t *avl.Tree) int
     requires acc(Tree(t), wildcard)
     ensures  result >= 0
+    ensures  forall a string :: forall b string :: {bal(t, a), bal(t, b)} a != b ==> bal(t, a) + bal(t, b) <= result
   pure func keyCount(t *avl.Tree) int
     requires acc(Tree(t), wildcard)
     ensures  result >= 0
@@ -953,6 +954,7 @@ avl/ledger
     ensures  acc(Tree(t), wildcard)
     ensures  bal(t, key) == value.(int64)
   assume func avl.NewTree() *avl.Tree
+    ensures  result != nil
     ensures  acc(Tree(result))
     ensures  sum(result) == 0 && keyCount(result) == 0
     ensures  forall k string :: {bal(result, k)} bal(result, k) == 0
@@ -1044,16 +1046,313 @@ avl/map
 
 avl/node
   predicate Mem(n *Node) {
+  predicate MemS(n *Node) {
+  pure func MaxSize() int
+    ensures result == 4611686018427387903
+  pure func HCap() int
+    ensures result == 124
   pure func S(n *Node) int
     requires acc(Mem(n), wildcard)
     ensures result >= 1
+    ensures result <= MaxSize()
+    ensures result == (unfolding acc(Mem(n), wildcard) in n.size)
   pure func maxH(a *Node, b *Node) int
     requires acc(Mem(a), wildcard) && acc(Mem(b), wildcard)
     ensures result >= 0
+    ensures result >= H(a) && result >= H(b)
+    ensures result == H(a) || result == H(b)
+  pure func minH(a *Node, b *Node) int
+    requires acc(Mem(a), wildcard) && acc(Mem(b), wildcard)
+    ensures result >= 0
+    ensures result <= H(a) && result <= H(b)
+    ensures result == H(a) || result == H(b)
   pure func H(n *Node) int
     requires acc(Mem(n), wildcard)
     ensures result >= 0
+    ensures result == (unfolding acc(Mem(n), wildcard) in n.height)
+  pure func HS(n *Node) int
+    requires acc(MemS(n), wildcard)
+    ensures result >= 0
+  pure func SS(n *Node) int
+    requires acc(MemS(n), wildcard)
+    ensures result >= 1
+    ensures result <= MaxSize()
+  pure func BalS(n *Node) int
+    requires acc(MemS(n), wildcard) && HS(n) > 0
+    ensures result == (unfolding acc(MemS(n), wildcard) in H(n.leftNode)) - (unfolding acc(MemS(n), wildcard) in H(n.rightNode))
+    ensures -2 <= result && result <= 2
+    decreases HS(n)
+  pure func Bal(n *Node) int
+    requires acc(Mem(n), wildcard) && H(n) > 0
+    ensures result == (unfolding acc(Mem(n), wildcard) in H(n.leftNode)) - (unfolding acc(Mem(n), wildcard) in H(n.rightNode))
+    ensures -1 <= result && result <= 1
+    decreases H(n)
   predicate TreeMem(t *Tree) {
+  pure func NodeKey(n *Node) string
+    requires acc(Mem(n), wildcard)
+  pure func NodeLeft(n *Node) *Node
+    requires acc(Mem(n), wildcard)
+  pure func NodeRight(n *Node) *Node
+    requires acc(Mem(n), wildcard)
+  pure func NodeKeyS(n *Node) string
+    requires acc(MemS(n), wildcard)
+  pure func NodeLeftS(n *Node) *Node
+    requires acc(MemS(n), wildcard)
+  pure func NodeRightS(n *Node) *Node
+    requires acc(MemS(n), wildcard)
+  pure func inTree(n *Node, k string) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    decreases ite(n == nil, 0, H(n))
+  pure func inTreeStep(n *Node, k string) bool
+    requires acc(Mem(n), wildcard)
+    decreases H(n)
+  pure func valueAt(n *Node, k string) any
+    requires n != nil ==> acc(Mem(n), wildcard)
+    ensures !inTree(n, k) ==> result == nil
+    decreases ite(n == nil, 0, H(n))
+  pure func valueAtStep(n *Node, k string) any
+    requires acc(Mem(n), wildcard)
+    ensures !inTreeStep(n, k) ==> result == nil
+    decreases H(n)
+  pure func inTreeS(n *Node, k string) bool
+    requires n != nil ==> acc(MemS(n), wildcard)
+    decreases ite(n == nil, 0, HS(n))
+  pure func inTreeSStep(n *Node, k string) bool
+    requires acc(MemS(n), wildcard)
+    decreases HS(n)
+  pure func valueAtS(n *Node, k string) any
+    requires n != nil ==> acc(MemS(n), wildcard)
+    ensures !inTreeS(n, k) ==> result == nil
+    decreases ite(n == nil, 0, HS(n))
+  pure func valueAtSStep(n *Node, k string) any
+    requires acc(MemS(n), wildcard)
+    ensures !inTreeSStep(n, k) ==> result == nil
+    decreases HS(n)
+  pure func treeValueAt(t *Tree, k string) any
+    requires acc(TreeMem(t), wildcard)
+  pure func treeSize(t *Tree) int
+    requires acc(TreeMem(t), wildcard)
+  pure func treeHeight(t *Tree) int
+    requires acc(TreeMem(t), wildcard)
+  pure func ordered(n *Node, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    decreases ite(n == nil, 0, H(n))
+  pure func orderedStep(n *Node, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires acc(Mem(n), wildcard)
+    decreases H(n)
+  pure func inTreeBounds(n *Node, k string, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    ensures result
+    ensures inTree(n, k) && ordered(n, lo, hasLo, hi, hasHi) ==> ((!hasLo || !(k < lo)) && (!hasHi || k < hi))
+    decreases ite(n == nil, 0, H(n))
+  pure func inTreeBoundsStep(n *Node, k string, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures inTree(n, k) && ordered(n, lo, hasLo, hi, hasHi) ==> ((!hasLo || !(k < lo)) && (!hasHi || k < hi))
+    decreases H(n)
+  pure func orderedDropLo(n *Node, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    ensures result
+    ensures ordered(n, lo, hasLo, hi, hasHi) ==> ordered(n, "", false, hi, hasHi)
+    decreases ite(n == nil, 0, H(n))
+  pure func orderedDropLoStep(n *Node, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures ordered(n, lo, hasLo, hi, hasHi) ==> ordered(n, "", false, hi, hasHi)
+    decreases H(n)
+  pure func orderedDropHi(n *Node, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    ensures result
+    ensures ordered(n, lo, hasLo, hi, hasHi) ==> ordered(n, lo, hasLo, "", false)
+    decreases ite(n == nil, 0, H(n))
+  pure func orderedDropHiStep(n *Node, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures ordered(n, lo, hasLo, hi, hasHi) ==> ordered(n, lo, hasLo, "", false)
+    decreases H(n)
+  pure func orderedDrop(n *Node, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    ensures result
+    ensures ordered(n, lo, hasLo, hi, hasHi) ==> ordered(n, "", false, "", false)
+    decreases ite(n == nil, 0, H(n))
+  pure func orderedDropStep(n *Node, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures ordered(n, lo, hasLo, hi, hasHi) ==> ordered(n, "", false, "", false)
+    decreases H(n)
+  pure func minKey(n *Node) string
+    requires n != nil ==> acc(Mem(n), wildcard)
+    decreases ite(n == nil, 0, H(n))
+  pure func minKeyStep(n *Node) string
+    requires acc(Mem(n), wildcard)
+    decreases H(n)
+  pure func minKeyS(n *Node) string
+    requires n != nil ==> acc(MemS(n), wildcard)
+    decreases ite(n == nil, 0, HS(n))
+  pure func minKeySStep(n *Node) string
+    requires acc(MemS(n), wildcard)
+    decreases HS(n)
+  pure func maxKey(n *Node) string
+    requires n != nil ==> acc(Mem(n), wildcard)
+    decreases ite(n == nil, 0, H(n))
+  pure func maxKeyStep(n *Node) string
+    requires acc(Mem(n), wildcard)
+    decreases H(n)
+  pure func maxKeyS(n *Node) string
+    requires n != nil ==> acc(MemS(n), wildcard)
+    decreases ite(n == nil, 0, HS(n))
+  pure func maxKeySStep(n *Node) string
+    requires acc(MemS(n), wildcard)
+    decreases HS(n)
+  pure func minKeyInner(n *Node) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures H(n) > 0 ==> minKey(n) == (unfolding acc(Mem(n), wildcard) in minKey(n.leftNode))
+    decreases H(n)
+  pure func maxKeyInner(n *Node) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures H(n) > 0 ==> maxKey(n) == (unfolding acc(Mem(n), wildcard) in maxKey(n.rightNode))
+    decreases H(n)
+  pure func sorted(n *Node) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    decreases ite(n == nil, 0, H(n))
+  pure func sortedStep(n *Node) bool
+    requires acc(Mem(n), wildcard)
+    decreases H(n)
+  pure func sortedS(n *Node) bool
+    requires n != nil ==> acc(MemS(n), wildcard)
+    decreases ite(n == nil, 0, HS(n))
+  pure func sortedSStep(n *Node) bool
+    requires acc(MemS(n), wildcard)
+    decreases HS(n)
+  pure func noNil(n *Node) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    decreases ite(n == nil, 0, H(n))
+  pure func noNilStep(n *Node) bool
+    requires acc(Mem(n), wildcard)
+    decreases H(n)
+  pure func noNilS(n *Node) bool
+    requires n != nil ==> acc(MemS(n), wildcard)
+    decreases ite(n == nil, 0, HS(n))
+  pure func noNilSStep(n *Node) bool
+    requires acc(MemS(n), wildcard)
+    decreases HS(n)
+  pure func balanced(n *Node) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    decreases ite(n == nil, 0, H(n))
+  pure func treeBalanced(t *Tree) bool
+    requires acc(TreeMem(t), wildcard)
+  pure func strLtTransIf(a string, b string, c string) bool
+    ensures result
+    ensures strLt(a, b) && strLt(b, c) ==> strLt(a, c)
+  pure func strLtAsymIf(a string, b string) bool
+    ensures result
+    ensures strLt(a, b) ==> !strLt(b, a)
+  pure func strLtLeLtIf(a string, b string, c string) bool
+    ensures result
+    ensures !strLt(b, a) && strLt(b, c) ==> strLt(a, c)
+  pure func strLtLtLeIf(a string, b string, c string) bool
+    ensures result
+    ensures strLt(a, b) && !strLt(c, b) ==> strLt(a, c)
+  pure func strLtLtNotLtIf(a string, b string, c string) bool
+    ensures result
+    ensures strLt(a, b) && !strLt(a, c) ==> !strLt(b, c)
+  pure func minLeMax(n *Node) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    ensures result
+    ensures n != nil && sorted(n) && H(n) == 0 ==> !strLt(maxKey(n), minKey(n))
+    ensures n != nil && sorted(n) && H(n) > 0 ==> !strLt(maxKey(n), minKey(n))
+    ensures n != nil && sorted(n) ==> !strLt(maxKey(n), minKey(n))
+    decreases ite(n == nil, 0, H(n))
+  pure func minLeMaxStep(n *Node) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures n != nil && sorted(n) && H(n) == 0 ==> !strLt(maxKey(n), minKey(n))
+    ensures n != nil && sorted(n) && H(n) > 0 ==> !strLt(maxKey(n), minKey(n))
+    ensures n != nil && sorted(n) ==> !strLt(maxKey(n), minKey(n))
+    decreases H(n)
+  pure func inTreeMin(n *Node) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    ensures result
+    ensures n != nil && sorted(n) ==> inTree(n, minKey(n))
+    decreases ite(n == nil, 0, H(n))
+  pure func inTreeMinStep(n *Node) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures sorted(n) ==> inTree(n, minKey(n))
+    decreases H(n)
+  pure func sortedOrd(n *Node, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    ensures result
+    ensures n != nil && sorted(n) && (!hasLo || !strLt(minKey(n), lo)) && (!hasHi || strLt(maxKey(n), hi)) ==> ordered(n, lo, hasLo, hi, hasHi)
+    decreases ite(n == nil, 0, H(n))
+  pure func sortedOrdStep(n *Node, lo string, hasLo bool, hi string, hasHi bool) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures n != nil && sorted(n) && (!hasLo || !strLt(minKey(n), lo)) && (!hasHi || strLt(maxKey(n), hi)) ==> ordered(n, lo, hasLo, hi, hasHi)
+    decreases H(n)
+  pure func treeSorted(t *Tree) bool
+    requires acc(TreeMem(t), wildcard)
+  pure func treeInTree(t *Tree, k string) bool
+    requires acc(TreeMem(t), wildcard)
+  pure func treeNoNil(t *Tree) bool
+    requires acc(TreeMem(t), wildcard)
+  pure func inTreeMax(n *Node) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    ensures result
+    ensures n != nil && sorted(n) ==> inTree(n, maxKey(n))
+    decreases ite(n == nil, 0, H(n))
+  pure func inTreeMaxStep(n *Node) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures sorted(n) ==> inTree(n, maxKey(n))
+    decreases H(n)
+  pure func sortedMinLeast(n *Node, k string) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    ensures result
+    ensures n != nil && sorted(n) && inTree(n, k) ==> !strLt(k, minKey(n))
+    decreases ite(n == nil, 0, H(n))
+  pure func sortedMinLeastStep(n *Node, k string) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures sorted(n) && inTree(n, k) ==> !strLt(k, minKey(n))
+    decreases H(n)
+  pure func orderedSorted(n *Node) bool
+    requires n != nil ==> acc(Mem(n), wildcard)
+    ensures result
+    ensures n != nil && ordered(n, "", false, "", false) ==> sorted(n)
+    decreases ite(n == nil, 0, H(n))
+  pure func orderedSortedStep(n *Node) bool
+    requires acc(Mem(n), wildcard)
+    ensures result
+    ensures ordered(n, "", false, "", false) ==> sorted(n)
+    decreases H(n)
+  pure func pow2(h int) int
+    ensures result >= 1
+    ensures h <= 1 ==> result == 1
+    ensures h >= 2 ==> result == 2 * pow2(h - 2)
+    decreases h
+  pure func powStep(h int) bool
+    ensures result
+    ensures h >= 2 ==> pow2(h) <= pow2(h - 1) + pow2(h - 2)
+    decreases h + 2
+  pure func pow2Big(k int) bool
+    ensures result
+    ensures k >= 124 ==> pow2(k) > MaxSize()
+    decreases k + 2
+  pure func leftH(n *Node) int
+    requires acc(Mem(n), wildcard) && H(n) > 0
+    ensures result == (unfolding acc(Mem(n), wildcard) in H(n.leftNode))
+    decreases H(n)
+  pure func rightH(n *Node) int
+    requires acc(Mem(n), wildcard) && H(n) > 0
+    ensures result == (unfolding acc(Mem(n), wildcard) in H(n.rightNode))
+    decreases H(n)
+  pure func pow2Up(h int) bool
+    ensures result
+    ensures pow2(h) <= pow2(h + 1)
+    decreases h
 
 avl/objects
   predicate TreeOf_T(t *avl.Tree)
@@ -1348,6 +1647,31 @@ grc20/token
     ensures acc(result0.id, wildcard) && acc(result0.name, wildcard) && acc(result0.symbol, wildcard)
     ensures acc(result0.decimals, wildcard) && acc(result0.ledger, wildcard) && acc(result0.origRealm, wildcard)
 
+md/format
+  assume pure func md.Bold(text string) string
+  assume pure func md.Italic(text string) string
+  assume pure func md.Strikethrough(text string) string
+  assume pure func md.H1(text string) string
+  assume pure func md.H2(text string) string
+  assume pure func md.H3(text string) string
+  assume pure func md.H4(text string) string
+  assume pure func md.H5(text string) string
+  assume pure func md.H6(text string) string
+  assume pure func md.BulletItem(item string) string
+  assume pure func md.Blockquote(text string) string
+  assume pure func md.InlineCode(code string) string
+  assume pure func md.CodeBlock(content string) string
+  assume pure func md.LanguageCodeBlock(language string, content string) string
+  assume pure func md.HorizontalRule() string
+    ensures len(result) > 0
+  assume pure func md.Link(text string, url string) string
+  assume pure func md.UserLink(user string) string
+  assume pure func md.Image(altText string, url string) string
+  assume pure func md.Paragraph(content string) string
+  assume pure func md.CollapsibleSection(title string, content string) string
+  assume pure func md.EscapeURL(url string) string
+  assume pure func md.EscapeText(text string) string
+
 ownable/owner
   predicate Owned(o *ownable.Ownable)
   pure func ownerOf(o *ownable.Ownable) address
@@ -1378,6 +1702,34 @@ std/address
   assume pure func (a address) String() string
     ensures result == a
 
+std/bytes
+  assume func (b *bytes.Buffer) WriteString(s string) (int, error)
+    ensures result0 == len(s) && result1 == nil
+  assume func (b *bytes.Buffer) WriteByte(c byte) error
+    ensures result == nil
+  assume func (b *bytes.Buffer) WriteRune(r rune) (int, error)
+    ensures result0 >= 1 && result1 == nil
+  assume pure func (b *bytes.Buffer) Len() int
+    ensures result >= 0
+  assume pure func (b *bytes.Buffer) String() string
+    ensures len(result) >= 0
+  assume func (b *bytes.Buffer) Reset()
+    ensures true
+  assume func (b *bytes.Buffer) Grow(n int)
+    ensures true
+  assume func bytes.NewBufferString(s string) *bytes.Buffer
+    ensures result != nil
+  assume func bytes.Equal(a []byte, b []byte) bool
+    ensures true
+  assume func bytes.Compare(a []byte, b []byte) int
+    ensures result == -1 || result == 0 || result == 1
+  assume func bytes.Contains(b []byte, subslice []byte) bool
+    ensures true
+  assume func bytes.HasPrefix(s []byte, prefix []byte) bool
+    ensures true
+  assume func bytes.HasSuffix(s []byte, suffix []byte) bool
+    ensures true
+
 std/calls
   assume func (b *strings.Builder) Grow(n int)
   assume func (b *strings.Builder) WriteByte(c byte) error
@@ -1389,6 +1741,32 @@ std/calls
     ensures result >= 0
   assume pure func runtime.ChainID() string
   assume func (r realm) String() string
+
+std/chain
+  assume pure func chain.NewCoin(denom string, amount int64) chain.Coin
+    ensures result.Denom == denom && result.Amount == amount
+  assume pure func (c chain.Coin) IsPositive() bool
+    ensures result == (c.Amount > 0)
+  assume pure func (c chain.Coin) IsNegative() bool
+    ensures result == (c.Amount < 0)
+  assume pure func (c chain.Coin) IsZero() bool
+    ensures result == (c.Amount == 0)
+  assume pure func (c chain.Coin) String() string
+    ensures len(result) >= 0
+  assume pure func (cz chain.Coins) String() string
+    ensures len(result) >= 0
+  assume pure func (cz chain.Coins) IsZero() bool
+    ensures true
+  assume func (cz chain.Coins) Add(b chain.Coins) chain.Coins
+    ensures true
+  assume pure func chain.CoinDenom(pkgPath string, coinName string) string
+    ensures len(result) >= 0
+  assume pure func chain.PackageAddress(pkgPath string) address
+    ensures len(result) >= 0
+
+std/errors
+  assume func errors.New(text string) error
+    ensures result != nil
 
 std/overflow
   assume func overflow.Add64p(a int64, b int64) int64
@@ -1413,6 +1791,9 @@ std/realm
   assume pure func (r realm) Subpath() string
   assume func (r realm) IsCurrent() bool
   pure func callerOf(r realm) address { r.Previous().Address() }
+  pure func currentRealm() realm
+  pure func previousRealm() realm
+  pure func originCaller() address
 
 std/strconv
   assume pure func strconv.Itoa(i int) string
@@ -1425,6 +1806,19 @@ std/strconv
     ensures forall k int :: base == 10 && 0 <= k && k < len(result) ==> 48 <= result[k] && result[k] <= 57
     ensures base == 10 && i > 0 ==> len(result) >= 1 && result[0] != 48
     ensures base == 10 && i <= 9223372036854775807 ==> result == strconv.Itoa(i)
+  assume pure func strconv.FormatInt(i int64, base int) string
+    ensures base == 10 ==> len(result) >= 1 && (result[0] == 45) == (i < 0)
+    ensures base == 10 ==> result == strconv.Itoa(i)
+  assume pure func strconv.FormatBool(b bool) string
+    ensures b ==> result == "true"
+    ensures !b ==> result == "false"
+  assume func strconv.ParseBool(str string) (bool, error)
+    ensures str == "true" ==> result0 && result1 == nil
+    ensures str == "false" ==> !result0 && result1 == nil
+  assume func strconv.ParseInt(s string, base int, bitSize int) (int64, error)
+    ensures base == 10 && bitSize == 64 && s == "0" ==> result0 == 0 && result1 == nil
+  assume func strconv.ParseUint(s string, base int, bitSize int) (uint64, error)
+    ensures base == 10 && bitSize == 64 && s == "0" ==> result0 == 0 && result1 == nil
 
 std/strings
   assume pure func strings.Contains(s string, substr string) bool
@@ -1450,6 +1844,167 @@ std/strings
     ensures len(result) > 0 ==> result[0] != 32 && (result[0] < 9 || result[0] > 13)
     ensures len(result) > 0 ==> result[len(result) - 1] != 32 && (result[len(result) - 1] < 9 || result[len(result) - 1] > 13)
     ensures len(s) > 0 && s[0] < 128 && s[0] != 32 && (s[0] < 9 || s[0] > 13) && s[len(s) - 1] < 128 && s[len(s) - 1] != 32 && (s[len(s) - 1] < 9 || s[len(s) - 1] > 13) ==> result == s
+  assume pure func strings.TrimPrefix(s string, prefix string) string
+    ensures strings.HasPrefix(s, prefix) ==> s == prefix + result
+    ensures !strings.HasPrefix(s, prefix) ==> result == s
+  assume pure func strings.TrimSuffix(s string, suffix string) string
+    ensures strings.HasSuffix(s, suffix) ==> s == result + suffix
+    ensures !strings.HasSuffix(s, suffix) ==> result == s
+  assume pure func strings.ToLower(s string) string
+    ensures len(s) == 0 ==> len(result) == 0
+  assume pure func strings.ToUpper(s string) string
+    ensures len(s) == 0 ==> len(result) == 0
+  assume pure func strings.EqualFold(s string, t string) bool
+    ensures s == t ==> result
+  assume func (b *strings.Builder) WriteString(s string) (int, error)
+    ensures result0 == len(s) && result1 == nil
+  assume func (b *strings.Builder) WriteRune(r rune) (int, error)
+    ensures result0 >= 1 && result1 == nil
+  assume pure func (b *strings.Builder) Len() int
+    ensures result >= 0
+  assume pure func strings.Count(s string, substr string) int
+    ensures result >= 0
+    ensures s == "" && substr == "" ==> result == 1
+  assume pure func strings.LastIndex(s string, substr string) int
+    ensures -1 <= result
+    ensures result >= 0 ==> result + len(substr) <= len(s)
+  assume pure func strings.Compare(a string, b string) int
+    ensures (result == 0) == (a == b)
+    ensures result == -1 || result == 0 || result == 1
+  assume pure func strings.Replace(s string, old string, newStr string, n int) string
+    ensures n == 0 ==> result == s
+  assume pure func strings.ReplaceAll(s string, old string, newStr string) string
+    ensures old == newStr ==> result == s
+  assume pure func strings.Trim(s string, cutset string) string
+    ensures len(result) <= len(s)
+  assume pure func strings.TrimLeft(s string, cutset string) string
+    ensures len(result) <= len(s)
+  assume pure func strings.TrimRight(s string, cutset string) string
+    ensures len(result) <= len(s)
+  assume func strings.Cut(s string, sep string) (string, string, bool)
+    ensures result2 ==> s == result0 + sep + result1
+    ensures !result2 ==> result0 == s && result1 == ""
+  assume func strings.CutPrefix(s string, prefix string) (string, bool)
+    ensures result1 ==> s == prefix + result0
+    ensures !result1 ==> result0 == s
+  assume func strings.CutSuffix(s string, suffix string) (string, bool)
+    ensures result1 ==> s == result0 + suffix
+    ensures !result1 ==> result0 == s
+  assume func strings.Join(elems []string, sep string) string
+    ensures len(result) >= 0
+  assume func strings.Split(s string, sep string) []string
+    ensures ownsAll(result) && len(result) >= 0
+  assume func strings.SplitN(s string, sep string, n int) []string
+    ensures ownsAll(result) && len(result) >= 0
+  assume func strings.Fields(s string) []string
+    ensures ownsAll(result) && len(result) >= 0
+  assume pure func (b *strings.Builder) String() string
+    ensures len(result) >= 0
+  assume func (b *strings.Builder) WriteByte(c byte) error
+    ensures result == nil
+  assume func (b *strings.Builder) Grow(n int)
+    ensures true
+  assume func (b *strings.Builder) Reset()
+    ensures true
+
+std/time
+  assume func time.Now() time.Time
+  assume pure func (t time.Time) Before(u time.Time) bool
+    ensures t == u ==> !result
+  assume pure func (t time.Time) After(u time.Time) bool
+    ensures t == u ==> !result
+  assume pure func (t time.Time) Equal(u time.Time) bool
+    ensures t == u ==> result
+  assume pure func (t time.Time) IsZero() bool
+  assume pure func (t time.Time) Unix() int64
+
+uint256/uint256
+  predicate U256(u *uint256.Uint)
+  pure func u256(u *uint256.Uint) int
+    requires acc(U256(u), wildcard)
+    ensures  0 <= result && result <= 115792089237316195423570985008687907853269984665640564039457584007913129639935
+  assume func uint256.Zero() *uint256.Uint
+    ensures result != nil && acc(U256(result)) && u256(result) == 0
+  assume func uint256.One() *uint256.Uint
+    ensures result != nil && acc(U256(result)) && u256(result) == 1
+  assume func uint256.NewUint(val uint64) *uint256.Uint
+    ensures result != nil && acc(U256(result)) && u256(result) == val
+  assume func (z *uint256.Uint) Clone() *uint256.Uint
+    requires acc(U256(z), wildcard)
+    ensures  acc(U256(z), wildcard) && result != nil && acc(U256(result)) && u256(result) == u256(z) && u256(z) == old(u256(z))
+  assume pure func (z *uint256.Uint) IsZero() bool
+    requires acc(U256(z), wildcard)
+    ensures  result == (u256(z) == 0)
+  assume pure func (z *uint256.Uint) Eq(x *uint256.Uint) bool
+    requires acc(U256(z), wildcard) && acc(U256(x), wildcard)
+    ensures  result == (u256(z) == u256(x))
+  assume pure func (z *uint256.Uint) Neq(x *uint256.Uint) bool
+    requires acc(U256(z), wildcard) && acc(U256(x), wildcard)
+    ensures  result == (u256(z) != u256(x))
+  assume pure func (z *uint256.Uint) Lt(x *uint256.Uint) bool
+    requires acc(U256(z), wildcard) && acc(U256(x), wildcard)
+    ensures  result == (u256(z) < u256(x))
+  assume pure func (z *uint256.Uint) Lte(x *uint256.Uint) bool
+    requires acc(U256(z), wildcard) && acc(U256(x), wildcard)
+    ensures  result == (u256(z) <= u256(x))
+  assume pure func (z *uint256.Uint) Gt(x *uint256.Uint) bool
+    requires acc(U256(z), wildcard) && acc(U256(x), wildcard)
+    ensures  result == (u256(z) > u256(x))
+  assume pure func (z *uint256.Uint) Gte(x *uint256.Uint) bool
+    requires acc(U256(z), wildcard) && acc(U256(x), wildcard)
+    ensures  result == (u256(z) >= u256(x))
+  assume pure func (z *uint256.Uint) Cmp(x *uint256.Uint) int
+    requires acc(U256(z), wildcard) && acc(U256(x), wildcard)
+    ensures  (u256(z) < u256(x) ==> result == -1) && (u256(z) == u256(x) ==> result == 0) && (u256(z) > u256(x) ==> result == 1)
+  assume pure func (z *uint256.Uint) Uint64() uint64
+    requires acc(U256(z), wildcard)
+    ensures  0 <= result && (u256(z) <= 18446744073709551615 ==> result == u256(z))
+  assume func (z *uint256.Uint) Set(x *uint256.Uint) *uint256.Uint
+    requires acc(U256(z)) && acc(U256(x), wildcard)
+    ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && u256(z) == old(u256(x)) && u256(x) == old(u256(x))
+  assume func (z *uint256.Uint) AddOverflow(x *uint256.Uint, y *uint256.Uint) (*uint256.Uint, bool)
+    requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  result0 == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+    ensures  result1 == (old(u256(x)) + old(u256(y)) > 115792089237316195423570985008687907853269984665640564039457584007913129639935)
+    ensures  !result1 ==> u256(z) == old(u256(x)) + old(u256(y))
+  assume func (z *uint256.Uint) SubOverflow(x *uint256.Uint, y *uint256.Uint) (*uint256.Uint, bool)
+    requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  result0 == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+    ensures  result1 == (old(u256(x)) < old(u256(y)))
+    ensures  !result1 ==> u256(z) == old(u256(x)) - old(u256(y))
+  assume func (z *uint256.Uint) MulOverflow(x *uint256.Uint, y *uint256.Uint) (*uint256.Uint, bool)
+    requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  result0 == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+    ensures  result1 == (old(u256(x)) * old(u256(y)) > 115792089237316195423570985008687907853269984665640564039457584007913129639935)
+    ensures  !result1 ==> u256(z) == old(u256(x)) * old(u256(y))
+  assume func (z *uint256.Uint) Add(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+    ensures  old(u256(x)) + old(u256(y)) <= 115792089237316195423570985008687907853269984665640564039457584007913129639935 ==> u256(z) == old(u256(x)) + old(u256(y))
+  assume func (z *uint256.Uint) Sub(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+    ensures  old(u256(x)) >= old(u256(y)) ==> u256(z) == old(u256(x)) - old(u256(y))
+  assume func (z *uint256.Uint) Mul(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+    ensures  old(u256(x)) * old(u256(y)) <= 115792089237316195423570985008687907853269984665640564039457584007913129639935 ==> u256(z) == old(u256(x)) * old(u256(y))
+  assume func (z *uint256.Uint) Div(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+    ensures  (old(u256(y)) == 0 ==> u256(z) == 0) && (old(u256(y)) > 0 ==> u256(z) == old(u256(x)) / old(u256(y)))
+  assume func (z *uint256.Uint) Mod(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
+    ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+    ensures  (old(u256(y)) == 0 ==> u256(z) == 0) && (old(u256(y)) > 0 ==> u256(z) == old(u256(x)) % old(u256(y)))
 ```
 <!-- END REF modules -->
 
@@ -1478,17 +2033,20 @@ func Any() bool {
 The quantifier has no term the prover can pick out, so the clause is refused
 rather than guessed. Name one in a trigger: `forall k int :: {f(k)} ...`.
 
-<!-- gnoprove: refuses "delete is unsupported" -->
+<!-- gnoprove: translates -->
 ```go
 package clauses
 
+// @ requires owns(m)
+// @ ensures  owns(m) && !has(m, "k")
 func Clear(m map[string]int) {
 	delete(m, "k")
 }
 ```
 
-Viper's map has no removal: a key once present stays in the model. Model the
-deleted entry with a sentinel, or keep a separate set of live keys.
+`delete(m, k)` is modelled through a per-type helper method: a `nil` map is a
+no-op, and a non-nil map removes `k` from its domain while keeping every other
+key's presence and value and updating `len(m)`.
 
 <!-- gnoprove: refuses "recover() is unsupported" -->
 ```go
@@ -1534,20 +2092,30 @@ reason about.
 | Message template | What to do |
 | --- | --- |
 | `` %T is not in the ghost language yet; use `// @raw` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s %s; the call is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s is not a basic type: nothing to unbox` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s is unsupported inside a verified loop` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s is unsupported: %s is an imported type whose fields its own methods own` | import the package that declares the name |
 | `%s is unsupported: field %s is a struct held by reference` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s is unsupported: field %s is an array this package slices, so copying the header would share the buffer Go copies` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s is unsupported: no element type for field %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `%s is unsupported: the result does not wrap to the target width` | make the integer width explicit at the call site |
 | `%s over %s has no term that can trigger it; write one as {term}` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `%s's clauses on self are unsupported unless its requires and ensures say the same: the value carries them across every call` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `&%s{...} is unsupported: its fields are not known` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `IsCurrent in a crossing function's contract is not modelled (the callee's frame is not the caller's)` | supply a function literal, package function or method value that fits the contract |
+| `` `%s()` names a binding that shadows the realm-context builtin: a specification cannot call a function value `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s()` needs the frame model: a `// PKGPATH:` line or a gnomod.toml `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s()` reads the caller's frame, and this declaration takes no ghost top `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` %s, so a specification cannot call it `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` %s, so it is not a pure function a specification may call `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` has no field %s `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` has no pure contract, so a specification cannot call it `` | supply a function literal, package function or method value that fits the contract |
+| `` `%s` is declared by the specification module %q, which this file does not use `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is not a pointer `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is not a struct `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is promoted through an embedded field this cannot read out `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` names a contract, not a function: a specification cannot call it `` | supply a function literal, package function or method value that fits the contract |
 | `` `// @ slot %s` on %s is unsupported: %s has the shape %s `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `` `// @ slot %s` on %s is unsupported: it is not of function type `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `` `// @ slot %s` on %s is unsupported: its type has pointer methods, and one can store into the slot with no fit `` | keep the value behind an address; a copy would share what Go copies |
@@ -1568,6 +2136,11 @@ reason about.
 | `a deferred closure that returns a value is unsupported: Go discards it` | move the deferred work into the body, or state it only in `// @raw` |
 | `a function literal that assigns the captured %s is unsupported: it has no cell` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `a labelled %s is unsupported%s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `a map key holding a blank field is not in the ghost language here` | use a map key and value type the ghost language carries |
+| `a map key holding a blank field is unsupported here: the key cannot be rebuilt without it` | use a map key and value type the ghost language carries |
+| `a map with a float key is unsupported: a lookup compares with Viper equality, where NaN is reflexive` | use a map key and value type the ghost language carries |
+| `a map with a key type holding an interface part is unsupported: a lookup compares the boxed key with Viper equality` | use a map key and value type the ghost language carries |
+| `a map with an interface key that may hold a float or a blank field is unsupported: a lookup compares the boxed key with Viper equality` | use a map key and value type the ghost language carries |
 | `a map with this key or value type is not in the ghost language` | use a map key and value type the ghost language carries |
 | `a map with this key or value type is unsupported` | use a map key and value type the ghost language carries |
 | `a method promoted through an embedded field is unsupported here: the field .%s cannot be read out of the value it sits in` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -1576,6 +2149,7 @@ reason about.
 | `a simultaneous assignment to a map entry is unsupported` | use a map key and value type the ghost language carries |
 | `a simultaneous assignment to this kind of target is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `a slice of this element type is not supported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `a switch tag holding a float or a blank field is unsupported: fEq cannot encode this shape` | keep floats out of the proved code, or state the fact only in `// @raw` |
 | `a type switch is not an expression` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `acc needs a location: a field, a *pointer, s[i], a slice or a predicate` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `acc on %s is not a location: it reads a field out of a struct value, and the parts of a value have no addresses` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -1586,12 +2160,15 @@ reason about.
 | `an elided &%s{...} element is unsupported: %s has a function field` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `an implication needs both sides` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `an initial value for the slot %s is unsupported: store it in a function, where the store owes its fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `an opaque call inside a loop with a quantified invariant: this is unsupported` | state the invariant in a form that translates, or drop what owes it |
 | `an opaque call may change what predicate %s holds, which the file never declares: this is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `an opaque call over a quantified permission with a relative index and an explicit amount: this is unsupported` | hold the share the contract asks for, and give it back unchanged |
 | `an operand read before a later call cannot be copied: this expression is unsupported here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `append with nothing to append is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `appending these two values is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `appending to this value is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `argument %d of %s on the opaque %s has no Viper type` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `arithmetic on an operand of unknown type: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `assigning a call's results to the addressed struct %s with = is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `assigning a field through an explicit dereference (*p).%s is unsupported: write p.%s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `assigning a sliced array field from another one is unsupported: it would share their buffers` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -1622,7 +2199,8 @@ reason about.
 | `converting to %s is unsupported: it holds the slot %s, which a converted value would fill with no fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `copy from a string is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `copying into this value is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
-| `delete is unsupported: Viper's map has no way to remove a key` | use a map key and value type the ghost language carries |
+| `defer in a nopanic function is unsupported` | move the deferred work into the body, or state it only in `// @raw` |
+| `equality on a type holding a float or a blank field is unsupported: fEq cannot encode this shape` | keep floats out of the proved code, or state the fact only in `// @raw` |
 | `has needs a map` | use a map key and value type the ghost language carries |
 | `has takes a map and a key` | use a map key and value type the ghost language carries |
 | `indexing %s is unsupported` | index a string, a sequence, a package array or a map the ghost language carries |
@@ -1633,13 +2211,28 @@ reason about.
 | `make without a length is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `min and max of floats are unsupported: floats are uninterpreted here, and on a NaN or a signed zero the result is not a comparison's pick` | keep floats out of the proved code, or state the fact only in `// @raw` |
 | `new of this type is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic if: %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic if: a call to %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic: %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic: %s is unsupported: the result does not wrap to the target width` | make the integer width explicit at the call site |
+| `nopanic: Viper declarations in a file with nopanic functions are unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic: a conditional decreases in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic: a decreases given through raw in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic: call to %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic: decreases %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic: division in pure function %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic: raw call to %s in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic: raw text in %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `nopanic: type assertion in pure function %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `old takes one argument` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `old[L](e) needs a label name` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `only a function or a method may be called in a specification` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `operator %s is not in the ghost language` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `operator %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `operator %s on a float is not in the ghost language` | keep floats out of the proved code, or state the fact only in `// @raw` |
 | `operator %s on a float is unsupported` | keep floats out of the proved code, or state the fact only in `// @raw` |
 | ``owned(p) needs the package path: a `// PKGPATH:` line or a gnomod.toml`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `passing %s to %s is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `passing %s to a call in a package-level initializer is unsupported: the package invariant is not yet established, and the callee may call it` | state the invariant in a form that translates, or drop what owes it |
 | `passing the %d results of a call straight to %s is unsupported here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `passing the method value .%s is unsupported: it is a function value with no contract bound to it` | supply a function literal, package function or method value that fits the contract |
@@ -1651,6 +2244,8 @@ reason about.
 | `ranging with = into a target that is not a variable is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `ranging with = into the addressed struct %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `recover() is unsupported in %s: a recovered panic returns through a path the model cuts` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `requires over %s and %s is unsupported: a caller may pass the object %s holds, and the contract would then hold no state (grant the global's state or the parameter's, not both)` | supply a function literal, package function or method value that fits the contract |
+| `requires over %s and %s is unsupported: the package may make them the same object, and the contract would then hold no state (store only &T{...} or new(T) in pointer globals it grants together)` | supply a function literal, package function or method value that fits the contract |
 | `slicing a local array is unsupported: it is a value here, so the slice could not write back to it (an array FIELD the package slices does live on the heap)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `slicing an array element, xs[i][lo:hi], is unsupported: the element is a value here, and no box holds it` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `slicing the array field .%s of a struct used by value is unsupported: every copy of the struct would need its own buffer` | hold the value where the model gives it a location; a copy shares what Go copies |
@@ -1661,6 +2256,12 @@ reason about.
 | `storing %s, bound to %s, in %s is unsupported: it is a slot bound to %s` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `storing a value that is not statically a *%s in %s is unsupported: avl/objects holds *%s objects only` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `storing into the slot %s in a multiple assignment is unsupported: write it on its own` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `strLtIrreflF takes a string argument` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `strLtIrreflF takes one string argument` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `strLtTotalF takes string arguments` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `strLtTotalF takes two string arguments` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `strLtTransF takes string arguments` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `strLtTransF takes three string arguments` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `supplying %s where %s is required is unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `supplying %s where %s is required is unsupported: %s names self, and self has a binding only for a method value` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `supplying %s where %s is required is unsupported: it is read through the package-level %s, whose permission and env the call does not carry` | hold the share the contract asks for, and give it back unchanged |
@@ -1715,6 +2316,8 @@ reason about.
 | ``unsupported: `use "avl/map" %s`, because %s is not a type this package declares`` | use a map key and value type the ghost language carries |
 | ``unsupported: `use "avl/objects" %s`, because %s`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: `use "avl/pkgmap"` needs a package-level *avl.Tree variable, and this package declares none`` | use a map key and value type the ghost language carries |
+| `unsupported: a %s held in the %s operand reaches an invariant that cannot be checked at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
+| `` unsupported: a result is `result` or `result2` onwards, not `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: a second `use "avl/map" %s`, because a package holds one map model (it already uses %s)`` | use a map key and value type the ghost language carries |
 | ``unsupported: a second `use "avl/objects" %s`, because a package holds one type of object per model (it already uses %s)`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: a typed var declaration of a call's several results` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -1729,10 +2332,16 @@ reason about.
 | `unsupported: invariant %s names %s, which may hold an object from another realm (a library result, a realm call's result or a holder's write) that changes between transactions; drop it or restate it over what this realm allocates` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported: storing the realm value %s in %s: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: storing the realm value %s in the closure capture: realm values are ephemeral ("cannot persist realm value")` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: the %s operand may hold a %s that reaches a %s, whose reach cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: the argument of type %s reaches a %s, whose reach through a container or a field cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported: the exported %s receiving a *%s, because it reaches more than one tree of *%s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported: the invariant `%s %s`, because %s`` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported: the invariant `%s(%s): %s`, because %s`` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported: the invariant `%s(%s): %s`, because no exported entry receives or returns a %s, so nothing owes it`` | state the invariant in a form that translates, or drop what owes it |
+| `unsupported: the invariant of %s cannot be stated on %s%s at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
+| `unsupported: the spread argument of type %s carries a %s, whose invariant cannot be checked at a call that may re-enter` | state the invariant in a form that translates, or drop what owes it |
+| `unsupported: the spread argument of type %s hands a slice of %s whose contents cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `unsupported: the spread argument of type %s reaches a %s, whose reach cannot be bounded at a call that may re-enter` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `using %s as a value in init is unsupported: the package invariant is owed only at init's exit, and a function that escapes before it may be called with it broken` | state the invariant in a form that translates, or drop what owes it |
 | `using %s as a value is unsupported: it is a function, and a function is not a value here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `using %s.%s as a value is unsupported: it is a function, and a function is not a value here` | rewrite the Gno so the construct is expressible; the message names the model's limit |

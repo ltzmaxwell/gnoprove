@@ -34,6 +34,26 @@ const pinnedCarbonImage = "sha256:89ee98b4e6eec2038a11b79f623702288a57335dd3619b
 var image = pinnedImage
 var carbonImage = pinnedCarbonImage
 var backend = "silicon" // -backend: silicon (default) or carbon
+var checkOverflow bool  // -check-overflow: assert integer arithmetic does not overflow or underflow
+
+// defaultZ3Dir looks for a host-installed Z3 binary when -z3 is omitted:
+// $GNOPROVE_Z3/bin, $GNOPROVE_Z3, then ~/.gnoprove/z3/bin. Returns the first
+// directory containing a regular `z3` file, or "".
+func defaultZ3Dir() string {
+	var candidates []string
+	if env := strings.TrimSpace(os.Getenv("GNOPROVE_Z3")); env != "" {
+		candidates = append(candidates, filepath.Join(env, "bin"), env)
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		candidates = append(candidates, filepath.Join(home, ".gnoprove", "z3", "bin"))
+	}
+	for _, dir := range candidates {
+		if info, err := os.Stat(filepath.Join(dir, "z3")); err == nil && !info.IsDir() {
+			return dir
+		}
+	}
+	return ""
+}
 
 // printVersion names what a certificate from this binary would record. With
 // no -z3 the label is get-z3.sh's, from $GNOPROVE_Z3 or ~/.gnoprove/z3.
@@ -59,7 +79,7 @@ func main() {
 	backendFlag := flag.String("backend", "silicon", "verifier to run: silicon (default) or carbon")
 	reportDir := flag.String("report", "", "translate every .gno under this directory and report coverage; several directories, comma-separated, are measured one after another")
 	typestats := flag.Bool("typestats", false, "report how much type information was available")
-	z3 := flag.String("z3", "", "a Z3 binary to use instead of the one in the image (a directory containing z3)")
+	z3 := flag.String("z3", "", "a Z3 binary to use instead of the one in the image (a directory containing z3; auto-detects $GNOPROVE_Z3 or ~/.gnoprove/z3/bin when omitted; pass 'none' for image default)")
 	runCheck := flag.Bool("check", false, "with -report: run the Viper backend over each translated file")
 	errorLog := flag.String("errors", "", "with -report -check: write every backend error line here")
 	partial := flag.Bool("partial", false, "write the output even when some functions did not translate")
@@ -97,10 +117,16 @@ func main() {
 	reproRun := flag.Bool("repro-run", false, "with -verify: generate repro tests and run them on GnoVM via `gno test` to classify confirmed_bug vs executed_no_panic (implies -repro)")
 	gnoBin := flag.String("gno", "", "path to the gno CLI binary for -repro-run (defaults to GNOBIN, ./bin/gno, or PATH)")
 	flag.BoolVar(&autoFold, "auto-fold", false, "automatically unfold/fold bodied predicates required and ensured by a function when its body accesses their fields")
+	flag.BoolVar(&checkOverflow, "check-overflow", false, "assert that signed and unsigned integer arithmetic (+, -, *, unary -, MinInt/-1) does not overflow or underflow")
 	flag.BoolVar(&warmMode, "warm", os.Getenv("GNOPROVE_WARM") == "1", "reuse a persistent warm Silicon JVM container (or set GNOPROVE_WARM=1)")
 	warmStop := flag.Bool("warm-stop", false, "stop and remove any running gnoprove warm Silicon containers and exit")
 	initDir := flag.Bool("init", false, "scaffold .github/workflows/gnoprove-audit.yml and .gnoprove/SKILL.md in the target directory (default '.') and exit")
 	flag.Parse()
+	if *z3 == "none" {
+		*z3 = ""
+	} else if *z3 == "" {
+		*z3 = defaultZ3Dir()
+	}
 	if *initDir {
 		dir := "."
 		if flag.NArg() > 0 {
@@ -797,10 +823,52 @@ func mapBack(line, gnoPath, vpr string, gnoLine map[string]int) string {
 		note = " (the VM panics here: cross: " + crossCheckMsg + ")"
 	case strings.Contains(generated[n-1], "// banker: ") && !strings.Contains(line, "warning"):
 		note = " (banker: " + bankerCheckMsg(generated[n-1]) + ")"
+	case strings.Contains(generated[n-1], "// overflow") && !strings.Contains(line, "warning"):
+		note = " (integer overflow/underflow)"
 	}
 	note += ownedNote(line, generated[n-1], vpr)
 	return fmt.Sprintf("%s: %s%s%s\n    generated: %s",
-		loc, where, strings.TrimSpace(line), note, strings.TrimSpace(generated[n-1]))
+		loc, where, humanizeViper(strings.TrimSpace(line)), note, strings.TrimSpace(generated[n-1]))
+}
+
+var (
+	humanVprPosRe  = regexp.MustCompile(`\s*\([^()]*\.vpr@[^()]*\)`)
+	humanGlobRe    = regexp.MustCompile(`\bglobals\(\)\.glob_([A-Za-z_][A-Za-z0-9_]*)`)
+	humanMapLenRe  = regexp.MustCompile(`\|([A-Za-z_][A-Za-z0-9_]*)\.map_[A-Za-z0-9_]+\|`)
+	humanSliceLen  = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\.slice_len\b`)
+	humanSliceCap  = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\.slice_cap\b`)
+	humanCellRe    = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)_c\.ptr_[A-Za-z0-9_]+\b`)
+	humanStructFld = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\.[A-Z][A-Za-z0-9]*_([A-Za-z_][A-Za-z0-9_]*)\b`)
+	humanIntBound  = regexp.MustCompile(`\bin([IU])(8|16|32|64)\(`)
+	humanRes0Re    = regexp.MustCompile(`\bres0\b`)
+	humanResNRe    = regexp.MustCompile(`\bres([1-9]\d*)\b`)
+	humanLocalRe   = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)_l\b`)
+)
+
+// humanizeViper rewrites internal Viper identifiers in a Silicon/Carbon error
+// message back into readable Gno names while preserving the error structure.
+func humanizeViper(msg string) string {
+	s := humanVprPosRe.ReplaceAllString(msg, "")
+	s = humanGlobRe.ReplaceAllStringFunc(s, func(m string) string {
+		sub := humanGlobRe.FindStringSubmatch(m)[1]
+		return strings.TrimSuffix(sub, "_g")
+	})
+	s = humanMapLenRe.ReplaceAllString(s, "len($1)")
+	s = humanSliceLen.ReplaceAllString(s, "len($1)")
+	s = humanSliceCap.ReplaceAllString(s, "cap($1)")
+	s = humanCellRe.ReplaceAllString(s, "$1")
+	s = humanStructFld.ReplaceAllString(s, "$1.$2")
+	s = humanIntBound.ReplaceAllStringFunc(s, func(m string) string {
+		sub := humanIntBound.FindStringSubmatch(m)
+		if sub[1] == "U" {
+			return "uint" + sub[2] + " bounds("
+		}
+		return "int" + sub[2] + " bounds("
+	})
+	s = humanRes0Re.ReplaceAllString(s, "result")
+	s = humanResNRe.ReplaceAllString(s, "result$1")
+	s = humanLocalRe.ReplaceAllString(s, "$1")
+	return strings.TrimSpace(s)
 }
 
 // bankerCheckMsg is the VM panic a `// banker: ` note names, for mapBack.

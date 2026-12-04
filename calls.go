@@ -1616,12 +1616,6 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 					break
 				}
 				if t.ti.isBuiltin(fn.GetSpan()) {
-					if fn.Name == "delete" {
-						// Viper's Map can be extended and read but not
-						// narrowed, so there is no honest translation.
-						t.errorf(call.GetSpan(), "delete is unsupported: Viper's map has no way to remove a key")
-						return "", nil, false
-					}
 					t.errorf(call.GetSpan(), "the builtin %s is unsupported", fn.Name)
 					return "", nil, false
 				}

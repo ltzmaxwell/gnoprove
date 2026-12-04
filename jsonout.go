@@ -85,7 +85,7 @@ func parseBackendError(gnoPath, vpr, line, where string, gnoLine map[string]int)
 	d := jsonDiagnostic{
 		File:    gnoPath,
 		Kind:    "verification_failure",
-		Message: strings.TrimSpace(line),
+		Message: humanizeViper(strings.TrimSpace(line)),
 		Where:   strings.TrimPrefix(strings.TrimSpace(where), "where: "),
 	}
 	if m := posRe.FindStringSubmatch(line); m != nil {
@@ -130,6 +130,8 @@ func hintForDiagnostic(kind, msg, generated string) string {
 		return "Ensure `cross(cur)` is called with the current realm token from a crossing function."
 	case strings.Contains(low, "banker:"):
 		return "Check banker realm authority (`from == realm address`), positive coin amounts, and valid denoms before calling banker methods."
+	case strings.Contains(low, "// overflow") || strings.Contains(low, "integer overflow") || strings.Contains(low, "bounds("):
+		return "Guard integer arithmetic against overflow/underflow (bound inputs in `//@ requires` or use checked arithmetic from `math/overflow`)."
 	case strings.Contains(low, "division by zero") || strings.Contains(low, "divisor"):
 		return "Guard the division with a non-zero check (`d != 0`) or require `d != 0` in `//@ requires`."
 	case strings.Contains(low, "index out of bounds") || strings.Contains(low, "slice bounds"):

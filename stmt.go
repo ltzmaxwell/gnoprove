@@ -501,6 +501,11 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 					fmt.Fprintf(&b, "%s%s.slice_len := 0\n", indent, target)
 					fmt.Fprintf(&b, "%s%s.slice_cap := 0\n", indent, target)
 				}
+				// A zero map is nil in Go; Viper leaves an uninitialized Ref
+				// arbitrary unless we set it to null.
+				if i >= len(vd.Values) && vd.Type != nil && isMapType(t.ti.at(vd.Type.GetSpan())) {
+					fmt.Fprintf(&b, "%s%s := null\n", indent, target)
+				}
 				// Go zeroes a declared variable; Viper leaves it arbitrary.
 				// Only values can be written here -- a reference type needs
 				// an object, which the cases above make where they can.
@@ -567,7 +572,10 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 			if x.Op == gnolang.DEC {
 				word = gnolang.SUB
 			}
-			fmt.Fprintf(&b, "%s%s := %s\n", indent, target, t.intResult(x.X, word, target, "1", fmt.Sprintf("%s %s 1", target, op)))
+			var incPre []string
+			val := t.intResult(x.X, word, target, "1", fmt.Sprintf("%s %s 1", target, op), &incPre, indent)
+			writeAll(&b, incPre)
+			fmt.Fprintf(&b, "%s%s := %s\n", indent, target, val)
 		}
 
 	case *gnolang.IfStmt:
@@ -1373,6 +1381,15 @@ func (t *translator) writesTo(body gnolang.Body, target gnolang.Expr) bool {
 		gnolang.Transcribe(st, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
 			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
 			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			if call, ok := n.(*gnolang.CallExpr); ok {
+				if fn, ok := call.Func.(*gnolang.NameExpr); ok && fn.Name == "delete" && t.ti.isBuiltin(fn.GetSpan()) && len(call.Args) == 2 {
+					got := namePath(call.Args[0])
+					if got == "" || got == want {
+						found = true
+					}
+				}
 				return n, gnolang.TRANS_CONTINUE
 			}
 			as, ok := n.(*gnolang.AssignStmt)

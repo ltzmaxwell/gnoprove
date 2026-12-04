@@ -169,11 +169,7 @@ func TestRefuses(t *testing.T) {
 			"type In struct{ G int }\ntype Out struct{ In }\nfunc f(o Out) Out {\n\to.G += 1\n\treturn o\n}",
 			"assigning to the promoted field .G",
 		},
-		{
-			"delete cannot narrow a Viper map",
-			"func f(m map[string]int) { delete(m, \"k\") }",
-			"delete is unsupported",
-		},
+
 		{
 			// A scalar global gets a cell when its address is taken; a
 			// slice global held as a Ref has no cell to lend.
@@ -481,6 +477,7 @@ func TestTranslatesWithoutRefusing(t *testing.T) {
 		{"string of runes", "func f(rs []rune) string { return string(rs) }"},
 		{"a nil slice conversion", "func f() []int { return []int(nil) }"},
 		{"comma-ok on a map", "func f(m map[string]int, k string) (int, bool) {\n\tv, ok := m[k]\n\treturn v, ok\n}"},
+		{"delete on a map", "func f(m map[string]int) { delete(m, \"k\") }"},
 		{"struct{}{} as a set marker", "func f(m map[string]struct{}) { m[\"k\"] = struct{}{} }"},
 		{"an unnamed receiver", "type T struct{ n int }\nfunc (T) f() int { return 7 }"},
 		{"a pointer method on a package-level struct", "type C struct{ n int }\nfunc (c *C) Inc() { c.n = c.n + 1 }\nvar reg C\nfunc f() { reg.Inc() }"},

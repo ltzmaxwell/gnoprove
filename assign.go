@@ -542,10 +542,10 @@ func (t *translator) compoundValue(l gnolang.Expr, op gnolang.Word, lhs, rhs str
 		return "", false
 	}
 	if fn := bitwiseFunc(compoundBase(op)); fn != "" {
-		return t.intResult(l, compoundBase(op), lhs, rhs, fmt.Sprintf("%s(%s, %s)", fn, lhs, rhs)), true
+		return t.intResult(l, compoundBase(op), lhs, rhs, fmt.Sprintf("%s(%s, %s)", fn, lhs, rhs), pre, indent), true
 	}
 	if fn := compoundFunc(op); fn != "" {
-		return t.intResult(l, compoundBase(op), lhs, rhs, fmt.Sprintf("%s(%s, %s)", fn, lhs, rhs)), true
+		return t.intResult(l, compoundBase(op), lhs, rhs, fmt.Sprintf("%s(%s, %s)", fn, lhs, rhs), pre, indent), true
 	}
 	if o := compoundOp(op); o != "" {
 		// `s += t` on strings is concatenation, which Viper spells ++;
@@ -553,7 +553,7 @@ func (t *translator) compoundValue(l gnolang.Expr, op gnolang.Word, lhs, rhs str
 		if o == "+" && t.viperTypeAt(l) == "Seq[Int]" {
 			o = "++"
 		}
-		return t.intResult(l, compoundBase(op), lhs, rhs, fmt.Sprintf("%s %s (%s)", lhs, o, rhs)), true
+		return t.intResult(l, compoundBase(op), lhs, rhs, fmt.Sprintf("%s %s (%s)", lhs, o, rhs), pre, indent), true
 	}
 	if op != gnolang.ASSIGN && op != gnolang.DEFINE {
 		t.errorf(l.GetSpan(), "assignment operator %s is unsupported", op)
