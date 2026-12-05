@@ -14,12 +14,18 @@ curl -fsSL https://raw.githubusercontent.com/ltzmaxwell/gnoprove/main/get-z3.sh 
 # 2. Audit any annotated .gno file (verify + vacuity + strict-ai + auto-fold + counterexample)
 gnoprove -audit -warm path/to/file.gno
 
-# 3. Optional: integer overflow checks, JSON/SARIF output, or runnable GnoVM repro
-gnoprove -audit -warm -check-overflow -output-json -repro path/to/file.gno
+# 3. Zero-edit verification: keep rules in a separate .spec.gno file (or scan unannotated code with -auto-frame)
+gnoprove -audit -warm -check-overflow -spec specs/vesting.spec.gno vesting.gno
+gnoprove -auto-frame -check-overflow -verify -vacuity -counterexample -warm path/to/unannotated.gno
+
+# 4. CI / IDE integration: SARIF 2.1.0, JSON, runnable GnoVM repro, or GitHub Action (`uses: ltzmaxwell/gnoprove@main`)
+gnoprove -audit -warm -check-overflow -sarif -repro path/to/file.gno
 gnoprove -init   # scaffolds .github/workflows/gnoprove-audit.yml + .gnoprove/SKILL.md
 ```
 
-Write promises as `//@` comments directly above Gno functions (`//@ requires`, `//@ ensures`, `//@ invariant`, `//@ preserves`). Your `.gno` file runs unchanged on GnoVM.
+Write promises as `//@` comments directly above Gno functions or out-of-band in `-spec` files — your `.gno` realm runs unchanged on GnoVM.
+
+**AI Realm Coding + Proof Walkthrough:** See [docs/ai-workflow.md](docs/ai-workflow.md) for a full end-to-end example where an AI writes a DAO grant-vesting realm, `gnoprove` catches a solvency bug with a concrete counterexample, and the fixed realm verifies 100% under `-strict-ai` and passes `gno test` on GnoVM.
 
 ## Overview
 
