@@ -902,7 +902,7 @@ func plural(n int, word string) string {
 // verbatimPairs is check-verbatim.sh's list of excerpts and the packages,
 // under gno.land/ of a gno checkout's examples, each is drawn from.
 //
-//go:embed check-verbatim.sh
+//go:embed scripts/check-verbatim.sh
 var verbatimScript string
 
 var pairRe = regexp.MustCompile(`\("([^"]+)",\s*"([^"]+)"\)`)

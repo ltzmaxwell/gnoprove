@@ -50,7 +50,7 @@ $ printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../gno\n' > go.wor
 verified 3 functions
 $ ./gnoprove -cert ownable.json -pkgpath gno.land/p/nt/ownable/v0 -excerpt testdata/real/ownable.gno
 ownable.json: PARTIAL
-$ sh check-premises.sh
+$ sh scripts/check-premises.sh
 frame oracle: the model's clauses hold on the VM
 ```
 
@@ -130,7 +130,7 @@ replace github.com/gnolang/gno => ../gno
 `GNO_COMMIT` names the one gno commit everything here is measured against:
 the stdlib stubs, the premise oracles, and the README's corpus rows. The rule:
 the gno tree's HEAD is `GNO_COMMIT`, and go.mod's `github.com/gnolang/gno`
-commit is that commit or an ancestor of it. `sh check-gnoroot.sh` resolves the
+commit is that commit or an ancestor of it. `sh scripts/check-gnoroot.sh` resolves the
 tree the tool would use (`GNOROOT`, else the walk up, else the `go.work`
 replace) and fails unless both hold; `check-readme.sh` and `check-premises.sh`
 run it first. Moving either pin is a deliberate change, followed by re-running
@@ -142,7 +142,7 @@ push or rebase `nt-libs` before release.
 packages they came from, so it needs that checkout too: `GNO=<dir> sh
 check-verbatim.sh`.
 
-**CI.** `sh ci.sh <stage>...` runs the checks in sequence, one stage per
+**CI.** `sh scripts/ci.sh <stage>...` runs the checks in sequence, one stage per
 argument: `unit` (go build, vet and test, here and in `replay/`), `front`
 (check-gnoroot, check-readme, check-verbatim, check-faults, check-quickstart,
 and check-links when present), `oracle` (check-premises against a `gno` built
@@ -251,7 +251,7 @@ count the functions fuzzed, not verified and dropped as `run.want` methods,
 and the cache misses over the files that reached the verdict check.
 
 ```sh
-$ sh nightly.sh -seed 1 -n 3
+$ sh scripts/nightly.sh -seed 1 -n 3
 seed: 1
 skip corpus/gno.land/p/moul/once/v0/once.gno (no restatable contract)
 ok corpus/gno.land/p/nt/grc20/v0/token.gno
