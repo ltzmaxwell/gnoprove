@@ -1,6 +1,36 @@
 # gnoprove: user guide
 
-Back to [README.md](../README.md).
+Back to [README.md](../README.md) · [Plain-English Flag & Terms Glossary](rules.md#5-plain-english-flag--terms-glossary) · [AI Realm Workflow](ai-workflow.md)
+
+## Quick Start (for Issue Readers & Realm Authors)
+
+You only need **Go 1.23+** and **Docker** running.
+
+```sh
+# 1. Install gnoprove and the pinned Z3 solver (auto-detected in ~/.gnoprove/z3/bin)
+go install github.com/ltzmaxwell/gnoprove@latest
+curl -fsSL https://raw.githubusercontent.com/ltzmaxwell/gnoprove/main/get-z3.sh | sh
+
+# 2. Run on any annotated .gno file (for example, a snippet from a Gno GitHub issue)
+gnoprove -audit -warm -check-overflow path/to/file.gno
+
+# 3. Or check an unmodified .gno file with out-of-band rules (-spec) or zero annotations (-auto-frame)
+gnoprove -audit -warm -check-overflow -spec path/to/file.spec.gno path/to/file.gno
+gnoprove -auto-frame -check-overflow -verify -vacuity -counterexample -warm path/to/file.gno
+```
+
+**Note on imports (`GNOROOT`):** If the file imports `gno.land/...` packages or Gno stdlibs, either run `gnoprove` on a file inside a local `gnolang/gno` checkout (it walks up automatically) or set `GNOROOT=/path/to/gno`.
+
+**First-time flag questions?** Every flag (`-audit`, `-warm`, `-strict-ai`, `-vacuity`, `-sarif`, `-spec`, `-auto-frame`, `-repro-run`) is explained in plain English in one central place: [docs/rules.md#5-plain-english-flag--terms-glossary](rules.md#5-plain-english-flag--terms-glossary).
+
+## Integrating into an External Project (e.g. `gnolang/gno` or Your Realm Repo)
+
+You do **not** have to copy `gnoprove` into your repository or edit production `.gno` files:
+
+1. **GitHub Actions (recommended):** Use `ltzmaxwell/gnoprove@main` in `.github/workflows/gnoprove.yml` (see the copy-paste snippet in [README.md](../README.md#3-integrate-into-an-external-repository-eg-gnolanggno-or-your-realm-repo) or [docs/ai-workflow.md](ai-workflow.md#step-5-enforce-in-ci-with-the-reusable-github-action)).
+2. **One-command repo setup:** Run `gnoprove -init .` in your repo root to generate `.github/workflows/gnoprove-audit.yml` and `.gnoprove/SKILL.md`.
+3. **Keep production `.gno` files clean:** Store contracts in `specs/<pkg>.spec.gno` and attach them with `-spec`, or scan unannotated packages with `-auto-frame -check-overflow`.
+
 
 ## Try it on your package
 

@@ -1,33 +1,54 @@
 # gnoprove
 
-## TL;DR — Install & Usage
+## TL;DR — Install, Run & Integrate
 
-**Requirements:** Go 1.23+, Docker (runs the pinned Viper/Silicon verifier).
+**Requirements:** Go 1.23+, Docker (runs the pinned solver).
+
+### 1. Install (once)
 
 ```sh
-# 1. Install (or grab a prebuilt binary from GitHub Releases)
+# Install gnoprove (or grab a prebuilt binary from GitHub Releases)
 go install github.com/ltzmaxwell/gnoprove@latest
 
-# Optional: download pinned Z3 into ~/.gnoprove/z3/bin (auto-detected when installed)
+# Download the pinned Z3 solver into ~/.gnoprove/z3/bin (auto-detected)
 curl -fsSL https://raw.githubusercontent.com/ltzmaxwell/gnoprove/main/get-z3.sh | sh
-
-# 2. Audit any annotated .gno file (verify + vacuity + strict-ai + auto-fold + counterexample)
-gnoprove -audit -warm path/to/file.gno
-
-# 3. Zero-edit verification: keep rules in a separate .spec.gno file (or scan unannotated code with -auto-frame)
-gnoprove -audit -warm -check-overflow -spec specs/vesting.spec.gno vesting.gno
-gnoprove -auto-frame -check-overflow -verify -vacuity -counterexample -warm path/to/unannotated.gno
-
-# 4. CI / IDE integration: SARIF 2.1.0, JSON, runnable GnoVM repro, or GitHub Action (`uses: ltzmaxwell/gnoprove@main`)
-gnoprove -audit -warm -check-overflow -sarif -repro path/to/file.gno
-gnoprove -init   # scaffolds .github/workflows/gnoprove-audit.yml + .gnoprove/SKILL.md
 ```
 
-Write promises as `//@` comments directly above Gno functions or out-of-band in `-spec` files — your `.gno` realm runs unchanged on GnoVM.
+### 2. Reproducing a finding from a Gno issue or checking any `.gno` file
 
-**AI Realm Coding + Proof Walkthrough:** See [docs/ai-workflow.md](docs/ai-workflow.md) for a full end-to-end example where an AI writes a DAO grant-vesting realm, `gnoprove` catches a solvency bug with a concrete counterexample, and the fixed realm verifies 100% under `-strict-ai` and passes `gno test` on GnoVM.
+```sh
+# Check an annotated .gno file (full audit + overflow checks + fast repeat runs)
+gnoprove -audit -warm -check-overflow path/to/file.gno
 
-**Plain-English Flag & Terms Glossary:** See [docs/rules.md#5-plain-english-flag--terms-glossary](docs/rules.md#5-plain-english-flag--terms-glossary) for one central reference explaining every flag (`-warm`, `-sarif`, `-strict-ai`, `-vacuity`, `-spec`, `-auto-frame`, `-repro-run`, etc.).
+# Check an UNMODIFIED .gno file using a separate rules file (-spec)
+gnoprove -audit -warm -check-overflow -spec path/to/file.spec.gno path/to/file.gno
+
+# Scan an UNANNOTATED .gno file for arithmetic overflows with zero annotations (-auto-frame)
+gnoprove -auto-frame -check-overflow -verify -vacuity -counterexample -warm path/to/file.gno
+```
+
+*(If your file imports Gno stdlibs or `gno.land/...` packages, run inside a `gno` checkout or pass `GNOROOT=/path/to/gno`.)*
+
+### 3. Integrate into an external repository (e.g. `gnolang/gno` or your realm repo)
+
+Drop the reusable GitHub Action into `.github/workflows/gnoprove.yml` (uploads findings to **Security -> Code scanning** via SARIF):
+
+```yaml
+- uses: ltzmaxwell/gnoprove@main
+  with:
+    target: path/to/realm.gno        # or package directory
+    spec: path/to/realm.spec.gno     # optional: keep rules out of production .gno files
+    strict-ai: 'true'                # block AI proof shortcuts
+    check-overflow: 'true'           # catch int64/uint64 wraparound
+    upload-sarif: 'true'             # show alerts on PR diffs
+```
+
+Or run `gnoprove -init .` inside any Gno repository to scaffold the CI workflow and `.gnoprove/SKILL.md` automatically.
+
+**Where to read next (central docs):**
+- **Every flag & term in plain English:** [docs/rules.md#5-plain-english-flag--terms-glossary](docs/rules.md#5-plain-english-flag--terms-glossary)
+- **End-to-end AI realm coding + proof walkthrough:** [docs/ai-workflow.md](docs/ai-workflow.md)
+- **Full install, cache & external-repo guide:** [docs/guide.md](docs/guide.md)
 
 ## Overview
 
