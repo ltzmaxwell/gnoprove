@@ -147,7 +147,8 @@ gnoprove -audit -warm -output-json -repro-run path/to/realm.gno
 gnoprove -audit -sarif path/to/realm.gno > gnoprove.sarif
 ```
 
-More: [docs/rules.md](docs/rules.md) (1-page rules, ergonomics, `-audit`/`-sarif`, and AI workflow),
+More: [docs/ai-workflow.md](docs/ai-workflow.md) (end-to-end AI realm coding + out-of-band `-spec` + Silicon proof walkthrough),
+[docs/rules.md](docs/rules.md) (1-page rules, ergonomics, `-audit`/`-sarif`, and AI workflow),
 [examples/verified/](examples/verified/) (verified realm templates + CI workflow in [docs/ci-audit.yml](docs/ci-audit.yml)),
 [docs/details.md](docs/details.md) (status, contents, limits, where it stands),
 and [docs/guide.md](docs/guide.md) (install and use).
