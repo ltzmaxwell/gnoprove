@@ -1,0 +1,107 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestSidecarSpecFunctionMethodAndInvariant(t *testing.T) {
+	dir := t.TempDir()
+	targetPath := filepath.Join(dir, "counter.gno")
+	specPath := filepath.Join(dir, "counter.spec.gno")
+
+	targetSrc := `package counter
+
+var count int
+
+type Box struct {
+	val int
+}
+
+func Increment(n int) int {
+	count = count + n
+	return count
+}
+
+func (b *Box) Add(delta int) int {
+	b.val = b.val + delta
+	return b.val
+}
+`
+	specSrc := `package counter
+
+// @ invariant count >= 0
+
+// @ requires n >= 0
+// @ ensures result == old(count) + n
+func Increment(n int) int
+
+// @ requires b != nil && acc(b.val) && delta >= 0
+// @ ensures  acc(b.val) && b.val == old(b.val) + delta
+func (b *Box) Add(delta int) int
+`
+	if err := os.WriteFile(targetPath, []byte(targetSrc), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(specPath, []byte(specSrc), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	orig := sidecarSpecFlag
+	sidecarSpecFlag = specPath
+	defer func() { sidecarSpecFlag = orig }()
+
+	vpr, tr, err := translatePackage([]string{targetPath}, false)
+	if err != nil {
+		t.Fatalf("translatePackage failed: %v", err)
+	}
+	if len(tr.errs) > 0 {
+		t.Fatalf("unexpected translator errors: %v", tr.errs)
+	}
+	wantSubstrings := []string{
+		"requires n >= 0",
+		"ensures res0 == old(globals().glob_count) + n",
+		"requires globals().glob_count >= 0",
+		"ensures globals().glob_count >= 0",
+		"requires b != null && acc(b.Box_val) && delta >= 0",
+		"ensures acc(b.Box_val) && b.Box_val == old(b.Box_val) + delta",
+	}
+	for _, want := range wantSubstrings {
+		if !strings.Contains(vpr, want) {
+			t.Errorf("expected Viper output to contain %q, got:\n%s", want, vpr)
+		}
+	}
+}
+
+func TestSidecarSpecUnknownFunctionError(t *testing.T) {
+	dir := t.TempDir()
+	targetPath := filepath.Join(dir, "a.gno")
+	specPath := filepath.Join(dir, "a.spec.gno")
+
+	if err := os.WriteFile(targetPath, []byte("package a\nfunc F() int { return 1 }\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(specPath, []byte("package a\n// @ ensures result == 1\nfunc DoesNotExist() int\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	orig := sidecarSpecFlag
+	sidecarSpecFlag = specPath
+	defer func() { sidecarSpecFlag = orig }()
+
+	_, tr, err := translatePackage([]string{targetPath}, false)
+	if err != nil {
+		t.Fatalf("translatePackage unexpected err: %v", err)
+	}
+	found := false
+	for _, e := range tr.errs {
+		if strings.Contains(e, "DoesNotExist") && strings.Contains(e, "not found") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected error for unknown function DoesNotExist, got tr.errs=%v", tr.errs)
+	}
+}

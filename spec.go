@@ -784,6 +784,30 @@ func (t *translator) annotationsAbove(line int) []string {
 		}
 		block = append(block, clause)
 	}
+	if extra := t.sidecarAt[&t.lines[line-1]]; len(extra) > 0 {
+		for _, clause := range extra {
+			cond, isIf := strings.CutPrefix(clause, "nopanic if")
+			if isIf && cond != "" && cond[0] != ' ' && cond[0] != '\t' && cond[0] != '(' {
+				isIf = false
+			}
+			if clause == "nopanic" || isIf {
+				if t.nopanicAt == nil {
+					t.nopanicAt = map[int]bool{}
+				}
+				if t.nopanicIf == nil {
+					t.nopanicIf = map[int]nopanicIfInfo{}
+				}
+				info := t.nopanicIf[line]
+				if isIf {
+					info.cond, info.isIf = strings.TrimSpace(cond), true
+				}
+				t.nopanicIf[line] = info
+				t.nopanicAt[line] = true
+				continue
+			}
+			block = append(block, clause)
+		}
+	}
 	return block
 }
 

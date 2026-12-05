@@ -1,0 +1,123 @@
+name: 'gnoprove Formal Verification'
+description: 'Run gnoprove formal verification on Gno packages/realms with optional SARIF 2.1.0 upload to GitHub Code Scanning.'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  target:
+    description: 'Path to the .gno file or package directory to verify.'
+    required: true
+  spec:
+    description: 'Optional comma-separated out-of-band .spec.gno file(s) attached via -spec.'
+    required: false
+    default: ''
+  auto-frame:
+    description: 'Enable -auto-frame to infer default struct-field and slice permissions for unannotated functions.'
+    required: false
+    default: 'false'
+  check-overflow:
+    description: 'Enable -check-overflow to assert signed/unsigned integer arithmetic does not overflow.'
+    required: false
+    default: 'true'
+  counterexample:
+    description: 'Enable -counterexample to attach concrete Z3 counterexample values to failing assertions.'
+    required: false
+    default: 'true'
+  strict-ai:
+    description: 'Enable -strict-ai soundness gate (forbids raw Viper, body assumes, and partial verification).'
+    required: false
+    default: 'false'
+  extra-flags:
+    description: 'Additional flags passed directly to gnoprove (e.g. "-auto-fold -repro").'
+    required: false
+    default: ''
+  upload-sarif:
+    description: 'Upload generated SARIF 2.1.0 report to GitHub Code Scanning.'
+    required: false
+    default: 'true'
+  sarif-file:
+    description: 'Path where the SARIF 2.1.0 output file will be written.'
+    required: false
+    default: 'gnoprove.sarif'
+  go-version:
+    description: 'Go toolchain version used to build gnoprove.'
+    required: false
+    default: '1.25.9'
+
+outputs:
+  sarif-file:
+    description: 'Path to the generated SARIF 2.1.0 file.'
+    value: ${{ inputs.sarif-file }}
+  exit-code:
+    description: 'Exit code returned by gnoprove.'
+    value: ${{ steps.verify.outputs.exit-code }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: ${{ inputs.go-version }}
+        cache: false
+
+    - name: Build gnoprove
+      shell: bash
+      run: |
+        set -euo pipefail
+        BUILD_DIR="${RUNNER_TEMP}/gnoprove-build"
+        rm -rf "$BUILD_DIR"
+        mkdir -p "$BUILD_DIR"
+        GNO_COMMIT="$(cat "${GITHUB_ACTION_PATH}/GNO_COMMIT")"
+        git clone --filter=blob:none https://github.com/gnolang/gno.git "${BUILD_DIR}/gno"
+        git -C "${BUILD_DIR}/gno" checkout --detach "$GNO_COMMIT"
+        printf 'go %s\nuse %s\nreplace github.com/gnolang/gno => %s/gno\n' \
+          "${{ inputs.go-version }}" "${GITHUB_ACTION_PATH}" "${BUILD_DIR}" > "${BUILD_DIR}/go.work"
+        GOWORK="${BUILD_DIR}/go.work" go build -C "${GITHUB_ACTION_PATH}" -o "${BUILD_DIR}/gnoprove" .
+        echo "GNOPROVE_BIN=${BUILD_DIR}/gnoprove" >> "$GITHUB_ENV"
+
+    - name: Run gnoprove verification
+      id: verify
+      shell: bash
+      run: |
+        set +e
+        ARGS=(-verify -vacuity -sarif)
+        if [ "${{ inputs.auto-frame }}" = "true" ]; then
+          ARGS+=(-auto-frame)
+        fi
+        if [ "${{ inputs.check-overflow }}" = "true" ]; then
+          ARGS+=(-check-overflow)
+        fi
+        if [ "${{ inputs.counterexample }}" = "true" ]; then
+          ARGS+=(-counterexample)
+        fi
+        if [ "${{ inputs.strict-ai }}" = "true" ]; then
+          ARGS+=(-strict-ai)
+        fi
+        if [ -n "${{ inputs.spec }}" ]; then
+          ARGS+=(-spec "${{ inputs.spec }}")
+        fi
+        if [ -n "${{ inputs.extra-flags }}" ]; then
+          # shellcheck disable=SC2206
+          EXTRA=(${{ inputs.extra-flags }})
+          ARGS+=("${EXTRA[@]}")
+        fi
+        "$GNOPROVE_BIN" "${ARGS[@]}" "${{ inputs.target }}" > "${{ inputs.sarif-file }}"
+        CODE=$?
+        echo "exit-code=${CODE}" >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: always() && inputs.upload-sarif == 'true' && hashFiles(inputs.sarif-file) != ''
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+
+    - name: Enforce gnoprove exit status
+      shell: bash
+      run: |
+        if [ "${{ steps.verify.outputs.exit-code }}" != "0" ]; then
+          echo "gnoprove verification failed with exit code ${{ steps.verify.outputs.exit-code }}"
+          exit "${{ steps.verify.outputs.exit-code }}"
+        fi

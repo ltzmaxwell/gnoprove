@@ -571,6 +571,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 		t.invariants = append(t.invariants, t.realmInvariants()...)
 		t.guards = append(t.guards, t.reentryGuards()...)
 	}
+	t.attachSidecarSpecs(files, srcs)
 	t.findInitEscapes(files, srcs, tis)
 	t.noteElsewhere(tis)
 	t.findObjectTrees(files, srcs, tis)
@@ -2276,6 +2277,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// the invariant; a predicate conjunct nothing can produce is assumed.
 		contract, genesisHead, genesis = t.genesisClauses(fd, scope, contract)
 	}
+	contract = append(contract, t.autoFrameClauses(fd, author, contract)...)
 	contract = append(contract, author...)
 	contract = append(contract, typeClauses...)
 	t.callInv, t.callTypeInv, t.callInvPkg, t.invScope, t.invFd = nil, nil, nil, scope, fd

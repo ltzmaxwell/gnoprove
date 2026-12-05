@@ -117,6 +117,8 @@ func main() {
 	reproRun := flag.Bool("repro-run", false, "with -verify: generate repro tests and run them on GnoVM via `gno test` to classify confirmed_bug vs executed_no_panic (implies -repro)")
 	gnoBin := flag.String("gno", "", "path to the gno CLI binary for -repro-run (defaults to GNOBIN, ./bin/gno, or PATH)")
 	flag.BoolVar(&autoFold, "auto-fold", false, "automatically unfold/fold bodied predicates required and ensured by a function when its body accesses their fields")
+	flag.BoolVar(&autoFrame, "auto-frame", false, "automatically infer default receiver/parameter struct-field and slice permissions for unannotated functions")
+	flag.StringVar(&sidecarSpecFlag, "spec", "", "comma-separated out-of-band .spec.gno file(s) attaching // @ contracts and invariants without modifying target .gno files")
 	flag.BoolVar(&checkOverflow, "check-overflow", false, "assert that signed and unsigned integer arithmetic (+, -, *, unary -, MinInt/-1) does not overflow or underflow")
 	flag.BoolVar(&warmMode, "warm", os.Getenv("GNOPROVE_WARM") == "1", "reuse a persistent warm Silicon JVM container (or set GNOPROVE_WARM=1)")
 	warmStop := flag.Bool("warm-stop", false, "stop and remove any running gnoprove warm Silicon containers and exit")
