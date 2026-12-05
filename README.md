@@ -27,6 +27,8 @@ Write promises as `//@` comments directly above Gno functions or out-of-band in 
 
 **AI Realm Coding + Proof Walkthrough:** See [docs/ai-workflow.md](docs/ai-workflow.md) for a full end-to-end example where an AI writes a DAO grant-vesting realm, `gnoprove` catches a solvency bug with a concrete counterexample, and the fixed realm verifies 100% under `-strict-ai` and passes `gno test` on GnoVM.
 
+**Plain-English Flag & Terms Glossary:** See [docs/rules.md#5-plain-english-flag--terms-glossary](docs/rules.md#5-plain-english-flag--terms-glossary) for one central reference explaining every flag (`-warm`, `-sarif`, `-strict-ai`, `-vacuity`, `-spec`, `-auto-frame`, `-repro-run`, etc.).
+
 ## Overview
 
 gnoprove proves that Gno code keeps its promises. You write what a function

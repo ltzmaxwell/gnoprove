@@ -8,16 +8,7 @@ When an AI coding agent writes a Gno realm, normal unit tests only check the han
 4. **Feed the breaking input back to the AI** so it fixes the real bug, then re-run until every function passes.
 5. **Run on GnoVM (`gno test`)** and gate future PRs with the reusable GitHub Action (`uses: ltzmaxwell/gnoprove@main`).
 
-### What each flag means (plain English)
-
-| Flag | What it does |
-| --- | --- |
-| `-verify` | Runs the math solver to check every function against its rules for all possible inputs. |
-| `-check-overflow` | Catches silent `int64` wraparound on `+`, `-`, and `*` (e.g. `MaxInt64 + 1` wrapping to negative). |
-| `-counterexample` | When a check fails, prints exact numbers that break the function (e.g. `claimed = 6754, height = 0`) instead of a vague warning. |
-| `-vacuity` | Catches bogus "impossible" rules (like `requires x > 10 && x < 5`) that would otherwise make broken code look verified because no input could ever enter the function. |
-| `-strict-ai` | Blocks escape hatches (`assume`, `// @raw`, `-partial`) that an AI could otherwise use to tell the solver *"just trust me"* and skip proving the code. |
-| `-spec <file>` | Loads the rules from a separate `.spec.gno` file so your production `.gno` code stays completely clean. |
+Need a refresher on any flag (`-warm`, `-sarif`, `-strict-ai`, `-vacuity`, `-spec`, etc.)? See the central [Plain-English Flag & Terms Glossary](rules.md#5-plain-english-flag--terms-glossary).
 
 ---
 
