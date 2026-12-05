@@ -1,11 +1,11 @@
-# Lean 4 Companion: Nonlinear Gno DeFi & Realm Math
+# Lean 4 Companion: Nonlinear Gno DeFi Math & PR #6495 Interrealm Spec
 
-This standalone suite demonstrates where **Lean 4** complements **gnoprove** (Viper/Silicon + Z3):
+This standalone Lean 4 suite (zero Mathlib, zero `sorry`, zero warnings) covers two areas where **Lean 4** complements **gnoprove** (Viper/Silicon + Z3):
 
-- **gnoprove (Viper/Silicon + Z3)** excels at Gno's mutable heap, pointers, slices, cross-realm ownership, `-check-overflow`, and automatic Z3 counterexamples — but SMT solvers often stall on nonlinear symbolic division (`(totalGrant * elapsed) / duration`) or algebraic DeFi invariants (`(x + dx) * (y - dy) >= x * y`).
-- **Lean 4** proves those pure nonlinear theorems in ~0.2s CPU with zero `sorry` and zero external dependencies (pure Lean 4 core, no Mathlib).
+1. **`GnoMath.lean`** — 14 pure nonlinear DeFi & realm math theorems (where SMT solvers like Z3 often stall on symbolic division or algebraic invariants).
+2. **`Interrealm6495.lean`** — 1-to-1 formalization of `gnovm/pkg/gnolang/callstart.go` from [gnolang/gno#6495](https://github.com/gnolang/gno/pull/6495) (`cross to write — four interrealm rules`, commit `ltzmaxwell/gno@970abea1f`), proving 10 VM-level write-isolation theorems (including formally closing both live-VM repros).
 
-## 14 Machine-Checked Theorems in `GnoMath.lean`
+## 1. `GnoMath.lean` (14 Nonlinear DeFi & Realm Math Theorems)
 
 | Family | Theorem | Property Proved |
 | --- | --- | --- |
@@ -24,10 +24,26 @@ This standalone suite demonstrates where **Lean 4** complements **gnoprove** (Vi
 | **Overflow-Safe Midpoint** | `safe_midpoint_bounds` | `lo ≤ lo + (hi - lo) / 2 ≤ hi` (fixes `p/nt/checkpoint/v0` `lo + hi` overflow) |
 | | `safe_midpoint_eq_avg` | `lo + (hi - lo) / 2 = (lo + hi) / 2` mathematically |
 
+## 2. `Interrealm6495.lean` (10 PR #6495 Interrealm Security Theorems)
+
+| Rule | Theorem | Property Proved |
+| --- | --- | --- |
+| **R1** | `r1_cross_non_crossing_rejected` | Cross-calling a non-crossing function always returns `startNotCrossing` |
+| **R4** | `r4_external_cur_rejected` | Calling another realm's crossing function without `cross` always returns `startExternalCur` |
+| **R1** | `r1_non_crossing_foreign_realm_readonly` | Non-crossing entry into `/r/` realm `V` from `A ≠ V` always starts `startReadOnly V` |
+| **R1** | `r1_non_crossing_foreign_realm_cannot_write` | Non-crossing entry into `V` from `A ≠ V` can never write `V` |
+| **R1** | `r1_view_only_preserved_for_realms` | Once `viewOnly = true`, no non-crossing `/r/` call can regain write authority |
+| **R1 (Repro #1)** | `r1_handout_p_method_never_writes_victim` | Calling a `/p/` method on a handed-out `V`-owned object from `A ≠ V` never grants write authority for `V` |
+| **R2 (Repro #2)** | `r2_escaped_value_call_cannot_write` | Non-crossing value call whose loan ended (`lendLive = false`) can never write any realm |
+| **R2** | `r2_untrusted_iface_runs_view_only` | Untrusted foreign interface dispatch (`viaIface`, `foreign`, `!pOwned`) always runs `startView` |
+| **R2** | `r2_zero_stamp_method_value_runs_view_only` | Zero-stamped method value (`viaValue`, `bindIsZero`, non-uverse) always runs `startView` |
+| **R2** | `r2_foreign_p_closure_runs_view_only` | `/p/` closure created under another realm (unnamed, loan not live) always runs `startView` |
+
 ## Run Locally
 
 ```sh
 lean examples/lean-spike/GnoMath.lean
+lean examples/lean-spike/Interrealm6495.lean
 ```
 
-Exit code `0` with no output means every theorem is verified by Lean 4's kernel with zero `sorry` and zero warnings.
+Exit code `0` with no output means every theorem is machine-checked by Lean 4's kernel with zero `sorry` and zero warnings.
