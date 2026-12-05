@@ -3,6 +3,7 @@
 ## TL;DR — Install, Run & Integrate
 
 ![gnoprove AI Realm Verification Loop](docs/assets/ai-workflow-demo.gif)
+*Prefer a pause/scrub timeline? Open [docs/assets/ai-workflow-demo.mp4](docs/assets/ai-workflow-demo.mp4).*
 
 **Requirements:** Go 1.23+, Docker (runs the pinned solver).
 
