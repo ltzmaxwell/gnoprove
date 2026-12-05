@@ -53,11 +53,26 @@ Separates the high-level **Security Goals (G1–G4)** and **Ergonomics Goals (E1
 | **E3 (Stdlib)** | `design_E3_stdlib_writes_caller_buffer` | Direct stdlib methods (`base64.Encode(dst, src)`) preserve `canWrite V`. |
 | **E4 (Crossing Closure)** | `design_E4_crossing_closure_writes_owner` | Calling a crossing closure of `V` with `cross` enters `canWrite V` from any caller (even foreign or `viewOnly`). |
 
+## 3. `InterrealmV3_6580.lean` (12 PR #6580 Static Type-Soundness Theorems)
+
+Machine-checks the core calculus and §7.1 Heap Invariants of [gnolang/gno#6580](https://github.com/gnolang/gno/pull/6580) (`gnovm/adr/interrealm_v3_static.md`, head `ad6c0ff23`):
+
+| Law / Invariant | Theorem | What It Proves |
+| --- | --- | --- |
+| **Deep `ro`** | `ro_idempotent`, `ro_strips_mut`, `ro_preserves_esc`, `ro_deref_never_yields_mut` | Reading through any non-`mut` ref recursively strips `mut` and never produces a writable ref. |
+| **Laws B1, B2, R3** | `crossable_no_mut`, `crossable_escapes`, `crossable_no_realm_struct` | Crossable types carry no `mut`, no `scoped`/`realm`, and no realm-pinned struct values. |
+| **Boundary Soundness** | `crossable_survives_realm_switch` | Any `Crossable` value typed under caller `R1` stays validly typed under ANY callee `R2` — proving cross-realm isolation without Rust lifetime parameters. |
+| **Fresh Allocation** | `alloc_fresh_preserves_invariants` | `new(T)` yields `ref .mut` safely in any mode (including `RO`) and preserves `HeapWellFormed`. |
+| **Main Security** | `mut_write_only_touches_owner_or_fresh` | Every well-typed `mut` write only mutates `{Ract, fresh}` and preserves Scoped-Confinement. |
+| **Bucket B** | `checked_mut_assert_sound` | `v.(mut *T)` on `any .mut` with the $O(1)$ runtime owner+type check is sound (`any .ro` is statically rejected). |
+| **R2 + R4 Unified** | `scoped_fn_cannot_escape_to_heap` | `fn .scoped` cannot enter the heap or cross B2, replacing `lend.go` statically. |
+
 ## Run Locally
 
 ```sh
 lean examples/lean-spike/GnoMath.lean
 lean examples/lean-spike/Interrealm6495.lean
+lean examples/lean-spike/InterrealmV3_6580.lean
 ```
 
 Exit code `0` with no output means every theorem is machine-checked by Lean 4's kernel with zero `sorry` and zero warnings.
