@@ -1,5 +1,7 @@
 # AI-Driven Gno Realm Verification Workflow
 
+![gnoprove AI Realm Verification Loop](assets/ai-workflow-demo.gif)
+
 When an AI coding agent writes a Gno realm, normal unit tests only check the handful of inputs the agent thought to test. `gnoprove` checks your realm against **every possible input at once** using a math solver (Viper/Silicon + Z3), turning AI coding into a tight verify-and-fix loop:
 
 1. **Write the realm** as normal Gno code (no special comments needed in production `.gno` files).

@@ -2,6 +2,8 @@
 
 ## TL;DR — Install, Run & Integrate
 
+![gnoprove AI Realm Verification Loop](docs/assets/ai-workflow-demo.gif)
+
 **Requirements:** Go 1.23+, Docker (runs the pinned solver).
 
 ### 1. Install (once)
