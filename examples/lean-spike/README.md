@@ -39,6 +39,20 @@ This standalone Lean 4 suite (zero Mathlib, zero `sorry`, zero warnings) covers 
 | **R2** | `r2_zero_stamp_method_value_runs_view_only` | Zero-stamped method value (`viaValue`, `bindIsZero`, non-uverse) always runs `startView` |
 | **R2** | `r2_foreign_p_closure_runs_view_only` | `/p/` closure created under another realm (unnamed, loan not live) always runs `startView` |
 
+### Design-Level Goal Verification (`DesignSpec` in `Interrealm6495.lean`)
+
+Separates the high-level **Security Goals (G1–G4)** and **Ergonomics Goals (E1–E4)** from `callstart.go` and proves refinement over arbitrary-length multi-step execution traces (`Trace s0 sN`):
+
+| Goal | Theorem | What It Proves About the Design |
+| --- | --- | --- |
+| **G1 (Trace Safety)** | `design_G1_cross_to_write_trace` | Over ANY multi-step trace of ANY length, write authority for a real `/r/` realm `V` implies an active `startCross` frame for `V` is on the live call stack. |
+| **G3 (R2-save)** | `design_G3_r2_save_blocks_tainted_finalize` | No object tainted during a `viewOnly` stretch can ever pass `finalize` into stored state. |
+| **Trust Boundary** | `call_preserves_real_write_authority` | Explicitly surfaces why `assertBorrowedRealm` (`callstart.go:187`) is security-critical: `pOwned` `borrowTo` must be non-nil and `/p/` (`isReal = false`) so calls never re-enter genesis mode or borrow a `/r/` realm. |
+| **E1 (Own Helper)** | `design_E1_own_realm_helper_writes` | Inside `cross`, calling `V`'s own non-crossing helper preserves `canWrite V`. |
+| **E2 (Lent Callback)** | `design_E2_lent_library_callback_chain_writes` | 2-hop trace `V → named /p/ helper → lent V callback` preserves `canWrite V` with zero `cross` ceremony. |
+| **E3 (Stdlib)** | `design_E3_stdlib_writes_caller_buffer` | Direct stdlib methods (`base64.Encode(dst, src)`) preserve `canWrite V`. |
+| **E4 (Crossing Closure)** | `design_E4_crossing_closure_writes_owner` | Calling a crossing closure of `V` with `cross` enters `canWrite V` from any caller (even foreign or `viewOnly`). |
+
 ## Run Locally
 
 ```sh

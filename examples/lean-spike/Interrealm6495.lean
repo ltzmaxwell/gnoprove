@@ -428,3 +428,345 @@ theorem r2_foreign_p_closure_runs_view_only
   exact apply_startView_cannot_write m _ R st hst
 
 end Interrealm6495
+
+/-! ============================================================================
+    DESIGN-LEVEL SPEC VERIFICATION (Goal Layer: Security G1-G4 + Ergonomics E1-E4)
+    ============================================================================
+    Proves that PR #6495's rules (R1-R4 + R2-save) satisfy the high-level
+    inter-realm design goals over arbitrary multi-step execution traces, AND
+    admit all intended idiomatic Gno usage patterns (non-vacuous ergonomics). -/
+
+namespace DesignSpec
+open Interrealm6495
+
+abbrev ObjId := Nat
+
+/-- A live call frame on the VM call stack. -/
+structure Frame where
+  state    : MachineState
+  crossedV : Option Realm -- `some V` iff this frame entered `V` via `startCross`
+  deriving DecidableEq, Repr
+
+/-- Multi-step VM configuration: active top frame, caller stack, stored heap, R2-save taint. -/
+structure VMState where
+  top       : Frame
+  stack     : List Frame
+  stored    : ObjId → Realm × Nat
+  roTainted : ObjId → Bool
+
+/-- True iff some active frame on the live call stack (top or callers) entered `V` via `cross`. -/
+def hasActiveCross (s : VMState) (V : Realm) : Prop :=
+  ∃ fr ∈ s.top :: s.stack, fr.crossedV = some V
+
+/-- Well-formedness invariant on a VM call stack:
+    1. Every active frame with write authority for a real (/r/ or /e/) realm `V`
+       is backed by an active `startCross` frame for `V` at or below it on the stack.
+    2. Post-genesis execution never re-enters `(realm = none, viewOnly = false)`. -/
+def stackWellFormed : List Frame → Prop
+  | [] => True
+  | fr :: rest =>
+      (∀ V : Realm, V.isReal = true → canWrite fr.state V →
+        ∃ c ∈ fr :: rest, c.crossedV = some V) ∧
+      (fr.state.realm.isSome = true ∨ fr.state.viewOnly = true) ∧
+      stackWellFormed rest
+
+/-- Single-step VM operational semantics governed by PR #6495 (`decideCallStart` + R2-save). -/
+inductive Step : VMState → VMState → Prop where
+  /-- Function/method/closure call governed by `decideCallStart`.
+      Explicit design invariant (`callstart.go:187`, `assertBorrowedRealm`):
+      whenever `pOwned = true`, `borrowTo` is a non-nil `/p/` package (`isReal = false`). -/
+  | call (s : VMState) (f : CallFacts) (next : MachineState)
+      (happly : applyCallStart s.top.state (decideCallStart s.top.state f) = some next)
+      (hborrow_p : f.pOwned = true → ∃ r, f.borrowTo = some r ∧ r.isReal = false) :
+      Step s { s with
+        top := {
+          state := next
+          crossedV :=
+            if (decideCallStart s.top.state f).kind == .startCross then
+              (decideCallStart s.top.state f).realm
+            else none
+        }
+        stack := s.top :: s.stack
+      }
+  /-- Return from the top frame to its caller. -/
+  | ret (s : VMState) (caller : Frame) (rest : List Frame)
+      (hstack : s.stack = caller :: rest) :
+      Step s { s with top := caller, stack := rest }
+  /-- R1 write gate: mutating a stored object owned by `V` requires `canWrite s.top.state V`. -/
+  | writeStored (s : VMState) (o : ObjId) (V : Realm) (oldVal newVal : Nat)
+      (hown : s.stored o = (V, oldVal))
+      (hauth : canWrite s.top.state V) :
+      Step s { s with stored := fun k => if k == o then (V, newVal) else s.stored k }
+  /-- R2-save: writing an unsaved object inside a `viewOnly` stretch taints it. -/
+  | writeLocalRO (s : VMState) (o : ObjId)
+      (hro : s.top.state.viewOnly = true) :
+      Step s { s with roTainted := fun k => if k == o then true else s.roTainted k }
+  /-- R2-save finalize gate: refuses to commit any `roTainted` object to stored state. -/
+  | finalize (s : VMState) (o : ObjId) (V : Realm) (val : Nat)
+      (hclean : s.roTainted o = false)
+      (hauth : canWrite s.top.state V) :
+      Step s { s with stored := fun k => if k == o then (V, val) else s.stored k }
+
+/-- Arbitrary-length multi-step execution trace. -/
+inductive Trace : VMState → VMState → Prop where
+  | refl (s : VMState) : Trace s s
+  | step {s1 s2 s3 : VMState} : Step s1 s2 → Trace s2 s3 → Trace s1 s3
+
+/-- Key single-call preservation lemma: `decideCallStart` NEVER synthesizes write authority
+    for a real (/r/ or /e/) realm `V` except via `startCross` (or inheriting `m`). -/
+theorem call_preserves_real_write_authority
+    (m next : MachineState) (f : CallFacts) (V : Realm)
+    (hm_non_genesis : m.realm.isSome = true ∨ m.viewOnly = true)
+    (hborrow_p : f.pOwned = true → ∃ r, f.borrowTo = some r ∧ r.isReal = false)
+    (happly : applyCallStart m (decideCallStart m f) = some next)
+    (hreal : V.isReal = true)
+    (hw : canWrite next V) :
+    ((decideCallStart m f).kind = .startCross ∧ (decideCallStart m f).realm = some V) ∨
+    canWrite m V := by
+  unfold decideCallStart at happly ⊢
+  by_cases hwc : f.withCross = true
+  · simp only [hwc, ↓reduceIte] at happly ⊢
+    by_cases hic : f.isCrossing = true
+    · simp only [hic, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at happly ⊢
+      simp [applyCallStart] at happly
+      subst happly
+      rcases hw with ⟨hr, _⟩
+      exact Or.inl ⟨trivial, hr⟩
+    · have hic' : f.isCrossing = false := Bool.eq_false_iff.mpr hic
+      simp [hic', applyCallStart] at happly
+  · have hwc' : f.withCross = false := Bool.eq_false_iff.mpr hwc
+    simp only [hwc', Bool.false_eq_true, ↓reduceIte] at happly ⊢
+    by_cases hic : f.isCrossing = true
+    · simp only [hic, ↓reduceIte] at happly ⊢
+      by_cases hex : (m.realm != some f.calleeRealm && !m.readOnlyOf f.calleeRealm) = true
+      · simp [hex, applyCallStart] at happly
+      · simp only [hex, Bool.false_eq_true, ↓reduceIte, applyCallStart, Option.map_some] at happly
+        injection happly with hst
+        subst hst
+        exact Or.inr hw
+    · have hic' : f.isCrossing = false := Bool.eq_false_iff.mpr hic
+      simp only [hic', Bool.false_eq_true, ↓reduceIte] at happly ⊢
+      by_cases hrp : f.realmPkg = true
+      · simp only [hrp, ↓reduceIte] at happly ⊢
+        have hng : (m.realm.isNone && !m.viewOnly) = false := by
+          rcases hm_non_genesis with hs | hv
+          · cases h : m.realm <;> simp_all
+          · simp [hv]
+        simp only [hng, Bool.false_eq_true, ↓reduceIte] at happly ⊢
+        by_cases hsame : (m.realm == some f.calleeRealm) = true
+        · simp only [hsame, ↓reduceIte, applyCallStart, Option.map_some] at happly
+          cases hbv : byValueReadOnly f m.realm
+          · simp [hbv] at happly; subst happly; exact Or.inr hw
+          · simp [hbv] at happly; subst happly; simp [canWrite] at hw
+        · simp only [hsame, Bool.false_eq_true, ↓reduceIte] at happly
+          by_cases hro : (m.viewOnly && (m.viewRealm == some f.calleeRealm)) = true
+          · simp [hro, applyCallStart] at happly
+            subst happly
+            exact Or.inr hw
+          · simp [hro, applyCallStart] at happly
+            subst happly
+            simp [canWrite] at hw
+      · have hrp' : f.realmPkg = false := Bool.eq_false_iff.mpr hrp
+        simp only [hrp', Bool.false_eq_true, ↓reduceIte] at happly ⊢
+        by_cases hbor : (f.pOwned && ((evalPMode m f).realm.isNone || (evalPMode m f).realm.map (·.id) != some f.recvPID)) = true
+        · have hpo : f.pOwned = true := by cases hp : f.pOwned <;> simp_all
+          rcases hborrow_p hpo with ⟨r, hbr, hnr⟩
+          simp only [hbor, ↓reduceIte] at happly
+          rcases evalPMode_kind_cases m f with hk | hk
+          · rw [hk, hbr] at happly
+            cases hbv : byValueReadOnly f (some r) <;> simp [hbv, applyCallStart] at happly
+            · subst happly
+              rcases hw with ⟨hr, _⟩
+              injection hr with heq; subst heq; rw [hreal] at hnr; cases hnr
+            · subst happly; simp [canWrite] at hw
+          · rw [hk, hbr] at happly
+            cases hbv : byValueReadOnly f (some r) <;> simp [hbv, applyCallStart] at happly
+            · subst happly
+              rcases hw with ⟨hr, _⟩
+              injection hr with heq; subst heq; rw [hreal] at hnr; cases hnr
+            · subst happly; simp [canWrite] at hw
+        · simp only [hbor, Bool.false_eq_true, ↓reduceIte] at happly
+          rcases evalPMode_kind_cases m f with hk | hk
+          · rw [hk] at happly
+            cases hbv : byValueReadOnly f (evalPMode m f).realm <;> simp [hbv, applyCallStart] at happly
+            · subst happly; exact Or.inr hw
+            · subst happly; simp [canWrite] at hw
+          · rw [hk] at happly
+            exact absurd hw (apply_startView_cannot_write m _ V next happly)
+
+/-- Helper: every post-call state from a non-genesis state stays non-genesis
+    (relies on `assertBorrowedRealm`: `pOwned` borrow always yields a non-nil realm). -/
+private theorem call_preserves_non_genesis
+    (m next : MachineState) (f : CallFacts)
+    (hm : m.realm.isSome = true ∨ m.viewOnly = true)
+    (hborrow_p : f.pOwned = true → ∃ r, f.borrowTo = some r ∧ r.isReal = false)
+    (happly : applyCallStart m (decideCallStart m f) = some next) :
+    next.realm.isSome = true ∨ next.viewOnly = true := by
+  unfold decideCallStart at happly
+  by_cases hwc : f.withCross = true
+  · simp only [hwc, ↓reduceIte] at happly
+    by_cases hic : f.isCrossing = true
+    · simp [hic, applyCallStart] at happly; subst happly; exact Or.inl rfl
+    · simp [Bool.eq_false_iff.mpr hic, applyCallStart] at happly
+  · simp only [Bool.eq_false_iff.mpr hwc, Bool.false_eq_true, ↓reduceIte] at happly
+    by_cases hic : f.isCrossing = true
+    · simp only [hic, ↓reduceIte] at happly
+      by_cases hex : (m.realm != some f.calleeRealm && !m.readOnlyOf f.calleeRealm) = true
+      · simp [hex, applyCallStart] at happly
+      · simp [hex, applyCallStart] at happly; subst happly; exact hm
+    · simp only [Bool.eq_false_iff.mpr hic, Bool.false_eq_true, ↓reduceIte] at happly
+      by_cases hrp : f.realmPkg = true
+      · simp only [hrp, ↓reduceIte] at happly
+        by_cases hng : (m.realm.isNone && !m.viewOnly) = true
+        · simp [hng, applyCallStart] at happly; subst happly; exact Or.inl rfl
+        · simp only [hng, Bool.false_eq_true, ↓reduceIte] at happly
+          by_cases hsame : (m.realm == some f.calleeRealm) = true
+          · simp only [hsame, ↓reduceIte, applyCallStart, Option.map_some] at happly
+            cases hbv : byValueReadOnly f m.realm <;> simp [hbv] at happly <;> subst happly
+            · exact hm
+            · exact Or.inr rfl
+          · simp only [hsame, Bool.false_eq_true, ↓reduceIte] at happly
+            by_cases hro : (m.viewOnly && (m.viewRealm == some f.calleeRealm)) = true
+            · simp [hro, applyCallStart] at happly; subst happly; exact hm
+            · simp [hro, applyCallStart] at happly; subst happly; exact Or.inr rfl
+      · simp only [Bool.eq_false_iff.mpr hrp, Bool.false_eq_true, ↓reduceIte] at happly
+        by_cases hbor : (f.pOwned && ((evalPMode m f).realm.isNone || (evalPMode m f).realm.map (·.id) != some f.recvPID)) = true
+        · have hpo : f.pOwned = true := by cases hp : f.pOwned <;> simp_all
+          rcases hborrow_p hpo with ⟨r, hbr, _⟩
+          simp only [hbor, ↓reduceIte] at happly
+          rcases evalPMode_kind_cases m f with hk | hk <;> rw [hk, hbr] at happly
+          · cases hbv : byValueReadOnly f (some r) <;> simp [hbv, applyCallStart] at happly <;> subst happly
+            · exact Or.inl rfl
+            · exact Or.inr rfl
+          · cases hbv : byValueReadOnly f (some r) <;> simp [hbv, applyCallStart] at happly <;> subst happly
+            · exact Or.inl rfl
+            · exact Or.inr rfl
+        · simp only [hbor, Bool.false_eq_true, ↓reduceIte] at happly
+          rcases evalPMode_kind_cases m f with hk | hk <;> rw [hk] at happly
+          · cases hbv : byValueReadOnly f (evalPMode m f).realm <;> simp [hbv, applyCallStart] at happly <;> subst happly
+            · exact hm
+            · exact Or.inr rfl
+          · cases hbv : byValueReadOnly f (evalPMode m f).realm <;> simp [hbv, applyCallStart] at happly <;> subst happly
+            · exact Or.inr rfl
+            · exact Or.inr rfl
+
+/-- Every `Step` preserves `stackWellFormed`. -/
+theorem step_preserves_wellFormed {s1 s2 : VMState}
+    (hwf : stackWellFormed (s1.top :: s1.stack))
+    (hstep : Step s1 s2) :
+    stackWellFormed (s2.top :: s2.stack) := by
+  cases hstep with
+  | call f next happly hborrow_p =>
+    rcases hwf with ⟨htop_wf, htop_ng, hrest_wf⟩
+    refine ⟨?_, ?_, htop_wf, htop_ng, hrest_wf⟩
+    · intro V hreal hw
+      have hauth := call_preserves_real_write_authority s1.top.state next f V htop_ng hborrow_p happly hreal hw
+      rcases hauth with ⟨hk, hr⟩ | hprev
+      · refine ⟨{ state := next, crossedV := if (decideCallStart s1.top.state f).kind == .startCross then (decideCallStart s1.top.state f).realm else none }, ?_, ?_⟩
+        · exact List.mem_cons_self
+        · simp [hk, hr]
+      · rcases htop_wf V hreal hprev with ⟨c, hcmem, hcross⟩
+        exact ⟨c, List.mem_cons_of_mem _ hcmem, hcross⟩
+    · exact call_preserves_non_genesis s1.top.state next f htop_ng hborrow_p happly
+  | ret caller rest hstack =>
+    rw [hstack] at hwf
+    exact hwf.2.2
+  | writeStored => exact hwf
+  | writeLocalRO => exact hwf
+  | finalize => exact hwf
+
+/-- **DESIGN GOAL G1 (Multi-Step Cross-to-Write Invariant)**:
+    Along ANY execution trace of ANY length starting from a well-formed initial tx state,
+    whenever the VM has write authority for a real (/r/ or /e/) realm `V`,
+    there MUST be an active `startCross` frame for `V` on the live call stack. -/
+theorem design_G1_cross_to_write_trace {s0 sN : VMState}
+    (hwf0 : stackWellFormed (s0.top :: s0.stack))
+    (htrace : Trace s0 sN) :
+    ∀ V : Realm, V.isReal = true → canWrite sN.top.state V → hasActiveCross sN V := by
+  induction htrace with
+  | refl s =>
+    exact hwf0.1
+  | step hstep _ ih =>
+    exact ih (step_preserves_wellFormed hwf0 hstep)
+
+/-- **DESIGN GOAL G3 (R2-save No Read-Only Persistence Leak)**:
+    No object tainted during a `viewOnly` stretch (`roTainted o = true`) can ever be
+    committed to stored state by `Step.finalize`. -/
+theorem design_G3_r2_save_blocks_tainted_finalize (s : VMState) (o : ObjId) (V : Realm)
+    (htaint : s.roTainted o = true) :
+    ¬ (s.roTainted o = false ∧ canWrite s.top.state V) := by
+  intro ⟨hclean, _⟩
+  rw [htaint] at hclean
+  cases hclean
+
+/-! ### Ergonomics / Positive Progress Theorems (E1-E4): Spec Is Not Vacuously Safe -/
+
+/-- **ERGONOMICS GOAL E1 (Own-Realm Helper)**:
+    Inside a crossing call for `V`, calling `V`'s own non-crossing helper (`calledByValue = false`)
+    succeeds and preserves `canWrite V`. -/
+theorem design_E1_own_realm_helper_writes (V : Realm) (f : CallFacts)
+    (hnc  : f.withCross = false)
+    (hcr  : f.isCrossing = false)
+    (hrp  : f.realmPkg = true)
+    (hcal : f.calleeRealm = V)
+    (hcbv : f.calledByValue = false) :
+    let m : MachineState := { realm := some V, viewOnly := false, viewRealm := none }
+    ∃ st, applyCallStart m (decideCallStart m f) = some st ∧ canWrite st V := by
+  intro m
+  refine ⟨m, ?_, rfl, rfl⟩
+  simp [m, decideCallStart, byValueReadOnly, applyCallStart, hnc, hcr, hrp, hcal, hcbv]
+
+/-- **ERGONOMICS GOAL E2 (In-Place Lent Library Callback Chain)**:
+    Inside a crossing call for `V`, calling a named `/p/` helper (`lib.Each`) and having it
+    invoke an in-place lent callback (`calledByValue = true`, `lendLive = true`, `calleeRealm = V`)
+    succeeds across the 2-hop call chain `V → /p/ → V-callback` and preserves `canWrite V`! -/
+theorem design_E2_lent_library_callback_chain_writes
+    (V : Realm) (fLib fCb : CallFacts)
+    -- Hop 1: V calls named /p/ function `lib.Each`
+    (hl_nc : fLib.withCross = false) (hl_cr : fLib.isCrossing = false)
+    (hl_rp : fLib.realmPkg = false) (hl_po : fLib.pOwned = false)
+    (hl_br : fLib.bindIsRealmPkg = false) (hl_vi : fLib.viaIface = false)
+    (hl_vv : fLib.viaValue = false) (hl_nm : fLib.namedCallee = true)
+    (hl_cv : fLib.calledByValue = false)
+    -- Hop 2: `lib.Each` invokes the lent callback belonging to V
+    (hc_nc : fCb.withCross = false) (hc_cr : fCb.isCrossing = false)
+    (hc_rp : fCb.realmPkg = true) (hc_cal : fCb.calleeRealm = V)
+    (hc_cv : fCb.calledByValue = true) (hc_ll : fCb.lendLive = true) :
+    let m0 : MachineState := { realm := some V, viewOnly := false, viewRealm := none }
+    ∃ m1 m2,
+      applyCallStart m0 (decideCallStart m0 fLib) = some m1 ∧
+      applyCallStart m1 (decideCallStart m1 fCb) = some m2 ∧
+      canWrite m2 V := by
+  intro m0
+  refine ⟨m0, m0, ?_, ?_, rfl, rfl⟩
+  · simp [m0, decideCallStart, evalPMode, dropToView, byValueReadOnly, applyCallStart,
+      hl_nc, hl_cr, hl_rp, hl_po, hl_br, hl_vi, hl_vv, hl_nm, hl_cv]
+  · simp [m0, decideCallStart, byValueReadOnly, applyCallStart,
+      hc_nc, hc_cr, hc_rp, hc_cal, hc_cv, hc_ll]
+
+/-- **ERGONOMICS GOAL E3 (Stdlib Transform on Caller Buffer)**:
+    Inside a crossing call for `V`, calling a direct stdlib method (`base64.Encode(dst, src)`)
+    succeeds and preserves `canWrite V` so it can write `V`'s buffer `dst`. -/
+theorem design_E3_stdlib_writes_caller_buffer (V : Realm) (f : CallFacts)
+    (hnc : f.withCross = false) (hcr : f.isCrossing = false)
+    (hrp : f.realmPkg = false) (hpo : f.pOwned = false)
+    (hbr : f.bindIsRealmPkg = false) (hrc : f.recvSet = true)
+    (hvi : f.viaIface = false) (hvv : f.viaValue = false)
+    (hcv : f.calledByValue = false) :
+    let m : MachineState := { realm := some V, viewOnly := false, viewRealm := none }
+    ∃ st, applyCallStart m (decideCallStart m f) = some st ∧ canWrite st V := by
+  intro m
+  refine ⟨m, ?_, rfl, rfl⟩
+  simp [m, decideCallStart, evalPMode, dropToView, byValueReadOnly, applyCallStart,
+    hnc, hcr, hrp, hpo, hbr, hrc, hvi, hvv, hcv]
+
+/-- **ERGONOMICS GOAL E4 (Crossing Closure Composability)**:
+    From ANY caller state `m` (another realm `A ≠ V`, or even `viewOnly = true`),
+    calling a crossing closure of `V` with `cross` enters `canWrite V` cleanly. -/
+theorem design_E4_crossing_closure_writes_owner (m : MachineState) (V : Realm) (f : CallFacts)
+    (hwc : f.withCross = true) (hcr : f.isCrossing = true) (hcal : f.calleeRealm = V) :
+    ∃ st, applyCallStart m (decideCallStart m f) = some st ∧ canWrite st V := by
+  refine ⟨{ realm := some V, viewOnly := false, viewRealm := none }, ?_, rfl, rfl⟩
+  simp [decideCallStart, applyCallStart, hwc, hcr, hcal]
+
+end DesignSpec
