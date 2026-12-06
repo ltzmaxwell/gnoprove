@@ -38,21 +38,24 @@ type jsonPremises struct {
 }
 
 type jsonDiagnostic struct {
-	File      string `json:"file,omitempty"`
-	Line      int    `json:"line,omitempty"`
-	Kind      string `json:"kind"` // refusal | strict_ai | fault | verification_failure | vacuity
-	Rule      string `json:"rule,omitempty"`
-	Func      string `json:"func,omitempty"`
-	Message   string `json:"message"`
-	Generated string `json:"generated,omitempty"`
-	Hint      string `json:"hint,omitempty"`
-	Where     string `json:"where,omitempty"`
+	File      string   `json:"file,omitempty"`
+	Line      int      `json:"line,omitempty"`
+	Kind      string   `json:"kind"` // refusal | strict_ai | fault | verification_failure | vacuity
+	Category  string   `json:"category,omitempty"`
+	Rule      string   `json:"rule,omitempty"`
+	Func      string   `json:"func,omitempty"`
+	Message   string   `json:"message"`
+	Generated string   `json:"generated,omitempty"`
+	Hint      string   `json:"hint,omitempty"`
+	Where     string   `json:"where,omitempty"`
+	Trace     []string `json:"trace,omitempty"`
 }
 
 func writeJSONReport(w io.Writer, r jsonReport) error {
 	if r.Diagnostics == nil {
 		r.Diagnostics = []jsonDiagnostic{}
 	}
+	enrichReportDiagnostics(&r)
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(r)

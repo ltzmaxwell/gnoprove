@@ -121,9 +121,12 @@ func main() {
 	flag.StringVar(&sidecarSpecFlag, "spec", "", "comma-separated out-of-band .spec.gno file(s) attaching // @ contracts and invariants without modifying target .gno files")
 	flag.BoolVar(&checkOverflow, "check-overflow", false, "assert that signed and unsigned integer arithmetic (+, -, *, unary -, MinInt/-1) does not overflow or underflow")
 	flag.BoolVar(&warmMode, "warm", os.Getenv("GNOPROVE_WARM") == "1", "reuse a persistent warm Silicon JVM container (or set GNOPROVE_WARM=1)")
+	flag.BoolVar(&localSolver, "local", os.Getenv("GNOPROVE_LOCAL") == "1", "run Silicon natively on host JVM + host Z3 with zero Docker (see sh get-solver.sh and -doctor)")
 	flag.BoolVar(&incrementalMode, "incremental", false, "per-method incremental proof cache: skip re-verifying methods whose body and file interface skeleton have not changed")
 	flag.BoolVar(&isolateMode, "isolate-methods", false, "verify each uncached method individually so slow or timing-out functions are attributed to exact Gno lines without losing sibling verdicts")
 	warmStop := flag.Bool("warm-stop", false, "stop and remove any running gnoprove warm Silicon containers and exit")
+	doctor := flag.Bool("doctor", false, "check local Go, Docker, Z3, native -local solver, gno CLI, and Lean 4 setup and exit")
+	reportMD := flag.String("report-md", "", "write a GitHub-flavored Markdown verification summary (with root-cause triage and step-by-step traces) to this file")
 	initDir := flag.Bool("init", false, "scaffold .github/workflows/gnoprove-audit.yml, gnoprove.toml, and .gnoprove/SKILL.md in the target directory (default '.') and exit")
 	initSpec := flag.Bool("init-spec", false, "generate a companion .spec.gno skeleton for a .gno file or package directory (stdout, or -o) and exit")
 	configFile := flag.String("config", "", "run verification over all [[target]] entries in a gnoprove.toml config file")
@@ -134,6 +137,9 @@ func main() {
 		*z3 = ""
 	} else if *z3 == "" {
 		*z3 = defaultZ3Dir()
+	}
+	if *doctor {
+		os.Exit(runDoctor(*z3, *gnoBin, os.Stdout))
 	}
 	if *initDir {
 		dir := "."
@@ -333,7 +339,7 @@ func main() {
 		if explicitFlags["safety"] {
 			overrides.Safety = boolPtr(*safety)
 		}
-		rc := runConfig(*configFile, overrides, *z3, *gnoBin, *outputJSON, *sarif, os.Stdout, os.Stderr)
+		rc := runConfig(*configFile, overrides, *z3, *gnoBin, *outputJSON, *sarif, *reportMD, os.Stdout, os.Stderr)
 		os.Exit(rc)
 	}
 	// -verify without -vacuity would prove postconditions under an entry
@@ -377,6 +383,12 @@ func main() {
 		excerpt:        *excerpt,
 		structured:     structuredOut,
 	})
+	if *reportMD != "" {
+		md := renderMarkdownReport([]jsonReport{rep}, "gnoprove Audit Summary")
+		if err := os.WriteFile(*reportMD, []byte(md), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "gnoprove: write -report-md %s: %v\n", *reportMD, err)
+		}
+	}
 	if structuredOut && *certOut == "" {
 		_ = writeStructuredReport(os.Stdout, rep, *sarif)
 	}
@@ -837,6 +849,11 @@ func backendImage() string {
 	if backend == "carbon" {
 		return carbonImage
 	}
+	if localSolver {
+		if d := localJarDigest(defaultSiliconJar()); d != "" {
+			return d
+		}
+	}
 	return image
 }
 
@@ -908,7 +925,9 @@ func backendRun(vprPath, z3dir string, extra ...string) siliconResult {
 	}
 
 	var r siliconResult
-	if warmMode && backend == "silicon" {
+	if localSolver && backend == "silicon" {
+		r = runLocalSilicon(vprPath, z3dir, extra...)
+	} else if warmMode && backend == "silicon" {
 		r = runWarmSilicon(vprPath, vpr, z3dir, extra...)
 	} else {
 		args := backendArgs(vprPath, dir, z3dir, extra...)
