@@ -122,6 +122,7 @@ func main() {
 	flag.BoolVar(&checkOverflow, "check-overflow", false, "assert that signed and unsigned integer arithmetic (+, -, *, unary -, MinInt/-1) does not overflow or underflow")
 	flag.BoolVar(&warmMode, "warm", os.Getenv("GNOPROVE_WARM") == "1", "reuse a persistent warm Silicon JVM container (or set GNOPROVE_WARM=1)")
 	flag.BoolVar(&incrementalMode, "incremental", false, "per-method incremental proof cache: skip re-verifying methods whose body and file interface skeleton have not changed")
+	flag.BoolVar(&isolateMode, "isolate-methods", false, "verify each uncached method individually so slow or timing-out functions are attributed to exact Gno lines without losing sibling verdicts")
 	warmStop := flag.Bool("warm-stop", false, "stop and remove any running gnoprove warm Silicon containers and exit")
 	initDir := flag.Bool("init", false, "scaffold .github/workflows/gnoprove-audit.yml, gnoprove.toml, and .gnoprove/SKILL.md in the target directory (default '.') and exit")
 	initSpec := flag.Bool("init-spec", false, "generate a companion .spec.gno skeleton for a .gno file or package directory (stdout, or -o) and exit")
@@ -747,9 +748,12 @@ func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped in
 		extra = cxArgs
 	}
 	var res siliconResult
-	if incrementalMode {
+	switch {
+	case isolateMode:
+		res = runBackendIsolated(vprPath, vpr, z3dir, extra...)
+	case incrementalMode:
 		res = runBackendIncremental(vprPath, vpr, z3dir, extra...)
-	} else {
+	default:
 		res = backendRun(vprPath, z3dir, extra...)
 	}
 	text := res.text

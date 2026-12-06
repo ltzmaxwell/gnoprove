@@ -20,6 +20,12 @@ import (
 // lines (preserving exact line numbers for all remaining uncached methods).
 var incrementalMode bool
 
+// isolateMode enables per-method isolated verification (-isolate-methods):
+// verifies each uncached method individually so slow or timing-out functions
+// are attributed to exact Gno function names and line numbers while all other
+// passing functions still produce verdicts and populate the method cache.
+var isolateMode bool
+
 const methodCacheSchema = "gnoprove/method-verdict/v1"
 
 // methodBodySpan locates one bodied Viper `method` declaration in 0-based line indices.
@@ -364,6 +370,10 @@ func runBackendIncremental(vprPath, vpr, z3dir string, extra ...string) siliconR
 	}
 
 	res := backendRun(runPath, z3dir, extra...)
+	if res.timedOut && len(uncached) > 1 {
+		fmt.Fprintf(cacheOut, "incremental: batch timed out with %d methods; isolating per method...\n", len(uncached))
+		return runBackendIsolated(vprPath, vpr, z3dir, extra...)
+	}
 	if !definiteResult(res) {
 		return res
 	}
@@ -392,4 +402,127 @@ func runBackendIncremental(vprPath, vpr, z3dir string, extra ...string) siliconR
 		}
 	}
 	return res
+}
+
+// methodIsolationStat records one method's isolated verification outcome.
+type methodIsolationStat struct {
+	Name       string
+	Status     string // "cached" | "passed" | "failed" | "timeout" | "error"
+	DurationMs int64
+}
+
+// runBackendIsolated verifies each bodied method individually (stripping all
+// other methods to blank lines so exact line numbers are preserved). Passing
+// methods are stored in the per-method cache; failing and timing-out methods
+// are reported with exact `<file>.vpr@<line>.1` positions so downstream CLI,
+// JSON, and SARIF diagnostics pinpoint the exact Gno function.
+func runBackendIsolated(vprPath, vpr, z3dir string, extra ...string) siliconResult {
+	spans := parseMethodBodies(vpr)
+	if len(spans) == 0 {
+		return backendRun(vprPath, z3dir, extra...)
+	}
+
+	skel := interfaceSkeleton(vpr, spans)
+	skelSum := sha256.Sum256([]byte(skel))
+	skelDigest := hex.EncodeToString(skelSum[:])
+	imgRef := backendImage()
+	baseName := filepath.Base(vprPath)
+
+	var stats []methodIsolationStat
+	var errorLines []string
+	var errCount int
+	var cachedCount, passedCount, failedCount, timeoutCount int
+
+	for _, sp := range spans {
+		key, keyOK := methodVerdictKey(backend, imgRef, z3dir, extra, skelDigest, sp.Name, sp.BodyText)
+		if keyOK && hasMethodCacheHit(key) {
+			cachedCount++
+			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "cached"})
+			continue
+		}
+
+		// Strip every bodied method EXCEPT sp.Name (exact line numbers preserved).
+		strip := make(map[string]bool, len(spans))
+		for _, other := range spans {
+			if other.Name != sp.Name {
+				strip[other.Name] = true
+			}
+		}
+		singleVpr := stripMethodBodies(vpr, spans, strip)
+		singlePath := strings.TrimSuffix(vprPath, ".vpr") + ".iso_" + sanitizeIdent(sp.Name) + ".vpr"
+		if err := os.WriteFile(singlePath, []byte(singleVpr), 0o644); err != nil {
+			return backendRun(vprPath, z3dir, extra...)
+		}
+
+		start := time.Now()
+		res := backendRun(singlePath, z3dir, extra...)
+		durMs := time.Since(start).Milliseconds()
+		_ = os.Remove(singlePath)
+
+		switch {
+		case res.timedOut:
+			timeoutCount++
+			errCount++
+			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "timeout", DurationMs: durMs})
+			errorLines = append(errorLines, fmt.Sprintf(
+				"  [%d] Verification of %s timed out after %dms. (%s@%d.1--%d.1)",
+				errCount-1, sp.Name, durMs, baseName, sp.HeadLine+1, sp.HeadLine+1))
+		case definiteResult(res) && strings.Contains(res.text, "successfully"):
+			passedCount++
+			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "passed", DurationMs: durMs})
+			if keyOK {
+				storeMethodCacheHit(key, sp.Name)
+			}
+		case definiteResult(res):
+			failedCount++
+			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "failed", DurationMs: durMs})
+			for _, line := range strings.Split(res.text, "\n") {
+				trimmed := strings.TrimSpace(line)
+				if trimmed == "" || strings.HasPrefix(trimmed, "Silicon found ") || strings.HasPrefix(trimmed, "Carbon found ") {
+					continue
+				}
+				// Rewrite isolated filename back to original vprPath basename so posRe / error reporting matches.
+				line = strings.ReplaceAll(line, filepath.Base(singlePath), baseName)
+				errorLines = append(errorLines, line)
+				if posRe.MatchString(line) {
+					errCount++
+				}
+			}
+		default:
+			failedCount++
+			errCount++
+			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "error", DurationMs: durMs})
+			errorLines = append(errorLines, fmt.Sprintf(
+				"  [%d] Backend did not report a definite result for %s (%dms). (%s@%d.1--%d.1)",
+				errCount-1, sp.Name, durMs, baseName, sp.HeadLine+1, sp.HeadLine+1))
+		}
+	}
+
+	var slowNotes []string
+	for _, st := range stats {
+		if st.Status == "timeout" || st.Status == "failed" || st.Status == "error" {
+			slowNotes = append(slowNotes, fmt.Sprintf("%s=%s(%dms)", st.Name, st.Status, st.DurationMs))
+		}
+	}
+	if len(slowNotes) > 0 {
+		fmt.Fprintf(cacheOut, "isolate: %d passed, %d cached, %d failed, %d timed out [%s]\n",
+			passedCount, cachedCount, failedCount, timeoutCount, strings.Join(slowNotes, ", "))
+	} else {
+		fmt.Fprintf(cacheOut, "isolate: %d passed, %d cached, 0 failed, 0 timed out\n",
+			passedCount, cachedCount)
+	}
+
+	if failedCount == 0 && timeoutCount == 0 {
+		return siliconResult{text: "Silicon finished verification successfully.\n", code: 0}
+	}
+	if errCount == 0 {
+		errCount = failedCount + timeoutCount
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "Silicon found %d errors.\n", errCount)
+	for _, l := range errorLines {
+		out.WriteString(l)
+		out.WriteByte('\n')
+	}
+	return siliconResult{text: out.String(), code: 1}
 }
