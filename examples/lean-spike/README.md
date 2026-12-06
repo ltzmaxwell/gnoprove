@@ -1,9 +1,11 @@
-# Lean 4 Companion: Nonlinear Gno DeFi Math & PR #6495 Interrealm Spec
+# Lean 4 Companion: Nonlinear DeFi Math, Whole PR #6495, Whole PR #6580 & PR #6062
 
-This standalone Lean 4 suite (zero Mathlib, zero `sorry`, zero warnings) covers two areas where **Lean 4** complements **gnoprove** (Viper/Silicon + Z3):
+This standalone Lean 4 suite (**94 public machine-checked theorems**, zero Mathlib, zero `sorry`, zero warnings; verified in CI via `lean -DwarningAsError=true`) covers the formal trust base complementing **gnoprove** (Viper/Silicon + Z3):
 
-1. **`GnoMath.lean`** — 14 pure nonlinear DeFi & realm math theorems (where SMT solvers like Z3 often stall on symbolic division or algebraic invariants).
-2. **`Interrealm6495.lean`** — 1-to-1 formalization of `gnovm/pkg/gnolang/callstart.go` from [gnolang/gno#6495](https://github.com/gnolang/gno/pull/6495) (`cross to write — four interrealm rules`, commit `ltzmaxwell/gno@970abea1f`), proving 10 VM-level write-isolation theorems (including formally closing both live-VM repros).
+1. **`GnoMath.lean`** (14 theorems) — pure nonlinear DeFi & realm math backing `speclib/math/defi.spec`.
+2. **`Interrealm6495.lean`** (31 theorems) — whole mechanization of [gnolang/gno#6495](https://github.com/gnolang/gno/pull/6495) (`callstart.go`, `lend.go`, `crossingfn.go`, transitive R2-save `Finalize`, `IsCurrent`/`Previous`/`Realm.Sub`, and `panic`/`recover` unwinding).
+3. **`InterrealmV3_6580.lean`** (39 theorems) — whole mechanization of [gnolang/gno#6580](https://github.com/gnolang/gno/pull/6580) (`interrealm_v3_static.md` §3–§11 + `interrealm_runtime.go` D1 `v3ReadOnly`/`v3Epoch`, transitive `stampCrossingValues`, `resolveV3ConcreteMethod` commit `7b40fb70`, transitive `0.10→0.9` D1 graph mark, and full core-calculus Subject Reduction, Write Isolation, Progress & Multi-Step Soundness).
+4. **`OriginSendBankerPin.lean`** (10 theorems) — formalization of `gnovm/adr/pr6062_originsend_banker_lifetime.md` (unstorability, cross-tx replay closure, payee-only counterexample, and treasury solvency).
 
 ## 1. `GnoMath.lean` (14 Nonlinear DeFi & Realm Math Theorems)
 
@@ -53,21 +55,28 @@ Separates the high-level **Security Goals (G1–G4)** and **Ergonomics Goals (E1
 | **E3 (Stdlib)** | `design_E3_stdlib_writes_caller_buffer` | Direct stdlib methods (`base64.Encode(dst, src)`) preserve `canWrite V`. |
 | **E4 (Crossing Closure)** | `design_E4_crossing_closure_writes_owner` | Calling a crossing closure of `V` with `cross` enters `canWrite V` from any caller (even foreign or `viewOnly`). |
 
-## 3. `InterrealmV3_6580.lean` (18 PR #6580 Static Type-Soundness & `0.9`↔`0.10` Seam Theorems)
+### Whole PR #6495 Runtime Layer (`Whole6495` in `Interrealm6495.lean`, 13 theorems)
 
-Machine-checks the core calculus, §7.1 Heap Invariants, and mixed `0.9`↔`0.10` version-seam guarantees of [gnolang/gno#6580](https://github.com/gnolang/gno/pull/6580) (`gnovm/adr/interrealm_v3_static.md`, head `ad6c0ff23`):
-
-| Law / Invariant | Theorem | What It Proves |
+| Subsystem | Theorems | What It Proves |
 | --- | --- | --- |
-| **Deep `ro`** | `ro_idempotent`, `ro_strips_mut`, `ro_preserves_esc`, `ro_deref_never_yields_mut` | Reading through any non-`mut` ref recursively strips `mut` and never produces a writable ref. |
-| **Laws B1, B2, R3** | `crossable_no_mut`, `crossable_escapes`, `crossable_no_realm_struct` | Crossable types carry no `mut`, no `scoped`/`realm`, and no realm-pinned struct values. |
-| **Boundary Soundness** | `crossable_survives_realm_switch` | Any `Crossable` value typed under caller `R1` stays validly typed under ANY callee `R2` — proving cross-realm isolation without Rust lifetime parameters. |
-| **Fresh Allocation** | `alloc_fresh_preserves_invariants` | `new(T)` yields `ref .mut` safely in any mode (including `RO`) and preserves `HeapWellFormed`. |
-| **Main Security** | `mut_write_only_touches_owner_or_fresh` | Every well-typed `mut` write only mutates `{Ract, fresh}` and preserves Scoped-Confinement. |
-| **Bucket B** | `checked_mut_assert_sound` | `v.(mut *T)` on `any .mut` with the $O(1)$ runtime owner+type check is sound (`any .ro` is statically rejected). |
-| **R2 + R4 Unified** | `scoped_fn_cannot_escape_to_heap` | `fn .scoped` cannot enter the heap or cross B2, replacing `lend.go` statically. |
-| **D1 Read-Only Mark (`0.10→0.9`)** | `d1_mark_blocks_v09_write`, `d1_mark_preserves_other_objects`, `d1_mark_idempotent`, `v09_write_respects_owner_and_d1` | D1 marking a `0.10` read-only object crossing into `0.9` blocks every `0.9` write under any active realm, frames all other objects, and is idempotent across re-crossings. |
-| **Crossing Stamp (`0.9→0.10`)** | `seam_09_to_010_mut_sound`, `foreign_stamp_cannot_forge_mut` | Objects passing the `0.9→0.10` Crossing Stamp + owner + D1 guard satisfy §7.1 Mut-Ownership, and a foreign-stamped non-fresh object can never forge `mut` authority in another `0.10` realm. |
+| **`lend.go` Loan Table & Unwinding** | `lend_truncate_preserves_invariant`, `lend_popped_frame_loan_dead`, `lend_preserved_for_outer_frame`, `lend_crossing_epoch_blocks_reentry`, `lend_viewonly_never_live`, `lend_handoff_kills_captured_loans` | `truncateFrames` (normal `ret`, `panic`/`recover`, `goto`) preserves `LoansInvariant` and permanently kills popped loans while keeping outer loans intact; crossing epochs and `viewOnly` disable outer loans; `handOffLends` / `dropCapturedLends` kills all transitively captured loans. |
+| **`crossingfn.go` & `extractCallFacts`** | `calledByValue_exact_classification`, `extractCallFacts_borrow_sound` | Exact AST call-site classification and concrete fact extraction discharging `assertBorrowedRealm` directly from `PkgStore`. |
+| **Transitive R2-Save `Finalize`** | `r2_save_transitive_blocks_smuggling`, `r2_save_taint_monotone` | Any `viewOnly`-tainted descendant at arbitrary depth blocks committing an ancestor container to stored state. |
+| **`IsCurrent`, `Realm.Sub` & End-to-End** | `subrealm_distinct_authority`, `popped_crossing_frame_not_current`, `whole_6495_end_to_end_soundness` | Sub-realms have disjoint write authority, popped crossing frames fail `IsCurrent`, and `WholeInvariant` (G1 + `LoansInvariant`) holds across arbitrary multi-step traces including `panicUnwind`. |
+
+## 3. `InterrealmV3_6580.lean` (39 PR #6580 Static Type-Soundness, Runtime Seam & Core Calculus Theorems)
+
+Machine-checks the core calculus, §7.1 Heap Invariants, `interrealm_runtime.go` (commit `7b40fb70`), and mixed `0.9`↔`0.10` version-seam guarantees of [gnolang/gno#6580](https://github.com/gnolang/gno/pull/6580):
+
+| Law / Layer | Theorems | What It Proves |
+| --- | --- | --- |
+| **Deep `ro` & Laws B1/B2/R3** | `ro_idempotent`, `ro_strips_mut`, `ro_preserves_esc`, `crossable_no_mut`, `crossable_escapes`, `crossable_no_realm_struct`, `ro_deref_never_yields_mut` | Deep read-only projection strips all `mut`; `Crossable` carries no `mut`, no `scoped`/`realm`, and no realm-pinned struct values. |
+| **Boundary, Alloc, Write, Bucket B & `scoped`** | `crossable_survives_realm_switch`, `alloc_fresh_preserves_invariants`, `mut_write_only_touches_owner_or_fresh`, `checked_mut_assert_sound`, `scoped_fn_cannot_escape_to_heap` | Cross-realm soundness without Rust lifetimes, fresh allocation in any mode, `{Ract, fresh}` write isolation, Bucket B `v.(mut *T)`, and `fn .scoped` non-escape. |
+| **Single-Object & Graph `0.9`↔`0.10` Seam** | `d1_mark_blocks_v09_write`, `d1_mark_preserves_other_objects`, `d1_mark_idempotent`, `v09_write_respects_owner_and_d1`, `seam_09_to_010_mut_sound`, `foreign_stamp_cannot_forge_mut`, `d1_graph_blocks_all_reachable_v09_writes`, `d1_graph_preserves_unreachable` | Single-object and transitive graph D1 marks block aliased `0.9` writes at any depth while framing unreachable objects; Crossing Stamp prevents foreign `mut` forgery. |
+| **Exact D1 (`v3ReadOnly` + `v3Epoch`)** | `d1_v3ReadOnly_blocks_stored_and_old_fresh`, `d1_v3ReadOnly_allows_local_scratch`, `d1_postinit_immutable_pkg_rejected`, `d1_checkMutAssertOwner_sound` | Exact mirror of `checkMutAssertOwner` (`interrealm_runtime.go:205`): blocks stored/prior-epoch objects in `v3ReadOnly`, allows local scratch in current `v3Epoch`, rejects post-init `/p/`. |
+| **Transitive `stampCrossingValues` (§7.2)** | `stamp_graph_closes_all_reachable_fresh`, `stamp_graph_blocks_foreign_adoption`, `stamp_graph_preserves_unreachable` | Worklist graph stamping eliminates all reachable unstamped fresh objects at arbitrary depth, closing §7.2 foreign adoption escapes. |
+| **`resolveV3ConcreteMethod` (Commit `7b40fb70`)** | `resolvePathMut_iff`, `resolvePathMut_nonmut_embed_blocks_mut_recv` | `pathMut` holds iff root is `mut` AND every embedded pointer hop is `mut`; any non-`mut` embedded pointer rejects `mut`-receiver dispatch. |
+| **Full Core Calculus (Preservation, Progress & Multi-Step)** | `valTyped_ro_projection`, `valTyped_monotone_heap`, `exprTyped_monotone_value_write`, `coreStep_write_isolation_and_extends`, `ro_esc_survives_realm_switch`, `valTyped_from_none`, `step_preserves_typing_and_heap`, `expr_progress`, `multistep_foreign_realm_immutable`, `multistep_scoped_confinement` | Full small-step operational semantics (`CoreStep`/`CoreMultiStep`) covering `alloc`, `ro`/`mut` read, `mut` write, `crossCall`, `upcastAny`, Bucket B `assertMut`, `mut` interface dispatch, and `panic`/`recover` — proving **Subject Reduction**, **Progress**, **Multi-Step Foreign Realm Immutability**, and **Multi-Step Scoped-Confinement**. |
 
 ## 4. `OriginSendBankerPin.lean` (10 PR #6062 OriginSend Banker Lifetime & Solvency Theorems)
 
