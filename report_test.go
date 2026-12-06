@@ -198,7 +198,7 @@ func TestSingleFileSiblingImplied(t *testing.T) {
 // The scripts pick up the Linux Z3 get-z3.sh fetches, and the quickstart
 // fetches it in one command while staying short.
 func TestScriptsUseHostZ3(t *testing.T) {
-	for _, f := range []string{"measure.sh", "check-quickstart.sh", "check-faults.sh"} {
+	for _, f := range []string{"scripts/measure.sh", "scripts/check-quickstart.sh", "scripts/check-faults.sh"} {
 		b, err := os.ReadFile(f)
 		if err != nil || !strings.Contains(string(b), "GNOPROVE_Z3:-$HOME/.gnoprove/z3") || !strings.Contains(string(b), "-z3 ") {
 			t.Errorf("%s: does not pass the fetched Z3 (%v)", f, err)

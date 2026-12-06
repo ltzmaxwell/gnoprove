@@ -26,8 +26,11 @@ func TestMCPHandshakeAndHostCmd(t *testing.T) {
 		t.Fatalf("want 5 responses (notification skipped), got %d:\n%s", len(lines), out.String())
 	}
 
-	// Verify tools/list returned all 4 tools with destructiveHint=false.
-	for _, want := range []string{`"gnoprove_verify"`, `"run_host_cmd"`, `"start_job"`, `"poll_job"`, `"destructiveHint":false`} {
+	// Verify tools/list returned all 5 tools with destructiveHint=false and new options.
+	for _, want := range []string{
+		`"gnoprove_verify"`, `"gnoprove_init_spec"`, `"run_host_cmd"`, `"start_job"`, `"poll_job"`,
+		`"destructiveHint":false`, `"isolate_methods"`, `"incremental"`, `"check_overflow"`,
+	} {
 		if !strings.Contains(lines[1], want) {
 			t.Errorf("tools/list missing %s: %s", want, lines[1])
 		}
