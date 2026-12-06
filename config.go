@@ -460,7 +460,7 @@ func resolveConfigTargets(cfg *projectConfig, configPath string, cliOverrides ta
 // runConfig executes every [[target]] in gnoprove.toml sequentially (never
 // running two Silicon containers concurrently) and emits either a human
 // summary table, a merged SARIF 2.1.0 report, or a structured JSON suite report.
-func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin string, outputJSON, asSARIF bool, stdout, stderr io.Writer) int {
+func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin string, outputJSON, asSARIF bool, reportMD string, stdout, stderr io.Writer) int {
 	cfg, err := loadProjectConfig(configPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "gnoprove: %v\n", err)
@@ -549,6 +549,15 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 		suite.Verdict = "failed"
 	} else {
 		suite.Verdict = "passed"
+	}
+	for i := range suite.Targets {
+		enrichReportDiagnostics(&suite.Targets[i].Report)
+	}
+	if reportMD != "" {
+		md := renderMarkdownReport(sarifReports, fmt.Sprintf("gnoprove Audit (%s)", filepath.ToSlash(configPath)))
+		if err := os.WriteFile(reportMD, []byte(md), 0o644); err != nil {
+			fmt.Fprintf(stderr, "gnoprove: write -report-md %s: %v\n", reportMD, err)
+		}
 	}
 
 	if asSARIF {

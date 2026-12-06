@@ -150,7 +150,9 @@ runs:
       shell: bash
       run: |
         set +e
-        ARGS=(-sarif)
+        SUMMARY_MD="${RUNNER_TEMP}/gnoprove-summary.md"
+        rm -f "$SUMMARY_MD"
+        ARGS=(-sarif -report-md "$SUMMARY_MD")
         if [ -n "${{ inputs.config }}" ]; then
           ARGS+=(-config "${{ inputs.config }}")
           if [ "${{ inputs.warm }}" = "true" ]; then
@@ -190,6 +192,9 @@ runs:
           fi
           "$GNOPROVE_BIN" "${ARGS[@]}" "${{ inputs.target }}" > "${{ inputs.sarif-file }}"
           CODE=$?
+        fi
+        if [ -f "$SUMMARY_MD" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          cat "$SUMMARY_MD" >> "$GITHUB_STEP_SUMMARY"
         fi
         if [ "${{ inputs.warm }}" = "true" ]; then
           "$GNOPROVE_BIN" -warm-stop >/dev/null 2>&1 || true

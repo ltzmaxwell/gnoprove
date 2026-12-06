@@ -131,7 +131,7 @@ allow_fail = true
 	// 1. Merged SARIF mode: exit 0 because target 2 has allow_fail = true,
 	//    but SARIF still contains the strict_ai finding from bad.gno.
 	var sarifOut, sarifErr bytes.Buffer
-	rc := runConfig(cfgPath, targetOptions{}, "", "", false, true, &sarifOut, &sarifErr)
+	rc := runConfig(cfgPath, targetOptions{}, "", "", false, true, "", &sarifOut, &sarifErr)
 	if rc != 0 {
 		t.Fatalf("expected exit 0 with allow_fail=true, got %d (stderr=%s)", rc, sarifErr.String())
 	}
@@ -152,7 +152,7 @@ allow_fail = true
 		t.Fatal(err)
 	}
 	var jsonOut, jsonErr bytes.Buffer
-	rc2 := runConfig(cfgPath, targetOptions{}, "", "", true, false, &jsonOut, &jsonErr)
+	rc2 := runConfig(cfgPath, targetOptions{}, "", "", true, false, "", &jsonOut, &jsonErr)
 	if rc2 == 0 {
 		t.Fatalf("expected non-zero exit when required target fails strict_ai")
 	}

@@ -1,0 +1,27 @@
+name: action-smoke
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-config-action:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify reusable GitHub Action end-to-end with gnoprove.toml
+        uses: ./
+        with:
+          config: examples/ai-workflow/grant_vesting/gnoprove.toml
+          version: source
+          upload-sarif: 'false'
+          sarif-file: grant-vesting.sarif
+
+      - name: Confirm valid SARIF 2.1.0 output
+        run: |
+          python3 -c "import json; d=json.load(open('grant-vesting.sarif')); assert d['version']=='2.1.0' and d['runs'][0]['properties']['verdict']=='passed'; print('Action smoke test PASSED:', d['runs'][0]['properties'])"

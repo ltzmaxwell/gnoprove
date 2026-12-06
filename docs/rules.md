@@ -93,6 +93,9 @@ This is the single central reference for every `gnoprove` CLI flag and verificat
 | **`-warm` / `-warm-stop`** | Normally each run boots a fresh Docker container and starts the Java verifier from scratch. `-warm` keeps one container alive in the background (~2–3x faster repeat runs); `-warm-stop` shuts it down. |
 | **`-incremental`** | Caches proofs per function: when you edit one function's body without changing contracts, only that function is re-verified while unchanged functions are skipped cleanly. |
 | **`-isolate-methods`** | Verifies each function individually so if one complex function times out, you see **which exact function** stalled while all other functions still report pass/fail and populate the cache. |
+| **`-local`** | Runs Silicon directly on your host JVM + host Z3 (`sh get-solver.sh`) with **zero Docker daemon** required. |
+| **`-doctor`** | Checks your local machine for Go, Docker, pinned Z3, native `-local` solver, `gno` CLI, `GNOROOT`, and Lean 4, printing exact 1-line fix commands for anything missing. |
+| **`-report-md <file.md>`** | Writes a GitHub-ready Markdown audit summary with root-cause triage badges (`confirmed_bug`, `overflow_risk`, `missing_permission`, etc.) and collapsible step-by-step counterexample traces. |
 | **`-sarif`** | Outputs **SARIF 2.1.0** — the standard JSON security-report format used by GitHub Code Scanning so bugs appear as inline alerts on PR diffs. |
 | **`-output-json`** | Prints a clean machine-readable JSON summary (`verdict`, `diagnostics[]`, `where`, `hint`) on `stdout` for scripts and AI agents. |
 | **`-repro` / `-repro-run`** | Turns failing solver counterexamples into a runnable `<file>_repro_test.gno` test (`-repro-run` also executes it on the real GnoVM via `gno test` to confirm the bug triggers at runtime). |

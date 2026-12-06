@@ -43,7 +43,9 @@ jobs:
           go build -o gnoprove .
           go vet .
       - name: unit and translation tests (no Docker)
-        run: go test -short -timeout 30m .
+        env:
+          GOMEMLIMIT: 6GiB
+        run: go test -short -timeout 30m . ./cmd/gnoprove-mcp
       - name: speclib VM oracle premises
         run: sh scripts/check-premises.sh
       - name: spec reference, coverage, verbatim, and corpus checks
@@ -233,9 +235,10 @@ jobs:
           lean --version
           for f in examples/lean-spike/*.lean; do
             echo "Checking $f..."
-            lean "$f"
+            out=$(lean -DwarningAsError=true "$f" 2>&1)
+            if [ -n "$out" ]; then
+              echo "$out"
+              echo "::error::Lean 4 emitted output/warnings for $f"
+              exit 1
+            fi
           done
-          if grep -nE '\bsorry\b' examples/lean-spike/*.lean; then
-            echo "::error::Found sorry in Lean 4 proof suite"
-            exit 1
-          fi
