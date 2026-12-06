@@ -16,15 +16,18 @@ import (
 // reproCase is one concrete counterexample extracted from a failing Silicon
 // assertion, ready to be rendered as a runnable Gno unit test.
 type reproCase struct {
-	Method    string
-	GnoFunc   string
-	Line      int
-	Assertion string
-	Where     string
-	Params    []reproBinding
-	Globals   []reproBinding
-	Receiver  *reproRecv
-	IsPanic   bool
+	Method       string
+	GnoFunc      string
+	Line         int
+	Assertion    string
+	CheckExpr    string // optional Gno-expressible contract assertion (e.g. "claimed <= totalGrant")
+	NeedsResult  bool   // true when CheckExpr references `result` (single return value)
+	IsCrossing   bool   // true when the target function takes a leading `realm` parameter
+	Where        string
+	Params       []reproBinding
+	Globals      []reproBinding
+	Receiver     *reproRecv
+	IsPanic      bool
 }
 
 type reproBinding struct {
@@ -88,6 +91,10 @@ func extractReproCase(sc *cxScope, vpr, errLine string, after []string) (reproCa
 		Where:     where,
 		IsPanic:   strings.Contains(errLine, "write check") || strings.Contains(errLine, "Division by zero") || strings.Contains(errLine, "panic"),
 	}
+	if checkExpr, needsRes := extractGnoCheckExpr(errLine, len(fn.rtypes) == 1); checkExpr != "" {
+		rc.CheckExpr = checkExpr
+		rc.NeedsResult = needsRes
+	}
 	if pos := sc.pos[method]; pos != "" {
 		if _, lnStr, ok := strings.Cut(pos, ":"); ok {
 			rc.Line = atoiOr(lnStr)
@@ -130,11 +137,16 @@ func extractReproCase(sc *cxScope, vpr, errLine string, after []string) (reproCa
 		}
 	}
 
+	unnamedIdx := 0
 	for _, p := range paramNames {
 		if isMethod && p == recvName {
 			continue
 		}
 		ty := fn.typ[p]
+		if ty == "realm" {
+			rc.IsCrossing = true
+			continue
+		}
 		// Prefer entry value old(p) when parameter was mutated in the body.
 		val := vals["old("+p+")"]
 		if val == "" {
@@ -149,7 +161,12 @@ func extractReproCase(sc *cxScope, vpr, errLine string, after []string) (reproCa
 		} else {
 			val = typedGnoLiteral(val, ty)
 		}
-		rc.Params = append(rc.Params, reproBinding{Name: p, Type: ty, Value: val})
+		varName := p
+		if varName == "_" || varName == "" {
+			varName = fmt.Sprintf("arg%d", unnamedIdx)
+			unnamedIdx++
+		}
+		rc.Params = append(rc.Params, reproBinding{Name: varName, Type: ty, Value: val})
 	}
 
 	// Collect package globals (prefer old(g) as entry state).
@@ -229,7 +246,11 @@ func renderReproTest(pkgName string, cases []reproCase) string {
 		}
 		fmt.Fprintf(&b, "// Failing assertion: %s\n", c.Assertion)
 		fmt.Fprintf(&b, "// Counterexample: %s\n", c.Where)
-		fmt.Fprintf(&b, "func %s(t *testing.T) {\n", testName)
+		if c.IsCrossing {
+			fmt.Fprintf(&b, "func %s(cur realm, t *testing.T) {\n", testName)
+		} else {
+			fmt.Fprintf(&b, "func %s(t *testing.T) {\n", testName)
+		}
 		for _, g := range c.Globals {
 			fmt.Fprintf(&b, "\t%s = %s\n", g.Name, g.Value)
 		}
@@ -250,12 +271,26 @@ func renderReproTest(pkgName string, cases []reproCase) string {
 			}
 		}
 		var args []string
+		if c.IsCrossing {
+			args = append(args, "cross(cur)")
+		}
 		for _, p := range c.Params {
 			fmt.Fprintf(&b, "\t%s := %s\n", p.Name, p.Value)
 			args = append(args, p.Name)
 		}
 		fmt.Fprintf(&b, "\t// Invoke with counterexample inputs (check postcondition / panic behavior):\n")
-		fmt.Fprintf(&b, "\t%s(%s)\n", callPrefix, strings.Join(args, ", "))
+		if c.CheckExpr != "" {
+			if c.NeedsResult {
+				fmt.Fprintf(&b, "\tresult := %s(%s)\n", callPrefix, strings.Join(args, ", "))
+			} else {
+				fmt.Fprintf(&b, "\t%s(%s)\n", callPrefix, strings.Join(args, ", "))
+			}
+			fmt.Fprintf(&b, "\tif !(%s) {\n", c.CheckExpr)
+			fmt.Fprintf(&b, "\t\tt.Fatalf(\"counterexample broke contract: %s\")\n", strings.ReplaceAll(c.CheckExpr, `"`, `\"`))
+			fmt.Fprintf(&b, "\t}\n")
+		} else {
+			fmt.Fprintf(&b, "\t%s(%s)\n", callPrefix, strings.Join(args, ", "))
+		}
 		b.WriteString("}\n\n")
 	}
 	return b.String()
@@ -344,10 +379,14 @@ func runReproOnGnoVM(gnoBin string, paths []string, reproPath string) (status, o
 	defer os.RemoveAll(tmpDir)
 
 	pkgName := "repro"
+	isRealm := false
 	for _, p := range paths {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return "compile_error", err.Error()
+		}
+		if strings.Contains(string(data), " realm") {
+			isRealm = true
 		}
 		if pkgName == "repro" {
 			fset := token.NewFileSet()
@@ -366,7 +405,11 @@ func runReproOnGnoVM(gnoBin string, paths []string, reproPath string) (status, o
 	if err := os.WriteFile(filepath.Join(tmpDir, filepath.Base(reproPath)), reproData, 0o644); err != nil {
 		return "compile_error", err.Error()
 	}
-	gnomod := fmt.Sprintf("module = \"gno.land/p/gnoprove/%s\"\ngno = \"0.9\"\n", pkgName)
+	modKind := "p"
+	if isRealm {
+		modKind = "r"
+	}
+	gnomod := fmt.Sprintf("module = \"gno.land/%s/gnoprove/%s\"\ngno = \"0.9\"\n", modKind, pkgName)
 	if err := os.WriteFile(filepath.Join(tmpDir, "gnomod.toml"), []byte(gnomod), 0o644); err != nil {
 		return "compile_error", err.Error()
 	}
@@ -394,4 +437,60 @@ func runReproOnGnoVM(gnoBin string, paths []string, reproPath string) (status, o
 		return "confirmed_bug", text
 	}
 	return "compile_error", text
+}
+
+// extractGnoCheckExpr extracts a standalone Gno boolean assertion from a
+// Silicon failure line such as "Assertion globals().glob_claimed <= globals().glob_totalGrant might not hold."
+// Returns ("", false) whenever the assertion uses Viper-only constructs (old,
+// quantifiers, permissions, implications) or cannot be parsed as valid Go/Gno.
+func extractGnoCheckExpr(errLine string, singleReturn bool) (expr string, needsResult bool) {
+	// Only check postcondition / assertion failures, not precondition/panic/division failures.
+	if !strings.Contains(errLine, "Postcondition") {
+		return "", false
+	}
+	const prefix = "Assertion "
+	const suffix = " might not hold."
+	i := strings.Index(errLine, prefix)
+	if i < 0 {
+		return "", false
+	}
+	rest := errLine[i+len(prefix):]
+	j := strings.Index(rest, suffix)
+	if j < 0 {
+		return "", false
+	}
+	raw := strings.TrimSpace(humanizeViper(rest[:j]))
+	if raw == "" || raw == "false" || raw == "true" {
+		return "", false
+	}
+	for _, bad := range []string{
+		"old(", "forall ", "exists ", "acc(", "==>", "globals(", "::",
+		"unfolding ", "Seq(", "Set(", "Map(", "null", "|", "perm(", "wildcard",
+		"read(", "owns(", "reads(", "res1", "res2",
+	} {
+		if strings.Contains(raw, bad) {
+			return "", false
+		}
+	}
+	if strings.Contains(raw, "res0") {
+		if !singleReturn {
+			return "", false
+		}
+		raw = strings.ReplaceAll(raw, "res0", "result")
+		needsResult = true
+	}
+	if strings.Contains(raw, "result") {
+		if !singleReturn {
+			return "", false
+		}
+		needsResult = true
+	}
+	// Require a comparison/boolean operator so we don't assert arbitrary values.
+	if !strings.ContainsAny(raw, "<>=") && !strings.HasPrefix(raw, "!") {
+		return "", false
+	}
+	if _, err := parser.ParseExpr(raw); err != nil {
+		return "", false
+	}
+	return raw, needsResult
 }

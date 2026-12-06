@@ -289,6 +289,9 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 		if fn, ok := x.Fun.(*ast.Ident); ok && (fn.Name == "unfolding" || fn.Name == "oldAt") && len(x.Args) == 2 {
 			return s.typeOfSpec(x.Args[1])
 		}
+		if fn, ok := x.Fun.(*ast.Ident); ok && fn.Name == "__quant__" && len(x.Args) == 1 {
+			return types.Typ[types.Bool]
+		}
 		// len and cap are int, so C of nopanic if wraps len(s) + k like the VM.
 		if fn, ok := x.Fun.(*ast.Ident); ok && (fn.Name == "len" || fn.Name == "cap") && len(x.Args) == 1 && s.builtinName(fn.Name) {
 			return types.Typ[types.Int]
@@ -1608,6 +1611,16 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 			s.owe(fmt.Sprintf("(%s ==> %s)", a, db))
 		}
 		return fmt.Sprintf("(%s ==> %s)", a, b)
+	case name == "__quant__" && len(args) == 1:
+		bl, ok := args[0].(*ast.BasicLit)
+		if !ok {
+			return s.fail("invalid nested quantifier")
+		}
+		inner, err := strconv.Unquote(bl.Value)
+		if err != nil {
+			return s.fail("invalid nested quantifier: %v", err)
+		}
+		return s.text(inner)
 	case name == "unfolding" && len(args) == 2:
 		p, dp := s.sub(args[0])
 		s.owe(dp)
@@ -1891,7 +1904,7 @@ func triggerlessCall(x *ast.CallExpr) bool {
 		return false
 	}
 	switch id.Name {
-	case "implies", "len", "cap", "acc", "accAll", "old", "oldAt", "view", "perm", "unfolding":
+	case "implies", "len", "cap", "acc", "accAll", "old", "oldAt", "view", "perm", "unfolding", "__quant__":
 		return true
 	}
 	return false
@@ -1945,7 +1958,7 @@ func sameKindConv(to, from types.Type) bool {
 
 // ghostWords are the calls a specification reads as its own, never as a
 // conversion to a type of that name.
-var ghostWords = map[string]bool{"any": true, "implies": true, "old": true, "acc": true, "accAll": true, "len": true, "has": true, "ite": true, "view": true, "unfolding": true, "oldAt": true,
+var ghostWords = map[string]bool{"any": true, "implies": true, "old": true, "acc": true, "accAll": true, "len": true, "has": true, "ite": true, "view": true, "unfolding": true, "oldAt": true, "__quant__": true,
 	"strLtIrreflF": true, "strLtTransF": true, "strLtTotalF": true}
 
 // localGoType types a body local for a ghost statement: from `x := e`
