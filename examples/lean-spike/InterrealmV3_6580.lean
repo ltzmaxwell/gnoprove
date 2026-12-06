@@ -4,7 +4,7 @@
   Machine-checks the formal core calculus & heap invariants in
   `gnovm/adr/interrealm_v3_static.md` (§6–§7, head `gnolang/gno@ad6c0ff23`).
 
-  Proves 12 theorems (pure Lean 4 core, zero Mathlib, zero `sorry`, zero warnings):
+  Proves 18 theorems (pure Lean 4 core, zero Mathlib, zero `sorry`, zero warnings):
     1. `ro_idempotent`                      — `ro (ro τ) = ro τ`
     2. `ro_strips_mut`                      — `hasMut (ro τ) = false` (deep read-only)
     3. `ro_preserves_esc`                   — `Esc (ro τ) = Esc τ`
@@ -21,7 +21,17 @@
    10. `ro_deref_never_yields_mut`          — Reading through `ref .ro` never produces `mut`
    11. `checked_mut_assert_sound`           — Bucket B `v.(mut *T)` on `any .mut` is sound
    12. `scoped_fn_cannot_escape_to_heap`    — `fn .scoped` (callbacks & mut method values)
-                                              cannot be stored in heap or cross B2 boundary
+                                              cannot be stored in heap or cross B2
+   13. `d1_mark_blocks_v09_write`           — Mixed 0.10→0.9 seam: D1 read-only mark blocks
+                                              all 0.9 writes under ANY active realm
+   14. `d1_mark_preserves_other_objects`    — D1 marking `o` leaves every `k ≠ o` untouched
+   15. `d1_mark_idempotent`                 — Re-crossing a D1-marked object is idempotent
+   16. `v09_write_respects_owner_and_d1`    — Every permitted 0.9 write touches only unmarked
+                                              `{Ract, fresh}` objects
+   17. `seam_09_to_010_mut_sound`           — 0.9→0.10 Crossing Stamp + owner + D1 guard
+                                              establishes valid `0.10` `ref .mut τ`
+   18. `foreign_stamp_cannot_forge_mut`     — Foreign-stamped non-fresh 0.9 object can never
+                                              forge `mut` authority in another 0.10 realm boundary
 
   Verify with:
     lean examples/lean-spike/InterrealmV3_6580.lean
@@ -300,5 +310,119 @@ theorem checked_mut_assert_sound
 theorem scoped_fn_cannot_escape_to_heap (a r : Ty) :
     Esc (.fn .scoped a r) = false ∧ Crossable (.fn .scoped a r) = false := by
   simp [Esc, Crossable]
+
+/-! ### 4. Mixed `0.9` ↔ `0.10` Version Seam (D1 Read-Only Mark & Crossing Stamp) -/
+
+/-- Language version of a Gno package/realm at the transition seam. -/
+inductive GnoVer where
+  | v09
+  | v010
+  deriving DecidableEq, Repr
+
+/-- Seam-extended heap object carrying:
+    - `d1RoMark`: dynamic D1 read-only mark applied when a `0.10` read-only ref crosses to `0.9`
+    - `stamp`: Crossing Stamp recording the realm authority under which the object crossed. -/
+structure SeamHeapObj where
+  base     : HeapObj
+  d1RoMark : Bool
+  stamp    : Option RealmId
+  deriving DecidableEq, Repr
+
+abbrev SeamHeap := ObjId → Option SeamHeapObj
+
+/-- Project a `SeamHeap` to the core `0.10` `Heap` (forgetting dynamic seam metadata). -/
+def SeamHeap.toCore (SH : SeamHeap) : Heap :=
+  fun o => (SH o).map (·.base)
+
+/-- D1 boundary mark applied when a `0.10` read-only reference crosses into unannotated `0.9` code. -/
+def markD1 (SH : SeamHeap) (o : ObjId) : SeamHeap :=
+  fun k =>
+    if k == o then
+      (SH k).map fun obj => { obj with d1RoMark := true }
+    else
+      SH k
+
+/-- Dynamic `0.9` write check: owner must be writable AND the D1 read-only mark must be false. -/
+def v09CanWrite (Ract : Option RealmId) (obj : SeamHeapObj) : Prop :=
+  ownerWritable Ract obj.base.owner ∧ obj.d1RoMark = false
+
+/-- Seam guard at `0.9 → 0.10` boundary for admitting a value as `ref .mut τ` in `0.10`:
+    requires exact type match, unmarked D1 bit, and either `fresh` ownership or a
+    Crossing Stamp matching the active `0.10` realm `Ract` and object owner. -/
+def v09To010MutGuard (Ract : Option RealmId) (obj : SeamHeapObj) (τ : Ty) : Prop :=
+  obj.base.ty = τ ∧
+  obj.d1RoMark = false ∧
+  (obj.base.owner = .fresh ∨
+    (∃ r, Ract = some r ∧ obj.base.owner = .real r ∧ obj.stamp = some r))
+
+/-- **Theorem 13 (D1 Read-Only Mark Blocks All `0.9` Writes)**:
+    After `markD1` marks object `o` crossing `0.10 → 0.9`, no `0.9` code can write `o`
+    under ANY active realm `Ract` (even if `0.9` executes in the owning realm). -/
+theorem d1_mark_blocks_v09_write
+    (SH : SeamHeap) (Ract : Option RealmId) (o : ObjId) (obj : SeamHeapObj)
+    (hlookup : SH o = some obj) :
+    ∀ obj', markD1 SH o o = some obj' → ¬ v09CanWrite Ract obj' := by
+  intro obj' h' hwrite
+  simp [markD1, hlookup] at h'
+  subst h'
+  exact Bool.noConfusion hwrite.2
+
+/-- **Theorem 14 (D1 Framing)**:
+    Applying `markD1` to object `o` leaves every distinct object `k ≠ o` completely untouched. -/
+theorem d1_mark_preserves_other_objects
+    (SH : SeamHeap) (o k : ObjId) (hne : k ≠ o) :
+    markD1 SH o k = SH k := by
+  simp [markD1, hne]
+
+/-- **Theorem 15 (D1 Idempotence)**:
+    Crossing a D1-marked object through additional `0.9` boundaries is idempotent. -/
+theorem d1_mark_idempotent (SH : SeamHeap) (o : ObjId) :
+    markD1 (markD1 SH o) o = markD1 SH o := by
+  funext k
+  by_cases h : k = o
+  · subst h
+    cases hk : SH k <;> simp [markD1, hk]
+  · simp [markD1, h]
+
+/-- **Theorem 16 (`0.9` Runtime Write Isolation)**:
+    Every write allowed by `v09CanWrite` only mutates an unmarked object owned by
+    `{Ract, fresh}`, never a D1-protected `0.10` object and never a foreign realm's state. -/
+theorem v09_write_respects_owner_and_d1
+    (Ract : Option RealmId) (obj : SeamHeapObj)
+    (hw : v09CanWrite Ract obj) :
+    ownerWritable Ract obj.base.owner ∧ obj.d1RoMark = false :=
+  hw
+
+/-- **Theorem 17 (`0.9 → 0.10` Seam Re-Entry Soundness)**:
+    Any object passing `v09To010MutGuard` at the `0.9 → 0.10` boundary enters `0.10`
+    as a validly typed `ref .mut τ` under the core §7.1 Mut-Ownership invariant. -/
+theorem seam_09_to_010_mut_sound
+    (SH : SeamHeap) (Ract : Option RealmId) (o : ObjId) (obj : SeamHeapObj) (τ : Ty)
+    (hlookup : SH o = some obj)
+    (hguard : v09To010MutGuard Ract obj τ) :
+    ValTyped SH.toCore Ract (.vRef o) (.ref .mut τ) := by
+  rcases hguard with ⟨hty, _, hown⟩
+  have hcore : SH.toCore o = some obj.base := by
+    simp [SeamHeap.toCore, hlookup]
+  refine .tRefMut o obj.base τ hcore hty ?_
+  rcases hown with hfresh | ⟨r, hr, hreal, _⟩
+  · exact Or.inl hfresh
+  · exact Or.inr ⟨r, hr, hreal⟩
+
+/-- **Theorem 18 (Crossing Stamp Anti-Forgery)**:
+    A non-fresh `0.9` object stamped by realm `R1 ≠ R2` can NEVER pass
+    `v09To010MutGuard (some R2)` to obtain `mut` authority inside realm `R2`. -/
+theorem foreign_stamp_cannot_forge_mut
+    (R1 R2 : RealmId) (hne : R1 ≠ R2) (obj : SeamHeapObj) (τ : Ty)
+    (hnotFresh : obj.base.owner ≠ .fresh)
+    (hstamp : obj.stamp = some R1) :
+    ¬ v09To010MutGuard (some R2) obj τ := by
+  intro ⟨_, _, hown⟩
+  rcases hown with hfresh | ⟨r, hr, _, hsr⟩
+  · exact hnotFresh hfresh
+  · cases hr
+    rw [hstamp] at hsr
+    cases hsr
+    exact hne rfl
 
 end InterrealmV3

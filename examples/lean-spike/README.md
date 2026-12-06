@@ -53,9 +53,9 @@ Separates the high-level **Security Goals (G1–G4)** and **Ergonomics Goals (E1
 | **E3 (Stdlib)** | `design_E3_stdlib_writes_caller_buffer` | Direct stdlib methods (`base64.Encode(dst, src)`) preserve `canWrite V`. |
 | **E4 (Crossing Closure)** | `design_E4_crossing_closure_writes_owner` | Calling a crossing closure of `V` with `cross` enters `canWrite V` from any caller (even foreign or `viewOnly`). |
 
-## 3. `InterrealmV3_6580.lean` (12 PR #6580 Static Type-Soundness Theorems)
+## 3. `InterrealmV3_6580.lean` (18 PR #6580 Static Type-Soundness & `0.9`↔`0.10` Seam Theorems)
 
-Machine-checks the core calculus and §7.1 Heap Invariants of [gnolang/gno#6580](https://github.com/gnolang/gno/pull/6580) (`gnovm/adr/interrealm_v3_static.md`, head `ad6c0ff23`):
+Machine-checks the core calculus, §7.1 Heap Invariants, and mixed `0.9`↔`0.10` version-seam guarantees of [gnolang/gno#6580](https://github.com/gnolang/gno/pull/6580) (`gnovm/adr/interrealm_v3_static.md`, head `ad6c0ff23`):
 
 | Law / Invariant | Theorem | What It Proves |
 | --- | --- | --- |
@@ -66,6 +66,8 @@ Machine-checks the core calculus and §7.1 Heap Invariants of [gnolang/gno#6580]
 | **Main Security** | `mut_write_only_touches_owner_or_fresh` | Every well-typed `mut` write only mutates `{Ract, fresh}` and preserves Scoped-Confinement. |
 | **Bucket B** | `checked_mut_assert_sound` | `v.(mut *T)` on `any .mut` with the $O(1)$ runtime owner+type check is sound (`any .ro` is statically rejected). |
 | **R2 + R4 Unified** | `scoped_fn_cannot_escape_to_heap` | `fn .scoped` cannot enter the heap or cross B2, replacing `lend.go` statically. |
+| **D1 Read-Only Mark (`0.10→0.9`)** | `d1_mark_blocks_v09_write`, `d1_mark_preserves_other_objects`, `d1_mark_idempotent`, `v09_write_respects_owner_and_d1` | D1 marking a `0.10` read-only object crossing into `0.9` blocks every `0.9` write under any active realm, frames all other objects, and is idempotent across re-crossings. |
+| **Crossing Stamp (`0.9→0.10`)** | `seam_09_to_010_mut_sound`, `foreign_stamp_cannot_forge_mut` | Objects passing the `0.9→0.10` Crossing Stamp + owner + D1 guard satisfy §7.1 Mut-Ownership, and a foreign-stamped non-fresh object can never forge `mut` authority in another `0.10` realm. |
 
 ## Run Locally
 
