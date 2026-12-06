@@ -24,6 +24,10 @@ func TestRunInitScaffoldsAndPreservesExisting(t *testing.T) {
 	if err != nil || !strings.Contains(string(b2), "gnoprove-realm") {
 		t.Fatalf("unexpected skill: %v\n%s", err, string(b2))
 	}
+	cfgPath := filepath.Join(dir, "gnoprove.toml")
+	if _, err := loadProjectConfig(cfgPath); err != nil {
+		t.Fatalf("scaffolded gnoprove.toml failed to parse: %v", err)
+	}
 	// Second call must skip without overwriting.
 	var buf2 bytes.Buffer
 	if err := runInit(dir, &buf2); err != nil {

@@ -86,10 +86,12 @@ This is the single central reference for every `gnoprove` CLI flag and verificat
 | **`-check-overflow`** | Checks that every `+`, `-`, `*`, and unary `-` stays inside `int64`/`uint64` bounds instead of silently wrapping around (e.g. `MaxInt64 + 1` becoming negative). |
 | **`-counterexample`** | When a check fails, prints exact numbers that break your function (e.g. `claimed = 6754, height = 0`) instead of a vague warning. |
 | **`-spec <file>`** | Loads rules (`// @` contracts and invariants) from a separate `.spec.gno` file so your production `.gno` code needs zero edits and line numbers stay intact. |
+| **`-init-spec <file>`** | Generates a starter companion `.spec.gno` skeleton (package globals + bodyless function/method stubs) for any `.gno` file or package directory so you don't have to write one from scratch. |
+| **`-config <gnoprove.toml>`** | Runs `gnoprove` sequentially across every `[[target]]` listed in a project-wide `gnoprove.toml` config file, printing one summary table (or one merged `-sarif` / `-output-json` report). |
 | **`-auto-frame`** | Automatically infers default struct-field and slice permissions for unannotated functions so you can scan existing Gno packages (e.g. with `-check-overflow`) without writing permission boilerplate. |
 | **`-auto-fold`** | Automatically inserts Viper `unfold`/`fold` steps around reusable struct `predicate` rules so you don't have to write them by hand inside function bodies. |
 | **`-warm` / `-warm-stop`** | Normally each run boots a fresh Docker container and starts the Java verifier from scratch. `-warm` keeps one container alive in the background (~2–3x faster repeat runs); `-warm-stop` shuts it down. |
 | **`-sarif`** | Outputs **SARIF 2.1.0** — the standard JSON security-report format used by GitHub Code Scanning so bugs appear as inline alerts on PR diffs. |
 | **`-output-json`** | Prints a clean machine-readable JSON summary (`verdict`, `diagnostics[]`, `where`, `hint`) on `stdout` for scripts and AI agents. |
 | **`-repro` / `-repro-run`** | Turns failing solver counterexamples into a runnable `<file>_repro_test.gno` test (`-repro-run` also executes it on the real GnoVM via `gno test` to confirm the bug triggers at runtime). |
-| **`-init .`** | Scaffolds a starter GitHub Actions CI workflow (`.github/workflows/gnoprove-audit.yml`) and AI agent guide (`.gnoprove/SKILL.md`) in the current repository. |
+| **`-init .`** | Scaffolds a starter GitHub Actions CI workflow (`.github/workflows/gnoprove-audit.yml`), project config (`gnoprove.toml`), and AI agent guide (`.gnoprove/SKILL.md`) in the current repository. |

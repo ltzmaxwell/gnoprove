@@ -113,7 +113,7 @@ func collectRawSpecAbove(lines []string, line int) []string {
 	var raw []string
 	for i := line - 2; i >= 0; i-- {
 		text := strings.TrimSpace(lines[i])
-		if text == "" {
+		if text == "" || strings.HasPrefix(text, "// // @") || strings.HasPrefix(text, "// //@") {
 			continue
 		}
 		rest, ok := strings.CutPrefix(text, "// @")

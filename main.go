@@ -122,8 +122,12 @@ func main() {
 	flag.BoolVar(&checkOverflow, "check-overflow", false, "assert that signed and unsigned integer arithmetic (+, -, *, unary -, MinInt/-1) does not overflow or underflow")
 	flag.BoolVar(&warmMode, "warm", os.Getenv("GNOPROVE_WARM") == "1", "reuse a persistent warm Silicon JVM container (or set GNOPROVE_WARM=1)")
 	warmStop := flag.Bool("warm-stop", false, "stop and remove any running gnoprove warm Silicon containers and exit")
-	initDir := flag.Bool("init", false, "scaffold .github/workflows/gnoprove-audit.yml and .gnoprove/SKILL.md in the target directory (default '.') and exit")
+	initDir := flag.Bool("init", false, "scaffold .github/workflows/gnoprove-audit.yml, gnoprove.toml, and .gnoprove/SKILL.md in the target directory (default '.') and exit")
+	initSpec := flag.Bool("init-spec", false, "generate a companion .spec.gno skeleton for a .gno file or package directory (stdout, or -o) and exit")
+	configFile := flag.String("config", "", "run verification over all [[target]] entries in a gnoprove.toml config file")
 	flag.Parse()
+	explicitFlags := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { explicitFlags[f.Name] = true })
 	if *z3 == "none" {
 		*z3 = ""
 	} else if *z3 == "" {
@@ -136,6 +140,16 @@ func main() {
 		}
 		if err := runInit(dir, os.Stdout); err != nil {
 			fatal("init: %v", err)
+		}
+		return
+	}
+	if *initSpec {
+		if flag.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "usage: gnoprove -init-spec [-o out.spec.gno] file.gno")
+			os.Exit(2)
+		}
+		if err := runInitSpec(flag.Arg(0), *out, os.Stdout); err != nil {
+			fatal("init-spec: %v", err)
 		}
 		return
 	}
@@ -268,6 +282,55 @@ func main() {
 		}
 		os.Exit(code)
 	}
+	if *configFile != "" {
+		boolPtr := func(b bool) *bool { return &b }
+		var overrides targetOptions
+		if explicitFlags["audit"] && *audit {
+			overrides.Verify = boolPtr(true)
+			overrides.Vacuity = boolPtr(true)
+			overrides.StrictAI = boolPtr(true)
+			overrides.AutoFold = boolPtr(true)
+			overrides.Counterexample = boolPtr(true)
+		}
+		if explicitFlags["verify"] {
+			overrides.Verify = boolPtr(*verify)
+		}
+		if explicitFlags["vacuity"] {
+			overrides.Vacuity = boolPtr(*vacuity)
+		}
+		if explicitFlags["strict-ai"] {
+			overrides.StrictAI = boolPtr(*strictAI)
+		}
+		if explicitFlags["check-overflow"] {
+			overrides.CheckOverflow = boolPtr(checkOverflow)
+		}
+		if explicitFlags["auto-fold"] {
+			overrides.AutoFold = boolPtr(autoFold)
+		}
+		if explicitFlags["auto-frame"] {
+			overrides.AutoFrame = boolPtr(autoFrame)
+		}
+		if explicitFlags["counterexample"] {
+			overrides.Counterexample = boolPtr(*counterexample)
+		}
+		if explicitFlags["repro"] {
+			overrides.Repro = boolPtr(*repro)
+		}
+		if explicitFlags["repro-run"] {
+			overrides.ReproRun = boolPtr(*reproRun)
+		}
+		if explicitFlags["warm"] {
+			overrides.Warm = boolPtr(warmMode)
+		}
+		if explicitFlags["partial"] {
+			overrides.Partial = boolPtr(*partial)
+		}
+		if explicitFlags["safety"] {
+			overrides.Safety = boolPtr(*safety)
+		}
+		rc := runConfig(*configFile, overrides, *z3, *gnoBin, *outputJSON, *sarif, os.Stdout, os.Stderr)
+		os.Exit(rc)
+	}
 	// -verify without -vacuity would prove postconditions under an entry
 	// nothing checked: an impossible requires makes every one of them hold.
 	// It stops before any proof; no verified line is ever printed. -gate is
@@ -278,36 +341,148 @@ func main() {
 	}
 	if flag.NArg() != 1 {
 		fmt.Fprintln(os.Stderr, "usage: gnoprove [-o out.vpr] [-verify -vacuity] file.gno")
+		fmt.Fprintln(os.Stderr, "       gnoprove -config gnoprove.toml [-sarif | -output-json]")
+		fmt.Fprintln(os.Stderr, "       gnoprove -init-spec [-o out.spec.gno] file.gno")
 		os.Exit(2)
 	}
 
-	input := flag.Arg(0)
+	rep, rc := runSingleTarget(singleTargetOpts{
+		input:          flag.Arg(0),
+		out:            *out,
+		z3dir:          *z3,
+		gnoBin:         *gnoBin,
+		specFlag:       sidecarSpecFlag,
+		verify:         *verify,
+		vacuity:        *vacuity,
+		gate:           *gate,
+		strictAI:       *strictAI,
+		checkOverflow:  checkOverflow,
+		autoFold:       autoFold,
+		autoFrame:      autoFrame,
+		counterexample: *counterexample,
+		repro:          *repro,
+		reproRun:       *reproRun,
+		warm:           warmMode,
+		partial:        *partial,
+		safety:         *safety,
+		typestats:      *typestats,
+		certOut:        *certOut,
+		pkgPath:        *pkgPath,
+		excerpt:        *excerpt,
+		structured:     structuredOut,
+	})
+	if structuredOut && *certOut == "" {
+		_ = writeStructuredReport(os.Stdout, rep, *sarif)
+	}
+	if rc != 0 {
+		os.Exit(rc)
+	}
+}
+
+type singleTargetOpts struct {
+	input          string
+	out            string
+	z3dir          string
+	gnoBin         string
+	specFlag       string
+	verify         bool
+	vacuity        bool
+	gate           bool
+	strictAI       bool
+	checkOverflow  bool
+	autoFold       bool
+	autoFrame      bool
+	counterexample bool
+	repro          bool
+	reproRun       bool
+	warm           bool
+	partial        bool
+	safety         bool
+	typestats      bool
+	certOut        string
+	pkgPath        string
+	excerpt        bool
+	structured     bool
+}
+
+// runSingleTarget runs translation, strict-AI checks, self-check, vacuity
+// probes, and Silicon/Carbon verification on one .gno file or package
+// directory. Both the single-target CLI path and -config gnoprove.toml call
+// this function so their behavior can never diverge.
+func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
+	sidecarSpecFlag = opts.specFlag
+	checkOverflow = opts.checkOverflow
+	autoFold = opts.autoFold
+	autoFrame = opts.autoFrame
+	warmMode = opts.warm
+
+	input := opts.input
 	paths, err := inputFiles(input)
-	check(err)
+	if err != nil {
+		if !opts.structured {
+			fmt.Fprintf(os.Stderr, "gnoprove: %v\n", err)
+		}
+		return jsonReport{
+			Version:     proverVersion(),
+			Input:       input,
+			Verdict:     "error",
+			Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: err.Error()}},
+		}, 1
+	}
 	if len(paths) == 0 {
-		fatal("no .gno files in %s", input)
+		msg := fmt.Sprintf("no .gno files in %s", input)
+		if !opts.structured {
+			fmt.Fprintf(os.Stderr, "gnoprove: %s\n", msg)
+		}
+		return jsonReport{
+			Version:     proverVersion(),
+			Input:       input,
+			Verdict:     "error",
+			Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: msg}},
+		}, 1
+	}
+
+	if opts.verify && !opts.vacuity && !opts.gate {
+		msg := "-verify requires -vacuity: without it a function can be reported verified while its entry contract is unsatisfiable; re-run with -verify -vacuity"
+		if !opts.structured {
+			fmt.Fprintln(os.Stderr, msg)
+		}
+		return jsonReport{
+			Version:     proverVersion(),
+			Input:       input,
+			Verdict:     "error",
+			Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: msg}},
+		}, 2
 	}
 
 	// The same AST GnoVM runs: go/parser, then gnolang's own conversion.
-	vpr, t, err := translatePackage(paths, *safety)
-	check(err)
-	target := vprTarget(*out, input, paths)
+	vpr, t, err := translatePackage(paths, opts.safety)
+	if err != nil {
+		if !opts.structured {
+			fmt.Fprintf(os.Stderr, "gnoprove: %v\n", err)
+		}
+		return jsonReport{
+			Version:     proverVersion(),
+			Input:       input,
+			Verdict:     "error",
+			Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: err.Error()}},
+		}, 1
+	}
+	target := vprTarget(opts.out, input, paths)
 
-	if *strictAI {
-		if viols := checkStrictAI(paths, t, *partial); len(viols) > 0 {
-			if structuredOut {
-				rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
-				rep.Verdict = "strict_ai_rejected"
-				for _, v := range viols {
-					rep.Diagnostics = append(rep.Diagnostics, jsonDiagnostic{
-						File: v.File, Line: v.Line, Kind: "strict_ai", Rule: v.Rule, Message: v.Message, Hint: v.Hint,
-					})
-				}
-				for _, e := range t.errs {
-					rep.Diagnostics = append(rep.Diagnostics, parseTranslatorError(input, e))
-				}
-				_ = writeStructuredReport(os.Stdout, rep, *sarif)
-			} else {
+	if opts.strictAI {
+		if viols := checkStrictAI(paths, t, opts.partial); len(viols) > 0 {
+			rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+			rep.Verdict = "strict_ai_rejected"
+			for _, v := range viols {
+				rep.Diagnostics = append(rep.Diagnostics, jsonDiagnostic{
+					File: v.File, Line: v.Line, Kind: "strict_ai", Rule: v.Rule, Message: v.Message, Hint: v.Hint,
+				})
+			}
+			for _, e := range t.errs {
+				rep.Diagnostics = append(rep.Diagnostics, parseTranslatorError(input, e))
+			}
+			if !opts.structured {
 				for _, v := range viols {
 					fmt.Fprintln(os.Stderr, v.String())
 					if v.Hint != "" {
@@ -315,22 +490,21 @@ func main() {
 					}
 				}
 			}
-			os.Exit(1)
+			return rep, 1
 		}
 	}
 
-	if !structuredOut {
+	if !opts.structured {
 		for _, p := range paths {
 			if n := accNotice(p); n != "" {
 				fmt.Fprintf(os.Stderr, "%s: %s\n", p, n)
 			}
 		}
 		ti := t.ti
-		if *typestats {
+		if opts.typestats {
 			fmt.Printf("types: ok=%v indexed=%d lookups=%d hits=%d misses=%d\n",
 				ti.ok, len(ti.bySpan), ti.hits+ti.misses, ti.hits, ti.misses)
 		}
-		// Before the refusals: a latch that is not upheld is one of them.
 		for _, l := range t.latchReport(vpr) {
 			fmt.Println(l)
 		}
@@ -338,23 +512,24 @@ func main() {
 			fmt.Fprintf(os.Stderr, "%s:%s\n", input, e)
 		}
 	}
-	if len(t.errs) > 0 && !*partial {
-		if structuredOut {
-			rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
-			rep.Verdict = "refused"
-			for _, e := range t.errs {
-				rep.Diagnostics = append(rep.Diagnostics, parseTranslatorError(input, e))
-			}
-			_ = writeStructuredReport(os.Stdout, rep, *sarif)
+	if len(t.errs) > 0 && !opts.partial {
+		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+		rep.Verdict = "refused"
+		for _, e := range t.errs {
+			rep.Diagnostics = append(rep.Diagnostics, parseTranslatorError(input, e))
 		}
-		os.Exit(1)
+		return rep, 1
 	}
 
-	if *out != "" && len(paths) == 1 && !strings.HasSuffix(*out, ".vpr") {
-		// A directory output: one .vpr per realm, named after the source.
-		check(os.MkdirAll(filepath.Dir(target), 0o755))
+	if opts.out != "" && len(paths) == 1 && !strings.HasSuffix(opts.out, ".vpr") {
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			if !opts.structured {
+				fmt.Fprintf(os.Stderr, "gnoprove: %v\n", err)
+			}
+			return jsonReport{Version: proverVersion(), Input: input, Verdict: "error", Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: err.Error()}}}, 1
+		}
 	}
-	if !structuredOut {
+	if !opts.structured {
 		if line := runPremisesLine(t); line != "" {
 			fmt.Println(line)
 		}
@@ -367,8 +542,7 @@ func main() {
 		if line := t.inferredLine(); line != "" {
 			fmt.Println(line)
 		}
-		// under -vacuity the line waits for the probe, which can mark it vacuous
-		if !*verify && (!*vacuity || *certOut != "") {
+		if !opts.verify && (!opts.vacuity || opts.certOut != "") {
 			if line := t.nopanicReport(nil, false, false); line != "" {
 				fmt.Println(line)
 			}
@@ -398,108 +572,97 @@ func main() {
 		}
 	}
 	if faults := selfCheck(vpr); len(faults) > 0 {
-		if structuredOut {
-			rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
-			rep.Verdict = "fault"
-			for _, f := range faults {
-				rep.Diagnostics = append(rep.Diagnostics, jsonDiagnostic{
-					File: input, Kind: "fault", Message: f,
-				})
-			}
-			_ = writeStructuredReport(os.Stdout, rep, *sarif)
-		} else {
+		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+		rep.Verdict = "fault"
+		for _, f := range faults {
+			rep.Diagnostics = append(rep.Diagnostics, jsonDiagnostic{
+				File: input, Kind: "fault", Message: f,
+			})
+		}
+		if !opts.structured {
 			reportFaults(vpr, os.Stderr)
 		}
-		// A structural fault means the Viper is not the program we read, so
-		// verifying it would put a proof beside a wrong translation (T239 C3).
-		os.Exit(1)
+		return rep, 1
 	}
-	check(os.WriteFile(target, []byte(vpr), 0o644))
-	if !structuredOut {
+	if err := os.WriteFile(target, []byte(vpr), 0o644); err != nil {
+		if !opts.structured {
+			fmt.Fprintf(os.Stderr, "gnoprove: %v\n", err)
+		}
+		return jsonReport{Version: proverVersion(), Input: input, Verdict: "error", Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: err.Error()}}}, 1
+	}
+	if !opts.structured {
 		fmt.Printf("%s -> %s (%d lines)\n", input, target, strings.Count(vpr, "\n"))
 	}
 
-	if *certOut != "" {
-		// A certificate is written only after the backend and both probes
-		// have answered: one written from a translation alone would claim a
-		// proof that never ran.
-		if *counterexample {
+	if opts.certOut != "" {
+		if opts.counterexample {
 			cxPaths = paths
 		}
-		c := emitCert(backend, input, target, *z3, *pkgPath, *excerpt, paths, t, vpr, certArgs())
-		writeCert(*certOut, c)
+		c := emitCert(backend, input, target, opts.z3dir, opts.pkgPath, opts.excerpt, paths, t, vpr, certArgs())
+		writeCert(opts.certOut, c)
+		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+		rep.Verdict = c.Result.Verdict
 		switch c.Result.Verdict {
 		case verdictFailed, verdictVacuous, verdictNothing, verdictInconclusive:
-			os.Exit(1)
+			return rep, 1
 		}
-		return
+		return rep, 0
 	}
 
-	if structuredOut && !*verify && !*vacuity {
-		rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
+	if !opts.verify && !opts.vacuity {
+		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
 		rep.Verdict = "translated"
-		_ = writeStructuredReport(os.Stdout, rep, *sarif)
-		return
+		return rep, 0
 	}
 
 	worst := 0
 	var body bodyProbeResult
 	npifReport := func() int { return 0 }
-	if *vacuity {
-		// Two questions: can the contract be met at all, and can the body
-		// be run to the end. A contradictory invariant passes the first.
+	if opts.vacuity {
 		probeText, probes := vacuityProbe(vpr, t.pureEmitted())
 		probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 		check(os.WriteFile(probePath, []byte(probeText), 0o644))
-		worst = max(worst, reportVacuity(backendOutput(probePath, *z3), probes, preKind, nil))
+		worst = max(worst, reportVacuity(backendOutput(probePath, opts.z3dir), probes, preKind, nil))
 
-		// Mark vacuous nopanic-if conditions before the body gate: a vacuous
-		// clause must not discharge an always-panicking body (T269 fix2).
-		npifVac, npifN, npifWhy := npifVacuity(t, target, *z3, vpr)
+		npifVac, npifN, npifWhy := npifVacuity(t, target, opts.z3dir, vpr)
 		npifReport = func() int { return reportNopanicIf(t, npifVac, npifN, npifWhy) }
 		bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
 		body = bodyVacuity(vpr, func(text string) string {
 			check(os.WriteFile(bodyPath, []byte(text), 0o644))
-			return backendOutput(bodyPath, *z3)
+			return backendOutput(bodyPath, opts.z3dir)
 		})
-		if !*verify {
+		if !opts.verify {
 			worst = max(worst, reportBodyVacuity(t, body), npifReport())
-			if !structuredOut {
+			if !opts.structured {
 				if line := t.nopanicReport(nil, false, false); line != "" {
 					fmt.Println(line)
 				}
-			} else {
-				rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
-				if worst != 0 {
-					rep.Verdict = "vacuous"
-				} else {
-					rep.Verdict = "translated"
-				}
-				_ = writeStructuredReport(os.Stdout, rep, *sarif)
 			}
+			rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
 			if worst != 0 {
-				os.Exit(worst)
+				rep.Verdict = "vacuous"
+			} else {
+				rep.Verdict = "translated"
 			}
+			return rep, worst
 		}
 	}
-	if *verify {
+	if opts.verify {
 		var sc *cxScope
-		if *counterexample {
+		if opts.counterexample {
 			sc = cxScopeOf(paths)
 		}
-		// The backend runs even when a probe failed, so its own failures (a
-		// nopanic assert false) are reported; "verified" waits for the probes.
-		rc, failed, blocked, diags, reproCases := runSiliconDetailed(target, input, vpr, *z3, len(t.emitted), len(t.dropped), sc, t.gnoLine, !*vacuity, !structuredOut)
+		rc, failed, blocked, diags, reproCases := runSiliconDetailed(target, input, vpr, opts.z3dir, len(t.emitted), len(t.dropped), sc, t.gnoLine, !opts.vacuity, !opts.structured)
 		reproPath := ""
 		reproStatus := ""
 		reproOutput := ""
-		if *repro && len(reproCases) > 0 {
+		if opts.repro && len(reproCases) > 0 {
 			if rp, rerr := writeReproFile(input, paths, reproCases); rerr == nil && rp != "" {
 				reproPath = rp
-				if *reproRun {
-					reproStatus, reproOutput = runReproOnGnoVM(*gnoBin, paths, rp)
+				if opts.reproRun {
+					reproStatus, reproOutput = runReproOnGnoVM(opts.gnoBin, paths, rp)
 				}
-				if !structuredOut {
+				if !opts.structured {
 					if reproStatus != "" {
 						fmt.Printf("repro -> %s (%d test cases, gno test: %s)\n", rp, len(reproCases), reproStatus)
 					} else {
@@ -508,8 +671,7 @@ func main() {
 				}
 			}
 		}
-		if *vacuity {
-			// A body the backend already rejected has failed; its vacuity is moot.
+		if opts.vacuity {
 			var unread []string
 			for _, m := range body.unread {
 				if !failed[m] {
@@ -518,38 +680,35 @@ func main() {
 			}
 			body.unread = unread
 			worst = max(worst, reportBodyVacuity(t, body), npifReport())
-			if rc == 0 && worst == 0 && !structuredOut {
+			if rc == 0 && worst == 0 && !opts.structured {
 				reportVerified(len(t.emitted), len(t.dropped))
 			}
 		}
-		if structuredOut {
-			rep := buildJSONReport(input, target, vpr, t, paths, *strictAI, autoFold)
-			rep.ReproFile = reproPath
-			rep.ReproStatus = reproStatus
-			rep.ReproOutput = reproOutput
-			rep.Diagnostics = append(rep.Diagnostics, diags...)
-			switch {
-			case rc == 0 && worst == 0:
-				rep.Verdict = "verified"
-			case rc != 0:
-				rep.Verdict = "failed"
-			default:
-				rep.Verdict = "vacuous"
-			}
-			_ = writeStructuredReport(os.Stdout, rep, *sarif)
-			os.Exit(max(worst, rc))
+		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+		rep.ReproFile = reproPath
+		rep.ReproStatus = reproStatus
+		rep.ReproOutput = reproOutput
+		rep.Diagnostics = append(rep.Diagnostics, diags...)
+		switch {
+		case rc == 0 && worst == 0:
+			rep.Verdict = "verified"
+		case rc != 0:
+			rep.Verdict = "failed"
+		default:
+			rep.Verdict = "vacuous"
 		}
-		// Only now is it known which functions verified, so the NOPANIC
-		// line cannot claim a proof a failure contradicts (M1).
-		if *vacuity || !*gate {
-			if len(t.nopanicNames(failed, blocked)) > 0 && t.nopanicSmokeVerified(target, *z3, vpr) {
+		if !opts.structured && (opts.vacuity || !opts.gate) {
+			if len(t.nopanicNames(failed, blocked)) > 0 && t.nopanicSmokeVerified(target, opts.z3dir, vpr) {
 				fmt.Println("NOPANIC: none (encoding proves false)")
 			} else if line := t.nopanicReport(failed, blocked, true); line != "" {
 				fmt.Println(line)
 			}
 		}
-		os.Exit(max(worst, rc))
+		return rep, max(worst, rc)
 	}
+	rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+	rep.Verdict = "translated"
+	return rep, 0
 }
 
 // reportVerified prints the success line; the caller decides when it may.

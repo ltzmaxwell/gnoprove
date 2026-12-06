@@ -1,15 +1,20 @@
 name: 'gnoprove Formal Verification'
-description: 'Run gnoprove formal verification on Gno packages/realms with optional SARIF 2.1.0 upload to GitHub Code Scanning.'
+description: 'Run gnoprove formal verification on Gno packages/realms (single target or gnoprove.toml) with optional SARIF 2.1.0 upload to GitHub Code Scanning.'
 branding:
   icon: 'shield'
   color: 'blue'
 
 inputs:
   target:
-    description: 'Path to the .gno file or package directory to verify.'
-    required: true
+    description: 'Path to a single .gno file or package directory to verify (optional when `config` is set).'
+    required: false
+    default: ''
+  config:
+    description: 'Path to a gnoprove.toml multi-package project config file (e.g. gnoprove.toml).'
+    required: false
+    default: ''
   spec:
-    description: 'Optional comma-separated out-of-band .spec.gno file(s) attached via -spec.'
+    description: 'Optional comma-separated out-of-band .spec.gno file(s) attached via -spec (single-target mode).'
     required: false
     default: ''
   auto-frame:
@@ -28,6 +33,10 @@ inputs:
     description: 'Enable -strict-ai soundness gate (forbids raw Viper, body assumes, and partial verification).'
     required: false
     default: 'false'
+  warm:
+    description: 'Reuse a single warm Silicon container across targets (-warm) for faster multi-package runs.'
+    required: false
+    default: 'false'
   extra-flags:
     description: 'Additional flags passed directly to gnoprove (e.g. "-auto-fold -repro").'
     required: false
@@ -40,8 +49,12 @@ inputs:
     description: 'Path where the SARIF 2.1.0 output file will be written.'
     required: false
     default: 'gnoprove.sarif'
+  version:
+    description: 'gnoprove release tag to download (e.g. "v0.4.0", "latest"), or "source" to build from this action checkout.'
+    required: false
+    default: 'latest'
   go-version:
-    description: 'Go toolchain version used to build gnoprove.'
+    description: 'Go toolchain version used when building from source.'
     required: false
     default: '1.25.9'
 
@@ -56,13 +69,68 @@ outputs:
 runs:
   using: 'composite'
   steps:
-    - name: Set up Go
+    - name: Validate inputs
+      shell: bash
+      run: |
+        if [ -z "${{ inputs.target }}" ] && [ -z "${{ inputs.config }}" ]; then
+          echo "::error::Either 'target' or 'config' input must be provided."
+          exit 2
+        fi
+
+    - name: Cache pinned Z3 solver
+      uses: actions/cache@v4
+      with:
+        path: ~/.gnoprove/z3
+        key: gnoprove-z3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/get-z3.sh', github.action_path)) }}
+
+    - name: Install pinned Z3 solver
+      shell: bash
+      run: |
+        if [ ! -x "$HOME/.gnoprove/z3/bin/z3" ]; then
+          sh "${GITHUB_ACTION_PATH}/get-z3.sh"
+        fi
+
+    - name: Try downloading prebuilt gnoprove binary
+      id: download
+      if: inputs.version != 'source'
+      shell: bash
+      run: |
+        set -euo pipefail
+        OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+        ARCH="$(uname -m)"
+        case "$ARCH" in
+          x86_64) ARCH="amd64" ;;
+          aarch64|arm64) ARCH="arm64" ;;
+        esac
+        TAG="${{ inputs.version }}"
+        if [ "$TAG" = "latest" ]; then
+          TAG="$(curl -fsSL https://api.github.com/repos/ltzmaxwell/gnoprove/releases/latest | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)"
+        fi
+        BIN_DIR="${RUNNER_TEMP}/gnoprove-bin"
+        mkdir -p "$BIN_DIR"
+        if [ -n "$TAG" ]; then
+          URL="https://github.com/ltzmaxwell/gnoprove/releases/download/${TAG}/gnoprove_${TAG}_${OS}_${ARCH}.tar.gz"
+          if curl -fsSL "$URL" -o "${BIN_DIR}/gnoprove.tar.gz"; then
+            tar -xzf "${BIN_DIR}/gnoprove.tar.gz" -C "$BIN_DIR" gnoprove
+            chmod +x "${BIN_DIR}/gnoprove"
+            echo "GNOPROVE_BIN=${BIN_DIR}/gnoprove" >> "$GITHUB_ENV"
+            echo "downloaded=true" >> "$GITHUB_OUTPUT"
+            echo "Downloaded prebuilt gnoprove ${TAG} (${OS}/${ARCH})"
+            exit 0
+          fi
+        fi
+        echo "downloaded=false" >> "$GITHUB_OUTPUT"
+        echo "Prebuilt binary not available; falling back to building from source."
+
+    - name: Set up Go (source fallback)
+      if: steps.download.outputs.downloaded != 'true'
       uses: actions/setup-go@v5
       with:
         go-version: ${{ inputs.go-version }}
         cache: false
 
-    - name: Build gnoprove
+    - name: Build gnoprove from source
+      if: steps.download.outputs.downloaded != 'true'
       shell: bash
       run: |
         set -euo pipefail
@@ -82,29 +150,50 @@ runs:
       shell: bash
       run: |
         set +e
-        ARGS=(-verify -vacuity -sarif)
-        if [ "${{ inputs.auto-frame }}" = "true" ]; then
-          ARGS+=(-auto-frame)
+        ARGS=(-sarif)
+        if [ -n "${{ inputs.config }}" ]; then
+          ARGS+=(-config "${{ inputs.config }}")
+          if [ "${{ inputs.warm }}" = "true" ]; then
+            ARGS+=(-warm)
+          fi
+          if [ -n "${{ inputs.extra-flags }}" ]; then
+            # shellcheck disable=SC2206
+            EXTRA=(${{ inputs.extra-flags }})
+            ARGS+=("${EXTRA[@]}")
+          fi
+          "$GNOPROVE_BIN" "${ARGS[@]}" > "${{ inputs.sarif-file }}"
+          CODE=$?
+        else
+          ARGS+=(-verify -vacuity)
+          if [ "${{ inputs.auto-frame }}" = "true" ]; then
+            ARGS+=(-auto-frame)
+          fi
+          if [ "${{ inputs.check-overflow }}" = "true" ]; then
+            ARGS+=(-check-overflow)
+          fi
+          if [ "${{ inputs.counterexample }}" = "true" ]; then
+            ARGS+=(-counterexample)
+          fi
+          if [ "${{ inputs.strict-ai }}" = "true" ]; then
+            ARGS+=(-strict-ai)
+          fi
+          if [ "${{ inputs.warm }}" = "true" ]; then
+            ARGS+=(-warm)
+          fi
+          if [ -n "${{ inputs.spec }}" ]; then
+            ARGS+=(-spec "${{ inputs.spec }}")
+          fi
+          if [ -n "${{ inputs.extra-flags }}" ]; then
+            # shellcheck disable=SC2206
+            EXTRA=(${{ inputs.extra-flags }})
+            ARGS+=("${EXTRA[@]}")
+          fi
+          "$GNOPROVE_BIN" "${ARGS[@]}" "${{ inputs.target }}" > "${{ inputs.sarif-file }}"
+          CODE=$?
         fi
-        if [ "${{ inputs.check-overflow }}" = "true" ]; then
-          ARGS+=(-check-overflow)
+        if [ "${{ inputs.warm }}" = "true" ]; then
+          "$GNOPROVE_BIN" -warm-stop >/dev/null 2>&1 || true
         fi
-        if [ "${{ inputs.counterexample }}" = "true" ]; then
-          ARGS+=(-counterexample)
-        fi
-        if [ "${{ inputs.strict-ai }}" = "true" ]; then
-          ARGS+=(-strict-ai)
-        fi
-        if [ -n "${{ inputs.spec }}" ]; then
-          ARGS+=(-spec "${{ inputs.spec }}")
-        fi
-        if [ -n "${{ inputs.extra-flags }}" ]; then
-          # shellcheck disable=SC2206
-          EXTRA=(${{ inputs.extra-flags }})
-          ARGS+=("${EXTRA[@]}")
-        fi
-        "$GNOPROVE_BIN" "${ARGS[@]}" "${{ inputs.target }}" > "${{ inputs.sarif-file }}"
-        CODE=$?
         echo "exit-code=${CODE}" >> "$GITHUB_OUTPUT"
         exit 0
 
