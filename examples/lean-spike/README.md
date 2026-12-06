@@ -69,12 +69,25 @@ Machine-checks the core calculus, §7.1 Heap Invariants, and mixed `0.9`↔`0.10
 | **D1 Read-Only Mark (`0.10→0.9`)** | `d1_mark_blocks_v09_write`, `d1_mark_preserves_other_objects`, `d1_mark_idempotent`, `v09_write_respects_owner_and_d1` | D1 marking a `0.10` read-only object crossing into `0.9` blocks every `0.9` write under any active realm, frames all other objects, and is idempotent across re-crossings. |
 | **Crossing Stamp (`0.9→0.10`)** | `seam_09_to_010_mut_sound`, `foreign_stamp_cannot_forge_mut` | Objects passing the `0.9→0.10` Crossing Stamp + owner + D1 guard satisfy §7.1 Mut-Ownership, and a foreign-stamped non-fresh object can never forge `mut` authority in another `0.10` realm. |
 
+## 4. `OriginSendBankerPin.lean` (10 PR #6062 OriginSend Banker Lifetime & Solvency Theorems)
+
+Machine-checks the security design, attack closure, rejected alternative, and treasury solvency invariants in `gnovm/adr/pr6062_originsend_banker_lifetime.md`:
+
+| Property | Theorem | What It Proves |
+| --- | --- | --- |
+| **Unstorability** | `originsend_cannot_be_stored`, `other_bankers_remain_storable` | `OriginSend` bankers carry a live realm handle (blocked from realm storage before any coins move); `RealmSend`/`Readonly`/`RealmIssue` remain storable. |
+| **Attack Closure** | `same_tx_delegation_succeeds`, `cross_tx_rearm_attack_impossible` | Same-tx delegation works cleanly, while cross-tx replay (1-coin → 500,000-coin drain) is impossible. |
+| **Alternative Refuted** | `payee_only_defense_insufficient` | Formal witness proving checking `payee == owner` alone still allows a stored banker to drain 500,000 coins when an innocent user deposits to the same vault. |
+| **Defense-in-Depth** | `fail_closed_missing_handle`, `wrong_payee_rejected`, `envelope_spend_bounded` | Missing handles fail closed, wrong payees are rejected, and cumulative spend never exceeds `env.amount`. |
+| **Treasury Solvency** | `treasury_balance_floor`, `delegated_spend_conserves_total_coins` | No `OriginSend` spend can ever dip into a realm's pre-transaction treasury balance, and total coins are conserved. |
+
 ## Run Locally
 
 ```sh
 lean examples/lean-spike/GnoMath.lean
 lean examples/lean-spike/Interrealm6495.lean
 lean examples/lean-spike/InterrealmV3_6580.lean
+lean examples/lean-spike/OriginSendBankerPin.lean
 ```
 
 Exit code `0` with no output means every theorem is machine-checked by Lean 4's kernel with zero `sorry` and zero warnings.
