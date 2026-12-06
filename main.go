@@ -121,6 +121,7 @@ func main() {
 	flag.StringVar(&sidecarSpecFlag, "spec", "", "comma-separated out-of-band .spec.gno file(s) attaching // @ contracts and invariants without modifying target .gno files")
 	flag.BoolVar(&checkOverflow, "check-overflow", false, "assert that signed and unsigned integer arithmetic (+, -, *, unary -, MinInt/-1) does not overflow or underflow")
 	flag.BoolVar(&warmMode, "warm", os.Getenv("GNOPROVE_WARM") == "1", "reuse a persistent warm Silicon JVM container (or set GNOPROVE_WARM=1)")
+	flag.BoolVar(&incrementalMode, "incremental", false, "per-method incremental proof cache: skip re-verifying methods whose body and file interface skeleton have not changed")
 	warmStop := flag.Bool("warm-stop", false, "stop and remove any running gnoprove warm Silicon containers and exit")
 	initDir := flag.Bool("init", false, "scaffold .github/workflows/gnoprove-audit.yml, gnoprove.toml, and .gnoprove/SKILL.md in the target directory (default '.') and exit")
 	initSpec := flag.Bool("init-spec", false, "generate a companion .spec.gno skeleton for a .gno file or package directory (stdout, or -o) and exit")
@@ -322,6 +323,9 @@ func main() {
 		if explicitFlags["warm"] {
 			overrides.Warm = boolPtr(warmMode)
 		}
+		if explicitFlags["incremental"] {
+			overrides.Incremental = boolPtr(incrementalMode)
+		}
 		if explicitFlags["partial"] {
 			overrides.Partial = boolPtr(*partial)
 		}
@@ -363,6 +367,7 @@ func main() {
 		repro:          *repro,
 		reproRun:       *reproRun,
 		warm:           warmMode,
+		incremental:    incrementalMode,
 		partial:        *partial,
 		safety:         *safety,
 		typestats:      *typestats,
@@ -396,6 +401,7 @@ type singleTargetOpts struct {
 	repro          bool
 	reproRun       bool
 	warm           bool
+	incremental    bool
 	partial        bool
 	safety         bool
 	typestats      bool
@@ -415,6 +421,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 	autoFold = opts.autoFold
 	autoFrame = opts.autoFrame
 	warmMode = opts.warm
+	incrementalMode = opts.incremental
 
 	input := opts.input
 	paths, err := inputFiles(input)
@@ -739,7 +746,12 @@ func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped in
 	if sc != nil {
 		extra = cxArgs
 	}
-	res := backendRun(vprPath, z3dir, extra...)
+	var res siliconResult
+	if incrementalMode {
+		res = runBackendIncremental(vprPath, vpr, z3dir, extra...)
+	} else {
+		res = backendRun(vprPath, z3dir, extra...)
+	}
 	text := res.text
 	if strings.Contains(text, "successfully") {
 		// "verified" on its own would be a lie when functions were dropped:

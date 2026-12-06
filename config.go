@@ -29,6 +29,7 @@ type targetOptions struct {
 	Repro          *bool
 	ReproRun       *bool
 	Warm           *bool
+	Incremental    *bool
 	Partial        *bool
 	Safety         *bool
 }
@@ -59,6 +60,7 @@ type resolvedTarget struct {
 	Repro          bool
 	ReproRun       bool
 	Warm           bool
+	Incremental    bool
 	Partial        bool
 	Safety         bool
 }
@@ -217,6 +219,8 @@ func applyTOMLOption(o *targetOptions, key, val string) error {
 		o.ReproRun = bp
 	case "warm":
 		o.Warm = bp
+	case "incremental":
+		o.Incremental = bp
 	case "partial":
 		o.Partial = bp
 	case "safety":
@@ -438,6 +442,7 @@ func resolveConfigTargets(cfg *projectConfig, configPath string, cliOverrides ta
 			Repro:          resolveBool(cliOverrides.Repro, t.Options.Repro, cfg.Defaults.Repro, false),
 			ReproRun:       resolveBool(cliOverrides.ReproRun, t.Options.ReproRun, cfg.Defaults.ReproRun, false),
 			Warm:           resolveBool(cliOverrides.Warm, t.Options.Warm, cfg.Defaults.Warm, false),
+			Incremental:    resolveBool(cliOverrides.Incremental, t.Options.Incremental, cfg.Defaults.Incremental, false),
 			Partial:        resolveBool(cliOverrides.Partial, t.Options.Partial, cfg.Defaults.Partial, false),
 			Safety:         resolveBool(cliOverrides.Safety, t.Options.Safety, cfg.Defaults.Safety, false),
 		}
@@ -478,12 +483,14 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 	origAutoFold := autoFold
 	origAutoFrame := autoFrame
 	origWarm := warmMode
+	origIncremental := incrementalMode
 	defer func() {
 		sidecarSpecFlag = origSpec
 		checkOverflow = origOverflow
 		autoFold = origAutoFold
 		autoFrame = origAutoFrame
 		warmMode = origWarm
+		incrementalMode = origIncremental
 	}()
 
 	for i, rt := range targets {
@@ -509,6 +516,7 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 			repro:          rt.Repro,
 			reproRun:       rt.ReproRun,
 			warm:           rt.Warm,
+			incremental:    rt.Incremental,
 			partial:        rt.Partial,
 			safety:         rt.Safety,
 			structured:     structured,
