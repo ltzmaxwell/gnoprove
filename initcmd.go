@@ -14,8 +14,27 @@ var embeddedCIAuditWorkflow []byte
 //go:embed skills/gnoprove-realm/SKILL.md
 var embeddedRealmSkill []byte
 
-// runInit scaffolds a GitHub Actions SARIF audit workflow and AI skill guide
-// into dir without overwriting existing files.
+const defaultGnoproveTOML = `# gnoprove.toml — project-wide formal verification configuration
+# Run all targets:        gnoprove -config gnoprove.toml
+# Generate a starter spec: gnoprove -init-spec -o specs/realm.spec.gno path/to/realm.gno
+
+[defaults]
+verify = true
+vacuity = true
+strict_ai = true
+check_overflow = true
+auto_fold = true
+counterexample = true
+warm = true
+
+[[target]]
+name = "example-realm"
+path = "path/to/your/realm.gno"
+spec = "specs/realm.spec.gno"
+`
+
+// runInit scaffolds a GitHub Actions SARIF audit workflow, starter gnoprove.toml,
+// and AI skill guide into dir without overwriting existing files.
 func runInit(dir string, w io.Writer) error {
 	if dir == "" {
 		dir = "."
@@ -25,6 +44,7 @@ func runInit(dir string, w io.Writer) error {
 		data []byte
 	}{
 		{filepath.Join(".github", "workflows", "gnoprove-audit.yml"), embeddedCIAuditWorkflow},
+		{"gnoprove.toml", []byte(defaultGnoproveTOML)},
 		{filepath.Join(".gnoprove", "SKILL.md"), embeddedRealmSkill},
 	}
 	for _, f := range files {
@@ -41,6 +61,6 @@ func runInit(dir string, w io.Writer) error {
 		}
 		fmt.Fprintf(w, "created %s\n", f.rel)
 	}
-	fmt.Fprintln(w, "next: run `gnoprove -audit -warm -output-json -repro-run path/to/realm.gno`")
+	fmt.Fprintln(w, "next: generate a rules file with `gnoprove -init-spec -o specs/realm.spec.gno path/to/realm.gno`, then run `gnoprove -config gnoprove.toml`")
 	return nil
 }

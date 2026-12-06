@@ -173,6 +173,76 @@ func writeSARIFReport(w io.Writer, r jsonReport) error {
 	return enc.Encode(buildSARIFLog(r))
 }
 
+// buildMergedSARIFLog combines diagnostics from multiple target reports (e.g.
+// from -config gnoprove.toml) into one valid SARIF 2.1.0 run for GitHub Code
+// Scanning, deduplicating rule definitions across targets.
+func buildMergedSARIFLog(reports []jsonReport) sarifLog {
+	ruleSeen := map[string]bool{}
+	var rules []sarifRule
+	results := make([]sarifResult, 0)
+	version := proverVersion()
+	totalCovered := 0
+	totalDropped := 0
+	failedTargets := 0
+
+	for _, r := range reports {
+		if r.Version != "" {
+			version = r.Version
+		}
+		totalCovered += r.Covered
+		totalDropped += r.Dropped
+		if r.Verdict != "verified" && r.Verdict != "translated" {
+			failedTargets++
+		}
+		sub := buildSARIFLog(r)
+		if len(sub.Runs) == 0 {
+			continue
+		}
+		for _, rule := range sub.Runs[0].Tool.Driver.Rules {
+			if !ruleSeen[rule.ID] {
+				ruleSeen[rule.ID] = true
+				rules = append(rules, rule)
+			}
+		}
+		results = append(results, sub.Runs[0].Results...)
+	}
+
+	verdict := "passed"
+	if failedTargets > 0 {
+		verdict = "failed"
+	}
+	return sarifLog{
+		Version: "2.1.0",
+		Schema:  sarifSchemaURL,
+		Runs: []sarifRun{
+			{
+				Tool: sarifTool{
+					Driver: sarifDriver{
+						Name:           "gnoprove",
+						Version:        version,
+						InformationURI: "https://github.com/ltzmaxwell/gnoprove",
+						Rules:          rules,
+					},
+				},
+				Results: results,
+				Properties: map[string]any{
+					"verdict":       verdict,
+					"targets":       len(reports),
+					"failedTargets": failedTargets,
+					"covered":       totalCovered,
+					"dropped":       totalDropped,
+				},
+			},
+		},
+	}
+}
+
+func writeMergedSARIFReport(w io.Writer, reports []jsonReport) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(buildMergedSARIFLog(reports))
+}
+
 func writeStructuredReport(w io.Writer, r jsonReport, asSARIF bool) error {
 	if asSARIF {
 		return writeSARIFReport(w, r)

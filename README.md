@@ -5,7 +5,7 @@
 ![gnoprove AI Realm Verification Loop](docs/assets/ai-workflow-demo.gif)
 *Prefer a pause/scrub timeline? Open [docs/assets/ai-workflow-demo.mp4](docs/assets/ai-workflow-demo.mp4).*
 
-**Requirements:** Go 1.23+, Docker (runs the pinned solver).
+**Requirements:** Go 1.25+, Docker (runs the pinned solver).
 
 ### 1. Install (once)
 
@@ -20,11 +20,14 @@ curl -fsSL https://raw.githubusercontent.com/ltzmaxwell/gnoprove/main/get-z3.sh 
 ### 2. Reproducing a finding from a Gno issue or checking any `.gno` file
 
 ```sh
-# Check an annotated .gno file (full audit + overflow checks + fast repeat runs)
-gnoprove -audit -warm -check-overflow path/to/file.gno
+# Generate a starter companion rules file (.spec.gno) for any .gno file (zero edits to source)
+gnoprove -init-spec -o path/to/file.spec.gno path/to/file.gno
 
-# Check an UNMODIFIED .gno file using a separate rules file (-spec)
+# Check an UNMODIFIED .gno file using its separate rules file (-spec)
 gnoprove -audit -warm -check-overflow -spec path/to/file.spec.gno path/to/file.gno
+
+# Check an entire multi-realm repo declared in gnoprove.toml
+gnoprove -config gnoprove.toml
 
 # Scan an UNANNOTATED .gno file for arithmetic overflows with zero annotations (-auto-frame)
 gnoprove -auto-frame -check-overflow -verify -vacuity -counterexample -warm path/to/file.gno
@@ -39,14 +42,12 @@ Drop the reusable GitHub Action into `.github/workflows/gnoprove.yml` (uploads f
 ```yaml
 - uses: ltzmaxwell/gnoprove@main
   with:
-    target: path/to/realm.gno        # or package directory
-    spec: path/to/realm.spec.gno     # optional: keep rules out of production .gno files
-    strict-ai: 'true'                # block AI proof shortcuts
-    check-overflow: 'true'           # catch int64/uint64 wraparound
+    config: gnoprove.toml            # or pass `target: path/to/realm.gno` + `spec: ...`
+    warm: 'true'                     # reuse one solver container across targets
     upload-sarif: 'true'             # show alerts on PR diffs
 ```
 
-Or run `gnoprove -init .` inside any Gno repository to scaffold the CI workflow and `.gnoprove/SKILL.md` automatically.
+Or run `gnoprove -init .` inside any Gno repository to scaffold `gnoprove.toml`, the CI workflow, and `.gnoprove/SKILL.md` automatically.
 
 **Where to read next (central docs):**
 - **Every flag & term in plain English:** [docs/rules.md#5-plain-english-flag--terms-glossary](docs/rules.md#5-plain-english-flag--terms-glossary)
