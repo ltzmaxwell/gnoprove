@@ -105,3 +105,58 @@ func TestSidecarSpecUnknownFunctionError(t *testing.T) {
 		t.Errorf("expected error for unknown function DoesNotExist, got tr.errs=%v", tr.errs)
 	}
 }
+
+func TestSidecarSpecUseAndGhostBlock(t *testing.T) {
+	dir := t.TempDir()
+	targetPath := filepath.Join(dir, "splitter.gno")
+	specPath := filepath.Join(dir, "splitter.spec.gno")
+
+	targetSrc := `package splitter
+
+import "strings"
+
+func Parts(s string) []string {
+	return strings.Split(s, "/")
+}
+`
+	specSrc := `package splitter
+
+// @ use "std/slicesplit"
+
+/*@
+pure func nonNeg(n int) bool {
+	n >= 0
+}
+@*/
+
+// @ ensures ownsAll(result) && nonNeg(len(result)) && len(result) <= cap(result)
+func Parts(s string) []string
+`
+	if err := os.WriteFile(targetPath, []byte(targetSrc), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(specPath, []byte(specSrc), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	orig := sidecarSpecFlag
+	sidecarSpecFlag = specPath
+	defer func() { sidecarSpecFlag = orig }()
+
+	vpr, tr, err := translatePackage([]string{targetPath}, false)
+	if err != nil {
+		t.Fatalf("translatePackage failed: %v", err)
+	}
+	if len(tr.errs) > 0 {
+		t.Fatalf("unexpected translator errors: %v", tr.errs)
+	}
+	if !strings.Contains(vpr, "function nonNeg(") {
+		t.Errorf("expected sidecar ghost block function nonNeg in Viper output")
+	}
+	if strings.Count(vpr, "method strings_Split(") != 1 {
+		t.Errorf("expected exactly 1 strings_Split stub (deduplicated override), got %d", strings.Count(vpr, "method strings_Split("))
+	}
+	if !strings.Contains(vpr, "res0.slice_len <= res0.slice_cap") {
+		t.Errorf("expected std/slicesplit postcondition len <= cap on strings_Split stub")
+	}
+}

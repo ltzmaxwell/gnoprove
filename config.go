@@ -414,6 +414,7 @@ func resolveBool(override, target, def *bool, fallback bool) bool {
 func resolveConfigTargets(cfg *projectConfig, configPath string, cliOverrides targetOptions) []resolvedTarget {
 	baseDir := filepath.Dir(configPath)
 	resolvePath := func(p string) string {
+		p = os.ExpandEnv(p)
 		if p == "" || filepath.IsAbs(p) || baseDir == "." || baseDir == "" {
 			return filepath.Clean(p)
 		}
@@ -493,6 +494,13 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 		incrementalMode = origIncremental
 	}()
 
+	vprTmpDir, err := os.MkdirTemp("", "gnoprove-config-*")
+	if err != nil {
+		fmt.Fprintf(stderr, "gnoprove: %v\n", err)
+		return 2
+	}
+	defer os.RemoveAll(vprTmpDir)
+
 	for i, rt := range targets {
 		if !structured {
 			if i > 0 {
@@ -503,6 +511,7 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 		start := time.Now()
 		rep, rc := runSingleTarget(singleTargetOpts{
 			input:          rt.Path,
+			out:            filepath.Join(vprTmpDir, fmt.Sprintf("target_%d.vpr", i)),
 			z3dir:          z3dir,
 			gnoBin:         gnoBin,
 			specFlag:       strings.Join(rt.Specs, ","),
@@ -552,9 +561,17 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 	}
 	for i := range suite.Targets {
 		enrichReportDiagnostics(&suite.Targets[i].Report)
+		sarifReports[i] = suite.Targets[i].Report
 	}
 	if reportMD != "" {
-		md := renderMarkdownReport(sarifReports, fmt.Sprintf("gnoprove Audit (%s)", filepath.ToSlash(configPath)))
+		mdReports := make([]jsonReport, len(suite.Targets))
+		for i, entry := range suite.Targets {
+			mdReports[i] = entry.Report
+			if entry.Name != "" {
+				mdReports[i].Input = entry.Name
+			}
+		}
+		md := renderMarkdownReport(mdReports, fmt.Sprintf("gnoprove Audit (%s)", filepath.ToSlash(configPath)))
 		if err := os.WriteFile(reportMD, []byte(md), 0o644); err != nil {
 			fmt.Fprintf(stderr, "gnoprove: write -report-md %s: %v\n", reportMD, err)
 		}

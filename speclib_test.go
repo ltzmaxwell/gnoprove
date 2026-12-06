@@ -27,6 +27,9 @@ func TestEveryModuleIsExercised(t *testing.T) {
 		"corpus/gno.land/r/gov/dao/dao.gno",
 		"corpus/gno.land/r/gov/dao/types.gno",
 	}
+	if wave1Specs, err := filepath.Glob("examples/wave1/specs/*.spec.gno"); err == nil {
+		replayed = append(replayed, wave1Specs...)
+	}
 	for _, gno := range append(gnoFiles(t), replayed...) {
 		src, err := os.ReadFile(gno)
 		if err != nil {

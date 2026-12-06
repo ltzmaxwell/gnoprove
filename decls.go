@@ -610,6 +610,9 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	for i := range files {
 		t.lines, t.ti = srcs[i], tis[i]
 		uses := t.specImports()
+		if i == 0 && len(t.sidecarUses) > 0 {
+			uses = append(uses, t.sidecarUses...)
+		}
 		if _, sp, on := t.nopanicPkgClause(); on {
 			for _, m := range uses {
 				if mod, _ := splitUse(m); !shippedModule(mod) {
@@ -633,7 +636,11 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 		var blocks []string
 		var blockLines []int
 		var blockRaw []bool
-		for _, gb := range t.ghostBlocks() {
+		gbs := t.ghostBlocks()
+		if i == 0 && len(t.sidecarGhosts) > 0 {
+			gbs = append(gbs, t.sidecarGhosts...)
+		}
+		for _, gb := range gbs {
 			for _, d := range splitGhostDecls(gb.text) {
 				blocks = append(blocks, d)
 				blockLines = append(blockLines, gb.line)
@@ -669,9 +676,13 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 				blockAssumes[k] = true
 			}
 		}
+		seenAssume := map[string]bool{}
 		for _, decl := range decls {
-			if k := assumeDeclSigKey(decl); k != "" && blockAssumes[k] {
-				continue
+			if k := assumeDeclSigKey(decl); k != "" {
+				if blockAssumes[k] || seenAssume[k] {
+					continue
+				}
+				seenAssume[k] = true
 			}
 			if n := ghostCallName(decl); n != "" {
 				if t.refuseGhostCollision(n, lineSpan(1)) {
