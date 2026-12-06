@@ -24,6 +24,8 @@ type translator struct {
 	lines           []string             // source, for the annotations
 	inferredAt      map[*string][]string // a function's line -> the permissions inferred for it
 	sidecarAt       map[*string][]string // a function's line -> contracts attached via -spec
+	sidecarUses     []string             // // @ use "..." directives attached via -spec
+	sidecarGhosts   []ghostBlock         // /*@ ... @*/ blocks attached via -spec
 	used            map[int]bool
 	structs         map[string]bool
 	fields          map[string][]structField         // struct key -> its fields, in order

@@ -20,9 +20,11 @@ import (
 var sidecarSpecFlag string
 
 type parsedSidecar struct {
-	invariants []string
-	typeInvs   []struct{ typ, name, body string }
-	funcs      map[string][]string // declName -> joined // @ clauses
+	uses        []string
+	ghostBlocks []ghostBlock
+	invariants  []string
+	typeInvs    []struct{ typ, name, body string }
+	funcs       map[string][]string // declName -> joined // @ clauses
 }
 
 func parseSidecarFile(path string) (*parsedSidecar, error) {
@@ -41,14 +43,27 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 
 	ps := &parsedSidecar{funcs: map[string][]string{}}
 
-	// 1. Collect margin-level package/type invariants.
+	// 0. Collect /*@ ... @*/ ghost blocks from the sidecar file using the
+	//    exact same lexer/scanner as inline .gno files.
+	tmp := &translator{lines: lines, used: map[int]bool{}}
+	ps.ghostBlocks = tmp.ghostBlocks()
+	if len(tmp.errs) > 0 {
+		return nil, fmt.Errorf("-spec %s: %s", path, strings.Join(tmp.errs, "; "))
+	}
+
+	// 1. Collect // @ use "..." directives and margin-level package/type invariants.
 	for _, line := range lines {
 		text := strings.TrimSpace(line)
 		rest, ok := strings.CutPrefix(text, "// @")
 		if !ok {
 			continue
 		}
-		clause, ok := strings.CutPrefix(strings.TrimSpace(rest), "invariant ")
+		trimmed := strings.TrimSpace(rest)
+		if mod, ok := parseUse(trimmed); ok {
+			ps.uses = append(ps.uses, mod)
+			continue
+		}
+		clause, ok := strings.CutPrefix(trimmed, "invariant ")
 		if !ok {
 			continue
 		}
@@ -176,6 +191,8 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 			t.errs = append(t.errs, err.Error())
 			continue
 		}
+		t.sidecarUses = append(t.sidecarUses, ps.uses...)
+		t.sidecarGhosts = append(t.sidecarGhosts, ps.ghostBlocks...)
 		t.invariants = append(t.invariants, ps.invariants...)
 		for _, ti := range ps.typeInvs {
 			t.noteTypeInv(ti.typ, ti.name, ti.body, 0)

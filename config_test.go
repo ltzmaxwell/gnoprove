@@ -163,4 +163,39 @@ allow_fail = true
 	if suite.Passed != 1 || suite.Failed != 1 || suite.Verdict != "failed" {
 		t.Fatalf("unexpected suite counts: passed=%d failed=%d verdict=%q", suite.Passed, suite.Failed, suite.Verdict)
 	}
+
+	// 3. Markdown report uses configured target names rather than leaking temp paths.
+	mdPath := filepath.Join(tmp, "report.md")
+	var mdOut, mdErr bytes.Buffer
+	_ = runConfig(cfgPath, targetOptions{}, "", "", false, false, mdPath, &mdOut, &mdErr)
+	mdBytes, err := os.ReadFile(mdPath)
+	if err != nil {
+		t.Fatalf("read report.md: %v", err)
+	}
+	if !strings.Contains(string(mdBytes), "`ok-pkg`") || !strings.Contains(string(mdBytes), "`advisory-bad`") {
+		t.Errorf("expected report.md to use target names, got:\n%s", string(mdBytes))
+	}
+}
+
+func TestResolveConfigTargetsExpandsEnv(t *testing.T) {
+	t.Setenv("GNOROOT", "/opt/gno-upstream")
+	cfg, err := parseProjectConfig(`
+[[target]]
+name = "wugnot"
+path = "$GNOROOT/examples/gno.land/r/gnoland/wugnot"
+spec = "specs/wugnot.spec.gno"
+`, "examples/wave1/gnoprove.toml")
+	if err != nil {
+		t.Fatalf("parseProjectConfig: %v", err)
+	}
+	resolved := resolveConfigTargets(cfg, "examples/wave1/gnoprove.toml", targetOptions{})
+	if len(resolved) != 1 {
+		t.Fatalf("want 1 target, got %d", len(resolved))
+	}
+	if want := filepath.Clean("/opt/gno-upstream/examples/gno.land/r/gnoland/wugnot"); resolved[0].Path != want {
+		t.Errorf("expanded path = %q, want %q", resolved[0].Path, want)
+	}
+	if want := filepath.Join("examples/wave1", "specs/wugnot.spec.gno"); resolved[0].Specs[0] != want {
+		t.Errorf("spec path = %q, want %q", resolved[0].Specs[0], want)
+	}
 }

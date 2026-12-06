@@ -1524,6 +1524,10 @@ bptree/map
   assume pure func (t *bptree.BPTree) Size() int
     requires acc(BTree(t), wildcard)
 
+cford32/compact
+  assume func cford32.PutCompact(n uint64) []byte
+    ensures ownsAll(result) && len(result) >= 7 && len(result) <= cap(result)
+
 chain/banker
   predicate Bank()
   pure func coinbal(a address, d string) int
@@ -1599,6 +1603,11 @@ chain/banker
     requires acc(Bank(), wildcard)
     ensures  result == coinTotal(denom)
 
+chain/runtime
+  assume func runtime.AssertOriginCall()
+  assume pure func runtime.ChainHeight() int64
+    ensures result >= 0
+
 commondao/council
   assume pure func (dao commondao.CommonDAO) ID() uint64
     ensures result == dao.id
@@ -1638,6 +1647,20 @@ grc20/ledger
     requires acc(Ledger(l))
     ensures  acc(Ledger(l))
     ensures  result == nil ==> gbal(l, a) == old(gbal(l, a)) - amount && gsupply(l) == old(gsupply(l)) - amount
+
+grc20/reg
+  assume func grc20reg.Register(cur realm, token *grc20.Token, slug string) string
+    requires token != nil
+    requires acc(token.id, wildcard) && acc(token.name, wildcard) && acc(token.symbol, wildcard)
+    requires acc(token.decimals, wildcard) && acc(token.ledger, wildcard) && acc(token.origRealm, wildcard)
+  assume pure func (t grc20.Token) Allowance(owner address, spender address) int64
+    requires acc(Ledger(t.ledger), wildcard)
+    ensures  result >= 0
+  assume pure func (t grc20.Token) RenderHome() string
+    requires acc(Ledger(t.ledger), wildcard)
+    ensures  len(result) >= 0
+  assume func (l *grc20.PrivateLedger) CallerTeller() grc20.Teller
+    ensures result != nil
 
 grc20/token
   pure func tokName(t *grc20.Token) string
@@ -1692,6 +1715,12 @@ md/format
   assume pure func md.CollapsibleSection(title string, content string) string
   assume pure func md.EscapeURL(url string) string
   assume pure func md.EscapeText(text string) string
+
+ownable/assert
+  assume func (o *ownable.Ownable) AssertOwnedBy(addr address)
+    requires o != nil ==> acc(Owned(o), 1/4)
+    ensures  o != nil ==> acc(Owned(o), 1/4)
+    ensures  o != nil && addr == ownerOf(o)
 
 ownable/owner
   predicate Owned(o *ownable.Ownable)
@@ -1815,6 +1844,14 @@ std/realm
   pure func currentRealm() realm
   pure func previousRealm() realm
   pure func originCaller() address
+
+std/slicesplit
+  assume func strings.Split(s string, sep string) []string
+    ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+  assume func strings.SplitN(s string, sep string, n int) []string
+    ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+  assume func strings.Fields(s string) []string
+    ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
 
 std/strconv
   assume pure func strconv.Itoa(i int) string

@@ -170,6 +170,9 @@ func ensureWarmContainer(img, z3dir string) (string, int, error) {
 		return "", 0, err
 	}
 
+	// Clear any stale/exited container with the same name before starting fresh.
+	_ = exec.Command("docker", "rm", "-f", name).Run()
+
 	args := []string{
 		"run", "-d", "--rm",
 		"--name", name,
