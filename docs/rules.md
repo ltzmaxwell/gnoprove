@@ -91,6 +91,7 @@ This is the single central reference for every `gnoprove` CLI flag and verificat
 | **`-auto-frame`** | Automatically infers default struct-field and slice permissions for unannotated functions so you can scan existing Gno packages (e.g. with `-check-overflow`) without writing permission boilerplate. |
 | **`-auto-fold`** | Automatically inserts Viper `unfold`/`fold` steps around reusable struct `predicate` rules so you don't have to write them by hand inside function bodies. |
 | **`-warm` / `-warm-stop`** | Normally each run boots a fresh Docker container and starts the Java verifier from scratch. `-warm` keeps one container alive in the background (~2–3x faster repeat runs); `-warm-stop` shuts it down. |
+| **`-incremental`** | Caches proofs per function: when you edit one function's body without changing contracts, only that function is re-verified while unchanged functions are skipped cleanly. |
 | **`-sarif`** | Outputs **SARIF 2.1.0** — the standard JSON security-report format used by GitHub Code Scanning so bugs appear as inline alerts on PR diffs. |
 | **`-output-json`** | Prints a clean machine-readable JSON summary (`verdict`, `diagnostics[]`, `where`, `hint`) on `stdout` for scripts and AI agents. |
 | **`-repro` / `-repro-run`** | Turns failing solver counterexamples into a runnable `<file>_repro_test.gno` test (`-repro-run` also executes it on the real GnoVM via `gno test` to confirm the bug triggers at runtime). |

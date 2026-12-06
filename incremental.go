@@ -1,0 +1,395 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// incrementalMode enables per-method incremental verification caching (-incremental).
+// Because Viper verifies each method modularly against the file's interface
+// skeleton (domains, ADTs, fields, predicates, pure functions, and all method
+// headers/contracts without other methods' bodies), any method whose
+// (interfaceSkeleton, methodBody) digest already passed under the same backend,
+// image digest, Z3 version, and extra args can have its body stripped to blank
+// lines (preserving exact line numbers for all remaining uncached methods).
+var incrementalMode bool
+
+const methodCacheSchema = "gnoprove/method-verdict/v1"
+
+// methodBodySpan locates one bodied Viper `method` declaration in 0-based line indices.
+type methodBodySpan struct {
+	Name      string
+	HeadLine  int // line with `method Name(...)`
+	BodyStart int // line with opening `{`
+	BodyEnd   int // line with closing `}` (inclusive)
+	BodyText  string
+}
+
+// parseMethodBodies locates every bodied top-level `method` in a Viper file.
+// Bodiless methods (abstract/external stubs) are omitted.
+func parseMethodBodies(vpr string) []methodBodySpan {
+	lines := strings.Split(vpr, "\n")
+	var out []methodBodySpan
+	for i := 0; i < len(lines); i++ {
+		rest, ok := strings.CutPrefix(lines[i], "method ")
+		if !ok {
+			continue
+		}
+		name := rest
+		if j := strings.IndexAny(rest, "( \t{"); j >= 0 {
+			name = rest[:j]
+		}
+		if name == "" {
+			continue
+		}
+		// Scan forward through requires/ensures/decreases until `{` or next top-level decl.
+		bodyStart := -1
+		for j := i; j < len(lines); j++ {
+			trimmed := strings.TrimSpace(lines[j])
+			if j > i && isTopLevelViperDecl(lines[j]) {
+				break
+			}
+			if trimmed == "{" || (j == i && strings.HasSuffix(trimmed, "{")) {
+				bodyStart = j
+				break
+			}
+		}
+		if bodyStart < 0 {
+			continue // bodiless method
+		}
+		// Match closing `}` tracking brace depth outside line comments and strings.
+		depth := 0
+		bodyEnd := -1
+		for j := bodyStart; j < len(lines); j++ {
+			line := stripViperLineComment(lines[j])
+			inStr := false
+			escaped := false
+			for k := 0; k < len(line); k++ {
+				c := line[k]
+				if escaped {
+					escaped = false
+					continue
+				}
+				if inStr {
+					if c == '\\' {
+						escaped = true
+					} else if c == '"' {
+						inStr = false
+					}
+					continue
+				}
+				switch c {
+				case '"':
+					inStr = true
+				case '{':
+					depth++
+				case '}':
+					depth--
+				}
+			}
+			if depth == 0 {
+				bodyEnd = j
+				break
+			}
+		}
+		if bodyEnd < bodyStart {
+			continue
+		}
+		bodyText := strings.Join(lines[bodyStart:bodyEnd+1], "\n")
+		out = append(out, methodBodySpan{
+			Name:      name,
+			HeadLine:  i,
+			BodyStart: bodyStart,
+			BodyEnd:   bodyEnd,
+			BodyText:  bodyText,
+		})
+		i = bodyEnd
+	}
+	return out
+}
+
+func isTopLevelViperDecl(line string) bool {
+	for _, kw := range []string{"method ", "function ", "predicate ", "domain ", "adt ", "field ", "define "} {
+		if strings.HasPrefix(line, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+func stripViperLineComment(s string) string {
+	inStr := false
+	escaped := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if inStr {
+			if c == '\\' {
+				escaped = true
+			} else if c == '"' {
+				inStr = false
+			}
+			continue
+		}
+		if c == '"' {
+			inStr = true
+		} else if c == '/' && i+1 < len(s) && s[i+1] == '/' {
+			return s[:i]
+		}
+	}
+	return s
+}
+
+// stripMethodBodies replaces the `{ ... }` body of every method whose name is
+// in stripNames with the exact same number of blank lines, turning those
+// methods into bodiless contracts while keeping EVERY line number in the file
+// identical to the original Viper text.
+func stripMethodBodies(vpr string, spans []methodBodySpan, stripNames map[string]bool) string {
+	if len(stripNames) == 0 {
+		return vpr
+	}
+	lines := strings.Split(vpr, "\n")
+	for _, sp := range spans {
+		if !stripNames[sp.Name] {
+			continue
+		}
+		if sp.BodyStart == sp.HeadLine {
+			// Opening brace on the signature line: strip from `{` onward.
+			if idx := strings.IndexByte(lines[sp.HeadLine], '{'); idx >= 0 {
+				lines[sp.HeadLine] = strings.TrimRight(lines[sp.HeadLine][:idx], " \t")
+			}
+			for j := sp.BodyStart + 1; j <= sp.BodyEnd; j++ {
+				lines[j] = ""
+			}
+		} else {
+			for j := sp.BodyStart; j <= sp.BodyEnd; j++ {
+				lines[j] = ""
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// interfaceSkeleton returns a canonical signature/contract skeleton of the
+// Viper file with ALL bodied methods' bodies removed (omitting body lines so
+// adding or removing lines inside one method's body does not invalidate other
+// methods' cache keys). Any change to domains, ADTs, fields, predicates, pure
+// functions, or ANY method's signature/requires/ensures changes this skeleton.
+func interfaceSkeleton(vpr string, spans []methodBodySpan) string {
+	if len(spans) == 0 {
+		return vpr
+	}
+	lines := strings.Split(vpr, "\n")
+	skip := make([]bool, len(lines))
+	for _, sp := range spans {
+		if sp.BodyStart == sp.HeadLine {
+			if idx := strings.IndexByte(lines[sp.HeadLine], '{'); idx >= 0 {
+				lines[sp.HeadLine] = strings.TrimRight(lines[sp.HeadLine][:idx], " \t")
+			}
+			for j := sp.BodyStart + 1; j <= sp.BodyEnd; j++ {
+				skip[j] = true
+			}
+		} else {
+			for j := sp.BodyStart; j <= sp.BodyEnd; j++ {
+				skip[j] = true
+			}
+		}
+	}
+	var out []string
+	for i, l := range lines {
+		if !skip[i] {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+type methodCacheEntry struct {
+	Schema   string `json:"schema"`
+	Key      string `json:"key"`
+	Method   string `json:"method"`
+	StoredAt string `json:"storedAt"`
+}
+
+func methodCacheDir() string {
+	base := cacheDir()
+	if base == "" {
+		return ""
+	}
+	return filepath.Join(base, "methods")
+}
+
+func methodVerdictKey(backendName, imageRef, z3dir string, extra []string, skeletonDigest, methodName, bodyText string) (string, bool) {
+	img := imageDigest(imageRef)
+	if img == "" {
+		return "", false
+	}
+	z3, ok := z3Version(z3dir)
+	if !ok {
+		return "", false
+	}
+	h := sha256.New()
+	cacheField(h, methodCacheSchema)
+	cacheField(h, backendName)
+	cacheField(h, img)
+	cacheField(h, z3)
+	fmt.Fprintf(h, "%d\n", len(extra))
+	for _, a := range extra {
+		cacheField(h, a)
+	}
+	cacheField(h, skeletonDigest)
+	cacheField(h, methodName)
+	cacheField(h, bodyText)
+	return hex.EncodeToString(h.Sum(nil)), true
+}
+
+func hasMethodCacheHit(key string) bool {
+	if noCache || key == "" {
+		return false
+	}
+	dir := methodCacheDir()
+	if dir == "" {
+		return false
+	}
+	data, err := os.ReadFile(filepath.Join(dir, key))
+	if err != nil {
+		return false
+	}
+	var e methodCacheEntry
+	if err := json.Unmarshal(data, &e); err != nil {
+		return false
+	}
+	return e.Schema == methodCacheSchema && e.Key == key
+}
+
+func storeMethodCacheHit(key, methodName string) {
+	if key == "" {
+		return
+	}
+	dir := methodCacheDir()
+	if dir == "" {
+		return
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+	e := methodCacheEntry{
+		Schema:   methodCacheSchema,
+		Key:      key,
+		Method:   methodName,
+		StoredAt: time.Now().UTC().Format(time.RFC3339),
+	}
+	data, err := json.Marshal(e)
+	if err != nil {
+		return
+	}
+	tmp, err := os.CreateTemp(dir, ".mverdict-*")
+	if err != nil {
+		return
+	}
+	name := tmp.Name()
+	if _, err := tmp.Write(append(data, '\n')); err != nil {
+		tmp.Close()
+		os.Remove(name)
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(name)
+		return
+	}
+	if err := os.Rename(name, filepath.Join(dir, key)); err != nil {
+		os.Remove(name)
+	}
+}
+
+// runBackendIncremental runs the Viper backend over only the bodied methods
+// that missed the per-method proof cache, stripping cached method bodies to
+// blank lines (exact line numbers preserved). Any uncached method that had no
+// errors in a definite backend run is stored in the per-method cache.
+func runBackendIncremental(vprPath, vpr, z3dir string, extra ...string) siliconResult {
+	spans := parseMethodBodies(vpr)
+	if len(spans) == 0 {
+		return backendRun(vprPath, z3dir, extra...)
+	}
+
+	skel := interfaceSkeleton(vpr, spans)
+	skelSum := sha256.Sum256([]byte(skel))
+	skelDigest := hex.EncodeToString(skelSum[:])
+	imgRef := backendImage()
+
+	keys := make(map[string]string, len(spans))
+	cached := make(map[string]bool)
+	var uncached []string
+
+	for _, sp := range spans {
+		k, ok := methodVerdictKey(backend, imgRef, z3dir, extra, skelDigest, sp.Name, sp.BodyText)
+		if !ok {
+			// Cannot pin image or Z3; fall back cleanly to normal full run.
+			return backendRun(vprPath, z3dir, extra...)
+		}
+		keys[sp.Name] = k
+		if hasMethodCacheHit(k) {
+			cached[sp.Name] = true
+		} else {
+			uncached = append(uncached, sp.Name)
+		}
+	}
+
+	if len(uncached) == 0 {
+		fmt.Fprintf(cacheOut, "incremental: all %d methods cached; skipping prover\n", len(spans))
+		cacheHits.Add(1)
+		return siliconResult{text: "Silicon finished verification successfully.\n", code: 0}
+	}
+
+	runPath := vprPath
+	if len(cached) > 0 {
+		fmt.Fprintf(cacheOut, "incremental: %d/%d methods cached, verifying %d (%s)\n",
+			len(cached), len(spans), len(uncached), strings.Join(uncached, ", "))
+		stripped := stripMethodBodies(vpr, spans, cached)
+		incPath := strings.TrimSuffix(vprPath, ".vpr") + ".inc.vpr"
+		if err := os.WriteFile(incPath, []byte(stripped), 0o644); err != nil {
+			return backendRun(vprPath, z3dir, extra...)
+		}
+		defer os.Remove(incPath)
+		runPath = incPath
+	}
+
+	res := backendRun(runPath, z3dir, extra...)
+	if !definiteResult(res) {
+		return res
+	}
+
+	// Determine which methods had errors in res.text (using original line ranges,
+	// since line numbers are 100% preserved by stripMethodBodies).
+	failed := map[string]bool{}
+	if !strings.Contains(res.text, "successfully") {
+		ranges := methodRanges(vpr)
+		for _, line := range strings.Split(res.text, "\n") {
+			if m := posRe.FindStringSubmatch(line); m != nil {
+				if name := methodAt(ranges, atoiOr(m[1])); name != "" {
+					failed[name] = true
+				}
+			}
+		}
+		// If errors existed without any identifiable method line, don't cache anything.
+		if len(failed) == 0 {
+			return res
+		}
+	}
+
+	for _, name := range uncached {
+		if !failed[name] {
+			storeMethodCacheHit(keys[name], name)
+		}
+	}
+	return res
+}
