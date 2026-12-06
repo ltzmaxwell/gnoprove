@@ -22,7 +22,7 @@ import (
 
 const (
 	serverName      = "gnoprove-mcp"
-	serverVersion   = "0.2.0"
+	serverVersion   = "0.3.0"
 	protocolVersion = "2024-11-05"
 )
 
@@ -248,21 +248,42 @@ func toolSchemas() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "gnoprove_verify",
-			"description": "Build (if needed) and run gnoprove verification on the host with full Docker, Z3, and network access.",
+			"description": "Build (if needed) and run gnoprove verification (single target or gnoprove.toml) on the host with full Docker, Z3, and network access.",
 			"annotations": nonDestructive,
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"input":       map[string]any{"type": "string", "description": "Path to .gno file or package directory"},
-					"verify":      map[string]any{"type": "boolean", "description": "Run Viper Silicon/Carbon backend (-verify -vacuity)"},
-					"strict_ai":   map[string]any{"type": "boolean", "description": "Enable -strict-ai anti-reward-hacking gate"},
-					"output_json": map[string]any{"type": "boolean", "description": "Enable -output-json structured diagnostics"},
-					"auto_fold":   map[string]any{"type": "boolean", "description": "Enable -auto-fold predicate unfold/fold"},
-					"repro":       map[string]any{"type": "boolean", "description": "Enable -repro concrete counterexample test generation"},
-					"gnoroot":     map[string]any{"type": "string", "description": "Optional GNOROOT override"},
-					"z3_dir":      map[string]any{"type": "string", "description": "Optional -z3 directory"},
-					"extra_args":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Additional CLI flags for gnoprove"},
-					"timeout_sec": map[string]any{"type": "integer", "description": "Timeout in seconds (default 600)"},
+					"input":           map[string]any{"type": "string", "description": "Path to .gno file or package directory (optional when config is set)"},
+					"config":          map[string]any{"type": "string", "description": "Path to gnoprove.toml project config file (-config)"},
+					"spec":            map[string]any{"type": "string", "description": "Comma-separated out-of-band .spec.gno file(s) (-spec)"},
+					"verify":          map[string]any{"type": "boolean", "description": "Run Viper Silicon/Carbon backend (-verify -vacuity)"},
+					"strict_ai":       map[string]any{"type": "boolean", "description": "Enable -strict-ai anti-reward-hacking gate"},
+					"check_overflow":  map[string]any{"type": "boolean", "description": "Enable -check-overflow signed/unsigned integer overflow checks"},
+					"output_json":     map[string]any{"type": "boolean", "description": "Enable -output-json structured diagnostics"},
+					"sarif":           map[string]any{"type": "boolean", "description": "Enable -sarif SARIF 2.1.0 output"},
+					"auto_fold":       map[string]any{"type": "boolean", "description": "Enable -auto-fold predicate unfold/fold"},
+					"auto_frame":      map[string]any{"type": "boolean", "description": "Enable -auto-frame permission inference for unannotated packages"},
+					"repro":           map[string]any{"type": "boolean", "description": "Enable -repro concrete counterexample test generation"},
+					"repro_run":       map[string]any{"type": "boolean", "description": "Enable -repro-run to confirm counterexamples on GnoVM"},
+					"warm":            map[string]any{"type": "boolean", "description": "Reuse persistent warm Silicon container (-warm)"},
+					"incremental":     map[string]any{"type": "boolean", "description": "Enable -incremental per-method proof caching"},
+					"isolate_methods": map[string]any{"type": "boolean", "description": "Enable -isolate-methods per-function timeout isolation"},
+					"gnoroot":         map[string]any{"type": "string", "description": "Optional GNOROOT override"},
+					"z3_dir":          map[string]any{"type": "string", "description": "Optional -z3 directory"},
+					"extra_args":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Additional CLI flags for gnoprove"},
+					"timeout_sec":     map[string]any{"type": "integer", "description": "Timeout in seconds (default 600)"},
+				},
+			},
+		},
+		{
+			"name":        "gnoprove_init_spec",
+			"description": "Generate a starter companion .spec.gno rules file for any .gno file or package directory without modifying production code.",
+			"annotations": nonDestructive,
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"input": map[string]any{"type": "string", "description": "Path to .gno file or package directory"},
+					"out":   map[string]any{"type": "string", "description": "Optional output .spec.gno path (omitted prints to stdout)"},
 				},
 				"required": []string{"input"},
 			},
@@ -317,22 +338,31 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 	switch name {
 	case "gnoprove_verify":
 		var args struct {
-			Input      string   `json:"input"`
-			Verify     bool     `json:"verify"`
-			StrictAI   bool     `json:"strict_ai"`
-			OutputJSON bool     `json:"output_json"`
-			AutoFold   bool     `json:"auto_fold"`
-			Repro      bool     `json:"repro"`
-			GnoRoot    string   `json:"gnoroot"`
-			Z3Dir      string   `json:"z3_dir"`
-			ExtraArgs  []string `json:"extra_args"`
-			TimeoutSec int      `json:"timeout_sec"`
+			Input          string   `json:"input"`
+			Config         string   `json:"config"`
+			Spec           string   `json:"spec"`
+			Verify         bool     `json:"verify"`
+			StrictAI       bool     `json:"strict_ai"`
+			CheckOverflow  bool     `json:"check_overflow"`
+			OutputJSON     bool     `json:"output_json"`
+			SARIF          bool     `json:"sarif"`
+			AutoFold       bool     `json:"auto_fold"`
+			AutoFrame      bool     `json:"auto_frame"`
+			Repro          bool     `json:"repro"`
+			ReproRun       bool     `json:"repro_run"`
+			Warm           bool     `json:"warm"`
+			Incremental    bool     `json:"incremental"`
+			IsolateMethods bool     `json:"isolate_methods"`
+			GnoRoot        string   `json:"gnoroot"`
+			Z3Dir          string   `json:"z3_dir"`
+			ExtraArgs      []string `json:"extra_args"`
+			TimeoutSec     int      `json:"timeout_sec"`
 		}
 		if err := json.Unmarshal(raw, &args); err != nil {
 			return errResult("invalid arguments: " + err.Error())
 		}
-		if strings.TrimSpace(args.Input) == "" {
-			return errResult("input is required")
+		if strings.TrimSpace(args.Input) == "" && strings.TrimSpace(args.Config) == "" {
+			return errResult("either input or config is required")
 		}
 		timeout := 600 * time.Second
 		if args.TimeoutSec > 0 {
@@ -343,32 +373,86 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 			return errResult(fmt.Sprintf("go build failed (exit %d): %s", code, out))
 		}
 		var flags []string
+		if args.Config != "" {
+			flags = append(flags, "-config", args.Config)
+		}
+		if args.Spec != "" {
+			flags = append(flags, "-spec", args.Spec)
+		}
 		if args.Verify {
 			flags = append(flags, "-verify", "-vacuity")
 		}
 		if args.StrictAI {
 			flags = append(flags, "-strict-ai")
 		}
+		if args.CheckOverflow {
+			flags = append(flags, "-check-overflow")
+		}
 		if args.OutputJSON {
 			flags = append(flags, "-output-json")
+		}
+		if args.SARIF {
+			flags = append(flags, "-sarif")
 		}
 		if args.AutoFold {
 			flags = append(flags, "-auto-fold")
 		}
-		if args.Repro {
+		if args.AutoFrame {
+			flags = append(flags, "-auto-frame")
+		}
+		if args.ReproRun {
+			flags = append(flags, "-repro-run")
+		} else if args.Repro {
 			flags = append(flags, "-repro")
+		}
+		if args.Warm {
+			flags = append(flags, "-warm")
+		}
+		if args.Incremental {
+			flags = append(flags, "-incremental")
+		}
+		if args.IsolateMethods {
+			flags = append(flags, "-isolate-methods")
 		}
 		if args.Z3Dir != "" {
 			flags = append(flags, "-z3", args.Z3Dir)
 		}
 		flags = append(flags, args.ExtraArgs...)
-		flags = append(flags, args.Input)
+		if args.Config == "" {
+			flags = append(flags, args.Input)
+		}
 
 		var env map[string]string
 		if args.GnoRoot != "" {
 			env = map[string]string{"GNOROOT": args.GnoRoot}
 		}
 		out, code, err := execCmd(repoDir, env, timeout, binPath, flags...)
+		return toolResult{
+			Content: []contentItem{{Type: "text", Text: formatOutput(out, code, err)}},
+			IsError: err != nil || code != 0,
+		}
+
+	case "gnoprove_init_spec":
+		var args struct {
+			Input string `json:"input"`
+			Out   string `json:"out"`
+		}
+		if err := json.Unmarshal(raw, &args); err != nil {
+			return errResult("invalid arguments: " + err.Error())
+		}
+		if strings.TrimSpace(args.Input) == "" {
+			return errResult("input is required")
+		}
+		binPath := filepath.Join(os.TempDir(), "gnoprove-mcp-runner")
+		if out, code, err := execCmd(repoDir, nil, 120*time.Second, "go", "build", "-o", binPath, "."); err != nil || code != 0 {
+			return errResult(fmt.Sprintf("go build failed (exit %d): %s", code, out))
+		}
+		flags := []string{"-init-spec"}
+		if strings.TrimSpace(args.Out) != "" {
+			flags = append(flags, "-o", args.Out)
+		}
+		flags = append(flags, args.Input)
+		out, code, err := execCmd(repoDir, nil, 60*time.Second, binPath, flags...)
 		return toolResult{
 			Content: []contentItem{{Type: "text", Text: formatOutput(out, code, err)}},
 			IsError: err != nil || code != 0,

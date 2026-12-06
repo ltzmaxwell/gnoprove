@@ -131,7 +131,6 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/nt/eip712/v0/eip191.gno":                             1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/groups/v0/groups.gno":                             0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/mdalert/v0/mdalert.gno":                           6,    // T247: six nested reaches are forgotten type-wide now
-		"corpus/gno.land/p/nt/testutils/v0/crypto.gno":                          1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/treasury/v0/render.gno":                           76,  // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/treasury/v0/treasury.gno":                         36,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/uassert/v0/helpers.gno":                           2,    // a contract-less call may write through an interface/any argument

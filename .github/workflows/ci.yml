@@ -210,3 +210,32 @@ jobs:
           go-version: '1.25.9'
           cache: false
       - run: sh scripts/ci.sh measure
+
+  lean-proofs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - name: Cache elan / Lean 4 toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.elan
+          key: gnoprove-lean4-stable-${{ runner.os }}
+      - name: Install Lean 4 (elan)
+        run: |
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:stable
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Machine-check all Lean 4 companion proofs (zero sorry, zero warnings)
+        run: |
+          lean --version
+          for f in examples/lean-spike/*.lean; do
+            echo "Checking $f..."
+            lean "$f"
+          done
+          if grep -nE '\bsorry\b' examples/lean-spike/*.lean; then
+            echo "::error::Found sorry in Lean 4 proof suite"
+            exit 1
+          fi
