@@ -921,8 +921,21 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "copying into this value is unsupported")
 		return "0"
 	}
-	if t.sliceElem(t.ti.at(call.Args[1].GetSpan())) != field {
-		t.errorf(call.GetSpan(), "copy from a string is unsupported")
+	srcTyp := t.ti.at(call.Args[1].GetSpan())
+	if t.sliceElem(srcTyp) != field {
+		if field == "elem_Int" && isStringy(srcTyp) {
+			name := t.copyFromStrHelper()
+			dst := t.expr(call.Args[0], pre, indent)
+			src := t.expr(call.Args[1], pre, indent)
+			tmp := t.fresh("Int")
+			*pre = append(*pre, t.sliceWriteCheck(call.Args[0], dst,
+				fmt.Sprintf("%s.slice_len > 0 && |%s| > 0", dst, src), indent)...)
+			*pre = append(*pre,
+				fmt.Sprintf("%svar %s: Int", indent, tmp),
+				fmt.Sprintf("%s%s := %s(%s, %s)", indent, tmp, name, dst, src))
+			return tmp
+		}
+		t.errorf(call.GetSpan(), "copy from %v into %s is unsupported", srcTyp, field)
 		return "0"
 	}
 	name := t.copyHelper(field)
@@ -971,6 +984,34 @@ method %s(d: Ref, s: Ref) returns (n: Int)
   ensures  view%s(s) == old(view%s(s))
   ensures  view%s(d) == old(view%s(s))[..n] ++ old(view%s(d))[n..]
 `, name, elem, name, field, field, field, field, elem, elem, elem, elem, elem)
+	t.helperOrder = append(t.helperOrder, name)
+	return name
+}
+
+// copyFromStrHelper declares Gno's copy(dst []byte, src string) model once.
+// Strings are immutable Seq[Int] values, so they never alias dst.
+func (t *translator) copyFromStrHelper() string {
+	const name = "copyFromStr"
+	if t.helpers[name] != "" {
+		return name
+	}
+	t.viewHelper("Int")
+	t.helpers[name] = `
+// copyFromStr models Gno's copy(dst []byte, src string). Because strings are
+// immutable byte sequences (Seq[Int]), src cannot alias dst.
+method copyFromStr(d: Ref, s: Seq[Int]) returns (n: Int)
+  requires acc(d.slice_arr) && acc(d.slice_off) && acc(d.slice_len) && acc(d.slice_cap)
+  requires d.slice_len >= 0
+  requires forall k: Int :: { aloc(d.slice_arr, k) } d.slice_off <= k && k < d.slice_off + d.slice_len ==>
+             acc(aloc(d.slice_arr, k).elem_Int)
+  ensures  acc(d.slice_arr) && acc(d.slice_off) && acc(d.slice_len) && acc(d.slice_cap)
+  ensures  d.slice_arr == old(d.slice_arr) && d.slice_off == old(d.slice_off)
+  ensures  d.slice_len == old(d.slice_len) && d.slice_cap == old(d.slice_cap)
+  ensures  forall k: Int :: { aloc(d.slice_arr, k) } d.slice_off <= k && k < d.slice_off + d.slice_len ==>
+             acc(aloc(d.slice_arr, k).elem_Int)
+  ensures  n == (d.slice_len < |s| ? d.slice_len : |s|)
+  ensures  viewInt(d) == s[..n] ++ old(viewInt(d))[n..]
+`
 	t.helperOrder = append(t.helperOrder, name)
 	return name
 }

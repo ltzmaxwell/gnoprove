@@ -2197,7 +2197,7 @@ reason about.
 | `converting %s to a string is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `converting a function value to an interface is unsupported: a closure carries no type tag, so asserting it back has nothing to test` | keep the dynamic type known where the clause reads it |
 | `converting to %s is unsupported: it holds the slot %s, which a converted value would fill with no fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
-| `copy from a string is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `copy from %v into %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `copying into this value is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `defer in a nopanic function is unsupported` | move the deferred work into the body, or state it only in `// @raw` |
 | `equality on a type holding a float or a blank field is unsupported: fEq cannot encode this shape` | keep floats out of the proved code, or state the fact only in `// @raw` |
@@ -2205,6 +2205,8 @@ reason about.
 | `has takes a map and a key` | use a map key and value type the ghost language carries |
 | `indexing %s is unsupported` | index a string, a sequence, a package array or a map the ghost language carries |
 | `` indexing this is not in the ghost language yet; use `// @raw` `` | index a string, a sequence, a package array or a map the ghost language carries |
+| `invalid nested quantifier` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `invalid nested quantifier: %v` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `ite takes a condition and two results` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `len takes one argument` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `make of a non-slice is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |

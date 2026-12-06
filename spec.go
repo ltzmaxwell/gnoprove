@@ -271,7 +271,7 @@ func bareNames(src string) (map[string]bool, bool) {
 		}
 		break
 	}
-	e, err := parser.ParseExpr(implications(nestedUnfolding(labelledOld(src))))
+	e, err := parser.ParseExpr(implications(nestedUnfolding(nestedQuantifier(labelledOld(src)))))
 	if err != nil {
 		return nil, false
 	}
@@ -279,6 +279,21 @@ func bareNames(src string) (map[string]bool, bool) {
 	var walk func(n ast.Node) bool
 	walk = func(n ast.Node) bool {
 		switch x := n.(type) {
+		case *ast.CallExpr:
+			if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "__quant__" && len(x.Args) == 1 {
+				if bl, ok := x.Args[0].(*ast.BasicLit); ok {
+					if inner, uerr := strconv.Unquote(bl.Value); uerr == nil {
+						if sub, ok := bareNames(inner); ok {
+							for k := range sub {
+								if !bound[k] {
+									names[k] = true
+								}
+							}
+						}
+					}
+				}
+				return false
+			}
 		case *ast.SelectorExpr:
 			ast.Inspect(x.X, walk)
 			return false
@@ -328,7 +343,7 @@ func (s *specTrans) text(src string) string {
 			return fmt.Sprintf("(unfolding %s in %s)", pred, body)
 		}
 	}
-	e, err := parser.ParseExpr(implications(nestedUnfolding(labelledOld(src))))
+	e, err := parser.ParseExpr(implications(nestedUnfolding(nestedQuantifier(labelledOld(src)))))
 	if err != nil {
 		return s.fail("cannot parse: %v", err)
 	}
@@ -2300,4 +2315,41 @@ func nestedUnfolding(src string) string {
 		src = src[:i] + "(unfolding(" + strings.TrimSpace(inner[:at]) + ", " +
 			strings.TrimSpace(inner[at+4:]) + ")" + src[i+end:]
 	}
+}
+
+// nestedQuantifier rewrites parenthesised `(forall ...)` or `(exists ...)`
+// appearing inside larger expressions (such as `p != nil ==> (forall k string :: ...)`)
+// into `(__quant__("forall ..."))` so Go's parser can parse the surrounding
+// expression and specexpr.go can delegate the inner quantifier back to s.text.
+func nestedQuantifier(src string) string {
+	for i := 0; i < len(src); i++ {
+		c := src[i]
+		if c == '"' || c == '\'' || c == '`' {
+			i = scanQuoted(src, i) - 1
+			continue
+		}
+		if c == '/' && i+1 < len(src) && (src[i+1] == '/' || src[i+1] == '*') {
+			i = scanComment(src, i) - 1
+			continue
+		}
+		if c != '(' {
+			continue
+		}
+		rest := strings.TrimLeft(src[i+1:], " \t")
+		if !strings.HasPrefix(rest, "forall ") && !strings.HasPrefix(rest, "exists ") {
+			continue
+		}
+		end := indexTopLevelClose(src[i:])
+		if end < 0 {
+			continue
+		}
+		inner := strings.TrimSpace(src[i+1 : i+end])
+		if _, ok := splitQuantifier(inner); !ok {
+			continue
+		}
+		repl := "(__quant__(" + strconv.Quote(inner) + "))"
+		src = src[:i] + repl + src[i+end+1:]
+		i += len(repl) - 1
+	}
+	return src
 }
