@@ -1380,13 +1380,14 @@ type sugarEnv struct {
 	sc      *specScope
 	fd      *gnolang.FuncDecl
 	objects bool
+	inBody  bool
 }
 
 // declNameRe finds the name a func line declares, method or not.
 var declNameRe = regexp.MustCompile(`^func\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)`)
 
 func (s *specTrans) sugar() *sugarEnv {
-	return &sugarEnv{t: s.t, sc: s.sc, fd: s.fd, objects: len(s.t.tinv.objModels) > 0}
+	return &sugarEnv{t: s.t, sc: s.sc, fd: s.fd, objects: len(s.t.tinv.objModels) > 0, inBody: s.inBody}
 }
 
 // desugar turns the readable forms into the clause they stand for, as text;
@@ -1856,7 +1857,7 @@ func (e *sugarEnv) collType(x ast.Expr) types.Type {
 	if e.packageVar(x) {
 		return e.sc.pkg.Scope().Lookup(x.(*ast.Ident).Name).Type()
 	}
-	return (&specTrans{t: e.t, sc: e.sc, fd: e.fd}).typeOfSpec(x)
+	return (&specTrans{t: e.t, sc: e.sc, fd: e.fd, inBody: e.inBody}).typeOfSpec(x)
 }
 
 func (e *sugarEnv) packageVar(x ast.Expr) bool {

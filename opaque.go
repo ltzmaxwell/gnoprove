@@ -819,7 +819,7 @@ func (t *translator) emitWideForget(pre *[]string, indent, why string) {
 func (t *translator) opaqueReach(files []*gnolang.FileNode, tis []*typeIndex) map[string]string {
 	saved := t.ti
 	defer func() { t.ti = saved }()
-	own := map[*types.Func]string{}
+	own := map[string]string{}
 	refused := map[string]bool{}
 	for _, d := range t.dropped {
 		if d.fd != nil {
@@ -834,7 +834,7 @@ func (t *translator) opaqueReach(files []*gnolang.FileNode, tis []*typeIndex) ma
 		for _, d := range fn.Decls {
 			if fd, ok := d.(*gnolang.FuncDecl); ok {
 				if obj := t.funcObject(fd); obj != nil {
-					own[obj] = t.declName(fd)
+					own[foreignObjKey(obj)] = t.declName(fd)
 				}
 			}
 		}
@@ -918,7 +918,7 @@ func (t *translator) litKey(l *gnolang.FuncLitExpr) string {
 // classifyCall gives an own callee (an edge) or why the call is opaque:
 // (a) contract-less foreign, (b) sibling stub, (c) function value, (d)
 // interface method, (e) refused own function. Unknown shapes are (c).
-func (t *translator) classifyCall(call *gnolang.CallExpr, own map[*types.Func]string, refused map[string]bool) (string, string) {
+func (t *translator) classifyCall(call *gnolang.CallExpr, own map[string]string, refused map[string]bool) (string, string) {
 	if t.ti.denotesType(call.Func.GetSpan()) {
 		return "", "" // a conversion
 	}
@@ -980,7 +980,7 @@ func (t *translator) classifyCall(call *gnolang.CallExpr, own map[*types.Func]st
 		return "", ""
 	}
 	if obj.Pkg() == t.ti.pkg {
-		name, ok := own[obj]
+		name, ok := own[foreignObjKey(obj)]
 		if !ok {
 			return "", "calls " + text + " (a sibling stub)"
 		}

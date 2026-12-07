@@ -749,7 +749,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			if v, _ := fd.GetAttribute(nopanicAttr).(bool); v {
 				t.nopanic[t.declName(fd)] = true
 				if f := t.funcObject(fd); f != nil {
-					t.nopanicObjs[f] = true
+					t.nopanicObjs[foreignObjKey(f)] = true
 				}
 				if info, _ := fd.GetAttribute(nopanicIfAttr).(nopanicIfInfo); info.isIf || info.dup {
 					t.nopanicIfDecl(fd, info)

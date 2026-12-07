@@ -298,10 +298,10 @@ predicate ClosureEnv(fval: Ref) {
 method NewProposals() returns (res0: Ref)
   requires acc(globals().glob_allowed, 1/2) && acc(globals().glob_proposals, 1/2)
   requires globals().glob_proposals != null
-  requires acc(globals().glob_allowed.slice_arr) && acc(globals().glob_allowed.slice_off) && acc(globals().glob_allowed.slice_len) && acc(globals().glob_allowed.slice_cap) && (forall q0: Int :: { aloc(globals().glob_allowed.slice_arr, q0) } globals().glob_allowed.slice_off <= q0 && q0 < globals().glob_allowed.slice_off + globals().glob_allowed.slice_cap ==> acc(aloc(globals().glob_allowed.slice_arr, q0).elem_Str)) && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap
+  requires acc(globals().glob_allowed.slice_arr) && acc(globals().glob_allowed.slice_off) && acc(globals().glob_allowed.slice_len) && acc(globals().glob_allowed.slice_cap) && globals().glob_allowed.slice_off >= 0 && 0 <= globals().glob_allowed.slice_len && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap && (forall q0: Int :: { aloc(globals().glob_allowed.slice_arr, q0) } globals().glob_allowed.slice_off <= q0 && q0 < globals().glob_allowed.slice_off + globals().glob_allowed.slice_cap ==> acc(aloc(globals().glob_allowed.slice_arr, q0).elem_Str)) && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap
   ensures acc(globals().glob_allowed, 1/2) && acc(globals().glob_proposals, 1/2)
   ensures globals().glob_proposals != null
-  ensures acc(globals().glob_allowed.slice_arr) && acc(globals().glob_allowed.slice_off) && acc(globals().glob_allowed.slice_len) && acc(globals().glob_allowed.slice_cap) && (forall q1: Int :: { aloc(globals().glob_allowed.slice_arr, q1) } globals().glob_allowed.slice_off <= q1 && q1 < globals().glob_allowed.slice_off + globals().glob_allowed.slice_cap ==> acc(aloc(globals().glob_allowed.slice_arr, q1).elem_Str)) && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap
+  ensures acc(globals().glob_allowed.slice_arr) && acc(globals().glob_allowed.slice_off) && acc(globals().glob_allowed.slice_len) && acc(globals().glob_allowed.slice_cap) && globals().glob_allowed.slice_off >= 0 && 0 <= globals().glob_allowed.slice_len && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap && (forall q1: Int :: { aloc(globals().glob_allowed.slice_arr, q1) } globals().glob_allowed.slice_off <= q1 && q1 < globals().glob_allowed.slice_off + globals().glob_allowed.slice_cap ==> acc(aloc(globals().glob_allowed.slice_arr, q1).elem_Str)) && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap
 {
   var tmp2: Ref
   tmp2 := new(Proposals_seq)
@@ -313,10 +313,10 @@ method NewProposals() returns (res0: Ref)
 method Count() returns (res0: Int)
   requires acc(globals().glob_allowed, 1/2) && acc(globals().glob_proposals, 1/2)
   requires globals().glob_proposals != null
-  requires acc(globals().glob_allowed.slice_arr) && acc(globals().glob_allowed.slice_off) && acc(globals().glob_allowed.slice_len) && acc(globals().glob_allowed.slice_cap) && (forall q3: Int :: { aloc(globals().glob_allowed.slice_arr, q3) } globals().glob_allowed.slice_off <= q3 && q3 < globals().glob_allowed.slice_off + globals().glob_allowed.slice_cap ==> acc(aloc(globals().glob_allowed.slice_arr, q3).elem_Str)) && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap
+  requires acc(globals().glob_allowed.slice_arr) && acc(globals().glob_allowed.slice_off) && acc(globals().glob_allowed.slice_len) && acc(globals().glob_allowed.slice_cap) && globals().glob_allowed.slice_off >= 0 && 0 <= globals().glob_allowed.slice_len && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap && (forall q3: Int :: { aloc(globals().glob_allowed.slice_arr, q3) } globals().glob_allowed.slice_off <= q3 && q3 < globals().glob_allowed.slice_off + globals().glob_allowed.slice_cap ==> acc(aloc(globals().glob_allowed.slice_arr, q3).elem_Str)) && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap
   ensures acc(globals().glob_allowed, 1/2) && acc(globals().glob_proposals, 1/2)
   ensures globals().glob_proposals != null
-  ensures acc(globals().glob_allowed.slice_arr) && acc(globals().glob_allowed.slice_off) && acc(globals().glob_allowed.slice_len) && acc(globals().glob_allowed.slice_cap) && (forall q4: Int :: { aloc(globals().glob_allowed.slice_arr, q4) } globals().glob_allowed.slice_off <= q4 && q4 < globals().glob_allowed.slice_off + globals().glob_allowed.slice_cap ==> acc(aloc(globals().glob_allowed.slice_arr, q4).elem_Str)) && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap
+  ensures acc(globals().glob_allowed.slice_arr) && acc(globals().glob_allowed.slice_off) && acc(globals().glob_allowed.slice_len) && acc(globals().glob_allowed.slice_cap) && globals().glob_allowed.slice_off >= 0 && 0 <= globals().glob_allowed.slice_len && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap && (forall q4: Int :: { aloc(globals().glob_allowed.slice_arr, q4) } globals().glob_allowed.slice_off <= q4 && q4 < globals().glob_allowed.slice_off + globals().glob_allowed.slice_cap ==> acc(aloc(globals().glob_allowed.slice_arr, q4).elem_Str)) && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap
   ensures res0 == globals().glob_allowed.slice_len
 {
   inhale 0 <= globals().glob_allowed.slice_len && globals().glob_allowed.slice_len <= 9223372036854775807
@@ -327,7 +327,7 @@ method init()
   requires acc(globals().glob_allowed) && acc(globals().glob_proposals)
   ensures acc(globals().glob_allowed) && acc(globals().glob_proposals)
   ensures globals().glob_proposals != null
-  ensures acc(globals().glob_allowed.slice_arr) && acc(globals().glob_allowed.slice_off) && acc(globals().glob_allowed.slice_len) && acc(globals().glob_allowed.slice_cap) && (forall q5: Int :: { aloc(globals().glob_allowed.slice_arr, q5) } globals().glob_allowed.slice_off <= q5 && q5 < globals().glob_allowed.slice_off + globals().glob_allowed.slice_cap ==> acc(aloc(globals().glob_allowed.slice_arr, q5).elem_Str)) && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap
+  ensures acc(globals().glob_allowed.slice_arr) && acc(globals().glob_allowed.slice_off) && acc(globals().glob_allowed.slice_len) && acc(globals().glob_allowed.slice_cap) && globals().glob_allowed.slice_off >= 0 && 0 <= globals().glob_allowed.slice_len && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap && (forall q5: Int :: { aloc(globals().glob_allowed.slice_arr, q5) } globals().glob_allowed.slice_off <= q5 && q5 < globals().glob_allowed.slice_off + globals().glob_allowed.slice_cap ==> acc(aloc(globals().glob_allowed.slice_arr, q5).elem_Str)) && globals().glob_allowed.slice_len <= globals().glob_allowed.slice_cap
 {
   var tmp7: Ref
   var tmp9: Ref

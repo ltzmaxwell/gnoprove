@@ -1328,14 +1328,22 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 			}
 		}
 		// acc(s): the slice's own header, which has no Gno field names.
+		// A package-level slice global has no method-entry parameter inhale,
+		// so its header bounds come with acc(s) just as they do for a struct's
+		// slice field above (slice_off is not a Gno name).
 		if typ := s.typeOfSpec(arg); typ != nil {
 			if _, ok := typ.Underlying().(*types.Slice); ok {
 				name := s.expr(arg)
-				return fmt.Sprintf("%s && %s && %s && %s",
+				hdr := fmt.Sprintf("%s && %s && %s && %s",
 					accTerm(name+".slice_arr", perm),
 					accTerm(name+".slice_off", perm),
 					accTerm(name+".slice_len", perm),
 					accTerm(name+".slice_cap", perm))
+				if strings.HasPrefix(name, "glob_") || strings.HasPrefix(name, "globals().glob_") {
+					return fmt.Sprintf("%s && %s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap",
+						hdr, name, name, name, name)
+				}
+				return hdr
 			}
 		}
 		return s.fail("acc needs a location: a field, a *pointer, s[i], a slice or a predicate")

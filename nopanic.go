@@ -118,7 +118,7 @@ func (t *translator) nopanicCallee(call *gnolang.CallExpr) string {
 				if sig, ok := f.Type().(*types.Signature); ok && sig.Recv() != nil {
 					return name
 				}
-				if t.nopanicObjs[f] {
+				if t.nopanicObjs[foreignObjKey(f)] {
 					t.nopanicEdge(ident(name))
 					return ""
 				}
@@ -138,7 +138,7 @@ func (t *translator) nopanicCallee(call *gnolang.CallExpr) string {
 			// A flagged speclib stub, bound by object, not by name.
 			if pn, ok := t.ti.objectAt(fn.X.GetSpan()).(*types.PkgName); ok {
 				if f, ok := pn.Imported().Scope().Lookup(string(fn.Sel)).(*types.Func); ok {
-					if stub, ok := t.stubObjs[f]; ok {
+					if stub, ok := t.stubObjs[foreignObjKey(f)]; ok {
 						t.nopanicEdge(stub)
 						return ""
 					}
@@ -159,11 +159,11 @@ func (t *translator) nopanicCallee(call *gnolang.CallExpr) string {
 			recv := t.typeNameOf(sig.Recv().Type())
 			if recv != "" {
 				gname := methodName(recv, string(fn.Sel))
-				if stub, ok := t.stubObjs[m]; ok {
+				if stub, ok := t.stubObjs[foreignObjKey(m)]; ok {
 					t.nopanicEdge(stub)
 					return ""
 				}
-				if t.nopanicObjs[m] {
+				if t.nopanicObjs[foreignObjKey(m)] {
 					t.nopanicEdge(gname)
 					return ""
 				}
@@ -2046,7 +2046,7 @@ func (t *translator) nopanicIfDecl(fd *gnolang.FuncDecl, info nopanicIfInfo) {
 		t.errorf(fd.GetSpan(), "nopanic if: %s in %s is unsupported", what, gnoDisplayName(fd))
 		delete(t.nopanic, name)
 		if f := t.funcObject(fd); f != nil {
-			delete(t.nopanicObjs, f)
+			delete(t.nopanicObjs, foreignObjKey(f))
 		}
 		return
 	}
