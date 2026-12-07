@@ -1255,13 +1255,11 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 		// A field read off an ADT -- a parameter or local that IS a struct
 		// value, rather than a field the translator keeps on the heap --
 		// is a destructor, not a location: the value is the whole thing
-		// and its parts have no addresses. Asking for permission to one
-		// crashed Silicon rather than being reported, so it is reported
-		// here instead.
-		if s.t.adtDestructor(args[0]) {
-			return s.fail("acc on %s is not a location: it reads a field out of a struct value, and the parts of a value have no addresses",
-				exprText(arg))
-		}
+		// and its parts have no addresses. Exception: a slice or map field
+		// inside a struct value holds a heap Ref whose header/contents DO
+		// have locations, so acc/accAll on it grants permission to the
+		// slice header or map field without demanding acc(h) on the ADT slot.
+		isADT := s.t.adtDestructor(args[0])
 		// A slice field: the field holds the header, and len() and the
 		// elements are read through it, so permission to one without the
 		// other says nothing usable.
@@ -1275,19 +1273,29 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 				// The header's bounds come with the type, as they do for a
 				// slice parameter, and there is no way to write them in a
 				// specification: slice_off is not a Gno name.
-				return fmt.Sprintf("%s && %s && %s && %s && %s && %s",
-					accTerm(h, perm),
+				hdr := fmt.Sprintf("%s && %s && %s && %s && %s",
 					accTerm(h+".slice_arr", perm),
 					accTerm(h+".slice_off", perm),
 					accTerm(h+".slice_len", perm),
 					accTerm(h+".slice_cap", perm),
 					fmt.Sprintf("%s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap", h, h, h, h))
+				if isADT {
+					return hdr
+				}
+				return fmt.Sprintf("%s && %s", accTerm(h, perm), hdr)
 			}
 			if isMapType(typ) {
 				if field := s.t.mapField(typ); field != "" {
+					if isADT {
+						return accTerm(args[0]+"."+field, perm)
+					}
 					return fmt.Sprintf("%s && %s", accTerm(args[0], perm), accTerm(args[0]+"."+field, perm))
 				}
 			}
+		}
+		if isADT {
+			return s.fail("acc on %s is not a location: it reads a field out of a struct value, and the parts of a value have no addresses",
+				exprText(arg))
 		}
 		// A field whose address is taken holds a reference to its value, so
 		// permission to the value is framed only alongside the reference --

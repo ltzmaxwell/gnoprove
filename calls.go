@@ -1643,8 +1643,19 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			}
 			// pkg.F is not F: this file may declare an F of its own, and
 			// silently calling that one would be worse than not translating.
+			// If the import is aliased (e.g. `import susers "gno.land/r/sys/users"`),
+			// resolve to the canonical package name when a shipped/ghost contract
+			// is declared under it (matching opaque.go's classifyCall).
 			if n, ok := fn.X.(*gnolang.NameExpr); ok {
 				name = ident(string(n.Name) + "_" + string(fn.Sel))
+				if !t.declared[name] {
+					if obj := t.ti.externFuncAt(fn.GetSpan(), string(fn.Sel)); obj != nil && obj.Pkg() != nil {
+						canon := ident(obj.Pkg().Name() + "_" + string(fn.Sel))
+						if t.declared[canon] && !t.noContract[canon] {
+							name = canon
+						}
+					}
+				}
 			}
 		} else if t.ti.denotesType(fn.X.GetSpan()) {
 			// A method expression, T.M(recv): the receiver is the first

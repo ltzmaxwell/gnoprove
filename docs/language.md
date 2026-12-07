@@ -1624,6 +1624,12 @@ gov/dao
   assume func dao.InAllowedDAOs(pkg string) bool
     ensures result == (allowedDAOsEmpty() || allowedDAO(pkg))
 
+gov/proposal
+  assume func dao.NewSimpleExecutor(a0 int, rlm realm, callback func(realm) error, description string) *dao.SimpleExecutor
+    ensures result != nil
+  assume func dao.NewProposalRequest(title string, description string, executor dao.Executor) dao.ProposalRequest
+  assume func dao.NewProposalRequestWithFilter(title string, description string, executor dao.Executor, filter dao.Filter) dao.ProposalRequest
+
 grc20/ledger
   predicate Ledger(l *grc20.PrivateLedger)
   pure func gbal(l *grc20.PrivateLedger, a address) int
@@ -1898,6 +1904,7 @@ std/slicesplit
     raw ensures res0.slice_off >= 0
   assume func strings.SplitN(s string, sep string, n int) []string
     ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+    ensures sep != "" && n > 0 ==> len(result) >= 1
     raw ensures res0.slice_off >= 0
   assume func strings.Fields(s string) []string
     ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
@@ -2119,6 +2126,12 @@ uint256/uint256
     ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
     ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
     ensures  (old(u256(y)) == 0 ==> u256(z) == 0) && (old(u256(y)) > 0 ==> u256(z) == old(u256(x)) % old(u256(y)))
+
+users/resolve
+  assume func users.ResolveName(name string) (*users.UserData, bool)
+    ensures result0 != nil ==> acc(result0.addr, wildcard) && acc(result0.username, wildcard) && acc(result0.deleted, wildcard)
+  assume pure func (u users.UserData) Addr() address
+    ensures result == u.addr
 ```
 <!-- END REF modules -->
 
