@@ -1,0 +1,1 @@
+package grc20regoracle

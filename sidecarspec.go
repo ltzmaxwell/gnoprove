@@ -24,7 +24,8 @@ type parsedSidecar struct {
 	ghostBlocks []ghostBlock
 	invariants  []string
 	typeInvs    []struct{ typ, name, body string }
-	funcs       map[string][]string // declName -> joined // @ clauses
+	funcs       map[string][]string   // declName -> joined // @ clauses
+	loops       map[string][][]string // declName -> per-loop // @ clauses in AST order
 }
 
 func parseSidecarFile(path string) (*parsedSidecar, error) {
@@ -41,7 +42,10 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 		return nil, fmt.Errorf("-spec %s: parse error: %w", path, err)
 	}
 
-	ps := &parsedSidecar{funcs: map[string][]string{}}
+	ps := &parsedSidecar{
+		funcs: map[string][]string{},
+		loops: map[string][][]string{},
+	}
 
 	// 0. Collect /*@ ... @*/ ghost blocks from the sidecar file using the
 	//    exact same lexer/scanner as inline .gno files.
@@ -78,7 +82,8 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 		ps.invariants = append(ps.invariants, clause)
 	}
 
-	// 2. Collect // @ blocks directly above each func declaration.
+	// 2. Collect // @ blocks directly above each func declaration, plus any
+	//    per-loop // @ blocks above `for {}` placeholders inside the stub body.
 	for _, d := range af.Decls {
 		fd, ok := d.(*ast.FuncDecl)
 		if !ok {
@@ -89,9 +94,26 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 			continue
 		}
 		line := fset.Position(fd.Pos()).Line
-		clauses := collectRawSpecAbove(lines, line)
+		clauses := collectRawSpecAbove(lines, line, true)
 		if len(clauses) > 0 {
 			ps.funcs[key] = append(ps.funcs[key], clauses...)
+		}
+		if fd.Body != nil {
+			var loopSpecs [][]string
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				if _, isLit := n.(*ast.FuncLit); isLit {
+					return false
+				}
+				switch n.(type) {
+				case *ast.ForStmt, *ast.RangeStmt:
+					lno := fset.Position(n.Pos()).Line
+					loopSpecs = append(loopSpecs, collectRawSpecAbove(lines, lno, false))
+				}
+				return true
+			})
+			if len(loopSpecs) > 0 {
+				ps.loops[key] = append(ps.loops[key], loopSpecs...)
+			}
 		}
 	}
 
@@ -121,7 +143,9 @@ func astFuncDeclKey(fd *ast.FuncDecl) string {
 
 // collectRawSpecAbove collects the contiguous `// @` lines above 1-based line,
 // joining continuation lines identically to translator.annotationsAbove.
-func collectRawSpecAbove(lines []string, line int) []string {
+// When skipMarginInv is true, margin-level `// @ invariant ...` lines (package
+// invariants) are skipped; inside a loop stub body skipMarginInv is false.
+func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) []string {
 	if line < 2 || line-2 >= len(lines) {
 		return nil
 	}
@@ -139,7 +163,7 @@ func collectRawSpecAbove(lines []string, line int) []string {
 		if _, ok := parseUse(clause); ok {
 			continue
 		}
-		if strings.HasPrefix(clause, "invariant ") &&
+		if skipMarginInv && strings.HasPrefix(clause, "invariant ") &&
 			!strings.HasPrefix(lines[i], " ") && !strings.HasPrefix(lines[i], "\t") {
 			continue
 		}
@@ -166,18 +190,42 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 	if t.sidecarAt == nil {
 		t.sidecarAt = map[*string][]string{}
 	}
-	// Map canonical declName -> pointer to the declaration's source line.
+	// Map canonical declName -> pointer to the declaration's source line, and
+	// declName -> pointers to each loop's source line in AST order.
 	declLines := map[string]*string{}
+	declLoops := map[string][]*string{}
 	for i, fn := range files {
 		for _, d := range fn.Decls {
 			fd, ok := d.(*gnolang.FuncDecl)
 			if !ok {
 				continue
 			}
+			key := t.declName(fd)
 			line := fd.GetSpan().Pos.Line
 			if line >= 1 && line-1 < len(srcs[i]) {
-				declLines[t.declName(fd)] = &srcs[i][line-1]
+				declLines[key] = &srcs[i][line-1]
 			}
+			var loops []*string
+			for _, st := range fd.Body {
+				gnolang.Transcribe(st, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+					n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+					if stage != gnolang.TRANS_ENTER {
+						return n, gnolang.TRANS_CONTINUE
+					}
+					if _, isLit := n.(*gnolang.FuncLitExpr); isLit {
+						return n, gnolang.TRANS_SKIP
+					}
+					switch n.(type) {
+					case *gnolang.ForStmt, *gnolang.RangeStmt:
+						lno := n.GetSpan().Pos.Line
+						if lno >= 1 && lno-1 < len(srcs[i]) {
+							loops = append(loops, &srcs[i][lno-1])
+						}
+					}
+					return n, gnolang.TRANS_CONTINUE
+				})
+			}
+			declLoops[key] = loops
 		}
 	}
 
@@ -204,6 +252,22 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 				continue
 			}
 			t.sidecarAt[ptr] = append(t.sidecarAt[ptr], clauses...)
+		}
+		for key, loopSpecs := range ps.loops {
+			if _, ok := declLines[key]; !ok {
+				t.errs = append(t.errs, fmt.Sprintf("-spec %s: function or method %q not found in target package", path, key))
+				continue
+			}
+			targetLoops := declLoops[key]
+			if len(loopSpecs) > len(targetLoops) {
+				t.errs = append(t.errs, fmt.Sprintf("-spec %s: function %q has %d loop(s), sidecar specifies %d", path, key, len(targetLoops), len(loopSpecs)))
+				continue
+			}
+			for idx, clauses := range loopSpecs {
+				if len(clauses) > 0 {
+					t.sidecarAt[targetLoops[idx]] = append(t.sidecarAt[targetLoops[idx]], clauses...)
+				}
+			}
 		}
 	}
 }

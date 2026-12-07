@@ -943,6 +943,7 @@ method CoinsBanker_Balances(cb: Ref) returns (res0: Ref)
     invariant tmp14 >= none && acc(tmp10.slice_len, tmp14)
     invariant tmp15 >= none && acc(tmp10.slice_cap, tmp15)
     invariant tmp10.slice_off >= 0 && 0 <= tmp10.slice_len && tmp10.slice_len <= tmp10.slice_cap
+    invariant forall q16: Int :: { aloc(tmp10.slice_arr, q16) } tmp10.slice_off <= q16 && q16 < tmp10.slice_off + tmp10.slice_cap ==> acc(aloc(tmp10.slice_arr, q16).elem_chain_Coin_v, tmp12)
     invariant tmp11 == tmp10.slice_len
     invariant 0 <= i
   {
@@ -965,64 +966,64 @@ method CoinsBanker_Address(cb: Ref) returns (res0: Seq[Int])
 method coinsPayment_BankerID(recv: coinsPayment_v) returns (res0: Seq[Int])
   ensures res0 == Seq(67, 111, 105, 110, 115)
 {
-  var tmp17: Seq[Int]
-  tmp17 := CoinsBanker_ID(CoinsBanker_v_mk(Seq[Int](), null))
-  res0 := tmp17
+  var tmp18: Seq[Int]
+  tmp18 := CoinsBanker_ID(CoinsBanker_v_mk(Seq[Int](), null))
+  res0 := tmp18
 }
 
 method coinsPayment_String(cp: coinsPayment_v) returns (res0: Seq[Int])
   ensures |res0| >= 4
 {
-  var tmp18: Seq[Int]
-  tmp18 := (chain_Coins_String(cp.coinsPayment_v_coins) ++ Seq(32, 116, 111, 32))
-  res0 := (tmp18 ++ gno0p9_address_String(cp.coinsPayment_v_toAddress))
+  var tmp19: Seq[Int]
+  tmp19 := (chain_Coins_String(cp.coinsPayment_v_coins) ++ Seq(32, 116, 111, 32))
+  res0 := (tmp19 ++ gno0p9_address_String(cp.coinsPayment_v_toAddress))
 }
 
 method NewCoinsPayment(coins: Ref, toAddress: Seq[Int]) returns (res0: Ref)
   requires coins.slice_len >= 0 && coins.slice_off >= 0 && coins.slice_len <= coins.slice_cap
   ensures res0 != null
 {
-  var tmp19: Ref
-  var tmp21: Ref
-  var cz: Ref
+  var tmp20: Ref
   var tmp22: Ref
-  var tmp23: Int
+  var cz: Ref
+  var tmp23: Ref
+  var tmp24: Int
   var i_range: Int
-  var tmp24: Perm
   var tmp25: Perm
   var tmp26: Perm
   var tmp27: Perm
+  var tmp28: Perm
   var c: chain_Coin_v
-  tmp19 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp19.slice_off := 0
-  tmp19.slice_len := 0
-  tmp19.slice_cap := 0
-  inhale 0 <= tmp19.slice_len && tmp19.slice_len <= tmp19.slice_cap
-  inhale forall q20: Int :: { aloc(tmp19.slice_arr, q20) } 0 <= q20 && q20 < 0 ==> acc(aloc(tmp19.slice_arr, q20).elem_chain_Coin_v)
-  inhale validCoins(tmp19) // valid by the literal's denoms and amounts
-  tmp21 := chain_Coins_Add(tmp19, coins)
+  tmp20 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp20.slice_off := 0
+  tmp20.slice_len := 0
+  tmp20.slice_cap := 0
+  inhale 0 <= tmp20.slice_len && tmp20.slice_len <= tmp20.slice_cap
+  inhale forall q21: Int :: { aloc(tmp20.slice_arr, q21) } 0 <= q21 && q21 < 0 ==> acc(aloc(tmp20.slice_arr, q21).elem_chain_Coin_v)
+  inhale validCoins(tmp20) // valid by the literal's denoms and amounts
+  tmp22 := chain_Coins_Add(tmp20, coins)
   slot_reentry()
-  cz := tmp21
-  tmp22 := cz
-  tmp23 := tmp22.slice_len
-  inhale 0 <= tmp23 && tmp23 <= 9223372036854775807
+  cz := tmp22
+  tmp23 := cz
+  tmp24 := tmp23.slice_len
+  inhale 0 <= tmp24 && tmp24 <= 9223372036854775807
   i_range := 0
-  tmp24 := perm(tmp22.slice_arr)
-  tmp25 := perm(tmp22.slice_off)
-  tmp26 := perm(tmp22.slice_len)
-  tmp27 := perm(tmp22.slice_cap)
-  while (i_range < tmp23)
-    invariant tmp24 >= none && acc(tmp22.slice_arr, tmp24)
-    invariant tmp25 >= none && acc(tmp22.slice_off, tmp25)
-    invariant tmp26 >= none && acc(tmp22.slice_len, tmp26)
-    invariant tmp27 >= none && acc(tmp22.slice_cap, tmp27)
-    invariant tmp22.slice_off >= 0 && 0 <= tmp22.slice_len && tmp22.slice_len <= tmp22.slice_cap
-    invariant forall q28: Int :: { aloc(tmp22.slice_arr, q28) } tmp22.slice_off <= q28 && q28 < tmp22.slice_off + tmp22.slice_cap ==> acc(aloc(tmp22.slice_arr, q28).elem_chain_Coin_v, tmp24)
-    invariant tmp23 == tmp22.slice_len
+  tmp25 := perm(tmp23.slice_arr)
+  tmp26 := perm(tmp23.slice_off)
+  tmp27 := perm(tmp23.slice_len)
+  tmp28 := perm(tmp23.slice_cap)
+  while (i_range < tmp24)
+    invariant tmp25 >= none && acc(tmp23.slice_arr, tmp25)
+    invariant tmp26 >= none && acc(tmp23.slice_off, tmp26)
+    invariant tmp27 >= none && acc(tmp23.slice_len, tmp27)
+    invariant tmp28 >= none && acc(tmp23.slice_cap, tmp28)
+    invariant tmp23.slice_off >= 0 && 0 <= tmp23.slice_len && tmp23.slice_len <= tmp23.slice_cap
+    invariant forall q29: Int :: { aloc(tmp23.slice_arr, q29) } tmp23.slice_off <= q29 && q29 < tmp23.slice_off + tmp23.slice_cap ==> acc(aloc(tmp23.slice_arr, q29).elem_chain_Coin_v, tmp25)
+    invariant tmp24 == tmp23.slice_len
     invariant 0 <= i_range
   {
-    c := aloc(tmp22.slice_arr, tmp22.slice_off + i_range).elem_chain_Coin_v
-    inhale 0 <= tmp23 && tmp23 <= 9223372036854775807
+    c := aloc(tmp23.slice_arr, tmp23.slice_off + i_range).elem_chain_Coin_v
+    inhale 0 <= tmp24 && tmp24 <= 9223372036854775807
     if ((!chain_Coin_IsPositive(c))) {
       assume false // panic
     }

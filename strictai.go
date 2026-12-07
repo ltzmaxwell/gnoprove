@@ -46,6 +46,19 @@ func checkStrictAI(paths []string, t *translator, partial bool) []strictViolatio
 		}
 		out = append(out, scanStrictAISource(p, string(b))...)
 	}
+	if strings.TrimSpace(sidecarSpecFlag) != "" {
+		for _, raw := range strings.Split(sidecarSpecFlag, ",") {
+			p := strings.TrimSpace(raw)
+			if p == "" {
+				continue
+			}
+			b, err := os.ReadFile(p)
+			if err != nil {
+				continue
+			}
+			out = append(out, scanStrictAISource(p, string(b))...)
+		}
+	}
 	if t != nil {
 		for _, fn := range t.assumed {
 			out = append(out, strictViolation{

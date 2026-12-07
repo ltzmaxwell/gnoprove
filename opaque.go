@@ -922,6 +922,26 @@ func (t *translator) classifyCall(call *gnolang.CallExpr, own map[*types.Func]st
 	if t.ti.denotesType(call.Func.GetSpan()) {
 		return "", "" // a conversion
 	}
+	// Built-in frame queries lowered directly to pure frame functions by
+	// calls.go (unsafe.CurrentRealm/PreviousRealm/OriginCaller and methods on
+	// chain/runtime.Realm) are VM intrinsics, not opaque or re-entering calls.
+	if t.frameMode() {
+		if fn, ok := call.Func.(*gnolang.SelectorExpr); ok {
+			if t.ti.isPackage(fn.X.GetSpan()) {
+				if pkg, ok := fn.X.(*gnolang.NameExpr); ok && t.runtimeUnsafePkg(string(pkg.Name)) {
+					switch string(fn.Sel) {
+					case "CurrentRealm", "PreviousRealm", "OriginCaller":
+						return "", ""
+					}
+				}
+			} else if isRealmType(t.ti.at(fn.X.GetSpan())) || isRuntimeRealmType(t.ti.at(fn.X.GetSpan())) || t.unsafeRealmCall(fn.X) {
+				switch string(fn.Sel) {
+				case "IsCurrent", "Previous", "PkgPath", "Address", "IsUser", "IsUserCall", "IsCode", "IsUserRun", "IsEphemeral", "Subpath":
+					return "", ""
+				}
+			}
+		}
+	}
 	var obj *types.Func
 	switch f := call.Func.(type) {
 	case *gnolang.FuncLitExpr:
@@ -1959,6 +1979,26 @@ func (t *translator) emitOpaqueForget(others, flat [][]string, pre *[]string, in
 		*pre = append(*pre, indent+"exhale "+k+" // "+why)
 		*pre = append(*pre, indent+"inhale "+k+" // "+why)
 	}
+	// If an `others[j]` entry (such as `Ledger(globals().glob_privateLedger)`)
+	// reads a location havocked by an earlier `flat[i]` (i < j), move it to
+	// `others[i]` so it is exhaled while that pointer field still holds its
+	// pre-havoc value.
+	for j := 1; j < len(flat); j++ {
+		if len(others[j]) == 0 {
+			continue
+		}
+		others[j] = slices.DeleteFunc(others[j], func(o string) bool {
+			for i := 0; i < j; i++ {
+				for _, f := range flat[i] {
+					if locMentionsField(o, f) {
+						others[i] = append(others[i], o)
+						return true
+					}
+				}
+			}
+			return false
+		})
+	}
 	for i := range flat {
 		if len(others[i]) > 0 {
 			t.havocLocList(others[i], map[string]bool{}, pre, indent, why)
@@ -1984,6 +2024,29 @@ func (t *translator) emitOpaqueForget(others, flat [][]string, pre *[]string, in
 		return
 	}
 	*pre = append(*pre, indent+opqPredMark)
+}
+
+// locMentionsField reports whether the Viper location or predicate expression s
+// reads the flat field path f (respecting identifier boundaries).
+func locMentionsField(s, f string) bool {
+	if f == "" || len(s) < len(f) {
+		return false
+	}
+	for off := 0; off < len(s); {
+		i := strings.Index(s[off:], f)
+		if i < 0 {
+			return false
+		}
+		start := off + i
+		end := start + len(f)
+		leftOK := start == 0 || (!isWordByte(s[start-1]) && s[start-1] != '.')
+		rightOK := end == len(s) || !isWordByte(s[end])
+		if leftOK && rightOK {
+			return true
+		}
+		off = start + 1
+	}
+	return false
 }
 
 // opqPredMark is the place an opaque call's predicate forgets go, filled in

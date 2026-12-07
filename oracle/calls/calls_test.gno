@@ -40,6 +40,10 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 	if h := runtime.ChainHeight(); h < 0 || h != runtime.ChainHeight() {
 		t.Errorf("ChainHeight() = %d", h)
 	}
+	// assume pure func unsafe.CurrentRealm() realm
+	if r := unsafe.CurrentRealm(); r.Address() != unsafe.CurrentRealm().Address() {
+		t.Error("CurrentRealm not pure")
+	}
 	// assume func (r realm) String() string
 	if s := unsafe.CurrentRealm().String(); s == "" {
 		t.Error("realm String is empty")

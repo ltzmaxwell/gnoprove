@@ -263,6 +263,25 @@ func TestExtendedStringsContracts(t *testing.T) {
 		if len(strings.Fields(s)) < 0 {
 			t.Fatal("Fields negative len")
 		}
+		// assume func strings.Split(s string, sep string) []string
+		//   ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+		//   ensures sep != "" ==> len(result) >= 1
+		//   raw ensures res0.slice_off >= 0
+		if sp := strings.Split(s, "/"); len(sp) < 1 || len(sp) > cap(sp) {
+			t.Fatal("Split bounds")
+		}
+		// assume func strings.SplitN(s string, sep string, n int) []string
+		//   ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+		//   raw ensures res0.slice_off >= 0
+		if sp := strings.SplitN(s, "/", 2); len(sp) < 0 || len(sp) > cap(sp) {
+			t.Fatal("SplitN bounds")
+		}
+		// assume func strings.Fields(s string) []string
+		//   ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+		//   raw ensures res0.slice_off >= 0
+		if sp := strings.Fields(s); len(sp) < 0 || len(sp) > cap(sp) {
+			t.Fatal("Fields bounds")
+		}
 		// assume func strings.Join(elems []string, sep string) string
 		//   ensures len(result) >= 0
 		if len(strings.Join(parts, ",")) < 0 {

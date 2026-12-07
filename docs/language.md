@@ -1607,6 +1607,7 @@ chain/runtime
   assume func runtime.AssertOriginCall()
   assume pure func runtime.ChainHeight() int64
     ensures result >= 0
+  assume pure func unsafe.CurrentRealm() realm
 
 commondao/council
   assume pure func (dao commondao.CommonDAO) ID() uint64
@@ -1661,6 +1662,15 @@ grc20/reg
     ensures  len(result) >= 0
   assume func (l *grc20.PrivateLedger) CallerTeller() grc20.Teller
     ensures result != nil
+  assume func (t grc20.Teller) TotalSupply() int64
+    requires t != nil
+    ensures  result >= 0
+  assume func (t grc20.Teller) BalanceOf(owner address) int64
+    requires t != nil
+    ensures  result >= 0
+  assume func (t grc20.Teller) Allowance(owner address, spender address) int64
+    requires t != nil
+    ensures  result >= 0
 
 grc20/token
   pure func tokName(t *grc20.Token) string
@@ -1716,6 +1726,12 @@ md/format
   assume pure func md.EscapeURL(url string) string
   assume pure func md.EscapeText(text string) string
 
+neturl/values
+  assume func url.ParseQuery(query string) (url.Values, error)
+  assume func (v url.Values) Add(key string, value string)
+  assume func (v url.Values) Encode() string
+    ensures len(result) >= 0
+
 ownable/assert
   assume func (o *ownable.Ownable) AssertOwnedBy(addr address)
     requires o != nil ==> acc(Owned(o), 1/4)
@@ -1746,6 +1762,36 @@ ownable/owner
     ensures  o != nil ==> acc(Owned(o))
     ensures  result == nil ==> o != nil && callerOf(rlm) == old(ownerOf(o)) && ownerOf(o) == ""
     ensures  result != nil && o != nil ==> ownerOf(o) == old(ownerOf(o))
+
+sanitize/md
+  assume pure func sanitize.InlineCode(content string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.InlineText(s string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.Block(s string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.Blockquote(text string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.CodeBlock(content string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.LanguageCodeBlock(language string, content string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.URL(s string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.ImageURL(s string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.UserName(s string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.FootnoteDefinition(name string, text string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.LinkReferenceDefinition(label string, url string, title string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.HTMLEscape(s string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.TableCell(s string) string
+    ensures len(result) >= 0
+  assume pure func sanitize.BechString(s string, prefix string) string
+    ensures len(result) >= 0
 
 std/address
   assume pure func (a address) IsValid() bool
@@ -1848,10 +1894,14 @@ std/realm
 std/slicesplit
   assume func strings.Split(s string, sep string) []string
     ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+    ensures sep != "" ==> len(result) >= 1
+    raw ensures res0.slice_off >= 0
   assume func strings.SplitN(s string, sep string, n int) []string
     ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+    raw ensures res0.slice_off >= 0
   assume func strings.Fields(s string) []string
     ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+    raw ensures res0.slice_off >= 0
 
 std/strconv
   assume pure func strconv.Itoa(i int) string
@@ -1975,6 +2025,12 @@ std/time
     ensures t == u ==> result
   assume pure func (t time.Time) IsZero() bool
   assume pure func (t time.Time) Unix() int64
+
+txlink/call
+  assume func (r txlink.Realm) Call(fn string, args []string) string
+    requires readsAll(args, 1/4)
+    ensures  readsAll(args, 1/4)
+    ensures  len(result) >= 11 + len(fn)
 
 uint256/uint256
   predicate U256(u *uint256.Uint)
