@@ -655,3 +655,72 @@ func Prim(xs []string, k int) string {
 		t.Errorf("primitive ufmt.Sprintf should not emit opaque havoc:\n%s", vpr)
 	}
 }
+
+func TestEmitOpaqueForgetDependentPredBeforeFlat(t *testing.T) {
+	tr := newTranslator("package p\n", nil)
+	var pre []string
+	others := [][]string{
+		nil,
+		{"Ledger(globals().glob_privateLedger)"},
+	}
+	flat := [][]string{
+		{"globals().glob_privateLedger"},
+		nil,
+	}
+	tr.emitOpaqueForget(others, flat, &pre, "  ", "opaque call", noSpan)
+	joined := strings.Join(pre, "\n")
+	predPos := strings.Index(joined, "perm(Ledger(globals().glob_privateLedger))")
+	flatPos := strings.Index(joined, "perm(globals().glob_privateLedger)")
+	if predPos < 0 || flatPos < 0 {
+		t.Fatalf("expected both predicate and flat perm checks in output:\n%s", joined)
+	}
+	if predPos > flatPos {
+		t.Errorf("predicate keyed on flat field must be forgotten BEFORE flat field is havocked:\n%s", joined)
+	}
+}
+
+func TestEmittedExhaledPreds(t *testing.T) {
+	lines := []string{
+		"  exhale acc(Ledger(globals().glob_privateLedger), write) // havoc",
+		"  exhale acc(Banker(globals().glob_banker), 1/2)",
+		"  inhale acc(Banker(globals().glob_banker), 1/2)",
+		"  exhale acc(globals().glob_x, write)",
+	}
+	got := emittedExhaledPreds(lines, 0)
+	if !got["Ledger(globals().glob_privateLedger)"] {
+		t.Errorf("expected Ledger(globals().glob_privateLedger) to be tracked as still-exhaled, got %v", got)
+	}
+	if got["Banker(globals().glob_banker)"] {
+		t.Errorf("expected re-inhaled Banker(...) to be cleared, got %v", got)
+	}
+	if len(got) != 1 {
+		t.Errorf("expected only 1 exhaled predicate (no plain field accesses), got %v", got)
+	}
+}
+
+func TestRangeIndexOnlyCarriesElementPerms(t *testing.T) {
+	src := `package p
+
+// @ requires ownsAll(xs) && len(xs) >= 0
+// @ ensures  ownsAll(xs)
+func Touch(xs []string) {
+	for i := range xs {
+		xs[i] = "ok"
+	}
+}
+`
+	f := filepath.Join(t.TempDir(), "p.gno")
+	if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, tr, err := translatePackage([]string{f}, false)
+	if err != nil {
+		t.Fatalf("translate: %v", err)
+	}
+	if refs := tr.refusals(); len(refs) > 0 {
+		t.Fatalf("unexpected refusals: %v", refs)
+	}
+	if !strings.Contains(vpr, "elem_Str") || !strings.Contains(vpr, "invariant") {
+		t.Errorf("expected index-only range loop writing xs[i] to carry element permissions in loop invariant:\n%s", vpr)
+	}
+}

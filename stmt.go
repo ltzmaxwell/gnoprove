@@ -1082,6 +1082,8 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 		carryElem := false
 		if v, ok := x.Value.(*gnolang.NameExpr); ok && v.Name != "_" {
 			carryElem = true
+		} else if nx, ok := x.X.(*gnolang.NameExpr); ok && bodyIndexesName(x.Body, string(nx.Name)) {
+			carryElem = true
 		}
 		envInv = append(envInv, t.sliceLoopInvariants(&b, indent, frame, elem, carryElem)...)
 		if frozenLen != "" && !carriedSubj {
@@ -2184,6 +2186,32 @@ func (t *translator) boxLoopInvariants(b *strings.Builder, indent string) []stri
 		inv = append(inv, fmt.Sprintf("invariant %s ==> %s", v, strings.Join(held, " && ")))
 	}
 	return inv
+}
+
+// sliceLoopInvariants carries a range-over-slice subject's permission through
+// bodyIndexesName reports whether body contains an index expression `name[...]`,
+// so an index-only `for i := range s { ... s[i] ... }` carries element
+// permissions just like `for i, v := range s`.
+func bodyIndexesName(body gnolang.Body, name string) bool {
+	found := false
+	for _, st := range body {
+		gnolang.Transcribe(st, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if found || stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			if ix, ok := n.(*gnolang.IndexExpr); ok {
+				if nx, ok := ix.X.(*gnolang.NameExpr); ok && string(nx.Name) == name {
+					found = true
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+		if found {
+			return true
+		}
+	}
+	return false
 }
 
 // sliceLoopInvariants carries a range-over-slice subject's permission through

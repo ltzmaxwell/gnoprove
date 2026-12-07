@@ -131,3 +131,85 @@ func Deposit(amount int) {
 		t.Errorf("expected Deposit method in Viper output")
 	}
 }
+
+func TestStrictAIScansSidecarSpec(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "clean.gno")
+	if err := os.WriteFile(target, []byte("package clean\nfunc F() int { return 1 }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name     string
+		specSrc  string
+		wantRule string
+	}{
+		{
+			name: "sidecar raw directive",
+			specSrc: `package clean
+// @raw ensures true
+func F() int
+`,
+			wantRule: "no_raw_viper",
+		},
+		{
+			name: "sidecar body assume",
+			specSrc: `package clean
+func F() int {
+	// @ assume true
+	for {}
+}
+`,
+			wantRule: "no_body_assume",
+		},
+		{
+			name: "sidecar local assume func",
+			specSrc: `package clean
+/*@
+assume func helper() int
+  ensures result == 1
+@*/
+func F() int
+`,
+			wantRule: "no_local_assume_func",
+		},
+		{
+			name: "clean sidecar allowed",
+			specSrc: `package clean
+// @ ensures result == 1
+func F() int
+`,
+			wantRule: "",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			specPath := filepath.Join(dir, strings.ReplaceAll(tc.name, " ", "_")+".spec.gno")
+			if err := os.WriteFile(specPath, []byte(tc.specSrc), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			orig := sidecarSpecFlag
+			sidecarSpecFlag = specPath
+			defer func() { sidecarSpecFlag = orig }()
+
+			viols := checkStrictAI([]string{target}, nil, false)
+			if tc.wantRule == "" {
+				if len(viols) != 0 {
+					t.Errorf("expected no violations for clean sidecar, got %+v", viols)
+				}
+				return
+			}
+			found := false
+			for _, v := range viols {
+				if v.Rule == tc.wantRule {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Errorf("want rule %q from sidecar spec, got violations: %+v", tc.wantRule, viols)
+			}
+		})
+	}
+}

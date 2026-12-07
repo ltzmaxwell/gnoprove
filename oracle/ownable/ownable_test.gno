@@ -154,3 +154,15 @@ func TestDropOwnership(cur realm, t *testing.T) {
 		t.Error("no DropOwnership succeeded")
 	}
 }
+
+func TestAssertOwnedBy(t *testing.T) {
+	owner := addrs[0]
+	o := ownable.NewWithAddress(owner)
+	// assume func (o *ownable.Ownable) AssertOwnedBy(addr address)
+	//   requires o != nil ==> acc(Owned(o), 1/4)
+	//   ensures  o != nil ==> acc(Owned(o), 1/4)
+	//   ensures  o != nil && addr == ownerOf(o)
+	if func() bool { o.AssertOwnedBy(owner); return o == nil || owner != o.Owner() }() {
+		t.Error("AssertOwnedBy returned with wrong owner")
+	}
+}

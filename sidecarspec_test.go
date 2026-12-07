@@ -160,3 +160,96 @@ func Parts(s string) []string
 		t.Errorf("expected std/slicesplit postcondition len <= cap on strings_Split stub")
 	}
 }
+
+func TestSidecarSpecLoopInvariant(t *testing.T) {
+	dir := t.TempDir()
+	targetPath := filepath.Join(dir, "search.gno")
+	specPath := filepath.Join(dir, "search.spec.gno")
+
+	targetSrc := `package search
+
+func Find(n int) int {
+	lo := 0
+	hi := n
+	for lo < hi {
+		lo = lo + 1
+	}
+	return lo
+}
+`
+	specSrc := `package search
+
+// @ requires n >= 0
+// @ ensures result == n
+func Find(n int) int {
+	// @ invariant 0 <= lo && lo <= hi && hi == n
+	// @ decreases hi - lo
+	for {
+	}
+}
+`
+	if err := os.WriteFile(targetPath, []byte(targetSrc), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(specPath, []byte(specSrc), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	orig := sidecarSpecFlag
+	sidecarSpecFlag = specPath
+	defer func() { sidecarSpecFlag = orig }()
+
+	vpr, tr, err := translatePackage([]string{targetPath}, false)
+	if err != nil {
+		t.Fatalf("translatePackage failed: %v", err)
+	}
+	if len(tr.errs) > 0 {
+		t.Fatalf("unexpected translator errors: %v", tr.errs)
+	}
+	for _, want := range []string{
+		"invariant 0 <= lo && lo <= hi && hi == n",
+		"decreases hi - lo",
+	} {
+		if !strings.Contains(vpr, want) {
+			t.Errorf("expected Viper output to contain %q, got:\n%s", want, vpr)
+		}
+	}
+}
+
+func TestSidecarSpecLoopMismatchError(t *testing.T) {
+	dir := t.TempDir()
+	targetPath := filepath.Join(dir, "noloop.gno")
+	specPath := filepath.Join(dir, "noloop.spec.gno")
+
+	if err := os.WriteFile(targetPath, []byte("package noloop\nfunc F() int { return 1 }\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	specSrc := `package noloop
+func F() int {
+	// @ invariant true
+	for {}
+}
+`
+	if err := os.WriteFile(specPath, []byte(specSrc), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	orig := sidecarSpecFlag
+	sidecarSpecFlag = specPath
+	defer func() { sidecarSpecFlag = orig }()
+
+	_, tr, err := translatePackage([]string{targetPath}, false)
+	if err != nil {
+		t.Fatalf("translatePackage unexpected err: %v", err)
+	}
+	found := false
+	for _, e := range tr.errs {
+		if strings.Contains(e, "loop") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Errorf("expected error for sidecar loop mismatch, got tr.errs=%v", tr.errs)
+	}
+}

@@ -755,19 +755,17 @@ func runSilicon(vprPath, gnoPath, vpr, z3dir string, covered, dropped int, sc *c
 }
 
 func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped int, sc *cxScope, gnoLine map[string]int, say, printText bool) (int, map[string]bool, bool, []jsonDiagnostic, []reproCase) {
-	var extra []string
-	if sc != nil {
-		extra = cxArgs
+	run := func(extra []string) siliconResult {
+		switch {
+		case isolateMode:
+			return runBackendIsolated(vprPath, vpr, z3dir, extra...)
+		case incrementalMode:
+			return runBackendIncremental(vprPath, vpr, z3dir, extra...)
+		default:
+			return backendRun(vprPath, z3dir, extra...)
+		}
 	}
-	var res siliconResult
-	switch {
-	case isolateMode:
-		res = runBackendIsolated(vprPath, vpr, z3dir, extra...)
-	case incrementalMode:
-		res = runBackendIncremental(vprPath, vpr, z3dir, extra...)
-	default:
-		res = backendRun(vprPath, z3dir, extra...)
-	}
+	res := run(nil)
 	text := res.text
 	if strings.Contains(text, "successfully") {
 		// "verified" on its own would be a lie when functions were dropped:
@@ -783,6 +781,17 @@ func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped in
 			reportVerified(covered, dropped)
 		}
 		return 0, nil, false, nil, nil
+	}
+	// Run Silicon's --exhaleMode 1 --counterexample resolved pass only when
+	// verification actually failed (matching cert.go). This avoids Silicon
+	// crashes on sequence slicing during passing proofs and keeps the cache
+	// key shared; if the counterexample pass itself crashes, keep the original
+	// failure diagnostics.
+	if sc != nil && backendReported(text) && exceptionLine(text) == "" {
+		if cxRes := run(cxArgs); backendReported(cxRes.text) && exceptionLine(cxRes.text) == "" {
+			res = cxRes
+			text = cxRes.text
+		}
 	}
 
 	reported := backendReported(text)

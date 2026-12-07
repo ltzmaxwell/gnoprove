@@ -1,13 +1,7 @@
 package helplink
 
 // @ use "std/strings"
-
-/*@
-assume func (r txlink.Realm) Call(fn string, args []string) string
-	requires readsAll(args, 1/4)
-	ensures  readsAll(args, 1/4)
-	ensures  len(result) >= 11 + len(fn)
-@*/
+// @ use "txlink/call"
 
 // @ requires readsAll(args, 1/2)
 // @ ensures  readsAll(args, 1/2)

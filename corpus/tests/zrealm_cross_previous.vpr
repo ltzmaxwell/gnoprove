@@ -302,11 +302,6 @@ domain RealmClass {
   axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
-// ---- declared outside this package ----
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
-
 method callee(cur: Ref) returns (res0: Seq[Int])
 {
   var top: Int
@@ -327,8 +322,4 @@ method main(cur: Ref)
   inhale frameOf(tmp1) == tmp0
   inhale framePrev(tmp0) == framePrev(frameOf(cur)) // cross: tmp1's previous realm is r
   tmp2 := callee(tmp1)
-  slot_reentry()
-  label opq_w1
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
 }

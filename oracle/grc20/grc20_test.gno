@@ -218,3 +218,46 @@ func ledgerOf(tok *grc20.Token, led *grc20.PrivateLedger) bool {
 	}
 	return tok.BalanceOf(addrs[0]) == before+1 && tok.TotalSupply() == 1
 }
+
+func TestTokenAndTellerReadClauses(cur realm, t *testing.T) {
+	func(cur realm) {
+		tok, led := grc20.NewToken("Oracle", "ORC", 0, 0, cur)
+		_ = led.Mint(addrs[0], 10)
+		// assume pure func (t grc20.Token) Allowance(owner address, spender address) int64
+		//   requires acc(Ledger(t.ledger), wildcard)
+		//   ensures  result >= 0
+		if got := tok.Allowance(addrs[0], addrs[1]); got < 0 || got != tok.Allowance(addrs[0], addrs[1]) {
+			t.Errorf("Token.Allowance = %d", got)
+		}
+		// assume pure func (t grc20.Token) RenderHome() string
+		//   requires acc(Ledger(t.ledger), wildcard)
+		//   ensures  len(result) >= 0
+		if got := tok.RenderHome(); len(got) < 0 || got != tok.RenderHome() {
+			t.Errorf("Token.RenderHome not pure")
+		}
+		var tel grc20.Teller
+		// assume func (l *grc20.PrivateLedger) CallerTeller() grc20.Teller
+		//   ensures result != nil
+		if tel = led.CallerTeller(); tel == nil {
+			t.Fatal("CallerTeller returned nil")
+		}
+		// assume func (t grc20.Teller) TotalSupply() int64
+		//   requires t != nil
+		//   ensures  result >= 0
+		if got := tel.TotalSupply(); got < 0 {
+			t.Errorf("Teller.TotalSupply = %d", got)
+		}
+		// assume func (t grc20.Teller) BalanceOf(owner address) int64
+		//   requires t != nil
+		//   ensures  result >= 0
+		if got := tel.BalanceOf(addrs[0]); got < 0 {
+			t.Errorf("Teller.BalanceOf = %d", got)
+		}
+		// assume func (t grc20.Teller) Allowance(owner address, spender address) int64
+		//   requires t != nil
+		//   ensures  result >= 0
+		if got := tel.Allowance(addrs[0], addrs[1]); got < 0 {
+			t.Errorf("Teller.Allowance = %d", got)
+		}
+	}(cross(cur))
+}

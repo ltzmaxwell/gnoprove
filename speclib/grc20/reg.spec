@@ -15,3 +15,15 @@ assume pure func (t grc20.Token) RenderHome() string
 
 assume func (l *grc20.PrivateLedger) CallerTeller() grc20.Teller
   ensures result != nil
+
+assume func (t grc20.Teller) TotalSupply() int64
+  requires t != nil
+  ensures  result >= 0
+
+assume func (t grc20.Teller) BalanceOf(owner address) int64
+  requires t != nil
+  ensures  result >= 0
+
+assume func (t grc20.Teller) Allowance(owner address, spender address) int64
+  requires t != nil
+  ensures  result >= 0

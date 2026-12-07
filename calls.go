@@ -4931,6 +4931,61 @@ func emittedHavocTerms(pre []string, from int) []string {
 	return out
 }
 
+// emittedExhaledPreds returns the set of predicate instances (e.g.
+// `Ledger(globals().glob_privateLedger)`) that were exhaled in pre[from:] and
+// not inhaled back yet (because invAfter will re-establish them after the call).
+func emittedExhaledPreds(pre []string, from int) map[string]bool {
+	out := map[string]bool{}
+	for _, line := range pre[from:] {
+		s := strings.TrimSpace(line)
+		if i := strings.Index(s, " // "); i >= 0 {
+			s = strings.TrimSpace(s[:i])
+		}
+		if rest, ok := strings.CutPrefix(s, "exhale acc("); ok {
+			if pred := predFromAccCall(rest); pred != "" {
+				out[pred] = true
+			}
+			continue
+		}
+		if idx := strings.Index(s, "inhale acc("); idx >= 0 {
+			if pred := predFromAccCall(s[idx+len("inhale acc("):]); pred != "" {
+				delete(out, pred)
+			}
+		}
+	}
+	return out
+}
+
+// predFromAccCall extracts the predicate expression `P(args...)` from the tail
+// of `acc(P(args...), perm)` or `acc(P(args...))`. Returns "" for field accesses.
+func predFromAccCall(rest string) string {
+	depth := 0
+	for i := 0; i < len(rest); i++ {
+		switch rest[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth == 0 {
+				cand := strings.TrimSpace(rest[:i])
+				if rePredInst.MatchString(cand) && strings.HasSuffix(cand, ")") && !strings.HasPrefix(cand, "globals()") {
+					return cand
+				}
+				return ""
+			}
+			depth--
+		case ',':
+			if depth == 0 {
+				cand := strings.TrimSpace(rest[:i])
+				if rePredInst.MatchString(cand) && strings.HasSuffix(cand, ")") && !strings.HasPrefix(cand, "globals()") {
+					return cand
+				}
+				return ""
+			}
+		}
+	}
+	return ""
+}
+
 // havocAfter is what follows a call that may re-enter: the havoc, with each
 // slot's env given up before its value is forgotten and taken back after.
 func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]string, indent string) {
@@ -5017,12 +5072,18 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 	t.havocReachable(name, callee, fvLocs, pre, indent, opqCaps)
 	// The argument forget and the opaque forget can build the same reach twice;
 	// the second exhale would read what the first already re-aimed, so drop it.
-	// A second copy that is not the same term is still emitted.
-	if dyn := emittedHavocTerms(*pre, dynFrom); len(dyn) > 0 {
+	// Likewise, drop any predicate instance that havocReachable already exhaled
+	// (and left exhaled until invAfter re-inhales the package invariant), so
+	// emitOpaqueForget never tries to exhale an already-exhaled predicate.
+	exhaledPreds := emittedExhaledPreds(*pre, dynFrom)
+	if dyn := emittedHavocTerms(*pre, dynFrom); len(dyn) > 0 || len(exhaledPreds) > 0 {
 		capExpr := capturedExprs(*pre, t.snapFrozen)
 		for i := range opqOthers {
 			opqOthers[i] = slices.DeleteFunc(opqOthers[i], func(l string) bool {
-				return strings.Contains(l, "forall") &&
+				if exhaledPreds[l] {
+					return true
+				}
+				return len(dyn) > 0 && strings.Contains(l, "forall") &&
 					slices.ContainsFunc(dyn, func(d string) bool { return sameHavocTerm(l, d, capExpr) })
 			})
 		}
