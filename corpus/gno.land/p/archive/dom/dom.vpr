@@ -545,8 +545,6 @@ domain BoxNamed_int64 {
   function boxN_int64(v: Int): Ref
   axiom { forall v: Int :: {boxN_int64(v)} unboxInt(boxN_int64(v)) == v && typeOf(boxN_int64(v)) == -10 }
 }
-// *avl_Tree, declared outside this file: its heap fields
-field avl_Tree_node: Ref
 // a nil *struct Post held by an interface: not nil, tagged apart from a live one
 domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fdom_X2EPost {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fdom_X2EPost(): Ref
@@ -578,9 +576,8 @@ method Plot_AddPost(plot: Ref, title: Seq[Int], body: Seq[Int])
   inhale typeOf(tmp0) == 1
   tmp0.Post_Title := title
   tmp0.Post_Body := body
-  tmp1 := new(avl_Tree_node)
+  tmp1 := avl_NewTree()
   inhale typeOf(tmp1) == 2
-  tmp1.avl_Tree_node := null
   tmp0.Post_Comments := tmp1
   post := tmp0
   tmp2 := avl_Tree_Set_g(plot.Plot_Posts, key, (post == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fdom_X2EPost() : post))

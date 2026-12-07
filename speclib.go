@@ -615,10 +615,15 @@ func impliedModules(file *gnolang.FileNode) []string {
 }
 
 // dropImpliedForSpec drops the module an import implies when the file also
-// `use`s that package's generated spec: the generated API is the model the
-// author asked for, and one name cannot be both a pure function and a method.
+// `use`s that package's generated spec (or an explicit replacement model like
+// `avl/set` for `avl/ledger`): the author's chosen model wins, and one name
+// cannot be both a pure function and a method or carry conflicting contracts.
 func dropImpliedForSpec(uses, implied []string) []string {
 	for _, u := range uses {
+		if u == "avl/set" {
+			implied = slices.DeleteFunc(implied, func(x string) bool { return x == "avl/ledger" })
+			continue
+		}
 		if !isGnoPkgPath(u) {
 			continue
 		}

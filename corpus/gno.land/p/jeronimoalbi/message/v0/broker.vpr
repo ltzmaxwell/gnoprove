@@ -693,8 +693,6 @@ domain BoxNamed_int64 {
   function boxN_int64(v: Int): Ref
   axiom { forall v: Int :: {boxN_int64(v)} unboxInt(boxN_int64(v)) == v && typeOf(boxN_int64(v)) == -10 }
 }
-// *avl_Tree, declared outside this file: its heap fields
-field avl_Tree_node: Ref
 // ErrRequiredTopic, a package-level error: errors.New never returns nil
 function glob_ErrRequiredTopic(): Ref
   ensures result != null
@@ -777,9 +775,8 @@ method NewBroker() returns (res0: Ref)
   var tmp4: Ref
   tmp3 := new(Broker_callbacks)
   inhale typeOf(tmp3) == 1
-  tmp4 := new(avl_Tree_node)
+  tmp4 := avl_NewTree()
   inhale typeOf(tmp4) == 2
-  tmp4.avl_Tree_node := null
   tmp3.Broker_callbacks := tmp4
   res0 := tmp3
 }

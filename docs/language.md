@@ -1485,6 +1485,47 @@ avl/pkgmap
     requires acc(Tree(t), 1/4)
     ensures  acc(Tree(t), 1/4)
 
+avl/set
+  predicate SetTree(t *avl.Tree)
+  pure func inSet(t *avl.Tree, key string) bool
+    requires acc(SetTree(t), wildcard)
+  pure func setSize(t *avl.Tree) int
+    requires acc(SetTree(t), wildcard)
+    ensures  result >= 0
+  assume func avl.NewTree() *avl.Tree
+    ensures result != nil && acc(SetTree(result)) && setSize(result) == 0
+    ensures forall k string :: {inSet(result, k)} !inSet(result, k)
+  assume func (t *avl.Tree) Set(key string, value any) bool
+    requires t != nil && acc(SetTree(t))
+    ensures  acc(SetTree(t))
+    ensures  inSet(t, key) && result == old(inSet(t, key))
+    ensures  forall k string :: {inSet(t, k)} k != key ==> inSet(t, k) == old(inSet(t, k))
+    ensures  setSize(t) == old(setSize(t)) + ite(result, 0, 1)
+  assume func (t *avl.Tree) Remove(key string) (any, bool)
+    requires t != nil && acc(SetTree(t))
+    ensures  acc(SetTree(t))
+    ensures  !inSet(t, key) && result1 == old(inSet(t, key))
+    ensures  forall k string :: {inSet(t, k)} k != key ==> inSet(t, k) == old(inSet(t, k))
+    ensures  setSize(t) == old(setSize(t)) - ite(result1, 1, 0)
+  assume func (t *avl.Tree) Has(key string) bool
+    requires t != nil && acc(SetTree(t), 1/4)
+    ensures  acc(SetTree(t), 1/4)
+    ensures  result == inSet(t, key)
+  assume func (t *avl.Tree) Size() int
+    requires t != nil && acc(SetTree(t), 1/4)
+    ensures  acc(SetTree(t), 1/4)
+    ensures  result == setSize(t)
+
+bech32/bech32
+  assume func bech32.ConvertBits(data []byte, frombits byte, tobits byte, pad bool) ([]byte, error)
+    requires readsAll(data, 1/2)
+    ensures  readsAll(data, 1/2)
+    ensures  result1 == nil ==> ownsAll(result0) && len(result0) >= 0 && len(result0) <= cap(result0)
+  assume func bech32.Encode(hrp string, data []byte) (string, error)
+    requires readsAll(data, 1/2)
+    ensures  readsAll(data, 1/2)
+    ensures  result1 == nil ==> len(result0) >= len(hrp)
+
 blog/post
   assume func (b *blog.Blog) NewPost(publisher address, slug string, title string, body string, pubDate string, authors any, tags any) error
     ensures result == nil ==> slug != "" && title != "" && body != ""
@@ -1609,6 +1650,11 @@ chain/runtime
     ensures result >= 0
   assume pure func unsafe.CurrentRealm() realm
 
+chain/subpath
+  assume func chain.SplitPkgSubPath(p string) (string, string, bool)
+    ensures result2 ==> p == result0 + ":" + result1
+    ensures !result2 ==> result0 == p && result1 == ""
+
 commondao/council
   assume pure func (dao commondao.CommonDAO) ID() uint64
     ensures result == dao.id
@@ -1629,6 +1675,8 @@ gov/proposal
     ensures result != nil
   assume func dao.NewProposalRequest(title string, description string, executor dao.Executor) dao.ProposalRequest
   assume func dao.NewProposalRequestWithFilter(title string, description string, executor dao.Executor, filter dao.Filter) dao.ProposalRequest
+  assume func dao.NewUpdateRequest(d dao.DAO, allowedDAOs []string) dao.UpdateRequest
+  assume func dao.UpdateImpl(cur realm, r dao.UpdateRequest)
 
 grc20/ledger
   predicate Ledger(l *grc20.PrivateLedger)
@@ -1798,6 +1846,12 @@ sanitize/md
     ensures len(result) >= 0
   assume pure func sanitize.BechString(s string, prefix string) string
     ensures len(result) >= 0
+
+seqid/seqid
+  assume pure func (i seqid.ID) String() string
+    ensures len(result) == 7 || len(result) == 13
+  assume pure func (i seqid.ID) Binary() string
+    ensures len(result) == 8
 
 std/address
   assume pure func (a address) IsValid() bool

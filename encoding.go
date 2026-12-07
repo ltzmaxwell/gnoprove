@@ -1139,6 +1139,16 @@ func (t *translator) zeroObject(owner, field, indent string) ([]string, string) 
 	if key == "" || t.fields[key] == nil || !hasPointerMethods(t.structType[key]) {
 		return nil, ""
 	}
+	if isAvlTree(t.structType[key]) && t.assumedLib["avl_NewTree"] {
+		obj := t.fresh("Ref")
+		lines := []string{
+			fmt.Sprintf("%svar %s: Ref", indent, obj),
+			fmt.Sprintf("%s%s := avl_NewTree()", indent, obj),
+			fmt.Sprintf("%sinhale typeOf(%s) == %d", indent, obj, t.tagOf("*"+structTag(key))),
+		}
+		lines = append(lines, t.stamp(obj, indent)...)
+		return lines, obj
+	}
 	values := make([]string, len(t.fields[key]))
 	for j, g := range t.fields[key] {
 		values[j] = t.fieldZero(g)
