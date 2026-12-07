@@ -975,9 +975,8 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if s.t.stampMode() == "" {
 			return s.fail("owned(p) needs the package path: a `// PKGPATH:` line or a gnomod.toml")
 		}
-		if typ := s.typeOfSpec(x.Args[0]); typ != nil && isSliceType(typ) {
-			return fmt.Sprintf("rlm(%s.slice_arr) == %s", args[0], s.t.ctxExpr())
-		}
+		// Since T108, slice write checks stamp the slice header Ref directly
+		// (rlm(s) == ctx), matching every other Ref type.
 		return fmt.Sprintf("rlm(%s) == %s", args[0], s.t.ctxExpr())
 	case "implies":
 		if len(args) != 2 {

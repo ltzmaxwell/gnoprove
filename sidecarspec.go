@@ -26,6 +26,8 @@ type parsedSidecar struct {
 	typeInvs    []struct{ typ, name, body string }
 	funcs       map[string][]string   // declName -> joined // @ clauses
 	loops       map[string][][]string // declName -> per-loop // @ clauses in AST order
+	slotFields  map[string][]string   // TypeName_fieldName -> // @ slot C clauses
+	slotVars    map[string][]string   // varName -> // @ slot C clauses
 }
 
 func parseSidecarFile(path string) (*parsedSidecar, error) {
@@ -43,8 +45,10 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 	}
 
 	ps := &parsedSidecar{
-		funcs: map[string][]string{},
-		loops: map[string][][]string{},
+		funcs:      map[string][]string{},
+		loops:      map[string][][]string{},
+		slotFields: map[string][]string{},
+		slotVars:   map[string][]string{},
 	}
 
 	// 0. Collect /*@ ... @*/ ghost blocks from the sidecar file using the
@@ -83,8 +87,61 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 	}
 
 	// 2. Collect // @ blocks directly above each func declaration, plus any
-	//    per-loop // @ blocks above `for {}` placeholders inside the stub body.
+	//    per-loop // @ blocks above `for {}` placeholders inside the stub body,
+	//    and any `// @ slot C` annotations above struct fields or package vars.
 	for _, d := range af.Decls {
+		if gd, ok := d.(*ast.GenDecl); ok {
+			switch gd.Tok {
+			case token.TYPE:
+				for _, spec := range gd.Specs {
+					ts, ok := spec.(*ast.TypeSpec)
+					if !ok || ts.Name == nil {
+						continue
+					}
+					st, ok := ts.Type.(*ast.StructType)
+					if !ok || st.Fields == nil {
+						continue
+					}
+					for _, f := range st.Fields.List {
+						lno := fset.Position(f.Pos()).Line
+						var slots []string
+						for _, cl := range collectRawSpecAbove(lines, lno, false) {
+							if strings.HasPrefix(cl, "slot ") {
+								slots = append(slots, cl)
+							}
+						}
+						if len(slots) == 0 {
+							continue
+						}
+						for _, nm := range f.Names {
+							k := ts.Name.Name + "_" + nm.Name
+							ps.slotFields[k] = append(ps.slotFields[k], slots...)
+						}
+					}
+				}
+			case token.VAR:
+				for _, spec := range gd.Specs {
+					vs, ok := spec.(*ast.ValueSpec)
+					if !ok {
+						continue
+					}
+					lno := fset.Position(vs.Pos()).Line
+					var slots []string
+					for _, cl := range collectRawSpecAbove(lines, lno, false) {
+						if strings.HasPrefix(cl, "slot ") {
+							slots = append(slots, cl)
+						}
+					}
+					if len(slots) == 0 {
+						continue
+					}
+					for _, nm := range vs.Names {
+						ps.slotVars[nm.Name] = append(ps.slotVars[nm.Name], slots...)
+					}
+				}
+			}
+			continue
+		}
 		fd, ok := d.(*ast.FuncDecl)
 		if !ok {
 			continue
@@ -129,16 +186,16 @@ func astFuncDeclKey(fd *ast.FuncDecl) string {
 	}
 	name := fd.Name.Name
 	if fd.Recv == nil || len(fd.Recv.List) == 0 {
-		return name
+		return ident(name)
 	}
 	expr := fd.Recv.List[0].Type
 	if star, ok := expr.(*ast.StarExpr); ok {
 		expr = star.X
 	}
 	if id, ok := expr.(*ast.Ident); ok {
-		return id.Name + "_" + name
+		return methodName(id.Name, name)
 	}
-	return name
+	return ident(name)
 }
 
 // collectRawSpecAbove collects the contiguous `// @` lines above 1-based line,
@@ -190,12 +247,36 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 	if t.sidecarAt == nil {
 		t.sidecarAt = map[*string][]string{}
 	}
-	// Map canonical declName -> pointer to the declaration's source line, and
-	// declName -> pointers to each loop's source line in AST order.
+	// Map canonical declName -> pointer to the declaration's source line,
+	// declName -> pointers to each loop's source line in AST order,
+	// TypeName_fieldName -> pointer to struct field line, and
+	// varName -> pointer to package-level var decl line.
 	declLines := map[string]*string{}
 	declLoops := map[string][]*string{}
+	fieldLines := map[string]*string{}
+	varLines := map[string]*string{}
 	for i, fn := range files {
 		for _, d := range fn.Decls {
+			switch x := d.(type) {
+			case *gnolang.TypeDecl:
+				if st, ok := x.Type.(*gnolang.StructTypeExpr); ok {
+					for _, f := range st.Fields {
+						lno := f.GetSpan().Pos.Line
+						if lno >= 1 && lno-1 < len(srcs[i]) {
+							fieldLines[string(x.Name)+"_"+string(f.Name)] = &srcs[i][lno-1]
+						}
+					}
+				}
+				continue
+			case *gnolang.ValueDecl:
+				lno := x.GetSpan().Pos.Line
+				if lno >= 1 && lno-1 < len(srcs[i]) {
+					for _, n := range x.NameExprs {
+						varLines[string(n.Name)] = &srcs[i][lno-1]
+					}
+				}
+				continue
+			}
 			fd, ok := d.(*gnolang.FuncDecl)
 			if !ok {
 				continue
@@ -268,6 +349,22 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 					t.sidecarAt[targetLoops[idx]] = append(t.sidecarAt[targetLoops[idx]], clauses...)
 				}
 			}
+		}
+		for key, clauses := range ps.slotFields {
+			ptr, ok := fieldLines[key]
+			if !ok {
+				t.errs = append(t.errs, fmt.Sprintf("-spec %s: struct field %q not found in target package", path, key))
+				continue
+			}
+			t.sidecarAt[ptr] = append(t.sidecarAt[ptr], clauses...)
+		}
+		for key, clauses := range ps.slotVars {
+			ptr, ok := varLines[key]
+			if !ok {
+				t.errs = append(t.errs, fmt.Sprintf("-spec %s: package variable %q not found in target package", path, key))
+				continue
+			}
+			t.sidecarAt[ptr] = append(t.sidecarAt[ptr], clauses...)
 		}
 	}
 }
