@@ -967,12 +967,16 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) string 
 			return "label " + l
 		}
 	}
-	for _, kw := range []string{"invariant ", "fold ", "unfold ", "assert ", "assume ", "inhale ", "exhale "} {
+	for _, kw := range []string{"invariant ", "decreases ", "fold ", "unfold ", "assert ", "assume ", "inhale ", "exhale "} {
 		rest, ok := strings.CutPrefix(clause, kw)
 		if !ok {
 			continue
 		}
-		out, err := t.specStmt(strings.TrimSpace(rest), t.ghostScope(fd), fd)
+		trimmed := strings.TrimSpace(rest)
+		if kw == "decreases " && (trimmed == "*" || trimmed == "_") {
+			return "decreases " + trimmed
+		}
+		out, err := t.specStmt(trimmed, t.ghostScope(fd), fd)
 		if err != "" {
 			t.errorf(fd.GetSpan(), "in `%s`: %s", clause, err)
 			return ""

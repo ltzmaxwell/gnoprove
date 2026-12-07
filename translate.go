@@ -2402,7 +2402,15 @@ const longString = 4
 
 // opaqueString is the byte length past which a declared string states only
 // its length, unless a contract names it: a page's markdown is never proved on.
-const opaqueString = 256
+// When a file has many wrapped prose literals (> opaqueProseLen each) whose
+// combined unnamed length exceeds opaqueStringBudget, those unnamed prose
+// literals also state only their length so Z3 does not stall on hundreds of
+// unused per-byte sequence axioms.
+const (
+	opaqueString       = 256
+	opaqueProseLen     = 48
+	opaqueStringBudget = 256
+)
 
 // stringConst is stringLiteral, with a long string declared once by its bytes.
 // Two strings hashing alike would share one's bytes, so a collision refuses.
@@ -2435,12 +2443,13 @@ func (t *translator) specStringConst(lit string) string {
 }
 
 // strDecl declares a strLit_ helper: by its bytes, or by its length alone
-// when it is over opaqueString and no contract names it.
+// when it is over opaqueString (or over opaqueProseLen in a prose-heavy file)
+// and no contract names it.
 func (t *translator) strDecl(name string) string {
 	text := t.strText[name]
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n// a %d-byte string constant\nfunction %s(): Seq[Int]\n  ensures |result| == %d\n", len(text), name, len(text))
-	if len(text) > opaqueString && !t.strNamed[text] {
+	if !t.strNamed[text] && (len(text) > opaqueString || (len(text) > opaqueProseLen && t.unnamedProseBytes() > opaqueStringBudget)) {
 		return b.String()
 	}
 	fmt.Fprintf(&b, "  ensures result == %s\n", stringLiteral(strconv.Quote(text)))
@@ -2448,6 +2457,18 @@ func (t *translator) strDecl(name string) string {
 		fmt.Fprintf(&b, "  ensures result[%d] == %d\n", i, c)
 	}
 	return b.String()
+}
+
+// unnamedProseBytes sums the byte lengths of unnamed string literals longer
+// than opaqueProseLen in this file.
+func (t *translator) unnamedProseBytes() int {
+	total := 0
+	for _, s := range t.strText {
+		if len(s) > opaqueProseLen && !t.strNamed[s] {
+			total += len(s)
+		}
+	}
+	return total
 }
 
 // nameString records that a contract states a string, so its bytes are kept.

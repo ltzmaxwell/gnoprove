@@ -143,6 +143,10 @@ type typeIndex struct {
 	// Identifiers that declare a variable (a Def), so `a, x := f()` can tell
 	// a new a from an assignment to the a already in scope.
 	defVar map[[2]int]bool
+	// Alpha-renames for sibling-scope local variables in the same function
+	// that share a Gno name with different types (Viper has one flat scope per
+	// method). Keyed by (line, col) of the identifier in this file.
+	localRename map[[2]int]string
 	// The go/types object an identifier names, by its whole span, so a call
 	// is resolved by object rather than by the name the translation generates.
 	objectBySpan map[[4]int]types.Object
@@ -830,7 +834,140 @@ func checkTypes(path string, src []byte) *typeIndex {
 	idx.inexact = inexactConstSpans(gofs, gofset, info, self, imp.badConst)
 	idx.badConst = imp.badConst
 	idx.badLen = badLenLines(gofs, gofset, info, self, imp)
+	idx.localRename = buildLocalRenames(gofs, gofset, info, self)
 	return idx
+}
+
+// buildLocalRenames alpha-renames distinct local *types.Var objects within a
+// function body that share a Gno name with different Go types, so Viper's flat
+// per-method local scope never sees one variable declared with two types.
+func buildLocalRenames(gofs []*ast.File, fset *token.FileSet, info *types.Info, self string) map[[2]int]string {
+	var selfFile *ast.File
+	for _, f := range gofs {
+		if filepath.Base(fset.Position(f.Pos()).Filename) == self {
+			selfFile = f
+			break
+		}
+	}
+	if selfFile == nil {
+		return nil
+	}
+	var renameObj map[types.Object]string
+	processFunc := func(fn ast.Node) {
+		byName := map[string][]*types.Var{}
+		seen := map[*types.Var]bool{}
+		allNames := map[string]bool{}
+		skipNames := map[string]bool{}
+		// Parameters, receivers, and named results are already shadowed by
+		// decls.go's `_s` pass (which also rewrites loop invariants); leave them
+		// alone. Addressed locals (`&x`) live in name-keyed heap cells, so leave
+		// them alone as well.
+		var addFields func(*ast.FieldList)
+		addFields = func(fl *ast.FieldList) {
+			if fl == nil {
+				return
+			}
+			for _, f := range fl.List {
+				for _, id := range f.Names {
+					skipNames[id.Name] = true
+					allNames[id.Name] = true
+				}
+			}
+		}
+		switch f := fn.(type) {
+		case *ast.FuncDecl:
+			addFields(f.Recv)
+			if f.Type != nil {
+				addFields(f.Type.Params)
+				addFields(f.Type.Results)
+			}
+		case *ast.FuncLit:
+			if f.Type != nil {
+				addFields(f.Type.Params)
+				addFields(f.Type.Results)
+			}
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			if n != fn {
+				if _, isLit := n.(*ast.FuncLit); isLit {
+					return false // handled on its own visit
+				}
+			}
+			if u, ok := n.(*ast.UnaryExpr); ok && u.Op == token.AND {
+				if id, ok := u.X.(*ast.Ident); ok {
+					skipNames[id.Name] = true
+				}
+			}
+			id, ok := n.(*ast.Ident)
+			if !ok || id.Name == "_" {
+				return true
+			}
+			if obj, ok := info.Defs[id].(*types.Var); ok && obj != nil && !obj.IsField() {
+				allNames[obj.Name()] = true
+				if !seen[obj] {
+					seen[obj] = true
+					byName[obj.Name()] = append(byName[obj.Name()], obj)
+				}
+			}
+			return true
+		})
+		for name, vars := range byName {
+			if len(vars) < 2 || skipNames[name] {
+				continue
+			}
+			hasConflict := false
+			for i := 1; i < len(vars); i++ {
+				if vars[0].Type() != nil && vars[i].Type() != nil && !types.Identical(vars[0].Type(), vars[i].Type()) {
+					hasConflict = true
+					break
+				}
+			}
+			if !hasConflict {
+				continue
+			}
+			sort.Slice(vars, func(i, j int) bool { return vars[i].Pos() < vars[j].Pos() })
+			if renameObj == nil {
+				renameObj = map[types.Object]string{}
+			}
+			suffix := 2
+			for _, v := range vars[1:] {
+				cand := fmt.Sprintf("%s_s%d", name, suffix)
+				for allNames[cand] {
+					suffix++
+					cand = fmt.Sprintf("%s_s%d", name, suffix)
+				}
+				allNames[cand] = true
+				renameObj[v] = cand
+				suffix++
+			}
+		}
+	}
+	ast.Inspect(selfFile, func(n ast.Node) bool {
+		switch n.(type) {
+		case *ast.FuncDecl, *ast.FuncLit:
+			processFunc(n)
+		}
+		return true
+	})
+	if len(renameObj) == 0 {
+		return nil
+	}
+	out := map[[2]int]string{}
+	record := func(id *ast.Ident, obj types.Object) {
+		if newName, ok := renameObj[obj]; ok {
+			p := fset.Position(id.Pos())
+			if filepath.Base(p.Filename) == self {
+				out[[2]int{p.Line, p.Column}] = newName
+			}
+		}
+	}
+	for id, obj := range info.Defs {
+		record(id, obj)
+	}
+	for id, obj := range info.Uses {
+		record(id, obj)
+	}
+	return out
 }
 
 // pStateMarks finds the identifiers whose value is /p/ package state: names

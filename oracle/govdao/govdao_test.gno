@@ -44,3 +44,12 @@ func TestInAllowedDAOs(cur realm, t *testing.T) {
 	}
 	check(t, "set")
 }
+
+func TestProposalBuilderClauses(cur realm, t *testing.T) {
+	cb := func(cur realm) error { return nil }
+	// assume func dao.NewSimpleExecutor(a0 int, rlm realm, callback func(realm) error, description string) *dao.SimpleExecutor
+	//   ensures result != nil
+	if ex := dao.NewSimpleExecutor(0, cur, cb, "oracle test"); ex == nil {
+		t.Fatal("NewSimpleExecutor returned nil")
+	}
+}

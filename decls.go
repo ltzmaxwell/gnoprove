@@ -1950,6 +1950,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// A closure made for a call that never happened must not have its
 	// reopening land in the next function.
 	t.closeAfter = nil
+	t.applyLocalRenames(fd)
 	t.escapeScan(fd)
 	t.private = t.privateLocals(fd)
 	t.recordLocalTypes(fd)
@@ -3658,4 +3659,28 @@ func (t *translator) entryNeedsInv(fd *gnolang.FuncDecl) bool {
 		return true // not analysed (the first pass): keep the invariant
 	}
 	return !t.invFree[t.declName(fd)]
+}
+
+// applyLocalRenames rewrites NameExpr occurrences in fd.Body that go/types
+// resolved to an alpha-renamed sibling-scope local (Viper has one flat scope
+// per method, so two sibling blocks cannot share a name with different types).
+func (t *translator) applyLocalRenames(fd *gnolang.FuncDecl) {
+	if t.ti == nil || len(t.ti.localRename) == 0 {
+		return
+	}
+	for _, st := range fd.Body {
+		gnolang.Transcribe(st, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			if ne, ok := n.(*gnolang.NameExpr); ok {
+				sp := ne.GetSpan()
+				if renamed, hit := t.ti.localRename[[2]int{sp.Pos.Line, sp.Pos.Column}]; hit {
+					ne.Name = gnolang.Name(renamed)
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
 }

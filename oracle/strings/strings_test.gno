@@ -272,8 +272,9 @@ func TestExtendedStringsContracts(t *testing.T) {
 		}
 		// assume func strings.SplitN(s string, sep string, n int) []string
 		//   ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+		//   ensures sep != "" && n > 0 ==> len(result) >= 1
 		//   raw ensures res0.slice_off >= 0
-		if sp := strings.SplitN(s, "/", 2); len(sp) < 0 || len(sp) > cap(sp) {
+		if sp := strings.SplitN(s, "/", 2); len(sp) < 1 || len(sp) > cap(sp) {
 			t.Fatal("SplitN bounds")
 		}
 		// assume func strings.Fields(s string) []string
