@@ -144,7 +144,7 @@ type translator struct {
 	// Viper name. nopanicAt records the clause per source line in the
 	// pre-pass; nopanicBad reports a `nopanic x` misuse once.
 	nopanic         map[string]bool
-	nopanicObjs     map[*types.Func]bool // the same set, by go/types identity (V7)
+	nopanicObjs     map[string]bool // the same set, by foreignObjKey identity (V7)
 	nopanicAt       map[int]bool
 	nopanicBad      map[int]bool
 	nopanicIf       map[int]nopanicIfInfo // `nopanic if C` per source line
@@ -422,8 +422,8 @@ type translator struct {
 	// Flagged speclib stubs (T307b): Viper name -> C ("" when plain), and
 	// object -> edge name; specModule is the module being read, "" for user text.
 	stubFlag       map[string]string
-	stubObjs       map[*types.Func]string
-	stubWrites     map[*types.Func]bool // a flagged stub that writes its receiver
+	stubObjs       map[string]string
+	stubWrites     map[string]bool // a flagged stub that writes its receiver
 	stubWriteNames map[string]bool      // a flagged method stub with no go/types object
 	ghostExempt    map[string]bool      // avl/ledger and avl/map ghost functions (C80)
 	stubShow       map[string]string    // a flagged stub as the report names it
@@ -528,7 +528,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		results:         map[string]int{},
 		pure:            map[string]bool{},
 		nopanic:         map[string]bool{},
-		nopanicObjs:     map[*types.Func]bool{},
+		nopanicObjs:     map[string]bool{},
 		nopanicAt:       map[int]bool{},
 		nopanicBad:      map[int]bool{},
 		nopanicReq:      map[string][]string{},
@@ -536,8 +536,8 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		nopanicCalls:    map[string][]string{},
 		nopanicCond:     map[string]string{},
 		stubFlag:        map[string]string{},
-		stubObjs:        map[*types.Func]string{},
-		stubWrites:      map[*types.Func]bool{},
+		stubObjs:        map[string]string{},
+		stubWrites:      map[string]bool{},
 		stubWriteNames:  map[string]bool{},
 		ghostExempt:     map[string]bool{},
 		stubShow:        map[string]string{},

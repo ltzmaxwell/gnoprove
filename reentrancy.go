@@ -21,6 +21,7 @@ package main
 
 import (
 	"fmt"
+	"go/token"
 	"go/types"
 	"maps"
 	"regexp"
@@ -420,7 +421,7 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			// nothing stops the callee calling the function it is
 			// already inside -- on this object or on any alias of it.
 			loc := accLocation(h)
-			if kept[name][loc] {
+			if kept[name][loc] || t.immutableSliceHeader(loc) {
 				continue
 			}
 			for _, k := range locKeys(loc, preds, map[string]bool{}) {
@@ -432,7 +433,7 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 		}
 		// what left the realm with a /p/ or unnamed type: any holder writes it
 		for _, loc := range t.ewHeld(f.held) {
-			if !kept[name][loc] {
+			if !kept[name][loc] && !t.immutableSliceHeader(loc) {
 				reach = append(reach, spelledHeld(f.held, loc))
 			}
 		}
@@ -521,6 +522,28 @@ func uniq(xs []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// immutableSliceHeader reports whether loc is one of the four slice-header
+// cells of an unexported, never-written, never-addressed package-level slice
+// variable (emitted as glob_<name>() rather than globals().glob_<name>).
+// In Go/Gno a slice header is a value stored in the variable itself: copying
+// the slice or writing its elements cannot alter the variable's own header,
+// and no external package can assign an unexported variable.
+func (t *translator) immutableSliceHeader(loc string) bool {
+	if t.pkgRefused || !sliceHeaderLoc(loc) || !strings.HasPrefix(loc, "glob_") {
+		return false
+	}
+	base, _, ok := strings.Cut(loc, ".")
+	if !ok || !strings.HasSuffix(base, "()") {
+		return false
+	}
+	name := strings.TrimSuffix(strings.TrimPrefix(base, "glob_"), "()")
+	if name == "" || token.IsExported(name) {
+		return false
+	}
+	_, written := t.globals[name]
+	return !written
 }
 
 // sliceHeaderLoc: l is one of the four cells a slice header is read through.

@@ -1053,9 +1053,9 @@ method time_Time_Zone(a0: time_Time_v)
 
 method DeleteEvent(cur: Ref, id: Seq[Int])
   requires acc(globals().glob_events)
-  requires acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap) && callerOf(cur) == ownerOf(glob_Ownable())
+  requires acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap) && globals().glob_events.slice_off >= 0 && 0 <= globals().glob_events.slice_len && globals().glob_events.slice_len <= globals().glob_events.slice_cap && callerOf(cur) == ownerOf(glob_Ownable())
   ensures acc(globals().glob_events)
-  ensures acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap)
+  ensures acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap) && globals().glob_events.slice_off >= 0 && 0 <= globals().glob_events.slice_len && globals().glob_events.slice_len <= globals().glob_events.slice_cap
   ensures globals().glob_events.slice_len == old(globals().glob_events.slice_len) - 1
 {
   var tmp109: Ref
@@ -1220,9 +1220,9 @@ method DeleteEvent(cur: Ref, id: Seq[Int])
 
 method EditEvent(cur: Ref, id: Seq[Int], name: Seq[Int], description: Seq[Int], link: Seq[Int], location: Seq[Int], startTime: Seq[Int], endTime: Seq[Int])
   requires acc(globals().glob_events, 1/2)
-  requires acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap) && callerOf(cur) == ownerOf(glob_Ownable())
+  requires acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap) && globals().glob_events.slice_off >= 0 && 0 <= globals().glob_events.slice_len && globals().glob_events.slice_len <= globals().glob_events.slice_cap && callerOf(cur) == ownerOf(glob_Ownable())
   ensures acc(globals().glob_events, 1/2)
-  ensures acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap)
+  ensures acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap) && globals().glob_events.slice_off >= 0 && 0 <= globals().glob_events.slice_len && globals().glob_events.slice_len <= globals().glob_events.slice_cap
   ensures globals().glob_events.slice_len == old(globals().glob_events.slice_len)
 {
   var tmp141: Ref
@@ -1810,7 +1810,7 @@ method EditEvent(cur: Ref, id: Seq[Int], name: Seq[Int], description: Seq[Int], 
 
 method GetEventByID(id: Seq[Int]) returns (res0: Ref, res1: Int, res2: Ref)
   requires acc(globals().glob_events, 1/2)
-  requires acc(globals().glob_events.slice_arr, 1/2) && acc(globals().glob_events.slice_off, 1/2) && acc(globals().glob_events.slice_len, 1/2) && acc(globals().glob_events.slice_cap, 1/2)
+  requires acc(globals().glob_events.slice_arr, 1/2) && acc(globals().glob_events.slice_off, 1/2) && acc(globals().glob_events.slice_len, 1/2) && acc(globals().glob_events.slice_cap, 1/2) && globals().glob_events.slice_off >= 0 && 0 <= globals().glob_events.slice_len && globals().glob_events.slice_len <= globals().glob_events.slice_cap
   ensures acc(globals().glob_events, 1/2)
   ensures (res2 != null ==> res0 == null && res1 == -(1))
   ensures (res2 == null ==> res0 != null && res1 >= 0)
@@ -1901,8 +1901,8 @@ method eventsSlice_Swap(m: Ref, i: Int, j: Int)
 // AddEvent: not translated: its contract below is ASSUMED, not checked
 method AddEvent(cur: Ref, name: Seq[Int], description: Seq[Int], link: Seq[Int], location: Seq[Int], startTime: Seq[Int], endTime: Seq[Int])
   returns (res0: Seq[Int], res1: Ref)
-  requires acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap) && callerOf(cur) == ownerOf(glob_Ownable())
-  ensures acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap)
+  requires acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap) && globals().glob_events.slice_off >= 0 && 0 <= globals().glob_events.slice_len && globals().glob_events.slice_len <= globals().glob_events.slice_cap && callerOf(cur) == ownerOf(glob_Ownable())
+  ensures acc(Owned(glob_Ownable()), 1/2) && acc(globals().glob_events.slice_arr) && acc(globals().glob_events.slice_off) && acc(globals().glob_events.slice_len) && acc(globals().glob_events.slice_cap) && globals().glob_events.slice_off >= 0 && 0 <= globals().glob_events.slice_len && globals().glob_events.slice_len <= globals().glob_events.slice_cap
   ensures (res1 == null ==> res0 != Seq[Int]() && globals().glob_events.slice_len == old(globals().glob_events.slice_len) + 1)
   ensures (res1 != null ==> res0 == Seq[Int]() && globals().glob_events.slice_len == old(globals().glob_events.slice_len))
 

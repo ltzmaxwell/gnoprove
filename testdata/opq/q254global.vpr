@@ -308,9 +308,9 @@ method slot_reentry()
 
 method main()
   requires acc(globals().glob_gs, 1/2)
-  requires acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && (forall q13: Int :: { aloc(globals().glob_gs.slice_arr, q13) } globals().glob_gs.slice_off <= q13 && q13 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q13).elem_Int))
+  requires acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q13: Int :: { aloc(globals().glob_gs.slice_arr, q13) } globals().glob_gs.slice_off <= q13 && q13 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q13).elem_Int))
   ensures acc(globals().glob_gs, 1/2)
-  ensures acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && (forall q14: Int :: { aloc(globals().glob_gs.slice_arr, q14) } globals().glob_gs.slice_off <= q14 && q14 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q14).elem_Int))
+  ensures acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q14: Int :: { aloc(globals().glob_gs.slice_arr, q14) } globals().glob_gs.slice_off <= q14 && q14 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q14).elem_Int))
 {
   var tmp15: Ref
   var tmp16: Int
@@ -338,7 +338,7 @@ method main()
   tmp15 := new()
   inhale closureTag(tmp15) == 1
   fold ClosureEnv(tmp15)
-  assert acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && (forall q17: Int :: { aloc(globals().glob_gs.slice_arr, q17) } globals().glob_gs.slice_off <= q17 && q17 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q17).elem_Int)) // a call that may re-enter owes the invariant
+  assert acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q17: Int :: { aloc(globals().glob_gs.slice_arr, q17) } globals().glob_gs.slice_off <= q17 && q17 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q17).elem_Int)) // a call that may re-enter owes the invariant
   tmp16 := F(tmp15, 1)
   if (perm(globals().glob_gs) > none) {
     tmp18 := globals().glob_gs
@@ -437,13 +437,13 @@ method main()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  inhale acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && (forall q17: Int :: { aloc(globals().glob_gs.slice_arr, q17) } globals().glob_gs.slice_off <= q17 && q17 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q17).elem_Int)) // every entry re-establishes it
+  inhale acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q17: Int :: { aloc(globals().glob_gs.slice_arr, q17) } globals().glob_gs.slice_off <= q17 && q17 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q17).elem_Int)) // every entry re-establishes it
 }
 
 method init()
   requires acc(globals().glob_gs)
   ensures acc(globals().glob_gs)
-  ensures acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && (forall q39: Int :: { aloc(globals().glob_gs.slice_arr, q39) } globals().glob_gs.slice_off <= q39 && q39 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q39).elem_Int))
+  ensures acc(globals().glob_gs.slice_arr) && acc(globals().glob_gs.slice_off) && acc(globals().glob_gs.slice_len) && acc(globals().glob_gs.slice_cap) && globals().glob_gs.slice_off >= 0 && 0 <= globals().glob_gs.slice_len && globals().glob_gs.slice_len <= globals().glob_gs.slice_cap && (forall q39: Int :: { aloc(globals().glob_gs.slice_arr, q39) } globals().glob_gs.slice_off <= q39 && q39 < globals().glob_gs.slice_off + globals().glob_gs.slice_cap ==> acc(aloc(globals().glob_gs.slice_arr, q39).elem_Int))
 {
   var tmp41: Ref
   tmp41 := new(slice_arr, slice_off, slice_len, slice_cap)

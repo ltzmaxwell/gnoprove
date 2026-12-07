@@ -68,8 +68,9 @@ func (t *translator) stubFlagDecl(name, bare, recvName, recvType, params, cond s
 	// No shipped stub's flag rests on a proof of the library: its oracle row is the evidence.
 	t.stubShow[name] = show + " [VM oracle]"
 	if obj != nil {
-		t.stubObjs[obj] = name
-		t.stubWrites[obj] = stubRecvWritable(obj) && !t.readShare[name]
+		k := foreignObjKey(obj)
+		t.stubObjs[k] = name
+		t.stubWrites[k] = stubRecvWritable(obj) && !t.readShare[name]
 	} else if recvName != "" {
 		t.stubWriteNames[name] = true // unresolved: fail safe, a write
 	}
@@ -173,7 +174,7 @@ func (t *translator) stubWriteCheck(call *gnolang.CallExpr, pre *[]string, inden
 		return true
 	}
 	m := t.ti.methodOf(sel.GetSpan(), string(sel.Sel))
-	if m == nil || !t.stubWrites[m] && !t.stubWriteNames[t.methodCallee(sel)] {
+	if m == nil || !t.stubWrites[foreignObjKey(m)] && !t.stubWriteNames[t.methodCallee(sel)] {
 		return true
 	}
 	var w writeTarget

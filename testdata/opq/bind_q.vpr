@@ -308,9 +308,9 @@ method slot_reentry()
 
 method Call() returns (res0: Int)
   requires acc(globals().glob_g1, 1/2)
-  requires acc(globals().glob_g1.slice_arr) && acc(globals().glob_g1.slice_off) && acc(globals().glob_g1.slice_len) && acc(globals().glob_g1.slice_cap) && (forall q0: Int :: { aloc(globals().glob_g1.slice_arr, q0) } globals().glob_g1.slice_off <= q0 && q0 < globals().glob_g1.slice_off + globals().glob_g1.slice_cap ==> acc(aloc(globals().glob_g1.slice_arr, q0).elem_Str))
+  requires acc(globals().glob_g1.slice_arr) && acc(globals().glob_g1.slice_off) && acc(globals().glob_g1.slice_len) && acc(globals().glob_g1.slice_cap) && globals().glob_g1.slice_off >= 0 && 0 <= globals().glob_g1.slice_len && globals().glob_g1.slice_len <= globals().glob_g1.slice_cap && (forall q0: Int :: { aloc(globals().glob_g1.slice_arr, q0) } globals().glob_g1.slice_off <= q0 && q0 < globals().glob_g1.slice_off + globals().glob_g1.slice_cap ==> acc(aloc(globals().glob_g1.slice_arr, q0).elem_Str))
   ensures acc(globals().glob_g1, 1/2)
-  ensures acc(globals().glob_g1.slice_arr) && acc(globals().glob_g1.slice_off) && acc(globals().glob_g1.slice_len) && acc(globals().glob_g1.slice_cap) && (forall q1: Int :: { aloc(globals().glob_g1.slice_arr, q1) } globals().glob_g1.slice_off <= q1 && q1 < globals().glob_g1.slice_off + globals().glob_g1.slice_cap ==> acc(aloc(globals().glob_g1.slice_arr, q1).elem_Str))
+  ensures acc(globals().glob_g1.slice_arr) && acc(globals().glob_g1.slice_off) && acc(globals().glob_g1.slice_len) && acc(globals().glob_g1.slice_cap) && globals().glob_g1.slice_off >= 0 && 0 <= globals().glob_g1.slice_len && globals().glob_g1.slice_len <= globals().glob_g1.slice_cap && (forall q1: Int :: { aloc(globals().glob_g1.slice_arr, q1) } globals().glob_g1.slice_off <= q1 && q1 < globals().glob_g1.slice_off + globals().glob_g1.slice_cap ==> acc(aloc(globals().glob_g1.slice_arr, q1).elem_Str))
   ensures res0 == 1
 {
   var q: Int
@@ -340,7 +340,7 @@ method Call() returns (res0: Int)
   var held26: Perm
   var held27: Perm
   q := 1
-  assert acc(globals().glob_g1.slice_arr) && acc(globals().glob_g1.slice_off) && acc(globals().glob_g1.slice_len) && acc(globals().glob_g1.slice_cap) && (forall q2: Int :: { aloc(globals().glob_g1.slice_arr, q2) } globals().glob_g1.slice_off <= q2 && q2 < globals().glob_g1.slice_off + globals().glob_g1.slice_cap ==> acc(aloc(globals().glob_g1.slice_arr, q2).elem_Str)) // a call that may re-enter owes the invariant
+  assert acc(globals().glob_g1.slice_arr) && acc(globals().glob_g1.slice_off) && acc(globals().glob_g1.slice_len) && acc(globals().glob_g1.slice_cap) && globals().glob_g1.slice_off >= 0 && 0 <= globals().glob_g1.slice_len && globals().glob_g1.slice_len <= globals().glob_g1.slice_cap && (forall q2: Int :: { aloc(globals().glob_g1.slice_arr, q2) } globals().glob_g1.slice_off <= q2 && q2 < globals().glob_g1.slice_off + globals().glob_g1.slice_cap ==> acc(aloc(globals().glob_g1.slice_arr, q2).elem_Str)) // a call that may re-enter owes the invariant
   I_M(glob_h())
   if (perm(globals().glob_g1) > none) {
     tmp3 := globals().glob_g1
@@ -458,7 +458,7 @@ method Call() returns (res0: Int)
 method init()
   requires acc(globals().glob_g1)
   ensures acc(globals().glob_g1)
-  ensures acc(globals().glob_g1.slice_arr) && acc(globals().glob_g1.slice_off) && acc(globals().glob_g1.slice_len) && acc(globals().glob_g1.slice_cap) && (forall q28: Int :: { aloc(globals().glob_g1.slice_arr, q28) } globals().glob_g1.slice_off <= q28 && q28 < globals().glob_g1.slice_off + globals().glob_g1.slice_cap ==> acc(aloc(globals().glob_g1.slice_arr, q28).elem_Str))
+  ensures acc(globals().glob_g1.slice_arr) && acc(globals().glob_g1.slice_off) && acc(globals().glob_g1.slice_len) && acc(globals().glob_g1.slice_cap) && globals().glob_g1.slice_off >= 0 && 0 <= globals().glob_g1.slice_len && globals().glob_g1.slice_len <= globals().glob_g1.slice_cap && (forall q28: Int :: { aloc(globals().glob_g1.slice_arr, q28) } globals().glob_g1.slice_off <= q28 && q28 < globals().glob_g1.slice_off + globals().glob_g1.slice_cap ==> acc(aloc(globals().glob_g1.slice_arr, q28).elem_Str))
 {
   var tmp30: Ref
   tmp30 := new(slice_arr, slice_off, slice_len, slice_cap)

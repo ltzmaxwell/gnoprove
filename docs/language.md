@@ -1644,6 +1644,12 @@ chain/banker
     requires acc(Bank(), wildcard)
     ensures  result == coinTotal(denom)
 
+chain/origsend
+  assume pure func (c chain.Coins) AmountOf(denom string) int64
+    ensures result >= 0
+  assume pure func unsafe.OriginSend() chain.Coins
+    ensures forall d string :: {result.AmountOf(d)} result.AmountOf(d) >= 0
+
 chain/runtime
   assume func runtime.AssertOriginCall()
   assume pure func runtime.ChainHeight() int64
@@ -1663,6 +1669,26 @@ commondao/council
   assume pure func (r addrset.ReadonlySet) Has(addr address) bool
     requires acc(ASet(r.set), wildcard)
     ensures  result == amember(r.set, addr)
+
+fifo/strlist
+  predicate StrList(l *fifo.List)
+  pure func listSize(l *fifo.List) int
+    requires acc(StrList(l), wildcard)
+    ensures  0 <= result && result <= 9223372036854775807
+  assume func fifo.New(maxSize int) *fifo.List
+    requires maxSize >= 0
+    ensures  result != nil && acc(StrList(result)) && listSize(result) == 0
+  assume func (l *fifo.List) Append(entry any)
+    requires acc(StrList(l)) && len(entry.(string)) >= 0
+    ensures  acc(StrList(l)) && listSize(l) >= old(listSize(l))
+  assume func (l *fifo.List) Size() int
+    requires acc(StrList(l), 1/4)
+    ensures  acc(StrList(l), 1/4) && result == listSize(l)
+  assume func (l *fifo.List) Entries() []any
+    requires acc(StrList(l), 1/4)
+    ensures  acc(StrList(l), 1/4)
+    ensures  ownsAll(result) && len(result) == listSize(l) && len(result) <= cap(result)
+    ensures  for each k, x in result: len(x.(string)) >= 0
 
 gov/dao
   pure func allowedDAOsEmpty() bool
@@ -1816,6 +1842,22 @@ ownable/owner
     ensures  o != nil ==> acc(Owned(o))
     ensures  result == nil ==> o != nil && callerOf(rlm) == old(ownerOf(o)) && ownerOf(o) == ""
     ensures  result != nil && o != nil ==> ownerOf(o) == old(ownerOf(o))
+
+realmpath/parse
+  assume func realmpath.Parse(rawPath string) *realmpath.Request
+    ensures result != nil && acc(result.Path, wildcard) && acc(result.Realm, wildcard)
+
+regexp/match
+  assume func regexp.Compile(expr string) (*regexp.Regexp, error)
+    ensures result1 == nil ==> result0 != nil
+  assume func regexp.MustCompile(str string) *regexp.Regexp
+    ensures result != nil
+  assume pure func (re *regexp.Regexp) MatchString(s string) bool
+    requires re != nil
+    ensures  true
+  assume pure func (re *regexp.Regexp) String() string
+    requires re != nil
+    ensures  len(result) >= 0
 
 sanitize/md
   assume pure func sanitize.InlineCode(content string) string
@@ -2093,6 +2135,86 @@ txlink/call
     ensures  readsAll(args, 1/4)
     ensures  len(result) >= 11 + len(fn)
 
+uint256/ops
+  assume func uint256.Zero() *uint256.Uint
+    ensures result != nil
+  assume func uint256.NewUint(val uint64) *uint256.Uint
+    ensures result != nil && acc(result.arr, wildcard)
+  assume func uint256.FromDecimal(decimal string) (*uint256.Uint, error)
+    ensures result1 == nil ==> result0 != nil
+  assume func (z *uint256.Uint) Set(x *uint256.Uint) *uint256.Uint
+    requires z != nil && x != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) SetUint64(x uint64) *uint256.Uint
+    requires z != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) Clear() *uint256.Uint
+    requires z != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) Add(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires z != nil && x != nil && y != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) Sub(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires z != nil && x != nil && y != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) Mul(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires z != nil && x != nil && y != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) Div(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires z != nil && x != nil && y != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) DivMod(x *uint256.Uint, y *uint256.Uint, m *uint256.Uint) (*uint256.Uint, *uint256.Uint)
+    requires z != nil && x != nil && y != nil && m != nil
+    ensures  result0 == z && result1 == m
+  assume func (z *uint256.Uint) AddOverflow(x *uint256.Uint, y *uint256.Uint) (*uint256.Uint, bool)
+    requires z != nil && x != nil && y != nil
+    ensures  result0 == z
+  assume func (z *uint256.Uint) SubOverflow(x *uint256.Uint, y *uint256.Uint) (*uint256.Uint, bool)
+    requires z != nil && x != nil && y != nil
+    ensures  result0 == z
+  assume func (z *uint256.Uint) Neg(x *uint256.Uint) *uint256.Uint
+    requires z != nil && x != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) Not(x *uint256.Uint) *uint256.Uint
+    requires z != nil && x != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) And(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires z != nil && x != nil && y != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) Or(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires z != nil && x != nil && y != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) Xor(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
+    requires z != nil && x != nil && y != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) Rsh(x *uint256.Uint, n uint) *uint256.Uint
+    requires z != nil && x != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) Lsh(x *uint256.Uint, n uint) *uint256.Uint
+    requires z != nil && x != nil
+    ensures  result == z
+  assume func (z *uint256.Uint) IsZero() bool
+    requires z != nil
+    ensures  true
+  assume func (z *uint256.Uint) Eq(x *uint256.Uint) bool
+    requires z != nil && x != nil
+    ensures  true
+  assume func (z *uint256.Uint) Gt(x *uint256.Uint) bool
+    requires z != nil && x != nil
+    ensures  true
+  assume func (z *uint256.Uint) Cmp(x *uint256.Uint) int
+    requires z != nil && x != nil
+    ensures  result == -1 || result == 0 || result == 1
+  assume func (z *uint256.Uint) Uint64() uint64
+    requires z != nil
+    ensures  0 <= result
+  assume func (z *uint256.Uint) BitLen() int
+    requires z != nil
+    ensures  0 <= result && result <= 256
+  assume func (z *uint256.Uint) Dec() string
+    requires z != nil
+    ensures  len(result) >= 1
+
 uint256/uint256
   predicate U256(u *uint256.Uint)
   pure func u256(u *uint256.Uint) int
@@ -2184,8 +2306,18 @@ uint256/uint256
 users/resolve
   assume func users.ResolveName(name string) (*users.UserData, bool)
     ensures result0 != nil ==> acc(result0.addr, wildcard) && acc(result0.username, wildcard) && acc(result0.deleted, wildcard)
+  assume func users.ResolveAddress(addr address) *users.UserData
+    ensures result != nil ==> acc(result.addr, wildcard) && acc(result.username, wildcard) && acc(result.deleted, wildcard)
+  assume pure func users.Canonicalize(s string) string
+    ensures len(result) >= 0
   assume pure func (u users.UserData) Addr() address
     ensures result == u.addr
+  assume pure func (u users.UserData) Name() string
+    ensures result == u.username
+  assume func users.RegisterUser(cur realm, name string, addr address) error
+    ensures true
+  assume func users.RegisterUserIgnoreCanonical(cur realm, name string, addr address) error
+    ensures true
 ```
 <!-- END REF modules -->
 

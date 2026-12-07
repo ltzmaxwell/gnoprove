@@ -1274,7 +1274,7 @@ method ufmt_Sprintf_4(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref)
 
 method RenderEventWidget(eventsToRender: Int) returns (res0: Seq[Int], res1: Ref)
   requires acc(globals().glob_events, 1/2)
-  requires acc(globals().glob_events.slice_arr, 1/2) && acc(globals().glob_events.slice_off, 1/2) && acc(globals().glob_events.slice_len, 1/2) && acc(globals().glob_events.slice_cap, 1/2)
+  requires acc(globals().glob_events.slice_arr, 1/2) && acc(globals().glob_events.slice_off, 1/2) && acc(globals().glob_events.slice_len, 1/2) && acc(globals().glob_events.slice_cap, 1/2) && globals().glob_events.slice_off >= 0 && 0 <= globals().glob_events.slice_len && globals().glob_events.slice_len <= globals().glob_events.slice_cap
   ensures acc(globals().glob_events, 1/2)
   ensures (globals().glob_events.slice_len == 0 ==> res0 == Seq(78, 111, 32, 101, 118, 101, 110, 116, 115, 46) && res1 == null)
   ensures (globals().glob_events.slice_len != 0 && eventsToRender > 5 ==> res0 == Seq[Int]() && res1 != null)
