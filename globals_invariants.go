@@ -1,0 +1,1529 @@
+package main
+
+import (
+	"fmt"
+	"github.com/gnolang/gno/gnovm/pkg/gnolang"
+	"go/ast"
+	"go/constant"
+	"go/parser"
+	"go/types"
+	"maps"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// ---------- the realm invariant ----------
+
+// A realm's state outlives the call that changed it, and a transaction
+// boundary is nothing more than an exported function returning. So the
+// property a chain reader wants -- *this holds between transactions* --
+// is an ordinary obligation on every exported entry point: it may
+// assume the invariant on the way in and has to re-establish it on the
+// way out. A function that breaks it fails, which is the point.
+//
+//	// @ invariant count >= 0
+//	package counter
+//
+// Scoped to the file, like `use`. An unexported function is left
+// alone: it is reachable only from one that carries the invariant,
+// and making it carry one too would force every helper to restore a
+// property mid-change.
+
+// realmInvariants returns the file-level `// @ invariant` clauses, in
+// source order, consuming them so no contract picks one up as its own.
+func (t *translator) realmInvariants() []string {
+	var out []string
+	for i, line := range t.lines {
+		text := strings.TrimSpace(line)
+		rest, ok := strings.CutPrefix(text, "// @")
+		if !ok {
+			continue
+		}
+		clause, ok := strings.CutPrefix(strings.TrimSpace(rest), "invariant ")
+		if !ok {
+			continue
+		}
+		// A loop invariant sits inside a body, indented, and belongs to
+		// the statement below it. A realm invariant is at the margin.
+		if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+			continue
+		}
+		t.used[i] = true
+		if m := typeInvRe.FindStringSubmatch(strings.TrimSpace(clause)); m != nil {
+			t.noteTypeInv(m[1], m[2], m[3], i+1)
+			continue
+		}
+		out = append(out, strings.TrimSpace(clause))
+	}
+	return out
+}
+
+// invariantGlobals names the package-level variables an invariant
+// mentions. An exported function has to hold permission to them even
+// when it never touches them itself, or it cannot state the invariant
+// it is obliged to restore.
+func (t *translator) invariantGlobals() []string {
+	var out []string
+	for _, name := range t.globalOrder {
+		for _, inv := range t.invariants {
+			if reWord(name).MatchString(inv) {
+				out = append(out, name)
+				break
+			}
+		}
+	}
+	return out
+}
+
+func reWord(name string) *regexp.Regexp {
+	return regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
+}
+
+// ---------- what bounds the work ----------
+
+// A `decreases` measure is already a bound on the work: a quantity
+// over the inputs that falls by at least one each time round, so the
+// loop or the recursion runs at most that many times. Nothing new is
+// proved by reporting it -- the backend checked it to accept the
+// contract at all -- but it is the honest answer to the question
+// people ask about gas, in the function's own terms and with no
+// prices in it.
+//
+// `decreases` with no measure is Viper for "this obviously
+// terminates", which bounds nothing, so it is reported as that. Every
+// other method head is reported too: one with a body and no clause is
+// not proved to terminate, and a bodiless stub has nothing to check.
+func measuresOf(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	heads := reDeclHead.FindAllStringSubmatchIndex(src, -1)
+	var out []string
+	bodies := map[string]string{}
+	var bare []string // bodied functions with no clause; verdict waits on the call graph
+	bodiless := 0
+	for i, m := range heads {
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		isFunc := src[m[2]:m[3]] == "function"
+		name := src[m[4]:m[5]]
+		rest := src[m[1]:end]
+		head, ok := methodHead(rest)
+		if !ok {
+			if isFunc {
+				bodiless++
+			} else {
+				out = append(out, name+": "+noBody)
+			}
+			continue
+		}
+		if isFunc {
+			bodies[name] = bodyOf(strings.Split(rest, "\n")[len(head):])
+		}
+		verdict := ""
+		for _, line := range head {
+			r, ok := strings.CutPrefix(strings.TrimSpace(line), "decreases")
+			if !ok {
+				continue
+			}
+			verdict = strings.TrimSpace(r)
+			if verdict == "" {
+				verdict = oneStep
+			}
+			break
+		}
+		switch {
+		case verdict != "":
+			out = append(out, name+": "+verdict)
+		case isFunc:
+			bare = append(bare, name)
+		default:
+			out = append(out, name+": "+noProof)
+		}
+	}
+	calls := map[string][]string{}
+	for f, b := range bodies {
+		for _, c := range reCallee.FindAllStringSubmatch(b, -1) {
+			if _, ok := bodies[c[1]]; ok {
+				calls[f] = append(calls[f], c[1])
+			}
+		}
+	}
+	for _, f := range bare {
+		if reaches(calls, f) {
+			out = append(out, f+": "+fnRecursive)
+		} else {
+			out = append(out, f+": "+fnFlat)
+		}
+	}
+	sort.Strings(out)
+	if bodiless > 0 {
+		out = append(out, fmt.Sprintf("%d bodiless %s (uninterpreted, nothing runs)", bodiless, plural(bodiless, "function")))
+	}
+	return out
+}
+
+// bodyOf is a declaration's body lines, cut at the next top-level
+// declaration so a predicate or domain in between adds no calls.
+func bodyOf(lines []string) string {
+	for i, line := range lines {
+		if reTopDecl.MatchString(line) {
+			return strings.Join(lines[:i], "\n")
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// reaches reports whether f calls itself back, directly or through others.
+func reaches(calls map[string][]string, f string) bool {
+	seen := map[string]bool{}
+	stack := append([]string{}, calls[f]...)
+	for len(stack) > 0 {
+		g := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if g == f {
+			return true
+		}
+		if !seen[g] {
+			seen[g] = true
+			stack = append(stack, calls[g]...)
+		}
+	}
+	return false
+}
+
+var (
+	reDeclHead = regexp.MustCompile(`(?m)^(method|function) (\w+)\(`)
+	reCallee   = regexp.MustCompile(`\b(\w+)\(`)
+)
+
+// methodHead is the clause lines of a method, up to the `{` that opens
+// its body. Reaching the next declaration first means it has none:
+// searching on would find another declaration's body.
+func methodHead(rest string) ([]string, bool) {
+	lines := strings.Split(rest, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, "{") {
+			return lines[:i], true
+		}
+		if reTopDecl.MatchString(line) {
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
+var reTopDecl = regexp.MustCompile(`^(method|function|predicate|field|domain|define|adt)\b`)
+
+const (
+	oneStep = "(no measure: terminates in one step)"
+	noProof = "NO TERMINATION PROOF (no decreases clause; proved only if it returns)"
+	noBody  = "no body, so nothing checks it terminates (an assumed or external stub)"
+
+	fnFlat      = "terminates (not recursive, no measure needed)"
+	fnRecursive = "NO TERMINATION PROOF (recursive, no decreases clause; an unsound axiom if it does not terminate)"
+)
+
+// terminatesLine says, of every Viper method and function, what bounds
+// it or that nothing does; bodiless functions are counted, not named.
+func terminatesLine(m []string) string {
+	if len(m) == 0 {
+		return ""
+	}
+	return "TERMINATES (every Viper method and function), and what bounds the work: " +
+		strings.Join(m, "; ")
+}
+
+// premisesLine separates a premise an oracle runs on the VM from
+// one nothing checks. The prover assumes both; only the second is bare.
+func premisesLine(checked, unchecked []string) string {
+	var parts []string
+	if len(checked) > 0 {
+		parts = append(parts, "tested on the VM by an oracle (check-premises.sh): "+
+			strings.Join(checked, ", "))
+	}
+	if len(unchecked) > 0 {
+		parts = append(parts, "nothing checks them: "+strings.Join(unchecked, ", "))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "PREMISES (contracts the proof assumes): " + strings.Join(parts, "; ")
+}
+
+// readsLine splits READS the way premisesLine splits PREMISES: a read is
+// tested only when an oracle quotes its shipped declaration.
+func readsLine(reads, checked []string) string {
+	var tested, unchecked []string
+	for _, r := range reads {
+		if slices.Contains(checked, r) {
+			tested = append(tested, r)
+		} else {
+			unchecked = append(unchecked, r)
+		}
+	}
+	var parts []string
+	if len(tested) > 0 {
+		parts = append(parts, "tested on the VM by an oracle (check-premises.sh): "+
+			strings.Join(tested, ", "))
+	}
+	if len(unchecked) > 0 {
+		parts = append(parts, "nothing checks them: "+strings.Join(unchecked, ", "))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "READS (assumed to be functions of their argument and nothing more): " +
+		strings.Join(parts, "; ")
+}
+
+// noteStructGlobals gives a package-level variable of struct type a
+// location even when nothing assigns it. A struct is a Ref wherever
+// else it is stored, and the methods on it take one; leaving this as
+// a nullary function returning the ADT passed a value where a
+// reference was wanted.
+func (t *translator) noteStructGlobals(vd *gnolang.ValueDecl) {
+	if vd.Type == nil {
+		return // `var x = f()`: no written type to read it off
+	}
+	// The DECLARATION's type, not the index: the index records where an
+	// expression is used, and a declaration is not a use.
+	if v := t.viperType(vd.Type); !strings.HasSuffix(v, "_v") {
+		return
+	}
+	for _, name := range vd.NameExprs {
+		// The state object is already written out by now, so one nothing
+		// assigns gets its field through the late path, as a sibling's does.
+		if _, seen := t.globals[string(name.Name)]; !seen {
+			t.lateGlobalField(string(name.Name))
+		}
+	}
+}
+
+// lateGlobalField declares the package's state object and one field,
+// after the body that needed them has already been translated. The
+// ordinary path declares them up front from the file's own
+// declarations; a package-level variable a SIBLING file declares is
+// only discovered when a body reads it.
+func (t *translator) lateGlobalField(name string) {
+	const obj = "\x00globals"
+	if !t.globalsDeclared && t.extern[obj] == "" {
+		t.extern[obj] = "// The package's own state; see globals.go.\nfunction globals(): Ref\n"
+		t.externOrder = append(t.externOrder, obj)
+	}
+	key := "\x00" + globalField(name)
+	if t.extern[key] != "" {
+		return
+	}
+	t.extern[key] = fmt.Sprintf("// %s, declared in another file of this package.\nfield %s: Ref\n",
+		name, globalField(name))
+	t.externOrder = append(t.externOrder, key)
+	t.touchGlobal(name, false)
+	t.globals[name] = "Ref"
+}
+
+// invariantReport is what a certificate records about a realm
+// invariant: the clause, and the package state it covers. What it
+// cannot reach matters as much -- an object held in a tree, an object
+// two realms share, an object orphaned out of scope -- and no list
+// here can name those, so the certificate carries the limit in words
+// beside the clause.
+func (t *translator) invariantReport() []string {
+	covers := t.invariantGlobals()
+	if len(covers) == 0 {
+		covers = []string{"(nothing this model can name)"}
+	}
+	tail := "; not over anything held in a tree, shared with another realm, or orphaned"
+	if t.tinv.treePred && len(t.invariantTrees()) > 0 {
+		tail = "; a tree's balances through avl/ledger, not an object held in one, shared with another realm, or orphaned"
+	}
+	if len(t.tinv.objTrees) > 0 {
+		var objs []string
+		for _, m := range t.tinv.objModels {
+			objs = append(objs, "*"+m.arg)
+		}
+		tail = "; over the " + strings.Join(objs, " and ") + " objects a tree holds, through avl/objects; not over one shared with another realm, or orphaned"
+	}
+	var out []string
+	for _, inv := range t.invariants {
+		if t.tinv.pkgPlaced[inv] {
+			out = append(out, inv+" -- over "+strings.Join(covers, ", ")+tail)
+		}
+	}
+	// A tree's balances and total are covered through avl/ledger's model;
+	// an object held in one is still not.
+	for _, inv := range t.tinv.invs {
+		if inv.placed {
+			out = append(out, fmt.Sprintf("%s(%s): %s -- over each %s an exported entry receives or returns; "+
+				"not over an object held in a tree, shared with another realm, or orphaned", inv.typ, inv.binder, inv.clause, inv.typ))
+		}
+	}
+	return out
+}
+
+// ---------- the reentrancy guard ----------
+
+// A dynamic call makes the model forget whatever an exported function
+// could reach, because that callee can call one. A realm that guards
+// against re-entry has already ruled it out, and should get its
+// invariant back:
+//
+//	// @ noreentry executing
+//
+// says `executing` is the latch. The claim is checked, not believed:
+// the functions that set the latch protect what they touch, and every
+// exported function that may WRITE a protected location has to require
+// the latch clear, or the claim is refused. Writers of other state may
+// stay unlatched (commondao's Vote does, on purpose); the model still
+// forgets what they can change. That is
+// the discipline r/nt/commondao enforces with a panic in
+// enterExecute; stating it in the contract is what makes it provable
+// rather than merely true.
+//
+// With the claim upheld, a function that sets the latch keeps the
+// protected locations across its dynamic calls -- every door that
+// writes one asks for the latch to be clear.
+
+// reentryGuards returns the `// @ noreentry` latches a file declares.
+func (t *translator) reentryGuards() []string {
+	var out []string
+	for i, line := range t.lines {
+		if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+			continue
+		}
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// @")
+		if !ok {
+			continue
+		}
+		if g, ok := strings.CutPrefix(strings.TrimSpace(rest), "noreentry "); ok {
+			out = append(out, strings.TrimSpace(g))
+			t.used[i] = true
+		}
+	}
+	return out
+}
+
+// latchCheck is what a declared latch protects and whether it holds.
+// The latched functions are those that may set it; the locations they
+// hold or write are protected, and every exported writer of one must
+// require the latch clear. A writer of other state need not: re-entry
+// through it is allowed, and the model still forgets what it can change.
+type latchCheck struct {
+	guard     string
+	protects  []string // locations a latched function holds or writes
+	open      []string // outside-reachable locations nothing protects
+	unlatched []string // exported functions that do not require the latch clear
+	offenders []string // "<fn> writes <location>"
+	latched   map[string]bool
+}
+
+func (l latchCheck) upheld() bool { return len(l.latched) > 0 && len(l.offenders) == 0 }
+
+// guardHolds checks one latch against what the first pass read out of
+// the emitted Viper. A full share in a precondition is a write. Locations
+// match by alias key (locKeys), as the havoc does, not by spelling.
+func (t *translator) guardHolds(guard string, methods map[string]reentrantFn, outside map[string]bool, preds map[string][]string) latchCheck {
+	// `!x` is emitted as `!(x)` once the clause has been through the
+	// ghost translator, so match the field rather than the spelling.
+	want := regexp.MustCompile(`!\s*\(?\s*globals\(\)\.` + regexp.QuoteMeta(globalField(guard)))
+	reach := reachableKeys(outside, preds)
+	keysOf := func(loc string) []string { return locKeys(loc, preds, map[string]bool{}) }
+	reachable := func(loc string) bool {
+		for _, k := range keysOf(loc) {
+			if reach[k] {
+				return true
+			}
+		}
+		return false
+	}
+	// What a function holds (full shares only, for writes), and the
+	// globals it may write: an assumed contract carries no acc term.
+	held := func(name string, f reentrantFn, full bool) []string {
+		var out []string
+		for _, h := range f.held {
+			if reachable(accLocation(h)) && (!full || !strings.Contains(h, ", ")) {
+				out = append(out, accLocation(h))
+			}
+		}
+		for g := range t.globalWrit[name] {
+			if strings.HasPrefix(g, "\x00") {
+				continue // a tree's predicate, not a location
+			}
+			out = append(out, globalLoc(g))
+		}
+		return uniq(out)
+	}
+	l := latchCheck{guard: guard, latched: map[string]bool{}}
+	protected, keys := map[string]bool{}, map[string]bool{}
+	for name, f := range methods {
+		if t.globalWrit[name][guard] || t.globalWrite[name][guard] {
+			l.latched[name] = true
+			for _, loc := range held(name, f, false) {
+				protected[loc] = true
+				for _, k := range keysOf(loc) {
+					keys[k] = true
+				}
+			}
+		}
+	}
+	guarded := func(loc string) bool {
+		for _, k := range keysOf(loc) {
+			if keys[k] {
+				return true
+			}
+		}
+		return false
+	}
+	for name, f := range methods {
+		gno := t.gnoNames[name]
+		if !t.isEntry(name) {
+			continue
+		}
+		if want.MatchString(strings.Join(f.pre, " ")) {
+			continue
+		}
+		l.unlatched = append(l.unlatched, gno)
+		for _, loc := range held(name, f, true) {
+			if guarded(loc) {
+				l.offenders = append(l.offenders, gno+" writes "+loc)
+			}
+		}
+	}
+	for loc := range protected {
+		l.protects = append(l.protects, loc)
+	}
+	// Open: an outside location some key of which no latched function holds.
+	for loc := range outside {
+		for _, k := range keysOf(loc) {
+			if reach[k] && !keys[k] {
+				l.open = append(l.open, loc)
+				break
+			}
+		}
+	}
+	for _, xs := range [][]string{l.protects, l.open, l.unlatched, l.offenders} {
+		sort.Strings(xs)
+	}
+	return l
+}
+
+// line is the LATCH report: what the latch protects, and what it does
+// not -- objects held in a tree are not modelled, so no latch covers them.
+func (l latchCheck) line() string {
+	if !l.upheld() {
+		return fmt.Sprintf("LATCH %s: not upheld: %s", l.guard, l.why())
+	}
+	none := func(xs []string, empty string) string {
+		if len(xs) == 0 {
+			return empty
+		}
+		return strings.Join(xs, ", ")
+	}
+	open := "anything held in a tree or outside the model"
+	if len(l.open) > 0 {
+		open = strings.Join(l.open, ", ") + ", and " + open
+	}
+	return fmt.Sprintf("LATCH %s: upheld; protects: %s; not protected: %s; unlatched entry points: %s",
+		l.guard, none(l.protects, "nothing this model names"), open, none(l.unlatched, "none"))
+}
+
+// why is the reason a latch is not upheld.
+func (l latchCheck) why() string {
+	if len(l.latched) == 0 {
+		return "nothing sets " + l.guard
+	}
+	return strings.Join(l.offenders, "; ") + " without requiring !" + l.guard
+}
+
+// touchGlobalsNamedIn records the globals a function's own annotations
+// mention. A contract reads what it names, so it needs the permission
+// even when the body never touches it.
+// A parameter, receiver or result of that name hides the global there.
+func (t *translator) touchGlobalsNamedIn(clauses []string, fd *gnolang.FuncDecl) {
+	if t.inMethod == "" || len(t.globalOrder) == 0 {
+		return
+	}
+	hidden := map[string]bool{}
+	if fd.IsMethod {
+		hidden[string(fd.Recv.Name)] = true
+	}
+	for _, f := range append(append(gnolang.FieldTypeExprs{}, fd.Type.Params...), fd.Type.Results...) {
+		hidden[string(f.Name)] = true
+	}
+	joined := strings.Join(clauses, "\n")
+	for _, name := range t.globalOrder {
+		if !hidden[name] && reWord(name).MatchString(joined) {
+			t.touchGlobal(name, false)
+		}
+	}
+}
+
+// noteGlobalPathsNamedIn records the literal-indexed element-field paths a
+// function's own annotations read, with the read share a contract needs.
+// The body walk sees them, but the clauses themselves are not walked for
+// paths, only for the globals they name.
+func (t *translator) noteGlobalPathsNamedIn(clauses []string, fd *gnolang.FuncDecl, sc *specScope) {
+	if t.inMethod == "" || len(t.globalOrder) == 0 || t.ti == nil || t.ti.pkg == nil {
+		return
+	}
+	hidden := map[string]bool{}
+	if fd.IsMethod {
+		hidden[string(fd.Recv.Name)] = true
+	}
+	for _, f := range append(append(gnolang.FieldTypeExprs{}, fd.Type.Params...), fd.Type.Results...) {
+		hidden[string(f.Name)] = true
+	}
+	for _, clause := range clauses {
+		rest := strings.TrimSpace(clause)
+		if _, raw := strings.CutPrefix(rest, "raw "); raw {
+			continue
+		}
+		expr := ""
+		for _, kw := range []string{"requires ", "ensures ", "preserves ", "decreases "} {
+			if e, ok := strings.CutPrefix(rest, kw); ok {
+				expr = e
+				break
+			}
+		}
+		if expr == "" {
+			continue
+		}
+		t.noteGlobalPathsInSpec(expr, sc, hidden)
+	}
+}
+
+// noteGlobalPathsInSpec walks one contract expression for global element
+// paths g[k].f with a literal k, and records each field path as a read.
+func (t *translator) noteGlobalPathsInSpec(src string, sc *specScope, hidden map[string]bool) {
+	src = strings.TrimSpace(src)
+	for {
+		if q, ok := splitQuantifier(src); ok {
+			hidden = maps.Clone(hidden)
+			hidden[q.name] = true
+			t.noteGlobalPathsInSpec(q.body, sc, hidden)
+			return
+		}
+		if rest, ok := strings.CutPrefix(src, "unfolding "); ok {
+			if at := indexTopLevel(rest, " in "); at >= 0 {
+				t.noteGlobalPathsInSpec(strings.TrimSpace(rest[:at]), sc, hidden)
+				t.noteGlobalPathsInSpec(strings.TrimSpace(rest[at+4:]), sc, hidden)
+				return
+			}
+		}
+		break
+	}
+	e, err := parser.ParseExpr(implications(src))
+	if err != nil {
+		return
+	}
+	ast.Inspect(e, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		name, idx, ok := t.literalElemGlobalSpec(sel.X, sc, hidden)
+		if !ok {
+			return true
+		}
+		s := &specTrans{t: t, sc: sc}
+		// A value-struct field is an ADT destructor, not a heap field: the
+		// path term ends at the heap field that holds the value itself. The
+		// inner selector visit records that field.
+		if base := s.typeOfSpec(sel.X); base != nil && isStructValue(base) {
+			return true
+		}
+		loc := s.expr(sel)
+		if s.err != "" || loc == "false" {
+			return true
+		}
+		t.noteGlobalPathTerm(name, loc, false, idx)
+		return true
+	})
+}
+
+// literalElemGlobalSpec is literalElemGlobal for a clause AST: g[k].f with a
+// literal k on a package array of pointer-to-struct elements.
+func (t *translator) literalElemGlobalSpec(e ast.Expr, sc *specScope, hidden map[string]bool) (name, idx string, ok bool) {
+	if t.ti == nil || t.ti.pkg == nil {
+		return "", "", false
+	}
+	var index ast.Expr
+	for {
+		switch x := e.(type) {
+		case *ast.SelectorExpr:
+			e = x.X
+		case *ast.IndexExpr:
+			if index != nil {
+				return "", "", false // only the root index is allowed
+			}
+			index = x.Index
+			e = x.X
+		case *ast.Ident:
+			if index == nil || hidden[x.Name] {
+				return "", "", false
+			}
+			if _, local := sc.names[x.Name]; local {
+				return "", "", false
+			}
+			if _, written := t.globals[x.Name]; !written {
+				return "", "", false
+			}
+			lit, ok := literalIndexAST(index)
+			if !ok {
+				return "", "", false
+			}
+			v, ok := t.ti.pkg.Scope().Lookup(x.Name).(*types.Var)
+			if !ok {
+				return "", "", false
+			}
+			arr, ok := v.Type().Underlying().(*types.Array)
+			if !ok {
+				return "", "", false
+			}
+			ptr, ok := arr.Elem().(*types.Pointer)
+			if !ok || !isStructValue(ptr.Elem()) {
+				return "", "", false
+			}
+			return x.Name, lit, true
+		default:
+			return "", "", false
+		}
+	}
+}
+
+// literalIndexAST renders a literal integer index in a clause, or reports it
+// is not one.
+func literalIndexAST(e ast.Expr) (string, bool) {
+	bl, ok := e.(*ast.BasicLit)
+	if !ok {
+		return "", false
+	}
+	v := constant.MakeFromLiteral(bl.Value, bl.Kind, 0)
+	if v.Kind() != constant.Int {
+		return "", false
+	}
+	return v.ExactString(), true
+}
+
+// refuseSliceGlobalElem refuses a write to an element of a package-level
+// slice: no clause grants its backing array, so it could only ever fail
+// for permission, and a refusal names why.
+func (t *translator) refuseSliceGlobalElem(l gnolang.Expr) bool {
+	ix, ok := l.(*gnolang.IndexExpr)
+	if !ok || t.ti == nil || t.ti.pkg == nil {
+		return false
+	}
+	name, ok := ix.X.(*gnolang.NameExpr)
+	if !ok || t.locals[string(name.Name)] {
+		return false
+	}
+	v, ok := t.ti.pkg.Scope().Lookup(string(name.Name)).(*types.Var)
+	if !ok {
+		return false
+	}
+	if _, isSlice := v.Type().Underlying().(*types.Slice); !isSlice {
+		return false
+	}
+	t.errorf(l.GetSpan(), "writing an element of the package-level slice %s is unsupported: no clause grants its backing array", name.Name)
+	return true
+}
+
+// ---------- type invariants, and trees an invariant names ----------
+
+// A type invariant is written once, on the type, naming its binder:
+//
+//	// @ invariant PrivateLedger(led): led.totalSupply == sum(led.balances)
+//
+// (`PrivateLedger:` binds the one name that selects its fields, and is
+// refused when that is ambiguous or a package-level name). It is owed by
+// every exported entry that receives or returns a T: assumed on a T it
+// receives and owed on it at exit, owed on a T it returns. Each is granted
+// the fields the clause reads, and an avl.Tree field's predicate, at its
+// share: whole where it may write it (or a method it calls on the T may),
+// a half where it only reads.
+
+type typeInv struct {
+	typ, binder, clause string
+	line                int
+	placed, tried       bool
+}
+
+type treeInvState struct {
+	invs        []typeInv
+	pkgPlaced   map[string]bool              // package invariant -> an exported function owes it
+	writes      map[string]map[string]bool   // slotKey(method, name) -> fields, treeKey(f), "*" it may write
+	recvOf      map[string]string            // method on an invariant type -> its receiver name
+	author      map[string]string            // method -> its own annotations, raw
+	treePred    bool                         // a module in use declares predicate Tree
+	objT        string                       // the value type avl/objects is instantiated over
+	objModels   []*objModel                  // every `use "avl/objects" T` model
+	objTrees    map[string]*objModel         // package trees the spec names through obj/has/keyOf
+	mapStruct   string                       // `use "avl/map" S`: S's avl.Tree fields are maps
+	mapPtrField string                       // the one *avl.Tree field the alias guard accepted
+	pkgMap      bool                         // `use "avl/pkgmap"`: package-level trees are value maps
+	boundOf     map[string]string            // method -> the objects quantifier's variable, when k is taken
+	fdOf        map[string]*gnolang.FuncDecl // method -> its declaration, for a call site's ghost arguments
+}
+
+var (
+	typeInvRe = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)(?:\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))?\s*:\s+(\S.*)$`)
+	selRe     = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)\b`)
+	avlPathRe = regexp.MustCompile(`/avl(/v[0-9]+)?$`)
+)
+
+// treeKey marks a tree's predicate, not its field, in a write set.
+func treeKey(name string) string { return "\x00tree " + name }
+
+func slotKey(method, name string) string { return method + "\x00" + name }
+
+func lineSpan(line int) gnolang.Span {
+	return gnolang.Span{Pos: gnolang.Pos{Line: line}}
+}
+
+// isAvlTree reports whether typ is avl.Tree or *avl.Tree.
+func isAvlTree(typ types.Type) bool {
+	if p, ok := typ.(*types.Pointer); ok {
+		typ = p.Elem()
+	}
+	n, ok := typ.(*types.Named)
+	return ok && n.Obj().Name() == "Tree" && n.Obj().Pkg() != nil && avlPathRe.MatchString(n.Obj().Pkg().Path())
+}
+
+// isBPTree reports whether typ is bptree.BPTree or *bptree.BPTree.
+func isBPTree(typ types.Type) bool {
+	if p, ok := typ.(*types.Pointer); ok {
+		typ = p.Elem()
+	}
+	n, ok := typ.(*types.Named)
+	return ok && n.Obj().Name() == "BPTree" && n.Obj().Pkg() != nil && bptreePathRe.MatchString(n.Obj().Pkg().Path())
+}
+
+var bptreePathRe = regexp.MustCompile(`/bptree(/v[0-9]+)?$`)
+
+// structNamed is the struct type this package declares under name.
+func (t *translator) structNamed(name string) *types.Struct {
+	if t.ti == nil || t.ti.pkg == nil {
+		return nil
+	}
+	tn, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName)
+	if !ok {
+		return nil
+	}
+	st, _ := tn.Type().Underlying().(*types.Struct)
+	return st
+}
+
+func fieldNamed(st *types.Struct, name string) *types.Var {
+	for i := 0; i < st.NumFields(); i++ {
+		if st.Field(i).Name() == name {
+			return st.Field(i)
+		}
+	}
+	return nil
+}
+
+// packageLevel reports whether name is declared at package or universe scope.
+func (t *translator) packageLevel(name string) bool {
+	return (t.ti != nil && t.ti.pkg != nil && t.ti.pkg.Scope().Lookup(name) != nil) || types.Universe.Lookup(name) != nil
+}
+
+// noteTypeInv records `T(r): clause` or `T: clause`, or refuses it by name.
+func (t *translator) noteTypeInv(typ, binder, clause string, line int) {
+	head := typ + ":"
+	if binder != "" {
+		head = typ + "(" + binder + "):"
+	}
+	refuse := func(why string, args ...any) {
+		t.errorf(lineSpan(line), "unsupported: the invariant `%s %s`, because %s", head, clause, fmt.Sprintf(why, args...))
+	}
+	st := t.structNamed(typ)
+	if st == nil {
+		refuse("%s is not a struct type this package declares", typ)
+		return
+	}
+	selecting := map[string]bool{}
+	for _, m := range selRe.FindAllStringSubmatch(clause, -1) {
+		if fieldNamed(st, m[2]) != nil {
+			selecting[m[1]] = true
+		}
+	}
+	if binder == "" {
+		if len(selecting) != 1 {
+			refuse("%d names select a field of %s, so the binder is not clear: write %s(r):", len(selecting), typ, typ)
+			return
+		}
+		for n := range selecting {
+			binder = n
+		}
+	}
+	if t.packageLevel(binder) {
+		refuse("its binder %s names a package-level declaration: write %s(r): with a fresh name", binder, typ)
+		return
+	}
+	if !selecting[binder] {
+		refuse("it reads no field of %s through %s", typ, binder)
+		return
+	}
+	for _, m := range selRe.FindAllStringSubmatch(clause, -1) {
+		if m[1] == binder && fieldNamed(st, m[2]) != nil && fieldNamed(st, m[2]).Exported() {
+			refuse("it reads the exported field %s, which code outside the package may write at any time", m[2])
+			return
+		}
+	}
+	nested := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(binder) + `\.([A-Za-z_]\w*)\.([A-Za-z_]\w*)(\()?`)
+	for _, m := range nested.FindAllStringSubmatch(clause, -1) {
+		// A method of a basic-typed field (r.owner.IsValid()) is a function
+		// of the field's value and reads no further location.
+		if f := fieldNamed(st, m[2]); m[4] != "" && f != nil && isBasicValue(f.Type()) {
+			continue
+		}
+		refuse("it reads %s.%s.%s, a field of a field, and only the T's own fields are granted", binder, m[2], m[3])
+		return
+	}
+	t.tinv.invs = append(t.tinv.invs, typeInv{typ: typ, binder: binder, clause: clause, line: line})
+}
+
+// invariantTrees are the package-level trees a package invariant names.
+func (t *translator) invariantTrees() map[string]bool {
+	out := map[string]bool{}
+	if t.ti == nil || t.ti.pkg == nil {
+		return out
+	}
+	for _, name := range t.ti.pkg.Scope().Names() {
+		v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var)
+		if !ok || !isAvlTree(v.Type()) {
+			continue
+		}
+		for _, inv := range t.invariants {
+			if reWord(name).MatchString(inv) {
+				out[name] = true
+			}
+		}
+	}
+	return out
+}
+
+// noteInvariantTrees gives each package variable an invariant names a
+// location, so the clause names the field the body writes and a tree's
+// globals clause can carry its predicate.
+func (t *translator) noteInvariantTrees() {
+	if t.ti == nil || t.ti.pkg == nil {
+		return
+	}
+	var clauses []string
+	clauses = append(clauses, t.invariants...)
+	for _, inv := range t.tinv.invs {
+		clauses = append(clauses, inv.clause)
+	}
+	joined := strings.Join(clauses, "\n")
+	for _, name := range t.ti.pkg.Scope().Names() {
+		v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var)
+		if _, seen := t.globals[name]; !ok || seen || !reWord(name).MatchString(joined) {
+			continue
+		}
+		t.noteGlobal(name, t.viperOf(v.Type()))
+	}
+}
+
+// treeTerm is the predicate of an invariant's package tree, at the share
+// the method needs; "" where none is due or the author wrote one.
+func (t *translator) treeTerm(method, name string) string {
+	if t.tinv.objTrees[name] != nil {
+		return ""
+	}
+	if !t.tinv.treePred || !t.invariantTrees()[name] ||
+		regexp.MustCompile(`Tree\(\s*`+regexp.QuoteMeta(name)+`\s*\)`).MatchString(t.tinv.author[method]) {
+		return ""
+	}
+	share := ", 1/2"
+	if t.globalWrit[method][treeKey(name)] {
+		share = ""
+	}
+	return "acc(Tree(" + globalLoc(name) + ")" + share + ")"
+}
+
+// markTreeGlobalWrites notes a call that needs a package tree whole.
+func (t *translator) markTreeGlobalWrites(fd *gnolang.FuncDecl, method string, trees map[string]bool) {
+	if len(trees) == 0 || fd.Body == nil {
+		return
+	}
+	gnolang.Transcribe(fd, func(ns []gnolang.Node, ftyp gnolang.TransField, index int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		x, ok := n.(*gnolang.NameExpr)
+		if stage != gnolang.TRANS_ENTER || !ok || !trees[string(x.Name)] || !t.ti.isGlobal(x.GetSpan()) || len(ns) < 2 {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		if sel, ok := ns[len(ns)-1].(*gnolang.SelectorExpr); ok && sel.X == x && t.tinv.objTrees[string(x.Name)] != nil {
+			if call, ok := ns[len(ns)-2].(*gnolang.CallExpr); !ok || call.Func != sel || (sel.Sel != "Set" && sel.Sel != "Remove") {
+				return n, gnolang.TRANS_CONTINUE
+			}
+		} else if sel, ok := ns[len(ns)-1].(*gnolang.SelectorExpr); ok && sel.X == x {
+			if call, ok := ns[len(ns)-2].(*gnolang.CallExpr); !ok || call.Func != sel || t.readShare[t.methodCallee(sel)] {
+				return n, gnolang.TRANS_CONTINUE
+			}
+		}
+		if t.globalWrite[method] == nil {
+			t.globalWrite[method] = map[string]bool{}
+		}
+		t.globalWrite[method][treeKey(string(x.Name))] = true
+		return n, gnolang.TRANS_CONTINUE
+	})
+}
+
+// invSlot is one T an entry receives (its receiver or a parameter) or
+// returns, as its contract names it; bad says why no clause can go there.
+type invSlot struct {
+	name, typ, bad string
+	ptr, out       bool
+}
+
+// invSlots lists fd's slots of the given invariant types.
+func (t *translator) invSlots(fd *gnolang.FuncDecl, invTypes map[string]bool) []invSlot {
+	var out []invSlot
+	add := func(name, ts string, result bool, i int) {
+		variadic := strings.HasPrefix(ts, "...")
+		ts = strings.TrimPrefix(ts, "...")
+		base, ptr := strings.TrimPrefix(ts, "*"), strings.HasPrefix(ts, "*")
+		if !invTypes[base] {
+			return
+		}
+		s := invSlot{name: name, typ: base, ptr: ptr, out: result}
+		switch {
+		case variadic:
+			s.bad = "it takes a variadic " + ts
+		case result && name == "":
+			s.name = fmt.Sprintf("res%d", i)
+		case name == "" || name == "_":
+			s.bad = "a " + ts + " it handles has no name to state it on"
+		}
+		out = append(out, s)
+	}
+	if fd.IsMethod {
+		add(string(fd.Recv.Name), gnoTypeString(fd.Recv.Type), false, 0)
+	}
+	sig := t.signatureOf(fd)
+	for i, p := range fd.Type.Params {
+		ts := gnoTypeString(p.Type)
+		if sig != nil && sig.Variadic() && i == len(fd.Type.Params)-1 && !strings.HasPrefix(ts, "...") {
+			ts = "..." + strings.TrimPrefix(ts, "[]")
+		}
+		add(string(p.Name), ts, false, 0)
+	}
+	for i, r := range fd.Type.Results {
+		add(string(r.Name), gnoTypeString(r.Type), true, i)
+	}
+	return out
+}
+
+func (t *translator) invTypes() map[string]bool {
+	out := map[string]bool{}
+	for _, inv := range t.tinv.invs {
+		out[inv.typ] = true
+	}
+	return out
+}
+
+// findTreeWrites records, before the bodies are translated, what each
+// entry may write of a T it receives, and of a package tree an invariant names.
+func (t *translator) findTreeWrites(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
+	t.tinv.author = map[string]string{}
+	t.tinv.writes = map[string]map[string]bool{}
+	t.tinv.recvOf = map[string]string{}
+	t.tinv.fdOf = map[string]*gnolang.FuncDecl{}
+	t.refuseUnownedInvariants(files, tis)
+	invTypes := t.invTypes()
+	trees := t.invariantTrees()
+	for n := range t.tinv.objTrees {
+		trees[n] = true
+	}
+	if len(invTypes) == 0 && len(trees) == 0 {
+		return
+	}
+	calls := map[string][]string{}
+	for i, fn := range files {
+		t.lines, t.ti = srcs[i], tis[i]
+		for _, d := range fn.Decls {
+			fd, ok := d.(*gnolang.FuncDecl)
+			if !ok {
+				continue
+			}
+			name := t.declName(fd)
+			t.tinv.author[name] = strings.Join(t.annotationsAbove(fd.GetSpan().Pos.Line), "\n")
+			t.markTreeGlobalWrites(fd, name, trees)
+			t.markObjectWrites(fd, name)
+			t.noteBound(fd, name)
+			t.tinv.fdOf[name] = fd
+			if fd.IsMethod && invTypes[strings.TrimPrefix(gnoTypeString(fd.Recv.Type), "*")] {
+				t.tinv.recvOf[name] = string(fd.Recv.Name)
+			}
+			for _, s := range t.invSlots(fd, invTypes) {
+				if !s.out && s.bad == "" {
+					k := slotKey(name, s.name)
+					t.tinv.writes[k], calls[k] = t.slotWrites(fd, s.name, t.structNamed(s.typ))
+				}
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for k, cs := range calls {
+			for _, c := range cs {
+				for w := range t.tinv.writes[slotKey(c, t.tinv.recvOf[c])] {
+					if !t.tinv.writes[k][w] {
+						t.tinv.writes[k][w], changed = true, true
+					}
+				}
+			}
+		}
+	}
+}
+
+// slotWrites is what fd writes directly of the T named name, and the
+// methods it calls on it. A T used other than through a field or a method
+// call may be written anywhere: "*".
+func (t *translator) slotWrites(fd *gnolang.FuncDecl, name string, st *types.Struct) (map[string]bool, []string) {
+	w := map[string]bool{}
+	var calls []string
+	if fd.Body == nil || st == nil {
+		return w, nil
+	}
+	gnolang.Transcribe(fd, func(ns []gnolang.Node, ftyp gnolang.TransField, index int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		x, ok := n.(*gnolang.NameExpr)
+		if stage != gnolang.TRANS_ENTER || !ok || string(x.Name) != name || len(ns) < 2 {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		sel, ok := ns[len(ns)-1].(*gnolang.SelectorExpr)
+		if !ok || sel.X != x {
+			w["*"] = true
+			return n, gnolang.TRANS_CONTINUE
+		}
+		f := string(sel.Sel)
+		if fieldNamed(st, f) == nil {
+			if call, ok := ns[len(ns)-2].(*gnolang.CallExpr); ok && call.Func == sel {
+				calls = append(calls, t.methodCallee(sel))
+			} else {
+				w["*"] = true // a method value: who knows what it is run with
+			}
+			return n, gnolang.TRANS_CONTINUE
+		}
+		// Climb the place sel heads (x.f.g, x.f[k], *x.f) to what uses it.
+		var top gnolang.Node = sel
+		k := len(ns) - 2
+		for ; k >= 0; k-- {
+			switch a := ns[k].(type) {
+			case *gnolang.SelectorExpr:
+				if a.X == top {
+					top = a
+					continue
+				}
+			case *gnolang.IndexExpr:
+				if a.X == top {
+					top = a
+					continue
+				}
+			case *gnolang.StarExpr:
+				if a.X == top {
+					top = a
+					continue
+				}
+			}
+			break
+		}
+		if k < 0 {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		switch a := ns[k].(type) {
+		case *gnolang.AssignStmt:
+			for _, l := range a.Lhs {
+				if l == top {
+					w[f] = true
+				}
+			}
+		case *gnolang.IncDecStmt:
+			w[f] = true
+		case *gnolang.RefExpr:
+			w[f], w[treeKey(f)] = true, true
+		case *gnolang.CallExpr:
+			m, isSel := top.(*gnolang.SelectorExpr)
+			switch {
+			case a.Func == top && isSel && m.X == sel:
+				if !t.readShare[t.methodCallee(m)] {
+					w[treeKey(f)] = true
+				}
+			case a.Func == top:
+				w[f] = true
+			default:
+				w[f], w[treeKey(f)] = true, true // handed on
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return w, calls
+}
+
+// authorSides splits a method's own clauses into requires and ensures.
+func (t *translator) authorSides(method string) (req, ens string) {
+	var r, e []string
+	for _, l := range strings.Split(t.tinv.author[method], "\n") {
+		switch {
+		case strings.HasPrefix(l, "requires"):
+			r = append(r, l)
+		case strings.HasPrefix(l, "ensures"):
+			e = append(e, l)
+		}
+	}
+	return strings.Join(r, "\n"), strings.Join(e, "\n")
+}
+
+// typeInvGrants is the permission one slot needs to state its clauses, as
+// Gno spec terms, and that each field it only reads keeps its value (none
+// where a dynamic call may re-enter and change it). A permission the author
+// grants is left to the author; one granted on one side only is refused.
+func (t *translator) typeInvGrants(method string, fd *gnolang.FuncDecl, s invSlot, clauses []string) (grants, frames []string, asym string) {
+	st := t.structNamed(s.typ)
+	if st == nil {
+		return nil, nil, ""
+	}
+	req, ens := t.authorSides(method)
+	joined := strings.Join(clauses, "\n")
+	contractText := req + "\n" + ens
+	written := t.tinv.writes[slotKey(method, s.name)]
+	bodyFields := map[string]bool{}
+	if fd != nil && !s.out {
+		gnolang.Transcribe(fd, func(ns []gnolang.Node, ftype gnolang.TransField, index int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage == gnolang.TRANS_ENTER {
+				if sel, ok := n.(*gnolang.SelectorExpr); ok {
+					if nm, ok := sel.X.(*gnolang.NameExpr); ok && string(nm.Name) == s.name {
+						bodyFields[string(sel.Sel)] = true
+					}
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	share := func(key string) string {
+		if s.out || written["*"] || written[key] {
+			return ""
+		}
+		return ", 1/2"
+	}
+	reentered := len(t.reentrantHavoc[method]) > 0
+	// authored reports whether the author grants it; asym is set when one side only.
+	authored := func(re *regexp.Regexp, what string) bool {
+		r, e := re.MatchString(req), re.MatchString(ens)
+		if !s.out && r != e {
+			asym = "the author grants " + what + " on one side of the contract only"
+		}
+		return e || (!s.out && r)
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i).Name()
+		loc := regexp.QuoteMeta(s.name + "." + f)
+		mentionedInInv := regexp.MustCompile(`\b` + loc + `\b`).MatchString(joined)
+		mentionedInContract := regexp.MustCompile(`\b`+loc+`\b`).MatchString(contractText) ||
+			(s.out && s.name == "res0" && regexp.MustCompile(`\bresult\.`+regexp.QuoteMeta(f)+`\b`).MatchString(contractText))
+		touchedInBody := bodyFields[f] || written[f]
+		if !mentionedInInv && !mentionedInContract && !touchedInBody {
+			continue
+		}
+		fieldAuthored := authored(regexp.MustCompile(`acc\(\s*`+loc+`\b`), "acc("+s.name+"."+f+")")
+		if s.ptr && !fieldAuthored {
+			grants = append(grants, "acc("+s.name+"."+f+share(f)+")")
+			if share(f) != "" && !reentered {
+				frames = append(frames, s.name+"."+f+" == old("+s.name+"."+f+")")
+			}
+		}
+		pred := "Tree"
+		if s.typ == t.tinv.mapStruct && isAvlTree(st.Field(i).Type()) {
+			pred = "MapTree"
+		}
+		if (t.tinv.treePred || pred == "MapTree") && isAvlTree(st.Field(i).Type()) &&
+			(mentionedInInv || touchedInBody || !fieldAuthored) &&
+			!authored(regexp.MustCompile(`\b`+pred+`\(\s*`+loc+`\s*\)`), pred+"("+s.name+"."+f+")") {
+			grants = append(grants, "acc("+pred+"("+s.name+"."+f+")"+share(treeKey(f))+")")
+		}
+	}
+	return grants, frames, asym
+}
+
+// typeInvClauses places the type invariants on every T an exported entry
+// receives or returns: the grants, which go before the author's clauses,
+// and the clauses, after them. One it cannot place is refused by name.
+func (t *translator) typeInvClauses(fd *gnolang.FuncDecl, scope *specScope) (pre, post []string) {
+	if len(t.tinv.invs) == 0 {
+		return nil, nil
+	}
+	method, who := t.declName(fd), gnoDisplayName(fd)
+	for _, s := range t.invSlots(fd, t.invTypes()) {
+		var clauses []string
+		var idx []int
+		for i := range t.tinv.invs {
+			inv := &t.tinv.invs[i]
+			if inv.typ != s.typ {
+				continue
+			}
+			inv.tried = true
+			refuse := func(why string, args ...any) {
+				t.errorf(fd.GetSpan(), "unsupported in %s: the invariant `%s(%s): %s`, because %s", who, inv.typ, inv.binder, inv.clause, fmt.Sprintf(why, args...))
+			}
+			if s.bad != "" {
+				refuse("%s", s.bad)
+				continue
+			}
+			names, _ := bareNames(inv.clause)
+			captured := ""
+			for _, n := range slices.Sorted(maps.Keys(names)) {
+				if _, hidden := scope.names[n]; hidden && n != inv.binder {
+					captured = n
+					break
+				}
+			}
+			if captured != "" {
+				refuse("it reads %s, which %s declares as its own", captured, who)
+				continue
+			}
+			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
+			clauses, idx = append(clauses, re.ReplaceAllString(inv.clause, "${1}"+s.name)), append(idx, i)
+		}
+		if len(clauses) == 0 {
+			continue
+		}
+		grants, frames, asym := t.typeInvGrants(method, fd, s, clauses)
+		if t.nopanicOn() && s.ptr && !s.out {
+			// A grant to a *T's fields is a hidden ticket for row 6 (F1).
+			for i := range grants {
+				grants[i] = "(" + s.name + " != nil ==> " + grants[i] + ")"
+			}
+		}
+		if asym != "" {
+			t.errorf(fd.GetSpan(), "unsupported in %s: the invariant on %s, because %s", who, s.name, asym)
+			continue
+		}
+		t.touchGlobalsNamedIn(clauses, fd)
+		guard := ""
+		if s.out && s.ptr {
+			guard = s.name + " != nil ==> "
+		}
+		if all := strings.Join(grants, " && "); all != "" && s.out {
+			pre = append(pre, t.specClause("ensures "+guard+"("+all+")", scope, fd))
+		} else if all != "" {
+			pre = append(pre, t.specClause("requires "+all, scope, fd), t.specClause("ensures "+all, scope, fd))
+		}
+		// A nopanic *T may be called on nil: its clauses hold only on an object,
+		// guarded after translation (a quantifier does not parse under ==>).
+		inGuard := func(c string) string {
+			if !t.nopanicOn() || !s.ptr || s.out {
+				return c
+			}
+			lines := strings.Split(c, "\n")
+			for i, l := range lines {
+				kw, r, ok := strings.Cut(strings.TrimSpace(l), " ")
+				if ok && (kw == "requires" || kw == "ensures") && strings.TrimSpace(r) != "" {
+					lines[i] = l[:len(l)-len(strings.TrimLeft(l, " "))] + kw + " (" + s.name + " != null ==> (" + strings.TrimSpace(r) + "))"
+				}
+			}
+			return strings.Join(lines, "\n")
+		}
+		if len(frames) > 0 {
+			pre = append(pre, inGuard(t.specClause("ensures "+strings.Join(frames, " && "), scope, fd)))
+		}
+		for k, c := range clauses {
+			var out []string
+			if s.out {
+				out = []string{t.specClause("ensures "+guard+"("+c+")", scope, fd)}
+			} else {
+				out = []string{inGuard(t.specClause("requires "+c, scope, fd)), inGuard(t.specClause("ensures "+c, scope, fd))}
+			}
+			if strings.TrimSpace(out[0]) == "" {
+				t.errorf(fd.GetSpan(), "unsupported in %s: the invariant `%s: %s`, because it does not translate there", who, s.typ, c)
+				continue
+			}
+			post = append(post, out...)
+			t.tinv.invs[idx[k]].placed = true
+		}
+	}
+	return pre, post
+}
+
+// typeInvAtCall is the type invariants on a non-entry's *T receiver and
+// parameters, as a re-entrant call inside it owes and then assumes them.
+func (t *translator) typeInvAtCall(fd *gnolang.FuncDecl, scope *specScope) []string {
+	if len(t.tinv.invs) == 0 {
+		return nil
+	}
+	var out []string
+	for _, s := range t.invSlots(fd, t.invTypes()) {
+		if s.out || !s.ptr || s.bad != "" {
+			continue
+		}
+		for _, inv := range t.tinv.invs {
+			if inv.typ != s.typ {
+				continue
+			}
+			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
+			c := t.specClause("requires "+re.ReplaceAllString(inv.clause, "${1}"+s.name), scope, fd)
+			if r, ok := strings.CutPrefix(strings.TrimSpace(c), "requires "); ok {
+				r = strings.TrimSpace(r)
+				if t.nopanicOn() {
+					r = "(" + s.name + " != null ==> (" + r + "))"
+				}
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+// refuseUnplacedInvariants refuses an invariant nothing owes: one no
+// exported entry carries is a claim nobody checks.
+func (t *translator) refuseUnplacedInvariants() {
+	for _, inv := range t.tinv.invs {
+		if !inv.tried {
+			t.errorf(lineSpan(inv.line), "unsupported: the invariant `%s(%s): %s`, because no exported entry receives or returns a %s, so nothing owes it",
+				inv.typ, inv.binder, inv.clause, inv.typ)
+		}
+	}
+	for _, inv := range t.invariants {
+		if _, tried := t.tinv.pkgPlaced[inv]; !tried {
+			t.errs = append(t.errs, fmt.Sprintf("0: unsupported: the invariant `%s`, because no exported function owes it", inv))
+		}
+	}
+}
+
+// holderOf names where a T sits in typ other than as the direct slot: a
+// field, an element, a map entry. Only this package's types can hold one.
+func (t *translator) holderOf(typ string, root types.Type, where string, direct bool, seen map[*types.Named]bool) string {
+	switch x := root.(type) {
+	case *types.Pointer:
+		return t.holderOf(typ, x.Elem(), where, direct, seen)
+	case *types.Named:
+		if x.Obj().Pkg() != t.ti.pkg {
+			return ""
+		}
+		if x.Obj().Name() == typ && !direct {
+			return where
+		}
+		if seen[x] {
+			return ""
+		}
+		seen[x] = true
+		st, ok := x.Underlying().(*types.Struct)
+		if !ok {
+			return t.holderOf(typ, x.Underlying(), where, false, seen)
+		}
+		for i := 0; i < st.NumFields(); i++ {
+			if h := t.holderOf(typ, st.Field(i).Type(), x.Obj().Name()+"."+st.Field(i).Name(), false, seen); h != "" {
+				return h
+			}
+		}
+	case *types.Struct:
+		for i := 0; i < x.NumFields(); i++ {
+			if h := t.holderOf(typ, x.Field(i).Type(), where+"."+x.Field(i).Name(), false, seen); h != "" {
+				return h
+			}
+		}
+	case *types.Slice:
+		return t.holderOf(typ, x.Elem(), where, false, seen)
+	case *types.Array:
+		return t.holderOf(typ, x.Elem(), where, false, seen)
+	case *types.Map:
+		if h := t.holderOf(typ, x.Key(), where, false, seen); h != "" {
+			return h
+		}
+		return t.holderOf(typ, x.Elem(), where, false, seen)
+	case *types.Chan:
+		return t.holderOf(typ, x.Elem(), where, false, seen)
+	}
+	return ""
+}
+
+// refuseUnownedInvariants refuses a type invariant some exported entry can
+// break while owing nothing: a T held other than as a direct receiver,
+// parameter or result (a field, an element, a package variable), or a
+// package variable the clause reads that an exported entry writes.
+func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*typeIndex) {
+	if len(t.tinv.invs) == 0 || t.ti == nil || t.ti.pkg == nil {
+		return
+	}
+	type root struct {
+		typ    types.Type
+		where  string
+		direct bool
+	}
+	var roots []root
+	exportedDecl := map[string]string{}
+	for _, name := range t.ti.pkg.Scope().Names() {
+		if v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var); ok {
+			roots = append(roots, root{v.Type(), "the package variable " + name, false})
+		}
+	}
+	for i, fn := range files {
+		t.ti = tis[i]
+		for _, d := range fn.Decls {
+			fd, ok := d.(*gnolang.FuncDecl)
+			if !ok || !t.isEntryDecl(fd) {
+				continue
+			}
+			who := gnoDisplayName(fd)
+			exportedDecl[t.declName(fd)] = who
+			sig := t.signatureOf(fd)
+			if sig == nil {
+				continue
+			}
+			if r := sig.Recv(); r != nil {
+				roots = append(roots, root{r.Type(), "the receiver of " + who, true})
+			}
+			for k := 0; k < sig.Params().Len(); k++ {
+				if sig.Variadic() && k == sig.Params().Len()-1 {
+					continue // invSlots refuses a variadic T by name
+				}
+				p := sig.Params().At(k)
+				roots = append(roots, root{p.Type(), "the parameter " + p.Name() + " of " + who, true})
+			}
+			for k := 0; k < sig.Results().Len(); k++ {
+				roots = append(roots, root{sig.Results().At(k).Type(), "a result of " + who, true})
+			}
+		}
+	}
+	kept := t.tinv.invs[:0]
+	for _, inv := range t.tinv.invs {
+		refuse := func(why string, args ...any) {
+			t.errorf(lineSpan(inv.line), "unsupported: the invariant `%s(%s): %s`, because %s", inv.typ, inv.binder, inv.clause, fmt.Sprintf(why, args...))
+		}
+		seen, holder := map[*types.Named]bool{}, ""
+		for _, r := range roots {
+			if holder = t.holderOf(inv.typ, r.typ, r.where, r.direct, seen); holder != "" {
+				break
+			}
+		}
+		if holder != "" {
+			refuse("%s holds a %s; a type invariant needs every %s to be a direct receiver, parameter or result", holder, inv.typ, inv.typ)
+			continue
+		}
+		names, _ := bareNames(inv.clause)
+		writer, read := "", ""
+		for _, n := range slices.Sorted(maps.Keys(names)) {
+			if _, isVar := t.ti.pkg.Scope().Lookup(n).(*types.Var); !isVar || n == inv.binder {
+				continue
+			}
+			for _, m := range slices.Sorted(maps.Keys(exportedDecl)) {
+				if t.globalWrit[m][n] || t.globalWrit[m][treeKey(n)] {
+					writer, read = exportedDecl[m], n
+					break
+				}
+			}
+			if writer != "" {
+				break
+			}
+		}
+		if writer != "" {
+			refuse("it reads %s, which %s writes while owing nothing on a %s", read, writer, inv.typ)
+			continue
+		}
+		kept = append(kept, inv)
+	}
+	t.tinv.invs = kept
+}

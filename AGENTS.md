@@ -19,14 +19,14 @@
 | `stmt.go` | statements, and the ghost statements between them |
 | `assign.go` | assignment in all its shapes |
 | `translate.go` | expressions |
-| `calls.go` | calls, their arguments, and the stubs and boxes around them |
+| `calls.go`, `calls_target.go`, `calls_stubs.go`, `calls_reach.go` | calls, argument boxing, stubs/slots, and argument reachability/havoc |
 | `encoding.go` | what a Gno type becomes in Viper |
 | `slices.go` | slices, arrays, maps and their literals |
 | `prelude.go` | the passes before any body, and closure lifting |
 | `spec.go`, `specexpr.go` | the ghost language: how it is written, its clauses, then its expressions |
 | `ghostdecl.go` | predicates, pure functions, assumed and callback contracts |
 | `speclib.go`, `speclib/` | `use` resolution, and the shipped modules |
-| `globals.go` | package-level variables, and who needs permission to them |
+| `globals.go`, `globals_invariants.go`, `globals_trees.go` | package globals, realm/type invariants, and object/map tree models |
 | `reentrancy.go` | what a dynamic call makes the model forget |
 | `types.go` | the go/types index, keyed by source position |
 | `report.go`, `cert.go`, `vacuity.go` | the measure, certificates, vacuity probes |
