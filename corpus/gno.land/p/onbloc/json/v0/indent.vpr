@@ -514,10 +514,10 @@ predicate ClosureEnv(fval: Ref) {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l30(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l30(sk, i) } opqP_opq_l30(sk, i) >= none }
-  function opqP_opq_l39(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l39(sk, i) } opqP_opq_l39(sk, i) >= none }
+  function opqP_opq_l31(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l31(sk, i) } opqP_opq_l31(sk, i) >= none }
+  function opqP_opq_l40(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l40(sk, i) } opqP_opq_l40(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -542,19 +542,19 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
 {
   var opq_via: Bool
   var out_c: Ref
+  var tmp3: Ref
   var level: Int
   var inArray: Bool
   var arrayDepth: Int
   var i: Int
-  var tmp3: Perm
   var tmp4: Perm
   var tmp5: Perm
   var tmp6: Perm
+  var tmp7: Perm
   var c: Int
-  var tmp8: Int
-  var tmp9: Ref
-  var err: Ref
+  var tmp9: Int
   var tmp10: Ref
+  var err: Ref
   var tmp11: Ref
   var tmp12: Ref
   var tmp13: Ref
@@ -569,59 +569,64 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
   var tmp22: Ref
   var tmp23: Ref
   var tmp24: Ref
-  var opqh25: Ref
-  var opqh26: Int
+  var tmp25: Ref
+  var opqh26: Ref
   var opqh27: Int
   var opqh28: Int
-  var opqg29: Bool
-  var opqs30: Ref
-  var held31: Perm
+  var opqh29: Int
+  var opqg30: Bool
+  var opqs31: Ref
   var held32: Perm
   var held33: Perm
-  var opqh34: Ref
-  var opqh35: Int
+  var held34: Perm
+  var opqh35: Ref
   var opqh36: Int
   var opqh37: Int
-  var opqg38: Bool
-  var opqs39: Ref
+  var opqh38: Int
+  var opqg39: Bool
+  var opqs40: Ref
   opq_via := false
   out_c := new(bytes_Buffer_buf, bytes_Buffer_off, bytes_Buffer_lastRead)
   inhale typeOf(out_c) == 1
-  out_c.bytes_Buffer_buf := null
+  tmp3 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp3.slice_off := 0
+  tmp3.slice_len := 0
+  tmp3.slice_cap := 0
+  out_c.bytes_Buffer_buf := tmp3
   out_c.bytes_Buffer_off := 0
   out_c.bytes_Buffer_lastRead := 0
   i := 0
-  tmp3 := perm(data.slice_arr)
-  tmp4 := perm(data.slice_off)
-  tmp5 := perm(data.slice_len)
-  tmp6 := perm(data.slice_cap)
+  tmp4 := perm(data.slice_arr)
+  tmp5 := perm(data.slice_off)
+  tmp6 := perm(data.slice_len)
+  tmp7 := perm(data.slice_cap)
   while ((i < data.slice_len))
-    invariant tmp3 >= none && acc(data.slice_arr, tmp3)
-    invariant tmp4 >= none && acc(data.slice_off, tmp4)
-    invariant tmp5 >= none && acc(data.slice_len, tmp5)
-    invariant tmp6 >= none && acc(data.slice_cap, tmp6)
+    invariant tmp4 >= none && acc(data.slice_arr, tmp4)
+    invariant tmp5 >= none && acc(data.slice_off, tmp5)
+    invariant tmp6 >= none && acc(data.slice_len, tmp6)
+    invariant tmp7 >= none && acc(data.slice_cap, tmp7)
     invariant data.slice_off >= 0 && 0 <= data.slice_len && data.slice_len <= data.slice_cap
-    invariant forall q7: Int :: { aloc(data.slice_arr, q7) } data.slice_off <= q7 && q7 < data.slice_off + data.slice_cap ==> acc(aloc(data.slice_arr, q7).elem_Int, tmp3)
+    invariant forall q8: Int :: { aloc(data.slice_arr, q8) } data.slice_off <= q8 && q8 < data.slice_off + data.slice_cap ==> acc(aloc(data.slice_arr, q8).elem_Int, tmp4)
   {
     inhale 0 <= data.slice_len && data.slice_len <= 9223372036854775807
     inhale inU8(aloc(data.slice_arr, data.slice_off + i).elem_Int)
     c := aloc(data.slice_arr, data.slice_off + i).elem_Int
-    tmp8 := c
-    if (tmp8 == 91) {
+    tmp9 := c
+    if (tmp9 == 91) {
       arrayDepth := wrapI64(arrayDepth + 1)
       if ((arrayDepth > 1)) {
         level := wrapI64(level + 1)
         inArray := true
-        tmp9 := bytes_Buffer_WriteByte(out_c, c)
-        err := tmp9
+        tmp10 := bytes_Buffer_WriteByte(out_c, c)
+        err := tmp10
         if ((err != null)) {
           opq_via := true
           res0 := null
           res1 := err
           goto ret_end
         }
-        tmp10 := writeNewlineAndIndent(out_c, level, indent)
-        err := tmp10
+        tmp11 := writeNewlineAndIndent(out_c, level, indent)
+        err := tmp11
         if ((err != null)) {
           opq_via := true
           res0 := null
@@ -630,8 +635,8 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
         }
       } else {
         inArray := true
-        tmp11 := bytes_Buffer_WriteByte(out_c, c)
-        err := tmp11
+        tmp12 := bytes_Buffer_WriteByte(out_c, c)
+        err := tmp12
         if ((err != null)) {
           opq_via := true
           res0 := null
@@ -640,11 +645,11 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
         }
       }
     } else {
-    if (tmp8 == 93) {
+    if (tmp9 == 93) {
       if ((inArray && (arrayDepth > 1))) {
         level := wrapI64(level - 1)
-        tmp12 := writeNewlineAndIndent(out_c, level, indent)
-        err := tmp12
+        tmp13 := writeNewlineAndIndent(out_c, level, indent)
+        err := tmp13
         if ((err != null)) {
           opq_via := true
           res0 := null
@@ -656,8 +661,8 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
       if ((arrayDepth == 0)) {
         inArray := false
       }
-      tmp13 := bytes_Buffer_WriteByte(out_c, c)
-      err := tmp13
+      tmp14 := bytes_Buffer_WriteByte(out_c, c)
+      err := tmp14
       if ((err != null)) {
         opq_via := true
         res0 := null
@@ -665,11 +670,11 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
         goto ret_end
       }
     } else {
-    if (tmp8 == 123) {
+    if (tmp9 == 123) {
       inhale 0 <= data.slice_len && data.slice_len <= 9223372036854775807
       if (((wrapI64((i + 1)) < data.slice_len) && (aloc(data.slice_arr, data.slice_off + wrapI64((i + 1))).elem_Int == 125))) {
-        tmp14 := bytes_Buffer_WriteByte(out_c, c)
-        err := tmp14
+        tmp15 := bytes_Buffer_WriteByte(out_c, c)
+        err := tmp15
         if ((err != null)) {
           opq_via := true
           res0 := null
@@ -678,16 +683,7 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
         }
         i := wrapI64(i + 1)
         inhale inU8(aloc(data.slice_arr, data.slice_off + i).elem_Int)
-        tmp15 := bytes_Buffer_WriteByte(out_c, aloc(data.slice_arr, data.slice_off + i).elem_Int)
-        err := tmp15
-        if ((err != null)) {
-          opq_via := true
-          res0 := null
-          res1 := err
-          goto ret_end
-        }
-      } else {
-        tmp16 := bytes_Buffer_WriteByte(out_c, c)
+        tmp16 := bytes_Buffer_WriteByte(out_c, aloc(data.slice_arr, data.slice_off + i).elem_Int)
         err := tmp16
         if ((err != null)) {
           opq_via := true
@@ -695,9 +691,18 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
           res1 := err
           goto ret_end
         }
-        level := wrapI64(level + 1)
-        tmp17 := writeNewlineAndIndent(out_c, level, indent)
+      } else {
+        tmp17 := bytes_Buffer_WriteByte(out_c, c)
         err := tmp17
+        if ((err != null)) {
+          opq_via := true
+          res0 := null
+          res1 := err
+          goto ret_end
+        }
+        level := wrapI64(level + 1)
+        tmp18 := writeNewlineAndIndent(out_c, level, indent)
+        err := tmp18
         if ((err != null)) {
           opq_via := true
           res0 := null
@@ -706,17 +711,9 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
         }
       }
     } else {
-    if (tmp8 == 125) {
+    if (tmp9 == 125) {
       level := wrapI64(level - 1)
-      tmp18 := writeNewlineAndIndent(out_c, level, indent)
-      err := tmp18
-      if ((err != null)) {
-        opq_via := true
-        res0 := null
-        res1 := err
-        goto ret_end
-      }
-      tmp19 := bytes_Buffer_WriteByte(out_c, c)
+      tmp19 := writeNewlineAndIndent(out_c, level, indent)
       err := tmp19
       if ((err != null)) {
         opq_via := true
@@ -724,8 +721,6 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
         res1 := err
         goto ret_end
       }
-    } else {
-    if (tmp8 == 44 || tmp8 == 58) {
       tmp20 := bytes_Buffer_WriteByte(out_c, c)
       err := tmp20
       if ((err != null)) {
@@ -734,9 +729,19 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
         res1 := err
         goto ret_end
       }
+    } else {
+    if (tmp9 == 44 || tmp9 == 58) {
+      tmp21 := bytes_Buffer_WriteByte(out_c, c)
+      err := tmp21
+      if ((err != null)) {
+        opq_via := true
+        res0 := null
+        res1 := err
+        goto ret_end
+      }
       if ((inArray && (arrayDepth > 1))) {
-        tmp21 := writeNewlineAndIndent(out_c, level, indent)
-        err := tmp21
+        tmp22 := writeNewlineAndIndent(out_c, level, indent)
+        err := tmp22
         if ((err != null)) {
           opq_via := true
           res0 := null
@@ -745,8 +750,8 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
         }
       } else {
         if ((c == 58)) {
-          tmp22 := bytes_Buffer_WriteByte(out_c, 32)
-          err := tmp22
+          tmp23 := bytes_Buffer_WriteByte(out_c, 32)
+          err := tmp23
           if ((err != null)) {
             opq_via := true
             res0 := null
@@ -756,8 +761,8 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
         }
       }
     } else {
-                tmp23 := bytes_Buffer_WriteByte(out_c, c)
-                err := tmp23
+                tmp24 := bytes_Buffer_WriteByte(out_c, c)
+                err := tmp24
                 if ((err != null)) {
                   opq_via := true
                   res0 := null
@@ -771,75 +776,75 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
     }
     i := wrapI64(i + 1)
   }
-  tmp24 := bytes_Buffer_Bytes(out_c)
+  tmp25 := bytes_Buffer_Bytes(out_c)
   slot_reentry()
   if (data != null) {
     if (perm(data.slice_arr) > none && perm(data.slice_off) > none && perm(data.slice_len) > none && perm(data.slice_cap) > none) {
-      opqg29 := true
-      opqh25 := data.slice_arr
-      opqh26 := data.slice_off
-      opqh27 := data.slice_len
-      opqh28 := data.slice_cap
+      opqg30 := true
+      opqh26 := data.slice_arr
+      opqh27 := data.slice_off
+      opqh28 := data.slice_len
+      opqh29 := data.slice_cap
     } else {
-      opqg29 := false
-      opqh25 := null
-      opqh26 := 0
+      opqg30 := false
+      opqh26 := null
       opqh27 := 0
       opqh28 := 0
+      opqh29 := 0
     }
   } else {
-    opqg29 := false
-    opqh25 := null
-    opqh26 := 0
+    opqg30 := false
+    opqh26 := null
     opqh27 := 0
     opqh28 := 0
+    opqh29 := 0
   }
-  opqs30 := new()
-  if (opqg29) {
-    inhale (data != null ==> (forall hq1: Int :: { aloc(opqh25, hq1) } opqh26 <= hq1 && hq1 < opqh26 + opqh28 ==> opqP_opq_l30(opqs30, hq1) == perm(aloc(opqh25, hq1).elem_Int)))
-    label opq_l30 // opaque call: only private locals keep their facts
-    exhale (data != null ==> (forall hq1: Int :: { aloc(opqh25, hq1) } opqh26 <= hq1 && hq1 < opqh26 + opqh28 ==> acc(aloc(opqh25, hq1).elem_Int, opqP_opq_l30(opqs30, hq1)))) // opaque call: only private locals keep their facts
-    inhale (data != null ==> (forall hq1: Int :: { aloc(opqh25, hq1) } opqh26 <= hq1 && hq1 < opqh26 + opqh28 ==> acc(aloc(opqh25, hq1).elem_Int, opqP_opq_l30(opqs30, hq1))))
+  opqs31 := new()
+  if (opqg30) {
+    inhale (data != null ==> (forall hq1: Int :: { aloc(opqh26, hq1) } opqh27 <= hq1 && hq1 < opqh27 + opqh29 ==> opqP_opq_l31(opqs31, hq1) == perm(aloc(opqh26, hq1).elem_Int)))
+    label opq_l31 // opaque call: only private locals keep their facts
+    exhale (data != null ==> (forall hq1: Int :: { aloc(opqh26, hq1) } opqh27 <= hq1 && hq1 < opqh27 + opqh29 ==> acc(aloc(opqh26, hq1).elem_Int, opqP_opq_l31(opqs31, hq1)))) // opaque call: only private locals keep their facts
+    inhale (data != null ==> (forall hq1: Int :: { aloc(opqh26, hq1) } opqh27 <= hq1 && hq1 < opqh27 + opqh29 ==> acc(aloc(opqh26, hq1).elem_Int, opqP_opq_l31(opqs31, hq1))))
   } else {
     exhale (data != null ==> (forall hq1: Int :: { aloc(data.slice_arr, hq1) } data.slice_off <= hq1 && hq1 < data.slice_off + data.slice_cap ==> acc(aloc(data.slice_arr, hq1).elem_Int))) // opaque call: only private locals keep their facts
     inhale (data != null ==> (forall hq1: Int :: { aloc(data.slice_arr, hq1) } data.slice_off <= hq1 && hq1 < data.slice_off + data.slice_cap ==> acc(aloc(data.slice_arr, hq1).elem_Int)))
   }
-  held31 := perm(out_c.bytes_Buffer_buf)
-  exhale acc(out_c.bytes_Buffer_buf, held31) // opaque call: only private locals keep their facts
-  inhale acc(out_c.bytes_Buffer_buf, held31)
-  held32 := perm(out_c.bytes_Buffer_off)
-  exhale acc(out_c.bytes_Buffer_off, held32) // opaque call: only private locals keep their facts
-  inhale acc(out_c.bytes_Buffer_off, held32)
-  held33 := perm(out_c.bytes_Buffer_lastRead)
-  exhale acc(out_c.bytes_Buffer_lastRead, held33) // opaque call: only private locals keep their facts
-  inhale acc(out_c.bytes_Buffer_lastRead, held33)
+  held32 := perm(out_c.bytes_Buffer_buf)
+  exhale acc(out_c.bytes_Buffer_buf, held32) // opaque call: only private locals keep their facts
+  inhale acc(out_c.bytes_Buffer_buf, held32)
+  held33 := perm(out_c.bytes_Buffer_off)
+  exhale acc(out_c.bytes_Buffer_off, held33) // opaque call: only private locals keep their facts
+  inhale acc(out_c.bytes_Buffer_off, held33)
+  held34 := perm(out_c.bytes_Buffer_lastRead)
+  exhale acc(out_c.bytes_Buffer_lastRead, held34) // opaque call: only private locals keep their facts
+  inhale acc(out_c.bytes_Buffer_lastRead, held34)
   if (res0 != null) {
     if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
-      opqg38 := true
-      opqh34 := res0.slice_arr
-      opqh35 := res0.slice_off
-      opqh36 := res0.slice_len
-      opqh37 := res0.slice_cap
+      opqg39 := true
+      opqh35 := res0.slice_arr
+      opqh36 := res0.slice_off
+      opqh37 := res0.slice_len
+      opqh38 := res0.slice_cap
     } else {
-      opqg38 := false
-      opqh34 := null
-      opqh35 := 0
+      opqg39 := false
+      opqh35 := null
       opqh36 := 0
       opqh37 := 0
+      opqh38 := 0
     }
   } else {
-    opqg38 := false
-    opqh34 := null
-    opqh35 := 0
+    opqg39 := false
+    opqh35 := null
     opqh36 := 0
     opqh37 := 0
+    opqh38 := 0
   }
-  opqs39 := new()
-  if (opqg38) {
-    inhale (res0 != null ==> (forall hq3: Int :: { aloc(opqh34, hq3) } opqh35 <= hq3 && hq3 < opqh35 + opqh37 ==> opqP_opq_l39(opqs39, hq3) == perm(aloc(opqh34, hq3).elem_Int)))
-    label opq_l39 // opaque call: only private locals keep their facts
-    exhale (res0 != null ==> (forall hq3: Int :: { aloc(opqh34, hq3) } opqh35 <= hq3 && hq3 < opqh35 + opqh37 ==> acc(aloc(opqh34, hq3).elem_Int, opqP_opq_l39(opqs39, hq3)))) // opaque call: only private locals keep their facts
-    inhale (res0 != null ==> (forall hq3: Int :: { aloc(opqh34, hq3) } opqh35 <= hq3 && hq3 < opqh35 + opqh37 ==> acc(aloc(opqh34, hq3).elem_Int, opqP_opq_l39(opqs39, hq3))))
+  opqs40 := new()
+  if (opqg39) {
+    inhale (res0 != null ==> (forall hq3: Int :: { aloc(opqh35, hq3) } opqh36 <= hq3 && hq3 < opqh36 + opqh38 ==> opqP_opq_l40(opqs40, hq3) == perm(aloc(opqh35, hq3).elem_Int)))
+    label opq_l40 // opaque call: only private locals keep their facts
+    exhale (res0 != null ==> (forall hq3: Int :: { aloc(opqh35, hq3) } opqh36 <= hq3 && hq3 < opqh36 + opqh38 ==> acc(aloc(opqh35, hq3).elem_Int, opqP_opq_l40(opqs40, hq3)))) // opaque call: only private locals keep their facts
+    inhale (res0 != null ==> (forall hq3: Int :: { aloc(opqh35, hq3) } opqh36 <= hq3 && hq3 < opqh36 + opqh38 ==> acc(aloc(opqh35, hq3).elem_Int, opqP_opq_l40(opqs40, hq3))))
   } else {
     exhale (res0 != null ==> (forall hq3: Int :: { aloc(res0.slice_arr, hq3) } res0.slice_off <= hq3 && hq3 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq3).elem_Int))) // opaque call: only private locals keep their facts
     inhale (res0 != null ==> (forall hq3: Int :: { aloc(res0.slice_arr, hq3) } res0.slice_off <= hq3 && hq3 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, hq3).elem_Int)))
@@ -847,26 +852,26 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp24
+  res0 := tmp25
   res1 := null
   label ret_end
 }
 
 method writeNewlineAndIndent(out: Ref, level: Int, indent: Seq[Int]) returns (res0: Ref)
 {
-  var tmp40: Ref
+  var tmp41: Ref
   var err: Ref
   var idt: Seq[Int]
-  var tmp41: Int
+  var tmp42: Int
   inhale inI64(level)
-  tmp40 := bytes_Buffer_WriteByte(out, 10)
-  err := tmp40
+  tmp41 := bytes_Buffer_WriteByte(out, 10)
+  err := tmp41
   if ((err != null)) {
     res0 := err
     goto ret_end
   }
   idt := strings_Repeat(indent, wrapI64((level * 2)))
-  tmp41, err := bytes_Buffer_WriteString(out, idt)
+  tmp42, err := bytes_Buffer_WriteString(out, idt)
   if ((err != null)) {
     res0 := err
     goto ret_end

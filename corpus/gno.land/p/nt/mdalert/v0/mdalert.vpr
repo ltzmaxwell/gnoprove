@@ -520,22 +520,23 @@ method Alert_String(a: Alert_v) returns (res0: Seq[Int])
   var msg: Seq[Int]
   var fold_g: Seq[Int]
   var b_c: Ref
-  var tmp3: Seq[Int]
+  var tmp3: Ref
+  var tmp4: Seq[Int]
   var header: Seq[Int]
-  var tmp4: Int
-  var tmp5: Ref
+  var tmp5: Int
   var tmp6: Ref
-  var lines: Ref
   var tmp7: Ref
-  var tmp8: Int
+  var lines: Ref
+  var tmp8: Ref
+  var tmp9: Int
   var i_range: Int
-  var tmp9: Perm
   var tmp10: Perm
   var tmp11: Perm
   var tmp12: Perm
+  var tmp13: Perm
   var line: Seq[Int]
-  var tmp14: Int
-  var tmp15: Ref
+  var tmp15: Int
+  var tmp16: Ref
   alertType := a.Alert_v_Type
   msg := strings_TrimSpace(a.Alert_v_Message)
   if (((msg == Seq[Int]()) || (alertType == Seq[Int]()))) {
@@ -548,33 +549,37 @@ method Alert_String(a: Alert_v) returns (res0: Seq[Int])
   b_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(b_c) == 1
   b_c.strings_Builder_addr := null
-  b_c.strings_Builder_buf := null
-  tmp3 := ufmt_Sprintf_4(strLit_8245efb301563dde(), boxStr(alertType), boxStr(fold_g), boxStr(a.Alert_v_Title))
-  header := tmp3
-  tmp4, tmp5 := strings_Builder_WriteString(b_c, (strings_TrimSpace(header) ++ Seq(10)))
-  tmp6 := strings_Split(msg, Seq(10))
-  lines := tmp6
-  tmp7 := lines
-  tmp8 := tmp7.slice_len
-  inhale 0 <= tmp8 && tmp8 <= 9223372036854775807
+  tmp3 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp3.slice_off := 0
+  tmp3.slice_len := 0
+  tmp3.slice_cap := 0
+  b_c.strings_Builder_buf := tmp3
+  tmp4 := ufmt_Sprintf_4(strLit_8245efb301563dde(), boxStr(alertType), boxStr(fold_g), boxStr(a.Alert_v_Title))
+  header := tmp4
+  tmp5, tmp6 := strings_Builder_WriteString(b_c, (strings_TrimSpace(header) ++ Seq(10)))
+  tmp7 := strings_Split(msg, Seq(10))
+  lines := tmp7
+  tmp8 := lines
+  tmp9 := tmp8.slice_len
+  inhale 0 <= tmp9 && tmp9 <= 9223372036854775807
   i_range := 0
-  tmp9 := perm(tmp7.slice_arr)
-  tmp10 := perm(tmp7.slice_off)
-  tmp11 := perm(tmp7.slice_len)
-  tmp12 := perm(tmp7.slice_cap)
-  while (i_range < tmp8)
-    invariant tmp9 >= none && acc(tmp7.slice_arr, tmp9)
-    invariant tmp10 >= none && acc(tmp7.slice_off, tmp10)
-    invariant tmp11 >= none && acc(tmp7.slice_len, tmp11)
-    invariant tmp12 >= none && acc(tmp7.slice_cap, tmp12)
-    invariant tmp7.slice_off >= 0 && 0 <= tmp7.slice_len && tmp7.slice_len <= tmp7.slice_cap
-    invariant forall q13: Int :: { aloc(tmp7.slice_arr, q13) } tmp7.slice_off <= q13 && q13 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, q13).elem_Str, tmp9)
-    invariant tmp8 == tmp7.slice_len
+  tmp10 := perm(tmp8.slice_arr)
+  tmp11 := perm(tmp8.slice_off)
+  tmp12 := perm(tmp8.slice_len)
+  tmp13 := perm(tmp8.slice_cap)
+  while (i_range < tmp9)
+    invariant tmp10 >= none && acc(tmp8.slice_arr, tmp10)
+    invariant tmp11 >= none && acc(tmp8.slice_off, tmp11)
+    invariant tmp12 >= none && acc(tmp8.slice_len, tmp12)
+    invariant tmp13 >= none && acc(tmp8.slice_cap, tmp13)
+    invariant tmp8.slice_off >= 0 && 0 <= tmp8.slice_len && tmp8.slice_len <= tmp8.slice_cap
+    invariant forall q14: Int :: { aloc(tmp8.slice_arr, q14) } tmp8.slice_off <= q14 && q14 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, q14).elem_Str, tmp10)
+    invariant tmp9 == tmp8.slice_len
     invariant 0 <= i_range
   {
-    line := aloc(tmp7.slice_arr, tmp7.slice_off + i_range).elem_Str
-    inhale 0 <= tmp8 && tmp8 <= 9223372036854775807
-    tmp14, tmp15 := strings_Builder_WriteString(b_c, ((Seq(62, 32) ++ line) ++ Seq(10)))
+    line := aloc(tmp8.slice_arr, tmp8.slice_off + i_range).elem_Str
+    inhale 0 <= tmp9 && tmp9 <= 9223372036854775807
+    tmp15, tmp16 := strings_Builder_WriteString(b_c, ((Seq(62, 32) ++ line) ++ Seq(10)))
     i_range := i_range + 1
   }
   res0 := strings_Builder_String(b_c)
@@ -590,85 +595,85 @@ method New(t: Seq[Int], title: Seq[Int], msg: Seq[Int], folded: Bool) returns (r
 method Caution(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp16: Alert_v
-  var tmp17: Seq[Int]
-  tmp16 := New(strLit_af7671a0aa71ace6(), title, msg, false)
-  tmp17 := Alert_String(tmp16)
+  var tmp17: Alert_v
+  var tmp18: Seq[Int]
+  tmp17 := New(strLit_af7671a0aa71ace6(), title, msg, false)
+  tmp18 := Alert_String(tmp17)
   slot_reentry()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp17
+  res0 := tmp18
 }
 
 method Info(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp37: Alert_v
-  var tmp38: Seq[Int]
-  tmp37 := New(Seq(73, 78, 70, 79), title, msg, false)
-  tmp38 := Alert_String(tmp37)
+  var tmp38: Alert_v
+  var tmp39: Seq[Int]
+  tmp38 := New(Seq(73, 78, 70, 79), title, msg, false)
+  tmp39 := Alert_String(tmp38)
   slot_reentry()
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp38
+  res0 := tmp39
 }
 
 method Note(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp58: Alert_v
-  var tmp59: Seq[Int]
-  tmp58 := New(Seq(78, 79, 84, 69), title, msg, false)
-  tmp59 := Alert_String(tmp58)
+  var tmp59: Alert_v
+  var tmp60: Seq[Int]
+  tmp59 := New(Seq(78, 79, 84, 69), title, msg, false)
+  tmp60 := Alert_String(tmp59)
   slot_reentry()
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  res0 := tmp59
+  res0 := tmp60
 }
 
 method Success(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp79: Alert_v
-  var tmp80: Seq[Int]
-  tmp79 := New(strLit_ac4bd8302b4026f0(), title, msg, false)
-  tmp80 := Alert_String(tmp79)
+  var tmp80: Alert_v
+  var tmp81: Seq[Int]
+  tmp80 := New(strLit_ac4bd8302b4026f0(), title, msg, false)
+  tmp81 := Alert_String(tmp80)
   slot_reentry()
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := tmp80
+  res0 := tmp81
 }
 
 method Tip(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp100: Alert_v
-  var tmp101: Seq[Int]
-  tmp100 := New(Seq(84, 73, 80), title, msg, false)
-  tmp101 := Alert_String(tmp100)
+  var tmp101: Alert_v
+  var tmp102: Seq[Int]
+  tmp101 := New(Seq(84, 73, 80), title, msg, false)
+  tmp102 := Alert_String(tmp101)
   slot_reentry()
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  res0 := tmp101
+  res0 := tmp102
 }
 
 method Warning(title: Seq[Int], msg: Seq[Int]) returns (res0: Seq[Int])
   ensures (msg == Seq[Int]() ==> res0 == Seq[Int]())
 {
-  var tmp121: Alert_v
-  var tmp122: Seq[Int]
-  tmp121 := New(strLit_1f533030b2e06a2f(), title, msg, false)
-  tmp122 := Alert_String(tmp121)
+  var tmp122: Alert_v
+  var tmp123: Seq[Int]
+  tmp122 := New(strLit_1f533030b2e06a2f(), title, msg, false)
+  tmp123 := Alert_String(tmp122)
   slot_reentry()
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  res0 := tmp122
+  res0 := tmp123
 }
 
 // Cautionf: not translated: its contract below is ASSUMED, not checked

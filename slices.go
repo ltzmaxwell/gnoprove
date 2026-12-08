@@ -377,6 +377,20 @@ func (t *translator) allocStruct(target, name string, values []string, indent st
 				out = append(out, fmt.Sprintf("%s%s := %s", indent, slot, obj))
 				continue
 			}
+			// A zero slice field has length and capacity zero (like stmt.go's
+			// `var s []T`), so `len(x.s)` and `append(x.s, v)` have a header.
+			if f.goTyp != nil && isSliceType(f.goTyp) && f.cell == "" {
+				obj := t.fresh("Ref")
+				out = append(out,
+					fmt.Sprintf("%svar %s: Ref", indent, obj),
+					fmt.Sprintf("%s%s := new(slice_arr, slice_off, slice_len, slice_cap)", indent, obj),
+					fmt.Sprintf("%s%s.slice_off := 0", indent, obj),
+					fmt.Sprintf("%s%s.slice_len := 0", indent, obj),
+					fmt.Sprintf("%s%s.slice_cap := 0", indent, obj))
+				out = append(out, t.stamp(obj, indent)...)
+				out = append(out, fmt.Sprintf("%s%s := %s", indent, slot, obj))
+				continue
+			}
 		}
 		// An addressed field holds a cell of its own, allocated here so that
 		// a later &x.f has something to name.

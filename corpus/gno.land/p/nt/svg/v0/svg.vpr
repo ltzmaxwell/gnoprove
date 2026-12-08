@@ -1144,10 +1144,10 @@ function strLit_0281dc108eafe78a(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l74(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l74(sk, i) } opqP_opq_l74(sk, i) >= none }
-  function opqP_opq_l391(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l391(sk, i) } opqP_opq_l391(sk, i) >= none }
+  function opqP_opq_l75(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l75(sk, i) } opqP_opq_l75(sk, i) >= none }
+  function opqP_opq_l392(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l392(sk, i) } opqP_opq_l392(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1262,6 +1262,7 @@ method NewCanvas(width: Int, height: Int) returns (res0: Ref)
   ensures res0 != null && res0.Canvas_Width == width && res0.Canvas_Height == height && res0.Canvas_Style == null
 {
   var tmp3: Ref
+  var tmp4: Ref
   inhale inI64(width)
   inhale inI64(height)
   tmp3 := new(Canvas_Width, Canvas_Height, Canvas_ViewBox, Canvas_Elems, Canvas_Style)
@@ -1269,7 +1270,11 @@ method NewCanvas(width: Int, height: Int) returns (res0: Ref)
   tmp3.Canvas_Width := width
   tmp3.Canvas_Height := height
   tmp3.Canvas_ViewBox := Seq[Int]()
-  tmp3.Canvas_Elems := null
+  tmp4 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp4.slice_off := 0
+  tmp4.slice_len := 0
+  tmp4.slice_cap := 0
+  tmp3.Canvas_Elems := tmp4
   tmp3.Canvas_Style := null
   res0 := tmp3
 }
@@ -1278,15 +1283,15 @@ method Canvas_AddStyle(c: Ref, key: Seq[Int], value: Seq[Int]) returns (res0: Re
   requires c.Canvas_Style == null || acc(c.Canvas_Style)
   ensures acc(c.Canvas_Style) && res0 == c
 {
-  var tmp4: Ref
-  var tmp5: Bool
+  var tmp5: Ref
+  var tmp6: Bool
   inhale perm(c.Canvas_Width) > none ==> inI64(c.Canvas_Width)
   inhale perm(c.Canvas_Height) > none ==> inI64(c.Canvas_Height)
   if ((c.Canvas_Style == null)) {
-    tmp4 := avl_NewTree()
-    c.Canvas_Style := tmp4
+    tmp5 := avl_NewTree()
+    c.Canvas_Style := tmp5
   }
-  tmp5 := avl_Tree_Set_g(c.Canvas_Style, key, boxStr(value))
+  tmp6 := avl_Tree_Set_g(c.Canvas_Style, key, boxStr(value))
   res0 := c
 }
 
@@ -1294,15 +1299,15 @@ method Canvas_WithViewBox(c: Ref, x: Int, y: Int, width: Int, height: Int) retur
   requires acc(c.Canvas_ViewBox)
   ensures acc(c.Canvas_ViewBox) && res0 == c
 {
-  var tmp6: Seq[Int]
+  var tmp7: Seq[Int]
   inhale perm(c.Canvas_Width) > none ==> inI64(c.Canvas_Width)
   inhale perm(c.Canvas_Height) > none ==> inI64(c.Canvas_Height)
   inhale inI64(x)
   inhale inI64(y)
   inhale inI64(width)
   inhale inI64(height)
-  tmp6 := ufmt_Sprintf_5(strLit_f0690fbb81197abb(), boxInt(x), boxInt(y), boxInt(width), boxInt(height))
-  c.Canvas_ViewBox := tmp6
+  tmp7 := ufmt_Sprintf_5(strLit_f0690fbb81197abb(), boxInt(x), boxInt(y), boxInt(width), boxInt(height))
+  c.Canvas_ViewBox := tmp7
   res0 := c
 }
 
@@ -1311,18 +1316,17 @@ method Canvas_Append(c: Ref, elem_g: Ref)
   requires elem_g.slice_len >= 0 && elem_g.slice_off >= 0 && elem_g.slice_len <= elem_g.slice_cap
   ensures acc(c.Canvas_Elems) && acc(c.Canvas_Elems.slice_arr) && acc(c.Canvas_Elems.slice_off) && acc(c.Canvas_Elems.slice_len) && acc(c.Canvas_Elems.slice_cap) && c.Canvas_Elems.slice_off >= 0 && 0 <= c.Canvas_Elems.slice_len && c.Canvas_Elems.slice_len <= c.Canvas_Elems.slice_cap && c.Canvas_Elems.slice_len == old(c.Canvas_Elems.slice_len) + elem_g.slice_len
 {
-  var tmp449: Ref
+  var tmp450: Ref
   inhale perm(c.Canvas_Width) > none ==> inI64(c.Canvas_Width)
   inhale perm(c.Canvas_Height) > none ==> inI64(c.Canvas_Height)
-  tmp449 := appendAllRef(c.Canvas_Elems, elem_g)
-  c.Canvas_Elems := tmp449
+  tmp450 := appendAllRef(c.Canvas_Elems, elem_g)
+  c.Canvas_Elems := tmp450
 }
 
 method BaseAttrs_String(b: BaseAttrs_v) returns (res0: Seq[Int])
   ensures (b.BaseAttrs_v_ID == Seq[Int]() && b.BaseAttrs_v_Class == Seq[Int]() && b.BaseAttrs_v_Style == Seq[Int]() && b.BaseAttrs_v_Stroke == Seq[Int]() && b.BaseAttrs_v_StrokeWidth == Seq[Int]() && b.BaseAttrs_v_Opacity == Seq[Int]() && b.BaseAttrs_v_Transform == Seq[Int]() && b.BaseAttrs_v_Visibility == Seq[Int]() ==> res0 == Seq[Int]())
 {
   var elems: Ref
-  var tmp450: Ref
   var tmp451: Ref
   var tmp452: Ref
   var tmp453: Ref
@@ -1330,92 +1334,93 @@ method BaseAttrs_String(b: BaseAttrs_v) returns (res0: Seq[Int])
   var tmp455: Ref
   var tmp456: Ref
   var tmp457: Ref
-  var tmp458: Seq[Int]
+  var tmp458: Ref
+  var tmp459: Seq[Int]
   elems := new(slice_arr, slice_off, slice_len, slice_cap)
   elems.slice_off := 0
   elems.slice_len := 0
   elems.slice_cap := 0
   if ((b.BaseAttrs_v_ID != Seq[Int]())) {
-    tmp450 := appendStr(elems, ((Seq(105, 100, 61, 34) ++ b.BaseAttrs_v_ID) ++ Seq(34)))
-    elems := tmp450
-  }
-  if ((b.BaseAttrs_v_Class != Seq[Int]())) {
-    tmp451 := appendStr(elems, ((strLit_1eea07dd981355ec() ++ b.BaseAttrs_v_Class) ++ Seq(34)))
+    tmp451 := appendStr(elems, ((Seq(105, 100, 61, 34) ++ b.BaseAttrs_v_ID) ++ Seq(34)))
     elems := tmp451
   }
-  if ((b.BaseAttrs_v_Style != Seq[Int]())) {
-    tmp452 := appendStr(elems, ((strLit_1bd638cab715f989() ++ b.BaseAttrs_v_Style) ++ Seq(34)))
+  if ((b.BaseAttrs_v_Class != Seq[Int]())) {
+    tmp452 := appendStr(elems, ((strLit_1eea07dd981355ec() ++ b.BaseAttrs_v_Class) ++ Seq(34)))
     elems := tmp452
   }
-  if ((b.BaseAttrs_v_Stroke != Seq[Int]())) {
-    tmp453 := appendStr(elems, ((strLit_d6b5d189a73dbfee() ++ b.BaseAttrs_v_Stroke) ++ Seq(34)))
+  if ((b.BaseAttrs_v_Style != Seq[Int]())) {
+    tmp453 := appendStr(elems, ((strLit_1bd638cab715f989() ++ b.BaseAttrs_v_Style) ++ Seq(34)))
     elems := tmp453
   }
-  if ((b.BaseAttrs_v_StrokeWidth != Seq[Int]())) {
-    tmp454 := appendStr(elems, ((strLit_a1133a6798a91cfb() ++ b.BaseAttrs_v_StrokeWidth) ++ Seq(34)))
+  if ((b.BaseAttrs_v_Stroke != Seq[Int]())) {
+    tmp454 := appendStr(elems, ((strLit_d6b5d189a73dbfee() ++ b.BaseAttrs_v_Stroke) ++ Seq(34)))
     elems := tmp454
   }
-  if ((b.BaseAttrs_v_Opacity != Seq[Int]())) {
-    tmp455 := appendStr(elems, ((strLit_9e3d318ddc5d82d9() ++ b.BaseAttrs_v_Opacity) ++ Seq(34)))
+  if ((b.BaseAttrs_v_StrokeWidth != Seq[Int]())) {
+    tmp455 := appendStr(elems, ((strLit_a1133a6798a91cfb() ++ b.BaseAttrs_v_StrokeWidth) ++ Seq(34)))
     elems := tmp455
   }
-  if ((b.BaseAttrs_v_Transform != Seq[Int]())) {
-    tmp456 := appendStr(elems, ((strLit_c3a84e209cd28790() ++ b.BaseAttrs_v_Transform) ++ Seq(34)))
+  if ((b.BaseAttrs_v_Opacity != Seq[Int]())) {
+    tmp456 := appendStr(elems, ((strLit_9e3d318ddc5d82d9() ++ b.BaseAttrs_v_Opacity) ++ Seq(34)))
     elems := tmp456
   }
-  if ((b.BaseAttrs_v_Visibility != Seq[Int]())) {
-    tmp457 := appendStr(elems, ((strLit_a70438b0d054459e() ++ b.BaseAttrs_v_Visibility) ++ Seq(34)))
+  if ((b.BaseAttrs_v_Transform != Seq[Int]())) {
+    tmp457 := appendStr(elems, ((strLit_c3a84e209cd28790() ++ b.BaseAttrs_v_Transform) ++ Seq(34)))
     elems := tmp457
+  }
+  if ((b.BaseAttrs_v_Visibility != Seq[Int]())) {
+    tmp458 := appendStr(elems, ((strLit_a70438b0d054459e() ++ b.BaseAttrs_v_Visibility) ++ Seq(34)))
+    elems := tmp458
   }
   inhale 0 <= elems.slice_len && elems.slice_len <= 9223372036854775807
   if ((elems.slice_len == 0)) {
     res0 := Seq[Int]()
     goto ret_end
   }
-  tmp458 := strings_Join(elems, Seq(32))
-  res0 := tmp458
+  tmp459 := strings_Join(elems, Seq(32))
+  res0 := tmp459
   label ret_end
 }
 
 method Circle_String(c: Circle_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp459: Int
   var tmp460: Int
   var tmp461: Int
-  var tmp462: Seq[Int]
+  var tmp462: Int
   var tmp463: Seq[Int]
   var tmp464: Seq[Int]
+  var tmp465: Seq[Int]
   inhale inI64(c.Circle_v_CX)
   inhale inI64(c.Circle_v_CY)
   inhale inI64(c.Circle_v_R)
   inhale inI64(c.Circle_v_CX)
-  tmp459 := c.Circle_v_CX
+  tmp460 := c.Circle_v_CX
   inhale inI64(c.Circle_v_CY)
-  tmp460 := c.Circle_v_CY
+  tmp461 := c.Circle_v_CY
   inhale inI64(c.Circle_v_R)
-  tmp461 := c.Circle_v_R
-  tmp462 := c.Circle_v_Fill
-  tmp463 := BaseAttrs_String(c.Circle_v_Attr)
-  tmp464 := ufmt_Sprintf_6(strLit_525de2e32b2fe2cd(), boxInt(tmp459), boxInt(tmp460), boxInt(tmp461), boxStr(tmp462), boxStr(tmp463))
-  res0 := tmp464
+  tmp462 := c.Circle_v_R
+  tmp463 := c.Circle_v_Fill
+  tmp464 := BaseAttrs_String(c.Circle_v_Attr)
+  tmp465 := ufmt_Sprintf_6(strLit_525de2e32b2fe2cd(), boxInt(tmp460), boxInt(tmp461), boxInt(tmp462), boxStr(tmp463), boxStr(tmp464))
+  res0 := tmp465
 }
 
 method NewCircle(cx: Int, cy: Int, r: Int, fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Circle_CX == cx && res0.Circle_CY == cy && res0.Circle_R == r && res0.Circle_Fill == fill
 {
-  var tmp465: Ref
+  var tmp466: Ref
   inhale inI64(cx)
   inhale inI64(cy)
   inhale inI64(r)
-  tmp465 := new(Circle_CX, Circle_CY, Circle_R, Circle_Fill, Circle_Attr)
-  inhale typeOf(tmp465) == 12
-  tmp465.Circle_CX := cx
-  tmp465.Circle_CY := cy
-  tmp465.Circle_R := r
-  tmp465.Circle_Fill := fill
-  tmp465.Circle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp465
+  tmp466 := new(Circle_CX, Circle_CY, Circle_R, Circle_Fill, Circle_Attr)
+  inhale typeOf(tmp466) == 12
+  tmp466.Circle_CX := cx
+  tmp466.Circle_CY := cy
+  tmp466.Circle_R := r
+  tmp466.Circle_Fill := fill
+  tmp466.Circle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp466
 }
 
 method Circle_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1432,46 +1437,46 @@ method Circle_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
 method Ellipse_String(e: Ellipse_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp466: Int
   var tmp467: Int
   var tmp468: Int
   var tmp469: Int
-  var tmp470: Seq[Int]
+  var tmp470: Int
   var tmp471: Seq[Int]
   var tmp472: Seq[Int]
+  var tmp473: Seq[Int]
   inhale inI64(e.Ellipse_v_CX)
   inhale inI64(e.Ellipse_v_CY)
   inhale inI64(e.Ellipse_v_RX)
   inhale inI64(e.Ellipse_v_RY)
   inhale inI64(e.Ellipse_v_CX)
-  tmp466 := e.Ellipse_v_CX
+  tmp467 := e.Ellipse_v_CX
   inhale inI64(e.Ellipse_v_CY)
-  tmp467 := e.Ellipse_v_CY
+  tmp468 := e.Ellipse_v_CY
   inhale inI64(e.Ellipse_v_RX)
-  tmp468 := e.Ellipse_v_RX
+  tmp469 := e.Ellipse_v_RX
   inhale inI64(e.Ellipse_v_RY)
-  tmp469 := e.Ellipse_v_RY
-  tmp470 := e.Ellipse_v_Fill
-  tmp471 := BaseAttrs_String(e.Ellipse_v_Attr)
-  tmp472 := ufmt_Sprintf_7(strLit_9a299f0e65e2fa38(), boxInt(tmp466), boxInt(tmp467), boxInt(tmp468), boxInt(tmp469), boxStr(tmp470), boxStr(tmp471))
-  res0 := tmp472
+  tmp470 := e.Ellipse_v_RY
+  tmp471 := e.Ellipse_v_Fill
+  tmp472 := BaseAttrs_String(e.Ellipse_v_Attr)
+  tmp473 := ufmt_Sprintf_7(strLit_9a299f0e65e2fa38(), boxInt(tmp467), boxInt(tmp468), boxInt(tmp469), boxInt(tmp470), boxStr(tmp471), boxStr(tmp472))
+  res0 := tmp473
 }
 
 method NewEllipse(cx: Int, cy: Int, fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Ellipse_CX == cx && res0.Ellipse_CY == cy && res0.Ellipse_Fill == fill
 {
-  var tmp473: Ref
+  var tmp474: Ref
   inhale inI64(cx)
   inhale inI64(cy)
-  tmp473 := new(Ellipse_CX, Ellipse_CY, Ellipse_RX, Ellipse_RY, Ellipse_Fill, Ellipse_Attr)
-  inhale typeOf(tmp473) == 13
-  tmp473.Ellipse_CX := cx
-  tmp473.Ellipse_CY := cy
-  tmp473.Ellipse_RX := 0
-  tmp473.Ellipse_RY := 0
-  tmp473.Ellipse_Fill := fill
-  tmp473.Ellipse_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp473
+  tmp474 := new(Ellipse_CX, Ellipse_CY, Ellipse_RX, Ellipse_RY, Ellipse_Fill, Ellipse_Attr)
+  inhale typeOf(tmp474) == 13
+  tmp474.Ellipse_CX := cx
+  tmp474.Ellipse_CY := cy
+  tmp474.Ellipse_RX := 0
+  tmp474.Ellipse_RY := 0
+  tmp474.Ellipse_Fill := fill
+  tmp474.Ellipse_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp474
 }
 
 method Ellipse_WithClass(e: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1489,15 +1494,15 @@ method Ellipse_WithClass(e: Ref, class: Seq[Int]) returns (res0: Ref)
 method Rectangle_String(r: Rectangle_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp474: Int
   var tmp475: Int
   var tmp476: Int
   var tmp477: Int
   var tmp478: Int
   var tmp479: Int
-  var tmp480: Seq[Int]
+  var tmp480: Int
   var tmp481: Seq[Int]
   var tmp482: Seq[Int]
+  var tmp483: Seq[Int]
   inhale inI64(r.Rectangle_v_X)
   inhale inI64(r.Rectangle_v_Y)
   inhale inI64(r.Rectangle_v_Width)
@@ -1505,42 +1510,42 @@ method Rectangle_String(r: Rectangle_v) returns (res0: Seq[Int])
   inhale inI64(r.Rectangle_v_RX)
   inhale inI64(r.Rectangle_v_RY)
   inhale inI64(r.Rectangle_v_X)
-  tmp474 := r.Rectangle_v_X
+  tmp475 := r.Rectangle_v_X
   inhale inI64(r.Rectangle_v_Y)
-  tmp475 := r.Rectangle_v_Y
+  tmp476 := r.Rectangle_v_Y
   inhale inI64(r.Rectangle_v_Width)
-  tmp476 := r.Rectangle_v_Width
+  tmp477 := r.Rectangle_v_Width
   inhale inI64(r.Rectangle_v_Height)
-  tmp477 := r.Rectangle_v_Height
+  tmp478 := r.Rectangle_v_Height
   inhale inI64(r.Rectangle_v_RX)
-  tmp478 := r.Rectangle_v_RX
+  tmp479 := r.Rectangle_v_RX
   inhale inI64(r.Rectangle_v_RY)
-  tmp479 := r.Rectangle_v_RY
-  tmp480 := r.Rectangle_v_Fill
-  tmp481 := BaseAttrs_String(r.Rectangle_v_Attr)
-  tmp482 := ufmt_Sprintf_9(strLit_b0a13feb327c2629(), boxInt(tmp474), boxInt(tmp475), boxInt(tmp476), boxInt(tmp477), boxInt(tmp478), boxInt(tmp479), boxStr(tmp480), boxStr(tmp481))
-  res0 := tmp482
+  tmp480 := r.Rectangle_v_RY
+  tmp481 := r.Rectangle_v_Fill
+  tmp482 := BaseAttrs_String(r.Rectangle_v_Attr)
+  tmp483 := ufmt_Sprintf_9(strLit_b0a13feb327c2629(), boxInt(tmp475), boxInt(tmp476), boxInt(tmp477), boxInt(tmp478), boxInt(tmp479), boxInt(tmp480), boxStr(tmp481), boxStr(tmp482))
+  res0 := tmp483
 }
 
 method NewRectangle(x: Int, y: Int, width: Int, height: Int, fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Rectangle_X == x && res0.Rectangle_Y == y && res0.Rectangle_Width == width && res0.Rectangle_Height == height && res0.Rectangle_Fill == fill
 {
-  var tmp483: Ref
+  var tmp484: Ref
   inhale inI64(x)
   inhale inI64(y)
   inhale inI64(width)
   inhale inI64(height)
-  tmp483 := new(Rectangle_X, Rectangle_Y, Rectangle_Width, Rectangle_Height, Rectangle_RX, Rectangle_RY, Rectangle_Fill, Rectangle_Attr)
-  inhale typeOf(tmp483) == 14
-  tmp483.Rectangle_X := x
-  tmp483.Rectangle_Y := y
-  tmp483.Rectangle_Width := width
-  tmp483.Rectangle_Height := height
-  tmp483.Rectangle_RX := 0
-  tmp483.Rectangle_RY := 0
-  tmp483.Rectangle_Fill := fill
-  tmp483.Rectangle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp483
+  tmp484 := new(Rectangle_X, Rectangle_Y, Rectangle_Width, Rectangle_Height, Rectangle_RX, Rectangle_RY, Rectangle_Fill, Rectangle_Attr)
+  inhale typeOf(tmp484) == 14
+  tmp484.Rectangle_X := x
+  tmp484.Rectangle_Y := y
+  tmp484.Rectangle_Width := width
+  tmp484.Rectangle_Height := height
+  tmp484.Rectangle_RX := 0
+  tmp484.Rectangle_RY := 0
+  tmp484.Rectangle_Fill := fill
+  tmp484.Rectangle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp484
 }
 
 method Rectangle_WithClass(r: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1560,27 +1565,27 @@ method Rectangle_WithClass(r: Ref, class: Seq[Int]) returns (res0: Ref)
 method Path_String(p: Path_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp484: Seq[Int]
   var tmp485: Seq[Int]
   var tmp486: Seq[Int]
   var tmp487: Seq[Int]
-  tmp484 := p.Path_v_D
-  tmp485 := p.Path_v_Fill
-  tmp486 := BaseAttrs_String(p.Path_v_Attr)
-  tmp487 := ufmt_Sprintf_4(strLit_ec03ea52a89690ac(), boxStr(tmp484), boxStr(tmp485), boxStr(tmp486))
-  res0 := tmp487
+  var tmp488: Seq[Int]
+  tmp485 := p.Path_v_D
+  tmp486 := p.Path_v_Fill
+  tmp487 := BaseAttrs_String(p.Path_v_Attr)
+  tmp488 := ufmt_Sprintf_4(strLit_ec03ea52a89690ac(), boxStr(tmp485), boxStr(tmp486), boxStr(tmp487))
+  res0 := tmp488
 }
 
 method NewPath(d: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Path_D == d && res0.Path_Fill == fill
 {
-  var tmp488: Ref
-  tmp488 := new(Path_D, Path_Fill, Path_Attr)
-  inhale typeOf(tmp488) == 15
-  tmp488.Path_D := d
-  tmp488.Path_Fill := fill
-  tmp488.Path_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp488
+  var tmp489: Ref
+  tmp489 := new(Path_D, Path_Fill, Path_Attr)
+  inhale typeOf(tmp489) == 15
+  tmp489.Path_D := d
+  tmp489.Path_Fill := fill
+  tmp489.Path_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp489
 }
 
 method Path_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1594,27 +1599,27 @@ method Path_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
 method Polygon_String(p: Polygon_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp489: Seq[Int]
   var tmp490: Seq[Int]
   var tmp491: Seq[Int]
   var tmp492: Seq[Int]
-  tmp489 := p.Polygon_v_Points
-  tmp490 := p.Polygon_v_Fill
-  tmp491 := BaseAttrs_String(p.Polygon_v_Attr)
-  tmp492 := ufmt_Sprintf_4(strLit_315ac8084557f766(), boxStr(tmp489), boxStr(tmp490), boxStr(tmp491))
-  res0 := tmp492
+  var tmp493: Seq[Int]
+  tmp490 := p.Polygon_v_Points
+  tmp491 := p.Polygon_v_Fill
+  tmp492 := BaseAttrs_String(p.Polygon_v_Attr)
+  tmp493 := ufmt_Sprintf_4(strLit_315ac8084557f766(), boxStr(tmp490), boxStr(tmp491), boxStr(tmp492))
+  res0 := tmp493
 }
 
 method NewPolygon(points: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Polygon_Points == points && res0.Polygon_Fill == fill
 {
-  var tmp493: Ref
-  tmp493 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
-  inhale typeOf(tmp493) == 16
-  tmp493.Polygon_Points := points
-  tmp493.Polygon_Fill := fill
-  tmp493.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp493
+  var tmp494: Ref
+  tmp494 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
+  inhale typeOf(tmp494) == 16
+  tmp494.Polygon_Points := points
+  tmp494.Polygon_Fill := fill
+  tmp494.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp494
 }
 
 method Polygon_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1628,27 +1633,27 @@ method Polygon_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
 method Polyline_String(p: Polyline_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp494: Seq[Int]
   var tmp495: Seq[Int]
   var tmp496: Seq[Int]
   var tmp497: Seq[Int]
-  tmp494 := p.Polyline_v_Points
-  tmp495 := p.Polyline_v_Fill
-  tmp496 := BaseAttrs_String(p.Polyline_v_Attr)
-  tmp497 := ufmt_Sprintf_4(strLit_a3d92fb32c2c04d6(), boxStr(tmp494), boxStr(tmp495), boxStr(tmp496))
-  res0 := tmp497
+  var tmp498: Seq[Int]
+  tmp495 := p.Polyline_v_Points
+  tmp496 := p.Polyline_v_Fill
+  tmp497 := BaseAttrs_String(p.Polyline_v_Attr)
+  tmp498 := ufmt_Sprintf_4(strLit_a3d92fb32c2c04d6(), boxStr(tmp495), boxStr(tmp496), boxStr(tmp497))
+  res0 := tmp498
 }
 
 method NewPolyline(points: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Polygon_Points == points && res0.Polygon_Fill == fill
 {
-  var tmp498: Ref
-  tmp498 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
-  inhale typeOf(tmp498) == 17
-  tmp498.Polygon_Points := points
-  tmp498.Polygon_Fill := fill
-  tmp498.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp498
+  var tmp499: Ref
+  tmp499 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
+  inhale typeOf(tmp499) == 17
+  tmp499.Polygon_Points := points
+  tmp499.Polygon_Fill := fill
+  tmp499.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp499
 }
 
 method Polyline_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1662,50 +1667,50 @@ method Polyline_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
 method Text_String(c: Text_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp499: Int
   var tmp500: Int
   var tmp501: Int
   var tmp502: Int
-  var tmp503: Seq[Int]
+  var tmp503: Int
   var tmp504: Seq[Int]
   var tmp505: Seq[Int]
   var tmp506: Seq[Int]
+  var tmp507: Seq[Int]
   inhale inI64(c.Text_v_X)
   inhale inI64(c.Text_v_Y)
   inhale inI64(c.Text_v_DX)
   inhale inI64(c.Text_v_DY)
   inhale inI64(c.Text_v_X)
-  tmp499 := c.Text_v_X
+  tmp500 := c.Text_v_X
   inhale inI64(c.Text_v_Y)
-  tmp500 := c.Text_v_Y
+  tmp501 := c.Text_v_Y
   inhale inI64(c.Text_v_DX)
-  tmp501 := c.Text_v_DX
+  tmp502 := c.Text_v_DX
   inhale inI64(c.Text_v_DY)
-  tmp502 := c.Text_v_DY
-  tmp503 := c.Text_v_Rotate
-  tmp504 := c.Text_v_Fill
-  tmp505 := BaseAttrs_String(c.Text_v_Attr)
-  tmp506 := ufmt_Sprintf_9(strLit_a9a34db344f6e598(), boxInt(tmp499), boxInt(tmp500), boxInt(tmp501), boxInt(tmp502), boxStr(tmp503), boxStr(tmp504), boxStr(tmp505), boxStr(c.Text_v_Text))
-  res0 := tmp506
+  tmp503 := c.Text_v_DY
+  tmp504 := c.Text_v_Rotate
+  tmp505 := c.Text_v_Fill
+  tmp506 := BaseAttrs_String(c.Text_v_Attr)
+  tmp507 := ufmt_Sprintf_9(strLit_a9a34db344f6e598(), boxInt(tmp500), boxInt(tmp501), boxInt(tmp502), boxInt(tmp503), boxStr(tmp504), boxStr(tmp505), boxStr(tmp506), boxStr(c.Text_v_Text))
+  res0 := tmp507
 }
 
 method NewText(x: Int, y: Int, text: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Text_X == x && res0.Text_Y == y && res0.Text_Text == text && res0.Text_Fill == fill
 {
-  var tmp507: Ref
+  var tmp508: Ref
   inhale inI64(x)
   inhale inI64(y)
-  tmp507 := new(Text_X, Text_Y, Text_DX, Text_DY, Text_Rotate, Text_Text, Text_Fill, Text_Attr)
-  inhale typeOf(tmp507) == 18
-  tmp507.Text_X := x
-  tmp507.Text_Y := y
-  tmp507.Text_DX := 0
-  tmp507.Text_DY := 0
-  tmp507.Text_Rotate := Seq[Int]()
-  tmp507.Text_Text := text
-  tmp507.Text_Fill := fill
-  tmp507.Text_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp507
+  tmp508 := new(Text_X, Text_Y, Text_DX, Text_DY, Text_Rotate, Text_Text, Text_Fill, Text_Attr)
+  inhale typeOf(tmp508) == 18
+  tmp508.Text_X := x
+  tmp508.Text_Y := y
+  tmp508.Text_DX := 0
+  tmp508.Text_DY := 0
+  tmp508.Text_Rotate := Seq[Int]()
+  tmp508.Text_Text := text
+  tmp508.Text_Fill := fill
+  tmp508.Text_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp508
 }
 
 method Text_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1723,13 +1728,18 @@ method Text_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
 method NewGroup(fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Group_Fill == fill && res0.Group_Elems.slice_len == 0
 {
-  var tmp687: Ref
-  tmp687 := new(Group_Elems, Group_Fill, Group_Attr)
-  inhale typeOf(tmp687) == 19
-  tmp687.Group_Elems := null
-  tmp687.Group_Fill := fill
-  tmp687.Group_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp687
+  var tmp688: Ref
+  var tmp689: Ref
+  tmp688 := new(Group_Elems, Group_Fill, Group_Attr)
+  inhale typeOf(tmp688) == 19
+  tmp689 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp689.slice_off := 0
+  tmp689.slice_len := 0
+  tmp689.slice_cap := 0
+  tmp688.Group_Elems := tmp689
+  tmp688.Group_Fill := fill
+  tmp688.Group_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp688
 }
 
 method Group_Append(g: Ref, elem_g: Ref)
@@ -1737,9 +1747,9 @@ method Group_Append(g: Ref, elem_g: Ref)
   requires elem_g.slice_len >= 0 && elem_g.slice_off >= 0 && elem_g.slice_len <= elem_g.slice_cap
   ensures acc(g.Group_Elems) && acc(g.Group_Elems.slice_arr) && acc(g.Group_Elems.slice_off) && acc(g.Group_Elems.slice_len) && acc(g.Group_Elems.slice_cap) && g.Group_Elems.slice_off >= 0 && 0 <= g.Group_Elems.slice_len && g.Group_Elems.slice_len <= g.Group_Elems.slice_cap && g.Group_Elems.slice_len == old(g.Group_Elems.slice_len) + elem_g.slice_len
 {
-  var tmp688: Ref
-  tmp688 := appendAllRef(g.Group_Elems, elem_g)
-  g.Group_Elems := tmp688
+  var tmp690: Ref
+  tmp690 := appendAllRef(g.Group_Elems, elem_g)
+  g.Group_Elems := tmp690
 }
 
 method Group_WithClass(g: Ref, class: Seq[Int]) returns (res0: Ref)

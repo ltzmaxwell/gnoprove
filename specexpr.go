@@ -1116,7 +1116,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	}
 	// A name a shipped module declares is a call to that module's ghost
 	// declaration; without the `use`, nothing declares it.
-	if mod, ok := shippedModuleNames()[fn.Name]; ok && !s.t.ghostNames[fn.Name] {
+	if mod, ok := shippedModuleNames()[fn.Name]; ok && !s.t.ghostNames[fn.Name] && !s.t.pkgGhostNames[fn.Name] {
 		return s.fail("`%s` is declared by the specification module %q, which this file does not use", fn.Name, mod)
 	}
 	s.t.noteSpecCall(ident(fn.Name))
@@ -1226,9 +1226,17 @@ func (s *specTrans) accessAll(x *ast.CallExpr, args []string) string {
 	}
 	h := args[0]
 	k := s.t.bound()
-	// Over the backing array's own index: a trigger may hold no arithmetic.
+	hdr := s.access(&ast.CallExpr{Fun: x.Fun, Args: x.Args}, args)
+	// Over the backing array's own index: a trigger may hold no arithmetic
+	// or conditional expression (? :), so bind complex slice expressions first.
+	if strings.Contains(h, "?") {
+		sl := s.t.bound()
+		return fmt.Sprintf("%s && (let %s == (%s) in (forall %s: Int :: { aloc(%s.slice_arr, %s) } %s.slice_off <= %s && %s < %s.slice_off + %s.slice_cap ==> %s))",
+			hdr, sl, h, k, sl, k, sl, k, k, sl, sl,
+			accTerm(fmt.Sprintf("aloc(%s.slice_arr, %s).%s", sl, k, field), perm))
+	}
 	return fmt.Sprintf("%s && (forall %s: Int :: { aloc(%s.slice_arr, %s) } %s.slice_off <= %s && %s < %s.slice_off + %s.slice_cap ==> %s)",
-		s.access(&ast.CallExpr{Fun: x.Fun, Args: x.Args}, args), k, h, k, h, k, k, h, h,
+		hdr, k, h, k, h, k, k, h, h,
 		accTerm(fmt.Sprintf("aloc(%s.slice_arr, %s).%s", h, k, field), perm))
 }
 
@@ -1721,6 +1729,12 @@ func (s *specTrans) unbox(x *ast.TypeAssertExpr) string {
 	fn := map[string]string{"Int": "unboxInt", "Bool": "unboxBool", "Seq[Int]": "unboxStr"}
 	op, ok := fn[s.t.viperOf(typ)]
 	if !ok {
+		if !types.IsInterface(typ) {
+			if tag, dop := s.t.dynUnbox(typ); dop != "" {
+				s.owe(fmt.Sprintf("typeOf(%s) == %d", v, tag))
+				return fmt.Sprintf("%s(%s)", dop, v)
+			}
+		}
 		return s.fail("%s is not a basic type: nothing to unbox", name.Name)
 	}
 	if types.IsInterface(typ) {

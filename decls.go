@@ -566,6 +566,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	t.findSlicedArrays(files, srcs, tis)
 	t.findAddressedFields(files, srcs, tis)
 	t.findWrittenGlobals(files, srcs, tis)
+	t.scanStructFieldWrites(files, tis)
 	for i := range files {
 		t.lines, t.ti = srcs[i], tis[i]
 		t.invariants = append(t.invariants, t.realmInvariants()...)

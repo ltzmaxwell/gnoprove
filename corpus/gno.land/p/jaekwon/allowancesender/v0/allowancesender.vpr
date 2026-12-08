@@ -792,12 +792,12 @@ method copychain_Coin_v(d: Ref, s: Ref) returns (n: Int)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l22(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l22(sk, i) } opqP_opq_l22(sk, i) >= none }
-  function opqP_opq_l28(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l28(sk, i) } opqP_opq_l28(sk, i) >= none }
-  function opqP_opq_l39(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l39(sk, i) } opqP_opq_l39(sk, i) >= none }
+  function opqP_opq_l23(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l23(sk, i) } opqP_opq_l23(sk, i) >= none }
+  function opqP_opq_l29(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l29(sk, i) } opqP_opq_l29(sk, i) >= none }
+  function opqP_opq_l40(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l40(sk, i) } opqP_opq_l40(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -819,18 +819,18 @@ method AllowanceSender_Cap(a: Ref) returns (res0: Ref)
   requires acc(a.AllowanceSender_limit, 1/2) && acc(a.AllowanceSender_limit.slice_arr, 1/2) && acc(a.AllowanceSender_limit.slice_off, 1/2) && acc(a.AllowanceSender_limit.slice_len, 1/2) && acc(a.AllowanceSender_limit.slice_cap, 1/2) && a.AllowanceSender_limit.slice_off >= 0 && 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= a.AllowanceSender_limit.slice_cap
   ensures acc(a.AllowanceSender_limit, 1/2) && acc(a.AllowanceSender_limit.slice_arr, 1/2) && acc(a.AllowanceSender_limit.slice_off, 1/2) && acc(a.AllowanceSender_limit.slice_len, 1/2) && acc(a.AllowanceSender_limit.slice_cap, 1/2) && a.AllowanceSender_limit.slice_off >= 0 && 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= a.AllowanceSender_limit.slice_cap && a.AllowanceSender_limit == old(a.AllowanceSender_limit)
 {
-  var tmp47: Ref
-  tmp47 := cloneCoins(a.AllowanceSender_limit)
-  res0 := tmp47
+  var tmp48: Ref
+  tmp48 := cloneCoins(a.AllowanceSender_limit)
+  res0 := tmp48
 }
 
 method AllowanceSender_Spent(a: Ref) returns (res0: Ref)
   requires acc(a.AllowanceSender_spent, 1/2) && acc(a.AllowanceSender_spent.slice_arr, 1/2) && acc(a.AllowanceSender_spent.slice_off, 1/2) && acc(a.AllowanceSender_spent.slice_len, 1/2) && acc(a.AllowanceSender_spent.slice_cap, 1/2) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap
   ensures acc(a.AllowanceSender_spent, 1/2) && acc(a.AllowanceSender_spent.slice_arr, 1/2) && acc(a.AllowanceSender_spent.slice_off, 1/2) && acc(a.AllowanceSender_spent.slice_len, 1/2) && acc(a.AllowanceSender_spent.slice_cap, 1/2) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap && a.AllowanceSender_spent == old(a.AllowanceSender_spent)
 {
-  var tmp48: Ref
-  tmp48 := cloneCoins(a.AllowanceSender_spent)
-  res0 := tmp48
+  var tmp49: Ref
+  tmp49 := cloneCoins(a.AllowanceSender_spent)
+  res0 := tmp49
 }
 
 method AllowanceSender_Remaining(a: Ref) returns (res0: Ref)
@@ -838,72 +838,72 @@ method AllowanceSender_Remaining(a: Ref) returns (res0: Ref)
   ensures acc(a.AllowanceSender_limit, 1/2) && acc(a.AllowanceSender_limit.slice_arr, 1/2) && acc(a.AllowanceSender_limit.slice_off, 1/2) && acc(a.AllowanceSender_limit.slice_len, 1/2) && acc(a.AllowanceSender_limit.slice_cap, 1/2) && a.AllowanceSender_limit.slice_off >= 0 && 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= a.AllowanceSender_limit.slice_cap && acc(a.AllowanceSender_spent, 1/2) && acc(a.AllowanceSender_spent.slice_arr, 1/2) && acc(a.AllowanceSender_spent.slice_off, 1/2) && acc(a.AllowanceSender_spent.slice_len, 1/2) && acc(a.AllowanceSender_spent.slice_cap, 1/2) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap
   ensures a.AllowanceSender_limit == old(a.AllowanceSender_limit) && a.AllowanceSender_spent == old(a.AllowanceSender_spent) && res0.slice_len <= a.AllowanceSender_limit.slice_len
 {
-  var tmp49: Ref
+  var tmp50: Ref
   var out: Ref
-  var tmp51: Ref
-  var tmp52: Int
+  var tmp52: Ref
+  var tmp53: Int
   var i_range: Int
-  var tmp53: Perm
   var tmp54: Perm
   var tmp55: Perm
   var tmp56: Perm
-  var tmp58: Perm
+  var tmp57: Perm
   var tmp59: Perm
   var tmp60: Perm
   var tmp61: Perm
+  var tmp62: Perm
   var c: chain_Coin_v
-  var tmp63: Int
+  var tmp64: Int
   var rem: Int
-  var tmp64: Ref
+  var tmp65: Ref
   inhale 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= 9223372036854775807
   if ((a.AllowanceSender_limit.slice_len == 0)) {
     res0 := null
     goto ret_end
   }
   inhale 0 <= a.AllowanceSender_limit.slice_len && a.AllowanceSender_limit.slice_len <= 9223372036854775807
-  tmp49 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp49.slice_off := 0
-  tmp49.slice_len := 0
-  tmp49.slice_cap := a.AllowanceSender_limit.slice_len
-  inhale 0 <= tmp49.slice_len && tmp49.slice_len <= tmp49.slice_cap
-  inhale forall q50: Int :: { aloc(tmp49.slice_arr, q50) } 0 <= q50 && q50 < a.AllowanceSender_limit.slice_len ==> acc(aloc(tmp49.slice_arr, q50).elem_chain_Coin_v)
-  out := tmp49
-  tmp51 := a.AllowanceSender_limit
-  tmp52 := tmp51.slice_len
-  inhale 0 <= tmp52 && tmp52 <= 9223372036854775807
+  tmp50 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp50.slice_off := 0
+  tmp50.slice_len := 0
+  tmp50.slice_cap := a.AllowanceSender_limit.slice_len
+  inhale 0 <= tmp50.slice_len && tmp50.slice_len <= tmp50.slice_cap
+  inhale forall q51: Int :: { aloc(tmp50.slice_arr, q51) } 0 <= q51 && q51 < a.AllowanceSender_limit.slice_len ==> acc(aloc(tmp50.slice_arr, q51).elem_chain_Coin_v)
+  out := tmp50
+  tmp52 := a.AllowanceSender_limit
+  tmp53 := tmp52.slice_len
+  inhale 0 <= tmp53 && tmp53 <= 9223372036854775807
   i_range := 0
-  tmp53 := perm(tmp51.slice_arr)
-  tmp54 := perm(tmp51.slice_off)
-  tmp55 := perm(tmp51.slice_len)
-  tmp56 := perm(tmp51.slice_cap)
-  tmp58 := perm(out.slice_arr)
-  tmp59 := perm(out.slice_off)
-  tmp60 := perm(out.slice_len)
-  tmp61 := perm(out.slice_cap)
-  while (i_range < tmp52)
-    invariant tmp53 >= none && acc(tmp51.slice_arr, tmp53)
-    invariant tmp54 >= none && acc(tmp51.slice_off, tmp54)
-    invariant tmp55 >= none && acc(tmp51.slice_len, tmp55)
-    invariant tmp56 >= none && acc(tmp51.slice_cap, tmp56)
-    invariant tmp51.slice_off >= 0 && 0 <= tmp51.slice_len && tmp51.slice_len <= tmp51.slice_cap
-    invariant forall q57: Int :: { aloc(tmp51.slice_arr, q57) } tmp51.slice_off <= q57 && q57 < tmp51.slice_off + tmp51.slice_cap ==> acc(aloc(tmp51.slice_arr, q57).elem_chain_Coin_v, tmp53)
-    invariant tmp52 == tmp51.slice_len
-    invariant tmp58 >= none && acc(out.slice_arr, tmp58)
-    invariant tmp59 >= none && acc(out.slice_off, tmp59)
-    invariant tmp60 >= none && acc(out.slice_len, tmp60)
-    invariant tmp61 >= none && acc(out.slice_cap, tmp61)
+  tmp54 := perm(tmp52.slice_arr)
+  tmp55 := perm(tmp52.slice_off)
+  tmp56 := perm(tmp52.slice_len)
+  tmp57 := perm(tmp52.slice_cap)
+  tmp59 := perm(out.slice_arr)
+  tmp60 := perm(out.slice_off)
+  tmp61 := perm(out.slice_len)
+  tmp62 := perm(out.slice_cap)
+  while (i_range < tmp53)
+    invariant tmp54 >= none && acc(tmp52.slice_arr, tmp54)
+    invariant tmp55 >= none && acc(tmp52.slice_off, tmp55)
+    invariant tmp56 >= none && acc(tmp52.slice_len, tmp56)
+    invariant tmp57 >= none && acc(tmp52.slice_cap, tmp57)
+    invariant tmp52.slice_off >= 0 && 0 <= tmp52.slice_len && tmp52.slice_len <= tmp52.slice_cap
+    invariant forall q58: Int :: { aloc(tmp52.slice_arr, q58) } tmp52.slice_off <= q58 && q58 < tmp52.slice_off + tmp52.slice_cap ==> acc(aloc(tmp52.slice_arr, q58).elem_chain_Coin_v, tmp54)
+    invariant tmp53 == tmp52.slice_len
+    invariant tmp59 >= none && acc(out.slice_arr, tmp59)
+    invariant tmp60 >= none && acc(out.slice_off, tmp60)
+    invariant tmp61 >= none && acc(out.slice_len, tmp61)
+    invariant tmp62 >= none && acc(out.slice_cap, tmp62)
     invariant out.slice_off >= 0 && 0 <= out.slice_len && out.slice_len <= out.slice_cap
-    invariant forall q62: Int :: { aloc(out.slice_arr, q62) } out.slice_off <= q62 && q62 < out.slice_off + out.slice_cap ==> acc(aloc(out.slice_arr, q62).elem_chain_Coin_v, tmp58)
+    invariant forall q63: Int :: { aloc(out.slice_arr, q63) } out.slice_off <= q63 && q63 < out.slice_off + out.slice_cap ==> acc(aloc(out.slice_arr, q63).elem_chain_Coin_v, tmp59)
     invariant 0 <= i_range
   {
-    c := aloc(tmp51.slice_arr, tmp51.slice_off + i_range).elem_chain_Coin_v
-    inhale 0 <= tmp52 && tmp52 <= 9223372036854775807
+    c := aloc(tmp52.slice_arr, tmp52.slice_off + i_range).elem_chain_Coin_v
+    inhale 0 <= tmp53 && tmp53 <= 9223372036854775807
     inhale inI64(c.chain_Coin_v_Amount)
-    tmp63 := c.chain_Coin_v_Amount
-    rem := wrapI64((tmp63 - chain_Coins_AmountOf(a.AllowanceSender_spent, c.chain_Coin_v_Denom)))
+    tmp64 := c.chain_Coin_v_Amount
+    rem := wrapI64((tmp64 - chain_Coins_AmountOf(a.AllowanceSender_spent, c.chain_Coin_v_Denom)))
     if ((rem > 0)) {
-      tmp64 := appendchain_Coin_v(out, chain_NewCoin(c.chain_Coin_v_Denom, rem))
-      out := tmp64
+      tmp65 := appendchain_Coin_v(out, chain_NewCoin(c.chain_Coin_v_Denom, rem))
+      out := tmp65
     }
     i_range := i_range + 1
   }
@@ -922,13 +922,13 @@ method AllowanceSender_Close(a: Ref)
   requires acc(a.AllowanceSender_closed) && acc(a.AllowanceSender_spent, 1/2) && acc(a.AllowanceSender_spent.slice_arr, 1/2) && acc(a.AllowanceSender_spent.slice_off, 1/2) && acc(a.AllowanceSender_spent.slice_len, 1/2) && acc(a.AllowanceSender_spent.slice_cap, 1/2) && a.AllowanceSender_spent.slice_off >= 0 && 0 <= a.AllowanceSender_spent.slice_len && a.AllowanceSender_spent.slice_len <= a.AllowanceSender_spent.slice_cap && acc(a.AllowanceSender_payer, 1/2)
   ensures acc(a.AllowanceSender_closed) && a.AllowanceSender_closed && a.AllowanceSender_spent == old(a.AllowanceSender_spent)
 {
-  var tmp65: Seq[Int]
+  var tmp66: Seq[Int]
   if (a.AllowanceSender_closed) {
     goto ret_end
   }
   a.AllowanceSender_closed := true
-  tmp65 := gno0p9_address_String(a.AllowanceSender_payer)
-  chain_Emit_5(strLit_4ec02ae42f967a08(), strLit_e0c8cfa78940eb22(), tmp65, strLit_05d12230e368b156(), chain_Coins_String(a.AllowanceSender_spent))
+  tmp66 := gno0p9_address_String(a.AllowanceSender_payer)
+  chain_Emit_5(strLit_4ec02ae42f967a08(), strLit_e0c8cfa78940eb22(), tmp66, strLit_05d12230e368b156(), chain_Coins_String(a.AllowanceSender_spent))
   label ret_end
 }
 
@@ -941,23 +941,23 @@ method AllowanceSender_Payer(a: Ref) returns (res0: Seq[Int])
 
 method cloneCoins(src: Ref) returns (res0: Ref)
 {
-  var tmp66: Ref
+  var tmp67: Ref
   var out: Ref
-  var tmp68: Int
+  var tmp69: Int
   inhale 0 <= src.slice_len && src.slice_len <= 9223372036854775807
   if ((src.slice_len == 0)) {
     res0 := null
     goto ret_end
   }
   inhale 0 <= src.slice_len && src.slice_len <= 9223372036854775807
-  tmp66 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp66.slice_off := 0
-  tmp66.slice_len := src.slice_len
-  tmp66.slice_cap := src.slice_len
-  inhale 0 <= tmp66.slice_len && tmp66.slice_len <= tmp66.slice_cap
-  inhale forall q67: Int :: { aloc(tmp66.slice_arr, q67) } 0 <= q67 && q67 < src.slice_len ==> acc(aloc(tmp66.slice_arr, q67).elem_chain_Coin_v)
-  out := tmp66
-  tmp68 := copychain_Coin_v(out, src)
+  tmp67 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp67.slice_off := 0
+  tmp67.slice_len := src.slice_len
+  tmp67.slice_cap := src.slice_len
+  inhale 0 <= tmp67.slice_len && tmp67.slice_len <= tmp67.slice_cap
+  inhale forall q68: Int :: { aloc(tmp67.slice_arr, q68) } 0 <= q68 && q68 < src.slice_len ==> acc(aloc(tmp67.slice_arr, q68).elem_chain_Coin_v)
+  out := tmp67
+  tmp69 := copychain_Coin_v(out, src)
   res0 := out
   label ret_end
 }

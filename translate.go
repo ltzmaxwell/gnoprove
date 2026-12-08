@@ -270,6 +270,7 @@ type translator struct {
 	grantPreds  []string                   // predicates being expanded by predFootprint, outermost first
 	grantRecHit map[string]bool            // a predicate predFootprint re-entered: it is recursive
 	globalShare map[string]bool            // a reference global some store may alias with another (not fresh-only)
+	writtenFields map[string]bool          // struct Viper field key (`S_f`) written or addressed after allocation
 	globalUse   map[string]map[string]bool // method -> globals it touches directly
 	globalWrite map[string]map[string]bool // method -> globals it writes directly
 	globalCalls map[string]map[string]bool // method -> package functions it calls
@@ -451,6 +452,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		globalCell:      map[string]string{},
 		globalMap:       map[string]bool{},
 		globalShare:     map[string]bool{},
+		writtenFields:   map[string]bool{},
 		elemFields:      map[string]string{},
 		envOf:           map[int][]string{},
 		structType:      map[string]types.Type{},
