@@ -572,7 +572,7 @@ predicate ClosureEnv(fval: Ref) {
 
 // viewOp_v is the contents of a slice of Op_v, as a sequence.
 function viewOp_v(s: Ref): Seq[Op_v]
-  requires acc(s.slice_arr, 1/4) && acc(s.slice_off, 1/4) && acc(s.slice_len, 1/4)
+  requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
   requires forall k: Int :: { aloc(s.slice_arr, k) } s.slice_off <= k && k < s.slice_off + s.slice_len ==>
              acc(aloc(s.slice_arr, k).elem_Op_v, 1/4)
   ensures  |result| == (s.slice_len > 0 ? s.slice_len : 0)
