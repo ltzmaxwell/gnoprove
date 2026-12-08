@@ -1,7 +1,8 @@
 # Issue: `r/docs/soliditypatterns/banker`: `Deposit` balance addition `currentBalance + amount` can wrap `int64`
 
 **Target:** `gnolang/gno`
-**Severity:** Low
+**Severity:** Info
+**Check:** Checked 2026-12-04 against gnolang/gno master 4c8ca191a. Real code, unreachable: it needs > 9.2e18 ugnot actually deposited (more than the supply), and the file is a quarantined docs example.
 
 ---
 

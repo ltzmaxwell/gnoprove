@@ -1,26 +1,34 @@
-# Local Issue & PR Showcase Queue (`gnoprove`)
+# Issue drafts (`gnoprove`)
 
-Every item from our triage table filed locally as a ready-to-paste GitHub issue or PR comment, each paired with a concrete `gnoprove -audit` verification snippet (Before counterexample → After verified fix, or live GnoVM oracle repro) where applicable.
+Checked 2026-12-04 against gnolang/gno master `4c8ca191a`: every claim below was reproduced live (`gno test`) and/or by `gnoprove`. Nothing here has been posted.
 
-| # | Severity | Summary | Target | Status | Draft File |
-|---:|---|---|---|---|---|
-| 1 & 2 | **high** | Realm handout mutation (`handout_twotx.txtar`) & stored-callback `cur` spoofing (`curcall`) | Comment on `gnolang/gno#6495` | Ready to post | [01_comment_gno_pr6495_handout_and_curcall.md](01_comment_gno_pr6495_handout_and_curcall.md) |
-| L1–L5 | **high** | 5 known-open "launder" loophole tests (`e`/`h`/`i`/`k`/`l`) | `gnolang/gno` (tracking issue) | Ready to post | [02_issue_gno_launder_loopholes_L1_L5.md](02_issue_gno_launder_loopholes_L1_L5.md) |
-| E1 | medium | `disperse`: any user can take the realm's whole balance | **Skip** — duplicate of `gno-fixes` PR #389 | Skipped (review #389) | — |
-| 4 | **medium** | `grc721`: extension hook `OnTransfer` can burn token right after transfer | `gnolang/gno` | Ready to post | [03_issue_gno_grc721_hook_burn.md](03_issue_gno_grc721_hook_burn.md) |
-| 5 | **medium** | `r/sys/users`: `UpdateName`/`Delete` trust whatever `*UserData` receiver they're given | `gnolang/gno` | Ready to post | [04_issue_gno_sys_users_record_trust.md](04_issue_gno_sys_users_record_trust.md) |
-| 6 | **medium** | `p/nt/accesscontrol`: every `Role`/`Roles` field is exported | `gnolang/gno` (related: `gno-fixes` PR #264) | Ready to post | [05_issue_gno_accesscontrol_exported_fields.md](05_issue_gno_accesscontrol_exported_fields.md) |
-| 3 | **low** | `soliditypatterns/banker`: `Deposit` sum `currentBalance + amount` can wrap `int64` | `gnolang/gno` | Ready to post | [06_issue_gno_soliditypatterns_banker_overflow.md](06_issue_gno_soliditypatterns_banker_overflow.md) |
-| 7 | **low** | `p/nt/poa`: `AddValidator` checks no caller | `gnolang/gno` | Ready to post | [07_issue_gno_poa_addvalidator_auth.md](07_issue_gno_poa_addvalidator_auth.md) |
-| 9 | **low** | Spec §4.5 disagrees with VM on borrowing | `gnolang/gno` (related: `gno-fixes` PR #108) | Ready to post | [08_issue_gno_spec_4_5_borrowing.md](08_issue_gno_spec_4_5_borrowing.md) |
-| E2 | **low** | `r/demo/disperse`: `splitString("100")` gives `("", "100")`; `Atoi` errors become `0` | `gnolang/gno` | Ready to post (Before+After verified) | [09_issue_gno_disperse_splitstring_atoi.md](09_issue_gno_disperse_splitstring_atoi.md) |
-| E3 | **low** | `r/demo/defi/atomicswap`: `Status()` never returns `"expired"`; `Claim` ignores deadline | `gnolang/gno` | Ready to post (Before+After verified) | [10_issue_gno_atomicswap_expired_status.md](10_issue_gno_atomicswap_expired_status.md) |
-| E5 | **low** | GnoSwap `SafeMulDivInt64` returns `0` when `c == 0` instead of panicking | `gnoswap-labs/gnoswap` | Ready to post (Before+After verified) | [11_issue_gnoswap_safemuldiv_divzero.md](11_issue_gnoswap_safemuldiv_divzero.md) |
-| 10 | **info** | Two VM behaviours have no test pinning them | `gnolang/gno` | Ready to post | [12_issue_gno_vm_unpinned_behaviours.md](12_issue_gno_vm_unpinned_behaviours.md) |
-| F1 & 8 | **info** | `foo20` exported `Ownable`/`Token` (showcase only) & `namereg` GovDAO rename (docs only) | Showcase / docs only | Local note | [13_showcase_foo20_and_namereg_docs.md](13_showcase_foo20_and_namereg_docs.md) |
-| 14 | **high** | `p/onbloc/int256/v0`: `Int.Int64()` `BitLen() > 64` guard silently flips signs instead of panicking | `gnolang/gno` | Ready to post (Before+After verified) | [14_issue_gno_int256_int64_sign_flip.md](14_issue_gno_int256_int64_sign_flip.md) |
-| 15 | **medium** | `p/nt/checkpoint/v0`: exported `History.Add(height, delta)` wraps `int64` on overflow | `gnolang/gno` | Ready to post (Before+After verified) | [15_issue_gno_checkpoint_history_add_overflow.md](15_issue_gno_checkpoint_history_add_overflow.md) |
-| 16 | **low** | `p/nt/avl/pager/v0` & `p/nt/bptree/pager/v0`: empty tree page 1 returns `HasPrev == true` | `gnolang/gno` | Ready to post (Before+After verified) | [16_issue_gno_pager_empty_tree_hasprev.md](16_issue_gno_pager_empty_tree_hasprev.md) |
-| 17 | **low** | `p/moul/fifo/v0`: `New(maxSize)` doesn't clamp negative `maxSize`; `Append`/`Prepend` bypass `maxSize == 0` | `gnolang/gno` | Ready to post (Before+After verified) | [17_issue_gno_fifo_negative_maxsize.md](17_issue_gno_fifo_negative_maxsize.md) |
-| 18 | **info** | `r/demo/counter`: `Increment()` performs unchecked `counter++` (`int64` overflow) | `gnolang/gno` | Ready to post (Before+After verified) | [18_issue_gno_counter_increment_overflow.md](18_issue_gno_counter_increment_overflow.md) |
-| E4 | none | GnoSwap `emission` callback order | **Dropped** (code is correct) | Dropped | — |
+## Ready
+
+| # | Severity | Finding | Target | Draft |
+|---:|---|---|---|---|
+| 01 | High | A handed-out `/p/` object is written later with the owner realm's authority, and a stored closure passes `Previous() == V` (live repros) | Comment on own PR `gnolang/gno#6495` | [01](01_comment_gno_pr6495_handout_and_curcall.md) |
+| 14 | Medium | `p/onbloc/int256/v0`: `Int64()` returns a wrong-sign value for magnitudes in [2^63, 2^64) | `gnolang/gno` | [14](14_issue_gno_int256_int64_sign_flip.md) |
+| 04 | Low | `r/sys/users`: `UpdateName`/`Delete` act on a `*UserData` that is not in the store | `gnolang/gno` | [04](04_issue_gno_sys_users_record_trust.md) |
+| 09 | Low | `r/demo/disperse`: all-digit split is wrong; bad amounts become `0` | `gnolang/gno` (or fold into `gno-fixes` #389) | [09](09_issue_gno_disperse_splitstring_atoi.md) |
+| 10 | Low | `r/demo/defi/atomicswap`: `Status()` never returns `"expired"`; `Claim` vs doc | `gnolang/gno` | [10](10_issue_gno_atomicswap_expired_status.md) |
+| 19 | Low | `r/gnoland/boards2/v0`: huge `hours` wraps a ban into the past; `IsBanned` ignores expiry | `gnolang/gno` | [19](19_issue_gno_boards2_ban_overflow_and_expiry.md) |
+| 07 | Info | Docs: `PoA` does no authorization; `grc721` hooks may change ownership mid-transfer | `gnolang/gno` | [07](07_issue_gno_docs_trust_notes.md) |
+| 11 | Info | `gnsmath/v1`: `SafeMulDivInt64(0, b, 0)` returns `0` despite the doc | `gnoswap-labs/gnoswap` | [11](11_issue_gnoswap_safemuldiv_divzero.md) |
+| 16 | Info | `avl`/`bptree` pager: empty tree page 1 has `HasPrev == true` | `gnolang/gno` | [16](16_issue_gno_pager_empty_tree_hasprev.md) |
+| 17 | Info | `p/moul/fifo/v0`: `New(-5)` list holds one item | `gnolang/gno` | [17](17_issue_gno_fifo_negative_maxsize.md) |
+
+## Held (not to file)
+
+| # | Reason |
+|---:|---|
+| [02](held/02_issue_gno_launder_loopholes_L1_L5.md) | Already pinned in master tests; closed by #6495 |
+| [03](held/03_issue_gno_grc721_hook_burn.md) | Issuer trust grant, documented in `types.gno`; the missing doc line moved to 07 |
+| [05](held/05_issue_gno_accesscontrol_exported_fields.md) | Quarantined `p/thox`; `gno-fixes` #264 closed "not in scope" |
+| [06](held/06_issue_gno_soliditypatterns_banker_overflow.md) | Unreachable, quarantined |
+| [08](held/08_issue_gno_spec_4_5_borrowing.md) | No concrete spec/VM mismatch named |
+| [12](held/12_issue_gno_vm_unpinned_behaviours.md) | Behaviours never named |
+| [13](held/13_showcase_foo20_and_namereg_docs.md) | Local showcase; namereg GovDAO rename is already documented in `admin.gno` |
+| [15](held/15_issue_gno_checkpoint_history_add_overflow.md) | Package exists only in local branch `my-apps` |
+| [18](held/18_issue_gno_counter_increment_overflow.md) | Unreachable |
+
+Not drafted: disperse balance drain (duplicate of `gno-fixes` #389); GnoSwap emission order (code is correct).

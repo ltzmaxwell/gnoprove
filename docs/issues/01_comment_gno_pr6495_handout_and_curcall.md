@@ -1,36 +1,41 @@
-# Comment for `gnolang/gno#6495`: Minimal VM Repros & Formal-Verification Evidence for Handout Mutation (#1) and `cur`-Call Spoofing (#2)
+# Comment for `gnolang/gno#6495`: two live-VM repros of what this PR closes
 
-**Target:** Comment on open PR `gnolang/gno#6495`
-**Severity:** High (#1, #2)
+**Target:** comment on your own open PR `gnolang/gno#6495`
+**Severity:** High
+**Checked:** 2026-12-04, both filetests produce the output below on master `4c8ca191a`.
 
 ---
 
-### Ready-to-Post Comment
+### Ready-to-post comment
 
-While testing formal realm-isolation proofs with [gnoprove](https://github.com/ltzmaxwell/gnoprove), we built two minimal live-VM reproducers that directly exercise what `#6495` fixes:
+Two more repros of the gaps this PR closes. Both run on master (`4c8ca191a`) with the output shown; they can go in as filetests expecting the new rules' error.
 
-#### 1. Handed-out `/p/` object mutated across transactions with the victim realm's authority
-Victim realm `V` maintains `//@ invariant sum(tree) == total` over a `*avl.Tree`, but returns `tree` from a getter `Ledger()`:
-- **Tx 1**: Attacker realm `A` calls `V.Ledger()` and stores the `*avl.Tree` pointer.
-- **Tx 2**: `A` calls `tree.Set("a", 100)` with **no entry of `V` running** — borrow rule #2 runs `Set` with `V`'s authority, leaving `V.Total() == 5` while `tree` holds `100` under `"a"` (invariant broken).
+**1. A handed-out `/p/` object is written later with the owner realm's authority (borrow rule #2).**
+`V` keeps `sum(tree) == total` and returns `tree` from `Ledger()`. `A` stores the pointer in one call and writes it in a later one; no function of `V` runs during the write.
 
-Running `gnoprove -audit` on `V` catches the escape automatically before any proof is accepted:
-```sh
-gnoprove -audit victim.gno
+```go
+// realm A
+var held *avl.Tree
+
+func Grab(cur realm) { held = v.Ledger() }
+func Mint(cur realm) { held.Set("a", int64(100)) } // runs Set with V's authority
 ```
 ```text
-verdict: "refused"
-unsupported: invariant sum(tree) == total names tree, which left the realm and may change between transactions (borrow rule #2)
-EXPOSED (left the realm; forgotten at every re-entry point): tree
+before: total 5 sum 5
+after: total 5 sum 105 invariant false
 ```
+The same happens across two transactions on a node (`gnokey maketx call` Grab, then Mint).
 
-#### 2. Stored callback called with `V`'s own `cur` spoofs `Previous() == self` (motivates `#6495` rule R2)
-Victim realm `V` enforces `//@ invariant limit >= 0` and trusts `cur.Previous() == self` to mean its own code. Attacker `A` registers a closure; when `V.Fire` invokes it with `V`'s `cur`, `A`'s closure crosses back into `V` as `V` and sets `limit = -1`:
+**2. A stored closure called with `V`'s own `cur` passes `Previous() == V` (rule R2).**
+`V.SetLimit` trusts `cur.Previous().PkgPath() == self` to mean its own code. `V.Fire` calls a stored hook with its own `cur`; `A`'s hook crosses back into `SetLimit` as `V`:
+
+```go
+// realm A
+v.SetHook(cross(cur), func(_ int, rlm realm) {
+	v.SetLimit(cross(rlm), -1)
+})
+```
 ```text
 before: limit 1
 after: limit -1 invariant limit >= 0: false
 ```
-
-Both reproducers are verified against the live GnoVM. Happy to re-run them against `#6495` once rule R2 and the borrow fixes land.
-
-*(Verified with [gnoprove](https://github.com/ltzmaxwell/gnoprove).)*

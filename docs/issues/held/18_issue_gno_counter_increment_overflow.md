@@ -1,7 +1,8 @@
 # Issue: `r/demo/counter/counter.gno`: `Increment()` performs unchecked `counter++` (signed `int64` overflow)
 
 **Target:** `gnolang/gno`
-**Severity:** Info
+**Severity:** Drop
+**Check:** Checked 2026-12-04 against gnolang/gno master 4c8ca191a. Unreachable: wrapping needs 2^63 transactions.
 
 ---
 

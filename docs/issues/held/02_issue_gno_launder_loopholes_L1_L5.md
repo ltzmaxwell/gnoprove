@@ -1,7 +1,8 @@
 # Issue: Track 5 known-open realm-authority "launder" loopholes (`e`, `h`, `i`, `k`, `l`)
 
 **Target:** `gnolang/gno` (public tracking issue; linked to `#6495`)
-**Severity:** High
+**Severity:** High (do not file)
+**Check:** Checked 2026-12-04 against gnolang/gno master 4c8ca191a. Real but already known: master pins all five as passing tests (`zrealm_launder_{e,h,i,k,l}_*.gno` print `pwnd-…`) and #6495 flips them to errors. A separate issue adds nothing.
 
 ---
 

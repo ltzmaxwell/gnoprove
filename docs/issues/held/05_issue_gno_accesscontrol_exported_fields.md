@@ -1,12 +1,13 @@
-# Issue: `p/nt/accesscontrol/v0`: all `Role` and `Roles` struct fields are exported, breaking encapsulation
+# Issue: `p/thox/accesscontrol` (quarantined): all `Role` and `Roles` struct fields are exported, breaking encapsulation
 
 **Target:** `gnolang/gno` (related: `gno-fixes` PR #264, closed)
-**Severity:** Medium
+**Severity:** Info (do not file)
+**Check:** Checked 2026-12-04 against gnolang/gno master 4c8ca191a. Path is wrong: the code is `examples/quarantined/gno.land/p/thox/accesscontrol` (quarantined, not deployed). gno-fixes #264 on the same point was closed "Not in scope".
 
 ---
 
 ### Summary
-In `examples/gno.land/p/nt/accesscontrol/v0/accesscontrol.gno:19-30`, every internal field of `Role` and `Roles` is exported:
+In `examples/quarantined/gno.land/p/thox/accesscontrol/accesscontrol.gno:19-30`, every internal field of `Role` and `Roles` is exported:
 ```go
 type Role struct {
 	Name    string

@@ -1,13 +1,13 @@
-# Issue: `p/nt/avl/pager/v0` & `p/nt/bptree/pager/v0`: `GetPageWithSize(1, pageSize)` returns `HasPrev == true` on an empty tree
+# Issue: `avl/pager/v0` and `bptree/pager/v0`: page 1 of an empty tree reports `HasPrev == true`
 
 **Target:** `gnolang/gno`
-**Severity:** Low
+**Severity:** Info (wrong UI flag)
+**Checked:** 2026-12-04, live result and gnoprove output below reproduced on master `4c8ca191a`.
 
 ---
 
 ### Summary
-In both `examples/gno.land/p/nt/avl/pager/v0/pager.gno:74-78` and `examples/gno.land/p/nt/bptree/pager/v0/pager.gno:77-81`, the out-of-range branch sets `page.HasPrev = pageNumber > 0`:
-
+`examples/gno.land/p/nt/avl/pager/v0/pager.gno:74-78` and `p/nt/bptree/pager/v0/pager.gno:77-81`:
 ```go
 if pageNumber > totalPages {
 	page.PageNumber = pageNumber
@@ -15,19 +15,10 @@ if pageNumber > totalPages {
 	return page
 }
 ```
+On an empty tree `totalPages == 0`, so page 1 takes this branch. On master, `GetPageWithSize(1, 10)` on an empty `avl.Tree` gives `HasPrev true TotalPages 0`, so a UI shows a "previous" link to nothing.
 
-When the tree is empty (`totalItems == 0`, `totalPages == 0`), calling `GetPageWithSize(1, 10)` enters `pageNumber > totalPages` (`1 > 0`) and returns `HasPrev == true` even though there are 0 items and 0 pages.
-
-Confirmed on live GnoVM (`gno test`):
-- `avl/pager` on an empty tree: `GetPageWithSize(1, 10)` returns `HasPrev = true` with `TotalPages = 0`.
-
-### Minimal Verification Showcase (`gnoprove`)
-
-Save the following as `pager_hasprev.gno` and run `gnoprove -verify -vacuity pager_hasprev.gno`:
-
+### Showcase (`gnoprove -verify -vacuity`)
 ```go
-package pager_showcase
-
 // @ requires totalPages >= 0
 // @ ensures  totalPages == 0 ==> !result
 func HasPrev(pageNumber, totalPages int) bool {
@@ -35,25 +26,15 @@ func HasPrev(pageNumber, totalPages int) bool {
 		return false
 	}
 	if pageNumber > totalPages {
-		return pageNumber > 0 // BUG: true when totalPages == 0 and pageNumber == 1
+		return pageNumber > 0
 	}
 	return pageNumber > 1
 }
 ```
+```text
+in HasPrev: [0] Postcondition of HasPrev might not hold. Assertion totalPages == 0 ==> !result might not hold.
+```
+With `return totalPages > 0 && pageNumber > 1`: `verified 1 functions`, no vacuity.
 
-- **Before (`return pageNumber > 0`)** — `gnoprove -verify -vacuity pager_hasprev.gno`:
-  ```text
-  no vacuity: all 4 contracts are satisfiable
-  pager_hasprev.gno:5: in HasPrev: [0] Postcondition of HasPrev might not hold. Assertion totalPages == 0 ==> !result might not hold.
-      generated: ensures (totalPages == 0 ==> !(res0))
-  ```
-- **After (`return totalPages > 0 && pageNumber > 1`)** — `gnoprove -verify -vacuity pager_hasprev.gno`:
-  ```text
-  no vacuity: all 4 contracts are satisfiable
-  verified (0 errors, non-vacuous)
-  ```
-
-### Suggested Fix
-Set `page.HasPrev = totalPages > 0 && pageNumber > 1` (or `totalPages > 0`) in the `pageNumber > totalPages` branch of both `p/nt/avl/pager/v0/pager.gno` and `p/nt/bptree/pager/v0/pager.gno`.
-
-*(Verified with [gnoprove](https://github.com/ltzmaxwell/gnoprove).)*
+### Suggested fix
+In both pagers, set `page.HasPrev = totalPages > 0` in the `pageNumber > totalPages` branch.
