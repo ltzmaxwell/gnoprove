@@ -2,20 +2,24 @@
 
 All notable changes to `gnoprove` are documented here.
 
-## Unreleased
+## v0.6.0 (2026-12-08)
 
 ### Added
-- **Wave 6 upstream corpus suite** (`examples/wave6/`): 10 additional unmodified upstream `gnolang/gno` packages & realms verified via sidecar specs (cumulative 60 / 152 packages, 511 functions).
-- **2 new GnoVM-oracle-tested speclib modules** (`grc721/core`, `sort/sort`; 48 total).
-- **Adversarial Wave 1–6 soundness mutant suite** (`wave_soundness_test.go`, 7/7 broken mutants rejected live on Silicon).
-- **Build-tag test gates** (`-tags corpus`, `-tags prover`) so plain `go vet ./... && go test ./...` passes on a fresh clone without Docker.
+- **Automated spec mutation-strength testing (`gnoprove -mutate`)**: injects single-site security bugs (`rel_boundary`, `arith_op`, `cond_polarity`, `drop_guard`, `drop_assign`) and reports kill rate & surviving mutants (`-mutate-limit`, `-mutate-dry-run`, `-only`, `-output-json`, `-report-md`).
+- **Wave 6 upstream corpus suite** (`examples/wave6/`): 10 additional unmodified upstream `gnolang/gno` packages & realms verified via sidecar specs (cumulative **60 / 152** packages, **511** functions).
+- **Honest proof-depth tier breakdown** (`docs/wave-tiers.md`, `README.md`): explicitly classifies all 60 Wave packages into Tier 1 (24 functional/conservation/access-control), Tier 2 (31 nil-safety/bounds/framing), and Tier 3 (5 frame-only smoke suites).
+- **Deepened flagship specs**: exact element swap + permutation framing & comparison on `p/leon/coinsort/v0`; `originCaller() == adminAddr` & pause/admin preservation on `r/gnoland/blog`; cross-variable preservation on `r/sys/namereg/v0`.
+- **2 new GnoVM-oracle-tested speclib modules** (`grc721/core`, `sort/sort`; **48 total**).
+- **Permanent soundness regression suites**: `must_reject_test.go` (13 false-promise Gno semantics probes + 6 controls, live-verified on Silicon) and `wave_soundness_test.go` (7 adversarial Wave 1–6 mutants rejected live on Silicon).
+- **Build-tag test gates** (`-tags corpus`, `-tags prover`) so plain `go vet ./... && go test ./...` passes on a fresh clone without Docker (`go test -short ./...` in ~33s).
 
-### Fixed
+### Fixed & Refactored
 - Tidied `go.mod` / `go.sum` so `go vet ./...` and `go test ./...` succeed cleanly on a fresh checkout.
 - Skipped `testdata/opq/p` in `gnoFiles()` so dereferenced copies never walk intentionally broken fixtures into `TestProbesAreWellFormed` or `TestGolden`.
-- Eliminated the 12 Viper type-checker permission warnings on built-in slice view helpers (`viewInt`, `viewBool`, `viewStr`, `viewRef`) by using `wildcard` on header fields.
-- Synced `Version` in `version.go` with `v0.5.0-dev` and `debug.ReadBuildInfo()` VCS/module metadata.
+- Eliminated all Viper type-checker permission warnings on built-in and struct slice view helpers (`viewInt`, `viewBool`, `viewStr`, `viewRef`, `view<Struct>`) by using `wildcard` on header fields.
+- Synced `Version` in `version.go` with `v0.6.0-dev` and `debug.ReadBuildInfo()` VCS/module metadata.
 - Registered alpha-renamed sibling-scope locals (`localRename`) in `opaque.go` (`recordLocalTypes`), dropping corpus refusals on `typeutil.gno` (204 → 156) and `uassert.gno` (48 → 46).
+- Split `calls.go` (5.3k lines) into 4 files (`calls.go`, `calls_target.go`, `calls_stubs.go`, `calls_reach.go`), split `globals.go` (4.2k lines) into 3 files (`globals.go`, `globals_invariants.go`, `globals_trees.go`), and renamed 23 task-numbered test files (`t*_test.go`, `c*_test.go`) to descriptive names.
 
 ## v0.5.0 (2026-12-08)
 
