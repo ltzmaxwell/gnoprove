@@ -77,7 +77,7 @@ once deployed. That changes what a check should optimize for:
 Writing promises is work. That trade is worth making for contract code, and
 it gets cheaper as agents write more of the code and the promises with it.
 
-As of **`v0.5.0`**, `gnoprove` ships **46 GnoVM-oracle-verified specification modules**, **zero-edit full-package proofs for 50 unmodified upstream `gnolang/gno` packages & realms (413 functions, 0 findings)**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062**, and an MCP server (`cmd/gnoprove-mcp`).
+As of **`main` (post-`v0.5.0`)**, `gnoprove` ships **48 GnoVM-oracle-verified specification modules**, **zero-edit full-package proofs for 60 unmodified upstream `gnolang/gno` packages & realms (511 functions, 0 findings)**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062**, and an MCP server (`cmd/gnoprove-mcp`).
 
 ## How gnoprove works
 
@@ -144,7 +144,7 @@ Assertion res0 == (addr == o.Ownable_owner) might not hold.
 The same files run on the real Gno VM. The proof and the machine must agree:
 the broken copy fails its VM test too.
 
-## Verified Upstream `gnolang/gno` Corpus — 50 Whole Packages & Realms (413 Functions)
+## Verified Upstream `gnolang/gno` Corpus — 60 Whole Packages & Realms (511 Functions)
 
 Every wave below proves **10 unique, unmodified upstream `examples/gno.land/{p,r}` packages & realms** end-to-end on Silicon using out-of-band `-spec` sidecar files under `-strict-ai`, `-vacuity`, and `-auto-fold` (**zero edits to upstream `gnolang/gno`**, **0 findings**, **0 vacuity**):
 
@@ -155,12 +155,13 @@ Every wave below proves **10 unique, unmodified upstream `examples/gno.land/{p,r
 | [Wave 3](examples/wave3/README.md) | 10 | 6 | 4 | 53 | `p/nt/seqid/v0`, `p/samcrew/urlfilter/v0`, `p/moul/txlink/v0`, `p/moul/helplink/v0` |
 | [Wave 4](examples/wave4/README.md) | 10 | 5 | 5 | 111 | Full **`p/nt/grc20/v0`** (39/39 funcs), `r/gov/dao/loader/v0`, `p/sunspirit/md/v0`, `r/tests/vm/subhost` |
 | [Wave 5](examples/wave5/README.md) | 10 | 3 | 7 | 94 | Full **`p/onbloc/int256/v0`** (48/48 funcs), full **`r/sys/namereg/v0`** (27/27 items) |
-| **Total** | **50** | **27** | **23** | **413** | **32.9% of all 152 upstream `examples/gno.land/{p,r}` packages** |
+| [Wave 6](examples/wave6/README.md) | 10 | 6 | 4 | 98 | Full **`r/gnoland/blog`** (25/25), complete **`p/nt/grc721/{royalty,metadata,enumerable}/v0`** (42 funcs) |
+| **Total** | **60** | **33** | **27** | **511** | **39.5% of all 152 upstream `examples/gno.land/{p,r}` packages** |
 
 Reproduce any wave against a clean `gnolang/gno` checkout:
 
 ```sh
-GNOROOT=/path/to/gno gnoprove -config examples/wave5/gnoprove.toml -warm -report-md examples/wave5/REPORT.md
+GNOROOT=/path/to/gno gnoprove -config examples/wave6/gnoprove.toml -warm -report-md examples/wave6/REPORT.md
 ```
 
 ## Mechanized GnoVM Security Proofs in Lean 4 ([examples/lean-spike](examples/lean-spike/README.md))
@@ -186,7 +187,7 @@ Some golden cases also keep a copy that gnoprove says it *cannot* prove, to show
 ## Notes
 
 - **Cross-package mutation soundness:** when a pointer, slice, or map is passed to a contract-less foreign function, gnoprove forgets reachable facts (or refuses unbounded reaches) rather than assuming no mutation.
-- **VM-tested specification library:** all **46** shipped modules under `speclib/` are tested on the real GnoVM via `scripts/check-premises.sh`, alongside 18 realm-soundness challenge oracles.
+- **VM-tested specification library:** all **48** shipped modules under `speclib/` are tested on the real GnoVM via `scripts/check-premises.sh`, alongside 18 realm-soundness challenge oracles.
 - The full list of limits: [What it does not promise](docs/details.md#what-it-does-not-promise).
 
 ## Quickstart (Audit, CI & AI Loop)
