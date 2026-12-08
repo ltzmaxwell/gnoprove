@@ -1760,6 +1760,22 @@ grc20/token
     ensures acc(result0.id, wildcard) && acc(result0.name, wildcard) && acc(result0.symbol, wildcard)
     ensures acc(result0.decimals, wildcard) && acc(result0.ledger, wildcard) && acc(result0.origRealm, wildcard)
 
+grc721/core
+  assume func (led *grc721.PrivateLedger) ReadToken() *grc721.Token
+    requires led != nil
+    ensures  result != nil
+  assume func (led *grc721.PrivateLedger) RegisterExtension(ext grc721.Extension)
+    requires led != nil && ext != nil
+    ensures  true
+  assume pure func (tok *grc721.Token) ID() string
+    requires tok != nil
+    ensures  len(result) >= 0
+  assume func (tok *grc721.Token) OwnerOf(tid grc721.TokenID) (address, error)
+    requires tok != nil
+    ensures  true
+  assume pure func (t grc721.TokenID) String() string
+    ensures len(result) >= 0
+
 math/defi
   pure func ammSwapOut(x int64, y int64, dx int64) int64
     requires x > 0 && y > 0 && dx >= 0
@@ -1894,6 +1910,11 @@ seqid/seqid
     ensures len(result) == 7 || len(result) == 13
   assume pure func (i seqid.ID) Binary() string
     ensures len(result) == 8
+
+sort/sort
+  assume func sort.Sort(data sort.Interface)
+    requires data != nil
+    ensures  true
 
 std/address
   assume pure func (a address) IsValid() bool

@@ -816,14 +816,14 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l100(sk, i) } opqP_opq_l100(sk, i) >= none }
   function opqP_opq_l198(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l198(sk, i) } opqP_opq_l198(sk, i) >= none }
-  function opqP_opq_l273(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l273(sk, i) } opqP_opq_l273(sk, i) >= none }
-  function opqP_opq_l311(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l311(sk, i) } opqP_opq_l311(sk, i) >= none }
-  function opqP_opq_l317(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l317(sk, i) } opqP_opq_l317(sk, i) >= none }
-  function opqP_opq_l349(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l349(sk, i) } opqP_opq_l349(sk, i) >= none }
+  function opqP_opq_l274(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l274(sk, i) } opqP_opq_l274(sk, i) >= none }
+  function opqP_opq_l312(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l312(sk, i) } opqP_opq_l312(sk, i) >= none }
+  function opqP_opq_l318(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l318(sk, i) } opqP_opq_l318(sk, i) >= none }
+  function opqP_opq_l350(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l350(sk, i) } opqP_opq_l350(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1803,6 +1803,7 @@ method NewDecoder(r: Ref) returns (res0: Ref)
 {
   var tmp250: Ref
   var tmp251: Ref
+  var tmp253: Ref
   tmp250 := new(newlineFilteringReader_wrapped)
   inhale typeOf(tmp250) == 4
   tmp250.newlineFilteringReader_wrapped := r
@@ -1817,13 +1818,17 @@ method NewDecoder(r: Ref) returns (res0: Ref)
   inhale forall q252: Int :: { aloc(tmp251.decoder_buf.slice_arr, q252) } 0 <= q252 && q252 < 1024 ==> acc(aloc(tmp251.decoder_buf.slice_arr, q252).elem_Int)
   inhale forall q252: Int :: { aloc(tmp251.decoder_buf.slice_arr, q252) } 0 <= q252 && q252 < 1024 ==> aloc(tmp251.decoder_buf.slice_arr, q252).elem_Int == 0
   tmp251.decoder_nbuf := 0
-  tmp251.decoder_out := null
+  tmp253 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp253.slice_off := 0
+  tmp253.slice_len := 0
+  tmp253.slice_cap := 0
+  tmp251.decoder_out := tmp253
   tmp251.decoder_outbuf := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp251.decoder_outbuf.slice_off := 0
   tmp251.decoder_outbuf.slice_len := 640
   tmp251.decoder_outbuf.slice_cap := 640
-  inhale forall q253: Int :: { aloc(tmp251.decoder_outbuf.slice_arr, q253) } 0 <= q253 && q253 < 640 ==> acc(aloc(tmp251.decoder_outbuf.slice_arr, q253).elem_Int)
-  inhale forall q253: Int :: { aloc(tmp251.decoder_outbuf.slice_arr, q253) } 0 <= q253 && q253 < 640 ==> aloc(tmp251.decoder_outbuf.slice_arr, q253).elem_Int == 0
+  inhale forall q254: Int :: { aloc(tmp251.decoder_outbuf.slice_arr, q254) } 0 <= q254 && q254 < 640 ==> acc(aloc(tmp251.decoder_outbuf.slice_arr, q254).elem_Int)
+  inhale forall q254: Int :: { aloc(tmp251.decoder_outbuf.slice_arr, q254) } 0 <= q254 && q254 < 640 ==> aloc(tmp251.decoder_outbuf.slice_arr, q254).elem_Int == 0
   res0 := (tmp251 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcford32_X2Edecoder() : tmp251)
 }
 

@@ -421,7 +421,7 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			// nothing stops the callee calling the function it is
 			// already inside -- on this object or on any alias of it.
 			loc := accLocation(h)
-			if kept[name][loc] || t.immutableSliceHeader(loc) {
+			if kept[name][loc] || t.immutableSliceHeader(loc) || t.immutableStructField(loc) {
 				continue
 			}
 			for _, k := range locKeys(loc, preds, map[string]bool{}) {
@@ -433,7 +433,7 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 		}
 		// what left the realm with a /p/ or unnamed type: any holder writes it
 		for _, loc := range t.ewHeld(f.held) {
-			if !kept[name][loc] && !t.immutableSliceHeader(loc) {
+			if !kept[name][loc] && !t.immutableSliceHeader(loc) && !t.immutableStructField(loc) {
 				reach = append(reach, spelledHeld(f.held, loc))
 			}
 		}
@@ -544,6 +544,150 @@ func (t *translator) immutableSliceHeader(loc string) bool {
 	}
 	_, written := t.globals[name]
 	return !written
+}
+
+// scanStructFieldWrites records every local struct field (by Viper field name
+// `Key_field`) that any statement in the package writes, takes the address of,
+// calls a pointer-receiver method on, or overwrites via whole-struct assignment.
+// Fields absent from t.writtenFields that are unexported scalar/pointer fields
+// of a struct declared in this package are immutable after allocation.
+func (t *translator) scanStructFieldWrites(files []*gnolang.FileNode, tis []*typeIndex) {
+	if t.writtenFields == nil {
+		t.writtenFields = map[string]bool{}
+	}
+	for i, fn := range files {
+		if i >= len(tis) || tis[i] == nil || tis[i].pkg == nil {
+			continue
+		}
+		ti := tis[i]
+		oldTi := t.ti
+		t.ti = ti
+		markWhole := func(typ types.Type) {
+			if typ == nil {
+				return
+			}
+			if p, ok := typ.Underlying().(*types.Pointer); ok {
+				typ = p.Elem()
+			}
+			named, ok := types.Unalias(typ).(*types.Named)
+			if !ok || named.Obj().Pkg() != ti.pkg {
+				return
+			}
+			st, ok := named.Underlying().(*types.Struct)
+			if !ok {
+				return
+			}
+			key := t.heapOwner(t.structKeyOf(named))
+			if key == "" {
+				return
+			}
+			for j := 0; j < st.NumFields(); j++ {
+				t.writtenFields[key+"_"+st.Field(j).Name()] = true
+			}
+		}
+		markExpr := func(e gnolang.Expr) {
+			if e == nil {
+				return
+			}
+			if sel, ok := e.(*gnolang.SelectorExpr); ok {
+				if base := ti.at(sel.X.GetSpan()); base != nil {
+					if p, ok := base.Underlying().(*types.Pointer); ok {
+						base = p.Elem()
+					}
+					if named, ok := types.Unalias(base).(*types.Named); ok && named.Obj().Pkg() == ti.pkg {
+						if key := t.heapOwner(t.structKeyOf(named)); key != "" {
+							t.writtenFields[key+"_"+string(sel.Sel)] = true
+						}
+					}
+				}
+			}
+			markWhole(ti.at(e.GetSpan()))
+		}
+		gnolang.Transcribe(fn, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			switch x := n.(type) {
+			case *gnolang.AssignStmt:
+				if x.Op != gnolang.DEFINE {
+					for _, l := range x.Lhs {
+						markExpr(l)
+					}
+				}
+			case *gnolang.IncDecStmt:
+				markExpr(x.X)
+			case *gnolang.RangeStmt:
+				if x.Op == gnolang.ASSIGN {
+					markExpr(x.Key)
+					markExpr(x.Value)
+				}
+			case *gnolang.RefExpr:
+				if _, isLit := x.X.(*gnolang.CompositeLitExpr); !isLit {
+					markExpr(x.X)
+				}
+			case *gnolang.SelectorExpr:
+				if t.pointerReceiver(x) {
+					if xTyp := ti.at(x.X.GetSpan()); xTyp != nil {
+						if _, isPtr := xTyp.Underlying().(*types.Pointer); !isPtr {
+							markExpr(x.X)
+						}
+					}
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+		t.ti = oldTi
+	}
+}
+
+// immutableStructField reports whether loc is an unexported, never-written,
+// never-addressed scalar/pointer field of a struct declared in this package.
+// Because no other package can access an unexported field and no statement in
+// this fully translated package writes or addresses it after construction,
+// re-entry cannot change its value.
+func (t *translator) immutableStructField(loc string) bool {
+	if t.pkgRefused || len(t.errs) > 0 || t.sibFuncs || t.ti == nil || t.ti.pkg == nil || t.writtenFields == nil {
+		return false
+	}
+	for _, d := range t.dropped {
+		if d.fd.Body == nil || len(d.fd.Body) > 0 {
+			return false
+		}
+	}
+	if strings.Contains(loc, "(") && !strings.HasPrefix(loc, "globals()") {
+		return false
+	}
+	dot := strings.LastIndex(loc, ".")
+	if dot < 0 {
+		return false
+	}
+	seg := loc[dot+1:]
+	if t.writtenFields[seg] {
+		return false
+	}
+	for k, fs := range t.fields {
+		obj, ok := t.ti.pkg.Scope().Lookup(k).(*types.TypeName)
+		if !ok {
+			continue
+		}
+		if _, ok := obj.Type().Underlying().(*types.Struct); !ok {
+			continue
+		}
+		for _, f := range fs {
+			if k+"_"+f.name != seg {
+				continue
+			}
+			if token.IsExported(f.name) || f.goTyp == nil {
+				return false
+			}
+			switch f.goTyp.Underlying().(type) {
+			case *types.Struct, *types.Array:
+				return false
+			}
+			return true
+		}
+	}
+	return false
 }
 
 // sliceHeaderLoc: l is one of the four cells a slice header is read through.

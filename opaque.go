@@ -1173,6 +1173,13 @@ func (t *translator) recordLocalTypes(fd *gnolang.FuncDecl) {
 			shadowAt[p] = n
 		}
 	}
+	if t.ti != nil {
+		for lc, r := range t.ti.localRename {
+			if p, ok := fs.pos(lc[0], lc[1]); ok {
+				shadowAt[p] = r
+			}
+		}
+	}
 	var walk func(s *types.Scope)
 	walk = func(s *types.Scope) {
 		for _, n := range s.Names() {
@@ -1706,6 +1713,9 @@ func sliceBasesFirst(plain []string) []string {
 		if ok && !slices.Contains(plain, base) {
 			segs := strings.Split(base, ".")
 			for i := 2; i <= len(segs); i++ {
+				if strings.Contains(segs[i-1], "_v_") {
+					continue // ADT destructor is a pure value expression, not a heap cell
+				}
 				p := strings.Join(segs[:i], ".")
 				if !seen[p] {
 					out, seen[p] = append(out, p), true

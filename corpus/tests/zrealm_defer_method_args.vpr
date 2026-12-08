@@ -335,10 +335,10 @@ domain RealmClass {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l12(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l12(sk, i) } opqP_opq_l12(sk, i) >= none }
-  function opqP_opq_l19(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l19(sk, i) } opqP_opq_l19(sk, i) >= none }
+  function opqP_opq_l13(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l13(sk, i) } opqP_opq_l13(sk, i) >= none }
+  function opqP_opq_l20(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l20(sk, i) } opqP_opq_l20(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -375,29 +375,30 @@ method main(cur: Ref)
   var opq_d1: Bool
   var opq_d2: Bool
   var tmp2: Ref
+  var tmp3: Ref
   var b: Ref
-  var tmp3: Int
-  var tmp4: Ref
+  var tmp4: Int
   var tmp5: Ref
   var tmp6: Ref
-  var opqh7: Ref
-  var opqh8: Int
+  var tmp7: Ref
+  var opqh8: Ref
   var opqh9: Int
   var opqh10: Int
-  var opqg11: Bool
-  var opqs12: Ref
-  var held13: Perm
-  var opqh14: Ref
-  var opqh15: Int
+  var opqh11: Int
+  var opqg12: Bool
+  var opqs13: Ref
+  var held14: Perm
+  var opqh15: Ref
   var opqh16: Int
   var opqh17: Int
-  var opqg18: Bool
-  var opqs19: Ref
-  var held20: Perm
-  var tmp21: Ref
-  var tmp22: Int
-  var tmp23: Ref
-  var tmp24: Int
+  var opqh18: Int
+  var opqg19: Bool
+  var opqs20: Ref
+  var held21: Perm
+  var tmp22: Ref
+  var tmp23: Int
+  var tmp24: Ref
+  var tmp25: Int
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 116, 101, 115, 116, 47, 100, 101, 102, 101, 114, 102, 105, 120, 97, 114, 103, 115) // the crossing entry runs in its own realm
   opq_d1 := false
@@ -405,106 +406,111 @@ method main(cur: Ref)
   tmp2 := new(Bag_Items)
   inhale typeOf(tmp2) == 1
   inhale rlm(tmp2) == 1
-  tmp2.Bag_Items := null
+  tmp3 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp3.slice_off := 0
+  tmp3.slice_len := 0
+  tmp3.slice_cap := 0
+  inhale rlm(tmp3) == 1
+  tmp2.Bag_Items := tmp3
   b := tmp2
   assert frameOf(cur) == top1 // cross: r must be the topmost crossing frame's cur
-  inhale frameOf(tmp4) == tmp3
-  inhale framePrev(tmp3) == cur // cross: tmp4's previous realm is r
-  if (perm(b.Bag_Items) > none) {
-    tmp5 := b.Bag_Items
-  } else {
-    tmp5 := null
-  }
-  crossrealm_SetObject(tmp4, (b == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fdeferfixargs_X2EBag() : b))
+  inhale frameOf(tmp5) == tmp4
+  inhale framePrev(tmp4) == cur // cross: tmp5's previous realm is r
   if (perm(b.Bag_Items) > none) {
     tmp6 := b.Bag_Items
   } else {
     tmp6 := null
   }
+  crossrealm_SetObject(tmp5, (b == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fdeferfixargs_X2EBag() : b))
+  if (perm(b.Bag_Items) > none) {
+    tmp7 := b.Bag_Items
+  } else {
+    tmp7 := null
+  }
   slot_reentry()
-  if (tmp5 != null) {
-    if (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none) {
-      opqg11 := true
-      opqh7 := tmp5.slice_arr
-      opqh8 := tmp5.slice_off
-      opqh9 := tmp5.slice_len
-      opqh10 := tmp5.slice_cap
-    } else {
-      opqg11 := false
-      opqh7 := null
-      opqh8 := 0
-      opqh9 := 0
-      opqh10 := 0
-    }
-  } else {
-    opqg11 := false
-    opqh7 := null
-    opqh8 := 0
-    opqh9 := 0
-    opqh10 := 0
-  }
-  opqs12 := new()
-  if (opqg11) {
-    inhale (tmp5 != null ==> (forall hq1: Int :: { aloc(opqh7, hq1) } opqh8 <= hq1 && hq1 < opqh8 + opqh10 ==> opqP_opq_l12(opqs12, hq1) == perm(aloc(opqh7, hq1).elem_Int)))
-    label opq_l12 // a call with no contract can change this
-    exhale (tmp5 != null ==> (forall hq1: Int :: { aloc(opqh7, hq1) } opqh8 <= hq1 && hq1 < opqh8 + opqh10 ==> acc(aloc(opqh7, hq1).elem_Int, opqP_opq_l12(opqs12, hq1)))) // a call with no contract can change this
-    inhale (tmp5 != null ==> (forall hq1: Int :: { aloc(opqh7, hq1) } opqh8 <= hq1 && hq1 < opqh8 + opqh10 ==> acc(aloc(opqh7, hq1).elem_Int, opqP_opq_l12(opqs12, hq1))))
-  } else {
-    exhale (tmp5 != null ==> (forall hq1: Int :: { aloc(tmp5.slice_arr, hq1) } tmp5.slice_off <= hq1 && hq1 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq1).elem_Int))) // a call with no contract can change this
-    inhale (tmp5 != null ==> (forall hq1: Int :: { aloc(tmp5.slice_arr, hq1) } tmp5.slice_off <= hq1 && hq1 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq1).elem_Int)))
-  }
-  held13 := perm(b.Bag_Items)
-  exhale acc(b.Bag_Items, held13) // a call with no contract can change this
-  inhale acc(b.Bag_Items, held13)
   if (tmp6 != null) {
     if (perm(tmp6.slice_arr) > none && perm(tmp6.slice_off) > none && perm(tmp6.slice_len) > none && perm(tmp6.slice_cap) > none) {
-      opqg18 := true
-      opqh14 := tmp6.slice_arr
-      opqh15 := tmp6.slice_off
-      opqh16 := tmp6.slice_len
-      opqh17 := tmp6.slice_cap
+      opqg12 := true
+      opqh8 := tmp6.slice_arr
+      opqh9 := tmp6.slice_off
+      opqh10 := tmp6.slice_len
+      opqh11 := tmp6.slice_cap
     } else {
-      opqg18 := false
-      opqh14 := null
-      opqh15 := 0
-      opqh16 := 0
-      opqh17 := 0
+      opqg12 := false
+      opqh8 := null
+      opqh9 := 0
+      opqh10 := 0
+      opqh11 := 0
     }
   } else {
-    opqg18 := false
-    opqh14 := null
-    opqh15 := 0
+    opqg12 := false
+    opqh8 := null
+    opqh9 := 0
+    opqh10 := 0
+    opqh11 := 0
+  }
+  opqs13 := new()
+  if (opqg12) {
+    inhale (tmp6 != null ==> (forall hq1: Int :: { aloc(opqh8, hq1) } opqh9 <= hq1 && hq1 < opqh9 + opqh11 ==> opqP_opq_l13(opqs13, hq1) == perm(aloc(opqh8, hq1).elem_Int)))
+    label opq_l13 // a call with no contract can change this
+    exhale (tmp6 != null ==> (forall hq1: Int :: { aloc(opqh8, hq1) } opqh9 <= hq1 && hq1 < opqh9 + opqh11 ==> acc(aloc(opqh8, hq1).elem_Int, opqP_opq_l13(opqs13, hq1)))) // a call with no contract can change this
+    inhale (tmp6 != null ==> (forall hq1: Int :: { aloc(opqh8, hq1) } opqh9 <= hq1 && hq1 < opqh9 + opqh11 ==> acc(aloc(opqh8, hq1).elem_Int, opqP_opq_l13(opqs13, hq1))))
+  } else {
+    exhale (tmp6 != null ==> (forall hq1: Int :: { aloc(tmp6.slice_arr, hq1) } tmp6.slice_off <= hq1 && hq1 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq1).elem_Int))) // a call with no contract can change this
+    inhale (tmp6 != null ==> (forall hq1: Int :: { aloc(tmp6.slice_arr, hq1) } tmp6.slice_off <= hq1 && hq1 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq1).elem_Int)))
+  }
+  held14 := perm(b.Bag_Items)
+  exhale acc(b.Bag_Items, held14) // a call with no contract can change this
+  inhale acc(b.Bag_Items, held14)
+  if (tmp7 != null) {
+    if (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none) {
+      opqg19 := true
+      opqh15 := tmp7.slice_arr
+      opqh16 := tmp7.slice_off
+      opqh17 := tmp7.slice_len
+      opqh18 := tmp7.slice_cap
+    } else {
+      opqg19 := false
+      opqh15 := null
+      opqh16 := 0
+      opqh17 := 0
+      opqh18 := 0
+    }
+  } else {
+    opqg19 := false
+    opqh15 := null
     opqh16 := 0
     opqh17 := 0
+    opqh18 := 0
   }
-  opqs19 := new()
-  if (opqg18) {
-    inhale (tmp6 != null ==> (forall hq3: Int :: { aloc(opqh14, hq3) } opqh15 <= hq3 && hq3 < opqh15 + opqh17 ==> opqP_opq_l19(opqs19, hq3) == perm(aloc(opqh14, hq3).elem_Int)))
-    label opq_l19 // opaque call: only private locals keep their facts
-    exhale (tmp6 != null ==> (forall hq3: Int :: { aloc(opqh14, hq3) } opqh15 <= hq3 && hq3 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq3).elem_Int, opqP_opq_l19(opqs19, hq3)))) // opaque call: only private locals keep their facts
-    inhale (tmp6 != null ==> (forall hq3: Int :: { aloc(opqh14, hq3) } opqh15 <= hq3 && hq3 < opqh15 + opqh17 ==> acc(aloc(opqh14, hq3).elem_Int, opqP_opq_l19(opqs19, hq3))))
+  opqs20 := new()
+  if (opqg19) {
+    inhale (tmp7 != null ==> (forall hq3: Int :: { aloc(opqh15, hq3) } opqh16 <= hq3 && hq3 < opqh16 + opqh18 ==> opqP_opq_l20(opqs20, hq3) == perm(aloc(opqh15, hq3).elem_Int)))
+    label opq_l20 // opaque call: only private locals keep their facts
+    exhale (tmp7 != null ==> (forall hq3: Int :: { aloc(opqh15, hq3) } opqh16 <= hq3 && hq3 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq3).elem_Int, opqP_opq_l20(opqs20, hq3)))) // opaque call: only private locals keep their facts
+    inhale (tmp7 != null ==> (forall hq3: Int :: { aloc(opqh15, hq3) } opqh16 <= hq3 && hq3 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq3).elem_Int, opqP_opq_l20(opqs20, hq3))))
   } else {
-    exhale (tmp6 != null ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (tmp6 != null ==> (forall hq3: Int :: { aloc(tmp6.slice_arr, hq3) } tmp6.slice_off <= hq3 && hq3 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq3).elem_Int)))
+    exhale (tmp7 != null ==> (forall hq3: Int :: { aloc(tmp7.slice_arr, hq3) } tmp7.slice_off <= hq3 && hq3 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq3).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp7 != null ==> (forall hq3: Int :: { aloc(tmp7.slice_arr, hq3) } tmp7.slice_off <= hq3 && hq3 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq3).elem_Int)))
   }
-  held20 := perm(b.Bag_Items)
-  exhale acc(b.Bag_Items, held20) // opaque call: only private locals keep their facts
-  inhale acc(b.Bag_Items, held20)
+  held21 := perm(b.Bag_Items)
+  exhale acc(b.Bag_Items, held21) // opaque call: only private locals keep their facts
+  inhale acc(b.Bag_Items, held21)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  tmp21 := b
-  tmp22 := top1
+  tmp22 := b
+  tmp23 := top1
   opq_d1 := true
-  tmp23 := b
-  tmp24 := top1
+  tmp24 := b
+  tmp25 := top1
   opq_d2 := true
   // deferred from line 25
   if (opq_d2) {
-    Bag_Add(tmp23, 30, 40, tmp24)
+    Bag_Add(tmp24, 30, 40, tmp25)
   }
   // deferred from line 24
   if (opq_d1) {
-    Bag_Add(tmp21, 10, 20, tmp22)
+    Bag_Add(tmp22, 10, 20, tmp23)
   }
 }

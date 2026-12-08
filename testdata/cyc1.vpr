@@ -302,20 +302,20 @@ method W(cb: Ref) returns (res0: Int)
   ensures res0 == 1
 {
   var tmp0: Ref
-  var n3: Ref
   var tmp1: Ref
-  var tmp3: Ref
-  var n2: Ref
+  var n3: Ref
+  var tmp2: Ref
   var tmp4: Ref
-  var tmp6: Ref
-  var n1: Ref
+  var n2: Ref
+  var tmp5: Ref
   var tmp7: Ref
-  var tmp9: Ref
-  var t: Ref
+  var n1: Ref
+  var tmp8: Ref
   var tmp10: Ref
-  var held11: Perm
+  var t: Ref
+  var tmp11: Ref
   var held12: Perm
-  var held20: Perm
+  var held13: Perm
   var held21: Perm
   var held22: Perm
   var held23: Perm
@@ -323,105 +323,110 @@ method W(cb: Ref) returns (res0: Int)
   var held25: Perm
   var held26: Perm
   var held27: Perm
+  var held28: Perm
   tmp0 := new(T_Kids, T_V)
   inhale typeOf(tmp0) == 1
-  tmp0.T_Kids := null
-  tmp0.T_V := 1
-  n3 := tmp0
   tmp1 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp1.slice_off := 0
-  tmp1.slice_len := 1
-  tmp1.slice_cap := 1
-  inhale 0 <= tmp1.slice_len && tmp1.slice_len <= tmp1.slice_cap
-  inhale forall q2: Int :: { aloc(tmp1.slice_arr, q2) } 0 <= q2 && q2 < 1 ==> acc(aloc(tmp1.slice_arr, q2).elem_Ref)
-  aloc(tmp1.slice_arr, 0).elem_Ref := n3
-  tmp3 := new(T_Kids, T_V)
-  inhale typeOf(tmp3) == 1
-  tmp3.T_Kids := tmp1
-  tmp3.T_V := 0
-  n2 := tmp3
-  tmp4 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp4.slice_off := 0
-  tmp4.slice_len := 1
-  tmp4.slice_cap := 1
-  inhale 0 <= tmp4.slice_len && tmp4.slice_len <= tmp4.slice_cap
-  inhale forall q5: Int :: { aloc(tmp4.slice_arr, q5) } 0 <= q5 && q5 < 1 ==> acc(aloc(tmp4.slice_arr, q5).elem_Ref)
-  aloc(tmp4.slice_arr, 0).elem_Ref := n2
-  tmp6 := new(T_Kids, T_V)
-  inhale typeOf(tmp6) == 1
-  tmp6.T_Kids := tmp4
-  tmp6.T_V := 0
-  n1 := tmp6
-  tmp7 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp7.slice_off := 0
-  tmp7.slice_len := 1
-  tmp7.slice_cap := 1
-  inhale 0 <= tmp7.slice_len && tmp7.slice_len <= tmp7.slice_cap
-  inhale forall q8: Int :: { aloc(tmp7.slice_arr, q8) } 0 <= q8 && q8 < 1 ==> acc(aloc(tmp7.slice_arr, q8).elem_Ref)
-  aloc(tmp7.slice_arr, 0).elem_Ref := n1
-  tmp9 := new(T_Kids, T_V)
-  inhale typeOf(tmp9) == 1
-  tmp9.T_Kids := tmp7
-  tmp9.T_V := 0
-  t := tmp9
+  tmp1.slice_len := 0
+  tmp1.slice_cap := 0
+  tmp0.T_Kids := tmp1
+  tmp0.T_V := 1
+  n3 := tmp0
+  tmp2 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp2.slice_off := 0
+  tmp2.slice_len := 1
+  tmp2.slice_cap := 1
+  inhale 0 <= tmp2.slice_len && tmp2.slice_len <= tmp2.slice_cap
+  inhale forall q3: Int :: { aloc(tmp2.slice_arr, q3) } 0 <= q3 && q3 < 1 ==> acc(aloc(tmp2.slice_arr, q3).elem_Ref)
+  aloc(tmp2.slice_arr, 0).elem_Ref := n3
+  tmp4 := new(T_Kids, T_V)
+  inhale typeOf(tmp4) == 1
+  tmp4.T_Kids := tmp2
+  tmp4.T_V := 0
+  n2 := tmp4
+  tmp5 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp5.slice_off := 0
+  tmp5.slice_len := 1
+  tmp5.slice_cap := 1
+  inhale 0 <= tmp5.slice_len && tmp5.slice_len <= tmp5.slice_cap
+  inhale forall q6: Int :: { aloc(tmp5.slice_arr, q6) } 0 <= q6 && q6 < 1 ==> acc(aloc(tmp5.slice_arr, q6).elem_Ref)
+  aloc(tmp5.slice_arr, 0).elem_Ref := n2
+  tmp7 := new(T_Kids, T_V)
+  inhale typeOf(tmp7) == 1
+  tmp7.T_Kids := tmp5
+  tmp7.T_V := 0
+  n1 := tmp7
+  tmp8 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp8.slice_off := 0
+  tmp8.slice_len := 1
+  tmp8.slice_cap := 1
+  inhale 0 <= tmp8.slice_len && tmp8.slice_len <= tmp8.slice_cap
+  inhale forall q9: Int :: { aloc(tmp8.slice_arr, q9) } 0 <= q9 && q9 < 1 ==> acc(aloc(tmp8.slice_arr, q9).elem_Ref)
+  aloc(tmp8.slice_arr, 0).elem_Ref := n1
+  tmp10 := new(T_Kids, T_V)
+  inhale typeOf(tmp10) == 1
+  tmp10.T_Kids := tmp8
+  tmp10.T_V := 0
+  t := tmp10
   fnvalue_Ref_r(cb, t)
   slot_reentry()
   if (perm(t.T_Kids) > none) {
-    tmp10 := t.T_Kids
+    tmp11 := t.T_Kids
   } else {
-    tmp10 := null
+    tmp11 := null
   }
-  held11 := perm(t.T_Kids)
-  exhale acc(t.T_Kids, held11) // a call through an interface can re-enter and change this
-  inhale acc(t.T_Kids, held11)
-  held12 := perm(t.T_V)
-  exhale acc(t.T_V, held12) // a call through an interface can re-enter and change this
-  inhale acc(t.T_V, held12)
-  label opq_f13
-  exhale forall hr0: Ref :: { hr0.T_Kids } acc(hr0.T_Kids, perm(hr0.T_Kids)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.T_Kids } acc(hr0.T_Kids, old[opq_f13](perm(hr0.T_Kids)))
+  held12 := perm(t.T_Kids)
+  exhale acc(t.T_Kids, held12) // a call through an interface can re-enter and change this
+  inhale acc(t.T_Kids, held12)
+  held13 := perm(t.T_V)
+  exhale acc(t.T_V, held13) // a call through an interface can re-enter and change this
+  inhale acc(t.T_V, held13)
   label opq_f14
-  exhale forall hr0: Ref :: { hr0.T_V } acc(hr0.T_V, perm(hr0.T_V)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.T_V } acc(hr0.T_V, old[opq_f14](perm(hr0.T_V)))
+  exhale forall hr0: Ref :: { hr0.T_Kids } acc(hr0.T_Kids, perm(hr0.T_Kids)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.T_Kids } acc(hr0.T_Kids, old[opq_f14](perm(hr0.T_Kids)))
   label opq_f15
-  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f15](perm(hr0.elem_Ref)))
+  exhale forall hr0: Ref :: { hr0.T_V } acc(hr0.T_V, perm(hr0.T_V)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.T_V } acc(hr0.T_V, old[opq_f15](perm(hr0.T_V)))
   label opq_f16
-  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f16](perm(hr0.slice_arr)))
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f16](perm(hr0.elem_Ref)))
   label opq_f17
-  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f17](perm(hr0.slice_cap)))
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f17](perm(hr0.slice_arr)))
   label opq_f18
-  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f18](perm(hr0.slice_len)))
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f18](perm(hr0.slice_cap)))
   label opq_f19
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f19](perm(hr0.slice_len)))
+  label opq_f20
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f19](perm(hr0.slice_off)))
-  held20 := perm(n1.T_Kids)
-  exhale acc(n1.T_Kids, held20) // opaque call: only private locals keep their facts
-  inhale acc(n1.T_Kids, held20)
-  held21 := perm(n1.T_V)
-  exhale acc(n1.T_V, held21) // opaque call: only private locals keep their facts
-  inhale acc(n1.T_V, held21)
-  held22 := perm(n2.T_Kids)
-  exhale acc(n2.T_Kids, held22) // opaque call: only private locals keep their facts
-  inhale acc(n2.T_Kids, held22)
-  held23 := perm(n2.T_V)
-  exhale acc(n2.T_V, held23) // opaque call: only private locals keep their facts
-  inhale acc(n2.T_V, held23)
-  held24 := perm(n3.T_Kids)
-  exhale acc(n3.T_Kids, held24) // opaque call: only private locals keep their facts
-  inhale acc(n3.T_Kids, held24)
-  held25 := perm(n3.T_V)
-  exhale acc(n3.T_V, held25) // opaque call: only private locals keep their facts
-  inhale acc(n3.T_V, held25)
-  held26 := perm(t.T_Kids)
-  exhale acc(t.T_Kids, held26) // opaque call: only private locals keep their facts
-  inhale acc(t.T_Kids, held26)
-  held27 := perm(t.T_V)
-  exhale acc(t.T_V, held27) // opaque call: only private locals keep their facts
-  inhale acc(t.T_V, held27)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f20](perm(hr0.slice_off)))
+  held21 := perm(n1.T_Kids)
+  exhale acc(n1.T_Kids, held21) // opaque call: only private locals keep their facts
+  inhale acc(n1.T_Kids, held21)
+  held22 := perm(n1.T_V)
+  exhale acc(n1.T_V, held22) // opaque call: only private locals keep their facts
+  inhale acc(n1.T_V, held22)
+  held23 := perm(n2.T_Kids)
+  exhale acc(n2.T_Kids, held23) // opaque call: only private locals keep their facts
+  inhale acc(n2.T_Kids, held23)
+  held24 := perm(n2.T_V)
+  exhale acc(n2.T_V, held24) // opaque call: only private locals keep their facts
+  inhale acc(n2.T_V, held24)
+  held25 := perm(n3.T_Kids)
+  exhale acc(n3.T_Kids, held25) // opaque call: only private locals keep their facts
+  inhale acc(n3.T_Kids, held25)
+  held26 := perm(n3.T_V)
+  exhale acc(n3.T_V, held26) // opaque call: only private locals keep their facts
+  inhale acc(n3.T_V, held26)
+  held27 := perm(t.T_Kids)
+  exhale acc(t.T_Kids, held27) // opaque call: only private locals keep their facts
+  inhale acc(t.T_Kids, held27)
+  held28 := perm(t.T_V)
+  exhale acc(t.T_V, held28) // opaque call: only private locals keep their facts
+  inhale acc(t.T_V, held28)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

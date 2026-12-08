@@ -486,32 +486,33 @@ method Table_String(t: Table_v) returns (res0: Seq[Int])
   var t_l: Table_v
   var sb_c: Ref
   var tmp4: Ref
-  var tmp6: Seq[Int]
-  var tmp7: Int
-  var tmp8: Ref
-  var tmp9: Int
-  var tmp10: Ref
+  var tmp5: Ref
+  var tmp7: Seq[Int]
+  var tmp8: Int
+  var tmp9: Ref
+  var tmp10: Int
   var tmp11: Ref
-  var tmp12: Int
+  var tmp12: Ref
+  var tmp13: Int
   var i_range: Int
-  var tmp13: Perm
   var tmp14: Perm
   var tmp15: Perm
   var tmp16: Perm
+  var tmp17: Perm
   var row: Ref
-  var tmp18: Ref
+  var tmp19: Ref
   var escapedRow: Ref
-  var tmp20: Ref
-  var tmp21: Int
+  var tmp21: Ref
+  var tmp22: Int
   var i: Int
-  var tmp22: Perm
   var tmp23: Perm
   var tmp24: Perm
   var tmp25: Perm
+  var tmp26: Perm
   var cell: Seq[Int]
-  var tmp27: Seq[Int]
-  var tmp28: Int
-  var tmp29: Ref
+  var tmp28: Seq[Int]
+  var tmp29: Int
+  var tmp30: Ref
   t_l := t
   inhale 0 <= t_l.Table_v_Headers.slice_len && t_l.Table_v_Headers.slice_len <= 9223372036854775807
   if (((t_l.Table_v_Headers.slice_len == 0) && (t_l.Table_v_Rows.slice_len == 0))) {
@@ -521,75 +522,79 @@ method Table_String(t: Table_v) returns (res0: Seq[Int])
   sb_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(sb_c) == 1
   sb_c.strings_Builder_addr := null
-  sb_c.strings_Builder_buf := null
+  tmp4 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp4.slice_off := 0
+  tmp4.slice_len := 0
+  tmp4.slice_cap := 0
+  sb_c.strings_Builder_buf := tmp4
   inhale 0 <= t_l.Table_v_Headers.slice_len && t_l.Table_v_Headers.slice_len <= 9223372036854775807
   if ((t_l.Table_v_Headers.slice_len == 0)) {
     inhale 0 <= aloc(t_l.Table_v_Rows.slice_arr, t_l.Table_v_Rows.slice_off + 0).elem_Ref.slice_len && aloc(t_l.Table_v_Rows.slice_arr, t_l.Table_v_Rows.slice_off + 0).elem_Ref.slice_len <= 9223372036854775807
-    tmp4 := new(slice_arr, slice_off, slice_len, slice_cap)
-    tmp4.slice_off := 0
-    tmp4.slice_len := aloc(t_l.Table_v_Rows.slice_arr, t_l.Table_v_Rows.slice_off + 0).elem_Ref.slice_len
-    tmp4.slice_cap := aloc(t_l.Table_v_Rows.slice_arr, t_l.Table_v_Rows.slice_off + 0).elem_Ref.slice_len
-    inhale 0 <= tmp4.slice_len && tmp4.slice_len <= tmp4.slice_cap
-    inhale forall q5: Int :: { aloc(tmp4.slice_arr, q5) } 0 <= q5 && q5 < aloc(t_l.Table_v_Rows.slice_arr, t_l.Table_v_Rows.slice_off + 0).elem_Ref.slice_len ==> acc(aloc(tmp4.slice_arr, q5).elem_Str)
-    t_l := Table_v_mk(tmp4, t_l.Table_v_Rows)
+    tmp5 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp5.slice_off := 0
+    tmp5.slice_len := aloc(t_l.Table_v_Rows.slice_arr, t_l.Table_v_Rows.slice_off + 0).elem_Ref.slice_len
+    tmp5.slice_cap := aloc(t_l.Table_v_Rows.slice_arr, t_l.Table_v_Rows.slice_off + 0).elem_Ref.slice_len
+    inhale 0 <= tmp5.slice_len && tmp5.slice_len <= tmp5.slice_cap
+    inhale forall q6: Int :: { aloc(tmp5.slice_arr, q6) } 0 <= q6 && q6 < aloc(t_l.Table_v_Rows.slice_arr, t_l.Table_v_Rows.slice_off + 0).elem_Ref.slice_len ==> acc(aloc(tmp5.slice_arr, q6).elem_Str)
+    t_l := Table_v_mk(tmp5, t_l.Table_v_Rows)
   }
-  tmp6 := strings_Join(t_l.Table_v_Headers, Seq(32, 124, 32))
-  tmp7, tmp8 := strings_Builder_WriteString(sb_c, ((Seq(124, 32) ++ tmp6) ++ Seq(32, 124, 10)))
+  tmp7 := strings_Join(t_l.Table_v_Headers, Seq(32, 124, 32))
+  tmp8, tmp9 := strings_Builder_WriteString(sb_c, ((Seq(124, 32) ++ tmp7) ++ Seq(32, 124, 10)))
   inhale 0 <= t_l.Table_v_Headers.slice_len && t_l.Table_v_Headers.slice_len <= 9223372036854775807
-  tmp9, tmp10 := strings_Builder_WriteString(sb_c, ((Seq(124) ++ strings_Repeat(strLit_9e797259ad86c730(), t_l.Table_v_Headers.slice_len)) ++ Seq(10)))
-  tmp11 := t_l.Table_v_Rows
-  tmp12 := tmp11.slice_len
-  inhale 0 <= tmp12 && tmp12 <= 9223372036854775807
+  tmp10, tmp11 := strings_Builder_WriteString(sb_c, ((Seq(124) ++ strings_Repeat(strLit_9e797259ad86c730(), t_l.Table_v_Headers.slice_len)) ++ Seq(10)))
+  tmp12 := t_l.Table_v_Rows
+  tmp13 := tmp12.slice_len
+  inhale 0 <= tmp13 && tmp13 <= 9223372036854775807
   i_range := 0
-  tmp13 := perm(tmp11.slice_arr)
-  tmp14 := perm(tmp11.slice_off)
-  tmp15 := perm(tmp11.slice_len)
-  tmp16 := perm(tmp11.slice_cap)
-  while (i_range < tmp12)
-    invariant tmp13 >= none && acc(tmp11.slice_arr, tmp13)
-    invariant tmp14 >= none && acc(tmp11.slice_off, tmp14)
-    invariant tmp15 >= none && acc(tmp11.slice_len, tmp15)
-    invariant tmp16 >= none && acc(tmp11.slice_cap, tmp16)
-    invariant tmp11.slice_off >= 0 && 0 <= tmp11.slice_len && tmp11.slice_len <= tmp11.slice_cap
-    invariant forall q17: Int :: { aloc(tmp11.slice_arr, q17) } tmp11.slice_off <= q17 && q17 < tmp11.slice_off + tmp11.slice_cap ==> acc(aloc(tmp11.slice_arr, q17).elem_Ref, tmp13)
-    invariant tmp12 == tmp11.slice_len
+  tmp14 := perm(tmp12.slice_arr)
+  tmp15 := perm(tmp12.slice_off)
+  tmp16 := perm(tmp12.slice_len)
+  tmp17 := perm(tmp12.slice_cap)
+  while (i_range < tmp13)
+    invariant tmp14 >= none && acc(tmp12.slice_arr, tmp14)
+    invariant tmp15 >= none && acc(tmp12.slice_off, tmp15)
+    invariant tmp16 >= none && acc(tmp12.slice_len, tmp16)
+    invariant tmp17 >= none && acc(tmp12.slice_cap, tmp17)
+    invariant tmp12.slice_off >= 0 && 0 <= tmp12.slice_len && tmp12.slice_len <= tmp12.slice_cap
+    invariant forall q18: Int :: { aloc(tmp12.slice_arr, q18) } tmp12.slice_off <= q18 && q18 < tmp12.slice_off + tmp12.slice_cap ==> acc(aloc(tmp12.slice_arr, q18).elem_Ref, tmp14)
+    invariant tmp13 == tmp12.slice_len
     invariant 0 <= i_range
   {
-    row := aloc(tmp11.slice_arr, tmp11.slice_off + i_range).elem_Ref
-    inhale 0 <= tmp12 && tmp12 <= 9223372036854775807
+    row := aloc(tmp12.slice_arr, tmp12.slice_off + i_range).elem_Ref
+    inhale 0 <= tmp13 && tmp13 <= 9223372036854775807
     inhale 0 <= row.slice_len && row.slice_len <= 9223372036854775807
-    tmp18 := new(slice_arr, slice_off, slice_len, slice_cap)
-    tmp18.slice_off := 0
-    tmp18.slice_len := row.slice_len
-    tmp18.slice_cap := row.slice_len
-    inhale 0 <= tmp18.slice_len && tmp18.slice_len <= tmp18.slice_cap
-    inhale forall q19: Int :: { aloc(tmp18.slice_arr, q19) } 0 <= q19 && q19 < row.slice_len ==> acc(aloc(tmp18.slice_arr, q19).elem_Str)
-    escapedRow := tmp18
-    tmp20 := row
-    tmp21 := tmp20.slice_len
-    inhale 0 <= tmp21 && tmp21 <= 9223372036854775807
+    tmp19 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp19.slice_off := 0
+    tmp19.slice_len := row.slice_len
+    tmp19.slice_cap := row.slice_len
+    inhale 0 <= tmp19.slice_len && tmp19.slice_len <= tmp19.slice_cap
+    inhale forall q20: Int :: { aloc(tmp19.slice_arr, q20) } 0 <= q20 && q20 < row.slice_len ==> acc(aloc(tmp19.slice_arr, q20).elem_Str)
+    escapedRow := tmp19
+    tmp21 := row
+    tmp22 := tmp21.slice_len
+    inhale 0 <= tmp22 && tmp22 <= 9223372036854775807
     i := 0
-    tmp22 := perm(tmp20.slice_arr)
-    tmp23 := perm(tmp20.slice_off)
-    tmp24 := perm(tmp20.slice_len)
-    tmp25 := perm(tmp20.slice_cap)
-    while (i < tmp21)
-      invariant tmp22 >= none && acc(tmp20.slice_arr, tmp22)
-      invariant tmp23 >= none && acc(tmp20.slice_off, tmp23)
-      invariant tmp24 >= none && acc(tmp20.slice_len, tmp24)
-      invariant tmp25 >= none && acc(tmp20.slice_cap, tmp25)
-      invariant tmp20.slice_off >= 0 && 0 <= tmp20.slice_len && tmp20.slice_len <= tmp20.slice_cap
-      invariant forall q26: Int :: { aloc(tmp20.slice_arr, q26) } tmp20.slice_off <= q26 && q26 < tmp20.slice_off + tmp20.slice_cap ==> acc(aloc(tmp20.slice_arr, q26).elem_Str, tmp22)
-      invariant tmp21 == tmp20.slice_len
+    tmp23 := perm(tmp21.slice_arr)
+    tmp24 := perm(tmp21.slice_off)
+    tmp25 := perm(tmp21.slice_len)
+    tmp26 := perm(tmp21.slice_cap)
+    while (i < tmp22)
+      invariant tmp23 >= none && acc(tmp21.slice_arr, tmp23)
+      invariant tmp24 >= none && acc(tmp21.slice_off, tmp24)
+      invariant tmp25 >= none && acc(tmp21.slice_len, tmp25)
+      invariant tmp26 >= none && acc(tmp21.slice_cap, tmp26)
+      invariant tmp21.slice_off >= 0 && 0 <= tmp21.slice_len && tmp21.slice_len <= tmp21.slice_cap
+      invariant forall q27: Int :: { aloc(tmp21.slice_arr, q27) } tmp21.slice_off <= q27 && q27 < tmp21.slice_off + tmp21.slice_cap ==> acc(aloc(tmp21.slice_arr, q27).elem_Str, tmp23)
+      invariant tmp22 == tmp21.slice_len
       invariant 0 <= i
     {
-      cell := aloc(tmp20.slice_arr, tmp20.slice_off + i).elem_Str
-      inhale 0 <= tmp21 && tmp21 <= 9223372036854775807
+      cell := aloc(tmp21.slice_arr, tmp21.slice_off + i).elem_Str
+      inhale 0 <= tmp22 && tmp22 <= 9223372036854775807
       aloc(escapedRow.slice_arr, escapedRow.slice_off + i).elem_Str := strings_ReplaceAll(cell, Seq(124), strLit_7f21774a2cd5bd20())
       i := i + 1
     }
-    tmp27 := strings_Join(escapedRow, Seq(32, 124, 32))
-    tmp28, tmp29 := strings_Builder_WriteString(sb_c, ((Seq(124, 32) ++ tmp27) ++ Seq(32, 124, 10)))
+    tmp28 := strings_Join(escapedRow, Seq(32, 124, 32))
+    tmp29, tmp30 := strings_Builder_WriteString(sb_c, ((Seq(124, 32) ++ tmp28) ++ Seq(32, 124, 10)))
     i_range := i_range + 1
   }
   res0 := strings_Builder_String(sb_c)

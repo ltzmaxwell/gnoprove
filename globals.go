@@ -1106,7 +1106,7 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 				isMapType(t.ti.at(n.GetSpan())) && !freshMap(r) {
 				t.globalMap[string(n.Name)] = false
 			}
-			if n, ok := l.(*gnolang.NameExpr); ok && t.ti.isGlobal(n.GetSpan()) && !freshPtr(r) && !freshMap(r) {
+			if n, ok := l.(*gnolang.NameExpr); ok && t.ti.isGlobal(n.GetSpan()) && !t.freshPtr(r) && !freshMap(r) {
 				t.globalShare[string(n.Name)] = true
 			}
 		}
@@ -1124,7 +1124,7 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 				if ok && isMapType(v.Type()) && !freshMap(r) {
 					t.globalMap[string(n.Name)] = false
 				}
-				if ok && !freshPtr(r) && !freshMap(r) {
+				if ok && !t.freshPtr(r) && !freshMap(r) {
 					t.globalShare[string(n.Name)] = true
 				}
 			}
@@ -1411,15 +1411,26 @@ func (t *translator) specNamesType(file *gnolang.FileNode, typ *types.Named) boo
 	return re.MatchString(strings.Join(decls, "\n"))
 }
 
-// freshPtr says r stores a pointer no other name holds: &T{...}, new(T), nil.
-func freshPtr(r gnolang.Expr) bool {
+// freshPtr says r stores a pointer no other name holds: &T{...}, new(T), nil,
+// or an oracle-checked fresh tree constructor (avl.NewTree, bptree.NewBPTree32).
+func (t *translator) freshPtr(r gnolang.Expr) bool {
 	switch r := r.(type) {
 	case *gnolang.RefExpr:
 		_, ok := r.X.(*gnolang.CompositeLitExpr)
 		return ok
 	case *gnolang.CallExpr:
-		n, ok := r.Func.(*gnolang.NameExpr)
-		return ok && n.Name == "new"
+		if n, ok := r.Func.(*gnolang.NameExpr); ok && n.Name == "new" {
+			return true
+		}
+		if sel, ok := r.Func.(*gnolang.SelectorExpr); ok && len(r.Args) == 0 && t.ti != nil {
+			if fn := t.ti.externFuncAt(sel.GetSpan(), string(sel.Sel)); fn != nil && fn.Pkg() != nil {
+				switch fn.Pkg().Path() + "." + fn.Name() {
+				case "gno.land/p/nt/avl/v0.NewTree", "gno.land/p/nt/bptree/v0.NewBPTree32":
+					return true
+				}
+			}
+		}
+		return false
 	case *gnolang.NameExpr:
 		return r.Name == "nil"
 	}
@@ -3069,6 +3080,28 @@ func (t *translator) findObjectTrees(files []*gnolang.FileNode, srcs [][]string,
 			}
 		}
 	}
+	if len(tis) > 0 {
+		for _, name := range t.sidecarUses {
+			if name == "avl/pkgmap" {
+				t.ti = tis[0]
+				t.addPkgMap(lineSpan(0))
+				continue
+			}
+			if m, arg := splitUse(name); m == "avl/map" && arg != "" {
+				t.ti = tis[0]
+				t.addMapStruct(arg, lineSpan(0), files, srcs, tis)
+				continue
+			}
+			if m, arg := splitUse(name); m == "avl/objects" && arg != "" {
+				t.ti = tis[0]
+				t.addObjectModel(arg, lineSpan(0))
+			}
+		}
+	}
+	for _, clauses := range t.sidecarAt {
+		spec = append(spec, clauses...)
+	}
+	spec = append(spec, t.invariants...)
 	if len(t.tinv.objModels) == 0 || len(tis) == 0 || tis[0].pkg == nil {
 		return
 	}
@@ -3358,6 +3391,13 @@ func (t *translator) avlMapField(base types.Type, field string) bool {
 					if m, arg := splitUse(n); m == "avl/map" {
 						ms = arg
 					}
+				}
+			}
+		}
+		if ms == "" {
+			for _, n := range t.sidecarUses {
+				if m, arg := splitUse(n); m == "avl/map" {
+					ms = arg
 				}
 			}
 		}

@@ -369,6 +369,7 @@ method NewStorage(maxValues: Int) returns (res0: Ref)
 {
   var maxValues_l: Int
   var tmp0: Ref
+  var tmp1: Ref
   inhale inU64(maxValues)
   maxValues_l := maxValues
   if ((maxValues_l == 0)) {
@@ -376,37 +377,41 @@ method NewStorage(maxValues: Int) returns (res0: Ref)
   }
   tmp0 := new(Storage_values, Storage_maxValues)
   inhale typeOf(tmp0) == 1
-  tmp0.Storage_values := null
+  tmp1 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp1.slice_off := 0
+  tmp1.slice_len := 0
+  tmp1.slice_cap := 0
+  tmp0.Storage_values := tmp1
   tmp0.Storage_maxValues := maxValues_l
   res0 := tmp0
 }
 
 method Storage_Put(s: Ref, value: Seq[Int]) returns (res0: Ref)
-  requires s != null && acc(s.Storage_maxValues) && acc(s.Storage_values) && acc(s.Storage_values.slice_arr) && acc(s.Storage_values.slice_off) && acc(s.Storage_values.slice_len) && acc(s.Storage_values.slice_cap) && s.Storage_values.slice_off >= 0 && 0 <= s.Storage_values.slice_len && s.Storage_values.slice_len <= s.Storage_values.slice_cap && (forall q1: Int :: { aloc(s.Storage_values.slice_arr, q1) } s.Storage_values.slice_off <= q1 && q1 < s.Storage_values.slice_off + s.Storage_values.slice_cap ==> acc(aloc(s.Storage_values.slice_arr, q1).elem_feed_Value_v)) && s.Storage_maxValues >= 1
-  ensures acc(s.Storage_maxValues) && acc(s.Storage_values) && acc(s.Storage_values.slice_arr) && acc(s.Storage_values.slice_off) && acc(s.Storage_values.slice_len) && acc(s.Storage_values.slice_cap) && s.Storage_values.slice_off >= 0 && 0 <= s.Storage_values.slice_len && s.Storage_values.slice_len <= s.Storage_values.slice_cap && (forall q2: Int :: { aloc(s.Storage_values.slice_arr, q2) } s.Storage_values.slice_off <= q2 && q2 < s.Storage_values.slice_off + s.Storage_values.slice_cap ==> acc(aloc(s.Storage_values.slice_arr, q2).elem_feed_Value_v))
+  requires s != null && acc(s.Storage_maxValues) && acc(s.Storage_values) && acc(s.Storage_values.slice_arr) && acc(s.Storage_values.slice_off) && acc(s.Storage_values.slice_len) && acc(s.Storage_values.slice_cap) && s.Storage_values.slice_off >= 0 && 0 <= s.Storage_values.slice_len && s.Storage_values.slice_len <= s.Storage_values.slice_cap && (forall q2: Int :: { aloc(s.Storage_values.slice_arr, q2) } s.Storage_values.slice_off <= q2 && q2 < s.Storage_values.slice_off + s.Storage_values.slice_cap ==> acc(aloc(s.Storage_values.slice_arr, q2).elem_feed_Value_v)) && s.Storage_maxValues >= 1
+  ensures acc(s.Storage_maxValues) && acc(s.Storage_values) && acc(s.Storage_values.slice_arr) && acc(s.Storage_values.slice_off) && acc(s.Storage_values.slice_len) && acc(s.Storage_values.slice_cap) && s.Storage_values.slice_off >= 0 && 0 <= s.Storage_values.slice_len && s.Storage_values.slice_len <= s.Storage_values.slice_cap && (forall q3: Int :: { aloc(s.Storage_values.slice_arr, q3) } s.Storage_values.slice_off <= q3 && q3 < s.Storage_values.slice_off + s.Storage_values.slice_cap ==> acc(aloc(s.Storage_values.slice_arr, q3).elem_feed_Value_v))
   ensures s.Storage_values.slice_len >= 1 && s.Storage_values.slice_len <= s.Storage_maxValues
   ensures res0 == null && aloc(s.Storage_values.slice_arr, s.Storage_values.slice_off + s.Storage_values.slice_len - 1).elem_feed_Value_v.feed_Value_v_String == value
 {
-  var tmp3: time_Time_v
-  var tmp4: Ref
+  var tmp4: time_Time_v
   var tmp5: Ref
+  var tmp6: Ref
   inhale perm(s.Storage_maxValues) > none ==> inU64(s.Storage_maxValues)
   if ((s == null)) {
     res0 := storage_ErrUndefined()
     goto ret_end
   }
-  tmp3 := time_Now()
-  tmp4 := appendfeed_Value_v(s.Storage_values, feed_Value_v_mk(value, tmp3))
-  s.Storage_values := tmp4
+  tmp4 := time_Now()
+  tmp5 := appendfeed_Value_v(s.Storage_values, feed_Value_v_mk(value, tmp4))
+  s.Storage_values := tmp5
   inhale 0 <= s.Storage_values.slice_len && s.Storage_values.slice_len <= 9223372036854775807
   inhale inU64(s.Storage_maxValues)
   if ((wrapU64(s.Storage_values.slice_len) > s.Storage_maxValues)) {
-    tmp5 := new(slice_arr, slice_off, slice_len, slice_cap)
-    tmp5.slice_arr := s.Storage_values.slice_arr
-    tmp5.slice_off := s.Storage_values.slice_off + 1
-    tmp5.slice_len := s.Storage_values.slice_len - 1
-    tmp5.slice_cap := s.Storage_values.slice_cap - 1
-    s.Storage_values := tmp5
+    tmp6 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp6.slice_arr := s.Storage_values.slice_arr
+    tmp6.slice_off := s.Storage_values.slice_off + 1
+    tmp6.slice_len := s.Storage_values.slice_len - 1
+    tmp6.slice_cap := s.Storage_values.slice_cap - 1
+    s.Storage_values := tmp6
   }
   res0 := null
   label ret_end

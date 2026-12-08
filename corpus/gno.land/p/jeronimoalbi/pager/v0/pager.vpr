@@ -913,26 +913,27 @@ method Picker(p: Pager_v) returns (res0: Seq[Int])
 {
   var tmp210: Bool
   var out_c: Ref
-  var tmp211: Seq[Int]
-  var held212: Perm
+  var tmp211: Ref
+  var tmp212: Seq[Int]
   var held213: Perm
+  var held214: Perm
   var s: Seq[Int]
-  var tmp214: Int
-  var tmp215: Ref
-  var tmp216: Int
-  var tmp217: Ref
-  var tmp218: Int
-  var tmp219: Seq[Int]
-  var tmp220: Int
+  var tmp215: Int
+  var tmp216: Ref
+  var tmp217: Int
+  var tmp218: Ref
+  var tmp219: Int
+  var tmp220: Seq[Int]
   var tmp221: Int
-  var tmp222: Ref
-  var tmp223: Seq[Int]
-  var held224: Perm
+  var tmp222: Int
+  var tmp223: Ref
+  var tmp224: Seq[Int]
   var held225: Perm
-  var tmp226: Int
-  var tmp227: Ref
-  var tmp228: Int
-  var tmp229: Ref
+  var held226: Perm
+  var tmp227: Int
+  var tmp228: Ref
+  var tmp229: Int
+  var tmp230: Ref
   inhale inI64(p.Pager_v_pageSize)
   inhale inI64(p.Pager_v_page)
   inhale inI64(p.Pager_v_pageCount)
@@ -945,44 +946,48 @@ method Picker(p: Pager_v) returns (res0: Seq[Int])
   out_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(out_c) == 2
   out_c.strings_Builder_addr := null
-  out_c.strings_Builder_buf := null
-  tmp211 := Pager_PrevPageURI(p)
+  tmp211 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp211.slice_off := 0
+  tmp211.slice_len := 0
+  tmp211.slice_cap := 0
+  out_c.strings_Builder_buf := tmp211
+  tmp212 := Pager_PrevPageURI(p)
   slot_reentry()
-  held212 := perm(out_c.strings_Builder_addr)
-  exhale acc(out_c.strings_Builder_addr, held212) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_addr, held212)
-  held213 := perm(out_c.strings_Builder_buf)
-  exhale acc(out_c.strings_Builder_buf, held213) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_buf, held213)
+  held213 := perm(out_c.strings_Builder_addr)
+  exhale acc(out_c.strings_Builder_addr, held213) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_addr, held213)
+  held214 := perm(out_c.strings_Builder_buf)
+  exhale acc(out_c.strings_Builder_buf, held214) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_buf, held214)
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  s := tmp211
+  s := tmp212
   if ((s != Seq[Int]())) {
-    tmp214, tmp215 := strings_Builder_WriteString(out_c, ((strLit_47116ad1a92b5a4c() ++ s) ++ Seq(41, 32, 124, 32)))
+    tmp215, tmp216 := strings_Builder_WriteString(out_c, ((strLit_47116ad1a92b5a4c() ++ s) ++ Seq(41, 32, 124, 32)))
   } else {
-    tmp216, tmp217 := strings_Builder_WriteString(out_c, strLit_0448b6abf934af6a())
+    tmp217, tmp218 := strings_Builder_WriteString(out_c, strLit_0448b6abf934af6a())
   }
-  tmp218 := Pager_Page(p)
-  tmp219 := ((strLit_ab01aba76a4826c2() ++ strconv_Itoa(tmp218)) ++ Seq(32, 111, 102, 32))
-  tmp220 := Pager_PageCount(p)
-  tmp221, tmp222 := strings_Builder_WriteString(out_c, (tmp219 ++ strconv_Itoa(tmp220)))
-  tmp223 := Pager_NextPageURI(p)
+  tmp219 := Pager_Page(p)
+  tmp220 := ((strLit_ab01aba76a4826c2() ++ strconv_Itoa(tmp219)) ++ Seq(32, 111, 102, 32))
+  tmp221 := Pager_PageCount(p)
+  tmp222, tmp223 := strings_Builder_WriteString(out_c, (tmp220 ++ strconv_Itoa(tmp221)))
+  tmp224 := Pager_NextPageURI(p)
   slot_reentry()
-  held224 := perm(out_c.strings_Builder_addr)
-  exhale acc(out_c.strings_Builder_addr, held224) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_addr, held224)
-  held225 := perm(out_c.strings_Builder_buf)
-  exhale acc(out_c.strings_Builder_buf, held225) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_buf, held225)
+  held225 := perm(out_c.strings_Builder_addr)
+  exhale acc(out_c.strings_Builder_addr, held225) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_addr, held225)
+  held226 := perm(out_c.strings_Builder_buf)
+  exhale acc(out_c.strings_Builder_buf, held226) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_buf, held226)
   label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  s := tmp223
+  s := tmp224
   if ((s != Seq[Int]())) {
-    tmp226, tmp227 := strings_Builder_WriteString(out_c, ((strLit_8d967351c0e64db2() ++ s) ++ Seq(41)))
+    tmp227, tmp228 := strings_Builder_WriteString(out_c, ((strLit_8d967351c0e64db2() ++ s) ++ Seq(41)))
   } else {
-    tmp228, tmp229 := strings_Builder_WriteString(out_c, strLit_e586618055446158())
+    tmp229, tmp230 := strings_Builder_WriteString(out_c, strLit_e586618055446158())
   }
   res0 := strings_Builder_String(out_c)
   label ret_end

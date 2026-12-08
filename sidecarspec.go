@@ -321,6 +321,11 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 			continue
 		}
 		t.sidecarUses = append(t.sidecarUses, ps.uses...)
+		for _, u := range ps.uses {
+			if u == "avl/pkgmap" {
+				t.pkgHasValueMap = true
+			}
+		}
 		t.sidecarGhosts = append(t.sidecarGhosts, ps.ghostBlocks...)
 		t.invariants = append(t.invariants, ps.invariants...)
 		for _, ti := range ps.typeInvs {
