@@ -130,6 +130,9 @@ func main() {
 	initDir := flag.Bool("init", false, "scaffold .github/workflows/gnoprove-audit.yml, gnoprove.toml, and .gnoprove/SKILL.md in the target directory (default '.') and exit")
 	initSpec := flag.Bool("init-spec", false, "generate a companion .spec.gno skeleton for a .gno file or package directory (stdout, or -o) and exit")
 	configFile := flag.String("config", "", "run verification over all [[target]] entries in a gnoprove.toml config file")
+	mutateFlag := flag.Bool("mutate", false, "run spec mutation-strength testing (injects single-site bugs and reports kill rate)")
+	mutateLimit := flag.Int("mutate-limit", 0, "with -mutate: cap the number of mutants tested (0 = all)")
+	mutateDryRun := flag.Bool("mutate-dry-run", false, "with -mutate: list generated mutants without invoking the verifier")
 	flag.Parse()
 	explicitFlags := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicitFlags[f.Name] = true })
@@ -220,6 +223,23 @@ func main() {
 			fmt.Println(name)
 		}
 		return
+	}
+	if *mutateFlag {
+		if flag.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "usage: gnoprove -mutate [-spec file.spec.gno] [-only Fn1,Fn2] [-mutate-limit N] [-mutate-dry-run] file.gno")
+			os.Exit(2)
+		}
+		rc := runMutate(flag.Arg(0), mutateOptions{
+			Limit:      *mutateLimit,
+			DryRun:     *mutateDryRun,
+			Only:       ogenOnly(*only),
+			OutputJSON: *outputJSON,
+			ReportMD:   *reportMD,
+			StrictAI:   *strictAI,
+			Vacuity:    *vacuity,
+			Z3Dir:      *z3,
+		}, os.Stdout)
+		os.Exit(rc)
 	}
 	if *callArgs != "" {
 		os.Exit(printCallArgs(*callArgs, *registry))
