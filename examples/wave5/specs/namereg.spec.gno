@@ -19,7 +19,7 @@ func init()
 // @ ensures  true
 func init_3(cur realm)
 
-// @ ensures paused == newPausedValue
+// @ ensures paused == newPausedValue && registerPrice == old(registerPrice)
 func setPaused(cur realm, newPausedValue bool)
 
 // @ ensures true
@@ -28,7 +28,7 @@ func updateUsername(cur realm, userData *susers.UserData, newName string) error
 // @ ensures true
 func deleteUserdata(cur realm, userData *susers.UserData) error
 
-// @ ensures registerPrice == newPrice
+// @ ensures registerPrice == newPrice && paused == old(paused)
 func setRegisterPrice(cur realm, newPrice int64)
 
 // @ ensures true
@@ -43,7 +43,7 @@ func ProposeDeleteUser(cur realm, addr address, reason string) dao.ProposalReque
 // @ ensures newPrice >= MinRegisterPrice
 func ProposeNewRegisterPrice(cur realm, newPrice int64) dao.ProposalRequest
 
-// @ ensures true
+// @ ensures paused == old(paused) && registerPrice == old(registerPrice)
 func IsReserved(stem string) bool
 
 // @ requires reNym != nil && readsAll(reservedPrefixes, 1/2)
