@@ -107,7 +107,7 @@ field ptr_Ref: Ref
 // sequences are typed.
 
 function viewInt(s: Ref): Seq[Int]
-  requires acc(s.slice_arr, 1/4) && acc(s.slice_off, 1/4) && acc(s.slice_len, 1/4)
+  requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
   requires forall k: Int :: { aloc(s.slice_arr, k) } s.slice_off <= k && k < s.slice_off + s.slice_len ==>
              acc(aloc(s.slice_arr, k).elem_Int, 1/4)
   ensures  |result| == (s.slice_len > 0 ? s.slice_len : 0)
@@ -115,7 +115,7 @@ function viewInt(s: Ref): Seq[Int]
              result[k] == aloc(s.slice_arr, s.slice_off + k).elem_Int
 
 function viewBool(s: Ref): Seq[Bool]
-  requires acc(s.slice_arr, 1/4) && acc(s.slice_off, 1/4) && acc(s.slice_len, 1/4)
+  requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
   requires forall k: Int :: { aloc(s.slice_arr, k) } s.slice_off <= k && k < s.slice_off + s.slice_len ==>
              acc(aloc(s.slice_arr, k).elem_Bool, 1/4)
   ensures  |result| == (s.slice_len > 0 ? s.slice_len : 0)
@@ -123,7 +123,7 @@ function viewBool(s: Ref): Seq[Bool]
              result[k] == aloc(s.slice_arr, s.slice_off + k).elem_Bool
 
 function viewStr(s: Ref): Seq[Seq[Int]]
-  requires acc(s.slice_arr, 1/4) && acc(s.slice_off, 1/4) && acc(s.slice_len, 1/4)
+  requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
   requires forall k: Int :: { aloc(s.slice_arr, k) } s.slice_off <= k && k < s.slice_off + s.slice_len ==>
              acc(aloc(s.slice_arr, k).elem_Str, 1/4)
   ensures  |result| == (s.slice_len > 0 ? s.slice_len : 0)
@@ -131,7 +131,7 @@ function viewStr(s: Ref): Seq[Seq[Int]]
              result[k] == aloc(s.slice_arr, s.slice_off + k).elem_Str
 
 function viewRef(s: Ref): Seq[Ref]
-  requires acc(s.slice_arr, 1/4) && acc(s.slice_off, 1/4) && acc(s.slice_len, 1/4)
+  requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
   requires forall k: Int :: { aloc(s.slice_arr, k) } s.slice_off <= k && k < s.slice_off + s.slice_len ==>
              acc(aloc(s.slice_arr, k).elem_Ref, 1/4)
   ensures  |result| == (s.slice_len > 0 ? s.slice_len : 0)
