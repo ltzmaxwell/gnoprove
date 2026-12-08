@@ -1,7 +1,8 @@
 # Issue: Gno language spec §4.5 disagrees with GnoVM on realm borrowing semantics
 
 **Target:** `gnolang/gno` (related: `gno-fixes` PR #108)
-**Severity:** Low
+**Severity:** Unrated (not ready)
+**Check:** Checked 2026-12-04 against gnolang/gno master 4c8ca191a. Names no concrete mismatch between spec §4.5 and the VM; add the exact sentence and the VM test that contradicts it before filing.
 
 ---
 

@@ -1,7 +1,8 @@
 # Issue: `p/nt/checkpoint/v0/checkpoint.gno`: exported `History.Add(height, delta)` performs unchecked `int64` addition and silently wraps on overflow
 
 **Target:** `gnolang/gno`
-**Severity:** Medium
+**Severity:** Drop
+**Check:** Checked 2026-12-04 against gnolang/gno master 4c8ca191a. Not real upstream: `p/nt/checkpoint/v0` does not exist on gnolang/gno master or any PR; it is only in your local branch `my-apps` (32dc0d784). Fix it there.
 
 ---
 

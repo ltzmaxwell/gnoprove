@@ -1,7 +1,8 @@
 # Issue: `p/nt/grc721/v0`: `Extension.OnTransfer` hook can burn or re-transfer the token during `TransferFrom`
 
 **Target:** `gnolang/gno`
-**Severity:** Medium
+**Severity:** Info (do not file as bug)
+**Check:** Checked 2026-12-04 against gnolang/gno master 4c8ca191a. Works as written, but by design: only the issuer can register an extension (types.gno:36-46 documents hooks as an issuer trust grant), and the issuer can already burn. At most a doc line saying hooks may re-enter the ledger.
 
 ---
 

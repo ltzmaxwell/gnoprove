@@ -1,7 +1,8 @@
 # Issue: Add GnoVM regression tests pinning two untested VM semantics relied on by realms
 
 **Target:** `gnolang/gno`
-**Severity:** Info
+**Severity:** Unrated (not ready)
+**Check:** Checked 2026-12-04 against gnolang/gno master 4c8ca191a. The draft never says which two behaviours; nothing to file yet.
 
 ---
 
