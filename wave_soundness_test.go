@@ -26,9 +26,7 @@ import (
 func TestWaveSoundnessMutants(t *testing.T) {
 	runSiliconMustFail := func(t *testing.T, dir, vpr, wantSubstr string) {
 		t.Helper()
-		if testing.Short() {
-			t.Skip("skipping live Docker Silicon check in -short mode")
-		}
+		requireProver(t)
 		vp := filepath.Join(dir, "mutant.vpr")
 		if err := os.WriteFile(vp, []byte(vpr), 0o644); err != nil {
 			t.Fatal(err)

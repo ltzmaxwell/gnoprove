@@ -16,9 +16,7 @@ func TestProverLimitFires(t *testing.T) {
 	if os.Getenv("GNOPROVE_LIMIT_TEST") == "" {
 		t.Skip("set GNOPROVE_LIMIT_TEST=1 to run the container limit test")
 	}
-	if testing.Short() {
-		t.Skip("skipping live Docker test in -short mode")
-	}
+	requireProver(t)
 	if exec.Command("docker", "image", "inspect", image).Run() != nil {
 		t.Skip("docker or the " + image + " image is not available")
 	}

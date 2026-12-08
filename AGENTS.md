@@ -47,9 +47,12 @@ code it constrains.
 ## Build & test
 
 ```sh
-go vet ./...        # part of run.sh; it has caught dead code twice
-go test ./...       # two seconds, no Docker -- run this before committing
-sh run.sh           # the backend over all of testdata; ~45 minutes, needs Docker
+go vet ./...                            # part of CI; catches dead code and go.mod drift
+go test -short ./...                    # ~45s fast unit gate, no Docker -- run before committing
+go test ./...                           # ~3m unit + testdata/realms goldens & probes, no Docker
+go test -tags corpus -timeout 30m ./... # full ~480-file upstream corpus sweep (what CI runs)
+go test -tags prover ./...              # live Docker/Silicon soundness & regression tests
+sh run.sh                               # the backend over all of testdata; ~45 minutes, needs Docker
 # The corpus measure, BOTH halves -- p/ is the libraries, r/ is the
 # realms, and a number that names neither covers neither.
 GNO=../gno

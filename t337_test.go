@@ -53,9 +53,7 @@ func t337Run(t *testing.T, bin, cache, box, use string) (int, string) {
 // every heap use with the collision text or translate and verify; a value
 // use and a pointer that only meets nil translate. No shape reaches INTERNAL.
 func TestSiblingVFieldUses(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping live Docker Silicon test in -short mode")
-	}
+	requireProver(t)
 	bin := filepath.Join(t.TempDir(), "gnoprove")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)

@@ -42,10 +42,10 @@ jobs:
         run: |
           go build -o gnoprove .
           go vet .
-      - name: unit and translation tests (no Docker)
+      - name: unit and translation tests (no Docker, full corpus)
         env:
           GOMEMLIMIT: 6GiB
-        run: go test -short -timeout 30m . ./cmd/gnoprove-mcp
+        run: go test -tags corpus -timeout 30m . ./cmd/gnoprove-mcp
       - name: speclib VM oracle premises
         run: sh scripts/check-premises.sh
       - name: spec reference, coverage, verbatim, and corpus checks

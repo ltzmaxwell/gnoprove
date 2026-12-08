@@ -65,9 +65,7 @@ func f() int { p := &T{}; g = map[int]I{0: p, 1: p}; Set(); return p.X }`,
 			if !reForget.MatchString(vpr) {
 				t.Fatalf("no type-wide forget of T_X in the emitted Viper:\n%s", vpr)
 			}
-			if testing.Short() {
-				t.Skip("skipping live Docker Silicon test in -short mode")
-			}
+			requireProver(t)
 			vp := filepath.Join(dir, "w.vpr")
 			if err := os.WriteFile(vp, []byte(vpr), 0o644); err != nil {
 				t.Fatal(err)

@@ -90,6 +90,9 @@ var refusedRealms = map[string]string{
 
 // TestRealmsGolden: -realms writes one golden per realm, beside it.
 func TestRealmsGolden(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping realms golden sweep in -short mode")
+	}
 	for _, d := range realmDirs {
 		paths, err := loadRealms(filepath.Join("testdata/realms", d))
 		if err != nil {

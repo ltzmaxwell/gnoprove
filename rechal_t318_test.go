@@ -83,7 +83,7 @@ func rcRun(t *testing.T, c rcCase, prove bool) (oneUnsafe, refusedAny bool) {
 }
 
 func TestRechalShapes(t *testing.T) {
-	prove := !testing.Short() && exec.Command("docker", "image", "inspect", image).Run() == nil
+	prove := wantProver() && exec.Command("docker", "image", "inspect", image).Run() == nil
 	for _, c := range rcCases() {
 		t.Run(c.name, func(t *testing.T) {
 			one, ref := rcRun(t, c, prove)

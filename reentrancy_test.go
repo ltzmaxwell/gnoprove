@@ -884,6 +884,7 @@ func TestReexamT253NestedQuantKeepsFull(t *testing.T) {
 // TestReexamT253Prove runs the backend on each re-exam witness and logs the
 // lines it reports against (T253 re-exam; skipped without Docker).
 func TestReexamT253Prove(t *testing.T) {
+	requireProver(t)
 	srcs, _ := filepath.Glob(".pe-reexam/p_*.gno")
 	for _, src := range srcs {
 		b, err := os.ReadFile(src)

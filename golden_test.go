@@ -20,6 +20,9 @@ var update = flag.Bool("update", false, "rewrite the .vpr files instead of compa
 // to be read in the diff rather than accepted. `go test -update` rewrites
 // them once the change is the intended one.
 func TestGolden(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping golden fixture sweep in -short mode")
+	}
 	for _, gno := range gnoFiles(t) {
 		t.Run(short(gno), func(t *testing.T) {
 			got, _, err := cachedTranslate("", gno)
@@ -48,6 +51,9 @@ func TestGolden(t *testing.T) {
 // becoming supported is good news and still has to be recorded here, so
 // that one becoming UNsupported cannot pass unnoticed.
 func TestRefusalsAreStable(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping refusal fixture sweep in -short mode")
+	}
 	expected := map[string]int{
 		"testdata/bad.gno":          8,
 		"testdata/foreignwrite.gno": 0, // a_Set writes through its pointer arg; the call is a stub, not a refusal
@@ -600,10 +606,10 @@ var corpusPackageRoots = map[string]bool{
 	"corpus/gno.land/r/gov/dao/types.gno":         true,
 }
 
-// corpusExcerpts lists the single-file excerpt sources under corpus: every
+// allCorpusExcerpts lists every single-file excerpt source under corpus: every
 // .gno that is not a whole-package root, and none from a whole/ directory,
 // which is proved as a package and carries no single-file golden.
-func corpusExcerpts() []string {
+func allCorpusExcerpts() []string {
 	var out []string
 	filepath.Walk("corpus", func(p string, info os.FileInfo, err error) error {
 		slash := filepath.ToSlash(p)
@@ -615,6 +621,16 @@ func corpusExcerpts() []string {
 	})
 	sort.Strings(out)
 	return out
+}
+
+// corpusExcerpts returns the ~480 upstream corpus excerpts only when the
+// `corpus` build tag or GNOPROVE_CORPUS=1 is active, keeping default `go test`
+// fast while CI (`go test -tags corpus`) exercises the full corpus.
+func corpusExcerpts() []string {
+	if !wantCorpus() {
+		return nil
+	}
+	return allCorpusExcerpts()
 }
 
 func gnoFiles(t *testing.T) []string {
@@ -629,8 +645,21 @@ func gnoFiles(t *testing.T) []string {
 	}
 	// testdata/opq holds a fixture per opaque-call witness, at several depths;
 	// its .vpr are goldens too, or a change there would not be seen (T254).
+	// Skip testdata/opq/p (a symlink to ../p) so copied trees that dereference
+	// symlinks never pull intentionally broken fixtures (badarity, badtypes,
+	// pureassume) into golden or probe walks.
 	if err := filepath.Walk("testdata/opq", func(p string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() && strings.HasSuffix(p, ".gno") {
+		if err != nil {
+			return nil
+		}
+		slash := filepath.ToSlash(p)
+		if slash == "testdata/opq/p" {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !info.IsDir() && strings.HasSuffix(p, ".gno") {
 			out = append(out, p)
 		}
 		return nil
