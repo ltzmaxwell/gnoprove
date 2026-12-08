@@ -77,7 +77,7 @@ once deployed. That changes what a check should optimize for:
 Writing promises is work. That trade is worth making for contract code, and
 it gets cheaper as agents write more of the code and the promises with it.
 
-As of **`main` (post-`v0.5.0`)**, `gnoprove` ships **48 GnoVM-oracle-verified specification modules**, **zero-edit full-package proofs for 60 unmodified upstream `gnolang/gno` packages & realms (511 functions, 0 findings)**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062**, and an MCP server (`cmd/gnoprove-mcp`).
+As of **`main` (post-`v0.5.0`)**, `gnoprove` ships **48 GnoVM-oracle-verified specification modules**, **zero-edit sidecar proofs across 60 unmodified upstream `gnolang/gno` packages & realms (511 functions — spanning functional/conservation proofs, nil/bounds/framing proofs, and 5 frame-only smoke suites; see [proof-depth breakdown](docs/wave-tiers.md))**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062**, and an MCP server (`cmd/gnoprove-mcp`).
 
 ## How gnoprove works
 
@@ -144,19 +144,24 @@ Assertion res0 == (addr == o.Ownable_owner) might not hold.
 The same files run on the real Gno VM. The proof and the machine must agree:
 the broken copy fails its VM test too.
 
-## Verified Upstream `gnolang/gno` Corpus — 60 Whole Packages & Realms (511 Functions)
+## Verified Upstream `gnolang/gno` Corpus — 60 Packages & Realms (511 Functions)
 
-Every wave below proves **10 unique, unmodified upstream `examples/gno.land/{p,r}` packages & realms** end-to-end on Silicon using out-of-band `-spec` sidecar files under `-strict-ai`, `-vacuity`, and `-auto-fold` (**zero edits to upstream `gnolang/gno`**, **0 findings**, **0 vacuity**):
+Every wave below checks **10 unique, unmodified upstream `examples/gno.land/{p,r}` packages & realms** end-to-end on Silicon using out-of-band `-spec` sidecar files under `-strict-ai`, `-vacuity`, and `-auto-fold` (**zero edits to upstream `gnolang/gno`**, **0 findings**, **0 vacuity**).
 
-| Wave | Targets | `p/` Libraries | `r/` Realms | Functions Verified | Flagship Highlights |
+**What "verified" covers (honest proof-depth breakdown — full table in [docs/wave-tiers.md](docs/wave-tiers.md)):**
+- **Tier 1 — Functional / Conservation / Access-Control (24 pkgs):** exact supply/balance conservation & non-interference (`p/nt/grc20/v0`, `r/gnoland/wugnot`, `r/demo/defi/foo20`), owner/pause state machines (`ownable`, `ownable2step`, `pausable`), store/registry invariants (`r/sys/namereg/v0`, `r/sys/names`, `r/gnoland/blog`), and exact value/monotonicity laws (`seqid`, `checkpoint`, `realmpath`, `fqname`).
+- **Tier 2 — Shape, Nil-Safety, Bounds & Framing (31 pkgs):** non-nil invariants, slice bounds, receiver aliasing, and re-entrancy framing without full functional specs (e.g., `p/onbloc/int256/v0` proves non-nil/aliasing/framing, not bit-exact 256-bit arithmetic; `p/leon/coinsort/v0` proves bounds/length preservation, not sortedness).
+- **Tier 3 — Smoke / Frame-Only (5 pkgs):** clean translation & framing with `ensures true` stubs (59 of 653 `ensures` clauses across all 60 specs are `ensures true`).
+
+| Wave | Targets | `p/` Libraries | `r/` Realms | Functions Checked | Flagship Highlights |
 | --- | ---: | ---: | ---: | ---: | --- |
-| [Wave 1](examples/wave1/README.md) | 10 | 7 | 3 | 74 | `r/sys/users/init`, `r/sys/txfees`, `p/nt/ownable/v0`, `p/nt/pausable/v0` |
-| [Wave 2](examples/wave2/README.md) | 10 | 6 | 4 | 81 | `r/sys/names`, `r/gnops/valopers/proposal`, `p/moul/realmpath/v0`, `p/moul/addrset/v0` |
-| [Wave 3](examples/wave3/README.md) | 10 | 6 | 4 | 53 | `p/nt/seqid/v0`, `p/samcrew/urlfilter/v0`, `p/moul/txlink/v0`, `p/moul/helplink/v0` |
-| [Wave 4](examples/wave4/README.md) | 10 | 5 | 5 | 111 | Full **`p/nt/grc20/v0`** (39/39 funcs), `r/gov/dao/loader/v0`, `p/sunspirit/md/v0`, `r/tests/vm/subhost` |
-| [Wave 5](examples/wave5/README.md) | 10 | 3 | 7 | 94 | Full **`p/onbloc/int256/v0`** (48/48 funcs), full **`r/sys/namereg/v0`** (27/27 items) |
-| [Wave 6](examples/wave6/README.md) | 10 | 6 | 4 | 98 | Full **`r/gnoland/blog`** (25/25), complete **`p/nt/grc721/{royalty,metadata,enumerable}/v0`** (42 funcs) |
-| **Total** | **60** | **33** | **27** | **511** | **39.5% of all 152 upstream `examples/gno.land/{p,r}` packages** |
+| [Wave 1](examples/wave1/README.md) | 10 | 7 | 3 | 74 | `p/nt/ownable/v0` (T1), `p/nt/pausable/v0` (T1), `r/gnoland/wugnot` (T1), `p/nt/seqid/v0` (T1) |
+| [Wave 2](examples/wave2/README.md) | 10 | 6 | 4 | 81 | `r/demo/defi/foo20` (T1), `p/nt/checkpoint/v0` (T1), `p/moul/realmpath/v0` (T1), `r/sys/users/init` (T2) |
+| [Wave 3](examples/wave3/README.md) | 10 | 6 | 4 | 53 | `r/sys/names` (T1), `p/nt/markdown/foreign/v0` (T2), `p/demo/gnorkle/*` (T2), `r/sys/txfees` (T1) |
+| [Wave 4](examples/wave4/README.md) | 10 | 5 | 5 | 111 | Full **`p/nt/grc20/v0`** (39/39, T1 conservation & non-interference), `p/sunspirit/md/v0` (T2), `r/tests/vm/subhost` (T2) |
+| [Wave 5](examples/wave5/README.md) | 10 | 3 | 7 | 94 | Full **`r/sys/namereg/v0`** (27/27, T1/T2), **`p/onbloc/int256/v0`** (48/48, T2 nil-safety & framing) |
+| [Wave 6](examples/wave6/README.md) | 10 | 6 | 4 | 98 | Full **`r/gnoland/blog`** (25/25, T1/T2), **`p/nt/grc721/{royalty,metadata,enumerable}/v0`** (42 funcs, T2) |
+| **Total** | **60** | **33** | **27** | **511** | **39.5% of all 152 upstream `examples/gno.land/{p,r}` packages** ([tiers](docs/wave-tiers.md)) |
 
 Reproduce any wave against a clean `gnolang/gno` checkout:
 
