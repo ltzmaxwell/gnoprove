@@ -33,6 +33,9 @@ gnoprove -audit -warm -check-overflow -spec path/to/file.spec.gno path/to/file.g
 # Check an entire multi-realm repo declared in gnoprove.toml
 gnoprove -config gnoprove.toml
 
+# Measure how strong your .spec.gno rules are via automated mutation testing (-mutate)
+gnoprove -mutate -warm -strict-ai -check-overflow -spec path/to/file.spec.gno path/to/file.gno
+
 # Scan an UNANNOTATED .gno file for arithmetic overflows with zero annotations (-auto-frame)
 gnoprove -auto-frame -check-overflow -verify -vacuity -counterexample -warm path/to/file.gno
 ```
@@ -77,7 +80,7 @@ once deployed. That changes what a check should optimize for:
 Writing promises is work. That trade is worth making for contract code, and
 it gets cheaper as agents write more of the code and the promises with it.
 
-As of **`main` (post-`v0.5.0`)**, `gnoprove` ships **48 GnoVM-oracle-verified specification modules**, **zero-edit sidecar proofs across 60 unmodified upstream `gnolang/gno` packages & realms (511 functions — spanning functional/conservation proofs, nil/bounds/framing proofs, and 5 frame-only smoke suites; see [proof-depth breakdown](docs/wave-tiers.md))**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062**, and an MCP server (`cmd/gnoprove-mcp`).
+As of **`v0.6.0`**, `gnoprove` ships **48 GnoVM-oracle-verified specification modules**, **automated mutation-strength testing (`-mutate`)**, **zero-edit sidecar proofs across 60 unmodified upstream `gnolang/gno` packages & realms (511 functions — spanning functional/conservation proofs, nil/bounds/framing proofs, and 5 frame-only smoke suites; see [proof-depth breakdown](docs/wave-tiers.md))**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062**, and an MCP server (`cmd/gnoprove-mcp`).
 
 ## How gnoprove works
 
