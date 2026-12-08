@@ -228,6 +228,9 @@ func TestOwnedShadowing(t *testing.T) {
 // go/types binds to a local is never read as a package variable or function
 // by the points-to walker, and one it binds to a package variable always is.
 func TestResolverInnermost(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping resolver sweep in -short mode")
+	}
 	checked := 0
 	dirs, _ := os.ReadDir("testdata/realms")
 	var runs [][]string
@@ -264,7 +267,11 @@ func TestResolverInnermost(t *testing.T) {
 			})
 		}
 	}
-	if checked < 1000 {
+	minChecked := 50
+	if wantCorpus() {
+		minChecked = 1000
+	}
+	if checked < minChecked {
 		t.Errorf("only %d names checked", checked)
 	}
 }

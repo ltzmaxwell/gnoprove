@@ -9,6 +9,9 @@ import (
 // TestTypeBoundSuperset: on every -realms fixture and corpus excerpt, every
 // own object the flow exposes has a type the type bound reaches.
 func TestTypeBoundSuperset(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping typebound sweep in -short mode")
+	}
 	var runs [][2]string
 	dirs, _ := os.ReadDir("testdata/realms")
 	for _, d := range dirs {
@@ -37,7 +40,11 @@ func TestTypeBoundSuperset(t *testing.T) {
 			}
 		}
 	}
-	if checked < 50 {
+	minChecked := 10
+	if wantCorpus() {
+		minChecked = 50
+	}
+	if checked < minChecked {
 		t.Errorf("only %d files checked", checked)
 	}
 }

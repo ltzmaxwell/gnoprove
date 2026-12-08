@@ -334,9 +334,7 @@ func rxProve(t *testing.T, files map[string]string, entry string, backendToo boo
 	refs := tr.refusals()
 	text := ""
 	if backendToo && strings.Contains(vpr, "method ") {
-		if testing.Short() {
-			t.Skip("skipping live Docker Silicon test in -short mode")
-		}
+		requireProver(t)
 		if exec.Command("docker", "image", "inspect", image).Run() != nil {
 			t.Skip("no docker image")
 		}

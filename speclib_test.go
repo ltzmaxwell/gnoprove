@@ -45,7 +45,8 @@ func TestEveryModuleIsExercised(t *testing.T) {
 	if wave6Specs, err := filepath.Glob("examples/wave6/specs/*.spec.gno"); err == nil {
 		replayed = append(replayed, wave6Specs...)
 	}
-	for _, gno := range append(gnoFiles(t), replayed...) {
+	allFiles := append(gnoFiles(t), allCorpusExcerpts()...)
+	for _, gno := range append(allFiles, replayed...) {
 		src, err := os.ReadFile(gno)
 		if err != nil {
 			t.Fatal(err)

@@ -171,8 +171,12 @@ func TestLaunderAssertionsAreRef(t *testing.T) {
 			asserts++
 		}
 	}
-	if checked < 35 {
-		t.Errorf("only %d files checked", checked)
+	minChecked := 5
+	if wantCorpus() {
+		minChecked = 35
+	}
+	if checked < minChecked {
+		t.Errorf("only %d files checked (want >= %d)", checked, minChecked)
 	}
 	if asserts == 0 {
 		t.Error("no write-through assertion was checked; the test would be vacuous")

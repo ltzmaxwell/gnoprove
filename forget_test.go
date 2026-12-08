@@ -417,9 +417,7 @@ func reexamForgetTranslate(t *testing.T, name, src string) (string, []string) {
 
 func reexamForgetProve(t *testing.T, name, vpr string) string {
 	t.Helper()
-	if testing.Short() {
-		t.Skip("skipping live Docker Silicon test in -short mode")
-	}
+	requireProver(t)
 	if exec.Command("docker", "image", "inspect", image).Run() != nil {
 		t.Skip("no docker image")
 	}
@@ -640,7 +638,7 @@ func TestReexamGoto(t *testing.T) {
 			break
 		}
 	}
-	if testing.Short() {
+	if !wantProver() {
 		return
 	}
 	out := reexamForgetProve(t, "lg", vpr)
@@ -700,7 +698,7 @@ func TestReexamAliasReentry(t *testing.T) {
 			break
 		}
 	}
-	if testing.Short() {
+	if !wantProver() {
 		return
 	}
 	out := reexamForgetProve(t, "rb", vpr)
@@ -758,7 +756,7 @@ func TestReexamAliasDynamic(t *testing.T) {
 			break
 		}
 	}
-	if testing.Short() {
+	if !wantProver() {
 		return
 	}
 	out := reexamForgetProve(t, "rc", vpr)
@@ -793,7 +791,7 @@ func TestReexamAliasExplicit(t *testing.T) {
 	if len(refs) > 0 {
 		return
 	}
-	if testing.Short() {
+	if !wantProver() {
 		ls := strings.Split(vpr, "\n")
 		for i := 340; i < 420 && i < len(ls); i++ {
 			t.Logf("%d: %s", i+1, ls[i])

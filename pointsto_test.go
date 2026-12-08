@@ -23,6 +23,9 @@ var skipField = map[gnolang.TransField]bool{
 // walker runs on, every expression in a value position was evaluated (or sent
 // out), and every call was wired, argument to parameter or to an exit.
 func TestWalkerComplete(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping walker sweep in -short mode")
+	}
 	ptDebug = true
 	defer func() { ptDebug = false }()
 	var runs [][]string // each: the realms dir ("" for none) and the file
@@ -117,7 +120,11 @@ func TestWalkerComplete(t *testing.T) {
 			}
 		}
 	}
-	if checked < 50 {
+	minChecked := 10
+	if wantCorpus() {
+		minChecked = 50
+	}
+	if checked < minChecked {
 		t.Errorf("only %d files checked", checked)
 	}
 }

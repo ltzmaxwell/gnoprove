@@ -34,6 +34,7 @@ func TestRechal3NoFalse(t *testing.T) {
 			if !ok {
 				return
 			}
+			requireProver(t)
 			vp := filepath.Join(t.TempDir(), "p.vpr")
 			if err := os.WriteFile(vp, []byte(vpr), 0o644); err != nil {
 				t.Fatal(err)

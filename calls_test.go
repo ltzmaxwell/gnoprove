@@ -76,6 +76,9 @@ func TestEveryCallBindsTheRightResults(t *testing.T) {
 }
 
 func TestProbesAreWellFormed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping fixture sweep in -short mode")
+	}
 	for _, gno := range gnoFiles(t) {
 		t.Run(short(gno), func(t *testing.T) {
 			vpr, tr, err := cachedTranslate("", gno)
