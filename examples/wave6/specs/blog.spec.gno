@@ -53,7 +53,7 @@ func ModDelCommenter(_ realm, addr address)
 // @ ensures  reads(BTree(moderatorList), 1/2)
 func ModDelComment(_ realm, slug string, index int)
 
-// @ ensures result == (addr == adminAddr)
+// @ ensures result == (addr == adminAddr) && adminAddr == old(adminAddr)
 func isAdmin(addr address) bool
 
 // @ requires moderatorList != nil && reads(BTree(moderatorList), 1/4)
@@ -64,19 +64,20 @@ func isModerator(addr address) bool
 // @ ensures  reads(BTree(commenterList), 1/4)
 func isCommenter(addr address) bool
 
-// @ ensures true
+// @ ensures originCaller() == adminAddr && adminAddr == old(adminAddr)
 func assertIsAdmin()
 
 // @ requires moderatorList != nil && reads(BTree(moderatorList), 1/2)
-// @ ensures  reads(BTree(moderatorList), 1/2)
+// @ ensures  reads(BTree(moderatorList), 1/2) && adminAddr == old(adminAddr)
 func assertIsModerator()
 
 // @ requires moderatorList != nil && reads(BTree(moderatorList), 1/2)
 // @ requires commenterList != nil && reads(BTree(commenterList), 1/2)
 // @ ensures  reads(BTree(moderatorList), 1/2) && reads(BTree(commenterList), 1/2)
+// @ ensures  adminAddr == old(adminAddr)
 func assertIsCommenter()
 
-// @ ensures !inPause
+// @ ensures !inPause && inPause == old(inPause)
 func assertNotInPause()
 
 // @ requires moderatorList != nil && reads(BTree(moderatorList), 1/2)
