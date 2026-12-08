@@ -5,7 +5,7 @@
 ![gnoprove AI Realm Verification Loop](docs/assets/ai-workflow-demo.gif)
 *Prefer a pause/scrub timeline? Open [docs/assets/ai-workflow-demo.mp4](docs/assets/ai-workflow-demo.mp4).*
 
-**Requirements:** Go 1.25+, Docker (runs the pinned solver).
+**Requirements:** Go 1.25+, plus either Docker (default, runs the pinned solver image) or a local JVM + Silicon (`./get-solver.sh`, run with `-local`). Check your setup anytime with `gnoprove -doctor`.
 
 ### 1. Install (once)
 
@@ -15,6 +15,10 @@ go install github.com/ltzmaxwell/gnoprove@latest
 
 # Download the pinned Z3 solver into ~/.gnoprove/z3/bin (auto-detected)
 curl -fsSL https://raw.githubusercontent.com/ltzmaxwell/gnoprove/main/get-z3.sh | sh
+
+# Optional: no-Docker local Silicon solver (for -local)
+curl -fsSL https://raw.githubusercontent.com/ltzmaxwell/gnoprove/main/get-solver.sh | sh
+gnoprove -doctor
 ```
 
 ### 2. Reproducing a finding from a Gno issue or checking any `.gno` file
@@ -73,8 +77,7 @@ once deployed. That changes what a check should optimize for:
 Writing promises is work. That trade is worth making for contract code, and
 it gets cheaper as agents write more of the code and the promises with it.
 
-gnoprove is early research code, not yet released. This
-note shows what it can do today through six worked cases.
+As of **`v0.5.0`**, `gnoprove` ships **46 GnoVM-oracle-verified specification modules**, **zero-edit full-package proofs for 50 unmodified upstream `gnolang/gno` packages & realms (413 functions, 0 findings)**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062**, and an MCP server (`cmd/gnoprove-mcp`).
 
 ## How gnoprove works
 
@@ -141,7 +144,33 @@ Assertion res0 == (addr == o.Ownable_owner) might not hold.
 The same files run on the real Gno VM. The proof and the machine must agree:
 the broken copy fails its VM test too.
 
-## What we have now: six golden cases ([docs/golden](docs/golden))
+## Verified Upstream `gnolang/gno` Corpus — 50 Whole Packages & Realms (413 Functions)
+
+Every wave below proves **10 unique, unmodified upstream `examples/gno.land/{p,r}` packages & realms** end-to-end on Silicon using out-of-band `-spec` sidecar files under `-strict-ai`, `-vacuity`, and `-auto-fold` (**zero edits to upstream `gnolang/gno`**, **0 findings**, **0 vacuity**):
+
+| Wave | Targets | `p/` Libraries | `r/` Realms | Functions Verified | Flagship Highlights |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Wave 1](examples/wave1/README.md) | 10 | 7 | 3 | 74 | `r/sys/users/init`, `r/sys/txfees`, `p/nt/ownable/v0`, `p/nt/pausable/v0` |
+| [Wave 2](examples/wave2/README.md) | 10 | 6 | 4 | 81 | `r/sys/names`, `r/gnops/valopers/proposal`, `p/moul/realmpath/v0`, `p/moul/addrset/v0` |
+| [Wave 3](examples/wave3/README.md) | 10 | 6 | 4 | 53 | `p/nt/seqid/v0`, `p/samcrew/urlfilter/v0`, `p/moul/txlink/v0`, `p/moul/helplink/v0` |
+| [Wave 4](examples/wave4/README.md) | 10 | 5 | 5 | 111 | Full **`p/nt/grc20/v0`** (39/39 funcs), `r/gov/dao/loader/v0`, `p/sunspirit/md/v0`, `r/tests/vm/subhost` |
+| [Wave 5](examples/wave5/README.md) | 10 | 3 | 7 | 94 | Full **`p/onbloc/int256/v0`** (48/48 funcs), full **`r/sys/namereg/v0`** (27/27 items) |
+| **Total** | **50** | **27** | **23** | **413** | **32.9% of all 152 upstream `examples/gno.land/{p,r}` packages** |
+
+Reproduce any wave against a clean `gnolang/gno` checkout:
+
+```sh
+GNOROOT=/path/to/gno gnoprove -config examples/wave5/gnoprove.toml -warm -report-md examples/wave5/REPORT.md
+```
+
+## Mechanized GnoVM Security Proofs in Lean 4 ([examples/lean-spike](examples/lean-spike/README.md))
+
+Checked with zero `sorry`s in CI (`.github/workflows/ci.yml`):
+- [`Interrealm6495.lean`](examples/lean-spike/Interrealm6495.lean) — Whole mechanization of **Gno PR #6495** (31 theorems: storage=authority, borrowing/loans, `IsCurrent`, `Realm.Sub`, panic unwind, end-to-end soundness).
+- [`InterrealmV3_6580.lean`](examples/lean-spike/InterrealmV3_6580.lean) — Whole mechanization of **Gno PR #6580** (39 theorems: interrealm v3).
+- [`OriginSendBankerPin.lean`](examples/lean-spike/OriginSendBankerPin.lean) — **Gno PR #6062** `OriginSend` banker lifetime & treasury solvency (10 theorems).
+
+## Six Golden Mutation Suites ([docs/golden](docs/golden))
 
 | Case | What is proved | Broken copies caught |
 | --- | --- | --- |
@@ -152,18 +181,12 @@ the broken copy fails its VM test too.
 | [escrow](docs/golden/caught/README.md) | what the escrow holds always equals the sum of open deposits (4 of 4) | 4 |
 | [crossrealm](docs/golden/crossrealm/README.md) | realm A's rule holds whatever realm calls it; realm B cannot write A's data | 6 |
 
-Some cases also keep a copy that gnoprove says it *cannot* prove, to show
-where it stops. The cases cover excerpts of the packages, not whole packages, and
-their certificates say so.
+Some golden cases also keep a copy that gnoprove says it *cannot* prove, to show where it stops.
 
 ## Notes
 
-- **Cross-package mutation soundness:** fixed — when a pointer, slice, or map
-  is passed to a contract-less foreign function, gnoprove now forgets reachable
-  facts (or refuses unbounded reaches) rather than assuming no mutation. Older
-  certificates whose foreign calls lack contracts fail `-recheck` until those
-  calls are specified and re-certified.
-- Proofs cover excerpts; whole-package proofs are next.
+- **Cross-package mutation soundness:** when a pointer, slice, or map is passed to a contract-less foreign function, gnoprove forgets reachable facts (or refuses unbounded reaches) rather than assuming no mutation.
+- **VM-tested specification library:** all **46** shipped modules under `speclib/` are tested on the real GnoVM via `scripts/check-premises.sh`, alongside 18 realm-soundness challenge oracles.
 - The full list of limits: [What it does not promise](docs/details.md#what-it-does-not-promise).
 
 ## Quickstart (Audit, CI & AI Loop)
