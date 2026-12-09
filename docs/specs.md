@@ -24,7 +24,7 @@ did not change by a byte. The clause each form stands for is in the
 `owns(e)` is the whole of a location, `reads(e)` half of it (a read share),
 `reads(e, q)` a share `q`; `ownsAll(s)` is a slice header and every element.
 A location is a field, a pointer cell, or a predicate.
-[testdata/real/ownable.gno](../testdata/real/ownable.gno):27:
+[corpus/gno.land/p/nt/ownable/v0/ownable.gno](../corpus/gno.land/p/nt/ownable/v0/ownable.gno):27:
 
 ```go
 // @ requires reads(o.owner)
@@ -68,7 +68,7 @@ func SetBps(cur realm, r *royalty.RoyaltyInfo, bps int64) {
 ### 2. What it returns
 
 `result` is the result; with several, `result`, `result2`, … in order.
-[testdata/real/seqid.gno](../testdata/real/seqid.gno):29:
+[corpus/gno.land/p/nt/seqid/v0/seqid.gno](../corpus/gno.land/p/nt/seqid/v0/seqid.gno):29:
 
 ```go
 // @ requires owns(i)
@@ -82,7 +82,7 @@ func (i *ID) TryNext() (ID, bool) {
 
 `old(e)` is `e` on entry; `unchanged(a, b)` says both kept their value.
 [examples/checkpoint_votes.gno](../examples/checkpoint_votes.gno):74 and
-[testdata/real/ownable.gno](../testdata/real/ownable.gno):54:
+[corpus/gno.land/p/nt/ownable/v0/ownable.gno](../corpus/gno.land/p/nt/ownable/v0/ownable.gno):54:
 
 ```go
 // @ ensures  total(v.balances) == old(total(v.balances)) - old(balance(v.balances, account)) + amount
@@ -94,7 +94,7 @@ func (i *ID) TryNext() (ID, bool) {
 A plain fact: a guard, a bound, a nil check, membership. `MaxInt64` and
 `MinInt64` are the int64 bounds; `held(t, k)` and `object(t, k)` ask an objects
 tree whether it holds `k` and what. [examples/checkpoint_votes.gno](../examples/checkpoint_votes.gno):103
-and [testdata/real/atomicswap.gno](../testdata/real/atomicswap.gno):120:
+and [corpus/gno.land/r/demo/defi/atomicswap/atomicswap.gno](../corpus/gno.land/r/demo/defi/atomicswap/atomicswap.gno):120:
 
 ```go
 // @ requires balance(v.balances, from) <= MaxInt64
@@ -105,7 +105,7 @@ and [testdata/real/atomicswap.gno](../testdata/real/atomicswap.gno):120:
 
 `for each s in t: P` over a package tree of `*T` objects (`use "avl/objects"
 T`); `for each key k in t: P` over the keys it holds.
-[testdata/real/atomicswap.gno](../testdata/real/atomicswap.gno):36:
+[corpus/gno.land/r/demo/defi/atomicswap/atomicswap.gno](../corpus/gno.land/r/demo/defi/atomicswap/atomicswap.gno):36:
 
 ```go
 // @ invariant for each swap in swaps: !(swap.claimed && swap.refunded)
@@ -113,7 +113,7 @@ T`); `for each key k in t: P` over the keys it holds.
 
 A `*bptree.BPTree` under `use "bptree/map"` reads the same way, its element nil
 where the tree holds nothing, so `where old(x) != nil` keeps every key held on entry.
-[testdata/real/users/store.gno](../testdata/real/users/store.gno):19 and :117:
+[corpus/gno.land/r/sys/users/store.gno](../corpus/gno.land/r/sys/users/store.gno):19 and :117:
 
 ```go
 // @ invariant for each a, x in addressStore where x != nil: bkeyOf(addressStore, x) == a
@@ -125,7 +125,7 @@ where the tree holds nothing, so `where old(x) != nil` keeps every key held on e
 `for each b in t: P` over an `avl/ledger` tree, `for each k, b in t where W: P`
 to name the key and skip some; `balance(t, k)` is one balance and `total(t)`
 their sum (never "supply": a token's `totalSupply` is its own field).
-[testdata/real/grc20/ledger.gno](../testdata/real/grc20/ledger.gno):45 and
+[corpus/gno.land/p/nt/grc20/v0/ledger.gno](../corpus/gno.land/p/nt/grc20/v0/ledger.gno):45 and
 [examples/checkpoint_votes.gno](../examples/checkpoint_votes.gno):73:
 
 ```go
@@ -147,7 +147,7 @@ func Put(s []int, i int, v int) {
 
 A `for each` whose body is another is one quantifier over both keys: the
 roles a container holds are distinct objects.
-[testdata/real/access/accesscontrol.gno](../testdata/real/access/accesscontrol.gno):79:
+[corpus/gno.land/p/nt/accesscontrol/v0/accesscontrol.gno](../corpus/gno.land/p/nt/accesscontrol/v0/accesscontrol.gno):79:
 
 ```go
 // @ requires for each i, x in rs.Roles: for each j, y in rs.Roles where i < j: x != y
@@ -173,7 +173,7 @@ At the margin, `invariant T: P` is owed by every exported method on a `*T`;
 with no type, `invariant P` is a realm invariant owed by every exported entry,
 and by `init` (synthesized if absent) once the initializers have run. A predicate
 conjunct nothing folds there, such as `owns(Bank())`, is a genesis premise.
-[testdata/real/grc20/ledger.gno](../testdata/real/grc20/ledger.gno):44:
+[corpus/gno.land/p/nt/grc20/v0/ledger.gno](../corpus/gno.land/p/nt/grc20/v0/ledger.gno):44:
 
 ```go
 // @ invariant PrivateLedger: led.totalSupply == total(led.balances)
@@ -183,7 +183,7 @@ conjunct nothing folds there, such as `owns(Bank())`, is a genesis premise.
 
 `cb is C` binds a callback parameter to a contract `C` declared in a `/*@ … @*/`
 block; `// @ slot C` does the same for a function-typed field or variable.
-[testdata/real/avl_iterate.gno](../testdata/real/avl_iterate.gno):65:
+[corpus/gno.land/p/nt/avl/v0/avl_iterate.gno](../corpus/gno.land/p/nt/avl/v0/avl_iterate.gno):65:
 
 ```go
 // @ requires cb is IterCb
@@ -279,8 +279,7 @@ the call cannot panic; `C` may name only the receiver and the parameters. The
 tool checks `C` at every call from a nopanic function, and each shipped flag
 has an `oracle/` row that runs it on the VM. Only the library may flag a stub:
 the line on an `assume func` in your own file is refused, as is a flag on a
-stub that takes a callback. [panics.md](panics.md#library-calls-a-nopanic-function-may-make)
-lists the flags shipped.
+stub that takes a callback. Shipped flags cover `avl.NewTree`, `(*avl.Tree).{Get,Has,Size,Set,Remove}` (`if t != nil`), `overflow.{Add64p,Sub64p}` (exact no-overflow bounds), and `address.{IsValid,String}` — see [language.md](language.md#modules) for the full generated module list.
 
 `std/realm`'s `Previous()` (and `callerOf`) is the last realm crossed INTO, not the realm whose
 code calls: a proxy realm's code that does not cross runs under its caller's frame, so there it
@@ -307,7 +306,7 @@ caller must keep a share of the field that holds it:
 
 ## A worked example on real code
 
-[testdata/real/grc20/ledger.gno](../testdata/real/grc20/ledger.gno) proves the
+[corpus/gno.land/p/nt/grc20/v0/ledger.gno](../corpus/gno.land/p/nt/grc20/v0/ledger.gno) proves the
 ledger invariant of `p/nt/grc20`: **total supply equals the sum of every
 balance**, and `Transfer`, `Mint` and `Burn` each preserve it. Every code
 line is copied unchanged from upstream; only `// @` lines were added.
@@ -333,7 +332,7 @@ func (led *PrivateLedger) Transfer(from, to address, amount int64) error {
 `grc20NegativeWrong`, `grc20TransferWrong`, `grc20AllowanceWrong`,
 `grc20ApproveWrong`), and each fails on its own postcondition.
 
-An NFT ledger is a map, not a balance sheet: [testdata/real/grc721/ledger.gno](../testdata/real/grc721/ledger.gno)
+An NFT ledger is a map, not a balance sheet: [corpus/gno.land/p/nt/grc721/v0/ledger.gno](../corpus/gno.land/p/nt/grc721/v0/ledger.gno)
 proves `p/nt/grc721` over `use "avl/map" PrivateLedger`. A token id has one owner,
 and an address's balance is the number of ids it owns, absent at zero:
 
@@ -414,7 +413,7 @@ are modelled as exact arithmetic -- true on every path that returns,
 since they panic instead of wrapping, but the panic itself is not
 checked. The tool lists every assumption on each run.
 
-[testdata/real/uint256_cmp.gno](../testdata/real/uint256_cmp.gno) proves the
+[corpus/gno.land/p/onbloc/uint256/v0/uint256_cmp.gno](../corpus/gno.land/p/onbloc/uint256/v0/uint256_cmp.gno) proves the
 comparison layer of `p/onbloc/uint256`. Every code line is copied unchanged
 from upstream; only `// @` lines were added.
 
@@ -479,7 +478,7 @@ cannot touch the balance sheet; nothing says so.
 
 ### A realm invariant over the bank
 
-[replay/wugnot/wugnot.gno](../replay/wugnot/wugnot.gno) is the whole of
+[corpus/gno.land/r/gnoland/wugnot/wugnot.gno](../corpus/gno.land/r/gnoland/wugnot/wugnot.gno) is the whole of
 `r/gnoland/wugnot`, and its invariant says the token is backed: **the supply is
 at most the ugnot the realm holds**. Not equal: anyone may send ugnot to it.
 
@@ -554,7 +553,7 @@ clause that fails to translate is reported, never silently passed through.
 
 ### Across a realm boundary
 
-[testdata/real/dao/treasury.gno](../testdata/real/dao/treasury.gno) is
+[corpus/gno.land/p/nt/treasury/v0/treasury.gno](../corpus/gno.land/p/nt/treasury/v0/treasury.gno) is
 r/gov/dao's treasury. Its `Send` checks only who called it, so that is all
 the proof claims, on a premise the certificate names: the allowlist is not
 empty, since `InAllowedDAOs` admits everyone while it is.
