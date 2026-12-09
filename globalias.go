@@ -87,6 +87,11 @@ func (t *translator) refuseAliasedGlobalGrants(fd *gnolang.FuncDecl, clauses, au
 					autoGlobal = append(autoGlobal, [2]globalGrant{p, g})
 					continue
 				}
+				if t.confinedGlobal(g.root) {
+					// an unexported, read-only fresh slice of basic values that never
+					// leaves the package cannot alias any parameter or its backing array
+					continue
+				}
 				// a caller of an entry can hand it the object a global holds
 				t.errorf(fd.GetSpan(), "requires over %s and %s is unsupported: a caller may pass the object %s holds, "+
 					"and the contract would then hold no state (grant the global's state or the parameter's, not both)",
@@ -133,6 +138,183 @@ func (t *translator) unaliasedGlobal(name string) bool {
 		return !t.globalShare[name]
 	}
 	return true
+}
+
+// confinedGlobal reports whether name is an unexported, read-only package-level
+// slice/map/pointer initialized to a fresh literal that never escapes the
+// package (never returned, stored, addressed, captured, or passed to any
+// external/exported/dynamic call). No external caller can pass such an object
+// as an argument to an entry function.
+func (t *translator) confinedGlobal(name string) bool {
+	if name == "" || t.ti == nil || t.ti.pkg == nil || len(t.pkgFiles) == 0 {
+		return false
+	}
+	// Must be unexported and never written after initialization.
+	if name[0] >= 'A' && name[0] <= 'Z' {
+		return false
+	}
+	if _, written := t.globals[name]; written {
+		return false
+	}
+	v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var)
+	if !ok {
+		return false
+	}
+	sl, isSlice := v.Type().Underlying().(*types.Slice)
+	if !isSlice {
+		return false
+	}
+	if _, basicElem := sl.Elem().Underlying().(*types.Basic); !basicElem {
+		return false
+	}
+	// Verify initializer is a fresh slice literal (no aliasing with other globals).
+	freshInit := false
+	for _, fn := range t.pkgFiles {
+		for _, d := range fn.Decls {
+			vd, ok := d.(*gnolang.ValueDecl)
+			if !ok || len(vd.Values) != len(vd.NameExprs) {
+				continue
+			}
+			for i, ne := range vd.NameExprs {
+				if string(ne.Name) == name {
+					if cl, ok := vd.Values[i].(*gnolang.CompositeLitExpr); ok && cl != nil {
+						freshInit = true
+					}
+				}
+			}
+		}
+	}
+	if !freshInit {
+		return false
+	}
+	// Every reference to name across all package files must be strictly confined:
+	// only read via index/len/cap/range or passed directly to an unexported
+	// same-package function whose parameter itself only reads via index/len/cap/range.
+	escaped := false
+	for _, fn := range t.pkgFiles {
+		gnolang.Transcribe(fn, func(ns []gnolang.Node, _ gnolang.TransField, _ int, cur gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER || escaped {
+				return cur, gnolang.TRANS_CONTINUE
+			}
+			ne, ok := cur.(*gnolang.NameExpr)
+			if !ok || string(ne.Name) != name {
+				return cur, gnolang.TRANS_CONTINUE
+			}
+			if !t.ti.isGlobal(ne.GetSpan()) {
+				return cur, gnolang.TRANS_CONTINUE
+			}
+			if len(ns) == 0 {
+				escaped = true
+				return cur, gnolang.TRANS_CONTINUE
+			}
+			parent := ns[len(ns)-1]
+			switch p := parent.(type) {
+			case *gnolang.ValueDecl:
+				// Declaration LHS only; RHS would copy the slice header.
+				isLHS := false
+				for i := range p.NameExprs {
+					if p.NameExprs[i].GetSpan() == ne.GetSpan() {
+						isLHS = true
+						break
+					}
+				}
+				if !isLHS {
+					escaped = true
+				}
+			case *gnolang.IndexExpr:
+				if p.X != ne {
+					escaped = true
+				}
+			case *gnolang.RangeStmt:
+				if p.X != ne {
+					escaped = true
+				}
+			case *gnolang.CallExpr:
+				if fnExpr, ok := p.Func.(*gnolang.NameExpr); ok {
+					fnName := string(fnExpr.Name)
+					if t.ti.isBuiltin(fnExpr.GetSpan()) && (fnName == "len" || fnName == "cap") {
+						return cur, gnolang.TRANS_CONTINUE
+					}
+					// Direct call to an unexported same-package function whose
+					// parameter does not escape.
+					if fnName != "" && !(fnName[0] >= 'A' && fnName[0] <= 'Z') {
+						argIdx := -1
+						for idx, a := range p.Args {
+							if a.GetSpan() == ne.GetSpan() {
+								argIdx = idx
+								break
+							}
+						}
+						if argIdx >= 0 && t.paramReadOnlyConfined(fnName, argIdx) {
+							return cur, gnolang.TRANS_CONTINUE
+						}
+					}
+				}
+				escaped = true
+			default:
+				escaped = true
+			}
+			return cur, gnolang.TRANS_CONTINUE
+		})
+	}
+	return !escaped
+}
+
+// paramReadOnlyConfined reports whether same-package function fnName exists
+// and only ever uses its argIdx-th parameter in len/cap/index/range (never
+// returning, storing, slicing, addressing, or passing it elsewhere).
+func (t *translator) paramReadOnlyConfined(fnName string, argIdx int) bool {
+	for _, fn := range t.pkgFiles {
+		for _, d := range fn.Decls {
+			fd, ok := d.(*gnolang.FuncDecl)
+			if !ok || fd.IsMethod || string(fd.Name) != fnName {
+				continue
+			}
+			if argIdx < 0 || argIdx >= len(fd.Type.Params) {
+				return false
+			}
+			pname := string(fd.Type.Params[argIdx].Name)
+			if pname == "" || pname == "_" {
+				return true
+			}
+			escaped := false
+			for _, st := range fd.Body {
+				gnolang.Transcribe(st, func(ns []gnolang.Node, _ gnolang.TransField, _ int, cur gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+					if stage != gnolang.TRANS_ENTER || escaped {
+						return cur, gnolang.TRANS_CONTINUE
+					}
+					ne, ok := cur.(*gnolang.NameExpr)
+					if !ok || string(ne.Name) != pname {
+						return cur, gnolang.TRANS_CONTINUE
+					}
+					if len(ns) == 0 {
+						escaped = true
+						return cur, gnolang.TRANS_CONTINUE
+					}
+					switch p := ns[len(ns)-1].(type) {
+					case *gnolang.IndexExpr:
+						if p.X != ne {
+							escaped = true
+						}
+					case *gnolang.RangeStmt:
+						if p.X != ne {
+							escaped = true
+						}
+					case *gnolang.CallExpr:
+						if fe, ok := p.Func.(*gnolang.NameExpr); ok && t.ti.isBuiltin(fe.GetSpan()) && (fe.Name == "len" || fe.Name == "cap") {
+							return cur, gnolang.TRANS_CONTINUE
+						}
+						escaped = true
+					default:
+						escaped = true
+					}
+					return cur, gnolang.TRANS_CONTINUE
+				})
+			}
+			return !escaped
+		}
+	}
+	return false
 }
 
 // globalGrants lists acc(R.f ...) and P(R ...) atoms of a Viper clause

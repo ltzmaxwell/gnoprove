@@ -431,6 +431,7 @@ func (t *translator) ghostPredicate(src string) string {
 	if !hasBody {
 		return fmt.Sprintf("predicate %s(%s)", ident(name), params)
 	}
+	sc.inPred = true
 	out, err := t.specExpr(body, sc, nil)
 	if err != "" {
 		return t.ghostError(src, err)

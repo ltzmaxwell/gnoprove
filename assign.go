@@ -226,7 +226,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			// An addressed local gets its cell here too, as the one-value
 			// path does; its target below is then the cell's field.
 			if n, ok := l.(*gnolang.NameExpr); ok && x.Op == gnolang.DEFINE {
-				t.allocCell(&b, indent, string(n.Name))
+				t.allocCell(&b, indent, string(n.Name), n.GetSpan())
 			}
 			if t.refuseSliceGlobalElem(l) {
 				return ""
@@ -327,7 +327,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				continue
 			}
 			if x.Op == gnolang.DEFINE {
-				t.allocCell(&b, indent, string(name.Name))
+				t.allocCell(&b, indent, string(name.Name), name.GetSpan())
 			}
 		}
 		var rhs string

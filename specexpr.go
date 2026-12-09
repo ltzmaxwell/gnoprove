@@ -259,11 +259,13 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 			return ptr.Elem()
 		}
 	case *ast.IndexExpr:
-		// s[i] and a[i]: the element, so that a field of it can be named.
+		// s[i], a[i], and m[k]: the element, so that a field or inner slice can be named.
 		switch base := nonNilType(s.typeOfSpec(x.X)).(type) {
 		case *types.Slice:
 			return base.Elem()
 		case *types.Array:
+			return base.Elem()
+		case *types.Map:
 			return base.Elem()
 		}
 	case *ast.TypeAssertExpr:
@@ -275,6 +277,12 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 		if st, ok := x.Type.(*ast.StarExpr); ok {
 			if typ := s.t.resolveTypeName(exprText(st.X)); typ != nil {
 				return types.NewPointer(typ)
+			}
+		}
+		// v.([]T): a slice asserted out of an interface (e.g. stored(t, k).([]*Role))
+		if arr, ok := x.Type.(*ast.ArrayType); ok && arr.Len == nil {
+			if typ := s.t.resolveTypeName(exprText(x.Type)); typ != nil {
+				return typ
 			}
 		}
 	case *ast.CompositeLit:
@@ -396,10 +404,27 @@ func (s *specTrans) selector(x *ast.SelectorExpr) string {
 	if !s.hasField(base, x.Sel.Name) {
 		return s.fail("`%s` has no field %s", owner, x.Sel.Name)
 	}
+	cell := s.cellOf(x)
+	// An addressed struct local keeps its fields on the heap under its cell
+	// (or closure capture box), matching translate.go's heapStructLoc.
+	if id, ok := x.X.(*ast.Ident); ok && s.inBody && !s.sc.bound[id.Name] && isStructValue(base) {
+		gnoName := id.Name
+		if gno, ok := s.sc.renamed[id.Name]; ok {
+			gnoName = gno
+		}
+		if key, boxed := s.t.boxedStruct[gnoName]; boxed {
+			loc := s.t.cellName(gnoName)
+			if capLoc, captured := s.t.boxCell[gnoName]; captured {
+				loc = capLoc
+			}
+			owner := s.t.heapOwner(key)
+			s.t.heapFieldsFor(owner, base, span)
+			return fmt.Sprintf("%s.%s_%s%s", loc, owner, x.Sel.Name, dot(cell))
+		}
+	}
 	text := s.expr(x.X)
 	// o.a.n where o.a is a struct field held as a heap object: a.n is a
 	// location in it, as it is in the code, not a destructor on a value.
-	cell := s.cellOf(x)
 	if inner, ok := x.X.(*ast.SelectorExpr); ok && s.refStructOf(inner) != "" {
 		s.t.heapFieldsFor(owner, base, span)
 		return fmt.Sprintf("%s.%s_%s%s", text, owner, x.Sel.Name, dot(cell))
@@ -1226,10 +1251,32 @@ func (s *specTrans) accessAll(x *ast.CallExpr, args []string) string {
 	}
 	h := args[0]
 	k := s.t.bound()
+	// An indexed slice element (s[i] where s is [][]T) or map value (m[k] where
+	// m is map[K][]T): bind the inner slice via `let` so arithmetic/map-lookups
+	// never enter the forall trigger. A slice slot also needs acc on s[i]; a
+	// map value lives inside the map's value field (framed by acc(m)).
+	if idx, isIdx := x.Args[0].(*ast.IndexExpr); isIdx {
+		sl := s.t.bound()
+		innerHdr := fmt.Sprintf("%s && %s && %s && %s && %s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap",
+			accTerm(sl+".slice_arr", perm),
+			accTerm(sl+".slice_off", perm),
+			accTerm(sl+".slice_len", perm),
+			accTerm(sl+".slice_cap", perm),
+			sl, sl, sl, sl)
+		body := fmt.Sprintf("(let %s == (%s) in (%s && (forall %s: Int :: { aloc(%s.slice_arr, %s) } %s.slice_off <= %s && %s < %s.slice_off + %s.slice_cap ==> %s)))",
+			sl, h, innerHdr, k, sl, k, sl, k, k, sl, sl,
+			accTerm(fmt.Sprintf("aloc(%s.slice_arr, %s).%s", sl, k, field), perm))
+		if base := s.typeOfSpec(idx.X); base != nil && isMapType(base) {
+			return body
+		}
+		hdr := s.access(&ast.CallExpr{Fun: x.Fun, Args: x.Args}, args)
+		return fmt.Sprintf("%s && %s", hdr, body)
+	}
 	hdr := s.access(&ast.CallExpr{Fun: x.Fun, Args: x.Args}, args)
 	// Over the backing array's own index: a trigger may hold no arithmetic
-	// or conditional expression (? :), so bind complex slice expressions first.
-	if strings.Contains(h, "?") {
+	// or conditional expression (? :), or non-variable call results (other than
+	// the pure globals() anchor), so bind complex slice expressions first.
+	if strings.ContainsAny(strings.ReplaceAll(h, "globals()", ""), "?+-(") {
 		sl := s.t.bound()
 		return fmt.Sprintf("%s && (let %s == (%s) in (forall %s: Int :: { aloc(%s.slice_arr, %s) } %s.slice_off <= %s && %s < %s.slice_off + %s.slice_cap ==> %s))",
 			hdr, sl, h, k, sl, k, sl, k, k, sl, sl,
@@ -1319,6 +1366,21 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 			return s.fail("acc on this index is not supported")
 		}
 		return accTerm(loc+"."+s.t.sliceElem(s.typeOfSpec(arg.X)), perm)
+	case *ast.TypeAssertExpr:
+		// acc(v.([]T)): header and bounds of a slice asserted out of an interface.
+		if typ := s.typeOfSpec(arg); typ != nil {
+			if _, ok := typ.Underlying().(*types.Slice); ok {
+				name := s.expr(arg)
+				hdr := fmt.Sprintf("%s && %s && %s && %s",
+					accTerm(name+".slice_arr", perm),
+					accTerm(name+".slice_off", perm),
+					accTerm(name+".slice_len", perm),
+					accTerm(name+".slice_cap", perm))
+				return fmt.Sprintf("%s && %s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap",
+					hdr, name, name, name, name)
+			}
+		}
+		return s.fail("acc needs a location: a field, a *pointer, s[i], a slice or a predicate")
 	case *ast.Ident:
 		// acc(m) on a map: the one field its contents live in.
 		if typ := s.typeOfSpec(arg); isMapType(typ) {
@@ -1347,7 +1409,7 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 					accTerm(name+".slice_off", perm),
 					accTerm(name+".slice_len", perm),
 					accTerm(name+".slice_cap", perm))
-				if strings.HasPrefix(name, "glob_") || strings.HasPrefix(name, "globals().glob_") {
+				if strings.HasPrefix(name, "glob_") || strings.HasPrefix(name, "globals().glob_") || s.inBody || (s.sc != nil && s.sc.inPred) {
 					return fmt.Sprintf("%s && %s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap",
 						hdr, name, name, name, name)
 				}
@@ -1603,6 +1665,12 @@ func exprText(e ast.Expr) string {
 		return exprText(x.X) + "." + x.Sel.Name
 	case *ast.ParenExpr:
 		return exprText(x.X)
+	case *ast.StarExpr:
+		return "*" + exprText(x.X)
+	case *ast.ArrayType:
+		if x.Len == nil {
+			return "[]" + exprText(x.Elt)
+		}
 	}
 	return fmt.Sprintf("%T", e)
 }
@@ -1696,6 +1764,15 @@ func (s *specTrans) unbox(x *ast.TypeAssertExpr) string {
 		return s.fail("a type switch is not an expression")
 	}
 	te, ptr := x.Type, false
+	if arr, ok := te.(*ast.ArrayType); ok && arr.Len == nil {
+		typ := s.t.resolveTypeName(exprText(te))
+		if typ == nil {
+			return s.fail("unknown type %s", exprText(te))
+		}
+		v := s.expr(x.X)
+		s.owe(fmt.Sprintf("typeOf(%s) == %d", v, s.t.tagOf(s.t.tagKey(typ))))
+		return v
+	}
 	if st, ok := te.(*ast.StarExpr); ok {
 		te, ptr = st.X, true
 	}
@@ -2037,6 +2114,16 @@ func (t *translator) localGoType(fd *gnolang.FuncDecl, name string) types.Type {
 						note(t.ti.at(st.Type.GetSpan()))
 					}
 				}
+			}
+		case *gnolang.RangeStmt:
+			if st.Op != gnolang.DEFINE {
+				break
+			}
+			if ne, ok := st.Key.(*gnolang.NameExpr); ok && string(ne.Name) == name {
+				note(t.ti.at(ne.GetSpan()))
+			}
+			if ne, ok := st.Value.(*gnolang.NameExpr); ok && string(ne.Name) == name {
+				note(t.ti.at(ne.GetSpan()))
 			}
 		}
 		return n, gnolang.TRANS_CONTINUE

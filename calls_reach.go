@@ -1057,12 +1057,25 @@ func (t *translator) elemReach(expr string, elem types.Type, path []string) stri
 		// A nested slice's elements read through loc, re-aimed by this very
 		// term, so their deeper reach cannot be re-read after the exhale:
 		// refuse, never frame.
+		n := len(t.errs)
 		if t.elemProbeReach(loc, elemTypeOf(elem), path) {
 			t.refuseReach(elem)
 			return ""
 		}
-		body = fmt.Sprintf("(forall %s: Int :: { aloc(%s.slice_arr, %s) } %s.slice_off <= %s && %s < %s.slice_off + %s.slice_cap ==> acc(%s))",
-			r, expr, r, expr, r, r, expr, expr, loc)
+		if t.elemProbe {
+			body = fmt.Sprintf("(forall %s: Int :: { aloc(%s.slice_arr, %s) } %s.slice_off <= %s && %s < %s.slice_off + %s.slice_cap ==> acc(%s))",
+				r, expr, r, expr, r, r, expr, expr, loc)
+			break
+		}
+		if len(t.errs) > n {
+			return ""
+		}
+		// Like nested pointers above, two map keys or outer slice slots may
+		// alias one inner slice, and inner slices may sit inside folded
+		// predicates (e.g. map[string][]string). Forget the inner slice's
+		// fields type-wide with perm(...) instead of non-injective per-slot write.
+		t.noteNestedWide(elem)
+		return ""
 	case *types.Map:
 		m := t.mapField(elem)
 		if m == "" {

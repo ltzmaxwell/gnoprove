@@ -283,16 +283,43 @@ func (t *translator) reachableFromOutside(methods map[string]reentrantFn) map[st
 		// A refused entry still runs on chain: what it may touch comes from
 		// its Gno source (the global closure), not its translated contract.
 		for _, g := range t.globalNeed[name] {
+			if t.isInitOnlyGlobal(g) {
+				continue
+			}
 			out[globalLoc(g)] = true
 		}
 		if !f.body {
 			continue
 		}
 		for _, h := range f.held {
-			out[accLocation(h)] = true
+			loc := accLocation(h)
+			if g, ok := strings.CutPrefix(loc, "globals().glob_"); ok && !strings.Contains(g, ".") && t.isInitOnlyGlobal(g) {
+				continue
+			}
+			out[loc] = true
 		}
 	}
 	return out
+}
+
+// isInitOnlyGlobal reports whether package variable g is unexported, never
+// addressed, and written exclusively by init() (never by any exported entry,
+// escaping closure, or helper reachable from them, with zero refused functions).
+// In Go/Gno init() runs once at deployment and cannot be re-entered, so no
+// re-entering call can overwrite globals().glob_<g>.
+func (t *translator) isInitOnlyGlobal(g string) bool {
+	if g == "" || (g[0] >= 'A' && g[0] <= 'Z') || t.pkgRefused || t.globalAddressed[g] || t.globalCell[g] != "" {
+		return false
+	}
+	for m, ws := range t.globalWrit {
+		if !ws[g] {
+			continue
+		}
+		if m != "init" && !strings.HasPrefix(m, "init_") {
+			return false
+		}
+	}
+	return true
 }
 
 var rePredHead = regexp.MustCompile(`(?m)^predicate (\w+)\(`)

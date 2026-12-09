@@ -1001,17 +1001,39 @@ func (t *translator) condition(e gnolang.Expr, pre *[]string, indent string) str
 // allocCell gives an addressed variable its heap cell, once. Returns true
 // when the variable is boxed, so the caller writes through the cell instead
 // of declaring a plain local.
-func (t *translator) allocCell(b *strings.Builder, indent, name string) bool {
+func (t *translator) allocCell(b *strings.Builder, indent, name string, span gnolang.Span) bool {
 	field, boxed := t.boxed[name]
 	if !boxed {
 		return false
 	}
 	cell := t.cellName(name)
+	var obj types.Object
+	if t.ti != nil {
+		obj = t.ti.objectAt(span)
+	}
 	if t.locals[cell] {
+		// Same Go variable re-appearing in `x, err := ...` keeps its cell;
+		// a distinct shadowed variable in a sibling branch (e.g. switch cases)
+		// needs its own cell allocation on that path.
+		if obj == nil || t.cellAllocObj[obj] {
+			return true
+		}
+		if t.cellAllocObj == nil {
+			t.cellAllocObj = map[types.Object]bool{}
+		}
+		t.cellAllocObj[obj] = true
+		fmt.Fprintf(b, "%s%s := new(%s)\n", indent, cell, field)
+		writeAll(b, t.stamp(cell, indent))
 		return true
 	}
 	t.locals[cell] = true
 	t.types[cell] = "Ref"
+	if obj != nil {
+		if t.cellAllocObj == nil {
+			t.cellAllocObj = map[types.Object]bool{}
+		}
+		t.cellAllocObj[obj] = true
+	}
 	fmt.Fprintf(b, "%svar %s: Ref\n%s%s := new(%s)\n", indent, cell, indent, cell, field)
 	writeAll(b, t.stamp(cell, indent))
 	return true

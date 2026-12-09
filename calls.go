@@ -794,6 +794,48 @@ func (t *translator) ledgerUse(fd *gnolang.FuncDecl, author []string) (use, full
 	return use, full
 }
 
+// litLedgerUse reports whether a lifted function literal's body touches the
+// chain/banker ledger directly or through a direct same-package call.
+func (t *translator) litLedgerUse(body gnolang.Body) (use, full bool) {
+	u, f := t.ledgerUse(&gnolang.FuncDecl{Body: body}, nil)
+	use, full = u, f
+	if full || len(t.pkgFiles) == 0 {
+		return use, full
+	}
+	called := map[string]bool{}
+	for _, s := range body {
+		gnolang.Transcribe(s, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			if _, isLit := n.(*gnolang.FuncLitExpr); isLit {
+				return n, gnolang.TRANS_SKIP
+			}
+			if call, ok := n.(*gnolang.CallExpr); ok {
+				if ne, ok := call.Func.(*gnolang.NameExpr); ok {
+					called[string(ne.Name)] = true
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	if len(called) == 0 {
+		return use, full
+	}
+	for _, fn := range t.pkgFiles {
+		for _, d := range fn.Decls {
+			fd, ok := d.(*gnolang.FuncDecl)
+			if !ok || fd.IsMethod || !called[string(fd.Name)] {
+				continue
+			}
+			cu, cf := t.ledgerUse(fd, nil)
+			use = use || cu
+			full = full || cf
+		}
+	}
+	return use, full
+}
+
 // ledgerClauses returns the bank permission clauses a function whose contract
 // or body touches the ledger gains, first so later ledger clauses are
 // well-formed. Full share for a write, wildcard for a read, deduped against

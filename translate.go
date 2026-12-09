@@ -172,7 +172,9 @@ type translator struct {
 	assumedVariadic map[string]bool       // a clause-less variadic `assume func`, by its unsuffixed name
 	assumedNoop     map[string]bool       // foreignObjKey of a shipped clause-less assume that changes nothing
 	results         map[string]int        // function -> how many results it returns
-	boxed           map[string]string     // addressed variable -> its cell field, inside one function
+	boxed           map[string]string       // addressed variable -> its cell field, inside one function
+	cellAllocObj    map[types.Object]bool   // Go objects whose cell was already allocated in this body
+	sliceAssertTags map[string]bool         // tagKeys of slice types appearing in type assertions (lazy)
 	boxedStruct     map[string]string     // addressed struct variable -> its struct name
 	boxCell         map[string]string     // where a captured boxed struct lives, inside a literal
 	boxedArr        map[string]boxArr     // sliced local array -> its element shape, inside one function
@@ -269,7 +271,8 @@ type translator struct {
 	grantParams map[string]bool            // an entry's formals, while refuseAliasedGlobalGrants runs
 	grantPreds  []string                   // predicates being expanded by predFootprint, outermost first
 	grantRecHit map[string]bool            // a predicate predFootprint re-entered: it is recursive
-	globalShare map[string]bool            // a reference global some store may alias with another (not fresh-only)
+	globalShare     map[string]bool        // a reference global some store may alias with another (not fresh-only)
+	globalAddressed map[string]bool        // a package global whose address (&g) is taken somewhere in the package
 	writtenFields map[string]bool          // struct Viper field key (`S_f`) written or addressed after allocation
 	globalUse   map[string]map[string]bool // method -> globals it touches directly
 	globalWrite map[string]map[string]bool // method -> globals it writes directly
@@ -417,6 +420,7 @@ type translator struct {
 	ptFuncs map[string]*gnolang.FuncDecl // own functions, by Viper name
 	ptTi    map[string]*typeIndex        // own functions, by Viper name -> their file's types
 	ptFiles []*gnolang.FileNode          // the walked files, for the completeness test
+	pkgFiles []*gnolang.FileNode         // all parsed files of the package, for confinedGlobal analysis
 	tb      *typeBound                   // the type bound over the same package (typebound.go)
 	shared  []sharedCell
 

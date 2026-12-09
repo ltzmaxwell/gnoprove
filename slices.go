@@ -7,6 +7,7 @@ package main
 
 import (
 	"fmt"
+	"go/ast"
 	"go/types"
 	"hash/fnv"
 	"strconv"
@@ -203,7 +204,39 @@ func (t *translator) makeSlice(call *gnolang.CallExpr, pre *[]string, indent str
 	if len(call.Args) > 2 {
 		capacity = t.expr(call.Args[2], pre, indent)
 	}
-	return t.allocSlice(length, capacity, field, pre, indent)
+	tmp := t.allocSlice(length, capacity, field, pre, indent)
+	t.inhaleSliceTag(tmp, t.ti.at(call.GetSpan()), pre, indent)
+	return tmp
+}
+
+// inhaleSliceTag records the dynamic type tag of a freshly allocated slice
+// header when that slice type appears in a type assertion in this package.
+func (t *translator) inhaleSliceTag(tmp string, typ types.Type, pre *[]string, indent string) {
+	if typ == nil || t.ti == nil {
+		return
+	}
+	if t.sliceAssertTags == nil {
+		t.sliceAssertTags = map[string]bool{}
+		for _, gf := range t.ti.goFiles {
+			ast.Inspect(gf, func(n ast.Node) bool {
+				ta, ok := n.(*ast.TypeAssertExpr)
+				if !ok || ta.Type == nil {
+					return true
+				}
+				if ty := t.ti.goInfo.TypeOf(ta.Type); ty != nil {
+					if _, isSl := ty.Underlying().(*types.Slice); isSl {
+						if k := t.tagKey(ty); k != "" {
+							t.sliceAssertTags[k] = true
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	if k := t.tagKey(typ); k != "" && t.sliceAssertTags[k] {
+		*pre = append(*pre, fmt.Sprintf("%sinhale typeOf(%s) == %d", indent, tmp, t.tagOf(k)))
+	}
 }
 
 // makeMap allocates an empty map: an object holding Viper's own Map, so
@@ -605,6 +638,7 @@ func (t *translator) sliceLit(x *gnolang.CompositeLitExpr, typ *types.Slice, pre
 
 	size := strconv.Itoa(n)
 	tmp := t.allocSlice(size, size, field, pre, indent)
+	t.inhaleSliceTag(tmp, typ, pre, indent)
 	structVal := isStructValue(elemTypeOf(typ))
 	for i, v := range values {
 		if structVal {

@@ -120,6 +120,10 @@ func (t *translator) constGlobal(name string, goTyp types.Type) string {
 				name, flat, typ)
 			t.premises = append(t.premises, name+" is not nil (errors.New never returns it)")
 			t.notNilFlat = append(t.notNilFlat, [2]string{name, flat})
+		} else if goTyp != nil {
+			if arr, ok := nonNil(goTyp).Underlying().(*types.Array); ok && strings.HasPrefix(typ, "Seq[") {
+				decl += fmt.Sprintf("  ensures |result| == %d\n", arr.Len())
+			}
 		}
 		t.extern[flat] = decl
 		t.externOrder = append(t.externOrder, flat)
@@ -616,8 +620,16 @@ func (t *translator) globalPathTermsFor(method, name string) []string {
 // calleePathTermsFor is the field permissions a declared callee's contract
 // asks of a package-variable actual (T119), by caller method and global.
 func (t *translator) calleePathTermsFor(method, name string) []string {
+	terms := t.calleePathTerms[method][name]
+	if len(terms) == 0 {
+		return nil
+	}
+	cov := t.invCovered(method)
 	var out []string
-	for _, p := range t.calleePathTerms[method][name] {
+	for _, p := range terms {
+		if cov[p.loc] {
+			continue
+		}
 		share := ", 1/2"
 		if p.write {
 			share = ""
@@ -996,12 +1008,22 @@ func (t *translator) globalSliceFields(name, share string) []string {
 		return nil
 	}
 	loc := globalLoc(name)
-	return []string{
+	out := []string{
 		"acc(" + loc + ".slice_arr" + share + ")",
 		"acc(" + loc + ".slice_off" + share + ")",
 		"acc(" + loc + ".slice_len" + share + ")",
 		"acc(" + loc + ".slice_cap" + share + ")",
 	}
+	if share == "" {
+		if ef := t.sliceElem(v.Type()); ef != "" {
+			q := t.bound()
+			out = append(out,
+				loc+".slice_off >= 0 && 0 <= "+loc+".slice_len && "+loc+".slice_len <= "+loc+".slice_cap",
+				fmt.Sprintf("(forall %s: Int :: { aloc(%s.slice_arr, %s) } %s.slice_off <= %s && %s < %s.slice_off + %s.slice_cap ==> acc(aloc(%s.slice_arr, %s).%s))",
+					q, loc, q, loc, q, q, loc, loc, loc, q, ef))
+		}
+	}
+	return out
 }
 
 // globalStructFields is permission to the fields of the object a struct
@@ -1041,8 +1063,12 @@ func (t *translator) globalStructFields(name, share string) []string {
 // function it has always been, which keeps its non-nil premise and
 // leaves every contract that does not touch it exactly as written.
 func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
+	t.pkgFiles = files
 	addressed := map[string]bool{}
-	defer func() { t.opaqueGlobals(files, srcs, tis, addressed) }()
+	defer func() {
+		t.globalAddressed = addressed
+		t.opaqueGlobals(files, srcs, tis, addressed)
+	}()
 	t.untranslatedWrites(tis)
 	for i, fn := range files {
 		t.lines, t.ti = srcs[i], tis[i]
@@ -1144,10 +1170,14 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 					}
 				}
 			case *gnolang.SelectorExpr:
-				// x.M with a pointer receiver takes &x, called or not
+				// x.M with a pointer receiver takes &x only when x is not already a pointer.
 				if t.pointerReceiver(x) {
 					t.noteGlobalCell(x.X)
-					addressedName(x.X, addressed)
+					if typ := t.ti.at(x.X.GetSpan()); typ == nil {
+						addressedName(x.X, addressed)
+					} else if _, isPtr := typ.Underlying().(*types.Pointer); !isPtr {
+						addressedName(x.X, addressed)
+					}
 				}
 			case *gnolang.RefExpr:
 				t.noteGlobalCell(x.X)
@@ -1337,8 +1367,18 @@ func writeSites(n ast.Node, info *types.Info) []ast.Expr {
 }
 
 func addressedName(e gnolang.Expr, into map[string]bool) {
-	if n, ok := e.(*gnolang.NameExpr); ok {
-		into[string(n.Name)] = true
+	for {
+		switch x := e.(type) {
+		case *gnolang.NameExpr:
+			into[string(x.Name)] = true
+			return
+		case *gnolang.SelectorExpr:
+			e = x.X
+		case *gnolang.IndexExpr:
+			e = x.X
+		default:
+			return
+		}
 	}
 }
 

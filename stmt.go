@@ -11,6 +11,7 @@ import (
 	"maps"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -479,7 +480,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 					t.defineBoxedArr(&b, indent, string(name.Name), ba, src, true)
 					continue
 				}
-				if !t.allocCell(&b, indent, string(name.Name)) {
+				if !t.allocCell(&b, indent, string(name.Name), name.GetSpan()) {
 					t.declare(&b, indent, ident(string(name.Name)), typ)
 				}
 				// Where the zero value is written: a variable whose address
@@ -488,7 +489,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				var slot []string
 				target := t.expr(&name, &slot, indent)
 				writeAll(&b, slot)
-				if n := arrayLenOf(vd.Type); n >= 0 && i >= len(vd.Values) {
+				if n := t.arrayLenOfExpr(vd.Type); n >= 0 && i >= len(vd.Values) {
 					fmt.Fprintf(&b, "%sinhale |%s| == %d\n", indent, target, n)
 				}
 				// A nil slice has length and capacity zero, and appending to
@@ -774,6 +775,7 @@ func (t *translator) forStmt(x *gnolang.ForStmt, indent string, fd *gnolang.Func
 	var b strings.Builder
 	spec := t.loopSpec
 	t.loopSpec = nil
+	hasAuthorSpec := len(spec) > 0
 	t.pushLoop(t.loopSnapshot(x.GetSpan()))
 
 	if x.Init != nil {
@@ -798,6 +800,9 @@ func (t *translator) forStmt(x *gnolang.ForStmt, indent string, fd *gnolang.Func
 		}
 	}
 	spec = t.withGlobals(append(append(envInv, spec...), t.ownedLoopInvariants(x.Body, fd)...), fd)
+	if autoInv := t.forAutoInvariants(&b, indent, x, !hasAuthorSpec, envInv); len(autoInv) > 0 {
+		spec = append(spec, autoInv...)
+	}
 	// A snapshot forget inside ANY loop is unsupported, whatever permission
 	// the function or the loop carries: the crash is not a spelling (T254).
 	t.loopQuant++
@@ -846,6 +851,307 @@ func (t *translator) forStmt(x *gnolang.ForStmt, indent string, fd *gnolang.Func
 	t.popLoop(&b, indent)
 	t.popFrame()
 	return b.String()
+}
+
+// forAutoInvariants infers sound, Viper-verified loop invariants for unannotated
+// `for` loops:
+//   - simple monotonic index counter (`for i := c; ...; i++` / `i += k` -> `0 <= i`
+//     plus `i % k == 0` when c == 0 and step is constant k > 1;
+//     `for i := c; ...; i--` / `i -= k` -> `i <= c`;
+//     `for ; ...; i++` -> `0 <= i`) when the loop body never moves the counter in
+//     the opposite direction and indexes with `i`;
+//   - fixed-size value-array lengths (`|a| == N`) for local array variables
+//     assigned inside the loop body, since a Go array's length never changes;
+//   - local slice header & element ownership for fresh local slices mutated via
+//     `s = append(s, ...)` inside the loop;
+//   - string length bound `|s| <= MaxInt64` for loops that reslice a string `s = s[:len(s)-1]`.
+func (t *translator) forAutoInvariants(b *strings.Builder, indent string, x *gnolang.ForStmt, noAuthorSpec bool, existing []string) []string {
+	var inv []string
+	var arrNames []string
+	arrLen := map[string]int64{}
+	var appendSlices []string
+	appendSliceElem := map[string]string{}
+	var shrinkStrs []string
+	shrinkStrSeen := map[string]bool{}
+	existingText := strings.Join(existing, "\n")
+
+	for _, s := range x.Body {
+		gnolang.Transcribe(s, func(_ []gnolang.Node, _ gnolang.TransField, _ int, cur gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return cur, gnolang.TRANS_CONTINUE
+			}
+			if _, isLit := cur.(*gnolang.FuncLitExpr); isLit {
+				return cur, gnolang.TRANS_SKIP
+			}
+			if as, ok := cur.(*gnolang.AssignStmt); ok {
+				for idx, lhs := range as.Lhs {
+					var name string
+					switch l := lhs.(type) {
+					case *gnolang.NameExpr:
+						name = string(l.Name)
+					case *gnolang.IndexExpr:
+						if ne, ok := l.X.(*gnolang.NameExpr); ok {
+							name = string(ne.Name)
+						}
+					}
+					if name == "" || name == "_" {
+						continue
+					}
+					if _, boxed := t.boxed[name]; boxed {
+						continue
+					}
+					if _, barr := t.boxedArr[name]; barr {
+						continue
+					}
+					if _, isGlob := t.globals[name]; isGlob {
+						continue
+					}
+					vn := ident(name)
+					if r, ok := t.rename[name]; ok {
+						vn = r
+					}
+					// Local slice appended via `s = append(s, ...)`
+					if noAuthorSpec && as.Op == gnolang.ASSIGN && idx < len(as.Rhs) {
+						if _, isName := lhs.(*gnolang.NameExpr); isName && t.types[vn] == "Ref" {
+							if call, ok := as.Rhs[idx].(*gnolang.CallExpr); ok {
+								if fn, ok := call.Func.(*gnolang.NameExpr); ok && fn.Name == "append" && len(call.Args) >= 1 {
+									if a0, ok := call.Args[0].(*gnolang.NameExpr); ok && string(a0.Name) == name {
+										if !strings.Contains(existingText, vn+".slice_arr") {
+											for _, gt := range t.localGo[name] {
+												if isSliceType(gt) {
+													if elem := t.sliceElem(gt); elem != "" {
+														if _, seen := appendSliceElem[vn]; !seen {
+															appendSliceElem[vn] = elem
+															appendSlices = append(appendSlices, vn)
+														}
+														break
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+						// String resliced in place: `f = f[:...]`
+						if _, isName := lhs.(*gnolang.NameExpr); isName && t.types[vn] == "Seq[Int]" {
+							if sl, ok := as.Rhs[idx].(*gnolang.SliceExpr); ok {
+								if sx, ok := sl.X.(*gnolang.NameExpr); ok && string(sx.Name) == name {
+									if !shrinkStrSeen[vn] {
+										shrinkStrSeen[vn] = true
+										shrinkStrs = append(shrinkStrs, vn)
+									}
+								}
+							}
+						}
+					}
+					if !strings.HasPrefix(t.types[vn], "Seq[") {
+						continue
+					}
+					for _, gt := range t.localGo[name] {
+						if arr, ok := nonNil(gt).Underlying().(*types.Array); ok {
+							if _, seen := arrLen[vn]; !seen {
+								arrLen[vn] = arr.Len()
+								arrNames = append(arrNames, vn)
+							}
+							break
+						}
+					}
+				}
+			}
+			return cur, gnolang.TRANS_CONTINUE
+		})
+	}
+	sort.Strings(arrNames)
+	for _, vn := range arrNames {
+		inv = append(inv, fmt.Sprintf("invariant |%s| == %d", vn, arrLen[vn]))
+	}
+	sort.Strings(appendSlices)
+	for _, vn := range appendSlices {
+		inv = append(inv, t.sliceLoopInvariants(b, indent, vn, appendSliceElem[vn], true)...)
+	}
+	sort.Strings(shrinkStrs)
+	for _, vn := range shrinkStrs {
+		inv = append(inv, fmt.Sprintf("invariant |%s| <= 9223372036854775807", vn))
+	}
+
+	if !noAuthorSpec {
+		return inv
+	}
+
+	// Determine candidate loop counter from x.Init (`i := c`) or x.Post (`i++`/`i += k`).
+	var name string
+	var initVal int64 = -1
+	hasInit := false
+	if as, ok := x.Init.(*gnolang.AssignStmt); ok && len(as.Lhs) == 1 && len(as.Rhs) == 1 {
+		if ne, ok := as.Lhs[0].(*gnolang.NameExpr); ok && ne.Name != "" && ne.Name != "_" {
+			if v, ok := nonNegIntLit(as.Rhs[0]); ok {
+				name = string(ne.Name)
+				initVal = v
+				hasInit = true
+			}
+		}
+	} else if x.Init == nil && x.Post != nil {
+		if inc, ok := x.Post.(*gnolang.IncDecStmt); ok && inc.Op == gnolang.INC {
+			if ne, ok := inc.X.(*gnolang.NameExpr); ok && ne.Name != "" && ne.Name != "_" {
+				name = string(ne.Name)
+			}
+		}
+	}
+	if name == "" {
+		return inv
+	}
+	if _, boxed := t.boxed[name]; boxed {
+		return inv
+	}
+	if _, isGlob := t.globals[name]; isGlob {
+		return inv
+	}
+	vn := ident(name)
+	if r, ok := t.rename[name]; ok {
+		vn = r
+	}
+	if t.types[vn] != "Int" {
+		return inv
+	}
+	dir := 0      // 0=unset, +1=up, -1=down, 2=mixed/unknown
+	step := int64(0) // constant positive step when every update is += k (0=unset, -1=varied)
+	checkMut := func(n gnolang.Node) {
+		if n == nil || dir == 2 {
+			return
+		}
+		gnolang.Transcribe(n, func(_ []gnolang.Node, _ gnolang.TransField, _ int, cur gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER || dir == 2 {
+				return cur, gnolang.TRANS_CONTINUE
+			}
+			if _, isLit := cur.(*gnolang.FuncLitExpr); isLit {
+				return cur, gnolang.TRANS_SKIP
+			}
+			switch s := cur.(type) {
+			case *gnolang.IncDecStmt:
+				if id, ok := s.X.(*gnolang.NameExpr); ok && string(id.Name) == name {
+					d := 1
+					if s.Op == gnolang.DEC {
+						d = -1
+					}
+					if dir == 0 || dir == d {
+						dir = d
+					} else {
+						dir = 2
+					}
+					if d == 1 {
+						if step == 0 || step == 1 {
+							step = 1
+						} else {
+							step = -1
+						}
+					}
+				}
+			case *gnolang.AssignStmt:
+				for i, lhs := range s.Lhs {
+					id, ok := lhs.(*gnolang.NameExpr)
+					if !ok || string(id.Name) != name {
+						continue
+					}
+					if s.Op == gnolang.ADD_ASSIGN && i < len(s.Rhs) {
+						if k, ok := nonNegIntLit(s.Rhs[i]); ok && k >= 0 {
+							if dir == 0 || dir == 1 {
+								dir = 1
+								if k > 0 {
+									if step == 0 || step == k {
+										step = k
+									} else {
+										step = -1
+									}
+								}
+								continue
+							}
+						}
+					}
+					if s.Op == gnolang.SUB_ASSIGN && i < len(s.Rhs) {
+						if k, ok := nonNegIntLit(s.Rhs[i]); ok && k >= 0 {
+							if dir == 0 || dir == -1 {
+								dir = -1
+								continue
+							}
+						}
+					}
+					dir = 2
+				}
+			}
+			return cur, gnolang.TRANS_CONTINUE
+		})
+	}
+	checkMut(x.Post)
+	for _, s := range x.Body {
+		checkMut(s)
+	}
+	if dir == 1 && loopIndexesVar(x, name) {
+		if hasInit && initVal == 0 && step > 1 {
+			inv = append(inv, fmt.Sprintf("invariant 0 <= %s && %s %% %d == 0", vn, vn, step))
+		} else {
+			inv = append(inv, fmt.Sprintf("invariant 0 <= %s", vn))
+		}
+	} else if dir == -1 && hasInit && loopIndexesVar(x, name) {
+		inv = append(inv, fmt.Sprintf("invariant %s <= %d", vn, initVal))
+	}
+	return inv
+}
+
+func nonNegIntLit(e gnolang.Expr) (int64, bool) {
+	lit, ok := e.(*gnolang.BasicLitExpr)
+	if !ok || lit.Kind != gnolang.INT {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(lit.Value, 10, 64)
+	if err != nil || v < 0 {
+		return 0, false
+	}
+	return v, true
+}
+
+func loopIndexesVar(x *gnolang.ForStmt, name string) bool {
+	found := false
+	check := func(n gnolang.Node) {
+		if n == nil || found {
+			return
+		}
+		gnolang.Transcribe(n, func(_ []gnolang.Node, _ gnolang.TransField, _ int, cur gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER || found {
+				return cur, gnolang.TRANS_CONTINUE
+			}
+			if _, isLit := cur.(*gnolang.FuncLitExpr); isLit {
+				return cur, gnolang.TRANS_SKIP
+			}
+			if ix, ok := cur.(*gnolang.IndexExpr); ok {
+				if usesVar(ix.Index, name) {
+					found = true
+				}
+			}
+			return cur, gnolang.TRANS_CONTINUE
+		})
+	}
+	check(x.Cond)
+	for _, s := range x.Body {
+		check(s)
+	}
+	return found
+}
+
+func usesVar(e gnolang.Expr, name string) bool {
+	if e == nil {
+		return false
+	}
+	found := false
+	gnolang.Transcribe(e, func(_ []gnolang.Node, _ gnolang.TransField, _ int, cur gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if stage == gnolang.TRANS_ENTER {
+			if id, ok := cur.(*gnolang.NameExpr); ok && string(id.Name) == name {
+				found = true
+			}
+		}
+		return cur, gnolang.TRANS_CONTINUE
+	})
+	return found
 }
 
 // settleKept decides a loop's kept-value invariants: a body that lends the
@@ -1148,6 +1454,28 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	// is stated here: indexing a sequence needs it and nobody else will say
 	// it. After the author's, which may be what frames the subject.
 	fmt.Fprintf(&b, "%s  invariant 0 <= %s\n", indent, index)
+	// When the author supplied a permission invariant naming the range subject
+	// (e.g. readsAll(rs.Roles, 1/4)), tie the compiler-generated snapshot temp
+	// and frozen length back to that subject if the body does not reassign it.
+	// Without this, Viper cannot connect tmpN.slice_arr to rs.Roles.slice_arr
+	// inside the loop body because the author cannot name tmpN.
+	if !isArray && !isStr && !carriedSubj && specHasPerm(spec) && subjectPath != "" && subject != subjectPath && !t.adtDestructor(subjectPath) && !bodyReassignsPath(x.Body, x.X) {
+		hasSubj, hasLen := false, false
+		for _, inv := range spec {
+			if strings.Contains(inv, subjectPath) {
+				hasSubj = true
+			}
+			if strings.Contains(inv, subjectPath+".slice_len") {
+				hasLen = true
+			}
+		}
+		if hasSubj {
+			fmt.Fprintf(&b, "%s  invariant %s == %s\n", indent, subject, subjectPath)
+			if frozenLen != "" && hasLen {
+				fmt.Fprintf(&b, "%s  invariant %s == %s.slice_len\n", indent, frozenLen, subject)
+			}
+		}
+	}
 	fmt.Fprintf(&b, "%s{\n", indent)
 
 	for _, w := range [][2]interface{}{{assignKey, index}, {assignVal, element}} {
@@ -1167,10 +1495,15 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	if x.Value != nil && !assignForm {
 		if name, ok := x.Value.(*gnolang.NameExpr); ok && name.Name != "_" {
 			vtype := "Int"
+			var elemGo types.Type
 			if arr, ok := typ.Underlying().(*types.Array); ok {
-				vtype = t.viperOf(arr.Elem())
+				elemGo = arr.Elem()
+				vtype = t.viperOf(elemGo)
 			} else if sl, ok := typ.Underlying().(*types.Slice); ok {
-				vtype = t.viperOf(sl.Elem())
+				elemGo = sl.Elem()
+				vtype = t.viperOf(elemGo)
+			} else if isStr {
+				elemGo = types.Typ[types.Rune]
 			}
 			// Through ident, like every other name: a loop variable
 			// called `elem` or `set` is a Viper keyword, and declaring it
@@ -1178,6 +1511,12 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 			// referring to something that was never declared.
 			v := ident(string(name.Name))
 			t.locals[v], t.types[v] = true, vtype
+			if elemGo != nil {
+				if t.localGo == nil {
+					t.localGo = map[string][]types.Type{}
+				}
+				t.localGo[string(name.Name)] = append(t.localGo[string(name.Name)], elemGo)
+			}
 			fmt.Fprintf(&b, "%s  var %s: %s\n", indent, v, vtype)
 			fmt.Fprintf(&b, "%s  %s := %s\n", indent, v, element)
 			// A slice's array element is a sequence the type sizes.
@@ -2186,6 +2525,36 @@ func (t *translator) boxLoopInvariants(b *strings.Builder, indent string) []stri
 		inv = append(inv, fmt.Sprintf("invariant %s ==> %s", v, strings.Join(held, " && ")))
 	}
 	return inv
+}
+
+// bodyReassignsPath reports whether body directly assigns to the path named by
+// target (e.g. `rs.Roles = ...` or `s = ...`), used to guard tying a range
+// snapshot temp back to its source expression under an explicit loop invariant.
+func bodyReassignsPath(body gnolang.Body, target gnolang.Expr) bool {
+	want := namePath(target)
+	if want == "" {
+		return true
+	}
+	found := false
+	for _, st := range body {
+		gnolang.Transcribe(st, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node,
+			stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			as, ok := n.(*gnolang.AssignStmt)
+			if !ok {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			for _, l := range as.Lhs {
+				if namePath(l) == want {
+					found = true
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	return found
 }
 
 // sliceLoopInvariants carries a range-over-slice subject's permission through

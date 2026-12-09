@@ -974,9 +974,10 @@ func (t *translator) classifyCall(call *gnolang.CallExpr, own map[string]string,
 	if sig != nil && sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
 		return "", "calls " + text + " (an interface method)"
 	}
-	// A shipped clause-less assume for exactly this Go object: the call
-	// changes nothing, so it is a library call, not an opaque one (T250).
-	if t.assumedNoop[foreignObjKey(obj)] {
+	// A shipped clause-less assume for exactly this Go object (or an explicitly
+	// `use`d inert variadic assume from a non-realm package): the call changes
+	// nothing, so it is a library call, not an opaque one (T250).
+	if t.assumedNoop[foreignObjKey(obj)] || t.isInertVariadicAssume(obj, sig) {
 		return "", ""
 	}
 	if obj.Pkg() == t.ti.pkg {
