@@ -253,3 +253,50 @@ func F() int {
 		t.Errorf("expected error for sidecar loop mismatch, got tr.errs=%v", tr.errs)
 	}
 }
+
+func TestAssumeFuncSliceResultBounds(t *testing.T) {
+	dir := t.TempDir()
+	targetPath := filepath.Join(dir, "sliceassume.gno")
+	specPath := filepath.Join(dir, "sliceassume.spec.gno")
+
+	targetSrc := `package sliceassume
+
+import "strings"
+
+func SplitIt(s string) []string {
+	return strings.Split(s, ",")
+}
+`
+	specSrc := `package sliceassume
+
+/*@
+assume func strings.Split(s string, sep string) []string
+  ensures result != nil && readsAll(result, 1/2)
+@*/
+
+// @ ensures result != nil && readsAll(result, 1/2)
+func SplitIt(s string) []string
+`
+	if err := os.WriteFile(targetPath, []byte(targetSrc), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(specPath, []byte(specSrc), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	orig := sidecarSpecFlag
+	sidecarSpecFlag = specPath
+	defer func() { sidecarSpecFlag = orig }()
+
+	vpr, tr, err := translatePackage([]string{targetPath}, false)
+	if err != nil {
+		t.Fatalf("translatePackage failed: %v", err)
+	}
+	if len(tr.errs) > 0 {
+		t.Fatalf("unexpected translator errors: %v", tr.errs)
+	}
+	want := "res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap"
+	if !strings.Contains(vpr, want) {
+		t.Errorf("expected assume func slice result to carry header bounds %q, got:\n%s", want, vpr)
+	}
+}

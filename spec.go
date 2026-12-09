@@ -48,6 +48,9 @@ type specScope struct {
 	// True while translating a predicate body (which has no method-entry
 	// parameter-bounds inhale, so acc(slice) carries slice header bounds).
 	inPred bool
+	// True while translating an `assume func` contract (whose slice return
+	// values have no method-entry inhale for callers).
+	inAssume bool
 	// Quantifier variables: never a body local, even in a ghost statement.
 	bound map[string]bool
 }

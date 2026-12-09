@@ -1409,7 +1409,7 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 					accTerm(name+".slice_off", perm),
 					accTerm(name+".slice_len", perm),
 					accTerm(name+".slice_cap", perm))
-				if strings.HasPrefix(name, "glob_") || strings.HasPrefix(name, "globals().glob_") || s.inBody || (s.sc != nil && s.sc.inPred) {
+				if strings.HasPrefix(name, "glob_") || strings.HasPrefix(name, "globals().glob_") || s.inBody || (s.sc != nil && (s.sc.inPred || (s.sc.inAssume && (name == "res0" || strings.HasPrefix(name, "result"))))) {
 					return fmt.Sprintf("%s && %s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap",
 						hdr, name, name, name, name)
 				}
