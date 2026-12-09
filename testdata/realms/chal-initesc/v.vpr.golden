@@ -312,16 +312,14 @@ method init(top: Int)
 {
   var x_c: Ref
   var tmp0: Ref
-  var tmp7: Bool
-  var tmp8: Bool
+  var tmp5: Bool
+  var tmp6: Bool
   var held1: Perm
   var held2: Perm
+  var tmp7: Bool
+  var tmp8: Bool
   var held3: Perm
-  var tmp9: Bool
-  var tmp10: Bool
   var held4: Perm
-  var held5: Perm
-  var held6: Perm
   x_c := new(ptr_Int)
   inhale rlm(x_c) == 1
   x_c.ptr_Int := 0
@@ -329,6 +327,33 @@ method init(top: Int)
   inhale closureTag(tmp0) == 1
   tmp0.lit1_env_x := x_c
   fold ClosureEnv(tmp0)
+  tmp5 := perm(ClosureEnv(tmp0)) == none && perm(tmp0.lit1_env_x) >= 1/2
+  if (tmp5) {
+    fold ClosureEnv(tmp0)
+  }
+  tmp6 := perm(ClosureEnv(tmp0)) > none
+  if (tmp6) {
+    exhale ClosureEnv(tmp0)
+  }
+  chalinitc1_SetClosure(tmp0)
+  if (tmp6) {
+    inhale ClosureEnv(tmp0)
+  }
+  if (tmp5) {
+    unfold ClosureEnv(tmp0)
+  }
+  slot_reentry()
+  held1 := perm(x_c.ptr_Int)
+  exhale acc(x_c.ptr_Int, held1) // opaque call: only private locals keep their facts
+  inhale acc(x_c.ptr_Int, held1)
+  held2 := perm(globals().glob_seen)
+  exhale acc(globals().glob_seen, held2) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_seen, held2)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  unfold ClosureEnv(tmp0)
+  x_c.ptr_Int := 1
   tmp7 := perm(ClosureEnv(tmp0)) == none && perm(tmp0.lit1_env_x) >= 1/2
   if (tmp7) {
     fold ClosureEnv(tmp0)
@@ -337,7 +362,7 @@ method init(top: Int)
   if (tmp8) {
     exhale ClosureEnv(tmp0)
   }
-  chalinitc1_SetClosure(tmp0)
+  chalinitc2_Run()
   if (tmp8) {
     inhale ClosureEnv(tmp0)
   }
@@ -345,45 +370,12 @@ method init(top: Int)
     unfold ClosureEnv(tmp0)
   }
   slot_reentry()
-  held1 := perm(globals().glob_seen)
-  exhale acc(globals().glob_seen, held1) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_seen, held1)
-  held2 := perm(x_c.ptr_Int)
-  exhale acc(x_c.ptr_Int, held2) // opaque call: only private locals keep their facts
-  inhale acc(x_c.ptr_Int, held2)
-  held3 := perm(globals().glob_seen)
-  exhale acc(globals().glob_seen, held3) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_seen, held3)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp0)
-  x_c.ptr_Int := 1
-  tmp9 := perm(ClosureEnv(tmp0)) == none && perm(tmp0.lit1_env_x) >= 1/2
-  if (tmp9) {
-    fold ClosureEnv(tmp0)
-  }
-  tmp10 := perm(ClosureEnv(tmp0)) > none
-  if (tmp10) {
-    exhale ClosureEnv(tmp0)
-  }
-  chalinitc2_Run()
-  if (tmp10) {
-    inhale ClosureEnv(tmp0)
-  }
-  if (tmp9) {
-    unfold ClosureEnv(tmp0)
-  }
-  slot_reentry()
+  held3 := perm(x_c.ptr_Int)
+  exhale acc(x_c.ptr_Int, held3) // opaque call: only private locals keep their facts
+  inhale acc(x_c.ptr_Int, held3)
   held4 := perm(globals().glob_seen)
-  exhale acc(globals().glob_seen, held4) // a call through an interface can re-enter and change this
+  exhale acc(globals().glob_seen, held4) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_seen, held4)
-  held5 := perm(x_c.ptr_Int)
-  exhale acc(x_c.ptr_Int, held5) // opaque call: only private locals keep their facts
-  inhale acc(x_c.ptr_Int, held5)
-  held6 := perm(globals().glob_seen)
-  exhale acc(globals().glob_seen, held6) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_seen, held6)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))

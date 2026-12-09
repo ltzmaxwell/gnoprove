@@ -1144,10 +1144,10 @@ function strLit_0281dc108eafe78a(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l75(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l75(sk, i) } opqP_opq_l75(sk, i) >= none }
-  function opqP_opq_l392(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l392(sk, i) } opqP_opq_l392(sk, i) >= none }
+  function opqP_opq_l77(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l77(sk, i) } opqP_opq_l77(sk, i) >= none }
+  function opqP_opq_l398(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l398(sk, i) } opqP_opq_l398(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1166,18 +1166,6 @@ field base64_Encoding_encode: Seq[Int]
 field base64_Encoding_decodeMap: Seq[Int]
 field base64_Encoding_padChar: Int
 field base64_Encoding_strict: Bool
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
-// base64_Encoding_EncodeToString, declared in package base64: no contract, so it promises nothing
-method base64_Encoding_EncodeToString(a0: Ref, a1: Ref)
-  returns (r0: Seq[Int])
-// ufmt_Sprintf_3, declared in package ufmt: no contract, so it promises nothing
-method ufmt_Sprintf_3(a0: Seq[Int], a1: Ref, a2: Ref)
-  returns (r0: Seq[Int])
-// ufmt_Sprintf_4, declared in package ufmt: no contract, so it promises nothing
-method ufmt_Sprintf_4(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref)
-  returns (r0: Seq[Int])
 // BaseAttrs by value, seen as an interface: an injective bridge
 domain Box_BaseAttrs {
   function box_BaseAttrs(v: BaseAttrs_v): Ref
@@ -1248,6 +1236,18 @@ domain Box_Text {
   axiom { forall v: Text_v :: {box_Text(v)} unbox_Text(box_Text(v)) == v }
   axiom { forall v: Text_v :: {box_Text(v)} typeOf(box_Text(v)) == 11 }
 }
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
+// base64_Encoding_EncodeToString, declared in package base64: no contract, so it promises nothing
+method base64_Encoding_EncodeToString(a0: Ref, a1: Ref)
+  returns (r0: Seq[Int])
+// ufmt_Sprintf_3, declared in package ufmt: no contract, so it promises nothing
+method ufmt_Sprintf_3(a0: Seq[Int], a1: Ref, a2: Ref)
+  returns (r0: Seq[Int])
+// ufmt_Sprintf_4, declared in package ufmt: no contract, so it promises nothing
+method ufmt_Sprintf_4(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref)
+  returns (r0: Seq[Int])
 // ufmt_Sprintf_6, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_6(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref, a4: Ref, a5: Ref)
   returns (r0: Seq[Int])
@@ -1311,116 +1311,986 @@ method Canvas_WithViewBox(c: Ref, x: Int, y: Int, width: Int, height: Int) retur
   res0 := c
 }
 
+method Canvas_Render(c: Canvas_v, alt: Seq[Int]) returns (res0: Seq[Int])
+  requires acc(Tree(c.Canvas_v_Style), 1/2)
+  ensures acc(Tree(c.Canvas_v_Style), 1/2)
+  ensures |res0| > 0
+{
+  var tmp8: Ref
+  var tmp9: Seq[Int]
+  var held10: Perm
+  var held68: Perm
+  var tmp69: Ref
+  var tmp71: Seq[Int]
+  var opqh72: Ref
+  var opqh73: Int
+  var opqh74: Int
+  var opqh75: Int
+  var opqg76: Bool
+  var opqs77: Ref
+  var held78: Perm
+  var held136: Perm
+  var base64SVG: Seq[Int]
+  var tmp137: Seq[Int]
+  inhale inI64(c.Canvas_v_Width)
+  inhale inI64(c.Canvas_v_Height)
+  tmp8 := base64_StdEncoding()
+  tmp9 := Canvas_String(c)
+  slot_reentry()
+  held10 := perm(Tree(c.Canvas_v_Style))
+  exhale acc(Tree(c.Canvas_v_Style), held10) // a call through an interface can re-enter and change this
+  if (held10 > none) { inhale acc(Tree(c.Canvas_v_Style), held10) }
+  label opq_f11
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Class } acc(hr0.BaseAttrs_Class, perm(hr0.BaseAttrs_Class)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Class } acc(hr0.BaseAttrs_Class, old[opq_f11](perm(hr0.BaseAttrs_Class)))
+  label opq_f12
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_ID } acc(hr0.BaseAttrs_ID, perm(hr0.BaseAttrs_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_ID } acc(hr0.BaseAttrs_ID, old[opq_f12](perm(hr0.BaseAttrs_ID)))
+  label opq_f13
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Opacity } acc(hr0.BaseAttrs_Opacity, perm(hr0.BaseAttrs_Opacity)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Opacity } acc(hr0.BaseAttrs_Opacity, old[opq_f13](perm(hr0.BaseAttrs_Opacity)))
+  label opq_f14
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Stroke } acc(hr0.BaseAttrs_Stroke, perm(hr0.BaseAttrs_Stroke)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Stroke } acc(hr0.BaseAttrs_Stroke, old[opq_f14](perm(hr0.BaseAttrs_Stroke)))
+  label opq_f15
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_StrokeWidth } acc(hr0.BaseAttrs_StrokeWidth, perm(hr0.BaseAttrs_StrokeWidth)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_StrokeWidth } acc(hr0.BaseAttrs_StrokeWidth, old[opq_f15](perm(hr0.BaseAttrs_StrokeWidth)))
+  label opq_f16
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Style } acc(hr0.BaseAttrs_Style, perm(hr0.BaseAttrs_Style)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Style } acc(hr0.BaseAttrs_Style, old[opq_f16](perm(hr0.BaseAttrs_Style)))
+  label opq_f17
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Transform } acc(hr0.BaseAttrs_Transform, perm(hr0.BaseAttrs_Transform)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Transform } acc(hr0.BaseAttrs_Transform, old[opq_f17](perm(hr0.BaseAttrs_Transform)))
+  label opq_f18
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Visibility } acc(hr0.BaseAttrs_Visibility, perm(hr0.BaseAttrs_Visibility)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Visibility } acc(hr0.BaseAttrs_Visibility, old[opq_f18](perm(hr0.BaseAttrs_Visibility)))
+  label opq_f19
+  exhale forall hr0: Ref :: { hr0.Canvas_Elems } acc(hr0.Canvas_Elems, perm(hr0.Canvas_Elems)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Elems } acc(hr0.Canvas_Elems, old[opq_f19](perm(hr0.Canvas_Elems)))
+  label opq_f20
+  exhale forall hr0: Ref :: { hr0.Canvas_Height } acc(hr0.Canvas_Height, perm(hr0.Canvas_Height)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Height } acc(hr0.Canvas_Height, old[opq_f20](perm(hr0.Canvas_Height)))
+  label opq_f21
+  exhale forall hr0: Ref :: { hr0.Canvas_Style } acc(hr0.Canvas_Style, perm(hr0.Canvas_Style)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Style } acc(hr0.Canvas_Style, old[opq_f21](perm(hr0.Canvas_Style)))
+  label opq_f22
+  exhale forall hr0: Ref :: { hr0.Canvas_ViewBox } acc(hr0.Canvas_ViewBox, perm(hr0.Canvas_ViewBox)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_ViewBox } acc(hr0.Canvas_ViewBox, old[opq_f22](perm(hr0.Canvas_ViewBox)))
+  label opq_f23
+  exhale forall hr0: Ref :: { hr0.Canvas_Width } acc(hr0.Canvas_Width, perm(hr0.Canvas_Width)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Width } acc(hr0.Canvas_Width, old[opq_f23](perm(hr0.Canvas_Width)))
+  label opq_f24
+  exhale forall hr0: Ref :: { hr0.Circle_Attr } acc(hr0.Circle_Attr, perm(hr0.Circle_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_Attr } acc(hr0.Circle_Attr, old[opq_f24](perm(hr0.Circle_Attr)))
+  label opq_f25
+  exhale forall hr0: Ref :: { hr0.Circle_CX } acc(hr0.Circle_CX, perm(hr0.Circle_CX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_CX } acc(hr0.Circle_CX, old[opq_f25](perm(hr0.Circle_CX)))
+  label opq_f26
+  exhale forall hr0: Ref :: { hr0.Circle_CY } acc(hr0.Circle_CY, perm(hr0.Circle_CY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_CY } acc(hr0.Circle_CY, old[opq_f26](perm(hr0.Circle_CY)))
+  label opq_f27
+  exhale forall hr0: Ref :: { hr0.Circle_Fill } acc(hr0.Circle_Fill, perm(hr0.Circle_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_Fill } acc(hr0.Circle_Fill, old[opq_f27](perm(hr0.Circle_Fill)))
+  label opq_f28
+  exhale forall hr0: Ref :: { hr0.Circle_R } acc(hr0.Circle_R, perm(hr0.Circle_R)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_R } acc(hr0.Circle_R, old[opq_f28](perm(hr0.Circle_R)))
+  label opq_f29
+  exhale forall hr0: Ref :: { hr0.Ellipse_Attr } acc(hr0.Ellipse_Attr, perm(hr0.Ellipse_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_Attr } acc(hr0.Ellipse_Attr, old[opq_f29](perm(hr0.Ellipse_Attr)))
+  label opq_f30
+  exhale forall hr0: Ref :: { hr0.Ellipse_CX } acc(hr0.Ellipse_CX, perm(hr0.Ellipse_CX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_CX } acc(hr0.Ellipse_CX, old[opq_f30](perm(hr0.Ellipse_CX)))
+  label opq_f31
+  exhale forall hr0: Ref :: { hr0.Ellipse_CY } acc(hr0.Ellipse_CY, perm(hr0.Ellipse_CY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_CY } acc(hr0.Ellipse_CY, old[opq_f31](perm(hr0.Ellipse_CY)))
+  label opq_f32
+  exhale forall hr0: Ref :: { hr0.Ellipse_Fill } acc(hr0.Ellipse_Fill, perm(hr0.Ellipse_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_Fill } acc(hr0.Ellipse_Fill, old[opq_f32](perm(hr0.Ellipse_Fill)))
+  label opq_f33
+  exhale forall hr0: Ref :: { hr0.Ellipse_RX } acc(hr0.Ellipse_RX, perm(hr0.Ellipse_RX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_RX } acc(hr0.Ellipse_RX, old[opq_f33](perm(hr0.Ellipse_RX)))
+  label opq_f34
+  exhale forall hr0: Ref :: { hr0.Ellipse_RY } acc(hr0.Ellipse_RY, perm(hr0.Ellipse_RY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_RY } acc(hr0.Ellipse_RY, old[opq_f34](perm(hr0.Ellipse_RY)))
+  label opq_f35
+  exhale forall hr0: Ref :: { hr0.Group_Attr } acc(hr0.Group_Attr, perm(hr0.Group_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Attr } acc(hr0.Group_Attr, old[opq_f35](perm(hr0.Group_Attr)))
+  label opq_f36
+  exhale forall hr0: Ref :: { hr0.Group_Elems } acc(hr0.Group_Elems, perm(hr0.Group_Elems)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Elems } acc(hr0.Group_Elems, old[opq_f36](perm(hr0.Group_Elems)))
+  label opq_f37
+  exhale forall hr0: Ref :: { hr0.Group_Fill } acc(hr0.Group_Fill, perm(hr0.Group_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Fill } acc(hr0.Group_Fill, old[opq_f37](perm(hr0.Group_Fill)))
+  label opq_f38
+  exhale forall hr0: Ref :: { hr0.Path_Attr } acc(hr0.Path_Attr, perm(hr0.Path_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_Attr } acc(hr0.Path_Attr, old[opq_f38](perm(hr0.Path_Attr)))
+  label opq_f39
+  exhale forall hr0: Ref :: { hr0.Path_D } acc(hr0.Path_D, perm(hr0.Path_D)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_D } acc(hr0.Path_D, old[opq_f39](perm(hr0.Path_D)))
+  label opq_f40
+  exhale forall hr0: Ref :: { hr0.Path_Fill } acc(hr0.Path_Fill, perm(hr0.Path_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_Fill } acc(hr0.Path_Fill, old[opq_f40](perm(hr0.Path_Fill)))
+  label opq_f41
+  exhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, perm(hr0.Polygon_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, old[opq_f41](perm(hr0.Polygon_Attr)))
+  label opq_f42
+  exhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, perm(hr0.Polygon_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, old[opq_f42](perm(hr0.Polygon_Fill)))
+  label opq_f43
+  exhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, perm(hr0.Polygon_Points)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, old[opq_f43](perm(hr0.Polygon_Points)))
+  label opq_f44
+  exhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, perm(hr0.Polygon_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, old[opq_f44](perm(hr0.Polygon_Attr)))
+  label opq_f45
+  exhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, perm(hr0.Polygon_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, old[opq_f45](perm(hr0.Polygon_Fill)))
+  label opq_f46
+  exhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, perm(hr0.Polygon_Points)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, old[opq_f46](perm(hr0.Polygon_Points)))
+  label opq_f47
+  exhale forall hr0: Ref :: { hr0.Rectangle_Attr } acc(hr0.Rectangle_Attr, perm(hr0.Rectangle_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Attr } acc(hr0.Rectangle_Attr, old[opq_f47](perm(hr0.Rectangle_Attr)))
+  label opq_f48
+  exhale forall hr0: Ref :: { hr0.Rectangle_Fill } acc(hr0.Rectangle_Fill, perm(hr0.Rectangle_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Fill } acc(hr0.Rectangle_Fill, old[opq_f48](perm(hr0.Rectangle_Fill)))
+  label opq_f49
+  exhale forall hr0: Ref :: { hr0.Rectangle_Height } acc(hr0.Rectangle_Height, perm(hr0.Rectangle_Height)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Height } acc(hr0.Rectangle_Height, old[opq_f49](perm(hr0.Rectangle_Height)))
+  label opq_f50
+  exhale forall hr0: Ref :: { hr0.Rectangle_RX } acc(hr0.Rectangle_RX, perm(hr0.Rectangle_RX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_RX } acc(hr0.Rectangle_RX, old[opq_f50](perm(hr0.Rectangle_RX)))
+  label opq_f51
+  exhale forall hr0: Ref :: { hr0.Rectangle_RY } acc(hr0.Rectangle_RY, perm(hr0.Rectangle_RY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_RY } acc(hr0.Rectangle_RY, old[opq_f51](perm(hr0.Rectangle_RY)))
+  label opq_f52
+  exhale forall hr0: Ref :: { hr0.Rectangle_Width } acc(hr0.Rectangle_Width, perm(hr0.Rectangle_Width)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Width } acc(hr0.Rectangle_Width, old[opq_f52](perm(hr0.Rectangle_Width)))
+  label opq_f53
+  exhale forall hr0: Ref :: { hr0.Rectangle_X } acc(hr0.Rectangle_X, perm(hr0.Rectangle_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_X } acc(hr0.Rectangle_X, old[opq_f53](perm(hr0.Rectangle_X)))
+  label opq_f54
+  exhale forall hr0: Ref :: { hr0.Rectangle_Y } acc(hr0.Rectangle_Y, perm(hr0.Rectangle_Y)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Y } acc(hr0.Rectangle_Y, old[opq_f54](perm(hr0.Rectangle_Y)))
+  label opq_f55
+  exhale forall hr0: Ref :: { hr0.Text_Attr } acc(hr0.Text_Attr, perm(hr0.Text_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Attr } acc(hr0.Text_Attr, old[opq_f55](perm(hr0.Text_Attr)))
+  label opq_f56
+  exhale forall hr0: Ref :: { hr0.Text_DX } acc(hr0.Text_DX, perm(hr0.Text_DX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_DX } acc(hr0.Text_DX, old[opq_f56](perm(hr0.Text_DX)))
+  label opq_f57
+  exhale forall hr0: Ref :: { hr0.Text_DY } acc(hr0.Text_DY, perm(hr0.Text_DY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_DY } acc(hr0.Text_DY, old[opq_f57](perm(hr0.Text_DY)))
+  label opq_f58
+  exhale forall hr0: Ref :: { hr0.Text_Fill } acc(hr0.Text_Fill, perm(hr0.Text_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Fill } acc(hr0.Text_Fill, old[opq_f58](perm(hr0.Text_Fill)))
+  label opq_f59
+  exhale forall hr0: Ref :: { hr0.Text_Rotate } acc(hr0.Text_Rotate, perm(hr0.Text_Rotate)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Rotate } acc(hr0.Text_Rotate, old[opq_f59](perm(hr0.Text_Rotate)))
+  label opq_f60
+  exhale forall hr0: Ref :: { hr0.Text_Text } acc(hr0.Text_Text, perm(hr0.Text_Text)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Text } acc(hr0.Text_Text, old[opq_f60](perm(hr0.Text_Text)))
+  label opq_f61
+  exhale forall hr0: Ref :: { hr0.Text_X } acc(hr0.Text_X, perm(hr0.Text_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_X } acc(hr0.Text_X, old[opq_f61](perm(hr0.Text_X)))
+  label opq_f62
+  exhale forall hr0: Ref :: { hr0.Text_Y } acc(hr0.Text_Y, perm(hr0.Text_Y)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Y } acc(hr0.Text_Y, old[opq_f62](perm(hr0.Text_Y)))
+  label opq_f63
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f63](perm(hr0.elem_Ref)))
+  label opq_f64
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f64](perm(hr0.slice_arr)))
+  label opq_f65
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f65](perm(hr0.slice_cap)))
+  label opq_f66
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f66](perm(hr0.slice_len)))
+  label opq_f67
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f67](perm(hr0.slice_off)))
+  held68 := perm(Tree(c.Canvas_v_Style))
+  exhale acc(Tree(c.Canvas_v_Style), held68) // opaque call: only private locals keep their facts
+  if (held68 > none) { inhale acc(Tree(c.Canvas_v_Style), held68) }
+  label opq_w1
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  tmp69 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp69.slice_off := 0
+  tmp69.slice_len := |tmp9|
+  tmp69.slice_cap := |tmp9|
+  inhale forall q70: Int :: { aloc(tmp69.slice_arr, q70) } 0 <= q70 && q70 < |tmp9| ==> acc(aloc(tmp69.slice_arr, q70).elem_Int)
+  inhale forall q70: Int :: { aloc(tmp69.slice_arr, q70) } 0 <= q70 && q70 < |tmp9| ==> aloc(tmp69.slice_arr, q70).elem_Int == tmp9[q70]
+  tmp71 := base64_Encoding_EncodeToString(tmp8, tmp69)
+  slot_reentry()
+  if (tmp69 != null) {
+    if (perm(tmp69.slice_arr) > none && perm(tmp69.slice_off) > none && perm(tmp69.slice_len) > none && perm(tmp69.slice_cap) > none) {
+      opqg76 := true
+      opqh72 := tmp69.slice_arr
+      opqh73 := tmp69.slice_off
+      opqh74 := tmp69.slice_len
+      opqh75 := tmp69.slice_cap
+    } else {
+      opqg76 := false
+      opqh72 := null
+      opqh73 := 0
+      opqh74 := 0
+      opqh75 := 0
+    }
+  } else {
+    opqg76 := false
+    opqh72 := null
+    opqh73 := 0
+    opqh74 := 0
+    opqh75 := 0
+  }
+  opqs77 := new()
+  if (opqg76) {
+    inhale (tmp69 != null ==> (forall hq4: Int :: { aloc(opqh72, hq4) } opqh73 <= hq4 && hq4 < opqh73 + opqh75 ==> opqP_opq_l77(opqs77, hq4) == perm(aloc(opqh72, hq4).elem_Int)))
+    label opq_l77 // a call with no contract can change this
+    exhale (tmp69 != null ==> (forall hq4: Int :: { aloc(opqh72, hq4) } opqh73 <= hq4 && hq4 < opqh73 + opqh75 ==> acc(aloc(opqh72, hq4).elem_Int, opqP_opq_l77(opqs77, hq4)))) // a call with no contract can change this
+    inhale (tmp69 != null ==> (forall hq4: Int :: { aloc(opqh72, hq4) } opqh73 <= hq4 && hq4 < opqh73 + opqh75 ==> acc(aloc(opqh72, hq4).elem_Int, opqP_opq_l77(opqs77, hq4))))
+  } else {
+    exhale (tmp69 != null ==> (forall hq4: Int :: { aloc(tmp69.slice_arr, hq4) } tmp69.slice_off <= hq4 && hq4 < tmp69.slice_off + tmp69.slice_cap ==> acc(aloc(tmp69.slice_arr, hq4).elem_Int))) // a call with no contract can change this
+    inhale (tmp69 != null ==> (forall hq4: Int :: { aloc(tmp69.slice_arr, hq4) } tmp69.slice_off <= hq4 && hq4 < tmp69.slice_off + tmp69.slice_cap ==> acc(aloc(tmp69.slice_arr, hq4).elem_Int)))
+  }
+  held78 := perm(Tree(c.Canvas_v_Style))
+  exhale acc(Tree(c.Canvas_v_Style), held78) // a call through an interface can re-enter and change this
+  if (held78 > none) { inhale acc(Tree(c.Canvas_v_Style), held78) }
+  label opq_f79
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Class } acc(hr0.BaseAttrs_Class, perm(hr0.BaseAttrs_Class)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Class } acc(hr0.BaseAttrs_Class, old[opq_f79](perm(hr0.BaseAttrs_Class)))
+  label opq_f80
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_ID } acc(hr0.BaseAttrs_ID, perm(hr0.BaseAttrs_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_ID } acc(hr0.BaseAttrs_ID, old[opq_f80](perm(hr0.BaseAttrs_ID)))
+  label opq_f81
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Opacity } acc(hr0.BaseAttrs_Opacity, perm(hr0.BaseAttrs_Opacity)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Opacity } acc(hr0.BaseAttrs_Opacity, old[opq_f81](perm(hr0.BaseAttrs_Opacity)))
+  label opq_f82
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Stroke } acc(hr0.BaseAttrs_Stroke, perm(hr0.BaseAttrs_Stroke)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Stroke } acc(hr0.BaseAttrs_Stroke, old[opq_f82](perm(hr0.BaseAttrs_Stroke)))
+  label opq_f83
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_StrokeWidth } acc(hr0.BaseAttrs_StrokeWidth, perm(hr0.BaseAttrs_StrokeWidth)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_StrokeWidth } acc(hr0.BaseAttrs_StrokeWidth, old[opq_f83](perm(hr0.BaseAttrs_StrokeWidth)))
+  label opq_f84
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Style } acc(hr0.BaseAttrs_Style, perm(hr0.BaseAttrs_Style)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Style } acc(hr0.BaseAttrs_Style, old[opq_f84](perm(hr0.BaseAttrs_Style)))
+  label opq_f85
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Transform } acc(hr0.BaseAttrs_Transform, perm(hr0.BaseAttrs_Transform)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Transform } acc(hr0.BaseAttrs_Transform, old[opq_f85](perm(hr0.BaseAttrs_Transform)))
+  label opq_f86
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Visibility } acc(hr0.BaseAttrs_Visibility, perm(hr0.BaseAttrs_Visibility)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Visibility } acc(hr0.BaseAttrs_Visibility, old[opq_f86](perm(hr0.BaseAttrs_Visibility)))
+  label opq_f87
+  exhale forall hr0: Ref :: { hr0.Canvas_Elems } acc(hr0.Canvas_Elems, perm(hr0.Canvas_Elems)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Elems } acc(hr0.Canvas_Elems, old[opq_f87](perm(hr0.Canvas_Elems)))
+  label opq_f88
+  exhale forall hr0: Ref :: { hr0.Canvas_Height } acc(hr0.Canvas_Height, perm(hr0.Canvas_Height)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Height } acc(hr0.Canvas_Height, old[opq_f88](perm(hr0.Canvas_Height)))
+  label opq_f89
+  exhale forall hr0: Ref :: { hr0.Canvas_Style } acc(hr0.Canvas_Style, perm(hr0.Canvas_Style)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Style } acc(hr0.Canvas_Style, old[opq_f89](perm(hr0.Canvas_Style)))
+  label opq_f90
+  exhale forall hr0: Ref :: { hr0.Canvas_ViewBox } acc(hr0.Canvas_ViewBox, perm(hr0.Canvas_ViewBox)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_ViewBox } acc(hr0.Canvas_ViewBox, old[opq_f90](perm(hr0.Canvas_ViewBox)))
+  label opq_f91
+  exhale forall hr0: Ref :: { hr0.Canvas_Width } acc(hr0.Canvas_Width, perm(hr0.Canvas_Width)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Width } acc(hr0.Canvas_Width, old[opq_f91](perm(hr0.Canvas_Width)))
+  label opq_f92
+  exhale forall hr0: Ref :: { hr0.Circle_Attr } acc(hr0.Circle_Attr, perm(hr0.Circle_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_Attr } acc(hr0.Circle_Attr, old[opq_f92](perm(hr0.Circle_Attr)))
+  label opq_f93
+  exhale forall hr0: Ref :: { hr0.Circle_CX } acc(hr0.Circle_CX, perm(hr0.Circle_CX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_CX } acc(hr0.Circle_CX, old[opq_f93](perm(hr0.Circle_CX)))
+  label opq_f94
+  exhale forall hr0: Ref :: { hr0.Circle_CY } acc(hr0.Circle_CY, perm(hr0.Circle_CY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_CY } acc(hr0.Circle_CY, old[opq_f94](perm(hr0.Circle_CY)))
+  label opq_f95
+  exhale forall hr0: Ref :: { hr0.Circle_Fill } acc(hr0.Circle_Fill, perm(hr0.Circle_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_Fill } acc(hr0.Circle_Fill, old[opq_f95](perm(hr0.Circle_Fill)))
+  label opq_f96
+  exhale forall hr0: Ref :: { hr0.Circle_R } acc(hr0.Circle_R, perm(hr0.Circle_R)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_R } acc(hr0.Circle_R, old[opq_f96](perm(hr0.Circle_R)))
+  label opq_f97
+  exhale forall hr0: Ref :: { hr0.Ellipse_Attr } acc(hr0.Ellipse_Attr, perm(hr0.Ellipse_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_Attr } acc(hr0.Ellipse_Attr, old[opq_f97](perm(hr0.Ellipse_Attr)))
+  label opq_f98
+  exhale forall hr0: Ref :: { hr0.Ellipse_CX } acc(hr0.Ellipse_CX, perm(hr0.Ellipse_CX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_CX } acc(hr0.Ellipse_CX, old[opq_f98](perm(hr0.Ellipse_CX)))
+  label opq_f99
+  exhale forall hr0: Ref :: { hr0.Ellipse_CY } acc(hr0.Ellipse_CY, perm(hr0.Ellipse_CY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_CY } acc(hr0.Ellipse_CY, old[opq_f99](perm(hr0.Ellipse_CY)))
+  label opq_f100
+  exhale forall hr0: Ref :: { hr0.Ellipse_Fill } acc(hr0.Ellipse_Fill, perm(hr0.Ellipse_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_Fill } acc(hr0.Ellipse_Fill, old[opq_f100](perm(hr0.Ellipse_Fill)))
+  label opq_f101
+  exhale forall hr0: Ref :: { hr0.Ellipse_RX } acc(hr0.Ellipse_RX, perm(hr0.Ellipse_RX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_RX } acc(hr0.Ellipse_RX, old[opq_f101](perm(hr0.Ellipse_RX)))
+  label opq_f102
+  exhale forall hr0: Ref :: { hr0.Ellipse_RY } acc(hr0.Ellipse_RY, perm(hr0.Ellipse_RY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_RY } acc(hr0.Ellipse_RY, old[opq_f102](perm(hr0.Ellipse_RY)))
+  label opq_f103
+  exhale forall hr0: Ref :: { hr0.Group_Attr } acc(hr0.Group_Attr, perm(hr0.Group_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Attr } acc(hr0.Group_Attr, old[opq_f103](perm(hr0.Group_Attr)))
+  label opq_f104
+  exhale forall hr0: Ref :: { hr0.Group_Elems } acc(hr0.Group_Elems, perm(hr0.Group_Elems)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Elems } acc(hr0.Group_Elems, old[opq_f104](perm(hr0.Group_Elems)))
+  label opq_f105
+  exhale forall hr0: Ref :: { hr0.Group_Fill } acc(hr0.Group_Fill, perm(hr0.Group_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Fill } acc(hr0.Group_Fill, old[opq_f105](perm(hr0.Group_Fill)))
+  label opq_f106
+  exhale forall hr0: Ref :: { hr0.Path_Attr } acc(hr0.Path_Attr, perm(hr0.Path_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_Attr } acc(hr0.Path_Attr, old[opq_f106](perm(hr0.Path_Attr)))
+  label opq_f107
+  exhale forall hr0: Ref :: { hr0.Path_D } acc(hr0.Path_D, perm(hr0.Path_D)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_D } acc(hr0.Path_D, old[opq_f107](perm(hr0.Path_D)))
+  label opq_f108
+  exhale forall hr0: Ref :: { hr0.Path_Fill } acc(hr0.Path_Fill, perm(hr0.Path_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_Fill } acc(hr0.Path_Fill, old[opq_f108](perm(hr0.Path_Fill)))
+  label opq_f109
+  exhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, perm(hr0.Polygon_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, old[opq_f109](perm(hr0.Polygon_Attr)))
+  label opq_f110
+  exhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, perm(hr0.Polygon_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, old[opq_f110](perm(hr0.Polygon_Fill)))
+  label opq_f111
+  exhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, perm(hr0.Polygon_Points)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, old[opq_f111](perm(hr0.Polygon_Points)))
+  label opq_f112
+  exhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, perm(hr0.Polygon_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, old[opq_f112](perm(hr0.Polygon_Attr)))
+  label opq_f113
+  exhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, perm(hr0.Polygon_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, old[opq_f113](perm(hr0.Polygon_Fill)))
+  label opq_f114
+  exhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, perm(hr0.Polygon_Points)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, old[opq_f114](perm(hr0.Polygon_Points)))
+  label opq_f115
+  exhale forall hr0: Ref :: { hr0.Rectangle_Attr } acc(hr0.Rectangle_Attr, perm(hr0.Rectangle_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Attr } acc(hr0.Rectangle_Attr, old[opq_f115](perm(hr0.Rectangle_Attr)))
+  label opq_f116
+  exhale forall hr0: Ref :: { hr0.Rectangle_Fill } acc(hr0.Rectangle_Fill, perm(hr0.Rectangle_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Fill } acc(hr0.Rectangle_Fill, old[opq_f116](perm(hr0.Rectangle_Fill)))
+  label opq_f117
+  exhale forall hr0: Ref :: { hr0.Rectangle_Height } acc(hr0.Rectangle_Height, perm(hr0.Rectangle_Height)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Height } acc(hr0.Rectangle_Height, old[opq_f117](perm(hr0.Rectangle_Height)))
+  label opq_f118
+  exhale forall hr0: Ref :: { hr0.Rectangle_RX } acc(hr0.Rectangle_RX, perm(hr0.Rectangle_RX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_RX } acc(hr0.Rectangle_RX, old[opq_f118](perm(hr0.Rectangle_RX)))
+  label opq_f119
+  exhale forall hr0: Ref :: { hr0.Rectangle_RY } acc(hr0.Rectangle_RY, perm(hr0.Rectangle_RY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_RY } acc(hr0.Rectangle_RY, old[opq_f119](perm(hr0.Rectangle_RY)))
+  label opq_f120
+  exhale forall hr0: Ref :: { hr0.Rectangle_Width } acc(hr0.Rectangle_Width, perm(hr0.Rectangle_Width)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Width } acc(hr0.Rectangle_Width, old[opq_f120](perm(hr0.Rectangle_Width)))
+  label opq_f121
+  exhale forall hr0: Ref :: { hr0.Rectangle_X } acc(hr0.Rectangle_X, perm(hr0.Rectangle_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_X } acc(hr0.Rectangle_X, old[opq_f121](perm(hr0.Rectangle_X)))
+  label opq_f122
+  exhale forall hr0: Ref :: { hr0.Rectangle_Y } acc(hr0.Rectangle_Y, perm(hr0.Rectangle_Y)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Y } acc(hr0.Rectangle_Y, old[opq_f122](perm(hr0.Rectangle_Y)))
+  label opq_f123
+  exhale forall hr0: Ref :: { hr0.Text_Attr } acc(hr0.Text_Attr, perm(hr0.Text_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Attr } acc(hr0.Text_Attr, old[opq_f123](perm(hr0.Text_Attr)))
+  label opq_f124
+  exhale forall hr0: Ref :: { hr0.Text_DX } acc(hr0.Text_DX, perm(hr0.Text_DX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_DX } acc(hr0.Text_DX, old[opq_f124](perm(hr0.Text_DX)))
+  label opq_f125
+  exhale forall hr0: Ref :: { hr0.Text_DY } acc(hr0.Text_DY, perm(hr0.Text_DY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_DY } acc(hr0.Text_DY, old[opq_f125](perm(hr0.Text_DY)))
+  label opq_f126
+  exhale forall hr0: Ref :: { hr0.Text_Fill } acc(hr0.Text_Fill, perm(hr0.Text_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Fill } acc(hr0.Text_Fill, old[opq_f126](perm(hr0.Text_Fill)))
+  label opq_f127
+  exhale forall hr0: Ref :: { hr0.Text_Rotate } acc(hr0.Text_Rotate, perm(hr0.Text_Rotate)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Rotate } acc(hr0.Text_Rotate, old[opq_f127](perm(hr0.Text_Rotate)))
+  label opq_f128
+  exhale forall hr0: Ref :: { hr0.Text_Text } acc(hr0.Text_Text, perm(hr0.Text_Text)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Text } acc(hr0.Text_Text, old[opq_f128](perm(hr0.Text_Text)))
+  label opq_f129
+  exhale forall hr0: Ref :: { hr0.Text_X } acc(hr0.Text_X, perm(hr0.Text_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_X } acc(hr0.Text_X, old[opq_f129](perm(hr0.Text_X)))
+  label opq_f130
+  exhale forall hr0: Ref :: { hr0.Text_Y } acc(hr0.Text_Y, perm(hr0.Text_Y)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Y } acc(hr0.Text_Y, old[opq_f130](perm(hr0.Text_Y)))
+  label opq_f131
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f131](perm(hr0.elem_Ref)))
+  label opq_f132
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f132](perm(hr0.slice_arr)))
+  label opq_f133
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f133](perm(hr0.slice_cap)))
+  label opq_f134
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f134](perm(hr0.slice_len)))
+  label opq_f135
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f135](perm(hr0.slice_off)))
+  held136 := perm(Tree(c.Canvas_v_Style))
+  exhale acc(Tree(c.Canvas_v_Style), held136) // opaque call: only private locals keep their facts
+  if (held136 > none) { inhale acc(Tree(c.Canvas_v_Style), held136) }
+  label opq_w3
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w3](perm(Tree(opq_q0))))
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  base64SVG := tmp71
+  tmp137 := ufmt_Sprintf_3(strLit_bd4b57db7bd9e831(), boxStr(alt), boxStr(base64SVG))
+  res0 := tmp137
+}
+
+method Canvas_Base64(c: Canvas_v) returns (res0: Seq[Int])
+  requires acc(Tree(c.Canvas_v_Style), 1/2)
+  ensures acc(Tree(c.Canvas_v_Style), 1/2)
+  ensures |res0| > 0
+{
+  var tmp329: Seq[Int]
+  var held330: Perm
+  var held388: Perm
+  var out: Seq[Int]
+  var tmp389: Ref
+  var tmp390: Ref
+  var tmp392: Seq[Int]
+  var opqh393: Ref
+  var opqh394: Int
+  var opqh395: Int
+  var opqh396: Int
+  var opqg397: Bool
+  var opqs398: Ref
+  var held399: Perm
+  var held457: Perm
+  inhale inI64(c.Canvas_v_Width)
+  inhale inI64(c.Canvas_v_Height)
+  tmp329 := Canvas_String(c)
+  slot_reentry()
+  held330 := perm(Tree(c.Canvas_v_Style))
+  exhale acc(Tree(c.Canvas_v_Style), held330) // a call through an interface can re-enter and change this
+  if (held330 > none) { inhale acc(Tree(c.Canvas_v_Style), held330) }
+  label opq_f331
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Class } acc(hr0.BaseAttrs_Class, perm(hr0.BaseAttrs_Class)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Class } acc(hr0.BaseAttrs_Class, old[opq_f331](perm(hr0.BaseAttrs_Class)))
+  label opq_f332
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_ID } acc(hr0.BaseAttrs_ID, perm(hr0.BaseAttrs_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_ID } acc(hr0.BaseAttrs_ID, old[opq_f332](perm(hr0.BaseAttrs_ID)))
+  label opq_f333
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Opacity } acc(hr0.BaseAttrs_Opacity, perm(hr0.BaseAttrs_Opacity)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Opacity } acc(hr0.BaseAttrs_Opacity, old[opq_f333](perm(hr0.BaseAttrs_Opacity)))
+  label opq_f334
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Stroke } acc(hr0.BaseAttrs_Stroke, perm(hr0.BaseAttrs_Stroke)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Stroke } acc(hr0.BaseAttrs_Stroke, old[opq_f334](perm(hr0.BaseAttrs_Stroke)))
+  label opq_f335
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_StrokeWidth } acc(hr0.BaseAttrs_StrokeWidth, perm(hr0.BaseAttrs_StrokeWidth)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_StrokeWidth } acc(hr0.BaseAttrs_StrokeWidth, old[opq_f335](perm(hr0.BaseAttrs_StrokeWidth)))
+  label opq_f336
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Style } acc(hr0.BaseAttrs_Style, perm(hr0.BaseAttrs_Style)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Style } acc(hr0.BaseAttrs_Style, old[opq_f336](perm(hr0.BaseAttrs_Style)))
+  label opq_f337
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Transform } acc(hr0.BaseAttrs_Transform, perm(hr0.BaseAttrs_Transform)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Transform } acc(hr0.BaseAttrs_Transform, old[opq_f337](perm(hr0.BaseAttrs_Transform)))
+  label opq_f338
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Visibility } acc(hr0.BaseAttrs_Visibility, perm(hr0.BaseAttrs_Visibility)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Visibility } acc(hr0.BaseAttrs_Visibility, old[opq_f338](perm(hr0.BaseAttrs_Visibility)))
+  label opq_f339
+  exhale forall hr0: Ref :: { hr0.Canvas_Elems } acc(hr0.Canvas_Elems, perm(hr0.Canvas_Elems)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Elems } acc(hr0.Canvas_Elems, old[opq_f339](perm(hr0.Canvas_Elems)))
+  label opq_f340
+  exhale forall hr0: Ref :: { hr0.Canvas_Height } acc(hr0.Canvas_Height, perm(hr0.Canvas_Height)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Height } acc(hr0.Canvas_Height, old[opq_f340](perm(hr0.Canvas_Height)))
+  label opq_f341
+  exhale forall hr0: Ref :: { hr0.Canvas_Style } acc(hr0.Canvas_Style, perm(hr0.Canvas_Style)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Style } acc(hr0.Canvas_Style, old[opq_f341](perm(hr0.Canvas_Style)))
+  label opq_f342
+  exhale forall hr0: Ref :: { hr0.Canvas_ViewBox } acc(hr0.Canvas_ViewBox, perm(hr0.Canvas_ViewBox)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_ViewBox } acc(hr0.Canvas_ViewBox, old[opq_f342](perm(hr0.Canvas_ViewBox)))
+  label opq_f343
+  exhale forall hr0: Ref :: { hr0.Canvas_Width } acc(hr0.Canvas_Width, perm(hr0.Canvas_Width)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Width } acc(hr0.Canvas_Width, old[opq_f343](perm(hr0.Canvas_Width)))
+  label opq_f344
+  exhale forall hr0: Ref :: { hr0.Circle_Attr } acc(hr0.Circle_Attr, perm(hr0.Circle_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_Attr } acc(hr0.Circle_Attr, old[opq_f344](perm(hr0.Circle_Attr)))
+  label opq_f345
+  exhale forall hr0: Ref :: { hr0.Circle_CX } acc(hr0.Circle_CX, perm(hr0.Circle_CX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_CX } acc(hr0.Circle_CX, old[opq_f345](perm(hr0.Circle_CX)))
+  label opq_f346
+  exhale forall hr0: Ref :: { hr0.Circle_CY } acc(hr0.Circle_CY, perm(hr0.Circle_CY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_CY } acc(hr0.Circle_CY, old[opq_f346](perm(hr0.Circle_CY)))
+  label opq_f347
+  exhale forall hr0: Ref :: { hr0.Circle_Fill } acc(hr0.Circle_Fill, perm(hr0.Circle_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_Fill } acc(hr0.Circle_Fill, old[opq_f347](perm(hr0.Circle_Fill)))
+  label opq_f348
+  exhale forall hr0: Ref :: { hr0.Circle_R } acc(hr0.Circle_R, perm(hr0.Circle_R)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_R } acc(hr0.Circle_R, old[opq_f348](perm(hr0.Circle_R)))
+  label opq_f349
+  exhale forall hr0: Ref :: { hr0.Ellipse_Attr } acc(hr0.Ellipse_Attr, perm(hr0.Ellipse_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_Attr } acc(hr0.Ellipse_Attr, old[opq_f349](perm(hr0.Ellipse_Attr)))
+  label opq_f350
+  exhale forall hr0: Ref :: { hr0.Ellipse_CX } acc(hr0.Ellipse_CX, perm(hr0.Ellipse_CX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_CX } acc(hr0.Ellipse_CX, old[opq_f350](perm(hr0.Ellipse_CX)))
+  label opq_f351
+  exhale forall hr0: Ref :: { hr0.Ellipse_CY } acc(hr0.Ellipse_CY, perm(hr0.Ellipse_CY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_CY } acc(hr0.Ellipse_CY, old[opq_f351](perm(hr0.Ellipse_CY)))
+  label opq_f352
+  exhale forall hr0: Ref :: { hr0.Ellipse_Fill } acc(hr0.Ellipse_Fill, perm(hr0.Ellipse_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_Fill } acc(hr0.Ellipse_Fill, old[opq_f352](perm(hr0.Ellipse_Fill)))
+  label opq_f353
+  exhale forall hr0: Ref :: { hr0.Ellipse_RX } acc(hr0.Ellipse_RX, perm(hr0.Ellipse_RX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_RX } acc(hr0.Ellipse_RX, old[opq_f353](perm(hr0.Ellipse_RX)))
+  label opq_f354
+  exhale forall hr0: Ref :: { hr0.Ellipse_RY } acc(hr0.Ellipse_RY, perm(hr0.Ellipse_RY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_RY } acc(hr0.Ellipse_RY, old[opq_f354](perm(hr0.Ellipse_RY)))
+  label opq_f355
+  exhale forall hr0: Ref :: { hr0.Group_Attr } acc(hr0.Group_Attr, perm(hr0.Group_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Attr } acc(hr0.Group_Attr, old[opq_f355](perm(hr0.Group_Attr)))
+  label opq_f356
+  exhale forall hr0: Ref :: { hr0.Group_Elems } acc(hr0.Group_Elems, perm(hr0.Group_Elems)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Elems } acc(hr0.Group_Elems, old[opq_f356](perm(hr0.Group_Elems)))
+  label opq_f357
+  exhale forall hr0: Ref :: { hr0.Group_Fill } acc(hr0.Group_Fill, perm(hr0.Group_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Fill } acc(hr0.Group_Fill, old[opq_f357](perm(hr0.Group_Fill)))
+  label opq_f358
+  exhale forall hr0: Ref :: { hr0.Path_Attr } acc(hr0.Path_Attr, perm(hr0.Path_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_Attr } acc(hr0.Path_Attr, old[opq_f358](perm(hr0.Path_Attr)))
+  label opq_f359
+  exhale forall hr0: Ref :: { hr0.Path_D } acc(hr0.Path_D, perm(hr0.Path_D)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_D } acc(hr0.Path_D, old[opq_f359](perm(hr0.Path_D)))
+  label opq_f360
+  exhale forall hr0: Ref :: { hr0.Path_Fill } acc(hr0.Path_Fill, perm(hr0.Path_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_Fill } acc(hr0.Path_Fill, old[opq_f360](perm(hr0.Path_Fill)))
+  label opq_f361
+  exhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, perm(hr0.Polygon_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, old[opq_f361](perm(hr0.Polygon_Attr)))
+  label opq_f362
+  exhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, perm(hr0.Polygon_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, old[opq_f362](perm(hr0.Polygon_Fill)))
+  label opq_f363
+  exhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, perm(hr0.Polygon_Points)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, old[opq_f363](perm(hr0.Polygon_Points)))
+  label opq_f364
+  exhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, perm(hr0.Polygon_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, old[opq_f364](perm(hr0.Polygon_Attr)))
+  label opq_f365
+  exhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, perm(hr0.Polygon_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, old[opq_f365](perm(hr0.Polygon_Fill)))
+  label opq_f366
+  exhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, perm(hr0.Polygon_Points)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, old[opq_f366](perm(hr0.Polygon_Points)))
+  label opq_f367
+  exhale forall hr0: Ref :: { hr0.Rectangle_Attr } acc(hr0.Rectangle_Attr, perm(hr0.Rectangle_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Attr } acc(hr0.Rectangle_Attr, old[opq_f367](perm(hr0.Rectangle_Attr)))
+  label opq_f368
+  exhale forall hr0: Ref :: { hr0.Rectangle_Fill } acc(hr0.Rectangle_Fill, perm(hr0.Rectangle_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Fill } acc(hr0.Rectangle_Fill, old[opq_f368](perm(hr0.Rectangle_Fill)))
+  label opq_f369
+  exhale forall hr0: Ref :: { hr0.Rectangle_Height } acc(hr0.Rectangle_Height, perm(hr0.Rectangle_Height)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Height } acc(hr0.Rectangle_Height, old[opq_f369](perm(hr0.Rectangle_Height)))
+  label opq_f370
+  exhale forall hr0: Ref :: { hr0.Rectangle_RX } acc(hr0.Rectangle_RX, perm(hr0.Rectangle_RX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_RX } acc(hr0.Rectangle_RX, old[opq_f370](perm(hr0.Rectangle_RX)))
+  label opq_f371
+  exhale forall hr0: Ref :: { hr0.Rectangle_RY } acc(hr0.Rectangle_RY, perm(hr0.Rectangle_RY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_RY } acc(hr0.Rectangle_RY, old[opq_f371](perm(hr0.Rectangle_RY)))
+  label opq_f372
+  exhale forall hr0: Ref :: { hr0.Rectangle_Width } acc(hr0.Rectangle_Width, perm(hr0.Rectangle_Width)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Width } acc(hr0.Rectangle_Width, old[opq_f372](perm(hr0.Rectangle_Width)))
+  label opq_f373
+  exhale forall hr0: Ref :: { hr0.Rectangle_X } acc(hr0.Rectangle_X, perm(hr0.Rectangle_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_X } acc(hr0.Rectangle_X, old[opq_f373](perm(hr0.Rectangle_X)))
+  label opq_f374
+  exhale forall hr0: Ref :: { hr0.Rectangle_Y } acc(hr0.Rectangle_Y, perm(hr0.Rectangle_Y)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Y } acc(hr0.Rectangle_Y, old[opq_f374](perm(hr0.Rectangle_Y)))
+  label opq_f375
+  exhale forall hr0: Ref :: { hr0.Text_Attr } acc(hr0.Text_Attr, perm(hr0.Text_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Attr } acc(hr0.Text_Attr, old[opq_f375](perm(hr0.Text_Attr)))
+  label opq_f376
+  exhale forall hr0: Ref :: { hr0.Text_DX } acc(hr0.Text_DX, perm(hr0.Text_DX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_DX } acc(hr0.Text_DX, old[opq_f376](perm(hr0.Text_DX)))
+  label opq_f377
+  exhale forall hr0: Ref :: { hr0.Text_DY } acc(hr0.Text_DY, perm(hr0.Text_DY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_DY } acc(hr0.Text_DY, old[opq_f377](perm(hr0.Text_DY)))
+  label opq_f378
+  exhale forall hr0: Ref :: { hr0.Text_Fill } acc(hr0.Text_Fill, perm(hr0.Text_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Fill } acc(hr0.Text_Fill, old[opq_f378](perm(hr0.Text_Fill)))
+  label opq_f379
+  exhale forall hr0: Ref :: { hr0.Text_Rotate } acc(hr0.Text_Rotate, perm(hr0.Text_Rotate)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Rotate } acc(hr0.Text_Rotate, old[opq_f379](perm(hr0.Text_Rotate)))
+  label opq_f380
+  exhale forall hr0: Ref :: { hr0.Text_Text } acc(hr0.Text_Text, perm(hr0.Text_Text)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Text } acc(hr0.Text_Text, old[opq_f380](perm(hr0.Text_Text)))
+  label opq_f381
+  exhale forall hr0: Ref :: { hr0.Text_X } acc(hr0.Text_X, perm(hr0.Text_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_X } acc(hr0.Text_X, old[opq_f381](perm(hr0.Text_X)))
+  label opq_f382
+  exhale forall hr0: Ref :: { hr0.Text_Y } acc(hr0.Text_Y, perm(hr0.Text_Y)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Y } acc(hr0.Text_Y, old[opq_f382](perm(hr0.Text_Y)))
+  label opq_f383
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f383](perm(hr0.elem_Ref)))
+  label opq_f384
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f384](perm(hr0.slice_arr)))
+  label opq_f385
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f385](perm(hr0.slice_cap)))
+  label opq_f386
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f386](perm(hr0.slice_len)))
+  label opq_f387
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f387](perm(hr0.slice_off)))
+  held388 := perm(Tree(c.Canvas_v_Style))
+  exhale acc(Tree(c.Canvas_v_Style), held388) // opaque call: only private locals keep their facts
+  if (held388 > none) { inhale acc(Tree(c.Canvas_v_Style), held388) }
+  label opq_w5
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
+  label opq_w6
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  out := tmp329
+  tmp389 := base64_StdEncoding()
+  tmp390 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp390.slice_off := 0
+  tmp390.slice_len := |out|
+  tmp390.slice_cap := |out|
+  inhale forall q391: Int :: { aloc(tmp390.slice_arr, q391) } 0 <= q391 && q391 < |out| ==> acc(aloc(tmp390.slice_arr, q391).elem_Int)
+  inhale forall q391: Int :: { aloc(tmp390.slice_arr, q391) } 0 <= q391 && q391 < |out| ==> aloc(tmp390.slice_arr, q391).elem_Int == out[q391]
+  tmp392 := base64_Encoding_EncodeToString(tmp389, tmp390)
+  slot_reentry()
+  if (tmp390 != null) {
+    if (perm(tmp390.slice_arr) > none && perm(tmp390.slice_off) > none && perm(tmp390.slice_len) > none && perm(tmp390.slice_cap) > none) {
+      opqg397 := true
+      opqh393 := tmp390.slice_arr
+      opqh394 := tmp390.slice_off
+      opqh395 := tmp390.slice_len
+      opqh396 := tmp390.slice_cap
+    } else {
+      opqg397 := false
+      opqh393 := null
+      opqh394 := 0
+      opqh395 := 0
+      opqh396 := 0
+    }
+  } else {
+    opqg397 := false
+    opqh393 := null
+    opqh394 := 0
+    opqh395 := 0
+    opqh396 := 0
+  }
+  opqs398 := new()
+  if (opqg397) {
+    inhale (tmp390 != null ==> (forall hq35: Int :: { aloc(opqh393, hq35) } opqh394 <= hq35 && hq35 < opqh394 + opqh396 ==> opqP_opq_l398(opqs398, hq35) == perm(aloc(opqh393, hq35).elem_Int)))
+    label opq_l398 // a call with no contract can change this
+    exhale (tmp390 != null ==> (forall hq35: Int :: { aloc(opqh393, hq35) } opqh394 <= hq35 && hq35 < opqh394 + opqh396 ==> acc(aloc(opqh393, hq35).elem_Int, opqP_opq_l398(opqs398, hq35)))) // a call with no contract can change this
+    inhale (tmp390 != null ==> (forall hq35: Int :: { aloc(opqh393, hq35) } opqh394 <= hq35 && hq35 < opqh394 + opqh396 ==> acc(aloc(opqh393, hq35).elem_Int, opqP_opq_l398(opqs398, hq35))))
+  } else {
+    exhale (tmp390 != null ==> (forall hq35: Int :: { aloc(tmp390.slice_arr, hq35) } tmp390.slice_off <= hq35 && hq35 < tmp390.slice_off + tmp390.slice_cap ==> acc(aloc(tmp390.slice_arr, hq35).elem_Int))) // a call with no contract can change this
+    inhale (tmp390 != null ==> (forall hq35: Int :: { aloc(tmp390.slice_arr, hq35) } tmp390.slice_off <= hq35 && hq35 < tmp390.slice_off + tmp390.slice_cap ==> acc(aloc(tmp390.slice_arr, hq35).elem_Int)))
+  }
+  held399 := perm(Tree(c.Canvas_v_Style))
+  exhale acc(Tree(c.Canvas_v_Style), held399) // a call through an interface can re-enter and change this
+  if (held399 > none) { inhale acc(Tree(c.Canvas_v_Style), held399) }
+  label opq_f400
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Class } acc(hr0.BaseAttrs_Class, perm(hr0.BaseAttrs_Class)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Class } acc(hr0.BaseAttrs_Class, old[opq_f400](perm(hr0.BaseAttrs_Class)))
+  label opq_f401
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_ID } acc(hr0.BaseAttrs_ID, perm(hr0.BaseAttrs_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_ID } acc(hr0.BaseAttrs_ID, old[opq_f401](perm(hr0.BaseAttrs_ID)))
+  label opq_f402
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Opacity } acc(hr0.BaseAttrs_Opacity, perm(hr0.BaseAttrs_Opacity)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Opacity } acc(hr0.BaseAttrs_Opacity, old[opq_f402](perm(hr0.BaseAttrs_Opacity)))
+  label opq_f403
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Stroke } acc(hr0.BaseAttrs_Stroke, perm(hr0.BaseAttrs_Stroke)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Stroke } acc(hr0.BaseAttrs_Stroke, old[opq_f403](perm(hr0.BaseAttrs_Stroke)))
+  label opq_f404
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_StrokeWidth } acc(hr0.BaseAttrs_StrokeWidth, perm(hr0.BaseAttrs_StrokeWidth)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_StrokeWidth } acc(hr0.BaseAttrs_StrokeWidth, old[opq_f404](perm(hr0.BaseAttrs_StrokeWidth)))
+  label opq_f405
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Style } acc(hr0.BaseAttrs_Style, perm(hr0.BaseAttrs_Style)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Style } acc(hr0.BaseAttrs_Style, old[opq_f405](perm(hr0.BaseAttrs_Style)))
+  label opq_f406
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Transform } acc(hr0.BaseAttrs_Transform, perm(hr0.BaseAttrs_Transform)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Transform } acc(hr0.BaseAttrs_Transform, old[opq_f406](perm(hr0.BaseAttrs_Transform)))
+  label opq_f407
+  exhale forall hr0: Ref :: { hr0.BaseAttrs_Visibility } acc(hr0.BaseAttrs_Visibility, perm(hr0.BaseAttrs_Visibility)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.BaseAttrs_Visibility } acc(hr0.BaseAttrs_Visibility, old[opq_f407](perm(hr0.BaseAttrs_Visibility)))
+  label opq_f408
+  exhale forall hr0: Ref :: { hr0.Canvas_Elems } acc(hr0.Canvas_Elems, perm(hr0.Canvas_Elems)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Elems } acc(hr0.Canvas_Elems, old[opq_f408](perm(hr0.Canvas_Elems)))
+  label opq_f409
+  exhale forall hr0: Ref :: { hr0.Canvas_Height } acc(hr0.Canvas_Height, perm(hr0.Canvas_Height)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Height } acc(hr0.Canvas_Height, old[opq_f409](perm(hr0.Canvas_Height)))
+  label opq_f410
+  exhale forall hr0: Ref :: { hr0.Canvas_Style } acc(hr0.Canvas_Style, perm(hr0.Canvas_Style)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Style } acc(hr0.Canvas_Style, old[opq_f410](perm(hr0.Canvas_Style)))
+  label opq_f411
+  exhale forall hr0: Ref :: { hr0.Canvas_ViewBox } acc(hr0.Canvas_ViewBox, perm(hr0.Canvas_ViewBox)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_ViewBox } acc(hr0.Canvas_ViewBox, old[opq_f411](perm(hr0.Canvas_ViewBox)))
+  label opq_f412
+  exhale forall hr0: Ref :: { hr0.Canvas_Width } acc(hr0.Canvas_Width, perm(hr0.Canvas_Width)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Canvas_Width } acc(hr0.Canvas_Width, old[opq_f412](perm(hr0.Canvas_Width)))
+  label opq_f413
+  exhale forall hr0: Ref :: { hr0.Circle_Attr } acc(hr0.Circle_Attr, perm(hr0.Circle_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_Attr } acc(hr0.Circle_Attr, old[opq_f413](perm(hr0.Circle_Attr)))
+  label opq_f414
+  exhale forall hr0: Ref :: { hr0.Circle_CX } acc(hr0.Circle_CX, perm(hr0.Circle_CX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_CX } acc(hr0.Circle_CX, old[opq_f414](perm(hr0.Circle_CX)))
+  label opq_f415
+  exhale forall hr0: Ref :: { hr0.Circle_CY } acc(hr0.Circle_CY, perm(hr0.Circle_CY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_CY } acc(hr0.Circle_CY, old[opq_f415](perm(hr0.Circle_CY)))
+  label opq_f416
+  exhale forall hr0: Ref :: { hr0.Circle_Fill } acc(hr0.Circle_Fill, perm(hr0.Circle_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_Fill } acc(hr0.Circle_Fill, old[opq_f416](perm(hr0.Circle_Fill)))
+  label opq_f417
+  exhale forall hr0: Ref :: { hr0.Circle_R } acc(hr0.Circle_R, perm(hr0.Circle_R)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Circle_R } acc(hr0.Circle_R, old[opq_f417](perm(hr0.Circle_R)))
+  label opq_f418
+  exhale forall hr0: Ref :: { hr0.Ellipse_Attr } acc(hr0.Ellipse_Attr, perm(hr0.Ellipse_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_Attr } acc(hr0.Ellipse_Attr, old[opq_f418](perm(hr0.Ellipse_Attr)))
+  label opq_f419
+  exhale forall hr0: Ref :: { hr0.Ellipse_CX } acc(hr0.Ellipse_CX, perm(hr0.Ellipse_CX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_CX } acc(hr0.Ellipse_CX, old[opq_f419](perm(hr0.Ellipse_CX)))
+  label opq_f420
+  exhale forall hr0: Ref :: { hr0.Ellipse_CY } acc(hr0.Ellipse_CY, perm(hr0.Ellipse_CY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_CY } acc(hr0.Ellipse_CY, old[opq_f420](perm(hr0.Ellipse_CY)))
+  label opq_f421
+  exhale forall hr0: Ref :: { hr0.Ellipse_Fill } acc(hr0.Ellipse_Fill, perm(hr0.Ellipse_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_Fill } acc(hr0.Ellipse_Fill, old[opq_f421](perm(hr0.Ellipse_Fill)))
+  label opq_f422
+  exhale forall hr0: Ref :: { hr0.Ellipse_RX } acc(hr0.Ellipse_RX, perm(hr0.Ellipse_RX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_RX } acc(hr0.Ellipse_RX, old[opq_f422](perm(hr0.Ellipse_RX)))
+  label opq_f423
+  exhale forall hr0: Ref :: { hr0.Ellipse_RY } acc(hr0.Ellipse_RY, perm(hr0.Ellipse_RY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Ellipse_RY } acc(hr0.Ellipse_RY, old[opq_f423](perm(hr0.Ellipse_RY)))
+  label opq_f424
+  exhale forall hr0: Ref :: { hr0.Group_Attr } acc(hr0.Group_Attr, perm(hr0.Group_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Attr } acc(hr0.Group_Attr, old[opq_f424](perm(hr0.Group_Attr)))
+  label opq_f425
+  exhale forall hr0: Ref :: { hr0.Group_Elems } acc(hr0.Group_Elems, perm(hr0.Group_Elems)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Elems } acc(hr0.Group_Elems, old[opq_f425](perm(hr0.Group_Elems)))
+  label opq_f426
+  exhale forall hr0: Ref :: { hr0.Group_Fill } acc(hr0.Group_Fill, perm(hr0.Group_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Group_Fill } acc(hr0.Group_Fill, old[opq_f426](perm(hr0.Group_Fill)))
+  label opq_f427
+  exhale forall hr0: Ref :: { hr0.Path_Attr } acc(hr0.Path_Attr, perm(hr0.Path_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_Attr } acc(hr0.Path_Attr, old[opq_f427](perm(hr0.Path_Attr)))
+  label opq_f428
+  exhale forall hr0: Ref :: { hr0.Path_D } acc(hr0.Path_D, perm(hr0.Path_D)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_D } acc(hr0.Path_D, old[opq_f428](perm(hr0.Path_D)))
+  label opq_f429
+  exhale forall hr0: Ref :: { hr0.Path_Fill } acc(hr0.Path_Fill, perm(hr0.Path_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Path_Fill } acc(hr0.Path_Fill, old[opq_f429](perm(hr0.Path_Fill)))
+  label opq_f430
+  exhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, perm(hr0.Polygon_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, old[opq_f430](perm(hr0.Polygon_Attr)))
+  label opq_f431
+  exhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, perm(hr0.Polygon_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, old[opq_f431](perm(hr0.Polygon_Fill)))
+  label opq_f432
+  exhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, perm(hr0.Polygon_Points)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, old[opq_f432](perm(hr0.Polygon_Points)))
+  label opq_f433
+  exhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, perm(hr0.Polygon_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Attr } acc(hr0.Polygon_Attr, old[opq_f433](perm(hr0.Polygon_Attr)))
+  label opq_f434
+  exhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, perm(hr0.Polygon_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Fill } acc(hr0.Polygon_Fill, old[opq_f434](perm(hr0.Polygon_Fill)))
+  label opq_f435
+  exhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, perm(hr0.Polygon_Points)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Polygon_Points } acc(hr0.Polygon_Points, old[opq_f435](perm(hr0.Polygon_Points)))
+  label opq_f436
+  exhale forall hr0: Ref :: { hr0.Rectangle_Attr } acc(hr0.Rectangle_Attr, perm(hr0.Rectangle_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Attr } acc(hr0.Rectangle_Attr, old[opq_f436](perm(hr0.Rectangle_Attr)))
+  label opq_f437
+  exhale forall hr0: Ref :: { hr0.Rectangle_Fill } acc(hr0.Rectangle_Fill, perm(hr0.Rectangle_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Fill } acc(hr0.Rectangle_Fill, old[opq_f437](perm(hr0.Rectangle_Fill)))
+  label opq_f438
+  exhale forall hr0: Ref :: { hr0.Rectangle_Height } acc(hr0.Rectangle_Height, perm(hr0.Rectangle_Height)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Height } acc(hr0.Rectangle_Height, old[opq_f438](perm(hr0.Rectangle_Height)))
+  label opq_f439
+  exhale forall hr0: Ref :: { hr0.Rectangle_RX } acc(hr0.Rectangle_RX, perm(hr0.Rectangle_RX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_RX } acc(hr0.Rectangle_RX, old[opq_f439](perm(hr0.Rectangle_RX)))
+  label opq_f440
+  exhale forall hr0: Ref :: { hr0.Rectangle_RY } acc(hr0.Rectangle_RY, perm(hr0.Rectangle_RY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_RY } acc(hr0.Rectangle_RY, old[opq_f440](perm(hr0.Rectangle_RY)))
+  label opq_f441
+  exhale forall hr0: Ref :: { hr0.Rectangle_Width } acc(hr0.Rectangle_Width, perm(hr0.Rectangle_Width)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Width } acc(hr0.Rectangle_Width, old[opq_f441](perm(hr0.Rectangle_Width)))
+  label opq_f442
+  exhale forall hr0: Ref :: { hr0.Rectangle_X } acc(hr0.Rectangle_X, perm(hr0.Rectangle_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_X } acc(hr0.Rectangle_X, old[opq_f442](perm(hr0.Rectangle_X)))
+  label opq_f443
+  exhale forall hr0: Ref :: { hr0.Rectangle_Y } acc(hr0.Rectangle_Y, perm(hr0.Rectangle_Y)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Rectangle_Y } acc(hr0.Rectangle_Y, old[opq_f443](perm(hr0.Rectangle_Y)))
+  label opq_f444
+  exhale forall hr0: Ref :: { hr0.Text_Attr } acc(hr0.Text_Attr, perm(hr0.Text_Attr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Attr } acc(hr0.Text_Attr, old[opq_f444](perm(hr0.Text_Attr)))
+  label opq_f445
+  exhale forall hr0: Ref :: { hr0.Text_DX } acc(hr0.Text_DX, perm(hr0.Text_DX)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_DX } acc(hr0.Text_DX, old[opq_f445](perm(hr0.Text_DX)))
+  label opq_f446
+  exhale forall hr0: Ref :: { hr0.Text_DY } acc(hr0.Text_DY, perm(hr0.Text_DY)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_DY } acc(hr0.Text_DY, old[opq_f446](perm(hr0.Text_DY)))
+  label opq_f447
+  exhale forall hr0: Ref :: { hr0.Text_Fill } acc(hr0.Text_Fill, perm(hr0.Text_Fill)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Fill } acc(hr0.Text_Fill, old[opq_f447](perm(hr0.Text_Fill)))
+  label opq_f448
+  exhale forall hr0: Ref :: { hr0.Text_Rotate } acc(hr0.Text_Rotate, perm(hr0.Text_Rotate)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Rotate } acc(hr0.Text_Rotate, old[opq_f448](perm(hr0.Text_Rotate)))
+  label opq_f449
+  exhale forall hr0: Ref :: { hr0.Text_Text } acc(hr0.Text_Text, perm(hr0.Text_Text)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Text } acc(hr0.Text_Text, old[opq_f449](perm(hr0.Text_Text)))
+  label opq_f450
+  exhale forall hr0: Ref :: { hr0.Text_X } acc(hr0.Text_X, perm(hr0.Text_X)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_X } acc(hr0.Text_X, old[opq_f450](perm(hr0.Text_X)))
+  label opq_f451
+  exhale forall hr0: Ref :: { hr0.Text_Y } acc(hr0.Text_Y, perm(hr0.Text_Y)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Text_Y } acc(hr0.Text_Y, old[opq_f451](perm(hr0.Text_Y)))
+  label opq_f452
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f452](perm(hr0.elem_Ref)))
+  label opq_f453
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f453](perm(hr0.slice_arr)))
+  label opq_f454
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f454](perm(hr0.slice_cap)))
+  label opq_f455
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f455](perm(hr0.slice_len)))
+  label opq_f456
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f456](perm(hr0.slice_off)))
+  held457 := perm(Tree(c.Canvas_v_Style))
+  exhale acc(Tree(c.Canvas_v_Style), held457) // opaque call: only private locals keep their facts
+  if (held457 > none) { inhale acc(Tree(c.Canvas_v_Style), held457) }
+  label opq_w7
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w7](perm(Tree(opq_q0))))
+  label opq_w8
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+  res0 := tmp392
+}
+
 method Canvas_Append(c: Ref, elem_g: Ref)
   requires acc(c.Canvas_Elems) && acc(c.Canvas_Elems.slice_arr) && acc(c.Canvas_Elems.slice_off) && acc(c.Canvas_Elems.slice_len) && acc(c.Canvas_Elems.slice_cap) && c.Canvas_Elems.slice_off >= 0 && 0 <= c.Canvas_Elems.slice_len && c.Canvas_Elems.slice_len <= c.Canvas_Elems.slice_cap
   requires elem_g.slice_len >= 0 && elem_g.slice_off >= 0 && elem_g.slice_len <= elem_g.slice_cap
   ensures acc(c.Canvas_Elems) && acc(c.Canvas_Elems.slice_arr) && acc(c.Canvas_Elems.slice_off) && acc(c.Canvas_Elems.slice_len) && acc(c.Canvas_Elems.slice_cap) && c.Canvas_Elems.slice_off >= 0 && 0 <= c.Canvas_Elems.slice_len && c.Canvas_Elems.slice_len <= c.Canvas_Elems.slice_cap && c.Canvas_Elems.slice_len == old(c.Canvas_Elems.slice_len) + elem_g.slice_len
 {
-  var tmp450: Ref
+  var tmp458: Ref
   inhale perm(c.Canvas_Width) > none ==> inI64(c.Canvas_Width)
   inhale perm(c.Canvas_Height) > none ==> inI64(c.Canvas_Height)
-  tmp450 := appendAllRef(c.Canvas_Elems, elem_g)
-  c.Canvas_Elems := tmp450
+  tmp458 := appendAllRef(c.Canvas_Elems, elem_g)
+  c.Canvas_Elems := tmp458
 }
 
 method BaseAttrs_String(b: BaseAttrs_v) returns (res0: Seq[Int])
   ensures (b.BaseAttrs_v_ID == Seq[Int]() && b.BaseAttrs_v_Class == Seq[Int]() && b.BaseAttrs_v_Style == Seq[Int]() && b.BaseAttrs_v_Stroke == Seq[Int]() && b.BaseAttrs_v_StrokeWidth == Seq[Int]() && b.BaseAttrs_v_Opacity == Seq[Int]() && b.BaseAttrs_v_Transform == Seq[Int]() && b.BaseAttrs_v_Visibility == Seq[Int]() ==> res0 == Seq[Int]())
 {
   var elems: Ref
-  var tmp451: Ref
-  var tmp452: Ref
-  var tmp453: Ref
-  var tmp454: Ref
-  var tmp455: Ref
-  var tmp456: Ref
-  var tmp457: Ref
-  var tmp458: Ref
-  var tmp459: Seq[Int]
+  var tmp459: Ref
+  var tmp460: Ref
+  var tmp461: Ref
+  var tmp462: Ref
+  var tmp463: Ref
+  var tmp464: Ref
+  var tmp465: Ref
+  var tmp466: Ref
+  var tmp467: Seq[Int]
   elems := new(slice_arr, slice_off, slice_len, slice_cap)
   elems.slice_off := 0
   elems.slice_len := 0
   elems.slice_cap := 0
   if ((b.BaseAttrs_v_ID != Seq[Int]())) {
-    tmp451 := appendStr(elems, ((Seq(105, 100, 61, 34) ++ b.BaseAttrs_v_ID) ++ Seq(34)))
-    elems := tmp451
+    tmp459 := appendStr(elems, ((Seq(105, 100, 61, 34) ++ b.BaseAttrs_v_ID) ++ Seq(34)))
+    elems := tmp459
   }
   if ((b.BaseAttrs_v_Class != Seq[Int]())) {
-    tmp452 := appendStr(elems, ((strLit_1eea07dd981355ec() ++ b.BaseAttrs_v_Class) ++ Seq(34)))
-    elems := tmp452
+    tmp460 := appendStr(elems, ((strLit_1eea07dd981355ec() ++ b.BaseAttrs_v_Class) ++ Seq(34)))
+    elems := tmp460
   }
   if ((b.BaseAttrs_v_Style != Seq[Int]())) {
-    tmp453 := appendStr(elems, ((strLit_1bd638cab715f989() ++ b.BaseAttrs_v_Style) ++ Seq(34)))
-    elems := tmp453
+    tmp461 := appendStr(elems, ((strLit_1bd638cab715f989() ++ b.BaseAttrs_v_Style) ++ Seq(34)))
+    elems := tmp461
   }
   if ((b.BaseAttrs_v_Stroke != Seq[Int]())) {
-    tmp454 := appendStr(elems, ((strLit_d6b5d189a73dbfee() ++ b.BaseAttrs_v_Stroke) ++ Seq(34)))
-    elems := tmp454
+    tmp462 := appendStr(elems, ((strLit_d6b5d189a73dbfee() ++ b.BaseAttrs_v_Stroke) ++ Seq(34)))
+    elems := tmp462
   }
   if ((b.BaseAttrs_v_StrokeWidth != Seq[Int]())) {
-    tmp455 := appendStr(elems, ((strLit_a1133a6798a91cfb() ++ b.BaseAttrs_v_StrokeWidth) ++ Seq(34)))
-    elems := tmp455
+    tmp463 := appendStr(elems, ((strLit_a1133a6798a91cfb() ++ b.BaseAttrs_v_StrokeWidth) ++ Seq(34)))
+    elems := tmp463
   }
   if ((b.BaseAttrs_v_Opacity != Seq[Int]())) {
-    tmp456 := appendStr(elems, ((strLit_9e3d318ddc5d82d9() ++ b.BaseAttrs_v_Opacity) ++ Seq(34)))
-    elems := tmp456
+    tmp464 := appendStr(elems, ((strLit_9e3d318ddc5d82d9() ++ b.BaseAttrs_v_Opacity) ++ Seq(34)))
+    elems := tmp464
   }
   if ((b.BaseAttrs_v_Transform != Seq[Int]())) {
-    tmp457 := appendStr(elems, ((strLit_c3a84e209cd28790() ++ b.BaseAttrs_v_Transform) ++ Seq(34)))
-    elems := tmp457
+    tmp465 := appendStr(elems, ((strLit_c3a84e209cd28790() ++ b.BaseAttrs_v_Transform) ++ Seq(34)))
+    elems := tmp465
   }
   if ((b.BaseAttrs_v_Visibility != Seq[Int]())) {
-    tmp458 := appendStr(elems, ((strLit_a70438b0d054459e() ++ b.BaseAttrs_v_Visibility) ++ Seq(34)))
-    elems := tmp458
+    tmp466 := appendStr(elems, ((strLit_a70438b0d054459e() ++ b.BaseAttrs_v_Visibility) ++ Seq(34)))
+    elems := tmp466
   }
   inhale 0 <= elems.slice_len && elems.slice_len <= 9223372036854775807
   if ((elems.slice_len == 0)) {
     res0 := Seq[Int]()
     goto ret_end
   }
-  tmp459 := strings_Join(elems, Seq(32))
-  res0 := tmp459
+  tmp467 := strings_Join(elems, Seq(32))
+  res0 := tmp467
   label ret_end
 }
 
 method Circle_String(c: Circle_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp460: Int
-  var tmp461: Int
-  var tmp462: Int
-  var tmp463: Seq[Int]
-  var tmp464: Seq[Int]
-  var tmp465: Seq[Int]
+  var tmp468: Int
+  var tmp469: Int
+  var tmp470: Int
+  var tmp471: Seq[Int]
+  var tmp472: Seq[Int]
+  var tmp473: Seq[Int]
   inhale inI64(c.Circle_v_CX)
   inhale inI64(c.Circle_v_CY)
   inhale inI64(c.Circle_v_R)
   inhale inI64(c.Circle_v_CX)
-  tmp460 := c.Circle_v_CX
+  tmp468 := c.Circle_v_CX
   inhale inI64(c.Circle_v_CY)
-  tmp461 := c.Circle_v_CY
+  tmp469 := c.Circle_v_CY
   inhale inI64(c.Circle_v_R)
-  tmp462 := c.Circle_v_R
-  tmp463 := c.Circle_v_Fill
-  tmp464 := BaseAttrs_String(c.Circle_v_Attr)
-  tmp465 := ufmt_Sprintf_6(strLit_525de2e32b2fe2cd(), boxInt(tmp460), boxInt(tmp461), boxInt(tmp462), boxStr(tmp463), boxStr(tmp464))
-  res0 := tmp465
+  tmp470 := c.Circle_v_R
+  tmp471 := c.Circle_v_Fill
+  tmp472 := BaseAttrs_String(c.Circle_v_Attr)
+  tmp473 := ufmt_Sprintf_6(strLit_525de2e32b2fe2cd(), boxInt(tmp468), boxInt(tmp469), boxInt(tmp470), boxStr(tmp471), boxStr(tmp472))
+  res0 := tmp473
 }
 
 method NewCircle(cx: Int, cy: Int, r: Int, fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Circle_CX == cx && res0.Circle_CY == cy && res0.Circle_R == r && res0.Circle_Fill == fill
 {
-  var tmp466: Ref
+  var tmp474: Ref
   inhale inI64(cx)
   inhale inI64(cy)
   inhale inI64(r)
-  tmp466 := new(Circle_CX, Circle_CY, Circle_R, Circle_Fill, Circle_Attr)
-  inhale typeOf(tmp466) == 12
-  tmp466.Circle_CX := cx
-  tmp466.Circle_CY := cy
-  tmp466.Circle_R := r
-  tmp466.Circle_Fill := fill
-  tmp466.Circle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp466
+  tmp474 := new(Circle_CX, Circle_CY, Circle_R, Circle_Fill, Circle_Attr)
+  inhale typeOf(tmp474) == 12
+  tmp474.Circle_CX := cx
+  tmp474.Circle_CY := cy
+  tmp474.Circle_R := r
+  tmp474.Circle_Fill := fill
+  tmp474.Circle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp474
 }
 
 method Circle_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1437,46 +2307,46 @@ method Circle_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
 method Ellipse_String(e: Ellipse_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp467: Int
-  var tmp468: Int
-  var tmp469: Int
-  var tmp470: Int
-  var tmp471: Seq[Int]
-  var tmp472: Seq[Int]
-  var tmp473: Seq[Int]
+  var tmp475: Int
+  var tmp476: Int
+  var tmp477: Int
+  var tmp478: Int
+  var tmp479: Seq[Int]
+  var tmp480: Seq[Int]
+  var tmp481: Seq[Int]
   inhale inI64(e.Ellipse_v_CX)
   inhale inI64(e.Ellipse_v_CY)
   inhale inI64(e.Ellipse_v_RX)
   inhale inI64(e.Ellipse_v_RY)
   inhale inI64(e.Ellipse_v_CX)
-  tmp467 := e.Ellipse_v_CX
+  tmp475 := e.Ellipse_v_CX
   inhale inI64(e.Ellipse_v_CY)
-  tmp468 := e.Ellipse_v_CY
+  tmp476 := e.Ellipse_v_CY
   inhale inI64(e.Ellipse_v_RX)
-  tmp469 := e.Ellipse_v_RX
+  tmp477 := e.Ellipse_v_RX
   inhale inI64(e.Ellipse_v_RY)
-  tmp470 := e.Ellipse_v_RY
-  tmp471 := e.Ellipse_v_Fill
-  tmp472 := BaseAttrs_String(e.Ellipse_v_Attr)
-  tmp473 := ufmt_Sprintf_7(strLit_9a299f0e65e2fa38(), boxInt(tmp467), boxInt(tmp468), boxInt(tmp469), boxInt(tmp470), boxStr(tmp471), boxStr(tmp472))
-  res0 := tmp473
+  tmp478 := e.Ellipse_v_RY
+  tmp479 := e.Ellipse_v_Fill
+  tmp480 := BaseAttrs_String(e.Ellipse_v_Attr)
+  tmp481 := ufmt_Sprintf_7(strLit_9a299f0e65e2fa38(), boxInt(tmp475), boxInt(tmp476), boxInt(tmp477), boxInt(tmp478), boxStr(tmp479), boxStr(tmp480))
+  res0 := tmp481
 }
 
 method NewEllipse(cx: Int, cy: Int, fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Ellipse_CX == cx && res0.Ellipse_CY == cy && res0.Ellipse_Fill == fill
 {
-  var tmp474: Ref
+  var tmp482: Ref
   inhale inI64(cx)
   inhale inI64(cy)
-  tmp474 := new(Ellipse_CX, Ellipse_CY, Ellipse_RX, Ellipse_RY, Ellipse_Fill, Ellipse_Attr)
-  inhale typeOf(tmp474) == 13
-  tmp474.Ellipse_CX := cx
-  tmp474.Ellipse_CY := cy
-  tmp474.Ellipse_RX := 0
-  tmp474.Ellipse_RY := 0
-  tmp474.Ellipse_Fill := fill
-  tmp474.Ellipse_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp474
+  tmp482 := new(Ellipse_CX, Ellipse_CY, Ellipse_RX, Ellipse_RY, Ellipse_Fill, Ellipse_Attr)
+  inhale typeOf(tmp482) == 13
+  tmp482.Ellipse_CX := cx
+  tmp482.Ellipse_CY := cy
+  tmp482.Ellipse_RX := 0
+  tmp482.Ellipse_RY := 0
+  tmp482.Ellipse_Fill := fill
+  tmp482.Ellipse_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp482
 }
 
 method Ellipse_WithClass(e: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1494,15 +2364,15 @@ method Ellipse_WithClass(e: Ref, class: Seq[Int]) returns (res0: Ref)
 method Rectangle_String(r: Rectangle_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp475: Int
-  var tmp476: Int
-  var tmp477: Int
-  var tmp478: Int
-  var tmp479: Int
-  var tmp480: Int
-  var tmp481: Seq[Int]
-  var tmp482: Seq[Int]
-  var tmp483: Seq[Int]
+  var tmp483: Int
+  var tmp484: Int
+  var tmp485: Int
+  var tmp486: Int
+  var tmp487: Int
+  var tmp488: Int
+  var tmp489: Seq[Int]
+  var tmp490: Seq[Int]
+  var tmp491: Seq[Int]
   inhale inI64(r.Rectangle_v_X)
   inhale inI64(r.Rectangle_v_Y)
   inhale inI64(r.Rectangle_v_Width)
@@ -1510,42 +2380,42 @@ method Rectangle_String(r: Rectangle_v) returns (res0: Seq[Int])
   inhale inI64(r.Rectangle_v_RX)
   inhale inI64(r.Rectangle_v_RY)
   inhale inI64(r.Rectangle_v_X)
-  tmp475 := r.Rectangle_v_X
+  tmp483 := r.Rectangle_v_X
   inhale inI64(r.Rectangle_v_Y)
-  tmp476 := r.Rectangle_v_Y
+  tmp484 := r.Rectangle_v_Y
   inhale inI64(r.Rectangle_v_Width)
-  tmp477 := r.Rectangle_v_Width
+  tmp485 := r.Rectangle_v_Width
   inhale inI64(r.Rectangle_v_Height)
-  tmp478 := r.Rectangle_v_Height
+  tmp486 := r.Rectangle_v_Height
   inhale inI64(r.Rectangle_v_RX)
-  tmp479 := r.Rectangle_v_RX
+  tmp487 := r.Rectangle_v_RX
   inhale inI64(r.Rectangle_v_RY)
-  tmp480 := r.Rectangle_v_RY
-  tmp481 := r.Rectangle_v_Fill
-  tmp482 := BaseAttrs_String(r.Rectangle_v_Attr)
-  tmp483 := ufmt_Sprintf_9(strLit_b0a13feb327c2629(), boxInt(tmp475), boxInt(tmp476), boxInt(tmp477), boxInt(tmp478), boxInt(tmp479), boxInt(tmp480), boxStr(tmp481), boxStr(tmp482))
-  res0 := tmp483
+  tmp488 := r.Rectangle_v_RY
+  tmp489 := r.Rectangle_v_Fill
+  tmp490 := BaseAttrs_String(r.Rectangle_v_Attr)
+  tmp491 := ufmt_Sprintf_9(strLit_b0a13feb327c2629(), boxInt(tmp483), boxInt(tmp484), boxInt(tmp485), boxInt(tmp486), boxInt(tmp487), boxInt(tmp488), boxStr(tmp489), boxStr(tmp490))
+  res0 := tmp491
 }
 
 method NewRectangle(x: Int, y: Int, width: Int, height: Int, fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Rectangle_X == x && res0.Rectangle_Y == y && res0.Rectangle_Width == width && res0.Rectangle_Height == height && res0.Rectangle_Fill == fill
 {
-  var tmp484: Ref
+  var tmp492: Ref
   inhale inI64(x)
   inhale inI64(y)
   inhale inI64(width)
   inhale inI64(height)
-  tmp484 := new(Rectangle_X, Rectangle_Y, Rectangle_Width, Rectangle_Height, Rectangle_RX, Rectangle_RY, Rectangle_Fill, Rectangle_Attr)
-  inhale typeOf(tmp484) == 14
-  tmp484.Rectangle_X := x
-  tmp484.Rectangle_Y := y
-  tmp484.Rectangle_Width := width
-  tmp484.Rectangle_Height := height
-  tmp484.Rectangle_RX := 0
-  tmp484.Rectangle_RY := 0
-  tmp484.Rectangle_Fill := fill
-  tmp484.Rectangle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp484
+  tmp492 := new(Rectangle_X, Rectangle_Y, Rectangle_Width, Rectangle_Height, Rectangle_RX, Rectangle_RY, Rectangle_Fill, Rectangle_Attr)
+  inhale typeOf(tmp492) == 14
+  tmp492.Rectangle_X := x
+  tmp492.Rectangle_Y := y
+  tmp492.Rectangle_Width := width
+  tmp492.Rectangle_Height := height
+  tmp492.Rectangle_RX := 0
+  tmp492.Rectangle_RY := 0
+  tmp492.Rectangle_Fill := fill
+  tmp492.Rectangle_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp492
 }
 
 method Rectangle_WithClass(r: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1565,27 +2435,27 @@ method Rectangle_WithClass(r: Ref, class: Seq[Int]) returns (res0: Ref)
 method Path_String(p: Path_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp485: Seq[Int]
-  var tmp486: Seq[Int]
-  var tmp487: Seq[Int]
-  var tmp488: Seq[Int]
-  tmp485 := p.Path_v_D
-  tmp486 := p.Path_v_Fill
-  tmp487 := BaseAttrs_String(p.Path_v_Attr)
-  tmp488 := ufmt_Sprintf_4(strLit_ec03ea52a89690ac(), boxStr(tmp485), boxStr(tmp486), boxStr(tmp487))
-  res0 := tmp488
+  var tmp493: Seq[Int]
+  var tmp494: Seq[Int]
+  var tmp495: Seq[Int]
+  var tmp496: Seq[Int]
+  tmp493 := p.Path_v_D
+  tmp494 := p.Path_v_Fill
+  tmp495 := BaseAttrs_String(p.Path_v_Attr)
+  tmp496 := ufmt_Sprintf_4(strLit_ec03ea52a89690ac(), boxStr(tmp493), boxStr(tmp494), boxStr(tmp495))
+  res0 := tmp496
 }
 
 method NewPath(d: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Path_D == d && res0.Path_Fill == fill
 {
-  var tmp489: Ref
-  tmp489 := new(Path_D, Path_Fill, Path_Attr)
-  inhale typeOf(tmp489) == 15
-  tmp489.Path_D := d
-  tmp489.Path_Fill := fill
-  tmp489.Path_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp489
+  var tmp497: Ref
+  tmp497 := new(Path_D, Path_Fill, Path_Attr)
+  inhale typeOf(tmp497) == 15
+  tmp497.Path_D := d
+  tmp497.Path_Fill := fill
+  tmp497.Path_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp497
 }
 
 method Path_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1599,27 +2469,27 @@ method Path_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
 method Polygon_String(p: Polygon_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp490: Seq[Int]
-  var tmp491: Seq[Int]
-  var tmp492: Seq[Int]
-  var tmp493: Seq[Int]
-  tmp490 := p.Polygon_v_Points
-  tmp491 := p.Polygon_v_Fill
-  tmp492 := BaseAttrs_String(p.Polygon_v_Attr)
-  tmp493 := ufmt_Sprintf_4(strLit_315ac8084557f766(), boxStr(tmp490), boxStr(tmp491), boxStr(tmp492))
-  res0 := tmp493
+  var tmp498: Seq[Int]
+  var tmp499: Seq[Int]
+  var tmp500: Seq[Int]
+  var tmp501: Seq[Int]
+  tmp498 := p.Polygon_v_Points
+  tmp499 := p.Polygon_v_Fill
+  tmp500 := BaseAttrs_String(p.Polygon_v_Attr)
+  tmp501 := ufmt_Sprintf_4(strLit_315ac8084557f766(), boxStr(tmp498), boxStr(tmp499), boxStr(tmp500))
+  res0 := tmp501
 }
 
 method NewPolygon(points: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Polygon_Points == points && res0.Polygon_Fill == fill
 {
-  var tmp494: Ref
-  tmp494 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
-  inhale typeOf(tmp494) == 16
-  tmp494.Polygon_Points := points
-  tmp494.Polygon_Fill := fill
-  tmp494.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp494
+  var tmp502: Ref
+  tmp502 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
+  inhale typeOf(tmp502) == 16
+  tmp502.Polygon_Points := points
+  tmp502.Polygon_Fill := fill
+  tmp502.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp502
 }
 
 method Polygon_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1633,27 +2503,27 @@ method Polygon_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
 method Polyline_String(p: Polyline_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp495: Seq[Int]
-  var tmp496: Seq[Int]
-  var tmp497: Seq[Int]
-  var tmp498: Seq[Int]
-  tmp495 := p.Polyline_v_Points
-  tmp496 := p.Polyline_v_Fill
-  tmp497 := BaseAttrs_String(p.Polyline_v_Attr)
-  tmp498 := ufmt_Sprintf_4(strLit_a3d92fb32c2c04d6(), boxStr(tmp495), boxStr(tmp496), boxStr(tmp497))
-  res0 := tmp498
+  var tmp503: Seq[Int]
+  var tmp504: Seq[Int]
+  var tmp505: Seq[Int]
+  var tmp506: Seq[Int]
+  tmp503 := p.Polyline_v_Points
+  tmp504 := p.Polyline_v_Fill
+  tmp505 := BaseAttrs_String(p.Polyline_v_Attr)
+  tmp506 := ufmt_Sprintf_4(strLit_a3d92fb32c2c04d6(), boxStr(tmp503), boxStr(tmp504), boxStr(tmp505))
+  res0 := tmp506
 }
 
 method NewPolyline(points: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Polygon_Points == points && res0.Polygon_Fill == fill
 {
-  var tmp499: Ref
-  tmp499 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
-  inhale typeOf(tmp499) == 17
-  tmp499.Polygon_Points := points
-  tmp499.Polygon_Fill := fill
-  tmp499.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp499
+  var tmp507: Ref
+  tmp507 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
+  inhale typeOf(tmp507) == 17
+  tmp507.Polygon_Points := points
+  tmp507.Polygon_Fill := fill
+  tmp507.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp507
 }
 
 method Polyline_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1667,50 +2537,50 @@ method Polyline_WithClass(p: Ref, class: Seq[Int]) returns (res0: Ref)
 method Text_String(c: Text_v) returns (res0: Seq[Int])
   ensures |res0| > 0
 {
-  var tmp500: Int
-  var tmp501: Int
-  var tmp502: Int
-  var tmp503: Int
-  var tmp504: Seq[Int]
-  var tmp505: Seq[Int]
-  var tmp506: Seq[Int]
-  var tmp507: Seq[Int]
+  var tmp508: Int
+  var tmp509: Int
+  var tmp510: Int
+  var tmp511: Int
+  var tmp512: Seq[Int]
+  var tmp513: Seq[Int]
+  var tmp514: Seq[Int]
+  var tmp515: Seq[Int]
   inhale inI64(c.Text_v_X)
   inhale inI64(c.Text_v_Y)
   inhale inI64(c.Text_v_DX)
   inhale inI64(c.Text_v_DY)
   inhale inI64(c.Text_v_X)
-  tmp500 := c.Text_v_X
+  tmp508 := c.Text_v_X
   inhale inI64(c.Text_v_Y)
-  tmp501 := c.Text_v_Y
+  tmp509 := c.Text_v_Y
   inhale inI64(c.Text_v_DX)
-  tmp502 := c.Text_v_DX
+  tmp510 := c.Text_v_DX
   inhale inI64(c.Text_v_DY)
-  tmp503 := c.Text_v_DY
-  tmp504 := c.Text_v_Rotate
-  tmp505 := c.Text_v_Fill
-  tmp506 := BaseAttrs_String(c.Text_v_Attr)
-  tmp507 := ufmt_Sprintf_9(strLit_a9a34db344f6e598(), boxInt(tmp500), boxInt(tmp501), boxInt(tmp502), boxInt(tmp503), boxStr(tmp504), boxStr(tmp505), boxStr(tmp506), boxStr(c.Text_v_Text))
-  res0 := tmp507
+  tmp511 := c.Text_v_DY
+  tmp512 := c.Text_v_Rotate
+  tmp513 := c.Text_v_Fill
+  tmp514 := BaseAttrs_String(c.Text_v_Attr)
+  tmp515 := ufmt_Sprintf_9(strLit_a9a34db344f6e598(), boxInt(tmp508), boxInt(tmp509), boxInt(tmp510), boxInt(tmp511), boxStr(tmp512), boxStr(tmp513), boxStr(tmp514), boxStr(c.Text_v_Text))
+  res0 := tmp515
 }
 
 method NewText(x: Int, y: Int, text: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Text_X == x && res0.Text_Y == y && res0.Text_Text == text && res0.Text_Fill == fill
 {
-  var tmp508: Ref
+  var tmp516: Ref
   inhale inI64(x)
   inhale inI64(y)
-  tmp508 := new(Text_X, Text_Y, Text_DX, Text_DY, Text_Rotate, Text_Text, Text_Fill, Text_Attr)
-  inhale typeOf(tmp508) == 18
-  tmp508.Text_X := x
-  tmp508.Text_Y := y
-  tmp508.Text_DX := 0
-  tmp508.Text_DY := 0
-  tmp508.Text_Rotate := Seq[Int]()
-  tmp508.Text_Text := text
-  tmp508.Text_Fill := fill
-  tmp508.Text_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp508
+  tmp516 := new(Text_X, Text_Y, Text_DX, Text_DY, Text_Rotate, Text_Text, Text_Fill, Text_Attr)
+  inhale typeOf(tmp516) == 18
+  tmp516.Text_X := x
+  tmp516.Text_Y := y
+  tmp516.Text_DX := 0
+  tmp516.Text_DY := 0
+  tmp516.Text_Rotate := Seq[Int]()
+  tmp516.Text_Text := text
+  tmp516.Text_Fill := fill
+  tmp516.Text_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp516
 }
 
 method Text_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1728,18 +2598,18 @@ method Text_WithClass(c: Ref, class: Seq[Int]) returns (res0: Ref)
 method NewGroup(fill: Seq[Int]) returns (res0: Ref)
   ensures res0 != null && res0.Group_Fill == fill && res0.Group_Elems.slice_len == 0
 {
-  var tmp688: Ref
-  var tmp689: Ref
-  tmp688 := new(Group_Elems, Group_Fill, Group_Attr)
-  inhale typeOf(tmp688) == 19
-  tmp689 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp689.slice_off := 0
-  tmp689.slice_len := 0
-  tmp689.slice_cap := 0
-  tmp688.Group_Elems := tmp689
-  tmp688.Group_Fill := fill
-  tmp688.Group_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
-  res0 := tmp688
+  var tmp696: Ref
+  var tmp697: Ref
+  tmp696 := new(Group_Elems, Group_Fill, Group_Attr)
+  inhale typeOf(tmp696) == 19
+  tmp697 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp697.slice_off := 0
+  tmp697.slice_len := 0
+  tmp697.slice_cap := 0
+  tmp696.Group_Elems := tmp697
+  tmp696.Group_Fill := fill
+  tmp696.Group_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
+  res0 := tmp696
 }
 
 method Group_Append(g: Ref, elem_g: Ref)
@@ -1747,9 +2617,9 @@ method Group_Append(g: Ref, elem_g: Ref)
   requires elem_g.slice_len >= 0 && elem_g.slice_off >= 0 && elem_g.slice_len <= elem_g.slice_cap
   ensures acc(g.Group_Elems) && acc(g.Group_Elems.slice_arr) && acc(g.Group_Elems.slice_off) && acc(g.Group_Elems.slice_len) && acc(g.Group_Elems.slice_cap) && g.Group_Elems.slice_off >= 0 && 0 <= g.Group_Elems.slice_len && g.Group_Elems.slice_len <= g.Group_Elems.slice_cap && g.Group_Elems.slice_len == old(g.Group_Elems.slice_len) + elem_g.slice_len
 {
-  var tmp690: Ref
-  tmp690 := appendAllRef(g.Group_Elems, elem_g)
-  g.Group_Elems := tmp690
+  var tmp698: Ref
+  tmp698 := appendAllRef(g.Group_Elems, elem_g)
+  g.Group_Elems := tmp698
 }
 
 method Group_WithClass(g: Ref, class: Seq[Int]) returns (res0: Ref)
@@ -1760,26 +2630,12 @@ method Group_WithClass(g: Ref, class: Seq[Int]) returns (res0: Ref)
   res0 := g
 }
 
-// Canvas_Render: not translated: its contract below is ASSUMED, not checked
-method Canvas_Render(c: Canvas_v, alt: Seq[Int])
-  returns (res0: Seq[Int])
-  requires acc(Tree(c.Canvas_v_Style), 1/2)
-  ensures acc(Tree(c.Canvas_v_Style), 1/2)
-  ensures |res0| > 0
-
 // Canvas_String: not translated: its contract below is ASSUMED, not checked
 method Canvas_String(c: Canvas_v)
   returns (res0: Seq[Int])
   requires acc(Tree(c.Canvas_v_Style), 1/2)
   ensures acc(Tree(c.Canvas_v_Style), 1/2)
   ensures |res0| >= |Seq(60, 47, 115, 118, 103, 62)|
-
-// Canvas_Base64: not translated: its contract below is ASSUMED, not checked
-method Canvas_Base64(c: Canvas_v)
-  returns (res0: Seq[Int])
-  requires acc(Tree(c.Canvas_v_Style), 1/2)
-  ensures acc(Tree(c.Canvas_v_Style), 1/2)
-  ensures |res0| > 0
 
 // Group_String: not translated: its contract below is ASSUMED, not checked
 method Group_String(g: Group_v)

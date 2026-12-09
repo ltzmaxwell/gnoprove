@@ -470,7 +470,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -2012,14 +2012,14 @@ method mdform_Form_String(a0: mdform_Form_v)
 
 method renderSubMenu(items: Ref) returns (res0: Seq[Int])
 {
-  var tmp2580: Seq[Int]
+  var tmp2585: Seq[Int]
   inhale 0 <= items.slice_len && items.slice_len <= 9223372036854775807
   if ((items.slice_len == 0)) {
     res0 := Seq[Int]()
     goto ret_end
   }
-  tmp2580 := strings_Join(items, strLit_b7697f811fc2f6bf())
-  res0 := ((strLit_8ab114669f71382b() ++ tmp2580) ++ Seq(10))
+  tmp2585 := strings_Join(items, strLit_b7697f811fc2f6bf())
+  res0 := ((strLit_8ab114669f71382b() ++ tmp2585) ++ Seq(10))
   label ret_end
 }
 

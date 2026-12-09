@@ -275,12 +275,30 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// Sized integers: the VM wraps on overflow, and so does this model.
+function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
+function wrapI64(a: Int): Int
+  ensures inI64(result)
+{ inI64(a) ? a : (a + 9223372036854775808) % 18446744073709551616 - 9223372036854775808 }
+
 // Form: heap fields for *Form, an ADT for Form by value
 field Form_attrs: Ref
 field Form_fields: Ref
 adt Form_v {
   Form_v_mk(Form_v_attrs: Ref, Form_v_fields: Ref)
 }
+
+// ---- std/html ----
+// The html package's string escaping functions. Every clause is restated in
+// oracle/html and run on the VM.
+
+function html_EscapeString(s: Seq[Int]): Seq[Int]
+  ensures |result| >= |s|
+  ensures (s == Seq[Int]() ==> result == Seq[Int]())
+
+function html_UnescapeString(s: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+  ensures (s == Seq[Int]() ==> result == Seq[Int]())
 
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
@@ -554,459 +572,180 @@ function strLit_839d41c3c1e54487(): Seq[Int]
   ensures result[11] == 62
   ensures result[12] == 10
 
-// A forget's held amounts, snapshotted per execution: the axiom makes
-// each one a non-negative permission, as a held one is.
-domain OpqP {
-  function opqP_opq_l32(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l32(sk, i) } opqP_opq_l32(sk, i) >= none }
-  function opqP_opq_l38(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l38(sk, i) } opqP_opq_l38(sk, i) >= none }
-  function opqP_opq_l44(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l44(sk, i) } opqP_opq_l44(sk, i) >= none }
-  function opqP_opq_l52(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l52(sk, i) } opqP_opq_l52(sk, i) >= none }
-  function opqP_opq_l58(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l58(sk, i) } opqP_opq_l58(sk, i) >= none }
-  function opqP_opq_l71(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l71(sk, i) } opqP_opq_l71(sk, i) >= none }
-  function opqP_opq_l77(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l77(sk, i) } opqP_opq_l77(sk, i) >= none }
-  function opqP_opq_l83(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l83(sk, i) } opqP_opq_l83(sk, i) >= none }
-  function opqP_opq_l91(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l91(sk, i) } opqP_opq_l91(sk, i) >= none }
-  function opqP_opq_l97(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l97(sk, i) } opqP_opq_l97(sk, i) >= none }
-  function opqP_opq_l129(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l129(sk, i) } opqP_opq_l129(sk, i) >= none }
-  function opqP_opq_l135(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l135(sk, i) } opqP_opq_l135(sk, i) >= none }
-  function opqP_opq_l141(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l141(sk, i) } opqP_opq_l141(sk, i) >= none }
-  function opqP_opq_l147(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l147(sk, i) } opqP_opq_l147(sk, i) >= none }
-  function opqP_opq_l155(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l155(sk, i) } opqP_opq_l155(sk, i) >= none }
-  function opqP_opq_l161(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l161(sk, i) } opqP_opq_l161(sk, i) >= none }
-  function opqP_opq_l182(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l182(sk, i) } opqP_opq_l182(sk, i) >= none }
-  function opqP_opq_l188(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l188(sk, i) } opqP_opq_l188(sk, i) >= none }
-  function opqP_opq_l194(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l194(sk, i) } opqP_opq_l194(sk, i) >= none }
-  function opqP_opq_l202(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l202(sk, i) } opqP_opq_l202(sk, i) >= none }
-  function opqP_opq_l208(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l208(sk, i) } opqP_opq_l208(sk, i) >= none }
-  function opqP_opq_l232(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l232(sk, i) } opqP_opq_l232(sk, i) >= none }
-  function opqP_opq_l238(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l238(sk, i) } opqP_opq_l238(sk, i) >= none }
-  function opqP_opq_l244(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l244(sk, i) } opqP_opq_l244(sk, i) >= none }
-  function opqP_opq_l252(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l252(sk, i) } opqP_opq_l252(sk, i) >= none }
-  function opqP_opq_l258(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l258(sk, i) } opqP_opq_l258(sk, i) >= none }
-  function opqP_opq_l276(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l276(sk, i) } opqP_opq_l276(sk, i) >= none }
-  function opqP_opq_l282(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l282(sk, i) } opqP_opq_l282(sk, i) >= none }
-  function opqP_opq_l288(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l288(sk, i) } opqP_opq_l288(sk, i) >= none }
-  function opqP_opq_l296(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l296(sk, i) } opqP_opq_l296(sk, i) >= none }
-  function opqP_opq_l302(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l302(sk, i) } opqP_opq_l302(sk, i) >= none }
-  function opqP_opq_l333(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l333(sk, i) } opqP_opq_l333(sk, i) >= none }
-  function opqP_opq_l339(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l339(sk, i) } opqP_opq_l339(sk, i) >= none }
-  function opqP_opq_l345(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l345(sk, i) } opqP_opq_l345(sk, i) >= none }
-  function opqP_opq_l351(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l351(sk, i) } opqP_opq_l351(sk, i) >= none }
-  function opqP_opq_l359(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l359(sk, i) } opqP_opq_l359(sk, i) >= none }
-  function opqP_opq_l365(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l365(sk, i) } opqP_opq_l365(sk, i) >= none }
-  function opqP_opq_l380(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l380(sk, i) } opqP_opq_l380(sk, i) >= none }
-  function opqP_opq_l386(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l386(sk, i) } opqP_opq_l386(sk, i) >= none }
-  function opqP_opq_l392(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l392(sk, i) } opqP_opq_l392(sk, i) >= none }
-  function opqP_opq_l400(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l400(sk, i) } opqP_opq_l400(sk, i) >= none }
-  function opqP_opq_l406(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l406(sk, i) } opqP_opq_l406(sk, i) >= none }
-  function opqP_opq_l419(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l419(sk, i) } opqP_opq_l419(sk, i) >= none }
-  function opqP_opq_l425(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l425(sk, i) } opqP_opq_l425(sk, i) >= none }
-  function opqP_opq_l431(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l431(sk, i) } opqP_opq_l431(sk, i) >= none }
-  function opqP_opq_l439(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l439(sk, i) } opqP_opq_l439(sk, i) >= none }
-  function opqP_opq_l445(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l445(sk, i) } opqP_opq_l445(sk, i) >= none }
-  function opqP_opq_l476(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l476(sk, i) } opqP_opq_l476(sk, i) >= none }
-  function opqP_opq_l482(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l482(sk, i) } opqP_opq_l482(sk, i) >= none }
-  function opqP_opq_l488(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l488(sk, i) } opqP_opq_l488(sk, i) >= none }
-  function opqP_opq_l494(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l494(sk, i) } opqP_opq_l494(sk, i) >= none }
-  function opqP_opq_l502(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l502(sk, i) } opqP_opq_l502(sk, i) >= none }
-  function opqP_opq_l508(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l508(sk, i) } opqP_opq_l508(sk, i) >= none }
-  function opqP_opq_l525(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l525(sk, i) } opqP_opq_l525(sk, i) >= none }
-  function opqP_opq_l531(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l531(sk, i) } opqP_opq_l531(sk, i) >= none }
-  function opqP_opq_l537(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l537(sk, i) } opqP_opq_l537(sk, i) >= none }
-  function opqP_opq_l545(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l545(sk, i) } opqP_opq_l545(sk, i) >= none }
-  function opqP_opq_l551(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l551(sk, i) } opqP_opq_l551(sk, i) >= none }
-  function opqP_opq_l564(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l564(sk, i) } opqP_opq_l564(sk, i) >= none }
-  function opqP_opq_l570(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l570(sk, i) } opqP_opq_l570(sk, i) >= none }
-  function opqP_opq_l576(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l576(sk, i) } opqP_opq_l576(sk, i) >= none }
-  function opqP_opq_l584(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l584(sk, i) } opqP_opq_l584(sk, i) >= none }
-  function opqP_opq_l590(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l590(sk, i) } opqP_opq_l590(sk, i) >= none }
-  function opqP_opq_l603(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l603(sk, i) } opqP_opq_l603(sk, i) >= none }
-  function opqP_opq_l609(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l609(sk, i) } opqP_opq_l609(sk, i) >= none }
-  function opqP_opq_l615(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l615(sk, i) } opqP_opq_l615(sk, i) >= none }
-  function opqP_opq_l623(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l623(sk, i) } opqP_opq_l623(sk, i) >= none }
-  function opqP_opq_l629(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l629(sk, i) } opqP_opq_l629(sk, i) >= none }
-  function opqP_opq_l660(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l660(sk, i) } opqP_opq_l660(sk, i) >= none }
-  function opqP_opq_l666(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l666(sk, i) } opqP_opq_l666(sk, i) >= none }
-  function opqP_opq_l672(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l672(sk, i) } opqP_opq_l672(sk, i) >= none }
-  function opqP_opq_l678(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l678(sk, i) } opqP_opq_l678(sk, i) >= none }
-  function opqP_opq_l686(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l686(sk, i) } opqP_opq_l686(sk, i) >= none }
-  function opqP_opq_l692(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l692(sk, i) } opqP_opq_l692(sk, i) >= none }
-}
-
 // ---- declared outside this package ----
 // formAttributes, a package-level variable: any value of its type
 function glob_formAttributes(): Ref
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
 // inputAttributes, a package-level variable: any value of its type
 function glob_inputAttributes(): Ref
 // textareaAttributes, a package-level variable: any value of its type
 function glob_textareaAttributes(): Ref
 // selectAttributes, a package-level variable: any value of its type
 function glob_selectAttributes(): Ref
-// html_EscapeString, declared in package html: no contract, so it promises nothing
-method html_EscapeString(a0: Seq[Int])
-  returns (r0: Seq[Int])
+
+method New(attributes: Ref) returns (res0: Ref)
+  requires gnoRem(attributes.slice_len, 2) == 0
+  requires attributes.slice_len >= 0 && attributes.slice_off >= 0 && attributes.slice_len <= attributes.slice_cap
+  ensures res0 != null
+{
+  var tmp3: Ref
+  var tmp4: Ref
+  var tmp5: Ref
+  var form: Ref
+  var i: Int
+  var tmp6: Perm
+  var tmp7: Perm
+  var tmp8: Perm
+  var tmp9: Perm
+  var tmp11: Seq[Int]
+  var tmp12: Seq[Int]
+  var name: Seq[Int]
+  var value: Seq[Int]
+  var tmp13: Seq[Int]
+  var tmp14: Ref
+  assertEvenAttributes(attributes)
+  tmp3 := new(Form_attrs, Form_fields)
+  inhale typeOf(tmp3) == 1
+  tmp4 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp4.slice_off := 0
+  tmp4.slice_len := 0
+  tmp4.slice_cap := 0
+  tmp3.Form_attrs := tmp4
+  tmp5 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp5.slice_off := 0
+  tmp5.slice_len := 0
+  tmp5.slice_cap := 0
+  tmp3.Form_fields := tmp5
+  form := tmp3
+  i := 0
+  tmp6 := perm(attributes.slice_arr)
+  tmp7 := perm(attributes.slice_off)
+  tmp8 := perm(attributes.slice_len)
+  tmp9 := perm(attributes.slice_cap)
+  while ((i < attributes.slice_len))
+    invariant tmp6 >= none && acc(attributes.slice_arr, tmp6)
+    invariant tmp7 >= none && acc(attributes.slice_off, tmp7)
+    invariant tmp8 >= none && acc(attributes.slice_len, tmp8)
+    invariant tmp9 >= none && acc(attributes.slice_cap, tmp9)
+    invariant attributes.slice_off >= 0 && 0 <= attributes.slice_len && attributes.slice_len <= attributes.slice_cap
+    invariant forall q10: Int :: { aloc(attributes.slice_arr, q10) } attributes.slice_off <= q10 && q10 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q10).elem_Str, tmp6)
+    invariant 0 <= i && i % 2 == 0
+  {
+    inhale 0 <= attributes.slice_len && attributes.slice_len <= 9223372036854775807
+    tmp11 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
+    tmp12 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
+    name := tmp11
+    value := tmp12
+    assertIsValidAttribute(name, glob_formAttributes())
+    tmp13 := formatAttribute(name, value)
+    tmp14 := appendStr(form.Form_attrs, tmp13)
+    form.Form_attrs := tmp14
+    i := wrapI64(i + (2))
+  }
+  res0 := form
+}
+
+method Form_Input(f: Ref, name: Seq[Int], attributes: Ref) returns (res0: Ref)
+  requires acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap
+  requires attributes.slice_len >= 0 && attributes.slice_off >= 0 && attributes.slice_len <= attributes.slice_cap
+  ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
+{
+  var name_l: Seq[Int]
+  var tmp15: Seq[Int]
+  var tmp16: Ref
+  var attrs: Ref
+  var i: Int
+  var tmp18: Perm
+  var tmp19: Perm
+  var tmp20: Perm
+  var tmp21: Perm
+  var tmp23: Perm
+  var tmp24: Perm
+  var tmp25: Perm
+  var tmp26: Perm
+  var tmp28: Seq[Int]
+  var tmp29: Seq[Int]
+  var name_s: Seq[Int]
+  var value: Seq[Int]
+  var tmp30: Seq[Int]
+  var tmp31: Seq[Int]
+  var tmp32: Ref
+  var tmp33: Seq[Int]
+  var tmp34: Ref
+  name_l := name
+  name_l := strings_TrimSpace(name_l)
+  if ((name_l == Seq[Int]())) {
+    assume false // panic
+  }
+  assertEvenAttributes(attributes)
+  tmp15 := formatAttribute(Seq(110, 97, 109, 101), name_l)
+  tmp16 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp16.slice_off := 0
+  tmp16.slice_len := 1
+  tmp16.slice_cap := 1
+  inhale 0 <= tmp16.slice_len && tmp16.slice_len <= tmp16.slice_cap
+  inhale forall q17: Int :: { aloc(tmp16.slice_arr, q17) } 0 <= q17 && q17 < 1 ==> acc(aloc(tmp16.slice_arr, q17).elem_Str)
+  aloc(tmp16.slice_arr, 0).elem_Str := tmp15
+  attrs := tmp16
+  i := 0
+  tmp18 := perm(attributes.slice_arr)
+  tmp19 := perm(attributes.slice_off)
+  tmp20 := perm(attributes.slice_len)
+  tmp21 := perm(attributes.slice_cap)
+  tmp23 := perm(attrs.slice_arr)
+  tmp24 := perm(attrs.slice_off)
+  tmp25 := perm(attrs.slice_len)
+  tmp26 := perm(attrs.slice_cap)
+  while ((i < attributes.slice_len))
+    invariant tmp18 >= none && acc(attributes.slice_arr, tmp18)
+    invariant tmp19 >= none && acc(attributes.slice_off, tmp19)
+    invariant tmp20 >= none && acc(attributes.slice_len, tmp20)
+    invariant tmp21 >= none && acc(attributes.slice_cap, tmp21)
+    invariant attributes.slice_off >= 0 && 0 <= attributes.slice_len && attributes.slice_len <= attributes.slice_cap
+    invariant forall q22: Int :: { aloc(attributes.slice_arr, q22) } attributes.slice_off <= q22 && q22 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q22).elem_Str, tmp18)
+    invariant tmp23 >= none && acc(attrs.slice_arr, tmp23)
+    invariant tmp24 >= none && acc(attrs.slice_off, tmp24)
+    invariant tmp25 >= none && acc(attrs.slice_len, tmp25)
+    invariant tmp26 >= none && acc(attrs.slice_cap, tmp26)
+    invariant attrs.slice_off >= 0 && 0 <= attrs.slice_len && attrs.slice_len <= attrs.slice_cap
+    invariant forall q27: Int :: { aloc(attrs.slice_arr, q27) } attrs.slice_off <= q27 && q27 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q27).elem_Str, tmp23)
+    invariant 0 <= i && i % 2 == 0
+  {
+    inhale 0 <= attributes.slice_len && attributes.slice_len <= 9223372036854775807
+    tmp28 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
+    tmp29 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
+    name_s := tmp28
+    value := tmp29
+    if ((name_s == Seq(116, 121, 112, 101))) {
+      tmp30 := value
+      if (tmp30 == strLit_8813d411d1692d14()) {
+        assume false // panic
+      } else {
+      if (tmp30 == strLit_26653529b19c5158()) {
+        assume false // panic
+      } else {
+      }
+      }
+    }
+    assertIsValidAttribute(name_s, glob_inputAttributes())
+    tmp31 := formatAttribute(name_s, value)
+    tmp32 := appendStr(attrs, tmp31)
+    attrs := tmp32
+    i := wrapI64(i + (2))
+  }
+  tmp33 := strings_Join(attrs, Seq(32))
+  tmp34 := appendStr(f.Form_fields, ((strLit_ca96e9a1bc278f8a() ++ tmp33) ++ Seq(32, 47, 62)))
+  f.Form_fields := tmp34
+  res0 := f
+}
 
 method Form_Radio(f: Ref, name: Seq[Int], value: Seq[Int], attributes: Ref) returns (res0: Ref)
   requires acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap
   requires attributes.slice_len >= 0 && attributes.slice_off >= 0 && attributes.slice_len <= attributes.slice_cap
   ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
 {
-  var tmp166: Ref
-  var tmp167: Ref
-  var tmp168: Ref
-  var tmp169: Ref
-  var tmp170: Ref
-  var tmp171: Ref
-  var held172: Perm
-  var held173: Perm
-  var held174: Perm
-  var held175: Perm
-  var held176: Perm
-  var opqh177: Ref
-  var opqh178: Int
-  var opqh179: Int
-  var opqh180: Int
-  var opqg181: Bool
-  var opqs182: Ref
-  var opqh183: Ref
-  var opqh184: Int
-  var opqh185: Int
-  var opqh186: Int
-  var opqg187: Bool
-  var opqs188: Ref
-  var opqh189: Ref
-  var opqh190: Int
-  var opqh191: Int
-  var opqh192: Int
-  var opqg193: Bool
-  var opqs194: Ref
-  var held195: Perm
-  var held196: Perm
-  var opqh197: Ref
-  var opqh198: Int
-  var opqh199: Int
-  var opqh200: Int
-  var opqg201: Bool
-  var opqs202: Ref
-  var opqh203: Ref
-  var opqh204: Int
-  var opqh205: Int
-  var opqh206: Int
-  var opqg207: Bool
-  var opqs208: Ref
-  var held209: Perm
-  var held210: Perm
-  var held211: Perm
-  var held212: Perm
-  var held213: Perm
-  var held214: Perm
-  var held215: Perm
-  tmp166 := Form_appendInputType(f, strLit_8813d411d1692d14(), name, value, attributes)
-  if (perm(f.Form_attrs) > none) {
-    tmp167 := f.Form_attrs
-  } else {
-    tmp167 := null
-  }
-  if (perm(f.Form_fields) > none) {
-    tmp168 := f.Form_fields
-  } else {
-    tmp168 := null
-  }
-  if (perm(res0.Form_attrs) > none) {
-    tmp169 := res0.Form_attrs
-  } else {
-    tmp169 := null
-  }
-  if (perm(res0.Form_fields) > none) {
-    tmp170 := res0.Form_fields
-  } else {
-    tmp170 := null
-  }
-  if (perm(f.Form_fields) > none) {
-    tmp171 := f.Form_fields
-  } else {
-    tmp171 := null
-  }
-  slot_reentry()
-  held172 := perm(f.Form_fields)
-  exhale acc(f.Form_fields, held172) // a call through an interface can re-enter and change this
-  inhale acc(f.Form_fields, held172)
-  held173 := perm(tmp171.slice_arr)
-  exhale acc(tmp171.slice_arr, held173) // a call through an interface can re-enter and change this
-  inhale acc(tmp171.slice_arr, held173)
-  held174 := perm(tmp171.slice_cap)
-  exhale acc(tmp171.slice_cap, held174) // a call through an interface can re-enter and change this
-  inhale acc(tmp171.slice_cap, held174)
-  held175 := perm(tmp171.slice_len)
-  exhale acc(tmp171.slice_len, held175) // a call through an interface can re-enter and change this
-  inhale acc(tmp171.slice_len, held175)
-  held176 := perm(tmp171.slice_off)
-  exhale acc(tmp171.slice_off, held176) // a call through an interface can re-enter and change this
-  inhale acc(tmp171.slice_off, held176)
-  inhale tmp171.slice_off >= 0 && 0 <= tmp171.slice_len && tmp171.slice_len <= tmp171.slice_cap
-  if (attributes != null) {
-    if (perm(attributes.slice_arr) > none && perm(attributes.slice_off) > none && perm(attributes.slice_len) > none && perm(attributes.slice_cap) > none) {
-      opqg181 := true
-      opqh177 := attributes.slice_arr
-      opqh178 := attributes.slice_off
-      opqh179 := attributes.slice_len
-      opqh180 := attributes.slice_cap
-    } else {
-      opqg181 := false
-      opqh177 := null
-      opqh178 := 0
-      opqh179 := 0
-      opqh180 := 0
-    }
-  } else {
-    opqg181 := false
-    opqh177 := null
-    opqh178 := 0
-    opqh179 := 0
-    opqh180 := 0
-  }
-  opqs182 := new()
-  if (opqg181) {
-    inhale (attributes != null ==> (forall hq55: Int :: { aloc(opqh177, hq55) } opqh178 <= hq55 && hq55 < opqh178 + opqh180 ==> opqP_opq_l182(opqs182, hq55) == perm(aloc(opqh177, hq55).elem_Str)))
-    label opq_l182 // opaque call: only private locals keep their facts
-    exhale (attributes != null ==> (forall hq55: Int :: { aloc(opqh177, hq55) } opqh178 <= hq55 && hq55 < opqh178 + opqh180 ==> acc(aloc(opqh177, hq55).elem_Str, opqP_opq_l182(opqs182, hq55)))) // opaque call: only private locals keep their facts
-    inhale (attributes != null ==> (forall hq55: Int :: { aloc(opqh177, hq55) } opqh178 <= hq55 && hq55 < opqh178 + opqh180 ==> acc(aloc(opqh177, hq55).elem_Str, opqP_opq_l182(opqs182, hq55))))
-  } else {
-    exhale (attributes != null ==> (forall hq55: Int :: { aloc(attributes.slice_arr, hq55) } attributes.slice_off <= hq55 && hq55 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, hq55).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (attributes != null ==> (forall hq55: Int :: { aloc(attributes.slice_arr, hq55) } attributes.slice_off <= hq55 && hq55 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, hq55).elem_Str)))
-  }
-  if (tmp167 != null) {
-    if (perm(tmp167.slice_arr) > none && perm(tmp167.slice_off) > none && perm(tmp167.slice_len) > none && perm(tmp167.slice_cap) > none) {
-      opqg187 := true
-      opqh183 := tmp167.slice_arr
-      opqh184 := tmp167.slice_off
-      opqh185 := tmp167.slice_len
-      opqh186 := tmp167.slice_cap
-    } else {
-      opqg187 := false
-      opqh183 := null
-      opqh184 := 0
-      opqh185 := 0
-      opqh186 := 0
-    }
-  } else {
-    opqg187 := false
-    opqh183 := null
-    opqh184 := 0
-    opqh185 := 0
-    opqh186 := 0
-  }
-  opqs188 := new()
-  if (opqg187) {
-    inhale (tmp167 != null ==> (forall hq57: Int :: { aloc(opqh183, hq57) } opqh184 <= hq57 && hq57 < opqh184 + opqh186 ==> opqP_opq_l188(opqs188, hq57) == perm(aloc(opqh183, hq57).elem_Str)))
-    label opq_l188 // opaque call: only private locals keep their facts
-    exhale (tmp167 != null ==> (forall hq57: Int :: { aloc(opqh183, hq57) } opqh184 <= hq57 && hq57 < opqh184 + opqh186 ==> acc(aloc(opqh183, hq57).elem_Str, opqP_opq_l188(opqs188, hq57)))) // opaque call: only private locals keep their facts
-    inhale (tmp167 != null ==> (forall hq57: Int :: { aloc(opqh183, hq57) } opqh184 <= hq57 && hq57 < opqh184 + opqh186 ==> acc(aloc(opqh183, hq57).elem_Str, opqP_opq_l188(opqs188, hq57))))
-  } else {
-    exhale (tmp167 != null ==> (forall hq57: Int :: { aloc(tmp167.slice_arr, hq57) } tmp167.slice_off <= hq57 && hq57 < tmp167.slice_off + tmp167.slice_cap ==> acc(aloc(tmp167.slice_arr, hq57).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp167 != null ==> (forall hq57: Int :: { aloc(tmp167.slice_arr, hq57) } tmp167.slice_off <= hq57 && hq57 < tmp167.slice_off + tmp167.slice_cap ==> acc(aloc(tmp167.slice_arr, hq57).elem_Str)))
-  }
-  if (tmp168 != null) {
-    if (perm(tmp168.slice_arr) > none && perm(tmp168.slice_off) > none && perm(tmp168.slice_len) > none && perm(tmp168.slice_cap) > none) {
-      opqg193 := true
-      opqh189 := tmp168.slice_arr
-      opqh190 := tmp168.slice_off
-      opqh191 := tmp168.slice_len
-      opqh192 := tmp168.slice_cap
-    } else {
-      opqg193 := false
-      opqh189 := null
-      opqh190 := 0
-      opqh191 := 0
-      opqh192 := 0
-    }
-  } else {
-    opqg193 := false
-    opqh189 := null
-    opqh190 := 0
-    opqh191 := 0
-    opqh192 := 0
-  }
-  opqs194 := new()
-  if (opqg193) {
-    inhale (tmp168 != null ==> (forall hq59: Int :: { aloc(opqh189, hq59) } opqh190 <= hq59 && hq59 < opqh190 + opqh192 ==> opqP_opq_l194(opqs194, hq59) == perm(aloc(opqh189, hq59).elem_Str)))
-    label opq_l194 // opaque call: only private locals keep their facts
-    exhale (tmp168 != null ==> (forall hq59: Int :: { aloc(opqh189, hq59) } opqh190 <= hq59 && hq59 < opqh190 + opqh192 ==> acc(aloc(opqh189, hq59).elem_Str, opqP_opq_l194(opqs194, hq59)))) // opaque call: only private locals keep their facts
-    inhale (tmp168 != null ==> (forall hq59: Int :: { aloc(opqh189, hq59) } opqh190 <= hq59 && hq59 < opqh190 + opqh192 ==> acc(aloc(opqh189, hq59).elem_Str, opqP_opq_l194(opqs194, hq59))))
-  } else {
-    exhale (tmp168 != null ==> (forall hq59: Int :: { aloc(tmp168.slice_arr, hq59) } tmp168.slice_off <= hq59 && hq59 < tmp168.slice_off + tmp168.slice_cap ==> acc(aloc(tmp168.slice_arr, hq59).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp168 != null ==> (forall hq59: Int :: { aloc(tmp168.slice_arr, hq59) } tmp168.slice_off <= hq59 && hq59 < tmp168.slice_off + tmp168.slice_cap ==> acc(aloc(tmp168.slice_arr, hq59).elem_Str)))
-  }
-  held195 := perm(f.Form_attrs)
-  exhale acc(f.Form_attrs, held195) // opaque call: only private locals keep their facts
-  inhale acc(f.Form_attrs, held195)
-  held196 := perm(f.Form_fields)
-  exhale acc(f.Form_fields, held196) // opaque call: only private locals keep their facts
-  inhale acc(f.Form_fields, held196)
-  if (tmp169 != null) {
-    if (perm(tmp169.slice_arr) > none && perm(tmp169.slice_off) > none && perm(tmp169.slice_len) > none && perm(tmp169.slice_cap) > none) {
-      opqg201 := true
-      opqh197 := tmp169.slice_arr
-      opqh198 := tmp169.slice_off
-      opqh199 := tmp169.slice_len
-      opqh200 := tmp169.slice_cap
-    } else {
-      opqg201 := false
-      opqh197 := null
-      opqh198 := 0
-      opqh199 := 0
-      opqh200 := 0
-    }
-  } else {
-    opqg201 := false
-    opqh197 := null
-    opqh198 := 0
-    opqh199 := 0
-    opqh200 := 0
-  }
-  opqs202 := new()
-  if (opqg201) {
-    inhale (tmp169 != null ==> (forall hq61: Int :: { aloc(opqh197, hq61) } opqh198 <= hq61 && hq61 < opqh198 + opqh200 ==> opqP_opq_l202(opqs202, hq61) == perm(aloc(opqh197, hq61).elem_Str)))
-    label opq_l202 // opaque call: only private locals keep their facts
-    exhale (tmp169 != null ==> (forall hq61: Int :: { aloc(opqh197, hq61) } opqh198 <= hq61 && hq61 < opqh198 + opqh200 ==> acc(aloc(opqh197, hq61).elem_Str, opqP_opq_l202(opqs202, hq61)))) // opaque call: only private locals keep their facts
-    inhale (tmp169 != null ==> (forall hq61: Int :: { aloc(opqh197, hq61) } opqh198 <= hq61 && hq61 < opqh198 + opqh200 ==> acc(aloc(opqh197, hq61).elem_Str, opqP_opq_l202(opqs202, hq61))))
-  } else {
-    exhale (tmp169 != null ==> (forall hq61: Int :: { aloc(tmp169.slice_arr, hq61) } tmp169.slice_off <= hq61 && hq61 < tmp169.slice_off + tmp169.slice_cap ==> acc(aloc(tmp169.slice_arr, hq61).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp169 != null ==> (forall hq61: Int :: { aloc(tmp169.slice_arr, hq61) } tmp169.slice_off <= hq61 && hq61 < tmp169.slice_off + tmp169.slice_cap ==> acc(aloc(tmp169.slice_arr, hq61).elem_Str)))
-  }
-  if (tmp170 != null) {
-    if (perm(tmp170.slice_arr) > none && perm(tmp170.slice_off) > none && perm(tmp170.slice_len) > none && perm(tmp170.slice_cap) > none) {
-      opqg207 := true
-      opqh203 := tmp170.slice_arr
-      opqh204 := tmp170.slice_off
-      opqh205 := tmp170.slice_len
-      opqh206 := tmp170.slice_cap
-    } else {
-      opqg207 := false
-      opqh203 := null
-      opqh204 := 0
-      opqh205 := 0
-      opqh206 := 0
-    }
-  } else {
-    opqg207 := false
-    opqh203 := null
-    opqh204 := 0
-    opqh205 := 0
-    opqh206 := 0
-  }
-  opqs208 := new()
-  if (opqg207) {
-    inhale (tmp170 != null ==> (forall hq63: Int :: { aloc(opqh203, hq63) } opqh204 <= hq63 && hq63 < opqh204 + opqh206 ==> opqP_opq_l208(opqs208, hq63) == perm(aloc(opqh203, hq63).elem_Str)))
-    label opq_l208 // opaque call: only private locals keep their facts
-    exhale (tmp170 != null ==> (forall hq63: Int :: { aloc(opqh203, hq63) } opqh204 <= hq63 && hq63 < opqh204 + opqh206 ==> acc(aloc(opqh203, hq63).elem_Str, opqP_opq_l208(opqs208, hq63)))) // opaque call: only private locals keep their facts
-    inhale (tmp170 != null ==> (forall hq63: Int :: { aloc(opqh203, hq63) } opqh204 <= hq63 && hq63 < opqh204 + opqh206 ==> acc(aloc(opqh203, hq63).elem_Str, opqP_opq_l208(opqs208, hq63))))
-  } else {
-    exhale (tmp170 != null ==> (forall hq63: Int :: { aloc(tmp170.slice_arr, hq63) } tmp170.slice_off <= hq63 && hq63 < tmp170.slice_off + tmp170.slice_cap ==> acc(aloc(tmp170.slice_arr, hq63).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp170 != null ==> (forall hq63: Int :: { aloc(tmp170.slice_arr, hq63) } tmp170.slice_off <= hq63 && hq63 < tmp170.slice_off + tmp170.slice_cap ==> acc(aloc(tmp170.slice_arr, hq63).elem_Str)))
-  }
-  held209 := perm(res0.Form_attrs)
-  exhale acc(res0.Form_attrs, held209) // opaque call: only private locals keep their facts
-  inhale acc(res0.Form_attrs, held209)
-  held210 := perm(res0.Form_fields)
-  exhale acc(res0.Form_fields, held210) // opaque call: only private locals keep their facts
-  inhale acc(res0.Form_fields, held210)
-  held211 := perm(f.Form_fields)
-  exhale acc(f.Form_fields, held211) // opaque call: only private locals keep their facts
-  inhale acc(f.Form_fields, held211)
-  held212 := perm(tmp171.slice_arr)
-  exhale acc(tmp171.slice_arr, held212) // opaque call: only private locals keep their facts
-  inhale acc(tmp171.slice_arr, held212)
-  held213 := perm(tmp171.slice_cap)
-  exhale acc(tmp171.slice_cap, held213) // opaque call: only private locals keep their facts
-  inhale acc(tmp171.slice_cap, held213)
-  held214 := perm(tmp171.slice_len)
-  exhale acc(tmp171.slice_len, held214) // opaque call: only private locals keep their facts
-  inhale acc(tmp171.slice_len, held214)
-  held215 := perm(tmp171.slice_off)
-  exhale acc(tmp171.slice_off, held215) // opaque call: only private locals keep their facts
-  inhale acc(tmp171.slice_off, held215)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp166
+  var tmp35: Ref
+  tmp35 := Form_appendInputType(f, strLit_8813d411d1692d14(), name, value, attributes)
+  res0 := tmp35
 }
 
 method Form_Checkbox(f: Ref, name: Seq[Int], value: Seq[Int], attributes: Ref) returns (res0: Ref)
@@ -1014,297 +753,188 @@ method Form_Checkbox(f: Ref, name: Seq[Int], value: Seq[Int], attributes: Ref) r
   requires attributes.slice_len >= 0 && attributes.slice_off >= 0 && attributes.slice_len <= attributes.slice_cap
   ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
 {
-  var tmp216: Ref
-  var tmp217: Ref
-  var tmp218: Ref
-  var tmp219: Ref
-  var tmp220: Ref
-  var tmp221: Ref
-  var held222: Perm
-  var held223: Perm
-  var held224: Perm
-  var held225: Perm
-  var held226: Perm
-  var opqh227: Ref
-  var opqh228: Int
-  var opqh229: Int
-  var opqh230: Int
-  var opqg231: Bool
-  var opqs232: Ref
-  var opqh233: Ref
-  var opqh234: Int
-  var opqh235: Int
-  var opqh236: Int
-  var opqg237: Bool
-  var opqs238: Ref
-  var opqh239: Ref
-  var opqh240: Int
-  var opqh241: Int
-  var opqh242: Int
-  var opqg243: Bool
-  var opqs244: Ref
-  var held245: Perm
-  var held246: Perm
-  var opqh247: Ref
-  var opqh248: Int
-  var opqh249: Int
-  var opqh250: Int
-  var opqg251: Bool
-  var opqs252: Ref
-  var opqh253: Ref
-  var opqh254: Int
-  var opqh255: Int
-  var opqh256: Int
-  var opqg257: Bool
-  var opqs258: Ref
-  var held259: Perm
-  var held260: Perm
-  var held261: Perm
-  var held262: Perm
-  var held263: Perm
-  var held264: Perm
-  var held265: Perm
-  tmp216 := Form_appendInputType(f, strLit_26653529b19c5158(), name, value, attributes)
-  if (perm(f.Form_attrs) > none) {
-    tmp217 := f.Form_attrs
-  } else {
-    tmp217 := null
+  var tmp36: Ref
+  tmp36 := Form_appendInputType(f, strLit_26653529b19c5158(), name, value, attributes)
+  res0 := tmp36
+}
+
+method Form_Textarea(f: Ref, name: Seq[Int], attributes: Ref) returns (res0: Ref)
+  requires acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap
+  requires attributes.slice_len >= 0 && attributes.slice_off >= 0 && attributes.slice_len <= attributes.slice_cap
+  ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
+{
+  var name_l: Seq[Int]
+  var tmp37: Seq[Int]
+  var tmp38: Ref
+  var attrs: Ref
+  var i: Int
+  var tmp40: Perm
+  var tmp41: Perm
+  var tmp42: Perm
+  var tmp43: Perm
+  var tmp45: Perm
+  var tmp46: Perm
+  var tmp47: Perm
+  var tmp48: Perm
+  var tmp50: Seq[Int]
+  var tmp51: Seq[Int]
+  var name_s: Seq[Int]
+  var value: Seq[Int]
+  var tmp52: Seq[Int]
+  var tmp53: Ref
+  var tmp54: Seq[Int]
+  var tmp55: Ref
+  name_l := name
+  name_l := strings_TrimSpace(name_l)
+  if ((name_l == Seq[Int]())) {
+    assume false // panic
   }
-  if (perm(f.Form_fields) > none) {
-    tmp218 := f.Form_fields
-  } else {
-    tmp218 := null
+  assertEvenAttributes(attributes)
+  tmp37 := formatAttribute(Seq(110, 97, 109, 101), name_l)
+  tmp38 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp38.slice_off := 0
+  tmp38.slice_len := 1
+  tmp38.slice_cap := 1
+  inhale 0 <= tmp38.slice_len && tmp38.slice_len <= tmp38.slice_cap
+  inhale forall q39: Int :: { aloc(tmp38.slice_arr, q39) } 0 <= q39 && q39 < 1 ==> acc(aloc(tmp38.slice_arr, q39).elem_Str)
+  aloc(tmp38.slice_arr, 0).elem_Str := tmp37
+  attrs := tmp38
+  i := 0
+  tmp40 := perm(attributes.slice_arr)
+  tmp41 := perm(attributes.slice_off)
+  tmp42 := perm(attributes.slice_len)
+  tmp43 := perm(attributes.slice_cap)
+  tmp45 := perm(attrs.slice_arr)
+  tmp46 := perm(attrs.slice_off)
+  tmp47 := perm(attrs.slice_len)
+  tmp48 := perm(attrs.slice_cap)
+  while ((i < attributes.slice_len))
+    invariant tmp40 >= none && acc(attributes.slice_arr, tmp40)
+    invariant tmp41 >= none && acc(attributes.slice_off, tmp41)
+    invariant tmp42 >= none && acc(attributes.slice_len, tmp42)
+    invariant tmp43 >= none && acc(attributes.slice_cap, tmp43)
+    invariant attributes.slice_off >= 0 && 0 <= attributes.slice_len && attributes.slice_len <= attributes.slice_cap
+    invariant forall q44: Int :: { aloc(attributes.slice_arr, q44) } attributes.slice_off <= q44 && q44 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q44).elem_Str, tmp40)
+    invariant tmp45 >= none && acc(attrs.slice_arr, tmp45)
+    invariant tmp46 >= none && acc(attrs.slice_off, tmp46)
+    invariant tmp47 >= none && acc(attrs.slice_len, tmp47)
+    invariant tmp48 >= none && acc(attrs.slice_cap, tmp48)
+    invariant attrs.slice_off >= 0 && 0 <= attrs.slice_len && attrs.slice_len <= attrs.slice_cap
+    invariant forall q49: Int :: { aloc(attrs.slice_arr, q49) } attrs.slice_off <= q49 && q49 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q49).elem_Str, tmp45)
+    invariant 0 <= i && i % 2 == 0
+  {
+    inhale 0 <= attributes.slice_len && attributes.slice_len <= 9223372036854775807
+    tmp50 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
+    tmp51 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
+    name_s := tmp50
+    value := tmp51
+    assertIsValidAttribute(name_s, glob_textareaAttributes())
+    tmp52 := formatAttribute(name_s, value)
+    tmp53 := appendStr(attrs, tmp52)
+    attrs := tmp53
+    i := wrapI64(i + (2))
   }
-  if (perm(res0.Form_attrs) > none) {
-    tmp219 := res0.Form_attrs
-  } else {
-    tmp219 := null
+  tmp54 := strings_Join(attrs, Seq(32))
+  tmp55 := appendStr(f.Form_fields, ((strLit_6fd4cffdc10ec598() ++ tmp54) ++ Seq(32, 47, 62)))
+  f.Form_fields := tmp55
+  res0 := f
+}
+
+method Form_Select(f: Ref, name: Seq[Int], value: Seq[Int], attributes: Ref) returns (res0: Ref)
+  requires acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap
+  requires attributes.slice_len >= 0 && attributes.slice_off >= 0 && attributes.slice_len <= attributes.slice_cap
+  ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
+{
+  var name_l: Seq[Int]
+  var tmp56: Seq[Int]
+  var tmp57: Seq[Int]
+  var tmp58: Ref
+  var attrs: Ref
+  var i: Int
+  var tmp60: Perm
+  var tmp61: Perm
+  var tmp62: Perm
+  var tmp63: Perm
+  var tmp65: Perm
+  var tmp66: Perm
+  var tmp67: Perm
+  var tmp68: Perm
+  var tmp70: Seq[Int]
+  var tmp71: Seq[Int]
+  var name_s: Seq[Int]
+  var value_s: Seq[Int]
+  var tmp72: Seq[Int]
+  var tmp73: Ref
+  var tmp74: Seq[Int]
+  var tmp75: Ref
+  name_l := name
+  name_l := strings_TrimSpace(name_l)
+  if ((name_l == Seq[Int]())) {
+    assume false // panic
   }
-  if (perm(res0.Form_fields) > none) {
-    tmp220 := res0.Form_fields
-  } else {
-    tmp220 := null
+  assertEvenAttributes(attributes)
+  tmp56 := formatAttribute(Seq(110, 97, 109, 101), name_l)
+  tmp57 := formatAttribute(strLit_7ce4fd9430e80cea(), value)
+  tmp58 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp58.slice_off := 0
+  tmp58.slice_len := 2
+  tmp58.slice_cap := 2
+  inhale 0 <= tmp58.slice_len && tmp58.slice_len <= tmp58.slice_cap
+  inhale forall q59: Int :: { aloc(tmp58.slice_arr, q59) } 0 <= q59 && q59 < 2 ==> acc(aloc(tmp58.slice_arr, q59).elem_Str)
+  aloc(tmp58.slice_arr, 0).elem_Str := tmp56
+  aloc(tmp58.slice_arr, 1).elem_Str := tmp57
+  attrs := tmp58
+  i := 0
+  tmp60 := perm(attributes.slice_arr)
+  tmp61 := perm(attributes.slice_off)
+  tmp62 := perm(attributes.slice_len)
+  tmp63 := perm(attributes.slice_cap)
+  tmp65 := perm(attrs.slice_arr)
+  tmp66 := perm(attrs.slice_off)
+  tmp67 := perm(attrs.slice_len)
+  tmp68 := perm(attrs.slice_cap)
+  while ((i < attributes.slice_len))
+    invariant tmp60 >= none && acc(attributes.slice_arr, tmp60)
+    invariant tmp61 >= none && acc(attributes.slice_off, tmp61)
+    invariant tmp62 >= none && acc(attributes.slice_len, tmp62)
+    invariant tmp63 >= none && acc(attributes.slice_cap, tmp63)
+    invariant attributes.slice_off >= 0 && 0 <= attributes.slice_len && attributes.slice_len <= attributes.slice_cap
+    invariant forall q64: Int :: { aloc(attributes.slice_arr, q64) } attributes.slice_off <= q64 && q64 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q64).elem_Str, tmp60)
+    invariant tmp65 >= none && acc(attrs.slice_arr, tmp65)
+    invariant tmp66 >= none && acc(attrs.slice_off, tmp66)
+    invariant tmp67 >= none && acc(attrs.slice_len, tmp67)
+    invariant tmp68 >= none && acc(attrs.slice_cap, tmp68)
+    invariant attrs.slice_off >= 0 && 0 <= attrs.slice_len && attrs.slice_len <= attrs.slice_cap
+    invariant forall q69: Int :: { aloc(attrs.slice_arr, q69) } attrs.slice_off <= q69 && q69 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q69).elem_Str, tmp65)
+    invariant 0 <= i && i % 2 == 0
+  {
+    inhale 0 <= attributes.slice_len && attributes.slice_len <= 9223372036854775807
+    tmp70 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
+    tmp71 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
+    name_s := tmp70
+    value_s := tmp71
+    assertIsValidAttribute(name_s, glob_selectAttributes())
+    tmp72 := formatAttribute(name_s, value_s)
+    tmp73 := appendStr(attrs, tmp72)
+    attrs := tmp73
+    i := wrapI64(i + (2))
   }
-  if (perm(f.Form_fields) > none) {
-    tmp221 := f.Form_fields
-  } else {
-    tmp221 := null
-  }
-  slot_reentry()
-  held222 := perm(f.Form_fields)
-  exhale acc(f.Form_fields, held222) // a call through an interface can re-enter and change this
-  inhale acc(f.Form_fields, held222)
-  held223 := perm(tmp221.slice_arr)
-  exhale acc(tmp221.slice_arr, held223) // a call through an interface can re-enter and change this
-  inhale acc(tmp221.slice_arr, held223)
-  held224 := perm(tmp221.slice_cap)
-  exhale acc(tmp221.slice_cap, held224) // a call through an interface can re-enter and change this
-  inhale acc(tmp221.slice_cap, held224)
-  held225 := perm(tmp221.slice_len)
-  exhale acc(tmp221.slice_len, held225) // a call through an interface can re-enter and change this
-  inhale acc(tmp221.slice_len, held225)
-  held226 := perm(tmp221.slice_off)
-  exhale acc(tmp221.slice_off, held226) // a call through an interface can re-enter and change this
-  inhale acc(tmp221.slice_off, held226)
-  inhale tmp221.slice_off >= 0 && 0 <= tmp221.slice_len && tmp221.slice_len <= tmp221.slice_cap
-  if (attributes != null) {
-    if (perm(attributes.slice_arr) > none && perm(attributes.slice_off) > none && perm(attributes.slice_len) > none && perm(attributes.slice_cap) > none) {
-      opqg231 := true
-      opqh227 := attributes.slice_arr
-      opqh228 := attributes.slice_off
-      opqh229 := attributes.slice_len
-      opqh230 := attributes.slice_cap
-    } else {
-      opqg231 := false
-      opqh227 := null
-      opqh228 := 0
-      opqh229 := 0
-      opqh230 := 0
-    }
-  } else {
-    opqg231 := false
-    opqh227 := null
-    opqh228 := 0
-    opqh229 := 0
-    opqh230 := 0
-  }
-  opqs232 := new()
-  if (opqg231) {
-    inhale (attributes != null ==> (forall hq65: Int :: { aloc(opqh227, hq65) } opqh228 <= hq65 && hq65 < opqh228 + opqh230 ==> opqP_opq_l232(opqs232, hq65) == perm(aloc(opqh227, hq65).elem_Str)))
-    label opq_l232 // opaque call: only private locals keep their facts
-    exhale (attributes != null ==> (forall hq65: Int :: { aloc(opqh227, hq65) } opqh228 <= hq65 && hq65 < opqh228 + opqh230 ==> acc(aloc(opqh227, hq65).elem_Str, opqP_opq_l232(opqs232, hq65)))) // opaque call: only private locals keep their facts
-    inhale (attributes != null ==> (forall hq65: Int :: { aloc(opqh227, hq65) } opqh228 <= hq65 && hq65 < opqh228 + opqh230 ==> acc(aloc(opqh227, hq65).elem_Str, opqP_opq_l232(opqs232, hq65))))
-  } else {
-    exhale (attributes != null ==> (forall hq65: Int :: { aloc(attributes.slice_arr, hq65) } attributes.slice_off <= hq65 && hq65 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, hq65).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (attributes != null ==> (forall hq65: Int :: { aloc(attributes.slice_arr, hq65) } attributes.slice_off <= hq65 && hq65 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, hq65).elem_Str)))
-  }
-  if (tmp217 != null) {
-    if (perm(tmp217.slice_arr) > none && perm(tmp217.slice_off) > none && perm(tmp217.slice_len) > none && perm(tmp217.slice_cap) > none) {
-      opqg237 := true
-      opqh233 := tmp217.slice_arr
-      opqh234 := tmp217.slice_off
-      opqh235 := tmp217.slice_len
-      opqh236 := tmp217.slice_cap
-    } else {
-      opqg237 := false
-      opqh233 := null
-      opqh234 := 0
-      opqh235 := 0
-      opqh236 := 0
-    }
-  } else {
-    opqg237 := false
-    opqh233 := null
-    opqh234 := 0
-    opqh235 := 0
-    opqh236 := 0
-  }
-  opqs238 := new()
-  if (opqg237) {
-    inhale (tmp217 != null ==> (forall hq67: Int :: { aloc(opqh233, hq67) } opqh234 <= hq67 && hq67 < opqh234 + opqh236 ==> opqP_opq_l238(opqs238, hq67) == perm(aloc(opqh233, hq67).elem_Str)))
-    label opq_l238 // opaque call: only private locals keep their facts
-    exhale (tmp217 != null ==> (forall hq67: Int :: { aloc(opqh233, hq67) } opqh234 <= hq67 && hq67 < opqh234 + opqh236 ==> acc(aloc(opqh233, hq67).elem_Str, opqP_opq_l238(opqs238, hq67)))) // opaque call: only private locals keep their facts
-    inhale (tmp217 != null ==> (forall hq67: Int :: { aloc(opqh233, hq67) } opqh234 <= hq67 && hq67 < opqh234 + opqh236 ==> acc(aloc(opqh233, hq67).elem_Str, opqP_opq_l238(opqs238, hq67))))
-  } else {
-    exhale (tmp217 != null ==> (forall hq67: Int :: { aloc(tmp217.slice_arr, hq67) } tmp217.slice_off <= hq67 && hq67 < tmp217.slice_off + tmp217.slice_cap ==> acc(aloc(tmp217.slice_arr, hq67).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp217 != null ==> (forall hq67: Int :: { aloc(tmp217.slice_arr, hq67) } tmp217.slice_off <= hq67 && hq67 < tmp217.slice_off + tmp217.slice_cap ==> acc(aloc(tmp217.slice_arr, hq67).elem_Str)))
-  }
-  if (tmp218 != null) {
-    if (perm(tmp218.slice_arr) > none && perm(tmp218.slice_off) > none && perm(tmp218.slice_len) > none && perm(tmp218.slice_cap) > none) {
-      opqg243 := true
-      opqh239 := tmp218.slice_arr
-      opqh240 := tmp218.slice_off
-      opqh241 := tmp218.slice_len
-      opqh242 := tmp218.slice_cap
-    } else {
-      opqg243 := false
-      opqh239 := null
-      opqh240 := 0
-      opqh241 := 0
-      opqh242 := 0
-    }
-  } else {
-    opqg243 := false
-    opqh239 := null
-    opqh240 := 0
-    opqh241 := 0
-    opqh242 := 0
-  }
-  opqs244 := new()
-  if (opqg243) {
-    inhale (tmp218 != null ==> (forall hq69: Int :: { aloc(opqh239, hq69) } opqh240 <= hq69 && hq69 < opqh240 + opqh242 ==> opqP_opq_l244(opqs244, hq69) == perm(aloc(opqh239, hq69).elem_Str)))
-    label opq_l244 // opaque call: only private locals keep their facts
-    exhale (tmp218 != null ==> (forall hq69: Int :: { aloc(opqh239, hq69) } opqh240 <= hq69 && hq69 < opqh240 + opqh242 ==> acc(aloc(opqh239, hq69).elem_Str, opqP_opq_l244(opqs244, hq69)))) // opaque call: only private locals keep their facts
-    inhale (tmp218 != null ==> (forall hq69: Int :: { aloc(opqh239, hq69) } opqh240 <= hq69 && hq69 < opqh240 + opqh242 ==> acc(aloc(opqh239, hq69).elem_Str, opqP_opq_l244(opqs244, hq69))))
-  } else {
-    exhale (tmp218 != null ==> (forall hq69: Int :: { aloc(tmp218.slice_arr, hq69) } tmp218.slice_off <= hq69 && hq69 < tmp218.slice_off + tmp218.slice_cap ==> acc(aloc(tmp218.slice_arr, hq69).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp218 != null ==> (forall hq69: Int :: { aloc(tmp218.slice_arr, hq69) } tmp218.slice_off <= hq69 && hq69 < tmp218.slice_off + tmp218.slice_cap ==> acc(aloc(tmp218.slice_arr, hq69).elem_Str)))
-  }
-  held245 := perm(f.Form_attrs)
-  exhale acc(f.Form_attrs, held245) // opaque call: only private locals keep their facts
-  inhale acc(f.Form_attrs, held245)
-  held246 := perm(f.Form_fields)
-  exhale acc(f.Form_fields, held246) // opaque call: only private locals keep their facts
-  inhale acc(f.Form_fields, held246)
-  if (tmp219 != null) {
-    if (perm(tmp219.slice_arr) > none && perm(tmp219.slice_off) > none && perm(tmp219.slice_len) > none && perm(tmp219.slice_cap) > none) {
-      opqg251 := true
-      opqh247 := tmp219.slice_arr
-      opqh248 := tmp219.slice_off
-      opqh249 := tmp219.slice_len
-      opqh250 := tmp219.slice_cap
-    } else {
-      opqg251 := false
-      opqh247 := null
-      opqh248 := 0
-      opqh249 := 0
-      opqh250 := 0
-    }
-  } else {
-    opqg251 := false
-    opqh247 := null
-    opqh248 := 0
-    opqh249 := 0
-    opqh250 := 0
-  }
-  opqs252 := new()
-  if (opqg251) {
-    inhale (tmp219 != null ==> (forall hq71: Int :: { aloc(opqh247, hq71) } opqh248 <= hq71 && hq71 < opqh248 + opqh250 ==> opqP_opq_l252(opqs252, hq71) == perm(aloc(opqh247, hq71).elem_Str)))
-    label opq_l252 // opaque call: only private locals keep their facts
-    exhale (tmp219 != null ==> (forall hq71: Int :: { aloc(opqh247, hq71) } opqh248 <= hq71 && hq71 < opqh248 + opqh250 ==> acc(aloc(opqh247, hq71).elem_Str, opqP_opq_l252(opqs252, hq71)))) // opaque call: only private locals keep their facts
-    inhale (tmp219 != null ==> (forall hq71: Int :: { aloc(opqh247, hq71) } opqh248 <= hq71 && hq71 < opqh248 + opqh250 ==> acc(aloc(opqh247, hq71).elem_Str, opqP_opq_l252(opqs252, hq71))))
-  } else {
-    exhale (tmp219 != null ==> (forall hq71: Int :: { aloc(tmp219.slice_arr, hq71) } tmp219.slice_off <= hq71 && hq71 < tmp219.slice_off + tmp219.slice_cap ==> acc(aloc(tmp219.slice_arr, hq71).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp219 != null ==> (forall hq71: Int :: { aloc(tmp219.slice_arr, hq71) } tmp219.slice_off <= hq71 && hq71 < tmp219.slice_off + tmp219.slice_cap ==> acc(aloc(tmp219.slice_arr, hq71).elem_Str)))
-  }
-  if (tmp220 != null) {
-    if (perm(tmp220.slice_arr) > none && perm(tmp220.slice_off) > none && perm(tmp220.slice_len) > none && perm(tmp220.slice_cap) > none) {
-      opqg257 := true
-      opqh253 := tmp220.slice_arr
-      opqh254 := tmp220.slice_off
-      opqh255 := tmp220.slice_len
-      opqh256 := tmp220.slice_cap
-    } else {
-      opqg257 := false
-      opqh253 := null
-      opqh254 := 0
-      opqh255 := 0
-      opqh256 := 0
-    }
-  } else {
-    opqg257 := false
-    opqh253 := null
-    opqh254 := 0
-    opqh255 := 0
-    opqh256 := 0
-  }
-  opqs258 := new()
-  if (opqg257) {
-    inhale (tmp220 != null ==> (forall hq73: Int :: { aloc(opqh253, hq73) } opqh254 <= hq73 && hq73 < opqh254 + opqh256 ==> opqP_opq_l258(opqs258, hq73) == perm(aloc(opqh253, hq73).elem_Str)))
-    label opq_l258 // opaque call: only private locals keep their facts
-    exhale (tmp220 != null ==> (forall hq73: Int :: { aloc(opqh253, hq73) } opqh254 <= hq73 && hq73 < opqh254 + opqh256 ==> acc(aloc(opqh253, hq73).elem_Str, opqP_opq_l258(opqs258, hq73)))) // opaque call: only private locals keep their facts
-    inhale (tmp220 != null ==> (forall hq73: Int :: { aloc(opqh253, hq73) } opqh254 <= hq73 && hq73 < opqh254 + opqh256 ==> acc(aloc(opqh253, hq73).elem_Str, opqP_opq_l258(opqs258, hq73))))
-  } else {
-    exhale (tmp220 != null ==> (forall hq73: Int :: { aloc(tmp220.slice_arr, hq73) } tmp220.slice_off <= hq73 && hq73 < tmp220.slice_off + tmp220.slice_cap ==> acc(aloc(tmp220.slice_arr, hq73).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp220 != null ==> (forall hq73: Int :: { aloc(tmp220.slice_arr, hq73) } tmp220.slice_off <= hq73 && hq73 < tmp220.slice_off + tmp220.slice_cap ==> acc(aloc(tmp220.slice_arr, hq73).elem_Str)))
-  }
-  held259 := perm(res0.Form_attrs)
-  exhale acc(res0.Form_attrs, held259) // opaque call: only private locals keep their facts
-  inhale acc(res0.Form_attrs, held259)
-  held260 := perm(res0.Form_fields)
-  exhale acc(res0.Form_fields, held260) // opaque call: only private locals keep their facts
-  inhale acc(res0.Form_fields, held260)
-  held261 := perm(f.Form_fields)
-  exhale acc(f.Form_fields, held261) // opaque call: only private locals keep their facts
-  inhale acc(f.Form_fields, held261)
-  held262 := perm(tmp221.slice_arr)
-  exhale acc(tmp221.slice_arr, held262) // opaque call: only private locals keep their facts
-  inhale acc(tmp221.slice_arr, held262)
-  held263 := perm(tmp221.slice_cap)
-  exhale acc(tmp221.slice_cap, held263) // opaque call: only private locals keep their facts
-  inhale acc(tmp221.slice_cap, held263)
-  held264 := perm(tmp221.slice_len)
-  exhale acc(tmp221.slice_len, held264) // opaque call: only private locals keep their facts
-  inhale acc(tmp221.slice_len, held264)
-  held265 := perm(tmp221.slice_off)
-  exhale acc(tmp221.slice_off, held265) // opaque call: only private locals keep their facts
-  inhale acc(tmp221.slice_off, held265)
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp216
+  tmp74 := strings_Join(attrs, Seq(32))
+  tmp75 := appendStr(f.Form_fields, ((strLit_b7f43d98920803a6() ++ tmp74) ++ Seq(32, 47, 62)))
+  f.Form_fields := tmp75
+  res0 := f
 }
 
 method Form_String(f: Form_v) returns (res0: Seq[Int])
 {
-  var tmp513: Seq[Int]
+  var tmp76: Seq[Int]
   var fields: Seq[Int]
-  var tmp514: Seq[Int]
+  var tmp77: Seq[Int]
   var attrs: Seq[Int]
-  tmp513 := strings_Join(f.Form_v_fields, Seq(10))
-  fields := tmp513
-  tmp514 := strings_Join(f.Form_v_attrs, Seq(32))
-  attrs := tmp514
+  tmp76 := strings_Join(f.Form_v_fields, Seq(10))
+  fields := tmp76
+  tmp77 := strings_Join(f.Form_v_attrs, Seq(32))
+  attrs := tmp77
   inhale |attrs| <= 9223372036854775807
   if ((|attrs| > 0)) {
     attrs := (Seq(32) ++ attrs)
@@ -1312,17 +942,103 @@ method Form_String(f: Form_v) returns (res0: Seq[Int])
   res0 := ((((strLit_b47144cc21e810ac() ++ attrs) ++ Seq(62, 10)) ++ fields) ++ strLit_839d41c3c1e54487())
 }
 
+method Form_appendInputType(f: Ref, typeName: Seq[Int], name: Seq[Int], value: Seq[Int], attributes: Ref) returns (res0: Ref)
+  requires acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap
+  requires attributes.slice_len >= 0 && attributes.slice_off >= 0 && attributes.slice_len <= attributes.slice_cap
+  ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
+{
+  var name_l: Seq[Int]
+  var tmp78: Seq[Int]
+  var tmp79: Seq[Int]
+  var tmp80: Seq[Int]
+  var tmp81: Ref
+  var attrs: Ref
+  var i: Int
+  var tmp83: Perm
+  var tmp84: Perm
+  var tmp85: Perm
+  var tmp86: Perm
+  var tmp88: Perm
+  var tmp89: Perm
+  var tmp90: Perm
+  var tmp91: Perm
+  var tmp93: Seq[Int]
+  var tmp94: Seq[Int]
+  var name_s: Seq[Int]
+  var value_s: Seq[Int]
+  var tmp95: Seq[Int]
+  var tmp96: Ref
+  var tmp97: Seq[Int]
+  var tmp98: Ref
+  name_l := name
+  name_l := strings_TrimSpace(name_l)
+  if ((name_l == Seq[Int]())) {
+    assume false // panic
+  }
+  assertEvenAttributes(attributes)
+  tmp78 := formatAttribute(Seq(116, 121, 112, 101), typeName)
+  tmp79 := formatAttribute(Seq(110, 97, 109, 101), name_l)
+  tmp80 := formatAttribute(strLit_7ce4fd9430e80cea(), value)
+  tmp81 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp81.slice_off := 0
+  tmp81.slice_len := 3
+  tmp81.slice_cap := 3
+  inhale 0 <= tmp81.slice_len && tmp81.slice_len <= tmp81.slice_cap
+  inhale forall q82: Int :: { aloc(tmp81.slice_arr, q82) } 0 <= q82 && q82 < 3 ==> acc(aloc(tmp81.slice_arr, q82).elem_Str)
+  aloc(tmp81.slice_arr, 0).elem_Str := tmp78
+  aloc(tmp81.slice_arr, 1).elem_Str := tmp79
+  aloc(tmp81.slice_arr, 2).elem_Str := tmp80
+  attrs := tmp81
+  i := 0
+  tmp83 := perm(attributes.slice_arr)
+  tmp84 := perm(attributes.slice_off)
+  tmp85 := perm(attributes.slice_len)
+  tmp86 := perm(attributes.slice_cap)
+  tmp88 := perm(attrs.slice_arr)
+  tmp89 := perm(attrs.slice_off)
+  tmp90 := perm(attrs.slice_len)
+  tmp91 := perm(attrs.slice_cap)
+  while ((i < attributes.slice_len))
+    invariant tmp83 >= none && acc(attributes.slice_arr, tmp83)
+    invariant tmp84 >= none && acc(attributes.slice_off, tmp84)
+    invariant tmp85 >= none && acc(attributes.slice_len, tmp85)
+    invariant tmp86 >= none && acc(attributes.slice_cap, tmp86)
+    invariant attributes.slice_off >= 0 && 0 <= attributes.slice_len && attributes.slice_len <= attributes.slice_cap
+    invariant forall q87: Int :: { aloc(attributes.slice_arr, q87) } attributes.slice_off <= q87 && q87 < attributes.slice_off + attributes.slice_cap ==> acc(aloc(attributes.slice_arr, q87).elem_Str, tmp83)
+    invariant tmp88 >= none && acc(attrs.slice_arr, tmp88)
+    invariant tmp89 >= none && acc(attrs.slice_off, tmp89)
+    invariant tmp90 >= none && acc(attrs.slice_len, tmp90)
+    invariant tmp91 >= none && acc(attrs.slice_cap, tmp91)
+    invariant attrs.slice_off >= 0 && 0 <= attrs.slice_len && attrs.slice_len <= attrs.slice_cap
+    invariant forall q92: Int :: { aloc(attrs.slice_arr, q92) } attrs.slice_off <= q92 && q92 < attrs.slice_off + attrs.slice_cap ==> acc(aloc(attrs.slice_arr, q92).elem_Str, tmp88)
+    invariant 0 <= i && i % 2 == 0
+  {
+    inhale 0 <= attributes.slice_len && attributes.slice_len <= 9223372036854775807
+    tmp93 := aloc(attributes.slice_arr, attributes.slice_off + i).elem_Str
+    tmp94 := aloc(attributes.slice_arr, attributes.slice_off + wrapI64((i + 1))).elem_Str
+    name_s := tmp93
+    value_s := tmp94
+    if (((name_s == Seq(116, 121, 112, 101)) || (name_s == strLit_7ce4fd9430e80cea()))) {
+      goto cont7
+    }
+    assertIsValidAttribute(name_s, glob_inputAttributes())
+    tmp95 := formatAttribute(name_s, value_s)
+    tmp96 := appendStr(attrs, tmp95)
+    attrs := tmp96
+    label cont7
+    i := wrapI64(i + (2))
+  }
+  tmp97 := strings_Join(attrs, Seq(32))
+  tmp98 := appendStr(f.Form_fields, ((strLit_ca96e9a1bc278f8a() ++ tmp97) ++ Seq(32, 47, 62)))
+  f.Form_fields := tmp98
+  res0 := f
+}
+
 method formatAttribute(name: Seq[Int], value: Seq[Int]) returns (res0: Seq[Int])
 {
-  var tmp697: Seq[Int]
-  var tmp698: Seq[Int]
-  tmp697 := (name ++ Seq(61, 34))
-  tmp698 := html_EscapeString(value)
-  slot_reentry()
-  label opq_w3
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  res0 := ((tmp697 ++ tmp698) ++ Seq(34))
+  var tmp99: Seq[Int]
+  tmp99 := (name ++ Seq(61, 34))
+  res0 := ((tmp99 ++ html_EscapeString(value)) ++ Seq(34))
 }
 
 method assertEvenAttributes(attrs: Ref)
@@ -1336,35 +1052,35 @@ method assertEvenAttributes(attrs: Ref)
 method assertIsValidAttribute(attr: Seq[Int], attrs: Ref)
 {
   var opq_via: Bool
-  var tmp699: Ref
-  var tmp700: Int
+  var tmp100: Ref
+  var tmp101: Int
   var i_range: Int
-  var tmp701: Perm
-  var tmp702: Perm
-  var tmp703: Perm
-  var tmp704: Perm
+  var tmp102: Perm
+  var tmp103: Perm
+  var tmp104: Perm
+  var tmp105: Perm
   var name: Seq[Int]
   opq_via := false
-  tmp699 := attrs
-  tmp700 := tmp699.slice_len
-  inhale 0 <= tmp700 && tmp700 <= 9223372036854775807
+  tmp100 := attrs
+  tmp101 := tmp100.slice_len
+  inhale 0 <= tmp101 && tmp101 <= 9223372036854775807
   i_range := 0
-  tmp701 := perm(tmp699.slice_arr)
-  tmp702 := perm(tmp699.slice_off)
-  tmp703 := perm(tmp699.slice_len)
-  tmp704 := perm(tmp699.slice_cap)
-  while (i_range < tmp700)
-    invariant tmp701 >= none && acc(tmp699.slice_arr, tmp701)
-    invariant tmp702 >= none && acc(tmp699.slice_off, tmp702)
-    invariant tmp703 >= none && acc(tmp699.slice_len, tmp703)
-    invariant tmp704 >= none && acc(tmp699.slice_cap, tmp704)
-    invariant tmp699.slice_off >= 0 && 0 <= tmp699.slice_len && tmp699.slice_len <= tmp699.slice_cap
-    invariant forall q705: Int :: { aloc(tmp699.slice_arr, q705) } tmp699.slice_off <= q705 && q705 < tmp699.slice_off + tmp699.slice_cap ==> acc(aloc(tmp699.slice_arr, q705).elem_Str, tmp701)
-    invariant tmp700 == tmp699.slice_len
+  tmp102 := perm(tmp100.slice_arr)
+  tmp103 := perm(tmp100.slice_off)
+  tmp104 := perm(tmp100.slice_len)
+  tmp105 := perm(tmp100.slice_cap)
+  while (i_range < tmp101)
+    invariant tmp102 >= none && acc(tmp100.slice_arr, tmp102)
+    invariant tmp103 >= none && acc(tmp100.slice_off, tmp103)
+    invariant tmp104 >= none && acc(tmp100.slice_len, tmp104)
+    invariant tmp105 >= none && acc(tmp100.slice_cap, tmp105)
+    invariant tmp100.slice_off >= 0 && 0 <= tmp100.slice_len && tmp100.slice_len <= tmp100.slice_cap
+    invariant forall q106: Int :: { aloc(tmp100.slice_arr, q106) } tmp100.slice_off <= q106 && q106 < tmp100.slice_off + tmp100.slice_cap ==> acc(aloc(tmp100.slice_arr, q106).elem_Str, tmp102)
+    invariant tmp101 == tmp100.slice_len
     invariant 0 <= i_range
   {
-    name := aloc(tmp699.slice_arr, tmp699.slice_off + i_range).elem_Str
-    inhale 0 <= tmp700 && tmp700 <= 9223372036854775807
+    name := aloc(tmp100.slice_arr, tmp100.slice_off + i_range).elem_Str
+    inhale 0 <= tmp101 && tmp101 <= 9223372036854775807
     if ((name == attr)) {
       opq_via := true
       goto ret_end
@@ -1374,33 +1090,3 @@ method assertIsValidAttribute(attr: Seq[Int], attrs: Ref)
   assume false // panic
   label ret_end
 }
-
-// New: not translated: its contract below is ASSUMED, not checked
-method New(attributes: Ref)
-  returns (res0: Ref)
-  requires gnoRem(attributes.slice_len, 2) == 0
-  ensures res0 != null
-
-// Form_Input: not translated: its contract below is ASSUMED, not checked
-method Form_Input(f: Ref, name: Seq[Int], attributes: Ref)
-  returns (res0: Ref)
-  requires acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap
-  ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
-
-// Form_Textarea: not translated: its contract below is ASSUMED, not checked
-method Form_Textarea(f: Ref, name: Seq[Int], attributes: Ref)
-  returns (res0: Ref)
-  requires acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap
-  ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
-
-// Form_Select: not translated: its contract below is ASSUMED, not checked
-method Form_Select(f: Ref, name: Seq[Int], value: Seq[Int], attributes: Ref)
-  returns (res0: Ref)
-  requires acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap
-  ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f
-
-// Form_appendInputType: not translated: its contract below is ASSUMED, not checked
-method Form_appendInputType(f: Ref, typeName: Seq[Int], name: Seq[Int], value: Seq[Int], attributes: Ref)
-  returns (res0: Ref)
-  requires acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap
-  ensures acc(f.Form_fields) && acc(f.Form_fields.slice_arr) && acc(f.Form_fields.slice_off) && acc(f.Form_fields.slice_len) && acc(f.Form_fields.slice_cap) && f.Form_fields.slice_off >= 0 && 0 <= f.Form_fields.slice_len && f.Form_fields.slice_len <= f.Form_fields.slice_cap && res0 == f

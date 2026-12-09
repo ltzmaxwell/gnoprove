@@ -41,3 +41,25 @@ assume func (t *avl.Tree) Size() int
   requires t != nil && acc(SetTree(t), 1/4)
   ensures  acc(SetTree(t), 1/4)
   ensures  result == setSize(t)
+
+contract SetIterCbOffset(t *avl.Tree, offset int, count int, key string, value any) bool
+  requires true
+  ensures  true
+
+contract SetReverseIterCbOffset(t *avl.Tree, offset int, count int, key string, value any) bool
+  requires true
+  ensures  true
+
+assume func (t *avl.Tree) IterateByOffset(offset int, count int, cb avl.IterCbFn) bool
+  requires t != nil && acc(SetTree(t), 1/2)
+  requires cb is SetIterCbOffset(t, offset, count)
+  ensures  acc(SetTree(t), 1/2)
+  ensures  setSize(t) == old(setSize(t))
+  ensures  forall k string :: {inSet(t, k)} inSet(t, k) == old(inSet(t, k))
+
+assume func (t *avl.Tree) ReverseIterateByOffset(offset int, count int, cb avl.IterCbFn) bool
+  requires t != nil && acc(SetTree(t), 1/2)
+  requires cb is SetReverseIterCbOffset(t, offset, count)
+  ensures  acc(SetTree(t), 1/2)
+  ensures  setSize(t) == old(setSize(t))
+  ensures  forall k string :: {inSet(t, k)} inSet(t, k) == old(inSet(t, k))

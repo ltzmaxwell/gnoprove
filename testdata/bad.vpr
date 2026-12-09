@@ -4598,9 +4598,11 @@ method rangeEnd(xs: Ref) returns (res0: Int)
   inhale 0 <= tmp407 && tmp407 <= 9223372036854775807
   i_range := 0
   while (i_range < tmp407)
-    invariant acc(xs.slice_arr, 1/2) && acc(xs.slice_off, 1/2) && acc(xs.slice_len, 1/2) && acc(xs.slice_cap, 1/2) && xs.slice_len > 0 && i_range <= xs.slice_len
+    invariant acc(xs.slice_arr, 1/2) && acc(xs.slice_off, 1/2) && acc(xs.slice_len, 1/2) && acc(xs.slice_cap, 1/2) && xs.slice_off >= 0 && 0 <= xs.slice_len && xs.slice_len <= xs.slice_cap && xs.slice_len > 0 && i_range <= xs.slice_len
     invariant (i_range > 0 ==> i == i_range - 1)
     invariant 0 <= i_range
+    invariant tmp406 == xs
+    invariant tmp407 == tmp406.slice_len
   {
     i := i_range
     inhale 0 <= tmp407 && tmp407 <= 9223372036854775807
@@ -9670,6 +9672,10 @@ method fit_Nudge_noResultContractWrong(d: Int)
 method fit_EscInner_escInnerHandler()
   requires acc(globals().glob_escHandlers, 1/2) && acc(globals().glob_escHandlers.map_Str_Ref, 1/2) && acc(globals().glob_escN, 1/2)
   requires globals().glob_escN >= 0
+  requires acc(globals().glob_escHandlers, 1/2) && acc(globals().glob_escHandlers.map_Str_Ref, 1/2) && acc(globals().glob_escN, 1/2)
+  requires globals().glob_escN >= 0
+  ensures acc(globals().glob_escHandlers, 1/2) && acc(globals().glob_escHandlers.map_Str_Ref, 1/2) && acc(globals().glob_escN, 1/2)
+  ensures globals().glob_escN >= 0
   ensures  acc(globals().glob_escHandlers, 1/2) && acc(globals().glob_escHandlers.map_Str_Ref, 1/2) && acc(globals().glob_escN, 1/2)
   ensures globals().glob_escN >= 0
 {

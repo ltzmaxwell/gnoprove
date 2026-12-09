@@ -460,7 +460,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -586,6 +586,23 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// A forget's held amounts, snapshotted per execution: the axiom makes
+// each one a non-negative permission, as a held one is.
+domain OpqP {
+  function opqP_opq_l107(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l107(sk, i) } opqP_opq_l107(sk, i) >= none }
+  function opqP_opq_l113(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l113(sk, i) } opqP_opq_l113(sk, i) >= none }
+  function opqP_opq_l119(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l119(sk, i) } opqP_opq_l119(sk, i) >= none }
+  function opqP_opq_l321(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l321(sk, i) } opqP_opq_l321(sk, i) >= none }
+  function opqP_opq_l327(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l327(sk, i) } opqP_opq_l327(sk, i) >= none }
+  function opqP_opq_l333(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l333(sk, i) } opqP_opq_l333(sk, i) >= none }
+}
+
 // ---- declared outside this package ----
 // NewPostStorage, declared in a sibling file: no contract, so it promises nothing
 method NewPostStorage()
@@ -633,12 +650,1838 @@ field anonf59070ce4ce9028a_last: Int
 field anon591792f8d46e5174_posts: Ref
 // *anon1638a7c9762ef01b, declared outside this file: its heap fields
 field anon1638a7c9762ef01b_reposts: Ref
+// Board by value, seen as an interface: an injective bridge
+domain Box_Board {
+  function box_Board(v: Board_v): Ref
+  function unbox_Board(r: Ref): Board_v
+  axiom { forall v: Board_v :: {box_Board(v)} unbox_Board(box_Board(v)) == v }
+  axiom { forall v: Board_v :: {box_Board(v)} typeOf(box_Board(v)) == 1 }
+}
+// Flag by value, seen as an interface: an injective bridge
+domain Box_Flag {
+  function box_Flag(v: Flag_v): Ref
+  function unbox_Flag(r: Ref): Flag_v
+  axiom { forall v: Flag_v :: {box_Flag(v)} unbox_Flag(box_Flag(v)) == v }
+  axiom { forall v: Flag_v :: {box_Flag(v)} typeOf(box_Flag(v)) == 2 }
+}
+// Post by value, seen as an interface: an injective bridge
+domain Box_Post {
+  function box_Post(v: Post_v): Ref
+  function unbox_Post(r: Ref): Post_v
+  axiom { forall v: Post_v :: {box_Post(v)} unbox_Post(box_Post(v)) == v }
+  axiom { forall v: Post_v :: {box_Post(v)} typeOf(box_Post(v)) == 3 }
+}
+// User by value, seen as an interface: an injective bridge
+domain Box_User {
+  function box_User(v: User_v): Ref
+  function unbox_User(r: Ref): User_v
+  axiom { forall v: User_v :: {box_User(v)} unbox_User(box_User(v)) == v }
+  axiom { forall v: User_v :: {box_User(v)} typeOf(box_User(v)) == 4 }
+}
+// flagStorage by value, seen as an interface: an injective bridge
+domain Box_flagStorage {
+  function box_flagStorage(v: flagStorage_v): Ref
+  function unbox_flagStorage(r: Ref): flagStorage_v
+  axiom { forall v: flagStorage_v :: {box_flagStorage(v)} unbox_flagStorage(box_flagStorage(v)) == v }
+  axiom { forall v: flagStorage_v :: {box_flagStorage(v)} typeOf(box_flagStorage(v)) == 5 }
+}
+// idGenerator by value, seen as an interface: an injective bridge
+domain Box_idGenerator {
+  function box_idGenerator(v: idGenerator_v): Ref
+  function unbox_idGenerator(r: Ref): idGenerator_v
+  axiom { forall v: idGenerator_v :: {box_idGenerator(v)} unbox_idGenerator(box_idGenerator(v)) == v }
+  axiom { forall v: idGenerator_v :: {box_idGenerator(v)} typeOf(box_idGenerator(v)) == 6 }
+}
+// postStorage by value, seen as an interface: an injective bridge
+domain Box_postStorage {
+  function box_postStorage(v: postStorage_v): Ref
+  function unbox_postStorage(r: Ref): postStorage_v
+  axiom { forall v: postStorage_v :: {box_postStorage(v)} unbox_postStorage(box_postStorage(v)) == v }
+  axiom { forall v: postStorage_v :: {box_postStorage(v)} typeOf(box_postStorage(v)) == 7 }
+}
+// repostStorage by value, seen as an interface: an injective bridge
+domain Box_repostStorage {
+  function box_repostStorage(v: repostStorage_v): Ref
+  function unbox_repostStorage(r: Ref): repostStorage_v
+  axiom { forall v: repostStorage_v :: {box_repostStorage(v)} unbox_repostStorage(box_repostStorage(v)) == v }
+  axiom { forall v: repostStorage_v :: {box_repostStorage(v)} typeOf(box_repostStorage(v)) == 8 }
+}
+// storage by value, seen as an interface: an injective bridge
+domain Box_storage {
+  function box_storage(v: storage_v): Ref
+  function unbox_storage(r: Ref): storage_v
+  axiom { forall v: storage_v :: {box_storage(v)} unbox_storage(box_storage(v)) == v }
+  axiom { forall v: storage_v :: {box_storage(v)} typeOf(box_storage(v)) == 9 }
+}
+// anoncbc66d6788cb3049 by value, seen as an interface: an injective bridge
+domain Box_anoncbc66d6788cb3049 {
+  function box_anoncbc66d6788cb3049(v: anoncbc66d6788cb3049_v): Ref
+  function unbox_anoncbc66d6788cb3049(r: Ref): anoncbc66d6788cb3049_v
+  axiom { forall v: anoncbc66d6788cb3049_v :: {box_anoncbc66d6788cb3049(v)} unbox_anoncbc66d6788cb3049(box_anoncbc66d6788cb3049(v)) == v }
+  axiom { forall v: anoncbc66d6788cb3049_v :: {box_anoncbc66d6788cb3049(v)} typeOf(box_anoncbc66d6788cb3049(v)) == 10 }
+}
+// anonbcc3a3524cbb9af7 by value, seen as an interface: an injective bridge
+domain Box_anonbcc3a3524cbb9af7 {
+  function box_anonbcc3a3524cbb9af7(v: anonbcc3a3524cbb9af7_v): Ref
+  function unbox_anonbcc3a3524cbb9af7(r: Ref): anonbcc3a3524cbb9af7_v
+  axiom { forall v: anonbcc3a3524cbb9af7_v :: {box_anonbcc3a3524cbb9af7(v)} unbox_anonbcc3a3524cbb9af7(box_anonbcc3a3524cbb9af7(v)) == v }
+  axiom { forall v: anonbcc3a3524cbb9af7_v :: {box_anonbcc3a3524cbb9af7(v)} typeOf(box_anonbcc3a3524cbb9af7(v)) == 11 }
+}
+// anonf82ebeefd02c9a99 by value, seen as an interface: an injective bridge
+domain Box_anonf82ebeefd02c9a99 {
+  function box_anonf82ebeefd02c9a99(v: anonf82ebeefd02c9a99_v): Ref
+  function unbox_anonf82ebeefd02c9a99(r: Ref): anonf82ebeefd02c9a99_v
+  axiom { forall v: anonf82ebeefd02c9a99_v :: {box_anonf82ebeefd02c9a99(v)} unbox_anonf82ebeefd02c9a99(box_anonf82ebeefd02c9a99(v)) == v }
+  axiom { forall v: anonf82ebeefd02c9a99_v :: {box_anonf82ebeefd02c9a99(v)} typeOf(box_anonf82ebeefd02c9a99(v)) == 12 }
+}
+// anon2d04ce8bf0064fc9 by value, seen as an interface: an injective bridge
+domain Box_anon2d04ce8bf0064fc9 {
+  function box_anon2d04ce8bf0064fc9(v: anon2d04ce8bf0064fc9_v): Ref
+  function unbox_anon2d04ce8bf0064fc9(r: Ref): anon2d04ce8bf0064fc9_v
+  axiom { forall v: anon2d04ce8bf0064fc9_v :: {box_anon2d04ce8bf0064fc9(v)} unbox_anon2d04ce8bf0064fc9(box_anon2d04ce8bf0064fc9(v)) == v }
+  axiom { forall v: anon2d04ce8bf0064fc9_v :: {box_anon2d04ce8bf0064fc9(v)} typeOf(box_anon2d04ce8bf0064fc9(v)) == 13 }
+}
+// anon580edadcb0a65cbe by value, seen as an interface: an injective bridge
+domain Box_anon580edadcb0a65cbe {
+  function box_anon580edadcb0a65cbe(v: anon580edadcb0a65cbe_v): Ref
+  function unbox_anon580edadcb0a65cbe(r: Ref): anon580edadcb0a65cbe_v
+  axiom { forall v: anon580edadcb0a65cbe_v :: {box_anon580edadcb0a65cbe(v)} unbox_anon580edadcb0a65cbe(box_anon580edadcb0a65cbe(v)) == v }
+  axiom { forall v: anon580edadcb0a65cbe_v :: {box_anon580edadcb0a65cbe(v)} typeOf(box_anon580edadcb0a65cbe(v)) == 14 }
+}
+// anon782c226675b36904 by value, seen as an interface: an injective bridge
+domain Box_anon782c226675b36904 {
+  function box_anon782c226675b36904(v: anon782c226675b36904_v): Ref
+  function unbox_anon782c226675b36904(r: Ref): anon782c226675b36904_v
+  axiom { forall v: anon782c226675b36904_v :: {box_anon782c226675b36904(v)} unbox_anon782c226675b36904(box_anon782c226675b36904(v)) == v }
+  axiom { forall v: anon782c226675b36904_v :: {box_anon782c226675b36904(v)} typeOf(box_anon782c226675b36904(v)) == 15 }
+}
+// anonf59070ce4ce9028a by value, seen as an interface: an injective bridge
+domain Box_anonf59070ce4ce9028a {
+  function box_anonf59070ce4ce9028a(v: anonf59070ce4ce9028a_v): Ref
+  function unbox_anonf59070ce4ce9028a(r: Ref): anonf59070ce4ce9028a_v
+  axiom { forall v: anonf59070ce4ce9028a_v :: {box_anonf59070ce4ce9028a(v)} unbox_anonf59070ce4ce9028a(box_anonf59070ce4ce9028a(v)) == v }
+  axiom { forall v: anonf59070ce4ce9028a_v :: {box_anonf59070ce4ce9028a(v)} typeOf(box_anonf59070ce4ce9028a(v)) == 16 }
+}
+// anon591792f8d46e5174 by value, seen as an interface: an injective bridge
+domain Box_anon591792f8d46e5174 {
+  function box_anon591792f8d46e5174(v: anon591792f8d46e5174_v): Ref
+  function unbox_anon591792f8d46e5174(r: Ref): anon591792f8d46e5174_v
+  axiom { forall v: anon591792f8d46e5174_v :: {box_anon591792f8d46e5174(v)} unbox_anon591792f8d46e5174(box_anon591792f8d46e5174(v)) == v }
+  axiom { forall v: anon591792f8d46e5174_v :: {box_anon591792f8d46e5174(v)} typeOf(box_anon591792f8d46e5174(v)) == 17 }
+}
+// anon1638a7c9762ef01b by value, seen as an interface: an injective bridge
+domain Box_anon1638a7c9762ef01b {
+  function box_anon1638a7c9762ef01b(v: anon1638a7c9762ef01b_v): Ref
+  function unbox_anon1638a7c9762ef01b(r: Ref): anon1638a7c9762ef01b_v
+  axiom { forall v: anon1638a7c9762ef01b_v :: {box_anon1638a7c9762ef01b(v)} unbox_anon1638a7c9762ef01b(box_anon1638a7c9762ef01b(v)) == v }
+  axiom { forall v: anon1638a7c9762ef01b_v :: {box_anon1638a7c9762ef01b(v)} typeOf(box_anon1638a7c9762ef01b(v)) == 18 }
+}
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
 // NewIdentifierGenerator, declared in a sibling file: no contract, so it promises nothing
 method NewIdentifierGenerator()
   returns (r0: Ref)
+
+method New(id: Int) returns (res0: Ref)
+  ensures res0 != null && res0.Board_ID == id && res0.Board_Threads != null && res0.Board_ThreadsSequence != null
+{
+  var tmp3: Ref
+  var tmp4: Ref
+  var tmp5: Ref
+  var tmp6: Ref
+  var tmp7: Ref
+  var tmp8: Ref
+  var tmp9: Ref
+  var tmp10: Ref
+  var tmp11: Ref
+  var tmp12: Ref
+  var tmp13: Ref
+  var tmp14: Ref
+  var tmp15: Ref
+  var tmp16: Ref
+  var opqh102: Ref
+  var opqh103: Int
+  var opqh104: Int
+  var opqh105: Int
+  var opqg106: Bool
+  var opqs107: Ref
+  var opqh108: Ref
+  var opqh109: Int
+  var opqh110: Int
+  var opqh111: Int
+  var opqg112: Bool
+  var opqs113: Ref
+  var opqh114: Ref
+  var opqh115: Int
+  var opqh116: Int
+  var opqh117: Int
+  var opqg118: Bool
+  var opqs119: Ref
+  var held120: Perm
+  var held121: Perm
+  var held122: Perm
+  var held123: Perm
+  var held124: Perm
+  var held125: Perm
+  var held126: Perm
+  var held127: Perm
+  var held128: Perm
+  var held129: Perm
+  var held130: Perm
+  var held131: Perm
+  var held132: Perm
+  var held133: Perm
+  var held134: Perm
+  var held135: Perm
+  var held136: Perm
+  var held137: Perm
+  var held138: Perm
+  var held139: Perm
+  var held140: Perm
+  var held141: Perm
+  var held142: Perm
+  var held143: Perm
+  var held144: Perm
+  var held145: Perm
+  var held146: Perm
+  var held147: Perm
+  var held148: Perm
+  var held149: Perm
+  var held150: Perm
+  var held151: Perm
+  var held152: Perm
+  var held153: Perm
+  var held154: Perm
+  var held155: Perm
+  var held156: Perm
+  var held157: Perm
+  var held158: Perm
+  var held159: Perm
+  var held160: Perm
+  var held161: Perm
+  var held162: Perm
+  var held163: Perm
+  var held164: Perm
+  var held165: Perm
+  var held166: Perm
+  var held167: Perm
+  var held168: Perm
+  var held169: Perm
+  var held170: Perm
+  var held171: Perm
+  var held172: Perm
+  var held173: Perm
+  var held174: Perm
+  var held175: Perm
+  var held176: Perm
+  var held177: Perm
+  var held178: Perm
+  var held179: Perm
+  var held180: Perm
+  var held181: Perm
+  var held182: Perm
+  var held183: Perm
+  var held184: Perm
+  var held185: Perm
+  var held186: Perm
+  var held187: Perm
+  var held188: Perm
+  var held189: Perm
+  var held190: Perm
+  var held191: Perm
+  var held192: Perm
+  var held193: Perm
+  var held194: Perm
+  var held195: Perm
+  var held196: Perm
+  var held197: Perm
+  var held198: Perm
+  var held199: Perm
+  var held200: Perm
+  var held201: Perm
+  var held202: Perm
+  var held203: Perm
+  var held204: Perm
+  var held205: Perm
+  var held206: Perm
+  var held207: Perm
+  var held208: Perm
+  var held209: Perm
+  var held210: Perm
+  var held211: Perm
+  var held212: Perm
+  var held213: Perm
+  var held214: Perm
+  var held215: Perm
+  var tmp216: Ref
+  var tmp217: Ref
+  var tmp218: Ref
+  var tmp219: Ref
+  var tmp220: Ref
+  var tmp221: Ref
+  var tmp222: Ref
+  var tmp223: Ref
+  var tmp224: Ref
+  var tmp225: Ref
+  var tmp226: Ref
+  var tmp227: Ref
+  var tmp228: Ref
+  var tmp229: Ref
+  var held315: Perm
+  var opqh316: Ref
+  var opqh317: Int
+  var opqh318: Int
+  var opqh319: Int
+  var opqg320: Bool
+  var opqs321: Ref
+  var opqh322: Ref
+  var opqh323: Int
+  var opqh324: Int
+  var opqh325: Int
+  var opqg326: Bool
+  var opqs327: Ref
+  var opqh328: Ref
+  var opqh329: Int
+  var opqh330: Int
+  var opqh331: Int
+  var opqg332: Bool
+  var opqs333: Ref
+  var held334: Perm
+  var held335: Perm
+  var held336: Perm
+  var held337: Perm
+  var held338: Perm
+  var held339: Perm
+  var held340: Perm
+  var held341: Perm
+  var held342: Perm
+  var held343: Perm
+  var held344: Perm
+  var held345: Perm
+  var held346: Perm
+  var held347: Perm
+  var held348: Perm
+  var held349: Perm
+  var held350: Perm
+  var held351: Perm
+  var held352: Perm
+  var held353: Perm
+  var held354: Perm
+  var held355: Perm
+  var held356: Perm
+  var held357: Perm
+  var held358: Perm
+  var held359: Perm
+  var held360: Perm
+  var held361: Perm
+  var held362: Perm
+  var held363: Perm
+  var held364: Perm
+  var held365: Perm
+  var held366: Perm
+  var held367: Perm
+  var held368: Perm
+  var held369: Perm
+  var held370: Perm
+  var held371: Perm
+  var held372: Perm
+  var held373: Perm
+  var held374: Perm
+  var held375: Perm
+  var held376: Perm
+  var held377: Perm
+  var held378: Perm
+  var held379: Perm
+  var held380: Perm
+  var held381: Perm
+  var held382: Perm
+  var held383: Perm
+  var held384: Perm
+  var held385: Perm
+  var held386: Perm
+  var held387: Perm
+  var held388: Perm
+  var held389: Perm
+  var held390: Perm
+  var held391: Perm
+  var held392: Perm
+  var held393: Perm
+  var held394: Perm
+  var held395: Perm
+  var held396: Perm
+  var held397: Perm
+  var held398: Perm
+  var held399: Perm
+  var held400: Perm
+  var held401: Perm
+  var held402: Perm
+  var held403: Perm
+  var held404: Perm
+  var held405: Perm
+  var held406: Perm
+  var held407: Perm
+  var held408: Perm
+  var held409: Perm
+  var held410: Perm
+  var held411: Perm
+  var held412: Perm
+  var held413: Perm
+  var held414: Perm
+  var held415: Perm
+  var held416: Perm
+  var held417: Perm
+  var held418: Perm
+  var held419: Perm
+  var held420: Perm
+  var held421: Perm
+  var held422: Perm
+  var held423: Perm
+  var held424: Perm
+  var held425: Perm
+  var held426: Perm
+  var held427: Perm
+  var held428: Perm
+  var held429: Perm
+  var tmp430: time_Time_v
+  var tmp431: Ref
+  var tmp432: Ref
+  inhale inU64(id)
+  tmp3 := NewPostStorage()
+  if (perm(res0.Board_Aliases) > none) {
+    tmp4 := res0.Board_Aliases
+  } else {
+    tmp4 := null
+  }
+  if (perm(res0.Board_Threads) > none) {
+    tmp5 := res0.Board_Threads
+  } else {
+    tmp5 := null
+  }
+  if (perm(res0.Board_ThreadsSequence) > none) {
+    tmp6 := res0.Board_ThreadsSequence
+  } else {
+    tmp6 := null
+  }
+  if (perm(res0.Board_Meta) > none) {
+    tmp7 := res0.Board_Meta
+  } else {
+    tmp7 := null
+  }
+  if (perm(tmp7.ptr_Ref) > none) {
+    tmp8 := tmp7.ptr_Ref
+  } else {
+    tmp8 := null
+  }
+  if (perm(tmp7.Post_Replies) > none) {
+    tmp9 := tmp7.Post_Replies
+  } else {
+    tmp9 := null
+  }
+  if (perm(tmp7.Post_Reposts) > none) {
+    tmp10 := tmp7.Post_Reposts
+  } else {
+    tmp10 := null
+  }
+  if (perm(tmp7.Post_Flags) > none) {
+    tmp11 := tmp7.Post_Flags
+  } else {
+    tmp11 := null
+  }
+  if (perm(tmp7.Board_Threads) > none) {
+    tmp12 := tmp7.Board_Threads
+  } else {
+    tmp12 := null
+  }
+  if (perm(tmp7.Board_ThreadsSequence) > none) {
+    tmp13 := tmp7.Board_ThreadsSequence
+  } else {
+    tmp13 := null
+  }
+  if (perm(tmp7.Post_Replies) > none) {
+    tmp14 := tmp7.Post_Replies
+  } else {
+    tmp14 := null
+  }
+  if (perm(tmp7.Post_Reposts) > none) {
+    tmp15 := tmp7.Post_Reposts
+  } else {
+    tmp15 := null
+  }
+  if (perm(tmp7.Post_Flags) > none) {
+    tmp16 := tmp7.Post_Flags
+  } else {
+    tmp16 := null
+  }
+  slot_reentry()
+  label opq_f17
+  exhale forall hr0: Ref :: { hr0.Board_Aliases } acc(hr0.Board_Aliases, perm(hr0.Board_Aliases)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Aliases } acc(hr0.Board_Aliases, old[opq_f17](perm(hr0.Board_Aliases)))
+  label opq_f18
+  exhale forall hr0: Ref :: { hr0.Board_CreatedAt } acc(hr0.Board_CreatedAt, perm(hr0.Board_CreatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_CreatedAt } acc(hr0.Board_CreatedAt, old[opq_f18](perm(hr0.Board_CreatedAt)))
+  label opq_f19
+  exhale forall hr0: Ref :: { hr0.Board_Creator } acc(hr0.Board_Creator, perm(hr0.Board_Creator)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Creator } acc(hr0.Board_Creator, old[opq_f19](perm(hr0.Board_Creator)))
+  label opq_f20
+  exhale forall hr0: Ref :: { hr0.Board_ID } acc(hr0.Board_ID, perm(hr0.Board_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_ID } acc(hr0.Board_ID, old[opq_f20](perm(hr0.Board_ID)))
+  label opq_f21
+  exhale forall hr0: Ref :: { hr0.Board_Meta } acc(hr0.Board_Meta, perm(hr0.Board_Meta)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Meta } acc(hr0.Board_Meta, old[opq_f21](perm(hr0.Board_Meta)))
+  label opq_f22
+  exhale forall hr0: Ref :: { hr0.Board_Name } acc(hr0.Board_Name, perm(hr0.Board_Name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Name } acc(hr0.Board_Name, old[opq_f22](perm(hr0.Board_Name)))
+  label opq_f23
+  exhale forall hr0: Ref :: { hr0.Board_Permissions } acc(hr0.Board_Permissions, perm(hr0.Board_Permissions)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Permissions } acc(hr0.Board_Permissions, old[opq_f23](perm(hr0.Board_Permissions)))
+  label opq_f24
+  exhale forall hr0: Ref :: { hr0.Board_Readonly } acc(hr0.Board_Readonly, perm(hr0.Board_Readonly)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Readonly } acc(hr0.Board_Readonly, old[opq_f24](perm(hr0.Board_Readonly)))
+  label opq_f25
+  exhale forall hr0: Ref :: { hr0.Board_Threads } acc(hr0.Board_Threads, perm(hr0.Board_Threads)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Threads } acc(hr0.Board_Threads, old[opq_f25](perm(hr0.Board_Threads)))
+  label opq_f26
+  exhale forall hr0: Ref :: { hr0.Board_ThreadsSequence } acc(hr0.Board_ThreadsSequence, perm(hr0.Board_ThreadsSequence)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_ThreadsSequence } acc(hr0.Board_ThreadsSequence, old[opq_f26](perm(hr0.Board_ThreadsSequence)))
+  label opq_f27
+  exhale forall hr0: Ref :: { hr0.Board_UpdatedAt } acc(hr0.Board_UpdatedAt, perm(hr0.Board_UpdatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_UpdatedAt } acc(hr0.Board_UpdatedAt, old[opq_f27](perm(hr0.Board_UpdatedAt)))
+  label opq_f28
+  exhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, perm(hr0.Flag_Reason)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, old[opq_f28](perm(hr0.Flag_Reason)))
+  label opq_f29
+  exhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, perm(hr0.Flag_User)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, old[opq_f29](perm(hr0.Flag_User)))
+  label opq_f30
+  exhale forall hr0: Ref :: { hr0.Post_Board } acc(hr0.Post_Board, perm(hr0.Post_Board)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Board } acc(hr0.Post_Board, old[opq_f30](perm(hr0.Post_Board)))
+  label opq_f31
+  exhale forall hr0: Ref :: { hr0.Post_Body } acc(hr0.Post_Body, perm(hr0.Post_Body)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Body } acc(hr0.Post_Body, old[opq_f31](perm(hr0.Post_Body)))
+  label opq_f32
+  exhale forall hr0: Ref :: { hr0.Post_CreatedAt } acc(hr0.Post_CreatedAt, perm(hr0.Post_CreatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_CreatedAt } acc(hr0.Post_CreatedAt, old[opq_f32](perm(hr0.Post_CreatedAt)))
+  label opq_f33
+  exhale forall hr0: Ref :: { hr0.Post_Creator } acc(hr0.Post_Creator, perm(hr0.Post_Creator)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Creator } acc(hr0.Post_Creator, old[opq_f33](perm(hr0.Post_Creator)))
+  label opq_f34
+  exhale forall hr0: Ref :: { hr0.Post_Flags } acc(hr0.Post_Flags, perm(hr0.Post_Flags)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Flags } acc(hr0.Post_Flags, old[opq_f34](perm(hr0.Post_Flags)))
+  label opq_f35
+  exhale forall hr0: Ref :: { hr0.Post_Hidden } acc(hr0.Post_Hidden, perm(hr0.Post_Hidden)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Hidden } acc(hr0.Post_Hidden, old[opq_f35](perm(hr0.Post_Hidden)))
+  label opq_f36
+  exhale forall hr0: Ref :: { hr0.Post_ID } acc(hr0.Post_ID, perm(hr0.Post_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ID } acc(hr0.Post_ID, old[opq_f36](perm(hr0.Post_ID)))
+  label opq_f37
+  exhale forall hr0: Ref :: { hr0.Post_Meta } acc(hr0.Post_Meta, perm(hr0.Post_Meta)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Meta } acc(hr0.Post_Meta, old[opq_f37](perm(hr0.Post_Meta)))
+  label opq_f38
+  exhale forall hr0: Ref :: { hr0.Post_OriginalBoardID } acc(hr0.Post_OriginalBoardID, perm(hr0.Post_OriginalBoardID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_OriginalBoardID } acc(hr0.Post_OriginalBoardID, old[opq_f38](perm(hr0.Post_OriginalBoardID)))
+  label opq_f39
+  exhale forall hr0: Ref :: { hr0.Post_ParentID } acc(hr0.Post_ParentID, perm(hr0.Post_ParentID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ParentID } acc(hr0.Post_ParentID, old[opq_f39](perm(hr0.Post_ParentID)))
+  label opq_f40
+  exhale forall hr0: Ref :: { hr0.Post_Readonly } acc(hr0.Post_Readonly, perm(hr0.Post_Readonly)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Readonly } acc(hr0.Post_Readonly, old[opq_f40](perm(hr0.Post_Readonly)))
+  label opq_f41
+  exhale forall hr0: Ref :: { hr0.Post_Replies } acc(hr0.Post_Replies, perm(hr0.Post_Replies)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Replies } acc(hr0.Post_Replies, old[opq_f41](perm(hr0.Post_Replies)))
+  label opq_f42
+  exhale forall hr0: Ref :: { hr0.Post_Reposts } acc(hr0.Post_Reposts, perm(hr0.Post_Reposts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Reposts } acc(hr0.Post_Reposts, old[opq_f42](perm(hr0.Post_Reposts)))
+  label opq_f43
+  exhale forall hr0: Ref :: { hr0.Post_ThreadID } acc(hr0.Post_ThreadID, perm(hr0.Post_ThreadID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ThreadID } acc(hr0.Post_ThreadID, old[opq_f43](perm(hr0.Post_ThreadID)))
+  label opq_f44
+  exhale forall hr0: Ref :: { hr0.Post_Title } acc(hr0.Post_Title, perm(hr0.Post_Title)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Title } acc(hr0.Post_Title, old[opq_f44](perm(hr0.Post_Title)))
+  label opq_f45
+  exhale forall hr0: Ref :: { hr0.Post_UpdatedAt } acc(hr0.Post_UpdatedAt, perm(hr0.Post_UpdatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_UpdatedAt } acc(hr0.Post_UpdatedAt, old[opq_f45](perm(hr0.Post_UpdatedAt)))
+  label opq_f46
+  exhale forall hr0: Ref :: { hr0.User_Address } acc(hr0.User_Address, perm(hr0.User_Address)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.User_Address } acc(hr0.User_Address, old[opq_f46](perm(hr0.User_Address)))
+  label opq_f47
+  exhale forall hr0: Ref :: { hr0.User_Roles } acc(hr0.User_Roles, perm(hr0.User_Roles)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.User_Roles } acc(hr0.User_Roles, old[opq_f47](perm(hr0.User_Roles)))
+  label opq_f48
+  exhale forall hr0: Ref :: { hr0.anon1638a7c9762ef01b_reposts } acc(hr0.anon1638a7c9762ef01b_reposts, perm(hr0.anon1638a7c9762ef01b_reposts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon1638a7c9762ef01b_reposts } acc(hr0.anon1638a7c9762ef01b_reposts, old[opq_f48](perm(hr0.anon1638a7c9762ef01b_reposts)))
+  label opq_f49
+  exhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, perm(hr0.Flag_Reason)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, old[opq_f49](perm(hr0.Flag_Reason)))
+  label opq_f50
+  exhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, perm(hr0.Flag_User)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, old[opq_f50](perm(hr0.Flag_User)))
+  label opq_f51
+  exhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byID } acc(hr0.anon580edadcb0a65cbe_byID, perm(hr0.anon580edadcb0a65cbe_byID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byID } acc(hr0.anon580edadcb0a65cbe_byID, old[opq_f51](perm(hr0.anon580edadcb0a65cbe_byID)))
+  label opq_f52
+  exhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byName } acc(hr0.anon580edadcb0a65cbe_byName, perm(hr0.anon580edadcb0a65cbe_byName)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byName } acc(hr0.anon580edadcb0a65cbe_byName, old[opq_f52](perm(hr0.anon580edadcb0a65cbe_byName)))
+  label opq_f53
+  exhale forall hr0: Ref :: { hr0.anon591792f8d46e5174_posts } acc(hr0.anon591792f8d46e5174_posts, perm(hr0.anon591792f8d46e5174_posts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon591792f8d46e5174_posts } acc(hr0.anon591792f8d46e5174_posts, old[opq_f53](perm(hr0.anon591792f8d46e5174_posts)))
+  label opq_f54
+  exhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, perm(hr0.anon782c226675b36904_flags)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, old[opq_f54](perm(hr0.anon782c226675b36904_flags)))
+  label opq_f55
+  exhale forall hr0: Ref :: { hr0.Board_Aliases } acc(hr0.Board_Aliases, perm(hr0.Board_Aliases)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Aliases } acc(hr0.Board_Aliases, old[opq_f55](perm(hr0.Board_Aliases)))
+  label opq_f56
+  exhale forall hr0: Ref :: { hr0.Board_CreatedAt } acc(hr0.Board_CreatedAt, perm(hr0.Board_CreatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_CreatedAt } acc(hr0.Board_CreatedAt, old[opq_f56](perm(hr0.Board_CreatedAt)))
+  label opq_f57
+  exhale forall hr0: Ref :: { hr0.Board_Creator } acc(hr0.Board_Creator, perm(hr0.Board_Creator)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Creator } acc(hr0.Board_Creator, old[opq_f57](perm(hr0.Board_Creator)))
+  label opq_f58
+  exhale forall hr0: Ref :: { hr0.Board_ID } acc(hr0.Board_ID, perm(hr0.Board_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_ID } acc(hr0.Board_ID, old[opq_f58](perm(hr0.Board_ID)))
+  label opq_f59
+  exhale forall hr0: Ref :: { hr0.Board_Meta } acc(hr0.Board_Meta, perm(hr0.Board_Meta)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Meta } acc(hr0.Board_Meta, old[opq_f59](perm(hr0.Board_Meta)))
+  label opq_f60
+  exhale forall hr0: Ref :: { hr0.Board_Name } acc(hr0.Board_Name, perm(hr0.Board_Name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Name } acc(hr0.Board_Name, old[opq_f60](perm(hr0.Board_Name)))
+  label opq_f61
+  exhale forall hr0: Ref :: { hr0.Board_Permissions } acc(hr0.Board_Permissions, perm(hr0.Board_Permissions)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Permissions } acc(hr0.Board_Permissions, old[opq_f61](perm(hr0.Board_Permissions)))
+  label opq_f62
+  exhale forall hr0: Ref :: { hr0.Board_Readonly } acc(hr0.Board_Readonly, perm(hr0.Board_Readonly)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Readonly } acc(hr0.Board_Readonly, old[opq_f62](perm(hr0.Board_Readonly)))
+  label opq_f63
+  exhale forall hr0: Ref :: { hr0.Board_Threads } acc(hr0.Board_Threads, perm(hr0.Board_Threads)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Threads } acc(hr0.Board_Threads, old[opq_f63](perm(hr0.Board_Threads)))
+  label opq_f64
+  exhale forall hr0: Ref :: { hr0.Board_ThreadsSequence } acc(hr0.Board_ThreadsSequence, perm(hr0.Board_ThreadsSequence)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_ThreadsSequence } acc(hr0.Board_ThreadsSequence, old[opq_f64](perm(hr0.Board_ThreadsSequence)))
+  label opq_f65
+  exhale forall hr0: Ref :: { hr0.Board_UpdatedAt } acc(hr0.Board_UpdatedAt, perm(hr0.Board_UpdatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_UpdatedAt } acc(hr0.Board_UpdatedAt, old[opq_f65](perm(hr0.Board_UpdatedAt)))
+  label opq_f66
+  exhale forall hr0: Ref :: { hr0.User_Address } acc(hr0.User_Address, perm(hr0.User_Address)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.User_Address } acc(hr0.User_Address, old[opq_f66](perm(hr0.User_Address)))
+  label opq_f67
+  exhale forall hr0: Ref :: { hr0.User_Roles } acc(hr0.User_Roles, perm(hr0.User_Roles)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.User_Roles } acc(hr0.User_Roles, old[opq_f67](perm(hr0.User_Roles)))
+  label opq_f68
+  exhale forall hr0: Ref :: { hr0.anonf59070ce4ce9028a_last } acc(hr0.anonf59070ce4ce9028a_last, perm(hr0.anonf59070ce4ce9028a_last)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anonf59070ce4ce9028a_last } acc(hr0.anonf59070ce4ce9028a_last, old[opq_f68](perm(hr0.anonf59070ce4ce9028a_last)))
+  label opq_f69
+  exhale forall hr0: Ref :: { hr0.Post_Board } acc(hr0.Post_Board, perm(hr0.Post_Board)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Board } acc(hr0.Post_Board, old[opq_f69](perm(hr0.Post_Board)))
+  label opq_f70
+  exhale forall hr0: Ref :: { hr0.Post_Body } acc(hr0.Post_Body, perm(hr0.Post_Body)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Body } acc(hr0.Post_Body, old[opq_f70](perm(hr0.Post_Body)))
+  label opq_f71
+  exhale forall hr0: Ref :: { hr0.Post_CreatedAt } acc(hr0.Post_CreatedAt, perm(hr0.Post_CreatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_CreatedAt } acc(hr0.Post_CreatedAt, old[opq_f71](perm(hr0.Post_CreatedAt)))
+  label opq_f72
+  exhale forall hr0: Ref :: { hr0.Post_Creator } acc(hr0.Post_Creator, perm(hr0.Post_Creator)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Creator } acc(hr0.Post_Creator, old[opq_f72](perm(hr0.Post_Creator)))
+  label opq_f73
+  exhale forall hr0: Ref :: { hr0.Post_Flags } acc(hr0.Post_Flags, perm(hr0.Post_Flags)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Flags } acc(hr0.Post_Flags, old[opq_f73](perm(hr0.Post_Flags)))
+  label opq_f74
+  exhale forall hr0: Ref :: { hr0.Post_Hidden } acc(hr0.Post_Hidden, perm(hr0.Post_Hidden)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Hidden } acc(hr0.Post_Hidden, old[opq_f74](perm(hr0.Post_Hidden)))
+  label opq_f75
+  exhale forall hr0: Ref :: { hr0.Post_ID } acc(hr0.Post_ID, perm(hr0.Post_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ID } acc(hr0.Post_ID, old[opq_f75](perm(hr0.Post_ID)))
+  label opq_f76
+  exhale forall hr0: Ref :: { hr0.Post_Meta } acc(hr0.Post_Meta, perm(hr0.Post_Meta)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Meta } acc(hr0.Post_Meta, old[opq_f76](perm(hr0.Post_Meta)))
+  label opq_f77
+  exhale forall hr0: Ref :: { hr0.Post_OriginalBoardID } acc(hr0.Post_OriginalBoardID, perm(hr0.Post_OriginalBoardID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_OriginalBoardID } acc(hr0.Post_OriginalBoardID, old[opq_f77](perm(hr0.Post_OriginalBoardID)))
+  label opq_f78
+  exhale forall hr0: Ref :: { hr0.Post_ParentID } acc(hr0.Post_ParentID, perm(hr0.Post_ParentID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ParentID } acc(hr0.Post_ParentID, old[opq_f78](perm(hr0.Post_ParentID)))
+  label opq_f79
+  exhale forall hr0: Ref :: { hr0.Post_Readonly } acc(hr0.Post_Readonly, perm(hr0.Post_Readonly)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Readonly } acc(hr0.Post_Readonly, old[opq_f79](perm(hr0.Post_Readonly)))
+  label opq_f80
+  exhale forall hr0: Ref :: { hr0.Post_Replies } acc(hr0.Post_Replies, perm(hr0.Post_Replies)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Replies } acc(hr0.Post_Replies, old[opq_f80](perm(hr0.Post_Replies)))
+  label opq_f81
+  exhale forall hr0: Ref :: { hr0.Post_Reposts } acc(hr0.Post_Reposts, perm(hr0.Post_Reposts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Reposts } acc(hr0.Post_Reposts, old[opq_f81](perm(hr0.Post_Reposts)))
+  label opq_f82
+  exhale forall hr0: Ref :: { hr0.Post_ThreadID } acc(hr0.Post_ThreadID, perm(hr0.Post_ThreadID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ThreadID } acc(hr0.Post_ThreadID, old[opq_f82](perm(hr0.Post_ThreadID)))
+  label opq_f83
+  exhale forall hr0: Ref :: { hr0.Post_Title } acc(hr0.Post_Title, perm(hr0.Post_Title)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Title } acc(hr0.Post_Title, old[opq_f83](perm(hr0.Post_Title)))
+  label opq_f84
+  exhale forall hr0: Ref :: { hr0.Post_UpdatedAt } acc(hr0.Post_UpdatedAt, perm(hr0.Post_UpdatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_UpdatedAt } acc(hr0.Post_UpdatedAt, old[opq_f84](perm(hr0.Post_UpdatedAt)))
+  label opq_f85
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f85](perm(hr0.elem_Int)))
+  label opq_f86
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f86](perm(hr0.elem_Ref)))
+  label opq_f87
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f87](perm(hr0.elem_Str)))
+  label opq_f88
+  exhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, perm(hr0.anon782c226675b36904_flags)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, old[opq_f88](perm(hr0.anon782c226675b36904_flags)))
+  label opq_f89
+  exhale forall hr0: Ref :: { hr0.anonf59070ce4ce9028a_last } acc(hr0.anonf59070ce4ce9028a_last, perm(hr0.anonf59070ce4ce9028a_last)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anonf59070ce4ce9028a_last } acc(hr0.anonf59070ce4ce9028a_last, old[opq_f89](perm(hr0.anonf59070ce4ce9028a_last)))
+  label opq_f90
+  exhale forall hr0: Ref :: { hr0.anon591792f8d46e5174_posts } acc(hr0.anon591792f8d46e5174_posts, perm(hr0.anon591792f8d46e5174_posts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon591792f8d46e5174_posts } acc(hr0.anon591792f8d46e5174_posts, old[opq_f90](perm(hr0.anon591792f8d46e5174_posts)))
+  label opq_f91
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f91](perm(hr0.ptr_Bool)))
+  label opq_f92
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f92](perm(hr0.ptr_Int)))
+  label opq_f93
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f93](perm(hr0.ptr_Ref)))
+  label opq_f94
+  exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f94](perm(hr0.ptr_Str)))
+  label opq_f95
+  exhale forall hr0: Ref :: { hr0.anon1638a7c9762ef01b_reposts } acc(hr0.anon1638a7c9762ef01b_reposts, perm(hr0.anon1638a7c9762ef01b_reposts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon1638a7c9762ef01b_reposts } acc(hr0.anon1638a7c9762ef01b_reposts, old[opq_f95](perm(hr0.anon1638a7c9762ef01b_reposts)))
+  label opq_f96
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f96](perm(hr0.slice_arr)))
+  label opq_f97
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f97](perm(hr0.slice_cap)))
+  label opq_f98
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f98](perm(hr0.slice_len)))
+  label opq_f99
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f99](perm(hr0.slice_off)))
+  label opq_f100
+  exhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byID } acc(hr0.anon580edadcb0a65cbe_byID, perm(hr0.anon580edadcb0a65cbe_byID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byID } acc(hr0.anon580edadcb0a65cbe_byID, old[opq_f100](perm(hr0.anon580edadcb0a65cbe_byID)))
+  label opq_f101
+  exhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byName } acc(hr0.anon580edadcb0a65cbe_byName, perm(hr0.anon580edadcb0a65cbe_byName)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byName } acc(hr0.anon580edadcb0a65cbe_byName, old[opq_f101](perm(hr0.anon580edadcb0a65cbe_byName)))
+  if (tmp4 != null) {
+    if (perm(tmp4.slice_arr) > none && perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none) {
+      opqg106 := true
+      opqh102 := tmp4.slice_arr
+      opqh103 := tmp4.slice_off
+      opqh104 := tmp4.slice_len
+      opqh105 := tmp4.slice_cap
+    } else {
+      opqg106 := false
+      opqh102 := null
+      opqh103 := 0
+      opqh104 := 0
+      opqh105 := 0
+    }
+  } else {
+    opqg106 := false
+    opqh102 := null
+    opqh103 := 0
+    opqh104 := 0
+    opqh105 := 0
+  }
+  opqs107 := new()
+  if (opqg106) {
+    inhale (tmp4 != null ==> (forall hq1: Int :: { aloc(opqh102, hq1) } opqh103 <= hq1 && hq1 < opqh103 + opqh105 ==> opqP_opq_l107(opqs107, hq1) == perm(aloc(opqh102, hq1).elem_Str)))
+    label opq_l107 // opaque call: only private locals keep their facts
+    exhale (tmp4 != null ==> (forall hq1: Int :: { aloc(opqh102, hq1) } opqh103 <= hq1 && hq1 < opqh103 + opqh105 ==> acc(aloc(opqh102, hq1).elem_Str, opqP_opq_l107(opqs107, hq1)))) // opaque call: only private locals keep their facts
+    inhale (tmp4 != null ==> (forall hq1: Int :: { aloc(opqh102, hq1) } opqh103 <= hq1 && hq1 < opqh103 + opqh105 ==> acc(aloc(opqh102, hq1).elem_Str, opqP_opq_l107(opqs107, hq1))))
+  } else {
+    exhale (tmp4 != null ==> (forall hq1: Int :: { aloc(tmp4.slice_arr, hq1) } tmp4.slice_off <= hq1 && hq1 < tmp4.slice_off + tmp4.slice_cap ==> acc(aloc(tmp4.slice_arr, hq1).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp4 != null ==> (forall hq1: Int :: { aloc(tmp4.slice_arr, hq1) } tmp4.slice_off <= hq1 && hq1 < tmp4.slice_off + tmp4.slice_cap ==> acc(aloc(tmp4.slice_arr, hq1).elem_Str)))
+  }
+  if (tmp8 != null) {
+    if (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none) {
+      opqg112 := true
+      opqh108 := tmp8.slice_arr
+      opqh109 := tmp8.slice_off
+      opqh110 := tmp8.slice_len
+      opqh111 := tmp8.slice_cap
+    } else {
+      opqg112 := false
+      opqh108 := null
+      opqh109 := 0
+      opqh110 := 0
+      opqh111 := 0
+    }
+  } else {
+    opqg112 := false
+    opqh108 := null
+    opqh109 := 0
+    opqh110 := 0
+    opqh111 := 0
+  }
+  opqs113 := new()
+  if (opqg112) {
+    inhale (tmp8 != null ==> ((forall hq3: Int :: { aloc(opqh108, hq3) } opqh109 <= hq3 && hq3 < opqh109 + opqh111 ==> opqP_opq_l113(opqs113, hq3) == perm(aloc(opqh108, hq3).elem_Int))))
+    label opq_l113 // opaque call: only private locals keep their facts
+    exhale (tmp8 != null ==> ((forall hq3: Int :: { aloc(opqh108, hq3) } opqh109 <= hq3 && hq3 < opqh109 + opqh111 ==> acc(aloc(opqh108, hq3).elem_Int, opqP_opq_l113(opqs113, hq3))))) // opaque call: only private locals keep their facts
+    inhale (tmp8 != null ==> ((forall hq3: Int :: { aloc(opqh108, hq3) } opqh109 <= hq3 && hq3 < opqh109 + opqh111 ==> acc(aloc(opqh108, hq3).elem_Int, opqP_opq_l113(opqs113, hq3)))))
+  } else {
+    exhale (tmp8 != null ==> (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp8.slice_arr, hq3) } tmp8.slice_off <= hq3 && hq3 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, hq3).elem_Int)))) // opaque call: only private locals keep their facts
+    inhale (tmp8 != null ==> (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp8.slice_arr, hq3) } tmp8.slice_off <= hq3 && hq3 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, hq3).elem_Int))))
+  }
+  if (tmp8 != null) {
+    if (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none) {
+      opqg118 := true
+      opqh114 := tmp8.slice_arr
+      opqh115 := tmp8.slice_off
+      opqh116 := tmp8.slice_len
+      opqh117 := tmp8.slice_cap
+    } else {
+      opqg118 := false
+      opqh114 := null
+      opqh115 := 0
+      opqh116 := 0
+      opqh117 := 0
+    }
+  } else {
+    opqg118 := false
+    opqh114 := null
+    opqh115 := 0
+    opqh116 := 0
+    opqh117 := 0
+  }
+  opqs119 := new()
+  if (opqg118) {
+    inhale (tmp8 != null ==> ((forall hq5: Int :: { aloc(opqh114, hq5) } opqh115 <= hq5 && hq5 < opqh115 + opqh117 ==> opqP_opq_l119(opqs119, hq5) == perm(aloc(opqh114, hq5).elem_Str))))
+    label opq_l119 // opaque call: only private locals keep their facts
+    exhale (tmp8 != null ==> ((forall hq5: Int :: { aloc(opqh114, hq5) } opqh115 <= hq5 && hq5 < opqh115 + opqh117 ==> acc(aloc(opqh114, hq5).elem_Str, opqP_opq_l119(opqs119, hq5))))) // opaque call: only private locals keep their facts
+    inhale (tmp8 != null ==> ((forall hq5: Int :: { aloc(opqh114, hq5) } opqh115 <= hq5 && hq5 < opqh115 + opqh117 ==> acc(aloc(opqh114, hq5).elem_Str, opqP_opq_l119(opqs119, hq5)))))
+  } else {
+    exhale (tmp8 != null ==> (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp8.slice_arr, hq5) } tmp8.slice_off <= hq5 && hq5 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, hq5).elem_Str)))) // opaque call: only private locals keep their facts
+    inhale (tmp8 != null ==> (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp8.slice_arr, hq5) } tmp8.slice_off <= hq5 && hq5 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, hq5).elem_Str))))
+  }
+  held120 := perm(unbox_Post(res0.Board_Meta).Post_v_Replies.anon591792f8d46e5174_posts)
+  exhale acc(unbox_Post(res0.Board_Meta).Post_v_Replies.anon591792f8d46e5174_posts, held120) // opaque call: only private locals keep their facts
+  inhale acc(unbox_Post(res0.Board_Meta).Post_v_Replies.anon591792f8d46e5174_posts, held120)
+  held121 := perm(unbox_Post(res0.Board_Meta).Post_v_Reposts.anon1638a7c9762ef01b_reposts)
+  exhale acc(unbox_Post(res0.Board_Meta).Post_v_Reposts.anon1638a7c9762ef01b_reposts, held121) // opaque call: only private locals keep their facts
+  inhale acc(unbox_Post(res0.Board_Meta).Post_v_Reposts.anon1638a7c9762ef01b_reposts, held121)
+  held122 := perm(unbox_Post(res0.Board_Meta).Post_v_Flags.anon782c226675b36904_flags)
+  exhale acc(unbox_Post(res0.Board_Meta).Post_v_Flags.anon782c226675b36904_flags, held122) // opaque call: only private locals keep their facts
+  inhale acc(unbox_Post(res0.Board_Meta).Post_v_Flags.anon782c226675b36904_flags, held122)
+  held123 := perm(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_Threads.anon591792f8d46e5174_posts)
+  exhale acc(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_Threads.anon591792f8d46e5174_posts, held123) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_Threads.anon591792f8d46e5174_posts, held123)
+  held124 := perm(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_ThreadsSequence.anonf59070ce4ce9028a_last)
+  exhale acc(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_ThreadsSequence.anonf59070ce4ce9028a_last, held124) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_ThreadsSequence.anonf59070ce4ce9028a_last, held124)
+  held125 := perm(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Replies.anon591792f8d46e5174_posts)
+  exhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Replies.anon591792f8d46e5174_posts, held125) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Replies.anon591792f8d46e5174_posts, held125)
+  held126 := perm(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Reposts.anon1638a7c9762ef01b_reposts)
+  exhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Reposts.anon1638a7c9762ef01b_reposts, held126) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Reposts.anon1638a7c9762ef01b_reposts, held126)
+  held127 := perm(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Flags.anon782c226675b36904_flags)
+  exhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Flags.anon782c226675b36904_flags, held127) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Flags.anon782c226675b36904_flags, held127)
+  held128 := perm(res0.Board_ID)
+  exhale acc(res0.Board_ID, held128) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_ID, held128)
+  held129 := perm(res0.Board_Name)
+  exhale acc(res0.Board_Name, held129) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Name, held129)
+  held130 := perm(res0.Board_Aliases)
+  exhale acc(res0.Board_Aliases, held130) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Aliases, held130)
+  held131 := perm(res0.Board_Readonly)
+  exhale acc(res0.Board_Readonly, held131) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Readonly, held131)
+  held132 := perm(res0.Board_Threads)
+  exhale acc(res0.Board_Threads, held132) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Threads, held132)
+  held133 := perm(tmp5.anon591792f8d46e5174_posts)
+  exhale acc(tmp5.anon591792f8d46e5174_posts, held133) // opaque call: only private locals keep their facts
+  inhale acc(tmp5.anon591792f8d46e5174_posts, held133)
+  held134 := perm(res0.Board_ThreadsSequence)
+  exhale acc(res0.Board_ThreadsSequence, held134) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_ThreadsSequence, held134)
+  held135 := perm(tmp6.anonf59070ce4ce9028a_last)
+  exhale acc(tmp6.anonf59070ce4ce9028a_last, held135) // opaque call: only private locals keep their facts
+  inhale acc(tmp6.anonf59070ce4ce9028a_last, held135)
+  held136 := perm(res0.Board_Permissions)
+  exhale acc(res0.Board_Permissions, held136) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Permissions, held136)
+  held137 := perm(res0.Board_Creator)
+  exhale acc(res0.Board_Creator, held137) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Creator, held137)
+  held138 := perm(res0.Board_Meta)
+  exhale acc(res0.Board_Meta, held138) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Meta, held138)
+  held139 := perm(tmp7.ptr_Ref)
+  exhale acc(tmp7.ptr_Ref, held139) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.ptr_Ref, held139)
+  held140 := perm(tmp7.ptr_Bool)
+  exhale acc(tmp7.ptr_Bool, held140) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.ptr_Bool, held140)
+  held141 := perm(tmp7.ptr_Int)
+  exhale acc(tmp7.ptr_Int, held141) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.ptr_Int, held141)
+  held142 := perm(tmp7.Flag_User)
+  exhale acc(tmp7.Flag_User, held142) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Flag_User, held142)
+  held143 := perm(tmp7.Flag_Reason)
+  exhale acc(tmp7.Flag_Reason, held143) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Flag_Reason, held143)
+  held144 := perm(tmp7.Post_ID)
+  exhale acc(tmp7.Post_ID, held144) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_ID, held144)
+  held145 := perm(tmp7.Post_ParentID)
+  exhale acc(tmp7.Post_ParentID, held145) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_ParentID, held145)
+  held146 := perm(tmp7.Post_ThreadID)
+  exhale acc(tmp7.Post_ThreadID, held146) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_ThreadID, held146)
+  held147 := perm(tmp7.Post_OriginalBoardID)
+  exhale acc(tmp7.Post_OriginalBoardID, held147) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_OriginalBoardID, held147)
+  held148 := perm(tmp7.Post_Board)
+  exhale acc(tmp7.Post_Board, held148) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Board, held148)
+  held149 := perm(tmp7.Post_Title)
+  exhale acc(tmp7.Post_Title, held149) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Title, held149)
+  held150 := perm(tmp7.Post_Body)
+  exhale acc(tmp7.Post_Body, held150) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Body, held150)
+  held151 := perm(tmp7.Post_Hidden)
+  exhale acc(tmp7.Post_Hidden, held151) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Hidden, held151)
+  held152 := perm(tmp7.Post_Readonly)
+  exhale acc(tmp7.Post_Readonly, held152) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Readonly, held152)
+  held153 := perm(tmp7.Post_Replies)
+  exhale acc(tmp7.Post_Replies, held153) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Replies, held153)
+  held154 := perm(tmp9.anon591792f8d46e5174_posts)
+  exhale acc(tmp9.anon591792f8d46e5174_posts, held154) // opaque call: only private locals keep their facts
+  inhale acc(tmp9.anon591792f8d46e5174_posts, held154)
+  held155 := perm(tmp7.Post_Reposts)
+  exhale acc(tmp7.Post_Reposts, held155) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Reposts, held155)
+  held156 := perm(tmp10.anon1638a7c9762ef01b_reposts)
+  exhale acc(tmp10.anon1638a7c9762ef01b_reposts, held156) // opaque call: only private locals keep their facts
+  inhale acc(tmp10.anon1638a7c9762ef01b_reposts, held156)
+  held157 := perm(tmp7.Post_Flags)
+  exhale acc(tmp7.Post_Flags, held157) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Flags, held157)
+  held158 := perm(tmp11.anon782c226675b36904_flags)
+  exhale acc(tmp11.anon782c226675b36904_flags, held158) // opaque call: only private locals keep their facts
+  inhale acc(tmp11.anon782c226675b36904_flags, held158)
+  held159 := perm(tmp7.Post_Creator)
+  exhale acc(tmp7.Post_Creator, held159) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Creator, held159)
+  held160 := perm(tmp7.Post_Meta)
+  exhale acc(tmp7.Post_Meta, held160) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Meta, held160)
+  held161 := perm(tmp7.Post_CreatedAt)
+  exhale acc(tmp7.Post_CreatedAt, held161) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_CreatedAt, held161)
+  held162 := perm(tmp7.Post_UpdatedAt)
+  exhale acc(tmp7.Post_UpdatedAt, held162) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_UpdatedAt, held162)
+  held163 := perm(tmp7.ptr_Str)
+  exhale acc(tmp7.ptr_Str, held163) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.ptr_Str, held163)
+  held164 := perm(tmp7.User_Address)
+  exhale acc(tmp7.User_Address, held164) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.User_Address, held164)
+  held165 := perm(tmp7.User_Roles)
+  exhale acc(tmp7.User_Roles, held165) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.User_Roles, held165)
+  held166 := perm(tmp7.anon782c226675b36904_flags)
+  exhale acc(tmp7.anon782c226675b36904_flags, held166) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anon782c226675b36904_flags, held166)
+  held167 := perm(tmp7.anonf59070ce4ce9028a_last)
+  exhale acc(tmp7.anonf59070ce4ce9028a_last, held167) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anonf59070ce4ce9028a_last, held167)
+  held168 := perm(tmp7.anon591792f8d46e5174_posts)
+  exhale acc(tmp7.anon591792f8d46e5174_posts, held168) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anon591792f8d46e5174_posts, held168)
+  held169 := perm(tmp7.anon1638a7c9762ef01b_reposts)
+  exhale acc(tmp7.anon1638a7c9762ef01b_reposts, held169) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anon1638a7c9762ef01b_reposts, held169)
+  held170 := perm(tmp7.anon580edadcb0a65cbe_byID)
+  exhale acc(tmp7.anon580edadcb0a65cbe_byID, held170) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anon580edadcb0a65cbe_byID, held170)
+  held171 := perm(tmp7.anon580edadcb0a65cbe_byName)
+  exhale acc(tmp7.anon580edadcb0a65cbe_byName, held171) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anon580edadcb0a65cbe_byName, held171)
+  held172 := perm(tmp7.User_Address)
+  exhale acc(tmp7.User_Address, held172) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.User_Address, held172)
+  held173 := perm(tmp7.User_Roles)
+  exhale acc(tmp7.User_Roles, held173) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.User_Roles, held173)
+  held174 := perm(tmp7.Board_ID)
+  exhale acc(tmp7.Board_ID, held174) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Board_ID, held174)
+  held175 := perm(tmp7.Board_Name)
+  exhale acc(tmp7.Board_Name, held175) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Board_Name, held175)
+  held176 := perm(tmp7.Board_Aliases)
+  exhale acc(tmp7.Board_Aliases, held176) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Board_Aliases, held176)
+  held177 := perm(tmp7.Board_Readonly)
+  exhale acc(tmp7.Board_Readonly, held177) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Board_Readonly, held177)
+  held178 := perm(tmp7.Board_Threads)
+  exhale acc(tmp7.Board_Threads, held178) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Board_Threads, held178)
+  held179 := perm(tmp12.anon591792f8d46e5174_posts)
+  exhale acc(tmp12.anon591792f8d46e5174_posts, held179) // opaque call: only private locals keep their facts
+  inhale acc(tmp12.anon591792f8d46e5174_posts, held179)
+  held180 := perm(tmp7.Board_ThreadsSequence)
+  exhale acc(tmp7.Board_ThreadsSequence, held180) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Board_ThreadsSequence, held180)
+  held181 := perm(tmp13.anonf59070ce4ce9028a_last)
+  exhale acc(tmp13.anonf59070ce4ce9028a_last, held181) // opaque call: only private locals keep their facts
+  inhale acc(tmp13.anonf59070ce4ce9028a_last, held181)
+  held182 := perm(tmp7.Board_Permissions)
+  exhale acc(tmp7.Board_Permissions, held182) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Board_Permissions, held182)
+  held183 := perm(tmp7.Board_Creator)
+  exhale acc(tmp7.Board_Creator, held183) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Board_Creator, held183)
+  held184 := perm(tmp7.Board_Meta)
+  exhale acc(tmp7.Board_Meta, held184) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Board_Meta, held184)
+  held185 := perm(tmp7.Board_CreatedAt)
+  exhale acc(tmp7.Board_CreatedAt, held185) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Board_CreatedAt, held185)
+  held186 := perm(tmp7.Board_UpdatedAt)
+  exhale acc(tmp7.Board_UpdatedAt, held186) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Board_UpdatedAt, held186)
+  held187 := perm(tmp7.Post_ID)
+  exhale acc(tmp7.Post_ID, held187) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_ID, held187)
+  held188 := perm(tmp7.Post_ParentID)
+  exhale acc(tmp7.Post_ParentID, held188) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_ParentID, held188)
+  held189 := perm(tmp7.Post_ThreadID)
+  exhale acc(tmp7.Post_ThreadID, held189) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_ThreadID, held189)
+  held190 := perm(tmp7.Post_OriginalBoardID)
+  exhale acc(tmp7.Post_OriginalBoardID, held190) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_OriginalBoardID, held190)
+  held191 := perm(tmp7.Post_Board)
+  exhale acc(tmp7.Post_Board, held191) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Board, held191)
+  held192 := perm(tmp7.Post_Title)
+  exhale acc(tmp7.Post_Title, held192) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Title, held192)
+  held193 := perm(tmp7.Post_Body)
+  exhale acc(tmp7.Post_Body, held193) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Body, held193)
+  held194 := perm(tmp7.Post_Hidden)
+  exhale acc(tmp7.Post_Hidden, held194) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Hidden, held194)
+  held195 := perm(tmp7.Post_Readonly)
+  exhale acc(tmp7.Post_Readonly, held195) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Readonly, held195)
+  held196 := perm(tmp7.Post_Replies)
+  exhale acc(tmp7.Post_Replies, held196) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Replies, held196)
+  held197 := perm(tmp14.anon591792f8d46e5174_posts)
+  exhale acc(tmp14.anon591792f8d46e5174_posts, held197) // opaque call: only private locals keep their facts
+  inhale acc(tmp14.anon591792f8d46e5174_posts, held197)
+  held198 := perm(tmp7.Post_Reposts)
+  exhale acc(tmp7.Post_Reposts, held198) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Reposts, held198)
+  held199 := perm(tmp15.anon1638a7c9762ef01b_reposts)
+  exhale acc(tmp15.anon1638a7c9762ef01b_reposts, held199) // opaque call: only private locals keep their facts
+  inhale acc(tmp15.anon1638a7c9762ef01b_reposts, held199)
+  held200 := perm(tmp7.Post_Flags)
+  exhale acc(tmp7.Post_Flags, held200) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Flags, held200)
+  held201 := perm(tmp16.anon782c226675b36904_flags)
+  exhale acc(tmp16.anon782c226675b36904_flags, held201) // opaque call: only private locals keep their facts
+  inhale acc(tmp16.anon782c226675b36904_flags, held201)
+  held202 := perm(tmp7.Post_Creator)
+  exhale acc(tmp7.Post_Creator, held202) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Creator, held202)
+  held203 := perm(tmp7.Post_Meta)
+  exhale acc(tmp7.Post_Meta, held203) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_Meta, held203)
+  held204 := perm(tmp7.Post_CreatedAt)
+  exhale acc(tmp7.Post_CreatedAt, held204) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_CreatedAt, held204)
+  held205 := perm(tmp7.Post_UpdatedAt)
+  exhale acc(tmp7.Post_UpdatedAt, held205) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Post_UpdatedAt, held205)
+  held206 := perm(tmp7.Flag_User)
+  exhale acc(tmp7.Flag_User, held206) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Flag_User, held206)
+  held207 := perm(tmp7.Flag_Reason)
+  exhale acc(tmp7.Flag_Reason, held207) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.Flag_Reason, held207)
+  held208 := perm(tmp7.anon580edadcb0a65cbe_byID)
+  exhale acc(tmp7.anon580edadcb0a65cbe_byID, held208) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anon580edadcb0a65cbe_byID, held208)
+  held209 := perm(tmp7.anon580edadcb0a65cbe_byName)
+  exhale acc(tmp7.anon580edadcb0a65cbe_byName, held209) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anon580edadcb0a65cbe_byName, held209)
+  held210 := perm(tmp7.anon782c226675b36904_flags)
+  exhale acc(tmp7.anon782c226675b36904_flags, held210) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anon782c226675b36904_flags, held210)
+  held211 := perm(tmp7.anonf59070ce4ce9028a_last)
+  exhale acc(tmp7.anonf59070ce4ce9028a_last, held211) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anonf59070ce4ce9028a_last, held211)
+  held212 := perm(tmp7.anon591792f8d46e5174_posts)
+  exhale acc(tmp7.anon591792f8d46e5174_posts, held212) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anon591792f8d46e5174_posts, held212)
+  held213 := perm(tmp7.anon1638a7c9762ef01b_reposts)
+  exhale acc(tmp7.anon1638a7c9762ef01b_reposts, held213) // opaque call: only private locals keep their facts
+  inhale acc(tmp7.anon1638a7c9762ef01b_reposts, held213)
+  held214 := perm(res0.Board_CreatedAt)
+  exhale acc(res0.Board_CreatedAt, held214) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_CreatedAt, held214)
+  held215 := perm(res0.Board_UpdatedAt)
+  exhale acc(res0.Board_UpdatedAt, held215) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_UpdatedAt, held215)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  tmp216 := NewIdentifierGenerator()
+  if (perm(res0.Board_Aliases) > none) {
+    tmp217 := res0.Board_Aliases
+  } else {
+    tmp217 := null
+  }
+  if (perm(res0.Board_Threads) > none) {
+    tmp218 := res0.Board_Threads
+  } else {
+    tmp218 := null
+  }
+  if (perm(res0.Board_ThreadsSequence) > none) {
+    tmp219 := res0.Board_ThreadsSequence
+  } else {
+    tmp219 := null
+  }
+  if (perm(res0.Board_Meta) > none) {
+    tmp220 := res0.Board_Meta
+  } else {
+    tmp220 := null
+  }
+  if (perm(tmp220.ptr_Ref) > none) {
+    tmp221 := tmp220.ptr_Ref
+  } else {
+    tmp221 := null
+  }
+  if (perm(tmp220.Post_Replies) > none) {
+    tmp222 := tmp220.Post_Replies
+  } else {
+    tmp222 := null
+  }
+  if (perm(tmp220.Post_Reposts) > none) {
+    tmp223 := tmp220.Post_Reposts
+  } else {
+    tmp223 := null
+  }
+  if (perm(tmp220.Post_Flags) > none) {
+    tmp224 := tmp220.Post_Flags
+  } else {
+    tmp224 := null
+  }
+  if (perm(tmp220.Board_Threads) > none) {
+    tmp225 := tmp220.Board_Threads
+  } else {
+    tmp225 := null
+  }
+  if (perm(tmp220.Board_ThreadsSequence) > none) {
+    tmp226 := tmp220.Board_ThreadsSequence
+  } else {
+    tmp226 := null
+  }
+  if (perm(tmp220.Post_Replies) > none) {
+    tmp227 := tmp220.Post_Replies
+  } else {
+    tmp227 := null
+  }
+  if (perm(tmp220.Post_Reposts) > none) {
+    tmp228 := tmp220.Post_Reposts
+  } else {
+    tmp228 := null
+  }
+  if (perm(tmp220.Post_Flags) > none) {
+    tmp229 := tmp220.Post_Flags
+  } else {
+    tmp229 := null
+  }
+  slot_reentry()
+  label opq_f230
+  exhale forall hr0: Ref :: { hr0.Board_Aliases } acc(hr0.Board_Aliases, perm(hr0.Board_Aliases)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Aliases } acc(hr0.Board_Aliases, old[opq_f230](perm(hr0.Board_Aliases)))
+  label opq_f231
+  exhale forall hr0: Ref :: { hr0.Board_CreatedAt } acc(hr0.Board_CreatedAt, perm(hr0.Board_CreatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_CreatedAt } acc(hr0.Board_CreatedAt, old[opq_f231](perm(hr0.Board_CreatedAt)))
+  label opq_f232
+  exhale forall hr0: Ref :: { hr0.Board_Creator } acc(hr0.Board_Creator, perm(hr0.Board_Creator)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Creator } acc(hr0.Board_Creator, old[opq_f232](perm(hr0.Board_Creator)))
+  label opq_f233
+  exhale forall hr0: Ref :: { hr0.Board_ID } acc(hr0.Board_ID, perm(hr0.Board_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_ID } acc(hr0.Board_ID, old[opq_f233](perm(hr0.Board_ID)))
+  label opq_f234
+  exhale forall hr0: Ref :: { hr0.Board_Meta } acc(hr0.Board_Meta, perm(hr0.Board_Meta)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Meta } acc(hr0.Board_Meta, old[opq_f234](perm(hr0.Board_Meta)))
+  label opq_f235
+  exhale forall hr0: Ref :: { hr0.Board_Name } acc(hr0.Board_Name, perm(hr0.Board_Name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Name } acc(hr0.Board_Name, old[opq_f235](perm(hr0.Board_Name)))
+  label opq_f236
+  exhale forall hr0: Ref :: { hr0.Board_Permissions } acc(hr0.Board_Permissions, perm(hr0.Board_Permissions)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Permissions } acc(hr0.Board_Permissions, old[opq_f236](perm(hr0.Board_Permissions)))
+  label opq_f237
+  exhale forall hr0: Ref :: { hr0.Board_Readonly } acc(hr0.Board_Readonly, perm(hr0.Board_Readonly)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Readonly } acc(hr0.Board_Readonly, old[opq_f237](perm(hr0.Board_Readonly)))
+  label opq_f238
+  exhale forall hr0: Ref :: { hr0.Board_Threads } acc(hr0.Board_Threads, perm(hr0.Board_Threads)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Threads } acc(hr0.Board_Threads, old[opq_f238](perm(hr0.Board_Threads)))
+  label opq_f239
+  exhale forall hr0: Ref :: { hr0.Board_ThreadsSequence } acc(hr0.Board_ThreadsSequence, perm(hr0.Board_ThreadsSequence)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_ThreadsSequence } acc(hr0.Board_ThreadsSequence, old[opq_f239](perm(hr0.Board_ThreadsSequence)))
+  label opq_f240
+  exhale forall hr0: Ref :: { hr0.Board_UpdatedAt } acc(hr0.Board_UpdatedAt, perm(hr0.Board_UpdatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_UpdatedAt } acc(hr0.Board_UpdatedAt, old[opq_f240](perm(hr0.Board_UpdatedAt)))
+  label opq_f241
+  exhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, perm(hr0.Flag_Reason)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, old[opq_f241](perm(hr0.Flag_Reason)))
+  label opq_f242
+  exhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, perm(hr0.Flag_User)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, old[opq_f242](perm(hr0.Flag_User)))
+  label opq_f243
+  exhale forall hr0: Ref :: { hr0.Post_Board } acc(hr0.Post_Board, perm(hr0.Post_Board)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Board } acc(hr0.Post_Board, old[opq_f243](perm(hr0.Post_Board)))
+  label opq_f244
+  exhale forall hr0: Ref :: { hr0.Post_Body } acc(hr0.Post_Body, perm(hr0.Post_Body)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Body } acc(hr0.Post_Body, old[opq_f244](perm(hr0.Post_Body)))
+  label opq_f245
+  exhale forall hr0: Ref :: { hr0.Post_CreatedAt } acc(hr0.Post_CreatedAt, perm(hr0.Post_CreatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_CreatedAt } acc(hr0.Post_CreatedAt, old[opq_f245](perm(hr0.Post_CreatedAt)))
+  label opq_f246
+  exhale forall hr0: Ref :: { hr0.Post_Creator } acc(hr0.Post_Creator, perm(hr0.Post_Creator)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Creator } acc(hr0.Post_Creator, old[opq_f246](perm(hr0.Post_Creator)))
+  label opq_f247
+  exhale forall hr0: Ref :: { hr0.Post_Flags } acc(hr0.Post_Flags, perm(hr0.Post_Flags)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Flags } acc(hr0.Post_Flags, old[opq_f247](perm(hr0.Post_Flags)))
+  label opq_f248
+  exhale forall hr0: Ref :: { hr0.Post_Hidden } acc(hr0.Post_Hidden, perm(hr0.Post_Hidden)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Hidden } acc(hr0.Post_Hidden, old[opq_f248](perm(hr0.Post_Hidden)))
+  label opq_f249
+  exhale forall hr0: Ref :: { hr0.Post_ID } acc(hr0.Post_ID, perm(hr0.Post_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ID } acc(hr0.Post_ID, old[opq_f249](perm(hr0.Post_ID)))
+  label opq_f250
+  exhale forall hr0: Ref :: { hr0.Post_Meta } acc(hr0.Post_Meta, perm(hr0.Post_Meta)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Meta } acc(hr0.Post_Meta, old[opq_f250](perm(hr0.Post_Meta)))
+  label opq_f251
+  exhale forall hr0: Ref :: { hr0.Post_OriginalBoardID } acc(hr0.Post_OriginalBoardID, perm(hr0.Post_OriginalBoardID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_OriginalBoardID } acc(hr0.Post_OriginalBoardID, old[opq_f251](perm(hr0.Post_OriginalBoardID)))
+  label opq_f252
+  exhale forall hr0: Ref :: { hr0.Post_ParentID } acc(hr0.Post_ParentID, perm(hr0.Post_ParentID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ParentID } acc(hr0.Post_ParentID, old[opq_f252](perm(hr0.Post_ParentID)))
+  label opq_f253
+  exhale forall hr0: Ref :: { hr0.Post_Readonly } acc(hr0.Post_Readonly, perm(hr0.Post_Readonly)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Readonly } acc(hr0.Post_Readonly, old[opq_f253](perm(hr0.Post_Readonly)))
+  label opq_f254
+  exhale forall hr0: Ref :: { hr0.Post_Replies } acc(hr0.Post_Replies, perm(hr0.Post_Replies)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Replies } acc(hr0.Post_Replies, old[opq_f254](perm(hr0.Post_Replies)))
+  label opq_f255
+  exhale forall hr0: Ref :: { hr0.Post_Reposts } acc(hr0.Post_Reposts, perm(hr0.Post_Reposts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Reposts } acc(hr0.Post_Reposts, old[opq_f255](perm(hr0.Post_Reposts)))
+  label opq_f256
+  exhale forall hr0: Ref :: { hr0.Post_ThreadID } acc(hr0.Post_ThreadID, perm(hr0.Post_ThreadID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ThreadID } acc(hr0.Post_ThreadID, old[opq_f256](perm(hr0.Post_ThreadID)))
+  label opq_f257
+  exhale forall hr0: Ref :: { hr0.Post_Title } acc(hr0.Post_Title, perm(hr0.Post_Title)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Title } acc(hr0.Post_Title, old[opq_f257](perm(hr0.Post_Title)))
+  label opq_f258
+  exhale forall hr0: Ref :: { hr0.Post_UpdatedAt } acc(hr0.Post_UpdatedAt, perm(hr0.Post_UpdatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_UpdatedAt } acc(hr0.Post_UpdatedAt, old[opq_f258](perm(hr0.Post_UpdatedAt)))
+  label opq_f259
+  exhale forall hr0: Ref :: { hr0.User_Address } acc(hr0.User_Address, perm(hr0.User_Address)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.User_Address } acc(hr0.User_Address, old[opq_f259](perm(hr0.User_Address)))
+  label opq_f260
+  exhale forall hr0: Ref :: { hr0.User_Roles } acc(hr0.User_Roles, perm(hr0.User_Roles)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.User_Roles } acc(hr0.User_Roles, old[opq_f260](perm(hr0.User_Roles)))
+  label opq_f261
+  exhale forall hr0: Ref :: { hr0.anon1638a7c9762ef01b_reposts } acc(hr0.anon1638a7c9762ef01b_reposts, perm(hr0.anon1638a7c9762ef01b_reposts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon1638a7c9762ef01b_reposts } acc(hr0.anon1638a7c9762ef01b_reposts, old[opq_f261](perm(hr0.anon1638a7c9762ef01b_reposts)))
+  label opq_f262
+  exhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, perm(hr0.Flag_Reason)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Flag_Reason } acc(hr0.Flag_Reason, old[opq_f262](perm(hr0.Flag_Reason)))
+  label opq_f263
+  exhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, perm(hr0.Flag_User)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Flag_User } acc(hr0.Flag_User, old[opq_f263](perm(hr0.Flag_User)))
+  label opq_f264
+  exhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byID } acc(hr0.anon580edadcb0a65cbe_byID, perm(hr0.anon580edadcb0a65cbe_byID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byID } acc(hr0.anon580edadcb0a65cbe_byID, old[opq_f264](perm(hr0.anon580edadcb0a65cbe_byID)))
+  label opq_f265
+  exhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byName } acc(hr0.anon580edadcb0a65cbe_byName, perm(hr0.anon580edadcb0a65cbe_byName)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byName } acc(hr0.anon580edadcb0a65cbe_byName, old[opq_f265](perm(hr0.anon580edadcb0a65cbe_byName)))
+  label opq_f266
+  exhale forall hr0: Ref :: { hr0.anon591792f8d46e5174_posts } acc(hr0.anon591792f8d46e5174_posts, perm(hr0.anon591792f8d46e5174_posts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon591792f8d46e5174_posts } acc(hr0.anon591792f8d46e5174_posts, old[opq_f266](perm(hr0.anon591792f8d46e5174_posts)))
+  label opq_f267
+  exhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, perm(hr0.anon782c226675b36904_flags)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, old[opq_f267](perm(hr0.anon782c226675b36904_flags)))
+  label opq_f268
+  exhale forall hr0: Ref :: { hr0.Board_Aliases } acc(hr0.Board_Aliases, perm(hr0.Board_Aliases)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Aliases } acc(hr0.Board_Aliases, old[opq_f268](perm(hr0.Board_Aliases)))
+  label opq_f269
+  exhale forall hr0: Ref :: { hr0.Board_CreatedAt } acc(hr0.Board_CreatedAt, perm(hr0.Board_CreatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_CreatedAt } acc(hr0.Board_CreatedAt, old[opq_f269](perm(hr0.Board_CreatedAt)))
+  label opq_f270
+  exhale forall hr0: Ref :: { hr0.Board_Creator } acc(hr0.Board_Creator, perm(hr0.Board_Creator)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Creator } acc(hr0.Board_Creator, old[opq_f270](perm(hr0.Board_Creator)))
+  label opq_f271
+  exhale forall hr0: Ref :: { hr0.Board_ID } acc(hr0.Board_ID, perm(hr0.Board_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_ID } acc(hr0.Board_ID, old[opq_f271](perm(hr0.Board_ID)))
+  label opq_f272
+  exhale forall hr0: Ref :: { hr0.Board_Meta } acc(hr0.Board_Meta, perm(hr0.Board_Meta)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Meta } acc(hr0.Board_Meta, old[opq_f272](perm(hr0.Board_Meta)))
+  label opq_f273
+  exhale forall hr0: Ref :: { hr0.Board_Name } acc(hr0.Board_Name, perm(hr0.Board_Name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Name } acc(hr0.Board_Name, old[opq_f273](perm(hr0.Board_Name)))
+  label opq_f274
+  exhale forall hr0: Ref :: { hr0.Board_Permissions } acc(hr0.Board_Permissions, perm(hr0.Board_Permissions)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Permissions } acc(hr0.Board_Permissions, old[opq_f274](perm(hr0.Board_Permissions)))
+  label opq_f275
+  exhale forall hr0: Ref :: { hr0.Board_Readonly } acc(hr0.Board_Readonly, perm(hr0.Board_Readonly)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Readonly } acc(hr0.Board_Readonly, old[opq_f275](perm(hr0.Board_Readonly)))
+  label opq_f276
+  exhale forall hr0: Ref :: { hr0.Board_Threads } acc(hr0.Board_Threads, perm(hr0.Board_Threads)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_Threads } acc(hr0.Board_Threads, old[opq_f276](perm(hr0.Board_Threads)))
+  label opq_f277
+  exhale forall hr0: Ref :: { hr0.Board_ThreadsSequence } acc(hr0.Board_ThreadsSequence, perm(hr0.Board_ThreadsSequence)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_ThreadsSequence } acc(hr0.Board_ThreadsSequence, old[opq_f277](perm(hr0.Board_ThreadsSequence)))
+  label opq_f278
+  exhale forall hr0: Ref :: { hr0.Board_UpdatedAt } acc(hr0.Board_UpdatedAt, perm(hr0.Board_UpdatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Board_UpdatedAt } acc(hr0.Board_UpdatedAt, old[opq_f278](perm(hr0.Board_UpdatedAt)))
+  label opq_f279
+  exhale forall hr0: Ref :: { hr0.User_Address } acc(hr0.User_Address, perm(hr0.User_Address)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.User_Address } acc(hr0.User_Address, old[opq_f279](perm(hr0.User_Address)))
+  label opq_f280
+  exhale forall hr0: Ref :: { hr0.User_Roles } acc(hr0.User_Roles, perm(hr0.User_Roles)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.User_Roles } acc(hr0.User_Roles, old[opq_f280](perm(hr0.User_Roles)))
+  label opq_f281
+  exhale forall hr0: Ref :: { hr0.anonf59070ce4ce9028a_last } acc(hr0.anonf59070ce4ce9028a_last, perm(hr0.anonf59070ce4ce9028a_last)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anonf59070ce4ce9028a_last } acc(hr0.anonf59070ce4ce9028a_last, old[opq_f281](perm(hr0.anonf59070ce4ce9028a_last)))
+  label opq_f282
+  exhale forall hr0: Ref :: { hr0.Post_Board } acc(hr0.Post_Board, perm(hr0.Post_Board)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Board } acc(hr0.Post_Board, old[opq_f282](perm(hr0.Post_Board)))
+  label opq_f283
+  exhale forall hr0: Ref :: { hr0.Post_Body } acc(hr0.Post_Body, perm(hr0.Post_Body)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Body } acc(hr0.Post_Body, old[opq_f283](perm(hr0.Post_Body)))
+  label opq_f284
+  exhale forall hr0: Ref :: { hr0.Post_CreatedAt } acc(hr0.Post_CreatedAt, perm(hr0.Post_CreatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_CreatedAt } acc(hr0.Post_CreatedAt, old[opq_f284](perm(hr0.Post_CreatedAt)))
+  label opq_f285
+  exhale forall hr0: Ref :: { hr0.Post_Creator } acc(hr0.Post_Creator, perm(hr0.Post_Creator)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Creator } acc(hr0.Post_Creator, old[opq_f285](perm(hr0.Post_Creator)))
+  label opq_f286
+  exhale forall hr0: Ref :: { hr0.Post_Flags } acc(hr0.Post_Flags, perm(hr0.Post_Flags)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Flags } acc(hr0.Post_Flags, old[opq_f286](perm(hr0.Post_Flags)))
+  label opq_f287
+  exhale forall hr0: Ref :: { hr0.Post_Hidden } acc(hr0.Post_Hidden, perm(hr0.Post_Hidden)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Hidden } acc(hr0.Post_Hidden, old[opq_f287](perm(hr0.Post_Hidden)))
+  label opq_f288
+  exhale forall hr0: Ref :: { hr0.Post_ID } acc(hr0.Post_ID, perm(hr0.Post_ID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ID } acc(hr0.Post_ID, old[opq_f288](perm(hr0.Post_ID)))
+  label opq_f289
+  exhale forall hr0: Ref :: { hr0.Post_Meta } acc(hr0.Post_Meta, perm(hr0.Post_Meta)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Meta } acc(hr0.Post_Meta, old[opq_f289](perm(hr0.Post_Meta)))
+  label opq_f290
+  exhale forall hr0: Ref :: { hr0.Post_OriginalBoardID } acc(hr0.Post_OriginalBoardID, perm(hr0.Post_OriginalBoardID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_OriginalBoardID } acc(hr0.Post_OriginalBoardID, old[opq_f290](perm(hr0.Post_OriginalBoardID)))
+  label opq_f291
+  exhale forall hr0: Ref :: { hr0.Post_ParentID } acc(hr0.Post_ParentID, perm(hr0.Post_ParentID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ParentID } acc(hr0.Post_ParentID, old[opq_f291](perm(hr0.Post_ParentID)))
+  label opq_f292
+  exhale forall hr0: Ref :: { hr0.Post_Readonly } acc(hr0.Post_Readonly, perm(hr0.Post_Readonly)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Readonly } acc(hr0.Post_Readonly, old[opq_f292](perm(hr0.Post_Readonly)))
+  label opq_f293
+  exhale forall hr0: Ref :: { hr0.Post_Replies } acc(hr0.Post_Replies, perm(hr0.Post_Replies)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Replies } acc(hr0.Post_Replies, old[opq_f293](perm(hr0.Post_Replies)))
+  label opq_f294
+  exhale forall hr0: Ref :: { hr0.Post_Reposts } acc(hr0.Post_Reposts, perm(hr0.Post_Reposts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Reposts } acc(hr0.Post_Reposts, old[opq_f294](perm(hr0.Post_Reposts)))
+  label opq_f295
+  exhale forall hr0: Ref :: { hr0.Post_ThreadID } acc(hr0.Post_ThreadID, perm(hr0.Post_ThreadID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_ThreadID } acc(hr0.Post_ThreadID, old[opq_f295](perm(hr0.Post_ThreadID)))
+  label opq_f296
+  exhale forall hr0: Ref :: { hr0.Post_Title } acc(hr0.Post_Title, perm(hr0.Post_Title)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_Title } acc(hr0.Post_Title, old[opq_f296](perm(hr0.Post_Title)))
+  label opq_f297
+  exhale forall hr0: Ref :: { hr0.Post_UpdatedAt } acc(hr0.Post_UpdatedAt, perm(hr0.Post_UpdatedAt)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Post_UpdatedAt } acc(hr0.Post_UpdatedAt, old[opq_f297](perm(hr0.Post_UpdatedAt)))
+  label opq_f298
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f298](perm(hr0.elem_Int)))
+  label opq_f299
+  exhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, perm(hr0.elem_Ref)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Ref } acc(hr0.elem_Ref, old[opq_f299](perm(hr0.elem_Ref)))
+  label opq_f300
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f300](perm(hr0.elem_Str)))
+  label opq_f301
+  exhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, perm(hr0.anon782c226675b36904_flags)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon782c226675b36904_flags } acc(hr0.anon782c226675b36904_flags, old[opq_f301](perm(hr0.anon782c226675b36904_flags)))
+  label opq_f302
+  exhale forall hr0: Ref :: { hr0.anonf59070ce4ce9028a_last } acc(hr0.anonf59070ce4ce9028a_last, perm(hr0.anonf59070ce4ce9028a_last)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anonf59070ce4ce9028a_last } acc(hr0.anonf59070ce4ce9028a_last, old[opq_f302](perm(hr0.anonf59070ce4ce9028a_last)))
+  label opq_f303
+  exhale forall hr0: Ref :: { hr0.anon591792f8d46e5174_posts } acc(hr0.anon591792f8d46e5174_posts, perm(hr0.anon591792f8d46e5174_posts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon591792f8d46e5174_posts } acc(hr0.anon591792f8d46e5174_posts, old[opq_f303](perm(hr0.anon591792f8d46e5174_posts)))
+  label opq_f304
+  exhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, perm(hr0.ptr_Bool)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.ptr_Bool } acc(hr0.ptr_Bool, old[opq_f304](perm(hr0.ptr_Bool)))
+  label opq_f305
+  exhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, perm(hr0.ptr_Int)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.ptr_Int } acc(hr0.ptr_Int, old[opq_f305](perm(hr0.ptr_Int)))
+  label opq_f306
+  exhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, perm(hr0.ptr_Ref)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.ptr_Ref } acc(hr0.ptr_Ref, old[opq_f306](perm(hr0.ptr_Ref)))
+  label opq_f307
+  exhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, perm(hr0.ptr_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.ptr_Str } acc(hr0.ptr_Str, old[opq_f307](perm(hr0.ptr_Str)))
+  label opq_f308
+  exhale forall hr0: Ref :: { hr0.anon1638a7c9762ef01b_reposts } acc(hr0.anon1638a7c9762ef01b_reposts, perm(hr0.anon1638a7c9762ef01b_reposts)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon1638a7c9762ef01b_reposts } acc(hr0.anon1638a7c9762ef01b_reposts, old[opq_f308](perm(hr0.anon1638a7c9762ef01b_reposts)))
+  label opq_f309
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f309](perm(hr0.slice_arr)))
+  label opq_f310
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f310](perm(hr0.slice_cap)))
+  label opq_f311
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f311](perm(hr0.slice_len)))
+  label opq_f312
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f312](perm(hr0.slice_off)))
+  label opq_f313
+  exhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byID } acc(hr0.anon580edadcb0a65cbe_byID, perm(hr0.anon580edadcb0a65cbe_byID)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byID } acc(hr0.anon580edadcb0a65cbe_byID, old[opq_f313](perm(hr0.anon580edadcb0a65cbe_byID)))
+  label opq_f314
+  exhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byName } acc(hr0.anon580edadcb0a65cbe_byName, perm(hr0.anon580edadcb0a65cbe_byName)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.anon580edadcb0a65cbe_byName } acc(hr0.anon580edadcb0a65cbe_byName, old[opq_f314](perm(hr0.anon580edadcb0a65cbe_byName)))
+  held315 := perm(tmp3.anon591792f8d46e5174_posts)
+  exhale acc(tmp3.anon591792f8d46e5174_posts, held315) // opaque call: only private locals keep their facts
+  inhale acc(tmp3.anon591792f8d46e5174_posts, held315)
+  if (tmp217 != null) {
+    if (perm(tmp217.slice_arr) > none && perm(tmp217.slice_off) > none && perm(tmp217.slice_len) > none && perm(tmp217.slice_cap) > none) {
+      opqg320 := true
+      opqh316 := tmp217.slice_arr
+      opqh317 := tmp217.slice_off
+      opqh318 := tmp217.slice_len
+      opqh319 := tmp217.slice_cap
+    } else {
+      opqg320 := false
+      opqh316 := null
+      opqh317 := 0
+      opqh318 := 0
+      opqh319 := 0
+    }
+  } else {
+    opqg320 := false
+    opqh316 := null
+    opqh317 := 0
+    opqh318 := 0
+    opqh319 := 0
+  }
+  opqs321 := new()
+  if (opqg320) {
+    inhale (tmp217 != null ==> (forall hq77: Int :: { aloc(opqh316, hq77) } opqh317 <= hq77 && hq77 < opqh317 + opqh319 ==> opqP_opq_l321(opqs321, hq77) == perm(aloc(opqh316, hq77).elem_Str)))
+    label opq_l321 // opaque call: only private locals keep their facts
+    exhale (tmp217 != null ==> (forall hq77: Int :: { aloc(opqh316, hq77) } opqh317 <= hq77 && hq77 < opqh317 + opqh319 ==> acc(aloc(opqh316, hq77).elem_Str, opqP_opq_l321(opqs321, hq77)))) // opaque call: only private locals keep their facts
+    inhale (tmp217 != null ==> (forall hq77: Int :: { aloc(opqh316, hq77) } opqh317 <= hq77 && hq77 < opqh317 + opqh319 ==> acc(aloc(opqh316, hq77).elem_Str, opqP_opq_l321(opqs321, hq77))))
+  } else {
+    exhale (tmp217 != null ==> (forall hq77: Int :: { aloc(tmp217.slice_arr, hq77) } tmp217.slice_off <= hq77 && hq77 < tmp217.slice_off + tmp217.slice_cap ==> acc(aloc(tmp217.slice_arr, hq77).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp217 != null ==> (forall hq77: Int :: { aloc(tmp217.slice_arr, hq77) } tmp217.slice_off <= hq77 && hq77 < tmp217.slice_off + tmp217.slice_cap ==> acc(aloc(tmp217.slice_arr, hq77).elem_Str)))
+  }
+  if (tmp221 != null) {
+    if (perm(tmp221.slice_arr) > none && perm(tmp221.slice_off) > none && perm(tmp221.slice_len) > none && perm(tmp221.slice_cap) > none) {
+      opqg326 := true
+      opqh322 := tmp221.slice_arr
+      opqh323 := tmp221.slice_off
+      opqh324 := tmp221.slice_len
+      opqh325 := tmp221.slice_cap
+    } else {
+      opqg326 := false
+      opqh322 := null
+      opqh323 := 0
+      opqh324 := 0
+      opqh325 := 0
+    }
+  } else {
+    opqg326 := false
+    opqh322 := null
+    opqh323 := 0
+    opqh324 := 0
+    opqh325 := 0
+  }
+  opqs327 := new()
+  if (opqg326) {
+    inhale (tmp221 != null ==> ((forall hq79: Int :: { aloc(opqh322, hq79) } opqh323 <= hq79 && hq79 < opqh323 + opqh325 ==> opqP_opq_l327(opqs327, hq79) == perm(aloc(opqh322, hq79).elem_Int))))
+    label opq_l327 // opaque call: only private locals keep their facts
+    exhale (tmp221 != null ==> ((forall hq79: Int :: { aloc(opqh322, hq79) } opqh323 <= hq79 && hq79 < opqh323 + opqh325 ==> acc(aloc(opqh322, hq79).elem_Int, opqP_opq_l327(opqs327, hq79))))) // opaque call: only private locals keep their facts
+    inhale (tmp221 != null ==> ((forall hq79: Int :: { aloc(opqh322, hq79) } opqh323 <= hq79 && hq79 < opqh323 + opqh325 ==> acc(aloc(opqh322, hq79).elem_Int, opqP_opq_l327(opqs327, hq79)))))
+  } else {
+    exhale (tmp221 != null ==> (perm(tmp221.slice_arr) > none && perm(tmp221.slice_off) > none && perm(tmp221.slice_len) > none && perm(tmp221.slice_cap) > none ==> (forall hq79: Int :: { aloc(tmp221.slice_arr, hq79) } tmp221.slice_off <= hq79 && hq79 < tmp221.slice_off + tmp221.slice_cap ==> acc(aloc(tmp221.slice_arr, hq79).elem_Int)))) // opaque call: only private locals keep their facts
+    inhale (tmp221 != null ==> (perm(tmp221.slice_arr) > none && perm(tmp221.slice_off) > none && perm(tmp221.slice_len) > none && perm(tmp221.slice_cap) > none ==> (forall hq79: Int :: { aloc(tmp221.slice_arr, hq79) } tmp221.slice_off <= hq79 && hq79 < tmp221.slice_off + tmp221.slice_cap ==> acc(aloc(tmp221.slice_arr, hq79).elem_Int))))
+  }
+  if (tmp221 != null) {
+    if (perm(tmp221.slice_arr) > none && perm(tmp221.slice_off) > none && perm(tmp221.slice_len) > none && perm(tmp221.slice_cap) > none) {
+      opqg332 := true
+      opqh328 := tmp221.slice_arr
+      opqh329 := tmp221.slice_off
+      opqh330 := tmp221.slice_len
+      opqh331 := tmp221.slice_cap
+    } else {
+      opqg332 := false
+      opqh328 := null
+      opqh329 := 0
+      opqh330 := 0
+      opqh331 := 0
+    }
+  } else {
+    opqg332 := false
+    opqh328 := null
+    opqh329 := 0
+    opqh330 := 0
+    opqh331 := 0
+  }
+  opqs333 := new()
+  if (opqg332) {
+    inhale (tmp221 != null ==> ((forall hq81: Int :: { aloc(opqh328, hq81) } opqh329 <= hq81 && hq81 < opqh329 + opqh331 ==> opqP_opq_l333(opqs333, hq81) == perm(aloc(opqh328, hq81).elem_Str))))
+    label opq_l333 // opaque call: only private locals keep their facts
+    exhale (tmp221 != null ==> ((forall hq81: Int :: { aloc(opqh328, hq81) } opqh329 <= hq81 && hq81 < opqh329 + opqh331 ==> acc(aloc(opqh328, hq81).elem_Str, opqP_opq_l333(opqs333, hq81))))) // opaque call: only private locals keep their facts
+    inhale (tmp221 != null ==> ((forall hq81: Int :: { aloc(opqh328, hq81) } opqh329 <= hq81 && hq81 < opqh329 + opqh331 ==> acc(aloc(opqh328, hq81).elem_Str, opqP_opq_l333(opqs333, hq81)))))
+  } else {
+    exhale (tmp221 != null ==> (perm(tmp221.slice_arr) > none && perm(tmp221.slice_off) > none && perm(tmp221.slice_len) > none && perm(tmp221.slice_cap) > none ==> (forall hq81: Int :: { aloc(tmp221.slice_arr, hq81) } tmp221.slice_off <= hq81 && hq81 < tmp221.slice_off + tmp221.slice_cap ==> acc(aloc(tmp221.slice_arr, hq81).elem_Str)))) // opaque call: only private locals keep their facts
+    inhale (tmp221 != null ==> (perm(tmp221.slice_arr) > none && perm(tmp221.slice_off) > none && perm(tmp221.slice_len) > none && perm(tmp221.slice_cap) > none ==> (forall hq81: Int :: { aloc(tmp221.slice_arr, hq81) } tmp221.slice_off <= hq81 && hq81 < tmp221.slice_off + tmp221.slice_cap ==> acc(aloc(tmp221.slice_arr, hq81).elem_Str))))
+  }
+  held334 := perm(unbox_Post(res0.Board_Meta).Post_v_Replies.anon591792f8d46e5174_posts)
+  exhale acc(unbox_Post(res0.Board_Meta).Post_v_Replies.anon591792f8d46e5174_posts, held334) // opaque call: only private locals keep their facts
+  inhale acc(unbox_Post(res0.Board_Meta).Post_v_Replies.anon591792f8d46e5174_posts, held334)
+  held335 := perm(unbox_Post(res0.Board_Meta).Post_v_Reposts.anon1638a7c9762ef01b_reposts)
+  exhale acc(unbox_Post(res0.Board_Meta).Post_v_Reposts.anon1638a7c9762ef01b_reposts, held335) // opaque call: only private locals keep their facts
+  inhale acc(unbox_Post(res0.Board_Meta).Post_v_Reposts.anon1638a7c9762ef01b_reposts, held335)
+  held336 := perm(unbox_Post(res0.Board_Meta).Post_v_Flags.anon782c226675b36904_flags)
+  exhale acc(unbox_Post(res0.Board_Meta).Post_v_Flags.anon782c226675b36904_flags, held336) // opaque call: only private locals keep their facts
+  inhale acc(unbox_Post(res0.Board_Meta).Post_v_Flags.anon782c226675b36904_flags, held336)
+  held337 := perm(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_Threads.anon591792f8d46e5174_posts)
+  exhale acc(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_Threads.anon591792f8d46e5174_posts, held337) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_Threads.anon591792f8d46e5174_posts, held337)
+  held338 := perm(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_ThreadsSequence.anonf59070ce4ce9028a_last)
+  exhale acc(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_ThreadsSequence.anonf59070ce4ce9028a_last, held338) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anonbcc3a3524cbb9af7(res0.Board_Meta).anonbcc3a3524cbb9af7_v_ThreadsSequence.anonf59070ce4ce9028a_last, held338)
+  held339 := perm(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Replies.anon591792f8d46e5174_posts)
+  exhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Replies.anon591792f8d46e5174_posts, held339) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Replies.anon591792f8d46e5174_posts, held339)
+  held340 := perm(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Reposts.anon1638a7c9762ef01b_reposts)
+  exhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Reposts.anon1638a7c9762ef01b_reposts, held340) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Reposts.anon1638a7c9762ef01b_reposts, held340)
+  held341 := perm(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Flags.anon782c226675b36904_flags)
+  exhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Flags.anon782c226675b36904_flags, held341) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anonf82ebeefd02c9a99(res0.Board_Meta).anonf82ebeefd02c9a99_v_Flags.anon782c226675b36904_flags, held341)
+  held342 := perm(res0.Board_ID)
+  exhale acc(res0.Board_ID, held342) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_ID, held342)
+  held343 := perm(res0.Board_Name)
+  exhale acc(res0.Board_Name, held343) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Name, held343)
+  held344 := perm(res0.Board_Aliases)
+  exhale acc(res0.Board_Aliases, held344) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Aliases, held344)
+  held345 := perm(res0.Board_Readonly)
+  exhale acc(res0.Board_Readonly, held345) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Readonly, held345)
+  held346 := perm(res0.Board_Threads)
+  exhale acc(res0.Board_Threads, held346) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Threads, held346)
+  held347 := perm(tmp218.anon591792f8d46e5174_posts)
+  exhale acc(tmp218.anon591792f8d46e5174_posts, held347) // opaque call: only private locals keep their facts
+  inhale acc(tmp218.anon591792f8d46e5174_posts, held347)
+  held348 := perm(res0.Board_ThreadsSequence)
+  exhale acc(res0.Board_ThreadsSequence, held348) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_ThreadsSequence, held348)
+  held349 := perm(tmp219.anonf59070ce4ce9028a_last)
+  exhale acc(tmp219.anonf59070ce4ce9028a_last, held349) // opaque call: only private locals keep their facts
+  inhale acc(tmp219.anonf59070ce4ce9028a_last, held349)
+  held350 := perm(res0.Board_Permissions)
+  exhale acc(res0.Board_Permissions, held350) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Permissions, held350)
+  held351 := perm(res0.Board_Creator)
+  exhale acc(res0.Board_Creator, held351) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Creator, held351)
+  held352 := perm(res0.Board_Meta)
+  exhale acc(res0.Board_Meta, held352) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_Meta, held352)
+  held353 := perm(tmp220.ptr_Ref)
+  exhale acc(tmp220.ptr_Ref, held353) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.ptr_Ref, held353)
+  held354 := perm(tmp220.ptr_Bool)
+  exhale acc(tmp220.ptr_Bool, held354) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.ptr_Bool, held354)
+  held355 := perm(tmp220.ptr_Int)
+  exhale acc(tmp220.ptr_Int, held355) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.ptr_Int, held355)
+  held356 := perm(tmp220.Flag_User)
+  exhale acc(tmp220.Flag_User, held356) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Flag_User, held356)
+  held357 := perm(tmp220.Flag_Reason)
+  exhale acc(tmp220.Flag_Reason, held357) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Flag_Reason, held357)
+  held358 := perm(tmp220.Post_ID)
+  exhale acc(tmp220.Post_ID, held358) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_ID, held358)
+  held359 := perm(tmp220.Post_ParentID)
+  exhale acc(tmp220.Post_ParentID, held359) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_ParentID, held359)
+  held360 := perm(tmp220.Post_ThreadID)
+  exhale acc(tmp220.Post_ThreadID, held360) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_ThreadID, held360)
+  held361 := perm(tmp220.Post_OriginalBoardID)
+  exhale acc(tmp220.Post_OriginalBoardID, held361) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_OriginalBoardID, held361)
+  held362 := perm(tmp220.Post_Board)
+  exhale acc(tmp220.Post_Board, held362) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Board, held362)
+  held363 := perm(tmp220.Post_Title)
+  exhale acc(tmp220.Post_Title, held363) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Title, held363)
+  held364 := perm(tmp220.Post_Body)
+  exhale acc(tmp220.Post_Body, held364) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Body, held364)
+  held365 := perm(tmp220.Post_Hidden)
+  exhale acc(tmp220.Post_Hidden, held365) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Hidden, held365)
+  held366 := perm(tmp220.Post_Readonly)
+  exhale acc(tmp220.Post_Readonly, held366) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Readonly, held366)
+  held367 := perm(tmp220.Post_Replies)
+  exhale acc(tmp220.Post_Replies, held367) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Replies, held367)
+  held368 := perm(tmp222.anon591792f8d46e5174_posts)
+  exhale acc(tmp222.anon591792f8d46e5174_posts, held368) // opaque call: only private locals keep their facts
+  inhale acc(tmp222.anon591792f8d46e5174_posts, held368)
+  held369 := perm(tmp220.Post_Reposts)
+  exhale acc(tmp220.Post_Reposts, held369) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Reposts, held369)
+  held370 := perm(tmp223.anon1638a7c9762ef01b_reposts)
+  exhale acc(tmp223.anon1638a7c9762ef01b_reposts, held370) // opaque call: only private locals keep their facts
+  inhale acc(tmp223.anon1638a7c9762ef01b_reposts, held370)
+  held371 := perm(tmp220.Post_Flags)
+  exhale acc(tmp220.Post_Flags, held371) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Flags, held371)
+  held372 := perm(tmp224.anon782c226675b36904_flags)
+  exhale acc(tmp224.anon782c226675b36904_flags, held372) // opaque call: only private locals keep their facts
+  inhale acc(tmp224.anon782c226675b36904_flags, held372)
+  held373 := perm(tmp220.Post_Creator)
+  exhale acc(tmp220.Post_Creator, held373) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Creator, held373)
+  held374 := perm(tmp220.Post_Meta)
+  exhale acc(tmp220.Post_Meta, held374) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Meta, held374)
+  held375 := perm(tmp220.Post_CreatedAt)
+  exhale acc(tmp220.Post_CreatedAt, held375) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_CreatedAt, held375)
+  held376 := perm(tmp220.Post_UpdatedAt)
+  exhale acc(tmp220.Post_UpdatedAt, held376) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_UpdatedAt, held376)
+  held377 := perm(tmp220.ptr_Str)
+  exhale acc(tmp220.ptr_Str, held377) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.ptr_Str, held377)
+  held378 := perm(tmp220.User_Address)
+  exhale acc(tmp220.User_Address, held378) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.User_Address, held378)
+  held379 := perm(tmp220.User_Roles)
+  exhale acc(tmp220.User_Roles, held379) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.User_Roles, held379)
+  held380 := perm(tmp220.anon782c226675b36904_flags)
+  exhale acc(tmp220.anon782c226675b36904_flags, held380) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anon782c226675b36904_flags, held380)
+  held381 := perm(tmp220.anonf59070ce4ce9028a_last)
+  exhale acc(tmp220.anonf59070ce4ce9028a_last, held381) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anonf59070ce4ce9028a_last, held381)
+  held382 := perm(tmp220.anon591792f8d46e5174_posts)
+  exhale acc(tmp220.anon591792f8d46e5174_posts, held382) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anon591792f8d46e5174_posts, held382)
+  held383 := perm(tmp220.anon1638a7c9762ef01b_reposts)
+  exhale acc(tmp220.anon1638a7c9762ef01b_reposts, held383) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anon1638a7c9762ef01b_reposts, held383)
+  held384 := perm(tmp220.anon580edadcb0a65cbe_byID)
+  exhale acc(tmp220.anon580edadcb0a65cbe_byID, held384) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anon580edadcb0a65cbe_byID, held384)
+  held385 := perm(tmp220.anon580edadcb0a65cbe_byName)
+  exhale acc(tmp220.anon580edadcb0a65cbe_byName, held385) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anon580edadcb0a65cbe_byName, held385)
+  held386 := perm(tmp220.User_Address)
+  exhale acc(tmp220.User_Address, held386) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.User_Address, held386)
+  held387 := perm(tmp220.User_Roles)
+  exhale acc(tmp220.User_Roles, held387) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.User_Roles, held387)
+  held388 := perm(tmp220.Board_ID)
+  exhale acc(tmp220.Board_ID, held388) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Board_ID, held388)
+  held389 := perm(tmp220.Board_Name)
+  exhale acc(tmp220.Board_Name, held389) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Board_Name, held389)
+  held390 := perm(tmp220.Board_Aliases)
+  exhale acc(tmp220.Board_Aliases, held390) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Board_Aliases, held390)
+  held391 := perm(tmp220.Board_Readonly)
+  exhale acc(tmp220.Board_Readonly, held391) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Board_Readonly, held391)
+  held392 := perm(tmp220.Board_Threads)
+  exhale acc(tmp220.Board_Threads, held392) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Board_Threads, held392)
+  held393 := perm(tmp225.anon591792f8d46e5174_posts)
+  exhale acc(tmp225.anon591792f8d46e5174_posts, held393) // opaque call: only private locals keep their facts
+  inhale acc(tmp225.anon591792f8d46e5174_posts, held393)
+  held394 := perm(tmp220.Board_ThreadsSequence)
+  exhale acc(tmp220.Board_ThreadsSequence, held394) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Board_ThreadsSequence, held394)
+  held395 := perm(tmp226.anonf59070ce4ce9028a_last)
+  exhale acc(tmp226.anonf59070ce4ce9028a_last, held395) // opaque call: only private locals keep their facts
+  inhale acc(tmp226.anonf59070ce4ce9028a_last, held395)
+  held396 := perm(tmp220.Board_Permissions)
+  exhale acc(tmp220.Board_Permissions, held396) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Board_Permissions, held396)
+  held397 := perm(tmp220.Board_Creator)
+  exhale acc(tmp220.Board_Creator, held397) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Board_Creator, held397)
+  held398 := perm(tmp220.Board_Meta)
+  exhale acc(tmp220.Board_Meta, held398) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Board_Meta, held398)
+  held399 := perm(tmp220.Board_CreatedAt)
+  exhale acc(tmp220.Board_CreatedAt, held399) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Board_CreatedAt, held399)
+  held400 := perm(tmp220.Board_UpdatedAt)
+  exhale acc(tmp220.Board_UpdatedAt, held400) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Board_UpdatedAt, held400)
+  held401 := perm(tmp220.Post_ID)
+  exhale acc(tmp220.Post_ID, held401) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_ID, held401)
+  held402 := perm(tmp220.Post_ParentID)
+  exhale acc(tmp220.Post_ParentID, held402) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_ParentID, held402)
+  held403 := perm(tmp220.Post_ThreadID)
+  exhale acc(tmp220.Post_ThreadID, held403) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_ThreadID, held403)
+  held404 := perm(tmp220.Post_OriginalBoardID)
+  exhale acc(tmp220.Post_OriginalBoardID, held404) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_OriginalBoardID, held404)
+  held405 := perm(tmp220.Post_Board)
+  exhale acc(tmp220.Post_Board, held405) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Board, held405)
+  held406 := perm(tmp220.Post_Title)
+  exhale acc(tmp220.Post_Title, held406) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Title, held406)
+  held407 := perm(tmp220.Post_Body)
+  exhale acc(tmp220.Post_Body, held407) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Body, held407)
+  held408 := perm(tmp220.Post_Hidden)
+  exhale acc(tmp220.Post_Hidden, held408) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Hidden, held408)
+  held409 := perm(tmp220.Post_Readonly)
+  exhale acc(tmp220.Post_Readonly, held409) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Readonly, held409)
+  held410 := perm(tmp220.Post_Replies)
+  exhale acc(tmp220.Post_Replies, held410) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Replies, held410)
+  held411 := perm(tmp227.anon591792f8d46e5174_posts)
+  exhale acc(tmp227.anon591792f8d46e5174_posts, held411) // opaque call: only private locals keep their facts
+  inhale acc(tmp227.anon591792f8d46e5174_posts, held411)
+  held412 := perm(tmp220.Post_Reposts)
+  exhale acc(tmp220.Post_Reposts, held412) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Reposts, held412)
+  held413 := perm(tmp228.anon1638a7c9762ef01b_reposts)
+  exhale acc(tmp228.anon1638a7c9762ef01b_reposts, held413) // opaque call: only private locals keep their facts
+  inhale acc(tmp228.anon1638a7c9762ef01b_reposts, held413)
+  held414 := perm(tmp220.Post_Flags)
+  exhale acc(tmp220.Post_Flags, held414) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Flags, held414)
+  held415 := perm(tmp229.anon782c226675b36904_flags)
+  exhale acc(tmp229.anon782c226675b36904_flags, held415) // opaque call: only private locals keep their facts
+  inhale acc(tmp229.anon782c226675b36904_flags, held415)
+  held416 := perm(tmp220.Post_Creator)
+  exhale acc(tmp220.Post_Creator, held416) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Creator, held416)
+  held417 := perm(tmp220.Post_Meta)
+  exhale acc(tmp220.Post_Meta, held417) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_Meta, held417)
+  held418 := perm(tmp220.Post_CreatedAt)
+  exhale acc(tmp220.Post_CreatedAt, held418) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_CreatedAt, held418)
+  held419 := perm(tmp220.Post_UpdatedAt)
+  exhale acc(tmp220.Post_UpdatedAt, held419) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Post_UpdatedAt, held419)
+  held420 := perm(tmp220.Flag_User)
+  exhale acc(tmp220.Flag_User, held420) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Flag_User, held420)
+  held421 := perm(tmp220.Flag_Reason)
+  exhale acc(tmp220.Flag_Reason, held421) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.Flag_Reason, held421)
+  held422 := perm(tmp220.anon580edadcb0a65cbe_byID)
+  exhale acc(tmp220.anon580edadcb0a65cbe_byID, held422) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anon580edadcb0a65cbe_byID, held422)
+  held423 := perm(tmp220.anon580edadcb0a65cbe_byName)
+  exhale acc(tmp220.anon580edadcb0a65cbe_byName, held423) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anon580edadcb0a65cbe_byName, held423)
+  held424 := perm(tmp220.anon782c226675b36904_flags)
+  exhale acc(tmp220.anon782c226675b36904_flags, held424) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anon782c226675b36904_flags, held424)
+  held425 := perm(tmp220.anonf59070ce4ce9028a_last)
+  exhale acc(tmp220.anonf59070ce4ce9028a_last, held425) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anonf59070ce4ce9028a_last, held425)
+  held426 := perm(tmp220.anon591792f8d46e5174_posts)
+  exhale acc(tmp220.anon591792f8d46e5174_posts, held426) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anon591792f8d46e5174_posts, held426)
+  held427 := perm(tmp220.anon1638a7c9762ef01b_reposts)
+  exhale acc(tmp220.anon1638a7c9762ef01b_reposts, held427) // opaque call: only private locals keep their facts
+  inhale acc(tmp220.anon1638a7c9762ef01b_reposts, held427)
+  held428 := perm(res0.Board_CreatedAt)
+  exhale acc(res0.Board_CreatedAt, held428) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_CreatedAt, held428)
+  held429 := perm(res0.Board_UpdatedAt)
+  exhale acc(res0.Board_UpdatedAt, held429) // opaque call: only private locals keep their facts
+  inhale acc(res0.Board_UpdatedAt, held429)
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  tmp430 := time_Now()
+  tmp431 := new(Board_ID, Board_Name, Board_Aliases, Board_Readonly, Board_Threads, Board_ThreadsSequence, Board_Permissions, Board_Creator, Board_Meta, Board_CreatedAt, Board_UpdatedAt)
+  inhale typeOf(tmp431) == 19
+  tmp431.Board_ID := id
+  tmp431.Board_Name := Seq[Int]()
+  tmp432 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp432.slice_off := 0
+  tmp432.slice_len := 0
+  tmp432.slice_cap := 0
+  tmp431.Board_Aliases := tmp432
+  tmp431.Board_Readonly := false
+  tmp431.Board_Threads := tmp3
+  tmp431.Board_ThreadsSequence := tmp216
+  tmp431.Board_Permissions := null
+  tmp431.Board_Creator := Seq[Int]()
+  tmp431.Board_Meta := null
+  tmp431.Board_CreatedAt := tmp430
+  tmp431.Board_UpdatedAt := time_Time_v_mk(0, 0, null)
+  res0 := tmp431
+}
 
 method Board_SetID(board: Ref, v: Int)
   requires acc(board.Board_ID)
@@ -733,8 +2576,3 @@ method Board_SetMeta(board: Ref, v: Ref)
   inhale perm(board.Board_ID) > none ==> inU64(board.Board_ID)
   board.Board_Meta := v
 }
-
-// New: not translated: its contract below is ASSUMED, not checked
-method New(id: Int)
-  returns (res0: Ref)
-  ensures res0 != null && res0.Board_ID == id && res0.Board_Threads != null && res0.Board_ThreadsSequence != null

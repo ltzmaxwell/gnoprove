@@ -17,12 +17,22 @@ func TestResolveNameAndAddrClauses(cur realm, t *testing.T) {
 	if u := users.ResolveAddress("g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5"); u != nil && u.Addr() != u.Addr() {
 		t.Error("ResolveAddress returned inconsistent user")
 	}
+	// assume func users.ResolveAny(input string) (*users.UserData, bool)
+	//   ensures result0 != nil ==> acc(result0.addr, wildcard) && acc(result0.username, wildcard) && acc(result0.deleted, wildcard)
+	if u, _ := users.ResolveAny("nonexistent_oracle_user"); u != nil && u.Addr() != u.Addr() {
+		t.Error("ResolveAny returned inconsistent user")
+	}
 	// assume pure func users.Canonicalize(s string) string
 	//   ensures len(result) >= 0
 	if len(users.Canonicalize("Vital1k")) < 0 {
 		t.Error("Canonicalize negative len")
 	}
 	var zero users.UserData
+	// assume pure func (u users.UserData) RenderLink(text string) string
+	//   ensures len(result) >= 0
+	if got := zero.RenderLink(""); len(got) < 0 {
+		t.Error("RenderLink negative len")
+	}
 	// assume pure func (u users.UserData) Addr() address
 	//   ensures result == u.addr
 	if got := zero.Addr(); got != "" || got != zero.Addr() {

@@ -302,7 +302,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -793,6 +793,7 @@ method joinAddresses(slice: Ref) returns (res0: Seq[Int])
     invariant forall q967: Int :: { aloc(tmp961.slice_arr, q967) } tmp961.slice_off <= q967 && q967 < tmp961.slice_off + tmp961.slice_cap ==> acc(aloc(tmp961.slice_arr, q967).elem_Str, tmp963)
     invariant tmp962 == tmp961.slice_len
     invariant 0 <= i
+    invariant tmp961 == slice
   {
     addr := aloc(tmp961.slice_arr, tmp961.slice_off + i).elem_Str
     inhale 0 <= tmp962 && tmp962 <= 9223372036854775807
@@ -858,6 +859,7 @@ method joinBytes(slice: Ref) returns (res0: Seq[Int])
     invariant forall q983: Int :: { aloc(tmp977.slice_arr, q983) } tmp977.slice_off <= q983 && q983 < tmp977.slice_off + tmp977.slice_cap ==> acc(aloc(tmp977.slice_arr, q983).elem_Ref, tmp979)
     invariant tmp978 == tmp977.slice_len
     invariant 0 <= i
+    invariant tmp977 == slice
   {
     bytes := aloc(tmp977.slice_arr, tmp977.slice_off + i).elem_Ref
     inhale 0 <= tmp978 && tmp978 <= 9223372036854775807

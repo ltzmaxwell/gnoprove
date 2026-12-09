@@ -315,7 +315,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -552,10 +552,10 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l80(sk, i) } opqP_opq_l80(sk, i) >= none }
   function opqP_opq_l116(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l116(sk, i) } opqP_opq_l116(sk, i) >= none }
-  function opqP_opq_l141(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l141(sk, i) } opqP_opq_l141(sk, i) >= none }
-  function opqP_opq_l192(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l192(sk, i) } opqP_opq_l192(sk, i) >= none }
+  function opqP_opq_l146(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l146(sk, i) } opqP_opq_l146(sk, i) >= none }
+  function opqP_opq_l197(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l197(sk, i) } opqP_opq_l197(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -614,42 +614,42 @@ method MustNew(rawURL: Seq[Int], totalItems: Int, options: Ref) returns (res0: P
 {
   var p: Pager_v
   var err: Ref
-  var opqh187: Ref
-  var opqh188: Int
-  var opqh189: Int
-  var opqh190: Int
-  var opqg191: Bool
-  var opqs192: Ref
+  var opqh192: Ref
+  var opqh193: Int
+  var opqh194: Int
+  var opqh195: Int
+  var opqg196: Bool
+  var opqs197: Ref
   inhale inI64(totalItems)
   p, err := New(rawURL, totalItems, options)
   slot_reentry()
   if (options != null) {
     if (perm(options.slice_arr) > none && perm(options.slice_off) > none && perm(options.slice_len) > none && perm(options.slice_cap) > none) {
-      opqg191 := true
-      opqh187 := options.slice_arr
-      opqh188 := options.slice_off
-      opqh189 := options.slice_len
-      opqh190 := options.slice_cap
+      opqg196 := true
+      opqh192 := options.slice_arr
+      opqh193 := options.slice_off
+      opqh194 := options.slice_len
+      opqh195 := options.slice_cap
     } else {
-      opqg191 := false
-      opqh187 := null
-      opqh188 := 0
-      opqh189 := 0
-      opqh190 := 0
+      opqg196 := false
+      opqh192 := null
+      opqh193 := 0
+      opqh194 := 0
+      opqh195 := 0
     }
   } else {
-    opqg191 := false
-    opqh187 := null
-    opqh188 := 0
-    opqh189 := 0
-    opqh190 := 0
+    opqg196 := false
+    opqh192 := null
+    opqh193 := 0
+    opqh194 := 0
+    opqh195 := 0
   }
-  opqs192 := new()
-  if (opqg191) {
-    inhale (options != null ==> (forall hq17: Int :: { aloc(opqh187, hq17) } opqh188 <= hq17 && hq17 < opqh188 + opqh190 ==> opqP_opq_l192(opqs192, hq17) == perm(aloc(opqh187, hq17).elem_Ref)))
-    label opq_l192 // opaque call: only private locals keep their facts
-    exhale (options != null ==> (forall hq17: Int :: { aloc(opqh187, hq17) } opqh188 <= hq17 && hq17 < opqh188 + opqh190 ==> acc(aloc(opqh187, hq17).elem_Ref, opqP_opq_l192(opqs192, hq17)))) // opaque call: only private locals keep their facts
-    inhale (options != null ==> (forall hq17: Int :: { aloc(opqh187, hq17) } opqh188 <= hq17 && hq17 < opqh188 + opqh190 ==> acc(aloc(opqh187, hq17).elem_Ref, opqP_opq_l192(opqs192, hq17))))
+  opqs197 := new()
+  if (opqg196) {
+    inhale (options != null ==> (forall hq17: Int :: { aloc(opqh192, hq17) } opqh193 <= hq17 && hq17 < opqh193 + opqh195 ==> opqP_opq_l197(opqs197, hq17) == perm(aloc(opqh192, hq17).elem_Ref)))
+    label opq_l197 // opaque call: only private locals keep their facts
+    exhale (options != null ==> (forall hq17: Int :: { aloc(opqh192, hq17) } opqh193 <= hq17 && hq17 < opqh193 + opqh195 ==> acc(aloc(opqh192, hq17).elem_Ref, opqP_opq_l197(opqs197, hq17)))) // opaque call: only private locals keep their facts
+    inhale (options != null ==> (forall hq17: Int :: { aloc(opqh192, hq17) } opqh193 <= hq17 && hq17 < opqh193 + opqh195 ==> acc(aloc(opqh192, hq17).elem_Ref, opqP_opq_l197(opqs197, hq17))))
   } else {
     exhale (options != null ==> (forall hq17: Int :: { aloc(options.slice_arr, hq17) } options.slice_off <= hq17 && hq17 < options.slice_off + options.slice_cap ==> acc(aloc(options.slice_arr, hq17).elem_Ref))) // opaque call: only private locals keep their facts
     inhale (options != null ==> (forall hq17: Int :: { aloc(options.slice_arr, hq17) } options.slice_off <= hq17 && hq17 < options.slice_off + options.slice_cap ==> acc(aloc(options.slice_arr, hq17).elem_Ref)))
@@ -733,104 +733,143 @@ method Pager_HasPages(p: Pager_v) returns (res0: Bool)
 method Pager_GetPageURI(p: Pager_v, page: Int) returns (res0: Seq[Int])
   ensures ((page < 1 || page > p.Pager_v_pageCount) ==> res0 == Seq[Int]())
 {
-  var tmp193: Bool
-  var tmp194: Int
+  var tmp198: Bool
+  var tmp199: Int
   var values: Ref
-  var tmp195: Ref
-  var held196: Perm
-  var tmp197: Seq[Int]
-  var held198: Perm
-  var held199: Perm
-  var tmp200: Seq[Int]
-  var held201: Perm
-  var held202: Perm
+  var tmp200: Ref
+  var held206: Perm
+  var tmp207: Seq[Int]
+  var held208: Perm
+  var held214: Perm
+  var tmp215: Seq[Int]
+  var held216: Perm
+  var held222: Perm
   inhale inI64(p.Pager_v_pageSize)
   inhale inI64(p.Pager_v_page)
   inhale inI64(p.Pager_v_pageCount)
   inhale inI64(p.Pager_v_totalItems)
   inhale inI64(page)
-  tmp193 := (page < 1)
-  if (!(tmp193)) {
-    tmp194 := Pager_PageCount(p)
+  tmp198 := (page < 1)
+  if (!(tmp198)) {
+    tmp199 := Pager_PageCount(p)
   }
-  if ((tmp193 || (page > tmp194))) {
+  if ((tmp198 || (page > tmp199))) {
     res0 := Seq[Int]()
     goto ret_end
   }
-  values, tmp195 := url_ParseQuery(p.Pager_v_query)
+  values, tmp200 := url_ParseQuery(p.Pager_v_query)
   slot_reentry()
-  exhale (values != null ==> (forall hk18: Seq[Int] :: { values.map_Str_Ref[hk18] } hk18 in domain(values.map_Str_Ref) ==> values.map_Str_Ref[hk18] != null ==> ((forall hr19: Int :: { aloc(values.map_Str_Ref[hk18].slice_arr, hr19) } values.map_Str_Ref[hk18].slice_off <= hr19 && hr19 < values.map_Str_Ref[hk18].slice_off + values.map_Str_Ref[hk18].slice_cap ==> acc(aloc(values.map_Str_Ref[hk18].slice_arr, hr19).elem_Str))))) // opaque call: only private locals keep their facts
-  inhale (values != null ==> (forall hk18: Seq[Int] :: { values.map_Str_Ref[hk18] } hk18 in domain(values.map_Str_Ref) ==> values.map_Str_Ref[hk18] != null ==> ((forall hr19: Int :: { aloc(values.map_Str_Ref[hk18].slice_arr, hr19) } values.map_Str_Ref[hk18].slice_off <= hr19 && hr19 < values.map_Str_Ref[hk18].slice_off + values.map_Str_Ref[hk18].slice_cap ==> acc(aloc(values.map_Str_Ref[hk18].slice_arr, hr19).elem_Str))))) // opaque call: only private locals keep their facts
-  held196 := perm(values.map_Str_Ref)
-  exhale acc(values.map_Str_Ref, held196) // opaque call: only private locals keep their facts
-  inhale acc(values.map_Str_Ref, held196)
+  label opq_f201
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f201](perm(hr0.elem_Str)))
+  label opq_f202
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f202](perm(hr0.slice_arr)))
+  label opq_f203
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f203](perm(hr0.slice_cap)))
+  label opq_f204
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f204](perm(hr0.slice_len)))
+  label opq_f205
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f205](perm(hr0.slice_off)))
+  held206 := perm(values.map_Str_Ref)
+  exhale acc(values.map_Str_Ref, held206) // opaque call: only private locals keep their facts
+  inhale acc(values.map_Str_Ref, held206)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  tmp197 := p.Pager_v_pageQueryParam
-  url_Values_Set_g(values, tmp197, strconv_Itoa(page))
+  tmp207 := p.Pager_v_pageQueryParam
+  url_Values_Set_g(values, tmp207, strconv_Itoa(page))
   slot_reentry()
-  exhale (values != null ==> (forall hk20: Seq[Int] :: { values.map_Str_Ref[hk20] } hk20 in domain(values.map_Str_Ref) ==> values.map_Str_Ref[hk20] != null ==> ((forall hr21: Int :: { aloc(values.map_Str_Ref[hk20].slice_arr, hr21) } values.map_Str_Ref[hk20].slice_off <= hr21 && hr21 < values.map_Str_Ref[hk20].slice_off + values.map_Str_Ref[hk20].slice_cap ==> acc(aloc(values.map_Str_Ref[hk20].slice_arr, hr21).elem_Str))))) // a call with no contract can change this
-  inhale (values != null ==> (forall hk20: Seq[Int] :: { values.map_Str_Ref[hk20] } hk20 in domain(values.map_Str_Ref) ==> values.map_Str_Ref[hk20] != null ==> ((forall hr21: Int :: { aloc(values.map_Str_Ref[hk20].slice_arr, hr21) } values.map_Str_Ref[hk20].slice_off <= hr21 && hr21 < values.map_Str_Ref[hk20].slice_off + values.map_Str_Ref[hk20].slice_cap ==> acc(aloc(values.map_Str_Ref[hk20].slice_arr, hr21).elem_Str))))) // a call with no contract can change this
-  held198 := perm(values.map_Str_Ref)
-  exhale acc(values.map_Str_Ref, held198) // a call with no contract can change this
-  inhale acc(values.map_Str_Ref, held198)
-  held199 := perm(values.map_Str_Ref)
-  exhale acc(values.map_Str_Ref, held199) // opaque call: only private locals keep their facts
-  inhale acc(values.map_Str_Ref, held199)
+  held208 := perm(values.map_Str_Ref)
+  exhale acc(values.map_Str_Ref, held208) // a call with no contract can change this
+  inhale acc(values.map_Str_Ref, held208)
+  label opq_f209
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f209](perm(hr0.elem_Str)))
+  label opq_f210
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f210](perm(hr0.slice_arr)))
+  label opq_f211
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f211](perm(hr0.slice_cap)))
+  label opq_f212
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f212](perm(hr0.slice_len)))
+  label opq_f213
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f213](perm(hr0.slice_off)))
+  held214 := perm(values.map_Str_Ref)
+  exhale acc(values.map_Str_Ref, held214) // opaque call: only private locals keep their facts
+  inhale acc(values.map_Str_Ref, held214)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  tmp200 := url_Values_Encode(values)
+  tmp215 := url_Values_Encode(values)
   slot_reentry()
-  exhale (values != null ==> (forall hk24: Seq[Int] :: { values.map_Str_Ref[hk24] } hk24 in domain(values.map_Str_Ref) ==> values.map_Str_Ref[hk24] != null ==> ((forall hr25: Int :: { aloc(values.map_Str_Ref[hk24].slice_arr, hr25) } values.map_Str_Ref[hk24].slice_off <= hr25 && hr25 < values.map_Str_Ref[hk24].slice_off + values.map_Str_Ref[hk24].slice_cap ==> acc(aloc(values.map_Str_Ref[hk24].slice_arr, hr25).elem_Str))))) // a call with no contract can change this
-  inhale (values != null ==> (forall hk24: Seq[Int] :: { values.map_Str_Ref[hk24] } hk24 in domain(values.map_Str_Ref) ==> values.map_Str_Ref[hk24] != null ==> ((forall hr25: Int :: { aloc(values.map_Str_Ref[hk24].slice_arr, hr25) } values.map_Str_Ref[hk24].slice_off <= hr25 && hr25 < values.map_Str_Ref[hk24].slice_off + values.map_Str_Ref[hk24].slice_cap ==> acc(aloc(values.map_Str_Ref[hk24].slice_arr, hr25).elem_Str))))) // a call with no contract can change this
-  held201 := perm(values.map_Str_Ref)
-  exhale acc(values.map_Str_Ref, held201) // a call with no contract can change this
-  inhale acc(values.map_Str_Ref, held201)
-  held202 := perm(values.map_Str_Ref)
-  exhale acc(values.map_Str_Ref, held202) // opaque call: only private locals keep their facts
-  inhale acc(values.map_Str_Ref, held202)
+  held216 := perm(values.map_Str_Ref)
+  exhale acc(values.map_Str_Ref, held216) // a call with no contract can change this
+  inhale acc(values.map_Str_Ref, held216)
+  label opq_f217
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f217](perm(hr0.elem_Str)))
+  label opq_f218
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f218](perm(hr0.slice_arr)))
+  label opq_f219
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f219](perm(hr0.slice_cap)))
+  label opq_f220
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f220](perm(hr0.slice_len)))
+  label opq_f221
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f221](perm(hr0.slice_off)))
+  held222 := perm(values.map_Str_Ref)
+  exhale acc(values.map_Str_Ref, held222) // opaque call: only private locals keep their facts
+  inhale acc(values.map_Str_Ref, held222)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := (Seq(63) ++ tmp200)
+  res0 := (Seq(63) ++ tmp215)
   label ret_end
 }
 
 method Pager_PrevPageURI(p: Pager_v) returns (res0: Seq[Int])
   ensures ((p.Pager_v_page == 1 || !((p.Pager_v_pageCount > 1))) ==> res0 == Seq[Int]())
 {
-  var tmp203: Bool
-  var tmp204: Bool
-  var tmp205: Seq[Int]
+  var tmp223: Bool
+  var tmp224: Bool
+  var tmp225: Seq[Int]
   inhale inI64(p.Pager_v_pageSize)
   inhale inI64(p.Pager_v_page)
   inhale inI64(p.Pager_v_pageCount)
   inhale inI64(p.Pager_v_totalItems)
   inhale inI64(p.Pager_v_page)
-  tmp203 := (p.Pager_v_page == 1)
-  if (!(tmp203)) {
-    tmp204 := Pager_HasPages(p)
+  tmp223 := (p.Pager_v_page == 1)
+  if (!(tmp223)) {
+    tmp224 := Pager_HasPages(p)
   }
-  if ((tmp203 || (!tmp204))) {
+  if ((tmp223 || (!tmp224))) {
     res0 := Seq[Int]()
     goto ret_end
   }
   inhale inI64(p.Pager_v_page)
-  tmp205 := Pager_GetPageURI(p, wrapI64((p.Pager_v_page - 1)))
+  tmp225 := Pager_GetPageURI(p, wrapI64((p.Pager_v_page - 1)))
   slot_reentry()
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  res0 := tmp205
+  res0 := tmp225
   label ret_end
 }
 
 method Pager_NextPageURI(p: Pager_v) returns (res0: Seq[Int])
   ensures (p.Pager_v_page == p.Pager_v_pageCount ==> res0 == Seq[Int]())
 {
-  var tmp206: Seq[Int]
+  var tmp226: Seq[Int]
   inhale inI64(p.Pager_v_pageSize)
   inhale inI64(p.Pager_v_page)
   inhale inI64(p.Pager_v_pageCount)
@@ -842,12 +881,12 @@ method Pager_NextPageURI(p: Pager_v) returns (res0: Seq[Int])
     goto ret_end
   }
   inhale inI64(p.Pager_v_page)
-  tmp206 := Pager_GetPageURI(p, wrapI64((p.Pager_v_page + 1)))
+  tmp226 := Pager_GetPageURI(p, wrapI64((p.Pager_v_page + 1)))
   slot_reentry()
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  res0 := tmp206
+  res0 := tmp226
   label ret_end
 }
 
@@ -855,12 +894,12 @@ method Pager_Iterate(p: Pager_v, fn: Ref) returns (res0: Bool)
   ensures (p.Pager_v_totalItems == 0 ==> res0)
 {
   var opq_via: Bool
-  var tmp207: Int
+  var tmp227: Int
   var start: Int
-  var tmp208: Int
+  var tmp228: Int
   var end: Int
   var i: Int
-  var tmp209: Bool
+  var tmp229: Bool
   inhale inI64(p.Pager_v_pageSize)
   inhale inI64(p.Pager_v_page)
   inhale inI64(p.Pager_v_pageCount)
@@ -871,10 +910,10 @@ method Pager_Iterate(p: Pager_v, fn: Ref) returns (res0: Bool)
     res0 := true
     goto ret_end
   }
-  tmp207 := Pager_Offset(p)
-  start := tmp207
-  tmp208 := Pager_PageSize(p)
-  end := wrapI64((start + tmp208))
+  tmp227 := Pager_Offset(p)
+  start := tmp227
+  tmp228 := Pager_PageSize(p)
+  end := wrapI64((start + tmp228))
   inhale inI64(p.Pager_v_totalItems)
   if ((end > p.Pager_v_totalItems)) {
     inhale inI64(p.Pager_v_totalItems)
@@ -883,12 +922,12 @@ method Pager_Iterate(p: Pager_v, fn: Ref) returns (res0: Bool)
   i := start
   while ((i < end))
   {
-    tmp209 := fnvalue_Int_r_Bool(fn, i)
+    tmp229 := fnvalue_Int_r_Bool(fn, i)
     slot_reentry()
     label opq_w7
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-    if (tmp209) {
+    if (tmp229) {
       opq_via := true
       res0 := true
       goto ret_end
@@ -911,83 +950,83 @@ method Pager_Iterate(p: Pager_v, fn: Ref) returns (res0: Bool)
 method Picker(p: Pager_v) returns (res0: Seq[Int])
   ensures (!((p.Pager_v_pageCount > 1)) ==> res0 == Seq[Int]())
 {
-  var tmp210: Bool
+  var tmp230: Bool
   var out_c: Ref
-  var tmp211: Ref
-  var tmp212: Seq[Int]
-  var held213: Perm
-  var held214: Perm
+  var tmp231: Ref
+  var tmp232: Seq[Int]
+  var held233: Perm
+  var held234: Perm
   var s: Seq[Int]
-  var tmp215: Int
-  var tmp216: Ref
-  var tmp217: Int
-  var tmp218: Ref
-  var tmp219: Int
-  var tmp220: Seq[Int]
-  var tmp221: Int
-  var tmp222: Int
-  var tmp223: Ref
-  var tmp224: Seq[Int]
-  var held225: Perm
-  var held226: Perm
-  var tmp227: Int
-  var tmp228: Ref
-  var tmp229: Int
-  var tmp230: Ref
+  var tmp235: Int
+  var tmp236: Ref
+  var tmp237: Int
+  var tmp238: Ref
+  var tmp239: Int
+  var tmp240: Seq[Int]
+  var tmp241: Int
+  var tmp242: Int
+  var tmp243: Ref
+  var tmp244: Seq[Int]
+  var held245: Perm
+  var held246: Perm
+  var tmp247: Int
+  var tmp248: Ref
+  var tmp249: Int
+  var tmp250: Ref
   inhale inI64(p.Pager_v_pageSize)
   inhale inI64(p.Pager_v_page)
   inhale inI64(p.Pager_v_pageCount)
   inhale inI64(p.Pager_v_totalItems)
-  tmp210 := Pager_HasPages(p)
-  if ((!tmp210)) {
+  tmp230 := Pager_HasPages(p)
+  if ((!tmp230)) {
     res0 := Seq[Int]()
     goto ret_end
   }
   out_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(out_c) == 2
   out_c.strings_Builder_addr := null
-  tmp211 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp211.slice_off := 0
-  tmp211.slice_len := 0
-  tmp211.slice_cap := 0
-  out_c.strings_Builder_buf := tmp211
-  tmp212 := Pager_PrevPageURI(p)
+  tmp231 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp231.slice_off := 0
+  tmp231.slice_len := 0
+  tmp231.slice_cap := 0
+  out_c.strings_Builder_buf := tmp231
+  tmp232 := Pager_PrevPageURI(p)
   slot_reentry()
-  held213 := perm(out_c.strings_Builder_addr)
-  exhale acc(out_c.strings_Builder_addr, held213) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_addr, held213)
-  held214 := perm(out_c.strings_Builder_buf)
-  exhale acc(out_c.strings_Builder_buf, held214) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_buf, held214)
+  held233 := perm(out_c.strings_Builder_addr)
+  exhale acc(out_c.strings_Builder_addr, held233) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_addr, held233)
+  held234 := perm(out_c.strings_Builder_buf)
+  exhale acc(out_c.strings_Builder_buf, held234) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_buf, held234)
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  s := tmp212
+  s := tmp232
   if ((s != Seq[Int]())) {
-    tmp215, tmp216 := strings_Builder_WriteString(out_c, ((strLit_47116ad1a92b5a4c() ++ s) ++ Seq(41, 32, 124, 32)))
+    tmp235, tmp236 := strings_Builder_WriteString(out_c, ((strLit_47116ad1a92b5a4c() ++ s) ++ Seq(41, 32, 124, 32)))
   } else {
-    tmp217, tmp218 := strings_Builder_WriteString(out_c, strLit_0448b6abf934af6a())
+    tmp237, tmp238 := strings_Builder_WriteString(out_c, strLit_0448b6abf934af6a())
   }
-  tmp219 := Pager_Page(p)
-  tmp220 := ((strLit_ab01aba76a4826c2() ++ strconv_Itoa(tmp219)) ++ Seq(32, 111, 102, 32))
-  tmp221 := Pager_PageCount(p)
-  tmp222, tmp223 := strings_Builder_WriteString(out_c, (tmp220 ++ strconv_Itoa(tmp221)))
-  tmp224 := Pager_NextPageURI(p)
+  tmp239 := Pager_Page(p)
+  tmp240 := ((strLit_ab01aba76a4826c2() ++ strconv_Itoa(tmp239)) ++ Seq(32, 111, 102, 32))
+  tmp241 := Pager_PageCount(p)
+  tmp242, tmp243 := strings_Builder_WriteString(out_c, (tmp240 ++ strconv_Itoa(tmp241)))
+  tmp244 := Pager_NextPageURI(p)
   slot_reentry()
-  held225 := perm(out_c.strings_Builder_addr)
-  exhale acc(out_c.strings_Builder_addr, held225) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_addr, held225)
-  held226 := perm(out_c.strings_Builder_buf)
-  exhale acc(out_c.strings_Builder_buf, held226) // opaque call: only private locals keep their facts
-  inhale acc(out_c.strings_Builder_buf, held226)
+  held245 := perm(out_c.strings_Builder_addr)
+  exhale acc(out_c.strings_Builder_addr, held245) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_addr, held245)
+  held246 := perm(out_c.strings_Builder_buf)
+  exhale acc(out_c.strings_Builder_buf, held246) // opaque call: only private locals keep their facts
+  inhale acc(out_c.strings_Builder_buf, held246)
   label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  s := tmp224
+  s := tmp244
   if ((s != Seq[Int]())) {
-    tmp227, tmp228 := strings_Builder_WriteString(out_c, ((strLit_8d967351c0e64db2() ++ s) ++ Seq(41)))
+    tmp247, tmp248 := strings_Builder_WriteString(out_c, ((strLit_8d967351c0e64db2() ++ s) ++ Seq(41)))
   } else {
-    tmp229, tmp230 := strings_Builder_WriteString(out_c, strLit_e586618055446158())
+    tmp249, tmp250 := strings_Builder_WriteString(out_c, strLit_e586618055446158())
   }
   res0 := strings_Builder_String(out_c)
   label ret_end

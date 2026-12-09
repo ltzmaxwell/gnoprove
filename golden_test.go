@@ -93,18 +93,18 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/typenamedlocal.gno":                                           1,    // release: addressed struct and *release
 		"corpus/gno.land/p/aeddi/panictoerr/v0/panictoerr.gno":                  3,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/archive/dom/dom.gno":                                 1,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/demo/gnorkle/feeds/static/v0/feed.gno":               19,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/demo/gnorkle/feeds/static/v0/feed.gno":               25,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/demo/gnorkle/gnorkle/v0/instance.gno":                9,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/demo/gnorkle/gnorkle/v0/whitelist.gno":               0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/demo/tests/launderpkg/v0/launderpkg.gno":             1,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/gnoland/blog/v0/blog.gno":                            5,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/blog/v0/blog.gno":                            3,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/comment.gno":              5,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/thread.gno":               6,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/exts/permissions/v0/permissions.gno":  37,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/v0/post_storage.gno":                  9,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/v0/reply.gno":                         11,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/v0/storage.gno":                       15,   // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/gnoland/boards/v0/thread.gno":                        34,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/gnoland/boards/v0/thread.gno":                        22,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/jaekwon/allowancesender/v0/allowancesender.gno":      5,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/jefft0/avlhelpers/v0/avlhelpers.gno":                 5,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/jeronimoalbi/expect/v0/boolean.gno":                  0,    // a contract-less call may write through an interface/any argument
@@ -123,12 +123,12 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/moul/addrset/v0/readonly.gno":                        4,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/moul/authz/v0/authz.gno":                             13,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/moul/md/v0/md.gno":                                   8,   // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/moul/typeutil/v0/typeutil.gno":                       156, // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/moul/typeutil/v0/typeutil.gno":                       170, // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/moul/ulist/v0/ulist.gno":                             7,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/avl/rotree/v0/rotree.gno":                         5,    // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/avl/rotree/v0/rotree.gno":                         1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/bptree/list/v0/list.gno":                          17,   // T247: one nested reach is forgotten type-wide now
 		"corpus/gno.land/p/nt/bptree/rotree/v0/rotree.gno":                      5,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/bptree/v0/tree.gno":                               573,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/bptree/v0/tree.gno":                               592,  // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/commondao/v0/commondao.gno":                       40,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/commondao/v0/commondao_options.gno":               2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/commondao/v0/proposal_storage.gno":                2,    // a contract-less call may write through an interface/any argument
@@ -137,18 +137,18 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/nt/eip712/v0/eip191.gno":                             1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/groups/v0/groups.gno":                             0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/mdalert/v0/mdalert.gno":                           6,    // T247: six nested reaches are forgotten type-wide now
-		"corpus/gno.land/p/nt/treasury/v0/render.gno":                           76,  // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/treasury/v0/treasury.gno":                         36,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/treasury/v0/render.gno":                           108,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/treasury/v0/treasury.gno":                         23,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/uassert/v0/helpers.gno":                           2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/uassert/v0/uassert.gno":                           46,   // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/nt/ufmt/v0/ufmt.gno":                                 302,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/ufmt/v0/ufmt.gno":                                 286,  // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/urequire/v0/urequire.gno":                         20,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/diff/v0/diff.gno":                             2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/json/v0/buffer.gno":                           2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/json/v0/builder.gno":                          35,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/json/v0/decode.gno":                           278,  // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/json/v0/encode.gno":                           59,  // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/onbloc/json/v0/node.gno":                             74,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/onbloc/json/v0/node.gno":                             76,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/piechart/v0/piechart.gno":                    43,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/tablesort/v0/render.gno":                     10,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/urlfilter/v0/urlfilter.gno":                  6,    // a contract-less call may write through an interface/any argument
@@ -175,7 +175,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/wugnot/excerpt/wugnot_ledger.gno":            1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/gov/dao/excerpt/proxy.gno":                           5,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/gov/dao/memberstore/v0/memberstore.gno":              4,   // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/r/sys/namereg/v0/namereg.gno":                          2,   // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/r/sys/namereg/v0/namereg.gno":                          4,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/sys/params/run_submitters.gno":                       3,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/sys/validators/v0/cache.gno":                         0,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/sys/validators/v0/proposal.gno":                      17,   // a contract-less call may write through an interface/any argument
@@ -310,7 +310,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/coins/coins.gno":                             14,   // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
 		"corpus/gno.land/r/gnoland/ghverify/contract.gno":                       1,    // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/gno.land/r/gnoland/home" + "/home.gno":                          0,    // a contract-less call may write through its func() string argument, whose reach the model c
-		"corpus/gno.land/r/gnops/valopers/valopers.gno":                         15,   // a contract-less call may write through its any argument, whose reach the model cannot boun
+		"corpus/gno.land/r/gnops/valopers/valopers.gno":                         17,   // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/gno.land/r/gov/dao/treasury/v0/treasury.gno":                    4,    // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
 		"corpus/tests/zrealm_crossrealm30.gno":                                  2,    // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/tests/zrealm_crossrealm30b.gno":                                 2,    // a contract-less call may write through its any argument, whose reach the model cannot boun
@@ -351,15 +351,15 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/cyc8.gno":                                                     6,    // T220: an opaque call reaches a self-referring type
 		"testdata/cyc9.gno":                                                     0,    // T220: an opaque call reaches a self-referring type
 		"testdata/fnv3.gno":                                                     2,    // T220: an opaque call reaches a self-referring type
-		"testdata/fnv4.gno":                                                     2,    // T220: an opaque call reaches a self-referring type
+		"testdata/fnv4.gno":                                                     0,    // T220: an opaque call reaches a self-referring type
 		"corpus/gno.land/p/demo/gnorkle/ingesters/single/v0/ingester.gno":       0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/demo/gnorkle/storage/simple/v0/storage.gno":          0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/board.gno":                4,    // T228: opaque-call forget refusals; T232 adds two reach duplicates
-		"corpus/gno.land/p/gnoland/boards/v0/board.gno":                         2,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/gnoland/boards/v0/board.gno":                         0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/gnoland/boards/v0/flag_storage.gno":                  4,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/gnoland/boards/v0/post.gno":                          0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/gnoland/boards/v0/repost_storage.gno":                6,    // T228: opaque-call forget refusals
-		"corpus/gno.land/p/jeronimoalbi/mdform/v0/mdform.gno":                   29,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/jeronimoalbi/mdform/v0/mdform.gno":                   0,   // T228: opaque-call forget refusals
 		"corpus/gno.land/p/moul/dynreplacer/v0/dynreplacer.gno":                 1,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/moul/realmpath/v0/realmpath.gno":                     0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/accesscontrol/v0/accesscontrol.gno":               0,    // T228: opaque-call forget refusals
@@ -371,7 +371,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/nt/commondao/v0/proposal.gno":                        1,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/eip712/v0/domain.gno":                             0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/eip712/v0/encode.gno":                             2,    // T228: opaque-call forget refusals
-		"corpus/gno.land/p/nt/fixed/v0/convert.gno":                             2,    // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/fixed/v0/convert.gno":                             0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/fqname/v0/fqname.gno":                             0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/grc20/v0/ledger.gno":                              0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/grc721/v0/ledger.gno":                             27,   // T228: opaque-call forget refusals
@@ -384,7 +384,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/nt/ownable2step/v0/ownable2step.gno":                 0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/pausable/v0/pausable.gno":                         18,   // T239: the contract reads Owned, which no declaration emits
 		"corpus/gno.land/p/nt/poa/v0/poa.gno":                                   0,    // T228: opaque-call forget refusals
-		"corpus/gno.land/p/nt/svg/v0/svg.gno":                                   16,   // T228: opaque-call forget refusals
+		"corpus/gno.land/p/nt/svg/v0/svg.gno":                                   10,   // T228: opaque-call forget refusals
 		"corpus/gno.land/p/nt/treasury/v0/banker_coins.gno":                     2,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/onbloc/int256/v0/arithmetic.gno":                     0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/onbloc/int256/v0/int256.gno":                         0,    // T228: opaque-call forget refusals
@@ -392,11 +392,11 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/onbloc/json/v0/indent.gno":                           0,   // T228: opaque-call forget refusals
 		"corpus/gno.land/p/onbloc/json/v0/parser.gno":                           1,    // T228: opaque-call forget refusals
 		"corpus/gno.land/p/onbloc/json/v0/path.gno":                             89,  // T228: opaque-call forget refusals
-		"corpus/gno.land/r/demo/defi/atomicswap/atomicswap.gno":                 12,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/demo/defi/atomicswap/atomicswap.gno":                 10,   // T228: opaque-call forget refusals
 		"corpus/gno.land/r/demo/disperse/disperse.gno":                          6,   // T228: opaque-call forget refusals
 		"corpus/gno.land/r/demo/games/shifumi/shifumi.gno":                      0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/devrels/events/render.gno":                           12,   // T228: opaque-call forget refusals
-		"corpus/gno.land/r/docs/registry/registry.gno":                          11,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/docs/registry/registry.gno":                          9,   // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnoland/boards2/v0/flag.gno":                         4,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnoland/boards2/v0/format.gno":                       3,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gnoland/boards2/v0/permissions_validators_basic.gno": 6,   // T228: opaque-call forget refusals
@@ -406,7 +406,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnops/valopers/proposal/proposal.gno":                0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/gov/dao/impl/v0/govdao.gno":                          19,   // T228: opaque-call forget refusals
 		"corpus/gno.land/r/nt/commondao/v0/realm.gno":                           0,    // T228: opaque-call forget refusals
-		"corpus/gno.land/r/nt/grc20reg/v0/grc20reg.gno":                         18,   // T228: opaque-call forget refusals
+		"corpus/gno.land/r/nt/grc20reg/v0/grc20reg.gno":                         15,   // T228: opaque-call forget refusals
 		"corpus/gno.land/r/sys/cla/admin.gno":                                   1,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/sys/cla/cla.gno":                                     0,    // T228: opaque-call forget refusals
 		"corpus/gno.land/r/sys/cla/render.gno":                                  0,    // T228: opaque-call forget refusals

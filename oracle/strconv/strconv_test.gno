@@ -84,11 +84,11 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 	}
 	for _, i := range uints {
 		// assume pure func strconv.FormatUint(i uint64, base int) string
-		//   ensures base == 10 ==> len(result) >= 1 && (len(result) == 1) == (i < 10)
+		//   ensures base == 10 ==> len(result) >= 1 && len(result) <= 20 && (len(result) == 1) == (i < 10)
 		//   ensures forall k int :: base == 10 && 0 <= k && k < len(result) ==> 48 <= result[k] && result[k] <= 57
 		//   ensures base == 10 && i > 0 ==> len(result) >= 1 && result[0] != 48
 		//   ensures base == 10 && i <= 9223372036854775807 ==> result == strconv.Itoa(i)
-		if got := strconv.FormatUint(i, 10); !formatHolds(i, 10, got) {
+		if got := strconv.FormatUint(i, 10); !formatHolds(i, 10, got) || len(got) > 20 {
 			t.Errorf("FormatUint(%d, 10) = %q", i, got)
 		}
 	}

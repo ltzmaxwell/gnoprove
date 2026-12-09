@@ -286,6 +286,38 @@ function wrapI64(a: Int): Int
   ensures inI64(result)
 { inI64(a) ? a : (a + 9223372036854775808) % 18446744073709551616 - 9223372036854775808 }
 
+// ---- std/markdown ----
+// Pure byte-level primitives from chain/markdown used by markdown sanitizers
+// (p/nt/markdown/sanitize/v0). Every clause is restated in oracle/markdown and
+// run on the real GnoVM.
+
+function markdown_StripBidiAndZeroWidth(s: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function markdown_NormalizeBreaks(s: Seq[Int]): Seq[Int]
+  ensures |result| <= |s|
+
+function markdown_EscapeInline(s: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function markdown_EscapeTitle(s: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function markdown_PercentEncodeURL(s: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function markdown_MatchCharsetN(s: Seq[Int], firstLo: Int, firstHi: Int, restLo: Int, restHi: Int, minLen: Int, maxLen: Int): Bool
+  ensures (result ==> minLen <= |s| && |s| <= maxLen)
+
+function markdown_CodeFence(content: Seq[Int], minCount: Int): Seq[Int]
+  ensures |result| >= 1 && ((minCount >= 1 ==> |result| >= minCount))
+
+function markdown_EscapeBlockHazards(s: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
+function markdown_EscapeBlockHazardsRich(s: Seq[Int]): Seq[Int]
+  ensures |result| >= 0
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -552,8 +584,8 @@ function strLit_4771d1eae16eb6ba(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l29(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l29(sk, i) } opqP_opq_l29(sk, i) >= none }
+  function opqP_opq_l28(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l28(sk, i) } opqP_opq_l28(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -563,15 +595,9 @@ method slot_reentry()
 // markdown_MaxForeignBlocksPerConvert, declared in package markdown: no contract, so it promises nothing
 method markdown_MaxForeignBlocksPerConvert()
   returns (r0: Int)
-// markdown_NormalizeBreaks, declared in package markdown: no contract, so it promises nothing
-method markdown_NormalizeBreaks(a0: Seq[Int])
-  returns (r0: Seq[Int])
 // *strings_Builder, declared outside this file: its heap fields
 field strings_Builder_addr: Ref
 field strings_Builder_buf: Ref
-// markdown_StripBidiAndZeroWidth, declared in package markdown: no contract, so it promises nothing
-method markdown_StripBidiAndZeroWidth(a0: Seq[Int])
-  returns (r0: Seq[Int])
 // strings_Map, declared in package strings: no contract, so it promises nothing
 method strings_Map(a0: Ref, a1: Seq[Int])
   returns (r0: Seq[Int])
@@ -620,35 +646,34 @@ method wrapForeign(rawLabel: Seq[Int], body: Seq[Int]) returns (res0: Seq[Int])
   var body_l: Seq[Int]
   var tmp6: Seq[Int]
   var label_g: Seq[Int]
-  var tmp7: Seq[Int]
   var b_c: Ref
+  var tmp7: Ref
   var tmp8: Ref
-  var tmp9: Ref
   var lines: Ref
-  var tmp10: Ref
-  var tmp11: Int
+  var tmp9: Ref
+  var tmp10: Int
   var i: Int
+  var tmp11: Perm
   var tmp12: Perm
   var tmp13: Perm
   var tmp14: Perm
-  var tmp15: Perm
   var line: Seq[Int]
-  var tmp17: Seq[Int]
-  var tmp18: Bool
+  var tmp16: Seq[Int]
+  var tmp17: Bool
   var idx: Int
-  var tmp19: Int
+  var tmp18: Int
+  var tmp19: Ref
   var tmp20: Ref
-  var tmp21: Ref
+  var held21: Perm
   var held22: Perm
-  var held23: Perm
-  var opqh24: Ref
+  var opqh23: Ref
+  var opqh24: Int
   var opqh25: Int
   var opqh26: Int
-  var opqh27: Int
-  var opqg28: Bool
-  var opqs29: Ref
+  var opqg27: Bool
+  var opqs28: Ref
   var opener: Seq[Int]
-  var tmp30: Seq[Int]
+  var tmp29: Seq[Int]
   body_l := body
   tmp6 := sanitizeLabel(rawLabel)
   slot_reentry()
@@ -656,133 +681,122 @@ method wrapForeign(rawLabel: Seq[Int], body: Seq[Int]) returns (res0: Seq[Int])
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
   label_g := tmp6
-  tmp7 := markdown_NormalizeBreaks(body_l)
-  slot_reentry()
-  label opq_w5
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  body_l := tmp7
+  body_l := markdown_NormalizeBreaks(body_l)
   b_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(b_c) == 1
   b_c.strings_Builder_addr := null
-  tmp8 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp8.slice_off := 0
-  tmp8.slice_len := 0
-  tmp8.slice_cap := 0
-  b_c.strings_Builder_buf := tmp8
+  tmp7 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp7.slice_off := 0
+  tmp7.slice_len := 0
+  tmp7.slice_cap := 0
+  b_c.strings_Builder_buf := tmp7
   inhale |body_l| <= 9223372036854775807
   strings_Builder_Grow(b_c, |body_l|)
   slot_reentry()
-  tmp9 := strings_Split(body_l, Seq(10))
+  tmp8 := strings_Split(body_l, Seq(10))
   slot_reentry()
-  lines := tmp9
-  tmp10 := lines
-  tmp11 := tmp10.slice_len
-  inhale 0 <= tmp11 && tmp11 <= 9223372036854775807
+  lines := tmp8
+  tmp9 := lines
+  tmp10 := tmp9.slice_len
+  inhale 0 <= tmp10 && tmp10 <= 9223372036854775807
   i := 0
-  tmp12 := perm(tmp10.slice_arr)
-  tmp13 := perm(tmp10.slice_off)
-  tmp14 := perm(tmp10.slice_len)
-  tmp15 := perm(tmp10.slice_cap)
-  while (i < tmp11)
-    invariant tmp12 >= none && acc(tmp10.slice_arr, tmp12)
-    invariant tmp13 >= none && acc(tmp10.slice_off, tmp13)
-    invariant tmp14 >= none && acc(tmp10.slice_len, tmp14)
-    invariant tmp15 >= none && acc(tmp10.slice_cap, tmp15)
-    invariant tmp10.slice_off >= 0 && 0 <= tmp10.slice_len && tmp10.slice_len <= tmp10.slice_cap
-    invariant forall q16: Int :: { aloc(tmp10.slice_arr, q16) } tmp10.slice_off <= q16 && q16 < tmp10.slice_off + tmp10.slice_cap ==> acc(aloc(tmp10.slice_arr, q16).elem_Str, tmp12)
-    invariant tmp11 == tmp10.slice_len
+  tmp11 := perm(tmp9.slice_arr)
+  tmp12 := perm(tmp9.slice_off)
+  tmp13 := perm(tmp9.slice_len)
+  tmp14 := perm(tmp9.slice_cap)
+  while (i < tmp10)
+    invariant tmp11 >= none && acc(tmp9.slice_arr, tmp11)
+    invariant tmp12 >= none && acc(tmp9.slice_off, tmp12)
+    invariant tmp13 >= none && acc(tmp9.slice_len, tmp13)
+    invariant tmp14 >= none && acc(tmp9.slice_cap, tmp14)
+    invariant tmp9.slice_off >= 0 && 0 <= tmp9.slice_len && tmp9.slice_len <= tmp9.slice_cap
+    invariant forall q15: Int :: { aloc(tmp9.slice_arr, q15) } tmp9.slice_off <= q15 && q15 < tmp9.slice_off + tmp9.slice_cap ==> acc(aloc(tmp9.slice_arr, q15).elem_Str, tmp11)
+    invariant tmp10 == tmp9.slice_len
     invariant 0 <= i
   {
-    line := aloc(tmp10.slice_arr, tmp10.slice_off + i).elem_Str
-    inhale 0 <= tmp11 && tmp11 <= 9223372036854775807
-    tmp17 := trimSentinel(line)
-    tmp18 := isForeignSentinelLine(tmp17)
-    if (tmp18) {
+    line := aloc(tmp9.slice_arr, tmp9.slice_off + i).elem_Str
+    inhale 0 <= tmp10 && tmp10 <= 9223372036854775807
+    tmp16 := trimSentinel(line)
+    tmp17 := isForeignSentinelLine(tmp16)
+    if (tmp17) {
       idx := strings_Index(line, Seq(60))
       if ((idx >= 0)) {
         line := ((line[0..idx] ++ Seq(38, 108, 116, 59)) ++ line[wrapI64((idx + 1))..|line|])
       }
     }
-    tmp19, tmp20 := strings_Builder_WriteString(b_c, line)
+    tmp18, tmp19 := strings_Builder_WriteString(b_c, line)
     slot_reentry()
     inhale 0 <= lines.slice_len && lines.slice_len <= 9223372036854775807
     if ((i < wrapI64((lines.slice_len - 1)))) {
-      tmp21 := strings_Builder_WriteByte(b_c, 10)
+      tmp20 := strings_Builder_WriteByte(b_c, 10)
       slot_reentry()
     }
     i := i + 1
   }
-  held22 := perm(b_c.strings_Builder_addr)
-  exhale acc(b_c.strings_Builder_addr, held22) // opaque call in a loop: only private locals keep their facts
-  inhale acc(b_c.strings_Builder_addr, held22)
-  held23 := perm(b_c.strings_Builder_buf)
-  exhale acc(b_c.strings_Builder_buf, held23) // opaque call in a loop: only private locals keep their facts
-  inhale acc(b_c.strings_Builder_buf, held23)
+  held21 := perm(b_c.strings_Builder_addr)
+  exhale acc(b_c.strings_Builder_addr, held21) // opaque call in a loop: only private locals keep their facts
+  inhale acc(b_c.strings_Builder_addr, held21)
+  held22 := perm(b_c.strings_Builder_buf)
+  exhale acc(b_c.strings_Builder_buf, held22) // opaque call in a loop: only private locals keep their facts
+  inhale acc(b_c.strings_Builder_buf, held22)
   if (lines != null) {
     if (perm(lines.slice_arr) > none && perm(lines.slice_off) > none && perm(lines.slice_len) > none && perm(lines.slice_cap) > none) {
-      opqg28 := true
-      opqh24 := lines.slice_arr
-      opqh25 := lines.slice_off
-      opqh26 := lines.slice_len
-      opqh27 := lines.slice_cap
+      opqg27 := true
+      opqh23 := lines.slice_arr
+      opqh24 := lines.slice_off
+      opqh25 := lines.slice_len
+      opqh26 := lines.slice_cap
     } else {
-      opqg28 := false
-      opqh24 := null
+      opqg27 := false
+      opqh23 := null
+      opqh24 := 0
       opqh25 := 0
       opqh26 := 0
-      opqh27 := 0
     }
   } else {
-    opqg28 := false
-    opqh24 := null
+    opqg27 := false
+    opqh23 := null
+    opqh24 := 0
     opqh25 := 0
     opqh26 := 0
-    opqh27 := 0
   }
-  opqs29 := new()
-  if (opqg28) {
-    inhale (lines != null ==> (forall hq1: Int :: { aloc(opqh24, hq1) } opqh25 <= hq1 && hq1 < opqh25 + opqh27 ==> opqP_opq_l29(opqs29, hq1) == perm(aloc(opqh24, hq1).elem_Str)))
-    label opq_l29 // opaque call in a loop: only private locals keep their facts
-    exhale (lines != null ==> (forall hq1: Int :: { aloc(opqh24, hq1) } opqh25 <= hq1 && hq1 < opqh25 + opqh27 ==> acc(aloc(opqh24, hq1).elem_Str, opqP_opq_l29(opqs29, hq1)))) // opaque call in a loop: only private locals keep their facts
-    inhale (lines != null ==> (forall hq1: Int :: { aloc(opqh24, hq1) } opqh25 <= hq1 && hq1 < opqh25 + opqh27 ==> acc(aloc(opqh24, hq1).elem_Str, opqP_opq_l29(opqs29, hq1))))
+  opqs28 := new()
+  if (opqg27) {
+    inhale (lines != null ==> (forall hq1: Int :: { aloc(opqh23, hq1) } opqh24 <= hq1 && hq1 < opqh24 + opqh26 ==> opqP_opq_l28(opqs28, hq1) == perm(aloc(opqh23, hq1).elem_Str)))
+    label opq_l28 // opaque call in a loop: only private locals keep their facts
+    exhale (lines != null ==> (forall hq1: Int :: { aloc(opqh23, hq1) } opqh24 <= hq1 && hq1 < opqh24 + opqh26 ==> acc(aloc(opqh23, hq1).elem_Str, opqP_opq_l28(opqs28, hq1)))) // opaque call in a loop: only private locals keep their facts
+    inhale (lines != null ==> (forall hq1: Int :: { aloc(opqh23, hq1) } opqh24 <= hq1 && hq1 < opqh24 + opqh26 ==> acc(aloc(opqh23, hq1).elem_Str, opqP_opq_l28(opqs28, hq1))))
   } else {
     exhale (lines != null ==> (forall hq1: Int :: { aloc(lines.slice_arr, hq1) } lines.slice_off <= hq1 && hq1 < lines.slice_off + lines.slice_cap ==> acc(aloc(lines.slice_arr, hq1).elem_Str))) // opaque call in a loop: only private locals keep their facts
     inhale (lines != null ==> (forall hq1: Int :: { aloc(lines.slice_arr, hq1) } lines.slice_off <= hq1 && hq1 < lines.slice_off + lines.slice_cap ==> acc(aloc(lines.slice_arr, hq1).elem_Str)))
   }
-  label opq_w6
+  label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
   opener := strLit_d51e361d0f20224c()
   if ((label_g != Seq[Int]())) {
     opener := ((strLit_5aa0613df93b6ddb() ++ label_g) ++ Seq(34, 62))
   }
-  tmp30 := ((Seq(10, 10) ++ opener) ++ Seq(10))
-  res0 := ((tmp30 ++ strings_Builder_String(b_c)) ++ strLit_2435c18e66c1b0cb())
+  tmp29 := ((Seq(10, 10) ++ opener) ++ Seq(10))
+  res0 := ((tmp29 ++ strings_Builder_String(b_c)) ++ strLit_2435c18e66c1b0cb())
 }
 
 method sanitizeLabel(s: Seq[Int]) returns (res0: Seq[Int])
 {
   var s_l: Seq[Int]
+  var tmp30: Ref
   var tmp31: Seq[Int]
-  var tmp32: Ref
-  var tmp33: Seq[Int]
   s_l := s
-  tmp31 := markdown_StripBidiAndZeroWidth(s_l)
+  s_l := markdown_StripBidiAndZeroWidth(s_l)
+  tmp30 := new()
+  inhale closureTag(tmp30) == 1
+  fold ClosureEnv(tmp30)
+  tmp31 := strings_Map(tmp30, s_l)
   slot_reentry()
-  label opq_w7
+  label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
   s_l := tmp31
-  tmp32 := new()
-  inhale closureTag(tmp32) == 1
-  fold ClosureEnv(tmp32)
-  tmp33 := strings_Map(tmp32, s_l)
-  slot_reentry()
-  label opq_w8
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  s_l := tmp33
   s_l := strings_ReplaceAll(s_l, Seq(38), strLit_3880934a97958672())
   s_l := strings_ReplaceAll(s_l, Seq(34), strLit_899ed301b5e9e59d())
   s_l := strings_ReplaceAll(s_l, Seq(60), Seq(38, 108, 116, 59))
@@ -792,13 +806,13 @@ method sanitizeLabel(s: Seq[Int]) returns (res0: Seq[Int])
 
 method isForeignSentinelLine(s: Seq[Int]) returns (res0: Bool)
 {
-  var tmp34: Bool
-  var tmp35: Bool
-  tmp34 := hasASCIIFoldPrefix(s, strLit_1047ad4cdb23b1ff())
-  if (!(tmp34)) {
-    tmp35 := hasASCIIFoldPrefix(s, strLit_4771d1eae16eb6ba())
+  var tmp32: Bool
+  var tmp33: Bool
+  tmp32 := hasASCIIFoldPrefix(s, strLit_1047ad4cdb23b1ff())
+  if (!(tmp32)) {
+    tmp33 := hasASCIIFoldPrefix(s, strLit_4771d1eae16eb6ba())
   }
-  res0 := (tmp34 || tmp35)
+  res0 := (tmp32 || tmp33)
 }
 
 method hasASCIIFoldPrefix(s: Seq[Int], prefix: Seq[Int]) returns (res0: Bool)
@@ -815,6 +829,7 @@ method hasASCIIFoldPrefix(s: Seq[Int], prefix: Seq[Int]) returns (res0: Bool)
   }
   i := 0
   while ((i < |prefix|))
+    invariant 0 <= i
   {
     inhale |prefix| <= 9223372036854775807
     c := s[i]
@@ -846,6 +861,7 @@ method trimSentinel(s: Seq[Int]) returns (res0: Seq[Int])
   }
   s_l := s_l[i..|s_l|]
   while ((|s_l| > 0))
+    invariant |s_l| <= 9223372036854775807
   {
     inhale |s_l| <= 9223372036854775807
     inhale |s_l| <= 9223372036854775807

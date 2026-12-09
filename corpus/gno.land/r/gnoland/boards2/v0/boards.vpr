@@ -322,7 +322,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -1473,11 +1473,6 @@ method parseRealmPath(path: Seq[Int]) returns (res0: Ref)
 {
   var tmp652: Ref
   var tmp653: Ref
-  var held654: Perm
-  var held655: Perm
-  var held656: Perm
-  var held657: Perm
-  var held658: Perm
   var held659: Perm
   var held660: Perm
   var held661: Perm
@@ -1486,6 +1481,11 @@ method parseRealmPath(path: Seq[Int]) returns (res0: Ref)
   var held664: Perm
   var held665: Perm
   var held666: Perm
+  var held667: Perm
+  var held668: Perm
+  var held669: Perm
+  var held670: Perm
+  var held671: Perm
   var r: Ref
   tmp652 := realmpath_Parse(path)
   if (perm(res0.realmpath_Request_Query) > none) {
@@ -1494,47 +1494,60 @@ method parseRealmPath(path: Seq[Int]) returns (res0: Ref)
     tmp653 := null
   }
   slot_reentry()
-  exhale (tmp653 != null ==> (forall hk345: Seq[Int] :: { tmp653.map_Str_Ref[hk345] } hk345 in domain(tmp653.map_Str_Ref) ==> tmp653.map_Str_Ref[hk345] != null ==> ((forall hr346: Int :: { aloc(tmp653.map_Str_Ref[hk345].slice_arr, hr346) } tmp653.map_Str_Ref[hk345].slice_off <= hr346 && hr346 < tmp653.map_Str_Ref[hk345].slice_off + tmp653.map_Str_Ref[hk345].slice_cap ==> acc(aloc(tmp653.map_Str_Ref[hk345].slice_arr, hr346).elem_Str))))) // opaque call: only private locals keep their facts
-  inhale (tmp653 != null ==> (forall hk345: Seq[Int] :: { tmp653.map_Str_Ref[hk345] } hk345 in domain(tmp653.map_Str_Ref) ==> tmp653.map_Str_Ref[hk345] != null ==> ((forall hr346: Int :: { aloc(tmp653.map_Str_Ref[hk345].slice_arr, hr346) } tmp653.map_Str_Ref[hk345].slice_off <= hr346 && hr346 < tmp653.map_Str_Ref[hk345].slice_off + tmp653.map_Str_Ref[hk345].slice_cap ==> acc(aloc(tmp653.map_Str_Ref[hk345].slice_arr, hr346).elem_Str))))) // opaque call: only private locals keep their facts
-  held654 := perm(globals().glob_Help)
-  exhale acc(globals().glob_Help, held654) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_Help, held654)
-  held655 := perm(globals().glob_Notice)
-  exhale acc(globals().glob_Notice, held655) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_Notice, held655)
-  held656 := perm(globals().glob_RequiredAccountAmount)
-  exhale acc(globals().glob_RequiredAccountAmount, held656) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_RequiredAccountAmount, held656)
-  held657 := perm(globals().glob_gBannedUsers)
-  exhale acc(globals().glob_gBannedUsers, held657) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gBannedUsers, held657)
-  held658 := perm(globals().glob_gFlaggingThresholds)
-  exhale acc(globals().glob_gFlaggingThresholds, held658) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gFlaggingThresholds, held658)
-  held659 := perm(globals().glob_gInviteRequests)
-  exhale acc(globals().glob_gInviteRequests, held659) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gInviteRequests, held659)
-  held660 := perm(globals().glob_gListedBoardsByID)
-  exhale acc(globals().glob_gListedBoardsByID, held660) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gListedBoardsByID, held660)
-  held661 := perm(globals().glob_gLocked)
-  exhale acc(globals().glob_gLocked, held661) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gLocked, held661)
-  held662 := perm(globals().glob_gPerms)
-  exhale acc(globals().glob_gPerms, held662) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_gPerms, held662)
-  held663 := perm(res0.realmpath_Request_Path)
-  exhale acc(res0.realmpath_Request_Path, held663) // opaque call: only private locals keep their facts
-  inhale acc(res0.realmpath_Request_Path, held663)
-  held664 := perm(res0.realmpath_Request_Query)
-  exhale acc(res0.realmpath_Request_Query, held664) // opaque call: only private locals keep their facts
-  inhale acc(res0.realmpath_Request_Query, held664)
-  held665 := perm(tmp653.map_Str_Ref)
-  exhale acc(tmp653.map_Str_Ref, held665) // opaque call: only private locals keep their facts
-  inhale acc(tmp653.map_Str_Ref, held665)
-  held666 := perm(res0.realmpath_Request_Realm)
-  exhale acc(res0.realmpath_Request_Realm, held666) // opaque call: only private locals keep their facts
-  inhale acc(res0.realmpath_Request_Realm, held666)
+  label opq_f654
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f654](perm(hr0.elem_Str)))
+  label opq_f655
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f655](perm(hr0.slice_arr)))
+  label opq_f656
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f656](perm(hr0.slice_cap)))
+  label opq_f657
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f657](perm(hr0.slice_len)))
+  label opq_f658
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f658](perm(hr0.slice_off)))
+  held659 := perm(globals().glob_Help)
+  exhale acc(globals().glob_Help, held659) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Help, held659)
+  held660 := perm(globals().glob_Notice)
+  exhale acc(globals().glob_Notice, held660) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_Notice, held660)
+  held661 := perm(globals().glob_RequiredAccountAmount)
+  exhale acc(globals().glob_RequiredAccountAmount, held661) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_RequiredAccountAmount, held661)
+  held662 := perm(globals().glob_gBannedUsers)
+  exhale acc(globals().glob_gBannedUsers, held662) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gBannedUsers, held662)
+  held663 := perm(globals().glob_gFlaggingThresholds)
+  exhale acc(globals().glob_gFlaggingThresholds, held663) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gFlaggingThresholds, held663)
+  held664 := perm(globals().glob_gInviteRequests)
+  exhale acc(globals().glob_gInviteRequests, held664) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gInviteRequests, held664)
+  held665 := perm(globals().glob_gListedBoardsByID)
+  exhale acc(globals().glob_gListedBoardsByID, held665) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gListedBoardsByID, held665)
+  held666 := perm(globals().glob_gLocked)
+  exhale acc(globals().glob_gLocked, held666) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gLocked, held666)
+  held667 := perm(globals().glob_gPerms)
+  exhale acc(globals().glob_gPerms, held667) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_gPerms, held667)
+  held668 := perm(res0.realmpath_Request_Path)
+  exhale acc(res0.realmpath_Request_Path, held668) // opaque call: only private locals keep their facts
+  inhale acc(res0.realmpath_Request_Path, held668)
+  held669 := perm(res0.realmpath_Request_Query)
+  exhale acc(res0.realmpath_Request_Query, held669) // opaque call: only private locals keep their facts
+  inhale acc(res0.realmpath_Request_Query, held669)
+  held670 := perm(tmp653.map_Str_Ref)
+  exhale acc(tmp653.map_Str_Ref, held670) // opaque call: only private locals keep their facts
+  inhale acc(tmp653.map_Str_Ref, held670)
+  held671 := perm(res0.realmpath_Request_Realm)
+  exhale acc(res0.realmpath_Request_Realm, held671) // opaque call: only private locals keep their facts
+  inhale acc(res0.realmpath_Request_Realm, held671)
   label opq_w11
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w11](perm(Bank())))

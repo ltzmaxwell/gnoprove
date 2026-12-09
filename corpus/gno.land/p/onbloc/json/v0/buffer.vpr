@@ -360,7 +360,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -627,22 +627,28 @@ function strLit_4480283dd3e6d360(): Seq[Int]
 function io_EOF(): Ref
 // significantTokens, a package-level variable: any value of its type
 function glob_significantTokens(): Seq[Bool]
+  ensures |result| == 256
 // errUnmatchedQuotePath, a package-level variable: any value of its type
 function glob_errUnmatchedQuotePath(): Ref
 // errUnmatchedParenthesis, a package-level variable: any value of its type
 function glob_errUnmatchedParenthesis(): Ref
 // numIndex, a package-level variable: any value of its type
 function glob_numIndex(): Seq[Bool]
+  ensures |result| == 256
 // errInvalidToken, a package-level variable: any value of its type
 function glob_errInvalidToken(): Ref
 // filterTokens, a package-level variable: any value of its type
 function glob_filterTokens(): Seq[Bool]
+  ensures |result| == 256
 // StateTransitionTable, a package-level variable: any value of its type
 function glob_StateTransitionTable(): Seq[Seq[Int]]
+  ensures |result| == 31
 // QuoteAsciiClasses, a package-level variable: any value of its type
 function glob_QuoteAsciiClasses(): Seq[Int]
+  ensures |result| == 128
 // AsciiClasses, a package-level variable: any value of its type
 function glob_AsciiClasses(): Seq[Int]
+  ensures |result| == 128
 // ufmt_Errorf_2, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Errorf_2(a0: Seq[Int], a1: Ref)
   returns (r0: Ref)
@@ -1004,7 +1010,7 @@ method pathStateContainsValidPathToken(c: Int) returns (res0: Bool)
 method buffer_numeric(b: Ref, token: Bool) returns (res0: Ref)
 {
   var opq_via: Bool
-  var tmp18: Int
+  var tmp23: Int
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
   inhale perm(b.buffer_last) > none ==> inI8(b.buffer_last)
@@ -1018,8 +1024,8 @@ method buffer_numeric(b: Ref, token: Bool) returns (res0: Ref)
   {
     inhale inI64(b.buffer_index)
     inhale inI64(b.buffer_length)
-    tmp18 := buffer_getClasses(b, 34)
-    b.buffer_class := tmp18
+    tmp23 := buffer_getClasses(b, 34)
+    b.buffer_class := tmp23
     inhale inI8(b.buffer_class)
     if ((b.buffer_class == -1)) {
       opq_via := true
@@ -1096,7 +1102,7 @@ method buffer_getClasses(b: Ref, c: Int) returns (res0: Int)
 
 method buffer_getState(b: Ref) returns (res0: Int)
 {
-  var tmp19: Int
+  var tmp24: Int
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
   inhale perm(b.buffer_last) > none ==> inI8(b.buffer_last)
@@ -1104,8 +1110,8 @@ method buffer_getState(b: Ref) returns (res0: Int)
   inhale perm(b.buffer_class) > none ==> inI8(b.buffer_class)
   inhale inI8(b.buffer_state)
   b.buffer_last := b.buffer_state
-  tmp19 := buffer_getClasses(b, 34)
-  b.buffer_class := tmp19
+  tmp24 := buffer_getClasses(b, 34)
+  b.buffer_class := tmp24
   inhale inI8(b.buffer_class)
   if ((b.buffer_class == -1)) {
     res0 := -1
@@ -1123,7 +1129,7 @@ method buffer_getState(b: Ref) returns (res0: Int)
 method buffer_string(b: Ref, search: Int, token: Bool) returns (res0: Ref)
 {
   var opq_via: Bool
-  var tmp20: Int
+  var tmp25: Int
   inhale perm(b.buffer_length) > none ==> inI64(b.buffer_length)
   inhale perm(b.buffer_index) > none ==> inI64(b.buffer_index)
   inhale perm(b.buffer_last) > none ==> inI8(b.buffer_last)
@@ -1138,8 +1144,8 @@ method buffer_string(b: Ref, search: Int, token: Bool) returns (res0: Ref)
   {
     inhale inI64(b.buffer_index)
     inhale inI64(b.buffer_length)
-    tmp20 := buffer_getClasses(b, search)
-    b.buffer_class := tmp20
+    tmp25 := buffer_getClasses(b, search)
+    b.buffer_class := tmp25
     inhale inI8(b.buffer_class)
     if ((b.buffer_class == -1)) {
       opq_via := true
