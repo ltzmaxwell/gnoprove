@@ -812,7 +812,10 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			// A function with no body states a contract nothing checks.
 			// Calling that verified would be the worst kind of lie: it is
 			// the function a reader would most want checked.
-			if len(fd.Body) == 0 && !fd.HasAttribute(genesisAttr) {
+			// Distinguish a genuinely bodiless declaration (`func f()`) from a
+			// real empty body (`func f() {}`): an empty body has `{}` in source
+			// and MUST be emitted and checked against its postconditions.
+			if len(fd.Body) == 0 && !fd.HasAttribute(genesisAttr) && !funcHasBraces(fd, srcs[i]) {
 				t.dropped = append(t.dropped, droppedFunc{fd, srcs[i], tis[i]})
 				continue
 			}
@@ -1845,6 +1848,38 @@ func gnoDisplayName(fd *gnolang.FuncDecl) string {
 		return string(fd.Name)
 	}
 	return "(" + gnoTypeString(fd.Recv.Type) + ")." + string(fd.Name)
+}
+
+// funcHasBraces reports whether fd has a real `{ ... }` body in source,
+// distinguishing an empty-body function (`func f() {}`) from a bodiless
+// declaration (`func f()`). Checking that the declaration ends with `}` avoids
+// mistaking `struct{}` or `interface{}` in the signature for a body.
+func funcHasBraces(fd *gnolang.FuncDecl, lines []string) bool {
+	if fd == nil {
+		return false
+	}
+	sp := fd.GetSpan()
+	if sp.Pos.Line < 1 || sp.End.Line < sp.Pos.Line || sp.End.Line > len(lines) {
+		return false
+	}
+	for ln := sp.End.Line; ln >= sp.Pos.Line; ln-- {
+		s := lines[ln-1]
+		if ln == sp.End.Line && sp.End.Column > 0 && sp.End.Column <= len(s) {
+			s = s[:sp.End.Column]
+		}
+		if ln == sp.Pos.Line && sp.Pos.Column > 1 && sp.Pos.Column-1 <= len(s) {
+			s = s[sp.Pos.Column-1:]
+		}
+		if idx := strings.Index(s, "//"); idx >= 0 {
+			s = s[:idx]
+		}
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		return strings.HasSuffix(s, "}")
+	}
+	return false
 }
 
 // prevEntryFacts is retired (T286): a text scan of the -realms directory is

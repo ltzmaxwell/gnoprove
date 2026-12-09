@@ -874,6 +874,9 @@ func (t *translator) opaqueReach(files []*gnolang.FileNode, tis []*typeIndex) ma
 				case *gnolang.FuncLitExpr:
 					edge(owner, t.litKey(x)) // created here: it may run while this frame does
 				case *gnolang.CallExpr:
+					if n, ok := x.Func.(*gnolang.NameExpr); ok && n.Name == "panic" && t.ti.isBuiltin(n.GetSpan()) {
+						return x, gnolang.TRANS_SKIP // calls.go emits `assume false // panic` without evaluating args
+					}
 					callee, why := t.classifyCall(x, own, refused)
 					if why != "" && direct[owner] == "" {
 						direct[owner] = why
@@ -977,7 +980,7 @@ func (t *translator) classifyCall(call *gnolang.CallExpr, own map[string]string,
 	// A shipped clause-less assume for exactly this Go object (or an explicitly
 	// `use`d inert variadic assume from a non-realm package): the call changes
 	// nothing, so it is a library call, not an opaque one (T250).
-	if t.assumedNoop[foreignObjKey(obj)] || t.isInertVariadicAssume(obj, sig) {
+	if t.assumedNoop[foreignObjKey(obj)] || t.isInertVariadicAssume(obj, sig) || t.isInertUfmtCall(call, obj) {
 		return "", ""
 	}
 	if obj.Pkg() == t.ti.pkg {

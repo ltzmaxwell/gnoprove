@@ -393,11 +393,17 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 	// Viper has no variadic method, so the first call site would fix the
 	// shape and every other arity would be a wrong number of arguments.
 	perArity := false
+	inertUfmt := false
 	if n := t.variadicArity(call, name, len(args)); n >= 0 {
-		name = fmt.Sprintf("%s_%d", name, n)
+		if obj := t.ti.externFuncAt(call.Func.GetSpan(), calleeName(call.Func)); t.isInertUfmtCall(call, obj) {
+			name = fmt.Sprintf("%s_%d_inert", name, n)
+			inertUfmt = true
+		} else {
+			name = fmt.Sprintf("%s_%d", name, n)
+		}
 		perArity = true
 	}
-	t.stubFor(call.Func, name, len(args), call.Varg)
+	t.stubFor(call.Func, name, len(args), call.Varg, inertUfmt)
 	if t.argExprs != nil {
 		t.argExprs[call] = slices.Clone(args)
 	}

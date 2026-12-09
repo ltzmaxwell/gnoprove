@@ -1408,12 +1408,42 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
 	if inits > 1 {
 		return
 	}
+	named := func(n gnolang.Name) bool {
+		for _, inv := range invs {
+			if reWord(string(n)).MatchString(inv) {
+				return true
+			}
+		}
+		return false
+	}
 	if init == nil {
+		// If a single file declares the invariant-named package var(s), place
+		// the synthetic init in that file so genesisAssigns translates their
+		// initializers with that file's typeIndex.
+		varFile, varFiles := -1, 0
+		for i, fn := range files {
+			hasNamedVar := false
+			for _, d := range fn.Decls {
+				if vd, ok := d.(*gnolang.ValueDecl); ok && !vd.Const {
+					if slices.ContainsFunc(vd.NameExprs, func(n gnolang.NameExpr) bool { return named(n.Name) }) {
+						hasNamedVar = true
+						break
+					}
+				}
+			}
+			if hasNamedVar {
+				varFile = i
+				varFiles++
+			}
+		}
+		if varFiles == 1 {
+			initAt = varFile
+		}
 		// Line 1: no contract sits above it.
 		init = &gnolang.FuncDecl{NameExpr: gnolang.NameExpr{Name: "init"}}
 		init.Span = gnolang.Span{Pos: gnolang.Pos{Line: 1, Column: 1}, End: gnolang.Pos{Line: 1, Column: 1}}
 		init.SetAttribute(genesisAttr, true) // a body, even when empty
-		files[invAt].Decls = append(files[invAt].Decls, init)
+		files[initAt].Decls = append(files[initAt].Decls, init)
 	}
 	var head []gnolang.Stmt
 	var trees, zeros, assigned []string
@@ -1427,14 +1457,6 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
 	}
 	if !strings.Contains(objSpec, `use "avl/objects"`) {
 		objSpec = ""
-	}
-	named := func(n gnolang.Name) bool {
-		for _, inv := range invs {
-			if reWord(string(n)).MatchString(inv) {
-				return true
-			}
-		}
-		return false
 	}
 	inl := inlineFuncs(files, tis)
 	for i, fn := range files {

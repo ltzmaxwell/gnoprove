@@ -438,6 +438,25 @@ func runMutate(target string, opts mutateOptions, out io.Writer) int {
 	if gnomod, err := os.ReadFile(filepath.Join(srcDir, "gnomod.toml")); err == nil {
 		_ = os.WriteFile(filepath.Join(workDir, "gnomod.toml"), gnomod, 0o644)
 	}
+	// Preserve third-party repo domain roots when verifying the copied package in workDir.
+	if drs := detectDomainRoots(srcDir); len(drs) > 0 {
+		origGP, hadGP := os.LookupEnv("GNOPATH")
+		var extra []string
+		for _, dr := range drs {
+			extra = append(extra, dr.dir)
+		}
+		if origGP != "" {
+			extra = append(extra, origGP)
+		}
+		_ = os.Setenv("GNOPATH", strings.Join(extra, string(filepath.ListSeparator)))
+		defer func() {
+			if hadGP {
+				_ = os.Setenv("GNOPATH", origGP)
+			} else {
+				_ = os.Unsetenv("GNOPATH")
+			}
+		}()
+	}
 
 	// Step 1: verify full baseline package first (must pass before running mutants).
 	if !opts.OutputJSON {
