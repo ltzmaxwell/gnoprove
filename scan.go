@@ -1,0 +1,609 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// ScanFinding represents one zero-spec static security or gas-DoS hazard
+// detected by `gnoprove -scan` (also surfaced live by `gnoprove -lsp`).
+type ScanFinding struct {
+	RuleID   string `json:"rule_id"`
+	Severity string `json:"severity"` // HIGH, MEDIUM, LOW
+	File     string `json:"file"`
+	Line     int    `json:"line"`
+	Column   int    `json:"column,omitempty"`
+	Func     string `json:"func"`
+	Message  string `json:"message"`
+	Hint     string `json:"hint,omitempty"`
+}
+
+// ScanReport summarizes a `gnoprove -scan` run.
+type ScanReport struct {
+	Version  string        `json:"version"`
+	Target   string        `json:"target"`
+	Files    int           `json:"files"`
+	High     int           `json:"high"`
+	Medium   int           `json:"medium"`
+	Low      int           `json:"low"`
+	Findings []ScanFinding `json:"findings"`
+}
+
+// scanTarget runs zero-spec Gno smart-contract security & DoS checks over a
+// single .gno file or package directory (pure AST, sub-50ms, no Docker needed).
+func scanTarget(target string) (*ScanReport, error) {
+	info, err := os.Stat(target)
+	if err != nil {
+		return nil, fmt.Errorf("scan stat %s: %w", target, err)
+	}
+	var paths []string
+	if info.IsDir() {
+		entries, err := os.ReadDir(target)
+		if err != nil {
+			return nil, fmt.Errorf("scan readdir %s: %w", target, err)
+		}
+		for _, ent := range entries {
+			name := ent.Name()
+			if ent.IsDir() || !strings.HasSuffix(name, ".gno") ||
+				strings.HasSuffix(name, "_test.gno") ||
+				strings.HasSuffix(name, "_filetest.gno") ||
+				strings.HasSuffix(name, ".spec.gno") {
+				continue
+			}
+			paths = append(paths, filepath.Join(target, name))
+		}
+		sort.Strings(paths)
+	} else {
+		paths = []string{target}
+	}
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("scan: no non-test .gno files in %s", target)
+	}
+
+	fset := token.NewFileSet()
+	type parsed struct {
+		path string
+		file *ast.File
+	}
+	var files []parsed
+	pkgVars := map[string]bool{}
+	pkgMapOrSliceVars := map[string]bool{}
+	pkgTreeVars := map[string]bool{}
+
+	for _, p := range paths {
+		af, err := parser.ParseFile(fset, p, nil, parser.ParseComments)
+		if err != nil {
+			return nil, fmt.Errorf("scan parse %s: %w", p, err)
+		}
+		files = append(files, parsed{path: p, file: af})
+		for _, d := range af.Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok || gd.Tok != token.VAR {
+				continue
+			}
+			for _, sp := range gd.Specs {
+				vs, ok := sp.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				for i, nm := range vs.Names {
+					pkgVars[nm.Name] = true
+					if isMapOrSliceExprOrType(vs.Type, exprAt(vs.Values, i)) {
+						pkgMapOrSliceVars[nm.Name] = true
+					}
+					if isTreeExprOrType(vs.Type, exprAt(vs.Values, i)) {
+						pkgTreeVars[nm.Name] = true
+					}
+				}
+			}
+		}
+	}
+
+	rep := &ScanReport{
+		Version:  proverVersion(),
+		Target:   filepath.ToSlash(target),
+		Files:    len(files),
+		Findings: []ScanFinding{},
+	}
+
+	add := func(f ScanFinding) {
+		rep.Findings = append(rep.Findings, f)
+		switch f.Severity {
+		case "HIGH":
+			rep.High++
+		case "MEDIUM":
+			rep.Medium++
+		default:
+			rep.Low++
+		}
+	}
+
+	for _, pf := range files {
+		relFile := filepath.ToSlash(pf.path)
+		for _, d := range pf.file.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body == nil || fd.Name == nil {
+				continue
+			}
+			fnName := fd.Name.Name
+			if fd.Recv != nil && len(fd.Recv.List) > 0 {
+				if rn := recvTypeName(fd.Recv.List[0].Type); rn != "" {
+					fnName = rn + "." + fnName
+				}
+			}
+			isExported := ast.IsExported(fd.Name.Name)
+			isCrossing := hasRealmCurParam(fd)
+			hasAuthCall := bodyHasAuthCheck(fd.Body)
+			hasZeroGuard := bodyHasZeroGuard(fd.Body)
+
+			// Track comma-ok type assertions (`v, ok := x.(T)`) so they are NOT flagged.
+			safeAsserts := map[*ast.TypeAssertExpr]bool{}
+			// Track uninitialized local maps (`var m map[K]V`).
+			nilMaps := map[string]bool{}
+			writesPkgVar := false
+			firstPkgWritePos := token.NoPos
+
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.AssignStmt:
+					if len(x.Lhs) == 2 && len(x.Rhs) == 1 {
+						if ta, ok := x.Rhs[0].(*ast.TypeAssertExpr); ok {
+							safeAsserts[ta] = true
+						}
+					}
+					for _, lhs := range x.Lhs {
+						if id, ok := lhs.(*ast.Ident); ok {
+							if nilMaps[id.Name] {
+								delete(nilMaps, id.Name)
+							}
+							if pkgVars[id.Name] && !writesPkgVar {
+								writesPkgVar = true
+								firstPkgWritePos = lhs.Pos()
+							}
+						}
+						if idx, ok := lhs.(*ast.IndexExpr); ok {
+							if id, ok := idx.X.(*ast.Ident); ok && nilMaps[id.Name] {
+								pos := fset.Position(idx.Pos())
+								add(ScanFinding{
+									RuleID:   "nil_map_write_risk",
+									Severity: "HIGH",
+									File:     relFile,
+									Line:     pos.Line,
+									Column:   pos.Column,
+									Func:     fnName,
+									Message:  fmt.Sprintf("possible write to nil local map %q declared without make()", id.Name),
+									Hint:     "Initialize the map with make(map[...]) before writing keys.",
+								})
+							}
+							if id, ok := idx.X.(*ast.Ident); ok && pkgVars[id.Name] && !writesPkgVar {
+								writesPkgVar = true
+								firstPkgWritePos = idx.Pos()
+							}
+						}
+					}
+					// Rule 4: blanking error return on critical calls (`_, _ := ...` or `x, _ := ...`).
+					if len(x.Lhs) >= 2 && len(x.Rhs) == 1 {
+						if lastID, ok := x.Lhs[len(x.Lhs)-1].(*ast.Ident); ok && lastID.Name == "_" {
+							if call, ok := x.Rhs[0].(*ast.CallExpr); ok {
+								if cname := scanCallName(call); isErrorCriticalCall(cname) {
+									pos := fset.Position(call.Pos())
+									add(ScanFinding{
+										RuleID:   "unchecked_error_return",
+										Severity: "MEDIUM",
+										File:     relFile,
+										Line:     pos.Line,
+										Column:   pos.Column,
+										Func:     fnName,
+										Message:  fmt.Sprintf("ignored error return from %s()", cname),
+										Hint:     "Check and handle the returned error instead of assigning it to `_`.",
+									})
+								}
+							}
+						}
+					}
+
+				case *ast.ValueSpec:
+					if _, isMap := x.Type.(*ast.MapType); isMap && len(x.Values) == 0 {
+						for _, nm := range x.Names {
+							nilMaps[nm.Name] = true
+						}
+					}
+
+				case *ast.TypeSwitchStmt:
+					// `switch v := x.(type)` is safe.
+					if as, ok := x.Assign.(*ast.AssignStmt); ok && len(as.Rhs) == 1 {
+						if ta, ok := as.Rhs[0].(*ast.TypeAssertExpr); ok {
+							safeAsserts[ta] = true
+						}
+					}
+					if es, ok := x.Assign.(*ast.ExprStmt); ok {
+						if ta, ok := es.X.(*ast.TypeAssertExpr); ok {
+							safeAsserts[ta] = true
+						}
+					}
+
+				case *ast.TypeAssertExpr:
+					// Rule 1: unchecked single-value type assertion `v.(T)` (panics on mismatch).
+					if x.Type != nil && !safeAsserts[x] {
+						pos := fset.Position(x.Pos())
+						add(ScanFinding{
+							RuleID:   "unchecked_type_assert",
+							Severity: "HIGH",
+							File:     relFile,
+							Line:     pos.Line,
+							Column:   pos.Column,
+							Func:     fnName,
+							Message:  fmt.Sprintf("unchecked type assertion `%s` will panic if dynamic type differs", scanExprStr(fset, x)),
+							Hint:     "Use the comma-ok form `v, ok := x.(T)` or prove the dynamic type invariant with gnoprove.",
+						})
+					}
+
+				case *ast.CallExpr:
+					// Track tree/mutator calls on package-level storage variables.
+					if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+						if recvID, ok := sel.X.(*ast.Ident); ok && pkgVars[recvID.Name] {
+							if isMutatingMethod(sel.Sel.Name) && !writesPkgVar {
+								writesPkgVar = true
+								firstPkgWritePos = x.Pos()
+							}
+						}
+						// Rule 2a: unbounded avl/bptree Iterate("", "", cb) inside exported entry/Render.
+						if isExported && (sel.Sel.Name == "Iterate" || sel.Sel.Name == "ReverseIterate") && len(x.Args) == 3 {
+							if isEmptyStrLit(x.Args[0]) && isEmptyStrLit(x.Args[1]) && isUnboundedIterCb(x.Args[2]) {
+								pos := fset.Position(x.Pos())
+								add(ScanFinding{
+									RuleID:   "unbounded_iteration_dos",
+									Severity: "HIGH",
+									File:     relFile,
+									Line:     pos.Line,
+									Column:   pos.Column,
+									Func:     fnName,
+									Message:  fmt.Sprintf("unbounded full-tree %s(\"\", \"\", ...) in exported %s risks gas-limit DoS as state grows", sel.Sel.Name, fnName),
+									Hint:     "Use IterateByOffset / ReverseIterateByOffset with a capped page size or stop early on a bounded counter.",
+								})
+							}
+						}
+					}
+
+				case *ast.RangeStmt:
+					// Rule 2b: unbounded `for range` over a package-level slice/map in an exported entry.
+					if isExported {
+						if id, ok := x.X.(*ast.Ident); ok && pkgMapOrSliceVars[id.Name] && !blockHasEarlyExit(x.Body) {
+							pos := fset.Position(x.Pos())
+							add(ScanFinding{
+								RuleID:   "unbounded_iteration_dos",
+								Severity: "MEDIUM",
+								File:     relFile,
+								Line:     pos.Line,
+								Column:   pos.Column,
+								Func:     fnName,
+								Message:  fmt.Sprintf("unbounded loop over package-level collection %q in exported %s without break/pagination", id.Name, fnName),
+								Hint:     "Bound iteration with a page offset/limit or prove collection size is statically bounded.",
+							})
+						}
+					}
+
+				case *ast.BinaryExpr:
+					// Rule 5: integer division/modulo by non-constant without zero guard.
+					if (x.Op == token.QUO || x.Op == token.REM) && !isNonZeroConst(x.Y) && !hasZeroGuard {
+						pos := fset.Position(x.Pos())
+						add(ScanFinding{
+							RuleID:   "unguarded_div_zero",
+							Severity: "MEDIUM",
+							File:     relFile,
+							Line:     pos.Line,
+							Column:   pos.Column,
+							Func:     fnName,
+							Message:  fmt.Sprintf("division/modulo by non-constant `%s` with no zero check in %s", scanExprStr(fset, x.Y), fnName),
+							Hint:     "Guard divisor != 0 before dividing or verify with `gnoprove -verify -vacuity` + `// @ nopanic`.",
+						})
+					}
+				}
+				return true
+			})
+
+			// Rule 6: exported crossing function mutates package state with no visible caller/auth check.
+			if isExported && isCrossing && writesPkgVar && !hasAuthCall {
+				pos := fset.Position(firstPkgWritePos)
+				add(ScanFinding{
+					RuleID:   "unauthenticated_state_write",
+					Severity: "MEDIUM",
+					File:     relFile,
+					Line:     pos.Line,
+					Column:   pos.Column,
+					Func:     fnName,
+					Message:  fmt.Sprintf("exported crossing function %s mutates package state with no visible caller/authorization check", fnName),
+					Hint:     "Verify caller identity (e.g. `cur.Previous().Address()`, `ownable.AssertOwnedBy`, `accesscontrol.HasRole`) or add a `// @ rule` authorization contract.",
+				})
+			}
+		}
+	}
+
+	sort.Slice(rep.Findings, func(i, j int) bool {
+		if rep.Findings[i].File != rep.Findings[j].File {
+			return rep.Findings[i].File < rep.Findings[j].File
+		}
+		if rep.Findings[i].Line != rep.Findings[j].Line {
+			return rep.Findings[i].Line < rep.Findings[j].Line
+		}
+		return rep.Findings[i].RuleID < rep.Findings[j].RuleID
+	})
+	return rep, nil
+}
+
+func exprAt(xs []ast.Expr, i int) ast.Expr {
+	if i < len(xs) {
+		return xs[i]
+	}
+	return nil
+}
+
+func isMapOrSliceExprOrType(typ ast.Expr, val ast.Expr) bool {
+	switch typ.(type) {
+	case *ast.MapType, *ast.ArrayType:
+		return true
+	}
+	if cl, ok := val.(*ast.CompositeLit); ok {
+		switch cl.Type.(type) {
+		case *ast.MapType, *ast.ArrayType:
+			return true
+		}
+	}
+	if call, ok := val.(*ast.CallExpr); ok {
+		if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "make" && len(call.Args) > 0 {
+			switch call.Args[0].(type) {
+			case *ast.MapType, *ast.ArrayType:
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isTreeExprOrType(typ ast.Expr, val ast.Expr) bool {
+	if call, ok := val.(*ast.CallExpr); ok {
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+			if sel.Sel.Name == "NewTree" || strings.HasPrefix(sel.Sel.Name, "NewBPTree") {
+				return true
+			}
+		}
+	}
+	if se, ok := typ.(*ast.StarExpr); ok {
+		typ = se.X
+	}
+	if sel, ok := typ.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Tree" || sel.Sel.Name == "BPTree") {
+		return true
+	}
+	return false
+}
+
+func hasRealmCurParam(fd *ast.FuncDecl) bool {
+	if fd.Type == nil || fd.Type.Params == nil || len(fd.Type.Params.List) == 0 {
+		return false
+	}
+	first := fd.Type.Params.List[0]
+	id, ok := first.Type.(*ast.Ident)
+	return ok && id.Name == "realm"
+}
+
+func bodyHasAuthCheck(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			nm := strings.ToLower(x.Sel.Name)
+			if nm == "previous" || nm == "origincaller" || nm == "assertorigincall" ||
+				nm == "ownedby" || nm == "assertownedby" || nm == "assertcallerisowner" ||
+				nm == "hasrole" || nm == "hasaccount" || nm == "isadmin" || nm == "assertadmin" ||
+				strings.Contains(nm, "owner") || strings.Contains(nm, "auth") || strings.Contains(nm, "admin") {
+				found = true
+				return false
+			}
+		case *ast.Ident:
+			nm := strings.ToLower(x.Name)
+			if strings.HasPrefix(nm, "assertis") || strings.HasPrefix(nm, "assertowner") ||
+				strings.HasPrefix(nm, "onlyowner") || strings.HasPrefix(nm, "requireowner") ||
+				strings.HasPrefix(nm, "checkauth") || strings.HasPrefix(nm, "isadmin") {
+				found = true
+				return false
+			}
+		}
+		return true
+	})
+	return found
+}
+
+func bodyHasZeroGuard(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		be, ok := n.(*ast.BinaryExpr)
+		if !ok {
+			return true
+		}
+		if be.Op == token.EQL || be.Op == token.NEQ || be.Op == token.GTR || be.Op == token.LEQ || be.Op == token.LSS || be.Op == token.GEQ {
+			if isZeroLit(be.X) || isZeroLit(be.Y) {
+				found = true
+				return false
+			}
+		}
+		return true
+	})
+	return found
+}
+
+func isZeroLit(e ast.Expr) bool {
+	b, ok := e.(*ast.BasicLit)
+	return ok && b.Kind == token.INT && b.Value == "0"
+}
+
+func isNonZeroConst(e ast.Expr) bool {
+	b, ok := e.(*ast.BasicLit)
+	return ok && b.Kind == token.INT && b.Value != "0"
+}
+
+func isEmptyStrLit(e ast.Expr) bool {
+	b, ok := e.(*ast.BasicLit)
+	return ok && b.Kind == token.STRING && (b.Value == `""` || b.Value == "``")
+}
+
+// isUnboundedIterCb reports whether an avl/bptree Iterate callback literal
+// never returns `true` (meaning it unconditionally traverses the entire tree).
+func isUnboundedIterCb(e ast.Expr) bool {
+	fl, ok := e.(*ast.FuncLit)
+	if !ok || fl.Body == nil {
+		return false
+	}
+	returnsNonFalse := false
+	ast.Inspect(fl.Body, func(n ast.Node) bool {
+		ret, ok := n.(*ast.ReturnStmt)
+		if !ok {
+			return true
+		}
+		if len(ret.Results) == 1 {
+			if id, ok := ret.Results[0].(*ast.Ident); ok && id.Name == "false" {
+				return true
+			}
+			returnsNonFalse = true
+			return false
+		}
+		return true
+	})
+	return !returnsNonFalse
+}
+
+func blockHasEarlyExit(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		switch x := n.(type) {
+		case *ast.BranchStmt:
+			if x.Tok == token.BREAK {
+				found = true
+				return false
+			}
+		case *ast.ReturnStmt:
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func isMutatingMethod(name string) bool {
+	switch name {
+	case "Set", "Remove", "Delete", "Add", "Append", "Push", "Pop", "Clear", "Reset", "Transfer", "Mint", "Burn":
+		return true
+	}
+	return false
+}
+
+func scanCallName(call *ast.CallExpr) string {
+	switch f := call.Fun.(type) {
+	case *ast.Ident:
+		return f.Name
+	case *ast.SelectorExpr:
+		return f.Sel.Name
+	}
+	return ""
+}
+
+func isErrorCriticalCall(name string) bool {
+	switch name {
+	case "SendCoins", "IssueCoin", "RemoveCoin", "Transfer", "TransferFrom", "Approve", "Mint", "Burn",
+		"SpendAllowance", "GrantRole", "RevokeRole", "TransferOwnership", "Set", "Remove":
+		return true
+	}
+	return strings.HasPrefix(name, "Parse") || strings.HasPrefix(name, "Convert") || strings.HasPrefix(name, "Decode")
+}
+
+func scanExprStr(fset *token.FileSet, e ast.Expr) string {
+	var b strings.Builder
+	// Short one-line rendering using types2str fallback or ast formatting.
+	if ta, ok := e.(*ast.TypeAssertExpr); ok {
+		fmt.Fprintf(&b, "%s.(%s)", scanExprStr(fset, ta.X), types2str(ta.Type))
+		return b.String()
+	}
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Name
+	case *ast.SelectorExpr:
+		return scanExprStr(fset, x.X) + "." + x.Sel.Name
+	default:
+		return types2str(e)
+	}
+}
+
+// runScan executes `gnoprove -scan` and renders CLI, JSON, or SARIF 2.1.0 output.
+func runScan(target string, asJSON, asSARIF bool, out io.Writer) int {
+	rep, err := scanTarget(target)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "gnoprove -scan: %v\n", err)
+		return 2
+	}
+	if asJSON {
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(rep)
+		if rep.High > 0 {
+			return 1
+		}
+		return 0
+	}
+	if asSARIF {
+		var diags []jsonDiagnostic
+		for _, f := range rep.Findings {
+			diags = append(diags, jsonDiagnostic{
+				File:     f.File,
+				Line:     f.Line,
+				Func:     f.Func,
+				Rule:     f.RuleID,
+				Kind:     f.RuleID,
+				Category: f.RuleID,
+				Message:  fmt.Sprintf("[%s] %s", f.Severity, f.Message),
+				Hint:     f.Hint,
+			})
+		}
+		jr := jsonReport{
+			Version:     rep.Version,
+			Input:       rep.Target,
+			Verdict:     "scanned",
+			Diagnostics: diags,
+		}
+		_ = writeStructuredReport(out, jr, true)
+		if rep.High > 0 {
+			return 1
+		}
+		return 0
+	}
+
+	fmt.Fprintf(out, "gnoprove -scan %s (%d file(s)): %d finding(s) [%d HIGH, %d MEDIUM, %d LOW]\n",
+		rep.Target, rep.Files, len(rep.Findings), rep.High, rep.Medium, rep.Low)
+	for _, f := range rep.Findings {
+		fmt.Fprintf(out, "  %-6s  %s:%d  %-20s  [%s]  %s\n",
+			f.Severity, filepath.Base(f.File), f.Line, f.Func, f.RuleID, f.Message)
+		if f.Hint != "" {
+			fmt.Fprintf(out, "          hint: %s\n", f.Hint)
+		}
+	}
+	if rep.High > 0 {
+		return 1
+	}
+	return 0
+}
