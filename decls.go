@@ -363,6 +363,7 @@ func analysePasses(mk func() *translator, files []*gnolang.FileNode, names []str
 
 	second := mk()
 	second.fieldSel = fieldSelectedTypes(tis)
+	second.pkgRefused = refused
 	second.reentReach = reach
 	second.opaqueSet = opaque
 	second.globalNeed, second.globalWrit, second.escapes, second.invReq, second.reContract, second.invKeep = need, writes, maps.Clone(escapes), invReq, reContract, invKeep
@@ -1973,6 +1974,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// before the body is translated: every read of it has to go through the
 	// cell, including reads that come before the & textually.
 	t.boxed = map[string]string{}
+	t.cellAllocObj = map[types.Object]bool{}
 	t.boxedStruct = map[string]string{}
 	t.boxCell = map[string]string{}
 	t.boxAlias = map[string]string{}
@@ -2117,6 +2119,14 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// header's bounds can only be read AFTER the author has granted the
 	// permission to read them.
 	var arrayFacts, sliceFacts, pointerFacts []string
+	if fd.IsMethod && fd.Recv.Name != "" && fd.Recv.Name != "_" {
+		if n := t.arrayLenOfExpr(fd.Recv.Type); n >= 0 {
+			rn := ident(string(fd.Recv.Name))
+			arrayFacts = append(arrayFacts,
+				fmt.Sprintf("requires |%s| == %d", rn, n),
+				fmt.Sprintf("ensures  |%s| == %d", rn, n))
+		}
+	}
 	for _, p := range fd.Type.Params {
 		pn := ident(string(p.Name))
 		if isSliceType(t.ti.at(p.Type.GetSpan())) {
@@ -2124,7 +2134,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				fmt.Sprintf("requires %s.slice_len >= 0 && %s.slice_off >= 0 && %s.slice_len <= %s.slice_cap",
 					pn, pn, pn, pn))
 		}
-		if n := arrayLenOf(p.Type); n >= 0 {
+		if n := t.arrayLenOfExpr(p.Type); n >= 0 {
 			arrayFacts = append(arrayFacts,
 				fmt.Sprintf("requires |%s| == %d", pn, n),
 				fmt.Sprintf("ensures  |%s| == %d", pn, n))
@@ -2146,7 +2156,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		}
 	}
 	for i, r := range fd.Type.Results {
-		if n := arrayLenOf(r.Type); n >= 0 {
+		if n := t.arrayLenOfExpr(r.Type); n >= 0 {
 			arrayFacts = append(arrayFacts,
 				fmt.Sprintf("ensures  |%s| == %d", t.resultName(fd, i), n))
 		}
@@ -2553,7 +2563,7 @@ func (t *translator) funcAliases(fd *gnolang.FuncDecl) (map[string]string, map[g
 // since a call to it would prove nothing about its results.
 func (t *translator) fitDecl(f fitReq) string {
 	c, g := f.contract, f.fn
-	pnames, ptypes := t.contractParams[c], t.contractTypes[c]
+	pnames, ptypes := slices.Clone(t.contractParams[c]), slices.Clone(t.contractTypes[c])
 	var params, results, clauses []string
 	// A method value's receiver leads, bound to `self` in C's clauses on it.
 	if recv := t.fitRecv[f]; recv != nil {
@@ -2563,6 +2573,27 @@ func (t *translator) fitDecl(f fitReq) string {
 		}
 		pnames = append([]string{"self"}, pnames...)
 		ptypes = append([]string{t.viperOf(recv)}, ptypes...)
+	}
+	if t.topParam[g] {
+		topName := "top"
+		if slices.Contains(pnames, topName) {
+			topName = "top_f"
+		}
+		pnames = append(pnames, topName)
+		ptypes = append(ptypes, "Int")
+	}
+	clauses = append(clauses, t.globalClauses(g)...)
+	if len(t.invariants) > 0 && t.methodCarriesInvariant(g) {
+		var pkg *types.Package
+		if t.ti != nil {
+			pkg = t.ti.pkg
+		}
+		sc := &specScope{names: map[string]types.Type{}, pkg: pkg}
+		for _, inv := range t.invariants {
+			if req := t.specClause("requires "+inv, sc, nil); strings.TrimSpace(req) != "" {
+				clauses = append(clauses, req, t.specClause("ensures "+inv, sc, nil))
+			}
+		}
 	}
 	for i := range pnames {
 		params = append(params, pnames[i]+": "+ptypes[i])

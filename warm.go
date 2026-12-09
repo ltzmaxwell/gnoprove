@@ -170,8 +170,16 @@ func ensureWarmContainer(img, z3dir string) (string, int, error) {
 		return "", 0, err
 	}
 
-	// Clear any stale/exited container with the same name before starting fresh.
+	// Clear any stale/exited container with the same name and wait for
+	// Docker's async --rm teardown to finish before starting fresh.
 	_ = exec.Command("docker", "rm", "-f", name).Run()
+	for waitEnd := time.Now().Add(5 * time.Second); time.Now().Before(waitEnd); {
+		if err := exec.Command("docker", "inspect", name).Run(); err != nil {
+			break
+		}
+		_ = exec.Command("docker", "rm", "-f", name).Run()
+		time.Sleep(250 * time.Millisecond)
+	}
 
 	args := []string{
 		"run", "-d", "--rm",
@@ -253,55 +261,65 @@ func buildWarmPayload(z3dir string, extra []string, vpr []byte) []byte {
 }
 
 func runWarmSilicon(vprPath string, vpr []byte, z3dir string, extra ...string) siliconResult {
-	name, port, err := ensureWarmContainer(image, z3dir)
-	if err != nil {
-		return siliconResult{code: -1, stderr: err.Error(), text: err.Error(), z3: z3dir}
-	}
-	// Replace any reference to /work/<file> in extra? None currently; extra only carries flags.
 	payload := buildWarmPayload(z3dir, extra, vpr)
-
-	ctx, cancel := context.WithTimeout(context.Background(), siliconLimit())
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/verify", port), bytes.NewReader(payload))
-	if err != nil {
-		return siliconResult{code: -1, stderr: err.Error(), text: err.Error(), z3: z3dir}
-	}
-	req.Header.Set("Content-Type", "text/plain; charset=utf-8")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			// Kill the hung warm container so subsequent runs start clean.
-			_ = exec.Command("docker", "rm", "-f", name).Run()
-			return siliconResult{
-				code:     -1,
-				timedOut: true,
-				text:     "Interaction with prover timed out after " + siliconLimit().String() + "\n",
-				stderr:   err.Error(),
-				z3:       z3dir,
-			}
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		name, port, err := ensureWarmContainer(image, z3dir)
+		if err != nil {
+			return siliconResult{code: -1, stderr: err.Error(), text: err.Error(), z3: z3dir}
 		}
-		return siliconResult{code: -1, stderr: err.Error(), text: err.Error(), z3: z3dir}
+		ctx, cancel := context.WithTimeout(context.Background(), siliconLimit())
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d/verify", port), bytes.NewReader(payload))
+		if err != nil {
+			cancel()
+			return siliconResult{code: -1, stderr: err.Error(), text: err.Error(), z3: z3dir}
+		}
+		req.Header.Set("Content-Type", "text/plain; charset=utf-8")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			cancel()
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				// Kill the hung warm container so subsequent runs start clean.
+				_ = exec.Command("docker", "rm", "-f", name).Run()
+				return siliconResult{
+					code:     -1,
+					timedOut: true,
+					text:     "Interaction with prover timed out after " + siliconLimit().String() + "\n",
+					stderr:   err.Error(),
+					z3:       z3dir,
+				}
+			}
+			// A long warm session can OOM/crash the JVM mid-request (EOF / reset).
+			// Tear down the dead container and retry once in a fresh warm container.
+			lastErr = err
+			_ = exec.Command("docker", "rm", "-f", name).Run()
+			continue
+		}
+		raw, readErr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		cancel()
+		if readErr != nil {
+			lastErr = readErr
+			_ = exec.Command("docker", "rm", "-f", name).Run()
+			continue
+		}
+		if resp.StatusCode != 200 {
+			msg := fmt.Sprintf("warm silicon HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+			return siliconResult{code: -1, stderr: msg, text: msg, z3: z3dir}
+		}
+		r, err := parseWarmResponse(raw)
+		if err != nil {
+			return siliconResult{code: -1, stderr: err.Error(), text: err.Error(), z3: z3dir}
+		}
+		// Rewrite temporary container path `/tmp/warm_<n>.vpr` back to the caller's basename
+		// so line/file diagnostics match cold docker runs identically.
+		base := filepath.Base(vprPath)
+		r.text = rewriteWarmTempName(r.text, base)
+		r.stderr = rewriteWarmTempName(r.stderr, base)
+		r.z3 = z3dir
+		return r
 	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return siliconResult{code: -1, stderr: err.Error(), text: err.Error(), z3: z3dir}
-	}
-	if resp.StatusCode != 200 {
-		msg := fmt.Sprintf("warm silicon HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
-		return siliconResult{code: -1, stderr: msg, text: msg, z3: z3dir}
-	}
-	r, err := parseWarmResponse(raw)
-	if err != nil {
-		return siliconResult{code: -1, stderr: err.Error(), text: err.Error(), z3: z3dir}
-	}
-	// Rewrite temporary container path `/tmp/warm_<n>.vpr` back to the caller's basename
-	// so line/file diagnostics match cold docker runs identically.
-	base := filepath.Base(vprPath)
-	r.text = rewriteWarmTempName(r.text, base)
-	r.stderr = rewriteWarmTempName(r.stderr, base)
-	r.z3 = z3dir
-	return r
+	return siliconResult{code: -1, stderr: lastErr.Error(), text: lastErr.Error(), z3: z3dir}
 }
 
 func rewriteWarmTempName(s, base string) string {

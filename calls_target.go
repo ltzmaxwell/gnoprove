@@ -861,8 +861,10 @@ type fitReq struct{ contract, fn string }
 // pkgFuncNamed is the Viper name of the package function x names, or "".
 func (t *translator) pkgFuncNamed(x *gnolang.NameExpr) string {
 	name := ident(string(x.Name))
-	if t.locals[string(x.Name)] || !t.declared[name] || t.pure[name] ||
-		t.ti.externFuncAt(x.GetSpan(), string(x.Name)) != nil {
+	if t.locals[string(x.Name)] || !t.declared[name] || t.pure[name] {
+		return ""
+	}
+	if fn := t.ti.externFuncAt(x.GetSpan(), string(x.Name)); fn != nil && (t.ti.pkg == nil || fn.Pkg() != t.ti.pkg) {
 		return ""
 	}
 	if _, ok := nonNil(t.ti.at(x.GetSpan())).(*types.Signature); !ok {

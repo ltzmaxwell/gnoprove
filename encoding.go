@@ -897,6 +897,22 @@ func arrayLenOf(expr gnolang.Expr) int64 {
 	return n
 }
 
+// arrayLenOfExpr reads the length out of a syntactic array type expression OR
+// a named type whose underlying Go type is an array (e.g. `type u256 [4]uint64`).
+func (t *translator) arrayLenOfExpr(expr gnolang.Expr) int64 {
+	if n := arrayLenOf(expr); n >= 0 {
+		return n
+	}
+	if t.ti != nil && expr != nil {
+		if typ := t.ti.at(expr.GetSpan()); typ != nil {
+			if arr, ok := nonNil(typ).Underlying().(*types.Array); ok {
+				return arr.Len()
+			}
+		}
+	}
+	return -1
+}
+
 // basicTags gives every basic kind a fixed negative tag of its own: the VM
 // tells int from int64 at an assertion and at ==. byte and rune are aliases.
 var basicTags = map[string]int{

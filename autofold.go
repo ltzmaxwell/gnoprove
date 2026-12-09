@@ -220,6 +220,7 @@ func applyAutoFold(vpr string) string {
 		}
 		if strings.Contains(newBody, "while (") {
 			newBody = carryPredFieldsInLoops(head, newBody, chosen, preds)
+			newBody = unfoldQuantifiedLoopPreds(newBody, preds)
 		}
 		if newHead == head && newBody == body {
 			continue
@@ -492,4 +493,169 @@ func carryPredFieldsInLoops(head, body string, chosen []autoFoldPred, preds map[
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// reRangeElemAssign matches the loop-top element binding of a slice range
+// (`v := aloc(...).elem_Ref`) or map range (`v := <map>.map_...[k]`).
+var reRangeElemAssign = regexp.MustCompile(`^([A-Za-z_]\w*)\s*:=\s*(?:aloc\(.+\)\.elem_Ref|.+\.map_[A-Za-z0-9_]+\[.+\])$`)
+
+// unfoldQuantifiedLoopPreds automatically inserts matching `unfold`/`fold`
+// statements around a range loop's element variable when the loop invariant
+// holds a quantified bodied predicate (e.g. `forall k :: ... ==> acc(RowSlice(viewRef(s)[k]), 1/2)`
+// or `forall qk :: ... ==> acc(QuerySlice(m[qk]))`), the loop body binds that
+// element to a local variable and reads through it, and does not already
+// manually unfold/fold the predicate or reassign the element variable.
+func unfoldQuantifiedLoopPreds(body string, preds map[string][]string) string {
+	if len(preds) == 0 {
+		return body
+	}
+	lines := strings.Split(body, "\n")
+	for i := 0; i < len(lines); i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if !strings.HasPrefix(trimmed, "while (") {
+			continue
+		}
+		// Find opening `{` of the while loop and scan its invariants.
+		openIdx := -1
+		var quantPreds []autoFoldPred
+		for j := i + 1; j < len(lines); j++ {
+			t := strings.TrimSpace(lines[j])
+			if t == "{" {
+				openIdx = j
+				break
+			}
+			if !strings.HasPrefix(t, "invariant ") || !strings.Contains(t, "forall ") {
+				continue
+			}
+			for pname := range preds {
+				if strings.Contains(body, "unfold "+pname+"(") ||
+					strings.Contains(body, "unfold acc("+pname+"(") {
+					continue
+				}
+				share, found := findQuantPredInLine(t, pname)
+				if found {
+					quantPreds = append(quantPreds, autoFoldPred{name: pname, share: share})
+				}
+			}
+		}
+		if openIdx < 0 || len(quantPreds) == 0 {
+			continue
+		}
+		// Find matching closing `}` of this while loop.
+		depth := 0
+		closeIdx := -1
+		for j := openIdx; j < len(lines); j++ {
+			depth += strings.Count(lines[j], "{") - strings.Count(lines[j], "}")
+			if depth == 0 {
+				closeIdx = j
+				break
+			}
+		}
+		if closeIdx <= openIdx {
+			continue
+		}
+		// Look at the top statements of the loop body for a range-element binding.
+		bindIdx := -1
+		elemVar := ""
+		limit := openIdx + 5
+		if limit > closeIdx {
+			limit = closeIdx
+		}
+		for j := openIdx + 1; j < limit; j++ {
+			t := strings.TrimSpace(lines[j])
+			if m := reRangeElemAssign.FindStringSubmatch(t); m != nil {
+				bindIdx = j
+				elemVar = m[1]
+				break
+			}
+		}
+		if bindIdx < 0 || elemVar == "" {
+			continue
+		}
+		// Refuse if elemVar is reassigned later inside the loop body.
+		reassigned := false
+		assignPrefix := elemVar + " :="
+		for j := bindIdx + 1; j < closeIdx; j++ {
+			if strings.HasPrefix(strings.TrimSpace(lines[j]), assignPrefix) {
+				reassigned = true
+				break
+			}
+		}
+		if reassigned {
+			continue
+		}
+		// Only unfold predicates whose fields/slice accesses are actually used on elemVar.
+		loopText := strings.Join(lines[bindIdx+1:closeIdx], "\n")
+		if !strings.Contains(loopText, elemVar+".") && !strings.Contains(loopText, ", "+elemVar+")") && !strings.Contains(loopText, "("+elemVar+")") {
+			continue
+		}
+		var active []autoFoldPred
+		for _, qp := range quantPreds {
+			qp.args = elemVar
+			active = append(active, qp)
+		}
+		// Rebuild lines with `unfold` right after bindIdx, `fold` before early
+		// `goto ret_end` / `goto brk*` inside the loop, and `fold` before closeIdx.
+		bindIndent := lines[bindIdx][:len(lines[bindIdx])-len(strings.TrimLeft(lines[bindIdx], " \t"))]
+		var rebuilt []string
+		for j := 0; j < len(lines); j++ {
+			if j == closeIdx {
+				for k := len(active) - 1; k >= 0; k-- {
+					rebuilt = append(rebuilt, bindIndent+active[k].stmt("fold"))
+				}
+			}
+			if j > bindIdx && j < closeIdx {
+				tr := strings.TrimSpace(lines[j])
+				if tr == "goto ret_end" || strings.HasPrefix(tr, "goto brk") {
+					gIndent := lines[j][:len(lines[j])-len(strings.TrimLeft(lines[j], " \t"))]
+					for k := len(active) - 1; k >= 0; k-- {
+						rebuilt = append(rebuilt, gIndent+active[k].stmt("fold"))
+					}
+				}
+			}
+			rebuilt = append(rebuilt, lines[j])
+			if j == bindIdx {
+				for _, p := range active {
+					rebuilt = append(rebuilt, bindIndent+p.stmt("unfold"))
+				}
+			}
+		}
+		lines = rebuilt
+		i = closeIdx + len(active)*2
+	}
+	return strings.Join(lines, "\n")
+}
+
+// findQuantPredInLine checks whether a `forall` invariant line grants
+// `acc(pname(...), share)` or `pname(...)` and returns its share ("" for write).
+func findQuantPredInLine(line, pname string) (string, bool) {
+	if idx := strings.Index(line, "acc("+pname+"("); idx >= 0 {
+		rest := line[idx+len("acc("):]
+		closeCall := parenClose(rest, len(pname))
+		if closeCall < 0 {
+			return "", false
+		}
+		after := strings.TrimSpace(rest[closeCall+1:])
+		if strings.HasPrefix(after, ")") {
+			return "", true
+		}
+		if strings.HasPrefix(after, ",") {
+			after = strings.TrimSpace(after[1:])
+			if closeAcc := strings.IndexByte(after, ')'); closeAcc > 0 {
+				return strings.TrimSpace(after[:closeAcc]), true
+			}
+		}
+		return "", false
+	}
+	if idx := strings.Index(line, pname+"("); idx >= 0 {
+		// Ensure it's not part of a longer identifier.
+		if idx > 0 {
+			ch := line[idx-1]
+			if (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' {
+				return "", false
+			}
+		}
+		return "", true
+	}
+	return "", false
 }

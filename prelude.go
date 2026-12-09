@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"go/types"
 	"math/big"
+	"os"
 	"slices"
 	"strings"
 
@@ -502,7 +503,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	saveLitOuter := t.litOuter
 	t.litOuter = outer
 	saveRefAlias := t.refAlias
-	saveBoxed, saveBoxedStruct := t.boxed, t.boxedStruct
+	saveBoxed, saveBoxedStruct, saveCellAllocObj := t.boxed, t.boxedStruct, t.cellAllocObj
 	saveBoxCell, saveBoxAlias := t.boxCell, t.boxAlias
 	saveBoxedArr, saveArrCell, saveArrWhy := t.boxedArr, t.arrCell, t.arrWhy
 	litArr := map[string]boxArr{}
@@ -535,7 +536,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.refTempAlias = map[string]string{}
 	t.litDepth++
 	t.rename, t.locals = map[string]string{}, map[string]bool{}
-	t.boxed, t.boxedStruct = map[string]string{}, map[string]string{}
+	t.boxed, t.boxedStruct, t.cellAllocObj = map[string]string{}, map[string]string{}, map[types.Object]bool{}
 	t.boxCell = map[string]string{}
 	t.boxAlias = map[string]string{}
 	t.refAlias = map[string]string{}
@@ -634,6 +635,9 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		ctxRen[cn] = name
 		t.locals[name] = true
 		t.types[name] = ctype
+		if gt := t.contractGo[contract][cn]; gt != nil {
+			t.localGo[name] = append(t.localGo[name], gt)
+		}
 		params = append(params, fmt.Sprintf("%s: %s", name, ctype))
 	}
 	var shapeParams []string
@@ -834,6 +838,18 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	// a named function's contract gains (T123): permission to every package
 	// variable its body reads or writes, with the same shares.
 	lit = append(lit, t.globalClauses(name)...)
+	if use, full := t.litLedgerUse(x.Body); use {
+		share := ", wildcard"
+		if full {
+			share = ""
+		}
+		if !holdsAccShare(lit, "requires", "Bank()", strings.TrimPrefix(share, ", ")) {
+			lit = append(lit, "requires acc(Bank()"+share+")")
+		}
+		if !holdsAccShare(lit, "ensures", "Bank()", strings.TrimPrefix(share, ", ")) {
+			lit = append(lit, "ensures acc(Bank()"+share+")")
+		}
+	}
 	if contract == "" && !crossing {
 		var realmOrder []string
 		realmExpr := map[string]string{}
@@ -881,7 +897,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.litOuter = saveLitOuter
 	t.top, t.topEntry = saveTop, saveTopEntry
 	t.refAlias = saveRefAlias
-	t.boxed, t.boxedStruct = saveBoxed, saveBoxedStruct
+	t.boxed, t.boxedStruct, t.cellAllocObj = saveBoxed, saveBoxedStruct, saveCellAllocObj
 	t.boxCell, t.boxAlias = saveBoxCell, saveBoxAlias
 	t.boxedArr, t.arrCell, t.arrWhy = saveBoxedArr, saveArrCell, saveArrWhy
 	t.loopSpec, t.loopNames = saveLoopSpec, saveLoopNames
@@ -1350,6 +1366,25 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
 				invs = append(invs, clause)
 				if invAt < 0 {
 					invAt = i
+				}
+			}
+		}
+	}
+	if sidecarSpecFlag != "" {
+		if raw, err := os.ReadFile(sidecarSpecFlag); err == nil {
+			for _, line := range strings.Split(string(raw), "\n") {
+				// Package-level invariants sit at column 0 (matching inline srcs above);
+				// indented `// @ invariant` lines inside stub loop bodies are loop invariants.
+				rest, ok := strings.CutPrefix(line, "// @")
+				if !ok {
+					continue
+				}
+				clause, ok := strings.CutPrefix(strings.TrimSpace(rest), "invariant ")
+				if ok && typeInvRe.FindStringSubmatch(strings.TrimSpace(clause)) == nil {
+					invs = append(invs, clause)
+					if invAt < 0 {
+						invAt = 0
+					}
 				}
 			}
 		}

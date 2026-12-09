@@ -48,8 +48,19 @@ func (t *translator) stubFor(fn gnolang.Expr, name string, argc int, spread bool
 	}
 	// A shipped clause-less assume for this Go object promises nothing
 	// about the heap: the stub keeps that contract, so nothing is
-	// forgotten after the call (T250).
+	// forgotten after the call (T250). An explicitly `use`d clause-less
+	// variadic assume for a non-realm library whose params and results
+	// are all immutable basic values (e.g. md.Link) qualifies by the same
+	// argument: no reference crosses the boundary and import cycles forbid
+	// touching the caller's package globals.
 	noop := t.adoptClauselessAssume(obj)
+	if !noop && t.isInertVariadicAssume(obj, sig) {
+		noop = true
+		if t.assumedNoop == nil {
+			t.assumedNoop = map[string]bool{}
+		}
+		t.assumedNoop[foreignObjKey(obj)] = true
+	}
 	if !noop {
 		t.noteDynamic(name, sig)
 	}
@@ -220,6 +231,47 @@ func clauselessSignatureMatches(decl string, sig *types.Signature) bool {
 func isStringBasic(t types.Type) bool {
 	b, ok := t.(*types.Basic)
 	return ok && b.Kind() == types.String
+}
+
+// isInertVariadicAssume reports whether obj is an explicitly `use`d
+// clause-less variadic assume from a non-realm package whose parameters and
+// results are all immutable basic values. Both stubFor and opaque.classifyCall
+// share this predicate so the two passes never disagree.
+func (t *translator) isInertVariadicAssume(obj *types.Func, sig *types.Signature) bool {
+	return obj != nil && obj.Pkg() != nil &&
+		!strings.Contains(obj.Pkg().Path(), "/r/") &&
+		t.assumedVariadic[t.viperForeignName(obj)] &&
+		clauselessVariadicSigInert(sig)
+}
+
+// clauselessVariadicSigInert reports whether a package-level variadic
+// signature passes and returns only immutable basic values (no pointers,
+// slices, maps, interfaces, structs, or function values).
+func clauselessVariadicSigInert(sig *types.Signature) bool {
+	if sig == nil || sig.Recv() != nil || !sig.Variadic() {
+		return false
+	}
+	params := sig.Params()
+	for i := 0; i < params.Len(); i++ {
+		pt := params.At(i).Type()
+		if i == params.Len()-1 {
+			sl, ok := pt.(*types.Slice)
+			if !ok {
+				return false
+			}
+			pt = sl.Elem()
+		}
+		if _, ok := pt.(*types.Basic); !ok {
+			return false
+		}
+	}
+	results := sig.Results()
+	for i := 0; i < results.Len(); i++ {
+		if _, ok := results.At(i).Type().(*types.Basic); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func typeQualifier(p *types.Package) string {

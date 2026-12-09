@@ -45,6 +45,9 @@ type specScope struct {
 	// Go name -> the name renameShadowing gave a parameter shadowing a
 	// package function: the contract means the parameter, as the body does.
 	renamed map[string]string
+	// True while translating a predicate body (which has no method-entry
+	// parameter-bounds inhale, so acc(slice) carries slice header bounds).
+	inPred bool
 	// Quantifier variables: never a body local, even in a ghost statement.
 	bound map[string]bool
 }

@@ -283,10 +283,10 @@ func forgetOrder(vpr, inner string) string {
 	return b.String()
 }
 
-// TestFnvalueSliceSliceForget pins that a slice-of-slice argument forgets the
-// inner backing arrays before the inner headers, then takes the arrays back
-// with unknown values: the caller keeps its own structure, so a handler
-// writing rs[0][0] still changes what the caller's alias reads.
+// TestFnvalueSliceSliceForget pins that a slice-of-slice argument forgets its
+// outer elements, then forgets every inner backing array type-wide with perm()
+// (matching T331's type-wide pointee forget, avoiding non-injective per-slot
+// write when two slots alias one inner slice).
 func TestFnvalueSliceSliceForget(t *testing.T) {
 	const src = "package demo\n\n" +
 		"// @ ensures result == 0\nfunc run(cb func(rs [][]int)) (res int) {\n" +
@@ -299,21 +299,22 @@ func TestFnvalueSliceSliceForget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := strings.Index(vpr, "elem_Ref.slice_arr")
+	i := strings.Index(vpr, "exhale forall hr0: Ref :: { hr0.elem_Int }")
 	if i < 0 {
-		t.Fatalf("the inner array is not forgotten:\n%s", vpr)
+		t.Fatalf("the inner array is not forgotten type-wide:\n%s", vpr)
 	}
-	if j := strings.Index(vpr, "inhale (rs != null ==> (forall"); i >= j {
-		t.Errorf("the inner-array forget must be exhaled before the take-back:\n%s", vpr)
+	if j := strings.Index(vpr, "inhale forall hr0: Ref :: { hr0.elem_Int }"); i >= j {
+		t.Errorf("the inner-array forget must be exhaled before its take-back:\n%s", vpr)
 	}
-	// T222: the opaque forget drops a term the dynamic forget already took (K1)
-	if got := forgetOrder(vpr, "elem_Ref.slice_arr"); got != "PE" {
-		t.Errorf("want inner array then element, at the dynamic forget only, got %s:\n%s", got, vpr)
+	// Type-wide forget keeps only the element term at the dynamic forget; a
+	// per-slot inner-array write term would not be injective.
+	if got := forgetOrder(vpr, "elem_Ref.slice_arr"); got != "E" {
+		t.Errorf("want the element term only at the dynamic forget, got %s:\n%s", got, vpr)
 	}
 }
 
 // TestFnvalueMapSliceForget pins that a map-with-slice-value argument forgets
-// the value slices' arrays (guarded by `in domain`) before the map field.
+// both the map field and the inner slice arrays type-wide with perm().
 func TestFnvalueMapSliceForget(t *testing.T) {
 	const src = "package demo\n\n" +
 		"// @ ensures result == 0\nfunc run(cb func(m map[string][]int)) (res int) {\n" +
@@ -326,11 +327,11 @@ func TestFnvalueMapSliceForget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if i := strings.Index(vpr, "in domain(m.map_Str_Ref) ==>"); i < 0 {
-		t.Fatalf("the map's slice values are not forgotten:\n%s", vpr)
+	if i := strings.Index(vpr, "exhale forall hr0: Ref :: { hr0.elem_Int }"); i < 0 {
+		t.Fatalf("the map's slice values are not forgotten type-wide:\n%s", vpr)
 	}
-	if i := strings.Index(vpr, "!= null ==>"); i < 0 {
-		t.Fatalf("the map-value forget is not guarded against a nil value:\n%s", vpr)
+	if i := strings.Index(vpr, "m.map_Str_Ref"); i < 0 {
+		t.Fatalf("the map field itself is not forgotten:\n%s", vpr)
 	}
 }
 
@@ -355,8 +356,9 @@ func TestFnvalueReachRenamed(t *testing.T) {
 	}
 }
 
-// TestFnvalueNilReach pins that a nil inner slice is not read: the reach
-// forget is guarded by `!= null`, so a nil header (no cells) holds.
+// TestFnvalueNilReach pins that a nil inner slice does not fail on exhale:
+// the inner slice forget is type-wide with perm(), so a nil slot holds none
+// and never dereferences a null header.
 func TestFnvalueNilReach(t *testing.T) {
 	const src = "package demo\n\n" +
 		"// @ ensures result == 0\nfunc run(cb func(rs [][]int)) (res int) {\n" +
@@ -369,8 +371,11 @@ func TestFnvalueNilReach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if i := strings.Index(vpr, "elem_Ref != null ==>"); i < 0 {
-		t.Fatalf("the reach forget is not guarded against a nil inner slice:\n%s", vpr)
+	if strings.Contains(vpr, "elem_Ref.slice_arr") {
+		t.Fatalf("nil inner slice must not be dereferenced per-slot:\n%s", vpr)
+	}
+	if !strings.Contains(vpr, "exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int))") {
+		t.Fatalf("expected type-wide perm() forget for inner slice:\n%s", vpr)
 	}
 }
 

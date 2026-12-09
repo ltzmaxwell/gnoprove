@@ -1977,7 +1977,7 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 				if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok {
 					switch sel.Sel.Name {
 					case "Iterate", "ReverseIterate", "IterateByOffset", "ReverseIterateByOffset":
-						if s := info.Selections[sel]; s != nil && isAvlTree(s.Recv()) {
+						if s := info.Selections[sel]; s != nil && (isAvlTree(s.Recv()) || isBPTree(s.Recv())) {
 							iterCb = true
 						}
 					}
