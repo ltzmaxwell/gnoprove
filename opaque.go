@@ -1839,6 +1839,13 @@ func (t *translator) captureOpaque(groups [][]string, pre *[]string, indent stri
 		locs := make([]string, len(plain))
 		for i, l := range plain {
 			locs[i] = rename(l)
+			// A package-level map global (globals().glob_X + globals().glob_X.map_*)
+			// must stay nested rather than captured onto a pre-havoc Ref: capturing
+			// would re-inhale the map permission on the stale Ref after glob_X is
+			// exhaled and re-inhaled, losing permission to globals().glob_X.map_*.
+			if isGlobalMapRoot(l, other, t.globalMap) {
+				continue
+			}
 			if !slices.ContainsFunc(plain, func(c string) bool { return strings.HasPrefix(c, l+".") }) &&
 				!slices.ContainsFunc(other, func(o string) bool { return !strings.HasPrefix(o, grantPrefix) && pathIn(o, l) }) {
 				continue
@@ -2017,6 +2024,10 @@ func (t *translator) emitOpaqueForget(others, flat [][]string, pre *[]string, in
 		if len(others[i]) > 0 {
 			t.havocLocList(others[i], map[string]bool{}, pre, indent, why)
 		}
+		if nestedLocs(flat[i]) {
+			t.havocNested(flat[i], nil, map[string]bool{}, pre, indent, why)
+			continue
+		}
 		for _, l := range flat[i] {
 			if !wide && plainLoc(l) && deepNoParent(l, allPlain) {
 				t.errorf(span, "an opaque call may write through %s: "+
@@ -2038,6 +2049,16 @@ func (t *translator) emitOpaqueForget(others, flat [][]string, pre *[]string, in
 		return
 	}
 	*pre = append(*pre, indent+opqPredMark)
+}
+
+// isGlobalMapRoot reports whether l is a package-level map global (`globals().glob_<name>`)
+// whose map contents should stay nested for havocNested rather than captured onto a pre-havoc Ref.
+func isGlobalMapRoot(l string, other []string, globalMap map[string]bool) bool {
+	name, ok := strings.CutPrefix(l, "globals().glob_")
+	if !ok || strings.ContainsAny(name, ".[") || !globalMap[name] {
+		return false
+	}
+	return !slices.ContainsFunc(other, func(o string) bool { return !strings.HasPrefix(o, grantPrefix) && pathIn(o, l) })
 }
 
 // locMentionsField reports whether the Viper location or predicate expression s
