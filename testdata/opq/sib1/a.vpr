@@ -311,7 +311,6 @@ method F()
   var held1: Perm
   var held2: Perm
   var held3: Perm
-  var held4: Perm
   assert acc(globals().glob_g.T_X) && globals().glob_g.T_X == 1 // a call that may re-enter owes the invariant
   poke()
   if (perm(globals().glob_g) > none) {
@@ -320,18 +319,15 @@ method F()
     tmp0 := null
   }
   slot_reentry()
-  held1 := perm(globals().glob_g)
-  exhale acc(globals().glob_g, held1) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_g, held1)
-  held2 := perm(tmp0.T_X)
-  exhale acc(tmp0.T_X, held2) // a call through an interface can re-enter and change this
-  inhale acc(tmp0.T_X, held2)
-  held3 := perm(globals().glob_g)
-  exhale acc(globals().glob_g, held3) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_g, held3)
-  held4 := perm(tmp0.T_X)
-  exhale acc(tmp0.T_X, held4) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.T_X, held4)
+  held1 := perm(tmp0.T_X)
+  exhale acc(tmp0.T_X, held1) // a call through an interface can re-enter and change this
+  inhale acc(tmp0.T_X, held1)
+  held2 := perm(globals().glob_g)
+  exhale acc(globals().glob_g, held2) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_g, held2)
+  held3 := perm(tmp0.T_X)
+  exhale acc(tmp0.T_X, held3) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.T_X, held3)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -342,9 +338,9 @@ method init()
   ensures acc(globals().glob_g)
   ensures acc(globals().glob_g.T_X) && globals().glob_g.T_X == 1
 {
-  var tmp5: Ref
-  tmp5 := new(T_X)
-  inhale typeOf(tmp5) == 1
-  tmp5.T_X := 1
-  globals().glob_g := tmp5
+  var tmp4: Ref
+  tmp4 := new(T_X)
+  inhale typeOf(tmp4) == 1
+  tmp4.T_X := 1
+  globals().glob_g := tmp4
 }

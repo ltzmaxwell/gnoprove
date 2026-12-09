@@ -651,7 +651,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -1843,6 +1843,7 @@ method GetEventByID(id: Seq[Int]) returns (res0: Ref, res1: Int, res2: Ref)
     invariant forall q264: Int :: { aloc(tmp258.slice_arr, q264) } tmp258.slice_off <= q264 && q264 < tmp258.slice_off + tmp258.slice_cap ==> acc(aloc(tmp258.slice_arr, q264).elem_Ref, tmp260)
     invariant tmp259 == tmp258.slice_len
     invariant 0 <= i
+    invariant tmp258 == globals().glob_events
   {
     event := aloc(tmp258.slice_arr, tmp258.slice_off + i).elem_Ref
     inhale 0 <= tmp259 && tmp259 <= 9223372036854775807

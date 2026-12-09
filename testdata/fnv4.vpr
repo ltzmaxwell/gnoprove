@@ -275,25 +275,13 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// Sized integers: the VM wraps on overflow, and so does this model.
+function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
+
 // S: heap fields for *S, an ADT for S by value
 field S_xs: Ref
 adt S_v {
   S_v_mk(S_v_xs: Ref)
-}
-
-// checkpoint_Entry, declared in another package
-adt checkpoint_Entry_v {
-  checkpoint_Entry_v_mk(checkpoint_Entry_v_Height: Int, checkpoint_Entry_v_Value: Int)
-}
-
-// Pos, declared in another package
-adt Pos_v {
-  Pos_v_mk(Pos_v_x: Int, Pos_v_y: Int)
-}
-
-// time_Time, declared in another package
-adt time_Time_v {
-  time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
 }
 
 // What a function value captured, and who may open it.
@@ -304,35 +292,150 @@ predicate ClosureEnv(fval: Ref) {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l11(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l11(sk, i) } opqP_opq_l11(sk, i) >= none }
-  function opqP_opq_l17(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l17(sk, i) } opqP_opq_l17(sk, i) >= none }
-  function opqP_opq_l23(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l23(sk, i) } opqP_opq_l23(sk, i) >= none }
+  function opqP_opq_l10(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l10(sk, i) } opqP_opq_l10(sk, i) >= none }
+  function opqP_opq_l22(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l22(sk, i) } opqP_opq_l22(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
 // a function value with no contract bound to it: it may be
 // anything, so it promises nothing and may call back in
 method fnvalue_Ref_r(fval: Ref, a0: Ref)
-// The package's own state; see globals.go.
-function globals(): Ref
-// e1, declared in another file of this package.
-field glob_e1: Ref
-// e2, declared in another file of this package.
-field glob_e2: Ref
-// g, declared in another file of this package.
-field glob_g: Ref
-// h, declared in another file of this package.
-field glob_h: Ref
-// last, declared in another file of this package.
-field glob_last: Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
 
-// run: not translated: its contract below is ASSUMED, not checked
-method run(cb: Ref)
-  returns (res: Int)
+method run(cb: Ref) returns (res: Int)
   ensures res == 0
+{
+  var tmp0: Ref
+  var tmp2: Ref
+  var s: Ref
+  var tmp3: Ref
+  var rs: Ref
+  var p: Ref
+  var opqh5: Ref
+  var opqh6: Int
+  var opqh7: Int
+  var opqh8: Int
+  var opqg9: Bool
+  var opqs10: Ref
+  var opqh17: Ref
+  var opqh18: Int
+  var opqh19: Int
+  var opqh20: Int
+  var opqg21: Bool
+  var opqs22: Ref
+  var held23: Perm
+  tmp0 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp0.slice_off := 0
+  tmp0.slice_len := 1
+  tmp0.slice_cap := 1
+  inhale 0 <= tmp0.slice_len && tmp0.slice_len <= tmp0.slice_cap
+  inhale forall q1: Int :: { aloc(tmp0.slice_arr, q1) } 0 <= q1 && q1 < 1 ==> acc(aloc(tmp0.slice_arr, q1).elem_Int)
+  aloc(tmp0.slice_arr, 0).elem_Int := 0
+  tmp2 := new(S_xs)
+  inhale typeOf(tmp2) == 1
+  tmp2.S_xs := tmp0
+  s := tmp2
+  tmp3 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp3.slice_off := 0
+  tmp3.slice_len := 1
+  tmp3.slice_cap := 1
+  inhale 0 <= tmp3.slice_len && tmp3.slice_len <= tmp3.slice_cap
+  inhale forall q4: Int :: { aloc(tmp3.slice_arr, q4) } 0 <= q4 && q4 < 1 ==> acc(aloc(tmp3.slice_arr, q4).elem_Ref)
+  aloc(tmp3.slice_arr, 0).elem_Ref := s
+  rs := tmp3
+  p := aloc(rs.slice_arr, rs.slice_off + 0).elem_Ref.S_xs
+  fnvalue_Ref_r(cb, rs)
+  slot_reentry()
+  if (rs != null) {
+    if (perm(rs.slice_arr) > none && perm(rs.slice_off) > none && perm(rs.slice_len) > none && perm(rs.slice_cap) > none) {
+      opqg9 := true
+      opqh5 := rs.slice_arr
+      opqh6 := rs.slice_off
+      opqh7 := rs.slice_len
+      opqh8 := rs.slice_cap
+    } else {
+      opqg9 := false
+      opqh5 := null
+      opqh6 := 0
+      opqh7 := 0
+      opqh8 := 0
+    }
+  } else {
+    opqg9 := false
+    opqh5 := null
+    opqh6 := 0
+    opqh7 := 0
+    opqh8 := 0
+  }
+  opqs10 := new()
+  if (opqg9) {
+    inhale (rs != null ==> (forall hq8: Int :: { aloc(opqh5, hq8) } opqh6 <= hq8 && hq8 < opqh6 + opqh8 ==> opqP_opq_l10(opqs10, hq8) == perm(aloc(opqh5, hq8).elem_Ref)))
+    label opq_l10 // a call through an interface can re-enter and change this
+    exhale (rs != null ==> (forall hq8: Int :: { aloc(opqh5, hq8) } opqh6 <= hq8 && hq8 < opqh6 + opqh8 ==> acc(aloc(opqh5, hq8).elem_Ref, opqP_opq_l10(opqs10, hq8)))) // a call through an interface can re-enter and change this
+    inhale (rs != null ==> (forall hq8: Int :: { aloc(opqh5, hq8) } opqh6 <= hq8 && hq8 < opqh6 + opqh8 ==> acc(aloc(opqh5, hq8).elem_Ref, opqP_opq_l10(opqs10, hq8))))
+  } else {
+    exhale (rs != null ==> (forall hq8: Int :: { aloc(rs.slice_arr, hq8) } rs.slice_off <= hq8 && hq8 < rs.slice_off + rs.slice_cap ==> acc(aloc(rs.slice_arr, hq8).elem_Ref))) // a call through an interface can re-enter and change this
+    inhale (rs != null ==> (forall hq8: Int :: { aloc(rs.slice_arr, hq8) } rs.slice_off <= hq8 && hq8 < rs.slice_off + rs.slice_cap ==> acc(aloc(rs.slice_arr, hq8).elem_Ref)))
+  }
+  label opq_f11
+  exhale forall hr0: Ref :: { hr0.S_xs } acc(hr0.S_xs, perm(hr0.S_xs)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.S_xs } acc(hr0.S_xs, old[opq_f11](perm(hr0.S_xs)))
+  label opq_f12
+  exhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, perm(hr0.elem_Int)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Int } acc(hr0.elem_Int, old[opq_f12](perm(hr0.elem_Int)))
+  label opq_f13
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f13](perm(hr0.slice_arr)))
+  label opq_f14
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f14](perm(hr0.slice_cap)))
+  label opq_f15
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f15](perm(hr0.slice_len)))
+  label opq_f16
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f16](perm(hr0.slice_off)))
+  if (p != null) {
+    if (perm(p.slice_arr) > none && perm(p.slice_off) > none && perm(p.slice_len) > none && perm(p.slice_cap) > none) {
+      opqg21 := true
+      opqh17 := p.slice_arr
+      opqh18 := p.slice_off
+      opqh19 := p.slice_len
+      opqh20 := p.slice_cap
+    } else {
+      opqg21 := false
+      opqh17 := null
+      opqh18 := 0
+      opqh19 := 0
+      opqh20 := 0
+    }
+  } else {
+    opqg21 := false
+    opqh17 := null
+    opqh18 := 0
+    opqh19 := 0
+    opqh20 := 0
+  }
+  opqs22 := new()
+  if (opqg21) {
+    inhale (p != null ==> (forall hq1: Int :: { aloc(opqh17, hq1) } opqh18 <= hq1 && hq1 < opqh18 + opqh20 ==> opqP_opq_l22(opqs22, hq1) == perm(aloc(opqh17, hq1).elem_Int)))
+    label opq_l22 // opaque call: only private locals keep their facts
+    exhale (p != null ==> (forall hq1: Int :: { aloc(opqh17, hq1) } opqh18 <= hq1 && hq1 < opqh18 + opqh20 ==> acc(aloc(opqh17, hq1).elem_Int, opqP_opq_l22(opqs22, hq1)))) // opaque call: only private locals keep their facts
+    inhale (p != null ==> (forall hq1: Int :: { aloc(opqh17, hq1) } opqh18 <= hq1 && hq1 < opqh18 + opqh20 ==> acc(aloc(opqh17, hq1).elem_Int, opqP_opq_l22(opqs22, hq1))))
+  } else {
+    exhale (p != null ==> (forall hq1: Int :: { aloc(p.slice_arr, hq1) } p.slice_off <= hq1 && hq1 < p.slice_off + p.slice_cap ==> acc(aloc(p.slice_arr, hq1).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (p != null ==> (forall hq1: Int :: { aloc(p.slice_arr, hq1) } p.slice_off <= hq1 && hq1 < p.slice_off + p.slice_cap ==> acc(aloc(p.slice_arr, hq1).elem_Int)))
+  }
+  held23 := perm(s.S_xs)
+  exhale acc(s.S_xs, held23) // opaque call: only private locals keep their facts
+  inhale acc(s.S_xs, held23)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  inhale inI64(aloc(p.slice_arr, p.slice_off + 0).elem_Int)
+  res := aloc(p.slice_arr, p.slice_off + 0).elem_Int
+}

@@ -450,7 +450,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -625,6 +625,7 @@ method PermissionSet_IsEmpty(s: Ref) returns (res0: Bool)
     invariant forall q25: Int :: { aloc(tmp19.slice_arr, q25) } tmp19.slice_off <= q25 && q25 < tmp19.slice_off + tmp19.slice_cap ==> acc(aloc(tmp19.slice_arr, q25).elem_Int, tmp21)
     invariant tmp20 == tmp19.slice_len
     invariant 0 <= i_range
+    invariant tmp19 == s
   {
     v := aloc(tmp19.slice_arr, tmp19.slice_off + i_range).elem_Int
     inhale 0 <= tmp20 && tmp20 <= 9223372036854775807

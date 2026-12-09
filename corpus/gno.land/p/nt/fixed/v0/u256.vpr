@@ -285,6 +285,35 @@ function wrapU64(a: Int): Int
   ensures inU64(result)
 { inU64(a) ? a : a % 18446744073709551616 }
 
+// ---- std/bits ----
+// The math/bits 64-bit word operations used by fixed-point and big-integer
+// packages. Every clause is restated in oracle/bits and run on the VM.
+
+function bits_Len64(x: Int): Int
+  ensures 0 <= result && result <= 64 && (result == 0) == (x == 0)
+
+function bits_LeadingZeros64(x: Int): Int
+  ensures 0 <= result && result <= 64 && (result == 64) == (x == 0)
+
+method bits_Add64(x: Int, y: Int, carry: Int) returns (result0: Int, result1: Int)
+  ensures result0 >= 0 && (result1 == 0 || result1 == 1)
+  ensures ((carry == 0 || carry == 1) && result1 == 0 ==> result0 == x + y + carry)
+
+method bits_Sub64(x: Int, y: Int, borrow: Int) returns (result0: Int, result1: Int)
+  ensures result0 >= 0 && (result1 == 0 || result1 == 1)
+  ensures ((borrow == 0 || borrow == 1) ==> (result1 == 0) == (x >= y + borrow))
+  ensures ((borrow == 0 || borrow == 1) && result1 == 0 ==> result0 == x - y - borrow)
+
+method bits_Mul64(x: Int, y: Int) returns (result0: Int, result1: Int)
+  ensures result0 >= 0 && result1 >= 0
+  ensures ((x == 0 || y == 0) ==> result0 == 0 && result1 == 0)
+  ensures (result0 == 0 ==> result1 == x * y)
+
+method bits_Div64(hi: Int, lo: Int, y: Int) returns (result0: Int, result1: Int)
+  requires y > 0 && hi < y
+  ensures result0 >= 0 && result1 >= 0 && result1 < y
+  ensures (hi == 0 ==> result0 == gnoQuo(lo, y) && result1 == gnoRem(lo, y))
+
 // ---- std/errors ----
 // The standard errors package: errors.New allocates a fresh non-nil error
 // without mutating any caller state. Restated and run on the GnoVM by
@@ -308,7 +337,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -336,27 +365,8 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
-// ---- declared outside this package ----
-// bits_Len64, declared in package bits: no contract, so it promises nothing
-method bits_Len64(a0: Int)
-  returns (r0: Int)
-// a call through a package-level slot may re-enter: whatever an
-// exported function can reach is forgotten after it
-method slot_reentry()
-// bits_Add64, declared in package bits: no contract, so it promises nothing
-method bits_Add64(a0: Int, a1: Int, a2: Int)
-  returns (r0: Int, r1: Int)
-// bits_Sub64, declared in package bits: no contract, so it promises nothing
-method bits_Sub64(a0: Int, a1: Int, a2: Int)
-  returns (r0: Int, r1: Int)
-// bits_Mul64, declared in package bits: no contract, so it promises nothing
-method bits_Mul64(a0: Int, a1: Int)
-  returns (r0: Int, r1: Int)
-// bits_Div64, declared in package bits: no contract, so it promises nothing
-method bits_Div64(a0: Int, a1: Int, a2: Int)
-  returns (r0: Int, r1: Int)
-
 method from128(hi: Int, lo: Int) returns (res0: Seq[Int])
+  ensures  |res0| == 4
 {
   inhale inU64(hi)
   inhale inU64(lo)
@@ -364,6 +374,8 @@ method from128(hi: Int, lo: Int) returns (res0: Seq[Int])
 }
 
 method u256_isZero(n: Seq[Int]) returns (res0: Bool)
+  requires |n| == 4
+  ensures  |n| == 4
 {
   inhale inU64(n[0])
   inhale inU64(n[1])
@@ -373,50 +385,43 @@ method u256_isZero(n: Seq[Int]) returns (res0: Bool)
 }
 
 method u256_bitLen(n: Seq[Int]) returns (res0: Int)
+  requires |n| == 4
+  ensures  |n| == 4
 {
   var opq_via: Bool
   var i: Int
   var tmp0: Int
-  var tmp1: Int
   opq_via := false
   i := 3
   while ((i >= 0))
+    invariant i <= 3
   {
     inhale inU64(n[i])
     if ((n[i] != 0)) {
       opq_via := true
       tmp0 := wrapI64((i * 64))
       inhale inU64(n[i])
-      tmp1 := bits_Len64(n[i])
-      slot_reentry()
-      label opq_w1
-      exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-      inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-      res0 := wrapI64((tmp0 + tmp1))
+      res0 := wrapI64((tmp0 + bits_Len64(n[i])))
       goto ret_end
     }
     i := wrapI64(i - 1)
   }
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  opq_via := false
   res0 := 0
   label ret_end
-  if (opq_via) {
-    label opq_w3
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  }
 }
 
 method u256_cmp(n: Seq[Int], m: Seq[Int]) returns (res0: Int)
+  requires |n| == 4
+  requires |m| == 4
+  ensures  |n| == 4
+  ensures  |m| == 4
 {
   var opq_via: Bool
   var i: Int
   opq_via := false
   i := 3
   while ((i >= 0))
+    invariant i <= 3
   {
     inhale inU64(n[i])
     inhale inU64(m[i])
@@ -439,94 +444,77 @@ method u256_cmp(n: Seq[Int], m: Seq[Int]) returns (res0: Int)
 }
 
 method u256_add(n: Seq[Int], m: Seq[Int]) returns (res0: Seq[Int])
+  requires |n| == 4
+  requires |m| == 4
+  ensures  |n| == 4
+  ensures  |m| == 4
+  ensures  |res0| == 4
 {
   var r: Seq[Int]
   var c: Int
+  var tmp1: Int
   var tmp2: Int
   var tmp3: Int
   var tmp4: Int
   var tmp5: Int
-  var tmp6: Int
+  inhale |r| == 4
   inhale inU64(n[0])
   inhale inU64(m[0])
-  tmp2, c := bits_Add64(n[0], m[0], 0)
-  slot_reentry()
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  r := r[0 := tmp2]
+  tmp1, c := bits_Add64(n[0], m[0], 0)
+  r := r[0 := tmp1]
   inhale inU64(n[1])
   inhale inU64(m[1])
-  tmp3, c := bits_Add64(n[1], m[1], c)
-  slot_reentry()
-  label opq_w5
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  r := r[1 := tmp3]
+  tmp2, c := bits_Add64(n[1], m[1], c)
+  r := r[1 := tmp2]
   inhale inU64(n[2])
   inhale inU64(m[2])
-  tmp4, c := bits_Add64(n[2], m[2], c)
-  slot_reentry()
-  label opq_w6
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  r := r[2 := tmp4]
+  tmp3, c := bits_Add64(n[2], m[2], c)
+  r := r[2 := tmp3]
   inhale inU64(n[3])
   inhale inU64(m[3])
-  tmp5, tmp6 := bits_Add64(n[3], m[3], c)
-  slot_reentry()
-  label opq_w7
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  r := r[3 := tmp5]
+  tmp4, tmp5 := bits_Add64(n[3], m[3], c)
+  r := r[3 := tmp4]
   res0 := r
 }
 
 method u256_sub(n: Seq[Int], m: Seq[Int]) returns (res0: Seq[Int])
+  requires |n| == 4
+  requires |m| == 4
+  ensures  |n| == 4
+  ensures  |m| == 4
+  ensures  |res0| == 4
 {
   var r: Seq[Int]
   var b: Int
+  var tmp6: Int
   var tmp7: Int
   var tmp8: Int
   var tmp9: Int
   var tmp10: Int
-  var tmp11: Int
+  inhale |r| == 4
   inhale inU64(n[0])
   inhale inU64(m[0])
-  tmp7, b := bits_Sub64(n[0], m[0], 0)
-  slot_reentry()
-  label opq_w8
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  r := r[0 := tmp7]
+  tmp6, b := bits_Sub64(n[0], m[0], 0)
+  r := r[0 := tmp6]
   inhale inU64(n[1])
   inhale inU64(m[1])
-  tmp8, b := bits_Sub64(n[1], m[1], b)
-  slot_reentry()
-  label opq_w9
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  r := r[1 := tmp8]
+  tmp7, b := bits_Sub64(n[1], m[1], b)
+  r := r[1 := tmp7]
   inhale inU64(n[2])
   inhale inU64(m[2])
-  tmp9, b := bits_Sub64(n[2], m[2], b)
-  slot_reentry()
-  label opq_w10
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  r := r[2 := tmp9]
+  tmp8, b := bits_Sub64(n[2], m[2], b)
+  r := r[2 := tmp8]
   inhale inU64(n[3])
   inhale inU64(m[3])
-  tmp10, tmp11 := bits_Sub64(n[3], m[3], b)
-  slot_reentry()
-  label opq_w11
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  r := r[3 := tmp10]
+  tmp9, tmp10 := bits_Sub64(n[3], m[3], b)
+  r := r[3 := tmp9]
   res0 := r
 }
 
 method u256_shl1(n: Seq[Int]) returns (res0: Seq[Int])
+  requires |n| == 4
+  ensures  |n| == 4
+  ensures  |res0| == 4
 {
   inhale inU64(n[0])
   inhale inU64(n[1])
@@ -536,6 +524,9 @@ method u256_shl1(n: Seq[Int]) returns (res0: Seq[Int])
 }
 
 method u256_shr1(n: Seq[Int]) returns (res0: Seq[Int])
+  requires |n| == 4
+  ensures  |n| == 4
+  ensures  |res0| == 4
 {
   inhale inU64(n[0])
   inhale inU64(n[1])
@@ -545,9 +536,12 @@ method u256_shr1(n: Seq[Int]) returns (res0: Seq[Int])
 }
 
 method u256_shl(n: Seq[Int], s: Int) returns (res0: Seq[Int])
+  requires |n| == 4
+  ensures  |n| == 4
+  ensures  |res0| == 4
 {
+  var tmp11: Int
   var tmp12: Int
-  var tmp13: Int
   var w: Int
   var b: Int
   var r: Seq[Int]
@@ -561,12 +555,15 @@ method u256_shl(n: Seq[Int], s: Int) returns (res0: Seq[Int])
     res0 := Seq(0, 0, 0, 0)
     goto ret_end
   }
-  tmp12 := (64 == -1 ? wrapI64(-(s)) : gnoQuo(s, 64))
-  tmp13 := wrapU64(gnoRem(s, 64))
-  w := tmp12
-  b := tmp13
+  tmp11 := (64 == -1 ? wrapI64(-(s)) : gnoQuo(s, 64))
+  tmp12 := wrapU64(gnoRem(s, 64))
+  w := tmp11
+  b := tmp12
+  inhale |r| == 4
   i := 3
   while ((i >= w))
+    invariant |r| == 4
+    invariant i <= 3
   {
     if ((b == 0)) {
       inhale inU64(n[wrapI64((i - w))])
@@ -588,11 +585,13 @@ method u256_shl(n: Seq[Int], s: Int) returns (res0: Seq[Int])
 }
 
 method mul128(aHi: Int, aLo: Int, bHi: Int, bLo: Int) returns (res0: Seq[Int])
+  ensures  |res0| == 4
 {
   var r: Seq[Int]
   var c: Int
   var h: Int
   var l: Int
+  var tmp13: Int
   var tmp14: Int
   var tmp15: Int
   var tmp16: Int
@@ -601,85 +600,47 @@ method mul128(aHi: Int, aLo: Int, bHi: Int, bLo: Int) returns (res0: Seq[Int])
   var tmp19: Int
   var tmp20: Int
   var tmp21: Int
-  var tmp22: Int
   inhale inU64(aHi)
   inhale inU64(aLo)
   inhale inU64(bHi)
   inhale inU64(bLo)
+  inhale |r| == 4
   h, l := bits_Mul64(aLo, bLo)
-  slot_reentry()
-  label opq_w12
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  tmp14 := l
-  tmp15 := h
-  r := r[0 := tmp14]
-  r := r[1 := tmp15]
+  tmp13 := l
+  tmp14 := h
+  r := r[0 := tmp13]
+  r := r[1 := tmp14]
   h, l := bits_Mul64(aLo, bHi)
-  slot_reentry()
-  label opq_w13
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
   inhale inU64(r[1])
-  tmp16, c := bits_Add64(r[1], l, 0)
-  slot_reentry()
-  label opq_w14
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  r := r[1 := tmp16]
+  tmp15, c := bits_Add64(r[1], l, 0)
+  r := r[1 := tmp15]
   inhale inU64(r[2])
-  tmp17, c := bits_Add64(r[2], h, c)
-  slot_reentry()
-  label opq_w15
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
-  r := r[2 := tmp17]
+  tmp16, c := bits_Add64(r[2], h, c)
+  r := r[2 := tmp16]
   inhale inU64(r[3])
   r := r[3 := wrapU64(r[3] + (c))]
   h, l := bits_Mul64(aHi, bLo)
-  slot_reentry()
-  label opq_w16
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
   inhale inU64(r[1])
-  tmp18, c := bits_Add64(r[1], l, 0)
-  slot_reentry()
-  label opq_w17
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
-  r := r[1 := tmp18]
+  tmp17, c := bits_Add64(r[1], l, 0)
+  r := r[1 := tmp17]
   inhale inU64(r[2])
-  tmp19, c := bits_Add64(r[2], h, c)
-  slot_reentry()
-  label opq_w18
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
-  r := r[2 := tmp19]
+  tmp18, c := bits_Add64(r[2], h, c)
+  r := r[2 := tmp18]
   inhale inU64(r[3])
   r := r[3 := wrapU64(r[3] + (c))]
   h, l := bits_Mul64(aHi, bHi)
-  slot_reentry()
-  label opq_w19
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w19](perm(ClosureEnv(opq_q0))))
   inhale inU64(r[2])
-  tmp20, c := bits_Add64(r[2], l, 0)
-  slot_reentry()
-  label opq_w20
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
-  r := r[2 := tmp20]
+  tmp19, c := bits_Add64(r[2], l, 0)
+  r := r[2 := tmp19]
   inhale inU64(r[3])
-  tmp21, tmp22 := bits_Add64(r[3], h, c)
-  slot_reentry()
-  label opq_w21
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
-  r := r[3 := tmp21]
+  tmp20, tmp21 := bits_Add64(r[3], h, c)
+  r := r[3 := tmp20]
   res0 := r
 }
 
 method divmod256by128(n: Seq[Int], dHi: Int, dLo: Int) returns (qHi: Int, qLo: Int, rHi: Int, rLo: Int)
+  requires |n| == 4
+  ensures  |n| == 4
 {
   var q3: Int
   var r3: Int
@@ -689,21 +650,21 @@ method divmod256by128(n: Seq[Int], dHi: Int, dLo: Int) returns (qHi: Int, qLo: I
   var r1: Int
   var q0: Int
   var r0: Int
-  var tmp23: Seq[Int]
+  var tmp22: Seq[Int]
   var d: Seq[Int]
+  var tmp23: Int
   var tmp24: Int
   var tmp25: Int
-  var tmp26: Int
   var shift: Int
-  var tmp27: Seq[Int]
+  var tmp26: Seq[Int]
   var dd: Seq[Int]
   var rem: Seq[Int]
   var q: Seq[Int]
   var i: Int
-  var tmp28: Seq[Int]
-  var tmp29: Int
+  var tmp27: Seq[Int]
+  var tmp28: Int
+  var tmp29: Seq[Int]
   var tmp30: Seq[Int]
-  var tmp31: Seq[Int]
   inhale inU64(dHi)
   inhale inU64(dLo)
   if ((dHi == 0)) {
@@ -712,28 +673,12 @@ method divmod256by128(n: Seq[Int], dHi: Int, dLo: Int) returns (qHi: Int, qLo: I
     }
     inhale inU64(n[3])
     q3, r3 := bits_Div64(0, n[3], dLo)
-    slot_reentry()
-    label opq_w22
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
     inhale inU64(n[2])
     q2, r2 := bits_Div64(r3, n[2], dLo)
-    slot_reentry()
-    label opq_w23
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w23](perm(ClosureEnv(opq_q0))))
     inhale inU64(n[1])
     q1, r1 := bits_Div64(r2, n[1], dLo)
-    slot_reentry()
-    label opq_w24
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
     inhale inU64(n[0])
     q0, r0 := bits_Div64(r1, n[0], dLo)
-    slot_reentry()
-    label opq_w25
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w25](perm(ClosureEnv(opq_q0))))
     if (((q3 != 0) || (q2 != 0))) {
       assume false // panic
     }
@@ -743,10 +688,10 @@ method divmod256by128(n: Seq[Int], dHi: Int, dLo: Int) returns (qHi: Int, qLo: I
     rLo := r0
     goto ret_end
   }
-  tmp23 := from128(dHi, dLo)
-  d := tmp23
-  tmp24 := u256_cmp(n, d)
-  if ((tmp24 < 0)) {
+  tmp22 := from128(dHi, dLo)
+  d := tmp22
+  tmp23 := u256_cmp(n, d)
+  if ((tmp23 < 0)) {
     qHi := 0
     qLo := 0
     inhale inU64(n[1])
@@ -755,43 +700,32 @@ method divmod256by128(n: Seq[Int], dHi: Int, dLo: Int) returns (qHi: Int, qLo: I
     rLo := n[0]
     goto ret_end
   }
-  tmp25 := u256_bitLen(n)
-  slot_reentry()
-  label opq_w26
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w26](perm(ClosureEnv(opq_q0))))
-  tmp26 := u256_bitLen(d)
-  slot_reentry()
-  label opq_w27
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w27](perm(ClosureEnv(opq_q0))))
-  shift := wrapI64((tmp25 - tmp26))
-  tmp27 := u256_shl(d, shift)
-  dd := tmp27
+  tmp24 := u256_bitLen(n)
+  tmp25 := u256_bitLen(d)
+  shift := wrapI64((tmp24 - tmp25))
+  tmp26 := u256_shl(d, shift)
+  dd := tmp26
   rem := n
+  inhale |q| == 4
   i := shift
   while ((i >= 0))
+    invariant |dd| == 4
+    invariant |q| == 4
+    invariant |rem| == 4
   {
-    tmp28 := u256_shl1(q)
-    q := tmp28
-    tmp29 := u256_cmp(rem, dd)
-    if ((tmp29 >= 0)) {
-      tmp30 := u256_sub(rem, dd)
-      slot_reentry()
-      label opq_w28
-      exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-      inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w28](perm(ClosureEnv(opq_q0))))
-      rem := tmp30
+    tmp27 := u256_shl1(q)
+    q := tmp27
+    tmp28 := u256_cmp(rem, dd)
+    if ((tmp28 >= 0)) {
+      tmp29 := u256_sub(rem, dd)
+      rem := tmp29
       inhale inU64(q[0])
       q := q[0 := bOr(q[0], 1)]
     }
-    tmp31 := u256_shr1(dd)
-    dd := tmp31
+    tmp30 := u256_shr1(dd)
+    dd := tmp30
     i := wrapI64(i - 1)
   }
-  label opq_w29
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w29](perm(ClosureEnv(opq_q0))))
   inhale inU64(q[2])
   if (((q[2] != 0) || (q[3] != 0))) {
     assume false // panic
@@ -808,30 +742,28 @@ method divmod256by128(n: Seq[Int], dHi: Int, dLo: Int) returns (qHi: Int, qLo: I
 }
 
 method isqrt256(n: Seq[Int]) returns (hi: Int, lo: Int)
+  requires |n| == 4
+  ensures  |n| == 4
 {
-  var tmp32: Int
+  var tmp31: Int
   var bl: Int
   var s: Int
-  var tmp33: Seq[Int]
+  var tmp32: Seq[Int]
   var bit: Seq[Int]
   var res: Seq[Int]
   var rem: Seq[Int]
-  var tmp34: Bool
-  var tmp35: Seq[Int]
+  var tmp33: Bool
+  var tmp34: Seq[Int]
   var t: Seq[Int]
-  var tmp36: Int
+  var tmp35: Int
+  var tmp36: Seq[Int]
   var tmp37: Seq[Int]
   var tmp38: Seq[Int]
   var tmp39: Seq[Int]
   var tmp40: Seq[Int]
   var tmp41: Seq[Int]
-  var tmp42: Seq[Int]
-  tmp32 := u256_bitLen(n)
-  slot_reentry()
-  label opq_w30
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w30](perm(ClosureEnv(opq_q0))))
-  bl := tmp32
+  tmp31 := u256_bitLen(n)
+  bl := tmp31
   if ((bl == 0)) {
     hi := 0
     lo := 0
@@ -841,46 +773,35 @@ method isqrt256(n: Seq[Int]) returns (hi: Int, lo: Int)
   if ((gnoRem(s, 2) != 0)) {
     s := wrapI64(s - 1)
   }
-  tmp33 := u256_shl(Seq(1, 0, 0, 0), s)
-  bit := tmp33
+  tmp32 := u256_shl(Seq(1, 0, 0, 0), s)
+  bit := tmp32
+  inhale |res| == 4
   rem := n
   while (true)
+    invariant |bit| == 4
+    invariant |rem| == 4
+    invariant |res| == 4
   {
-    tmp34 := u256_isZero(bit)
-    if (!((!tmp34))) { goto brk5 }
-    tmp35 := u256_add(res, bit)
-    slot_reentry()
-    label opq_w31
-    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w31](perm(ClosureEnv(opq_q0))))
-    t := tmp35
-    tmp36 := u256_cmp(rem, t)
-    if ((tmp36 >= 0)) {
-      tmp37 := u256_sub(rem, t)
-      slot_reentry()
-      label opq_w32
-      exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-      inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w32](perm(ClosureEnv(opq_q0))))
-      rem := tmp37
-      tmp38 := u256_shr1(res)
-      tmp39 := u256_add(tmp38, bit)
-      slot_reentry()
-      label opq_w33
-      exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-      inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w33](perm(ClosureEnv(opq_q0))))
-      res := tmp39
+    tmp33 := u256_isZero(bit)
+    if (!((!tmp33))) { goto brk5 }
+    tmp34 := u256_add(res, bit)
+    t := tmp34
+    tmp35 := u256_cmp(rem, t)
+    if ((tmp35 >= 0)) {
+      tmp36 := u256_sub(rem, t)
+      rem := tmp36
+      tmp37 := u256_shr1(res)
+      tmp38 := u256_add(tmp37, bit)
+      res := tmp38
     } else {
-      tmp40 := u256_shr1(res)
-      res := tmp40
+      tmp39 := u256_shr1(res)
+      res := tmp39
     }
-    tmp41 := u256_shr1(bit)
-    tmp42 := u256_shr1(tmp41)
-    bit := tmp42
+    tmp40 := u256_shr1(bit)
+    tmp41 := u256_shr1(tmp40)
+    bit := tmp41
   }
   label brk5
-  label opq_w34
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w34](perm(ClosureEnv(opq_q0))))
   inhale inU64(res[1])
   hi := res[1]
   inhale inU64(res[0])
@@ -922,35 +843,19 @@ method add128(aHi: Int, aLo: Int, bHi: Int, bLo: Int) returns (hi: Int, lo: Int,
   inhale inU64(bHi)
   inhale inU64(bLo)
   lo, c := bits_Add64(aLo, bLo, 0)
-  slot_reentry()
-  label opq_w35
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w35](perm(ClosureEnv(opq_q0))))
   hi, carry := bits_Add64(aHi, bHi, c)
-  slot_reentry()
-  label opq_w36
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w36](perm(ClosureEnv(opq_q0))))
 }
 
 method sub128(aHi: Int, aLo: Int, bHi: Int, bLo: Int) returns (hi: Int, lo: Int)
 {
   var b0: Int
-  var tmp43: Int
+  var tmp42: Int
   inhale inU64(aHi)
   inhale inU64(aLo)
   inhale inU64(bHi)
   inhale inU64(bLo)
   lo, b0 := bits_Sub64(aLo, bLo, 0)
-  slot_reentry()
-  label opq_w37
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w37](perm(ClosureEnv(opq_q0))))
-  hi, tmp43 := bits_Sub64(aHi, bHi, b0)
-  slot_reentry()
-  label opq_w38
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w38](perm(ClosureEnv(opq_q0))))
+  hi, tmp42 := bits_Sub64(aHi, bHi, b0)
 }
 
 method shr128(hi: Int, lo: Int) returns (res0: Int, res1: Int)
@@ -973,15 +878,7 @@ method mulAdd128(aHi: Int, aLo: Int, m: Int, c: Int) returns (hi: Int, lo: Int, 
   inhale inU64(m)
   inhale inU64(c)
   h1, l1 := bits_Mul64(aLo, m)
-  slot_reentry()
-  label opq_w39
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w39](perm(ClosureEnv(opq_q0))))
   h2, l2 := bits_Mul64(aHi, m)
-  slot_reentry()
-  label opq_w40
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w40](perm(ClosureEnv(opq_q0))))
   if ((h2 != 0)) {
     hi := 0
     lo := 0
@@ -989,10 +886,6 @@ method mulAdd128(aHi: Int, aLo: Int, m: Int, c: Int) returns (hi: Int, lo: Int, 
     goto ret_end
   }
   hi, carry := bits_Add64(h1, l2, 0)
-  slot_reentry()
-  label opq_w41
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w41](perm(ClosureEnv(opq_q0))))
   if ((carry != 0)) {
     hi := 0
     lo := 0
@@ -1000,15 +893,7 @@ method mulAdd128(aHi: Int, aLo: Int, m: Int, c: Int) returns (hi: Int, lo: Int, 
     goto ret_end
   }
   lo, carry := bits_Add64(l1, c, 0)
-  slot_reentry()
-  label opq_w42
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w42](perm(ClosureEnv(opq_q0))))
   hi, carry := bits_Add64(hi, 0, carry)
-  slot_reentry()
-  label opq_w43
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w43](perm(ClosureEnv(opq_q0))))
   if ((carry != 0)) {
     hi := 0
     lo := 0

@@ -1515,6 +1515,24 @@ avl/set
     requires t != nil && acc(SetTree(t), 1/4)
     ensures  acc(SetTree(t), 1/4)
     ensures  result == setSize(t)
+  contract SetIterCbOffset(t *avl.Tree, offset int, count int, key string, value any) bool
+    requires true
+    ensures  true
+  contract SetReverseIterCbOffset(t *avl.Tree, offset int, count int, key string, value any) bool
+    requires true
+    ensures  true
+  assume func (t *avl.Tree) IterateByOffset(offset int, count int, cb avl.IterCbFn) bool
+    requires t != nil && acc(SetTree(t), 1/2)
+    requires cb is SetIterCbOffset(t, offset, count)
+    ensures  acc(SetTree(t), 1/2)
+    ensures  setSize(t) == old(setSize(t))
+    ensures  forall k string :: {inSet(t, k)} inSet(t, k) == old(inSet(t, k))
+  assume func (t *avl.Tree) ReverseIterateByOffset(offset int, count int, cb avl.IterCbFn) bool
+    requires t != nil && acc(SetTree(t), 1/2)
+    requires cb is SetReverseIterCbOffset(t, offset, count)
+    ensures  acc(SetTree(t), 1/2)
+    ensures  setSize(t) == old(setSize(t))
+    ensures  forall k string :: {inSet(t, k)} inSet(t, k) == old(inSet(t, k))
 
 bech32/bech32
   assume func bech32.ConvertBits(data []byte, frombits byte, tobits byte, pad bool) ([]byte, error)
@@ -1564,6 +1582,55 @@ bptree/map
     ensures  result == (bstored(t, key) != nil)
   assume pure func (t *bptree.BPTree) Size() int
     requires acc(BTree(t), wildcard)
+
+bptree/set
+  predicate BSetTree(t *bptree.BPTree)
+  pure func inBSet(t *bptree.BPTree, key string) bool
+    requires acc(BSetTree(t), wildcard)
+  pure func bsetSize(t *bptree.BPTree) int
+    requires acc(BSetTree(t), wildcard)
+    ensures  result >= 0
+  assume func bptree.NewBPTree32() *bptree.BPTree
+    ensures result != nil && acc(BSetTree(result)) && bsetSize(result) == 0
+    ensures forall k string :: {inBSet(result, k)} !inBSet(result, k)
+  assume func (t *bptree.BPTree) Set(key string, value any) bool
+    requires t != nil && acc(BSetTree(t))
+    ensures  acc(BSetTree(t))
+    ensures  inBSet(t, key) && result == old(inBSet(t, key))
+    ensures  forall k string :: {inBSet(t, k)} k != key ==> inBSet(t, k) == old(inBSet(t, k))
+    ensures  bsetSize(t) == old(bsetSize(t)) + ite(result, 0, 1)
+  assume func (t *bptree.BPTree) Remove(key string) (any, bool)
+    requires t != nil && acc(BSetTree(t))
+    ensures  acc(BSetTree(t))
+    ensures  !inBSet(t, key) && result1 == old(inBSet(t, key))
+    ensures  forall k string :: {inBSet(t, k)} k != key ==> inBSet(t, k) == old(inBSet(t, k))
+    ensures  bsetSize(t) == old(bsetSize(t)) - ite(result1, 1, 0)
+  assume func (t *bptree.BPTree) Has(key string) bool
+    requires t != nil && acc(BSetTree(t), 1/4)
+    ensures  acc(BSetTree(t), 1/4)
+    ensures  result == inBSet(t, key)
+  assume func (t *bptree.BPTree) Size() int
+    requires t != nil && acc(BSetTree(t), 1/4)
+    ensures  acc(BSetTree(t), 1/4)
+    ensures  result == bsetSize(t)
+  contract BSetIterCbOffset(t *bptree.BPTree, offset int, count int, key string, value any) bool
+    requires true
+    ensures  true
+  contract BSetReverseIterCbOffset(t *bptree.BPTree, offset int, count int, key string, value any) bool
+    requires true
+    ensures  true
+  assume func (t *bptree.BPTree) IterateByOffset(offset int, count int, cb bptree.IterCbFn) bool
+    requires t != nil && acc(BSetTree(t), 1/2)
+    requires cb is BSetIterCbOffset(t, offset, count)
+    ensures  acc(BSetTree(t), 1/2)
+    ensures  bsetSize(t) == old(bsetSize(t))
+    ensures  forall k string :: {inBSet(t, k)} inBSet(t, k) == old(inBSet(t, k))
+  assume func (t *bptree.BPTree) ReverseIterateByOffset(offset int, count int, cb bptree.IterCbFn) bool
+    requires t != nil && acc(BSetTree(t), 1/2)
+    requires cb is BSetReverseIterCbOffset(t, offset, count)
+    ensures  acc(BSetTree(t), 1/2)
+    ensures  bsetSize(t) == old(bsetSize(t))
+    ensures  forall k string :: {inBSet(t, k)} inBSet(t, k) == old(inBSet(t, k))
 
 cford32/compact
   assume func cford32.PutCompact(n uint64) []byte
@@ -1644,6 +1711,11 @@ chain/banker
     requires acc(Bank(), wildcard)
     ensures  result == coinTotal(denom)
 
+chain/banker_slice
+  assume func (b banker.Banker) GetCoins(addr address) chain.Coins
+    ensures ownsAll(result) && len(result) >= 0 && len(result) <= cap(result)
+    raw ensures res0.slice_off >= 0
+
 chain/origsend
   assume pure func (c chain.Coins) AmountOf(denom string) int64
     ensures result >= 0
@@ -1661,6 +1733,10 @@ chain/subpath
     ensures result2 ==> p == result0 + ":" + result1
     ensures !result2 ==> result0 == p && result1 == ""
 
+coinsort/sort
+  assume func coinsort.SortByBalance(coins chain.Coins)
+    ensures true
+
 commondao/council
   assume pure func (dao commondao.CommonDAO) ID() uint64
     ensures result == dao.id
@@ -1669,6 +1745,10 @@ commondao/council
   assume pure func (r addrset.ReadonlySet) Has(addr address) bool
     requires acc(ASet(r.set), wildcard)
     ensures  result == amember(r.set, addr)
+
+ctg/convert
+  assume func ctg.ConvertAnyToGno(addr string) (address, error)
+    ensures result1 == nil ==> len(result0.String()) > 0
 
 fifo/strlist
   predicate StrList(l *fifo.List)
@@ -1689,6 +1769,15 @@ fifo/strlist
     ensures  acc(StrList(l), 1/4)
     ensures  ownsAll(result) && len(result) == listSize(l) && len(result) <= cap(result)
     ensures  for each k, x in result: len(x.(string)) >= 0
+
+fqname/name
+  assume pure func fqname.Construct(pkgpath string, name string) string
+    ensures name == "" ==> result == pkgpath
+    ensures name != "" ==> result == pkgpath + "." + name
+  assume func fqname.Parse(s string) (string, string)
+    ensures len(result0) >= 0 && len(result1) >= 0
+  assume pure func fqname.RenderLink(pkgPath string, slug string) string
+    ensures len(result) >= 0
 
 gov/dao
   pure func allowedDAOsEmpty() bool
@@ -1751,6 +1840,30 @@ grc20/reg
   assume func (t grc20.Teller) Allowance(owner address, spender address) int64
     requires t != nil
     ensures  result >= 0
+
+grc20/teller
+  assume func (t *grc20.Token) ID() string
+    requires t != nil
+    ensures  len(result) >= 0
+  assume pure func (t *grc20.Token) GetName() string
+    ensures len(result) >= 0
+  pure func tokenSymbol(t *grc20.Token) string
+    ensures len(result) >= 0
+  assume pure func (t *grc20.Token) GetSymbol() string
+    ensures result == tokenSymbol(t)
+  assume pure func (t *grc20.Token) GetDecimals() int
+    ensures result >= 0
+  assume pure func (t *grc20.Token) TotalSupply() int64
+    ensures result >= 0
+  assume func (t *grc20.Token) RealmTeller(a0 int, rlm realm) grc20.Teller
+    requires t != nil
+    ensures  result != nil
+  assume func (t grc20.Teller) Transfer(a0 int, rlm realm, to address, amount int64) error
+    requires t != nil
+  assume func (t grc20.Teller) Approve(a0 int, rlm realm, spender address, amount int64) error
+    requires t != nil
+  assume func (t grc20.Teller) TransferFrom(a0 int, rlm realm, from address, to address, amount int64) error
+    requires t != nil
 
 grc20/token
   pure func tokName(t *grc20.Token) string
@@ -1822,11 +1935,61 @@ md/format
   assume pure func md.EscapeURL(url string) string
   assume pure func md.EscapeText(text string) string
 
+md/mason
+  assume func md.Link(text string, url string, title ...string) string
+
+mdtable/table
+  assume func (t *mdtable.Table) Append(row []string)
+    requires acc(t.Rows)
+    ensures  acc(t.Rows)
+  assume func (t mdtable.Table) String() string
+    ensures  len(result) >= 0
+
+mux/router
+  predicate QuerySlice(s []string) { accAll(s, 1/2) }
+  pure func muxQueryKey(r *mux.Request, s []string) string
+  contract MuxHandler(res *mux.ResponseWriter, req *mux.Request)
+    requires res != nil && req != nil && reads(req.Query, 1/2)
+    requires forall qk string :: {has(req.Query, qk)} has(req.Query, qk) ==> req.Query[qk] != nil && muxQueryKey(req, req.Query[qk]) == qk && acc(QuerySlice(req.Query[qk]))
+    ensures  true
+  assume func mux.NewRouter() *mux.Router
+    ensures result != nil && acc(result.NotFoundHandler)
+  assume func (r *mux.Router) HandleFunc(pattern string, fn mux.HandlerFunc)
+    requires fn is MuxHandler
+    ensures  true
+  assume func (r *mux.Router) Render(reqPath string) string
+    ensures len(result) >= 0
+  assume func (rw *mux.ResponseWriter) Write(data string)
+    ensures true
+  assume func (rw *mux.ResponseWriter) Output() string
+    ensures len(result) >= 0
+  assume func (r *mux.Request) GetVar(key string) string
+    ensures len(result) >= 0
+
 neturl/values
+  assume func url.Parse(rawURL string) (*url.URL, error)
   assume func url.ParseQuery(query string) (url.Values, error)
+  assume func (u *url.URL) Query() url.Values
+    requires u != nil
+    ensures  result != nil && acc(result)
+  assume func (u *url.URL) String() string
+    requires u != nil
+    ensures  len(result) >= 0
+  assume func (v url.Values) Get(key string) string
+    ensures len(result) >= 0
+  assume func (v url.Values) Set(key string, value string)
+    requires v != nil && acc(v)
+    ensures  acc(v)
+  assume func (v url.Values) Del(key string)
+    requires v != nil && acc(v)
+    ensures  acc(v)
   assume func (v url.Values) Add(key string, value string)
+    requires v != nil && acc(v)
+    ensures  acc(v)
   assume func (v url.Values) Encode() string
     ensures len(result) >= 0
+  assume pure func url.QueryEscape(s string) string
+    ensures len(result) >= len(s)
 
 ownable/assert
   assume func (o *ownable.Ownable) AssertOwnedBy(addr address)
@@ -1875,6 +2038,10 @@ regexp/match
     requires re != nil
     ensures  len(result) >= 0
 
+rotree/wrap
+  assume func rotree.Wrap(tree *avl.Tree, makeEntrySafeFn func(any) any) *rotree.ReadOnlyTree
+    ensures result != nil
+
 sanitize/md
   assume pure func sanitize.InlineCode(content string) string
     ensures len(result) >= 0
@@ -1920,6 +2087,27 @@ std/address
   assume pure func (a address) IsValid() bool
   assume pure func (a address) String() string
     ensures result == a
+
+std/bits
+  assume pure func bits.Len64(x uint64) int
+    ensures 0 <= result && result <= 64 && (result == 0) == (x == 0)
+  assume pure func bits.LeadingZeros64(x uint64) int
+    ensures 0 <= result && result <= 64 && (result == 64) == (x == 0)
+  assume func bits.Add64(x uint64, y uint64, carry uint64) (uint64, uint64)
+    ensures result0 >= 0 && (result1 == 0 || result1 == 1)
+    ensures (carry == 0 || carry == 1) && result1 == 0 ==> result0 == x + y + carry
+  assume func bits.Sub64(x uint64, y uint64, borrow uint64) (uint64, uint64)
+    ensures result0 >= 0 && (result1 == 0 || result1 == 1)
+    ensures (borrow == 0 || borrow == 1) ==> (result1 == 0) == (x >= y + borrow)
+    ensures (borrow == 0 || borrow == 1) && result1 == 0 ==> result0 == x - y - borrow
+  assume func bits.Mul64(x uint64, y uint64) (uint64, uint64)
+    ensures result0 >= 0 && result1 >= 0
+    ensures (x == 0 || y == 0) ==> result0 == 0 && result1 == 0
+    ensures result0 == 0 ==> result1 == x * y
+  assume func bits.Div64(hi uint64, lo uint64, y uint64) (uint64, uint64)
+    requires y > 0 && hi < y
+    ensures  result0 >= 0 && result1 >= 0 && result1 < y
+    ensures  hi == 0 ==> result0 == lo / y && result1 == lo % y
 
 std/bytes
   assume func (b *bytes.Buffer) WriteString(s string) (int, error)
@@ -1987,6 +2175,34 @@ std/errors
   assume func errors.New(text string) error
     ensures result != nil
 
+std/html
+  assume pure func html.EscapeString(s string) string
+    ensures len(result) >= len(s)
+    ensures s == "" ==> result == ""
+  assume pure func html.UnescapeString(s string) string
+    ensures len(result) <= len(s)
+    ensures s == "" ==> result == ""
+
+std/markdown
+  assume pure func markdown.StripBidiAndZeroWidth(s string) string
+    ensures len(result) <= len(s)
+  assume pure func markdown.NormalizeBreaks(s string) string
+    ensures len(result) <= len(s)
+  assume pure func markdown.EscapeInline(s string) string
+    ensures len(result) >= 0
+  assume pure func markdown.EscapeTitle(s string) string
+    ensures len(result) >= 0
+  assume pure func markdown.PercentEncodeURL(s string) string
+    ensures len(result) >= 0
+  assume pure func markdown.MatchCharsetN(s string, firstLo uint64, firstHi uint64, restLo uint64, restHi uint64, minLen int, maxLen int) bool
+    ensures result ==> minLen <= len(s) && len(s) <= maxLen
+  assume pure func markdown.CodeFence(content string, minCount int) string
+    ensures len(result) >= 1 && (minCount >= 1 ==> len(result) >= minCount)
+  assume pure func markdown.EscapeBlockHazards(s string) string
+    ensures len(result) >= 0
+  assume pure func markdown.EscapeBlockHazardsRich(s string) string
+    ensures len(result) >= 0
+
 std/overflow
   assume func overflow.Add64p(a int64, b int64) int64
     ensures result == a + b
@@ -2034,7 +2250,7 @@ std/strconv
   assume func strconv.Atoi(s string) (int, error)
     ensures forall n int :: {strconv.Itoa(n)} -9223372036854775808 <= n && n <= 9223372036854775807 && s == strconv.Itoa(n) ==> result0 == n && result1 == nil
   assume pure func strconv.FormatUint(i uint64, base int) string
-    ensures base == 10 ==> len(result) >= 1 && (len(result) == 1) == (i < 10)
+    ensures base == 10 ==> len(result) >= 1 && len(result) <= 20 && (len(result) == 1) == (i < 10)
     ensures forall k int :: base == 10 && 0 <= k && k < len(result) ==> 48 <= result[k] && result[k] <= 57
     ensures base == 10 && i > 0 ==> len(result) >= 1 && result[0] != 48
     ensures base == 10 && i <= 9223372036854775807 ==> result == strconv.Itoa(i)
@@ -2149,6 +2365,18 @@ std/time
     ensures t == u ==> result
   assume pure func (t time.Time) IsZero() bool
   assume pure func (t time.Time) Unix() int64
+
+strings/scan
+  assume pure func strings.IndexByte(s string, c byte) int
+    ensures -1 <= result && result < len(s)
+    ensures result >= 0 ==> s[result] == c
+  assume pure func strings.ContainsAny(s string, chars string) bool
+    ensures chars == "" ==> !result
+  assume pure func strings.ContainsRune(s string, r rune) bool
+    ensures s == "" ==> !result
+  assume pure func strings.ReplaceAll(s string, oldStr string, newStr string) string
+    ensures len(result) >= 0
+    ensures len(oldStr) >= 1 && len(newStr) >= 1 ==> len(result) <= len(s) * len(newStr)
 
 txlink/call
   assume func (r txlink.Realm) Call(fn string, args []string) string
@@ -2329,6 +2557,10 @@ users/resolve
     ensures result0 != nil ==> acc(result0.addr, wildcard) && acc(result0.username, wildcard) && acc(result0.deleted, wildcard)
   assume func users.ResolveAddress(addr address) *users.UserData
     ensures result != nil ==> acc(result.addr, wildcard) && acc(result.username, wildcard) && acc(result.deleted, wildcard)
+  assume func users.ResolveAny(input string) (*users.UserData, bool)
+    ensures result0 != nil ==> acc(result0.addr, wildcard) && acc(result0.username, wildcard) && acc(result0.deleted, wildcard)
+  assume pure func (u users.UserData) RenderLink(text string) string
+    ensures len(result) >= 0
   assume pure func users.Canonicalize(s string) string
     ensures len(result) >= 0
   assume pure func (u users.UserData) Addr() address

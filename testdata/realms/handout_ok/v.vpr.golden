@@ -532,7 +532,6 @@ method Bump(cur: Ref) returns (res0: Int)
   var held0: Perm
   var held1: Perm
   var held2: Perm
-  var held3: Perm
   inhale frameOf(cur) == top2
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 104, 97, 110, 100, 111, 117, 116, 111, 107, 118) // the crossing entry runs in its own realm
   inhale inI64(globals().glob_count)
@@ -541,18 +540,15 @@ method Bump(cur: Ref) returns (res0: Int)
     assert globals().glob_count >= 0 // a call that may re-enter owes the invariant
     Hook_Fire(globals().glob_hook)
     slot_reentry()
-    held0 := perm(globals().glob_count)
-    exhale acc(globals().glob_count, held0) // a call through an interface can re-enter and change this
-    inhale acc(globals().glob_count, held0)
-    held1 := perm(globals().glob_hook)
-    exhale acc(globals().glob_hook, held1) // a call through an interface can re-enter and change this
-    inhale acc(globals().glob_hook, held1)
-    held2 := perm(globals().glob_count)
-    exhale acc(globals().glob_count, held2) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_count, held2)
-    held3 := perm(globals().glob_hook)
-    exhale acc(globals().glob_hook, held3) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_hook, held3)
+    held0 := perm(globals().glob_hook)
+    exhale acc(globals().glob_hook, held0) // a call through an interface can re-enter and change this
+    inhale acc(globals().glob_hook, held0)
+    held1 := perm(globals().glob_count)
+    exhale acc(globals().glob_count, held1) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_count, held1)
+    held2 := perm(globals().glob_hook)
+    exhale acc(globals().glob_hook, held2) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_hook, held2)
     label opq_w1
     exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w1](perm(Tree(opq_q0))))

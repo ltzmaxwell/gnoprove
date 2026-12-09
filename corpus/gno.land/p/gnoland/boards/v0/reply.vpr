@@ -457,7 +457,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -825,6 +825,132 @@ field anonf59070ce4ce9028a_last: Int
 field anon591792f8d46e5174_posts: Ref
 // *anon1638a7c9762ef01b, declared outside this file: its heap fields
 field anon1638a7c9762ef01b_reposts: Ref
+// Board by value, seen as an interface: an injective bridge
+domain Box_Board {
+  function box_Board(v: Board_v): Ref
+  function unbox_Board(r: Ref): Board_v
+  axiom { forall v: Board_v :: {box_Board(v)} unbox_Board(box_Board(v)) == v }
+  axiom { forall v: Board_v :: {box_Board(v)} typeOf(box_Board(v)) == 2 }
+}
+// Flag by value, seen as an interface: an injective bridge
+domain Box_Flag {
+  function box_Flag(v: Flag_v): Ref
+  function unbox_Flag(r: Ref): Flag_v
+  axiom { forall v: Flag_v :: {box_Flag(v)} unbox_Flag(box_Flag(v)) == v }
+  axiom { forall v: Flag_v :: {box_Flag(v)} typeOf(box_Flag(v)) == 3 }
+}
+// Post by value, seen as an interface: an injective bridge
+domain Box_Post {
+  function box_Post(v: Post_v): Ref
+  function unbox_Post(r: Ref): Post_v
+  axiom { forall v: Post_v :: {box_Post(v)} unbox_Post(box_Post(v)) == v }
+  axiom { forall v: Post_v :: {box_Post(v)} typeOf(box_Post(v)) == 4 }
+}
+// User by value, seen as an interface: an injective bridge
+domain Box_User {
+  function box_User(v: User_v): Ref
+  function unbox_User(r: Ref): User_v
+  axiom { forall v: User_v :: {box_User(v)} unbox_User(box_User(v)) == v }
+  axiom { forall v: User_v :: {box_User(v)} typeOf(box_User(v)) == 5 }
+}
+// flagStorage by value, seen as an interface: an injective bridge
+domain Box_flagStorage {
+  function box_flagStorage(v: flagStorage_v): Ref
+  function unbox_flagStorage(r: Ref): flagStorage_v
+  axiom { forall v: flagStorage_v :: {box_flagStorage(v)} unbox_flagStorage(box_flagStorage(v)) == v }
+  axiom { forall v: flagStorage_v :: {box_flagStorage(v)} typeOf(box_flagStorage(v)) == 6 }
+}
+// idGenerator by value, seen as an interface: an injective bridge
+domain Box_idGenerator {
+  function box_idGenerator(v: idGenerator_v): Ref
+  function unbox_idGenerator(r: Ref): idGenerator_v
+  axiom { forall v: idGenerator_v :: {box_idGenerator(v)} unbox_idGenerator(box_idGenerator(v)) == v }
+  axiom { forall v: idGenerator_v :: {box_idGenerator(v)} typeOf(box_idGenerator(v)) == 7 }
+}
+// postStorage by value, seen as an interface: an injective bridge
+domain Box_postStorage {
+  function box_postStorage(v: postStorage_v): Ref
+  function unbox_postStorage(r: Ref): postStorage_v
+  axiom { forall v: postStorage_v :: {box_postStorage(v)} unbox_postStorage(box_postStorage(v)) == v }
+  axiom { forall v: postStorage_v :: {box_postStorage(v)} typeOf(box_postStorage(v)) == 8 }
+}
+// repostStorage by value, seen as an interface: an injective bridge
+domain Box_repostStorage {
+  function box_repostStorage(v: repostStorage_v): Ref
+  function unbox_repostStorage(r: Ref): repostStorage_v
+  axiom { forall v: repostStorage_v :: {box_repostStorage(v)} unbox_repostStorage(box_repostStorage(v)) == v }
+  axiom { forall v: repostStorage_v :: {box_repostStorage(v)} typeOf(box_repostStorage(v)) == 9 }
+}
+// storage by value, seen as an interface: an injective bridge
+domain Box_storage {
+  function box_storage(v: storage_v): Ref
+  function unbox_storage(r: Ref): storage_v
+  axiom { forall v: storage_v :: {box_storage(v)} unbox_storage(box_storage(v)) == v }
+  axiom { forall v: storage_v :: {box_storage(v)} typeOf(box_storage(v)) == 10 }
+}
+// anoncbc66d6788cb3049 by value, seen as an interface: an injective bridge
+domain Box_anoncbc66d6788cb3049 {
+  function box_anoncbc66d6788cb3049(v: anoncbc66d6788cb3049_v): Ref
+  function unbox_anoncbc66d6788cb3049(r: Ref): anoncbc66d6788cb3049_v
+  axiom { forall v: anoncbc66d6788cb3049_v :: {box_anoncbc66d6788cb3049(v)} unbox_anoncbc66d6788cb3049(box_anoncbc66d6788cb3049(v)) == v }
+  axiom { forall v: anoncbc66d6788cb3049_v :: {box_anoncbc66d6788cb3049(v)} typeOf(box_anoncbc66d6788cb3049(v)) == 11 }
+}
+// anonbcc3a3524cbb9af7 by value, seen as an interface: an injective bridge
+domain Box_anonbcc3a3524cbb9af7 {
+  function box_anonbcc3a3524cbb9af7(v: anonbcc3a3524cbb9af7_v): Ref
+  function unbox_anonbcc3a3524cbb9af7(r: Ref): anonbcc3a3524cbb9af7_v
+  axiom { forall v: anonbcc3a3524cbb9af7_v :: {box_anonbcc3a3524cbb9af7(v)} unbox_anonbcc3a3524cbb9af7(box_anonbcc3a3524cbb9af7(v)) == v }
+  axiom { forall v: anonbcc3a3524cbb9af7_v :: {box_anonbcc3a3524cbb9af7(v)} typeOf(box_anonbcc3a3524cbb9af7(v)) == 12 }
+}
+// anonf82ebeefd02c9a99 by value, seen as an interface: an injective bridge
+domain Box_anonf82ebeefd02c9a99 {
+  function box_anonf82ebeefd02c9a99(v: anonf82ebeefd02c9a99_v): Ref
+  function unbox_anonf82ebeefd02c9a99(r: Ref): anonf82ebeefd02c9a99_v
+  axiom { forall v: anonf82ebeefd02c9a99_v :: {box_anonf82ebeefd02c9a99(v)} unbox_anonf82ebeefd02c9a99(box_anonf82ebeefd02c9a99(v)) == v }
+  axiom { forall v: anonf82ebeefd02c9a99_v :: {box_anonf82ebeefd02c9a99(v)} typeOf(box_anonf82ebeefd02c9a99(v)) == 13 }
+}
+// anon2d04ce8bf0064fc9 by value, seen as an interface: an injective bridge
+domain Box_anon2d04ce8bf0064fc9 {
+  function box_anon2d04ce8bf0064fc9(v: anon2d04ce8bf0064fc9_v): Ref
+  function unbox_anon2d04ce8bf0064fc9(r: Ref): anon2d04ce8bf0064fc9_v
+  axiom { forall v: anon2d04ce8bf0064fc9_v :: {box_anon2d04ce8bf0064fc9(v)} unbox_anon2d04ce8bf0064fc9(box_anon2d04ce8bf0064fc9(v)) == v }
+  axiom { forall v: anon2d04ce8bf0064fc9_v :: {box_anon2d04ce8bf0064fc9(v)} typeOf(box_anon2d04ce8bf0064fc9(v)) == 14 }
+}
+// anon580edadcb0a65cbe by value, seen as an interface: an injective bridge
+domain Box_anon580edadcb0a65cbe {
+  function box_anon580edadcb0a65cbe(v: anon580edadcb0a65cbe_v): Ref
+  function unbox_anon580edadcb0a65cbe(r: Ref): anon580edadcb0a65cbe_v
+  axiom { forall v: anon580edadcb0a65cbe_v :: {box_anon580edadcb0a65cbe(v)} unbox_anon580edadcb0a65cbe(box_anon580edadcb0a65cbe(v)) == v }
+  axiom { forall v: anon580edadcb0a65cbe_v :: {box_anon580edadcb0a65cbe(v)} typeOf(box_anon580edadcb0a65cbe(v)) == 15 }
+}
+// anon782c226675b36904 by value, seen as an interface: an injective bridge
+domain Box_anon782c226675b36904 {
+  function box_anon782c226675b36904(v: anon782c226675b36904_v): Ref
+  function unbox_anon782c226675b36904(r: Ref): anon782c226675b36904_v
+  axiom { forall v: anon782c226675b36904_v :: {box_anon782c226675b36904(v)} unbox_anon782c226675b36904(box_anon782c226675b36904(v)) == v }
+  axiom { forall v: anon782c226675b36904_v :: {box_anon782c226675b36904(v)} typeOf(box_anon782c226675b36904(v)) == 16 }
+}
+// anonf59070ce4ce9028a by value, seen as an interface: an injective bridge
+domain Box_anonf59070ce4ce9028a {
+  function box_anonf59070ce4ce9028a(v: anonf59070ce4ce9028a_v): Ref
+  function unbox_anonf59070ce4ce9028a(r: Ref): anonf59070ce4ce9028a_v
+  axiom { forall v: anonf59070ce4ce9028a_v :: {box_anonf59070ce4ce9028a(v)} unbox_anonf59070ce4ce9028a(box_anonf59070ce4ce9028a(v)) == v }
+  axiom { forall v: anonf59070ce4ce9028a_v :: {box_anonf59070ce4ce9028a(v)} typeOf(box_anonf59070ce4ce9028a(v)) == 17 }
+}
+// anon591792f8d46e5174 by value, seen as an interface: an injective bridge
+domain Box_anon591792f8d46e5174 {
+  function box_anon591792f8d46e5174(v: anon591792f8d46e5174_v): Ref
+  function unbox_anon591792f8d46e5174(r: Ref): anon591792f8d46e5174_v
+  axiom { forall v: anon591792f8d46e5174_v :: {box_anon591792f8d46e5174(v)} unbox_anon591792f8d46e5174(box_anon591792f8d46e5174(v)) == v }
+  axiom { forall v: anon591792f8d46e5174_v :: {box_anon591792f8d46e5174(v)} typeOf(box_anon591792f8d46e5174(v)) == 18 }
+}
+// anon1638a7c9762ef01b by value, seen as an interface: an injective bridge
+domain Box_anon1638a7c9762ef01b {
+  function box_anon1638a7c9762ef01b(v: anon1638a7c9762ef01b_v): Ref
+  function unbox_anon1638a7c9762ef01b(r: Ref): anon1638a7c9762ef01b_v
+  axiom { forall v: anon1638a7c9762ef01b_v :: {box_anon1638a7c9762ef01b(v)} unbox_anon1638a7c9762ef01b(box_anon1638a7c9762ef01b(v)) == v }
+  axiom { forall v: anon1638a7c9762ef01b_v :: {box_anon1638a7c9762ef01b(v)} typeOf(box_anon1638a7c9762ef01b(v)) == 19 }
+}
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()

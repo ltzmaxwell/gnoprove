@@ -281,6 +281,35 @@ adt Uint_v {
   Uint_v_mk(Uint_v_arr: Seq[Int])
 }
 
+// ---- std/bits ----
+// The math/bits 64-bit word operations used by fixed-point and big-integer
+// packages. Every clause is restated in oracle/bits and run on the VM.
+
+function bits_Len64(x: Int): Int
+  ensures 0 <= result && result <= 64 && (result == 0) == (x == 0)
+
+function bits_LeadingZeros64(x: Int): Int
+  ensures 0 <= result && result <= 64 && (result == 64) == (x == 0)
+
+method bits_Add64(x: Int, y: Int, carry: Int) returns (result0: Int, result1: Int)
+  ensures result0 >= 0 && (result1 == 0 || result1 == 1)
+  ensures ((carry == 0 || carry == 1) && result1 == 0 ==> result0 == x + y + carry)
+
+method bits_Sub64(x: Int, y: Int, borrow: Int) returns (result0: Int, result1: Int)
+  ensures result0 >= 0 && (result1 == 0 || result1 == 1)
+  ensures ((borrow == 0 || borrow == 1) ==> (result1 == 0) == (x >= y + borrow))
+  ensures ((borrow == 0 || borrow == 1) && result1 == 0 ==> result0 == x - y - borrow)
+
+method bits_Mul64(x: Int, y: Int) returns (result0: Int, result1: Int)
+  ensures result0 >= 0 && result1 >= 0
+  ensures ((x == 0 || y == 0) ==> result0 == 0 && result1 == 0)
+  ensures (result0 == 0 ==> result1 == x * y)
+
+method bits_Div64(hi: Int, lo: Int, y: Int) returns (result0: Int, result1: Int)
+  requires y > 0 && hi < y
+  ensures result0 >= 0 && result1 >= 0 && result1 < y
+  ensures (hi == 0 ==> result0 == gnoQuo(lo, y) && result1 == gnoRem(lo, y))
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true

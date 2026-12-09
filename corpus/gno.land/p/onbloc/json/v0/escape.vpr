@@ -352,7 +352,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -597,6 +597,7 @@ domain OpqP {
 // ---- declared outside this package ----
 // hexLookupTable, a package-level variable: any value of its type
 function glob_hexLookupTable(): Seq[Int]
+  ensures |result| == 256
 // errEmptyBooleanNode, a package-level variable: any value of its type
 function glob_errEmptyBooleanNode(): Ref
 // errEmptyByteSlice, a package-level variable: any value of its type
@@ -664,6 +665,7 @@ method utf8_EncodeRune(a0: Ref, a1: Int)
   returns (r0: Int)
 // escapeByteSet, a package-level variable: any value of its type
 function glob_escapeByteSet(): Seq[Int]
+  ensures |result| == 256
 
 method h2i(c: Int) returns (res0: Int)
 {

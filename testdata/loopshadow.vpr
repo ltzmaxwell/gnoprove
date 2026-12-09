@@ -321,8 +321,10 @@ method match(i: Int, xs: Ref) returns (res: Int)
   inhale 0 <= tmp1 && tmp1 <= 9223372036854775807
   i_s := 0
   while (i_s < tmp1)
-    invariant acc(xs.slice_arr, 1/2) && acc(xs.slice_off, 1/2) && acc(xs.slice_len, 1/2) && acc(xs.slice_cap, 1/2) && 0 <= i_s && i_s <= xs.slice_len && n == i_s
+    invariant acc(xs.slice_arr, 1/2) && acc(xs.slice_off, 1/2) && acc(xs.slice_len, 1/2) && acc(xs.slice_cap, 1/2) && xs.slice_off >= 0 && 0 <= xs.slice_len && xs.slice_len <= xs.slice_cap && 0 <= i_s && i_s <= xs.slice_len && n == i_s
     invariant 0 <= i_s
+    invariant tmp0 == xs
+    invariant tmp1 == tmp0.slice_len
   {
     inhale 0 <= tmp1 && tmp1 <= 9223372036854775807
     n := wrapI64((n + 1))

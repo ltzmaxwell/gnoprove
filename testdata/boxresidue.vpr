@@ -383,10 +383,12 @@ method walk(xs: Ref) returns (res0: Seq[Int])
   inhale 0 <= tmp6 && tmp6 <= 9223372036854775807
   i_range := 0
   while (i_range < tmp6)
-    invariant acc(xs.slice_arr) && acc(xs.slice_off) && acc(xs.slice_len) && acc(xs.slice_cap)
+    invariant acc(xs.slice_arr) && acc(xs.slice_off) && acc(xs.slice_len) && acc(xs.slice_cap) && xs.slice_off >= 0 && 0 <= xs.slice_len && xs.slice_len <= xs.slice_cap
     invariant (forall k: Int :: (0 <= k && k < xs.slice_len ==> acc(aloc(xs.slice_arr, xs.slice_off + k).elem_Arr_Seq_Seq_Int)))
     invariant 0 <= i_range && i_range <= xs.slice_len
     invariant 0 <= i_range
+    invariant tmp5 == xs
+    invariant tmp6 == tmp5.slice_len
   {
     kv := aloc(tmp5.slice_arr, tmp5.slice_off + i_range).elem_Arr_Seq_Seq_Int
     inhale |kv| == 2

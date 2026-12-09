@@ -423,7 +423,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -1227,10 +1227,10 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l237(sk, i) } opqP_opq_l237(sk, i) >= none }
   function opqP_opq_l243(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l243(sk, i) } opqP_opq_l243(sk, i) >= none }
-  function opqP_opq_l297(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l297(sk, i) } opqP_opq_l297(sk, i) >= none }
-  function opqP_opq_l314(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l314(sk, i) } opqP_opq_l314(sk, i) >= none }
+  function opqP_opq_l296(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l296(sk, i) } opqP_opq_l296(sk, i) >= none }
+  function opqP_opq_l312(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l312(sk, i) } opqP_opq_l312(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1481,24 +1481,22 @@ method Render(path: Seq[Int]) returns (res0: Seq[Int])
 {
   var tmp282: Seq[Int]
   var tmp283: Ref
-  var held284: Perm
-  var opqh292: Ref
+  var opqh291: Ref
+  var opqh292: Int
   var opqh293: Int
   var opqh294: Int
-  var opqh295: Int
-  var opqg296: Bool
-  var opqs297: Ref
-  var held298: Perm
-  var tmp299: Seq[Int]
-  var tmp300: Ref
-  var held301: Perm
-  var opqh309: Ref
+  var opqg295: Bool
+  var opqs296: Ref
+  var held297: Perm
+  var tmp298: Seq[Int]
+  var tmp299: Ref
+  var opqh307: Ref
+  var opqh308: Int
+  var opqh309: Int
   var opqh310: Int
-  var opqh311: Int
-  var opqh312: Int
-  var opqg313: Bool
-  var opqs314: Ref
-  var held315: Perm
+  var opqg311: Bool
+  var opqs312: Ref
+  var held313: Perm
   if ((path == strLit_e5cde7fdda328454())) {
     tmp282 := renderHome(true)
     if (perm(globals().glob_events) > none) {
@@ -1507,139 +1505,133 @@ method Render(path: Seq[Int]) returns (res0: Seq[Int])
       tmp283 := null
     }
     slot_reentry()
-    held284 := perm(globals().glob_events)
-    exhale acc(globals().glob_events, held284) // a call through an interface can re-enter and change this
-    inhale acc(globals().glob_events, held284)
-    label opq_f285
+    label opq_f284
     exhale forall hr0: Ref :: { hr0.Event_description } acc(hr0.Event_description, perm(hr0.Event_description)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Event_description } acc(hr0.Event_description, old[opq_f285](perm(hr0.Event_description)))
-    label opq_f286
+    inhale forall hr0: Ref :: { hr0.Event_description } acc(hr0.Event_description, old[opq_f284](perm(hr0.Event_description)))
+    label opq_f285
     exhale forall hr0: Ref :: { hr0.Event_endTime } acc(hr0.Event_endTime, perm(hr0.Event_endTime)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Event_endTime } acc(hr0.Event_endTime, old[opq_f286](perm(hr0.Event_endTime)))
-    label opq_f287
+    inhale forall hr0: Ref :: { hr0.Event_endTime } acc(hr0.Event_endTime, old[opq_f285](perm(hr0.Event_endTime)))
+    label opq_f286
     exhale forall hr0: Ref :: { hr0.Event_id } acc(hr0.Event_id, perm(hr0.Event_id)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Event_id } acc(hr0.Event_id, old[opq_f287](perm(hr0.Event_id)))
-    label opq_f288
+    inhale forall hr0: Ref :: { hr0.Event_id } acc(hr0.Event_id, old[opq_f286](perm(hr0.Event_id)))
+    label opq_f287
     exhale forall hr0: Ref :: { hr0.Event_link } acc(hr0.Event_link, perm(hr0.Event_link)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Event_link } acc(hr0.Event_link, old[opq_f288](perm(hr0.Event_link)))
-    label opq_f289
+    inhale forall hr0: Ref :: { hr0.Event_link } acc(hr0.Event_link, old[opq_f287](perm(hr0.Event_link)))
+    label opq_f288
     exhale forall hr0: Ref :: { hr0.Event_location } acc(hr0.Event_location, perm(hr0.Event_location)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Event_location } acc(hr0.Event_location, old[opq_f289](perm(hr0.Event_location)))
-    label opq_f290
+    inhale forall hr0: Ref :: { hr0.Event_location } acc(hr0.Event_location, old[opq_f288](perm(hr0.Event_location)))
+    label opq_f289
     exhale forall hr0: Ref :: { hr0.Event_name } acc(hr0.Event_name, perm(hr0.Event_name)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Event_name } acc(hr0.Event_name, old[opq_f290](perm(hr0.Event_name)))
-    label opq_f291
+    inhale forall hr0: Ref :: { hr0.Event_name } acc(hr0.Event_name, old[opq_f289](perm(hr0.Event_name)))
+    label opq_f290
     exhale forall hr0: Ref :: { hr0.Event_startTime } acc(hr0.Event_startTime, perm(hr0.Event_startTime)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.Event_startTime } acc(hr0.Event_startTime, old[opq_f291](perm(hr0.Event_startTime)))
+    inhale forall hr0: Ref :: { hr0.Event_startTime } acc(hr0.Event_startTime, old[opq_f290](perm(hr0.Event_startTime)))
     if (tmp283 != null) {
       if (perm(tmp283.slice_arr) > none && perm(tmp283.slice_off) > none && perm(tmp283.slice_len) > none && perm(tmp283.slice_cap) > none) {
-        opqg296 := true
-        opqh292 := tmp283.slice_arr
-        opqh293 := tmp283.slice_off
-        opqh294 := tmp283.slice_len
-        opqh295 := tmp283.slice_cap
+        opqg295 := true
+        opqh291 := tmp283.slice_arr
+        opqh292 := tmp283.slice_off
+        opqh293 := tmp283.slice_len
+        opqh294 := tmp283.slice_cap
       } else {
-        opqg296 := false
-        opqh292 := null
+        opqg295 := false
+        opqh291 := null
+        opqh292 := 0
         opqh293 := 0
         opqh294 := 0
-        opqh295 := 0
       }
     } else {
-      opqg296 := false
-      opqh292 := null
+      opqg295 := false
+      opqh291 := null
+      opqh292 := 0
       opqh293 := 0
       opqh294 := 0
-      opqh295 := 0
     }
-    opqs297 := new()
-    if (opqg296) {
-      inhale (tmp283 != null ==> (forall hq63: Int :: { aloc(opqh292, hq63) } opqh293 <= hq63 && hq63 < opqh293 + opqh295 ==> opqP_opq_l297(opqs297, hq63) == perm(aloc(opqh292, hq63).elem_Ref)))
-      label opq_l297 // opaque call: only private locals keep their facts
-      exhale (tmp283 != null ==> (forall hq63: Int :: { aloc(opqh292, hq63) } opqh293 <= hq63 && hq63 < opqh293 + opqh295 ==> acc(aloc(opqh292, hq63).elem_Ref, opqP_opq_l297(opqs297, hq63)))) // opaque call: only private locals keep their facts
-      inhale (tmp283 != null ==> (forall hq63: Int :: { aloc(opqh292, hq63) } opqh293 <= hq63 && hq63 < opqh293 + opqh295 ==> acc(aloc(opqh292, hq63).elem_Ref, opqP_opq_l297(opqs297, hq63))))
+    opqs296 := new()
+    if (opqg295) {
+      inhale (tmp283 != null ==> (forall hq63: Int :: { aloc(opqh291, hq63) } opqh292 <= hq63 && hq63 < opqh292 + opqh294 ==> opqP_opq_l296(opqs296, hq63) == perm(aloc(opqh291, hq63).elem_Ref)))
+      label opq_l296 // opaque call: only private locals keep their facts
+      exhale (tmp283 != null ==> (forall hq63: Int :: { aloc(opqh291, hq63) } opqh292 <= hq63 && hq63 < opqh292 + opqh294 ==> acc(aloc(opqh291, hq63).elem_Ref, opqP_opq_l296(opqs296, hq63)))) // opaque call: only private locals keep their facts
+      inhale (tmp283 != null ==> (forall hq63: Int :: { aloc(opqh291, hq63) } opqh292 <= hq63 && hq63 < opqh292 + opqh294 ==> acc(aloc(opqh291, hq63).elem_Ref, opqP_opq_l296(opqs296, hq63))))
     } else {
       exhale (tmp283 != null ==> (forall hq63: Int :: { aloc(tmp283.slice_arr, hq63) } tmp283.slice_off <= hq63 && hq63 < tmp283.slice_off + tmp283.slice_cap ==> acc(aloc(tmp283.slice_arr, hq63).elem_Ref))) // opaque call: only private locals keep their facts
       inhale (tmp283 != null ==> (forall hq63: Int :: { aloc(tmp283.slice_arr, hq63) } tmp283.slice_off <= hq63 && hq63 < tmp283.slice_off + tmp283.slice_cap ==> acc(aloc(tmp283.slice_arr, hq63).elem_Ref)))
     }
-    held298 := perm(globals().glob_events)
-    exhale acc(globals().glob_events, held298) // opaque call: only private locals keep their facts
-    inhale acc(globals().glob_events, held298)
+    held297 := perm(globals().glob_events)
+    exhale acc(globals().glob_events, held297) // opaque call: only private locals keep their facts
+    inhale acc(globals().glob_events, held297)
     label opq_w4
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
     res0 := tmp282
     goto ret_end
   }
-  tmp299 := renderHome(false)
+  tmp298 := renderHome(false)
   if (perm(globals().glob_events) > none) {
-    tmp300 := globals().glob_events
+    tmp299 := globals().glob_events
   } else {
-    tmp300 := null
+    tmp299 := null
   }
   slot_reentry()
-  held301 := perm(globals().glob_events)
-  exhale acc(globals().glob_events, held301) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_events, held301)
-  label opq_f302
+  label opq_f300
   exhale forall hr0: Ref :: { hr0.Event_description } acc(hr0.Event_description, perm(hr0.Event_description)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Event_description } acc(hr0.Event_description, old[opq_f302](perm(hr0.Event_description)))
-  label opq_f303
+  inhale forall hr0: Ref :: { hr0.Event_description } acc(hr0.Event_description, old[opq_f300](perm(hr0.Event_description)))
+  label opq_f301
   exhale forall hr0: Ref :: { hr0.Event_endTime } acc(hr0.Event_endTime, perm(hr0.Event_endTime)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Event_endTime } acc(hr0.Event_endTime, old[opq_f303](perm(hr0.Event_endTime)))
-  label opq_f304
+  inhale forall hr0: Ref :: { hr0.Event_endTime } acc(hr0.Event_endTime, old[opq_f301](perm(hr0.Event_endTime)))
+  label opq_f302
   exhale forall hr0: Ref :: { hr0.Event_id } acc(hr0.Event_id, perm(hr0.Event_id)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Event_id } acc(hr0.Event_id, old[opq_f304](perm(hr0.Event_id)))
-  label opq_f305
+  inhale forall hr0: Ref :: { hr0.Event_id } acc(hr0.Event_id, old[opq_f302](perm(hr0.Event_id)))
+  label opq_f303
   exhale forall hr0: Ref :: { hr0.Event_link } acc(hr0.Event_link, perm(hr0.Event_link)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Event_link } acc(hr0.Event_link, old[opq_f305](perm(hr0.Event_link)))
-  label opq_f306
+  inhale forall hr0: Ref :: { hr0.Event_link } acc(hr0.Event_link, old[opq_f303](perm(hr0.Event_link)))
+  label opq_f304
   exhale forall hr0: Ref :: { hr0.Event_location } acc(hr0.Event_location, perm(hr0.Event_location)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Event_location } acc(hr0.Event_location, old[opq_f306](perm(hr0.Event_location)))
-  label opq_f307
+  inhale forall hr0: Ref :: { hr0.Event_location } acc(hr0.Event_location, old[opq_f304](perm(hr0.Event_location)))
+  label opq_f305
   exhale forall hr0: Ref :: { hr0.Event_name } acc(hr0.Event_name, perm(hr0.Event_name)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Event_name } acc(hr0.Event_name, old[opq_f307](perm(hr0.Event_name)))
-  label opq_f308
+  inhale forall hr0: Ref :: { hr0.Event_name } acc(hr0.Event_name, old[opq_f305](perm(hr0.Event_name)))
+  label opq_f306
   exhale forall hr0: Ref :: { hr0.Event_startTime } acc(hr0.Event_startTime, perm(hr0.Event_startTime)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Event_startTime } acc(hr0.Event_startTime, old[opq_f308](perm(hr0.Event_startTime)))
-  if (tmp300 != null) {
-    if (perm(tmp300.slice_arr) > none && perm(tmp300.slice_off) > none && perm(tmp300.slice_len) > none && perm(tmp300.slice_cap) > none) {
-      opqg313 := true
-      opqh309 := tmp300.slice_arr
-      opqh310 := tmp300.slice_off
-      opqh311 := tmp300.slice_len
-      opqh312 := tmp300.slice_cap
+  inhale forall hr0: Ref :: { hr0.Event_startTime } acc(hr0.Event_startTime, old[opq_f306](perm(hr0.Event_startTime)))
+  if (tmp299 != null) {
+    if (perm(tmp299.slice_arr) > none && perm(tmp299.slice_off) > none && perm(tmp299.slice_len) > none && perm(tmp299.slice_cap) > none) {
+      opqg311 := true
+      opqh307 := tmp299.slice_arr
+      opqh308 := tmp299.slice_off
+      opqh309 := tmp299.slice_len
+      opqh310 := tmp299.slice_cap
     } else {
-      opqg313 := false
-      opqh309 := null
+      opqg311 := false
+      opqh307 := null
+      opqh308 := 0
+      opqh309 := 0
       opqh310 := 0
-      opqh311 := 0
-      opqh312 := 0
     }
   } else {
-    opqg313 := false
-    opqh309 := null
+    opqg311 := false
+    opqh307 := null
+    opqh308 := 0
+    opqh309 := 0
     opqh310 := 0
-    opqh311 := 0
-    opqh312 := 0
   }
-  opqs314 := new()
-  if (opqg313) {
-    inhale (tmp300 != null ==> (forall hq65: Int :: { aloc(opqh309, hq65) } opqh310 <= hq65 && hq65 < opqh310 + opqh312 ==> opqP_opq_l314(opqs314, hq65) == perm(aloc(opqh309, hq65).elem_Ref)))
-    label opq_l314 // opaque call: only private locals keep their facts
-    exhale (tmp300 != null ==> (forall hq65: Int :: { aloc(opqh309, hq65) } opqh310 <= hq65 && hq65 < opqh310 + opqh312 ==> acc(aloc(opqh309, hq65).elem_Ref, opqP_opq_l314(opqs314, hq65)))) // opaque call: only private locals keep their facts
-    inhale (tmp300 != null ==> (forall hq65: Int :: { aloc(opqh309, hq65) } opqh310 <= hq65 && hq65 < opqh310 + opqh312 ==> acc(aloc(opqh309, hq65).elem_Ref, opqP_opq_l314(opqs314, hq65))))
+  opqs312 := new()
+  if (opqg311) {
+    inhale (tmp299 != null ==> (forall hq65: Int :: { aloc(opqh307, hq65) } opqh308 <= hq65 && hq65 < opqh308 + opqh310 ==> opqP_opq_l312(opqs312, hq65) == perm(aloc(opqh307, hq65).elem_Ref)))
+    label opq_l312 // opaque call: only private locals keep their facts
+    exhale (tmp299 != null ==> (forall hq65: Int :: { aloc(opqh307, hq65) } opqh308 <= hq65 && hq65 < opqh308 + opqh310 ==> acc(aloc(opqh307, hq65).elem_Ref, opqP_opq_l312(opqs312, hq65)))) // opaque call: only private locals keep their facts
+    inhale (tmp299 != null ==> (forall hq65: Int :: { aloc(opqh307, hq65) } opqh308 <= hq65 && hq65 < opqh308 + opqh310 ==> acc(aloc(opqh307, hq65).elem_Ref, opqP_opq_l312(opqs312, hq65))))
   } else {
-    exhale (tmp300 != null ==> (forall hq65: Int :: { aloc(tmp300.slice_arr, hq65) } tmp300.slice_off <= hq65 && hq65 < tmp300.slice_off + tmp300.slice_cap ==> acc(aloc(tmp300.slice_arr, hq65).elem_Ref))) // opaque call: only private locals keep their facts
-    inhale (tmp300 != null ==> (forall hq65: Int :: { aloc(tmp300.slice_arr, hq65) } tmp300.slice_off <= hq65 && hq65 < tmp300.slice_off + tmp300.slice_cap ==> acc(aloc(tmp300.slice_arr, hq65).elem_Ref)))
+    exhale (tmp299 != null ==> (forall hq65: Int :: { aloc(tmp299.slice_arr, hq65) } tmp299.slice_off <= hq65 && hq65 < tmp299.slice_off + tmp299.slice_cap ==> acc(aloc(tmp299.slice_arr, hq65).elem_Ref))) // opaque call: only private locals keep their facts
+    inhale (tmp299 != null ==> (forall hq65: Int :: { aloc(tmp299.slice_arr, hq65) } tmp299.slice_off <= hq65 && hq65 < tmp299.slice_off + tmp299.slice_cap ==> acc(aloc(tmp299.slice_arr, hq65).elem_Ref)))
   }
-  held315 := perm(globals().glob_events)
-  exhale acc(globals().glob_events, held315) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_events, held315)
+  held313 := perm(globals().glob_events)
+  exhale acc(globals().glob_events, held313) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_events, held313)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  res0 := tmp299
+  res0 := tmp298
   label ret_end
 }
 

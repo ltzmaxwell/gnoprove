@@ -517,7 +517,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
-  ensures (base == 10 ==> |result| >= 1 && (|result| == 1) == (i < 10))
+  ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
   ensures (base == 10 && i <= 9223372036854775807 ==> result == strconv_Itoa(i))
@@ -7170,6 +7170,8 @@ method InAllowedDAOs(pkg: Seq[Int]) returns (res0: Bool)
     invariant (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| ==> viewStr(globals().glob_allowedDAOs)[k] == old(viewStr(globals().glob_allowedDAOs))[k]))
     invariant (forall k: Int :: {viewStr(globals().glob_allowedDAOs)[k]} (0 <= k && k < |viewStr(globals().glob_allowedDAOs)| && k < i_range ==> viewStr(globals().glob_allowedDAOs)[k] != pkg))
     invariant 0 <= i_range
+    invariant tmp1810 == globals().glob_allowedDAOs
+    invariant tmp1811 == tmp1810.slice_len
   {
     d := aloc(tmp1810.slice_arr, tmp1810.slice_off + i_range).elem_Str
     inhale 0 <= tmp1811 && tmp1811 <= 9223372036854775807
@@ -7627,11 +7629,11 @@ method Proposal_ExecutorString(p: Ref) returns (res0: Seq[Int])
     }
     opqs1936 := new()
     if (opqg1935) {
-      inhale (forall q1730: Int :: { aloc(opqh1931, q1730) } opqh1932 <= q1730 && q1730 < opqh1932 + opqh1934 ==> opqP_opq_l1936(opqs1936, q1730) == perm(aloc(opqh1931, q1730).elem_Str))
+      inhale (forall q1731: Int :: { aloc(opqh1931, q1731) } opqh1932 <= q1731 && q1731 < opqh1932 + opqh1934 ==> opqP_opq_l1936(opqs1936, q1731) == perm(aloc(opqh1931, q1731).elem_Str))
       label opq_l1936 // a call through an interface can re-enter and change this
-      exhale (forall q1730: Int :: { aloc(opqh1931, q1730) } opqh1932 <= q1730 && q1730 < opqh1932 + opqh1934 ==> acc(aloc(opqh1931, q1730).elem_Str, opqP_opq_l1936(opqs1936, q1730))) // a call through an interface can re-enter and change this
+      exhale (forall q1731: Int :: { aloc(opqh1931, q1731) } opqh1932 <= q1731 && q1731 < opqh1932 + opqh1934 ==> acc(aloc(opqh1931, q1731).elem_Str, opqP_opq_l1936(opqs1936, q1731))) // a call through an interface can re-enter and change this
     } else {
-      exhale (forall q1730: Int :: { aloc(tmp1928.slice_arr, q1730) } tmp1928.slice_off <= q1730 && q1730 < tmp1928.slice_off + tmp1928.slice_cap ==> acc(aloc(tmp1928.slice_arr, q1730).elem_Str)) // a call through an interface can re-enter and change this
+      exhale (forall q1731: Int :: { aloc(tmp1928.slice_arr, q1731) } tmp1928.slice_off <= q1731 && q1731 < tmp1928.slice_off + tmp1928.slice_cap ==> acc(aloc(tmp1928.slice_arr, q1731).elem_Str)) // a call through an interface can re-enter and change this
     }
     held1937 := perm(globals().glob_allowedDAOs)
     held1938 := perm(tmp1928.slice_arr)
@@ -7854,11 +7856,11 @@ method Proposal_ExecutorCreationRealm(p: Ref) returns (res0: Seq[Int])
     }
     opqs1981 := new()
     if (opqg1980) {
-      inhale (forall q1764: Int :: { aloc(opqh1976, q1764) } opqh1977 <= q1764 && q1764 < opqh1977 + opqh1979 ==> opqP_opq_l1981(opqs1981, q1764) == perm(aloc(opqh1976, q1764).elem_Str))
+      inhale (forall q1766: Int :: { aloc(opqh1976, q1766) } opqh1977 <= q1766 && q1766 < opqh1977 + opqh1979 ==> opqP_opq_l1981(opqs1981, q1766) == perm(aloc(opqh1976, q1766).elem_Str))
       label opq_l1981 // a call through an interface can re-enter and change this
-      exhale (forall q1764: Int :: { aloc(opqh1976, q1764) } opqh1977 <= q1764 && q1764 < opqh1977 + opqh1979 ==> acc(aloc(opqh1976, q1764).elem_Str, opqP_opq_l1981(opqs1981, q1764))) // a call through an interface can re-enter and change this
+      exhale (forall q1766: Int :: { aloc(opqh1976, q1766) } opqh1977 <= q1766 && q1766 < opqh1977 + opqh1979 ==> acc(aloc(opqh1976, q1766).elem_Str, opqP_opq_l1981(opqs1981, q1766))) // a call through an interface can re-enter and change this
     } else {
-      exhale (forall q1764: Int :: { aloc(tmp1973.slice_arr, q1764) } tmp1973.slice_off <= q1764 && q1764 < tmp1973.slice_off + tmp1973.slice_cap ==> acc(aloc(tmp1973.slice_arr, q1764).elem_Str)) // a call through an interface can re-enter and change this
+      exhale (forall q1766: Int :: { aloc(tmp1973.slice_arr, q1766) } tmp1973.slice_off <= q1766 && q1766 < tmp1973.slice_off + tmp1973.slice_cap ==> acc(aloc(tmp1973.slice_arr, q1766).elem_Str)) // a call through an interface can re-enter and change this
     }
     held1982 := perm(globals().glob_allowedDAOs)
     held1983 := perm(tmp1973.slice_arr)
@@ -8078,11 +8080,11 @@ method NewProposals() returns (res0: Ref)
   }
   opqs2026 := new()
   if (opqg2025) {
-    inhale (forall q1798: Int :: { aloc(opqh2021, q1798) } opqh2022 <= q1798 && q1798 < opqh2022 + opqh2024 ==> opqP_opq_l2026(opqs2026, q1798) == perm(aloc(opqh2021, q1798).elem_Str))
+    inhale (forall q1801: Int :: { aloc(opqh2021, q1801) } opqh2022 <= q1801 && q1801 < opqh2022 + opqh2024 ==> opqP_opq_l2026(opqs2026, q1801) == perm(aloc(opqh2021, q1801).elem_Str))
     label opq_l2026 // a call through an interface can re-enter and change this
-    exhale (forall q1798: Int :: { aloc(opqh2021, q1798) } opqh2022 <= q1798 && q1798 < opqh2022 + opqh2024 ==> acc(aloc(opqh2021, q1798).elem_Str, opqP_opq_l2026(opqs2026, q1798))) // a call through an interface can re-enter and change this
+    exhale (forall q1801: Int :: { aloc(opqh2021, q1801) } opqh2022 <= q1801 && q1801 < opqh2022 + opqh2024 ==> acc(aloc(opqh2021, q1801).elem_Str, opqP_opq_l2026(opqs2026, q1801))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q1798: Int :: { aloc(tmp2019.slice_arr, q1798) } tmp2019.slice_off <= q1798 && q1798 < tmp2019.slice_off + tmp2019.slice_cap ==> acc(aloc(tmp2019.slice_arr, q1798).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q1801: Int :: { aloc(tmp2019.slice_arr, q1801) } tmp2019.slice_off <= q1801 && q1801 < tmp2019.slice_off + tmp2019.slice_cap ==> acc(aloc(tmp2019.slice_arr, q1801).elem_Str)) // a call through an interface can re-enter and change this
   }
   held2027 := perm(globals().glob_allowedDAOs)
   held2028 := perm(tmp2019.slice_arr)
@@ -8376,11 +8378,11 @@ method Proposals_GetProposal(ps: Ref, pid: Int) returns (res0: Ref)
   }
   opqs2150 := new()
   if (opqg2149) {
-    inhale (forall q1894: Int :: { aloc(opqh2145, q1894) } opqh2146 <= q1894 && q1894 < opqh2146 + opqh2148 ==> opqP_opq_l2150(opqs2150, q1894) == perm(aloc(opqh2145, q1894).elem_Str))
+    inhale (forall q1900: Int :: { aloc(opqh2145, q1900) } opqh2146 <= q1900 && q1900 < opqh2146 + opqh2148 ==> opqP_opq_l2150(opqs2150, q1900) == perm(aloc(opqh2145, q1900).elem_Str))
     label opq_l2150 // a call through an interface can re-enter and change this
-    exhale (forall q1894: Int :: { aloc(opqh2145, q1894) } opqh2146 <= q1894 && q1894 < opqh2146 + opqh2148 ==> acc(aloc(opqh2145, q1894).elem_Str, opqP_opq_l2150(opqs2150, q1894))) // a call through an interface can re-enter and change this
+    exhale (forall q1900: Int :: { aloc(opqh2145, q1900) } opqh2146 <= q1900 && q1900 < opqh2146 + opqh2148 ==> acc(aloc(opqh2145, q1900).elem_Str, opqP_opq_l2150(opqs2150, q1900))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q1894: Int :: { aloc(tmp2141.slice_arr, q1894) } tmp2141.slice_off <= q1894 && q1894 < tmp2141.slice_off + tmp2141.slice_cap ==> acc(aloc(tmp2141.slice_arr, q1894).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q1900: Int :: { aloc(tmp2141.slice_arr, q1900) } tmp2141.slice_off <= q1900 && q1900 < tmp2141.slice_off + tmp2141.slice_cap ==> acc(aloc(tmp2141.slice_arr, q1900).elem_Str)) // a call through an interface can re-enter and change this
   }
   held2151 := perm(globals().glob_allowedDAOs)
   held2152 := perm(tmp2141.slice_arr)
@@ -8611,11 +8613,11 @@ method Proposals_GetProposal(ps: Ref, pid: Int) returns (res0: Ref)
   }
   opqs2210 := new()
   if (opqg2209) {
-    inhale (forall q1894: Int :: { aloc(opqh2205, q1894) } opqh2206 <= q1894 && q1894 < opqh2206 + opqh2208 ==> opqP_opq_l2210(opqs2210, q1894) == perm(aloc(opqh2205, q1894).elem_Str))
+    inhale (forall q1900: Int :: { aloc(opqh2205, q1900) } opqh2206 <= q1900 && q1900 < opqh2206 + opqh2208 ==> opqP_opq_l2210(opqs2210, q1900) == perm(aloc(opqh2205, q1900).elem_Str))
     label opq_l2210 // a call through an interface can re-enter and change this
-    exhale (forall q1894: Int :: { aloc(opqh2205, q1894) } opqh2206 <= q1894 && q1894 < opqh2206 + opqh2208 ==> acc(aloc(opqh2205, q1894).elem_Str, opqP_opq_l2210(opqs2210, q1894))) // a call through an interface can re-enter and change this
+    exhale (forall q1900: Int :: { aloc(opqh2205, q1900) } opqh2206 <= q1900 && q1900 < opqh2206 + opqh2208 ==> acc(aloc(opqh2205, q1900).elem_Str, opqP_opq_l2210(opqs2210, q1900))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q1894: Int :: { aloc(tmp2201.slice_arr, q1894) } tmp2201.slice_off <= q1894 && q1894 < tmp2201.slice_off + tmp2201.slice_cap ==> acc(aloc(tmp2201.slice_arr, q1894).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q1900: Int :: { aloc(tmp2201.slice_arr, q1900) } tmp2201.slice_off <= q1900 && q1900 < tmp2201.slice_off + tmp2201.slice_cap ==> acc(aloc(tmp2201.slice_arr, q1900).elem_Str)) // a call through an interface can re-enter and change this
   }
   held2211 := perm(globals().glob_allowedDAOs)
   held2212 := perm(tmp2201.slice_arr)
@@ -8953,11 +8955,11 @@ method SimpleExecutor_Execute(e: Ref, cur: Ref) returns (res0: Ref)
   }
   opqs2281 := new()
   if (opqg2280) {
-    inhale (forall q1974: Int :: { aloc(opqh2276, q1974) } opqh2277 <= q1974 && q1974 < opqh2277 + opqh2279 ==> opqP_opq_l2281(opqs2281, q1974) == perm(aloc(opqh2276, q1974).elem_Str))
+    inhale (forall q1982: Int :: { aloc(opqh2276, q1982) } opqh2277 <= q1982 && q1982 < opqh2277 + opqh2279 ==> opqP_opq_l2281(opqs2281, q1982) == perm(aloc(opqh2276, q1982).elem_Str))
     label opq_l2281 // a call through an interface can re-enter and change this
-    exhale (forall q1974: Int :: { aloc(opqh2276, q1974) } opqh2277 <= q1974 && q1974 < opqh2277 + opqh2279 ==> acc(aloc(opqh2276, q1974).elem_Str, opqP_opq_l2281(opqs2281, q1974))) // a call through an interface can re-enter and change this
+    exhale (forall q1982: Int :: { aloc(opqh2276, q1982) } opqh2277 <= q1982 && q1982 < opqh2277 + opqh2279 ==> acc(aloc(opqh2276, q1982).elem_Str, opqP_opq_l2281(opqs2281, q1982))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q1974: Int :: { aloc(tmp2274.slice_arr, q1974) } tmp2274.slice_off <= q1974 && q1974 < tmp2274.slice_off + tmp2274.slice_cap ==> acc(aloc(tmp2274.slice_arr, q1974).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q1982: Int :: { aloc(tmp2274.slice_arr, q1982) } tmp2274.slice_off <= q1982 && q1982 < tmp2274.slice_off + tmp2274.slice_cap ==> acc(aloc(tmp2274.slice_arr, q1982).elem_Str)) // a call through an interface can re-enter and change this
   }
   held2282 := perm(e.SimpleExecutor_callback)
   held2283 := perm(globals().glob_allowedDAOs)
@@ -9217,11 +9219,11 @@ method SafeExecutor_Execute(e: Ref, cur: Ref) returns (res0: Ref)
   }
   opqs2336 := new()
   if (opqg2335) {
-    inhale (forall q2006: Int :: { aloc(opqh2331, q2006) } opqh2332 <= q2006 && q2006 < opqh2332 + opqh2334 ==> opqP_opq_l2336(opqs2336, q2006) == perm(aloc(opqh2331, q2006).elem_Str))
+    inhale (forall q2015: Int :: { aloc(opqh2331, q2015) } opqh2332 <= q2015 && q2015 < opqh2332 + opqh2334 ==> opqP_opq_l2336(opqs2336, q2015) == perm(aloc(opqh2331, q2015).elem_Str))
     label opq_l2336 // a call through an interface can re-enter and change this
-    exhale (forall q2006: Int :: { aloc(opqh2331, q2006) } opqh2332 <= q2006 && q2006 < opqh2332 + opqh2334 ==> acc(aloc(opqh2331, q2006).elem_Str, opqP_opq_l2336(opqs2336, q2006))) // a call through an interface can re-enter and change this
+    exhale (forall q2015: Int :: { aloc(opqh2331, q2015) } opqh2332 <= q2015 && q2015 < opqh2332 + opqh2334 ==> acc(aloc(opqh2331, q2015).elem_Str, opqP_opq_l2336(opqs2336, q2015))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q2006: Int :: { aloc(tmp2329.slice_arr, q2006) } tmp2329.slice_off <= q2006 && q2006 < tmp2329.slice_off + tmp2329.slice_cap ==> acc(aloc(tmp2329.slice_arr, q2006).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q2015: Int :: { aloc(tmp2329.slice_arr, q2015) } tmp2329.slice_off <= q2015 && q2015 < tmp2329.slice_off + tmp2329.slice_cap ==> acc(aloc(tmp2329.slice_arr, q2015).elem_Str)) // a call through an interface can re-enter and change this
   }
   held2337 := perm(e.SafeExecutor_e)
   held2338 := perm(globals().glob_allowedDAOs)
@@ -9376,11 +9378,11 @@ method SafeExecutor_String(e: Ref) returns (res0: Seq[Int])
   }
   opqs2369 := new()
   if (opqg2368) {
-    inhale (forall q2034: Int :: { aloc(opqh2364, q2034) } opqh2365 <= q2034 && q2034 < opqh2365 + opqh2367 ==> opqP_opq_l2369(opqs2369, q2034) == perm(aloc(opqh2364, q2034).elem_Str))
+    inhale (forall q2044: Int :: { aloc(opqh2364, q2044) } opqh2365 <= q2044 && q2044 < opqh2365 + opqh2367 ==> opqP_opq_l2369(opqs2369, q2044) == perm(aloc(opqh2364, q2044).elem_Str))
     label opq_l2369 // a call through an interface can re-enter and change this
-    exhale (forall q2034: Int :: { aloc(opqh2364, q2034) } opqh2365 <= q2034 && q2034 < opqh2365 + opqh2367 ==> acc(aloc(opqh2364, q2034).elem_Str, opqP_opq_l2369(opqs2369, q2034))) // a call through an interface can re-enter and change this
+    exhale (forall q2044: Int :: { aloc(opqh2364, q2044) } opqh2365 <= q2044 && q2044 < opqh2365 + opqh2367 ==> acc(aloc(opqh2364, q2044).elem_Str, opqP_opq_l2369(opqs2369, q2044))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q2034: Int :: { aloc(tmp2362.slice_arr, q2034) } tmp2362.slice_off <= q2034 && q2034 < tmp2362.slice_off + tmp2362.slice_cap ==> acc(aloc(tmp2362.slice_arr, q2034).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q2044: Int :: { aloc(tmp2362.slice_arr, q2044) } tmp2362.slice_off <= q2044 && q2044 < tmp2362.slice_off + tmp2362.slice_cap ==> acc(aloc(tmp2362.slice_arr, q2044).elem_Str)) // a call through an interface can re-enter and change this
   }
   held2370 := perm(e.SafeExecutor_e)
   held2371 := perm(globals().glob_allowedDAOs)
@@ -9534,11 +9536,11 @@ method SafeExecutor_CreationRealm(e: Ref) returns (res0: Seq[Int])
   }
   opqs2402 := new()
   if (opqg2401) {
-    inhale (forall q2056: Int :: { aloc(opqh2397, q2056) } opqh2398 <= q2056 && q2056 < opqh2398 + opqh2400 ==> opqP_opq_l2402(opqs2402, q2056) == perm(aloc(opqh2397, q2056).elem_Str))
+    inhale (forall q2067: Int :: { aloc(opqh2397, q2067) } opqh2398 <= q2067 && q2067 < opqh2398 + opqh2400 ==> opqP_opq_l2402(opqs2402, q2067) == perm(aloc(opqh2397, q2067).elem_Str))
     label opq_l2402 // a call through an interface can re-enter and change this
-    exhale (forall q2056: Int :: { aloc(opqh2397, q2056) } opqh2398 <= q2056 && q2056 < opqh2398 + opqh2400 ==> acc(aloc(opqh2397, q2056).elem_Str, opqP_opq_l2402(opqs2402, q2056))) // a call through an interface can re-enter and change this
+    exhale (forall q2067: Int :: { aloc(opqh2397, q2067) } opqh2398 <= q2067 && q2067 < opqh2398 + opqh2400 ==> acc(aloc(opqh2397, q2067).elem_Str, opqP_opq_l2402(opqs2402, q2067))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q2056: Int :: { aloc(tmp2395.slice_arr, q2056) } tmp2395.slice_off <= q2056 && q2056 < tmp2395.slice_off + tmp2395.slice_cap ==> acc(aloc(tmp2395.slice_arr, q2056).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q2067: Int :: { aloc(tmp2395.slice_arr, q2067) } tmp2395.slice_off <= q2067 && q2067 < tmp2395.slice_off + tmp2395.slice_cap ==> acc(aloc(tmp2395.slice_arr, q2067).elem_Str)) // a call through an interface can re-enter and change this
   }
   held2403 := perm(e.SafeExecutor_e)
   held2404 := perm(globals().glob_allowedDAOs)
@@ -9736,11 +9738,11 @@ method init()
   }
   opqs2445 := new()
   if (opqg2444) {
-    inhale (forall q2085: Int :: { aloc(opqh2440, q2085) } opqh2441 <= q2085 && q2085 < opqh2441 + opqh2443 ==> opqP_opq_l2445(opqs2445, q2085) == perm(aloc(opqh2440, q2085).elem_Str))
+    inhale (forall q2097: Int :: { aloc(opqh2440, q2097) } opqh2441 <= q2097 && q2097 < opqh2441 + opqh2443 ==> opqP_opq_l2445(opqs2445, q2097) == perm(aloc(opqh2440, q2097).elem_Str))
     label opq_l2445 // a call through an interface can re-enter and change this
-    exhale (forall q2085: Int :: { aloc(opqh2440, q2085) } opqh2441 <= q2085 && q2085 < opqh2441 + opqh2443 ==> acc(aloc(opqh2440, q2085).elem_Str, opqP_opq_l2445(opqs2445, q2085))) // a call through an interface can re-enter and change this
+    exhale (forall q2097: Int :: { aloc(opqh2440, q2097) } opqh2441 <= q2097 && q2097 < opqh2441 + opqh2443 ==> acc(aloc(opqh2440, q2097).elem_Str, opqP_opq_l2445(opqs2445, q2097))) // a call through an interface can re-enter and change this
   } else {
-    exhale (forall q2085: Int :: { aloc(tmp2438.slice_arr, q2085) } tmp2438.slice_off <= q2085 && q2085 < tmp2438.slice_off + tmp2438.slice_cap ==> acc(aloc(tmp2438.slice_arr, q2085).elem_Str)) // a call through an interface can re-enter and change this
+    exhale (forall q2097: Int :: { aloc(tmp2438.slice_arr, q2097) } tmp2438.slice_off <= q2097 && q2097 < tmp2438.slice_off + tmp2438.slice_cap ==> acc(aloc(tmp2438.slice_arr, q2097).elem_Str)) // a call through an interface can re-enter and change this
   }
   held2446 := perm(globals().glob_allowedDAOs)
   held2447 := perm(tmp2438.slice_arr)

@@ -49,6 +49,25 @@ func TestAvlSetClausesHoldOnTheMachine(t *testing.T) {
 			t.Errorf("Size() = %d, shadow %d", got, size)
 		}
 	}
+	preSize := tr.Size()
+	// assume func (t *avl.Tree) IterateByOffset(offset int, count int, cb avl.IterCbFn) bool
+	//   requires t != nil && acc(SetTree(t), 1/2)
+	//   requires cb is SetIterCbOffset(t, offset, count)
+	//   ensures  acc(SetTree(t), 1/2)
+	//   ensures  setSize(t) == old(setSize(t))
+	//   ensures  forall k string :: {inSet(t, k)} inSet(t, k) == old(inSet(t, k))
+	if tr.IterateByOffset(0, 10, func(k string, _ any) bool { return false }); tr.Size() != preSize {
+		t.Errorf("IterateByOffset mutated size: %d != %d", tr.Size(), preSize)
+	}
+	// assume func (t *avl.Tree) ReverseIterateByOffset(offset int, count int, cb avl.IterCbFn) bool
+	//   requires t != nil && acc(SetTree(t), 1/2)
+	//   requires cb is SetReverseIterCbOffset(t, offset, count)
+	//   ensures  acc(SetTree(t), 1/2)
+	//   ensures  setSize(t) == old(setSize(t))
+	//   ensures  forall k string :: {inSet(t, k)} inSet(t, k) == old(inSet(t, k))
+	if tr.ReverseIterateByOffset(0, 10, func(k string, _ any) bool { return false }); tr.Size() != preSize {
+		t.Errorf("ReverseIterateByOffset mutated size: %d != %d", tr.Size(), preSize)
+	}
 	for _, k := range []string{"charlie", "alice", "alice", ""} {
 		was := shadow[k]
 		// assume func (t *avl.Tree) Remove(key string) (any, bool)

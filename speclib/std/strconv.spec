@@ -12,7 +12,7 @@ assume func strconv.Atoi(s string) (int, error)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 assume pure func strconv.FormatUint(i uint64, base int) string
-  ensures base == 10 ==> len(result) >= 1 && (len(result) == 1) == (i < 10)
+  ensures base == 10 ==> len(result) >= 1 && len(result) <= 20 && (len(result) == 1) == (i < 10)
   ensures forall k int :: base == 10 && 0 <= k && k < len(result) ==> 48 <= result[k] && result[k] <= 57
   ensures base == 10 && i > 0 ==> len(result) >= 1 && result[0] != 48
   ensures base == 10 && i <= 9223372036854775807 ==> result == strconv.Itoa(i)

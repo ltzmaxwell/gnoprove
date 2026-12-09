@@ -554,8 +554,10 @@ method Whitelist_AddAddresses(m: Ref, addresses: Ref)
   inhale 0 <= tmp4 && tmp4 <= 9223372036854775807
   i_range := 0
   while (i_range < tmp4)
-    invariant acc(m.Whitelist_store) && acc(MapTree(m.Whitelist_store)) && acc(addresses.slice_arr) && acc(addresses.slice_off) && acc(addresses.slice_len) && acc(addresses.slice_cap) && (forall q2: Int :: { aloc(addresses.slice_arr, q2) } addresses.slice_off <= q2 && q2 < addresses.slice_off + addresses.slice_cap ==> acc(aloc(addresses.slice_arr, q2).elem_Str)) && addresses.slice_len <= addresses.slice_cap
+    invariant acc(m.Whitelist_store) && acc(MapTree(m.Whitelist_store)) && acc(addresses.slice_arr) && acc(addresses.slice_off) && acc(addresses.slice_len) && acc(addresses.slice_cap) && addresses.slice_off >= 0 && 0 <= addresses.slice_len && addresses.slice_len <= addresses.slice_cap && (forall q2: Int :: { aloc(addresses.slice_arr, q2) } addresses.slice_off <= q2 && q2 < addresses.slice_off + addresses.slice_cap ==> acc(aloc(addresses.slice_arr, q2).elem_Str)) && addresses.slice_len <= addresses.slice_cap
     invariant 0 <= i_range
+    invariant tmp3 == addresses
+    invariant tmp4 == tmp3.slice_len
   {
     address_XXX := aloc(tmp3.slice_arr, tmp3.slice_off + i_range).elem_Str
     inhale 0 <= tmp4 && tmp4 <= 9223372036854775807
