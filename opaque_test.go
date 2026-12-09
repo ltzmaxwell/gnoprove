@@ -749,4 +749,10 @@ func TestOpaqueForgetGlobalMapStaysNested(t *testing.T) {
 	if !(exChild < exParent && exParent < inParent && inParent < inChild) {
 		t.Errorf("expected exhale child < exhale parent < inhale parent < inhale child:\n%s", joined)
 	}
+	if strings.Contains(joined, "{ inhale acc(globals().glob_m,") {
+		t.Errorf("top-level inhale should be unguarded to avoid symbolic branch explosion:\n%s", joined)
+	}
+	if !strings.Contains(joined, "{ inhale acc(globals().glob_m.map_Int_Int,") {
+		t.Errorf("nested child inhale should remain guarded by parent permission:\n%s", joined)
+	}
 }

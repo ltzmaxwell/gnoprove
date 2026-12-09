@@ -1290,12 +1290,6 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 	seenLen := map[string]bool{}
 	for i, loc := range locs {
 		if !covered[loc] {
-			// one line: a bare re-inhale line would sit between the batch's
-			// other inhales, not beside its own exhale
-			g := guard[i]
-			if g == "" {
-				g = held[i] + " > none"
-			}
 			for _, base := range bases {
 				if seenLen[base] || !strings.HasPrefix(loc, base+"[") {
 					continue
@@ -1303,7 +1297,14 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 				*pre = append(*pre, indent+fmt.Sprintf("inhale |%s| == %d // %s", base, arrLen[base], why))
 				seenLen[base] = true
 			}
-			*pre = append(*pre, indent+"if ("+g+") { inhale acc("+loc+", "+held[i]+") }")
+			// Guard only nested locations whose parent permission may be none;
+			// top-level locations already exhaled unguarded above, and
+			// inhale acc(x.f, none) is a no-op without forking symbolic execution.
+			if guard[i] == "" {
+				*pre = append(*pre, indent+"inhale acc("+loc+", "+held[i]+")")
+			} else {
+				*pre = append(*pre, indent+"if ("+guard[i]+") { inhale acc("+loc+", "+held[i]+") }")
+			}
 			if n, ok := arrLen[loc]; ok {
 				*pre = append(*pre, wrap(i, fmt.Sprintf("inhale |%s| == %d", loc, n)))
 			}
