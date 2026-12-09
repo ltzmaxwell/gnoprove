@@ -722,3 +722,31 @@ func Touch(xs []string) {
 		t.Errorf("expected index-only range loop writing xs[i] to carry element permissions in loop invariant:\n%s", vpr)
 	}
 }
+
+// TestOpaqueForgetGlobalMapStaysNested verifies that a package-level map global
+// and its .map_* field stay nested through captureOpaque/emitOpaqueForget so
+// havocNested exhales child before parent and re-inhales child on the new parent Ref.
+func TestOpaqueForgetGlobalMapStaysNested(t *testing.T) {
+	tr := newTranslator("package p\n", nil)
+	tr.globalMap = map[string]bool{"m": true}
+	var pre []string
+	groups := [][]string{
+		{"globals().glob_m", "globals().glob_m.map_Int_Int"},
+	}
+	others, flat, caps := tr.captureOpaque(groups, &pre, "  ")
+	if len(caps) != 0 {
+		t.Fatalf("expected global map not to be captured onto stale Ref, got caps=%v", caps)
+	}
+	tr.emitOpaqueForget(others, flat, &pre, "  ", "opaque call", noSpan)
+	joined := strings.Join(pre, "\n")
+	exChild := strings.Index(joined, "exhale acc(globals().glob_m.map_Int_Int")
+	exParent := strings.Index(joined, "exhale acc(globals().glob_m,")
+	inParent := strings.Index(joined, "inhale acc(globals().glob_m,")
+	inChild := strings.Index(joined, "inhale acc(globals().glob_m.map_Int_Int")
+	if exChild < 0 || exParent < 0 || inParent < 0 || inChild < 0 {
+		t.Fatalf("missing nested exhale/inhale lines:\n%s", joined)
+	}
+	if !(exChild < exParent && exParent < inParent && inParent < inChild) {
+		t.Errorf("expected exhale child < exhale parent < inhale parent < inhale child:\n%s", joined)
+	}
+}
