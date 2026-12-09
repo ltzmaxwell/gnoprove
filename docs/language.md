@@ -2861,6 +2861,7 @@ reason about.
 | `unsupported in %s: no permission is inferred for %s, because a method of %s is taken as a value at line %d, which may run with any of its fields; write owns/reads for it` | write owns/reads for the pointer named, which states the share the author means |
 | `unsupported in %s: no permission is inferred for %s, because it calls %s, which has no contract; write owns/reads for %s, or a contract on %s` | write owns/reads for the pointer named, which states the share the author means |
 | `unsupported in %s: no permission is inferred for %s, because there are two *%s pointers (%s, %s) and inferring both would assume they differ; write owns/reads on each` | write owns/reads for the pointer named, which states the share the author means |
+| ``unsupported in %s: rule %s (`%s`), because it does not translate there`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported in %s: the invariant `%s(%s): %s`, because %s`` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported in %s: the invariant `%s: %s`, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported in %s: the invariant `%s` at a call that may re-enter, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |

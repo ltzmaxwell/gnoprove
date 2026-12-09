@@ -21,23 +21,27 @@ curl -fsSL https://raw.githubusercontent.com/ltzmaxwell/gnoprove/main/get-solver
 gnoprove -doctor
 ```
 
-### 2. Reproducing a finding from a Gno issue or checking any `.gno` file
+### 2. Instant Zero-Spec Scan, Sidecar Proofs, Mutation Strength & IDE LSP
 
 ```sh
-# Generate a starter companion rules file (.spec.gno) for any .gno file (zero edits to source)
+# 0. Instant (<50ms, zero-Docker, zero-spec) security & gas-DoS scan (CLI / -sarif / -output-json)
+gnoprove -scan path/to/pkg
+
+# 1. Generate a starter companion rules file (.spec.gno) for any .gno file or package (zero edits to source)
 gnoprove -init-spec -o path/to/file.spec.gno path/to/file.gno
 
-# Check an UNMODIFIED .gno file using its separate rules file (-spec)
-gnoprove -audit -warm -check-overflow -spec path/to/file.spec.gno path/to/file.gno
+# 2. Check an UNMODIFIED .gno file or package using its separate rules file (-spec); iterate fast with -func / -profile
+gnoprove -audit -warm -check-overflow -spec path/to/file.spec.gno path/to/pkg
+gnoprove -verify -vacuity -warm -func Transfer,Mint -profile -spec path/to/file.spec.gno path/to/pkg
 
-# Check an entire multi-realm repo declared in gnoprove.toml
+# 3. Check a multi-realm repo (including compositional depends_on / export_spec) declared in gnoprove.toml
 gnoprove -config gnoprove.toml
 
-# Measure how strong your .spec.gno rules are via automated mutation testing (-mutate)
-gnoprove -mutate -warm -strict-ai -check-overflow -spec path/to/file.spec.gno path/to/file.gno
+# 4. Measure how strong your .spec.gno rules are via multi-file mutation testing (-mutate)
+gnoprove -mutate -warm -strict-ai -auto-fold -spec path/to/file.spec.gno path/to/pkg
 
-# Scan an UNANNOTATED .gno file for arithmetic overflows with zero annotations (-auto-frame)
-gnoprove -auto-frame -check-overflow -verify -vacuity -counterexample -warm path/to/file.gno
+# 5. Start the JSON-RPC 2.0 Language Server for VS Code / Neovim / Zed (see editors/vscode/)
+gnoprove -lsp
 ```
 
 *(If your file imports Gno stdlibs or `gno.land/...` packages, run inside a `gno` checkout or pass `GNOROOT=/path/to/gno`.)*
