@@ -404,7 +404,7 @@ func (t *translator) invariantHolders() map[string]bool {
 		free = t.invFreeEntries()
 	}
 	for m := range t.gnoNames {
-		if t.isEntry(m) && !free[m] || m == t.initNames[lastInitDecl(t.initNames)] {
+		if t.isEntry(m) && !free[m] || (len(t.initNames) == 1 && m == t.initNames[lastInitDecl(t.initNames)]) {
 			out[m] = true
 		}
 	}

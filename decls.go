@@ -843,7 +843,19 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			t.out.WriteString(body.String())
 			t.emitted = append(t.emitted, t.declName(fd))
 			t.noteGnoName(fd)
+			if _, isInit := t.initNames[fd]; isInit && len(t.initNames) > 1 && len(t.invariants) > 0 {
+				t.multiInits = append(t.multiInits, initRecord{
+					fd:    fd,
+					name:  t.declName(fd),
+					lines: srcs[i],
+					ti:    tis[i],
+					vpr:   body.String(),
+				})
+			}
 		}
+	}
+	if len(t.initNames) > 1 && len(t.invariants) > 0 && len(t.multiInits) == len(t.initNames) {
+		t.emitMultiInitGenesis(files)
 	}
 	t.refuseUnplacedInvariants()
 	// Its own file's lines and types: an abstract declaration reads the
@@ -2360,7 +2372,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				}
 			}
 		}
-	} else if t.lastInit(fd) && len(t.invariants) > 0 {
+	} else if t.lastInit(fd) && len(t.initNames) == 1 && len(t.invariants) > 0 {
 		// The base case: package initialization ends here, so its exit owes
 		// the invariant; a predicate conjunct nothing can produce is assumed.
 		contract, genesisHead, genesis = t.genesisClauses(fd, scope, contract)

@@ -418,7 +418,8 @@ func runMutate(target string, opts mutateOptions, out io.Writer) int {
 	}
 
 	// Copy the target package directory (all .gno files + gnomod.toml) into an
-	// isolated temp directory so the original files on disk are never touched.
+	// isolated temp directory so the original files on disk are never touched
+	// and go/types sees sibling declarations even in single-file mode.
 	workDir, err := os.MkdirTemp("", "gnoprove-mutate-*")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "mutate: tempdir: %v\n", err)
@@ -434,6 +435,13 @@ func runMutate(target string, opts mutateOptions, out io.Writer) int {
 			return 1
 		}
 		workPaths = append(workPaths, wp)
+	}
+	// When target is a single file, translate only that file (matching -verify file.gno)
+	// while keeping sibling files on disk for go/types. When target is a directory,
+	// translate the whole package.
+	translatePaths := workPaths
+	if fi, serr := os.Stat(target); serr == nil && !fi.IsDir() {
+		translatePaths = []string{filepath.Join(workDir, filepath.Base(target))}
 	}
 	if gnomod, err := os.ReadFile(filepath.Join(srcDir, "gnomod.toml")); err == nil {
 		_ = os.WriteFile(filepath.Join(workDir, "gnomod.toml"), gnomod, 0o644)
@@ -460,10 +468,10 @@ func runMutate(target string, opts mutateOptions, out io.Writer) int {
 
 	// Step 1: verify full baseline package first (must pass before running mutants).
 	if !opts.OutputJSON {
-		fmt.Fprintf(out, "Mutation testing: %s (%d file(s), %d mutants)\n", target, len(pkgFiles), len(mutants))
+		fmt.Fprintf(out, "Mutation testing: %s (%d file(s), %d mutants)\n", target, len(translatePaths), len(mutants))
 		fmt.Fprintf(out, "  Checking baseline... ")
 	}
-	baseStatus, baseReason := verifyMutantPackage(workPaths, workDir, "", opts)
+	baseStatus, baseReason := verifyMutantPackage(translatePaths, workDir, "", opts)
 	if baseStatus != "VERIFIED" {
 		if !opts.OutputJSON {
 			fmt.Fprintf(out, "FAILED (%s: %s)\n", baseStatus, baseReason)
@@ -489,7 +497,7 @@ func runMutate(target string, opts mutateOptions, out io.Writer) int {
 			fmt.Fprintf(os.Stderr, "mutate: write %s: %v\n", m.ID, werr)
 			return 1
 		}
-		st, reason := verifyMutantPackage(workPaths, workDir, m.Func, opts)
+		st, reason := verifyMutantPackage(translatePaths, workDir, m.Func, opts)
 		// Restore original file before next mutant.
 		if werr := os.WriteFile(targetPath, origBytes[m.File], 0o644); werr != nil {
 			fmt.Fprintf(os.Stderr, "mutate: restore %s: %v\n", m.File, werr)

@@ -1122,6 +1122,172 @@ func (t *translator) initFolds(fd *gnolang.FuncDecl, c string) bool {
 	return false
 }
 
+// initRecord captures one emitted init method when a package declares multiple
+// init() functions so emitMultiInitGenesis can compose them sequentially to
+// verify package-level invariants from genesis.
+type initRecord struct {
+	fd    *gnolang.FuncDecl
+	name  string
+	lines []string
+	ti    *typeIndex
+	vpr   string
+}
+
+// emitMultiInitGenesis emits a combined `init_genesis` method that starts from
+// Go/Gno zero values for package globals, executes every package init() body
+// in file/declaration order, and checks every package-level invariant on exit.
+func (t *translator) emitMultiInitGenesis(files []*gnolang.FileNode) {
+	if len(t.multiInits) < 2 || len(t.invariants) == 0 {
+		return
+	}
+	neededSet := map[string]bool{}
+	for _, g := range t.invariantGlobals() {
+		neededSet[g] = true
+	}
+	for _, rec := range t.multiInits {
+		for _, g := range t.globalNeed[rec.name] {
+			neededSet[g] = true
+		}
+	}
+	var needed []string
+	for _, g := range t.globalOrder {
+		if neededSet[g] {
+			needed = append(needed, g)
+		}
+	}
+	// Track globals with explicit non-zero var initializers: those start
+	// unknown (neither guessed nor overwritten with zero), while globals with
+	// no initializer start at their exact Go/Gno zero value.
+	hasExplicitInit := map[string]bool{}
+	for _, fn := range files {
+		for _, d := range fn.Decls {
+			vd, ok := d.(*gnolang.ValueDecl)
+			if !ok || vd.Const || len(vd.Values) == 0 {
+				continue
+			}
+			for _, ne := range vd.NameExprs {
+				hasExplicitInit[string(ne.Name)] = true
+			}
+		}
+	}
+
+	last := t.multiInits[len(t.multiInits)-1]
+	t.lines, t.ti = last.lines, last.ti
+	var pkg *types.Package
+	if last.ti != nil {
+		pkg = last.ti.pkg
+	}
+	scope := &specScope{names: map[string]types.Type{}, pkg: pkg}
+
+	var contract []string
+	var reqTerms []string
+	for _, g := range needed {
+		loc := globalLoc(g)
+		reqTerms = append(reqTerms, "acc("+loc+")")
+		if t.slotGlobals[g] != "" {
+			reqTerms = append(reqTerms, fmt.Sprintf("(%s != null ==> ClosureEnv(%s))", loc, loc))
+		}
+		if t.globalMap[g] && t.ti != nil && t.ti.pkg != nil {
+			if v, ok := t.ti.pkg.Scope().Lookup(g).(*types.Var); ok {
+				if f := t.mapField(v.Type()); f != "" {
+					reqTerms = append(reqTerms, fmt.Sprintf("(%s != null ==> acc(%s.%s))", loc, loc, f))
+				}
+			}
+		}
+	}
+	if len(reqTerms) > 0 {
+		all := strings.Join(reqTerms, " && ")
+		contract = append(contract, "requires "+all, "ensures "+all)
+	}
+	var genesisHead, genesis []string
+	contract, genesisHead, genesis = t.genesisClauses(last.fd, scope, contract)
+
+	fmt.Fprintf(t.out, "\n// Combined package genesis: zero-initialized globals followed by %d init() functions in order.\n", len(t.multiInits))
+	t.out.WriteString("method init_genesis()\n")
+	for _, spec := range orderContract(t.addTreeFieldReads(contract)) {
+		fmt.Fprintf(t.out, "  %s\n", spec)
+	}
+	t.out.WriteString("{\n")
+	for _, g := range needed {
+		if !hasExplicitInit[g] {
+			fmt.Fprintf(t.out, "  %s := %s\n", globalLoc(g), zeroValue(t.globals[g]))
+		}
+	}
+	for _, gh := range genesisHead {
+		fmt.Fprintf(t.out, "  inhale %s\n", gh)
+	}
+	reRetEnd := regexp.MustCompile(`\bret_end\b`)
+	for idx, rec := range t.multiInits {
+		params, bodyLines, ok := extractInitMethodBody(rec.vpr)
+		if !ok {
+			t.errorf(rec.fd.GetSpan(), "unsupported in init: could not compose multi-init body for %s", rec.name)
+			return
+		}
+		fmt.Fprintf(t.out, "  // %s\n  {\n", rec.name)
+		for _, p := range params {
+			fmt.Fprintf(t.out, "    var %s\n", p)
+		}
+		retLabel := fmt.Sprintf("ret_end_init_%d", idx+1)
+		for _, bl := range bodyLines {
+			bl = reRetEnd.ReplaceAllString(bl, retLabel)
+			fmt.Fprintf(t.out, "  %s\n", bl)
+		}
+		t.out.WriteString("  }\n")
+	}
+	for _, g := range genesis {
+		fmt.Fprintf(t.out, "  %s\n", g)
+	}
+	t.out.WriteString("}\n")
+	t.emitted = append(t.emitted, "init_genesis")
+	t.gnoNames["init_genesis"] = "init (genesis)"
+}
+
+// extractInitMethodBody extracts the parameter declarations ("name: Type") and
+// body lines of a translated init Viper method.
+func extractInitMethodBody(vpr string) (params []string, body []string, ok bool) {
+	lines := strings.Split(vpr, "\n")
+	methodIdx := -1
+	for i, l := range lines {
+		if strings.HasPrefix(l, "method ") {
+			methodIdx = i
+			break
+		}
+	}
+	if methodIdx < 0 {
+		return nil, nil, false
+	}
+	head := lines[methodIdx]
+	openP := strings.IndexByte(head, '(')
+	closeP := strings.IndexByte(head, ')')
+	if openP < 0 || closeP < openP {
+		return nil, nil, false
+	}
+	if raw := strings.TrimSpace(head[openP+1 : closeP]); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				params = append(params, p)
+			}
+		}
+	}
+	openB, closeB := -1, -1
+	for i := methodIdx + 1; i < len(lines); i++ {
+		if strings.TrimSpace(lines[i]) == "{" {
+			openB = i
+			break
+		}
+	}
+	for i := len(lines) - 1; i > openB; i-- {
+		if strings.TrimSpace(lines[i]) == "}" {
+			closeB = i
+			break
+		}
+	}
+	if openB < 0 || closeB <= openB {
+		return nil, nil, false
+	}
+	return params, lines[openB+1 : closeB], true
+}
+
 var reGenesisPred = regexp.MustCompile(`^(?:acc\()?([A-Za-z_]\w*)\(`)
 
 // predInstance: v (Viper) is one predicate instance, alone or under acc.
