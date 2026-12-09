@@ -3,9 +3,16 @@
 
 pure func isHaltedXGns() bool
 pure func isHaltedWithdraw() bool
+pure func isHaltedEmission() bool
 
 assume func halt.AssertIsNotHaltedXGns()
   ensures !isHaltedXGns()
 
 assume func halt.AssertIsNotHaltedWithdraw()
   ensures !isHaltedWithdraw()
+
+assume func halt.AssertIsNotHaltedEmission()
+  ensures !isHaltedEmission()
+
+assume pure func halt.IsHaltedEmission() bool
+  ensures result == isHaltedEmission()
