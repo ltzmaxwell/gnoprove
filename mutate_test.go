@@ -365,3 +365,59 @@ func TestDecodeSeqStringCounterexample(t *testing.T) {
 		}
 	}
 }
+
+// TestMutateSingleFileIgnoresUnsupportedSibling verifies that passing a single
+// .gno file to -mutate translates only that file (matching -verify file.gno),
+// even when another file in the same directory uses an unsupported construct.
+func TestMutateSingleFileIgnoresUnsupportedSibling(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.gno")
+	bad := filepath.Join(dir, "bad.gno")
+	goodSrc := `package mix
+
+// @ ensures result == a + 1
+func Inc(a int) int {
+	return a + 1
+}
+`
+	badSrc := `package mix
+
+func UsesAsmArray() int {
+	var arr [2]int
+	return arr[0]
+}
+`
+	if err := os.WriteFile(good, []byte(goodSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, []byte(badSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldRunner := runProver
+	oldNoCache := noCache
+	noCache = true
+	call := 0
+	runProver = func([]string) siliconResult {
+		call++
+		if call == 1 {
+			return siliconResult{text: "Silicon finished verification successfully.\n", code: 0}
+		}
+		return siliconResult{text: "Silicon found 1 error:\n  [0] Postcondition might not hold.\n", code: 1}
+	}
+	defer func() {
+		runProver = oldRunner
+		noCache = oldNoCache
+	}()
+
+	var buf bytes.Buffer
+	if rc := runMutate(good, mutateOptions{Limit: 1, OutputJSON: true}, &buf); rc != 0 {
+		t.Fatalf("runMutate(good) exit = %d\n%s", rc, buf.String())
+	}
+	var rep MutateReport
+	if err := json.Unmarshal(buf.Bytes(), &rep); err != nil {
+		t.Fatalf("json decode: %v", err)
+	}
+	if rep.Killed != 1 {
+		t.Fatalf("expected 1 killed mutant, got %+v", rep)
+	}
+}

@@ -341,7 +341,8 @@ type translator struct {
 	// readonly object (gnoprove-realms.md §6, T107b).
 	cuts []string
 	// a package's init functions after the first: init_2, init_3, ...
-	initNames map[*gnolang.FuncDecl]string
+	initNames  map[*gnolang.FuncDecl]string
+	multiInits []initRecord
 	// structs typeDecl refused: their fields are never declared
 	refusedStructs       map[string]bool
 	refusedSiblingValues []string

@@ -130,3 +130,60 @@ func CustomErr(c Custom) error {
 		t.Errorf("expected CustomErr with struct arg to use non-inert ufmt_Errorf_2:\n%s", vpr)
 	}
 }
+
+// TestMultiInitGenesis verifies that a multi-file package with multiple init()
+// functions and package-level invariants emits a combined init_genesis() method
+// executing all init bodies in order and checking every invariant on exit.
+func TestMultiInitGenesis(t *testing.T) {
+	dir := t.TempDir()
+	f1 := filepath.Join(dir, "a.gno")
+	f2 := filepath.Join(dir, "b.gno")
+	src1 := `package multi
+
+// @ invariant ready && count >= 0
+
+var (
+	ready bool
+	count int64
+)
+
+func init() {
+	ready = true
+}
+
+// @ ensures result >= 0
+func Get() int64 {
+	return count
+}
+`
+	src2 := `package multi
+
+var label string
+
+func init() {
+	label = "ok"
+}
+`
+	if err := os.WriteFile(f1, []byte(src1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f2, []byte(src2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, tr, err := translatePackage([]string{f1, f2}, false)
+	if err != nil {
+		t.Fatalf("translatePackage: %v", err)
+	}
+	if refs := tr.refusals(); len(refs) != 0 {
+		t.Fatalf("unexpected refusals: %v", refs)
+	}
+	if faults := selfCheck(vpr); len(faults) != 0 {
+		t.Fatalf("selfCheck faults: %v", faults)
+	}
+	if !strings.Contains(vpr, "method init_genesis()") {
+		t.Fatalf("expected combined method init_genesis() in Viper output:\n%s", vpr)
+	}
+	if !strings.Contains(vpr, "globals().glob_ready := false") || !strings.Contains(vpr, "globals().glob_count := 0") {
+		t.Fatalf("expected zero-initialization of globals in init_genesis():\n%s", vpr)
+	}
+}
