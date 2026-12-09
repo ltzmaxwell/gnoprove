@@ -188,3 +188,180 @@ func TestMutateLiveGrantVesting(t *testing.T) {
 	t.Logf("grant_vesting Revoke+Remaining live mutation kill rate: %.1f%% (%d killed / %d evaluated, %d survived)",
 		rep.KillRate, rep.Killed, rep.Evaluated, rep.Survived)
 }
+
+func TestMutateMultiFileDirectoryAndBoolLiteral(t *testing.T) {
+	dir := t.TempDir()
+	fileA := `package multi
+
+// @ requires x >= 0
+// @ ensures  result == (x > 0)
+func IsPos(x int) bool {
+	if x > 0 {
+		return true
+	}
+	return false
+}
+`
+	fileB := `package multi
+
+// @ requires x >= 0
+// @ ensures  result >= 0
+func DoubleIfPos(x int) int {
+	if IsPos(x) {
+		return x + x
+	}
+	return 0
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "a.gno"), []byte(fileA), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "b.gno"), []byte(fileB), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify multi-file dry-run collects mutants from BOTH a.gno and b.gno, including bool_literal.
+	var dryBuf bytes.Buffer
+	if rc := runMutate(dir, mutateOptions{DryRun: true, OutputJSON: true}, &dryBuf); rc != 0 {
+		t.Fatalf("dry-run exit = %d", rc)
+	}
+	var dryRep MutateReport
+	if err := json.Unmarshal(dryBuf.Bytes(), &dryRep); err != nil {
+		t.Fatalf("json decode: %v", err)
+	}
+	seenFile := map[string]bool{}
+	seenBool := false
+	for _, o := range dryRep.Outcomes {
+		seenFile[o.File] = true
+		if o.Kind == "bool_literal" {
+			seenBool = true
+		}
+	}
+	if !seenFile["a.gno"] || !seenFile["b.gno"] {
+		t.Fatalf("expected mutants from both a.gno and b.gno, got files=%v", seenFile)
+	}
+	if !seenBool {
+		t.Fatalf("expected bool_literal mutant in IsPos, got %+v", dryRep.Outcomes)
+	}
+
+	// Verify end-to-end directory mutation with mock prover (checking per-function pruning + file restoration).
+	oldRunner := runProver
+	oldNoCache := noCache
+	noCache = true
+	call := 0
+	runProver = func(args []string) siliconResult {
+		call++
+		if call == 1 {
+			return siliconResult{text: "Silicon finished verification successfully.\n", code: 0}
+		}
+		return siliconResult{text: "Silicon found 1 error:\n  [0] Postcondition might not hold.\n", code: 1}
+	}
+	defer func() {
+		runProver = oldRunner
+		noCache = oldNoCache
+	}()
+
+	var runBuf bytes.Buffer
+	mdPath := filepath.Join(dir, "multi_mutate.md")
+	if rc := runMutate(dir, mutateOptions{Limit: 3, OutputJSON: true, ReportMD: mdPath}, &runBuf); rc != 0 {
+		t.Fatalf("runMutate(dir) exit = %d", rc)
+	}
+	var rep MutateReport
+	if err := json.Unmarshal(runBuf.Bytes(), &rep); err != nil {
+		t.Fatalf("json decode: %v", err)
+	}
+	if rep.Killed != 3 || rep.KillRate != 100.0 {
+		t.Fatalf("expected 3/3 killed, got %+v", rep)
+	}
+	// Original files in dir must remain untouched.
+	gotA, _ := os.ReadFile(filepath.Join(dir, "a.gno"))
+	if string(gotA) != fileA {
+		t.Fatal("runMutate modified original a.gno on disk")
+	}
+}
+
+func TestFuncFilterAndProfile(t *testing.T) {
+	vpr := `method A(x: Int) returns (res0: Int)
+  ensures res0 == x
+{
+  res0 := x
+}
+
+method Box_B(x: Int) returns (res0: Int)
+  ensures res0 == x
+{
+  res0 := x
+}
+
+method lit1(x: Int)
+{
+  assert true
+}
+`
+	filt := parseFuncFilter("Box.B")
+	pruned, kept, total := filterViperMethods(vpr, filt, true)
+	if total != 3 {
+		t.Fatalf("total = %d, want 3", total)
+	}
+	if len(kept) != 2 || kept[0] != "Box_B" || kept[1] != "lit1" {
+		t.Fatalf("kept = %v, want [Box_B lit1]", kept)
+	}
+	// Exact line count must be preserved.
+	if strings.Count(pruned, "\n") != strings.Count(vpr, "\n") {
+		t.Fatalf("line count changed: %d vs %d", strings.Count(pruned, "\n"), strings.Count(vpr, "\n"))
+	}
+	// Method A's body must be stripped, while Box_B keeps its body.
+	spans := parseMethodBodies(pruned)
+	if len(spans) != 2 || spans[0].Name != "Box_B" || spans[1].Name != "lit1" {
+		t.Fatalf("remaining bodied spans = %+v, want [Box_B lit1]", spans)
+	}
+
+	// Test runBackendProfiled with mock prover.
+	oldRunner := runProver
+	oldNoCache := noCache
+	oldCacheOut := cacheOut
+	noCache = true
+	var profOut bytes.Buffer
+	cacheOut = &profOut
+	runProver = func([]string) siliconResult {
+		return siliconResult{text: "Silicon finished verification successfully.\n", code: 0}
+	}
+	defer func() {
+		runProver = oldRunner
+		noCache = oldNoCache
+		cacheOut = oldCacheOut
+	}()
+
+	vp := filepath.Join(t.TempDir(), "p.vpr")
+	if err := os.WriteFile(vp, []byte(vpr), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := runBackendProfiled(vp, vpr, "", parseFuncFilter("A,Box.B"))
+	if res.code != 0 {
+		t.Fatalf("profiled run failed: %+v", res)
+	}
+	if !strings.Contains(profOut.String(), "Solver Profile (2 methods") || !strings.Contains(profOut.String(), "Box_B") {
+		t.Fatalf("unexpected profile output:\n%s", profOut.String())
+	}
+}
+
+func TestDecodeSeqStringCounterexample(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{"Seq()", `""`, true},
+		{"Seq(100, 101, 110, 111, 109)", `"denom"`, true},
+		{"[97, 98, 99]", `"abc"`, true},
+		{"Seq(10, 999)", "", false},
+		{"Seq((- 1))", "", false},
+		{"unknown", "", false},
+	}
+	for _, tc := range cases {
+		got, ok := gnoValue(tc.in, "Seq[Int]")
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("gnoValue(%q, Seq[Int]) = (%q, %v), want (%q, %v)", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
+}

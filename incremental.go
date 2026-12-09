@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -25,6 +26,16 @@ var incrementalMode bool
 // are attributed to exact Gno function names and line numbers while all other
 // passing functions still produce verdicts and populate the method cache.
 var isolateMode bool
+
+// funcFilterFlag restricts verification to a comma-separated list of Gno or
+// Viper function/method names (-func). Non-matching methods have their bodies
+// stripped to blank lines (keeping their contracts as modular assumptions) so
+// developers can iterate on one method in seconds. Refused with -cert.
+var funcFilterFlag string
+
+// profileMode runs per-method isolated verification and prints a sorted solver
+// timing table (-profile) highlighting slow quantifier/QP hotspots.
+var profileMode bool
 
 const methodCacheSchema = "gnoprove/method-verdict/v1"
 
@@ -511,6 +522,231 @@ func runBackendIsolated(vprPath, vpr, z3dir string, extra ...string) siliconResu
 		fmt.Fprintf(cacheOut, "isolate: %d passed, %d cached, 0 failed, 0 timed out\n",
 			passedCount, cachedCount)
 	}
+
+	if failedCount == 0 && timeoutCount == 0 {
+		return siliconResult{text: "Silicon finished verification successfully.\n", code: 0}
+	}
+	if errCount == 0 {
+		errCount = failedCount + timeoutCount
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "Silicon found %d errors.\n", errCount)
+	for _, l := range errorLines {
+		out.WriteString(l)
+		out.WriteByte('\n')
+	}
+	return siliconResult{text: out.String(), code: 1}
+}
+
+// parseFuncFilter splits a comma-separated -func list into normalized lookup
+// keys (supporting both Gno "Type.Method" and Viper "Type_Method" spellings).
+func parseFuncFilter(raw string) map[string]bool {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		p := strings.TrimSpace(part)
+		if p == "" {
+			continue
+		}
+		out[p] = true
+		// Also accept Type.Method <-> Type_Method transparently.
+		if strings.Contains(p, ".") {
+			out[strings.ReplaceAll(p, ".", "_")] = true
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// matchesFuncFilter reports whether a Viper method name matches any entry in filter.
+// Matches exact Viper name (e.g. "Dec_Add"), Gno dotted name ("Dec.Add"), or
+// unqualified method suffix when unambiguous ("Add" matches "Dec_Add" if requested).
+func matchesFuncFilter(viperName string, filter map[string]bool) bool {
+	if len(filter) == 0 {
+		return true
+	}
+	if filter[viperName] {
+		return true
+	}
+	// Strip package/receiver suffix match for short method names, e.g. filter["Add"] -> "Dec_Add".
+	if idx := strings.LastIndexByte(viperName, '_'); idx > 0 {
+		if filter[viperName[idx+1:]] {
+			return true
+		}
+	}
+	return false
+}
+
+// isAuxMethod reports whether a Viper method is a compiler-synthesized helper
+// (closure literal litN, callback fit check fit_*, or nopanic wrapper npif_*).
+func isAuxMethod(name string) bool {
+	if strings.HasPrefix(name, "fit_") || strings.HasPrefix(name, "npif_") {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(name, "lit"); ok && len(rest) > 0 {
+		for i := 0; i < len(rest); i++ {
+			if rest[i] < '0' || rest[i] > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// filterViperMethods strips the bodies of every method NOT matched by filter
+// (preserving exact line numbers). When includeAux is true, lifted closures
+// (litN) and callback fit checks (fit_*) are kept alongside matched methods so
+// mutations inside a function that owns a closure are still checked soundly.
+func filterViperMethods(vpr string, filter map[string]bool, includeAux bool) (string, []string, int) {
+	spans := parseMethodBodies(vpr)
+	if len(spans) == 0 || len(filter) == 0 {
+		names := make([]string, 0, len(spans))
+		for _, sp := range spans {
+			names = append(names, sp.Name)
+		}
+		return vpr, names, len(spans)
+	}
+	strip := make(map[string]bool, len(spans))
+	var kept []string
+	for _, sp := range spans {
+		if matchesFuncFilter(sp.Name, filter) || (includeAux && isAuxMethod(sp.Name)) {
+			kept = append(kept, sp.Name)
+		} else {
+			strip[sp.Name] = true
+		}
+	}
+	if len(strip) == 0 {
+		return vpr, kept, len(spans)
+	}
+	return stripMethodBodies(vpr, spans, strip), kept, len(spans)
+}
+
+// runBackendFiltered runs the backend over ONLY the methods matching filter,
+// keeping all other methods as bodiless contracts with exact line numbers.
+func runBackendFiltered(vprPath, vpr, z3dir string, filter map[string]bool, extra ...string) siliconResult {
+	filtered, kept, total := filterViperMethods(vpr, filter, true)
+	if len(kept) == 0 {
+		return siliconResult{
+			code: 1,
+			text: fmt.Sprintf("Silicon found 1 errors.\n  [0] -func filter matched 0 of %d methods (%s@1.1--1.1)\n", total, filepath.Base(vprPath)),
+		}
+	}
+	fmt.Fprintf(cacheOut, "FILTERED (-func %s): verifying %d of %d methods (%s) — partial check, full package not proved\n",
+		funcFilterFlag, len(kept), total, strings.Join(kept, ", "))
+	filtPath := strings.TrimSuffix(vprPath, ".vpr") + ".func.vpr"
+	if err := os.WriteFile(filtPath, []byte(filtered), 0o644); err != nil {
+		return backendRun(vprPath, z3dir, extra...)
+	}
+	defer os.Remove(filtPath)
+	res := backendRun(filtPath, z3dir, extra...)
+	baseName := filepath.Base(vprPath)
+	res.text = strings.ReplaceAll(res.text, filepath.Base(filtPath), baseName)
+	res.stderr = strings.ReplaceAll(res.stderr, filepath.Base(filtPath), baseName)
+	return res
+}
+
+// runBackendProfiled verifies each (optionally filtered) bodied method
+// individually and prints a slowest-first per-method solver timing breakdown,
+// highlighting slow quantifier/QP hotspots (>= 5000ms).
+func runBackendProfiled(vprPath, vpr, z3dir string, filter map[string]bool, extra ...string) siliconResult {
+	spans := parseMethodBodies(vpr)
+	if len(spans) == 0 {
+		return backendRun(vprPath, z3dir, extra...)
+	}
+	var target []methodBodySpan
+	for _, sp := range spans {
+		if len(filter) == 0 || matchesFuncFilter(sp.Name, filter) {
+			target = append(target, sp)
+		}
+	}
+	if len(target) == 0 {
+		return siliconResult{
+			code: 1,
+			text: fmt.Sprintf("Silicon found 1 errors.\n  [0] -func filter matched 0 of %d methods (%s@1.1--1.1)\n", len(spans), filepath.Base(vprPath)),
+		}
+	}
+
+	baseName := filepath.Base(vprPath)
+	var stats []methodIsolationStat
+	var errorLines []string
+	var errCount, failedCount, timeoutCount int
+	var totalMs int64
+
+	for _, sp := range target {
+		strip := make(map[string]bool, len(spans))
+		for _, other := range spans {
+			if other.Name != sp.Name {
+				strip[other.Name] = true
+			}
+		}
+		singleVpr := stripMethodBodies(vpr, spans, strip)
+		singlePath := strings.TrimSuffix(vprPath, ".vpr") + ".prof_" + sanitizeIdent(sp.Name) + ".vpr"
+		if err := os.WriteFile(singlePath, []byte(singleVpr), 0o644); err != nil {
+			return backendRun(vprPath, z3dir, extra...)
+		}
+		start := time.Now()
+		res := backendRun(singlePath, z3dir, extra...)
+		durMs := time.Since(start).Milliseconds()
+		totalMs += durMs
+		_ = os.Remove(singlePath)
+
+		switch {
+		case res.timedOut:
+			timeoutCount++
+			errCount++
+			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "timeout", DurationMs: durMs})
+			errorLines = append(errorLines, fmt.Sprintf(
+				"  [%d] Verification of %s timed out after %dms. (%s@%d.1--%d.1)",
+				errCount-1, sp.Name, durMs, baseName, sp.HeadLine+1, sp.HeadLine+1))
+		case definiteResult(res) && strings.Contains(res.text, "successfully"):
+			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "passed", DurationMs: durMs})
+		case definiteResult(res):
+			failedCount++
+			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "failed", DurationMs: durMs})
+			for _, line := range strings.Split(res.text, "\n") {
+				trimmed := strings.TrimSpace(line)
+				if trimmed == "" || strings.HasPrefix(trimmed, "Silicon found ") || strings.HasPrefix(trimmed, "Carbon found ") {
+					continue
+				}
+				line = strings.ReplaceAll(line, filepath.Base(singlePath), baseName)
+				errorLines = append(errorLines, line)
+				if posRe.MatchString(line) {
+					errCount++
+				}
+			}
+		default:
+			failedCount++
+			errCount++
+			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "error", DurationMs: durMs})
+			errorLines = append(errorLines, fmt.Sprintf(
+				"  [%d] Backend did not report a definite result for %s (%dms). (%s@%d.1--%d.1)",
+				errCount-1, sp.Name, durMs, baseName, sp.HeadLine+1, sp.HeadLine+1))
+		}
+	}
+
+	sort.Slice(stats, func(i, j int) bool {
+		if stats[i].DurationMs != stats[j].DurationMs {
+			return stats[i].DurationMs > stats[j].DurationMs
+		}
+		return stats[i].Name < stats[j].Name
+	})
+	fmt.Fprintf(cacheOut, "\n=== Solver Profile (%d methods, %dms total) ===\n", len(stats), totalMs)
+	fmt.Fprintf(cacheOut, "  %-32s  %-8s  %9s  %s\n", "METHOD", "STATUS", "TIME", "NOTE")
+	for _, st := range stats {
+		note := ""
+		if st.Status == "timeout" {
+			note = "TIMEOUT (check quantifiers/triggers)"
+		} else if st.DurationMs >= 5000 {
+			note = "HOTSPOT (>=5s)"
+		}
+		fmt.Fprintf(cacheOut, "  %-32s  %-8s  %7dms  %s\n", st.Name, st.Status, st.DurationMs, note)
+	}
+	fmt.Fprintln(cacheOut)
 
 	if failedCount == 0 && timeoutCount == 0 {
 		return siliconResult{text: "Silicon finished verification successfully.\n", code: 0}

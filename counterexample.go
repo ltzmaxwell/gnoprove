@@ -474,9 +474,8 @@ func hasKey(m map[string]int, k string) bool { _, ok := m[k]; return ok }
 
 var cxNegRe = regexp.MustCompile(`^\(- (\d+)\)$`)
 
-// gnoValue is a model value in Gno spelling: integers and booleans only.
-// A reference, a sequence or an uninterpreted value says nothing a reader
-// could check against the source, so it is left out.
+// gnoValue is a model value in Gno spelling: integers, booleans, and concrete
+// UTF-8 byte sequences (Gno strings / addresses encoded as Seq[Int]).
 func gnoValue(v, typ string) (string, bool) {
 	switch typ {
 	case "Int":
@@ -490,8 +489,47 @@ func gnoValue(v, typ string) (string, bool) {
 		if v == "true" || v == "false" {
 			return v, true
 		}
+	case "Seq[Int]":
+		if s, ok := decodeSeqString(v); ok {
+			return s, true
+		}
 	}
 	return "", false
+}
+
+// decodeSeqString decodes a concrete Viper Seq[Int] counterexample value such
+// as `Seq()`, `Seq(100, 101, 110)`, or `[100, 101]` into a Go quoted string.
+func decodeSeqString(v string) (string, bool) {
+	s := strings.TrimSpace(v)
+	var inner string
+	switch {
+	case strings.HasPrefix(s, "Seq(") && strings.HasSuffix(s, ")"):
+		inner = strings.TrimSpace(s[4 : len(s)-1])
+	case strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]"):
+		inner = strings.TrimSpace(s[1 : len(s)-1])
+	default:
+		return "", false
+	}
+	if inner == "" {
+		return `""`, true
+	}
+	parts := strings.Split(inner, ",")
+	if len(parts) > 128 {
+		return "", false
+	}
+	bs := make([]byte, 0, len(parts))
+	for _, p := range parts {
+		tok := strings.TrimSpace(p)
+		if m := cxNegRe.FindStringSubmatch(tok); m != nil {
+			return "", false
+		}
+		n, err := strconv.Atoi(tok)
+		if err != nil || n < 0 || n > 255 {
+			return "", false
+		}
+		bs = append(bs, byte(n))
+	}
+	return strconv.Quote(string(bs)), true
 }
 
 var cxVprPosRe = regexp.MustCompile(`\s*\([^()]*\.vpr@[^()]*\)$`)
