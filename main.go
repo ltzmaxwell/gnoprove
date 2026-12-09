@@ -137,6 +137,7 @@ func main() {
 	mutateDryRun := flag.Bool("mutate-dry-run", false, "with -mutate: list generated mutants without invoking the verifier")
 	mutateFile := flag.String("mutate-file", "", "with -mutate on a package directory: mutate only these comma-separated .gno basenames")
 	emitSpecOut := flag.String("emit-spec", "", "with -verify -vacuity: export the package's machine-verified public contracts as a reusable .spec module for compositional cross-package proofs")
+	scanFlag := flag.Bool("scan", false, "run fast zero-spec security & DoS static scanner (unchecked type assertions, unbounded storage loops, nil map writes, unguarded div/zero, unauthenticated state writes) with CLI/JSON/SARIF output")
 	flag.Parse()
 	explicitFlags := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicitFlags[f.Name] = true })
@@ -227,6 +228,13 @@ func main() {
 			fmt.Println(name)
 		}
 		return
+	}
+	if *scanFlag {
+		if flag.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "usage: gnoprove -scan [-output-json|-sarif] <file.gno|pkgdir>")
+			os.Exit(2)
+		}
+		os.Exit(runScan(flag.Arg(0), *outputJSON, *sarif, os.Stdout))
 	}
 	if *mutateFlag {
 		if flag.NArg() != 1 {
