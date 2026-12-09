@@ -124,15 +124,18 @@ func main() {
 	flag.BoolVar(&localSolver, "local", os.Getenv("GNOPROVE_LOCAL") == "1", "run Silicon natively on host JVM + host Z3 with zero Docker (see sh get-solver.sh and -doctor)")
 	flag.BoolVar(&incrementalMode, "incremental", false, "per-method incremental proof cache: skip re-verifying methods whose body and file interface skeleton have not changed")
 	flag.BoolVar(&isolateMode, "isolate-methods", false, "verify each uncached method individually so slow or timing-out functions are attributed to exact Gno lines without losing sibling verdicts")
+	flag.StringVar(&funcFilterFlag, "func", "", "with -verify: verify only these comma-separated function/method names (e.g. Transfer,Dec.Add); non-selected methods stay as modular contracts (refused with -cert)")
+	flag.BoolVar(&profileMode, "profile", false, "with -verify: verify each method individually and print a sorted per-method solver timing profile flagging slow hotspots")
 	warmStop := flag.Bool("warm-stop", false, "stop and remove any running gnoprove warm Silicon containers and exit")
 	doctor := flag.Bool("doctor", false, "check local Go, Docker, Z3, native -local solver, gno CLI, and Lean 4 setup and exit")
 	reportMD := flag.String("report-md", "", "write a GitHub-flavored Markdown verification summary (with root-cause triage and step-by-step traces) to this file")
 	initDir := flag.Bool("init", false, "scaffold .github/workflows/gnoprove-audit.yml, gnoprove.toml, and .gnoprove/SKILL.md in the target directory (default '.') and exit")
 	initSpec := flag.Bool("init-spec", false, "generate a companion .spec.gno skeleton for a .gno file or package directory (stdout, or -o) and exit")
 	configFile := flag.String("config", "", "run verification over all [[target]] entries in a gnoprove.toml config file")
-	mutateFlag := flag.Bool("mutate", false, "run spec mutation-strength testing (injects single-site bugs and reports kill rate)")
+	mutateFlag := flag.Bool("mutate", false, "run spec mutation-strength testing on a .gno file or package directory (injects single-site bugs and reports kill rate)")
 	mutateLimit := flag.Int("mutate-limit", 0, "with -mutate: cap the number of mutants tested (0 = all)")
 	mutateDryRun := flag.Bool("mutate-dry-run", false, "with -mutate: list generated mutants without invoking the verifier")
+	mutateFile := flag.String("mutate-file", "", "with -mutate on a package directory: mutate only these comma-separated .gno basenames")
 	flag.Parse()
 	explicitFlags := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicitFlags[f.Name] = true })
@@ -226,13 +229,14 @@ func main() {
 	}
 	if *mutateFlag {
 		if flag.NArg() != 1 {
-			fmt.Fprintln(os.Stderr, "usage: gnoprove -mutate [-spec file.spec.gno] [-only Fn1,Fn2] [-mutate-limit N] [-mutate-dry-run] file.gno")
+			fmt.Fprintln(os.Stderr, "usage: gnoprove -mutate [-spec file.spec.gno] [-only Fn1,Fn2] [-mutate-file a.gno] [-mutate-limit N] [-mutate-dry-run] <file.gno|pkgdir>")
 			os.Exit(2)
 		}
 		rc := runMutate(flag.Arg(0), mutateOptions{
 			Limit:      *mutateLimit,
 			DryRun:     *mutateDryRun,
 			Only:       ogenOnly(*only),
+			OnlyFiles:  ogenOnly(*mutateFile),
 			OutputJSON: *outputJSON,
 			ReportMD:   *reportMD,
 			StrictAI:   *strictAI,
@@ -240,6 +244,9 @@ func main() {
 			Z3Dir:      *z3,
 		}, os.Stdout)
 		os.Exit(rc)
+	}
+	if *certOut != "" && strings.TrimSpace(funcFilterFlag) != "" {
+		fatal("-func cannot be combined with -cert: a filtered run does not prove the whole package")
 	}
 	if *callArgs != "" {
 		os.Exit(printCallArgs(*callArgs, *registry))
@@ -775,8 +782,13 @@ func runSilicon(vprPath, gnoPath, vpr, z3dir string, covered, dropped int, sc *c
 }
 
 func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped int, sc *cxScope, gnoLine map[string]int, say, printText bool) (int, map[string]bool, bool, []jsonDiagnostic, []reproCase) {
+	funcFilter := parseFuncFilter(funcFilterFlag)
 	run := func(extra []string) siliconResult {
 		switch {
+		case profileMode:
+			return runBackendProfiled(vprPath, vpr, z3dir, funcFilter, extra...)
+		case len(funcFilter) > 0:
+			return runBackendFiltered(vprPath, vpr, z3dir, funcFilter, extra...)
 		case isolateMode:
 			return runBackendIsolated(vprPath, vpr, z3dir, extra...)
 		case incrementalMode:
@@ -798,7 +810,11 @@ func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped in
 			return 1, nil, false, []jsonDiagnostic{{File: gnoPath, Kind: "verification_failure", Message: "no function translated"}}, nil
 		}
 		if say && printText {
-			reportVerified(covered, dropped)
+			if len(funcFilter) > 0 {
+				fmt.Printf("verified (filtered: -func %s; partial check — full package not proved)\n", funcFilterFlag)
+			} else {
+				reportVerified(covered, dropped)
+			}
 		}
 		return 0, nil, false, nil, nil
 	}
