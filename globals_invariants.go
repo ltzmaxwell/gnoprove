@@ -60,6 +60,95 @@ func (t *translator) realmInvariants() []string {
 	return out
 }
 
+// entryRule is one package-level parametric rule (`// @ rule <name>: <expr>`),
+// automatically checked as a postcondition on every exported entry point.
+type entryRule struct {
+	name string
+	expr string
+}
+
+// parseEntryRule parses `rule <name>: <expr>` or `rule <expr>`.
+func parseEntryRule(trimmed string, idx int) (entryRule, bool) {
+	rest, ok := strings.CutPrefix(trimmed, "rule ")
+	if !ok {
+		return entryRule{}, false
+	}
+	rest = strings.TrimSpace(rest)
+	if rest == "" {
+		return entryRule{}, false
+	}
+	if colon := strings.IndexByte(rest, ':'); colon > 0 {
+		cand := strings.TrimSpace(rest[:colon])
+		if isSimpleIdent(cand) && strings.TrimSpace(rest[colon+1:]) != "" {
+			return entryRule{name: cand, expr: strings.TrimSpace(rest[colon+1:])}, true
+		}
+	}
+	return entryRule{name: fmt.Sprintf("rule%d", idx+1), expr: rest}, true
+}
+
+func isSimpleIdent(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (i > 0 && c >= '0' && c <= '9')
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// realmRules returns the margin-level `// @ rule ...` declarations in source
+// order, consuming them so no function contract picks them up as its own.
+func (t *translator) realmRules() []entryRule {
+	var out []entryRule
+	for i, line := range t.lines {
+		text := strings.TrimSpace(line)
+		rest, ok := strings.CutPrefix(text, "// @")
+		if !ok {
+			continue
+		}
+		if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+			continue
+		}
+		r, ok := parseEntryRule(strings.TrimSpace(rest), len(t.entryRules)+len(out))
+		if !ok {
+			continue
+		}
+		t.used[i] = true
+		out = append(out, r)
+	}
+	return out
+}
+
+// ruleGlobals names every package-level variable mentioned in a parametric rule.
+func (t *translator) ruleGlobals() []string {
+	var out []string
+	for _, name := range t.globalOrder {
+		for _, r := range t.entryRules {
+			if reWord(name).MatchString(r.expr) {
+				out = append(out, name)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// ruleReport formats the parametric entry rules for CLI/audit output.
+func (t *translator) ruleReport() []string {
+	if len(t.entryRules) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(t.entryRules))
+	for _, r := range t.entryRules {
+		out = append(out, fmt.Sprintf("%s: %s", r.name, r.expr))
+	}
+	return out
+}
+
 // invariantGlobals names the package-level variables an invariant
 // mentions. An exported function has to hold permission to them even
 // when it never touches them itself, or it cannot state the invariant

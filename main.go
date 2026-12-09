@@ -136,6 +136,7 @@ func main() {
 	mutateLimit := flag.Int("mutate-limit", 0, "with -mutate: cap the number of mutants tested (0 = all)")
 	mutateDryRun := flag.Bool("mutate-dry-run", false, "with -mutate: list generated mutants without invoking the verifier")
 	mutateFile := flag.String("mutate-file", "", "with -mutate on a package directory: mutate only these comma-separated .gno basenames")
+	emitSpecOut := flag.String("emit-spec", "", "with -verify -vacuity: export the package's machine-verified public contracts as a reusable .spec module for compositional cross-package proofs")
 	flag.Parse()
 	explicitFlags := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicitFlags[f.Name] = true })
@@ -247,6 +248,14 @@ func main() {
 	}
 	if *certOut != "" && strings.TrimSpace(funcFilterFlag) != "" {
 		fatal("-func cannot be combined with -cert: a filtered run does not prove the whole package")
+	}
+	if *emitSpecOut != "" {
+		if !*verify || !*vacuity {
+			fatal("-emit-spec requires -verify -vacuity so only machine-verified contracts are exported")
+		}
+		if strings.TrimSpace(funcFilterFlag) != "" {
+			fatal("-emit-spec cannot be combined with -func: whole-package verification is required before exporting contracts")
+		}
 	}
 	if *callArgs != "" {
 		os.Exit(printCallArgs(*callArgs, *registry))
@@ -418,6 +427,25 @@ func main() {
 	}
 	if structuredOut && *certOut == "" {
 		_ = writeStructuredReport(os.Stdout, rep, *sarif)
+	}
+	if *emitSpecOut != "" && rc == 0 && rep.Verdict == "verified" && rep.Dropped == 0 {
+		var sidecars []string
+		if sidecarSpecFlag != "" {
+			sidecars = strings.Split(sidecarSpecFlag, ",")
+		}
+		specText, serr := emitVerifiedSpec(flag.Arg(0), sidecars)
+		if serr != nil {
+			fatal("emit-spec: %v", serr)
+		}
+		if merr := os.MkdirAll(filepath.Dir(*emitSpecOut), 0o755); merr != nil {
+			fatal("emit-spec mkdir: %v", merr)
+		}
+		if werr := os.WriteFile(*emitSpecOut, []byte(specText), 0o644); werr != nil {
+			fatal("emit-spec write: %v", werr)
+		}
+		if !structuredOut {
+			fmt.Printf("COMPOSE: exported verified contracts -> %s\n", *emitSpecOut)
+		}
 	}
 	if rc != 0 {
 		os.Exit(rc)
@@ -597,6 +625,9 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		for _, inv := range t.invariantReport() {
 			fmt.Printf("INVARIANT (%s): %s\n", invariantHead(paths, gnoNamesOf(t, t.emitted)), inv)
 		}
+		for _, rule := range t.ruleReport() {
+			fmt.Printf("RULE (checked on every exported entry point): %s\n", rule)
+		}
 		if line := terminatesLine(measuresOf(vpr)); line != "" {
 			fmt.Println(line)
 		}
@@ -728,7 +759,11 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 			body.unread = unread
 			worst = max(worst, reportBodyVacuity(t, body), npifReport())
 			if rc == 0 && worst == 0 && !opts.structured {
-				reportVerified(len(t.emitted), len(t.dropped))
+				if strings.TrimSpace(funcFilterFlag) != "" {
+					fmt.Printf("verified (filtered: -func %s; partial check — full package not proved)\n", funcFilterFlag)
+				} else {
+					reportVerified(len(t.emitted), len(t.dropped))
+				}
 			}
 		}
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)

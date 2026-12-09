@@ -289,6 +289,10 @@ type translator struct {
 	// on the way in and has to re-establish on the way out, which is
 	// what makes it hold between transactions.
 	invariants []string
+	// Package-level parametric entry rules (`// @ rule <name>: <expr>`):
+	// relational postconditions automatically enforced on every exported entry
+	// point (and escaping callback), inspired by Certora CVL parametric rules.
+	entryRules []entryRule
 	// Type invariants and what placing them needs; see globals.go.
 	tinv treeInvState
 	// The `// @ noreentry` latches: a realm's own claim that nothing

@@ -571,6 +571,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	for i := range files {
 		t.lines, t.ti = srcs[i], tis[i]
 		t.invariants = append(t.invariants, t.realmInvariants()...)
+		t.entryRules = append(t.entryRules, t.realmRules()...)
 		t.guards = append(t.guards, t.reentryGuards()...)
 	}
 	t.attachSidecarSpecs(files, srcs)
@@ -2282,6 +2283,35 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		grants, clauses := t.typeInvClauses(fd, scope)
 		contract = append(contract, grants...)
 		typeClauses = clauses
+		// Parametric entry rules (`// @ rule <name>: <expr>`): checked as
+		// postconditions on every exported entry point. If a rule names `cur`
+		// and a non-crossing entry has no `cur` parameter, refuse if that entry
+		// writes any global the rule mentions (no silent bypass).
+		mname := t.declName(fd)
+		_, hasCur := scope.names["cur"]
+		for _, r := range t.entryRules {
+			if reWord("cur").MatchString(r.expr) && !hasCur {
+				var written []string
+				for _, g := range t.globalOrder {
+					if reWord(g).MatchString(r.expr) && t.globalWrit[mname][g] {
+						written = append(written, g)
+					}
+				}
+				if len(written) > 0 {
+					t.errorf(fd.GetSpan(), "rule %s names cur, but non-crossing entry %s writes %s",
+						r.name, gnoDisplayName(fd), strings.Join(written, ", "))
+				}
+				continue
+			}
+			expr := renameBoundK(r.expr, fd)
+			out := t.specClause("ensures "+expr, scope, fd)
+			if strings.TrimSpace(out) == "" {
+				t.errorf(fd.GetSpan(), "unsupported in %s: rule %s (`%s`), because it does not translate there",
+					gnoDisplayName(fd), r.name, r.expr)
+				continue
+			}
+			contract = append(contract, out)
+		}
 	} else if t.invReq[t.declName(fd)] {
 		// It reaches a call that may re-enter: its callers establish the
 		// invariant, so the call site owes it only if this broke it. One
