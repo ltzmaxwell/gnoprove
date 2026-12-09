@@ -23,6 +23,7 @@ type parsedSidecar struct {
 	uses        []string
 	ghostBlocks []ghostBlock
 	invariants  []string
+	rules       []entryRule
 	typeInvs    []struct{ typ, name, body string }
 	funcs       map[string][]string   // declName -> joined // @ clauses
 	loops       map[string][][]string // declName -> per-loop // @ clauses in AST order
@@ -70,6 +71,12 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 		if mod, ok := parseUse(trimmed); ok {
 			ps.uses = append(ps.uses, mod)
 			continue
+		}
+		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
+			if r, ok := parseEntryRule(trimmed, len(ps.rules)); ok {
+				ps.rules = append(ps.rules, r)
+				continue
+			}
 		}
 		clause, ok := strings.CutPrefix(trimmed, "invariant ")
 		if !ok {
@@ -328,6 +335,7 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 		}
 		t.sidecarGhosts = append(t.sidecarGhosts, ps.ghostBlocks...)
 		t.invariants = append(t.invariants, ps.invariants...)
+		t.entryRules = append(t.entryRules, ps.rules...)
 		for _, ti := range ps.typeInvs {
 			t.noteTypeInv(ti.typ, ti.name, ti.body, 0)
 		}

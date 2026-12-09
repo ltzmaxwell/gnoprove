@@ -36,11 +36,13 @@ type targetOptions struct {
 
 // targetEntry describes one [[target]] section in gnoprove.toml.
 type targetEntry struct {
-	Name      string
-	Path      string
-	Specs     []string
-	AllowFail bool
-	Options   targetOptions
+	Name       string
+	Path       string
+	Specs      []string
+	ExportSpec string
+	DependsOn  []string
+	AllowFail  bool
+	Options    targetOptions
 }
 
 // resolvedTarget is a targetEntry after inheriting [defaults] and CLI overrides.
@@ -49,6 +51,8 @@ type resolvedTarget struct {
 	Path           string
 	DisplayPath    string
 	Specs          []string
+	ExportSpec     string
+	DependsOn      []string
 	AllowFail      bool
 	Verify         bool
 	Vacuity        bool
@@ -163,6 +167,18 @@ func parseProjectConfig(src, filename string) (*projectConfig, error) {
 					return nil, fmt.Errorf("%s:%d: spec: %w", filename, lineNum, err)
 				}
 				cur.Specs = specs
+			case "export_spec":
+				s, err := parseTOMLString(val)
+				if err != nil {
+					return nil, fmt.Errorf("%s:%d: export_spec: %w", filename, lineNum, err)
+				}
+				cur.ExportSpec = s
+			case "depends_on":
+				deps, err := parseTOMLStringOrArray(val)
+				if err != nil {
+					return nil, fmt.Errorf("%s:%d: depends_on: %w", filename, lineNum, err)
+				}
+				cur.DependsOn = deps
 			case "allow_fail":
 				b, err := parseTOMLBool(val)
 				if err != nil {
@@ -432,6 +448,8 @@ func resolveConfigTargets(cfg *projectConfig, configPath string, cliOverrides ta
 			Path:           resolvePath(t.Path),
 			DisplayPath:    t.Path,
 			Specs:          specs,
+			ExportSpec:     t.ExportSpec,
+			DependsOn:      t.DependsOn,
 			AllowFail:      t.AllowFail,
 			Verify:         resolveBool(cliOverrides.Verify, t.Options.Verify, cfg.Defaults.Verify, true),
 			Vacuity:        resolveBool(cliOverrides.Vacuity, t.Options.Vacuity, cfg.Defaults.Vacuity, true),
@@ -468,6 +486,11 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 		return 2
 	}
 	targets := resolveConfigTargets(cfg, configPath, cliOverrides)
+	targets, err = toposortTargets(targets)
+	if err != nil {
+		fmt.Fprintf(stderr, "gnoprove: %v\n", err)
+		return 2
+	}
 	structured := outputJSON || asSARIF
 
 	suite := configJSONReport{
@@ -485,6 +508,7 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 	origAutoFrame := autoFrame
 	origWarm := warmMode
 	origIncremental := incrementalMode
+	origComposed := composedSpeclib
 	defer func() {
 		sidecarSpecFlag = origSpec
 		checkOverflow = origOverflow
@@ -492,6 +516,7 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 		autoFrame = origAutoFrame
 		warmMode = origWarm
 		incrementalMode = origIncremental
+		composedSpeclib = origComposed
 	}()
 
 	vprTmpDir, err := os.MkdirTemp("", "gnoprove-config-*")
@@ -501,6 +526,23 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 	}
 	defer os.RemoveAll(vprTmpDir)
 
+	composeDir := filepath.Join(vprTmpDir, "composed-speclib")
+	hasCompose := false
+	for _, rt := range targets {
+		if rt.ExportSpec != "" || len(rt.DependsOn) > 0 {
+			hasCompose = true
+			break
+		}
+	}
+	if hasCompose {
+		if err := os.MkdirAll(composeDir, 0o755); err != nil {
+			fmt.Fprintf(stderr, "gnoprove: %v\n", err)
+			return 2
+		}
+		composedSpeclib = composeDir
+	}
+
+	passedTarget := map[string]bool{}
 	for i, rt := range targets {
 		if !structured {
 			if i > 0 {
@@ -508,6 +550,44 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 			}
 			fmt.Fprintf(stdout, "=== [%d/%d] %s (%s) ===\n", i+1, len(targets), rt.Name, rt.Path)
 		}
+		// Never verify a dependent target against an unverified dependency!
+		var failedDep string
+		for _, dep := range rt.DependsOn {
+			if !passedTarget[dep] {
+				failedDep = dep
+				break
+			}
+		}
+		if failedDep != "" {
+			msg := fmt.Sprintf("dependency %q failed verification; skipping %q so unverified contracts are never assumed", failedDep, rt.Name)
+			if !structured {
+				fmt.Fprintf(stdout, "BLOCKED: %s\n", msg)
+			}
+			rep := jsonReport{
+				Version:     proverVersion(),
+				Input:       filepath.ToSlash(rt.Path),
+				Verdict:     "blocked",
+				Diagnostics: []jsonDiagnostic{{File: filepath.ToSlash(rt.Path), Kind: "dependency_failed", Message: msg}},
+			}
+			suite.Targets = append(suite.Targets, configTargetEntry{
+				Name:      rt.Name,
+				Path:      filepath.ToSlash(rt.Path),
+				AllowFail: rt.AllowFail,
+				ExitCode:  1,
+				Report:    rep,
+			})
+			sarifReports = append(sarifReports, rep)
+			if rt.AllowFail {
+				suite.Allowed++
+			} else {
+				suite.Failed++
+				if exitCode == 0 {
+					exitCode = 1
+				}
+			}
+			continue
+		}
+
 		start := time.Now()
 		rep, rc := runSingleTarget(singleTargetOpts{
 			input:          rt.Path,
@@ -531,6 +611,31 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 			structured:     structured,
 		})
 		durMs := time.Since(start).Milliseconds()
+
+		if rc == 0 {
+			passedTarget[rt.Name] = true
+			if rt.ExportSpec != "" && rt.Verify {
+				specText, serr := emitVerifiedSpec(rt.Path, rt.Specs)
+				if serr != nil {
+					fmt.Fprintf(stderr, "gnoprove: export_spec for %s: %v\n", rt.Name, serr)
+					rc = 1
+					passedTarget[rt.Name] = false
+				} else {
+					dest := filepath.Join(composeDir, filepath.FromSlash(rt.ExportSpec)+".spec")
+					if merr := os.MkdirAll(filepath.Dir(dest), 0o755); merr != nil {
+						fmt.Fprintf(stderr, "gnoprove: mkdir export_spec: %v\n", merr)
+						rc = 1
+						passedTarget[rt.Name] = false
+					} else if werr := os.WriteFile(dest, []byte(specText), 0o644); werr != nil {
+						fmt.Fprintf(stderr, "gnoprove: write export_spec: %v\n", werr)
+						rc = 1
+						passedTarget[rt.Name] = false
+					} else if !structured {
+						fmt.Fprintf(stdout, "COMPOSE: exported verified contracts for %s -> use %q\n", rt.Name, rt.ExportSpec)
+					}
+				}
+			}
+		}
 
 		suite.Targets = append(suite.Targets, configTargetEntry{
 			Name:       rt.Name,

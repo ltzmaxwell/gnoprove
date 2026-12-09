@@ -267,6 +267,20 @@ func (t *translator) globalClosure() (need map[string][]string, writes map[strin
 			}
 		}
 	}
+	if len(t.entryRules) > 0 {
+		rgs := t.ruleGlobals()
+		for m := range t.declared {
+			if !t.isEntry(m) {
+				continue
+			}
+			for _, g := range rgs {
+				if use[m] == nil {
+					use[m] = map[string]bool{}
+				}
+				use[m][g] = true
+			}
+		}
+	}
 	for changed := true; changed; {
 		changed = false
 		// A body fitted to a contract runs wherever it is called through,

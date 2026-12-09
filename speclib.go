@@ -30,14 +30,21 @@ var shippedSpecs embed.FS
 // project can write modules of its own and override ours. Set by -speclib.
 var userSpeclib string
 
+// composedSpeclib is a temporary directory populated by verified upstream
+// targets during multi-target compositional runs (gnoprove.toml depends_on /
+// export_spec), searched before userSpeclib and the shipped library.
+var composedSpeclib string
+
 // specModule reads one module by the name a `use` clause writes.
 func specModule(name string) (string, error) {
 	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "..") {
 		return "", fmt.Errorf("%q is not a specification module name", name)
 	}
-	if userSpeclib != "" {
-		if b, err := os.ReadFile(filepath.Join(userSpeclib, filepath.FromSlash(name)+".spec")); err == nil {
-			return string(b), nil
+	for _, dir := range []string{composedSpeclib, userSpeclib} {
+		if dir != "" {
+			if b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)+".spec")); err == nil {
+				return string(b), nil
+			}
 		}
 	}
 	b, err := shippedSpecs.ReadFile("speclib/" + name + ".spec")
@@ -53,9 +60,11 @@ func shippedModule(name string) bool {
 	if _, err := shippedSpecs.ReadFile("speclib/" + name + ".spec"); err != nil {
 		return false
 	}
-	if userSpeclib != "" {
-		if _, err := os.Stat(filepath.Join(userSpeclib, filepath.FromSlash(name)+".spec")); err == nil {
-			return false
+	for _, dir := range []string{composedSpeclib, userSpeclib} {
+		if dir != "" {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name)+".spec")); err == nil {
+				return false
+			}
 		}
 	}
 	return true
