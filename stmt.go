@@ -92,12 +92,24 @@ func (t *translator) popLoop(b *strings.Builder, indent string) {
 	savedLocals, savedBox, savedArr, savedRename := t.locals, t.boxCell, t.arrCell, t.rename
 	t.locals, t.boxCell, t.arrCell, t.rename = c.locals, c.boxCell, c.arrCell, c.rename
 	var pre []string
+	// If this method maintains the package invariant, assert it holds before
+	// the deferred post-loop opaque forget and restore it after (every opaque
+	// re-entering call inside the loop re-establishes the package invariant).
+	restoreInv := (t.isEntry(t.inMethod) || t.invKeep[t.inMethod]) && !t.noInvBack("") && len(t.invAtCall()) > 0
+	if restoreInv {
+		for _, inv := range t.invAtCall() {
+			pre = append(pre, fmt.Sprintf("%sassert %s // opaque call in a loop owes the invariant", indent, inv))
+		}
+	}
 	// No callee: the argument-specific duplicate checks belong to the call
 	// that happened, and this forget has no arguments of its own.
 	groups := t.opaqueForget(c.span, "", nil, indent)
 	others, flat, _ := t.captureOpaque(groups, &pre, indent)
 	t.emitOpaqueForget(others, flat, &pre, indent,
 		"opaque call in a loop: only private locals keep their facts", c.span)
+	if restoreInv {
+		t.invAfter(&pre, indent)
+	}
 	t.locals, t.boxCell, t.arrCell, t.rename = savedLocals, savedBox, savedArr, savedRename
 	writeAll(b, pre)
 	if c.ret {
@@ -122,10 +134,19 @@ func (t *translator) opqRetEndForget(fd *gnolang.FuncDecl, indent string) string
 		return ""
 	}
 	var pre []string
+	restoreInv := (t.isEntry(t.inMethod) || t.invKeep[t.inMethod]) && !t.noInvBack("") && len(t.invAtCall()) > 0
+	if restoreInv {
+		for _, inv := range t.invAtCall() {
+			pre = append(pre, fmt.Sprintf("%s  assert %s // opaque call in a loop owes the invariant", indent, inv))
+		}
+	}
 	groups := t.opaqueForget(fd.GetSpan(), "", nil, indent+"  ")
 	others, flat, _ := t.captureOpaque(groups, &pre, indent+"  ")
 	t.emitOpaqueForget(others, flat, &pre, indent+"  ",
 		"opaque call in a loop: only private locals keep their facts", fd.GetSpan())
+	if restoreInv {
+		t.invAfter(&pre, indent+"  ")
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%sif (%s) {\n", indent, t.opqFlag)
 	writeAll(&b, pre)
