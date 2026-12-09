@@ -782,6 +782,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	}
 
 	var clauses []string
+	sc.inAssume = true
 	if len(lines) == 2 {
 		for _, line := range strings.Split(lines[1], "\n") {
 			if line = strings.TrimSpace(line); line != "" {
