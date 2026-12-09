@@ -2,6 +2,23 @@
 
 All notable changes to `gnoprove` are documented here.
 
+## Unreleased
+
+### Added
+- **Wave 7 upstream corpus suite** (`examples/wave7/`): 10 more unique unmodified upstream `gnolang/gno` packages & realms verified live on Silicon (187 functions, 0 findings — cumulative **70 / 152** packages, **698** functions), including `p/nt/fixed/v0`, `p/nt/markdown/sanitize/v0`, `p/nt/accesscontrol/v0`, `r/nt/grc20reg/v0`, and `r/gnoland/coins`.
+- **14 new GnoVM-oracle-verified speclib modules** (**62 total**), all tested on the real GnoVM via `scripts/check-premises.sh`.
+- **Multi-file package mutation testing (`-mutate <pkgdir>`)**: supports package directories, `-mutate-file` filtering, `bool_literal` mutations, per-function Markdown kill-rate tables, and 5–10× faster per-function modular mutant evaluation.
+- **Selective per-function verification (`-func`), solver profiler (`-profile`), and `Seq[Int]` string counterexamples**: iterate on one function in seconds (`-func Dec.Add,Dec.Sub`), profile per-method solver hotspots (`-profile`), and decode Gno `string`/`address` counterexamples into quoted strings.
+- **Parametric entry rules (`// @ rule <name>: <expr>`)**: Certora-style package-level rules enforced automatically on every exported entry point (inline or `-spec`), refusing non-crossing state writes that omit `cur`.
+- **Compositional contract export (`-emit-spec`, `gnoprove.toml` `export_spec` + `depends_on`)**: exports machine-verified public contracts into `composedSpeclib` and executes `gnoprove.toml` targets in topological order, blocking downstream targets whenever an upstream dependency fails.
+- **Zero-spec static security & DoS scanner (`gnoprove -scan`)**: `<50ms`, no-Docker scanner catching unchecked type assertions (flags real upstream `r/demo/profile` panics with 0 false positives), unbounded storage iteration DoS, nil map writes, ignored errors, unguarded div/0, and unauthenticated crossing state writes (CLI, JSON, SARIF 2.1.0).
+- **JSON-RPC 2.0 Language Server (`gnoprove -lsp`) + `editors/vscode/`**: live diagnostics, `// @` keyword hover docs, and clickable per-function verify CodeLenses.
+- **Upstream `gnolang/gno` master compatibility workflow** (`.github/workflows/upstream-compat.yml`).
+
+### Improved
+- Trimmed `docs/` by 3,214 lines (16 → 11 files), rewriting `docs/design.md` into a concise architecture reference and fixing all stale corpus links in `docs/specs.md`.
+- Added automatic warm Silicon container `--rm` teardown wait and mid-session JVM EOF retry (`warm.go`).
+
 ## v0.6.0 (2026-12-08)
 
 ### Added
