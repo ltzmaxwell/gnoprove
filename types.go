@@ -1244,15 +1244,21 @@ func packageName(src []byte) string {
 	return "main"
 }
 
+type domainRoot struct {
+	prefix string // e.g. "gno.land/"
+	dir    string // e.g. "/path/to/repo/contract"
+}
+
 // gnoImporter type-checks a dependency the same way: find its directory under
 // the gno tree, parse it as a mem package, check it. Packages it cannot find
 // become empty packages, so one missing dependency does not untype the file.
 type gnoImporter struct {
 	// Per package path: the method names its interface types declare, and
 	// those it or its imports can call (callable).
-	ifaceNames map[string]map[string]bool
-	calls      map[string]map[string]bool
-	roots      []string
+	ifaceNames  map[string]map[string]bool
+	calls       map[string]map[string]bool
+	roots       []string
+	domainRoots []domainRoot
 	// The directory that IS the shipped stdlib root: a package is stdlib only
 	// when its own directory equals stdlibRoot joined with its import path.
 	stdlibRoot string
@@ -1271,6 +1277,41 @@ type gnoImporter struct {
 	badLenPkg map[string]bool
 }
 
+// detectDomainRoots infers local repository roots from a directory's gnomod.toml
+// so third-party Gno repos (e.g. contract/r/gnoswap/rbac/v1 with module
+// "gno.land/r/gnoswap/rbac/v1") resolve sibling gno.land/p/... and gno.land/r/...
+// imports without living inside gnolang/gno/examples.
+func detectDomainRoots(from string) []domainRoot {
+	if from == "" {
+		return nil
+	}
+	dir := from
+	if info, err := os.Stat(from); err != nil || !info.IsDir() {
+		dir = filepath.Dir(from)
+	}
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil
+	}
+	mod := realmPathOf(filepath.Join(absDir, "dummy.gno"), nil)
+	if mod == "" {
+		return nil
+	}
+	slashDir := filepath.ToSlash(absDir)
+	// Case 1: full module path appears on disk (e.g. .../examples/gno.land/r/foo/bar).
+	if strings.HasSuffix(slashDir, "/"+mod) {
+		base := filepath.FromSlash(strings.TrimSuffix(slashDir, "/"+mod))
+		return []domainRoot{{prefix: "", dir: base}}
+	}
+	// Case 2: domain prefix omitted on disk (e.g. .../contract/r/gnoswap/rbac/v1
+	// for module "gno.land/r/gnoswap/rbac/v1").
+	if domain, rel, ok := strings.Cut(mod, "/"); ok && rel != "" && strings.HasSuffix(slashDir, "/"+rel) {
+		base := filepath.FromSlash(strings.TrimSuffix(slashDir, "/"+rel))
+		return []domainRoot{{prefix: domain + "/", dir: base}}
+	}
+	return nil
+}
+
 func newGnoImporter(from string) *gnoImporter {
 	root := gnoRoot(from)
 	imp := &gnoImporter{cache: map[string]*types.Package{}, missing: map[string]bool{},
@@ -1285,6 +1326,22 @@ func newGnoImporter(from string) *gnoImporter {
 			filepath.Join(root, "examples"),
 		}
 		imp.quarantined = filepath.Join(root, "examples", "quarantined")
+	}
+	// Auto-detect third-party repo roots from gnomod.toml (e.g. GnoSwap's contract/).
+	imp.domainRoots = append(imp.domainRoots, detectDomainRoots(from)...)
+	// Optional GNOPATH colon-separated extra package roots (may contain gno.land/...
+	// or p/+r/ directly).
+	if gp := os.Getenv("GNOPATH"); gp != "" {
+		for _, entry := range filepath.SplitList(gp) {
+			entry = strings.TrimSpace(entry)
+			if entry == "" {
+				continue
+			}
+			imp.domainRoots = append(imp.domainRoots,
+				domainRoot{prefix: "", dir: entry},
+				domainRoot{prefix: "gno.land/", dir: entry},
+			)
+		}
 	}
 	// A fixture may carry its own /p/ packages in a `p` directory beside it.
 	if dir := filepath.Dir(from); dir != "" {
@@ -1329,7 +1386,7 @@ func (imp *gnoImporter) Import(path string) (*types.Package, error) {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".gno") || strings.HasSuffix(name, "_test.gno") {
+		if e.IsDir() || !strings.HasSuffix(name, ".gno") || strings.HasSuffix(name, "_test.gno") || strings.HasSuffix(name, "_filetest.gno") {
 			continue
 		}
 		body, err := os.ReadFile(filepath.Join(dir, name))
@@ -1397,7 +1454,33 @@ func isStdlibDir(stdlibRoot, path, dir string) bool {
 }
 
 func (imp *gnoImporter) find(path string) string {
+	// Stdlib root always wins first so a local repo can never shadow shipped stdlibs.
+	if imp.stdlibRoot != "" {
+		dir := filepath.Join(imp.stdlibRoot, filepath.FromSlash(path))
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			return dir
+		}
+	}
+	// Third-party repo roots (auto-detected from gnomod.toml or GNOPATH) resolve
+	// local gno.land/... packages before upstream examples.
+	for _, dr := range imp.domainRoots {
+		rel := path
+		if dr.prefix != "" {
+			var ok bool
+			rel, ok = strings.CutPrefix(path, dr.prefix)
+			if !ok {
+				continue
+			}
+		}
+		dir := filepath.Join(dr.dir, filepath.FromSlash(rel))
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			return dir
+		}
+	}
 	for _, root := range imp.roots {
+		if root == imp.stdlibRoot {
+			continue
+		}
 		dir := filepath.Join(root, filepath.FromSlash(path))
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			return dir

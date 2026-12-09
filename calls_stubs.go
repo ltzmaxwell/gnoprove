@@ -15,7 +15,7 @@ import (
 // a sibling file of the same package, or from an import. The stub has no
 // body and no contract, so it constrains nothing: that is the honest reading
 // of an external whose specification we have not been given.
-func (t *translator) stubFor(fn gnolang.Expr, name string, argc int, spread bool) {
+func (t *translator) stubFor(fn gnolang.Expr, name string, argc int, spread, inert bool) {
 	if _, done := t.extern[name]; done || t.declared[name] {
 		return
 	}
@@ -60,6 +60,9 @@ func (t *translator) stubFor(fn gnolang.Expr, name string, argc int, spread bool
 			t.assumedNoop = map[string]bool{}
 		}
 		t.assumedNoop[foreignObjKey(obj)] = true
+	}
+	if !noop && inert {
+		noop = true
 	}
 	if !noop {
 		t.noteDynamic(name, sig)
@@ -128,6 +131,14 @@ func (t *translator) stubFor(fn gnolang.Expr, name string, argc int, spread bool
 	decl := fmt.Sprintf("\nmethod %s(%s)", name, strings.Join(params, ", "))
 	if len(results) > 0 {
 		decl += fmt.Sprintf("\n  returns (%s)", strings.Join(results, ", "))
+	}
+	if inert && obj != nil && obj.Name() == "Errorf" && len(results) == 1 && t.resultTypes[name][0] == "Ref" {
+		decl += "\n  ensures r0 != null"
+	}
+	if inert && obj != nil {
+		if p := t.viperForeignName(obj); p != "" && !slices.Contains(t.premises, p) {
+			t.premises = append(t.premises, p)
+		}
 	}
 	// noContract keys on package IDENTITY, not the declared name: a foreign
 	// package whose name equals this file's is still contract-less (att_name).
@@ -242,6 +253,50 @@ func (t *translator) isInertVariadicAssume(obj *types.Func, sig *types.Signature
 		!strings.Contains(obj.Pkg().Path(), "/r/") &&
 		t.assumedVariadic[t.viperForeignName(obj)] &&
 		clauselessVariadicSigInert(sig)
+}
+
+// isInertUfmtCall reports whether call is an explicitly `use`d call to
+// ufmt.Sprintf or ufmt.Errorf whose EVERY actual argument at the call site is
+// a Go basic value or builtin address (no user-defined types, interfaces,
+// pointers, structs, or slices that could carry a custom String()/Error()
+// method). Both callTarget and opaque.classifyCall share this predicate.
+func (t *translator) isInertUfmtCall(call *gnolang.CallExpr, obj *types.Func) bool {
+	if call == nil || call.Varg || obj == nil || obj.Pkg() == nil {
+		return false
+	}
+	p := obj.Pkg().Path()
+	if p != "gno.land/p/nt/ufmt/v0" && p != "gno.land/p/demo/ufmt" {
+		return false
+	}
+	if obj.Name() != "Sprintf" && obj.Name() != "Errorf" {
+		return false
+	}
+	if !t.assumedVariadic[t.viperForeignName(obj)] {
+		return false
+	}
+	for _, a := range call.Args {
+		typ := t.ti.at(a.GetSpan())
+		if typ == nil {
+			return false
+		}
+		typ = types.Unalias(typ)
+		switch u := typ.(type) {
+		case *types.Basic:
+			if u.Kind() == types.Invalid {
+				return false
+			}
+		case *types.Named:
+			if u.Obj() == nil || u.Obj().Name() != "address" {
+				return false
+			}
+			if u.Obj().Pkg() != nil && u.Obj().Pkg().Path() != gnoBuiltinsPkg {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // clauselessVariadicSigInert reports whether a package-level variadic

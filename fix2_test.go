@@ -60,7 +60,7 @@ func TestFix2PredicateHeldFields(t *testing.T) {
 		name, decls, req, hop string
 		want                  bool
 	}{
-		{"nested field", "type T struct{ t *avl.Tree }\ntype S struct{ a *T }\n/*@\npredicate Inv(s *S) { owns(s.a) && owns(s.a.t) }\n@*/\n",
+		{"nested field", "type T struct{ t *avl.Tree }\ntype S struct{ a *T }\n/*@\npredicate Inv(s *S) { reads(s.a) && owns(s.a.t) }\n@*/\n",
 			"owns(Inv(s)) && reads(s.a) && reads(Tree(s.a.t))", "acc(s.S_a.T_t, 1/4)", false},
 		{"alias predicate", "type S struct{ t *avl.Tree }\n/*@\npredicate Inv(s *S) { owns(s.t) }\npredicate Inv2(s *S) { owns(Inv(s)) }\n@*/\n",
 			"owns(Inv2(s)) && reads(Tree(s.t))", "acc(s.S_t, 1/4)", false},
