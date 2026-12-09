@@ -34,3 +34,6 @@ assume func access.GetAddress(role string) (address, bool)
   ensures result1 == accessHasRole(role)
   ensures result1 ==> result0 == accessRoleAddr(role)
   ensures !result1 ==> result0 == address("")
+
+assume pure func access.MustGetAddress(role string) address
+  ensures accessHasRole(role) && result == accessRoleAddr(role)
