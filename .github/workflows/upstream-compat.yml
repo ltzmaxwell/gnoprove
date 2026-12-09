@@ -1,0 +1,40 @@
+name: Upstream gnolang/gno Compatibility
+
+on:
+  schedule:
+    - cron: "0 4 * * 1" # Weekly Monday 04:00 UTC
+  workflow_dispatch:
+
+jobs:
+  compat:
+    name: Check against gnolang/gno master
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+
+      - name: Checkout upstream gnolang/gno master
+        uses: actions/checkout@v4
+        with:
+          repository: gnolang/gno
+          path: upstream-gno
+
+      - name: Build gnoprove & gno CLI
+        run: |
+          go build -o /tmp/gnoprove .
+          go build -C upstream-gno -o /tmp/gno ./gnovm/cmd/gno
+
+      - name: Run GnoVM premise oracles against upstream master
+        env:
+          GNOROOT: ${{ github.workspace }}/upstream-gno
+          GNOBIN: /tmp/gno
+        run: sh scripts/check-premises.sh
+
+      - name: Measure translation coverage on upstream p/ and r/
+        env:
+          GNOROOT: ${{ github.workspace }}/upstream-gno
+        run: |
+          /tmp/gnoprove -report "$GNOROOT/examples/gno.land/p,$GNOROOT/examples/gno.land/r"

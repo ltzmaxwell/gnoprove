@@ -138,6 +138,7 @@ func main() {
 	mutateFile := flag.String("mutate-file", "", "with -mutate on a package directory: mutate only these comma-separated .gno basenames")
 	emitSpecOut := flag.String("emit-spec", "", "with -verify -vacuity: export the package's machine-verified public contracts as a reusable .spec module for compositional cross-package proofs")
 	scanFlag := flag.Bool("scan", false, "run fast zero-spec security & DoS static scanner (unchecked type assertions, unbounded storage loops, nil map writes, unguarded div/zero, unauthenticated state writes) with CLI/JSON/SARIF output")
+	lspFlag := flag.Bool("lsp", false, "start a JSON-RPC 2.0 Language Server over stdio (live diagnostics, // @ hover docs, per-function verify CodeLenses for VS Code / Neovim / Zed)")
 	flag.Parse()
 	explicitFlags := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicitFlags[f.Name] = true })
@@ -228,6 +229,9 @@ func main() {
 			fmt.Println(name)
 		}
 		return
+	}
+	if *lspFlag {
+		os.Exit(newLSPServer(os.Stdin, os.Stdout).run())
 	}
 	if *scanFlag {
 		if flag.NArg() != 1 {
