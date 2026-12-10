@@ -355,3 +355,44 @@ func TestSidecarGenesisInvariantSplitAndNoSpace(t *testing.T) {
 		})
 	}
 }
+
+// TestRefuseBodilessPureFuncPointerNoFootprint guards Finding #2 (false proof):
+// a bodiless pure func taking a pointer/slice/map without an acc(...) footprint
+// ignores in-place mutations in Viper and must be refused.
+func TestRefuseBodilessPureFuncPointerNoFootprint(t *testing.T) {
+	dir := t.TempDir()
+	src := `package p
+
+type Box struct {
+	n int
+}
+
+/*@
+pure func boxVal(b *Box) int
+@*/
+
+// @ requires b != nil && boxVal(b) == 5
+// @ ensures  boxVal(b) == 5
+func Bump(b *Box) {
+	b.n = b.n + 1
+}
+`
+	p := filepath.Join(dir, "box.gno")
+	if err := os.WriteFile(p, []byte(src), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, tr, err := translatePackage([]string{p}, false)
+	if err != nil {
+		t.Fatalf("translatePackage unexpected err: %v", err)
+	}
+	found := false
+	for _, e := range tr.errs {
+		if strings.Contains(e, "without an acc(...) footprint") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Errorf("expected refusal for bodiless pure func over *Box without acc(...) footprint, got tr.errs=%v", tr.errs)
+	}
+}
