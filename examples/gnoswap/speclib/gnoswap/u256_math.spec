@@ -120,7 +120,8 @@ assume func (z *int256.Int) MulOverflow(x *int256.Int, y *int256.Int) (*int256.I
 
 assume func (z *int256.Int) Div(x *int256.Int, y *int256.Int) *int256.Int
   requires z != nil && x != nil && y != nil
-  ensures  result != nil && ival(y) != 0 && ival(result) == ival(x) / ival(y)
+  ensures  result != nil && ival(y) != 0
+  ensures  !(ival(x) == -57896044618658097711785492504343953926634992332820282019728792003956564819968 && ival(y) == -1) ==> ival(result) == ival(x) / ival(y)
 
 assume pure func (z *int256.Int) IsInt64() bool
   requires z != nil
@@ -144,4 +145,5 @@ assume pure func (z *int256.Int) ToString() string
 
 assume func (z *int256.Int) Neg(x *int256.Int) *int256.Int
   requires z != nil && x != nil
-  ensures  result != nil && ival(result) == -ival(x)
+  ensures  result != nil
+  ensures  ival(x) > -57896044618658097711785492504343953926634992332820282019728792003956564819968 ==> ival(result) == -ival(x)
