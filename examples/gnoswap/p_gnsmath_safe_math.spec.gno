@@ -1,20 +1,10 @@
 // Sidecar formal specification for gno.land/p/gnoswap/gnsmath/v1/safe_math.gno
 // (unmodified mainnet GnoSwap, verified under -check-overflow).
-//
-// Proves exact arithmetic & overflow-freedom for GnoSwap's safe math primitives:
-//   - SafeAddInt64 / SafeSubInt64 / SafeMulInt64 / SafeAbsInt64:
-//     exact mathematical result with zero signed int64 overflow/underflow
-//   - SafeAddUint64 / SafeSubUint64:
-//     exact mathematical result with zero unsigned uint64 overflow/underflow
-//   - SafeUint64ToInt64 / SafeConvertToInt64 / SafeConvertToInt128:
-//     value-preserving range-checked conversions (nil/out-of-range always panic)
-//   - SafeMulDivInt64:
-//     exact (a * b) / c when a != 0 && b != 0 (and returns 0 when a == 0 || b == 0)
 package gnsmath
 
 // @ use "gnoswap/u256_math"
 
-// @ ensures result != nil && ival(result) == 170141183460469231731687303715884105727
+// @ ensures result != nil && acc(I256(result)) && ival(result) == 170141183460469231731687303715884105727
 func MaxInt128() *i256.Int
 
 // @ ensures result == a + b
@@ -51,10 +41,13 @@ func SafeSubUint64(a, b uint64) uint64
 // @ ensures 0 <= result && result == value
 func SafeUint64ToInt64(value uint64) int64
 
-// @ ensures value != nil
-// @ ensures 0 <= result && result <= 9223372036854775807 && result == uval(value)
+// @ requires value != nil ==> acc(U256(value), 1/2)
+// @ ensures  value != nil
+// @ ensures  0 <= result && result <= 9223372036854775807 && result == old(uval(value))
 func SafeConvertToInt64(value *u256.Uint) int64
 
-// @ ensures value != nil && result != nil
-// @ ensures ival(result) == uval(value) && ival(result) <= 170141183460469231731687303715884105727
+// @ requires value != nil ==> acc(U256(value), 1/2)
+// @ ensures  value != nil
+// @ ensures  result != nil && acc(I256(result))
+// @ ensures  ival(result) == old(uval(value)) && ival(result) <= 170141183460469231731687303715884105727
 func SafeConvertToInt128(value *u256.Uint) *i256.Int
