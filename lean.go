@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -15,11 +16,21 @@ import (
 )
 
 // leanManifestSchema pins the JSON schema emitted by -emit-lean-manifest and
-// consumed by -lean-manifest. A manifest binds each gnoprove Viper premise
-// identifier to a Lean 4 theorem checked with 0 sorry and 0 extra axioms, AND
-// to the SHA-256 of the normalized `assume func` clause in speclib so any
-// edit to the spec invalidates the Lean-proved status immediately.
-const leanManifestSchema = "gnoprove/lean-manifest/v1"
+// consumed by -lean-manifest. A v2 manifest binds each gnoprove Viper premise
+// identifier to:
+//   - a Lean 4 theorem checked with 0 sorry and 0 extra axioms,
+//   - its honest proof level ("limb-refinement" vs "bitvec-model"),
+//   - the Lean source file path and its SHA-256 hash (verified on load, including
+//     confirming the named theorem is declared in that file with no sorry),
+//   - the SHA-256 of the kernel-extracted Lean theorem statement, AND
+//   - the SHA-256 of the normalized `assume func` clause in speclib so any edit
+//     to the spec or Lean source invalidates the Lean-proved status immediately.
+const leanManifestSchema = "gnoprove/lean-manifest/v2"
+
+const (
+	leanProofLevelLimb   = "limb-refinement"
+	leanProofLevelBitVec = "bitvec-model"
+)
 
 // leanManifestFlag is the path to a verified Lean 4 premise manifest JSON file.
 var leanManifestFlag string
@@ -32,10 +43,14 @@ type leanManifest struct {
 }
 
 type leanTheoremEntry struct {
-	Premise    string `json:"premise"`
-	Theorem    string `json:"theorem"`
-	SpecFile   string `json:"specFile,omitempty"`
-	ClauseHash string `json:"clauseHash"`
+	Premise       string `json:"premise"`
+	Theorem       string `json:"theorem"`
+	ProofLevel    string `json:"proofLevel"`
+	LeanFile      string `json:"leanFile"`
+	LeanFileHash  string `json:"leanFileHash"`
+	StatementHash string `json:"statementHash"`
+	SpecFile      string `json:"specFile,omitempty"`
+	ClauseHash    string `json:"clauseHash"`
 }
 
 var allowedLeanAxioms = map[string]bool{
@@ -44,12 +59,21 @@ var allowedLeanAxioms = map[string]bool{
 	"Quot.sound":       true,
 }
 
+var allowedLeanProofLevels = map[string]bool{
+	leanProofLevelLimb:   true,
+	leanProofLevelBitVec: true,
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
 // leanClauseHash hashes an `assume func` / `assume pure func` declaration
 // after normClause canonicalization (comments and surrounding whitespace
 // ignored; any change to signature, requires, or ensures changes the hash).
 func leanClauseHash(src string) string {
-	sum := sha256.Sum256([]byte(normClause(src)))
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return sha256Hex([]byte(normClause(src)))
 }
 
 var (
@@ -57,9 +81,73 @@ var (
 	leanManifestCache = map[string]map[string]leanTheoremEntry{}
 )
 
-// loadLeanManifest parses and validates a Lean premise manifest. Returns nil
-// (never silently trusts) if the file cannot be read, has the wrong schema, or
-// declares any axiom outside Lean's three standard axioms.
+// resolveLeanSourcePath locates a manifest entry's leanFile relative to the
+// current working directory or walking up from the manifest directory.
+func resolveLeanSourcePath(manifestAbs, leanFile string) (string, error) {
+	if filepath.IsAbs(leanFile) {
+		if _, err := os.Stat(leanFile); err == nil {
+			return leanFile, nil
+		}
+		return "", fmt.Errorf("lean source file not found: %s", leanFile)
+	}
+	if _, err := os.Stat(leanFile); err == nil {
+		return leanFile, nil
+	}
+	dir := filepath.Dir(manifestAbs)
+	for {
+		cand := filepath.Join(dir, leanFile)
+		if _, err := os.Stat(cand); err == nil {
+			return cand, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return "", fmt.Errorf("lean source file not found: %s (searched from cwd and ancestors of %s)", leanFile, manifestAbs)
+}
+
+// verifyLeanTheoremInSource checks that the Lean source file at leanFile has
+// SHA-256 equal to wantHash and declares a `theorem` or `lemma` with the short
+// name of `fullTheorem` (e.g. `limbs_add_refines` for `GnoLean.limbs_add_refines`).
+func verifyLeanTheoremInSource(manifestAbs, leanFile, wantHash, fullTheorem string, fileCache map[string][]byte) error {
+	raw, ok := fileCache[leanFile]
+	if !ok {
+		resolved, err := resolveLeanSourcePath(manifestAbs, leanFile)
+		if err != nil {
+			return err
+		}
+		raw, err = os.ReadFile(resolved)
+		if err != nil {
+			return fmt.Errorf("read lean source %s: %w", leanFile, err)
+		}
+		fileCache[leanFile] = raw
+	}
+	if gotHash := sha256Hex(raw); gotHash != wantHash {
+		return fmt.Errorf("lean source %s hash mismatch: file has %s, manifest claims %s (re-run lake build && gnoprove -emit-lean-manifest)",
+			leanFile, gotHash, wantHash)
+	}
+	shortName := fullTheorem
+	if idx := strings.LastIndexByte(fullTheorem, '.'); idx >= 0 {
+		shortName = fullTheorem[idx+1:]
+	}
+	if shortName == "" {
+		return fmt.Errorf("empty theorem name %q", fullTheorem)
+	}
+	// Require an explicit theorem/lemma declaration with word boundaries so
+	// renamed or fabricated theorem names like GnoLean.no_such_theorem_exists
+	// are rejected on load.
+	pat := regexp.MustCompile(`(?m)^\s*(?:private\s+|protected\s+)?(?:theorem|lemma)\s+` + regexp.QuoteMeta(shortName) + `\b`)
+	if !pat.Match(raw) {
+		return fmt.Errorf("theorem %q (short name %q) is not declared in %s", fullTheorem, shortName, leanFile)
+	}
+	return nil
+}
+
+// loadLeanManifest parses and strictly validates a Lean premise manifest.
+// It rejects unknown schemas, disallowed axioms, missing hashes/proof levels,
+// modified Lean source files, and fabricated/missing theorem declarations.
 func loadLeanManifest(path string) (map[string]leanTheoremEntry, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, nil
@@ -84,10 +172,25 @@ func loadLeanManifest(path string) (map[string]leanTheoremEntry, error) {
 			return nil, fmt.Errorf("lean manifest %s: disallowed axiom %q", path, ax)
 		}
 	}
+	fileCache := map[string][]byte{}
 	byPremise := make(map[string]leanTheoremEntry, len(m.Theorems))
 	for _, entry := range m.Theorems {
-		if entry.Premise == "" || entry.Theorem == "" || !strings.HasPrefix(entry.ClauseHash, "sha256:") {
-			continue
+		if entry.Premise == "" || entry.Theorem == "" {
+			return nil, fmt.Errorf("lean manifest %s: entry missing premise or theorem name", path)
+		}
+		if !allowedLeanProofLevels[entry.ProofLevel] {
+			return nil, fmt.Errorf("lean manifest %s: premise %s has invalid proofLevel %q", path, entry.Premise, entry.ProofLevel)
+		}
+		if !strings.HasPrefix(entry.ClauseHash, "sha256:") ||
+			!strings.HasPrefix(entry.LeanFileHash, "sha256:") ||
+			!strings.HasPrefix(entry.StatementHash, "sha256:") {
+			return nil, fmt.Errorf("lean manifest %s: premise %s missing required sha256 hash(es)", path, entry.Premise)
+		}
+		if entry.LeanFile == "" {
+			return nil, fmt.Errorf("lean manifest %s: premise %s missing leanFile", path, entry.Premise)
+		}
+		if err := verifyLeanTheoremInSource(abs, entry.LeanFile, entry.LeanFileHash, entry.Theorem, fileCache); err != nil {
+			return nil, fmt.Errorf("lean manifest %s: premise %s: %w", path, entry.Premise, err)
 		}
 		byPremise[entry.Premise] = entry
 	}
@@ -96,10 +199,11 @@ func loadLeanManifest(path string) (map[string]leanTheoremEntry, error) {
 
 // leanProves reports whether the active -lean-manifest certifies the exact
 // normalized `assume func` / `assume pure func` declaration for Viper premise
-// `name`. Any hash mismatch or invalid manifest returns false.
-func leanProves(name, src string) bool {
+// `name`, returning its proof level ("limb-refinement" or "bitvec-model") and ok.
+// Any hash mismatch or invalid manifest returns ("", false).
+func leanProves(name, src string) (string, bool) {
 	if strings.TrimSpace(leanManifestFlag) == "" {
-		return false
+		return "", false
 	}
 	leanManifestMu.Lock()
 	byPremise, ok := leanManifestCache[leanManifestFlag]
@@ -107,7 +211,7 @@ func leanProves(name, src string) bool {
 		loaded, err := loadLeanManifest(leanManifestFlag)
 		if err != nil {
 			leanManifestMu.Unlock()
-			return false
+			return "", false
 		}
 		leanManifestCache[leanManifestFlag] = loaded
 		byPremise = loaded
@@ -115,9 +219,12 @@ func leanProves(name, src string) bool {
 	leanManifestMu.Unlock()
 	entry, found := byPremise[name]
 	if !found {
-		return false
+		return "", false
 	}
-	return entry.ClauseHash == leanClauseHash(src)
+	if entry.ClauseHash != leanClauseHash(src) {
+		return "", false
+	}
+	return entry.ProofLevel, true
 }
 
 // resetLeanManifestCache clears the in-process manifest cache (used in tests
@@ -174,24 +281,44 @@ func assumeDeclPremiseName(src string) string {
 
 // runEmitLeanManifest runs `lake exe check-axioms` in leanDir, binds every
 // matching `assume func` / `assume pure func` clause in speclibDir to its
-// Lean 4 theorem and SHA-256 hash, and writes the manifest JSON to outPath.
+// Lean 4 theorem, proof level, Lean file SHA-256, kernel statement SHA-256,
+// and normalized clause SHA-256, and writes the v2 manifest JSON to outPath.
 func runEmitLeanManifest(leanDir, speclibDir, outPath string) error {
 	if leanDir == "" {
 		leanDir = "lean"
 	}
-	// 1. Run `lake build && lake exe check-axioms` so only live, 0-sorry,
-	//    0-extra-axiom theorems are emitted.
+	// 1. Run `lake exe check-axioms` so only live, 0-sorry, 0-extra-axiom
+	//    theorems from the compiled Lean environment are emitted.
 	cmd := exec.Command("lake", "exe", "check-axioms")
 	cmd.Dir = leanDir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("lake exe check-axioms in %s failed: %w\n%s", leanDir, err, string(out))
 	}
-	theorems := map[string]string{}
-	for _, line := range strings.Split(string(out), "\n") {
-		fields := strings.Fields(strings.TrimSpace(line))
-		if len(fields) == 3 && fields[0] == "THEOREM" {
-			theorems[fields[1]] = fields[2]
+	type thmInfo struct {
+		theorem    string
+		proofLevel string
+		leanFile   string
+		stmtHash   string
+	}
+	theorems := map[string]*thmInfo{}
+	for _, rawLine := range strings.Split(string(out), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if strings.HasPrefix(line, "THEOREM ") {
+			fields := strings.Fields(line)
+			if len(fields) == 5 {
+				theorems[fields[1]] = &thmInfo{
+					theorem:    fields[2],
+					proofLevel: fields[3],
+					leanFile:   fields[4],
+				}
+			}
+		} else if strings.HasPrefix(line, "STMT ") {
+			rest := strings.TrimPrefix(line, "STMT ")
+			prem, tyStr, ok := strings.Cut(rest, " ")
+			if ok && theorems[prem] != nil {
+				theorems[prem].stmtHash = sha256Hex([]byte(strings.TrimSpace(tyStr)))
+			}
 		}
 	}
 	if len(theorems) == 0 {
@@ -239,18 +366,50 @@ func runEmitLeanManifest(leanDir, speclibDir, outPath string) error {
 		}
 	}
 
-	// 4. Assemble deterministic manifest entries for matched speclib premises.
+	// 4. Assemble deterministic v2 manifest entries for matched speclib premises,
+	//    hashing each Lean source file and verifying the theorem declaration.
+	outAbs, _ := filepath.Abs(outPath)
+	fileCache := map[string][]byte{}
 	var entries []leanTheoremEntry
-	for premise, thm := range theorems {
+	limbCount, bitvecCount := 0, 0
+	for premise, info := range theorems {
 		sd, ok := clauses[premise]
 		if !ok {
 			continue
 		}
+		if info.stmtHash == "" {
+			return fmt.Errorf("missing STMT output for premise %s", premise)
+		}
+		raw, ok := fileCache[info.leanFile]
+		if !ok {
+			resolved, rerr := resolveLeanSourcePath(outAbs, info.leanFile)
+			if rerr != nil {
+				return fmt.Errorf("resolve %s: %w", info.leanFile, rerr)
+			}
+			raw, rerr = os.ReadFile(resolved)
+			if rerr != nil {
+				return fmt.Errorf("read %s: %w", resolved, rerr)
+			}
+			fileCache[info.leanFile] = raw
+		}
+		fileHash := sha256Hex(raw)
+		if err := verifyLeanTheoremInSource(outAbs, info.leanFile, fileHash, info.theorem, fileCache); err != nil {
+			return fmt.Errorf("self-verify %s: %w", premise, err)
+		}
+		if info.proofLevel == leanProofLevelLimb {
+			limbCount++
+		} else {
+			bitvecCount++
+		}
 		entries = append(entries, leanTheoremEntry{
-			Premise:    premise,
-			Theorem:    thm,
-			SpecFile:   sd.file,
-			ClauseHash: sd.hash,
+			Premise:       premise,
+			Theorem:       info.theorem,
+			ProofLevel:    info.proofLevel,
+			LeanFile:      info.leanFile,
+			LeanFileHash:  fileHash,
+			StatementHash: info.stmtHash,
+			SpecFile:      sd.file,
+			ClauseHash:    sd.hash,
 		})
 	}
 	sort.Slice(entries, func(i, j int) bool {
@@ -274,18 +433,31 @@ func runEmitLeanManifest(leanDir, speclibDir, outPath string) error {
 	if err := os.WriteFile(outPath, b, 0644); err != nil {
 		return err
 	}
-	fmt.Printf("wrote %s (%d Lean-proved premises, toolchain %s, 0 sorry, 0 extra axioms)\n",
-		outPath, len(entries), toolchain)
+	fmt.Printf("wrote %s (%d Lean-proved premises: %d [4]uint64 limb-refinement, %d BitVec-model; toolchain %s, 0 sorry, 0 extra axioms)\n",
+		outPath, len(entries), limbCount, bitvecCount, toolchain)
 	return nil
 }
 
-// premisesLineAll separates PREMISES into three honest evidence tiers:
-// proved in Lean 4 (0 sorry), tested on the VM by an oracle, and unchecked.
-func premisesLineAll(leanProved, checked, unchecked []string) string {
+// premisesLineAll separates PREMISES into honest evidence tiers:
+// [4]uint64 limb-refinement proved in Lean 4, BitVec-model proved in Lean 4,
+// tested on the VM by an oracle, and unchecked.
+func premisesLineAll(leanProved []string, leanLevels map[string]string, checked, unchecked []string) string {
+	var limbProved, bitvecProved []string
+	for _, name := range leanProved {
+		if leanLevels != nil && leanLevels[name] == leanProofLevelLimb {
+			limbProved = append(limbProved, name)
+		} else {
+			bitvecProved = append(bitvecProved, name)
+		}
+	}
 	var parts []string
-	if len(leanProved) > 0 {
-		parts = append(parts, "proved in Lean 4 (0 sorry, 0 extra axioms): "+
-			strings.Join(leanProved, ", "))
+	if len(limbProved) > 0 {
+		parts = append(parts, "proved in Lean 4 [4]uint64 limb model (0 sorry, 0 extra axioms): "+
+			strings.Join(limbProved, ", "))
+	}
+	if len(bitvecProved) > 0 {
+		parts = append(parts, "proved in Lean 4 BitVec model (0 sorry, 0 extra axioms; udivrem diff-tested on GnoVM): "+
+			strings.Join(bitvecProved, ", "))
 	}
 	if len(checked) > 0 {
 		parts = append(parts, "tested on the VM by an oracle (check-premises.sh): "+
@@ -300,14 +472,14 @@ func premisesLineAll(leanProved, checked, unchecked []string) string {
 	return "PREMISES (contracts the proof assumes): " + strings.Join(parts, "; ")
 }
 
-// filterOutLean removes any premise already certified by Lean 4 from the
-// untested list (defensive deduplication).
-func filterOutLean(untested, leanProved []string) []string {
+// filterOutLean removes Lean-proved premises from an unchecked premise list
+// (e.g., when a premise was recorded before Lean manifest discharge).
+func filterOutLean(unchecked, leanProved []string) []string {
 	if len(leanProved) == 0 {
-		return untested
+		return unchecked
 	}
-	out := make([]string, 0, len(untested))
-	for _, p := range untested {
+	var out []string
+	for _, p := range unchecked {
 		if !slices.Contains(leanProved, p) {
 			out = append(out, p)
 		}
