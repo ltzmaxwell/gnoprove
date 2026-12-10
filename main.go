@@ -1455,7 +1455,7 @@ func markPanicFits(bindings []string, vpr string) []string {
 func runPremisesLine(t *translator) string {
 	untested, tested := splitPremises(t.premises, t.oracleChecked)
 	untested = filterOutLean(untested, t.leanChecked)
-	return premisesLineAll(t.leanChecked, tested, untested)
+	return premisesLineAll(t.leanChecked, t.leanCheckedLvl, tested, untested)
 }
 
 // requiresLine is REQUIRES: each entry's preconditions beyond permission.

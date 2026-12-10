@@ -35,7 +35,15 @@ func TestLeanManifestRejectsDisallowedAxiom(t *testing.T) {
 		Toolchain: "leanprover/lean4:v4.36.0",
 		Axioms:    []string{"propext", "sorryAx"},
 		Theorems: []leanTheoremEntry{
-			{Premise: "strings_Contains", Theorem: "Foo.bar", ClauseHash: "sha256:deadbeef"},
+			{
+				Premise:       "strings_Contains",
+				Theorem:       "Foo.bar",
+				ProofLevel:    leanProofLevelLimb,
+				LeanFile:      "Foo.lean",
+				LeanFileHash:  "sha256:deadbeef",
+				StatementHash: "sha256:deadbeef",
+				ClauseHash:    "sha256:deadbeef",
+			},
 		},
 	}
 	b, _ := json.Marshal(m)
@@ -47,11 +55,70 @@ func TestLeanManifestRejectsDisallowedAxiom(t *testing.T) {
 	}
 }
 
+func TestLeanManifestRejectsFabricatedTheoremAndModifiedLeanFile(t *testing.T) {
+	dir := t.TempDir()
+	leanSrc := "namespace GnoLean\ntheorem real_thm : True := trivial\nend GnoLean\n"
+	leanFile := filepath.Join(dir, "Sample.lean")
+	if err := os.WriteFile(leanFile, []byte(leanSrc), 0644); err != nil {
+		t.Fatal(err)
+	}
+	goodHash := sha256Hex([]byte(leanSrc))
+
+	writeM := func(name, thm, fileHash string) string {
+		p := filepath.Join(dir, name)
+		m := leanManifest{
+			Schema:    leanManifestSchema,
+			Toolchain: "leanprover/lean4:v4.36.0",
+			Axioms:    []string{"propext", "Classical.choice", "Quot.sound"},
+			Theorems: []leanTheoremEntry{
+				{
+					Premise:       "strings_HasPrefix",
+					Theorem:       thm,
+					ProofLevel:    leanProofLevelLimb,
+					LeanFile:      leanFile,
+					LeanFileHash:  fileHash,
+					StatementHash: sha256Hex([]byte("True")),
+					ClauseHash:    "sha256:0000",
+				},
+			},
+		}
+		b, _ := json.Marshal(m)
+		if err := os.WriteFile(p, b, 0644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	// 1. Valid theorem + hash loads cleanly.
+	if _, err := loadLeanManifest(writeM("ok.json", "GnoLean.real_thm", goodHash)); err != nil {
+		t.Fatalf("valid manifest failed to load: %v", err)
+	}
+
+	// 2. Fabricated theorem name MUST be rejected even if hashes match.
+	badThm := writeM("bad_thm.json", "GnoLean.no_such_theorem_exists", goodHash)
+	if _, err := loadLeanManifest(badThm); err == nil || !strings.Contains(err.Error(), "not declared") {
+		t.Fatalf("expected missing theorem error, got %v", err)
+	}
+
+	// 3. Modified Lean file hash mismatch MUST be rejected.
+	badHash := writeM("bad_hash.json", "GnoLean.real_thm", "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")
+	if _, err := loadLeanManifest(badHash); err == nil || !strings.Contains(err.Error(), "hash mismatch") {
+		t.Fatalf("expected lean file hash mismatch error, got %v", err)
+	}
+}
+
 func TestLeanManifestDischargeAndStaleHashRejection(t *testing.T) {
 	dir := t.TempDir()
 	targetPath := filepath.Join(dir, "p.gno")
 	specPath := filepath.Join(dir, "p.spec.gno")
 	manifestPath := filepath.Join(dir, "manifest.json")
+	leanPath := filepath.Join(dir, "Limbs.lean")
+
+	leanSrc := "namespace GnoLean\ntheorem spec_strings_HasPrefix : True := trivial\nend GnoLean\n"
+	if err := os.WriteFile(leanPath, []byte(leanSrc), 0644); err != nil {
+		t.Fatal(err)
+	}
+	leanHash := sha256Hex([]byte(leanSrc))
 
 	targetSrc := `package p
 
@@ -72,17 +139,21 @@ func HasPrefixA(s string) bool {
 		t.Fatal(err)
 	}
 
-	writeManifest := func(hash string) {
+	writeManifest := func(hash, level string) {
 		m := leanManifest{
 			Schema:    leanManifestSchema,
 			Toolchain: "leanprover/lean4:v4.36.0",
 			Axioms:    []string{"propext", "Classical.choice", "Quot.sound"},
 			Theorems: []leanTheoremEntry{
 				{
-					Premise:    "strings_HasPrefix",
-					Theorem:    "GnoLean.spec_strings_HasPrefix",
-					SpecFile:   specPath,
-					ClauseHash: hash,
+					Premise:       "strings_HasPrefix",
+					Theorem:       "GnoLean.spec_strings_HasPrefix",
+					ProofLevel:    level,
+					LeanFile:      leanPath,
+					LeanFileHash:  leanHash,
+					StatementHash: sha256Hex([]byte("True")),
+					SpecFile:      specPath,
+					ClauseHash:    hash,
 				},
 			},
 		}
@@ -103,8 +174,8 @@ func HasPrefixA(s string) bool {
 		resetLeanManifestCache()
 	}()
 
-	// 1. Matching clause hash promotes strings_HasPrefix to Lean-proved tier.
-	writeManifest(leanClauseHash(clause))
+	// 1. Matching clause hash + limb-refinement promotes strings_HasPrefix to [4]uint64 limb tier.
+	writeManifest(leanClauseHash(clause), leanProofLevelLimb)
 	_, tr, err := translatePackage([]string{targetPath}, false)
 	if err != nil {
 		t.Fatalf("translatePackage failed: %v", err)
@@ -114,12 +185,23 @@ func HasPrefixA(s string) bool {
 			tr.leanChecked, tr.premises, tr.oracleChecked)
 	}
 	line := runPremisesLine(tr)
-	if !strings.Contains(line, "proved in Lean 4 (0 sorry, 0 extra axioms): strings_HasPrefix") {
+	if !strings.Contains(line, "proved in Lean 4 [4]uint64 limb model (0 sorry, 0 extra axioms): strings_HasPrefix") {
 		t.Errorf("unexpected PREMISES line: %s", line)
 	}
 
-	// 2. Stale/mismatched clause hash MUST NOT trust Lean badge.
-	writeManifest("sha256:0000000000000000000000000000000000000000000000000000000000000000")
+	// 2. BitVec-model tier prints the honest BitVec label.
+	writeManifest(leanClauseHash(clause), leanProofLevelBitVec)
+	_, trBV, err := translatePackage([]string{targetPath}, false)
+	if err != nil {
+		t.Fatalf("translatePackage failed: %v", err)
+	}
+	lineBV := runPremisesLine(trBV)
+	if !strings.Contains(lineBV, "proved in Lean 4 BitVec model (0 sorry, 0 extra axioms; udivrem diff-tested on GnoVM): strings_HasPrefix") {
+		t.Errorf("unexpected BitVec PREMISES line: %s", lineBV)
+	}
+
+	// 3. Stale/mismatched clause hash MUST NOT trust Lean badge.
+	writeManifest("sha256:0000000000000000000000000000000000000000000000000000000000000000", leanProofLevelLimb)
 	_, tr2, err := translatePackage([]string{targetPath}, false)
 	if err != nil {
 		t.Fatalf("translatePackage failed: %v", err)
