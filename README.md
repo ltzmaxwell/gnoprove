@@ -84,7 +84,7 @@ once deployed. That changes what a check should optimize for:
 Writing promises is work. That trade is worth making for contract code, and
 it gets cheaper as agents write more of the code and the promises with it.
 
-As of **`v0.6.0`+ (Wave 7)**, `gnoprove` ships **62 GnoVM-oracle-verified specification modules**, **automated mutation-strength testing (`-mutate`)**, **zero-edit sidecar proofs across 70 unmodified upstream `gnolang/gno` packages & realms (698 functions — spanning functional/conservation proofs, nil/bounds/framing proofs, and 5 frame-only smoke suites; see [proof-depth breakdown](docs/wave-tiers.md))**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062**, and an MCP server (`cmd/gnoprove-mcp`).
+As of **`v0.6.0`+ (Wave 7)**, `gnoprove` ships **62 GnoVM-oracle-verified specification modules**, **automated mutation-strength testing (`-mutate`)**, **zero-edit sidecar proofs across 70 unmodified upstream `gnolang/gno` packages & realms (661 annotated / 670 source functions / 698 Viper methods — mechanically audited into 33 Tier 1, 25 Tier 2, and 12 Tier 3 suites; see [proof-depth breakdown](docs/wave-tiers.md))**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062**, and an MCP server (`cmd/gnoprove-mcp`).
 
 ## How gnoprove works
 
@@ -151,25 +151,25 @@ Assertion res0 == (addr == o.Ownable_owner) might not hold.
 The same files run on the real Gno VM. The proof and the machine must agree:
 the broken copy fails its VM test too.
 
-## Verified Upstream `gnolang/gno` Corpus — 70 Packages & Realms (698 Functions)
+## Verified Upstream `gnolang/gno` Corpus — 70 Packages & Realms (661 Annotated / 670 Source Functions / 698 Viper Methods)
 
 Every wave below checks **10 unique, unmodified upstream `examples/gno.land/{p,r}` packages & realms** end-to-end on Silicon using out-of-band `-spec` sidecar files under `-strict-ai`, `-vacuity`, and `-auto-fold` (**zero edits to upstream `gnolang/gno`**, **0 findings**, **0 vacuity**).
 
-**What "verified" covers (honest proof-depth breakdown — full table in [docs/wave-tiers.md](docs/wave-tiers.md)):**
-- **Tier 1 — Functional / Conservation / Access-Control (32 pkgs):** exact supply/balance conservation & non-interference (`p/nt/grc20/v0`, `r/gnoland/wugnot`, `r/demo/defi/foo20`, `r/nt/grc20reg/v0`), RBAC & owner/pause state machines (`p/nt/accesscontrol/v0`, `ownable`, `ownable2step`, `pausable`), decimal/sanitizer/set/store invariants (`p/nt/fixed/v0`, `p/nt/markdown/sanitize/v0`, `p/{nt,moul}/addrset/v0`, `r/sys/namereg/v0`, `r/sys/names`, `r/gnoland/blog`), and exact value/monotonicity laws (`seqid`, `checkpoint`, `realmpath`, `fqname`, `mdform`, `tablesort`).
-- **Tier 2 — Shape, Nil-Safety, Bounds & Framing (33 pkgs):** non-nil invariants, slice bounds, receiver aliasing, and re-entrancy framing without full functional specs (e.g., `p/onbloc/int256/v0` proves non-nil/aliasing/framing, not bit-exact 256-bit arithmetic; `p/leon/coinsort/v0` and `p/samcrew/tablesort/v0` prove `Swap`/`Less`/framing, not end-to-end `sort.Sort` sortedness; `r/gnoland/coins` proves `getSortField` normalization and re-entrancy framing, not rendered HTML).
-- **Tier 3 — Smoke / Frame-Only (5 pkgs):** clean translation & framing with `ensures true` stubs (81 of 941 `ensures` clauses across all 70 specs are `ensures true`).
+**What "verified" covers (mechanically audited via `go run scripts/audit_tiers.go -md` — full per-package table in [docs/wave-tiers.md](docs/wave-tiers.md)):**
+- **Tier 1 — Functional / Conservation / Access-Control (33 pkgs):** ≥ 60% functional specs and ≤ 15% `ensures true`, including exact token supply/balance/allowance conservation & third-party non-interference (`p/nt/grc20/v0`), RBAC & owner/pause state machines (`p/nt/accesscontrol/v0`, `p/nt/ownable/v0`, `p/nt/ownable2step/v0`, `p/nt/pausable/v0`), address-set & name-registry invariants (`p/{nt,moul}/addrset/v0`, `r/sys/names`), and exact value/formatter laws (`p/nt/seqid/v0`, `p/moul/once/v0`, `p/moul/txlink/v0`, `p/moul/helplink/v0`, `p/jeronimoalbi/mdform/v0`).
+- **Tier 2 — Mixed, Shape, Nil-Safety, Bounds & Framing (25 pkgs):** partial functional coverage, framing/nil-safety, or mixed suites with `ensures true` stubs on delegating/re-entering entrypoints — including `r/gnoland/wugnot` (`Deposit`/`Withdraw` prove conservation, `Transfer`/`Approve`/`TransferFrom` are `ensures true`), `r/demo/defi/foo20` (`Mint`/`Burn` prove owner check only, `Transfer`/`Approve`/`TransferFrom`/`Faucet` are `ensures true`), `r/nt/grc20reg/v0` (`Register`/`Get`/`MustGet` prove registry uniqueness, `Transfer`/`Approve`/`TransferFrom` are `ensures true`), `r/sys/namereg/v0`, `r/gnoland/blog`, `p/nt/fixed/v0` (42 functional + 17 `ensures true` helpers), `p/nt/markdown/sanitize/v0`, `p/onbloc/int256/v0` (non-nil/aliasing/framing, not bit-exact 256-bit arithmetic), and `r/gnoland/coins`.
+- **Tier 3 — Smoke / `ensures true` (12 pkgs):** ≥ 50% `ensures true` stubs checking clean translation, framing, and vacuity-checked satisfiability (`81` of `952` `ensures` clauses across all 70 specs are `ensures true`).
 
-| Wave | Targets | `p/` Libraries | `r/` Realms | Functions Checked | Flagship Highlights |
-| --- | ---: | ---: | ---: | ---: | --- |
-| [Wave 1](examples/wave1/README.md) | 10 | 7 | 3 | 74 | `p/nt/ownable/v0` (T1), `p/nt/pausable/v0` (T1), `r/gnoland/wugnot` (T1), `p/nt/seqid/v0` (T1) |
-| [Wave 2](examples/wave2/README.md) | 10 | 6 | 4 | 81 | `r/demo/defi/foo20` (T1), `p/nt/checkpoint/v0` (T1), `p/moul/realmpath/v0` (T1), `r/sys/users/init` (T2) |
-| [Wave 3](examples/wave3/README.md) | 10 | 6 | 4 | 53 | `r/sys/names` (T1), `p/nt/markdown/foreign/v0` (T2), `p/demo/gnorkle/*` (T2), `r/sys/txfees` (T1) |
-| [Wave 4](examples/wave4/README.md) | 10 | 5 | 5 | 111 | Full **`p/nt/grc20/v0`** (39/39, T1 conservation & non-interference), `p/sunspirit/md/v0` (T2), `r/tests/vm/subhost` (T2) |
-| [Wave 5](examples/wave5/README.md) | 10 | 3 | 7 | 94 | Full **`r/sys/namereg/v0`** (27/27, T1/T2), **`p/onbloc/int256/v0`** (48/48, T2 nil-safety & framing) |
-| [Wave 6](examples/wave6/README.md) | 10 | 6 | 4 | 98 | Full **`r/gnoland/blog`** (25/25, T1/T2), **`p/nt/grc721/{royalty,metadata,enumerable}/v0`** (42 funcs, T2) |
-| [Wave 7](examples/wave7/README.md) | 10 | 7 | 3 | 187 | **`p/nt/fixed/v0`** (62, T1), **`p/nt/markdown/sanitize/v0`** (34, T1), **`p/nt/accesscontrol/v0`** (9, T1), **`r/nt/grc20reg/v0`** (12, T1), **`r/gnoland/coins`** (14, T2) |
-| **Total** | **70** | **40** | **30** | **698** | **46.1% of all 152 upstream `examples/gno.land/{p,r}` packages** ([tiers](docs/wave-tiers.md)) |
+| Wave | Targets | `p/` Libraries | `r/` Realms | Source Funcs (Annotated) | Viper Methods | Flagship Highlights |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| [Wave 1](examples/wave1/README.md) | 10 | 7 | 3 | 71 (67) | 74 | `p/nt/ownable/v0` (T1), `p/nt/pausable/v0` (T1), `p/nt/seqid/v0` (T1), `r/gnoland/wugnot` (T2) |
+| [Wave 2](examples/wave2/README.md) | 10 | 6 | 4 | 81 (81) | 81 | `p/moul/txlink/v0` (T1), `p/nt/combinederr/v0` (T1), `r/demo/defi/foo20` (T2), `p/nt/checkpoint/v0` (T2) |
+| [Wave 3](examples/wave3/README.md) | 10 | 6 | 4 | 51 (51) | 53 | `r/sys/names` (T1), `r/sys/txfees` (T1), `p/demo/gnorkle/{storage,ingesters}` (T1), `p/nt/markdown/foreign/v0` (T2) |
+| [Wave 4](examples/wave4/README.md) | 10 | 5 | 5 | 107 (107) | 111 | Full **`p/nt/grc20/v0`** (35 source / 39 Viper methods, T1 conservation & non-interference), `p/sunspirit/md/v0` (T2) |
+| [Wave 5](examples/wave5/README.md) | 10 | 3 | 7 | 88 (87) | 94 | **`r/sys/namereg/v0`** (23 source / 22 ann, T2), **`p/onbloc/int256/v0`** (48 source, T2 nil-safety & framing) |
+| [Wave 6](examples/wave6/README.md) | 10 | 6 | 4 | 101 (97) | 98 | **`r/gnoland/blog`** (24 source, T2), **`p/nt/grc721/{royalty,enumerable}/v0`** (T1), `metadata/v0` (T2) |
+| [Wave 7](examples/wave7/README.md) | 10 | 7 | 3 | 171 (171) | 187 | **`p/nt/accesscontrol/v0`** (T1), **`p/{nt,moul}/addrset/v0`** (T1), **`p/nt/fixed/v0`** (T2), **`r/nt/grc20reg/v0`** (T2) |
+| **Total** | **70** | **40** | **30** | **670 (661)** | **698** | **33 Tier 1 · 25 Tier 2 · 12 Tier 3** ([mechanical audit](docs/wave-tiers.md)) |
 
 Reproduce any wave against a clean `gnolang/gno` checkout:
 

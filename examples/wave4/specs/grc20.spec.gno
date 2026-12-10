@@ -99,8 +99,15 @@ func (led *PrivateLedger) SpendAllowance(owner, spender address, amount int64) e
 // @ ensures  total(led.balances) == old(total(led.balances))
 func (led *PrivateLedger) Transfer(from, to address, amount int64) error
 
-// @ requires reads(led.allowances, 1/4) && owns(Tree(led.allowances)) && reads(led.token, 1/4) && led.token != nil && reads(led.token.id, 1/4)
-// @ ensures  reads(led.allowances, 1/4) && owns(Tree(led.allowances)) && reads(led.token, 1/4) && reads(led.token.id, 1/4)
+// @ requires reads(led.allowances, 3/8) && owns(Tree(led.allowances)) && reads(led.token, 3/8) && led.token != nil && reads(led.token.id, 1/4)
+// @ ensures  reads(led.allowances, 3/8) && owns(Tree(led.allowances)) && reads(led.token, 3/8) && reads(led.token.id, 1/4)
+// @ ensures  unchanged(led.totalSupply)
+// @ ensures  total(led.balances) == old(total(led.balances))
+// @ ensures  result == nil ==> amount >= 0 && old(balance(led.balances, owner)) >= amount && balance(led.balances, owner) == old(balance(led.balances, owner)) - amount && balance(led.balances, to) == old(balance(led.balances, to)) + amount
+// @ ensures  result == nil ==> old(balance(led.allowances, allowanceKey(owner, spender))) >= amount && balance(led.allowances, allowanceKey(owner, spender)) == old(balance(led.allowances, allowanceKey(owner, spender))) - amount
+// @ ensures  result != nil ==> unchanged(balance(led.balances, owner), balance(led.balances, to), balance(led.allowances, allowanceKey(owner, spender)))
+// @ ensures  for each k, b in led.balances where k != owner && k != to: b == old(b)
+// @ ensures  for each k, b in led.allowances where k != allowanceKey(owner, spender): b == old(b)
 func (led *PrivateLedger) TransferFrom(owner, spender, to address, amount int64) error
 
 // @ requires owns(Tree(led.allowances)) && led.token != nil && reads(led.token.id, 1/4)
@@ -113,11 +120,15 @@ func (led *PrivateLedger) Approve(owner, spender address, amount int64) error
 // @ requires reads(led.allowances, 1/4) && led.token != nil && reads(led.token.id, 1/4)
 // @ ensures  reads(led.allowances, 1/4) && reads(led.token.id, 1/4)
 // @ ensures  result == nil ==> amount >= 0 && balance(led.balances, addr) == old(balance(led.balances, addr)) + amount && led.totalSupply == old(led.totalSupply) + amount
+// @ ensures  result != nil ==> unchanged(led.totalSupply, balance(led.balances, addr))
+// @ ensures  for each k, b in led.balances where k != addr: b == old(b)
 func (led *PrivateLedger) Mint(addr address, amount int64) error
 
 // @ requires reads(led.allowances, 1/4) && led.token != nil && reads(led.token.id, 1/4)
 // @ ensures  reads(led.allowances, 1/4) && reads(led.token.id, 1/4)
 // @ ensures  result == nil ==> amount >= 0 && old(balance(led.balances, addr)) >= amount && balance(led.balances, addr) == old(balance(led.balances, addr)) - amount && led.totalSupply == old(led.totalSupply) - amount
+// @ ensures  result != nil ==> unchanged(led.totalSupply, balance(led.balances, addr))
+// @ ensures  for each k, b in led.balances where k != addr: b == old(b)
 func (led *PrivateLedger) Burn(addr address, amount int64) error
 
 // @ requires reads(Tree(led.balances), 1/4)
