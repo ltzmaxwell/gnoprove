@@ -286,12 +286,12 @@ func lspDiagnosticsFor(uri, text string) []lspDiagnostic {
 		return diags
 	}
 
-	// 1. Fast zero-spec static security & DoS scan.
+	// 1. Fast zero-spec advisory AST heuristics (never Error severity).
 	if rep, err := scanTarget(tmpPath); err == nil {
 		for _, f := range rep.Findings {
-			sev := 2 // Warning
-			if f.Severity == "HIGH" {
-				sev = 1 // Error
+			sev := 3 // Information (LOW)
+			if f.Severity == "MEDIUM" {
+				sev = 2 // Warning
 			}
 			line0 := max(f.Line-1, 0)
 			msg := f.Message
@@ -302,7 +302,7 @@ func lspDiagnosticsFor(uri, text string) []lspDiagnostic {
 				Range:    lspRange{Start: lspPosition{Line: line0, Character: max(f.Column-1, 0)}, End: lspPosition{Line: line0, Character: max(f.Column-1, 0) + 1}},
 				Severity: sev,
 				Code:     f.RuleID,
-				Source:   "gnoprove-scan",
+				Source:   "gnoprove-scan (advisory)",
 				Message:  msg,
 			})
 		}

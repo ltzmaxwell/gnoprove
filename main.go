@@ -141,7 +141,7 @@ func main() {
 	emitLeanManifest := flag.String("emit-lean-manifest", "", "run `lake exe check-axioms` in -lean-dir, hash matching speclib assume clauses, and write a verified Lean 4 premise manifest JSON")
 	leanDir := flag.String("lean-dir", "lean", "path to the Lean 4 companion Lake project for -emit-lean-manifest")
 	needsFlag := flag.Bool("needs", false, "fast zero-Docker readiness report: ready functions, refusals (flagging Lean 4 candidates), unmodeled stubs, and premise tiers")
-	scanFlag := flag.Bool("scan", false, "run fast zero-spec security & DoS static scanner (unchecked type assertions, unbounded storage loops, nil map writes, unguarded div/zero, unauthenticated state writes) with CLI/JSON/SARIF output")
+	scanFlag := flag.Bool("scan", false, "run fast advisory zero-spec AST heuristic scanner (not formal proofs; capped below HIGH) with CLI/JSON/SARIF output")
 	lspFlag := flag.Bool("lsp", false, "start a JSON-RPC 2.0 Language Server over stdio (live diagnostics, // @ hover docs, per-function verify CodeLenses for VS Code / Neovim / Zed)")
 	flag.Parse()
 	explicitFlags := map[string]bool{}
