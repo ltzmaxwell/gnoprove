@@ -756,3 +756,36 @@ func TestOpaqueForgetGlobalMapStaysNested(t *testing.T) {
 		t.Errorf("nested child inhale should remain guarded by parent permission:\n%s", joined)
 	}
 }
+
+// TestOpaqueSiblingAssumedNotStub verifies that a sibling-file function with an
+// explicit `assume func` contract is not treated as an opaque sibling stub in
+// opaqueReach, matching calls_stubs.go's handling of t.declared[name].
+func TestOpaqueSiblingAssumedNotStub(t *testing.T) {
+	vpr, refs, _ := rxProve(t, map[string]string{
+		"a.gno": `package p
+/*@
+assume func helper(x int) int
+  ensures result == x + 1
+@*/
+
+// @ ensures result == x + 1
+func caller(x int) int {
+	return helper(x)
+}
+
+// @ ensures result == x + 1
+func outer(x int) int {
+	return caller(x)
+}
+`,
+		"b.gno": `package p
+func helper(x int) int { return x + 1 }
+`,
+	}, "a.gno", false)
+	if len(refs) > 0 {
+		t.Fatalf("unexpected refusals: %v", refs)
+	}
+	if strings.Contains(vpr, "slot_reentry()") {
+		t.Errorf("sibling with explicit assume contract should not emit slot_reentry():\n%s", vpr)
+	}
+}

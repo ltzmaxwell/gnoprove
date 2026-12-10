@@ -986,6 +986,13 @@ func (t *translator) classifyCall(call *gnolang.CallExpr, own map[string]string,
 	if obj.Pkg() == t.ti.pkg {
 		name, ok := own[foreignObjKey(obj)]
 		if !ok {
+			key := obj.Name()
+			if sig != nil && sig.Recv() != nil {
+				key = methodName(t.typeNameOf(deref(sig.Recv().Type())), key)
+			}
+			if t.assumedLib[key] && !t.noContract[key] && !t.sibling[key] {
+				return "", "" // a sibling function with an explicit assume contract
+			}
 			return "", "calls " + text + " (a sibling stub)"
 		}
 		if refused[name] {
