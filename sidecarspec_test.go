@@ -300,3 +300,58 @@ func SplitIt(s string) []string
 		t.Errorf("expected assume func slice result to carry header bounds %q, got:\n%s", want, vpr)
 	}
 }
+
+// TestSidecarGenesisInvariantSplitAndNoSpace guards Finding #1 (false proof):
+// comma-separated `-spec a,b` and no-space `//@` sidecars must still trigger
+// initGenesis and synthesize `method init` to check startup invariants.
+func TestSidecarGenesisInvariantSplitAndNoSpace(t *testing.T) {
+	dir := t.TempDir()
+	vaultPath := filepath.Join(dir, "vault.gno")
+	spec1Path := filepath.Join(dir, "vault.spec.gno")
+	extraPath := filepath.Join(dir, "extra.spec.gno")
+	nospacePath := filepath.Join(dir, "vault_nospace.spec.gno")
+
+	vaultSrc := "package vault\n\nvar reserve = 100\n\nfunc Reserve() int { return reserve }\n"
+	spec1Src := "package vault\n\n// @ invariant reserve == 0\n\n// @ ensures result == 0\nfunc Reserve() int\n"
+	extraSrc := "package vault\n"
+	nospaceSrc := "package vault\n\n//@ invariant reserve == 0\n\n//@ ensures result == 0\nfunc Reserve() int\n"
+
+	for p, s := range map[string]string{
+		vaultPath:   vaultSrc,
+		spec1Path:   spec1Src,
+		extraPath:   extraSrc,
+		nospacePath: nospaceSrc,
+	} {
+		if err := os.WriteFile(p, []byte(s), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	orig := sidecarSpecFlag
+	defer func() { sidecarSpecFlag = orig }()
+
+	for _, tc := range []struct {
+		name string
+		spec string
+	}{
+		{"comma_split", spec1Path + "," + extraPath},
+		{"no_space_comment", nospacePath},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sidecarSpecFlag = tc.spec
+			vpr, tr, err := translatePackage([]string{vaultPath}, false)
+			if err != nil {
+				t.Fatalf("translatePackage failed: %v", err)
+			}
+			if len(tr.errs) > 0 {
+				t.Fatalf("unexpected translator errors: %v", tr.errs)
+			}
+			if !strings.Contains(vpr, "method init(") {
+				t.Errorf("expected synthesized `method init` to check genesis invariant, got:\n%s", vpr)
+			}
+			if !strings.Contains(vpr, "globals().glob_reserve := 100") {
+				t.Errorf("expected init to execute package initializer `reserve = 100`, got:\n%s", vpr)
+			}
+		})
+	}
+}

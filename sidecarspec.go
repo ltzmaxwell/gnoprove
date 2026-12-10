@@ -19,6 +19,28 @@ import (
 // zero edits and all diagnostics preserve original line numbers.
 var sidecarSpecFlag string
 
+// sidecarInvariants returns all package-level invariants declared across
+// every comma-separated -spec file, using the same parser and `//@`
+// normalization as attachSidecarSpecs so genesis checking can never drift.
+func sidecarInvariants() []string {
+	if strings.TrimSpace(sidecarSpecFlag) == "" {
+		return nil
+	}
+	var out []string
+	for _, rawPath := range strings.Split(sidecarSpecFlag, ",") {
+		path := strings.TrimSpace(rawPath)
+		if path == "" {
+			continue
+		}
+		ps, err := parseSidecarFile(path)
+		if err != nil {
+			continue
+		}
+		out = append(out, ps.invariants...)
+	}
+	return out
+}
+
 type parsedSidecar struct {
 	uses        []string
 	ghostBlocks []ghostBlock
