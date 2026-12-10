@@ -137,6 +137,10 @@ func main() {
 	mutateDryRun := flag.Bool("mutate-dry-run", false, "with -mutate: list generated mutants without invoking the verifier")
 	mutateFile := flag.String("mutate-file", "", "with -mutate on a package directory: mutate only these comma-separated .gno basenames")
 	emitSpecOut := flag.String("emit-spec", "", "with -verify -vacuity: export the package's machine-verified public contracts as a reusable .spec module for compositional cross-package proofs")
+	flag.StringVar(&leanManifestFlag, "lean-manifest", "", "path to a Lean 4 premise manifest JSON (discharges matching speclib assume clauses into the Lean-proved PREMISES tier)")
+	emitLeanManifest := flag.String("emit-lean-manifest", "", "run `lake exe check-axioms` in -lean-dir, hash matching speclib assume clauses, and write a verified Lean 4 premise manifest JSON")
+	leanDir := flag.String("lean-dir", "lean", "path to the Lean 4 companion Lake project for -emit-lean-manifest")
+	needsFlag := flag.Bool("needs", false, "fast zero-Docker readiness report: ready functions, refusals (flagging Lean 4 candidates), unmodeled stubs, and premise tiers")
 	scanFlag := flag.Bool("scan", false, "run fast zero-spec security & DoS static scanner (unchecked type assertions, unbounded storage loops, nil map writes, unguarded div/zero, unauthenticated state writes) with CLI/JSON/SARIF output")
 	lspFlag := flag.Bool("lsp", false, "start a JSON-RPC 2.0 Language Server over stdio (live diagnostics, // @ hover docs, per-function verify CodeLenses for VS Code / Neovim / Zed)")
 	flag.Parse()
@@ -232,6 +236,24 @@ func main() {
 	}
 	if *lspFlag {
 		os.Exit(newLSPServer(os.Stdin, os.Stdout).run())
+	}
+	if *emitLeanManifest != "" {
+		if err := runEmitLeanManifest(*leanDir, *speclib, *emitLeanManifest); err != nil {
+			fatal("emit-lean-manifest: %v", err)
+		}
+		return
+	}
+	if strings.TrimSpace(leanManifestFlag) != "" {
+		if _, err := loadLeanManifest(leanManifestFlag); err != nil {
+			fatal("%v", err)
+		}
+	}
+	if *needsFlag {
+		if flag.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "usage: gnoprove -needs [-spec file.spec.gno] [-speclib dir] [-lean-manifest manifest.json] [-output-json] <file.gno|pkgdir>")
+			os.Exit(2)
+		}
+		os.Exit(runNeeds(flag.Arg(0), *outputJSON, os.Stdout))
 	}
 	if *scanFlag {
 		if flag.NArg() != 1 {
@@ -1432,7 +1454,8 @@ func markPanicFits(bindings []string, vpr string) []string {
 // runPremisesLine is the PREMISES line split the way the certificate is.
 func runPremisesLine(t *translator) string {
 	untested, tested := splitPremises(t.premises, t.oracleChecked)
-	return premisesLine(tested, untested)
+	untested = filterOutLean(untested, t.leanChecked)
+	return premisesLineAll(t.leanChecked, tested, untested)
 }
 
 // requiresLine is REQUIRES: each entry's preconditions beyond permission.

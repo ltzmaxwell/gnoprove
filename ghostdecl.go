@@ -846,6 +846,8 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		if oracleReadRuns(src) {
 			t.readsChecked = append(t.readsChecked, name)
 		}
+	case leanProves(name, src):
+		t.leanChecked = append(t.leanChecked, name)
 	case oracleRuns(src):
 		t.oracleChecked = append(t.oracleChecked, name)
 	default:

@@ -110,9 +110,11 @@ type certResult struct {
 	Assumed    []string `json:"assumed"`
 	NotCovered []string `json:"notCovered"`
 	// Premises nothing checks; PremisesTested, those whose shipped clause
-	// an oracle (check-premises.sh) runs on the VM. The prover assumes both.
+	// an oracle (check-premises.sh) runs on the VM; PremisesLean, those
+	// discharged by a kernel-checked Lean 4 theorem (0 sorry, 0 extra axioms).
 	Premises       []string `json:"premises"`
 	PremisesTested []string `json:"premisesTested"`
+	PremisesLean   []string `json:"premisesLean,omitempty"`
 	// Weaker than a premise: assumed to give the same answer for the
 	// same argument, and nothing else. A frame read is one of these.
 	Reads []string `json:"reads"`
@@ -242,6 +244,8 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt bool, paths 
 	r.Assumed = gnoNamesOf(t, t.assumed)
 	r.NotCovered = gnoNamesOf(t, t.notCovered)
 	r.Premises, r.PremisesTested = splitPremises(t.premises, t.oracleChecked)
+	r.PremisesLean = append([]string{}, t.leanChecked...)
+	r.Premises = filterOutLean(r.Premises, r.PremisesLean)
 	r.Reads = append([]string{}, t.reads...)
 	r.Reentrancy = t.dynamicHavocs(vpr)
 	r.WritesThrough = append([]string{}, t.launderWrites...)
@@ -260,7 +264,7 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt bool, paths 
 		r.Model = append(r.Model,
 			"this source is an excerpt of "+pkgPath+", not the package as deployed")
 	}
-	for _, s := range [][]string{r.Proved, r.Assumed, r.NotCovered, r.Premises, r.PremisesTested, r.Callbacks, r.Refused} {
+	for _, s := range [][]string{r.Proved, r.Assumed, r.NotCovered, r.Premises, r.PremisesTested, r.PremisesLean, r.Callbacks, r.Refused} {
 		sort.Strings(s)
 	}
 
