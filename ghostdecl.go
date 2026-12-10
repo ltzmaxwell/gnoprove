@@ -481,6 +481,35 @@ func (t *translator) ghostFunction(src string) string {
 			clauses = append(clauses, t.specClause(line, sc, nil))
 		}
 	}
+	// A bodiless pure func taking a pointer/slice/map parameter without an
+	// acc(...) footprint depends only on the Ref identity in Viper and ignores
+	// in-place heap mutations (e.g. `a.Add(a, 1)` leaving `uval(a)` unchanged).
+	// Refuse outside reviewed shipped speclib modules.
+	if body == "" && !shippedDecl(normClause(src)) {
+		hasAcc := slices.ContainsFunc(clauses, func(c string) bool {
+			return strings.HasPrefix(c, "requires") && strings.Contains(c, "acc(")
+		})
+		if !hasAcc {
+			var heapParams []string
+			for pname, ptype := range sc.names {
+				if pname == "result" || ptype == nil {
+					continue
+				}
+				switch ptype.Underlying().(type) {
+				case *types.Pointer, *types.Slice, *types.Map:
+					heapParams = append(heapParams, pname)
+				}
+			}
+			if len(heapParams) > 0 {
+				slices.Sort(heapParams)
+				return t.ghostError(src, fmt.Sprintf(
+					"pure func %s takes pointer/slice/map parameter(s) %s without an acc(...) footprint: "+
+						"in Viper a pure function without permission ignores in-place mutations; "+
+						"add `requires acc(Pred(%s), wildcard)`",
+					name, strings.Join(heapParams, ", "), heapParams[0]))
+			}
+		}
+	}
 	var out string
 	if body != "" {
 		var err string
