@@ -33,6 +33,7 @@ type jsonReport struct {
 }
 
 type jsonPremises struct {
+	Lean     []string `json:"lean,omitempty"`
 	Tested   []string `json:"tested,omitempty"`
 	Untested []string `json:"untested,omitempty"`
 }
@@ -185,8 +186,10 @@ func buildJSONReport(input, vprPath, vpr string, t *translator, paths []string, 
 		Latches:     t.latchReport(vpr),
 	}
 	untested, tested := splitPremises(t.premises, t.oracleChecked)
-	if len(tested) > 0 || len(untested) > 0 {
-		r.Premises = &jsonPremises{Tested: tested, Untested: untested}
+	leanProved := append([]string{}, t.leanChecked...)
+	untested = filterOutLean(untested, leanProved)
+	if len(leanProved) > 0 || len(tested) > 0 || len(untested) > 0 {
+		r.Premises = &jsonPremises{Lean: leanProved, Tested: tested, Untested: untested}
 	}
 	return r
 }

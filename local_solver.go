@@ -264,7 +264,7 @@ func runDoctor(z3dir, gnoBin string, w io.Writer) int {
 		first := strings.SplitN(strings.TrimSpace(string(out)), "\n", 2)[0]
 		checkLine(true, false, "Lean 4 (companion)", first, "")
 	} else {
-		checkLine(false, true, "Lean 4 (companion)", "not on PATH (optional; only for examples/lean-spike/*.lean)", "install elan from https://elan.lean-lang.org/")
+		checkLine(false, true, "Lean 4 (companion)", "not on PATH (optional; for lean/ hybrid bit-level proofs & -lean-manifest)", "install elan from https://elan.lean-lang.org/")
 	}
 
 	fmt.Fprintln(w)
