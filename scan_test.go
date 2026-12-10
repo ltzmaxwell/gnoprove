@@ -81,6 +81,19 @@ func SafeSet(cur realm, next string) {
 	}
 	owner = next
 }
+
+// Delegated realm auth via cur argument (must NOT trigger, e.g. foo20.Transfer)
+func DelegatedSet(cur realm, to address, amount int64) {
+	tree.Transfer(0, cur, to, amount)
+}
+
+// Genesis-only guard via ChainHeight() (must NOT trigger, e.g. r/sys/users.AddControllerAtGenesis)
+func GenesisOnly(_ realm, next string) {
+	if runtime.ChainHeight() > 0 {
+		panic("genesis only")
+	}
+	owner = next
+}
 `
 	p := filepath.Join(dir, "vuln.gno")
 	if err := os.WriteFile(p, []byte(vuln), 0o644); err != nil {
@@ -91,10 +104,19 @@ func SafeSet(cur realm, next string) {
 	if err != nil {
 		t.Fatalf("scanTarget: %v", err)
 	}
+	if !rep.Advisory {
+		t.Fatalf("expected Advisory=true in ScanReport")
+	}
+	if rep.High != 0 {
+		t.Fatalf("pure AST heuristics must never emit HIGH, got %d HIGH: %+v", rep.High, rep.Findings)
+	}
 	rules := map[string]int{}
 	for _, f := range rep.Findings {
+		if f.Severity == "HIGH" {
+			t.Errorf("finding %+v emitted HIGH severity; pure AST heuristics must be MEDIUM or LOW", f)
+		}
 		rules[f.RuleID]++
-		if f.Func == "GoodAssert" || f.Func == "GoodDiv" || f.Func == "SafeSet" {
+		if f.Func == "GoodAssert" || f.Func == "GoodDiv" || f.Func == "SafeSet" || f.Func == "DelegatedSet" || f.Func == "GenesisOnly" {
 			t.Errorf("false positive on safe function %s: %+v", f.Func, f)
 		}
 	}
@@ -111,23 +133,60 @@ func SafeSet(cur realm, next string) {
 		}
 	}
 
-	// Verify JSON & SARIF output formatting.
+	// Verify JSON & SARIF output formatting (advisory exit code 0).
 	var jbuf, sbuf bytes.Buffer
-	if rc := runScan(dir, true, false, &jbuf); rc != 1 {
-		t.Fatalf("runScan JSON exit = %d, want 1 (HIGH findings present)", rc)
+	if rc := runScan(dir, true, false, &jbuf); rc != 0 {
+		t.Fatalf("runScan JSON exit = %d, want 0 (advisory heuristics)", rc)
 	}
 	var decoded ScanReport
 	if err := json.Unmarshal(jbuf.Bytes(), &decoded); err != nil {
 		t.Fatalf("invalid JSON output: %v", err)
 	}
-	if decoded.High == 0 {
-		t.Fatalf("expected HIGH findings in JSON report: %+v", decoded)
+	if !decoded.Advisory || decoded.High != 0 || decoded.Medium == 0 {
+		t.Fatalf("unexpected JSON advisory report: %+v", decoded)
 	}
-	if rc := runScan(dir, false, true, &sbuf); rc != 1 {
-		t.Fatalf("runScan SARIF exit = %d, want 1", rc)
+	if rc := runScan(dir, false, true, &sbuf); rc != 0 {
+		t.Fatalf("runScan SARIF exit = %d, want 0 (advisory heuristics)", rc)
 	}
-	if !strings.Contains(sbuf.String(), `"version": "2.1.0"`) || !strings.Contains(sbuf.String(), "unchecked_type_assert") {
+	if !strings.Contains(sbuf.String(), `"version": "2.1.0"`) || !strings.Contains(sbuf.String(), "unchecked_type_assert") || !strings.Contains(sbuf.String(), "[advisory/") {
 		t.Fatalf("unexpected SARIF output:\n%s", sbuf.String())
+	}
+}
+
+func TestScanUpstreamFoo20AndUsersNoFalsePositives(t *testing.T) {
+	root := gnoRoot(".")
+	if root == "" {
+		t.Skip("gno root not found")
+	}
+	foo20Dir := filepath.Join(root, "examples/gno.land/r/demo/defi/foo20")
+	if _, err := os.Stat(foo20Dir); err == nil {
+		rep, err := scanTarget(foo20Dir)
+		if err != nil {
+			t.Fatalf("scanTarget(foo20): %v", err)
+		}
+		if rep.High != 0 {
+			t.Errorf("foo20: got %d HIGH findings, want 0: %+v", rep.High, rep.Findings)
+		}
+		for _, f := range rep.Findings {
+			if f.RuleID == "unauthenticated_state_write" && f.Func == "Transfer" {
+				t.Errorf("foo20.Transfer falsely flagged as unauthenticated_state_write: %+v", f)
+			}
+		}
+	}
+	usersDir := filepath.Join(root, "examples/gno.land/r/sys/users")
+	if _, err := os.Stat(usersDir); err == nil {
+		rep, err := scanTarget(usersDir)
+		if err != nil {
+			t.Fatalf("scanTarget(r/sys/users): %v", err)
+		}
+		if rep.High != 0 {
+			t.Errorf("r/sys/users: got %d HIGH findings, want 0: %+v", rep.High, rep.Findings)
+		}
+		for _, f := range rep.Findings {
+			if f.RuleID == "unauthenticated_state_write" && f.Func == "AddControllerAtGenesis" {
+				t.Errorf("r/sys/users.AddControllerAtGenesis falsely flagged as unauthenticated_state_write: %+v", f)
+			}
+		}
 	}
 }
 

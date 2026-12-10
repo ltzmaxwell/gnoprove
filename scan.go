@@ -13,11 +13,13 @@ import (
 	"strings"
 )
 
-// ScanFinding represents one zero-spec static security or gas-DoS hazard
+// ScanFinding represents one advisory zero-spec AST heuristic finding
 // detected by `gnoprove -scan` (also surfaced live by `gnoprove -lsp`).
+// Pure AST pattern matches are capped below HIGH (MEDIUM or LOW only) so
+// heuristic noise is never confused with a formal proof failure.
 type ScanFinding struct {
 	RuleID   string `json:"rule_id"`
-	Severity string `json:"severity"` // HIGH, MEDIUM, LOW
+	Severity string `json:"severity"` // MEDIUM, LOW (pure AST heuristics never emit HIGH)
 	File     string `json:"file"`
 	Line     int    `json:"line"`
 	Column   int    `json:"column,omitempty"`
@@ -26,15 +28,17 @@ type ScanFinding struct {
 	Hint     string `json:"hint,omitempty"`
 }
 
-// ScanReport summarizes a `gnoprove -scan` run.
+// ScanReport summarizes an advisory `gnoprove -scan` run.
 type ScanReport struct {
-	Version  string        `json:"version"`
-	Target   string        `json:"target"`
-	Files    int           `json:"files"`
-	High     int           `json:"high"`
-	Medium   int           `json:"medium"`
-	Low      int           `json:"low"`
-	Findings []ScanFinding `json:"findings"`
+	Version    string        `json:"version"`
+	Advisory   bool          `json:"advisory"`
+	Disclaimer string        `json:"disclaimer"`
+	Target     string        `json:"target"`
+	Files      int           `json:"files"`
+	High       int           `json:"high"`
+	Medium     int           `json:"medium"`
+	Low        int           `json:"low"`
+	Findings   []ScanFinding `json:"findings"`
 }
 
 // scanTarget runs zero-spec Gno smart-contract security & DoS checks over a
@@ -108,17 +112,21 @@ func scanTarget(target string) (*ScanReport, error) {
 	}
 
 	rep := &ScanReport{
-		Version:  proverVersion(),
-		Target:   filepath.ToSlash(target),
-		Files:    len(files),
-		Findings: []ScanFinding{},
+		Version:    proverVersion(),
+		Advisory:   true,
+		Disclaimer: "advisory AST pattern heuristics — not formal proofs",
+		Target:     filepath.ToSlash(target),
+		Files:      len(files),
+		Findings:   []ScanFinding{},
 	}
 
 	add := func(f ScanFinding) {
+		// Pure AST pattern matches never emit HIGH.
+		if f.Severity == "HIGH" {
+			f.Severity = "MEDIUM"
+		}
 		rep.Findings = append(rep.Findings, f)
 		switch f.Severity {
-		case "HIGH":
-			rep.High++
 		case "MEDIUM":
 			rep.Medium++
 		default:
@@ -140,8 +148,8 @@ func scanTarget(target string) (*ScanReport, error) {
 				}
 			}
 			isExported := ast.IsExported(fd.Name.Name)
-			isCrossing := hasRealmCurParam(fd)
-			hasAuthCall := bodyHasAuthCheck(fd.Body)
+			curParam, isCrossing := realmCurParam(fd)
+			hasAuthCall := bodyHasAuthCheck(fd.Body, curParam)
 			hasZeroGuard := bodyHasZeroGuard(fd.Body)
 
 			// Track comma-ok type assertions (`v, ok := x.(T)`) so they are NOT flagged.
@@ -174,7 +182,7 @@ func scanTarget(target string) (*ScanReport, error) {
 								pos := fset.Position(idx.Pos())
 								add(ScanFinding{
 									RuleID:   "nil_map_write_risk",
-									Severity: "HIGH",
+									Severity: "MEDIUM",
 									File:     relFile,
 									Line:     pos.Line,
 									Column:   pos.Column,
@@ -232,11 +240,12 @@ func scanTarget(target string) (*ScanReport, error) {
 
 				case *ast.TypeAssertExpr:
 					// Rule 1: unchecked single-value type assertion `v.(T)` (panics on mismatch).
+					// Advisory LOW: idiomatic on internal avl.Tree stores whose type invariant is maintained by the package.
 					if x.Type != nil && !safeAsserts[x] {
 						pos := fset.Position(x.Pos())
 						add(ScanFinding{
 							RuleID:   "unchecked_type_assert",
-							Severity: "HIGH",
+							Severity: "LOW",
 							File:     relFile,
 							Line:     pos.Line,
 							Column:   pos.Column,
@@ -261,7 +270,7 @@ func scanTarget(target string) (*ScanReport, error) {
 								pos := fset.Position(x.Pos())
 								add(ScanFinding{
 									RuleID:   "unbounded_iteration_dos",
-									Severity: "HIGH",
+									Severity: "MEDIUM",
 									File:     relFile,
 									Line:     pos.Line,
 									Column:   pos.Column,
@@ -280,7 +289,7 @@ func scanTarget(target string) (*ScanReport, error) {
 							pos := fset.Position(x.Pos())
 							add(ScanFinding{
 								RuleID:   "unbounded_iteration_dos",
-								Severity: "MEDIUM",
+								Severity: "LOW",
 								File:     relFile,
 								Line:     pos.Line,
 								Column:   pos.Column,
@@ -297,7 +306,7 @@ func scanTarget(target string) (*ScanReport, error) {
 						pos := fset.Position(x.Pos())
 						add(ScanFinding{
 							RuleID:   "unguarded_div_zero",
-							Severity: "MEDIUM",
+							Severity: "LOW",
 							File:     relFile,
 							Line:     pos.Line,
 							Column:   pos.Column,
@@ -385,24 +394,67 @@ func isTreeExprOrType(typ ast.Expr, val ast.Expr) bool {
 	return false
 }
 
-func hasRealmCurParam(fd *ast.FuncDecl) bool {
+// realmCurParam reports whether fd's first parameter has type `realm`
+// (crossing function) and returns its identifier name if named and not `_`.
+func realmCurParam(fd *ast.FuncDecl) (string, bool) {
 	if fd.Type == nil || fd.Type.Params == nil || len(fd.Type.Params.List) == 0 {
-		return false
+		return "", false
 	}
 	first := fd.Type.Params.List[0]
 	id, ok := first.Type.(*ast.Ident)
-	return ok && id.Name == "realm"
+	if !ok || id.Name != "realm" {
+		return "", false
+	}
+	if len(first.Names) > 0 && first.Names[0] != nil && first.Names[0].Name != "_" {
+		return first.Names[0].Name, true
+	}
+	return "", true
 }
 
-func bodyHasAuthCheck(body *ast.BlockStmt) bool {
+func exprPassesIdent(e ast.Expr, name string) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Name == name
+	case *ast.CallExpr:
+		// Recognize `cross(cur)` wrapper.
+		if fn, ok := x.Fun.(*ast.Ident); ok && fn.Name == "cross" && len(x.Args) == 1 {
+			if arg, ok := x.Args[0].(*ast.Ident); ok && arg.Name == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func bodyHasAuthCheck(body *ast.BlockStmt, curParam string) bool {
 	found := false
+	hasChainHeight := false
+	hasPanic := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if found {
 			return false
 		}
 		switch x := n.(type) {
+		case *ast.CallExpr:
+			// Delegating the crossing `cur` realm parameter to a callee
+			// (e.g. `userTeller.Transfer(0, cur, to, amount)` or `cross(cur)`)
+			// delegates caller authentication to that callee.
+			if curParam != "" {
+				for _, arg := range x.Args {
+					if exprPassesIdent(arg, curParam) {
+						found = true
+						return false
+					}
+				}
+			}
+			if fn, ok := x.Fun.(*ast.Ident); ok && fn.Name == "panic" {
+				hasPanic = true
+			}
 		case *ast.SelectorExpr:
 			nm := strings.ToLower(x.Sel.Name)
+			if nm == "chainheight" {
+				hasChainHeight = true
+			}
 			if nm == "previous" || nm == "origincaller" || nm == "assertorigincall" ||
 				nm == "ownedby" || nm == "assertownedby" || nm == "assertcallerisowner" ||
 				nm == "hasrole" || nm == "hasaccount" || nm == "isadmin" || nm == "assertadmin" ||
@@ -421,6 +473,11 @@ func bodyHasAuthCheck(body *ast.BlockStmt) bool {
 		}
 		return true
 	})
+	// Genesis-only guards (e.g. `if runtime.ChainHeight() > 0 { panic(...) }`)
+	// restrict execution to chain initialization at height 0.
+	if !found && hasChainHeight && hasPanic {
+		return true
+	}
 	return found
 }
 
@@ -550,7 +607,9 @@ func scanExprStr(fset *token.FileSet, e ast.Expr) string {
 	}
 }
 
-// runScan executes `gnoprove -scan` and renders CLI, JSON, or SARIF 2.1.0 output.
+// runScan executes `gnoprove -scan` and renders advisory CLI, JSON, or SARIF 2.1.0 output.
+// Pure AST pattern matches are advisory heuristics (never formal proofs and never HIGH),
+// so runScan returns 0 on valid input and 2 only on I/O or parse errors.
 func runScan(target string, asJSON, asSARIF bool, out io.Writer) int {
 	rep, err := scanTarget(target)
 	if err != nil {
@@ -561,9 +620,6 @@ func runScan(target string, asJSON, asSARIF bool, out io.Writer) int {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(rep)
-		if rep.High > 0 {
-			return 1
-		}
 		return 0
 	}
 	if asSARIF {
@@ -576,34 +632,28 @@ func runScan(target string, asJSON, asSARIF bool, out io.Writer) int {
 				Rule:     f.RuleID,
 				Kind:     f.RuleID,
 				Category: f.RuleID,
-				Message:  fmt.Sprintf("[%s] %s", f.Severity, f.Message),
+				Message:  fmt.Sprintf("[advisory/%s] %s", f.Severity, f.Message),
 				Hint:     f.Hint,
 			})
 		}
 		jr := jsonReport{
 			Version:     rep.Version,
 			Input:       rep.Target,
-			Verdict:     "scanned",
+			Verdict:     "scanned-advisory",
 			Diagnostics: diags,
 		}
 		_ = writeStructuredReport(out, jr, true)
-		if rep.High > 0 {
-			return 1
-		}
 		return 0
 	}
 
-	fmt.Fprintf(out, "gnoprove -scan %s (%d file(s)): %d finding(s) [%d HIGH, %d MEDIUM, %d LOW]\n",
-		rep.Target, rep.Files, len(rep.Findings), rep.High, rep.Medium, rep.Low)
+	fmt.Fprintf(out, "gnoprove -scan %s (%d file(s), advisory AST heuristics — not formal proofs): %d advisory finding(s) [%d MEDIUM, %d LOW]\n",
+		rep.Target, rep.Files, len(rep.Findings), rep.Medium, rep.Low)
 	for _, f := range rep.Findings {
 		fmt.Fprintf(out, "  %-6s  %s:%d  %-20s  [%s]  %s\n",
 			f.Severity, filepath.Base(f.File), f.Line, f.Func, f.RuleID, f.Message)
 		if f.Hint != "" {
 			fmt.Fprintf(out, "          hint: %s\n", f.Hint)
 		}
-	}
-	if rep.High > 0 {
-		return 1
 	}
 	return 0
 }
