@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"go/types"
 	"math/big"
-	"os"
 	"slices"
 	"strings"
 
@@ -1370,23 +1369,10 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
 			}
 		}
 	}
-	if sidecarSpecFlag != "" {
-		if raw, err := os.ReadFile(sidecarSpecFlag); err == nil {
-			for _, line := range strings.Split(string(raw), "\n") {
-				// Package-level invariants sit at column 0 (matching inline srcs above);
-				// indented `// @ invariant` lines inside stub loop bodies are loop invariants.
-				rest, ok := strings.CutPrefix(line, "// @")
-				if !ok {
-					continue
-				}
-				clause, ok := strings.CutPrefix(strings.TrimSpace(rest), "invariant ")
-				if ok && typeInvRe.FindStringSubmatch(strings.TrimSpace(clause)) == nil {
-					invs = append(invs, clause)
-					if invAt < 0 {
-						invAt = 0
-					}
-				}
-			}
+	for _, clause := range sidecarInvariants() {
+		invs = append(invs, clause)
+		if invAt < 0 {
+			invAt = 0
 		}
 	}
 	if invAt < 0 {
