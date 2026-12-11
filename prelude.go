@@ -443,6 +443,25 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 			for _, f := range t.arrayLenFacts(fmt.Sprintf("%s.%s.%s", envParam, field, cell), nameTypeIn(t, x, r)) {
 				own += " && " + f
 			}
+			// A locally boxed slice that this closure appends to (e.g.
+			// `var out []T; tree.Iterate(..., func(...) { out = append(out, x) })`)
+			// must carry its slice header and element permissions inside
+			// ClosureEnv, since append requires exclusive slice ownership.
+			if cell == "ptr_Ref" && t.cellShare[r] <= 1 && litAppendsTo(x, r) {
+				if goTyp := nameTypeIn(t, x, r); goTyp != nil {
+					if _, isSl := goTyp.Underlying().(*types.Slice); isSl {
+						if ef := t.sliceElem(goTyp); ef != "" {
+							s := fmt.Sprintf("%s.%s.%s", envParam, field, cell)
+							q := t.bound()
+							own += fmt.Sprintf(" && %[1]s != null && acc(%[1]s.slice_arr) && acc(%[1]s.slice_off) && acc(%[1]s.slice_len) && acc(%[1]s.slice_cap) && %[1]s.slice_off >= 0 && 0 <= %[1]s.slice_len && %[1]s.slice_len <= %[1]s.slice_cap && (forall %[2]s: Int :: { aloc(%[1]s.slice_arr, %[2]s) } %[1]s.slice_off <= %[2]s && %[2]s < %[1]s.slice_off + %[1]s.slice_cap ==> acc(aloc(%[1]s.slice_arr, %[2]s).%[3]s))", s, q, ef)
+							if t.stampMode() != "" && !noStamps {
+								t.declareRlm()
+								own += fmt.Sprintf(" && ((%s.slice_len < %s.slice_cap) ==> rlm(%s) == %s)", s, s, s, t.ctxExpr())
+							}
+						}
+					}
+				}
+			}
 		}
 		t.envFields = append(t.envFields, fmt.Sprintf("field %s: %s\n", field, typ))
 		// Capturing a callback captures what IT closed over, or the body
@@ -1700,4 +1719,29 @@ func basicArgs(args []gnolang.Expr, ti *typeIndex) bool {
 		}
 	}
 	return true
+}
+
+// litAppendsTo reports whether the function literal x calls `append(name, ...)`
+// on a captured variable `name`.
+func litAppendsTo(x *gnolang.FuncLitExpr, name string) bool {
+	found := false
+	gnolang.Transcribe(x, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if found || stage != gnolang.TRANS_ENTER {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		// Do not descend into nested function literals.
+		if fl, ok := n.(*gnolang.FuncLitExpr); ok && fl != x {
+			return n, gnolang.TRANS_SKIP
+		}
+		if call, ok := n.(*gnolang.CallExpr); ok && len(call.Args) >= 1 {
+			if fn, ok := call.Func.(*gnolang.NameExpr); ok && string(fn.Name) == "append" {
+				if arg0, ok := call.Args[0].(*gnolang.NameExpr); ok && string(arg0.Name) == name {
+					found = true
+				}
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return found
 }

@@ -618,7 +618,16 @@ func splitArgs(src string) []string {
 
 // with returns the scope plus one bound name.
 func (sc *specScope) with(name string, typ types.Type) *specScope {
-	next := &specScope{names: make(map[string]types.Type, len(sc.names)+1), pkg: sc.pkg, resultName: sc.resultName, resultAlias: sc.resultAlias, noResult: sc.noResult}
+	next := &specScope{
+		names:       make(map[string]types.Type, len(sc.names)+1),
+		pkg:         sc.pkg,
+		resultName:  sc.resultName,
+		resultAlias: sc.resultAlias,
+		noResult:    sc.noResult,
+		renamed:     sc.renamed,
+		inPred:      sc.inPred,
+		inAssume:    sc.inAssume,
+	}
 	for k, v := range sc.names {
 		next.names[k] = v
 	}

@@ -253,6 +253,7 @@ type translator struct {
 	litShape     map[int]string             // lifted literal tag -> the fnvalue trampoline key for its shape
 	litEmitted   map[int]bool               // lifted literal tag -> its method survived translation
 	sibling      map[string]bool            // stubs of functions a sibling file declares
+	assumedSib   map[string]bool            // same-package functions given an assume contract: may write any global
 	sibFuncs     bool                       // untranslated code is reachable indirectly: a literal, a method, an exported function, or a function used as a value
 	noContract   map[string]bool            // stubs of contract-less functions another package declares
 	contractNeed map[string][]string        // contract -> globals a body fitted to it holds
@@ -502,6 +503,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		litShape:        map[int]string{},
 		litEmitted:      map[int]bool{},
 		sibling:         map[string]bool{},
+		assumedSib:      map[string]bool{},
 		noContract:      map[string]bool{},
 		globals:         map[string]string{},
 		globalUse:       map[string]map[string]bool{},

@@ -281,6 +281,14 @@ func (t *translator) globalClosure() (need map[string][]string, writes map[strin
 			}
 		}
 	}
+	// A same-package assumed function is not translated: it may write any
+	// global, so each of its callers holds them all and forgets them after.
+	for name := range t.assumedSib {
+		use[name], wrt[name] = map[string]bool{}, map[string]bool{}
+		for g := range t.globals {
+			use[name][g], wrt[name][g] = true, true
+		}
+	}
 	for changed := true; changed; {
 		changed = false
 		// A body fitted to a contract runs wherever it is called through,

@@ -460,7 +460,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/nt/testutils/v0/access.gno":                          0,    // T229: interface method calls and deferred calls are opaque
 		"corpus/tests/zrealm_cross_iface.gno":                                   0,    // T229: interface method calls and deferred calls are opaque
 		"testdata/embedding.gno":                                                0,    // T229: interface method calls and deferred calls are opaque
-		"testdata/opq/iv_unres.gno":                                             2,    // T324: a failed import's invalid type is still refused
+		"testdata/opq/iv_unres.gno":                                             1,    // T324: a failed import's invalid type is still refused (empty-body write() translates since 11c5be4)
 		"testdata/valueiface.gno":                                               0,    // T229: interface method calls and deferred calls are opaque
 		"corpus/tests/zrealm_crossrealm15.gno":                                  0,    // T223: opaque-call forget refusals
 		"corpus/tests/zrealm_crossrealm15b.gno":                                 0,    // T223: opaque-call forget refusals

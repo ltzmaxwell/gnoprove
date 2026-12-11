@@ -318,6 +318,16 @@ method byX_Less(b: Ref, i: Int, j: Int) returns (res0: Bool)
   res0 := false
 }
 
+method byX_Swap(b: Ref, i: Int, j: Int)
+  requires acc(globals().glob_x, 1/2)
+  requires globals().glob_x >= 1
+  ensures acc(globals().glob_x, 1/2)
+  ensures globals().glob_x >= 1
+{
+  inhale inI64(i)
+  inhale inI64(j)
+}
+
 method init()
   requires acc(globals().glob_x)
   ensures acc(globals().glob_x)
@@ -337,6 +347,3 @@ method Get() returns (res0: Int)
   inhale inI64(globals().glob_x)
   res0 := globals().glob_x
 }
-
-// byX_Swap: not translated, so it promises nothing
-method byX_Swap(b: Ref, i: Int, j: Int)

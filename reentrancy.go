@@ -98,9 +98,18 @@ func reentrancyScan(vpr string) map[string]reentrantFn {
 		for _, c := range reCallStmt.FindAllStringSubmatch(src[at:end], -1) {
 			called = append(called, c[1])
 		}
+		head := src[m[1]:at]
+		// Unnamed Viper return parameters (res0, res1, ...) appear only in
+		// ensures and remain uninitialized until a return statement; scanning
+		// them into `held` would exhale/inhale permissions on an uninitialized
+		// Ref at dynamic calls earlier in the body.
+		unnamedRes := unnamedResultsOf(head)
+		held := slices.DeleteFunc(heldTerms(head), func(term string) bool {
+			return usesAnyIdent(term, unnamedRes)
+		})
 		out[src[m[2]:m[3]]] = reentrantFn{
-			held:   heldTerms(src[m[1]:at]),
-			pre:    requiresOf(src[m[1]:at]),
+			held:   held,
+			pre:    requiresOf(head),
 			called: called,
 			body:   true,
 		}
@@ -128,6 +137,33 @@ const grantPrefix = "grant:"
 // (|f| == N), or a later read of f[i] is undefined.
 const arrayLenPrefix = "arrlen:"
 
+var (
+	reQuantSliceBase = regexp.MustCompile(`aloc\(([A-Za-z_][A-Za-z0-9_.]*)\.slice_arr,`)
+	reUnnamedResSig  = regexp.MustCompile(`\breturns\s*\(([^)]*)\)`)
+	reUnnamedResName = regexp.MustCompile(`\b(res\d+)\s*:`)
+)
+
+func unnamedResultsOf(head string) []string {
+	m := reUnnamedResSig.FindStringSubmatch(head)
+	if m == nil {
+		return nil
+	}
+	var out []string
+	for _, rm := range reUnnamedResName.FindAllStringSubmatch(m[1], -1) {
+		out = append(out, rm[1])
+	}
+	return out
+}
+
+func usesAnyIdent(s string, names []string) bool {
+	for _, nm := range names {
+		if regexp.MustCompile(`\b` + regexp.QuoteMeta(nm) + `\b`).MatchString(s) {
+			return true
+		}
+	}
+	return false
+}
+
 // heldTerms is accTerms, but a quantified permission over slice elements
 // comes back whole, as one quantPrefix term.
 func heldTerms(head string) []string {
@@ -146,12 +182,22 @@ func heldTerms(head string) []string {
 		// variable. avl/objects' own is havocked by its stub (objectsHavoc).
 		if strings.Contains(grp, "acc(aloc(") || strings.Contains(grp, "acc(") && !strings.Contains(grp, "obj(") {
 			rest.WriteString(head[i:open])
+			// Preserve a `base != null ==>` guard on the same clause line so
+			// an optional nil slice or unassigned return variable (`res0 == null`)
+			// does not exhale through `null.slice_off` in the unheld-header arm.
+			emit := grp
+			if m := reQuantSliceBase.FindStringSubmatch(grp); m != nil {
+				lineStart := strings.LastIndexByte(head[:open], '\n') + 1
+				if strings.Contains(head[lineStart:open], m[1]+" != null ==>") {
+					emit = "(" + m[1] + " != null ==> " + grp + ")"
+				}
+			}
 			// One quantifier, whatever its bound variable is called. Erasing
 			// the name is only for this comparison: the term is emitted as is.
 			if !slices.ContainsFunc(quant, func(x string) bool {
-				return quantShape(strings.TrimPrefix(x, quantPrefix)) == quantShape(grp)
+				return quantShape(strings.TrimPrefix(x, quantPrefix)) == quantShape(emit)
 			}) {
-				quant = append(quant, quantPrefix+grp)
+				quant = append(quant, quantPrefix+emit)
 			}
 		} else {
 			rest.WriteString(head[i:shut])
@@ -725,6 +771,24 @@ func sliceHeaderLoc(l string) bool {
 		}
 	}
 	return false
+}
+
+// havocGlobals follows a call to a same-package assumed function: every
+// global this method holds, and what it reaches, is taken back havocked.
+func (t *translator) havocGlobals(pre *[]string, indent string) {
+	var locs []string
+	for _, l := range t.reentrantHavoc[t.inMethod] {
+		if strings.Contains(l, "globals()") || strings.Contains(l, "glob_") {
+			locs = append(locs, l)
+		}
+	}
+	for _, g := range t.globalNeed[t.inMethod] {
+		if loc := globalLoc(g); !slices.Contains(locs, loc) {
+			locs = append(locs, loc)
+		}
+	}
+	sort.Strings(locs)
+	t.havocLocList(locs, map[string]bool{}, pre, indent, "an assumed same-package call may write any global")
 }
 
 // havocReachable is emitted after a dynamic call: the callee may have
@@ -2189,6 +2253,9 @@ func (t *translator) inertType(typ types.Type, seen map[types.Type]bool) bool {
 		if _, isStruct := n.Underlying().(*types.Struct); !isStruct && n.NumMethods() > 0 {
 			return false
 		}
+	}
+	if isRealmType(typ) || isRuntimeRealmType(typ) {
+		return true
 	}
 	switch u := typ.Underlying().(type) {
 	case *types.Basic:
