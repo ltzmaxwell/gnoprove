@@ -94,6 +94,34 @@ func GenesisOnly(_ realm, next string) {
 	}
 	owner = next
 }
+
+// A same-package helper that checks the cur it is handed (must NOT trigger)
+func checkCaller(c realm) {
+	if c.Previous().Address().String() != owner {
+		panic("unauthorized")
+	}
+}
+
+func HelperChecked(cur realm, next string) {
+	checkCaller(cur)
+	owner = next
+}
+
+// A same-package helper that ignores cur (MUST trigger)
+func ignore(c realm) {}
+
+func NoopDelegate(cur realm, next string) {
+	ignore(cur)
+	owner = next
+}
+
+// A height guard that never fires (MUST trigger)
+func NeverGuard(_ realm, next string) {
+	if runtime.ChainHeight() < 0 {
+		panic("never")
+	}
+	owner = next
+}
 `
 	p := filepath.Join(dir, "vuln.gno")
 	if err := os.WriteFile(p, []byte(vuln), 0o644); err != nil {
@@ -116,8 +144,19 @@ func GenesisOnly(_ realm, next string) {
 			t.Errorf("finding %+v emitted HIGH severity; pure AST heuristics must be MEDIUM or LOW", f)
 		}
 		rules[f.RuleID]++
-		if f.Func == "GoodAssert" || f.Func == "GoodDiv" || f.Func == "SafeSet" || f.Func == "DelegatedSet" || f.Func == "GenesisOnly" {
+		if f.Func == "GoodAssert" || f.Func == "GoodDiv" || f.Func == "SafeSet" || f.Func == "DelegatedSet" || f.Func == "GenesisOnly" || f.Func == "HelperChecked" {
 			t.Errorf("false positive on safe function %s: %+v", f.Func, f)
+		}
+	}
+	flagged := map[string]bool{}
+	for _, f := range rep.Findings {
+		if f.RuleID == "unauthenticated_state_write" {
+			flagged[f.Func] = true
+		}
+	}
+	for _, fn := range []string{"Hijack", "NoopDelegate", "NeverGuard"} {
+		if !flagged[fn] {
+			t.Errorf("%s writes state unchecked and was not flagged", fn)
 		}
 	}
 	for _, want := range []string{

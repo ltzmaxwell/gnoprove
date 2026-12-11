@@ -81,6 +81,7 @@ func scanTarget(target string) (*ScanReport, error) {
 	pkgVars := map[string]bool{}
 	pkgMapOrSliceVars := map[string]bool{}
 	pkgTreeVars := map[string]bool{}
+	pkgFuncs := map[string][]*ast.FuncDecl{} // "f" for funcs, ".m" for methods
 
 	for _, p := range paths {
 		af, err := parser.ParseFile(fset, p, nil, parser.ParseComments)
@@ -89,6 +90,13 @@ func scanTarget(target string) (*ScanReport, error) {
 		}
 		files = append(files, parsed{path: p, file: af})
 		for _, d := range af.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Name != nil && fd.Body != nil {
+				key := fd.Name.Name
+				if fd.Recv != nil {
+					key = "." + key
+				}
+				pkgFuncs[key] = append(pkgFuncs[key], fd)
+			}
 			gd, ok := d.(*ast.GenDecl)
 			if !ok || gd.Tok != token.VAR {
 				continue
@@ -149,7 +157,7 @@ func scanTarget(target string) (*ScanReport, error) {
 			}
 			isExported := ast.IsExported(fd.Name.Name)
 			curParam, isCrossing := realmCurParam(fd)
-			hasAuthCall := bodyHasAuthCheck(fd.Body, curParam)
+			hasAuthCall := bodyHasAuthCheck(fd.Body, curParam, pkgFuncs, map[*ast.FuncDecl]bool{fd: true})
 			hasZeroGuard := bodyHasZeroGuard(fd.Body)
 
 			// Track comma-ok type assertions (`v, ok := x.(T)`) so they are NOT flagged.
@@ -426,35 +434,27 @@ func exprPassesIdent(e ast.Expr, name string) bool {
 	return false
 }
 
-func bodyHasAuthCheck(body *ast.BlockStmt, curParam string) bool {
+// bodyHasAuthCheck reports whether body checks its caller. Passing cur on
+// counts only when the callee is outside this package or itself checks it;
+// a height guard counts only in the genesis-only shape (genesisGuard).
+func bodyHasAuthCheck(body *ast.BlockStmt, curParam string, pkgFuncs map[string][]*ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool {
 	found := false
-	hasChainHeight := false
-	hasPanic := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if found {
 			return false
 		}
 		switch x := n.(type) {
 		case *ast.CallExpr:
-			// Delegating the crossing `cur` realm parameter to a callee
-			// (e.g. `userTeller.Transfer(0, cur, to, amount)` or `cross(cur)`)
-			// delegates caller authentication to that callee.
 			if curParam != "" {
-				for _, arg := range x.Args {
-					if exprPassesIdent(arg, curParam) {
+				for i, arg := range x.Args {
+					if exprPassesIdent(arg, curParam) && delegationChecks(x, i, pkgFuncs, seen) {
 						found = true
 						return false
 					}
 				}
 			}
-			if fn, ok := x.Fun.(*ast.Ident); ok && fn.Name == "panic" {
-				hasPanic = true
-			}
 		case *ast.SelectorExpr:
 			nm := strings.ToLower(x.Sel.Name)
-			if nm == "chainheight" {
-				hasChainHeight = true
-			}
 			if nm == "previous" || nm == "origincaller" || nm == "assertorigincall" ||
 				nm == "ownedby" || nm == "assertownedby" || nm == "assertcallerisowner" ||
 				nm == "hasrole" || nm == "hasaccount" || nm == "isadmin" || nm == "assertadmin" ||
@@ -473,12 +473,122 @@ func bodyHasAuthCheck(body *ast.BlockStmt, curParam string) bool {
 		}
 		return true
 	})
-	// Genesis-only guards (e.g. `if runtime.ChainHeight() > 0 { panic(...) }`)
-	// restrict execution to chain initialization at height 0.
-	if !found && hasChainHeight && hasPanic {
-		return true
+	return found || genesisGuard(body)
+}
+
+// delegationChecks reports whether handing cur to call's argument i delegates
+// the caller check: a callee outside the package (no same-named decl here) is
+// trusted, a same-package one (any method of that name) must check the
+// parameter it receives.
+func delegationChecks(call *ast.CallExpr, i int, pkgFuncs map[string][]*ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool {
+	var name string
+	switch fn := call.Fun.(type) {
+	case *ast.Ident:
+		name = fn.Name
+		if len(pkgFuncs[name]) == 0 {
+			return false // a local func value or builtin: nothing to trust
+		}
+	case *ast.SelectorExpr:
+		name = "." + fn.Sel.Name
+		if len(pkgFuncs[name]) == 0 {
+			return true // another package's function or method
+		}
+	default:
+		return false
 	}
-	return found
+	for _, fd := range pkgFuncs[name] {
+		if seen[fd] {
+			return false
+		}
+		pname := paramNameAt(fd, i)
+		if pname == "" {
+			return false
+		}
+		seen[fd] = true
+		ok := bodyHasAuthCheck(fd.Body, pname, pkgFuncs, seen)
+		delete(seen, fd)
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// paramNameAt is the name of fd's i-th parameter, "" if unnamed or `_`.
+func paramNameAt(fd *ast.FuncDecl, i int) string {
+	if fd.Type == nil || fd.Type.Params == nil {
+		return ""
+	}
+	k := 0
+	for _, f := range fd.Type.Params.List {
+		n := len(f.Names)
+		if n == 0 {
+			n = 1
+		}
+		if i < k+n {
+			if len(f.Names) == 0 || f.Names[i-k].Name == "_" {
+				return ""
+			}
+			return f.Names[i-k].Name
+		}
+		k += n
+	}
+	return ""
+}
+
+// genesisGuard: a top-level `if runtime.ChainHeight() > 0 { panic(...) }`
+// (or != 0, >= 1, mirrored), so the body only runs at chain start.
+func genesisGuard(body *ast.BlockStmt) bool {
+	var heightVars map[string]bool
+	isHeight := func(e ast.Expr) bool {
+		if id, ok := e.(*ast.Ident); ok {
+			return heightVars[id.Name]
+		}
+		c, ok := e.(*ast.CallExpr)
+		if !ok || len(c.Args) != 0 {
+			return false
+		}
+		sel, ok := c.Fun.(*ast.SelectorExpr)
+		return ok && sel.Sel.Name == "ChainHeight"
+	}
+	lit := func(e ast.Expr, v string) bool {
+		b, ok := e.(*ast.BasicLit)
+		return ok && b.Kind == token.INT && b.Value == v
+	}
+	heightVars = map[string]bool{} // `h := runtime.ChainHeight()` before the if
+	for _, st := range body.List {
+		if as, ok := st.(*ast.AssignStmt); ok && len(as.Lhs) == 1 && len(as.Rhs) == 1 {
+			if id, ok := as.Lhs[0].(*ast.Ident); ok {
+				heightVars[id.Name] = isHeight(as.Rhs[0])
+			}
+		}
+		ifs, ok := st.(*ast.IfStmt)
+		if !ok || ifs.Init != nil || ifs.Else != nil {
+			continue
+		}
+		be, ok := ifs.Cond.(*ast.BinaryExpr)
+		if !ok {
+			continue
+		}
+		nonzero := false
+		switch {
+		case isHeight(be.X):
+			nonzero = (be.Op == token.GTR || be.Op == token.NEQ) && lit(be.Y, "0") || be.Op == token.GEQ && lit(be.Y, "1")
+		case isHeight(be.Y):
+			nonzero = (be.Op == token.LSS || be.Op == token.NEQ) && lit(be.X, "0") || be.Op == token.LEQ && lit(be.X, "1")
+		}
+		if !nonzero || len(ifs.Body.List) == 0 {
+			continue
+		}
+		if es, ok := ifs.Body.List[len(ifs.Body.List)-1].(*ast.ExprStmt); ok {
+			if c, ok := es.X.(*ast.CallExpr); ok {
+				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "panic" {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func bodyHasZeroGuard(body *ast.BlockStmt) bool {
