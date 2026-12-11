@@ -654,6 +654,13 @@ domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fiterwrite_X2ET {
   axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fiterwrite_X2ET() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fiterwrite_X2ET()) == 2 }
 }
 
+method seed()
+  requires acc(globals().glob_ts, wildcard) && acc(TreeOf_T(globals().glob_ts), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> obj(globals().glob_ts, k) != null && keyOf(globals().glob_ts, obj(globals().glob_ts, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> acc(obj(globals().glob_ts, k).T_n, 1/2))
+  requires (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} (has(globals().glob_ts, k) ==> obj(globals().glob_ts, k).T_n >= 0))
+  ensures acc(globals().glob_ts, wildcard) && acc(TreeOf_T(globals().glob_ts), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> obj(globals().glob_ts, k) != null && keyOf(globals().glob_ts, obj(globals().glob_ts, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> acc(obj(globals().glob_ts, k).T_n, 1/2))
+{
+}
+
 method write_g()
   requires acc(globals().glob_ts, wildcard) && acc(TreeOf_T(globals().glob_ts)) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> obj(globals().glob_ts, k) != null && keyOf(globals().glob_ts, obj(globals().glob_ts, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> acc(obj(globals().glob_ts, k).T_n))
   ensures acc(globals().glob_ts, wildcard) && acc(TreeOf_T(globals().glob_ts)) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> obj(globals().glob_ts, k) != null && keyOf(globals().glob_ts, obj(globals().glob_ts, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> acc(obj(globals().glob_ts, k).T_n))
@@ -665,10 +672,6 @@ method write_g()
   tmp0.T_n := 0
   tmp1 := avl_Tree_Set_T(globals().glob_ts, Seq(120), (tmp0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fiterwrite_X2ET() : tmp0))
 }
-
-// seed: not translated: its contract below is ASSUMED, not checked
-method seed()
-  requires (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} (has(globals().glob_ts, k) ==> obj(globals().glob_ts, k).T_n >= 0))
 
 // iterWriteWrong: not translated, so it promises nothing
 method iterWriteWrong()

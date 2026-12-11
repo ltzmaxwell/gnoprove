@@ -1528,6 +1528,9 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 		t.emitWideForget(pre, indent, "opaque call: only private locals keep their facts")
 	}
 	if !t.dynamic[name] {
+		if t.assumedSib[callee] {
+			t.havocGlobals(pre, indent)
+		}
 		return
 	}
 	var slots []string

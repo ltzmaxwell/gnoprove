@@ -380,22 +380,27 @@ func (t *translator) signatureHead(head string) (name, params string, sc *specSc
 		return "", "", nil, "expected a parameter list"
 	}
 	name = strings.TrimSpace(head[:open])
-	sc = &specScope{names: map[string]types.Type{}, pkg: t.ti.pkg}
+	sc = &specScope{names: map[string]types.Type{}, renamed: map[string]string{}, pkg: t.ti.pkg}
 
 	var out []string
 	inside := strings.TrimSpace(head[open+1 : closeAt])
 	if inside != "" {
 		for _, p := range splitParams(inside) {
-			name, typeText, cut := strings.Cut(strings.TrimSpace(p), " ")
+			pName, typeText, cut := strings.Cut(strings.TrimSpace(p), " ")
 			typeText = strings.TrimSpace(typeText)
-			if !cut || name == "" || typeText == "" {
+			if !cut || pName == "" || typeText == "" {
 				return "", "", nil, fmt.Sprintf("expected `name type`, got %q", strings.TrimSpace(p))
+			}
+			vName := ident(pName)
+			if t.pkgFuncs[vName] {
+				vName += "_p"
+				sc.renamed[pName] = vName
 			}
 			// A function-typed parameter is a callback: a reference here,
 			// with whatever contract `is` binds to it saying the rest.
 			if strings.HasPrefix(typeText, "func(") {
-				sc.names[name] = funcPlaceholder
-				out = append(out, fmt.Sprintf("%s: Ref", ident(name)))
+				sc.names[pName] = funcPlaceholder
+				out = append(out, fmt.Sprintf("%s: Ref", vName))
 				continue
 			}
 			goType := t.resolveTypeName(typeText)
@@ -406,8 +411,8 @@ func (t *translator) signatureHead(head string) (name, params string, sc *specSc
 			if viper == "" {
 				return "", "", nil, "cannot use " + typeText + " in a ghost declaration"
 			}
-			sc.names[name] = goType
-			out = append(out, fmt.Sprintf("%s: %s", ident(name), viper))
+			sc.names[pName] = goType
+			out = append(out, fmt.Sprintf("%s: %s", vName, viper))
 		}
 	}
 	return name, strings.Join(out, ", "), sc, ""
@@ -481,33 +486,39 @@ func (t *translator) ghostFunction(src string) string {
 			clauses = append(clauses, t.specClause(line, sc, nil))
 		}
 	}
-	// A bodiless pure func taking a pointer/slice/map parameter without an
-	// acc(...) footprint depends only on the Ref identity in Viper and ignores
-	// in-place heap mutations (e.g. `a.Add(a, 1)` leaving `uval(a)` unchanged).
-	// Refuse outside reviewed shipped speclib modules.
-	if body == "" && !shippedDecl(normClause(src)) {
-		hasAcc := slices.ContainsFunc(clauses, func(c string) bool {
-			return strings.HasPrefix(c, "requires") && strings.Contains(c, "acc(")
-		})
-		if !hasAcc {
-			var heapParams []string
-			for pname, ptype := range sc.names {
-				if pname == "result" || ptype == nil {
-					continue
-				}
-				switch ptype.Underlying().(type) {
-				case *types.Pointer, *types.Slice, *types.Map:
-					heapParams = append(heapParams, pname)
-				}
+	// A bodiless pure func reads the heap only through the acc(...) its
+	// preconditions name, so in Viper it ignores in-place mutation of anything
+	// else (e.g. `a.Add(a, 1)` leaving `uval(a)` unchanged). Every parameter
+	// that can reach the heap must appear inside a required acc(...).
+	// Refuse outside reviewed shipped speclib modules (typed ones included).
+	n := normClause(src)
+	if tmpl, ok := instances[n]; ok {
+		n = tmpl
+	}
+	if body == "" && !shippedDecl(n) {
+		var accArgs []string // translated, so reads(e) and owns(e) count too
+		for _, c := range clauses {
+			if strings.HasPrefix(c, "requires") {
+				accArgs = append(accArgs, accArguments(c)...)
 			}
-			if len(heapParams) > 0 {
-				slices.Sort(heapParams)
-				return t.ghostError(src, fmt.Sprintf(
-					"pure func %s takes pointer/slice/map parameter(s) %s without an acc(...) footprint: "+
-						"in Viper a pure function without permission ignores in-place mutations; "+
-						"add `requires acc(Pred(%s), wildcard)`",
-					name, strings.Join(heapParams, ", "), heapParams[0]))
+		}
+		var heapParams []string
+		for pname, ptype := range sc.names {
+			if pname == "result" || ptype == nil || !reachesHeap(ptype, map[types.Type]bool{}) {
+				continue
 			}
+			word := regexp.MustCompile(`\b` + regexp.QuoteMeta(ident(pname)) + `\b`)
+			if !slices.ContainsFunc(accArgs, word.MatchString) {
+				heapParams = append(heapParams, pname)
+			}
+		}
+		if len(heapParams) > 0 {
+			slices.Sort(heapParams)
+			return t.ghostError(src, fmt.Sprintf(
+				"pure func %s takes heap-reaching parameter(s) %s outside any required acc(...): "+
+					"in Viper a pure function without permission ignores in-place mutations; "+
+					"add `requires acc(Pred(%s), wildcard)`",
+				name, strings.Join(heapParams, ", "), heapParams[0]))
 		}
 	}
 	var out string
@@ -729,6 +740,10 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 				}
 			}
 		}
+	} else if recvType == "" && t.ti != nil && t.ti.pkg != nil {
+		if f, isFunc := t.ti.pkg.Scope().Lookup(bare).(*types.Func); isFunc {
+			fnObj = f
+		}
 	}
 	if recvType != "" {
 		owner := t.resolveTypeName(recvType)
@@ -750,8 +765,16 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		}
 		name = methodName(recv, bare)
 		sc = sc.with(recvName, owner)
+		recvVName := ident(recvName)
+		if t.pkgFuncs[recvVName] {
+			recvVName += "_p"
+			if sc.renamed == nil {
+				sc.renamed = map[string]string{}
+			}
+			sc.renamed[recvName] = recvVName
+		}
 		params = strings.TrimPrefix(
-			fmt.Sprintf("%s: %s, %s", ident(recvName), t.viperOf(owner), params), ", ")
+			fmt.Sprintf("%s: %s, %s", recvVName, t.viperOf(owner), params), ", ")
 		params = strings.TrimSuffix(params, ", ")
 	}
 
@@ -869,6 +892,12 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		t.assumedLib = map[string]bool{}
 	}
 	t.assumedLib[name] = true
+	// A same-package function may write any global: no import cycle rules
+	// that out, so its call forgets package state. Its arguments keep the
+	// frame its contract states, which is the premise.
+	if !pure && fnObj != nil && fnObj.Pkg() == t.ti.pkg && !shimFuncs[fnObj.Name()] {
+		t.assumedSib[name] = true
+	}
 	switch {
 	case pure && len(clauses) == 0:
 		t.reads = append(t.reads, name)
@@ -1421,5 +1450,49 @@ func (t *translator) noteWandSource(srcs [][]string) {
 			}
 			advanceLex(st, line, at)
 		}
+	}
+}
+
+// reachesHeap: a value of typ can lead to a location another call may write
+// (pointer, slice, map, chan, func, interface, or an aggregate holding one).
+func reachesHeap(typ types.Type, seen map[types.Type]bool) bool {
+	if seen[typ] {
+		return false
+	}
+	seen[typ] = true
+	switch u := typ.Underlying().(type) {
+	case *types.Pointer, *types.Slice, *types.Map, *types.Chan, *types.Signature, *types.Interface:
+		return true
+	case *types.Array:
+		return reachesHeap(u.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if reachesHeap(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// accArguments returns the text inside each acc(...) of a clause.
+func accArguments(clause string) []string {
+	var out []string
+	for i := 0; ; {
+		j := strings.Index(clause[i:], "acc(")
+		if j < 0 {
+			return out
+		}
+		start := i + j + len("acc")
+		if k := i + j; k > 0 && isIdentByte(clause[k-1]) {
+			i = start
+			continue
+		}
+		end := matchParen(clause[start:])
+		if end < 0 {
+			return append(out, clause[start:])
+		}
+		out = append(out, clause[start:start+end+1])
+		i = start + end + 1
 	}
 }

@@ -387,7 +387,7 @@ func Bump(b *Box) {
 	}
 	found := false
 	for _, e := range tr.errs {
-		if strings.Contains(e, "without an acc(...) footprint") {
+		if strings.Contains(e, "takes heap-reaching parameter(s) b outside any required acc(...)") {
 			found = true
 			break
 		}

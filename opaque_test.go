@@ -757,12 +757,13 @@ func TestOpaqueForgetGlobalMapStaysNested(t *testing.T) {
 	}
 }
 
-// TestOpaqueSiblingAssumedNotStub verifies that a sibling-file function with an
-// explicit `assume func` contract is not treated as an opaque sibling stub in
-// opaqueReach, matching calls_stubs.go's handling of t.declared[name].
-func TestOpaqueSiblingAssumedNotStub(t *testing.T) {
-	vpr, refs, _ := rxProve(t, map[string]string{
+// TestOpaqueSiblingAssumedForgets: an `assume func` for a same-package
+// function promises its result only; no import cycle stops the body writing
+// globals, so callers forget them (helper does `count += 7` in the VM).
+func TestOpaqueSiblingAssumedForgets(t *testing.T) {
+	vpr, refs, text := rxProve(t, map[string]string{
 		"a.gno": `package p
+var count int
 /*@
 assume func helper(x int) int
   ensures result == x + 1
@@ -773,19 +774,23 @@ func caller(x int) int {
 	return helper(x)
 }
 
-// @ ensures result == x + 1
+// @ ensures count == old(count)
 func outer(x int) int {
 	return caller(x)
 }
 `,
 		"b.gno": `package p
-func helper(x int) int { return x + 1 }
+func helper(x int) int { count += 7; return x + 1 }
 `,
-	}, "a.gno", false)
+	}, "a.gno", wantProver())
 	if len(refs) > 0 {
 		t.Fatalf("unexpected refusals: %v", refs)
 	}
-	if strings.Contains(vpr, "slot_reentry()") {
-		t.Errorf("sibling with explicit assume contract should not emit slot_reentry():\n%s", vpr)
+	if !strings.Contains(vpr, "requires acc(globals().glob_count)") ||
+		!strings.Contains(vpr, "// an assumed same-package call may write any global") {
+		t.Errorf("a same-package assumed call must forget what it may write:\n%s", vpr)
+	}
+	if text != "" && !strings.Contains(text, "Postcondition of outer might not hold") {
+		t.Errorf("outer's count == old(count) must fail:\n%s", text)
 	}
 }

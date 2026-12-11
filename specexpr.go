@@ -699,6 +699,9 @@ func (s *specTrans) realmFrameCall(name, recv string) string {
 		if t.topEntry != "" {
 			return s.fail("IsCurrent in a crossing function's contract is not modelled (the callee's frame is not the caller's)")
 		}
+		if t.top == "" {
+			return s.fail("IsCurrent reads the caller's frame, and this declaration takes no ghost top")
+		}
 		t.declareFrameOf()
 		return fmt.Sprintf("(frameOf(%s) == %s)", recv, t.top)
 	case "Previous":
@@ -1409,7 +1412,13 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 					accTerm(name+".slice_off", perm),
 					accTerm(name+".slice_len", perm),
 					accTerm(name+".slice_cap", perm))
-				if strings.HasPrefix(name, "glob_") || strings.HasPrefix(name, "globals().glob_") || s.inBody || (s.sc != nil && (s.sc.inPred || (s.sc.inAssume && (name == "res0" || strings.HasPrefix(name, "result"))))) {
+				// A package-level slice global or a returned slice has no method-entry
+				// parameter inhale (and slice_off is not a Gno field name), so its
+				// header bounds come with acc(s) just as they do for a struct's slice
+				// field above. For a real function's result, the callee proves the bounds.
+				isRes := name == "res0" || strings.HasPrefix(name, "result") ||
+					(s.sc != nil && s.sc.resultName != "" && name == s.sc.resultName)
+				if strings.HasPrefix(name, "glob_") || strings.HasPrefix(name, "globals().glob_") || s.inBody || (s.sc != nil && (s.sc.inPred || isRes)) {
 					return fmt.Sprintf("%s && %s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap",
 						hdr, name, name, name, name)
 				}

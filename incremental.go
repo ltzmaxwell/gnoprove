@@ -587,21 +587,50 @@ func isAuxMethod(name string) bool {
 	if strings.HasPrefix(name, "fit_") || strings.HasPrefix(name, "npif_") {
 		return true
 	}
-	if rest, ok := strings.CutPrefix(name, "lit"); ok && len(rest) > 0 {
-		for i := 0; i < len(rest); i++ {
-			if rest[i] < '0' || rest[i] > '9' {
-				return false
-			}
+	return isLitMethod(name)
+}
+
+// litClosureOwners scans each bodied method's BodyText for closure allocations
+// (`closureTag(...) == N`) and maps each lifted closure name (`litN`) to the
+// method(s) that allocate it.
+func litClosureOwners(spans []methodBodySpan) map[string][]string {
+	owners := map[string][]string{}
+	for _, sp := range spans {
+		if !strings.Contains(sp.BodyText, "closureTag(") {
+			continue
 		}
-		return true
+		for _, line := range strings.Split(sp.BodyText, "\n") {
+			idx := strings.Index(line, "closureTag(")
+			if idx < 0 {
+				continue
+			}
+			rest := line[idx+len("closureTag("):]
+			eq := strings.Index(rest, ") == ")
+			if eq < 0 {
+				continue
+			}
+			num := strings.TrimSpace(rest[eq+len(") == "):])
+			// Take leading digits only.
+			end := 0
+			for end < len(num) && num[end] >= '0' && num[end] <= '9' {
+				end++
+			}
+			if end == 0 {
+				continue
+			}
+			litName := "lit" + num[:end]
+			owners[litName] = append(owners[litName], sp.Name)
+		}
 	}
-	return false
+	return owners
 }
 
 // filterViperMethods strips the bodies of every method NOT matched by filter
 // (preserving exact line numbers). When includeAux is true, lifted closures
-// (litN) and callback fit checks (fit_*) are kept alongside matched methods so
-// mutations inside a function that owns a closure are still checked soundly.
+// (litN) owned by matched methods (or unowned/top-level closures) and callback
+// fit checks (fit_*) are kept alongside matched methods so mutations inside a
+// function that owns a closure are still checked soundly, while closures owned
+// exclusively by excluded methods are omitted.
 func filterViperMethods(vpr string, filter map[string]bool, includeAux bool) (string, []string, int) {
 	spans := parseMethodBodies(vpr)
 	if len(spans) == 0 || len(filter) == 0 {
@@ -611,10 +640,43 @@ func filterViperMethods(vpr string, filter map[string]bool, includeAux bool) (st
 		}
 		return vpr, names, len(spans)
 	}
+	keep := make(map[string]bool, len(spans))
+	for _, sp := range spans {
+		if matchesFuncFilter(sp.Name, filter) {
+			keep[sp.Name] = true
+		}
+	}
+	if includeAux {
+		owners := litClosureOwners(spans)
+		for _, sp := range spans {
+			if !isAuxMethod(sp.Name) {
+				continue
+			}
+			if !isLitMethod(sp.Name) || len(owners[sp.Name]) == 0 {
+				keep[sp.Name] = true
+			}
+		}
+		// Transitively keep any lifted closure owned by a kept method (handles nested closures).
+		for changed := true; changed; {
+			changed = false
+			for _, sp := range spans {
+				if keep[sp.Name] || !isLitMethod(sp.Name) {
+					continue
+				}
+				for _, owner := range owners[sp.Name] {
+					if keep[owner] {
+						keep[sp.Name] = true
+						changed = true
+						break
+					}
+				}
+			}
+		}
+	}
 	strip := make(map[string]bool, len(spans))
 	var kept []string
 	for _, sp := range spans {
-		if matchesFuncFilter(sp.Name, filter) || (includeAux && isAuxMethod(sp.Name)) {
+		if keep[sp.Name] {
 			kept = append(kept, sp.Name)
 		} else {
 			strip[sp.Name] = true

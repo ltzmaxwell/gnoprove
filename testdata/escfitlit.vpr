@@ -387,9 +387,9 @@ method runC(cb: Ref)
     exhale acc(globals().glob_handlers.map_Str_Ref, held2) // a call through an interface can re-enter and change this
   }
   exhale acc(globals().glob_handlers, held1) // a call through an interface can re-enter and change this
-  if (held1 > none) { inhale acc(globals().glob_handlers, held1) }
+  inhale acc(globals().glob_handlers, held1)
   if (held1 > none) { inhale acc(globals().glob_handlers.map_Str_Ref, held2) }
-  if (held3 > none) { inhale acc(globals().glob_hits, held3) }
+  inhale acc(globals().glob_hits, held3)
   inhale globals().glob_hits >= 0 && globals().glob_hits <= 1000 // every entry re-establishes it
 }
 
@@ -400,43 +400,41 @@ method Lit(name: Seq[Int])
   ensures globals().glob_hits >= 0 && globals().glob_hits <= 1000
 {
   var tmp15: Ref
-  var tmp16: Ref
+  var held16: Perm
   var held17: Perm
   var held18: Perm
   var held19: Perm
   var held20: Perm
   var held21: Perm
-  var held22: Perm
   tmp15 := new(lit2_env_name)
   inhale closureTag(tmp15) == 2
   tmp15.lit2_env_name := name
   fold ClosureEnv(tmp15)
   assert globals().glob_hits >= 0 && globals().glob_hits <= 1000 // a call that may re-enter owes the invariant
   runC(tmp15)
-  if (perm(globals().glob_handlers) > none) {
-    tmp16 := globals().glob_handlers
-  } else {
-    tmp16 := null
-  }
   slot_reentry()
-  held17 := perm(globals().glob_handlers)
-  exhale acc(globals().glob_handlers, held17) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_handlers, held17)
-  held18 := perm(tmp16.map_Str_Ref)
-  exhale acc(tmp16.map_Str_Ref, held18) // a call through an interface can re-enter and change this
-  inhale acc(tmp16.map_Str_Ref, held18)
+  held16 := perm(globals().glob_handlers)
+  held17 := (held16 > none ? perm(globals().glob_handlers.map_Str_Ref) : none)
+  held18 := perm(globals().glob_hits)
+  exhale acc(globals().glob_hits, held18) // a call through an interface can re-enter and change this
+  if (held16 > none) {
+    exhale acc(globals().glob_handlers.map_Str_Ref, held17) // a call through an interface can re-enter and change this
+  }
+  exhale acc(globals().glob_handlers, held16) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_handlers, held16)
+  if (held16 > none) { inhale acc(globals().glob_handlers.map_Str_Ref, held17) }
+  inhale acc(globals().glob_hits, held18)
   held19 := perm(globals().glob_hits)
-  exhale acc(globals().glob_hits, held19) // a call through an interface can re-enter and change this
+  exhale acc(globals().glob_hits, held19) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_hits, held19)
-  held20 := perm(globals().glob_hits)
-  exhale acc(globals().glob_hits, held20) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_hits, held20)
-  held21 := perm(globals().glob_handlers)
-  exhale acc(globals().glob_handlers, held21) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_handlers, held21)
-  held22 := perm(tmp16.map_Str_Ref)
-  exhale acc(tmp16.map_Str_Ref, held22) // opaque call: only private locals keep their facts
-  inhale acc(tmp16.map_Str_Ref, held22)
+  held20 := perm(globals().glob_handlers)
+  held21 := (held20 > none ? perm(globals().glob_handlers.map_Str_Ref) : none)
+  if (held20 > none) {
+    exhale acc(globals().glob_handlers.map_Str_Ref, held21) // opaque call: only private locals keep their facts
+  }
+  exhale acc(globals().glob_handlers, held20) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_handlers, held20)
+  if (held20 > none) { inhale acc(globals().glob_handlers.map_Str_Ref, held21) }
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -466,7 +464,7 @@ method lit2(fval: Ref)
   var tmp5: Seq[Int]
   var tmp13: Bool
   var tmp14: Bool
-  var tmp6: Ref
+  var held6: Perm
   var held7: Perm
   var held8: Perm
   var held9: Perm
@@ -491,17 +489,17 @@ method lit2(fval: Ref)
   if (tmp13) {
     unfold ClosureEnv(fval)
   }
-  if (perm(globals().glob_handlers) > none) {
-    tmp6 := globals().glob_handlers
-  } else {
-    tmp6 := null
-  }
   slot_reentry()
-  held7 := perm(globals().glob_handlers)
-  exhale acc(globals().glob_handlers, held7) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_handlers, held7)
+  held6 := perm(globals().glob_handlers)
+  held7 := (held6 > none ? perm(globals().glob_handlers.map_Str_Ref) : none)
   held8 := perm(globals().glob_hits)
   exhale acc(globals().glob_hits, held8) // a call through an interface can re-enter and change this
+  if (held6 > none) {
+    exhale acc(globals().glob_handlers.map_Str_Ref, held7) // a call through an interface can re-enter and change this
+  }
+  exhale acc(globals().glob_handlers, held6) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_handlers, held6)
+  if (held6 > none) { inhale acc(globals().glob_handlers.map_Str_Ref, held7) }
   inhale acc(globals().glob_hits, held8)
   held9 := perm(fval.lit2_env_name)
   exhale acc(fval.lit2_env_name, held9) // opaque call: only private locals keep their facts
@@ -510,11 +508,13 @@ method lit2(fval: Ref)
   exhale acc(globals().glob_hits, held10) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_hits, held10)
   held11 := perm(globals().glob_handlers)
+  held12 := (held11 > none ? perm(globals().glob_handlers.map_Str_Ref) : none)
+  if (held11 > none) {
+    exhale acc(globals().glob_handlers.map_Str_Ref, held12) // opaque call: only private locals keep their facts
+  }
   exhale acc(globals().glob_handlers, held11) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_handlers, held11)
-  held12 := perm(tmp6.map_Str_Ref)
-  exhale acc(tmp6.map_Str_Ref, held12) // opaque call: only private locals keep their facts
-  inhale acc(tmp6.map_Str_Ref, held12)
+  if (held11 > none) { inhale acc(globals().glob_handlers.map_Str_Ref, held12) }
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))

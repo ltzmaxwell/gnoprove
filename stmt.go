@@ -1456,6 +1456,10 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 				}
 			}
 			envInv = append(envInv, t.sliceLoopInvariants(&b, indent, loc, carried[loc], true)...)
+			if t.stampMode() != "" && !noStamps {
+				t.declareRlm()
+				envInv = append(envInv, fmt.Sprintf("invariant (%s.slice_len < %s.slice_cap) ==> rlm(%s) == %s", loc, loc, loc, t.ctxExpr()))
+			}
 		}
 	}
 	t.pushLoop(snap)
