@@ -20,9 +20,11 @@ import (
 // identifier to:
 //   - a Lean 4 theorem checked with 0 sorry and 0 extra axioms,
 //   - its honest proof level ("limb-refinement" vs "bitvec-model"),
-//   - the Lean source file path and its SHA-256 hash (verified on load, including
-//     confirming the named theorem is declared in that file with no sorry),
-//   - the SHA-256 of the kernel-extracted Lean theorem statement, AND
+//   - the Lean source file path and its SHA-256 hash (verified on load, with
+//     the theorem declared outside comments, no sorry/admit/axiom in the file,
+//     and the pairing equal to CheckAxioms.lean's reviewed table),
+//   - the SHA-256 of the kernel-extracted statement (recorded, not re-checked
+//     on load: that needs Lean), AND
 //   - the SHA-256 of the normalized `assume func` clause in speclib so any edit
 //     to the spec or Lean source invalidates the Lean-proved status immediately.
 const leanManifestSchema = "gnoprove/lean-manifest/v2"
@@ -135,14 +137,86 @@ func verifyLeanTheoremInSource(manifestAbs, leanFile, wantHash, fullTheorem stri
 	if shortName == "" {
 		return fmt.Errorf("empty theorem name %q", fullTheorem)
 	}
-	// Require an explicit theorem/lemma declaration with word boundaries so
-	// renamed or fabricated theorem names like GnoLean.no_such_theorem_exists
-	// are rejected on load.
+	// Comments and strings are blanked first, so a commented-out theorem
+	// does not count and a "sorry" inside a string does not refuse.
+	code := leanCode(string(raw))
+	if m := leanEscape.FindString(code); m != "" {
+		return fmt.Errorf("lean source %s contains %q: a theorem there may not be proved", leanFile, strings.TrimSpace(m))
+	}
 	pat := regexp.MustCompile(`(?m)^\s*(?:private\s+|protected\s+)?(?:theorem|lemma)\s+` + regexp.QuoteMeta(shortName) + `\b`)
-	if !pat.Match(raw) {
+	if !pat.MatchString(code) {
 		return fmt.Errorf("theorem %q (short name %q) is not declared in %s", fullTheorem, shortName, leanFile)
 	}
 	return nil
+}
+
+// leanEscape: what lets a Lean file declare a theorem it has not proved.
+var leanEscape = regexp.MustCompile(`\b(?:sorry|admit)\b|(?m)^\s*(?:private\s+|protected\s+)?axiom\s`)
+
+// leanCode blanks Lean comments (`--`, nested `/- -/`) and string literals.
+func leanCode(src string) string {
+	b := []byte(src)
+	for i, depth := 0, 0; i < len(b); i++ {
+		switch {
+		case depth > 0 && strings.HasPrefix(src[i:], "-/"):
+			depth--
+			b[i], b[i+1] = ' ', ' '
+			i++
+		case strings.HasPrefix(src[i:], "/-"):
+			depth++
+			b[i], b[i+1] = ' ', ' '
+			i++
+		case depth > 0:
+			if b[i] != '\n' {
+				b[i] = ' '
+			}
+		case strings.HasPrefix(src[i:], "--"):
+			for ; i < len(b) && b[i] != '\n'; i++ {
+				b[i] = ' '
+			}
+		case b[i] == '"':
+			for b[i] = ' '; i+1 < len(b) && src[i+1] != '"'; i++ {
+				if src[i+1] == '\\' && i+2 < len(b) {
+					b[i+1] = ' '
+					i++
+				}
+				if b[i+1] != '\n' {
+					b[i+1] = ' '
+				}
+			}
+			if i+1 < len(b) {
+				i++
+				b[i] = ' '
+			}
+		}
+	}
+	return string(b)
+}
+
+// leanTableRow matches one entry of CheckAxioms.lean's checkedTheorems.
+var leanTableRow = regexp.MustCompile("premise\\s*:=\\s*\"([^\"]+)\",\\s*thmName\\s*:=\\s*`([\\w.]+),\\s*proofLevel\\s*:=\\s*\"([^\"]+)\",\\s*leanFile\\s*:=\\s*\"([^\"]+)\"")
+
+// leanTable reads the reviewed premise -> theorem table that check-axioms
+// runs over. The JSON manifest is generated from it, so a hand edit to the
+// JSON that pairs a premise with another theorem disagrees with it.
+func leanTable(manifestAbs, leanFile string) (map[string][3]string, error) {
+	src, err := resolveLeanSourcePath(manifestAbs, leanFile)
+	if err != nil {
+		return nil, err
+	}
+	table := filepath.Join(filepath.Dir(src), "CheckAxioms.lean")
+	raw, err := os.ReadFile(table)
+	if err != nil {
+		return nil, fmt.Errorf("read premise table: %w", err)
+	}
+	// Blank comments only: the table's values are string literals.
+	code := leanCode(strings.ReplaceAll(string(raw), `"`, "\x00"))
+	code = strings.ReplaceAll(code, "\x00", `"`)
+	rows := map[string][3]string{}
+	for _, m := range leanTableRow.FindAllStringSubmatch(code, -1) {
+		rows[m[1]] = [3]string{m[2], m[3], m[4]}
+	}
+	return rows, nil
 }
 
 // loadLeanManifest parses and strictly validates a Lean premise manifest.
@@ -191,6 +265,22 @@ func loadLeanManifest(path string) (map[string]leanTheoremEntry, error) {
 		}
 		if err := verifyLeanTheoremInSource(abs, entry.LeanFile, entry.LeanFileHash, entry.Theorem, fileCache); err != nil {
 			return nil, fmt.Errorf("lean manifest %s: premise %s: %w", path, entry.Premise, err)
+		}
+		table, err := leanTable(abs, entry.LeanFile)
+		if err != nil {
+			return nil, fmt.Errorf("lean manifest %s: premise %s: %w", path, entry.Premise, err)
+		}
+		row, ok := table[entry.Premise]
+		if ok && row[2] != entry.LeanFile {
+			a, errA := resolveLeanSourcePath(abs, row[2])
+			b, errB := resolveLeanSourcePath(abs, entry.LeanFile)
+			if errA == nil && errB == nil && sameFile(a, b) {
+				row[2] = entry.LeanFile
+			}
+		}
+		if !ok || row != [3]string{entry.Theorem, entry.ProofLevel, entry.LeanFile} {
+			return nil, fmt.Errorf("lean manifest %s: premise %s -> %s (%s, %s) is not the CheckAxioms.lean entry %v",
+				path, entry.Premise, entry.Theorem, entry.ProofLevel, entry.LeanFile, row)
 		}
 		byPremise[entry.Premise] = entry
 	}
@@ -485,4 +575,10 @@ func filterOutLean(unchecked, leanProved []string) []string {
 		}
 	}
 	return out
+}
+
+func sameFile(a, b string) bool {
+	sa, errA := os.Stat(a)
+	sb, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(sa, sb)
 }

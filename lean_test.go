@@ -63,6 +63,7 @@ func TestLeanManifestRejectsFabricatedTheoremAndModifiedLeanFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	goodHash := sha256Hex([]byte(leanSrc))
+	writeLeanTable(t, dir, "strings_HasPrefix", "GnoLean.real_thm", leanProofLevelLimb, leanFile)
 
 	writeM := func(name, thm, fileHash string) string {
 		p := filepath.Join(dir, name)
@@ -119,6 +120,7 @@ func TestLeanManifestDischargeAndStaleHashRejection(t *testing.T) {
 		t.Fatal(err)
 	}
 	leanHash := sha256Hex([]byte(leanSrc))
+	writeLeanTable(t, dir, "strings_HasPrefix", "GnoLean.spec_strings_HasPrefix", leanProofLevelLimb, leanPath)
 
 	targetSrc := `package p
 
@@ -140,6 +142,7 @@ func HasPrefixA(s string) bool {
 	}
 
 	writeManifest := func(hash, level string) {
+		writeLeanTable(t, dir, "strings_HasPrefix", "GnoLean.spec_strings_HasPrefix", level, leanPath)
 		m := leanManifest{
 			Schema:    leanManifestSchema,
 			Toolchain: "leanprover/lean4:v4.36.0",
@@ -249,5 +252,70 @@ func UsesExternal(s string) string {
 	}
 	if !strings.Contains(out, "strings_Repeat") {
 		t.Errorf("expected unmodeled stub strings_Repeat in needs output:\n%s", out)
+	}
+}
+
+// writeLeanTable writes a one-row CheckAxioms.lean beside the Lean source.
+func writeLeanTable(t *testing.T, dir, premise, thm, level, leanFile string) {
+	t.Helper()
+	src := "def checkedTheorems : List TheoremCheck := [\n" +
+		"  { premise := \"" + premise + "\", thmName := `" + thm + ", proofLevel := \"" + level + "\", leanFile := \"" + leanFile + "\" }\n]\n"
+	if err := os.WriteFile(filepath.Join(dir, "CheckAxioms.lean"), []byte(src), 0644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestLeanManifestRejectsUnprovedOrUnlistedTheorem: a theorem that exists only
+// in a comment, a file holding sorry/admit/axiom, and a manifest pairing a
+// premise with a theorem the reviewed table does not are all refused.
+func TestLeanManifestRejectsUnprovedOrUnlistedTheorem(t *testing.T) {
+	cases := []struct {
+		name, src, tableThm, want string
+	}{
+		{"ok", "theorem thm : True := trivial\n-- sorry in a comment\ndef s := \"sorry\"\n", "GnoLean.thm", ""},
+		{"block comment", "/-\ntheorem thm : False := by sorry\n-/\ntheorem other : True := trivial\n", "GnoLean.thm", "not declared"},
+		{"nested comment", "/- /- x -/\ntheorem thm : True := trivial -/\n", "GnoLean.thm", "not declared"},
+		{"line comment", "-- theorem thm : True := trivial\n", "GnoLean.thm", "not declared"},
+		{"sorry", "theorem thm : False := by sorry\n", "GnoLean.thm", "sorry"},
+		{"admit", "theorem thm : False := by admit\n", "GnoLean.thm", "admit"},
+		{"axiom", "axiom bad : False\ntheorem thm : False := bad\n", "GnoLean.thm", "axiom"},
+		{"swapped", "theorem thm : True := trivial\ntheorem other : True := trivial\n", "GnoLean.other", "CheckAxioms.lean"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			lf := filepath.Join(dir, "L.lean")
+			if err := os.WriteFile(lf, []byte(c.src), 0644); err != nil {
+				t.Fatal(err)
+			}
+			writeLeanTable(t, dir, "strings_Index", c.tableThm, leanProofLevelLimb, lf)
+			m := leanManifest{Schema: leanManifestSchema, Axioms: []string{"propext"},
+				Theorems: []leanTheoremEntry{{Premise: "strings_Index", Theorem: "GnoLean.thm",
+					ProofLevel: leanProofLevelLimb, LeanFile: lf, LeanFileHash: sha256Hex([]byte(c.src)),
+					StatementHash: "sha256:00", ClauseHash: "sha256:00"}}}
+			b, _ := json.Marshal(m)
+			mp := filepath.Join(dir, "m.json")
+			if err := os.WriteFile(mp, b, 0644); err != nil {
+				t.Fatal(err)
+			}
+			_, err := loadLeanManifest(mp)
+			switch {
+			case c.want == "" && err != nil:
+				t.Fatalf("want load, got %v", err)
+			case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+				t.Fatalf("want error containing %q, got %v", c.want, err)
+			}
+		})
+	}
+}
+
+// TestShippedLeanManifestLoads: the GnoSwap manifest agrees with its table.
+func TestShippedLeanManifestLoads(t *testing.T) {
+	m, err := loadLeanManifest("examples/gnoswap/lean_premises.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m) != 36 {
+		t.Errorf("got %d premises, want 36", len(m))
 	}
 }
