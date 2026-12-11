@@ -20,7 +20,8 @@
 //     * SetOnDistributionPctChangeCallback: Staker role
 //     * SetDefaultInitialPoolChecker: Pool role, non-nil checker
 //   - Halt safety & exact BPS math:
-//     * MintAndDistributeGns: halted ==> returns (0, false)
+//     * MintAndDistributeGns: halted ==> returns (0, false) and leaves left/last
+//       timestamps and every distributed/accumulated counter unchanged
 //     * calculateAmount: exact (amount * bptPct) / 10000 with overflow/range guards
 package emission
 
@@ -221,6 +222,9 @@ func setLeftGNSAmount(amount int64)
 func setLastExecutedTimestamp(timestamp int64)
 
 // @ ensures isHaltedEmission() ==> res0 == 0 && !res1
+// @ ensures isHaltedEmission() ==> leftGNSAmount == old(leftGNSAmount) && lastExecutedTimestamp == old(lastExecutedTimestamp)
+// @ ensures isHaltedEmission() ==> distributedToStaker == old(distributedToStaker) && distributedToDevOps == old(distributedToDevOps) && distributedToCommunityPool == old(distributedToCommunityPool) && distributedToGovStaker == old(distributedToGovStaker)
+// @ ensures isHaltedEmission() ==> accuDistributedToStaker == old(accuDistributedToStaker) && accuDistributedToDevOps == old(accuDistributedToDevOps) && accuDistributedToCommunityPool == old(accuDistributedToCommunityPool) && accuDistributedToGovStaker == old(accuDistributedToGovStaker)
 // @ ensures !isHaltedEmission() ==> res1
 func MintAndDistributeGns(cur realm) (int64, bool)
 
