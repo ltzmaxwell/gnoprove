@@ -67,7 +67,7 @@ Order matters: P0-1 first, because every later result is read through it.
 | [x] | P0-7 | B2 | `plumbing/h/h.gno` + `plumbing/hs/h4.spec.gno` | "verified 2 functions", contract dropped | A sidecar `// @` clause that attaches to no function is an error, not silence (`sidecarspec.go` `collectRawSpecAbove`). | h1–h4 each either attach or error; `hgood` still verifies |
 | [x] | P0-8 | B3 | `plumbing/b/b.gno` with `-func Good -output-json` | `"verdict":"verified"` while `Bad` is false | Any filtered run (`-func`, `-safety`, `-gate`) says so in every output: text, JSON, cert. The JSON gets a `scope` field; the text line says "verified N of M functions (filtered)". | JSON and text both show the filter |
 | [x] | P0-9 | B4 | `plumbing/lean/` | stub relabelled "proved in Lean 4" | A Lean manifest is a premise until Lean has actually been run on it; label "claimed in Lean, not checked" and keep it on PREMISES and in the cert (`lean.go:205-281`). | Fake manifest no longer removes a premise |
-| [ ] | P0-10 | B5 | `plumbing/c3/c.gno` | proves anything, both probes pass | Add a probe: each `assume` contract alone must be satisfiable (`vacuity.go:279-310`); `-strict-ai` also scans `-speclib` modules (`strictai.go`). | `ensures false` stub is reported as unsatisfiable |
+| [x] | P0-10 | B5 | `plumbing/c3/c.gno` | proves anything, both probes pass | Add a probe: each `assume` contract alone must be satisfiable (`vacuity.go:279-310`); `-strict-ai` also scans `-speclib` modules (`strictai.go`). | `ensures false` stub is reported as unsatisfiable |
 | [ ] | P0-11 | B6 | `plumbing/e/e.gno` with `-cert -safety`; `-recheck` | "PROVED … nothing assumed" | `-cert -safety` says contracts were not checked; `-gate` does not print "verified"; `-recheck` exits non-zero on FAILED and honours `-spec`. | Three tests, one per wording |
 
 **Phase exit:** every case above fails or is refused; each has a test in
@@ -164,3 +164,4 @@ proved.
 - 2026-12-14, P0-7, harden/P0-7: unattached `// @` clauses in `-spec` sidecar files now return a parse error with file and line instead of being silently dropped.
 - 2026-12-14, P0-8, harden/P0-8: filtered runs (-func, -safety, -gate) now report scope in JSON (`scope` + filtered `covered`), text (`verified N of M functions (filtered)` / `gate passed`), and cert (`safety-only` -> PARTIAL).
 - 2026-12-14, P0-9, harden/P0-9: Lean manifests are now labelled "claimed in Lean, not checked" and remain on PREMISES, cert, JSON, and needs reports (never discharging a premise).
+- 2026-12-14, P0-10, harden/P0-10: vacuity now probes every bodiless assume method and assume pure func contract for satisfiability (`(assume)` probes), and `-strict-ai` scans `-speclib` modules too.

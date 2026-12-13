@@ -44,13 +44,49 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		probes = append(probes, probe{name: name, start: start, assert: len(out) - 1})
 	}
 
+	type assumeMethod struct {
+		name     string
+		sigLine  string
+		requires []string
+	}
+	var assumedMethods []assumeMethod
+
 	const (
 		copying = iota
 		inContract
 		inBody
 	)
-	state, name, keep, depth := copying, "", false, 0
+	state, name, depth := copying, "", 0
+	var sigLine string
+	var reqLines, ensLines, decLines []string
+	var clauseKind string // "requires", "ensures", "decreases", ""
 	inComment := false
+
+	flushBodiless := func() {
+		if len(ensLines) == 0 {
+			// Stub with no ensures (only requires, or empty stub): probe in place.
+			out = append(out, sigLine)
+			start = len(out)
+			out = append(out, reqLines...)
+			out = append(out, decLines...)
+			body(name)
+		} else {
+			// Assumed contract with ensures: keep the bodiless declaration intact
+			// so M$assume can call it and check that requires && ensures is
+			// satisfiable, alongside M$pre for requires alone.
+			out = append(out, sigLine)
+			out = append(out, reqLines...)
+			out = append(out, ensLines...)
+			out = append(out, decLines...)
+			assumedMethods = append(assumedMethods, assumeMethod{
+				name:     name,
+				sigLine:  sigLine,
+				requires: append([]string(nil), reqLines...),
+			})
+		}
+		sigLine, reqLines, ensLines, decLines, clauseKind = "", nil, nil, nil, ""
+	}
+
 	for _, line := range strings.Split(vpr, "\n") {
 		switch state {
 		case inBody:
@@ -63,32 +99,55 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		case inContract:
 			switch {
 			case line == "{":
+				out = append(out, sigLine)
+				start = len(out)
+				out = append(out, reqLines...)
+				out = append(out, decLines...)
 				body(name)
+				sigLine, reqLines, ensLines, decLines, clauseKind = "", nil, nil, nil, ""
 				state, depth = inBody, 1
-			case clauseStarts(line, "requires"), clauseStarts(line, "decreases"):
-				out, keep = append(out, line), true
+			case clauseStarts(line, "returns"):
+				sigLine += " " + strings.TrimSpace(line)
+			case clauseStarts(line, "requires"):
+				reqLines = append(reqLines, line)
+				clauseKind = "requires"
+			case clauseStarts(line, "decreases"):
+				decLines = append(decLines, line)
+				clauseKind = "decreases"
 			case clauseStarts(line, "ensures"):
-				keep = false
+				ensLines = append(ensLines, line)
+				clauseKind = "ensures"
 			case !startsDeclaration(line):
-				// A clause continued onto the next line, kept or dropped
-				// with the clause it belongs to. Raw Viper the author wrote
-				// may continue at any indentation, column zero included.
-				if keep {
-					out = append(out, line)
+				// A clause continued onto the next line, kept with the clause
+				// it belongs to. Raw Viper the author wrote may continue at any
+				// indentation, column zero included.
+				switch clauseKind {
+				case "requires":
+					reqLines = append(reqLines, line)
+				case "decreases":
+					decLines = append(decLines, line)
+				case "ensures":
+					ensLines = append(ensLines, line)
 				}
 			default:
 				// no body: a method declared for something outside this
-				// file. Its contract is assumed, so a contradiction in it
-				// is the most dangerous kind.
-				body(name)
+				// file. Its contract is assumed, so a contradiction in either
+				// its requires or its ensures is the most dangerous kind.
+				flushBodiless()
+				if strings.HasPrefix(line, "method ") {
+					name = probeMethodName(line)
+					sigLine = line
+					state = inContract
+					continue
+				}
 				out = append(out, line)
 				state = copying
 			}
 		default:
 			if strings.HasPrefix(line, "method ") {
-				name, keep = probeMethodName(line), false
-				out = append(out, line)
-				start = len(out) // 1-based line of the signature
+				name = probeMethodName(line)
+				sigLine = line
+				reqLines, ensLines, decLines, clauseKind = nil, nil, nil, ""
 				state = inContract
 				continue
 			}
@@ -96,7 +155,65 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		}
 	}
 	if state == inContract {
-		body(name)
+		flushBodiless()
+	}
+	// Probes for assumed bodiless methods with ensures: check both requires
+	// alone ($pre) and requires && ensures together ($assume).
+	for _, am := range assumedMethods {
+		paramsRaw, paramNames, rets, ok := parseViperMethodSig(am.sigLine)
+		if !ok {
+			continue
+		}
+		start = len(out) + 1
+		out = append(out, "method "+am.name+"__vprobe_pre"+paramsRaw)
+		out = append(out, am.requires...)
+		body(am.name)
+
+		start = len(out) + 1
+		out = append(out, "method "+am.name+"__vprobe_assume"+paramsRaw)
+		out = append(out, am.requires...)
+		out = append(out, "{")
+		used := map[string]bool{}
+		for _, pn := range paramNames {
+			used[pn] = true
+		}
+		var retVars []string
+		for i, r := range rets {
+			rv := fmt.Sprintf("vp_ret_%d", i)
+			for used[rv] {
+				rv += "_"
+			}
+			used[rv] = true
+			out = append(out, fmt.Sprintf("  var %s: %s", rv, r[1]))
+			retVars = append(retVars, rv)
+		}
+		call := fmt.Sprintf("%s(%s)", am.name, strings.Join(paramNames, ", "))
+		if len(retVars) > 0 {
+			out = append(out, "  "+strings.Join(retVars, ", ")+" := "+call)
+		} else {
+			out = append(out, "  "+call)
+		}
+		out = append(out, "  assert false", "}")
+		probes = append(probes, probe{name: am.name + " (assume)", start: start, assert: len(out) - 1})
+	}
+	// Probes for bodiless assumed pure functions with ensures.
+	for _, af := range assumedPureFunctionDecls(vpr) {
+		start = len(out) + 1
+		out = append(out, "method "+af.name+"__vprobe_assume"+af.params)
+		out = append(out, af.requires...)
+		out = append(out, "{")
+		used := map[string]bool{}
+		for _, pn := range af.paramNames {
+			used[pn] = true
+		}
+		rv := "vp_ret_0"
+		for used[rv] {
+			rv += "_"
+		}
+		out = append(out, fmt.Sprintf("  var %s: %s", rv, af.retType))
+		out = append(out, fmt.Sprintf("  %s := %s(%s)", rv, af.name, strings.Join(af.paramNames, ", ")))
+		out = append(out, "  assert false", "}")
+		probes = append(probes, probe{name: af.name + " (assume)", start: start, assert: len(out) - 1})
 	}
 	// The pure functions the translator emitted: add each one's probe last,
 	// where no rewritten body can swallow it.
@@ -107,6 +224,168 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		body(d.name)
 	}
 	return strings.Join(out, "\n"), probes
+}
+
+// splitViperList splits a comma-separated Viper parameter/return list outside
+// square brackets (so `m: Map[Seq[Int], Int]` stays one entry).
+func splitViperList(s string) []string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil
+	}
+	var out []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '[', '(':
+			depth++
+		case ']', ')':
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	out = append(out, strings.TrimSpace(s[start:]))
+	return out
+}
+
+// parseViperMethodSig parses `method Name(p0: T0, ...) [returns (r0: U0, ...)]`.
+func parseViperMethodSig(sigLine string) (paramsRaw string, paramNames []string, rets [][2]string, ok bool) {
+	open := strings.IndexByte(sigLine, '(')
+	if open < 0 {
+		return "", nil, nil, false
+	}
+	closeAt := closeParen(sigLine, open+1)
+	if closeAt <= open {
+		return "", nil, nil, false
+	}
+	paramsRaw = sigLine[open:closeAt]
+	for _, p := range splitViperList(sigLine[open+1 : closeAt-1]) {
+		pname, _, cut := strings.Cut(p, ":")
+		if !cut {
+			return "", nil, nil, false
+		}
+		paramNames = append(paramNames, strings.TrimSpace(pname))
+	}
+	rest := strings.TrimSpace(sigLine[closeAt:])
+	if after, hasRet := strings.CutPrefix(rest, "returns"); hasRet {
+		ro := strings.IndexByte(after, '(')
+		if ro < 0 {
+			return "", nil, nil, false
+		}
+		rc := closeParen(after, ro+1)
+		if rc <= ro {
+			return "", nil, nil, false
+		}
+		for _, r := range splitViperList(after[ro+1 : rc-1]) {
+			rname, rtype, cut := strings.Cut(r, ":")
+			if !cut {
+				return "", nil, nil, false
+			}
+			rets = append(rets, [2]string{strings.TrimSpace(rname), strings.TrimSpace(rtype)})
+		}
+	}
+	return paramsRaw, paramNames, rets, true
+}
+
+type assumedPureFn struct {
+	name, params, retType string
+	paramNames            []string
+	requires              []string
+}
+
+var preludeBodilessFuncs = map[string]bool{
+	"viewInt": true, "viewBool": true, "viewStr": true, "viewRef": true,
+}
+
+// assumedPureFunctionDecls finds top-level bodiless `function` declarations
+// with `ensures` (i.e. `assume pure func` contracts), excluding prelude view
+// helpers.
+func assumedPureFunctionDecls(vpr string) []assumedPureFn {
+	var out []assumedPureFn
+	lines := strings.Split(vpr, "\n")
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		if !strings.HasPrefix(line, "function ") {
+			continue
+		}
+		open := strings.IndexByte(line, '(')
+		if open < 0 {
+			continue
+		}
+		closeAt := closeParen(line, open+1)
+		if closeAt <= open {
+			continue
+		}
+		name := strings.TrimSpace(line[len("function "):open])
+		if preludeBodilessFuncs[name] {
+			continue
+		}
+		after := strings.TrimSpace(line[closeAt:])
+		if !strings.HasPrefix(after, ":") {
+			continue
+		}
+		retType := strings.TrimSpace(strings.TrimPrefix(after, ":"))
+		if retType == "" || strings.Contains(retType, "{") {
+			continue
+		}
+		var paramNames []string
+		validParams := true
+		for _, p := range splitViperList(line[open+1 : closeAt-1]) {
+			pname, _, cut := strings.Cut(p, ":")
+			if !cut {
+				validParams = false
+				break
+			}
+			paramNames = append(paramNames, strings.TrimSpace(pname))
+		}
+		if !validParams {
+			continue
+		}
+		var reqs []string
+		hasEns, hasBody, keepReq := false, false, false
+		for j := i + 1; j < len(lines); j++ {
+			next := lines[j]
+			trimmed := strings.TrimSpace(next)
+			if strings.HasPrefix(trimmed, "{") {
+				hasBody = true
+				i = j
+				break
+			}
+			if startsDeclaration(next) {
+				i = j - 1
+				break
+			}
+			switch {
+			case strings.HasPrefix(trimmed, "requires"):
+				keepReq = true
+				reqs = append(reqs, next)
+			case strings.HasPrefix(trimmed, "ensures"):
+				keepReq = false
+				hasEns = true
+			case strings.HasPrefix(trimmed, "decreases"):
+				keepReq = false
+			default:
+				if keepReq {
+					reqs = append(reqs, next)
+				}
+			}
+			i = j
+		}
+		if !hasBody && hasEns {
+			out = append(out, assumedPureFn{
+				name:       name,
+				params:     line[open:closeAt],
+				retType:    retType,
+				paramNames: paramNames,
+				requires:   reqs,
+			})
+		}
+	}
+	return out
 }
 
 // pureEmitted lists the Viper names of the `// @ pure` declarations this file

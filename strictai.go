@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -59,6 +60,19 @@ func checkStrictAI(paths []string, t *translator, partial bool) []strictViolatio
 			out = append(out, scanStrictAISource(p, string(b))...)
 		}
 	}
+	if strings.TrimSpace(userSpeclib) != "" {
+		_ = filepath.WalkDir(userSpeclib, func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".spec") {
+				return nil
+			}
+			b, rerr := os.ReadFile(p)
+			if rerr != nil {
+				return nil
+			}
+			out = append(out, scanStrictAISpeclib(p, string(b))...)
+			return nil
+		})
+	}
 	if t != nil {
 		for _, fn := range t.assumed {
 			out = append(out, strictViolation{
@@ -68,9 +82,10 @@ func checkStrictAI(paths []string, t *translator, partial bool) []strictViolatio
 				Hint:    "Remove the assume marker so the function body is verified.",
 			})
 		}
-		// Belt-and-suspenders: catch any raw/ghost assume or inhale recorded in premises.
+		// Belt-and-suspenders: catch any raw/ghost assume, inhale, axiom, or domain recorded in premises.
 		for _, pr := range t.premises {
 			if strings.HasSuffix(pr, "(raw assume)") || strings.HasSuffix(pr, "(raw inhale)") ||
+				strings.HasSuffix(pr, "(raw axiom)") || strings.HasSuffix(pr, "(raw domain)") ||
 				strings.HasSuffix(pr, "(assume)") || strings.HasSuffix(pr, "(inhale)") {
 				already := false
 				for _, v := range out {
@@ -195,6 +210,51 @@ func scanStrictAISource(path, src string) []strictViolation {
 					break
 				}
 			}
+		}
+	}
+	return out
+}
+
+// scanStrictAISpeclib inspects a user -speclib `.spec` module (which holds
+// ghost-block text without `/*@ ... @*/` wrappers) for disallowed escape
+// hatches under -strict-ai.
+func scanStrictAISpeclib(path, src string) []strictViolation {
+	var out []strictViolation
+	for i, line := range strings.Split(src, "\n") {
+		lineNo := i + 1
+		code := strings.TrimSpace(stripViperComments(line))
+		if code == "" {
+			continue
+		}
+		if strings.HasPrefix(code, "assume func ") || strings.HasPrefix(code, "assume pure func ") ||
+			strings.Contains(code, " assume func ") || strings.Contains(code, " assume pure func ") {
+			out = append(out, strictViolation{
+				File:    path,
+				Line:    lineNo,
+				Rule:    "no_local_assume_func",
+				Message: "`assume func` in user -speclib module is disallowed under -strict-ai",
+				Hint:    "Use a shipped specification module instead of supplying unverified axioms via -speclib.",
+			})
+			continue
+		}
+		if strings.HasPrefix(code, "raw ") || strings.Contains(code, "/*@raw") {
+			out = append(out, strictViolation{
+				File:    path,
+				Line:    lineNo,
+				Rule:    "no_raw_viper",
+				Message: "raw Viper in user -speclib module is disallowed under -strict-ai",
+				Hint:    "Remove raw Viper from user -speclib modules under -strict-ai.",
+			})
+			continue
+		}
+		if kw := rawAssumeKeyword(code); kw != "" {
+			out = append(out, strictViolation{
+				File:    path,
+				Line:    lineNo,
+				Rule:    "no_raw_viper",
+				Message: fmt.Sprintf("unverified `%s` in user -speclib module is disallowed under -strict-ai", kw),
+				Hint:    "Remove unverified assumptions/axioms from user -speclib modules under -strict-ai.",
+			})
 		}
 	}
 	return out

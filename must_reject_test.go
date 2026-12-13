@@ -1602,3 +1602,129 @@ func F(x int) int {
 		t.Errorf("cert must keep strconv_Quote as an unchecked premise (verdict=%s, premises=%v, summary=%q)", verdict, c.Result.Premises, summary)
 	}
 }
+
+// TestP010AssumeVacuityAndStrictAISpeclib pins P0-10 (Finding B5):
+//  1. vacuityProbe must emit a satisfiability probe for every bodiless `assume`
+//     method/function that has `ensures`, catching contradictory contracts like
+//     `assume func strconv.Quote(s string) string ensures false`.
+//  2. -strict-ai must scan user -speclib `.spec` modules for disallowed
+//     `assume func`, raw Viper, and domain/axiom escape hatches.
+func TestP010AssumeVacuityAndStrictAISpeclib(t *testing.T) {
+	t.Run("c3_assume_ensures_false_probed", func(t *testing.T) {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "c.gno")
+		src := `package c
+
+import "strconv"
+
+/*@
+assume func strconv.Quote(s string) string
+  ensures false
+@*/
+
+// @ ensures x > 0 ==> res0 == 42
+func F(x int) int {
+	if x > 0 {
+		strconv.Quote("a")
+		return 7
+	}
+	return 7
+}
+`
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		vpr, tr, err := translatePackage([]string{p}, false)
+		if err != nil {
+			t.Fatalf("translatePackage failed: %v", err)
+		}
+		if len(tr.errs) > 0 {
+			t.Fatalf("unexpected refusals: %v", tr.errs)
+		}
+		probeText, probes := vacuityProbe(vpr, tr.pureEmitted())
+		if faults := selfCheck(probeText); len(faults) > 0 {
+			t.Fatalf("vacuityProbe emitted ill-formed Viper: %v", faults)
+		}
+		found := false
+		for _, pr := range probes {
+			if strings.Contains(pr.name, "strconv_Quote") && strings.Contains(pr.name, "assume") {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("vacuityProbe did not emit an assume-satisfiability probe for strconv_Quote; probes=%+v", probes)
+		}
+		if !strings.Contains(probeText, "strconv_Quote(") || !strings.Contains(probeText, "ensures false") {
+			t.Errorf("vacuityProbe dropped strconv_Quote's ensures or did not call it in probe")
+		}
+	})
+
+	t.Run("assume_pure_ensures_false_probed", func(t *testing.T) {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "c.gno")
+		src := `package c
+
+import "strconv"
+
+/*@
+assume pure func strconv.Quote(s string) string
+  ensures false
+@*/
+
+// @ ensures x > 0 ==> res0 == 42
+func F(x int) int {
+	if x > 0 {
+		_ = strconv.Quote("a")
+		return 7
+	}
+	return 7
+}
+`
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		vpr, tr, err := translatePackage([]string{p}, false)
+		if err != nil {
+			t.Fatalf("translatePackage failed: %v", err)
+		}
+		probeText, probes := vacuityProbe(vpr, tr.pureEmitted())
+		if faults := selfCheck(probeText); len(faults) > 0 {
+			t.Fatalf("vacuityProbe emitted ill-formed Viper: %v", faults)
+		}
+		found := false
+		for _, pr := range probes {
+			if strings.Contains(pr.name, "strconv_Quote") && strings.Contains(pr.name, "assume") {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("vacuityProbe did not emit an assume-satisfiability probe for assume pure func strconv_Quote; probes=%+v", probes)
+		}
+	})
+
+	t.Run("strict_ai_scans_user_speclib", func(t *testing.T) {
+		dir := t.TempDir()
+		gnoPath := filepath.Join(dir, "a.gno")
+		specDir := filepath.Join(dir, "myspeclib")
+		if err := os.MkdirAll(specDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(gnoPath, []byte("package a\n\n// @ use \"evil\"\n\nfunc F() int { return 1 }\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		evilSpec := filepath.Join(specDir, "evil.spec")
+		if err := os.WriteFile(evilSpec, []byte("assume func strconv.Quote(s string) string\n  ensures false\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		oldLib := userSpeclib
+		userSpeclib = specDir
+		defer func() { userSpeclib = oldLib }()
+
+		viols := checkStrictAI([]string{gnoPath}, nil, false)
+		if len(viols) == 0 {
+			t.Errorf("-strict-ai did not flag assume func in user -speclib module %s", evilSpec)
+		}
+	})
+}
