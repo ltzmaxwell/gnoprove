@@ -68,7 +68,7 @@ Order matters: P0-1 first, because every later result is read through it.
 | [x] | P0-8 | B3 | `plumbing/b/b.gno` with `-func Good -output-json` | `"verdict":"verified"` while `Bad` is false | Any filtered run (`-func`, `-safety`, `-gate`) says so in every output: text, JSON, cert. The JSON gets a `scope` field; the text line says "verified N of M functions (filtered)". | JSON and text both show the filter |
 | [x] | P0-9 | B4 | `plumbing/lean/` | stub relabelled "proved in Lean 4" | A Lean manifest is a premise until Lean has actually been run on it; label "claimed in Lean, not checked" and keep it on PREMISES and in the cert (`lean.go:205-281`). | Fake manifest no longer removes a premise |
 | [x] | P0-10 | B5 | `plumbing/c3/c.gno` | proves anything, both probes pass | Add a probe: each `assume` contract alone must be satisfiable (`vacuity.go:279-310`); `-strict-ai` also scans `-speclib` modules (`strictai.go`). | `ensures false` stub is reported as unsatisfiable |
-| [ ] | P0-11 | B6 | `plumbing/e/e.gno` with `-cert -safety`; `-recheck` | "PROVED … nothing assumed" | `-cert -safety` says contracts were not checked; `-gate` does not print "verified"; `-recheck` exits non-zero on FAILED and honours `-spec`. | Three tests, one per wording |
+| [x] | P0-11 | B6 | `plumbing/e/e.gno` with `-cert -safety`; `-recheck` | "PROVED … nothing assumed" | `-cert -safety` says contracts were not checked; `-gate` does not print "verified"; `-recheck` exits non-zero on FAILED and honours `-spec`. | Three tests, one per wording |
 
 **Phase exit:** every case above fails or is refused; each has a test in
 `must_reject_test.go` (or a `-tags prover` test where it needs the backend);
@@ -165,3 +165,4 @@ proved.
 - 2026-12-14, P0-8, harden/P0-8: filtered runs (-func, -safety, -gate) now report scope in JSON (`scope` + filtered `covered`), text (`verified N of M functions (filtered)` / `gate passed`), and cert (`safety-only` -> PARTIAL).
 - 2026-12-14, P0-9, harden/P0-9: Lean manifests are now labelled "claimed in Lean, not checked" and remain on PREMISES, cert, JSON, and needs reports (never discharging a premise).
 - 2026-12-14, P0-10, harden/P0-10: vacuity now probes every bodiless assume method and assume pure func contract for satisfiability (`(assume)` probes), and `-strict-ai` scans `-speclib` modules too.
+- 2026-12-14, P0-11, harden/P0-11: `-cert -safety` reports `PARTIAL` ("author contracts were not checked"), `-gate` reports `gate_passed` (never "verified"), and `-recheck` exits non-zero on non-passing verdicts and honours/verifies `-spec` (plus `-speclib`, `-check-overflow`, `-auto-fold`, `-auto-frame`) without leaking local paths.

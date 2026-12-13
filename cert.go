@@ -68,14 +68,17 @@ type certPackage struct {
 }
 
 // certPackageFor records the source of a certificate: the command-line
-// paths, the canonical hash over them, and each file's hash.
+// paths, the canonical hash over them (plus any attached -spec files), and
+// each file's hash.
 func certPackageFor(pkgPath, scope string, paths []string) certPackage {
+	hashPaths := append([]string{}, paths...)
+	hashPaths = append(hashPaths, splitSpecList(sidecarSpecFlag)...)
 	return certPackage{
 		Path:    pkgPath,
 		Source:  append([]string{}, paths...),
 		Scope:   scope,
-		SrcHash: hashFiles(paths),
-		Files:   fileHashes(paths),
+		SrcHash: hashFiles(hashPaths),
+		Files:   fileHashes(hashPaths),
 	}
 }
 
@@ -325,8 +328,56 @@ func newCert(engine, z3dir, pkgPath, scope string, paths, args []string) *cert {
 }
 
 // pathFlags are main.go's flags whose value is a file or directory.
-var pathFlags = map[string]bool{"z3": true, "speclib": true, "realms": true, "o": true, "cert": true,
-	"report": true, "errors": true, "recheck": true, "callargs": true, "replay": true}
+var pathFlags = map[string]bool{
+	"z3": true, "speclib": true, "spec": true, "realms": true, "o": true, "cert": true,
+	"report": true, "errors": true, "recheck": true, "callargs": true, "replay": true,
+	"lean-manifest": true, "report-md": true, "config": true, "emit-spec": true,
+	"gno": true, "lean-dir": true, "emit-lean-manifest": true,
+}
+
+func splitSpecList(val string) []string {
+	var out []string
+	for _, p := range strings.Split(val, ",") {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func specArgDigest(val string) string {
+	ps := splitSpecList(val)
+	if len(ps) == 1 {
+		return localDigest(ps[0])
+	}
+	h := sha256.New()
+	for _, p := range ps {
+		fmt.Fprintf(h, "%s\n", localDigest(p))
+	}
+	return "<local>@sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+func certArgValue(args []string, target string) (string, bool) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		name, val, eq := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if name != target {
+			continue
+		}
+		if eq {
+			return val, true
+		}
+		if i+1 < len(args) {
+			return args[i+1], true
+		}
+		return "true", true
+	}
+	return "", false
+}
 
 // claimArgs drops -z3 (backend.z3 names the solver) and replaces every other
 // absolute path-flag value by a content digest: a published certificate keeps
@@ -348,6 +399,19 @@ func claimArgs(args []string) []string {
 		}
 		switch {
 		case name == "z3":
+		case name == "spec":
+			hasAbs := false
+			for _, p := range splitSpecList(val) {
+				if filepath.IsAbs(p) {
+					hasAbs = true
+					break
+				}
+			}
+			if hasAbs {
+				out = append(out, "-spec="+specArgDigest(val))
+			} else {
+				out = append(out, kept...)
+			}
 		case filepath.IsAbs(val):
 			out = append(out, "-"+name+"="+localDigest(val))
 		default:
@@ -547,9 +611,76 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 			strings.TrimPrefix(want.Schema, "gnoprove/cert/"), strings.Join(skip, ", "), reason)
 	}
 
+	// Honour -spec, -speclib, and semantic verification flags recorded in the
+	// certificate; reject missing or mismatched -spec/-speclib before running.
+	defer func(prevSpec, prevLib string, prevOverflow, prevFold, prevFrame bool) {
+		sidecarSpecFlag = prevSpec
+		userSpeclib = prevLib
+		checkOverflow = prevOverflow
+		autoFold = prevFold
+		autoFrame = prevFrame
+	}(sidecarSpecFlag, userSpeclib, checkOverflow, autoFold, autoFrame)
+
+	wantSpec, hasWantSpec := certArgValue(want.Prover.Args, "spec")
+	gotSpec := strings.TrimSpace(sidecarSpecFlag)
+	if hasWantSpec {
+		if gotSpec == "" {
+			if strings.HasPrefix(wantSpec, "<local>@sha256:") {
+				fmt.Printf("SPEC DIFFERS: certificate was produced with -spec=%s; pass -spec <file> to recheck\n", wantSpec)
+				return 1
+			}
+			for _, p := range splitSpecList(wantSpec) {
+				if _, err := os.Stat(p); err != nil {
+					fmt.Printf("SPEC DIFFERS: certificate records -spec=%s (%v)\n", wantSpec, err)
+					return 1
+				}
+			}
+			sidecarSpecFlag = wantSpec
+		} else if strings.HasPrefix(wantSpec, "<local>@sha256:") {
+			if gotDig := specArgDigest(gotSpec); gotDig != wantSpec {
+				fmt.Printf("SPEC DIFFERS: certificate records -spec=%s, got %s\n", wantSpec, gotDig)
+				return 1
+			}
+		} else if wantSpec != gotSpec && specArgDigest(gotSpec) != specArgDigest(wantSpec) {
+			fmt.Printf("SPEC DIFFERS: certificate records -spec=%s, got -spec=%s\n", wantSpec, gotSpec)
+			return 1
+		}
+	} else if gotSpec != "" {
+		fmt.Printf("SPEC DIFFERS: certificate was produced without -spec, but -spec=%s was given\n", gotSpec)
+		return 1
+	}
+
+	wantLib, hasWantLib := certArgValue(want.Prover.Args, "speclib")
+	gotLib := strings.TrimSpace(userSpeclib)
+	if hasWantLib {
+		if gotLib == "" {
+			if strings.HasPrefix(wantLib, "<local>@sha256:") {
+				fmt.Printf("SPECLIB DIFFERS: certificate was produced with -speclib=%s; pass -speclib <dir> to recheck\n", wantLib)
+				return 1
+			}
+			userSpeclib = wantLib
+		} else if strings.HasPrefix(wantLib, "<local>@sha256:") {
+			if gotDig := localDigest(gotLib); gotDig != wantLib {
+				fmt.Printf("SPECLIB DIFFERS: certificate records -speclib=%s, got %s\n", wantLib, gotDig)
+				return 1
+			}
+		}
+	}
+	if v, ok := certArgValue(want.Prover.Args, "check-overflow"); ok && v == "true" {
+		checkOverflow = true
+	}
+	if v, ok := certArgValue(want.Prover.Args, "auto-fold"); ok && v == "true" {
+		autoFold = true
+	}
+	if v, ok := certArgValue(want.Prover.Args, "auto-frame"); ok && v == "true" {
+		autoFrame = true
+	}
+
 	paths, err := inputFiles(input)
 	check(err)
-	if got := hashFiles(paths); got != want.Package.SrcHash {
+	hashPaths := append([]string{}, paths...)
+	hashPaths = append(hashPaths, splitSpecList(sidecarSpecFlag)...)
+	if got := hashFiles(hashPaths); got != want.Package.SrcHash {
 		fmt.Printf("SOURCE DIFFERS: certificate is for %s, %s hashes to %s\n",
 			want.Package.SrcHash, input, got)
 		return 1
@@ -602,6 +733,10 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 			return 1
 		}
 		fmt.Printf("backends agree (silicon record vs carbon): %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
+		switch got.Result.Verdict {
+		case verdictFailed, verdictVacuous, verdictNothing, verdictInconclusive:
+			return 1
+		}
 		return 0
 	}
 
@@ -613,6 +748,10 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		return 1
 	}
 	fmt.Printf("reproduced: %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
+	switch got.Result.Verdict {
+	case verdictFailed, verdictVacuous, verdictNothing, verdictInconclusive:
+		return 1
+	}
 	return 0
 }
 
