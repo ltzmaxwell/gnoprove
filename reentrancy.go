@@ -1589,6 +1589,11 @@ func (t *translator) findInitEscapes(files []*gnolang.FileNode, srcs [][]string,
 					}
 					g := ""
 					switch x := n.(type) {
+					case *gnolang.FuncLitExpr:
+						if len(t.invariants) > 0 {
+							t.errorf(x.GetSpan(), "a function literal in a package-level variable initializer is unsupported under a package invariant: lift it into a named function or assign it in init()")
+							return n, gnolang.TRANS_SKIP
+						}
 					case *gnolang.NameExpr:
 						g = t.ownFuncValue(x)
 						if g == "" && t.globalFuncValue(x) {

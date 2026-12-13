@@ -892,3 +892,172 @@ func Outer(x int) int {
 		}
 	})
 }
+
+// TestP04EscapingFuncLitOwesInvariant pins P0-4 (Finding A4): any function
+// literal that leaves the package (returned, stored in a global/slice/map,
+// passed out, initialized in a package var, or passed through an own helper
+// that hands it out) must owe the realm/package invariant like an exported
+// entry, and join the escaping entries for re-entrancy reachability.
+func TestP04EscapingFuncLitOwesInvariant(t *testing.T) {
+	translate := func(t *testing.T, src string) (string, *translator) {
+		t.Helper()
+		dir := t.TempDir()
+		p := filepath.Join(dir, "a.gno")
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		vpr, tr, err := translatePackage([]string{p}, false)
+		if err != nil {
+			t.Fatalf("translatePackage failed: %v", err)
+		}
+		return vpr, tr
+	}
+	methodHead := func(vpr, name string) string {
+		idx := strings.Index(vpr, "method "+name+"(")
+		if idx < 0 {
+			return ""
+		}
+		rest := vpr[idx:]
+		if body := strings.Index(rest, "\n{"); body >= 0 {
+			return rest[:body]
+		}
+		return rest
+	}
+
+	// 1. Exact lang/e2 shape: returned function literal mutates invariant global.
+	t.Run("e2_returned_lit", func(t *testing.T) {
+		src := `package a
+
+// @ invariant n >= 0
+var n int
+
+func Hook() func() {
+	return func() {
+		n = -1
+	}
+}
+
+// @ ensures result >= 0
+func Read() int {
+	return n
+}
+`
+		vpr, tr := translate(t, src)
+		if len(tr.errs) > 0 {
+			return // refusal is acceptable
+		}
+		head := methodHead(vpr, "lit1")
+		if !strings.Contains(head, "ensures globals().glob_n >= 0") &&
+			!strings.Contains(head, "ensures  globals().glob_n >= 0") {
+			t.Errorf("escaping lit1 does not owe invariant n >= 0:\n%s", head)
+		}
+	})
+
+	// 2. Stored in a package-level variable (assigned in a function).
+	t.Run("stored_in_global", func(t *testing.T) {
+		src := `package a
+
+// @ invariant n >= 0
+var n int
+var cb func()
+
+func Arm() {
+	cb = func() { n = -1 }
+}
+
+// @ ensures result >= 0
+func Read() int { return n }
+`
+		vpr, tr := translate(t, src)
+		if len(tr.errs) > 0 {
+			return
+		}
+		head := methodHead(vpr, "lit1")
+		if !strings.Contains(head, "ensures globals().glob_n >= 0") &&
+			!strings.Contains(head, "ensures  globals().glob_n >= 0") {
+			t.Errorf("stored lit1 does not owe invariant n >= 0:\n%s", head)
+		}
+	})
+
+	// 3. Initialized in a package-level var initializer.
+	t.Run("pkg_var_init_lit", func(t *testing.T) {
+		src := `package a
+
+// @ invariant n >= 0
+var n int
+var cb = func() { n = -1 }
+
+// @ ensures result >= 0
+func Read() int { return n }
+`
+		vpr, tr := translate(t, src)
+		if len(tr.errs) > 0 {
+			return
+		}
+		head := methodHead(vpr, "lit1")
+		if !strings.Contains(head, "ensures globals().glob_n >= 0") &&
+			!strings.Contains(head, "ensures  globals().glob_n >= 0") {
+			t.Errorf("pkg-var-init lit1 does not owe invariant n >= 0:\n%s", head)
+		}
+	})
+
+	// 4. Passed out via an own helper that returns it.
+	t.Run("escaped_via_own_helper", func(t *testing.T) {
+		src := `package a
+
+// @ invariant n >= 0
+var n int
+
+func id(f func()) func() { return f }
+
+func Hook() func() {
+	return id(func() { n = -1 })
+}
+
+// @ ensures result >= 0
+func Read() int { return n }
+`
+		vpr, tr := translate(t, src)
+		if len(tr.errs) > 0 {
+			return
+		}
+		head := methodHead(vpr, "lit1")
+		if !strings.Contains(head, "ensures globals().glob_n >= 0") &&
+			!strings.Contains(head, "ensures  globals().glob_n >= 0") {
+			t.Errorf("helper-escaped lit1 does not owe invariant n >= 0:\n%s", head)
+		}
+	})
+
+	// 5. Re-entrancy reachability: an escaped literal mutating a global must be
+	// visible to dynamic calls in other functions even without an invariant.
+	t.Run("escaped_lit_reentrancy", func(t *testing.T) {
+		src := `package a
+
+var secret int
+
+func Hook() func() {
+	return func() { secret = 99 }
+}
+
+// @ ensures secret == old(secret)
+func F(cb func()) {
+	cb()
+}
+`
+		vpr, tr := translate(t, src)
+		if len(tr.errs) > 0 {
+			return
+		}
+		idx := strings.Index(vpr, "method F(")
+		if idx < 0 {
+			t.Fatalf("method F missing:\n%s", vpr)
+		}
+		body := vpr[idx:]
+		if next := strings.Index(body[1:], "\nmethod "); next >= 0 {
+			body = body[:next+1]
+		}
+		if !strings.Contains(body, "exhale acc(globals().glob_secret") {
+			t.Errorf("F does not havoc secret despite escaped lit1 mutating it:\n%s", body)
+		}
+	})
+}
