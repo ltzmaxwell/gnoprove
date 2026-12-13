@@ -187,10 +187,9 @@ func buildJSONReport(input, vprPath, vpr string, t *translator, paths []string, 
 		Latches:     t.latchReport(vpr),
 	}
 	untested, tested := splitPremises(t.premises, t.oracleChecked)
-	leanProved := append([]string{}, t.leanChecked...)
-	untested = filterOutLean(untested, leanProved)
-	if len(leanProved) > 0 || len(tested) > 0 || len(untested) > 0 {
-		r.Premises = &jsonPremises{Lean: leanProved, Tested: tested, Untested: untested}
+	leanClaimed := append([]string{}, t.leanChecked...)
+	if len(leanClaimed) > 0 || len(tested) > 0 || len(untested) > 0 {
+		r.Premises = &jsonPremises{Lean: leanClaimed, Tested: tested, Untested: untested}
 	}
 	return r
 }

@@ -908,20 +908,19 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		if oracleReadRuns(src) {
 			t.readsChecked = append(t.readsChecked, name)
 		}
-	case func() bool {
-		lvl, ok := leanProves(name, src)
-		if ok {
+	case oracleRuns(src):
+		t.oracleChecked = append(t.oracleChecked, name)
+	default:
+		// A Lean manifest is an unchecked claim until Lean is actually run on
+		// it: record the claim for labelling, and keep name in t.premises so
+		// neither PREMISES nor cert/JSON drops it as discharged.
+		if lvl, ok := leanProves(name, src); ok {
 			t.leanChecked = append(t.leanChecked, name)
 			if t.leanCheckedLvl == nil {
 				t.leanCheckedLvl = map[string]string{}
 			}
 			t.leanCheckedLvl[name] = lvl
 		}
-		return ok
-	}():
-	case oracleRuns(src):
-		t.oracleChecked = append(t.oracleChecked, name)
-	default:
 		t.premises = append(t.premises, name)
 	}
 	if pure {
