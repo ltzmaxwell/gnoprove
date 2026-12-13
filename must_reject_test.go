@@ -1262,3 +1262,94 @@ func F(x int) int {
 		}
 	})
 }
+
+// TestP07SidecarUnattachedError pins P0-7 (Finding B2): a sidecar `// @` clause
+// that attaches to no declaration (e.g. separated by a doc comment as in h1/h4,
+// trailing at EOF, or a non-slot clause above a var) must return an error
+// rather than being silently dropped; h2/h3 attach and hgood stays clean.
+func TestP07SidecarUnattachedError(t *testing.T) {
+	run := func(t *testing.T, specSrc string) (string, *translator) {
+		t.Helper()
+		dir := t.TempDir()
+		target := filepath.Join(dir, "h.gno")
+		spec := filepath.Join(dir, "h.spec.gno")
+		targetSrc := "package h\n\nfunc Bad(x int) int {\n\treturn x\n}\n\nfunc Other(x int) int {\n\treturn x\n}\n"
+		if err := os.WriteFile(target, []byte(targetSrc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(spec, []byte(specSrc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		orig := sidecarSpecFlag
+		sidecarSpecFlag = spec
+		defer func() { sidecarSpecFlag = orig }()
+		vpr, tr, err := translatePackage([]string{target}, false)
+		if err != nil {
+			t.Fatalf("translatePackage failed: %v", err)
+		}
+		return vpr, tr
+	}
+
+	// h4: doc comment between // @ and func Bad — must error (or attach to Bad).
+	t.Run("h4_doc_comment_between_spec_and_func", func(t *testing.T) {
+		spec := "package h\n\n// @ ensures res0 == x+1\n// Bad returns its argument plus one.\nfunc Bad(x int) int\n"
+		vpr, tr := run(t, spec)
+		if len(tr.errs) == 0 && !strings.Contains(vpr, "ensures res0 == x + 1") {
+			t.Errorf("h4: sidecar contract was silently dropped (no error and not attached):\n%s", vpr)
+		}
+	})
+
+	// h1: doc comment above Bad plus blank line between clauses above Other.
+	t.Run("h1_doc_comment_and_other", func(t *testing.T) {
+		spec := "package h\n\n// @ ensures res0 == x+1\n// Bad returns its argument plus one.\nfunc Bad(x int) int\n\n// @ ensures res0 == x+5\n\n// @ requires x > 0\nfunc Other(x int) int\n"
+		vpr, tr := run(t, spec)
+		if len(tr.errs) == 0 && !strings.Contains(vpr, "ensures res0 == x + 1") {
+			t.Errorf("h1: sidecar contract for Bad was silently dropped:\n%s", vpr)
+		}
+	})
+
+	// h2: attaches cleanly to Bad.
+	t.Run("h2_attaches", func(t *testing.T) {
+		spec := "package h\n\n// @ ensures res0 == x+1\nfunc Bad(x int) int\n"
+		vpr, tr := run(t, spec)
+		if len(tr.errs) > 0 || !strings.Contains(vpr, "ensures res0 == x + 1") {
+			t.Errorf("h2: expected clean attach, errs=%v", tr.errs)
+		}
+	})
+
+	// h3: mismatched param name attaches (or errors), never silently dropped.
+	t.Run("h3_mismatched_param", func(t *testing.T) {
+		spec := "package h\n\n// @ ensures res0 == y+1\nfunc Bad(y int, z string) (int, error)\n"
+		vpr, tr := run(t, spec)
+		if len(tr.errs) == 0 && !strings.Contains(vpr, "ensures res0 == y + 1") {
+			t.Errorf("h3: sidecar contract was silently dropped:\n%s", vpr)
+		}
+	})
+
+	// Trailing orphan // @ clause at EOF must error.
+	t.Run("orphan_at_eof", func(t *testing.T) {
+		spec := "package h\n\n// @ ensures res0 == x\nfunc Bad(x int) int\n\n// @ ensures res0 == 999\n"
+		_, tr := run(t, spec)
+		if len(tr.errs) == 0 {
+			t.Errorf("orphan // @ clause at EOF was silently ignored")
+		}
+	})
+
+	// Non-slot // @ clause above a var must error.
+	t.Run("non_slot_above_var", func(t *testing.T) {
+		spec := "package h\n\n// @ ensures x == 1\nvar x int\n"
+		_, tr := run(t, spec)
+		if len(tr.errs) == 0 {
+			t.Errorf("non-slot // @ clause above var was silently ignored")
+		}
+	})
+
+	// hgood: clean sidecar attaches with zero errors.
+	t.Run("hgood_clean", func(t *testing.T) {
+		spec := "package h\n\n// @ ensures res0 == x\nfunc Bad(x int) int\n"
+		vpr, tr := run(t, spec)
+		if len(tr.errs) > 0 || !strings.Contains(vpr, "ensures res0 == x") {
+			t.Errorf("hgood: expected clean attach with zero errors, errs=%v", tr.errs)
+		}
+	})
+}
