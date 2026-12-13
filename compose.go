@@ -142,7 +142,7 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 			}
 			// Collect inline + sidecar clauses.
 			line := fset.Position(fd.Pos()).Line
-			clauses := collectRawSpecAbove(pf.lines, line, true)
+			clauses, _ := collectRawSpecAbove(pf.lines, line, true)
 			key := astFuncDeclKey(fd)
 			if sc, ok := sidecarFuncs[key]; ok {
 				clauses = append(clauses, sc...)
