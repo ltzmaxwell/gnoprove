@@ -1728,3 +1728,353 @@ func F(x int) int {
 		}
 	})
 }
+
+// TestP011CertSafetyWording pins P0-11 (Finding B6, wording 1): `-cert -safety`
+// drops author contracts by design, so its certificate must say contracts were
+// not checked and must never claim PROVED / "nothing assumed".
+func TestP011CertSafetyWording(t *testing.T) {
+	dir := t.TempDir()
+	gnoPath := filepath.Join(dir, "e.gno")
+	src := "package e\n\n// @ ensures res0 == x+1\nfunc Bad(x int) int {\n\treturn x\n}\n"
+	if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, tr, err := translatePackage([]string{gnoPath}, true)
+	if err != nil {
+		t.Fatalf("translatePackage(safety=true) failed: %v", err)
+	}
+	target := filepath.Join(dir, "e.vpr")
+	if err := os.WriteFile(target, []byte(vpr), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	oldProver := runProver
+	oldNoCache := noCache
+	noCache = true
+	defer func() {
+		runProver = oldProver
+		noCache = oldNoCache
+	}()
+	runProver = mockProverPassAndSatisfiable(dir)
+
+	c := emitCert("silicon", gnoPath, target, "", "gno.land/p/e", false, true, []string{gnoPath}, tr, vpr, []string{"-safety=true"})
+	if c.Result.Verdict == verdictProved {
+		t.Errorf("-cert -safety claimed %s (summary: %q)", c.Result.Verdict, c.Result.Summary)
+	}
+	if !strings.Contains(c.Package.Scope, "safety-only") {
+		t.Errorf("-cert -safety scope = %q, want safety-only", c.Package.Scope)
+	}
+	if !strings.Contains(c.Result.Summary, "author contracts were not checked") {
+		t.Errorf("-cert -safety summary %q does not state author contracts were not checked", c.Result.Summary)
+	}
+	if strings.Contains(c.Result.Summary, "nothing assumed") {
+		t.Errorf("-cert -safety summary %q must not say nothing assumed", c.Result.Summary)
+	}
+}
+
+// TestP011GateNeverPrintsVerified pins P0-11 (Finding B6, wording 2): `-gate`
+// skips vacuity probes and claims no proof, so neither its text output nor its
+// JSON verdict may print "verified".
+func TestP011GateNeverPrintsVerified(t *testing.T) {
+	dir := t.TempDir()
+	gnoPath := filepath.Join(dir, "h.gno")
+	src := "package h\n\nfunc Ok(x int) int { return x }\n"
+	if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	oldProver := runProver
+	oldNoCache := noCache
+	noCache = true
+	defer func() {
+		runProver = oldProver
+		noCache = oldNoCache
+	}()
+	runProver = mockProverPassAndSatisfiable(dir)
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldOut := os.Stdout
+	os.Stdout = w
+	rep, rc := runSingleTarget(singleTargetOpts{
+		input:   gnoPath,
+		out:     filepath.Join(dir, "h.vpr"),
+		verify:  true,
+		gate:    true,
+		z3dir:   "",
+		partial: false,
+	})
+	w.Close()
+	os.Stdout = oldOut
+	var buf strings.Builder
+	b := make([]byte, 4096)
+	for {
+		n, rerr := r.Read(b)
+		if n > 0 {
+			buf.Write(b[:n])
+		}
+		if rerr != nil {
+			break
+		}
+	}
+	r.Close()
+
+	if rc != 0 {
+		t.Fatalf("-gate exited %d, want 0:\n%s", rc, buf.String())
+	}
+	for _, line := range strings.Split(buf.String(), "\n") {
+		if strings.Contains(line, " -> ") {
+			continue // skip path line (t.TempDir() includes test function name)
+		}
+		if strings.Contains(strings.ToLower(line), "verified") {
+			t.Errorf("-gate text output must not print verified: %q", line)
+		}
+	}
+	if !strings.Contains(buf.String(), "gate passed:") {
+		t.Errorf("-gate text output missing `gate passed:`:\n%s", buf.String())
+	}
+	if strings.Contains(strings.ToLower(rep.Verdict), "verified") {
+		t.Errorf("-gate JSON verdict = %q, must not say verified", rep.Verdict)
+	}
+}
+
+// TestP011RecheckFailedAndSpec pins P0-11 (Finding B6, wording 3): `-recheck`
+// must exit non-zero on non-passing verdicts (FAILED, VACUOUS, etc.) even when
+// the failure reproduces, and must honour `-spec` (enforcing presence and
+// content match, without leaking absolute paths in the certificate).
+func TestP011RecheckFailedAndSpec(t *testing.T) {
+	oldProver := runProver
+	oldNoCache := noCache
+	oldSpec := sidecarSpecFlag
+	noCache = true
+	defer func() {
+		runProver = oldProver
+		noCache = oldNoCache
+		sidecarSpecFlag = oldSpec
+	}()
+
+	// 1. -recheck on a FAILED certificate must return non-zero even when it reproduces FAILED.
+	t.Run("recheck_failed_exits_nonzero", func(t *testing.T) {
+		dir := t.TempDir()
+		gnoPath := filepath.Join(dir, "e.gno")
+		src := "package e\n\n// @ ensures res0 == x+1\nfunc Bad(x int) int { return x }\n"
+		if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		vpr, tr, err := translatePackage([]string{gnoPath}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(dir, "e.vpr")
+		if err := os.WriteFile(target, []byte(vpr), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		runProver = func(args []string) siliconResult {
+			if res, ok := mockVacuityPassArgs(args); ok {
+				return res
+			}
+			return siliconResult{code: 1, text: "Silicon found 1 error.\n  Postcondition of Bad might not hold. (recheck.vpr@10.1--10.1)\n"}
+		}
+		sidecarSpecFlag = ""
+		c := emitCert("silicon", gnoPath, target, "", "gno.land/p/e", false, false, []string{gnoPath}, tr, vpr, nil)
+		if c.Result.Verdict != verdictFailed {
+			t.Fatalf("expected FAILED cert, got %s", c.Result.Verdict)
+		}
+		certPath := filepath.Join(dir, "e.cert.json")
+		writeCert(certPath, c)
+
+		rc := recheckCert(certPath, gnoPath, "", false, false)
+		if rc == 0 {
+			t.Errorf("recheckCert on a FAILED certificate returned 0, want non-zero")
+		}
+	})
+
+	// 2. -cert with absolute -spec hashes -spec (no path leak); -recheck must
+	// reject missing or modified -spec and pass only when matching -spec is supplied.
+	t.Run("recheck_honours_abs_spec", func(t *testing.T) {
+		dir := t.TempDir()
+		gnoPath := filepath.Join(dir, "h.gno")
+		specPath := filepath.Join(dir, "hgood.spec.gno")
+		otherSpec := filepath.Join(dir, "other.spec.gno")
+		if err := os.WriteFile(gnoPath, []byte("package h\n\nfunc Bad(x int) int { return x }\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(specPath, []byte("package h\n\n// @ ensures res0 == x\nfunc Bad(x int) int\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(otherSpec, []byte("package h\n\n// @ ensures true\nfunc Bad(x int) int\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		sawContract := false
+		runProver = func(args []string) siliconResult {
+			if res, ok := mockVacuityPassArgs(args); ok {
+				return res
+			}
+			for _, a := range args {
+				if strings.HasSuffix(a, ".vpr") {
+					// Look up the host file mounted via -v <hostdir>:/work.
+					for i := 0; i+1 < len(args); i++ {
+						if args[i] == "-v" && strings.HasSuffix(args[i+1], ":/work") {
+							hostDir := strings.TrimSuffix(args[i+1], ":/work")
+							if data, err := os.ReadFile(filepath.Join(hostDir, filepath.Base(a))); err == nil {
+								if strings.Contains(string(data), "ensures res0 == x") {
+									sawContract = true
+								}
+							}
+						}
+					}
+				}
+			}
+			return siliconResult{code: 0, text: "Silicon finished verification successfully.\n"}
+		}
+
+		sidecarSpecFlag = specPath
+		vpr, tr, err := translatePackage([]string{gnoPath}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(dir, "h.vpr")
+		if err := os.WriteFile(target, []byte(vpr), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c := emitCert("silicon", gnoPath, target, "", "gno.land/p/h", false, false, []string{gnoPath}, tr, vpr, []string{"-spec=" + specPath})
+		certPath := filepath.Join(dir, "h.cert.json")
+		writeCert(certPath, c)
+
+		for _, a := range c.Prover.Args {
+			if strings.Contains(a, specPath) {
+				t.Errorf("certificate leaked local -spec path: %v", c.Prover.Args)
+			}
+		}
+
+		// Recheck WITHOUT -spec must fail.
+		sidecarSpecFlag = ""
+		if rc := recheckCert(certPath, gnoPath, "", false, false); rc == 0 {
+			t.Errorf("recheckCert succeeded without -spec for a cert issued with -spec")
+		}
+
+		// Recheck WITH a different -spec must fail.
+		sidecarSpecFlag = otherSpec
+		if rc := recheckCert(certPath, gnoPath, "", false, false); rc == 0 {
+			t.Errorf("recheckCert succeeded with a different -spec")
+		}
+
+		// Recheck WITH the matching -spec must succeed and translate its contract.
+		sawContract = false
+		sidecarSpecFlag = specPath
+		if rc := recheckCert(certPath, gnoPath, "", false, false); rc != 0 {
+			t.Errorf("recheckCert failed even with matching -spec (rc=%d)", rc)
+		}
+		if !sawContract {
+			t.Errorf("recheckCert did not attach the -spec contract during translation")
+		}
+	})
+
+	// 3. -cert with relative -spec: -recheck honours it automatically when -spec
+	// is omitted, and fails if the relative -spec file is edited.
+	t.Run("recheck_honours_rel_spec_and_hashes_it", func(t *testing.T) {
+		dir := t.TempDir()
+		oldWD, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chdir(dir); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chdir(oldWD)
+
+		if err := os.WriteFile("h.gno", []byte("package h\n\nfunc Bad(x int) int { return x }\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile("h.spec.gno", []byte("package h\n\n// @ ensures res0 == x\nfunc Bad(x int) int\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		sawContract := false
+		runProver = func(args []string) siliconResult {
+			if res, ok := mockVacuityPassArgs(args); ok {
+				return res
+			}
+			for _, a := range args {
+				if strings.HasSuffix(a, ".vpr") {
+					for i := 0; i+1 < len(args); i++ {
+						if args[i] == "-v" && strings.HasSuffix(args[i+1], ":/work") {
+							hostDir := strings.TrimSuffix(args[i+1], ":/work")
+							if data, err := os.ReadFile(filepath.Join(hostDir, filepath.Base(a))); err == nil {
+								if strings.Contains(string(data), "ensures res0 == x") {
+									sawContract = true
+								}
+							}
+						}
+					}
+				}
+			}
+			return siliconResult{code: 0, text: "Silicon finished verification successfully.\n"}
+		}
+
+		sidecarSpecFlag = "h.spec.gno"
+		vpr, tr, err := translatePackage([]string{"h.gno"}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile("h.vpr", []byte(vpr), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c := emitCert("silicon", "h.gno", "h.vpr", "", "gno.land/p/h", false, false, []string{"h.gno"}, tr, vpr, []string{"-spec=h.spec.gno"})
+		writeCert("h.cert.json", c)
+
+		// Recheck with sidecarSpecFlag empty must replay the cert's relative -spec.
+		sidecarSpecFlag = ""
+		sawContract = false
+		if rc := recheckCert("h.cert.json", "h.gno", "", false, false); rc != 0 {
+			t.Errorf("recheckCert with relative -spec in cert failed (rc=%d)", rc)
+		}
+		if !sawContract {
+			t.Errorf("recheckCert did not load relative -spec from cert args")
+		}
+
+		// Editing the relative -spec file must make recheckCert fail.
+		if err := os.WriteFile("h.spec.gno", []byte("package h\n\n// @ ensures true\nfunc Bad(x int) int\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if rc := recheckCert("h.cert.json", "h.gno", "", false, false); rc == 0 {
+			t.Errorf("recheckCert succeeded after relative -spec file was edited")
+		}
+	})
+}
+
+func mockVacuityPassArgs(args []string) (siliconResult, bool) {
+	hostDir := ""
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "-v" && strings.HasSuffix(args[i+1], ":/work") {
+			hostDir = strings.TrimSuffix(args[i+1], ":/work")
+		}
+	}
+	for _, a := range args {
+		if strings.HasSuffix(a, ".vac.vpr") || strings.HasSuffix(a, ".body.vpr") {
+			hostPath := filepath.Join(hostDir, filepath.Base(a))
+			data, _ := os.ReadFile(hostPath)
+			var lines []string
+			base := filepath.Base(a)
+			for i, l := range strings.Split(string(data), "\n") {
+				if strings.Contains(l, "assert false") {
+					lines = append(lines, fmt.Sprintf("  Assert might fail. Assertion false might not hold. (%s@%d.1--%d.1)", base, i+1, i+1))
+				}
+			}
+			return siliconResult{code: 1, text: fmt.Sprintf("Silicon found %d errors.\n%s\n", len(lines), strings.Join(lines, "\n"))}, true
+		}
+	}
+	return siliconResult{}, false
+}
+
+func mockProverPassAndSatisfiable(dir string) func([]string) siliconResult {
+	return func(args []string) siliconResult {
+		if res, ok := mockVacuityPassArgs(args); ok {
+			return res
+		}
+		return siliconResult{code: 0, text: "Silicon finished verification successfully.\n"}
+	}
+}

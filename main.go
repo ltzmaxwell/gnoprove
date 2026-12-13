@@ -313,7 +313,7 @@ func main() {
 	}
 	if *recheck != "" {
 		if flag.NArg() != 1 {
-			fmt.Fprintln(os.Stderr, "usage: gnoprove -recheck cert.json [-partial] [-z3 dir] [-backend silicon|carbon] [-image ref@sha256:...] [-image-carbon ref] [-recheck-any-image] file.gno")
+			fmt.Fprintln(os.Stderr, "usage: gnoprove -recheck cert.json [-spec file.spec.gno] [-partial] [-z3 dir] [-backend silicon|carbon] [-image ref@sha256:...] [-image-carbon ref] [-recheck-any-image] file.gno")
 			os.Exit(2)
 		}
 		rc := recheckCert(*recheck, flag.Arg(0), *z3, *partial, *anyImage)
@@ -812,7 +812,11 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		rep.Diagnostics = append(rep.Diagnostics, diags...)
 		switch {
 		case rc == 0 && worst == 0:
-			rep.Verdict = "verified"
+			if opts.gate {
+				rep.Verdict = "gate_passed"
+			} else {
+				rep.Verdict = "verified"
+			}
 		case rc != 0:
 			rep.Verdict = "failed"
 		default:
