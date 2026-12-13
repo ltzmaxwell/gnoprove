@@ -228,10 +228,13 @@ func splitPremises(premises, checked []string) (untested, tested []string) {
 // answers. It is deliberately not reachable without running them: a
 // certificate written from a translation alone would claim a proof that
 // never happened.
-func emitCert(engine, input, target, z3dir, pkgPath string, excerpt bool, paths []string, t *translator, vpr string, args []string) *cert {
+func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool, paths []string, t *translator, vpr string, args []string) *cert {
 	scope := "package"
 	if excerpt {
 		scope = "excerpt"
+	}
+	if safety {
+		scope += " (safety-only)"
 	}
 	if pkgPath == "" {
 		pkgPath = "(unnamed source at " + filepath.ToSlash(input) + ")"
@@ -484,6 +487,9 @@ func verdictOf(c *cert, verified bool) (string, string) {
 	}
 
 	var costs []string
+	if strings.Contains(c.Package.Scope, "safety-only") {
+		costs = append(costs, "safety-only mode: author contracts were not checked")
+	}
 	if n := len(r.Assumed); n > 0 {
 		costs = append(costs, fmt.Sprintf("%d contracts assumed, not checked", n))
 	}
@@ -567,7 +573,8 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		}
 	}
 
-	vpr, t, err := translatePackage(paths, false)
+	wantSafety := strings.Contains(want.Package.Scope, "safety-only")
+	vpr, t, err := translatePackage(paths, wantSafety)
 	check(err)
 	if len(t.errs) > 0 && !partial {
 		fmt.Printf("TRANSLATION FAILED: %s\n", strings.Join(t.refusals(), "; "))
@@ -581,7 +588,7 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	target := filepath.Join(dir, "recheck.vpr")
 	check(os.WriteFile(target, []byte(vpr), 0o644))
 	got := emitCert(backend, input, target, z3dir, want.Package.Path,
-		want.Package.Scope == "excerpt", paths, t, vpr, want.Prover.Args)
+		strings.HasPrefix(want.Package.Scope, "excerpt"), wantSafety, paths, t, vpr, want.Prover.Args)
 
 	if backend == "carbon" {
 		// One .vpr, two engines: Carbon's verdict must agree with the

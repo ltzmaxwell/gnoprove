@@ -1353,3 +1353,153 @@ func TestP07SidecarUnattachedError(t *testing.T) {
 		}
 	})
 }
+
+// TestP08FilteredRunScope pins P0-8 (Finding B3): every filtered run (-func,
+// -safety, -gate) must report its filter in text output, JSON (`scope` field),
+// and cert (`Package.Scope` + `verdictOf`), with text printing
+// "verified N of M functions (filtered)" for filtered verification runs.
+func TestP08FilteredRunScope(t *testing.T) {
+	dir := t.TempDir()
+	gnoPath := filepath.Join(dir, "b.gno")
+	src := "package b\n\n// @ ensures res0 == x\nfunc Good(x int) int { return x }\n\n// @ ensures res0 == x+1\nfunc Bad(x int) int { return x }\n"
+	if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	oldProver := runProver
+	oldFunc := funcFilterFlag
+	oldNoCache := noCache
+	noCache = true
+	defer func() {
+		runProver = oldProver
+		funcFilterFlag = oldFunc
+		noCache = oldNoCache
+	}()
+	runProver = func(args []string) siliconResult {
+		// Vacuity probes expect every method's assert false to fail (so it is
+		// satisfiable/reachable); main verification returns success.
+		for _, a := range args {
+			if strings.HasSuffix(a, ".vac.vpr") || strings.HasSuffix(a, ".body.vpr") {
+				hostPath := filepath.Join(dir, filepath.Base(a))
+				data, _ := os.ReadFile(hostPath)
+				var lines []string
+				base := filepath.Base(a)
+				for i, l := range strings.Split(string(data), "\n") {
+					if strings.Contains(l, "assert false") {
+						lines = append(lines, fmt.Sprintf("  Assert might fail. Assertion false might not hold. (%s@%d.1--%d.1)", base, i+1, i+1))
+					}
+				}
+				return siliconResult{code: 1, text: fmt.Sprintf("Silicon found %d errors.\n%s\n", len(lines), strings.Join(lines, "\n"))}
+			}
+		}
+		return siliconResult{code: 0, text: "Silicon finished verification successfully.\n"}
+	}
+
+	// Capture stdout from runSingleTarget.
+	capture := func(opts singleTargetOpts, filter string) (jsonReport, int, string) {
+		funcFilterFlag = filter
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		oldOut := os.Stdout
+		oldVac := vacuityOut
+		oldCache := cacheOut
+		os.Stdout = w
+		vacuityOut = w
+		cacheOut = w
+		rep, rc := runSingleTarget(opts)
+		w.Close()
+		os.Stdout = oldOut
+		vacuityOut = oldVac
+		cacheOut = oldCache
+		var buf strings.Builder
+		b := make([]byte, 4096)
+		for {
+			n, rerr := r.Read(b)
+			if n > 0 {
+				buf.Write(b[:n])
+			}
+			if rerr != nil {
+				break
+			}
+		}
+		r.Close()
+		return rep, rc, buf.String()
+	}
+
+	// 1. -func Good with JSON: must carry scope field naming the filter and covered=1.
+	t.Run("func_filter_json_and_text", func(t *testing.T) {
+		rep, _, out := capture(singleTargetOpts{
+			input:      gnoPath,
+			out:        filepath.Join(dir, "b2.vpr"),
+			verify:     true,
+			vacuity:    true,
+			structured: false,
+		}, "Good")
+		if !strings.Contains(out, "verified 1 of 2 functions (filtered)") {
+			t.Errorf("text output missing `verified 1 of 2 functions (filtered)`:\n%s", out)
+		}
+		var jbuf strings.Builder
+		if err := writeJSONReport(&jbuf, rep); err != nil {
+			t.Fatal(err)
+		}
+		js := jbuf.String()
+		if !strings.Contains(js, `"scope":`) || !strings.Contains(js, "-func Good") {
+			t.Errorf("JSON output missing scope with -func Good:\n%s", js)
+		}
+		if rep.Covered != 1 {
+			t.Errorf("JSON covered = %d, want 1 for -func Good", rep.Covered)
+		}
+	})
+
+	// 2. -safety: scope and text both show filter.
+	t.Run("safety_filter_json_and_text", func(t *testing.T) {
+		rep, _, out := capture(singleTargetOpts{
+			input:      gnoPath,
+			out:        filepath.Join(dir, "b3.vpr"),
+			verify:     true,
+			vacuity:    true,
+			safety:     true,
+			structured: false,
+		}, "")
+		if !strings.Contains(out, "verified 2 of 2 functions (filtered)") {
+			t.Errorf("-safety text output missing `verified 2 of 2 functions (filtered)`:\n%s", out)
+		}
+		if !strings.Contains(rep.Scope, "-safety") {
+			t.Errorf("-safety JSON scope = %q, want it to mention -safety", rep.Scope)
+		}
+	})
+
+	// 3. -gate: scope mentions -gate and text does NOT print "verified".
+	t.Run("gate_filter_json_and_text", func(t *testing.T) {
+		rep, _, out := capture(singleTargetOpts{
+			input:      gnoPath,
+			out:        filepath.Join(dir, "b4.vpr"),
+			verify:     true,
+			gate:       true,
+			structured: false,
+		}, "")
+		if !strings.Contains(rep.Scope, "-gate") {
+			t.Errorf("-gate JSON scope = %q, want it to mention -gate", rep.Scope)
+		}
+		if strings.Contains(out, "verified ") {
+			t.Errorf("-gate text output must not claim `verified`:\n%s", out)
+		}
+	})
+
+	// 4. Cert with safety-only scope must not report PROVED / "nothing assumed".
+	t.Run("cert_safety_scope", func(t *testing.T) {
+		c := &cert{
+			Package: certPackage{Scope: "package (safety-only)"},
+			Result: certResult{
+				Proved:  []string{"Good", "Bad"},
+				Vacuity: certVacuity{Contracts: "PASS", Bodies: "PASS"},
+			},
+		}
+		verdict, summary := verdictOf(c, true)
+		if verdict == verdictProved || strings.Contains(summary, "nothing assumed") {
+			t.Errorf("safety-only cert verdict=%s summary=%q must not claim PROVED / nothing assumed", verdict, summary)
+		}
+	})
+}
