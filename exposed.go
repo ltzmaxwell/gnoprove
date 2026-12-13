@@ -27,7 +27,11 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 	t.litEsc, t.refEsc = map[*gnolang.FuncLitExpr]string{}, map[*gnolang.RefExpr]string{}
 	t.mvEsc = map[*gnolang.SelectorExpr]string{}
 	t.escEnv, t.escCells = map[string]string{}, nil
-	if fd == nil || fd.Body == nil || t.ti == nil || t.stampMode() == "p" {
+	if fd == nil || fd.Body == nil || t.ti == nil {
+		return
+	}
+	onlyLits := t.stampMode() == "p"
+	if onlyLits && len(t.invariants) == 0 {
 		return
 	}
 	fname := gnoDisplayName(fd)
@@ -44,12 +48,14 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 				t.litEsc[x] = t.litHeld(x) // an own callee kept it, and handed it out
 			}
 		case *gnolang.RefExpr:
-			if nm, ok := x.X.(*gnolang.NameExpr); ok && !t.ti.isGlobal(nm.GetSpan()) {
-				t.refEsc[x] = t.valueFlow(ns, ftype, idx, body, fname, true, 0)
+			if !onlyLits {
+				if nm, ok := x.X.(*gnolang.NameExpr); ok && !t.ti.isGlobal(nm.GetSpan()) {
+					t.refEsc[x] = t.valueFlow(ns, ftype, idx, body, fname, true, 0)
+				}
 			}
 		case *gnolang.SelectorExpr:
 			// a method value carries its receiver: &x for a pointer method on a local
-			if ftype != gnolang.TRANS_CALL_FUNC && !t.ti.isPackage(x.X.GetSpan()) && t.ti.methodOf(x.GetSpan(), string(x.Sel)) != nil {
+			if !onlyLits && ftype != gnolang.TRANS_CALL_FUNC && !t.ti.isPackage(x.X.GetSpan()) && t.ti.methodOf(x.GetSpan(), string(x.Sel)) != nil {
 				t.mvEsc[x] = t.valueFlow(ns, ftype, idx, body, fname, false, 0)
 			}
 		}
@@ -110,7 +116,10 @@ func (t *translator) valueFlow(ns []gnolang.Node, ftype gnolang.TransField, idx 
 		return "returned by " + fname
 	case *gnolang.AssignStmt:
 		if ftype == gnolang.TRANS_ASSIGN_RHS && len(p.Lhs) == len(p.Rhs) && idx < len(p.Lhs) {
-			if nm, ok := p.Lhs[idx].(*gnolang.NameExpr); ok && !t.ti.isGlobal(nm.GetSpan()) && nm.Name != "_" {
+			if nm, ok := p.Lhs[idx].(*gnolang.NameExpr); ok && !t.ti.isGlobal(nm.GetSpan()) {
+				if nm.Name == "_" {
+					return ""
+				}
 				return t.localFlow(string(nm.Name), nm, body, fname, ptr, depth)
 			}
 			return "stored into " + exprSrc(p.Lhs[idx]) + " at " + at(p)
