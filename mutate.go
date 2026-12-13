@@ -609,7 +609,7 @@ func verifyMutantPackage(workPaths []string, workDir, focusFunc string, opts mut
 	if res.timedOut {
 		return "TIMEOUT", "verifier timed out"
 	}
-	if res.code != 0 || !strings.Contains(res.text, "finished verification successfully") {
+	if !backendVerified(res) {
 		return "FAILED", firstVerifierError(res.text)
 	}
 

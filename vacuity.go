@@ -520,7 +520,7 @@ func vacuityVerdict(output string, probes []probe, skip map[string]bool) (vacuou
 	}
 	// The backend has to have said something, or we are reading silence as
 	// a clean bill of health.
-	if len(failed) == 0 && !strings.Contains(output, "successfully") {
+	if len(failed) == 0 && !backendSummaryVerified(output) {
 		return nil, nil, "the backend reported nothing to read"
 	}
 	// Silence means "no fault found here", and that reading only holds if

@@ -1,0 +1,158 @@
+# gnoprove — plan to industry grade
+
+- **Written:** 2026-12-14, against `main` at `ba4a50e`.
+- **Source:** [reviews/2026-12-13-project-review.md](../reviews/2026-12-13-project-review.md)
+  (verdict: request changes). Finding ids below (A1–A7, B1–B6, C) are its ids.
+- **Failing cases:** [reviews/2026-12-13-repros/](../reviews/2026-12-13-repros/).
+- `reviews/` is kept out of git on this machine (`.git/info/exclude`), so a
+  fresh worktree or clone does not have it: read both from
+  `/Users/maxwell/workbench/gemini_gno/gnoprove/reviews/`.
+- **Goal:** when the tool prints "verified", a stranger can rely on it, and
+  can check for themselves what it rests on.
+
+A **wrong proof** here means: the tool prints "verified" (or PROVED, or exit
+0) while the real Gno VM breaks the promise that was "proved".
+
+## Rules for whoever executes this
+
+1. Read `AGENTS.md` first; its rules bind every task here.
+2. **Red first.** Before fixing a case, reproduce it and write a test that
+   fails for the right reason. A case you cannot reproduce is reported, not
+   "fixed".
+3. **Fix the class, not the case.** Each task names its class; grep for the
+   other members and list the ones you found in the commit body.
+4. **Refuse rather than guess.** If the honest model is not small, emit a
+   refusal that names the construct. A refusal is an acceptable fix; a
+   wrong translation is not.
+5. **No new feature, flag, example or output format** until phase 1 exits.
+6. One prover at a time. Never rebuild over a binary a run is using.
+7. One commit per task, on a branch `harden/<task-id>`; `go vet ./... &&
+   go test ./...` green before each commit; commit body at most 8 lines.
+   No push, no PR, no post. Never weaken or delete an existing test to get
+   green; if a golden `.vpr` changes, say in the commit body what changed
+   in what is proved.
+8. After each task, tick its box here and add one line under "Log".
+9. Stop and report (do not work around) if: a fix needs a design choice
+   this plan does not make, a task's red test cannot be made to fail, or
+   the full test run goes red in a way the task did not cause.
+
+## Setup
+
+```sh
+# The tests need gno at the pinned commit; the surrounding checkout is not.
+PIN=$HOME/.cache/gnoprove/gno-pin
+[ -d "$PIN" ] || git -C .. worktree add "$PIN" "$(cat GNO_COMMIT)"
+export GNOROOT=$PIN
+go vet ./... && go test ./...          # ~3 min, no Docker; must be green
+go build -o /tmp/gp-work .             # build a named binary; never reuse ./gnoprove
+/tmp/gp-work -verify -vacuity -no-cache -o /tmp/out-<case>.vpr <file.gno>   # needs Docker
+```
+
+VM check for a case: copy it into a folder with a `gnomod.toml` whose module
+is under `gno.land/r/...`, add a `_test.gno`, and run `gno test` built from
+`$PIN` (`reviews/2026-12-13-repros/vm1/` is a worked one).
+
+## Phase 0 — no known wrong proof
+
+Order matters: P0-1 first, because every later result is read through it.
+
+| Done | Id | Finding | Case (under `reviews/2026-12-13-repros/`) | Today | Fix (class) | Exit |
+|---|---|---|---|---|---|---|
+| [x] | P0-1 | B1 | `plumbing/a/a.gno` | "verified 1 functions", exit 0 | One function decides success from the backend's exit status and final summary line, never from a substring of text that can quote user names. All nine sites call it: `main.go:871`, `cache.go:224`, `cert.go:272`, `incremental.go:395,481,768`, `vacuity.go:523`, `nopanic.go:1921`, `report.go:204`. | Case fails, exit ≠ 0; a test greps that no other `Contains(…"successfully")` is left |
+| [ ] | P0-2 | A2, A3 | `lang/cb2`, `lang/cb3`, `lang/pr1`, `lang/pr2` | "verified 2 functions" | A call the VM makes on its own is a call: `print`/`println` arguments (their `String()`/`Error()`), and `error.Error()` (`calls.go:25-37`, `calls_stubs.go:~70` — `obj.Pkg()` is nil for `error`). Hunt the class: `panic(v)` printing, `ufmt`, string conversion of a named type, `==` on interface values, map keys, `range` over a user type. | All four fail or are refused; the list of other members checked is in the commit |
+| [ ] | P0-3 | A1 | `m1/` (run `m1/a.gno`), VM in `vm1/` | "verified 1 functions"; VM 0 → 7 | After a same-package call whose callee has an `assume` contract, forget everything a call to an unassumed sibling forgets, including what a never-reassigned global pointer reaches (`calls_reach.go:1531`, `havocGlobals` in `reentrancy.go`). | `Outer` fails; the m6/m7 shapes (no assume; same file) still fail |
+| [ ] | P0-4 | A4 | `lang/e2`, VM in `lang/vm/e2` | "verified 4 functions"; VM −1 | A function literal that leaves the package (returned, stored, passed out) owes the realm invariant like an exported function (`reentrancy.go:1535-1546`). | `Read` fails or the literal is refused |
+| [ ] | P0-5 | A5 | `lang/i8`, VM in `lang/vm/i8` | verifies | The search for who can hold a value with a type invariant looks through `any` and interfaces (`globals_invariants.go:1344,1487`). Not re-run by the reviewer: reproduce first. | Case fails or is refused |
+| [ ] | P0-6 | A6, A7 | `lang/g2`, `plumbing/p5` | verified, no PREMISES line; cert "nothing assumed" | Every `raw` line that can add an assumption (`assume`, `inhale`, `axiom`, `domain`, anywhere in the line) is printed on PREMISES and reaches `verdictOf` in `cert.go` (`spec.go:859-875`). | PREMISES names both; cert no longer says "nothing assumed" |
+| [ ] | P0-7 | B2 | `plumbing/h/h.gno` + `plumbing/hs/h4.spec.gno` | "verified 2 functions", contract dropped | A sidecar `// @` clause that attaches to no function is an error, not silence (`sidecarspec.go` `collectRawSpecAbove`). | h1–h4 each either attach or error; `hgood` still verifies |
+| [ ] | P0-8 | B3 | `plumbing/b/b.gno` with `-func Good -output-json` | `"verdict":"verified"` while `Bad` is false | Any filtered run (`-func`, `-safety`, `-gate`) says so in every output: text, JSON, cert. The JSON gets a `scope` field; the text line says "verified N of M functions (filtered)". | JSON and text both show the filter |
+| [ ] | P0-9 | B4 | `plumbing/lean/` | stub relabelled "proved in Lean 4" | A Lean manifest is a premise until Lean has actually been run on it; label "claimed in Lean, not checked" and keep it on PREMISES and in the cert (`lean.go:205-281`). | Fake manifest no longer removes a premise |
+| [ ] | P0-10 | B5 | `plumbing/c3/c.gno` | proves anything, both probes pass | Add a probe: each `assume` contract alone must be satisfiable (`vacuity.go:279-310`); `-strict-ai` also scans `-speclib` modules (`strictai.go`). | `ensures false` stub is reported as unsatisfiable |
+| [ ] | P0-11 | B6 | `plumbing/e/e.gno` with `-cert -safety`; `-recheck` | "PROVED … nothing assumed" | `-cert -safety` says contracts were not checked; `-gate` does not print "verified"; `-recheck` exits non-zero on FAILED and honours `-spec`. | Three tests, one per wording |
+
+**Phase exit:** every case above fails or is refused; each has a test in
+`must_reject_test.go` (or a `-tags prover` test where it needs the backend);
+`go test ./...` and `go test -tags prover ./...` green; `sh run.sh` matches
+`run.want` or the diff is explained line by line.
+
+## Phase 1 — a machine that hunts wrong proofs
+
+- [ ] P1-1 **Harness.** `scripts/hunt.sh <roots>`: for every function the tool
+  reports verified, restate its promise as a VM test (`-oracle` /
+  `oraclegen.go` already does this), run it under `gno test` with random
+  inputs, and record any promise the VM breaks. Output: one line per hit,
+  exit ≠ 0 on any hit.
+- [ ] P1-2 **Broken copies.** For the same functions run `-mutate`; a broken
+  body that still verifies is listed with its promise. This is a report,
+  not a failure: it measures how much each promise says.
+- [ ] P1-3 **Seed with the past.** Every case in `reviews/*-repros/` and every
+  earlier soundness fix becomes a hunt input, so the harness is known to
+  catch what reviews caught. A harness that misses a known case is not done.
+- [ ] P1-4 **Schedule.** A nightly workflow over `testdata/`, `examples/`,
+  and both corpus halves (`p/` and `r/`), one prover at a time; results
+  filed as an artifact with the commit they ran at.
+
+**Phase exit:** the harness finds all phase-0 cases on `ba4a50e` and none on
+the phase-0 tip; one full run over all four roots with zero hits. (Two weeks
+of clean nightly runs and a blinded review are the owner's gate, not the
+executor's.)
+
+## Phase 2 — one trusted core
+
+- [ ] P2-1 **One verdict record.** Text, JSON, SARIF, cert and exit code are
+  all printed from one struct: functions seen, functions checked, filter,
+  premises, probes run, backend status. No output path computes its own.
+- [ ] P2-2 **Split the surface.** `docs/stability.md` lists every flag as
+  *core* (translate, verify, vacuity, cert, recheck, spec, speclib) or
+  *experimental* (LSP, MCP, scan, Lean, per-function cache, SARIF, mutate,
+  oracle, init). Experimental paths cannot print "verified" or "PROVED".
+- [ ] P2-3 **Two ways in.** A test pins that the CLI, `-report`, the
+  incremental path and the LSP produce the same verdict for the same input.
+
+**Phase exit:** `go test` pins the split; the review's B table cannot recur
+because there is one place a verdict is made.
+
+Owner decision (not the executor's): which of the two copies of this repo
+is the real one.
+
+## Phase 3 — claims that reproduce themselves
+
+- [ ] P3-1 `examples/aib-ibc/verify.sh` runs on HEAD (`-verify` needs
+  `-vacuity`), pins its outside source by commit hash and checks it, and
+  takes paths from arguments, not one machine's layout.
+- [ ] P3-2 aib-ibc claims match what is proved: `emit.gno` is labelled as
+  resting on the assumed contract of `assertProxyRealm`; the headline
+  claims that survive broken copies (RetireClient not retiring, AddRelayer
+  removing, whitelist check deleted, `IsCurrent` guard deleted, RegisterApp
+  activating untrusted callers) get real effect promises or are withdrawn.
+- [ ] P3-3 Every `examples/*/verify.sh` and every `scripts/check-*.sh` runs
+  in `scripts/ci.sh`. Fix the ones red today: `check-coverage.sh` (261 vs
+  263), `docs/wave-tiers.md:19` (403 vs 406), `README.md:161`.
+- [ ] P3-4 Each README number is produced by a script and names its corpus;
+  `check-readme.sh` fails when a number and its script disagree.
+
+**Phase exit:** `sh scripts/ci.sh` green from a clean clone plus Docker.
+
+## Phase 4 — written trust statement
+
+- [ ] P4-1 `docs/trust.md`: every thing the model takes on trust (integer
+  width, floats, bit operations, gas, storage, whether a function finishes,
+  sibling files, library contracts, the backend, the Docker image), each
+  with the test that pins it and the output line that shows it.
+- [ ] P4-2 `SECURITY.md`: how a wrong proof is reported and handled —
+  advisory, version bump, and which earlier certificates are void.
+
+**Phase exit:** each line of `docs/trust.md` links to a test that exists.
+
+## Phase 5 — outside proof (owner, not executor)
+
+Tagged releases with a changelog; one or two pilot teams running it in
+their own CI; one paid outside audit of the core; speed and memory measured
+on a normal CI machine. Starts when phases 0–3 have exited.
+
+## Log
+
+One line per finished task: date, task id, commit, what changed in what is
+proved.
+
+- 2026-12-14, P0-1, harden/P0-1: backend success now requires exit 0 and an anchored final summary line across all 10 call sites (spoofed names like `successfully` fail).

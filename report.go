@@ -130,19 +130,23 @@ func backendMessage(line string) string {
 // checkEmitted runs Silicon over a translated file and says whether the Viper
 // we emitted is well-formed. A verification failure is fine -- it means the
 // code needs specifications. A parse or type error is a translator bug.
-func runBackend(vpr, z3dir string) string {
+func runBackendResult(vpr, z3dir string) siliconResult {
 	dir, err := os.MkdirTemp("", "gnoprove")
 	if err != nil {
-		return ""
+		return siliconResult{code: 1}
 	}
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, "check.vpr")
 	if err := os.WriteFile(path, []byte(vpr), 0o644); err != nil {
-		return ""
+		return siliconResult{code: 1}
 	}
 	// Same docker invocation as every other run, so a report replays a
 	// verdict the verify path stored and shares its cache line.
-	return backendOutput(path, z3dir)
+	return backendRun(path, z3dir)
+}
+
+func runBackend(vpr, z3dir string) string {
+	return runBackendResult(vpr, z3dir).text
 }
 
 // verdictRows renders one row per translated file, and says so when the
@@ -201,7 +205,7 @@ func classify(text string) (string, []string) {
 		strings.Contains(text, "wrong number of"), strings.Contains(text, "duplicate identifier"),
 		strings.Contains(text, "expected an assignable"):
 		return "ill-typed", backendReasons(text)
-	case strings.Contains(text, "successfully"), strings.Contains(text, "found 0 errors"):
+	case backendSummaryVerified(text):
 		return "well-formed (and verifies)", nil
 	case strings.Contains(text, "found"):
 		return "well-formed (verification failures, as expected without specs)", backendReasons(text)
@@ -375,8 +379,12 @@ func report(root string, check bool, z3dir, errorLog string, sweep, safety bool)
 
 		// Every file goes to the backend now, not only the ones that
 		// translate whole: a file with one bad function still has the rest.
-		text := runBackend(vpr, z3dir)
+		res := runBackendResult(vpr, z3dir)
+		text := res.text
 		verdict, why := classify(text)
+		if verdict == "well-formed (and verifies)" && !backendVerified(res) {
+			verdict, why = "backend failed", backendReasons(text)
+		}
 		for _, w := range why {
 			backend[w]++
 		}

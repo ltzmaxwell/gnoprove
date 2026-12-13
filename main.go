@@ -868,7 +868,7 @@ func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped in
 	}
 	res := run(nil)
 	text := res.text
-	if strings.Contains(text, "successfully") {
+	if backendVerified(res) {
 		// "verified" on its own would be a lie when functions were dropped:
 		// a file whose specifications do not translate drops every function
 		// and then has nothing left to fail.
@@ -1300,6 +1300,39 @@ type siliconResult struct {
 	code         int
 	timedOut     bool
 	z3           string // the -z3 directory; empty for the image's own Z3
+}
+
+// backendSuccessLine matches only the backend's own anchored final summary line
+// on a clean verification, never a substring inside a message quoting user names.
+var backendSuccessLine = regexp.MustCompile(
+	`^(?i)(?:(?:silicon|carbon) finished verification successfully(?:\s+in\s+\S+)?|verification completed successfully)\.?$`,
+)
+
+// backendSummaryVerified reports whether text ends with a clean backend
+// verification summary line and contains no prover exception or error count.
+func backendSummaryVerified(text string) bool {
+	if exceptionLine(text) != "" {
+		return false
+	}
+	if m := backendFoundRe.FindStringSubmatch(text); m != nil {
+		if n, err := strconv.Atoi(m[1]); err != nil || n > 0 {
+			return false
+		}
+	}
+	var last string
+	for _, line := range strings.Split(text, "\n") {
+		if s := strings.TrimSpace(line); s != "" {
+			last = s
+		}
+	}
+	return last != "" && backendSuccessLine.MatchString(last)
+}
+
+// backendVerified is the single source of truth for whether a backend run
+// succeeded: exit status 0, not timed out, and ending with the backend's own
+// clean verification summary line.
+func backendVerified(r siliconResult) bool {
+	return r.code == 0 && !r.timedOut && backendSummaryVerified(r.text)
 }
 
 // backendFault says how a run that produced no verdict ended.
