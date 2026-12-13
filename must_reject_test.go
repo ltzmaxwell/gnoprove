@@ -697,3 +697,198 @@ func F() {
 		}
 	})
 }
+
+// TestP03AssumedSiblingForgets pins P0-3 (Finding A1): after a same-package
+// call whose callee has an `assume` contract, the model must forget everything
+// an unassumed sibling call forgets, including what a never-reassigned global
+// pointer (`var st = &State{}` -> `glob_st()`) reaches, local aliases to it,
+// global slices, and transitive callers.
+func TestP03AssumedSiblingForgets(t *testing.T) {
+	translateFiles := func(t *testing.T, files map[string]string, mainFile string) (string, *translator) {
+		t.Helper()
+		dir := t.TempDir()
+		for name, body := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		vpr, tr, err := translatePackage([]string{filepath.Join(dir, mainFile)}, false)
+		if err != nil {
+			t.Fatalf("translatePackage failed: %v", err)
+		}
+		return vpr, tr
+	}
+	methodBody := func(vpr, name string) string {
+		idx := strings.Index(vpr, "method "+name+"(")
+		if idx < 0 {
+			return ""
+		}
+		rest := vpr[idx:]
+		if next := strings.Index(rest[1:], "\nmethod "); next >= 0 {
+			return rest[:next+1]
+		}
+		return rest
+	}
+
+	// 1. Exact m1 shape: assumed sibling mutates st.n via never-reassigned global pointer.
+	t.Run("m1_assumed_global_ptr", func(t *testing.T) {
+		vpr, tr := translateFiles(t, map[string]string{
+			"a.gno": `package p
+
+type State struct{ n int }
+var st = &State{}
+
+/*@
+assume func helper(x int) int
+  ensures result == x + 1
+@*/
+
+// @ requires st != nil && acc(st.n)
+// @ ensures st != nil && acc(st.n) && st.n == old(st.n)
+func Outer(x int) int {
+	return helper(x)
+}
+`,
+			"b.gno": `package p
+func helper(x int) int { st.n = st.n + 7; return x + 1 }
+`,
+		}, "a.gno")
+		if len(tr.errs) > 0 {
+			return // refusal is acceptable
+		}
+		body := methodBody(vpr, "Outer")
+		if !strings.Contains(body, "exhale acc(glob_st().State_n") {
+			t.Errorf("Outer does not havoc glob_st().State_n after assumed sibling call:\n%s", body)
+		}
+	})
+
+	// 2. Local alias to never-reassigned global pointer.
+	t.Run("m1_assumed_local_alias", func(t *testing.T) {
+		vpr, tr := translateFiles(t, map[string]string{
+			"a.gno": `package p
+
+type State struct{ n int }
+var st = &State{}
+
+/*@
+assume func helper(x int) int
+  ensures result == x + 1
+@*/
+
+// @ requires st != nil && owns(st.n)
+// @ ensures owns(st.n) && result == 0
+func Outer(x int) int {
+	p := st
+	before := p.n
+	_ = helper(x)
+	return p.n - before
+}
+`,
+			"b.gno": `package p
+func helper(x int) int { st.n = st.n + 7; return x + 1 }
+`,
+		}, "a.gno")
+		if len(tr.errs) > 0 {
+			return
+		}
+		body := methodBody(vpr, "Outer")
+		if !strings.Contains(body, "exhale acc(") || !strings.Contains(body, "State_n") {
+			t.Errorf("Outer does not havoc State_n across assumed sibling with local alias:\n%s", body)
+		}
+	})
+
+	// 3. Transitive caller: Outer -> Mid -> assumed sibling helper.
+	t.Run("m1_assumed_transitive", func(t *testing.T) {
+		vpr, tr := translateFiles(t, map[string]string{
+			"a.gno": `package p
+
+type State struct{ n int }
+var st = &State{}
+
+/*@
+assume func helper(x int) int
+  ensures result == x + 1
+@*/
+
+// @ ensures result == x + 1
+func Mid(x int) int {
+	return helper(x)
+}
+
+// @ requires st != nil && owns(st.n)
+// @ ensures owns(st.n) && st.n == old(st.n)
+func Outer(x int) int {
+	return Mid(x)
+}
+`,
+			"b.gno": `package p
+func helper(x int) int { st.n = st.n + 7; return x + 1 }
+`,
+		}, "a.gno")
+		if len(tr.errs) > 0 {
+			return
+		}
+		body := methodBody(vpr, "Outer")
+		if !strings.Contains(body, "exhale acc(glob_st().State_n") {
+			t.Errorf("Outer does not havoc glob_st().State_n across transitive assumed sibling call:\n%s", body)
+		}
+	})
+
+	// 4. m6 shape: unassumed sibling still forgets glob_st().State_n.
+	t.Run("m6_unassumed_sibling", func(t *testing.T) {
+		vpr, tr := translateFiles(t, map[string]string{
+			"a.gno": `package p
+
+type State struct{ n int }
+var st = &State{}
+
+// @ requires st != nil && acc(st.n)
+// @ ensures st != nil && acc(st.n) && st.n == old(st.n)
+func Outer(x int) int {
+	return helper(x)
+}
+`,
+			"b.gno": `package p
+func helper(x int) int { st.n = st.n + 7; return x + 1 }
+`,
+		}, "a.gno")
+		if len(tr.errs) > 0 {
+			return
+		}
+		body := methodBody(vpr, "Outer")
+		if !strings.Contains(body, "exhale acc(glob_st().State_n") {
+			t.Errorf("m6: Outer does not havoc glob_st().State_n after unassumed sibling:\n%s", body)
+		}
+	})
+
+	// 5. m7 shape: same-file helper writes st.n directly (no assume).
+	t.Run("m7_same_file", func(t *testing.T) {
+		vpr, tr := translateFiles(t, map[string]string{
+			"a.gno": `package p
+
+type State struct{ n int }
+var st = &State{}
+
+// @ requires st != nil && owns(st.n)
+// @ ensures owns(st.n) && st.n == old(st.n) + 7
+func helper(x int) int {
+	st.n = st.n + 7
+	return x + 1
+}
+
+// @ requires st != nil && owns(st.n)
+// @ ensures owns(st.n) && st.n == old(st.n)
+func Outer(x int) int {
+	return helper(x)
+}
+`,
+		}, "a.gno")
+		if len(tr.errs) > 0 {
+			t.Fatalf("unexpected refusal on m7: %v", tr.errs)
+		}
+		body := methodBody(vpr, "helper")
+		if !strings.Contains(body, "glob_st().State_n := wrapI64((glob_st().State_n + 7))") {
+			t.Errorf("m7: helper does not mutate glob_st().State_n:\n%s", body)
+		}
+	})
+}

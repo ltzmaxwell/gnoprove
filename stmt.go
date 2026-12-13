@@ -2310,7 +2310,7 @@ func (t *translator) runDefers(fd *gnolang.FuncDecl, indent string) string {
 		if d.opaqueCall != nil {
 			var extra []string
 			groups := t.opaqueForgetExtra(d.opaqueCall.GetSpan(), d.opaqueCallee, d.opaquePre, "", resultExtra)
-			if t.noContract[d.opaqueCallee] || t.sibling[d.opaqueCallee] {
+			if t.noContract[d.opaqueCallee] || t.sibling[d.opaqueCallee] || t.assumedSib[d.opaqueCallee] {
 				// the argument forget already took these, pointees first (K1)
 				done := map[string]bool{}
 				for _, l := range t.argLocs[d.opaqueCall] {

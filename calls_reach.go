@@ -1498,7 +1498,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 			d.opaqueCall, d.opaqueCallee, d.opaquePre = call, callee, slices.Clone(*pre)
 		}
 		groups := t.opaqueForget(call.GetSpan(), callee, *pre, indent)
-		if t.noContract[callee] || t.sibling[callee] {
+		if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] {
 			// the argument forget below already takes these, pointees first (K1):
 			// again after its element forget they would read havocked elements
 			argLocs := t.argLocs[call]
@@ -1536,7 +1536,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 	// pointer, slice and map arguments may be written through: forget what
 	// each reaches (T205).
 	t.havocSpan = call.GetSpan()
-	if t.noContract[callee] || t.sibling[callee] {
+	if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] {
 		if locs := t.argLocs[call]; len(locs) > 0 {
 			t.havocLocList(locs, map[string]bool{}, pre, indent, "a call with no contract can change this")
 		}
@@ -1587,7 +1587,11 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 	}
 	t.objectsHavoc(call, pre, indent)
 	if opaque {
-		t.emitOpaqueForget(opqOthers, opqFlat, pre, indent, "opaque call: only private locals keep their facts", call.GetSpan())
+		why := "opaque call: only private locals keep their facts"
+		if t.assumedSib[callee] {
+			why = "an assumed same-package call may write any global"
+		}
+		t.emitOpaqueForget(opqOthers, opqFlat, pre, indent, why, call.GetSpan())
 	}
 	// A sibling's function is proved in its own file, which owes nothing
 	// here: the invariant is not given back after it, nor after a value.

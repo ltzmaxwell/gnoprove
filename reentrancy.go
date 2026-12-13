@@ -847,7 +847,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 			return !strings.Contains(l, "globals()") && !strings.Contains(l, "glob_") && !strings.Contains(l, "fval")
 		})
 	}
-	if t.sibling[callee] {
+	if t.sibling[callee] || t.assumedSib[orig] {
 		// It may write any global, not only what an exported door reaches.
 		locs = slices.Clone(locs)
 		for _, g := range t.globalNeed[t.inMethod] {
@@ -859,8 +859,11 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 	}
 	// What the invariant grants is given back by invAfter's inhale of it;
 	// taking it back here as well would hold it twice, a contradiction.
-	t.havocLocList(locs, covered, pre, indent,
-		"a call through an interface can re-enter and change this")
+	why := "a call through an interface can re-enter and change this"
+	if t.assumedSib[orig] {
+		why = "an assumed same-package call may write any global"
+	}
+	t.havocLocList(locs, covered, pre, indent, why)
 }
 
 // havocLocList forgets and re-assumes the given locations: each is exhaled
@@ -1381,7 +1384,7 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 // call (value, interface, callback) may run one once sibling code can be
 // reached indirectly: a value, a method, or any exported function (T256).
 func (t *translator) noInvBack(callee string) bool {
-	return t.sibling[callee] || t.sibFuncs
+	return t.sibling[callee] || t.assumedSib[callee] || t.sibFuncs
 }
 
 // invCovered is what invAfter's inhale of the invariant will grant after a
@@ -2198,7 +2201,7 @@ func (t *translator) opaqueBody(key string) bool {
 // unknown, so no forget can name what the callee may run. A realm callee is
 // exempt: its reentry model already forgets what the value could reach.
 func (t *translator) refuseDynamicFuncArgs(call *gnolang.CallExpr, name string) bool {
-	if len(call.Args) == 0 || !(t.noContract[name] || t.sibling[name] ||
+	if len(call.Args) == 0 || !(t.noContract[name] || t.sibling[name] || t.assumedSib[name] ||
 		strings.HasPrefix(name, "fnvalue_") || t.localIface[name]) {
 		return false
 	}

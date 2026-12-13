@@ -892,11 +892,12 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		t.assumedLib = map[string]bool{}
 	}
 	t.assumedLib[name] = true
-	// A same-package function may write any global: no import cycle rules
-	// that out, so its call forgets package state. Its arguments keep the
-	// frame its contract states, which is the premise.
+	// A same-package function may write any global, reach through any
+	// never-reassigned global pointer, or re-enter through stored handlers:
+	// no import cycle rules that out, so its call forgets everything an
+	// unassumed sibling forgets.
 	if !pure && fnObj != nil && fnObj.Pkg() == t.ti.pkg && !shimFuncs[fnObj.Name()] {
-		t.assumedSib[name] = true
+		t.assumedSib[name], t.dynamic[name] = true, true
 	}
 	switch {
 	case pure && len(clauses) == 0:
