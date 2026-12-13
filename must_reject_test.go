@@ -1159,3 +1159,106 @@ func (c *Counter) Read() (int, error) { return c.count, nil }
 		}
 	})
 }
+
+// TestP06RawPremisesAndCert pins P0-6 (Findings A6, A7): every raw Viper line
+// or block that can add an assumption (`assume`, `inhale`, `axiom`, `domain`
+// anywhere outside comments) must appear on PREMISES (`t.premises`) and reach
+// `verdictOf` in `cert.go` so the certificate never says "nothing assumed".
+func TestP06RawPremisesAndCert(t *testing.T) {
+	translate := func(t *testing.T, src string) *translator {
+		t.Helper()
+		dir := t.TempDir()
+		p := filepath.Join(dir, "a.gno")
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, tr, err := translatePackage([]string{p}, false)
+		if err != nil {
+			t.Fatalf("translatePackage failed: %v", err)
+		}
+		return tr
+	}
+
+	mustPremise := []struct {
+		name string
+		src  string
+	}{
+		{"g2_raw_assume_paren", `package a
+// @ ensures result == 1
+func F(x int) int {
+	// @ raw assume(x == 1)
+	return x
+}
+`},
+		{"g2_raw_assume_nested", `package a
+// @ ensures result == 1
+func F(x int) int {
+	// @ raw if (true) { assume x == 1 }
+	return x
+}
+`},
+		{"g2_raw_inhale_paren", `package a
+// @ ensures result == 1
+func F(x int) int {
+	// @ raw inhale(x == 1)
+	return x
+}
+`},
+		{"p5_raw_domain_axiom", `package p
+/*@raw
+domain Bogus {
+  axiom bgAx { forall a: Int, b: Int :: { bAnd(a, b) } bAnd(a, b) == 42 }
+}
+@*/
+// @ ensures res0 == 42
+func F(x int) int {
+	return x & 1
+}
+`},
+		{"p5_passthrough_domain_axiom", `package p
+/*@
+domain Bogus {
+  axiom bgAx { forall a: Int, b: Int :: { bAnd(a, b) } bAnd(a, b) == 42 }
+}
+@*/
+// @ ensures res0 == 42
+func F(x int) int {
+	return x & 1
+}
+`},
+	}
+
+	for _, tc := range mustPremise {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := translate(t, tc.src)
+			untested, _ := splitPremises(tr.premises, tr.oracleChecked)
+			if len(untested) == 0 {
+				t.Fatalf("%s: expected raw assumption on PREMISES, got none", tc.name)
+			}
+			// Check cert.verdictOf does not claim "nothing assumed".
+			c := &cert{}
+			c.Result.Proved = []string{"F"}
+			c.Result.Premises = untested
+			c.Result.Vacuity = certVacuity{Contracts: "PASS", Bodies: "PASS"}
+			_, summary := verdictOf(c, true)
+			if strings.Contains(summary, "nothing assumed") {
+				t.Errorf("%s: cert verdictOf still says %q despite raw premises %v", tc.name, summary, untested)
+			}
+		})
+	}
+
+	t.Run("raw_comment_only_no_false_premise", func(t *testing.T) {
+		src := `package a
+// @ ensures result == x
+func F(x int) int {
+	// @ raw assert true // not an assume or axiom
+	return x
+}
+`
+		tr := translate(t, src)
+		untested, _ := splitPremises(tr.premises, tr.oracleChecked)
+		if len(untested) != 0 {
+			t.Errorf("comment-only mention of assume/axiom should not add a premise, got %v", untested)
+		}
+	})
+}
