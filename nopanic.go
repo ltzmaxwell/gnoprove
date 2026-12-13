@@ -104,6 +104,9 @@ func (t *translator) nopanicCallee(call *gnolang.CallExpr) string {
 		// package variable named `max` is not, and calling it is the
 		// dynamic case this clause refuses (H1, challenge6 N1).
 		if t.ti.isBuiltin(fn.GetSpan()) {
+			if (name == "print" || name == "println") && t.printMayDispatch(call) {
+				return name
+			}
 			return ""
 		}
 		// A declared function is a *types.Func in package scope. A package

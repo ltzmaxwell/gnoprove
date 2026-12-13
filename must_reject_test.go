@@ -442,3 +442,258 @@ func TestNoRawContainsSuccessfully(t *testing.T) {
 			strings.Join(offenders, "\n  "))
 	}
 }
+
+// TestP02ImplicitVMCalls pins P0-2 (Findings A2, A3): every call the VM makes
+// implicitly (print/println calling String()/Error() on concrete types or
+// interfaces) and every dynamic interface call (including universe error,
+// stdlib interfaces, and unnamed interfaces) must havoc reachable state and
+// cannot pass under nopanic; revive() must be refused like recover().
+func TestP02ImplicitVMCalls(t *testing.T) {
+	translate := func(t *testing.T, src string) (string, *translator, error) {
+		t.Helper()
+		dir := t.TempDir()
+		p := filepath.Join(dir, "a.gno")
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return translatePackage([]string{p}, false)
+	}
+	methodBody := func(vpr, name string) string {
+		idx := strings.Index(vpr, "method "+name+"(")
+		if idx < 0 {
+			return ""
+		}
+		rest := vpr[idx:]
+		if next := strings.Index(rest[1:], "\nmethod "); next >= 0 {
+			return rest[:next+1]
+		}
+		return rest
+	}
+
+	// 1. lang/cb2: println(n) invokes N.String() which mutates cnt.
+	t.Run("cb2_println_stringer", func(t *testing.T) {
+		src := `package a
+
+type N int
+var cnt int
+func (n N) String() string { cnt++; return "c" }
+
+// @ ensures cnt == old(cnt)
+func F(n N) { println(n) }
+`
+		vpr, tr, err := translate(t, src)
+		if err != nil {
+			t.Fatalf("unexpected translate error: %v", err)
+		}
+		if len(tr.errs) > 0 {
+			return // refusal is acceptable
+		}
+		body := methodBody(vpr, "F")
+		if !strings.Contains(body, "exhale acc(globals().glob_cnt") {
+			t.Errorf("F does not havoc cnt across println(N) with String():\n%s", body)
+		}
+	})
+
+	// 2. println(n) invokes N.Error() which mutates cnt.
+	t.Run("cb2_println_error", func(t *testing.T) {
+		src := `package a
+
+type N int
+var cnt int
+func (n N) Error() string { cnt++; return "c" }
+
+// @ ensures cnt == old(cnt)
+func F(n N) { println(n) }
+`
+		vpr, tr, err := translate(t, src)
+		if err != nil {
+			t.Fatalf("unexpected translate error: %v", err)
+		}
+		if len(tr.errs) > 0 {
+			return
+		}
+		body := methodBody(vpr, "F")
+		if !strings.Contains(body, "exhale acc(globals().glob_cnt") {
+			t.Errorf("F does not havoc cnt across println(N) with Error():\n%s", body)
+		}
+	})
+
+	// 3. println(p) where (*S).String() mutates p.n (local pointer arg reach).
+	t.Run("cb2_println_ptr_receiver", func(t *testing.T) {
+		src := `package a
+
+type S struct{ n int }
+func (s *S) String() string { s.n = 9; return "s" }
+
+// @ requires s != nil && owns(s.n)
+// @ ensures owns(s.n) && s.n == old(s.n)
+func F(s *S) { println(s) }
+`
+		vpr, tr, err := translate(t, src)
+		if err != nil {
+			t.Fatalf("unexpected translate error: %v", err)
+		}
+		if len(tr.errs) > 0 {
+			t.Fatalf("unexpected refusal: %v", tr.errs)
+		}
+		body := methodBody(vpr, "F")
+		if !strings.Contains(body, "exhale acc(s.S_n") {
+			t.Errorf("F does not havoc s.n across println(*S) with String():\n%s", body)
+		}
+	})
+
+	// 4. lang/cb3: e.Error() via universe error interface must be dynamic.
+	t.Run("cb3_error_iface", func(t *testing.T) {
+		src := `package a
+
+type N int
+var cnt int
+func (n N) Error() string { cnt++; return "c" }
+
+// @ ensures cnt == old(cnt)
+func F(n N) (s string) {
+	var e error = n
+	s = e.Error()
+	return
+}
+`
+		vpr, tr, err := translate(t, src)
+		if err != nil {
+			t.Fatalf("unexpected translate error: %v", err)
+		}
+		if len(tr.errs) > 0 {
+			t.Fatalf("unexpected refusal: %v", tr.errs)
+		}
+		body := methodBody(vpr, "F")
+		if !strings.Contains(body, "exhale acc(globals().glob_cnt") {
+			t.Errorf("F does not havoc cnt across error.Error():\n%s", body)
+		}
+	})
+
+	// 5. Stdlib interface (io.Closer) method call must also be dynamic.
+	t.Run("cb3_stdlib_iface", func(t *testing.T) {
+		src := `package a
+
+import "io"
+
+type N int
+var cnt int
+func (n N) Close() error { cnt++; return nil }
+
+// @ ensures cnt == old(cnt)
+func F(c io.Closer) {
+	_ = c.Close()
+}
+`
+		vpr, tr, err := translate(t, src)
+		if err != nil {
+			t.Fatalf("unexpected translate error: %v", err)
+		}
+		if len(tr.errs) > 0 {
+			t.Fatalf("unexpected refusal: %v", tr.errs)
+		}
+		body := methodBody(vpr, "F")
+		if !strings.Contains(body, "exhale acc(globals().glob_cnt") {
+			t.Errorf("F does not havoc cnt across io.Closer.Close():\n%s", body)
+		}
+	})
+
+	// 6. lang/pr1: println(x) on `any` may re-enter exported Set().
+	t.Run("pr1_println_any", func(t *testing.T) {
+		src := `package a
+
+type T struct{ n int }
+var g = &T{n: 1}
+
+// @ requires owns(g.n)
+func Set() { g.n = 5 }
+
+// @ requires owns(g.n)
+// @ ensures result == 0
+func F(x any) int {
+	a := g.n
+	println(x)
+	return g.n - a
+}
+`
+		vpr, tr, err := translate(t, src)
+		if err != nil {
+			t.Fatalf("unexpected translate error: %v", err)
+		}
+		if len(tr.errs) > 0 {
+			return
+		}
+		body := methodBody(vpr, "F")
+		if !strings.Contains(body, "exhale acc(") || !strings.Contains(body, "T_n") {
+			t.Errorf("F does not havoc g.n across println(any):\n%s", body)
+		}
+	})
+
+	// 7. lang/pr2: nopanic + println(any) must be refused.
+	t.Run("pr2_nopanic_println_any", func(t *testing.T) {
+		src := `package a
+
+// @ nopanic
+func P(x any) int {
+	println(x)
+	return 1
+}
+`
+		_, tr, err := translate(t, src)
+		if err != nil {
+			return
+		}
+		if len(tr.errs) == 0 {
+			t.Errorf("nopanic P calling println(any) was not refused")
+		}
+	})
+
+	// 8. nopanic + println(Stringer) must be refused, while println(int, string) stays allowed.
+	t.Run("pr2_nopanic_stringer_and_basic", func(t *testing.T) {
+		bad := `package a
+
+type N int
+func (n N) String() string { panic("boom") }
+
+// @ nopanic
+func P(n N) int {
+	println(n)
+	return 1
+}
+`
+		_, tr, err := translate(t, bad)
+		if err == nil && len(tr.errs) == 0 {
+			t.Errorf("nopanic P calling println(N) with String() was not refused")
+		}
+
+		good := `package a
+
+// @ nopanic
+func OK(n int, s string) int {
+	println(n, s, true)
+	return n
+}
+`
+		_, trOK, errOK := translate(t, good)
+		if errOK != nil || len(trOK.errs) > 0 {
+			t.Errorf("nopanic OK calling println(basic...) was unexpectedly refused: err=%v errs=%v", errOK, trOK.errs)
+		}
+	})
+
+	// 9. revive() executes user code and catches panics like recover(): must be refused.
+	t.Run("revive_refused", func(t *testing.T) {
+		src := `package a
+
+var cnt int
+
+// @ ensures cnt == old(cnt)
+func F() {
+	revive(func() { cnt = 9 })
+}
+`
+		_, tr, err := translate(t, src)
+		if err == nil && len(tr.errs) == 0 {
+			t.Errorf("revive() was not refused")
+		}
+	})
+}

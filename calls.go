@@ -23,12 +23,46 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 	if fn, ok := call.Func.(*gnolang.NameExpr); ok && !t.declared[string(fn.Name)] {
 		switch string(fn.Name) {
 		case "println", "print":
-			// Output says nothing about what the code computes, but an
-			// argument that calls a user function or method is still
-			// evaluated for its effects; builtin-only arguments (len,
-			// recover, field reads, conversions) have none. println itself
-			// cannot panic, so a nopanic body may call it (M3), and its
-			// arguments are translated so their asserts still fire.
+			// Output says nothing about what the code computes, but:
+			// 1. An argument that calls a user function or method is still
+			//    evaluated for its effects.
+			// 2. GnoVM's (*TypedValue).Fprint invokes String() or Error() on
+			//    each argument that implements fmt.Stringer or error (including
+			//    any interface value whose dynamic type may implement them).
+			//    Those implicit VM calls can mutate globals, mutate through the
+			//    argument, observe realm invariants, or panic.
+			if t.printMayDispatch(call) {
+				if t.nopanicOn() {
+					t.errorf(call.GetSpan(), "nopanic %s calls %s with an argument that may invoke String()/Error()", t.nopanicWho(), string(fn.Name))
+					return ""
+				}
+				var args []string
+				if inner, _ := t.multiArg(call); inner != nil {
+					inName, inArgs, inOK := t.callTarget(inner, pre, indent)
+					if !inOK {
+						return ""
+					}
+					args = t.emitCall(inner, inName, inArgs, pre, indent)
+				} else {
+					for _, a := range call.Args {
+						args = append(args, t.expr(a, pre, indent))
+					}
+				}
+				if t.callArgs == nil {
+					t.callArgs = map[*gnolang.CallExpr][]string{}
+				}
+				t.callArgs[call] = args
+				stub := t.printDispatchStub(string(fn.Name))
+				t.lendEnv(call, stub, args, pre, indent)
+				t.invBefore(stub, call, args, pre, indent)
+				t.foreignWriteCall(call, args, pre, indent)
+				t.ownVarStamp(call, pre, indent)
+				*pre = append(*pre, fmt.Sprintf("%s%s()", indent, stub))
+				t.takeEnvBack(call, pre, indent)
+				t.havocAfter(stub, call, pre, indent)
+				t.reopenClosures(pre, indent)
+				return ""
+			}
 			for _, a := range call.Args {
 				if t.nopanicOn() || t.hasUserCall(a) {
 					t.expr(a, pre, indent)
@@ -58,6 +92,15 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 			t.locals[tmp] = true
 			*pre = append(*pre, fmt.Sprintf("%svar %s: Ref // recover(): unknown, so both branches hold", indent, tmp))
 			return tmp
+		case "revive":
+			if !t.ti.isLocalVar(fn.GetSpan()) && !t.ti.isGlobal(fn.GetSpan()) {
+				// revive(fn) executes fn() and catches panics along paths the model cuts.
+				t.errorf(call.GetSpan(), "revive() is unsupported in %s: it runs a callback and catches panics along paths the model cuts", t.inMethod)
+				tmp := t.fresh("Ref")
+				t.locals[tmp] = true
+				*pre = append(*pre, fmt.Sprintf("%svar %s: Ref // revive(): unsupported", indent, tmp))
+				return tmp
+			}
 		case "cross":
 			if t.frameMode() {
 				return t.crossCall(call, pre, indent)
@@ -1586,4 +1629,102 @@ func isByteSlice(typ types.Type) bool {
 	}
 	b, ok := sl.Elem().Underlying().(*types.Basic)
 	return ok && (b.Kind() == types.Byte || b.Kind() == types.Uint8)
+}
+
+// isPrintBuiltin reports whether call is an unshadowed call to the builtin
+// print or println.
+func (t *translator) isPrintBuiltin(call *gnolang.CallExpr) (string, bool) {
+	fn, ok := call.Func.(*gnolang.NameExpr)
+	if !ok || t.declared[string(fn.Name)] {
+		return "", false
+	}
+	if fn.Name != "print" && fn.Name != "println" {
+		return "", false
+	}
+	if !t.ti.isBuiltin(fn.GetSpan()) {
+		return "", false
+	}
+	return string(fn.Name), true
+}
+
+func isBuiltinAddressType(typ types.Type) bool {
+	n, ok := types.Unalias(typ).(*types.Named)
+	if !ok || n.Obj() == nil || n.Obj().Name() != "address" {
+		return false
+	}
+	return n.Obj().Pkg() == nil || n.Obj().Pkg().Path() == gnoBuiltinsPkg
+}
+
+// hasStringOrErrorMethod reports whether typ's method set includes a zero-arg
+// String() string or Error() string method (the exact interfaces GnoVM's
+// (*TypedValue).Fprint dispatches via m.Eval).
+func hasStringOrErrorMethod(typ types.Type) bool {
+	ms := types.NewMethodSet(typ)
+	for i := 0; i < ms.Len(); i++ {
+		fn, ok := ms.At(i).Obj().(*types.Func)
+		if !ok || (fn.Name() != "String" && fn.Name() != "Error") {
+			continue
+		}
+		sig, ok := fn.Type().(*types.Signature)
+		if !ok || sig.Params().Len() != 0 || sig.Results().Len() != 1 {
+			continue
+		}
+		if isStringBasic(types.Unalias(sig.Results().At(0).Type())) {
+			return true
+		}
+	}
+	return false
+}
+
+// typeMayDispatchPrint reports whether passing a value of type typ to GnoVM's
+// print/println may invoke a user String() or Error() method.
+func typeMayDispatchPrint(typ types.Type) bool {
+	if typ == nil {
+		return true
+	}
+	typ = types.Unalias(typ)
+	if tup, ok := typ.(*types.Tuple); ok {
+		for i := 0; i < tup.Len(); i++ {
+			if typeMayDispatchPrint(tup.At(i).Type()) {
+				return true
+			}
+		}
+		return false
+	}
+	if isUntypedNil(typ) {
+		return false
+	}
+	if _, ok := typ.(*types.Basic); ok {
+		return false
+	}
+	if isBuiltinAddressType(typ) || isRealmType(typ) {
+		return false
+	}
+	if types.IsInterface(typ) {
+		return true
+	}
+	return hasStringOrErrorMethod(typ)
+}
+
+func (t *translator) printArgCallsMethod(a gnolang.Expr) bool {
+	return typeMayDispatchPrint(t.ti.at(a.GetSpan()))
+}
+
+func (t *translator) printMayDispatch(call *gnolang.CallExpr) bool {
+	return slices.ContainsFunc(call.Args, t.printArgCallsMethod)
+}
+
+// printDispatchStub declares the dynamic, uncontracted stub emitted for a
+// print/println call whose arguments may invoke String()/Error() in GnoVM.
+func (t *translator) printDispatchStub(builtin string) string {
+	name := "gno_" + builtin + "_dispatch"
+	if !t.declared[name] {
+		t.extern[name] = "// " + builtin + " may invoke String()/Error() on its argument(s) in GnoVM\nmethod " + name + "()\n"
+		t.externOrder = append(t.externOrder, name)
+		t.declared[name] = true
+		t.dynamic[name] = true
+		t.noContract[name] = true
+		t.results[name] = 0
+	}
+	return name
 }

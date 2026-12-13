@@ -504,17 +504,17 @@ func (t *translator) freshNamed(prefix, typ string) string {
 	return name
 }
 
-// noteDynamic records a call whose callee is decided at runtime: a
-// method on an interface another gno.land package declares. A STATIC
-// call into another package cannot come back into this one -- Gno
-// forbids import cycles, so the callee cannot even name its caller --
-// but an interface value can hold anything, including code that calls
-// straight back in. That is the one shape where the model's "the
-// callee holds no permission, so it cannot touch this" stops being an
-// argument about reachability.
+// noteDynamic records a call whose callee is decided at runtime: a method on
+// ANY interface (universe `error`, stdlib interfaces like `fmt.Stringer` or
+// `io.Reader`, unnamed `interface{...}`, local, or `gno.land/`). A STATIC
+// call into another package cannot come back into this one -- Gno forbids
+// import cycles, so the callee cannot even name its caller -- but an interface
+// value can hold anything, including code that calls straight back in. That is
+// the one shape where the model's "the callee holds no permission, so it cannot
+// touch this" stops being an argument about reachability.
 //
-// The builtins shim models `realm` and `address` as interfaces too;
-// those are VM values, not user code, so they are left out.
+// The builtins shim models `realm` (and `chain/runtime.Realm`) as interfaces
+// too; those are sealed VM values, not user code, so they are left out.
 func (t *translator) noteDynamic(name string, sig *types.Signature) {
 	recv := sig.Recv()
 	if recv == nil {
@@ -523,13 +523,10 @@ func (t *translator) noteDynamic(name string, sig *types.Signature) {
 	if _, isIface := recv.Type().Underlying().(*types.Interface); !isIface {
 		return
 	}
-	named, ok := recv.Type().(*types.Named)
-	if !ok || named.Obj().Pkg() == nil {
+	if isRealmType(recv.Type()) || isRuntimeRealmType(recv.Type()) {
 		return
 	}
-	if strings.HasPrefix(named.Obj().Pkg().Path(), "gno.land/") {
-		t.dynamic[name] = true
-	}
+	t.dynamic[name] = true
 }
 
 // fnvalueKeyFromViper names the trampoline for one function-value shape:
