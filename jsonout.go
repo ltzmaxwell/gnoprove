@@ -13,6 +13,7 @@ type jsonReport struct {
 	Version       string           `json:"version"`
 	Input         string           `json:"input"`
 	Verdict       string           `json:"verdict"`
+	Scope         string           `json:"scope,omitempty"`
 	Covered       int              `json:"covered"`
 	Dropped       int              `json:"dropped"`
 	VprPath       string           `json:"vpr_path,omitempty"`
@@ -192,4 +193,40 @@ func buildJSONReport(input, vprPath, vpr string, t *translator, paths []string, 
 		r.Premises = &jsonPremises{Lean: leanProved, Tested: tested, Untested: untested}
 	}
 	return r
+}
+
+// filterScope describes whether a run verified the full package or was
+// restricted by -func, -safety, or -gate.
+func filterScope(funcFilter string, safety, gate bool) string {
+	var parts []string
+	if f := strings.TrimSpace(funcFilter); f != "" {
+		parts = append(parts, "-func "+f)
+	}
+	if safety {
+		parts = append(parts, "-safety")
+	}
+	if gate {
+		parts = append(parts, "-gate")
+	}
+	if len(parts) == 0 {
+		return "full"
+	}
+	return "filtered: " + strings.Join(parts, ", ")
+}
+
+// filteredMethodCounts returns (checked, total) user function counts for a run,
+// accounting for -func filtering when set.
+func filteredMethodCounts(emitted []string, dropped int, funcFilter string) (int, int) {
+	total := len(emitted) + dropped
+	if strings.TrimSpace(funcFilter) == "" {
+		return len(emitted), total
+	}
+	f := parseFuncFilter(funcFilter)
+	checked := 0
+	for _, m := range emitted {
+		if matchesFuncFilter(m, f) {
+			checked++
+		}
+	}
+	return checked, total
 }

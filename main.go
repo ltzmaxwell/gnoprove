@@ -283,6 +283,9 @@ func main() {
 	if *certOut != "" && strings.TrimSpace(funcFilterFlag) != "" {
 		fatal("-func cannot be combined with -cert: a filtered run does not prove the whole package")
 	}
+	if *certOut != "" && *gate {
+		fatal("-gate cannot be combined with -cert: -gate skips vacuity probes and claims no proof")
+	}
 	if *emitSpecOut != "" {
 		if !*verify || !*vacuity {
 			fatal("-emit-spec requires -verify -vacuity so only machine-verified contracts are exported")
@@ -710,9 +713,10 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		if opts.counterexample {
 			cxPaths = paths
 		}
-		c := emitCert(backend, input, target, opts.z3dir, opts.pkgPath, opts.excerpt, paths, t, vpr, certArgs())
+		c := emitCert(backend, input, target, opts.z3dir, opts.pkgPath, opts.excerpt, opts.safety, paths, t, vpr, certArgs())
 		writeCert(opts.certOut, c)
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+		rep.Scope = filterScope(funcFilterFlag, opts.safety, opts.gate)
 		rep.Verdict = c.Result.Verdict
 		switch c.Result.Verdict {
 		case verdictFailed, verdictVacuous, verdictNothing, verdictInconclusive:
@@ -723,6 +727,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 
 	if !opts.verify && !opts.vacuity {
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+		rep.Scope = filterScope(funcFilterFlag, opts.safety, opts.gate)
 		rep.Verdict = "translated"
 		return rep, 0
 	}
@@ -764,7 +769,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		if opts.counterexample {
 			sc = cxScopeOf(paths)
 		}
-		rc, failed, blocked, diags, reproCases := runSiliconDetailed(target, input, vpr, opts.z3dir, len(t.emitted), len(t.dropped), sc, t.gnoLine, !opts.vacuity, !opts.structured)
+		rc, failed, blocked, diags, reproCases := runSiliconDetailed(target, input, vpr, opts.z3dir, len(t.emitted), len(t.dropped), sc, t.gnoLine, false, !opts.structured)
 		reproPath := ""
 		reproStatus := ""
 		reproOutput := ""
@@ -792,15 +797,15 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 			}
 			body.unread = unread
 			worst = max(worst, reportBodyVacuity(t, body), npifReport())
-			if rc == 0 && worst == 0 && !opts.structured {
-				if strings.TrimSpace(funcFilterFlag) != "" {
-					fmt.Printf("verified (filtered: -func %s; partial check — full package not proved)\n", funcFilterFlag)
-				} else {
-					reportVerified(len(t.emitted), len(t.dropped))
-				}
-			}
+		}
+		if rc == 0 && worst == 0 && !opts.structured {
+			reportFilteredOrVerified(len(t.emitted), len(t.dropped), t.emitted, funcFilterFlag, opts.safety, opts.gate)
 		}
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+		rep.Scope = filterScope(funcFilterFlag, opts.safety, opts.gate)
+		if strings.TrimSpace(funcFilterFlag) != "" {
+			rep.Covered, _ = filteredMethodCounts(t.emitted, len(t.dropped), funcFilterFlag)
+		}
 		rep.ReproFile = reproPath
 		rep.ReproStatus = reproStatus
 		rep.ReproOutput = reproOutput
@@ -823,8 +828,29 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		return rep, max(worst, rc)
 	}
 	rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+	rep.Scope = filterScope(funcFilterFlag, opts.safety, opts.gate)
 	rep.Verdict = "translated"
 	return rep, 0
+}
+
+// reportFilteredOrVerified prints the text verdict line for a single target,
+// making any filter (-func, -safety, -gate) explicit and refusing to print
+// "verified" under -gate.
+func reportFilteredOrVerified(covered, dropped int, emitted []string, funcFilter string, safety, gate bool) {
+	scope := filterScope(funcFilter, safety, gate)
+	checked, total := filteredMethodCounts(emitted, dropped, funcFilter)
+	if len(emitted) == 0 {
+		checked, total = covered, covered+dropped
+	}
+	if gate {
+		fmt.Printf("gate passed: %d of %d functions (%s)\n", checked, total, scope)
+		return
+	}
+	if scope != "full" {
+		fmt.Printf("verified %d of %d functions (filtered) [%s]\n", checked, total, strings.TrimPrefix(scope, "filtered: "))
+		return
+	}
+	reportVerified(covered, dropped)
 }
 
 // reportVerified prints the success line; the caller decides when it may.
@@ -879,11 +905,7 @@ func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped in
 			return 1, nil, false, []jsonDiagnostic{{File: gnoPath, Kind: "verification_failure", Message: "no function translated"}}, nil
 		}
 		if say && printText {
-			if len(funcFilter) > 0 {
-				fmt.Printf("verified (filtered: -func %s; partial check — full package not proved)\n", funcFilterFlag)
-			} else {
-				reportVerified(covered, dropped)
-			}
+			reportFilteredOrVerified(covered, dropped, nil, funcFilterFlag, false, false)
 		}
 		return 0, nil, false, nil, nil
 	}
