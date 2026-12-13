@@ -392,7 +392,7 @@ func runBackendIncremental(vprPath, vpr, z3dir string, extra ...string) siliconR
 	// Determine which methods had errors in res.text (using original line ranges,
 	// since line numbers are 100% preserved by stripMethodBodies).
 	failed := map[string]bool{}
-	if !strings.Contains(res.text, "successfully") {
+	if !backendVerified(res) {
 		ranges := methodRanges(vpr)
 		for _, line := range strings.Split(res.text, "\n") {
 			if m := posRe.FindStringSubmatch(line); m != nil {
@@ -478,7 +478,7 @@ func runBackendIsolated(vprPath, vpr, z3dir string, extra ...string) siliconResu
 			errorLines = append(errorLines, fmt.Sprintf(
 				"  [%d] Verification of %s timed out after %dms. (%s@%d.1--%d.1)",
 				errCount-1, sp.Name, durMs, baseName, sp.HeadLine+1, sp.HeadLine+1))
-		case definiteResult(res) && strings.Contains(res.text, "successfully"):
+		case definiteResult(res) && backendVerified(res):
 			passedCount++
 			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "passed", DurationMs: durMs})
 			if keyOK {
@@ -765,7 +765,7 @@ func runBackendProfiled(vprPath, vpr, z3dir string, filter map[string]bool, extr
 			errorLines = append(errorLines, fmt.Sprintf(
 				"  [%d] Verification of %s timed out after %dms. (%s@%d.1--%d.1)",
 				errCount-1, sp.Name, durMs, baseName, sp.HeadLine+1, sp.HeadLine+1))
-		case definiteResult(res) && strings.Contains(res.text, "successfully"):
+		case definiteResult(res) && backendVerified(res):
 			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "passed", DurationMs: durMs})
 		case definiteResult(res):
 			failedCount++

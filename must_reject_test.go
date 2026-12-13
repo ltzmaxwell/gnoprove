@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -337,4 +338,107 @@ func siliconOutputHasErrorInMethod(out, name string, startLine, endLine int) boo
 		}
 	}
 	return false
+}
+
+// TestBackendVerdictRejectsSpoofedName pins P0-1 (B1): a failing backend run
+// whose error message quotes a user function named `successfully` must NEVER
+// be treated as verified by any CLI, cache, report, vacuity, or cert path.
+func TestBackendVerdictRejectsSpoofedName(t *testing.T) {
+	spoofFail := siliconResult{
+		text: "Silicon found 1 error:\n  [0] Postcondition of successfully might not hold. (a.vpr@5.3--5.20)\n",
+		code: 1,
+	}
+	// 1. runSiliconDetailed must return non-zero when backend fails on `successfully`.
+	oldProver := runProver
+	oldNoCache := noCache
+	noCache = true
+	runProver = func([]string) siliconResult { return spoofFail }
+	defer func() {
+		runProver = oldProver
+		noCache = oldNoCache
+	}()
+
+	dir := t.TempDir()
+	gnoPath := filepath.Join(dir, "a.gno")
+	src := "package a\n\n// @ ensures res0 == x+1\nfunc successfully(x int) int {\n\treturn x\n}\n"
+	if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, _, err := translatePackage([]string{gnoPath}, false)
+	if err != nil {
+		t.Fatalf("translate failed: %v", err)
+	}
+	vprPath := filepath.Join(dir, "a.vpr")
+	if err := os.WriteFile(vprPath, []byte(vpr), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rc, _, _, _, _ := runSiliconDetailed(vprPath, gnoPath, vpr, "", 1, 0, nil, nil, false, false)
+	if rc == 0 {
+		t.Errorf("runSiliconDetailed returned exit 0 on failing function named `successfully`")
+	}
+
+	// 2. report.classify must classify it as verification failure, not verified.
+	if v, _ := classify(spoofFail.text); v == "well-formed (and verifies)" {
+		t.Errorf("classify misclassified spoofed failure as %q", v)
+	}
+
+	// 3. vacuityVerdict must not treat a non-summary "successfully" line as a clean run.
+	if _, _, why := vacuityVerdict("warning: method successfully ignored\n", []probe{{name: "successfully", start: 4, assert: 5}}, nil); why == "" {
+		t.Errorf("vacuityVerdict treated non-summary `successfully` output as readable")
+	}
+
+	// 4. Live prover check under -tags prover.
+	if wantProver() {
+		runProver = oldProver
+		res := backendRun(vprPath, "")
+		if res.code == 0 {
+			t.Errorf("live Silicon exited 0 on false contract for `successfully`:\n%s", res.text)
+		}
+		if v, _ := classify(res.text); v == "well-formed (and verifies)" {
+			t.Errorf("classify marked live failing `successfully` as verified:\n%s", res.text)
+		}
+	}
+}
+
+// TestNoRawContainsSuccessfully enforces P0-1 across the whole codebase: no
+// non-test Go file may inspect backend output with strings.Contains(..., "successfully")
+// or "found 0 errors"; every verdict check must go through backendVerified /
+// backendSummaryVerified.
+func TestNoRawContainsSuccessfully(t *testing.T) {
+	var offenders []string
+	err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if name == ".git" || name == "testdata" || name == "corpus" || name == "examples" || name == "reviews" || name == "lean" || name == ".claude" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			if strings.Contains(line, "Contains(") &&
+				(strings.Contains(line, `"successfully"`) ||
+					strings.Contains(line, `"finished verification successfully"`) ||
+					strings.Contains(line, `"found 0 errors"`)) {
+				offenders = append(offenders, fmt.Sprintf("%s:%d: %s", filepath.ToSlash(path), i+1, strings.TrimSpace(line)))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(offenders) > 0 {
+		t.Errorf("found raw strings.Contains backend success checks (must use backendVerified/backendSummaryVerified):\n  %s",
+			strings.Join(offenders, "\n  "))
+	}
 }

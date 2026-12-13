@@ -268,8 +268,9 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt bool, paths 
 		sort.Strings(s)
 	}
 
-	proof := backendOutput(target, z3dir)
-	verified := strings.Contains(proof, "successfully")
+	proofRes := backendRun(target, z3dir)
+	proof := proofRes.text
+	verified := backendVerified(proofRes)
 	// runSilicon's blocked rule: a successful verdict or a positioned line
 	// is a report; a timeout, crash or unattributed failure is not (N4).
 	blocked := !(verified || backendReported(proof)) || exceptionLine(proof) != "" || unattributedFailure(proof, vpr)

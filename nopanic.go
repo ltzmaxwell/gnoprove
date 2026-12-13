@@ -1918,7 +1918,7 @@ func (t *translator) nopanicSmokeVerified(target, z3dir, vpr string) bool {
 		return false
 	}
 	defer os.Remove(path)
-	return strings.Contains(backendOutput(path, z3dir), "successfully")
+	return backendVerified(backendRun(path, z3dir))
 }
 
 // blankCanon is v of type typ with every blank `_` field zeroed, nested ones
