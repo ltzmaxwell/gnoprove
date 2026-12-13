@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -1502,4 +1503,102 @@ func TestP08FilteredRunScope(t *testing.T) {
 			t.Errorf("safety-only cert verdict=%s summary=%q must not claim PROVED / nothing assumed", verdict, summary)
 		}
 	})
+}
+
+// TestP09LeanManifestIsPremise pins P0-9 (Finding B4): a -lean-manifest is an
+// unchecked claim until Lean has actually been run on it. It must be labelled
+// "claimed in Lean, not checked" (never "proved in Lean 4"), stay on PREMISES
+// and t.premises, and never remove a premise from cert verdictOf or JSON.
+func TestP09LeanManifestIsPremise(t *testing.T) {
+	dir := t.TempDir()
+	gnoPath := filepath.Join(dir, "c.gno")
+	src := `package c
+
+import "strconv"
+
+/*@
+assume func strconv.Quote(s string) string
+  ensures false
+@*/
+
+// @ ensures x > 0 ==> res0 == 42
+func F(x int) int {
+	if x > 0 {
+		strconv.Quote("a")
+		return 7
+	}
+	return 7
+}
+`
+	if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	leanSrc := "theorem fake_thm : True := trivial\n"
+	leanPath := filepath.Join(dir, "Fake.lean")
+	if err := os.WriteFile(leanPath, []byte(leanSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	checkAxioms := "def checkedTheorems := [\n  { premise := \"strconv_Quote\", thmName := `Fake.fake_thm, proofLevel := \"limb-refinement\", leanFile := \"Fake.lean\" }\n]\n"
+	if err := os.WriteFile(filepath.Join(dir, "CheckAxioms.lean"), []byte(checkAxioms), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	clause := "assume func strconv.Quote(s string) string\n  ensures false"
+	manifest := fmt.Sprintf(`{"schema":"gnoprove/lean-manifest/v2","toolchain":"none","axioms":[],`+
+		`"theorems":[{"premise":"strconv_Quote","theorem":"Fake.fake_thm","proofLevel":"limb-refinement",`+
+		`"leanFile":"Fake.lean","leanFileHash":%q,"statementHash":"sha256:00","clauseHash":%q}]}`,
+		sha256Hex([]byte(leanSrc)), leanClauseHash(clause))
+	manifestPath := filepath.Join(dir, "manifest.json")
+	if err := os.WriteFile(manifestPath, []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	origLean := leanManifestFlag
+	leanManifestFlag = manifestPath
+	resetLeanManifestCache()
+	defer func() {
+		leanManifestFlag = origLean
+		resetLeanManifestCache()
+	}()
+
+	_, tr, err := translatePackage([]string{gnoPath}, false)
+	if err != nil {
+		t.Fatalf("translatePackage failed: %v", err)
+	}
+
+	// 1. Must stay in tr.premises (not discharged/removed).
+	if !slices.Contains(tr.premises, "strconv_Quote") {
+		t.Errorf("fake Lean manifest removed strconv_Quote from tr.premises: %v", tr.premises)
+	}
+
+	// 2. PREMISES line must say "claimed in Lean, not checked" and NEVER "proved in Lean 4".
+	line := runPremisesLine(tr)
+	if strings.Contains(line, "proved in Lean 4") {
+		t.Errorf("PREMISES line still claims proved in Lean 4:\n%s", line)
+	}
+	if !strings.Contains(line, "claimed in Lean, not checked") || !strings.Contains(line, "strconv_Quote") {
+		t.Errorf("PREMISES line missing `claimed in Lean, not checked` for strconv_Quote:\n%s", line)
+	}
+
+	// 3. JSON report must keep strconv_Quote in premises.untested.
+	rep := buildJSONReport(gnoPath, "", "", tr, []string{gnoPath}, false, false)
+	if rep.Premises == nil || !slices.Contains(rep.Premises.Untested, "strconv_Quote") {
+		t.Errorf("JSON report dropped strconv_Quote from premises.untested: %+v", rep.Premises)
+	}
+
+	// 4. Cert premises must keep strconv_Quote so verdictOf is PARTIAL, not PROVED.
+	untested, tested := splitPremises(tr.premises, tr.oracleChecked)
+	c := &cert{
+		Package: certPackage{Scope: "package"},
+		Result: certResult{
+			Proved:         []string{"F"},
+			Premises:       untested,
+			PremisesTested: tested,
+			PremisesLean:   append([]string{}, tr.leanChecked...),
+			Vacuity:        certVacuity{Contracts: "PASS", Bodies: "PASS"},
+		},
+	}
+	verdict, summary := verdictOf(c, true)
+	if verdict == verdictProved || !slices.Contains(c.Result.Premises, "strconv_Quote") {
+		t.Errorf("cert must keep strconv_Quote as an unchecked premise (verdict=%s, premises=%v, summary=%q)", verdict, c.Result.Premises, summary)
+	}
 }

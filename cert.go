@@ -248,7 +248,6 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 	r.NotCovered = gnoNamesOf(t, t.notCovered)
 	r.Premises, r.PremisesTested = splitPremises(t.premises, t.oracleChecked)
 	r.PremisesLean = append([]string{}, t.leanChecked...)
-	r.Premises = filterOutLean(r.Premises, r.PremisesLean)
 	r.Reads = append([]string{}, t.reads...)
 	r.Reentrancy = t.dynamicHavocs(vpr)
 	r.WritesThrough = append([]string{}, t.launderWrites...)

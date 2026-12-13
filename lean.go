@@ -529,25 +529,25 @@ func runEmitLeanManifest(leanDir, speclibDir, outPath string) error {
 }
 
 // premisesLineAll separates PREMISES into honest evidence tiers:
-// [4]uint64 limb-refinement proved in Lean 4, BitVec-model proved in Lean 4,
-// tested on the VM by an oracle, and unchecked.
-func premisesLineAll(leanProved []string, leanLevels map[string]string, checked, unchecked []string) string {
-	var limbProved, bitvecProved []string
-	for _, name := range leanProved {
+// claimed in a Lean manifest (not checked by gnoprove), tested on the VM by an
+// oracle, and unchecked.
+func premisesLineAll(leanClaimed []string, leanLevels map[string]string, checked, unchecked []string) string {
+	var limbClaimed, bitvecClaimed []string
+	for _, name := range leanClaimed {
 		if leanLevels != nil && leanLevels[name] == leanProofLevelLimb {
-			limbProved = append(limbProved, name)
+			limbClaimed = append(limbClaimed, name)
 		} else {
-			bitvecProved = append(bitvecProved, name)
+			bitvecClaimed = append(bitvecClaimed, name)
 		}
 	}
 	var parts []string
-	if len(limbProved) > 0 {
-		parts = append(parts, "proved in Lean 4 [4]uint64 limb model (0 sorry, 0 extra axioms): "+
-			strings.Join(limbProved, ", "))
+	if len(limbClaimed) > 0 {
+		parts = append(parts, "claimed in Lean, not checked ([4]uint64 limb manifest): "+
+			strings.Join(limbClaimed, ", "))
 	}
-	if len(bitvecProved) > 0 {
-		parts = append(parts, "proved in Lean 4 BitVec model (0 sorry, 0 extra axioms; udivrem diff-tested on GnoVM): "+
-			strings.Join(bitvecProved, ", "))
+	if len(bitvecClaimed) > 0 {
+		parts = append(parts, "claimed in Lean, not checked (BitVec manifest): "+
+			strings.Join(bitvecClaimed, ", "))
 	}
 	if len(checked) > 0 {
 		parts = append(parts, "tested on the VM by an oracle (check-premises.sh): "+

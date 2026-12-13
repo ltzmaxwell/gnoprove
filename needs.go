@@ -119,9 +119,8 @@ func buildNeedsReport(input string) (needsReport, error) {
 	}
 	stubs := unmodeledStubs(vpr, tr)
 	untested, tested := splitPremises(tr.premises, tr.oracleChecked)
-	leanProved := append([]string{}, tr.leanChecked...)
-	untested = filterOutLean(untested, leanProved)
-	sort.Strings(leanProved)
+	leanClaimed := append([]string{}, tr.leanChecked...)
+	sort.Strings(leanClaimed)
 	sort.Strings(tested)
 	sort.Strings(untested)
 
@@ -130,7 +129,7 @@ func buildNeedsReport(input string) (needsReport, error) {
 		ReadyFunctions:  ready,
 		Refusals:        refusals,
 		UnmodeledStubs:  stubs,
-		PremisesLean:    leanProved,
+		PremisesLean:    leanClaimed,
 		PremisesTested:  tested,
 		PremisesUnknown: untested,
 	}, nil
@@ -168,7 +167,7 @@ func runNeeds(input string, asJSON bool, w io.Writer) int {
 		fmt.Fprintf(w, "    - %s\n", s)
 	}
 	fmt.Fprintf(w, "  Premises:\n")
-	fmt.Fprintf(w, "    Lean 4 proved (0 sorry): %d", len(rep.PremisesLean))
+	fmt.Fprintf(w, "    claimed in Lean, not checked: %d", len(rep.PremisesLean))
 	if len(rep.PremisesLean) > 0 {
 		fmt.Fprintf(w, " (%s)", strings.Join(rep.PremisesLean, ", "))
 	}

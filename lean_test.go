@@ -177,29 +177,29 @@ func HasPrefixA(s string) bool {
 		resetLeanManifestCache()
 	}()
 
-	// 1. Matching clause hash + limb-refinement promotes strings_HasPrefix to [4]uint64 limb tier.
+	// 1. Matching clause hash + limb-refinement labels strings_HasPrefix as claimed in Lean (and keeps it in premises).
 	writeManifest(leanClauseHash(clause), leanProofLevelLimb)
 	_, tr, err := translatePackage([]string{targetPath}, false)
 	if err != nil {
 		t.Fatalf("translatePackage failed: %v", err)
 	}
-	if !slices.Contains(tr.leanChecked, "strings_HasPrefix") {
-		t.Fatalf("expected strings_HasPrefix in tr.leanChecked, got lean=%v premises=%v oracle=%v",
+	if !slices.Contains(tr.leanChecked, "strings_HasPrefix") || !slices.Contains(tr.premises, "strings_HasPrefix") {
+		t.Fatalf("expected strings_HasPrefix in both tr.leanChecked and tr.premises, got lean=%v premises=%v oracle=%v",
 			tr.leanChecked, tr.premises, tr.oracleChecked)
 	}
 	line := runPremisesLine(tr)
-	if !strings.Contains(line, "proved in Lean 4 [4]uint64 limb model (0 sorry, 0 extra axioms): strings_HasPrefix") {
+	if !strings.Contains(line, "claimed in Lean, not checked ([4]uint64 limb manifest): strings_HasPrefix") {
 		t.Errorf("unexpected PREMISES line: %s", line)
 	}
 
-	// 2. BitVec-model tier prints the honest BitVec label.
+	// 2. BitVec-model tier prints the honest BitVec manifest label and keeps it in premises.
 	writeManifest(leanClauseHash(clause), leanProofLevelBitVec)
 	_, trBV, err := translatePackage([]string{targetPath}, false)
 	if err != nil {
 		t.Fatalf("translatePackage failed: %v", err)
 	}
 	lineBV := runPremisesLine(trBV)
-	if !strings.Contains(lineBV, "proved in Lean 4 BitVec model (0 sorry, 0 extra axioms; udivrem diff-tested on GnoVM): strings_HasPrefix") {
+	if !strings.Contains(lineBV, "claimed in Lean, not checked (BitVec manifest): strings_HasPrefix") {
 		t.Errorf("unexpected BitVec PREMISES line: %s", lineBV)
 	}
 
