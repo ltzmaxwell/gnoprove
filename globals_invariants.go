@@ -1482,10 +1482,40 @@ func (t *translator) refuseUnplacedInvariants() {
 	}
 }
 
+// ifaceCanHold reports whether an interface type iface (excluding VM-sealed
+// realm/runtime.Realm) can hold a value of the package type named typ (as T
+// or *T).
+func (t *translator) ifaceCanHold(typ string, root types.Type, iface *types.Interface) bool {
+	if isRealmType(root) || isRuntimeRealmType(root) {
+		return false
+	}
+	if t.ti == nil || t.ti.pkg == nil {
+		return true
+	}
+	obj := t.ti.pkg.Scope().Lookup(typ)
+	if obj == nil {
+		return true
+	}
+	named := obj.Type()
+	return types.Implements(named, iface) || types.Implements(types.NewPointer(named), iface)
+}
+
 // holderOf names where a T sits in typ other than as the direct slot: a
-// field, an element, a map entry. Only this package's types can hold one.
+// field, an element, a map entry, or an interface (including `any` and
+// universe/foreign interfaces like `error` or `fmt.Stringer`) that T or *T
+// implements.
 func (t *translator) holderOf(typ string, root types.Type, where string, direct bool, seen map[*types.Named]bool) string {
-	switch x := root.(type) {
+	if root == nil {
+		return ""
+	}
+	unaliased := types.Unalias(root)
+	if iface, ok := unaliased.Underlying().(*types.Interface); ok {
+		if t.ifaceCanHold(typ, unaliased, iface) {
+			return where
+		}
+		return ""
+	}
+	switch x := unaliased.(type) {
 	case *types.Pointer:
 		return t.holderOf(typ, x.Elem(), where, direct, seen)
 	case *types.Named:
