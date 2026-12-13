@@ -958,6 +958,9 @@ func (t *translator) classifyCall(call *gnolang.CallExpr, own map[string]string,
 			obj = o
 		case nil:
 			if _, ok := types.Universe.Lookup(string(f.Name)).(*types.Builtin); ok {
+				if (f.Name == "print" || f.Name == "println") && t.printMayDispatch(call) {
+					return "", "calls " + string(f.Name) + " (may invoke String()/Error())"
+				}
 				return "", ""
 			}
 			obj = t.ti.externFuncAt(f.GetSpan(), string(f.Name))

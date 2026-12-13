@@ -53,14 +53,6 @@ func (t *translator) foreignArgLocs(call *gnolang.CallExpr, foreign bool) ([]str
 	case *gnolang.NameExpr:
 		fn = t.ti.externFuncAt(f.GetSpan(), string(f.Name))
 	}
-	if fn == nil {
-		return nil, nil
-	}
-	sig, ok := fn.Type().(*types.Signature)
-	if !ok {
-		return nil, nil
-	}
-	args := t.callArgs[call]
 	// A boxed struct value's reference field is read through a pure unbox with
 	// no permission cell to guard: a foreign call through it cannot be bounded.
 	refuseBoxed := func(typ types.Type) bool {
@@ -72,6 +64,9 @@ func (t *translator) foreignArgLocs(call *gnolang.CallExpr, foreign bool) ([]str
 			return false
 		}
 		for _, c := range t.ifaceCandidates(iface) {
+			if t.reachBlocked(c) || t.sealedType(c) {
+				continue
+			}
 			if st, ok := nonNil(c).(*types.Struct); ok {
 				for i := 0; i < st.NumFields(); i++ {
 					if isReference(st.Field(i).Type()) {
@@ -83,6 +78,30 @@ func (t *translator) foreignArgLocs(call *gnolang.CallExpr, foreign bool) ([]str
 		}
 		return false
 	}
+	if _, isPrint := t.isPrintBuiltin(call); isPrint {
+		args := t.callArgs[call]
+		var out []string
+		var caps []capRef
+		for j, a := range call.Args {
+			if j >= len(args) || !t.printArgCallsMethod(a) {
+				continue
+			}
+			at := t.ti.at(a.GetSpan())
+			if refuseBoxed(at) {
+				return nil, nil
+			}
+			out = t.reachOf(out, args[j], at, nil, &caps, false)
+		}
+		return slices.DeleteFunc(out, func(l string) bool { return l == "" }), caps
+	}
+	if fn == nil {
+		return nil, nil
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok {
+		return nil, nil
+	}
+	args := t.callArgs[call]
 	var out []string
 	var caps []capRef
 	i := 0
