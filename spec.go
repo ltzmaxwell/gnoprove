@@ -149,7 +149,22 @@ func (t *translator) signatureOf(fd *gnolang.FuncDecl) *types.Signature {
 // the expression after it is translated from Gno.
 func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl) string {
 	if rest, ok := strings.CutPrefix(line, "raw "); ok {
-		return strings.TrimSpace(rest) // verbatim Viper, the escape hatch
+		out := strings.TrimSpace(rest)
+		if kw := rawAssumeKeyword(out); kw != "" {
+			who := "raw"
+			if fd != nil && fd.Name != "" {
+				who = string(fd.Name)
+			}
+			why := out
+			if _, c, ok := strings.Cut(out, "//"); ok {
+				why = strings.TrimSpace(c)
+			}
+			p := fmt.Sprintf("%s: %s (raw %s)", who, why, kw)
+			if !slices.Contains(t.premises, p) {
+				t.premises = append(t.premises, p)
+			}
+		}
+		return out // verbatim Viper, the escape hatch
 	}
 	for _, kw := range []string{"requires", "ensures", "invariant", "preserves", "decreases"} {
 		rest, ok := strings.CutPrefix(line, kw+" ")
@@ -853,23 +868,106 @@ func rawText(clause string) string {
 	return clause
 }
 
-// rawStmt is a ghost statement in raw Viper. A raw assume or inhale is
-// a premise nothing checks, so it is reported as one, named by the
-// function and the `// reason` the author wrote after it.
+var rawAssumeKwRe = regexp.MustCompile(`\b(assume|inhale|axiom|domain)\b`)
+
+// stripViperComments removes // line comments, /* ... */ block comments, and
+// string literals from raw Viper text so keyword checks only inspect code.
+func stripViperComments(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		switch {
+		case s[i] == '"':
+			b.WriteByte(' ')
+			i++
+			for i < len(s) && s[i] != '"' {
+				if s[i] == '\\' && i+1 < len(s) {
+					i += 2
+					continue
+				}
+				i++
+			}
+			if i < len(s) {
+				i++
+			}
+		case i+1 < len(s) && s[i] == '/' && s[i+1] == '/':
+			for i < len(s) && s[i] != '\n' {
+				i++
+			}
+		case i+1 < len(s) && s[i] == '/' && s[i+1] == '*':
+			i += 2
+			for i+1 < len(s) && !(s[i] == '*' && s[i+1] == '/') {
+				if s[i] == '\n' {
+					b.WriteByte('\n')
+				}
+				i++
+			}
+			if i+1 < len(s) {
+				i += 2
+			}
+		default:
+			b.WriteByte(s[i])
+			i++
+		}
+	}
+	return b.String()
+}
+
+// rawAssumeKeyword returns the first assumption-introducing Viper keyword
+// (assume, inhale, axiom, domain) appearing anywhere in the non-comment code
+// of text, or "" if none appears.
+func rawAssumeKeyword(text string) string {
+	if m := rawAssumeKwRe.FindStringSubmatch(stripViperComments(text)); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// noteRawBlockPremise records any assumption-introducing keyword (assume,
+// inhale, axiom, domain) in a verbatim Viper ghost block on t.premises.
+func (t *translator) noteRawBlockPremise(src string) {
+	cleaned := stripViperComments(src)
+	kw := rawAssumeKeyword(src)
+	if kw == "" {
+		return
+	}
+	summary := ""
+	for _, line := range strings.Split(cleaned, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if rawAssumeKwRe.MatchString(trimmed) {
+			summary = strings.TrimSpace(strings.TrimSuffix(trimmed, "{"))
+			break
+		}
+	}
+	if summary == "" {
+		summary = kw
+	}
+	p := fmt.Sprintf("raw block: %s (raw %s)", summary, kw)
+	if !slices.Contains(t.premises, p) {
+		t.premises = append(t.premises, p)
+	}
+}
+
+// rawStmt is a ghost statement in raw Viper. Any raw assume, inhale, axiom or
+// domain anywhere in the line is a premise nothing checks, so it is reported
+// as one, named by the function and the `// reason` the author wrote after it.
 func (t *translator) rawStmt(clause string, fd *gnolang.FuncDecl) string {
 	out := rawText(clause)
 	if clause == out || fd == nil {
 		return out
 	}
-	kw, _, _ := strings.Cut(out, " ")
-	if kw != "assume" && kw != "inhale" {
+	kw := rawAssumeKeyword(out)
+	if kw == "" {
 		return out
 	}
 	why := out
 	if _, c, ok := strings.Cut(out, "//"); ok {
 		why = strings.TrimSpace(c)
 	}
-	t.premises = append(t.premises, fmt.Sprintf("%s: %s (raw %s)", fd.Name, why, kw))
+	p := fmt.Sprintf("%s: %s (raw %s)", fd.Name, why, kw)
+	if !slices.Contains(t.premises, p) {
+		t.premises = append(t.premises, p)
+	}
 	return out
 }
 

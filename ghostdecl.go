@@ -283,6 +283,7 @@ func (t *translator) noteRawDecls(text string) {
 func (t *translator) ghostDecl(src string) string {
 	if rest, ok := strings.CutPrefix(src, rawBlockMark); ok {
 		t.noteRawDecls(rest)
+		t.noteRawBlockPremise(rest)
 		return rest // verbatim Viper
 	}
 	// A block declares one ghost. A nested opener is author text this parser
@@ -328,9 +329,11 @@ func (t *translator) ghostDecl(src string) string {
 	case headAfter(body, "assume func"):
 		return keep(t.ghostAssume(body, false))
 	}
-	// Passed through verbatim (a `function`/`predicate` not in the ghost
-	// language): register the names it emits, so the model word never wins.
+	// Passed through verbatim (a `function`/`predicate`/`domain` not in the ghost
+	// language): register the names it emits, so the model word never wins, and
+	// record any assumption-introducing keywords on PREMISES.
 	t.noteRawDecls(src)
+	t.noteRawBlockPremise(src)
 	return src
 }
 
