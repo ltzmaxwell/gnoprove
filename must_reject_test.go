@@ -1061,3 +1061,101 @@ func F(cb func()) {
 		}
 	})
 }
+
+// TestP05TypeInvHolderInterfaces pins P0-5 (Finding A5): the holder search for
+// type invariants (`holderOf`) must look through `any` and any interface that
+// T or *T implements (package variables, parameters, results, nested fields,
+// slices, maps), while still allowing non-matching interfaces like `error`
+// when T/*T does not implement `error`.
+func TestP05TypeInvHolderInterfaces(t *testing.T) {
+	translate := func(t *testing.T, src string) []string {
+		t.Helper()
+		dir := t.TempDir()
+		p := filepath.Join(dir, "a.gno")
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, tr, err := translatePackage([]string{p}, false)
+		if err != nil {
+			t.Fatalf("translatePackage failed: %v", err)
+		}
+		return tr.refusals()
+	}
+
+	mustRefuse := []struct {
+		name string
+		src  string
+	}{
+		{"i8_var_any", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+var reg any
+func New() *Counter { c := &Counter{}; reg = c; return c }
+// @ requires owns(reg.(*Counter).count)
+func Break() { c := reg.(*Counter); c.count = -1 }
+// @ ensures result >= 0
+func Read(c *Counter) int { return c.count }
+`},
+		{"param_any", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+func Break(x any) { _ = x }
+func Read(c *Counter) int { return c.count }
+`},
+		{"result_any", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+func Hide() any { return &Counter{} }
+func Read(c *Counter) int { return c.count }
+`},
+		{"struct_field_any", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type Box struct { x any }
+func Take(b *Box) { _ = b }
+func Read(c *Counter) int { return c.count }
+`},
+		{"matching_error_iface", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+func (c *Counter) Error() string { return "c" }
+var reg error
+func Read(c *Counter) int { return c.count }
+`},
+		{"local_matching_iface", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type Poker interface { Poke() }
+func (c *Counter) Poke() {}
+var reg Poker
+func Read(c *Counter) int { return c.count }
+`},
+		{"slice_of_any", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+var regs []any
+func Read(c *Counter) int { return c.count }
+`},
+	}
+
+	for _, tc := range mustRefuse {
+		t.Run(tc.name, func(t *testing.T) {
+			refs := translate(t, tc.src)
+			if !strings.Contains(strings.Join(refs, "\n"), "holds a Counter") {
+				t.Errorf("%s: expected holder refusal for Counter, got %v", tc.name, refs)
+			}
+		})
+	}
+
+	t.Run("non_matching_error_allowed", func(t *testing.T) {
+		src := `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+func (c *Counter) Read() (int, error) { return c.count, nil }
+`
+		refs := translate(t, src)
+		if len(refs) > 0 {
+			t.Errorf("non-matching error return was unexpectedly refused: %v", refs)
+		}
+	})
+}
