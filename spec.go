@@ -150,20 +150,7 @@ func (t *translator) signatureOf(fd *gnolang.FuncDecl) *types.Signature {
 func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl) string {
 	if rest, ok := strings.CutPrefix(line, "raw "); ok {
 		out := strings.TrimSpace(rest)
-		if kw := rawAssumeKeyword(out); kw != "" {
-			who := "raw"
-			if fd != nil && fd.Name != "" {
-				who = string(fd.Name)
-			}
-			why := out
-			if _, c, ok := strings.Cut(out, "//"); ok {
-				why = strings.TrimSpace(c)
-			}
-			p := fmt.Sprintf("%s: %s (raw %s)", who, why, kw)
-			if !slices.Contains(t.premises, p) {
-				t.premises = append(t.premises, p)
-			}
-		}
+		t.noteEmittedRawClause(out, fd)
 		return out // verbatim Viper, the escape hatch
 	}
 	for _, kw := range []string{"requires", "ensures", "invariant", "preserves", "decreases"} {
@@ -253,7 +240,9 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 		}
 		return kw + " " + out
 	}
-	// Not a clause we know: leave it alone rather than mangle it.
+	// Not a clause we know: leave it alone rather than mangle it, but inspect
+	// whatever Viper text is emitted so unchecked assumptions cannot bypass PREMISES.
+	t.noteEmittedRawClause(line, fd)
 	return line
 }
 
@@ -868,7 +857,12 @@ func rawText(clause string) string {
 	return clause
 }
 
-var rawAssumeKwRe = regexp.MustCompile(`\b(assume|inhale|axiom|domain)\b`)
+var (
+	rawAssumeKwRe  = regexp.MustCompile(`\b(assume|inhale|axiom|domain)\b`)
+	rawGotoRe      = regexp.MustCompile(`\bgoto\b`)
+	rawEnsuresRe   = regexp.MustCompile(`\bensures\b`)
+	rawDeclHeadRe  = regexp.MustCompile(`^\s*(function|method)\s+([A-Za-z_][A-Za-z0-9_]*)`)
+)
 
 // stripViperComments removes // line comments, /* ... */ block comments, and
 // string literals from raw Viper text so keyword checks only inspect code.
@@ -923,52 +917,149 @@ func rawAssumeKeyword(text string) string {
 	return ""
 }
 
-// noteRawBlockPremise records any assumption-introducing keyword (assume,
-// inhale, axiom, domain) in a verbatim Viper ghost block on t.premises.
-func (t *translator) noteRawBlockPremise(src string) {
-	cleaned := stripViperComments(src)
-	kw := rawAssumeKeyword(src)
-	if kw == "" {
-		return
+type rawBodilessDecl struct {
+	kind string
+	name string
+}
+
+// rawBodilessEnsures finds every top-level body-less Viper `function` or
+// `method` declaration carrying an `ensures` clause inside cleaned (comment-
+// and string-stripped) Viper text.
+func rawBodilessEnsures(cleaned string) []rawBodilessDecl {
+	isWord := func(b byte) bool {
+		return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 	}
-	summary := ""
-	for _, line := range strings.Split(cleaned, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if rawAssumeKwRe.MatchString(trimmed) {
-			summary = strings.TrimSpace(strings.TrimSuffix(trimmed, "{"))
-			break
+	topKws := []string{"function", "method", "predicate", "domain", "field", "define"}
+	var starts []int
+	depth := 0
+	for i := 0; i < len(cleaned); i++ {
+		switch cleaned[i] {
+		case '{':
+			depth++
+			continue
+		case '}':
+			if depth > 0 {
+				depth--
+			}
+			continue
+		}
+		if depth != 0 || (i > 0 && isWord(cleaned[i-1])) {
+			continue
+		}
+		for _, kw := range topKws {
+			if strings.HasPrefix(cleaned[i:], kw) {
+				end := i + len(kw)
+				if end == len(cleaned) || !isWord(cleaned[end]) {
+					starts = append(starts, i)
+					i = end - 1
+					break
+				}
+			}
 		}
 	}
-	if summary == "" {
-		summary = kw
+	var out []rawBodilessDecl
+	for idx, st := range starts {
+		end := len(cleaned)
+		if idx+1 < len(starts) {
+			end = starts[idx+1]
+		}
+		chunk := strings.TrimSpace(cleaned[st:end])
+		m := rawDeclHeadRe.FindStringSubmatch(chunk)
+		if m == nil {
+			continue
+		}
+		if !rawEnsuresRe.MatchString(chunk) {
+			continue
+		}
+		trimmed := strings.TrimRight(chunk, " \t\r\n;")
+		if !strings.HasSuffix(trimmed, "}") {
+			out = append(out, rawBodilessDecl{kind: m[1], name: m[2]})
+		}
 	}
-	p := fmt.Sprintf("raw block: %s (raw %s)", summary, kw)
+	return out
+}
+
+func (t *translator) addPremiseOnce(p string) {
 	if !slices.Contains(t.premises, p) {
 		t.premises = append(t.premises, p)
 	}
 }
 
-// rawStmt is a ghost statement in raw Viper. Any raw assume, inhale, axiom or
-// domain anywhere in the line is a premise nothing checks, so it is reported
-// as one, named by the function and the `// reason` the author wrote after it.
+func rawPremiseSummary(out, cleaned string, match func(string) bool) string {
+	if !strings.Contains(out, "\n") {
+		why := strings.TrimSpace(out)
+		if _, c, ok := strings.Cut(why, "//"); ok {
+			why = strings.TrimSpace(c)
+		}
+		return why
+	}
+	for _, line := range strings.Split(cleaned, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed != "" && match(trimmed) {
+			return strings.TrimSpace(strings.TrimSuffix(trimmed, "{"))
+		}
+	}
+	return ""
+}
+
+// noteEmittedViperPremises inspects emitted Viper text (regardless of how the
+// source ghost comment or block was spelled) and records any unchecked
+// assumption, bodiless function/method promise, raw assignment, or raw goto
+// on t.premises.
+func (t *translator) noteEmittedViperPremises(who, out string) {
+	cleaned := stripViperComments(out)
+	if kw := rawAssumeKeyword(out); kw != "" {
+		summary := rawPremiseSummary(out, cleaned, func(l string) bool { return rawAssumeKwRe.MatchString(l) })
+		if summary == "" {
+			summary = kw
+		}
+		t.addPremiseOnce(fmt.Sprintf("%s: %s (raw %s)", who, summary, kw))
+	}
+	for _, b := range rawBodilessEnsures(cleaned) {
+		t.addPremiseOnce(fmt.Sprintf("%s: %s %s (raw bodiless %s)", who, b.kind, b.name, b.kind))
+	}
+	if strings.Contains(cleaned, ":=") {
+		summary := rawPremiseSummary(out, cleaned, func(l string) bool { return strings.Contains(l, ":=") })
+		if summary == "" {
+			summary = ":="
+		}
+		t.addPremiseOnce(fmt.Sprintf("%s: %s (raw assignment)", who, summary))
+	}
+	if rawGotoRe.MatchString(cleaned) {
+		summary := rawPremiseSummary(out, cleaned, func(l string) bool { return rawGotoRe.MatchString(l) })
+		if summary == "" {
+			summary = "goto"
+		}
+		t.addPremiseOnce(fmt.Sprintf("%s: %s (raw goto)", who, summary))
+	}
+}
+
+// noteRawBlockPremise records any assumption-introducing construct in a
+// verbatim Viper ghost block on t.premises.
+func (t *translator) noteRawBlockPremise(src string) {
+	t.noteEmittedViperPremises("raw block", src)
+}
+
+func (t *translator) noteEmittedRawClause(out string, fd *gnolang.FuncDecl) {
+	who := "raw"
+	if fd != nil && fd.Name != "" {
+		who = string(fd.Name)
+	}
+	t.noteEmittedViperPremises(who, out)
+}
+
+func (t *translator) noteEmittedGhostStmt(out string, fd *gnolang.FuncDecl) {
+	who := "raw"
+	if fd != nil && fd.Name != "" {
+		who = string(fd.Name)
+	}
+	t.noteEmittedViperPremises(who, out)
+}
+
+// rawStmt strips the `raw ` prefix from a ghost statement emitted verbatim;
+// premise accounting runs on the emitted Viper text in ghostStmt.
 func (t *translator) rawStmt(clause string, fd *gnolang.FuncDecl) string {
-	out := rawText(clause)
-	if clause == out || fd == nil {
-		return out
-	}
-	kw := rawAssumeKeyword(out)
-	if kw == "" {
-		return out
-	}
-	why := out
-	if _, c, ok := strings.Cut(out, "//"); ok {
-		why = strings.TrimSpace(c)
-	}
-	p := fmt.Sprintf("%s: %s (raw %s)", fd.Name, why, kw)
-	if !slices.Contains(t.premises, p) {
-		t.premises = append(t.premises, p)
-	}
-	return out
+	return rawText(clause)
 }
 
 // ghostPremise reports a ghost assume or inhale as a premise nothing checks,
