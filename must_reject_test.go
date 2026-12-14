@@ -2078,3 +2078,161 @@ func mockProverPassAndSatisfiable(dir string) func([]string) siliconResult {
 		return siliconResult{code: 0, text: "Silicon finished verification successfully.\n"}
 	}
 }
+
+// TestR1TypeInvWrapperInInterface pins R1 (2026-12-14 review): a type invariant
+// must be refused whenever any value that reaches T (struct wrapper, multi-level
+// wrapper, slice/map wrapper, nested interface, anonymous struct) can be stored
+// in an interface-typed package variable, parameter, variadic parameter, or result.
+func TestR1TypeInvWrapperInInterface(t *testing.T) {
+	translate := func(t *testing.T, src string) []string {
+		t.Helper()
+		dir := t.TempDir()
+		p := filepath.Join(dir, "a.gno")
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, tr, err := translatePackage([]string{p}, false)
+		if err != nil {
+			t.Fatalf("translatePackage failed: %v", err)
+		}
+		return tr.refusals()
+	}
+
+	mustRefuse := []struct {
+		name string
+		src  string
+	}{
+		{"h4i_var_iface_wrapper", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type I interface { m() }
+type W struct { c *Counter }
+func (w *W) m() {}
+var reg I
+func New() *Counter { c := &Counter{}; reg = &W{c: c}; return c }
+// @ requires owns(reg.(*W).c) && owns(reg.(*W).c.count)
+func Break() { w := reg.(*W); w.c.count = -1 }
+// @ ensures result >= 0
+func Read(c *Counter) int { return c.count }
+`},
+		{"wrapper_two_levels_deep", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type I interface { m() }
+type W1 struct { c *Counter }
+type W2 struct { w *W1 }
+func (w *W2) m() {}
+var reg I
+func Read(c *Counter) int { return c.count }
+`},
+		{"wrapper_in_slice_field", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type I interface { m() }
+type W struct { cs []*Counter }
+func (w *W) m() {}
+var reg I
+func Read(c *Counter) int { return c.count }
+`},
+		{"wrapper_named_slice", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type I interface { m() }
+type W []*Counter
+func (w W) m() {}
+var reg I
+func Read(c *Counter) int { return c.count }
+`},
+		{"wrapper_in_map_field", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type I interface { m() }
+type W struct { m map[string]*Counter }
+func (w *W) m2() {}
+type J interface { m2() }
+var reg J
+func Read(c *Counter) int { return c.count }
+`},
+		{"wrapper_slice_of_iface", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type I interface { m() }
+type W struct { c *Counter }
+func (w *W) m() {}
+var regs []I
+func Read(c *Counter) int { return c.count }
+`},
+		{"wrapper_exported_param_iface", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type I interface { m() }
+type W struct { c *Counter }
+func (w *W) m() {}
+func Take(x I) { _ = x }
+func Read(c *Counter) int { return c.count }
+`},
+		{"wrapper_exported_variadic_iface", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type I interface { m() }
+type W struct { c *Counter }
+func (w *W) m() {}
+func Take(xs ...I) { _ = xs }
+func Read(c *Counter) int { return c.count }
+`},
+		{"wrapper_nested_iface_chain", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type J interface { n() }
+type I interface { m() }
+type W1 struct { c *Counter }
+func (w *W1) n() {}
+type W2 struct { j J }
+func (w *W2) m() {}
+var reg I
+func Read(c *Counter) int { return c.count }
+`},
+		{"wrapper_anon_struct_embed", `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type I interface { m() }
+type Embed struct{}
+func (e *Embed) m() {}
+var reg I
+func New() *Counter {
+	c := &Counter{}
+	reg = &struct {
+		*Embed
+		c *Counter
+	}{Embed: &Embed{}, c: c}
+	return c
+}
+func Read(c *Counter) int { return c.count }
+`},
+	}
+
+	for _, tc := range mustRefuse {
+		t.Run(tc.name, func(t *testing.T) {
+			refs := translate(t, tc.src)
+			if !strings.Contains(strings.Join(refs, "\n"), "holds a Counter") {
+				t.Errorf("%s: expected refusal naming `holds a Counter`, got %v", tc.name, refs)
+			}
+		})
+	}
+
+	t.Run("unrelated_iface_allowed", func(t *testing.T) {
+		src := `package a
+// @ invariant Counter(c): c.count >= 0
+type Counter struct { count int }
+type I interface { m() }
+type Other struct { x int }
+func (o *Other) m() {}
+var reg I
+func Read(c *Counter) int { return c.count }
+`
+		refs := translate(t, src)
+		if len(refs) > 0 {
+			t.Errorf("unrelated interface was unexpectedly refused: %v", refs)
+		}
+	})
+}
