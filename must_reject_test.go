@@ -2236,3 +2236,195 @@ func Read(c *Counter) int { return c.count }
 		}
 	})
 }
+
+// TestR2UncheckedAssumptionsOnPremises pins R2 (2026-12-14 review): deciding
+// by what is emitted rather than how it is spelled, any assume, inhale,
+// body-less function/method with ensures, axiom/domain, or raw assignment/goto
+// must be recorded on PREMISES (making cert verdictOf PARTIAL, never PROVED)
+// or refused.
+func TestR2UncheckedAssumptionsOnPremises(t *testing.T) {
+	translate := func(t *testing.T, src string) *translator {
+		t.Helper()
+		dir := t.TempDir()
+		p := filepath.Join(dir, "a.gno")
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, tr, err := translatePackage([]string{p}, false)
+		if err != nil {
+			t.Fatalf("translatePackage failed: %v", err)
+		}
+		return tr
+	}
+
+	mustPremise := []struct {
+		name string
+		src  string
+	}{
+		{"h5a_assume_paren", `package a
+// @ ensures result == 1
+func F(x int) int {
+	// @ assume(x == 1)
+	return x
+}
+`},
+		{"h5b_inhale_paren", `package a
+// @ ensures result == 1
+func F(x int) int {
+	// @ inhale(x == 1)
+	return x
+}
+`},
+		{"h5c_raw_bodiless_func", `package a
+/*@raw
+function kfoo(x: Int): Bool
+  ensures result && x == 1
+@*/
+// @ ensures result == 1
+func F(x int) int {
+	// @ raw assert kfoo(x)
+	return x
+}
+`},
+		{"h5d_raw_bodiless_method", `package a
+/*@raw
+method mfoo(x: Int)
+  ensures x == 1
+@*/
+// @ ensures result == 1
+func F(x int) int {
+	// @ raw mfoo(x)
+	return x
+}
+`},
+		{"h5e_raw_assign", `package a
+// @ ensures result == 1
+func F(x int) int {
+	y := x
+	// @ raw y := 1
+	return y
+}
+`},
+		{"h5f_unmarked_bodiless_func", `package a
+/*@
+function kfoo(x: Int): Bool
+  ensures result && x == 1
+@*/
+// @ ensures result == 1
+func F(x int) int {
+	// @ raw assert kfoo(x)
+	return x
+}
+`},
+		{"unmarked_body_assign", `package a
+// @ ensures result == 1
+func F(x int) int {
+	y := x
+	// @ y := 1
+	return y
+}
+`},
+		{"after_assume_paren", `package a
+// @ ensures result == 1
+func F(x int) int {
+	y := x
+	// @ after assume(y == 1)
+	return y
+}
+`},
+		{"after_raw_assign", `package a
+// @ ensures result == 1
+func F(x int) int {
+	y := x
+	// @ after raw y := 1
+	return y
+}
+`},
+		{"raw_goto", `package a
+// @ ensures result == 1
+func F(x int) int {
+	// @ raw goto done
+	// @ raw label done
+	return 1
+}
+`},
+		{"single_line_raw_bodiless_method", `package a
+/*@raw method mfoo(x: Int) ensures x == 1 @*/
+// @ ensures result == 1
+func F(x int) int {
+	// @ raw mfoo(x)
+	return x
+}
+`},
+		{"bodiless_func_with_trigger_braces", `package a
+/*@raw
+function kfoo(x: Int): Bool
+  ensures forall i: Int :: { kfoo(i) } kfoo(i)
+@*/
+// @ ensures result == 1
+func F(x int) int {
+	return 1
+}
+`},
+		{"raw_block_method_with_assign", `package a
+/*@raw
+method mutate(x: Int) returns (r: Int)
+  ensures r == 1
+{
+  r := 1
+}
+@*/
+func F(x int) int { return x }
+`},
+		{"unmarked_contract_assume_paren", `package a
+// @ assume(x == 1)
+// @ ensures result == 1
+func F(x int) int { return x }
+`},
+	}
+
+	for _, tc := range mustPremise {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := translate(t, tc.src)
+			if len(tr.premises) == 0 {
+				t.Fatalf("%s: expected non-empty premises, got none", tc.name)
+			}
+			if line := runPremisesLine(tr); line == "" {
+				t.Fatalf("%s: runPremisesLine is empty (premises=%v)", tc.name, tr.premises)
+			}
+			c := &cert{
+				Package: certPackage{Scope: "package"},
+				Result: certResult{
+					Proved:   []string{"F"},
+					Premises: append([]string{}, tr.premises...),
+					Vacuity:  certVacuity{Contracts: "PASS", Bodies: "PASS"},
+				},
+			}
+			v, sum := verdictOf(c, true)
+			if v == verdictProved || strings.Contains(sum, "nothing assumed") {
+				t.Errorf("%s: cert claimed %s (%q) despite unchecked raw assumption", tc.name, v, sum)
+			}
+		})
+	}
+
+	t.Run("bodied_raw_lemma_no_false_premise", func(t *testing.T) {
+		src := `package a
+/*@raw
+method lemma(x: Int)
+  ensures x == x
+{
+  assert x == x
+}
+@*/
+// @ ensures result == x
+func F(x int) int {
+	// @ raw lemma(x)
+	return x
+}
+`
+		tr := translate(t, src)
+		if len(tr.premises) != 0 {
+			t.Errorf("bodied pure raw lemma unexpectedly recorded premises: %v", tr.premises)
+		}
+	})
+}

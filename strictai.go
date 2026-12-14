@@ -82,10 +82,13 @@ func checkStrictAI(paths []string, t *translator, partial bool) []strictViolatio
 				Hint:    "Remove the assume marker so the function body is verified.",
 			})
 		}
-		// Belt-and-suspenders: catch any raw/ghost assume, inhale, axiom, or domain recorded in premises.
+		// Belt-and-suspenders: catch any raw/ghost assume, inhale, axiom, domain,
+		// raw assignment, raw goto, or bodiless raw function/method recorded in premises.
 		for _, pr := range t.premises {
 			if strings.HasSuffix(pr, "(raw assume)") || strings.HasSuffix(pr, "(raw inhale)") ||
 				strings.HasSuffix(pr, "(raw axiom)") || strings.HasSuffix(pr, "(raw domain)") ||
+				strings.HasSuffix(pr, "(raw assignment)") || strings.HasSuffix(pr, "(raw goto)") ||
+				strings.HasSuffix(pr, "(raw bodiless function)") || strings.HasSuffix(pr, "(raw bodiless method)") ||
 				strings.HasSuffix(pr, "(assume)") || strings.HasSuffix(pr, "(inhale)") {
 				already := false
 				for _, v := range out {
