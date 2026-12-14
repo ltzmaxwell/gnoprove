@@ -2428,3 +2428,206 @@ func F(x int) int {
 		}
 	})
 }
+
+// TestR3RealmsAndSingleFileVerdictAgree pins R3 (2026-12-14 review): -realms
+// and the single-file path must produce the exact same verdict line via
+// reportFilteredOrVerified (never unqualified "verified 2 functions" under
+// -func Good), and no production path may call reportVerified directly.
+func TestR3RealmsAndSingleFileVerdictAgree(t *testing.T) {
+	dir := t.TempDir()
+	bPath := filepath.Join(dir, "b.gno")
+	src := `// PKGPATH: gno.land/r/chalb/b
+package b
+
+// @ ensures res0 == x
+func Good(x int) int {
+	return x
+}
+
+// @ ensures res0 == x+1
+func Bad(x int) int {
+	return x
+}
+`
+	if err := os.WriteFile(bPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	captureStdout := func(fn func()) string {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		oldOut, oldVac, oldCache := os.Stdout, vacuityOut, cacheOut
+		os.Stdout, vacuityOut, cacheOut = w, w, w
+		fn()
+		w.Close()
+		os.Stdout, vacuityOut, cacheOut = oldOut, oldVac, oldCache
+		var buf strings.Builder
+		b := make([]byte, 4096)
+		for {
+			n, rerr := r.Read(b)
+			if n > 0 {
+				buf.Write(b[:n])
+			}
+			if rerr != nil {
+				break
+			}
+		}
+		r.Close()
+		return buf.String()
+	}
+
+	verdictLine := func(out string) string {
+		lines := strings.Split(strings.TrimSpace(out), "\n")
+		for i := len(lines) - 1; i >= 0; i-- {
+			l := strings.TrimSpace(lines[i])
+			if strings.HasPrefix(l, "verified ") || strings.HasPrefix(l, "gate passed:") {
+				return l
+			}
+		}
+		return ""
+	}
+
+	t.Run("func_filter_agrees_single_and_realms", func(t *testing.T) {
+		oldProver := runProver
+		oldFunc := funcFilterFlag
+		oldNoCache := noCache
+		noCache = true
+		funcFilterFlag = "Good"
+		defer func() {
+			runProver = oldProver
+			funcFilterFlag = oldFunc
+			noCache = oldNoCache
+		}()
+		runProver = mockProverPassAndSatisfiable(dir)
+
+		singleOut := captureStdout(func() {
+			_, rc := runSingleTarget(singleTargetOpts{
+				input:   bPath,
+				out:     filepath.Join(t.TempDir(), "b.vpr"),
+				verify:  true,
+				vacuity: true,
+			})
+			if rc != 0 {
+				t.Errorf("single-file run exited %d, want 0", rc)
+			}
+		})
+		realmsOut := captureStdout(func() {
+			rc := runRealms(dir, t.TempDir(), "", true, true, false)
+			if rc != 0 {
+				t.Errorf("-realms run exited %d, want 0", rc)
+			}
+		})
+
+		sLine := verdictLine(singleOut)
+		rLine := verdictLine(realmsOut)
+		want := "verified 1 of 2 functions (filtered) [-func Good]"
+		if sLine != want {
+			t.Errorf("single-file verdict = %q, want %q\nfull:\n%s", sLine, want, singleOut)
+		}
+		if rLine != want {
+			t.Errorf("-realms verdict = %q, want %q\nfull:\n%s", rLine, want, realmsOut)
+		}
+		if sLine != rLine {
+			t.Errorf("single-file (%q) and -realms (%q) verdicts disagree", sLine, rLine)
+		}
+	})
+
+	t.Run("safety_and_gate_agree_single_and_realms", func(t *testing.T) {
+		oldProver := runProver
+		oldFunc := funcFilterFlag
+		oldNoCache := noCache
+		noCache = true
+		funcFilterFlag = ""
+		defer func() {
+			runProver = oldProver
+			funcFilterFlag = oldFunc
+			noCache = oldNoCache
+		}()
+		runProver = mockProverPassAndSatisfiable(dir)
+
+		for _, tc := range []struct {
+			name   string
+			safety bool
+			gate   bool
+			want   string
+		}{
+			{"safety", true, false, "verified 2 of 2 functions (filtered) [-safety]"},
+			{"gate", false, true, "gate passed: 2 of 2 functions (filtered: -gate)"},
+		} {
+			sOut := captureStdout(func() {
+				_, rc := runSingleTarget(singleTargetOpts{
+					input:   bPath,
+					out:     filepath.Join(t.TempDir(), "b.vpr"),
+					verify:  true,
+					vacuity: !tc.gate,
+					safety:  tc.safety,
+					gate:    tc.gate,
+				})
+				if rc != 0 {
+					t.Errorf("%s single-file rc=%d", tc.name, rc)
+				}
+			})
+			rOut := captureStdout(func() {
+				rc := runRealmsMode(dir, t.TempDir(), "", true, !tc.gate, false, tc.safety, tc.gate)
+				if rc != 0 {
+					t.Errorf("%s -realms rc=%d", tc.name, rc)
+				}
+			})
+			sLine, rLine := verdictLine(sOut), verdictLine(rOut)
+			if sLine != tc.want || rLine != tc.want {
+				t.Errorf("%s: single=%q realms=%q want=%q", tc.name, sLine, rLine, tc.want)
+			}
+		}
+	})
+
+	t.Run("no_direct_reportVerified_outside_reportFilteredOrVerified", func(t *testing.T) {
+		entries, err := os.ReadDir(".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			data, err := os.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, line := range strings.Split(string(data), "\n") {
+				if !strings.Contains(line, "reportVerified(") {
+					continue
+				}
+				if name == "main.go" && (strings.HasPrefix(strings.TrimSpace(line), "func reportVerified(") || strings.TrimSpace(line) == "reportVerified(covered, dropped)") {
+					continue
+				}
+				t.Errorf("%s:%d calls reportVerified directly instead of reportFilteredOrVerified: %s", name, i+1, strings.TrimSpace(line))
+			}
+		}
+	})
+
+	t.Run("realms_func_filter_prover", func(t *testing.T) {
+		requireProver(t)
+		oldFunc := funcFilterFlag
+		oldNoCache := noCache
+		noCache = true
+		funcFilterFlag = "Good"
+		defer func() {
+			funcFilterFlag = oldFunc
+			noCache = oldNoCache
+		}()
+		realmsOut := captureStdout(func() {
+			rc := runRealms(dir, t.TempDir(), "", true, true, false)
+			if rc != 0 {
+				t.Errorf("-realms -func Good exited %d, want 0", rc)
+			}
+		})
+		rLine := verdictLine(realmsOut)
+		want := "verified 1 of 2 functions (filtered) [-func Good]"
+		if rLine != want {
+			t.Errorf("prover -realms verdict = %q, want %q\nfull:\n%s", rLine, want, realmsOut)
+		}
+	})
+}

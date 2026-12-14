@@ -342,6 +342,10 @@ func realmVpr(gno, outDir string) string {
 
 // runRealms proves each realm of dir; the exit code is the worst.
 func runRealms(dir, outDir, z3 string, verify, vacuity, partial bool) int {
+	return runRealmsMode(dir, outDir, z3, verify, vacuity, partial, false, false)
+}
+
+func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gateMode bool) int {
 	paths, err := loadRealms(dir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -354,7 +358,7 @@ func runRealms(dir, outDir, z3 string, verify, vacuity, partial bool) int {
 	for _, p := range paths {
 		src, _ := os.ReadFile(p)
 		fmt.Printf("== realm %s (%s)\n", realmPathOf(p, src), p)
-		vpr, t, err := translatePackage([]string{p}, false)
+		vpr, t, err := translatePackage([]string{p}, safety)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			worst = max(worst, 1)
@@ -394,31 +398,32 @@ func runRealms(dir, outDir, z3 string, verify, vacuity, partial bool) int {
 		target := realmVpr(p, outDir)
 		check(os.WriteFile(target, []byte(vpr), 0o644))
 		fmt.Printf("%s -> %s (%d lines)\n", p, target, strings.Count(vpr, "\n"))
-		gate := 0
+		vacGate := 0
 		if vacuity {
 			// The same gate as -verify -vacuity, per realm file: a vacuous
 			// nopanic if must not discharge an always-panicking body (T269).
 			probeText, probes := vacuityProbe(vpr, t.pureEmitted())
 			probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 			check(os.WriteFile(probePath, []byte(probeText), 0o644))
-			gate = max(gate, reportVacuity(backendOutput(probePath, z3), probes, preKind, nil))
+			vacGate = max(vacGate, reportVacuity(backendOutput(probePath, z3), probes, preKind, nil))
 
 			npifVac, npifN, npifWhy := npifVacuity(t, target, z3, vpr)
 			bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
-			gate = max(gate, reportBodyVacuity(t, bodyVacuity(vpr, func(text string) string {
+			vacGate = max(vacGate, reportBodyVacuity(t, bodyVacuity(vpr, func(text string) string {
 				check(os.WriteFile(bodyPath, []byte(text), 0o644))
 				return backendOutput(bodyPath, z3)
 			})))
-			gate = max(gate, reportNopanicIf(t, npifVac, npifN, npifWhy))
-			worst = max(worst, gate)
+			vacGate = max(vacGate, reportNopanicIf(t, npifVac, npifN, npifWhy))
+			worst = max(worst, vacGate)
 		}
 		if verify {
 			// The backend runs even when a probe fired, so its own failures
 			// (a nopanic assert false, a wrong-realm write) are reported;
-			// "verified" waits for the probes, as in the -verify -vacuity gate.
-			rc, _, _ := runSilicon(target, p, vpr, z3, len(t.emitted), len(t.dropped), nil, t.gnoLine, !vacuity)
-			if vacuity && rc == 0 && gate == 0 {
-				reportVerified(len(t.emitted), len(t.dropped))
+			// the verdict line goes through the same reportFilteredOrVerified
+			// helper as the single-file path.
+			rc, _, _ := runSilicon(target, p, vpr, z3, len(t.emitted), len(t.dropped), nil, t.gnoLine, false)
+			if rc == 0 && (!vacuity || vacGate == 0) {
+				reportFilteredOrVerified(len(t.emitted), len(t.dropped), t.emitted, funcFilterFlag, safety, gateMode)
 			}
 			worst = max(worst, rc)
 		}

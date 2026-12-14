@@ -324,14 +324,14 @@ func main() {
 		// The same entry gate the single-file path applies: -realms -verify
 		// without -vacuity would report a function verified under an entry
 		// nothing checked. The nopanic-if gate runs below under -vacuity.
-		if *verify && !*vacuity {
+		if *verify && !*vacuity && !*gate {
 			fmt.Fprintln(os.Stderr, "-realms -verify requires -vacuity: without it a function can be reported verified while its entry contract is unsatisfiable; re-run with -realms -verify -vacuity")
 			os.Exit(2)
 		}
 		if *exposedOnly {
 			os.Exit(runRealmsExposedOnly(*realmsDir))
 		}
-		os.Exit(runRealms(*realmsDir, *out, *z3, *verify, *vacuity, *partial))
+		os.Exit(runRealmsMode(*realmsDir, *out, *z3, *verify, *vacuity, *partial, *safety, *gate))
 	}
 	if *reportDir != "" {
 		// Several roots, measured one after another and each labelled.
