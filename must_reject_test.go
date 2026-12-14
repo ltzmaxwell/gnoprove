@@ -444,20 +444,79 @@ func TestNoRawContainsSuccessfully(t *testing.T) {
 	}
 }
 
+// assertProverRejectsMethod verifies that vpr is well-formed (selfCheck clean)
+// and, when running under `-tags prover` / GNOPROVE_PROVER=1, runs Silicon and
+// asserts that wantMethod fails verification (not merely a crash or parse error).
+func assertProverRejectsMethod(t *testing.T, vpr, wantMethod string) {
+	t.Helper()
+	if faults := selfCheck(vpr); len(faults) > 0 {
+		t.Fatalf("emitted Viper failed selfCheck: %v", faults)
+	}
+	if !wantProver() {
+		return
+	}
+	vp := filepath.Join(t.TempDir(), "case.vpr")
+	if err := os.WriteFile(vp, []byte(vpr), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := backendRun(vp, "")
+	if res.timedOut {
+		t.Fatalf("Silicon timed out on %s:\n%s", wantMethod, res.stderr)
+	}
+	if backendVerified(res) {
+		t.Fatalf("SOUNDNESS BREACH: Silicon verified %s!\n%s", wantMethod, res.text)
+	}
+	if !failedMethods(res.text, vpr)[wantMethod] {
+		t.Fatalf("Silicon failed, but not on expected method %s (failed=%v):\n%s", wantMethod, failedMethods(res.text, vpr), res.text)
+	}
+}
+
+// assertProverCertPartial runs real emitCert under `-tags prover` and asserts
+// that the resulting certificate is PARTIAL (never PROVED / "nothing assumed")
+// and carries non-empty Premises.
+func assertProverCertPartial(t *testing.T, gnoPath, vpr string, tr *translator) {
+	t.Helper()
+	if faults := selfCheck(vpr); len(faults) > 0 {
+		t.Fatalf("emitted Viper failed selfCheck: %v", faults)
+	}
+	if !wantProver() {
+		return
+	}
+	vp := filepath.Join(t.TempDir(), "case.vpr")
+	if err := os.WriteFile(vp, []byte(vpr), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := emitCert("silicon", gnoPath, vp, "", "gno.land/p/test", false, false, []string{gnoPath}, tr, vpr, nil)
+	if c.Result.Verdict != verdictPartial {
+		t.Fatalf("expected PARTIAL cert, got %s (%s)", c.Result.Verdict, c.Result.Summary)
+	}
+	if strings.Contains(c.Result.Summary, "nothing assumed") {
+		t.Fatalf("cert summary must not say nothing assumed: %q", c.Result.Summary)
+	}
+	if len(c.Result.Premises) == 0 {
+		t.Fatalf("cert has empty Premises despite unchecked raw assumptions")
+	}
+}
+
 // TestP02ImplicitVMCalls pins P0-2 (Findings A2, A3): every call the VM makes
 // implicitly (print/println calling String()/Error() on concrete types or
 // interfaces) and every dynamic interface call (including universe error,
 // stdlib interfaces, and unnamed interfaces) must havoc reachable state and
-// cannot pass under nopanic; revive() must be refused like recover().
+// fail verification under Silicon; nopanic + dynamic print and revive() must
+// be refused by name.
 func TestP02ImplicitVMCalls(t *testing.T) {
-	translate := func(t *testing.T, src string) (string, *translator, error) {
+	translate := func(t *testing.T, src string) (string, *translator) {
 		t.Helper()
 		dir := t.TempDir()
 		p := filepath.Join(dir, "a.gno")
 		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return translatePackage([]string{p}, false)
+		vpr, tr, err := translatePackage([]string{p}, false)
+		if err != nil {
+			t.Fatalf("unexpected translate error: %v", err)
+		}
+		return vpr, tr
 	}
 	methodBody := func(vpr, name string) string {
 		idx := strings.Index(vpr, "method "+name+"(")
@@ -482,17 +541,15 @@ func (n N) String() string { cnt++; return "c" }
 // @ ensures cnt == old(cnt)
 func F(n N) { println(n) }
 `
-		vpr, tr, err := translate(t, src)
-		if err != nil {
-			t.Fatalf("unexpected translate error: %v", err)
-		}
+		vpr, tr := translate(t, src)
 		if len(tr.errs) > 0 {
-			return // refusal is acceptable
+			t.Fatalf("unexpected refusal: %v", tr.errs)
 		}
 		body := methodBody(vpr, "F")
 		if !strings.Contains(body, "exhale acc(globals().glob_cnt") {
 			t.Errorf("F does not havoc cnt across println(N) with String():\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "F")
 	})
 
 	// 2. println(n) invokes N.Error() which mutates cnt.
@@ -506,17 +563,15 @@ func (n N) Error() string { cnt++; return "c" }
 // @ ensures cnt == old(cnt)
 func F(n N) { println(n) }
 `
-		vpr, tr, err := translate(t, src)
-		if err != nil {
-			t.Fatalf("unexpected translate error: %v", err)
-		}
+		vpr, tr := translate(t, src)
 		if len(tr.errs) > 0 {
-			return
+			t.Fatalf("unexpected refusal: %v", tr.errs)
 		}
 		body := methodBody(vpr, "F")
 		if !strings.Contains(body, "exhale acc(globals().glob_cnt") {
 			t.Errorf("F does not havoc cnt across println(N) with Error():\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "F")
 	})
 
 	// 3. println(p) where (*S).String() mutates p.n (local pointer arg reach).
@@ -530,10 +585,7 @@ func (s *S) String() string { s.n = 9; return "s" }
 // @ ensures owns(s.n) && s.n == old(s.n)
 func F(s *S) { println(s) }
 `
-		vpr, tr, err := translate(t, src)
-		if err != nil {
-			t.Fatalf("unexpected translate error: %v", err)
-		}
+		vpr, tr := translate(t, src)
 		if len(tr.errs) > 0 {
 			t.Fatalf("unexpected refusal: %v", tr.errs)
 		}
@@ -541,6 +593,7 @@ func F(s *S) { println(s) }
 		if !strings.Contains(body, "exhale acc(s.S_n") {
 			t.Errorf("F does not havoc s.n across println(*S) with String():\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "F")
 	})
 
 	// 4. lang/cb3: e.Error() via universe error interface must be dynamic.
@@ -558,10 +611,7 @@ func F(n N) (s string) {
 	return
 }
 `
-		vpr, tr, err := translate(t, src)
-		if err != nil {
-			t.Fatalf("unexpected translate error: %v", err)
-		}
+		vpr, tr := translate(t, src)
 		if len(tr.errs) > 0 {
 			t.Fatalf("unexpected refusal: %v", tr.errs)
 		}
@@ -569,6 +619,7 @@ func F(n N) (s string) {
 		if !strings.Contains(body, "exhale acc(globals().glob_cnt") {
 			t.Errorf("F does not havoc cnt across error.Error():\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "F")
 	})
 
 	// 5. Stdlib interface (io.Closer) method call must also be dynamic.
@@ -586,10 +637,7 @@ func F(c io.Closer) {
 	_ = c.Close()
 }
 `
-		vpr, tr, err := translate(t, src)
-		if err != nil {
-			t.Fatalf("unexpected translate error: %v", err)
-		}
+		vpr, tr := translate(t, src)
 		if len(tr.errs) > 0 {
 			t.Fatalf("unexpected refusal: %v", tr.errs)
 		}
@@ -597,6 +645,7 @@ func F(c io.Closer) {
 		if !strings.Contains(body, "exhale acc(globals().glob_cnt") {
 			t.Errorf("F does not havoc cnt across io.Closer.Close():\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "F")
 	})
 
 	// 6. lang/pr1: println(x) on `any` may re-enter exported Set().
@@ -617,20 +666,18 @@ func F(x any) int {
 	return g.n - a
 }
 `
-		vpr, tr, err := translate(t, src)
-		if err != nil {
-			t.Fatalf("unexpected translate error: %v", err)
-		}
+		vpr, tr := translate(t, src)
 		if len(tr.errs) > 0 {
-			return
+			t.Fatalf("unexpected refusal: %v", tr.errs)
 		}
 		body := methodBody(vpr, "F")
 		if !strings.Contains(body, "exhale acc(") || !strings.Contains(body, "T_n") {
 			t.Errorf("F does not havoc g.n across println(any):\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "F")
 	})
 
-	// 7. lang/pr2: nopanic + println(any) must be refused.
+	// 7. lang/pr2: nopanic + println(any) must be refused by name.
 	t.Run("pr2_nopanic_println_any", func(t *testing.T) {
 		src := `package a
 
@@ -640,16 +687,14 @@ func P(x any) int {
 	return 1
 }
 `
-		_, tr, err := translate(t, src)
-		if err != nil {
-			return
-		}
-		if len(tr.errs) == 0 {
-			t.Errorf("nopanic P calling println(any) was not refused")
+		_, tr := translate(t, src)
+		joined := strings.Join(tr.refusals(), "\n")
+		if !strings.Contains(joined, "println") || !strings.Contains(joined, "String()/Error()") {
+			t.Errorf("nopanic P calling println(any): want refusal naming println String()/Error(), got %v", tr.refusals())
 		}
 	})
 
-	// 8. nopanic + println(Stringer) must be refused, while println(int, string) stays allowed.
+	// 8. nopanic + println(Stringer) must be refused by name, while println(int, string) stays allowed.
 	t.Run("pr2_nopanic_stringer_and_basic", func(t *testing.T) {
 		bad := `package a
 
@@ -662,9 +707,10 @@ func P(n N) int {
 	return 1
 }
 `
-		_, tr, err := translate(t, bad)
-		if err == nil && len(tr.errs) == 0 {
-			t.Errorf("nopanic P calling println(N) with String() was not refused")
+		_, tr := translate(t, bad)
+		joined := strings.Join(tr.refusals(), "\n")
+		if !strings.Contains(joined, "println") || !strings.Contains(joined, "String()/Error()") {
+			t.Errorf("nopanic P calling println(N): want refusal naming println String()/Error(), got %v", tr.refusals())
 		}
 
 		good := `package a
@@ -675,13 +721,13 @@ func OK(n int, s string) int {
 	return n
 }
 `
-		_, trOK, errOK := translate(t, good)
-		if errOK != nil || len(trOK.errs) > 0 {
-			t.Errorf("nopanic OK calling println(basic...) was unexpectedly refused: err=%v errs=%v", errOK, trOK.errs)
+		_, trOK := translate(t, good)
+		if len(trOK.errs) > 0 {
+			t.Errorf("nopanic OK calling println(basic...) was unexpectedly refused: %v", trOK.errs)
 		}
 	})
 
-	// 9. revive() executes user code and catches panics like recover(): must be refused.
+	// 9. revive() executes user code and catches panics like recover(): must be refused by name.
 	t.Run("revive_refused", func(t *testing.T) {
 		src := `package a
 
@@ -692,9 +738,10 @@ func F() {
 	revive(func() { cnt = 9 })
 }
 `
-		_, tr, err := translate(t, src)
-		if err == nil && len(tr.errs) == 0 {
-			t.Errorf("revive() was not refused")
+		_, tr := translate(t, src)
+		joined := strings.Join(tr.refusals(), "\n")
+		if !strings.Contains(joined, "revive") {
+			t.Errorf("revive() want refusal naming revive, got %v", tr.refusals())
 		}
 	})
 }
@@ -703,7 +750,8 @@ func F() {
 // call whose callee has an `assume` contract, the model must forget everything
 // an unassumed sibling call forgets, including what a never-reassigned global
 // pointer (`var st = &State{}` -> `glob_st()`) reaches, local aliases to it,
-// global slices, and transitive callers.
+// and transitive callers; no early return on refusal, and under -tags prover
+// Silicon must reject Outer.
 func TestP03AssumedSiblingForgets(t *testing.T) {
 	translateFiles := func(t *testing.T, files map[string]string, mainFile string) (string, *translator) {
 		t.Helper()
@@ -755,12 +803,13 @@ func helper(x int) int { st.n = st.n + 7; return x + 1 }
 `,
 		}, "a.gno")
 		if len(tr.errs) > 0 {
-			return // refusal is acceptable
+			t.Fatalf("unexpected refusal on m1: %v", tr.errs)
 		}
 		body := methodBody(vpr, "Outer")
 		if !strings.Contains(body, "exhale acc(glob_st().State_n") {
 			t.Errorf("Outer does not havoc glob_st().State_n after assumed sibling call:\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "Outer")
 	})
 
 	// 2. Local alias to never-reassigned global pointer.
@@ -790,12 +839,13 @@ func helper(x int) int { st.n = st.n + 7; return x + 1 }
 `,
 		}, "a.gno")
 		if len(tr.errs) > 0 {
-			return
+			t.Fatalf("unexpected refusal on m1_assumed_local_alias: %v", tr.errs)
 		}
 		body := methodBody(vpr, "Outer")
 		if !strings.Contains(body, "exhale acc(") || !strings.Contains(body, "State_n") {
 			t.Errorf("Outer does not havoc State_n across assumed sibling with local alias:\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "Outer")
 	})
 
 	// 3. Transitive caller: Outer -> Mid -> assumed sibling helper.
@@ -827,12 +877,13 @@ func helper(x int) int { st.n = st.n + 7; return x + 1 }
 `,
 		}, "a.gno")
 		if len(tr.errs) > 0 {
-			return
+			t.Fatalf("unexpected refusal on m1_assumed_transitive: %v", tr.errs)
 		}
 		body := methodBody(vpr, "Outer")
 		if !strings.Contains(body, "exhale acc(glob_st().State_n") {
 			t.Errorf("Outer does not havoc glob_st().State_n across transitive assumed sibling call:\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "Outer")
 	})
 
 	// 4. m6 shape: unassumed sibling still forgets glob_st().State_n.
@@ -854,12 +905,13 @@ func helper(x int) int { st.n = st.n + 7; return x + 1 }
 `,
 		}, "a.gno")
 		if len(tr.errs) > 0 {
-			return
+			t.Fatalf("unexpected refusal on m6: %v", tr.errs)
 		}
 		body := methodBody(vpr, "Outer")
 		if !strings.Contains(body, "exhale acc(glob_st().State_n") {
 			t.Errorf("m6: Outer does not havoc glob_st().State_n after unassumed sibling:\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "Outer")
 	})
 
 	// 5. m7 shape: same-file helper writes st.n directly (no assume).
@@ -891,14 +943,14 @@ func Outer(x int) int {
 		if !strings.Contains(body, "glob_st().State_n := wrapI64((glob_st().State_n + 7))") {
 			t.Errorf("m7: helper does not mutate glob_st().State_n:\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "Outer")
 	})
 }
 
 // TestP04EscapingFuncLitOwesInvariant pins P0-4 (Finding A4): any function
-// literal that leaves the package (returned, stored in a global/slice/map,
-// passed out, initialized in a package var, or passed through an own helper
-// that hands it out) must owe the realm/package invariant like an exported
-// entry, and join the escaping entries for re-entrancy reachability.
+// literal that leaves the package (returned, stored in a global, initialized
+// in a package var, or passed through an own helper) must owe the package
+// invariant (or be explicitly refused by name) and fail under Silicon.
 func TestP04EscapingFuncLitOwesInvariant(t *testing.T) {
 	translate := func(t *testing.T, src string) (string, *translator) {
 		t.Helper()
@@ -945,13 +997,14 @@ func Read() int {
 `
 		vpr, tr := translate(t, src)
 		if len(tr.errs) > 0 {
-			return // refusal is acceptable
+			t.Fatalf("unexpected refusal on e2: %v", tr.errs)
 		}
 		head := methodHead(vpr, "lit1")
 		if !strings.Contains(head, "ensures globals().glob_n >= 0") &&
 			!strings.Contains(head, "ensures  globals().glob_n >= 0") {
 			t.Errorf("escaping lit1 does not owe invariant n >= 0:\n%s", head)
 		}
+		assertProverRejectsMethod(t, vpr, "lit1")
 	})
 
 	// 2. Stored in a package-level variable (assigned in a function).
@@ -971,16 +1024,17 @@ func Read() int { return n }
 `
 		vpr, tr := translate(t, src)
 		if len(tr.errs) > 0 {
-			return
+			t.Fatalf("unexpected refusal on stored_in_global: %v", tr.errs)
 		}
 		head := methodHead(vpr, "lit1")
 		if !strings.Contains(head, "ensures globals().glob_n >= 0") &&
 			!strings.Contains(head, "ensures  globals().glob_n >= 0") {
 			t.Errorf("stored lit1 does not owe invariant n >= 0:\n%s", head)
 		}
+		assertProverRejectsMethod(t, vpr, "lit1")
 	})
 
-	// 3. Initialized in a package-level var initializer.
+	// 3. Initialized in a package-level var initializer: explicitly refused by findInitEscapes.
 	t.Run("pkg_var_init_lit", func(t *testing.T) {
 		src := `package a
 
@@ -991,14 +1045,10 @@ var cb = func() { n = -1 }
 // @ ensures result >= 0
 func Read() int { return n }
 `
-		vpr, tr := translate(t, src)
-		if len(tr.errs) > 0 {
-			return
-		}
-		head := methodHead(vpr, "lit1")
-		if !strings.Contains(head, "ensures globals().glob_n >= 0") &&
-			!strings.Contains(head, "ensures  globals().glob_n >= 0") {
-			t.Errorf("pkg-var-init lit1 does not owe invariant n >= 0:\n%s", head)
+		_, tr := translate(t, src)
+		joined := strings.Join(tr.refusals(), "\n")
+		if !strings.Contains(joined, "function literal") || !strings.Contains(joined, "invariant") {
+			t.Errorf("pkg_var_init_lit: expected refusal naming function literal and invariant, got %v", tr.refusals())
 		}
 	})
 
@@ -1020,13 +1070,14 @@ func Read() int { return n }
 `
 		vpr, tr := translate(t, src)
 		if len(tr.errs) > 0 {
-			return
+			t.Fatalf("unexpected refusal on escaped_via_own_helper: %v", tr.errs)
 		}
 		head := methodHead(vpr, "lit1")
 		if !strings.Contains(head, "ensures globals().glob_n >= 0") &&
 			!strings.Contains(head, "ensures  globals().glob_n >= 0") {
 			t.Errorf("helper-escaped lit1 does not owe invariant n >= 0:\n%s", head)
 		}
+		assertProverRejectsMethod(t, vpr, "lit1")
 	})
 
 	// 5. Re-entrancy reachability: an escaped literal mutating a global must be
@@ -1047,7 +1098,7 @@ func F(cb func()) {
 `
 		vpr, tr := translate(t, src)
 		if len(tr.errs) > 0 {
-			return
+			t.Fatalf("unexpected refusal on escaped_lit_reentrancy: %v", tr.errs)
 		}
 		idx := strings.Index(vpr, "method F(")
 		if idx < 0 {
@@ -1060,6 +1111,7 @@ func F(cb func()) {
 		if !strings.Contains(body, "exhale acc(globals().glob_secret") {
 			t.Errorf("F does not havoc secret despite escaped lit1 mutating it:\n%s", body)
 		}
+		assertProverRejectsMethod(t, vpr, "F")
 	})
 }
 
@@ -1164,25 +1216,30 @@ func (c *Counter) Read() (int, error) { return c.count, nil }
 // TestP06RawPremisesAndCert pins P0-6 (Findings A6, A7): every raw Viper line
 // or block that can add an assumption (`assume`, `inhale`, `axiom`, `domain`
 // anywhere outside comments) must appear on PREMISES (`t.premises`) and reach
-// `verdictOf` in `cert.go` so the certificate never says "nothing assumed".
+// `verdictOf` (and live `emitCert` under -tags prover) so the certificate
+// never says PROVED / "nothing assumed".
 func TestP06RawPremisesAndCert(t *testing.T) {
-	translate := func(t *testing.T, src string) *translator {
+	translate := func(t *testing.T, src string) (string, string, *translator) {
 		t.Helper()
 		dir := t.TempDir()
 		p := filepath.Join(dir, "a.gno")
 		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		_, tr, err := translatePackage([]string{p}, false)
+		vpr, tr, err := translatePackage([]string{p}, false)
 		if err != nil {
 			t.Fatalf("translatePackage failed: %v", err)
 		}
-		return tr
+		if len(tr.errs) > 0 {
+			t.Fatalf("unexpected refusal: %v", tr.errs)
+		}
+		return p, vpr, tr
 	}
 
 	mustPremise := []struct {
-		name string
-		src  string
+		name      string
+		src       string
+		runProver bool
 	}{
 		{"g2_raw_assume_paren", `package a
 // @ ensures result == 1
@@ -1190,21 +1247,21 @@ func F(x int) int {
 	// @ raw assume(x == 1)
 	return x
 }
-`},
+`, true},
 		{"g2_raw_assume_nested", `package a
 // @ ensures result == 1
 func F(x int) int {
 	// @ raw if (true) { assume x == 1 }
 	return x
 }
-`},
+`, false},
 		{"g2_raw_inhale_paren", `package a
 // @ ensures result == 1
 func F(x int) int {
 	// @ raw inhale(x == 1)
 	return x
 }
-`},
+`, false},
 		{"p5_raw_domain_axiom", `package p
 /*@raw
 domain Bogus {
@@ -1215,7 +1272,7 @@ domain Bogus {
 func F(x int) int {
 	return x & 1
 }
-`},
+`, true},
 		{"p5_passthrough_domain_axiom", `package p
 /*@
 domain Bogus {
@@ -1226,24 +1283,27 @@ domain Bogus {
 func F(x int) int {
 	return x & 1
 }
-`},
+`, false},
 	}
 
 	for _, tc := range mustPremise {
 		t.Run(tc.name, func(t *testing.T) {
-			tr := translate(t, tc.src)
+			p, vpr, tr := translate(t, tc.src)
 			untested, _ := splitPremises(tr.premises, tr.oracleChecked)
 			if len(untested) == 0 {
 				t.Fatalf("%s: expected raw assumption on PREMISES, got none", tc.name)
 			}
 			// Check cert.verdictOf does not claim "nothing assumed".
-			c := &cert{}
+			c := &cert{Package: certPackage{Scope: "package"}}
 			c.Result.Proved = []string{"F"}
 			c.Result.Premises = untested
 			c.Result.Vacuity = certVacuity{Contracts: "PASS", Bodies: "PASS"}
-			_, summary := verdictOf(c, true)
-			if strings.Contains(summary, "nothing assumed") {
-				t.Errorf("%s: cert verdictOf still says %q despite raw premises %v", tc.name, summary, untested)
+			v, summary := verdictOf(c, true)
+			if v == verdictProved || strings.Contains(summary, "nothing assumed") {
+				t.Errorf("%s: cert verdictOf returned %s (%q) despite raw premises %v", tc.name, v, summary, untested)
+			}
+			if tc.runProver {
+				assertProverCertPartial(t, p, vpr, tr)
 			}
 		})
 	}
@@ -1256,7 +1316,7 @@ func F(x int) int {
 	return x
 }
 `
-		tr := translate(t, src)
+		_, _, tr := translate(t, src)
 		untested, _ := splitPremises(tr.premises, tr.oracleChecked)
 		if len(untested) != 0 {
 			t.Errorf("comment-only mention of assume/axiom should not add a premise, got %v", untested)
@@ -1657,6 +1717,16 @@ func F(x int) int {
 		}
 		if !strings.Contains(probeText, "strconv_Quote(") || !strings.Contains(probeText, "ensures false") {
 			t.Errorf("vacuityProbe dropped strconv_Quote's ensures or did not call it in probe")
+		}
+		if wantProver() {
+			vp := filepath.Join(dir, "c.vac.vpr")
+			if err := os.WriteFile(vp, []byte(probeText), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			vac, _, why := vacuityVerdict(backendOutput(vp, ""), probes, nil)
+			if why != "" || !slices.Contains(vac, "strconv_Quote (assume)") {
+				t.Errorf("prover vacuityVerdict did not flag strconv_Quote (assume): vac=%v why=%q", vac, why)
+			}
 		}
 	})
 
@@ -2243,18 +2313,21 @@ func Read(c *Counter) int { return c.count }
 // must be recorded on PREMISES (making cert verdictOf PARTIAL, never PROVED)
 // or refused.
 func TestR2UncheckedAssumptionsOnPremises(t *testing.T) {
-	translate := func(t *testing.T, src string) *translator {
+	translate := func(t *testing.T, src string) (string, string, *translator) {
 		t.Helper()
 		dir := t.TempDir()
 		p := filepath.Join(dir, "a.gno")
 		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		_, tr, err := translatePackage([]string{p}, false)
+		vpr, tr, err := translatePackage([]string{p}, false)
 		if err != nil {
 			t.Fatalf("translatePackage failed: %v", err)
 		}
-		return tr
+		if len(tr.errs) > 0 {
+			t.Fatalf("unexpected refusal: %v", tr.errs)
+		}
+		return p, vpr, tr
 	}
 
 	mustPremise := []struct {
@@ -2385,7 +2458,7 @@ func F(x int) int { return x }
 
 	for _, tc := range mustPremise {
 		t.Run(tc.name, func(t *testing.T) {
-			tr := translate(t, tc.src)
+			p, vpr, tr := translate(t, tc.src)
 			if len(tr.premises) == 0 {
 				t.Fatalf("%s: expected non-empty premises, got none", tc.name)
 			}
@@ -2403,6 +2476,9 @@ func F(x int) int { return x }
 			v, sum := verdictOf(c, true)
 			if v == verdictProved || strings.Contains(sum, "nothing assumed") {
 				t.Errorf("%s: cert claimed %s (%q) despite unchecked raw assumption", tc.name, v, sum)
+			}
+			if tc.name == "h5a_assume_paren" || tc.name == "h5e_raw_assign" {
+				assertProverCertPartial(t, p, vpr, tr)
 			}
 		})
 	}
@@ -2422,7 +2498,7 @@ func F(x int) int {
 	return x
 }
 `
-		tr := translate(t, src)
+		_, _, tr := translate(t, src)
 		if len(tr.premises) != 0 {
 			t.Errorf("bodied pure raw lemma unexpectedly recorded premises: %v", tr.premises)
 		}
@@ -2611,12 +2687,9 @@ func Bad(x int) int {
 	t.Run("realms_func_filter_prover", func(t *testing.T) {
 		requireProver(t)
 		oldFunc := funcFilterFlag
-		oldNoCache := noCache
-		noCache = true
 		funcFilterFlag = "Good"
 		defer func() {
 			funcFilterFlag = oldFunc
-			noCache = oldNoCache
 		}()
 		realmsOut := captureStdout(func() {
 			rc := runRealms(dir, t.TempDir(), "", true, true, false)
