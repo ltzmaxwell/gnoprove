@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -60,18 +59,35 @@ func checkStrictAI(paths []string, t *translator, partial bool) []strictViolatio
 			out = append(out, scanStrictAISource(p, string(b))...)
 		}
 	}
-	if strings.TrimSpace(userSpeclib) != "" {
-		_ = filepath.WalkDir(userSpeclib, func(p string, d os.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".spec") {
-				return nil
+	var loadedSpecs []string
+	if t != nil {
+		loadedSpecs = t.userSpecFiles
+	} else if strings.TrimSpace(userSpeclib) != "" {
+		var uses []string
+		for _, p := range paths {
+			if b, err := os.ReadFile(p); err == nil {
+				uses = append(uses, ghostUseNames(b)...)
 			}
-			b, rerr := os.ReadFile(p)
-			if rerr != nil {
-				return nil
+		}
+		if strings.TrimSpace(sidecarSpecFlag) != "" {
+			for _, raw := range strings.Split(sidecarSpecFlag, ",") {
+				if p := strings.TrimSpace(raw); p != "" {
+					if b, err := os.ReadFile(p); err == nil {
+						uses = append(uses, ghostUseNames(b)...)
+					}
+				}
 			}
-			out = append(out, scanStrictAISpeclib(p, string(b))...)
-			return nil
-		})
+		}
+		var scratch translator
+		expandSpec(&scratch, uses, map[string]bool{})
+		loadedSpecs = scratch.userSpecFiles
+	}
+	for _, p := range loadedSpecs {
+		b, rerr := os.ReadFile(p)
+		if rerr != nil {
+			continue
+		}
+		out = append(out, scanStrictAISpeclib(p, string(b))...)
 	}
 	if t != nil {
 		for _, fn := range t.assumed {
@@ -258,7 +274,26 @@ func scanStrictAISpeclib(path, src string) []strictViolation {
 				Message: fmt.Sprintf("unverified `%s` in user -speclib module is disallowed under -strict-ai", kw),
 				Hint:    "Remove unverified assumptions/axioms from user -speclib modules under -strict-ai.",
 			})
+			continue
 		}
+		if strings.Contains(code, ":=") || rawGotoRe.MatchString(code) {
+			out = append(out, strictViolation{
+				File:    path,
+				Line:    lineNo,
+				Rule:    "no_raw_viper",
+				Message: "raw assignment/goto in user -speclib module is disallowed under -strict-ai",
+				Hint:    "Remove raw Viper state mutation or control flow from user -speclib modules under -strict-ai.",
+			})
+		}
+	}
+	for _, b := range rawBodilessEnsures(stripViperComments(src)) {
+		out = append(out, strictViolation{
+			File:    path,
+			Line:    1,
+			Rule:    "no_raw_viper",
+			Message: fmt.Sprintf("body-less raw %s %s with ensures in user -speclib module is disallowed under -strict-ai", b.kind, b.name),
+			Hint:    "Remove unverified bodiless declarations from user -speclib modules under -strict-ai.",
+		})
 	}
 	return out
 }

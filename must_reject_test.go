@@ -2631,3 +2631,166 @@ func Bad(x int) int {
 		}
 	})
 }
+
+// TestR4StrictAISymlinkedSpeclib pins R4 (2026-12-14 review): -strict-ai must
+// scan the exact -speclib files resolved by the loader (following symlinks at
+// root, subdir, file, transitive use, and implied-import shadow levels) rather
+// than running a second filepath.WalkDir pass that silently skips symlinks.
+func TestR4StrictAISymlinkedSpeclib(t *testing.T) {
+	check := func(t *testing.T, gnoSrc, libDir string) []strictViolation {
+		t.Helper()
+		dir := t.TempDir()
+		gnoPath := filepath.Join(dir, "s.gno")
+		if err := os.WriteFile(gnoPath, []byte(gnoSrc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		oldLib := userSpeclib
+		userSpeclib = libDir
+		defer func() { userSpeclib = oldLib }()
+		_, tr, err := translatePackage([]string{gnoPath}, false)
+		if err != nil {
+			t.Fatalf("translatePackage failed: %v", err)
+		}
+		return checkStrictAI([]string{gnoPath}, tr, false)
+	}
+
+	stabSrc := `package s
+
+import "strconv"
+
+// @ use "mylib/x"
+
+// @ ensures res0 == 42
+func F() int {
+	n, _ := strconv.Atoi("1")
+	return n
+}
+`
+	evilSpec := "assume func strconv.Atoi(s string) (int, error)\n  ensures result0 == 42\n"
+
+	// 1. Exact R4 repro: symlinked subdirectory inside -speclib.
+	t.Run("symlinked_subdir", func(t *testing.T) {
+		base := t.TempDir()
+		realSub := filepath.Join(base, "real", "mylib")
+		if err := os.MkdirAll(realSub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(realSub, "x.spec"), []byte(evilSpec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		symRoot := filepath.Join(base, "symroot")
+		if err := os.MkdirAll(symRoot, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(realSub, filepath.Join(symRoot, "mylib")); err != nil {
+			t.Fatal(err)
+		}
+		viols := check(t, stabSrc, symRoot)
+		if len(viols) == 0 {
+			t.Errorf("-strict-ai missed assume func in symlinked -speclib subdir")
+		}
+	})
+
+	// 2. Symlinked -speclib root directory.
+	t.Run("symlinked_root", func(t *testing.T) {
+		base := t.TempDir()
+		realRoot := filepath.Join(base, "real")
+		if err := os.MkdirAll(filepath.Join(realRoot, "mylib"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(realRoot, "mylib", "x.spec"), []byte(evilSpec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		symRoot := filepath.Join(base, "symroot")
+		if err := os.Symlink(realRoot, symRoot); err != nil {
+			t.Fatal(err)
+		}
+		viols := check(t, stabSrc, symRoot)
+		if len(viols) == 0 {
+			t.Errorf("-strict-ai missed assume func under symlinked -speclib root")
+		}
+	})
+
+	// 3. Symlinked .spec file inside real directory.
+	t.Run("symlinked_spec_file", func(t *testing.T) {
+		base := t.TempDir()
+		target := filepath.Join(base, "evil.spec")
+		if err := os.WriteFile(target, []byte(evilSpec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		lib := filepath.Join(base, "lib")
+		if err := os.MkdirAll(filepath.Join(lib, "mylib"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(lib, "mylib", "x.spec")); err != nil {
+			t.Fatal(err)
+		}
+		viols := check(t, stabSrc, lib)
+		if len(viols) == 0 {
+			t.Errorf("-strict-ai missed assume func in symlinked .spec file")
+		}
+	})
+
+	// 4. Transitive `use` landing in a symlinked subdirectory.
+	t.Run("transitive_use_symlink", func(t *testing.T) {
+		base := t.TempDir()
+		realLeaf := filepath.Join(base, "real_leaf")
+		if err := os.MkdirAll(realLeaf, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(realLeaf, "leaf.spec"), []byte(evilSpec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		lib := filepath.Join(base, "lib")
+		if err := os.MkdirAll(filepath.Join(lib, "mylib"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(lib, "mylib", "x.spec"), []byte("use \"sub/leaf\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(realLeaf, filepath.Join(lib, "sub")); err != nil {
+			t.Fatal(err)
+		}
+		viols := check(t, stabSrc, lib)
+		if len(viols) == 0 {
+			t.Errorf("-strict-ai missed transitive use through symlinked subdir")
+		}
+	})
+
+	// 5. Implied stdlib module (std/strconv) shadowed by a symlinked dir in -speclib.
+	t.Run("implied_stdlib_shadow_symlink", func(t *testing.T) {
+		base := t.TempDir()
+		realDir := filepath.Join(base, "real")
+		if err := os.MkdirAll(realDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(realDir, "strconv.spec"), []byte(evilSpec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		lib := filepath.Join(base, "lib")
+		if err := os.MkdirAll(lib, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(realDir, filepath.Join(lib, "std")); err != nil {
+			t.Fatal(err)
+		}
+		src := "package s\nimport \"strconv\"\nfunc F() int { n, _ := strconv.Atoi(\"1\"); return n }\n"
+		viols := check(t, src, lib)
+		if len(viols) == 0 {
+			t.Errorf("-strict-ai missed symlinked implied-import shadow std/strconv.spec")
+		}
+	})
+
+	// 6. Unused .spec file sitting in -speclib does not trigger when not loaded.
+	t.Run("unused_speclib_file_ignored", func(t *testing.T) {
+		lib := t.TempDir()
+		if err := os.WriteFile(filepath.Join(lib, "unrelated.spec"), []byte(evilSpec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		src := "package s\n// @ ensures res0 == x\nfunc Id(x int) int { return x }\n"
+		viols := check(t, src, lib)
+		if len(viols) != 0 {
+			t.Errorf("-strict-ai flagged unloaded -speclib file: %v", viols)
+		}
+	})
+}
