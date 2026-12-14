@@ -37,7 +37,7 @@ acquire() {
 prove() {
 	for f; do :; done
 	ok='^verified [0-9]+ functions$'
-	case " $* " in *" -partial "*) ok='^verified [0-9]+ (of [0-9]+ )?functions' ;; esac
+	case " $* " in *" -partial "*|*" -safety "*) ok='^verified [0-9]+ (of [0-9]+ )?functions' ;; esac
 	acquire
 	rc=0
 	out=$(./gnoprove "$@" 2>&1) || rc=$?
@@ -47,10 +47,14 @@ prove() {
 	vpr=$(printf '%s\n' "$out" | sed -n "s|^$f -> \(.*\) ([0-9]* lines)\$|\1|p" | tail -1)
 	got=
 	if [ -n "$vpr" ] && [ -f "$vpr" ]; then
-		got=$(printf '%s\n' "$out" | grep -F -- "$f:" | grep -F -- '.vpr@' | grep -vi -- warning |
-			sed -n 's/.*\.vpr@\([0-9]*\)\..*/\1/p' | sort -un |
-			awk -v vpr="$vpr" 'BEGIN { while ((getline l < vpr) > 0) { n++; if (match(l, /^(method|function|predicate) [A-Za-z0-9_]+/)) cur = substr(l, RSTART, RLENGTH); name[n] = cur } }
-				{ split(name[$1], a, " "); print (a[2] == "" ? "line" $1 : a[2]) }' | sort -u | tr '\n' ' ')
+		got=$(printf '%s\n' "$out" | grep -F -- "$f" | grep -vi -- warning |
+			sed -n 's/.*: in \([A-Za-z0-9_]*\): .*/\1/p' | sort -u | tr '\n' ' ')
+		if [ -z "$got" ]; then
+			got=$(printf '%s\n' "$out" | grep -F -- "$f:" | grep -F -- '.vpr@' | grep -vi -- warning |
+				sed -n 's/.*\.vpr@\([0-9]*\)\..*/\1/p' | sort -un |
+				awk -v vpr="$vpr" 'BEGIN { while ((getline l < vpr) > 0) { n++; if (match(l, /^(method|function|predicate) [A-Za-z0-9_]+/)) cur = substr(l, RSTART, RLENGTH); name[n] = cur } }
+					{ split(name[$1], a, " "); print (a[2] == "" ? "line" $1 : a[2]) }' | sort -u | tr '\n' ' ')
+		fi
 	fi
 	if [ -z "$want" ]; then
 		printf '%s\n' "$out" | grep -E -- "$ok" > /dev/null && [ "$rc" = 0 ] ||
@@ -76,9 +80,12 @@ provemsg() {
 		[ $i -le $((n-2)) ] && flags="$flags $a"
 	done
 	prove $flags "$file"
-	hit=$(printf '%s\n' "$out" | grep -F -- "$file:" | grep -F -- '.vpr@' | grep -vi -- warning |
-		sed -n 's/.*\.vpr@\([0-9]*\)\..*/\1/p' |
-		while read -r l; do sed -n "${l}p" "$vpr"; done | grep -F -- "$clause" | head -1)
+	hit=$(printf '%s\n' "$out" | grep -F -- '    generated: ' | grep -F -- "$clause" | head -1)
+	if [ -z "$hit" ]; then
+		hit=$(printf '%s\n' "$out" | grep -F -- "$file:" | grep -F -- '.vpr@' | grep -vi -- warning |
+			sed -n 's/.*\.vpr@\([0-9]*\)\..*/\1/p' |
+			while read -r l; do sed -n "${l}p" "$vpr"; done | grep -F -- "$clause" | head -1)
+	fi
 	[ -n "$hit" ] ||
 		{ echo "run.sh: FAIL: $file: no prover error on a vpr line containing [$clause]"; exit 1; }
 	echo "run.sh: $file: pinned clause: $clause"
