@@ -25,6 +25,7 @@ type translator struct {
 	inferredAt      map[*string][]string // a function's line -> the permissions inferred for it
 	sidecarAt       map[*string][]string // a function's line -> contracts attached via -spec
 	sidecarUses     []string             // // @ use "..." directives attached via -spec
+	userSpecFiles   []string             // exact -speclib .spec file paths resolved by the loader
 	sidecarGhosts   []ghostBlock         // /*@ ... @*/ blocks attached via -spec
 	used            map[int]bool
 	structs         map[string]bool
