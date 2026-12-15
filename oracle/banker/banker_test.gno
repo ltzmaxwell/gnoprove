@@ -60,7 +60,6 @@ func TestNewBanker(cur realm, t *testing.T) {
 	//   ensures  btype(result) == bt
 	//   ensures  bpkgaddr(result) == rlm.Address()
 	//   ensures  bpkgpath(result) == rlm.PkgPath()
-	//   ensures  forall d string :: {originSpent(d)} bt == 1 ==> originSpent(d) == 0
 	if b := banker.NewBanker(banker.BankerTypeRealmSend, cur); b == nil {
 		t.Error("NewBanker(RealmSend, cur) = nil")
 	}

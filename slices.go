@@ -977,6 +977,10 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "copy needs a destination and a source")
 		return "0"
 	}
+	if (t.pure["chain_Coins_AmountOf"] || t.pure["validCoins"]) && t.ti != nil && isChainCoins(t.ti.at(call.Args[0].GetSpan())) {
+		t.errorf(call.GetSpan(), "mutating an element of chain.Coins via copy is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
+		return "0"
+	}
 	field := t.sliceElem(t.ti.at(call.Args[0].GetSpan()))
 	if field == "" {
 		t.errorf(call.GetSpan(), "copying into this value is unsupported")

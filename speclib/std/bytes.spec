@@ -10,10 +10,10 @@ assume func (b *bytes.Buffer) WriteByte(c byte) error
 assume func (b *bytes.Buffer) WriteRune(r rune) (int, error)
   ensures result0 >= 1 && result1 == nil
 
-assume pure func (b *bytes.Buffer) Len() int
+assume func (b *bytes.Buffer) Len() int
   ensures result >= 0
 
-assume pure func (b *bytes.Buffer) String() string
+assume func (b *bytes.Buffer) String() string
   ensures len(result) >= 0
 
 assume func (b *bytes.Buffer) Reset()

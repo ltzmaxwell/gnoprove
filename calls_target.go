@@ -261,10 +261,9 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 					if sig != nil && sig.Recv() != nil {
 						obj = t.objModelAt(sig.Recv().Type())
 					}
-					if sig != nil && sig.Recv() != nil && obj != nil && obj.opaque {
-						// The receiver's fields belong to the other package,
-						// so a value receiver stays the object's Ref: the
-						// call is an opaque stub, not a read of our fields.
+					if sig != nil && sig.Recv() != nil && (obj != nil && obj.opaque || t.assumedRefRecv[name]) {
+						// The receiver's fields belong to the other package (or the
+						// assumed contract declares a Ref receiver), so keep Ref.
 					} else if sig != nil && sig.Recv() != nil && isStructValue(sig.Recv().Type()) &&
 						!(t.frameMode() && isRuntimeRealmType(sig.Recv().Type())) {
 						// A chain/runtime.Realm value is the realm Ref in frame

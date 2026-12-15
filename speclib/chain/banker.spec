@@ -95,10 +95,12 @@ pure func originSend() chain.Coins
   ensures validCoins(result)
 
 // The coins an origin-send banker has already moved in this transaction,
-// per denom. NewBanker(BankerTypeOriginSend, rlm) starts it at zero, and
-// SendCoins advances it.
+// per denom. Crossing entries inhale originSpent(d) == 0 on user calls, and
+// SendCoins advances it under Bank().
 pure func originSpent(d string) int
+  requires acc(Bank(), wildcard)
   ensures  result >= 0
+  decreases
 
 assume pure func unsafe.OriginSend() chain.Coins
   ensures forall d string :: {result.AmountOf(d)} result.AmountOf(d) == originSend().AmountOf(d)
@@ -121,7 +123,6 @@ assume func banker.NewBanker(bt banker.BankerType, rlm realm) *banker.Banker
   ensures  btype(result) == bt
   ensures  bpkgaddr(result) == rlm.Address()
   ensures  bpkgpath(result) == rlm.PkgPath()
-  ensures  forall d string :: {originSpent(d)} bt == 1 ==> originSpent(d) == 0
 
 assume func banker.NewReadonlyBanker() *banker.Banker
   ensures  btype(result) == 0

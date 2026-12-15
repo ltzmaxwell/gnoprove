@@ -663,9 +663,45 @@ func (t *translator) incDecInPlace(x *gnolang.IncDecStmt, indent string) (string
 	return t.storeInPlace(x, x.X, op, one, indent), true
 }
 
+// isChainCoins reports whether typ is chain.Coins.
+func isChainCoins(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	n, ok := types.Unalias(typ).(*types.Named)
+	return ok && n.Obj().Name() == "Coins" && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "chain"
+}
+
+// refuseChainCoinsMutation refuses writes into elements of a chain.Coins slice
+// when chain/banker or chain/origsend models AmountOf/validCoins as pure
+// functions over the slice reference (which ignore in-place element writes).
+func (t *translator) refuseChainCoinsMutation(l gnolang.Expr) bool {
+	if !t.pure["chain_Coins_AmountOf"] && !t.pure["validCoins"] {
+		return false
+	}
+	for e := l; e != nil; {
+		switch x := e.(type) {
+		case *gnolang.IndexExpr:
+			if t.ti != nil && isChainCoins(t.ti.at(x.X.GetSpan())) {
+				t.errorf(l.GetSpan(), "mutating an element of chain.Coins is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
+				return true
+			}
+			e = x.X
+		case *gnolang.SelectorExpr:
+			e = x.X
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // storeInPlace writes `l op= rhs` for an inPlaceTarget l, which it reads
 // once for a compound op and then rebuilds or updates.
 func (t *translator) storeInPlace(stmt gnolang.Node, l gnolang.Expr, op gnolang.Word, rhs, indent string) string {
+	if t.refuseChainCoinsMutation(l) {
+		return ""
+	}
 	var b strings.Builder
 	var pre []string
 	if op != gnolang.ASSIGN && op != gnolang.DEFINE {

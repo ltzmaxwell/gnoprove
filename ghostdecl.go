@@ -918,6 +918,12 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		t.assumedLib = map[string]bool{}
 	}
 	t.assumedLib[name] = true
+	if recvName != "" && t.viperOf(sc.names[recvName]) == "Ref" {
+		if t.assumedRefRecv == nil {
+			t.assumedRefRecv = map[string]bool{}
+		}
+		t.assumedRefRecv[name] = true
+	}
 	// A same-package function may write any global, reach through any
 	// never-reassigned global pointer, or re-enter through stored handlers:
 	// no import cycle rules that out, so its call forgets everything an

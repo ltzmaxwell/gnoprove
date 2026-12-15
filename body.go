@@ -884,6 +884,9 @@ func (t *translator) boxCopy(b *strings.Builder, indent, name, v string) {
 // call-shaped. A package-level variable is a function here, and `f() := e`
 // is not a parse error we should hand to the backend: it costs the file.
 func (t *translator) assignTarget(l gnolang.Expr, pre *[]string, indent string) (string, bool) {
+	if t.refuseChainCoinsMutation(l) {
+		return "", false
+	}
 	if name, ok := l.(*gnolang.NameExpr); ok {
 		if _, written := t.globals[string(name.Name)]; written && !t.locals[string(name.Name)] {
 			t.touchGlobal(string(name.Name), true)

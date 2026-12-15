@@ -178,6 +178,7 @@ type translator struct {
 	labelCount      int                   // names their labels apart
 	declared        map[string]bool       // method names already declared in this file
 	assumedLib      map[string]bool       // an `assume func` declares it: the call's contract is its effect
+	assumedRefRecv  map[string]bool       // an `assume func` whose receiver parameter is Ref
 	assumedVariadic map[string]bool       // a clause-less variadic `assume func`, by its unsuffixed name
 	assumedNoop     map[string]bool       // foreignObjKey of a shipped clause-less assume that changes nothing
 	results         map[string]int        // function -> how many results it returns
@@ -2105,6 +2106,9 @@ func (t *translator) foreignStructBase(e gnolang.Expr) bool {
 }
 
 func (t *translator) addressOf(x *gnolang.RefExpr, pre *[]string, indent string) string {
+	if t.refuseChainCoinsMutation(x.X) {
+		return "null"
+	}
 	if c, what, ok := t.fnPlace(x.X); ok && c != "" {
 		t.errorf(x.GetSpan(), "taking the address of %s is unsupported: it is a slot, and a store through the pointer would owe no fit", what)
 		return "null"
