@@ -14,8 +14,11 @@ cd "$(dirname "$0")/.."
 # Resolve the checkout to an absolute path: each test runs from its own
 # directory, where a relative one would point somewhere else.
 GNO=$(cd "${GNO:-${GNOROOT:-../gno}}" && pwd)
-# The tree must be the pinned one before anything is measured against it.
-GNOROOT="$GNO" sh scripts/check-gnoroot.sh
+# The tree must be the pinned one before anything is measured against it
+# (unless ALLOW_UPSTREAM_GNO=1 is explicitly set by upstream-compat.yml).
+if [ "${ALLOW_UPSTREAM_GNO:-0}" != "1" ]; then
+	GNOROOT="$GNO" sh scripts/check-gnoroot.sh
+fi
 BIN=${GNOBIN:-/tmp/gnoprove-gno}
 [ -x "$BIN" ] || go build -C "$GNO" -o "$BIN" ./gnovm/cmd/gno
 HOME_=$(mktemp -d)

@@ -4,20 +4,38 @@ All notable changes to `gnoprove` are documented here.
 
 ## Unreleased
 
+## v0.6.1 (2026-12-15)
+
+### Security / Soundness
+- **Anchored backend verdict parsing (`P0-1`):** Backend success now requires exit status 0 and an anchored final summary line across all call sites; spoofed function/file names containing `"successfully"` no longer pass verification.
+- **Implicit VM calls & `revive()` (`P0-2`):** Treated all non-realm interface dispatch (including `error.Error()` and `print`/`println` `String()`/`Error()`) as dynamic opaque calls (refused under `nopanic`) and refused `revive()` by name.
+- **Assumed sibling havoc (`P0-3`):** Assumed same-package sibling calls now run the full sibling opaque/dynamic forget (including never-reassigned global pointers, aliases, and transitive callers).
+- **Escaping function literals & type-invariant holders (`P0-4`, `P0-5`, `R1`):** Escaping function literals owe the full package invariant (and init-time literals under invariants are refused); type-invariant holder search covers `any` and every non-realm interface reachable from wrapper types.
+- **Raw Viper assumptions & bodiless promises (`P0-6`, `R2`):** Emitted Viper is scanned so every raw `assume`/`inhale`/`axiom`/`domain`, bodiless `function`/`method` with `ensures`, `goto`, or raw assignment is recorded on `PREMISES`, caps certificates at `PARTIAL`, and is rejected by `-strict-ai`.
+- **Unattached sidecar clauses, filtered runs & Lean manifests (`P0-7`, `P0-8`, `P0-9`, `R3`):** Unattached `// @` clauses in `-spec` files return a parse error; filtered runs (`-func`, `-safety`, `-gate`, `-realms`) report filtered scope across text, JSON, and certificates; `-lean-manifest` claims are labelled `"claimed in Lean, not checked"` and remain on `PREMISES`.
+- **Assumed-stub vacuity, `-strict-ai` `-speclib` & `-recheck` hardening (`P0-10`, `P0-11`, `R4`, `P0-small`):** `-vacuity` probes every bodiless `assume` contract for satisfiability; `-strict-ai` scans loader-resolved user `-speclib` files (including symlinks); `-cert -safety` reports `PARTIAL`; `-gate` never prints `"verified"`; `-recheck` exits non-zero on non-passing verdicts and verifies `-spec` and `package.speclibHash` content.
+- **Re-entry `let`-bound quantifiers & refused ghost callers (`f2ca410`):** Expanded `(let qN == (...) in ...)` in `heldTerms` (`reentrancy.go`) so re-entry havocs never emit unbound binders, and failed callers of refused ghost declarations cleanly.
+- **Certificate invalidation notice (per `SECURITY.md`):** Certificates issued prior to `v0.6.1` (`ba4a50e` and earlier) are **void** if the certified package uses non-realm interfaces / `print` / `println` / `revive()`, assumed siblings, escaping function literals under package invariants, type invariants on interface-reachable wrappers, raw Viper blocks, `-lean-manifest`, `-func`/`-safety`/`-gate`, or `-spec`/`-speclib` — or if any function/file name contained `"successfully"`. Re-check and re-issue with `v0.6.1` (`gnoprove -recheck` / `gnoprove -cert`).
+
 ### Added
-- **Wave 7 upstream corpus suite** (`examples/wave7/`): 10 more unique unmodified upstream `gnolang/gno` packages & realms verified live on Silicon (187 functions, 0 findings — cumulative **70 / 152** packages, **698** functions), including `p/nt/fixed/v0`, `p/nt/markdown/sanitize/v0`, `p/nt/accesscontrol/v0`, `r/nt/grc20reg/v0`, and `r/gnoland/coins`.
+- **Written trust statement & security policy (`docs/trust.md`, `SECURITY.md`):** Documents all 12 trust boundaries with CLI/certificate indicators and AST-verified Go test links (`TestP41TrustDocLinksExist`), plus wrong-proof reporting, advisory, version-bump, and void-certificate rules.
+- **One verdict core & stability boundary (`verdict.go`, `docs/stability.md`):** Unified text, JSON, SARIF, cert, `-realms`, and exit codes on `verdictRecord`; split all 69 flags + `cmd/gnoprove-mcp` into *core* vs *experimental* (experimental paths cannot print `"verified"` or `"PROVED"`); unified `-report` onto `translatePackageDo` with 4-way CLI/`-report`/`-incremental`/LSP agreement tests.
+- **Differential wrong-proof hunter (`scripts/hunt.sh`, `testdata/hunt-seeds/`, `.github/workflows/hunt-nightly.yml`):** Automated GnoVM-vs-Silicon differential fuzzing seeded with 26 permanent soundness reproducers plus surviving-mutant promise reporting in `-mutate`.
+- **Specification ergonomics:** Multi-argument `owns(a, b)` / `reads(a, b, q)` / `ownsAll` / `readsAll`, whole-struct `owns(*p)` / `reads(*p)`, `preserves` sugar, and sidecar-first docs (`examples/wave1/specs/ownable.spec.gno`).
+- **Wave 7 upstream corpus suite (`examples/wave7/`):** 10 additional unmodified upstream `examples/gno.land/{p,r}` packages & realms verified via zero-edit `-spec` sidecars (cumulative **70 packages & realms**: `661` annotated / `670` source functions / `698` Viper methods — audited into `33` Tier 1, `25` Tier 2, `12` Tier 3 suites in `docs/wave-tiers.md`).
 - **14 new GnoVM-oracle-verified speclib modules** (**62 total**), all tested on the real GnoVM via `scripts/check-premises.sh`.
-- **Multi-file package mutation testing (`-mutate <pkgdir>`)**: supports package directories, `-mutate-file` filtering, `bool_literal` mutations, per-function Markdown kill-rate tables, and 5–10× faster per-function modular mutant evaluation.
-- **Selective per-function verification (`-func`), solver profiler (`-profile`), and `Seq[Int]` string counterexamples**: iterate on one function in seconds (`-func Dec.Add,Dec.Sub`), profile per-method solver hotspots (`-profile`), and decode Gno `string`/`address` counterexamples into quoted strings.
-- **Parametric entry rules (`// @ rule <name>: <expr>`)**: Certora-style package-level rules enforced automatically on every exported entry point (inline or `-spec`), refusing non-crossing state writes that omit `cur`.
-- **Compositional contract export (`-emit-spec`, `gnoprove.toml` `export_spec` + `depends_on`)**: exports machine-verified public contracts into `composedSpeclib` and executes `gnoprove.toml` targets in topological order, blocking downstream targets whenever an upstream dependency fails.
-- **Zero-spec static security & DoS scanner (`gnoprove -scan`)**: `<50ms`, no-Docker scanner catching unchecked type assertions (flags real upstream `r/demo/profile` panics with 0 false positives), unbounded storage iteration DoS, nil map writes, ignored errors, unguarded div/0, and unauthenticated crossing state writes (CLI, JSON, SARIF 2.1.0).
-- **JSON-RPC 2.0 Language Server (`gnoprove -lsp`) + `editors/vscode/`**: live diagnostics, `// @` keyword hover docs, and clickable per-function verify CodeLenses.
-- **Upstream `gnolang/gno` master compatibility workflow** (`.github/workflows/upstream-compat.yml`).
+- **Multi-file package mutation testing (`-mutate <pkgdir>`):** Supports package directories, `-mutate-file` filtering, `bool_literal` mutations, surviving-mutant promise reporting, and per-function Markdown kill-rate tables (experimental).
+- **Selective per-function verification (`-func`), solver profiler (`-profile`), and `Seq[Int]` string counterexamples:** Scopes verification & vacuity probes to selected methods while clearly marking output filtered; decodes string/address counterexamples.
+- **Parametric entry rules (`// @ rule <name>: <expr>`):** Package-level rules enforced automatically on every exported entry point (inline or `-spec`).
+- **Compositional contract export (`-emit-spec`, `gnoprove.toml` `export_spec` + `depends_on`):** Topological multi-target checking in `gnoprove.toml` (experimental).
+- **Zero-spec static security & DoS scanner (`gnoprove -scan`, experimental):** No-Docker advisory heuristic scanner (CLI, JSON, SARIF 2.1.0).
+- **JSON-RPC 2.0 Language Server (`gnoprove -lsp`, experimental) + `editors/vscode/`:** Live advisory diagnostics, hover docs, and CodeLenses.
+- **Upstream `gnolang/gno` master compatibility workflow** (`.github/workflows/upstream-compat.yml`, now allowing unpinned `GNOROOT` via `ALLOW_UPSTREAM_GNO=1`).
 
 ### Improved
-- Trimmed `docs/` by 3,214 lines (16 → 11 files), rewriting `docs/design.md` into a concise architecture reference and fixing all stale corpus links in `docs/specs.md`.
-- Added automatic warm Silicon container `--rm` teardown wait and mid-session JVM EOF retry (`warm.go`).
+- Wired all 26 `scripts/check-*.sh` and both `examples/*/verify.sh` into `scripts/ci.sh` (`TestP33EveryScriptInCI`), upgraded `scripts/check-readme.sh` to re-derive every numeric claim in `README.md`, `docs/details.md`, and `docs/wave-tiers.md` (`TestP34CheckReadmeDetectsDrift`), and fixed `examples/aib-ibc/verify.sh` (7/7 on HEAD with `-verify -vacuity` and pinned `AIB_COMMIT`), `examples/aib-ibc/README.md`, `docs/guide.md`, and `scripts/check-quickstart.sh`.
+- Fixed `filetests/score.go` `mapBack` verdict parsing (refreshing `oracle/FILETESTS` to `159 of 159 scored, 0 disagree`) and `opaque.go` `wideFields` colliding-`v` refusal (`check-faults.sh`: 549/549 files clean).
+- Trimmed `docs/` into concise references (`docs/design.md`, `docs/specs.md`) and hardened warm Silicon container teardown/retry (`warm.go`).
 
 ## v0.6.0 (2026-12-08)
 
