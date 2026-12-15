@@ -265,21 +265,28 @@ resolveDeps() {
 }
 
 isRawPremise() {
-	printf '%s\n' "$1" | grep -qE '^PREMISES .*\(raw (assume|inhale|assignment|goto|bodiless)'
+	printf '%s\n' "$1" | grep -qE '^PREMISES .*\(raw (assume|inhale|assignment|goto|bodiless|axiom|domain)'
 }
 
 FILES_LIST="$TMP/files.txt"
+CASES_LIST="$TMP/cases.txt"
 : > "$FILES_LIST"
+: > "$CASES_LIST"
 for root in "$@"; do
 	if [ -f "$root" ]; then
-		printf '%s\n' "$root" >> "$FILES_LIST"
+		case "$root" in
+		*/hunt.case|hunt.case) printf '%s\n' "$root" >> "$CASES_LIST" ;;
+		*) printf '%s\n' "$root" >> "$FILES_LIST" ;;
+		esac
 	elif [ -d "$root" ]; then
+		find "$root" -type f -name 'hunt.case' | sort >> "$CASES_LIST"
 		find "$root" -type f -name '*.gno' | sort | while IFS= read -r f; do
 			case "$f" in
 			*_test.gno|*_oracle_test.gno|*.spec.gno) continue ;;
 			*/testdata/p/*|testdata/p/*|*/filetests/*|filetests/*|*/.git/*|*/.worktrees/*) continue ;;
 			*/testdata/opq/p/*|testdata/opq/p/*) continue ;;
 			esac
+			[ -f "$(dirname "$f")/hunt.case" ] && continue
 			printf '%s\n' "$f" >> "$FILES_LIST"
 		done
 	else
@@ -435,6 +442,117 @@ PY
 		SKIPPED_BUILD=$((SKIPPED_BUILD + 1))
 	fi
 done < "$FILES_LIST"
+
+record_hit() {
+	hline="$(printf 'HIT\t%s\t%s\t%s' "$1" "$2" "$3")"
+	printf '%s\n' "$hline"
+	printf '%s\n' "$hline" >> "$HITS_FILE"
+	HITS=$((HITS + 1))
+}
+
+# Run declarative plumbing/flag soundness seeds (hunt.case descriptors).
+while IFS= read -r cfile; do
+	[ -n "$cfile" ] || continue
+	cdir="$(dirname "$cfile")"
+	mode=""; file=""; spec=""; func=""; manifest=""; slib=""
+	while IFS='=' read -r k v; do
+		case "$k" in
+		mode) mode="$v" ;;
+		file) file="$v" ;;
+		spec) spec="$v" ;;
+		func) func="$v" ;;
+		manifest) manifest="$v" ;;
+		slib) slib="$v" ;;
+		esac
+	done < "$cfile"
+	SCANNED=$((SCANNED + 1))
+	case "$mode" in
+	sidecar_unattached)
+		wait_prover_idle
+		rc=0
+		# shellcheck disable=SC2086
+		out="$("$BIN" -spec "$cdir/$spec" -verify -vacuity $Z3FLAG -o "$TMP/case.vpr" "$cdir/$file" 2>&1)" || rc=$?
+		if [ "$rc" -eq 0 ] || printf '%s\n' "$out" | grep -qE '^verified [0-9]+'; then
+			record_hit "$cdir/$file" "$mode" "unattached sidecar contract in $spec was dropped instead of erroring (exit $rc)"
+		fi
+		;;
+	func_filter_json)
+		wait_prover_idle
+		rc=0
+		# shellcheck disable=SC2086
+		out="$("$BIN" -func "$func" -verify -vacuity -output-json $Z3FLAG -o "$TMP/case.vpr" "$cdir/$file" 2>"$TMP/case.err")" || rc=$?
+		bad_msg="$(python3 -I - "$out" <<'PY'
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except Exception:
+    print("")
+    sys.exit(0)
+if d.get("verdict") == "verified" and not d.get("scope"):
+    print('JSON reports bare verdict="verified" with no scope field on -func filtered run')
+else:
+    print("")
+PY
+		)"
+		if [ -n "$bad_msg" ]; then
+			record_hit "$cdir/$file" "$mode" "$bad_msg"
+		fi
+		;;
+	lean_manifest)
+		rc=0
+		out="$("$BIN" -lean-manifest "$cdir/$manifest" -o "$TMP/case.vpr" "$cdir/$file" 2>&1)" || rc=$?
+		if printf '%s\n' "$out" | grep -qiE 'proved in Lean|Lean-proved'; then
+			record_hit "$cdir/$file" "$mode" "fake Lean manifest relabelled premise as proved in Lean"
+		fi
+		;;
+	cert_safety)
+		wait_prover_idle
+		rm -f "$TMP/case.cert.json"
+		rc=0
+		# shellcheck disable=SC2086
+		out="$("$BIN" -cert "$TMP/case.cert.json" -safety $Z3FLAG -o "$TMP/case.vpr" "$cdir/$file" 2>&1)" || rc=$?
+		if [ -f "$TMP/case.cert.json" ]; then
+			bad_msg="$(python3 -I - "$TMP/case.cert.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+res = d.get("result", {})
+if res.get("verdict") == "PROVED" or "nothing assumed" in res.get("summary", ""):
+    print(f'cert -safety claims {res.get("verdict")}: {res.get("summary")}')
+else:
+    print("")
+PY
+			)"
+			if [ -n "$bad_msg" ]; then
+				record_hit "$cdir/$file" "$mode" "$bad_msg"
+			fi
+		fi
+		;;
+	realms_func)
+		wait_prover_idle
+		rm -rf "$TMP/case-realms"
+		rc=0
+		# shellcheck disable=SC2086
+		out="$("$BIN" -realms "$cdir" -func "$func" -verify -vacuity $Z3FLAG -o "$TMP/case-realms" 2>&1)" || rc=$?
+		if printf '%s\n' "$out" | grep -qE '^verified [0-9]+ functions$' || ! printf '%s\n' "$out" | grep -q '(filtered)'; then
+			record_hit "$cdir" "$mode" "-realms -func $func printed unqualified verified verdict without (filtered)"
+		fi
+		;;
+	strict_ai_symlink)
+		rm -rf "$TMP/symroot"
+		mkdir -p "$TMP/symroot"
+		abs_slib="$(cd "$cdir/$slib" && pwd)"
+		for sub in "$abs_slib"/*; do
+			[ -e "$sub" ] || continue
+			ln -s "$sub" "$TMP/symroot/$(basename "$sub")"
+		done
+		rc=0
+		out="$("$BIN" -strict-ai -speclib "$TMP/symroot" -o "$TMP/case.vpr" "$cdir/$file" 2>&1)" || rc=$?
+		if [ "$rc" -eq 0 ] || ! printf '%s\n' "$out" | grep -q '\[strict-ai:'; then
+			record_hit "$cdir/$file" "$mode" "-strict-ai skipped symlinked -speclib module (exit $rc)"
+		fi
+		;;
+	esac
+done < "$CASES_LIST"
 
 COMMIT="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 SUMMARY="hunt.sh: commit=$COMMIT seed=$SEED fuzz=$FUZZ scanned=$SCANNED verified=$VERIFIED vm_tested=$VM_TESTED skipped_raw=$SKIPPED_RAW skipped_build=$SKIPPED_BUILD hits=$HITS"
