@@ -9,7 +9,7 @@ Adds a minimal, **zero-edit**, **advisory-only** formal verification CI pilot fo
 
 - **Zero edits to `.gno` contracts:** all specifications live out-of-band in `specs/gnoprove/p_rbac_v1.spec.gno`.
 - **Non-blocking & path-scoped:** `.github/workflows/gnoprove.yml` sets `continue-on-error: true` and runs **only** on PRs touching `contract/p/gnoswap/rbac/v1/**` or `specs/gnoprove/**` (plus manual `workflow_dispatch`), so unrelated PRs pay zero CI time.
-- **Strict, self-contained core check:** verifies all **30/30 functions** under `-verify -vacuity -strict-ai` (no user `assume func` stubs, no raw Viper blocks, all 116 contracts probed satisfiable, all 32 bodies probed reachable, ~57s cold).
+- **Strict, self-contained core check:** verifies all **30/30 functions** under `-verify -vacuity -strict-ai` (no user `assume func` stubs, no raw Viper blocks, all 116 contracts probed satisfiable, all 32 bodies probed reachable; **29.1s cold / 762 MiB peak container RAM** on a standard GitHub `ubuntu-24.04` runner).
 - **Supply-chain pinned:** downloads the tagged release tarball and verifies it against `SHA256SUMS.txt` before execution.
 
 ## Properties checked on `p/gnoswap/rbac/v1`
@@ -28,13 +28,15 @@ Adds a minimal, **zero-edit**, **advisory-only** formal verification CI pilot fo
 - `specs/gnoprove/p_rbac_v1.spec.gno`
 - `specs/gnoprove/README.md`
 
-## Local verification
+## Measured CI performance (standard `ubuntu-24.04` runner, cold `-no-cache`)
+
+From [gnoprove CI benchmark run #49540861402](https://github.com/ltzmaxwell/gnoprove/actions/runs/49540861402) (4 vCPU, 15.3 GiB RAM, cold Silicon image pull `4.8s`):
 
 ```text
-$ GNOROOT=/path/to/gno gnoprove -verify -vacuity -strict-ai -no-cache \
+$ gnoprove -verify -vacuity -strict-ai -no-cache \
     -spec specs/gnoprove/p_rbac_v1.spec.gno contract/p/gnoswap/rbac/v1
 no vacuity: all 116 contracts are satisfiable
 no vacuity: all 32 bodies can be run to the end
 verified 30 functions
-(56.6s wall time, cold cache)
+-> 29.1s cold wall time, 762 MiB peak container RAM
 ```

@@ -18,6 +18,7 @@ The short overview is in [README.md](../README.md).
 - [docs/design.md](design.md) — translation pipeline, Viper encoding, and soundness rules
 - [docs/trust.md](trust.md) — written trust statement (TCB, assumptions, output lines, and pinning tests)
 - [docs/stability.md](stability.md) — core vs experimental CLI flags and verdict rules
+- [docs/benchmarks.md](benchmarks.md) — speed and container peak-RAM baseline on standard `ubuntu-24.04` CI runners
 - [SECURITY.md](../SECURITY.md) — reporting wrong proofs, advisories, version bumps, and void certificates
 - [docs/coverage.md](coverage.md) — VM oracle coverage and the checked coverage block
 - [docs/backends.md](backends.md) — Silicon vs Carbon agreement table

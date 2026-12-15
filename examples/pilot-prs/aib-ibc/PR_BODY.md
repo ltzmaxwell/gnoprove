@@ -29,11 +29,16 @@ Adds a minimal, **zero-edit**, **advisory-only** formal verification CI pilot co
 - `specs/gnoprove/speclib/aib/*.spec` (7 minimal dependency specs)
 - `specs/gnoprove/README.md`
 
-## Local verification (`gnoprove v0.6.1`, cold `-no-cache`, Z3 5.3.3)
+## Measured CI & local verification (cold `-no-cache`, Z3 5.3.3)
 
+On a standard GitHub `ubuntu-24.04` runner ([run #49540861402](https://github.com/ltzmaxwell/gnoprove/actions/runs/49540861402), 4 vCPU, 15.3 GiB RAM, cold Silicon image pull `4.8s`):
+- `p/aib/authority/v0`: **`verified 8 functions`** — **17.2s** cold, **455 MiB** peak container RAM
+- `r/aib/ibc/core/admin.gno`: **`verified 24 functions`** — **26.1s** cold, **677 MiB** peak container RAM
+
+All 4 targets locally on `gnoprove v0.6.1`:
 ```text
-p_authority_v0.spec.gno        -> verified  8 functions ( 44 contracts, 10 bodies, 50.2s)
-p_ibc_host_packet_key.spec.gno -> verified  6 functions ( 61 contracts,  8 bodies, 47.5s)
-r_core_admin.spec.gno          -> verified 24 functions (151 contracts, 26 bodies, 57.8s)
-r_ibcgov_core.spec.gno         -> verified  9 functions (156 contracts, 11 bodies, 49.5s)
+p_authority_v0.spec.gno        -> verified  8 functions ( 44 contracts, 10 bodies)
+p_ibc_host_packet_key.spec.gno -> verified  6 functions ( 61 contracts,  8 bodies)
+r_core_admin.spec.gno          -> verified 24 functions (151 contracts, 26 bodies)
+r_ibcgov_core.spec.gno         -> verified  9 functions (156 contracts, 11 bodies)
 ```

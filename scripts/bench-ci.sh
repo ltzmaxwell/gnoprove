@@ -69,7 +69,7 @@ if ! docker image inspect "$SILICON_IMG" >/dev/null 2>&1; then
 	PULL_SECS="$(python3 -c '
 import subprocess, sys, time
 t0 = time.monotonic()
-subprocess.run(["docker", "pull", "-q", sys.argv[1]], check=True)
+subprocess.run(["docker", "pull", "-q", sys.argv[1]], stdout=subprocess.DEVNULL, check=True)
 print(f"{time.monotonic()-t0:.1f}")
 ' "$SILICON_IMG")"
 fi
