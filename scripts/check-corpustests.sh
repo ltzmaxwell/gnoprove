@@ -41,7 +41,7 @@ check() {
 	n=0
 	: > "$TMP/have"
 	for f in "$cdir"/*; do
-		case "$f" in *.verdict) continue ;; esac
+		case "$f" in *.verdict|*.vpr) continue ;; esac
 		if [ -f "$f" ]; then basename "$f" >> "$TMP/have"; fi
 	done
 	sort -u -o "$TMP/have" "$TMP/have"

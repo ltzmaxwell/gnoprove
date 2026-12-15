@@ -41,6 +41,7 @@ var errLineRe = regexp.MustCompile(`^(\S+\.gno):(\d+): (.*)$`)
 
 // inFnRe: the Gno function a mapped backend failure names, `: in <fn>: `.
 var inFnRe = regexp.MustCompile(`: in ([A-Za-z0-9_.]+): `)
+var diagLineRe = regexp.MustCompile(`: in [^:]+: \[\s*\d+\] `)
 
 // cutRe is a CUT line the realm model reports (a conversion path it drops).
 var cutRe = regexp.MustCompile(`^CUT conversion at (\S+\.gno):(\d+)`)
@@ -98,7 +99,7 @@ func verdictOf(out string, ref *verdict, full bool) verdict {
 	assertion := ""
 	bankerFn := ""
 	for _, l := range strings.Split(out, "\n") {
-		if !strings.Contains(l, ".vpr@") || strings.Contains(l, "warning") {
+		if (!strings.Contains(l, ".vpr@") && !diagLineRe.MatchString(l)) || strings.Contains(l, "warning") {
 			continue
 		}
 		if i := strings.Index(l, ": in "); i >= 0 {
@@ -529,15 +530,22 @@ func txtarSetAdjust(rs []scored) []scored {
 		return got != nil && got[1] == blame[1] && got[2] == blame[2]
 	}
 	failing := false
+	refusedSib := -1
 	for i, r := range rs {
 		if i != exp && r.v.class == "FAILED-WRITE" && atBlame(r.v) {
 			failing = true
 			break
 		}
+		if i != exp && r.v.class == "REFUSED" && refusedSib < 0 {
+			refusedSib = i
+		}
 	}
 	if rs[exp].v.class == "VERIFIES" && failing {
 		rs[exp].score = "AGREE"
 		rs[exp].why = "the failing write is in another realm of the set: the write runs under this realm but the authority is the realm that created the closure"
+	} else if rs[exp].v.class == "VERIFIES" && refusedSib >= 0 {
+		rs[exp].score = "OTHER"
+		rs[exp].why = "another realm of the set (" + realmOf(rs[refusedSib].Name) + ") is refused (" + rs[refusedSib].v.msg + ")"
 	}
 	for i := range rs {
 		if i == exp || rs[i].Kind != "ok" || rs[i].v.class != "FAILED-WRITE" || !atBlame(rs[i].v) {

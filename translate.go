@@ -26,6 +26,8 @@ type translator struct {
 	sidecarAt       map[*string][]string // a function's line -> contracts attached via -spec
 	sidecarUses     []string             // // @ use "..." directives attached via -spec
 	userSpecFiles   []string             // exact -speclib .spec file paths resolved by the loader
+	userSpecModules map[string]bool      // module names loaded from user -speclib (not shipped embedded speclib/)
+	shippedPremises map[string]bool      // premises originating from shipped embedded speclib/ modules
 	sidecarGhosts   []ghostBlock         // /*@ ... @*/ blocks attached via -spec
 	used            map[int]bool
 	structs         map[string]bool

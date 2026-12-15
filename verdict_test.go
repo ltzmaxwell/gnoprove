@@ -842,3 +842,113 @@ func TestP32AIBClaimsMatchSpecs(t *testing.T) {
 		t.Errorf("examples/aib-ibc/r_core_emit.spec.gno must explicitly label emit.gno as conditional on assumed assertProxyRealm")
 	}
 }
+
+// TestP33EveryScriptInCI pins that every scripts/check-*.sh and every
+// examples/*/verify.sh is invoked by scripts/ci.sh, that examples/gnoswap/verify.sh
+// pins its source commit, that shipped embedded speclib/ modules (chain/banker)
+// pass -strict-ai while staying on PREMISES, and that wideFields refuses structs
+// whose field collides with their value type instead of emitting undeclared fields.
+func TestP33EveryScriptInCI(t *testing.T) {
+	t.Run("ci_sh_wires_every_check_and_verify_script", func(t *testing.T) {
+		ciBytes, err := os.ReadFile("scripts/ci.sh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ci := string(ciBytes)
+		checks, err := filepath.Glob("scripts/check-*.sh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(checks) == 0 {
+			t.Fatal("expected scripts/check-*.sh files")
+		}
+		for _, p := range checks {
+			if !strings.Contains(ci, p) {
+				t.Errorf("scripts/ci.sh does not invoke %s", p)
+			}
+		}
+		verifies, err := filepath.Glob("examples/*/verify.sh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(verifies) == 0 {
+			t.Fatal("expected examples/*/verify.sh files")
+		}
+		for _, p := range verifies {
+			if !strings.Contains(ci, p) {
+				t.Errorf("scripts/ci.sh does not invoke %s", p)
+			}
+		}
+	})
+
+	t.Run("gnoswap_verify_script_pins_commit_and_requires_args", func(t *testing.T) {
+		data, err := os.ReadFile("examples/gnoswap/verify.sh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		script := string(data)
+		if !strings.Contains(script, "GNOSWAP_COMMIT=") || !strings.Contains(script, "rev-parse HEAD") {
+			t.Errorf("examples/gnoswap/verify.sh must pin GNOSWAP_COMMIT and check git rev-parse HEAD")
+		}
+		cmd := exec.Command("sh", "examples/gnoswap/verify.sh")
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
+		if err := cmd.Run(); err == nil {
+			t.Fatalf("expected non-zero exit when paths are omitted")
+		} else if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 {
+			t.Errorf("expected exit 2 on missing args, got %v", err)
+		}
+		badDir := t.TempDir()
+		cmd2 := exec.Command("sh", "examples/gnoswap/verify.sh", badDir, badDir)
+		if err := cmd2.Run(); err == nil {
+			t.Fatalf("expected non-zero exit on commit mismatch")
+		} else if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
+			t.Errorf("expected exit 1 on commit mismatch, got %v", err)
+		}
+	})
+
+	t.Run("shipped_banker_domain_passes_strict_ai_while_staying_on_premises", func(t *testing.T) {
+		vpr, tr, err := translatePackage([]string{"examples/verified/realms/banker_escrow/banker_escrow.gno"}, false)
+		if err != nil {
+			t.Fatalf("translate: %v", err)
+		}
+		if len(tr.errs) > 0 {
+			t.Fatalf("unexpected refusals: %v", tr.errs)
+		}
+		if !strings.Contains(vpr, "domain BankDenom") {
+			t.Fatalf("expected domain BankDenom in emitted Viper")
+		}
+		foundPremise := false
+		for _, p := range tr.premises {
+			if strings.Contains(p, "BankDenom") {
+				foundPremise = true
+				break
+			}
+		}
+		if !foundPremise {
+			t.Errorf("expected BankDenom to remain on PREMISES, got %v", tr.premises)
+		}
+		if viols := checkStrictAI([]string{"examples/verified/realms/banker_escrow/banker_escrow.gno"}, tr, false); len(viols) > 0 {
+			t.Errorf("shipped chain/banker module should pass -strict-ai, got violations: %+v", viols)
+		}
+	})
+
+	t.Run("wide_fields_refuses_sibling_struct_with_colliding_v_field", func(t *testing.T) {
+		if os.Getenv("GNOROOT") == "" {
+			t.Skip("GNOROOT unset")
+		}
+		p := filepath.Join(os.Getenv("GNOROOT"), "gnovm/stdlibs/math/rand/exp.gno")
+		if _, err := os.Stat(p); err != nil {
+			t.Skipf("missing %s", p)
+		}
+		vpr, tr, err := translatePackage([]string{p}, false)
+		if err != nil {
+			t.Fatalf("translate: %v", err)
+		}
+		if faults := selfCheck(vpr); len(faults) > 0 {
+			t.Fatalf("math/rand/exp.gno produced selfcheck faults (expected clean refusal, not undeclared Zipf_*): %v", faults)
+		}
+		if len(tr.errs) == 0 {
+			t.Errorf("expected clean refusal for Zipf colliding field v in math/rand/exp.gno")
+		}
+	})
+}

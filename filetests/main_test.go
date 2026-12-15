@@ -207,6 +207,25 @@ func TestReadVerdictBanker(t *testing.T) {
 	}
 }
 
+// TestReadVerdictMapBackFormat: mapBack diagnostics omit .vpr@ and print
+// `<file>.gno:<line>: in <Method>: [N] ...` followed by `generated: ...`.
+func TestReadVerdictMapBackFormat(t *testing.T) {
+	out := "== realm gno.land/r/x (r.gno)\n" +
+		"r.gno:7: in Set_g: [0] Assert might fail. Assertion rlm(p) == 1 might not hold. (the VM panics here: cannot directly modify readonly tainted object)\n" +
+		"    generated: assert rlm(p) == 1 // write check\n"
+	v := readVerdictText(out, "", true)
+	if v.class != "FAILED-WRITE" {
+		t.Fatalf("class = %q, want FAILED-WRITE", v.class)
+	}
+	out2 := "== realm gno.land/r/x (r.gno)\n" +
+		"r.gno:10: in Read: [1] Assignment might fail. There might be insufficient permission to access p.Field\n" +
+		"    generated: res0 := p.Field\n"
+	v2 := readVerdictText(out2, "", true)
+	if v2.class != "FAILED" {
+		t.Fatalf("class = %q, want FAILED", v2.class)
+	}
+}
+
 func TestScoreRow(t *testing.T) {
 	for _, c := range []struct {
 		kind, msg string

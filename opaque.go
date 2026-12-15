@@ -702,9 +702,13 @@ func (t *translator) wideFields(typ types.Type) (fields []string, ok bool, reaso
 				return "a struct " + ty.String() + " whose fields are not modelled"
 			}
 			// A field the output names must be declared, as ptrReach does.
-			t.heapFieldsFor(t.heapOwner(key), ty, noSpan)
+			owner := t.heapOwner(key)
+			t.heapFieldsFor(owner, ty, noSpan)
+			if t.refusedStructs[owner] {
+				return "a struct " + ty.String() + " whose field collides with its value type"
+			}
 			for _, f := range t.fields[key] {
-				add(t.heapOwner(key) + "_" + f.name)
+				add(owner + "_" + f.name)
 				if f.cell != "" {
 					add(f.cell) // a boxed field's own cell
 				}

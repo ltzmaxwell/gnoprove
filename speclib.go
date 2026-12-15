@@ -375,8 +375,14 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 			seen[name] = true // report it once, not once per file
 			return
 		}
-		if src != nil && userPath != "" && !slices.Contains(src.userSpecFiles, userPath) {
-			src.userSpecFiles = append(src.userSpecFiles, userPath)
+		if src != nil && userPath != "" {
+			if !slices.Contains(src.userSpecFiles, userPath) {
+				src.userSpecFiles = append(src.userSpecFiles, userPath)
+			}
+			if src.userSpecModules == nil {
+				src.userSpecModules = map[string]bool{}
+			}
+			src.userSpecModules[module] = true
 		}
 		doc, uses, body := splitModule(modSrc)
 		for _, u := range uses {
