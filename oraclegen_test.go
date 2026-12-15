@@ -317,3 +317,105 @@ func TestOracleGenNoNilReceiver(t *testing.T) {
 		t.Errorf("a receiver sampler draws nil:\n%s", res.src)
 	}
 }
+
+func TestOracleGenOwnsReadsNopanicAndAny(t *testing.T) {
+	src := `package pp
+
+type T struct{ n int }
+
+var g = &T{n: 1}
+
+// @ requires owns(g.n)
+func Set() { g.n = 5 }
+
+// @ requires owns(g.n) && reads(g.n, 1/2)
+// @ ensures result == 0
+func F(x any) int { return 0 }
+
+// @ nopanic
+func P(x any) int { return 1 }
+
+// @ ensures result == x + 1
+func hidden(x int) int { return x }
+`
+	path := filepath.Join(t.TempDir(), "pp.gno")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := oracleGenerateOpts(path, []byte(src), ogenOpts{Fuzz: 5, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"func TestGnoproveOracle_F(t *testing.T)",
+		"func TestGnoproveOracle_P(t *testing.T)",
+		"type gnoproveOracleEvil struct{}",
+		"Set()",
+		"type gnoproveOraclePanic struct{}",
+		"nopanic violated",
+	} {
+		if !strings.Contains(res.src, want) {
+			t.Errorf("generated oracle test lacks %q:\n%s", want, res.src)
+		}
+	}
+	if strings.Contains(res.src, "TestGnoproveOracle_hidden") {
+		t.Errorf("default -oracle should skip unexported hidden():\n%s", res.src)
+	}
+	// Explicit -only allows restating unexported functions (used by scripts/hunt.sh).
+	only, err := oracleGenerateOpts(path, []byte(src), ogenOpts{Fuzz: 5, Seed: 1, Only: map[string]bool{"hidden": true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(only.src, "func TestGnoproveOracle_hidden(t *testing.T)") {
+		t.Errorf("-only hidden did not restate unexported hidden():\n%s", only.src)
+	}
+}
+
+func TestOracleGenStatefulAndTypeInv(t *testing.T) {
+	src := `package pp
+
+// @ invariant Counter(c): c.count >= 0
+type Counter struct{ count int }
+
+var reg *Counter
+
+func New() *Counter {
+	c := &Counter{}
+	reg = c
+	return c
+}
+
+// @ requires owns(reg.count)
+func Break() {
+	if reg != nil {
+		reg.count = -1
+	}
+}
+
+func Hook() func() {
+	return func() { Break() }
+}
+
+// @ ensures result >= 0
+func Read(c *Counter) int { return c.count }
+`
+	path := filepath.Join(t.TempDir(), "pp.gno")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := oracleGenerateOpts(path, []byte(src), ogenOpts{Fuzz: 5, Seed: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"c != nil && c.count >= 0",
+		"c = New()",
+		"Break()",
+		`"stateful:New+Break"`,
+		`"stateful:New+Hook"`,
+	} {
+		if !strings.Contains(res.src, want) {
+			t.Errorf("stateful/type-inv oracle test lacks %q:\n%s", want, res.src)
+		}
+	}
+}
