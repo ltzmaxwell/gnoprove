@@ -31,6 +31,16 @@ while IFS= read -r line; do
 		echo "quickstart: not run, $GNO linked in its place"
 		continue
 	fi
+	case "$cmd" in
+	'docker pull '*@sha256:*)
+		pull_img=${cmd#'docker pull '}
+		if docker image inspect "$pull_img" > /dev/null 2>&1; then
+			echo "$pull_img"
+			echo "quickstart: pinned digest already present locally"
+			continue
+		fi
+		;;
+	esac
 	# One Silicon at a time: other runs share the Docker daemon.
 	while [ "$(docker ps --format '{{.Image}}' | grep -c gobra || true)" -ne 0 ]; do sleep 30; done
 	z3bin
@@ -47,7 +57,7 @@ while IFS= read -r line; do
 	case "$cmd" in *ltzmaxwell/gnoprove*)
 		top=$(git rev-parse --show-toplevel) pre=$(git rev-parse --show-prefix)
 		git -C "$top" archive "HEAD:$pre" | tar -x -C "$(cat "$TMP/cwd")"
-		test -f "$(cat "$TMP/cwd")/check-quickstart.sh" ;;
+		test -f "$(cat "$TMP/cwd")/scripts/check-quickstart.sh" ;;
 	esac
 done < "$TMP/block"
 echo "quickstart: every command ran as written"
@@ -71,15 +81,19 @@ printf '%s\n' "$ver" | grep -xF -- "z3 $label" > /dev/null ||
 	{ echo "quickstart: FAIL: installed -version does not say z3 $label"; exit 1; }
 img=$(printf '%s\n' "$ver" | sed -n 's/^image //p')
 if [ -z "$GNOPROVE_OFFLINE" ]; then
-	echo "\$ docker pull $img"
-	docker pull -q "$img"
+	if docker image inspect "$img" > /dev/null 2>&1; then
+		echo "quickstart: $img already present locally"
+	else
+		echo "\$ docker pull $img"
+		docker pull -q "$img"
+	fi
 fi
 first=$(ls examples/*.gno | head -1)
 while [ "$(docker ps --format '{{.Image}}' | grep -c gobra || true)" -ne 0 ]; do sleep 30; done
 z3bin
-echo "\$ gnoprove ${Z3BIN:+-z3 $Z3BIN }-verify $first"
-out=$("$GP" ${Z3BIN:+-z3 "$Z3BIN"} -verify -o "$TMP/first.vpr" "$first" 2>&1) ||
-	{ echo "$out"; echo "quickstart: FAIL: installed gnoprove -verify $first"; exit 1; }
+echo "\$ gnoprove ${Z3BIN:+-z3 $Z3BIN }-verify -vacuity $first"
+out=$("$GP" ${Z3BIN:+-z3 "$Z3BIN"} -verify -vacuity -o "$TMP/first.vpr" "$first" 2>&1) ||
+	{ echo "$out"; echo "quickstart: FAIL: installed gnoprove -verify -vacuity $first"; exit 1; }
 echo "$out"
 printf '%s\n' "$out" | grep -E -- '^verified [1-9][0-9]* functions' > /dev/null ||
 	{ echo "quickstart: FAIL: no \"verified N functions\" from the installed binary"; exit 1; }

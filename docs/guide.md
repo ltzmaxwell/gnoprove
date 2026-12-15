@@ -46,9 +46,9 @@ $ docker pull ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38c
 ghcr.io/viperproject/gobra@sha256:866c80ba6435841e106896f414a4a38cda71e4bb85de25e9bd00bc2d718843f4
 $ sh get-z3.sh
 get-z3: z3 5.3.3 at ~/.gnoprove/z3/bin
-$ printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../gno\n' > go.work && go build -o gnoprove . && ./gnoprove -verify -o ownable.vpr testdata/real/ownable.gno
-verified 3 functions
-$ ./gnoprove -cert ownable.json -pkgpath gno.land/p/nt/ownable/v0 -excerpt testdata/real/ownable.gno
+$ printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../gno\n' > go.work && go build -o gnoprove . && ./gnoprove -verify -vacuity -o ownable.vpr docs/golden/ownable/ownable.gno
+verified 4 functions
+$ ./gnoprove -cert ownable.json -pkgpath gno.land/p/nt/ownable/v0 -excerpt docs/golden/ownable/ownable.gno
 ownable.json: PARTIAL
 $ sh scripts/check-premises.sh
 frame oracle: the model's clauses hold on the VM
