@@ -722,7 +722,11 @@ func (t *translator) sliceLit(x *gnolang.CompositeLitExpr, typ *types.Slice, pre
 
 	size := strconv.Itoa(n)
 	tmp := t.allocSlice(size, size, field, pre, indent)
-	t.inhaleSliceTag(tmp, typ, pre, indent)
+	litType := t.ti.at(x.GetSpan())
+	if litType == nil {
+		litType = typ
+	}
+	t.inhaleSliceTag(tmp, litType, pre, indent)
 	structVal := isStructValue(elemTypeOf(typ))
 	for i, v := range values {
 		if structVal {
@@ -734,23 +738,66 @@ func (t *translator) sliceLit(x *gnolang.CompositeLitExpr, typ *types.Slice, pre
 		*pre = append(*pre, fmt.Sprintf("%saloc(%s.slice_arr, %d).%s := %s", indent, tmp, i, field, v))
 	}
 	if gnoTypeString(x.Type) == "chain.Coins" {
-		t.coinDenomFacts(x, typ, tmp, pre, indent)
-		if fact := t.coinAmountFact(tmp, x, typ, pre, indent); fact != "" {
+		eltAt := make([]gnolang.Expr, n)
+		for i, kv := range x.Elts {
+			eltAt[at[i]] = kv.Value
+		}
+		t.coinDenomFacts(x, typ, tmp, eltAt, values, pre, indent)
+		if fact := t.coinAmountFact(tmp, x, typ, eltAt, values); fact != "" {
 			*pre = append(*pre, fmt.Sprintf("%sinhale %s", indent, fact))
 		}
 	}
 	return tmp
 }
 
-// coinAmountFact pins chain_Coins_AmountOf for a chain.Coins literal to the
-// exact sum per denom, so a proof can read what the literal carries. A denom
-// must be a constant string; an amount may be any expression.
-func (t *translator) coinAmountFact(tmp string, x *gnolang.CompositeLitExpr, typ *types.Slice, pre *[]string, indent string) string {
+// fieldTermFromADT extracts the Viper expression for field idx of an already
+// evaluated struct ADT value without re-evaluating any Gno AST expression.
+func (t *translator) fieldTermFromADT(val, key string, idx int, fieldName string) string {
+	ctor := ctorName(key)
+	if rest, ok := strings.CutPrefix(val, ctor+"("); ok && strings.HasSuffix(rest, ")") {
+		inner := rest[:len(rest)-1]
+		args := splitTopLevelCommas(inner)
+		if idx >= 0 && idx < len(args) {
+			return strings.TrimSpace(args[idx])
+		}
+	}
+	return fmt.Sprintf("(%s).%s", val, destructor(key, fieldName))
+}
+
+func splitTopLevelCommas(s string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	out = append(out, s[start:])
+	return out
+}
+
+// coinAmountFact pins chain_Coins_AmountOf for a chain.Coins literal whose
+// elements occupy contiguous runtime slots with distinct constant denoms.
+// Duplicate denoms panic in GnoVM Coins.AmountOf, and sparse zero slots are
+// invalid, so both cases emit no AmountOf fact.
+func (t *translator) coinAmountFact(tmp string, x *gnolang.CompositeLitExpr, typ *types.Slice, eltAt []gnolang.Expr, values []string) string {
 	if gnoTypeString(x.Type) != "chain.Coins" || !t.pure["chain_Coins_AmountOf"] {
 		return ""
 	}
 	st, ok := nonNil(typ.Elem()).Underlying().(*types.Struct)
 	if !ok {
+		return ""
+	}
+	coinKey := t.structKeyOf(typ.Elem())
+	if coinKey == "" {
 		return ""
 	}
 	denomIdx, amountIdx := -1, -1
@@ -767,23 +814,23 @@ func (t *translator) coinAmountFact(tmp string, x *gnolang.CompositeLitExpr, typ
 	}
 	type coinGroup struct{ d, sum string }
 	var groups []coinGroup
-	for _, kv := range x.Elts {
-		d, a, ok := t.coinAmountEntry(kv.Value, denomIdx, amountIdx, pre, indent)
+	seen := map[string]bool{}
+	for idx, el := range eltAt {
+		if el == nil {
+			// Sparse zero Coin{"", 0} in a keyed literal: do not pin AmountOf.
+			return ""
+		}
+		d, ok := coinAmountDenom(el, denomIdx, amountIdx)
 		if !ok {
 			return ""
 		}
-		at := -1
-		for i := range groups {
-			if groups[i].d == d {
-				at = i
-				break
-			}
+		if seen[d] {
+			// GnoVM Coins.AmountOf panics on duplicate denoms; never sum them.
+			return ""
 		}
-		if at >= 0 {
-			groups[at].sum = groups[at].sum + " + " + a
-		} else {
-			groups = append(groups, coinGroup{d, a})
-		}
+		seen[d] = true
+		a := t.fieldTermFromADT(values[idx], coinKey, amountIdx, "Amount")
+		groups = append(groups, coinGroup{d, a})
 	}
 	if len(groups) == 0 {
 		return ""
@@ -795,14 +842,15 @@ func (t *translator) coinAmountFact(tmp string, x *gnolang.CompositeLitExpr, typ
 	return fmt.Sprintf("forall d: Seq[Int] :: {chain_Coins_AmountOf(%s, d)} chain_Coins_AmountOf(%s, d) == %s", tmp, tmp, sum)
 }
 
-// coinAmountEntry reads one chain.Coin literal's denom and amount term: the
-// denom is a constant string, the amount any expression.
-func (t *translator) coinAmountEntry(e gnolang.Expr, denomIdx, amountIdx int, pre *[]string, indent string) (string, string, bool) {
+// coinAmountDenom checks that e is a chain.Coin literal with a constant string
+// denom and returns its Viper string literal encoding without re-evaluating any
+// side-effecting subexpression.
+func coinAmountDenom(e gnolang.Expr, denomIdx, amountIdx int) (string, bool) {
 	cv, ok := e.(*gnolang.CompositeLitExpr)
 	if !ok {
-		return "", "", false
+		return "", false
 	}
-	denom, amount := "", ""
+	denom := ""
 	haveDenom, haveAmount := false, false
 	next := 0
 	for _, kv := range cv.Elts {
@@ -810,7 +858,7 @@ func (t *translator) coinAmountEntry(e gnolang.Expr, denomIdx, amountIdx int, pr
 		if kv.Key != nil {
 			name, ok := kv.Key.(*gnolang.NameExpr)
 			if !ok {
-				return "", "", false
+				return "", false
 			}
 			switch string(name.Name) {
 			case "Denom":
@@ -818,40 +866,28 @@ func (t *translator) coinAmountEntry(e gnolang.Expr, denomIdx, amountIdx int, pr
 			case "Amount":
 				idx = amountIdx
 			default:
-				return "", "", false
+				return "", false
 			}
 		}
 		switch {
 		case idx == denomIdx && !haveDenom:
 			lit, ok := kv.Value.(*gnolang.BasicLitExpr)
 			if !ok {
-				return "", "", false
+				return "", false
 			}
 			denom = stringLiteral(lit.Value)
 			haveDenom = true
 		case idx == amountIdx && !haveAmount:
-			amount = t.coinAmountTerm(kv.Value, pre, indent)
 			haveAmount = true
 		default:
-			return "", "", false
+			return "", false
 		}
 		next++
 	}
 	if !haveDenom || !haveAmount {
-		return "", "", false
+		return "", false
 	}
-	return denom, amount, true
-}
-
-// coinAmountTerm renders a chain.Coin literal amount: a constant int verbatim,
-// any other expression translated.
-func (t *translator) coinAmountTerm(e gnolang.Expr, pre *[]string, indent string) string {
-	if lit, ok := e.(*gnolang.BasicLitExpr); ok {
-		if n, err := strconv.ParseInt(strings.TrimSpace(lit.Value), 0, 64); err == nil {
-			return strconv.FormatInt(n, 10)
-		}
-	}
-	return t.expr(e, pre, indent)
+	return denom, true
 }
 
 // elemValue translates one element of a slice or array literal. An

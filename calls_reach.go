@@ -1754,18 +1754,25 @@ domain GnoRetag {
 	return t.tagOf(k), true
 }
 
-// ptrStructIdent is the identity of the struct a pointer type points to, by
-// its underlying type: *A, *B and `type P *A` share it when A and B match.
+// ptrStructIdent groups reference-encoded Go types (pointers, slices, maps)
+// that share an underlying representation and may therefore be converted or
+// assigned between distinct named/unnamed Go types: *A vs *B, MySlice vs []int,
+// MyMap vs map[K]V. When two distinct Go types share a key, boxPtr/unboxPtr
+// wraps them in gnoRetag/gnoUnretag so dynamic type assertions distinguish them.
 func ptrStructIdent(typ types.Type) (string, bool) {
-	p, ok := nonNil(typ).Underlying().(*types.Pointer)
-	if !ok {
-		return "", false
+	u := nonNil(typ).Underlying()
+	switch x := u.(type) {
+	case *types.Pointer:
+		if st, ok := x.Elem().Underlying().(*types.Struct); ok {
+			return "ptr:" + identityTypeString(st), true
+		}
+		return "ptr:" + identityTypeString(x.Elem().Underlying()), true
+	case *types.Slice:
+		return "slice:" + identityTypeString(x.Elem()), true
+	case *types.Map:
+		return "map:" + identityTypeString(x.Key()) + "->" + identityTypeString(x.Elem()), true
 	}
-	st, ok := p.Elem().Underlying().(*types.Struct)
-	if !ok {
-		return "", false
-	}
-	return identityTypeString(st), true
+	return "", false
 }
 
 // retagClasses marks each struct identity that two distinct pointer types

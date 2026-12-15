@@ -306,15 +306,18 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			needsBox := lhsGo != nil && types.IsInterface(nonNil(lhsGo)) &&
 				retGo != nil && !types.IsInterface(nonNil(retGo)) && !isUntypedNil(retGo) &&
 				(t.viperOf(retGo) != "Ref" || t.isNilRef(retGo))
+			needsAdapt := lhsGo != nil && retGo != nil && !types.IsInterface(nonNil(lhsGo)) && !types.IsInterface(nonNil(retGo)) &&
+				((isStructValue(lhsGo) && isStructValue(retGo) && t.structKeyOf(lhsGo) != t.structKeyOf(retGo)) ||
+					(isSliceType(lhsGo) && isSliceType(retGo) && isChainCoins(lhsGo) != isChainCoins(retGo)))
 			// Viper binds a call's results to local variables only, so a
-			// field or element target (or boxed interface target) catches into
+			// field or element target (or boxed/adapted target) catches into
 			// one and is written after -- the same shape `a[i]` above needed.
-			if strings.ContainsAny(target, ".[") || needsBox {
+			if strings.ContainsAny(target, ".[") || needsBox || needsAdapt {
 				if x.Op == gnolang.DEFINE && !strings.ContainsAny(target, ".[") {
 					t.declare(&b, indent, target, typ)
 				}
 				tmpTyp := typ
-				if needsBox {
+				if needsBox || needsAdapt {
 					if rt := t.viperOf(retGo); rt != "" {
 						tmpTyp = rt
 					}
@@ -335,6 +338,8 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					} else {
 						val = t.boxPtr(tmp, retGo)
 					}
+				} else if needsAdapt {
+					val = t.adaptType(l.GetSpan(), lhsGo, retGo, tmp)
 				}
 				updates = append(updates,
 					fmt.Sprintf("%s%s := %s\n", indent, target, val))
@@ -1144,10 +1149,59 @@ func (t *translator) boxInto(lhs, rhs gnolang.Expr, value string) string {
 	return t.boxTo(t.ti.at(lhs.GetSpan()), rhs, value)
 }
 
+// adaptType checks implicit/explicit type adaptation from rt -> lt:
+//  1. Refuses aliasing between chain.Coins and another slice type when
+//     chain/banker or chain/origsend models AmountOf/validCoins as pure.
+//  2. Adapts unnamed-vs-named struct values (refusing slotted destination
+//     structs via holdsSlot, else rebuilding the target ADT field by field).
+func (t *translator) adaptType(span gnolang.Span, lt, rt types.Type, value string) string {
+	if lt == nil || rt == nil {
+		return value
+	}
+	if !types.IsInterface(nonNil(lt)) && !types.IsInterface(nonNil(rt)) {
+		if t.pure["chain_Coins_AmountOf"] || t.declared["validCoins"] || t.pure["validCoins"] {
+			if isChainCoins(lt) != isChainCoins(rt) && isSliceType(lt) && isSliceType(rt) {
+				t.errorf(span, "aliasing between chain.Coins and another slice type is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
+				return value
+			}
+		}
+		if isStructValue(lt) && isStructValue(rt) {
+			keyTo, keyFrom := t.structKeyOf(lt), t.structKeyOf(rt)
+			if keyTo != "" && keyFrom != "" && keyTo != keyFrom {
+				if what := t.holdsSlot(lt); what != "" {
+					t.errorf(span, "assigning to %s is unsupported: it holds the slot %s, which a value of %s would fill with no fit",
+						t.typeNameOf(lt), what, keyFrom)
+					return value
+				}
+				t.adtFor(lt)
+				t.adtFor(rt)
+				args := make([]string, 0, len(t.fields[keyTo]))
+				for _, f := range t.fields[keyTo] {
+					found := false
+					for _, g := range t.fields[keyFrom] {
+						if g.name == f.name {
+							args = append(args, fmt.Sprintf("%s.%s", value, destructor(keyFrom, g.name)))
+							found = true
+							break
+						}
+					}
+					if !found {
+						t.errorf(span, "assigning %s to %s is unsupported: %s has no field %s", keyFrom, keyTo, keyFrom, f.name)
+						return value
+					}
+				}
+				return fmt.Sprintf("%s(%s)", ctorName(keyTo), strings.Join(args, ", "))
+			}
+		}
+	}
+	return value
+}
+
 // boxTo is boxInto with the declared type given: a `var e error = v`
 // declaration and an `error(v)` conversion name it rather than a target.
 func (t *translator) boxTo(lt types.Type, rhs gnolang.Expr, value string) string {
 	rt := t.ti.at(rhs.GetSpan())
+	value = t.adaptType(rhs.GetSpan(), lt, rt, value)
 	if lt == nil || rt == nil || !types.IsInterface(lt) || types.IsInterface(rt) {
 		return value
 	}

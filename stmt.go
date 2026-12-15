@@ -755,6 +755,9 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 						delete(t.localGo, st)
 					}
 					for i := range fd.Type.Results {
+						if rname := string(fd.Type.Results[i].Name); rname != "" && rname != "_" {
+							delete(t.refAlias, rname)
+						}
 						if cell := t.resultCell(fd, i); cell != "" {
 							fmt.Fprintf(&b, "%s%s := %s\n", indent, cell, t.resultName(fd, i))
 						}
@@ -800,6 +803,11 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 			// through the same injective bridge a call argument does. A
 			// named int that implements error -- cford32's
 			// CorruptInputError -- is returned as one all over the corpus.
+			if i < len(fd.Type.Results) {
+				if lt := t.ti.at(fd.Type.Results[i].Type.GetSpan()); lt != nil {
+					value = t.adaptType(r.GetSpan(), lt, t.ti.at(r.GetSpan()), value)
+				}
+			}
 			if i < len(fd.Type.Results) && t.viperType(fd.Type.Results[i].Type) == "Ref" {
 				if rt := t.ti.at(r.GetSpan()); rt != nil && t.viperOf(rt) != "Ref" {
 					value = t.box(value, rt)
@@ -1453,11 +1461,17 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	if len(spec) == 0 {
 		carried = t.loopCarriedSlices(x.Body)
 	}
-	// The body appends to the subject itself: the header grows, but the range
-	// still reads the old prefix, so frame permissions on the live slice and
-	// freeze only the length.
+	// The body appends to the subject itself: Go snapshots the slice header
+	// (backing array + len) at loop entry. Reading elements from live `s`
+	// remains equivalent to reading the entry snapshot ONLY when the loop body
+	// performs pure append-only updates to `s` (no element/pointer/field writes,
+	// no non-append calls, and no non-append rebinding of `s`). Otherwise refuse.
 	carriedSubj := false
 	if _, ok := carried[subjectPath]; ok && !boxedArr {
+		if x.Value != nil && t.carriedRangeUnsafe(x.Body, subjectPath) {
+			t.errorf(x.GetSpan(), "ranging over slice %s whose elements are read while the loop body appends to it and mutates memory is unsupported: Go snapshots the slice header at loop entry", subjectPath)
+			return ""
+		}
 		carriedSubj = true
 	}
 	frozenLen := ""
@@ -2615,6 +2629,11 @@ func (t *translator) runDefers(fd *gnolang.FuncDecl, indent string) string {
 // writeResult assigns value into the i-th result of fd (writing through the
 // heap cell if it is a boxed scalar or addressed boxed struct named result).
 func (t *translator) writeResult(b *strings.Builder, indent string, fd *gnolang.FuncDecl, i int, value string, node gnolang.Node) bool {
+	if i < len(fd.Type.Results) {
+		if rname := string(fd.Type.Results[i].Name); rname != "" && rname != "_" {
+			delete(t.refAlias, rname)
+		}
+	}
 	if cell := t.resultCell(fd, i); cell != "" {
 		if cell != value {
 			fmt.Fprintf(b, "%s%s := %s\n", indent, cell, value)
@@ -3053,6 +3072,74 @@ func (t *translator) viperName(name string) string {
 		return local
 	}
 	return ident(name)
+}
+
+// carriedRangeUnsafe reports whether a loop body ranging over slice `subj`
+// (which it appends to) could mutate elements in the entry prefix [0..len-1]
+// or rebind `subj` via something other than `subj = append(subj, ...)`.
+func (t *translator) carriedRangeUnsafe(body gnolang.Body, subj string) bool {
+	unsafe := false
+	isSelfAppend := func(a *gnolang.AssignStmt) bool {
+		if a.Op != gnolang.ASSIGN || len(a.Lhs) != 1 || len(a.Rhs) != 1 {
+			return false
+		}
+		ne, ok := a.Lhs[0].(*gnolang.NameExpr)
+		if !ok || t.viperName(string(ne.Name)) != subj {
+			return false
+		}
+		call, ok := a.Rhs[0].(*gnolang.CallExpr)
+		if !ok {
+			return false
+		}
+		fn, ok := call.Func.(*gnolang.NameExpr)
+		if !ok || fn.Name != "append" || len(call.Args) == 0 {
+			return false
+		}
+		arg0, ok := call.Args[0].(*gnolang.NameExpr)
+		return ok && t.viperName(string(arg0.Name)) == subj
+	}
+	for _, stmt := range body {
+		gnolang.Transcribe(stmt, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, st gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if st != gnolang.TRANS_ENTER || unsafe {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			switch x := n.(type) {
+			case *gnolang.AssignStmt:
+				if isSelfAppend(x) {
+					// Still inspect append's extra arguments for side-effecting calls.
+					call := x.Rhs[0].(*gnolang.CallExpr)
+					for _, arg := range call.Args[1:] {
+						if t.hasUserCall(arg) {
+							unsafe = true
+						}
+					}
+					return n, gnolang.TRANS_SKIP
+				}
+				for _, l := range x.Lhs {
+					switch lx := l.(type) {
+					case *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.SelectorExpr:
+						unsafe = true
+					case *gnolang.NameExpr:
+						if x.Op != gnolang.DEFINE && t.viperName(string(lx.Name)) == subj {
+							unsafe = true
+						}
+					}
+				}
+			case *gnolang.IncDecStmt:
+				switch x.X.(type) {
+				case *gnolang.IndexExpr, *gnolang.StarExpr, *gnolang.SelectorExpr:
+					unsafe = true
+				}
+			case *gnolang.CallExpr:
+				if fn, ok := x.Func.(*gnolang.NameExpr); ok && (fn.Name == "len" || fn.Name == "cap") {
+					return n, gnolang.TRANS_CONTINUE
+				}
+				unsafe = true
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	return unsafe
 }
 
 // loopCarriedSlices maps each slice local the loop body reassigns through

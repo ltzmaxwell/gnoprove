@@ -555,7 +555,7 @@ func looksLikeRealmDenom(s string) bool {
 // literal, and strLt for each sorted pair, so SendCoins' validity clauses
 // are decidable at the literal. It also inhales validCoins(tmp) or its
 // negation, decided at translation time from the literal's denoms and amounts.
-func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slice, tmp string, pre *[]string, indent string) {
+func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slice, tmp string, eltAt []gnolang.Expr, values []string, pre *[]string, indent string) {
 	if gnoTypeString(x.Type) != "chain.Coins" {
 		return
 	}
@@ -564,6 +564,10 @@ func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slic
 	}
 	st, ok := nonNil(typ.Elem()).Underlying().(*types.Struct)
 	if !ok {
+		return
+	}
+	coinKey := t.structKeyOf(typ.Elem())
+	if coinKey == "" {
 		return
 	}
 	denomIdx, amountIdx := -1, -1
@@ -589,8 +593,13 @@ func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slic
 	denomsOK := true
 	hasRealmDenom := false
 	hasNonConst := false
-	for i, kv := range x.Elts {
-		de, ok := coinLiteralDenom(kv.Value, denomIdx)
+	for idx, el := range eltAt {
+		if el == nil {
+			// Sparse keyed literal left a zero Coin{"", 0}, which is always invalid.
+			denomsOK = false
+			continue
+		}
+		de, ok := coinLiteralDenom(el, denomIdx)
 		if !ok {
 			return
 		}
@@ -598,26 +607,26 @@ func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slic
 		if !ok {
 			return
 		}
-		ae, ok := coinLiteralAmountExpr(kv.Value, amountIdx)
-		if !ok {
+		if _, ok := coinLiteralAmountExpr(el, amountIdx); !ok {
 			return
 		}
 		if looksLikeRealmDenom(text) {
 			hasRealmDenom = true
-			if i > 0 && denoms[i-1].text >= text {
+			if len(denoms) > 0 && denoms[len(denoms)-1].text >= text {
 				denomsOK = false
 			}
-		} else if !validBaseDenom(text) || (i > 0 && denoms[i-1].text >= text) {
+		} else if !validBaseDenom(text) || (len(denoms) > 0 && denoms[len(denoms)-1].text >= text) {
 			denomsOK = false
 		}
-		af := amountFact{term: t.expr(ae, pre, indent)}
-		if n, ok := coinLiteralAmount(kv.Value, amountIdx); ok {
+		af := amountFact{term: t.fieldTermFromADT(values[idx], coinKey, amountIdx, "Amount")}
+		if n, ok := coinLiteralAmount(el, amountIdx); ok {
 			af.constant = true
 			af.val = n
 		} else {
 			hasNonConst = true
 		}
-		denoms = append(denoms, denomFact{text, t.expr(de, pre, indent)})
+		dTerm := t.fieldTermFromADT(values[idx], coinKey, denomIdx, "Denom")
+		denoms = append(denoms, denomFact{text, dTerm})
 		amounts = append(amounts, af)
 	}
 	for _, d := range denoms {

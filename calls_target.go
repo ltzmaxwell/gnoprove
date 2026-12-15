@@ -153,11 +153,6 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 						args = append(args, v)
 						break
 					}
-					if c, bound := t.callbackOf[string(fn.Sel)]; bound {
-						args = append(args, t.expr(fn, pre, indent))
-						name = c + "_call"
-						break
-					}
 					if sig, ok := nonNil(t.ti.at(fn.GetSpan())).(*types.Signature); ok {
 						if stub, made := t.unknownCall(sig); made {
 							if v := t.opaqueFieldValue(fn, pre, indent); v != "" {
@@ -982,6 +977,12 @@ func (t *translator) boxArgs(call *gnolang.CallExpr, args []string) {
 		}
 		if types.IsInterface(want) {
 			args[offset+i] = t.box(args[offset+i], argType(i))
+		} else {
+			sp := call.GetSpan()
+			if i < len(call.Args) {
+				sp = call.Args[i].GetSpan()
+			}
+			args[offset+i] = t.adaptType(sp, want, argType(i), args[offset+i])
 		}
 	}
 }

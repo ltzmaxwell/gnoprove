@@ -2043,6 +2043,12 @@ func (t *translator) addressedLocals(fd *gnolang.FuncDecl) (raw map[string]*gnol
 					noteOuterWrite(rootName(x.Key), x.GetSpan().Pos.Line)
 					noteOuterWrite(rootName(x.Value), x.GetSpan().Pos.Line)
 				}
+			case *gnolang.ReturnStmt:
+				if len(x.Results) > 0 {
+					for _, rf := range fd.Type.Results {
+						noteOuterWrite(string(rf.Name), x.GetSpan().Pos.Line)
+					}
+				}
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})

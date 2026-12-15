@@ -295,6 +295,13 @@ domain NilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fiface6_X2EM {
   function nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fiface6_X2EM(): Ref
   axiom { nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fiface6_X2EM() != null && typeOf(nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fiface6_X2EM()) == 2 }
 }
+// a pointer in an interface, under the pointer type it was boxed as: the box
+// carries that type, and gnoUnretag gives back the very object (C7-5)
+domain GnoRetag {
+  function gnoRetag(r: Ref, g: Int): Ref
+  function gnoUnretag(b: Ref): Ref
+  axiom { forall r: Ref, g: Int :: { gnoRetag(r, g) } r != null ==> gnoRetag(r, g) != null && typeOf(gnoRetag(r, g)) == g && gnoUnretag(gnoRetag(r, g)) == r }
+}
 // lib_Call, declared in package lib: no contract, so it promises nothing
 method lib_Call(a0: Ref)
 
