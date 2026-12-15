@@ -70,6 +70,13 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 			}
 			return ""
 		case "panic":
+			// Soundness note on panic(v) argument dispatch: unlike print/println
+			// (which return normally after calling v.String()/v.Error()), panic(v)
+			// never returns. Because recover() and revive() are both refused below,
+			// no panicking path can ever catch the panic, return normally, or let a
+			// caller observe mutated state — and in the Gno VM an unhandled panic
+			// aborts and rolls back the transaction. Under nopanic/safety mode,
+			// reaching panic(v) is already rejected via `assert false`.
 			if t.nopanicOn() {
 				// A nopanic function must not reach a panic: the assert fails
 				// unless the path cannot run under the requires.

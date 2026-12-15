@@ -58,10 +58,11 @@ type certPackage struct {
 	Path string `json:"path"`
 	// Source lists the command-line paths this certificate was run on, so
 	// check-backends.sh can reconstruct them for -recheck.
-	Source  []string   `json:"source,omitempty"`
-	Scope   string     `json:"scope"`
-	SrcHash string     `json:"srcHash"`
-	Files   []certFile `json:"files"`
+	Source      []string   `json:"source,omitempty"`
+	Scope       string     `json:"scope"`
+	SrcHash     string     `json:"srcHash"`
+	SpeclibHash string     `json:"speclibHash,omitempty"`
+	Files       []certFile `json:"files"`
 	// For a source check-verbatim.sh pairs with an on-chain package: how
 	// many of that package's exported functions this run proves.
 	Coverage string `json:"coverage,omitempty"`
@@ -73,12 +74,17 @@ type certPackage struct {
 func certPackageFor(pkgPath, scope string, paths []string) certPackage {
 	hashPaths := append([]string{}, paths...)
 	hashPaths = append(hashPaths, splitSpecList(sidecarSpecFlag)...)
+	var libHash string
+	if lib := strings.TrimSpace(userSpeclib); lib != "" {
+		libHash = localDigest(lib)
+	}
 	return certPackage{
-		Path:    pkgPath,
-		Source:  append([]string{}, paths...),
-		Scope:   scope,
-		SrcHash: hashFiles(hashPaths),
-		Files:   fileHashes(hashPaths),
+		Path:        pkgPath,
+		Source:      append([]string{}, paths...),
+		Scope:       scope,
+		SrcHash:     hashFiles(hashPaths),
+		SpeclibHash: libHash,
+		Files:       fileHashes(hashPaths),
 	}
 }
 
@@ -114,7 +120,8 @@ type certResult struct {
 	NotCovered []string `json:"notCovered"`
 	// Premises nothing checks; PremisesTested, those whose shipped clause
 	// an oracle (check-premises.sh) runs on the VM; PremisesLean, those
-	// discharged by a kernel-checked Lean 4 theorem (0 sorry, 0 extra axioms).
+	// listed in a -lean-manifest JSON (claimed in Lean, not re-checked by
+	// gnoprove; still kept on PREMISES and still forces PARTIAL).
 	Premises       []string `json:"premises"`
 	PremisesTested []string `json:"premisesTested"`
 	PremisesLean   []string `json:"premisesLean,omitempty"`
@@ -658,12 +665,33 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 				fmt.Printf("SPECLIB DIFFERS: certificate was produced with -speclib=%s; pass -speclib <dir> to recheck\n", wantLib)
 				return 1
 			}
+			if _, err := os.Stat(wantLib); err != nil {
+				fmt.Printf("SPECLIB DIFFERS: certificate records -speclib=%s (%v)\n", wantLib, err)
+				return 1
+			}
 			userSpeclib = wantLib
 		} else if strings.HasPrefix(wantLib, "<local>@sha256:") {
 			if gotDig := localDigest(gotLib); gotDig != wantLib {
 				fmt.Printf("SPECLIB DIFFERS: certificate records -speclib=%s, got %s\n", wantLib, gotDig)
 				return 1
 			}
+		} else if want.Package.SpeclibHash == "" && wantLib != gotLib && localDigest(gotLib) != localDigest(wantLib) {
+			fmt.Printf("SPECLIB DIFFERS: certificate records -speclib=%s, got -speclib=%s\n", wantLib, gotLib)
+			return 1
+		}
+	} else if gotLib != "" {
+		fmt.Printf("SPECLIB DIFFERS: certificate was produced without -speclib, but -speclib=%s was given\n", gotLib)
+		return 1
+	}
+	if want.Package.SpeclibHash != "" {
+		curLib := strings.TrimSpace(userSpeclib)
+		if curLib == "" {
+			fmt.Printf("SPECLIB DIFFERS: certificate records speclibHash=%s; pass -speclib <dir> to recheck\n", want.Package.SpeclibHash)
+			return 1
+		}
+		if gotDig := localDigest(curLib); gotDig != want.Package.SpeclibHash {
+			fmt.Printf("SPECLIB DIFFERS: certificate records speclibHash=%s, got %s\n", want.Package.SpeclibHash, gotDig)
+			return 1
 		}
 	}
 	if v, ok := certArgValue(want.Prover.Args, "check-overflow"); ok && v == "true" {

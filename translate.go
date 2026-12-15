@@ -193,7 +193,7 @@ type translator struct {
 	assumed         []string      // dropped, but their contract is taken on trust
 	premises        []string      // imports the author gave a contract with `assume func`
 	oracleChecked   []string      // premises whose shipped clause an oracle runs on the VM
-	leanChecked     []string          // premises proved in Lean 4 (0 sorry, 0 extra axioms) via -lean-manifest
+	leanChecked     []string          // premises matched by a -lean-manifest (claimed in Lean, not re-checked by gnoprove)
 	leanCheckedLvl  map[string]string // premise -> "limb-refinement" | "bitvec-model"
 	// A pure assumed function with no clauses promises only the same
 	// answer for the same argument -- far weaker than a contract, and a

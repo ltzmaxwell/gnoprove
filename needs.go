@@ -19,8 +19,8 @@ import (
 //     fixed-point candidates for the Lean 4 companion backend),
 //   - which external calls currently fall back to unmodeled stubs (need a
 //     speclib `assume func` contract), and
-//   - how active PREMISES split across Lean-proved, VM-oracle-tested, and
-//     unchecked tiers.
+//   - how active PREMISES split across claimed-in-Lean manifest,
+//     VM-oracle-tested, and unchecked tiers.
 type needsReport struct {
 	Input           string          `json:"input"`
 	ReadyFunctions  []string        `json:"ready_functions"`

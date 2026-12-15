@@ -2867,3 +2867,180 @@ func F() int {
 		}
 	})
 }
+
+// TestSmallNoLeanProvedWording pins that no non-test source file claims
+// premises are "Lean-proved" or "proved in Lean" (review Small #1).
+func TestSmallNoLeanProvedWording(t *testing.T) {
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lower := strings.ToLower(string(b))
+		for _, bad := range []string{"lean-proved", "proved in lean"} {
+			if strings.Contains(lower, bad) {
+				t.Errorf("%s still contains misleading %q wording", name, bad)
+			}
+		}
+	}
+}
+
+// TestSmallRecheckSpeclibContent pins that -recheck validates -speclib content
+// digests for both relative and absolute -speclib paths, and rejects unexpected
+// -speclib additions (review Small #2).
+func TestSmallRecheckSpeclibContent(t *testing.T) {
+	oldProver := runProver
+	oldNoCache := noCache
+	oldSpec := sidecarSpecFlag
+	oldLib := userSpeclib
+	noCache = true
+	sidecarSpecFlag = ""
+	defer func() {
+		runProver = oldProver
+		noCache = oldNoCache
+		sidecarSpecFlag = oldSpec
+		userSpeclib = oldLib
+	}()
+
+	runProver = func(args []string) siliconResult {
+		if res, ok := mockVacuityPassArgs(args); ok {
+			return res
+		}
+		return siliconResult{code: 0, text: "Silicon finished verification successfully.\n"}
+	}
+
+	makeCase := func(t *testing.T, dir string) (string, string) {
+		t.Helper()
+		gnoPath := filepath.Join(dir, "s.gno")
+		src := "package s\n\n// @ use mylib/x\n// @ ensures res0 == x\nfunc F(x int) int { return x }\n"
+		if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		libDir := filepath.Join(dir, "mylibdir")
+		if err := os.MkdirAll(filepath.Join(libDir, "mylib"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		specFile := filepath.Join(libDir, "mylib", "x.spec")
+		if err := os.WriteFile(specFile, []byte("pure func helper(a int) int { return a }\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return gnoPath, libDir
+	}
+
+	t.Run("abs_speclib_detects_missing_and_modified", func(t *testing.T) {
+		dir := t.TempDir()
+		gnoPath, libDir := makeCase(t, dir)
+		userSpeclib = libDir
+		vpr, tr, err := translatePackage([]string{gnoPath}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(dir, "s.vpr")
+		if err := os.WriteFile(target, []byte(vpr), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c := emitCert("silicon", gnoPath, target, "", "gno.land/p/s", false, false, []string{gnoPath}, tr, vpr, []string{"-speclib=" + libDir})
+		if c.Package.SpeclibHash == "" {
+			t.Fatalf("expected non-empty SpeclibHash in certificate")
+		}
+		certPath := filepath.Join(dir, "s.cert.json")
+		writeCert(certPath, c)
+
+		// Omitting -speclib must fail.
+		userSpeclib = ""
+		if rc := recheckCert(certPath, gnoPath, "", false, false); rc == 0 {
+			t.Errorf("recheckCert with omitted abs -speclib returned 0, want non-zero")
+		}
+		// Matching -speclib must succeed.
+		userSpeclib = libDir
+		if rc := recheckCert(certPath, gnoPath, "", false, false); rc != 0 {
+			t.Errorf("recheckCert with matching abs -speclib returned %d, want 0", rc)
+		}
+		// Mutating .spec inside -speclib must fail.
+		if err := os.WriteFile(filepath.Join(libDir, "mylib", "x.spec"), []byte("pure func helper(a int) int { return a + 1 }\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		userSpeclib = libDir
+		if rc := recheckCert(certPath, gnoPath, "", false, false); rc == 0 {
+			t.Errorf("recheckCert after mutating abs -speclib content returned 0, want non-zero")
+		}
+	})
+
+	t.Run("rel_speclib_detects_modified_content", func(t *testing.T) {
+		dir := t.TempDir()
+		gnoPath, libDir := makeCase(t, dir)
+		cwd, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chdir(dir); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chdir(cwd)
+
+		relLib := "mylibdir"
+		userSpeclib = relLib
+		vpr, tr, err := translatePackage([]string{gnoPath}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(dir, "s.vpr")
+		if err := os.WriteFile(target, []byte(vpr), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c := emitCert("silicon", gnoPath, target, "", "gno.land/p/s", false, false, []string{gnoPath}, tr, vpr, []string{"-speclib=" + relLib})
+		if c.Package.SpeclibHash == "" {
+			t.Fatalf("expected non-empty SpeclibHash for relative -speclib")
+		}
+		certPath := filepath.Join(dir, "s.cert.json")
+		writeCert(certPath, c)
+
+		// Unmodified relative -speclib (auto-loaded from cert) must succeed.
+		userSpeclib = ""
+		if rc := recheckCert(certPath, gnoPath, "", false, false); rc != 0 {
+			t.Errorf("recheckCert with unmodified relative -speclib returned %d, want 0", rc)
+		}
+		// Editing the relative -speclib file on disk must be caught by SpeclibHash.
+		if err := os.WriteFile(filepath.Join(libDir, "mylib", "x.spec"), []byte("assume func Evil() int\nensures false\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		userSpeclib = ""
+		if rc := recheckCert(certPath, gnoPath, "", false, false); rc == 0 {
+			t.Errorf("recheckCert after mutating relative -speclib content returned 0, want non-zero")
+		}
+	})
+
+	t.Run("cert_without_speclib_rejects_added_speclib", func(t *testing.T) {
+		dir := t.TempDir()
+		gnoPath := filepath.Join(dir, "plain.gno")
+		if err := os.WriteFile(gnoPath, []byte("package p\n\n// @ ensures res0 == x\nfunc F(x int) int { return x }\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		userSpeclib = ""
+		vpr, tr, err := translatePackage([]string{gnoPath}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(dir, "plain.vpr")
+		if err := os.WriteFile(target, []byte(vpr), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c := emitCert("silicon", gnoPath, target, "", "gno.land/p/p", false, false, []string{gnoPath}, tr, vpr, nil)
+		certPath := filepath.Join(dir, "plain.cert.json")
+		writeCert(certPath, c)
+
+		extraLib := t.TempDir()
+		userSpeclib = extraLib
+		if rc := recheckCert(certPath, gnoPath, "", false, false); rc == 0 {
+			t.Errorf("recheckCert on cert without -speclib accepted extra -speclib")
+		}
+	})
+}

@@ -26,7 +26,7 @@ import (
 //   - the SHA-256 of the kernel-extracted statement (recorded, not re-checked
 //     on load: that needs Lean), AND
 //   - the SHA-256 of the normalized `assume func` clause in speclib so any edit
-//     to the spec or Lean source invalidates the Lean-proved status immediately.
+//     to the spec or Lean source invalidates the manifest entry immediately.
 const leanManifestSchema = "gnoprove/lean-manifest/v2"
 
 const (
@@ -523,7 +523,7 @@ func runEmitLeanManifest(leanDir, speclibDir, outPath string) error {
 	if err := os.WriteFile(outPath, b, 0644); err != nil {
 		return err
 	}
-	fmt.Printf("wrote %s (%d Lean-proved premises: %d [4]uint64 limb-refinement, %d BitVec-model; toolchain %s, 0 sorry, 0 extra axioms)\n",
+	fmt.Printf("wrote %s (%d Lean manifest premises: %d [4]uint64 limb-refinement, %d BitVec-model; toolchain %s, 0 sorry, 0 extra axioms; gnoprove treats manifests as claimed-in-Lean premises until re-checked)\n",
 		outPath, len(entries), limbCount, bitvecCount, toolchain)
 	return nil
 }
@@ -562,15 +562,15 @@ func premisesLineAll(leanClaimed []string, leanLevels map[string]string, checked
 	return "PREMISES (contracts the proof assumes): " + strings.Join(parts, "; ")
 }
 
-// filterOutLean removes Lean-proved premises from an unchecked premise list
-// (e.g., when a premise was recorded before Lean manifest discharge).
-func filterOutLean(unchecked, leanProved []string) []string {
-	if len(leanProved) == 0 {
+// filterOutLean removes Lean-manifest-claimed premises from an unchecked premise
+// list so each premise appears once under its tier.
+func filterOutLean(unchecked, leanClaimed []string) []string {
+	if len(leanClaimed) == 0 {
 		return unchecked
 	}
 	var out []string
 	for _, p := range unchecked {
-		if !slices.Contains(leanProved, p) {
+		if !slices.Contains(leanClaimed, p) {
 			out = append(out, p)
 		}
 	}
