@@ -952,3 +952,103 @@ func TestP33EveryScriptInCI(t *testing.T) {
 		}
 	})
 }
+
+// TestP34CheckReadmeDetectsDrift pins that scripts/check-readme.sh passes on the
+// live repository and exits non-zero when any number in README.md or
+// docs/details.md disagrees with the scripts that derive it (P3-4).
+func TestP34CheckReadmeDetectsDrift(t *testing.T) {
+	gnoRoot := os.Getenv("GNOROOT")
+	if gnoRoot == "" {
+		if _, err := os.Stat("../gno/gnovm/stdlibs"); err == nil {
+			gnoRoot = "../gno"
+		} else {
+			t.Skip("GNOROOT unset and ../gno absent")
+		}
+	}
+	tmp := t.TempDir()
+	bin := filepath.Join(tmp, "gnoprove-p34")
+	build := exec.Command("go", "build", "-o", bin, ".")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+
+	runCheck := func(extraEnv ...string) (string, error) {
+		cmd := exec.Command("sh", "scripts/check-readme.sh")
+		env := append(os.Environ(), "GNOROOT="+gnoRoot, "GNOPROVE_BIN="+bin)
+		if testing.Short() {
+			env = append(env, "CHECK_README_ONLY=1")
+		} else {
+			env = append(env, "REPORT_FILE="+filepath.Join(tmp, "report.out"))
+		}
+		cmd.Env = append(env, extraEnv...)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	if out, err := runCheck(); err != nil {
+		t.Fatalf("scripts/check-readme.sh failed on clean tree: %v\n%s", err, out)
+	}
+
+	readmeBytes, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := string(readmeBytes)
+
+	mutations := []struct {
+		name string
+		old  string
+		new  string
+	}{
+		{"speclib_count", "**62 GnoVM-oracle-verified specification modules**", "**61 GnoVM-oracle-verified specification modules**"},
+		{"wave_source_count", "661 annotated / 670 source functions", "661 annotated / 671 source functions"},
+		{"lean_theorem_count", "(31 theorems:", "(32 theorems:"},
+		{"golden_count", "(20 of 20 functions)", "(19 of 20 functions)"},
+		{"inline_highlight_count", "(42 functional + 17 `ensures true` helpers)", "(41 functional + 17 `ensures true` helpers)"},
+	}
+	for _, m := range mutations {
+		t.Run("readme_drift_"+m.name, func(t *testing.T) {
+			if !strings.Contains(readme, m.old) {
+				t.Fatalf("README.md no longer contains %q", m.old)
+			}
+			mutPath := filepath.Join(tmp, "README-"+m.name+".md")
+			mutated := strings.Replace(readme, m.old, m.new, 1)
+			if err := os.WriteFile(mutPath, []byte(mutated), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			out, err := runCheck("README_FILE="+mutPath, "CHECK_README_ONLY=1")
+			if err == nil {
+				t.Fatalf("expected check-readme.sh to fail on mutated %s, but it exited 0:\n%s", m.name, out)
+			}
+			if !strings.Contains(out, "FAIL:") {
+				t.Errorf("expected FAIL: diagnostic on mutated %s, got:\n%s", m.name, out)
+			}
+		})
+	}
+
+	if !testing.Short() {
+		t.Run("details_table_drift", func(t *testing.T) {
+			detBytes, err := os.ReadFile("docs/details.md")
+			if err != nil {
+				t.Fatal(err)
+			}
+			det := string(detBytes)
+			const oldRow = "packages                      94              58              50             checked"
+			const newRow = "packages                      95              58              50             checked"
+			if !strings.Contains(det, oldRow) {
+				t.Fatalf("docs/details.md missing expected front-end row")
+			}
+			mutDet := filepath.Join(tmp, "details-mut.md")
+			if err := os.WriteFile(mutDet, []byte(strings.Replace(det, oldRow, newRow, 1)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			out, err := runCheck("DETAILS_FILE=" + mutDet)
+			if err == nil {
+				t.Fatalf("expected check-readme.sh to fail on mutated docs/details.md, but it exited 0:\n%s", out)
+			}
+			if !strings.Contains(out, "FAIL:") {
+				t.Errorf("expected FAIL: diagnostic on mutated docs/details.md, got:\n%s", out)
+			}
+		})
+	}
+}
