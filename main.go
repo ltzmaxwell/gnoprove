@@ -137,7 +137,7 @@ func main() {
 	mutateDryRun := flag.Bool("mutate-dry-run", false, "with -mutate: list generated mutants without invoking the verifier")
 	mutateFile := flag.String("mutate-file", "", "with -mutate on a package directory: mutate only these comma-separated .gno basenames")
 	emitSpecOut := flag.String("emit-spec", "", "with -verify -vacuity: export the package's machine-verified public contracts as a reusable .spec module for compositional cross-package proofs")
-	flag.StringVar(&leanManifestFlag, "lean-manifest", "", "path to a Lean 4 premise manifest JSON (discharges matching speclib assume clauses into the Lean-proved PREMISES tier)")
+	flag.StringVar(&leanManifestFlag, "lean-manifest", "", "path to a Lean 4 premise manifest JSON (labels matching speclib assume clauses as claimed in Lean, not checked by gnoprove; stays on PREMISES)")
 	emitLeanManifest := flag.String("emit-lean-manifest", "", "run `lake exe check-axioms` in -lean-dir, hash matching speclib assume clauses, and write a verified Lean 4 premise manifest JSON")
 	leanDir := flag.String("lean-dir", "lean", "path to the Lean 4 companion Lake project for -emit-lean-manifest")
 	needsFlag := flag.Bool("needs", false, "fast zero-Docker readiness report: ready functions, refusals (flagging Lean 4 candidates), unmodeled stubs, and premise tiers")
