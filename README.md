@@ -67,9 +67,11 @@ Or run `gnoprove -init .` inside any Gno repository to scaffold `gnoprove.toml`,
 
 ## Overview
 
-gnoprove proves that Gno code keeps its promises. You write what a function
-promises in a `// @` comment above it; gnoprove checks that the promise holds
-for **every** input and every caller, not only the ones a test happens to try.
+gnoprove proves that Gno code keeps its promises. You write contracts and
+invariants in a **separate `.spec.gno` sidecar file** (zero edits to production
+`.gno` code) — or inline in `// @` comments if you prefer; gnoprove checks that
+they hold for **every** input and every caller, not only the ones a test
+happens to try.
 
 Smart contracts hold money and ownership, and they cannot be patched quietly
 once deployed. That changes what a check should optimize for:
@@ -88,9 +90,12 @@ As of **`v0.6.0`+ (Wave 7)**, `gnoprove` ships **62 GnoVM-oracle-verified specif
 
 ## How gnoprove works
 
-A **contract** is the promise above a function: what it needs (`requires`),
-what is true when it returns (`ensures`), and which data it may touch. The
-program runs unchanged on the Gno VM; contracts are comments.
+A **contract** states what a function needs (`requires`), what holds on return
+(`ensures`), which data stays framed (`preserves`, `owns(*p)`, `reads(a, b, 1/4)`),
+and package-wide `invariant` / `rule` properties. Production `.gno` files run
+unchanged on the Gno VM: contracts live either in a separate `.spec.gno` sidecar
+file (`-spec`) so implementation files stay clutter-free, or inline in `// @`
+comments.
 
 gnoprove reads the Gno file with Go's own parser and type checker, translates
 the code and its contracts into [Viper](https://viper.ethz.ch), a checking
@@ -105,35 +110,42 @@ safely, gnoprove **refuses it by name** instead of guessing.
 
 ## Example
 
-From the `ownable` golden case (`gno.land/p/nt/ownable/v0`).
+From upstream [`gno.land/p/nt/ownable/v0`](examples/wave1/specs/ownable.spec.gno) — proved with **zero edits** to the `.gno` source using a companion `.spec.gno` sidecar file:
 
-### Write the contract
+### Write the companion rules file (`ownable.spec.gno`)
 
 ```go
-// @ nopanic
-// @ requires o != nil ==> reads(o.owner)
-// @ ensures  o != nil ==> reads(o.owner) && result == (addr == o.owner)
-// @ ensures  o != nil ==> o.owner == old(o.owner)
-// @ ensures  o == nil ==> result == false
-func (o *Ownable) OwnedBy(addr address) bool {
-	if o == nil {
-		return false
-	}
-	return addr == o.owner
-}
+package ownable
+
+// @ use "std/realm"
+// @ use "std/address"
+
+// @ ensures result != nil && owns(*result) && result.owner == addr
+func NewWithAddress(addr address) *Ownable
+
+// @ preserves o != nil ==> reads(o.owner, 1/4)
+// @ ensures   result == (o != nil && addr == o.owner)
+func (o *Ownable) OwnedBy(addr address) bool
+
+// @ preserves o != nil ==> owns(o.owner)
+// @ ensures   result == nil ==> o != nil && callerOf(rlm) == old(o.owner) && o.owner == newOwner && newOwner.IsValid()
+// @ ensures   result != nil && o != nil ==> unchanged(o.owner)
+func (o *Ownable) TransferOwnership(_ int, rlm realm, newOwner address) error
 ```
 
-It promises four things: it always returns (`nopanic`), it answers whether
-`addr` is the owner, it leaves the owner unchanged, and a nil `Ownable` owns
-nothing.
+`// @ preserves` avoids duplicating `requires`/`ensures`, `owns(*result)` frames every field of a returned struct pointer at once, and `unchanged(o.owner)` states frame preservation concisely. (You can also place the same `// @` clauses inline above functions, as in [`docs/golden/ownable/ownable.gno`](docs/golden/ownable/ownable.gno).)
 
 ### Prove it
 
 ```sh
+# Zero-edit sidecar proof against unmodified upstream ownable/v0:
+gnoprove -verify -vacuity -spec examples/wave1/specs/ownable.spec.gno $GNOROOT/examples/gno.land/p/nt/ownable/v0
+
+# Or prove the self-contained inline golden case directly:
 gnoprove -verify -vacuity docs/golden/ownable/ownable.gno
 ```
 
-All four functions are proved. `-vacuity` also checks that the assumptions do
+All functions are proved. `-vacuity` also checks that the assumptions do
 not contradict each other, since a proof resting on contradictory assumptions
 would prove anything.
 

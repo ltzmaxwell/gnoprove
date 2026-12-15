@@ -667,7 +667,8 @@ builtin     = "acc" "(" loc ["," permission] ")" | "accAll" "(" slice ["," permi
             | "ite" "(" expr "," expr "," expr ")" | "view" "(" slice ")"
             | "any" "(" expr ")" | expr "." "(" Type ")"
 permission  = fraction | "write" | "wildcard" | "none"
-sugar       = "owns" "(" loc ")" | "reads" "(" loc ["," fraction] ")" | "ownsAll" "(" slice ")"
+sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," permission] ")"
+            | "ownsAll" "(" slice {"," slice} ")" | "readsAll" "(" slice {"," slice} ["," permission] ")"
             | "held" "(" t "," k ")" | "object" "(" t "," k ")" | "balance" "(" t "," k ")"
             | "total" "(" t ")" | "unchanged" "(" expr {"," expr} ")"
             | "MaxInt64" | "MinInt64" | "result" | "result2" | ...
@@ -702,11 +703,14 @@ sugar       = "owns" "(" loc ")" | "reads" "(" loc ["," fraction] ")" | "ownsAll
   elements differ. The key is `k` unless named
   (`for each k, x in t`), and a body naming an unnamed `k` is refused. A map
   is refused by name: there is no map form.
-- **Readable words.** `owns(e)`, `reads(e)`, `reads(e, q)`, `ownsAll(s)` are
-  `acc(e)`, `acc(e, 1/2)`, `acc(e, q)`, `accAll(s)`; `held`, `object`,
-  `balance`, `total` are `has`, `obj`, `bal`, `sum` (`total`, never "supply":
-  it is the model's sum of balances); `unchanged(a, b)` is
-  `a == old(a) && b == old(b)`; `MaxInt64`, `MinInt64` are the int64 bounds.
+- **Readable words.** `owns(e)`, `reads(e)`, `reads(e, q)`, `ownsAll(s)`,
+  `readsAll(s)`, `readsAll(s, q)` are `acc(e)`, `acc(e, 1/2)`, `acc(e, q)`,
+  `accAll(s)`, `accAll(s, 1/2)`, `accAll(s, q)`. All four accept multiple
+  comma-separated locations (`owns(a, b)` is `acc(a) && acc(b)`,
+  `reads(a, b, q)` is `acc(a, q) && acc(b, q)` with optional trailing share `q`);
+  `held`, `object`, `balance`, `total` are `has`, `obj`, `bal`, `sum`
+  (`total`, never "supply": it is the model's sum of balances); `unchanged(a, b)`
+  is `a == old(a) && b == old(b)`; `MaxInt64`, `MinInt64` are the int64 bounds.
   A word is sugar only where it is called (the constants and `resultN`: where
   named), and one that is also a parameter, result or package-level name is
   refused by name. Each desugars to the clause it stands for, so the Viper is
@@ -714,11 +718,12 @@ sugar       = "owns" "(" loc ")" | "reads" "(" loc ["," fraction] ")" | "ownsAll
   (`testdata/real`, `examples`, `replay`) is written in these words:
   `check-sugar.sh` fails on an `acc(`, `forall`, `resN` or `obj`/`has`/`bal`/`sum`
   call left outside a line `oracle/SUGAR_RAW` cites with its reason.
-- **Permissions.** `acc(x.f)` is a field, `acc(*p)` a pointer cell, `acc(s)` a
-  slice header, `acc(s[k])` one element, `acc(P(...))` a predicate. The second
-  argument is a fraction like `1/2`, or `write`, `wildcard`, `none`; a fraction
-  is a read share. `accAll(s)` is the header and every element up to the
-  capacity.
+- **Permissions.** `acc(x.f)` is a field, `acc(*p)` a pointer cell (or, when
+  `p` points to a locally declared struct, every direct heap field of `*p`),
+  `acc(s)` a slice header, `acc(s[k])` one element, `acc(P(...))` a predicate.
+  The second argument is a fraction like `1/2`, or `write`, `wildcard`, `none`;
+  a fraction is a read share. `accAll(s)` is the header and every element up to
+  the capacity.
 - **Inferred permissions.** In a function with a contract, a pointer receiver
   or parameter `p` the author gives no `acc` (nor `owns`/`reads`, nor a
   predicate on `p`) gets `requires`/`ensures acc(p.f)` for each field the body,
@@ -776,6 +781,28 @@ sugar       = "owns" "(" loc ")" | "reads" "(" loc ["," fraction] ")" | "ownsAll
   value type has no encoding; an untriggered quantifier; operators outside the
   list above; and a function value as a callee. Each is reported with the
   clause text and the reason, never guessed.
+
+<!-- gnoprove: translates -->
+```go
+package clauses
+
+type Account struct {
+	balance int
+	frozen  bool
+}
+
+// @ preserves a != nil && reads(*a, 1/4)
+// @ ensures   result == a.balance
+func Balance(a *Account) int {
+	return a.balance
+}
+
+// @ preserves a != nil && owns(a.balance, a.frozen)
+// @ ensures   a.frozen && unchanged(a.balance)
+func Freeze(a *Account) {
+	a.frozen = true
+}
+```
 
 <!-- gnoprove: translates -->
 ```go
@@ -2724,6 +2751,8 @@ reason about.
 | `acc on %s is not a location: it reads a field out of a struct value, and the parts of a value have no addresses` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `acc on this index is not supported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `acc takes a location and an optional fraction` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `acc(*%s) is not supported: %s is opaque here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `acc(*%s) is not supported: struct %s has no declared heap fields here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `accAll is for a slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `accAll takes a slice and an optional fraction` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `an elided &%s{...} element is unsupported: %s has a function field` | rewrite the Gno so the construct is expressible; the message names the model's limit |
