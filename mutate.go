@@ -503,7 +503,7 @@ func runMutate(target string, opts mutateOptions, out io.Writer) int {
 		return 1
 	}
 	if !opts.OutputJSON {
-		fmt.Fprintf(out, "VERIFIED\n")
+		fmt.Fprintf(out, "BASELINE PASS\n")
 	}
 
 	// Step 2: run each mutant sequentially (one prover at a time), focusing
