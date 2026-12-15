@@ -465,7 +465,7 @@ func main() {
 	if structuredOut && *certOut == "" {
 		_ = writeStructuredReport(os.Stdout, rep, *sarif)
 	}
-	if *emitSpecOut != "" && rc == 0 && rep.Verdict == "verified" && rep.Dropped == 0 {
+	if *emitSpecOut != "" && rc == 0 && rep.Record != nil && rep.Record.Backend == backendStatusVerified && rep.Record.Filter == "full" && rep.Record.FunctionsDropped == 0 && rep.Record.exitCode() == 0 {
 		var sidecars []string
 		if sidecarSpecFlag != "" {
 			sidecars = strings.Split(sidecarSpecFlag, ",")
@@ -584,8 +584,10 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 
 	if opts.strictAI {
 		if viols := checkStrictAI(paths, t, opts.partial); len(viols) > 0 {
+			vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+			vr.Backend = backendStatusStrictAI
 			rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-			rep.Verdict = "strict_ai_rejected"
+			vr.applyToJSONReport(&rep)
 			for _, v := range viols {
 				rep.Diagnostics = append(rep.Diagnostics, jsonDiagnostic{
 					File: v.File, Line: v.Line, Kind: "strict_ai", Rule: v.Rule, Message: v.Message, Hint: v.Hint,
@@ -602,7 +604,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 					}
 				}
 			}
-			return rep, 1
+			return rep, vr.exitCode()
 		}
 	}
 
@@ -625,12 +627,14 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		}
 	}
 	if len(t.errs) > 0 && !opts.partial {
+		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.Backend = backendStatusRefused
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-		rep.Verdict = "refused"
+		vr.applyToJSONReport(&rep)
 		for _, e := range t.errs {
 			rep.Diagnostics = append(rep.Diagnostics, parseTranslatorError(input, e))
 		}
-		return rep, 1
+		return rep, vr.exitCode()
 	}
 
 	if opts.out != "" && len(paths) == 1 && !strings.HasSuffix(opts.out, ".vpr") {
@@ -687,8 +691,10 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		}
 	}
 	if faults := selfCheck(vpr); len(faults) > 0 {
+		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.Backend = backendStatusSelfCheck
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-		rep.Verdict = "fault"
+		vr.applyToJSONReport(&rep)
 		for _, f := range faults {
 			rep.Diagnostics = append(rep.Diagnostics, jsonDiagnostic{
 				File: input, Kind: "fault", Message: f,
@@ -697,13 +703,17 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		if !opts.structured {
 			reportFaults(vpr, os.Stderr)
 		}
-		return rep, 1
+		return rep, vr.exitCode()
 	}
 	if err := os.WriteFile(target, []byte(vpr), 0o644); err != nil {
 		if !opts.structured {
 			fmt.Fprintf(os.Stderr, "gnoprove: %v\n", err)
 		}
-		return jsonReport{Version: proverVersion(), Input: input, Verdict: "error", Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: err.Error()}}}, 1
+		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.Backend = backendStatusError
+		rep := jsonReport{Version: proverVersion(), Input: input, Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: err.Error()}}}
+		vr.applyToJSONReport(&rep)
+		return rep, vr.exitCode()
 	}
 	if !opts.structured {
 		fmt.Printf("%s -> %s (%d lines)\n", input, target, strings.Count(vpr, "\n"))
@@ -715,31 +725,37 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		}
 		c := emitCert(backend, input, target, opts.z3dir, opts.pkgPath, opts.excerpt, opts.safety, paths, t, vpr, certArgs())
 		writeCert(opts.certOut, c)
+		vr := verdictRecordFromCert(c, c.Result.Verdict != verdictFailed)
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-		rep.Scope = filterScope(funcFilterFlag, opts.safety, opts.gate)
+		rep.Record = &vr
+		rep.Scope = vr.Filter
+		rep.Covered = vr.FunctionsChecked
+		rep.Dropped = vr.FunctionsDropped
 		rep.Verdict = c.Result.Verdict
-		switch c.Result.Verdict {
-		case verdictFailed, verdictVacuous, verdictNothing, verdictInconclusive:
-			return rep, 1
-		}
-		return rep, 0
+		return rep, certExitCode(c.Result.Verdict)
 	}
 
+	vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
 	if !opts.verify && !opts.vacuity {
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-		rep.Scope = filterScope(funcFilterFlag, opts.safety, opts.gate)
-		rep.Verdict = "translated"
-		return rep, 0
+		vr.applyToJSONReport(&rep)
+		return rep, vr.exitCode()
 	}
 
 	worst := 0
 	var body bodyProbeResult
 	npifReport := func() int { return 0 }
 	if opts.vacuity {
+		vr.ProbesRun = true
+		vr.ContractsProbe = probePass
+		vr.BodiesProbe = probePass
 		probeText, probes := vacuityProbe(vpr, t.pureEmitted())
 		probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 		check(os.WriteFile(probePath, []byte(probeText), 0o644))
-		worst = max(worst, reportVacuity(backendOutput(probePath, opts.z3dir), probes, preKind, nil))
+		if cRC := reportVacuity(backendOutput(probePath, opts.z3dir), probes, preKind, nil); cRC != 0 {
+			worst = max(worst, cRC)
+			vr.ContractsProbe = probeVacuous
+		}
 
 		npifVac, npifN, npifWhy := npifVacuity(t, target, opts.z3dir, vpr)
 		npifReport = func() int { return reportNopanicIf(t, npifVac, npifN, npifWhy) }
@@ -749,19 +765,23 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 			return backendOutput(bodyPath, opts.z3dir)
 		})
 		if !opts.verify {
-			worst = max(worst, reportBodyVacuity(t, body), npifReport())
+			bRC := reportBodyVacuity(t, body)
+			nRC := npifReport()
+			if bRC != 0 {
+				vr.BodiesProbe = probeVacuous
+			}
+			if nRC != 0 {
+				vr.ContractsProbe = probeVacuous
+			}
+			worst = max(worst, bRC, nRC)
 			if !opts.structured {
 				if line := t.nopanicReport(nil, false, false); line != "" {
 					fmt.Println(line)
 				}
 			}
 			rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-			if worst != 0 {
-				rep.Verdict = "vacuous"
-			} else {
-				rep.Verdict = "translated"
-			}
-			return rep, worst
+			vr.applyToJSONReport(&rep)
+			return rep, vr.exitCode()
 		}
 	}
 	if opts.verify {
@@ -796,32 +816,36 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 				}
 			}
 			body.unread = unread
-			worst = max(worst, reportBodyVacuity(t, body), npifReport())
+			bRC := reportBodyVacuity(t, body)
+			nRC := npifReport()
+			if bRC != 0 {
+				vr.BodiesProbe = probeVacuous
+			}
+			if nRC != 0 {
+				vr.ContractsProbe = probeVacuous
+			}
+			worst = max(worst, bRC, nRC)
 		}
-		if rc == 0 && worst == 0 && !opts.structured {
-			reportFilteredOrVerified(len(t.emitted), len(t.dropped), t.emitted, funcFilterFlag, opts.safety, opts.gate)
+		if rc == 0 {
+			if len(t.emitted) == 0 {
+				vr.Backend = backendStatusNothing
+			} else {
+				vr.Backend = backendStatusVerified
+			}
+		} else {
+			vr.Backend = backendStatusFailed
+		}
+		if !opts.structured {
+			if line := vr.textLine(); line != "" {
+				fmt.Println(line)
+			}
 		}
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-		rep.Scope = filterScope(funcFilterFlag, opts.safety, opts.gate)
-		if strings.TrimSpace(funcFilterFlag) != "" {
-			rep.Covered, _ = filteredMethodCounts(t.emitted, len(t.dropped), funcFilterFlag)
-		}
+		vr.applyToJSONReport(&rep)
 		rep.ReproFile = reproPath
 		rep.ReproStatus = reproStatus
 		rep.ReproOutput = reproOutput
 		rep.Diagnostics = append(rep.Diagnostics, diags...)
-		switch {
-		case rc == 0 && worst == 0:
-			if opts.gate {
-				rep.Verdict = "gate_passed"
-			} else {
-				rep.Verdict = "verified"
-			}
-		case rc != 0:
-			rep.Verdict = "failed"
-		default:
-			rep.Verdict = "vacuous"
-		}
 		if !opts.structured && (opts.vacuity || !opts.gate) {
 			if len(t.nopanicNames(failed, blocked)) > 0 && t.nopanicSmokeVerified(target, opts.z3dir, vpr) {
 				fmt.Println("NOPANIC: none (encoding proves false)")
@@ -829,41 +853,32 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 				fmt.Println(line)
 			}
 		}
-		return rep, max(worst, rc)
+		return rep, vr.exitCode()
 	}
 	rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-	rep.Scope = filterScope(funcFilterFlag, opts.safety, opts.gate)
-	rep.Verdict = "translated"
-	return rep, 0
+	vr.applyToJSONReport(&rep)
+	return rep, vr.exitCode()
 }
 
-// reportFilteredOrVerified prints the text verdict line for a single target,
-// making any filter (-func, -safety, -gate) explicit and refusing to print
-// "verified" under -gate.
+// reportFilteredOrVerified projects the text verdict line through the single
+// canonical verdictRecord (verdict.go).
 func reportFilteredOrVerified(covered, dropped int, emitted []string, funcFilter string, safety, gate bool) {
-	scope := filterScope(funcFilter, safety, gate)
-	checked, total := filteredMethodCounts(emitted, dropped, funcFilter)
+	checked, seen := filteredMethodCounts(emitted, dropped, funcFilter)
 	if len(emitted) == 0 {
-		checked, total = covered, covered+dropped
+		checked, seen = covered, covered+dropped
 	}
-	if gate {
-		fmt.Printf("gate passed: %d of %d functions (%s)\n", checked, total, scope)
-		return
+	vr := verdictRecord{
+		FunctionsSeen:    seen,
+		FunctionsChecked: checked,
+		FunctionsDropped: dropped,
+		Filter:           filterScope(funcFilter, safety, gate),
+		FuncFilter:       strings.TrimSpace(funcFilter),
+		SafetyOnly:       safety,
+		GateMode:         gate,
+		Backend:          backendStatusVerified,
 	}
-	if scope != "full" {
-		fmt.Printf("verified %d of %d functions (filtered) [%s]\n", checked, total, strings.TrimPrefix(scope, "filtered: "))
-		return
-	}
-	reportVerified(covered, dropped)
-}
-
-// reportVerified prints the success line; the caller decides when it may.
-func reportVerified(covered, dropped int) {
-	if dropped > 0 {
-		fmt.Printf("verified %d of %d functions (%d not translated, so not covered)\n",
-			covered, covered+dropped, dropped)
-	} else {
-		fmt.Printf("verified %d functions\n", covered)
+	if line := vr.textLine(); line != "" {
+		fmt.Println(line)
 	}
 }
 
