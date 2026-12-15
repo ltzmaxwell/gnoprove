@@ -983,6 +983,12 @@ func (t *translator) addPremiseOnce(p string) {
 	if !slices.Contains(t.premises, p) {
 		t.premises = append(t.premises, p)
 	}
+	if t.specModule != "" && !t.userSpecModules[t.specModule] {
+		if t.shippedPremises == nil {
+			t.shippedPremises = map[string]bool{}
+		}
+		t.shippedPremises[p] = true
+	}
 }
 
 func rawPremiseSummary(out, cleaned string, match func(string) bool) string {

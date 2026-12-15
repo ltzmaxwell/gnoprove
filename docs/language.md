@@ -2670,6 +2670,7 @@ reason about.
 | `%s's clauses on self are unsupported unless its requires and ensures say the same: the value carries them across every call` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `&%s{...} is unsupported: its fields are not known` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `IsCurrent in a crossing function's contract is not modelled (the callee's frame is not the caller's)` | supply a function literal, package function or method value that fits the contract |
+| `IsCurrent reads the caller's frame, and this declaration takes no ghost top` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s()` names a binding that shadows the realm-context builtin: a specification cannot call a function value `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s()` needs the frame model: a `// PKGPATH:` line or a gnomod.toml `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s()` reads the caller's frame, and this declaration takes no ghost top `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2700,6 +2701,7 @@ reason about.
 | `a defer inside a loop is unsupported: it may run a number of times the model does not count` | move the deferred work into the body, or state it only in `// @raw` |
 | `a deferred call's argument %s is unsupported: its type is not known here, so it cannot be evaluated at the defer` | move the deferred work into the body, or state it only in `// @raw` |
 | `a deferred closure that returns a value is unsupported: Go discards it` | move the deferred work into the body, or state it only in `// @raw` |
+| `a function literal in a package-level variable initializer is unsupported under a package invariant: lift it into a named function or assign it in init()` | state the invariant in a form that translates, or drop what owes it |
 | `a function literal that assigns the captured %s is unsupported: it has no cell` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `a labelled %s is unsupported%s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `a map key holding a blank field is not in the ghost language here` | use a map key and value type the ghost language carries |
@@ -2724,6 +2726,7 @@ reason about.
 | `accAll is for a slice` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `accAll takes a slice and an optional fraction` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `an elided &%s{...} element is unsupported: %s has a function field` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `an escaping function literal under a package objects invariant is unsupported` | state the invariant in a form that translates, or drop what owes it |
 | `an implication needs both sides` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `an initial value for the slot %s is unsupported: store it in a function, where the store owes its fit` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `an opaque call inside a loop with a quantified invariant: this is unsupported` | state the invariant in a form that translates, or drop what owes it |
@@ -2802,6 +2805,7 @@ reason about.
 | ``owned(p) needs the package path: a `// PKGPATH:` line or a gnomod.toml`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `passing %s to %s is unsupported: it is a function value with no static target, so the callee may run what the forget cannot name` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `passing %s to a call in a package-level initializer is unsupported: the package invariant is not yet established, and the callee may call it` | state the invariant in a form that translates, or drop what owes it |
+| `passing a function literal out during init is unsupported: the package invariant is owed only at init's exit` | state the invariant in a form that translates, or drop what owes it |
 | `passing the %d results of a call straight to %s is unsupported here` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `passing the method value .%s is unsupported: it is a function value with no contract bound to it` | supply a function literal, package function or method value that fits the contract |
 | `passing the method value .%s where %s is required is unsupported: %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2814,6 +2818,7 @@ reason about.
 | `recover() is unsupported in %s: a recovered panic returns through a path the model cuts` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `requires over %s and %s is unsupported: a caller may pass the object %s holds, and the contract would then hold no state (grant the global's state or the parameter's, not both)` | supply a function literal, package function or method value that fits the contract |
 | `requires over %s and %s is unsupported: the package may make them the same object, and the contract would then hold no state (store only &T{...} or new(T) in pointer globals it grants together)` | supply a function literal, package function or method value that fits the contract |
+| `revive() is unsupported in %s: it runs a callback and catches panics along paths the model cuts` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `slicing a local array is unsupported: it is a value here, so the slice could not write back to it (an array FIELD the package slices does live on the heap)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `slicing an array element, xs[i][lo:hi], is unsupported: the element is a value here, and no box holds it` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `slicing the array field .%s of a struct used by value is unsupported: every copy of the struct would need its own buffer` | hold the value where the model gives it a location; a copy shares what Go copies |
@@ -2868,6 +2873,7 @@ reason about.
 | ``unsupported in %s: the invariant `%s`, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported in %s: the invariant on %s, because %s` | state the invariant in a form that translates, or drop what owes it |
 | ``unsupported in init: assuming the invariant conjunct `%s` at genesis, because its predicate's body quantifies, so what it grants cannot be checked against what init holds`` | state the invariant in a form that translates, or drop what owes it |
+| `unsupported in init: could not compose multi-init body for %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``unsupported in init: the invariant `%s`, owed when package initialization ends, because it does not translate there`` | state the invariant in a form that translates, or drop what owes it |
 | `unsupported literal key` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `unsupported rune literal %s` | rewrite the Gno so the construct is expressible; the message names the model's limit |

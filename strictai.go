@@ -99,8 +99,13 @@ func checkStrictAI(paths []string, t *translator, partial bool) []strictViolatio
 			})
 		}
 		// Belt-and-suspenders: catch any raw/ghost assume, inhale, axiom, domain,
-		// raw assignment, raw goto, or bodiless raw function/method recorded in premises.
+		// raw assignment, raw goto, or bodiless raw function/method recorded in premises
+		// (shipped embedded speclib/ modules like chain/banker remain allowed by -strict-ai
+		// while staying on PREMISES and certificates).
 		for _, pr := range t.premises {
+			if t.shippedPremises[pr] {
+				continue
+			}
 			if strings.HasSuffix(pr, "(raw assume)") || strings.HasSuffix(pr, "(raw inhale)") ||
 				strings.HasSuffix(pr, "(raw axiom)") || strings.HasSuffix(pr, "(raw domain)") ||
 				strings.HasSuffix(pr, "(raw assignment)") || strings.HasSuffix(pr, "(raw goto)") ||
