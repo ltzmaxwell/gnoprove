@@ -391,18 +391,26 @@ func runBackendIncremental(vprPath, vpr, z3dir string, extra ...string) siliconR
 
 	// Determine which methods had errors in res.text (using original line ranges,
 	// since line numbers are 100% preserved by stripMethodBodies).
+	// If ANY error falls outside a bodied method (e.g. a failing `pure func`,
+	// predicate, or axiom), do NOT persist any sibling method cache entries:
+	// an inconsistent pure function (ensures false) can poison sibling proofs.
 	failed := map[string]bool{}
 	if !backendVerified(res) {
 		ranges := methodRanges(vpr)
+		nonMethodErr := false
 		for _, line := range strings.Split(res.text, "\n") {
+			if isViperWarningLine(line) {
+				continue
+			}
 			if m := posRe.FindStringSubmatch(line); m != nil {
 				if name := methodAt(ranges, atoiOr(m[1])); name != "" {
 					failed[name] = true
+				} else {
+					nonMethodErr = true
 				}
 			}
 		}
-		// If errors existed without any identifiable method line, don't cache anything.
-		if len(failed) == 0 {
+		if len(failed) == 0 || nonMethodErr {
 			return res
 		}
 	}

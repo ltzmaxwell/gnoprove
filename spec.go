@@ -2740,6 +2740,23 @@ func permissionOnly(clause string, preds map[string]bool) bool {
 		if parenClose(a, len(m[0])-1) != len(a)-1 {
 			return false
 		}
+		// Inside owns(...), reads(...), acc(...): if an argument is a predicate
+		// call P(...) (not a raw field/deref/index/aloc), require P to itself be
+		// permission-only so `owns(P())` cannot smuggle boolean preconditions past REQUIRES.
+		if permWords[m[1]] {
+			inside := strings.TrimSpace(a[len(m[0]) : len(a)-1])
+			for _, arg := range splitClauseAt(inside, ",") {
+				arg = strings.TrimSpace(arg)
+				for strings.HasPrefix(arg, "(") && parenClose(arg, 0) == len(arg)-1 {
+					arg = strings.TrimSpace(arg[1 : len(arg)-1])
+				}
+				if im := callHeadRe.FindStringSubmatch(arg); im != nil && parenClose(arg, len(im[0])-1) == len(arg)-1 {
+					if im[1] != "aloc" && im[1] != "globals" && !preds[im[1]] {
+						return false
+					}
+				}
+			}
+		}
 	}
 	return true
 }

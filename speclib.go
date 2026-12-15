@@ -33,7 +33,14 @@ var userSpeclib string
 // composedSpeclib is a temporary directory populated by verified upstream
 // targets during multi-target compositional runs (gnoprove.toml depends_on /
 // export_spec), searched before userSpeclib and the shipped library.
-var composedSpeclib string
+// composedAllowed restricts which exported specs the current target may load
+// (only those exported by its declared depends_on targets); composedStrict
+// records which exports came from a strict_ai=true verified target.
+var (
+	composedSpeclib string
+	composedAllowed map[string]bool
+	composedStrict  map[string]bool
+)
 
 // specModule reads one module by the name a `use` clause writes.
 func specModule(name string) (string, error) {
@@ -43,7 +50,7 @@ func specModule(name string) (string, error) {
 
 // specModuleResolved reads one module by the name a `use` clause writes and
 // returns its text along with the host path read when resolved from userSpeclib
-// ("" for composed verified specs or shipped embedded modules).
+// ("" for strictly-verified composed specs or shipped embedded modules).
 func specModuleResolved(name string) (text, userPath string, err error) {
 	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "..") {
 		return "", "", fmt.Errorf("%q is not a specification module name", name)
@@ -51,6 +58,14 @@ func specModuleResolved(name string) (text, userPath string, err error) {
 	if composedSpeclib != "" {
 		p := filepath.Join(composedSpeclib, filepath.FromSlash(name)+".spec")
 		if b, err := os.ReadFile(p); err == nil {
+			if composedAllowed != nil && !composedAllowed[name] {
+				return "", "", fmt.Errorf("composed specification module %q is not in this target's depends_on list", name)
+			}
+			// Non-strict composed exports must never masquerade as shipped modules
+			// under -strict-ai: return p as userPath so inShippedSpeclib() is false.
+			if composedStrict != nil && !composedStrict[name] {
+				return string(b), p, nil
+			}
 			return string(b), "", nil
 		}
 	}

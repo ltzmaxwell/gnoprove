@@ -537,16 +537,24 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 			break
 		}
 	}
+	origAllowed := composedAllowed
+	origStrict := composedStrict
+	defer func() {
+		composedAllowed = origAllowed
+		composedStrict = origStrict
+	}()
 	if hasCompose {
 		if err := os.MkdirAll(composeDir, 0o755); err != nil {
 			fmt.Fprintf(stderr, "gnoprove: %v\n", err)
 			return 2
 		}
 		composedSpeclib = composeDir
+		composedStrict = map[string]bool{}
 	}
 
 	passedTarget := map[string]bool{}
 	strictTarget := map[string]bool{}
+	exportedByTarget := map[string]string{}
 	for i, rt := range targets {
 		if !structured {
 			if i > 0 {
@@ -597,6 +605,18 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 				}
 			}
 			continue
+		}
+
+		// Restrict composed spec imports for this target strictly to modules
+		// exported by targets explicitly listed in rt.DependsOn.
+		if hasCompose {
+			allowed := map[string]bool{}
+			for _, dep := range rt.DependsOn {
+				if exp := exportedByTarget[dep]; exp != "" {
+					allowed[exp] = true
+				}
+			}
+			composedAllowed = allowed
 		}
 
 		start := time.Now()
@@ -658,8 +678,12 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 						fmt.Fprintf(stderr, "gnoprove: write export_spec: %v\n", werr)
 						rc = 1
 						passedTarget[rt.Name] = false
-					} else if !structured {
-						fmt.Fprintf(stdout, "COMPOSE: exported verified contracts for %s -> use %q\n", rt.Name, rt.ExportSpec)
+					} else {
+						exportedByTarget[rt.Name] = rt.ExportSpec
+						composedStrict[rt.ExportSpec] = rt.StrictAI
+						if !structured {
+							fmt.Fprintf(stdout, "COMPOSE: exported verified contracts for %s -> use %q\n", rt.Name, rt.ExportSpec)
+						}
 					}
 				}
 			}

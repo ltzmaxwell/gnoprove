@@ -216,28 +216,163 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		probes = append(probes, probe{name: af.name + " (assume)", start: start, assert: len(out) - 1})
 	}
 	// The pure functions the translator emitted (including bodied ghost pure
-	// functions): add each one's probe last, where no rewritten body can
-	// swallow it.
+	// functions): add each one's entry probe first, then (if it carries an
+	// ensures clause) a second probe invoking it so an unsatisfiable `ensures`
+	// (e.g. `ensures false` proved via a nested predicate) is caught as vacuous.
 	for _, d := range pureFunctionDecls(vpr, pure) {
 		start = len(out) + 1
 		out = append(out, "method "+d.name+"$pure"+d.params)
 		out = append(out, d.requires...)
 		body(d.name)
+		if d.hasEns && d.retType != "" && d.validParams {
+			start = len(out) + 1
+			out = append(out, "method "+d.name+"__vprobe_pure_ens"+d.params)
+			out = append(out, d.requires...)
+			out = append(out, "{")
+			used := map[string]bool{}
+			for _, pn := range d.paramNames {
+				used[pn] = true
+			}
+			rv := "vp_ret_0"
+			for used[rv] {
+				rv += "_"
+			}
+			out = append(out, fmt.Sprintf("  var %s: %s", rv, d.retType))
+			out = append(out, fmt.Sprintf("  %s := %s(%s)", rv, d.name, strings.Join(d.paramNames, ", ")))
+			out = append(out, "  assert false", "}")
+			probes = append(probes, probe{name: d.name + " (ensures)", start: start, assert: len(out) - 1})
+		}
 	}
 	// Probes for bodied predicates: an unsatisfiable predicate like
-	// `predicate Impossible() { false }` is opaque to callers until unfolded,
-	// so unfold acc(P(args)) and assert false directly.
-	for _, pd := range bodiedPredicateDecls(vpr) {
+	// `predicate Impossible() { false }` or a multi-level chain
+	// `predicate P() { Q(1) }; predicate Q(x) { x == 0 }` is opaque to callers
+	// until unfolded, so unfold acc(P(args)) and any unconditional nested
+	// bodied predicate calls (depth-bounded, cycle-safe) before assert false.
+	bodiedPreds := bodiedPredicateDecls(vpr)
+	predByName := map[string]bodiedPred{}
+	for _, pd := range bodiedPreds {
+		predByName[pd.name] = pd
+	}
+	for _, pd := range bodiedPreds {
 		start = len(out) + 1
 		out = append(out, "method "+pd.name+"__vprobe_pred"+pd.params)
 		predCall := fmt.Sprintf("%s(%s)", pd.name, strings.Join(pd.paramNames, ", "))
 		out = append(out, "  requires acc("+predCall+")")
 		out = append(out, "{")
 		out = append(out, "  unfold acc("+predCall+")")
+		visited := map[string]bool{pd.name: true}
+		out = append(out, nestedPredUnfolds(pd.body, predByName, visited, 8)...)
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: pd.name + " (predicate)", start: start, assert: len(out) - 1})
 	}
 	return strings.Join(out, "\n"), probes
+}
+
+// nestedPredUnfolds collects `unfold acc(Q(args), perm)` statements for every
+// unconditional top-level conjunct predicate call in a bodied predicate's body,
+// recursing into Q's body (with formal parameter substitution) so depth-2+
+// unsatisfiable predicate chains (P -> Q -> false) are caught by -vacuity
+// without touching conditional or recursive predicate branches (e.g. Mem(n)).
+func nestedPredUnfolds(body string, preds map[string]bodiedPred, visited map[string]bool, depth int) []string {
+	if depth <= 0 || strings.TrimSpace(body) == "" {
+		return nil
+	}
+	var out []string
+	for _, conj := range splitClauseAt(body, "&&") {
+		c := strings.TrimSpace(conj)
+		for strings.HasPrefix(c, "(") && parenClose(c, 0) == len(c)-1 {
+			c = strings.TrimSpace(c[1 : len(c)-1])
+		}
+		if c == "" {
+			continue
+		}
+		// Never unfold inside implications, conditionals, quantifiers, or disjunctions.
+		if len(splitClauseAt(c, "==>")) > 1 || len(splitClauseAt(c, "||")) > 1 || len(splitClauseAt(c, "?")) > 1 {
+			continue
+		}
+		if strings.HasPrefix(c, "forall ") || strings.HasPrefix(c, "exists ") {
+			continue
+		}
+		// Match either `acc(Q(args))`, `acc(Q(args), perm)`, or bare `Q(args)`.
+		callText := c
+		permText := ""
+		if strings.HasPrefix(c, "acc(") && parenClose(c, 3) == len(c)-1 {
+			inner := strings.TrimSpace(c[4 : len(c)-1])
+			parts := splitClauseAt(inner, ",")
+			if len(parts) >= 1 && len(parts) <= 2 {
+				callText = strings.TrimSpace(parts[0])
+				if len(parts) == 2 {
+					permText = strings.TrimSpace(parts[1])
+				}
+			} else {
+				continue
+			}
+		}
+		m := callHeadRe.FindStringSubmatch(callText)
+		if m == nil || parenClose(callText, len(m[0])-1) != len(callText)-1 {
+			continue
+		}
+		qName := m[1]
+		qPred, ok := preds[qName]
+		if !ok || visited[qName] {
+			continue
+		}
+		argsRaw := strings.TrimSpace(callText[len(m[0]) : len(callText)-1])
+		args := splitViperList(argsRaw)
+		if len(args) != len(qPred.paramNames) {
+			continue
+		}
+		if permText != "" {
+			out = append(out, fmt.Sprintf("  unfold acc(%s, %s)", callText, permText))
+		} else {
+			out = append(out, fmt.Sprintf("  unfold acc(%s)", callText))
+		}
+		// Substitute Q's formals with call arguments and recurse.
+		subBody := substViperVars(qPred.body, qPred.paramNames, args)
+		visited[qName] = true
+		out = append(out, nestedPredUnfolds(subBody, preds, visited, depth-1)...)
+		delete(visited, qName)
+	}
+	return out
+}
+
+func substViperVars(expr string, params, args []string) string {
+	if len(params) == 0 {
+		return expr
+	}
+	repl := map[string]string{}
+	for i, p := range params {
+		repl[p] = "(" + args[i] + ")"
+	}
+	var b strings.Builder
+	isWord := func(c byte) bool {
+		return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+	}
+	for i := 0; i < len(expr); {
+		if isWord(expr[i]) && (expr[i] < '0' || expr[i] > '9') {
+			j := i + 1
+			for j < len(expr) && isWord(expr[j]) {
+				j++
+			}
+			w := expr[i:j]
+			// Do not substitute field names after '.' or function/predicate heads before '('.
+			prevDot := i > 0 && expr[i-1] == '.'
+			nextParen := j < len(expr) && expr[j] == '('
+			if !prevDot && !nextParen {
+				if v, ok := repl[w]; ok {
+					b.WriteString(v)
+					i = j
+					continue
+				}
+			}
+			b.WriteString(w)
+			i = j
+			continue
+		}
+		b.WriteByte(expr[i])
+		i++
+	}
+	return b.String()
 }
 
 type bodiedPred struct {
@@ -565,6 +700,10 @@ func (t *translator) pureEmitted() []string {
 // pureFn is one emitted `function` declaration's entry requirement.
 type pureFn struct {
 	name, params string
+	retType      string
+	paramNames   []string
+	validParams  bool
+	hasEns       bool
 	requires     []string
 }
 
@@ -617,7 +756,31 @@ func pureFunctionDecls(vpr string, pure []string) []pureFn {
 			continue
 		}
 		updateDepth(line)
-		d := pureFn{name: name, params: restFn[open:closeAt]}
+		after := strings.TrimSpace(restFn[closeAt:])
+		retType := ""
+		if strings.HasPrefix(after, ":") {
+			rt := strings.TrimSpace(strings.TrimPrefix(after, ":"))
+			if rt != "" && !strings.Contains(rt, "{") {
+				retType = rt
+			}
+		}
+		var paramNames []string
+		validParams := true
+		for _, p := range splitViperList(restFn[open+1 : closeAt-1]) {
+			pname, _, cut := strings.Cut(p, ":")
+			if !cut {
+				validParams = false
+				break
+			}
+			paramNames = append(paramNames, strings.TrimSpace(pname))
+		}
+		d := pureFn{
+			name:        name,
+			params:      restFn[open:closeAt],
+			retType:     retType,
+			paramNames:  paramNames,
+			validParams: validParams,
+		}
 		keep := false
 		for j := i + 1; j < len(lines); j++ {
 			next := lines[j]
@@ -630,7 +793,10 @@ func pureFunctionDecls(vpr string, pure []string) []pureFn {
 			case strings.HasPrefix(trimmed, "requires"):
 				keep = true
 				d.requires = append(d.requires, next)
-			case strings.HasPrefix(trimmed, "ensures"), strings.HasPrefix(trimmed, "decreases"):
+			case strings.HasPrefix(trimmed, "ensures"):
+				keep = false
+				d.hasEns = true
+			case strings.HasPrefix(trimmed, "decreases"):
 				keep = false
 			default:
 				if keep {

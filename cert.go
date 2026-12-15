@@ -366,9 +366,10 @@ func specArgDigest(val string) string {
 }
 
 // certBoolFlag reports whether a boolean CLI flag (e.g. -check-overflow,
-// -check-overflow=true, --strict-ai) was enabled in args, without misreading a
-// following flag token as its value.
+// -check-overflow=true, --strict-ai) was enabled in args, using last-occurrence
+// precedence matching Go's flag package.
 func certBoolFlag(args []string, target string) bool {
+	res := false
 	for _, a := range args {
 		if !strings.HasPrefix(a, "-") {
 			continue
@@ -378,15 +379,43 @@ func certBoolFlag(args []string, target string) bool {
 			continue
 		}
 		if !eq {
-			return true
+			res = true
+			continue
 		}
 		v := strings.ToLower(strings.TrimSpace(val))
-		return v == "true" || v == "1" || v == "t" || v == "yes"
+		res = v == "true" || v == "1" || v == "t" || v == "yes"
+	}
+	return res
+}
+
+// certConflictingBoolFlag reports whether a boolean flag appears more than once
+// in args with contradictory values (e.g. `-strict-ai=false` and `-strict-ai=true`).
+func certConflictingBoolFlag(args []string, target string) bool {
+	seen, prev := false, false
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		name, val, eq := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if name != target {
+			continue
+		}
+		cur := true
+		if eq {
+			v := strings.ToLower(strings.TrimSpace(val))
+			cur = v == "true" || v == "1" || v == "t" || v == "yes"
+		}
+		if seen && cur != prev {
+			return true
+		}
+		seen, prev = true, cur
 	}
 	return false
 }
 
 func certArgValue(args []string, target string) (string, bool) {
+	found := false
+	out := ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if !strings.HasPrefix(a, "-") {
@@ -397,14 +426,16 @@ func certArgValue(args []string, target string) (string, bool) {
 			continue
 		}
 		if eq {
-			return val, true
+			out, found = val, true
+			continue
 		}
 		if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
-			return args[i+1], true
+			out, found = args[i+1], true
+			continue
 		}
-		return "true", true
+		out, found = "true", true
 	}
-	return "", false
+	return out, found
 }
 
 // claimArgs drops -z3 (backend.z3 names the solver) and replaces every other
@@ -656,6 +687,12 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 			return 1
 		}
 	}
+	for _, bf := range []string{"strict-ai", "audit", "excerpt", "safety", "check-overflow", "auto-fold", "auto-frame", "partial"} {
+		if certConflictingBoolFlag(want.Prover.Args, bf) {
+			fmt.Printf("ARGS DIFFER: certificate records conflicting duplicate -%s flags in prover.args\n", bf)
+			return 1
+		}
+	}
 	if certBoolFlag(want.Prover.Args, "check-overflow") {
 		checkOverflow = true
 	}
@@ -668,6 +705,11 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	wantStrictAI := certBoolFlag(want.Prover.Args, "strict-ai") || certBoolFlag(want.Prover.Args, "audit")
 	if want.Schema != certSchema && wantStrictAI {
 		fmt.Printf("SCHEMA DIFFERS: %s predates -strict-ai/-audit and cannot claim strict-ai\n", want.Schema)
+		return 1
+	}
+	if want.Schema != certSchema && (want.Backends != nil || want.Package.Coverage != "" || want.Package.SpeclibHash != "" ||
+		want.Result.PremisesTested != nil || want.Result.NopanicPremises != nil || want.Result.PremisesLean != nil) {
+		fmt.Printf("SCHEMA DIFFERS: %s certificate carries v2-only fields (possible v2->v1 downgrade tampering)\n", want.Schema)
 		return 1
 	}
 
@@ -698,7 +740,8 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		}
 	}
 
-	wantSafety := strings.Contains(want.Package.Scope, "safety-only")
+	wantSafety := certBoolFlag(want.Prover.Args, "safety") || (want.Schema != certSchema && strings.Contains(want.Package.Scope, "safety-only"))
+	wantExcerpt := certBoolFlag(want.Prover.Args, "excerpt") || (want.Schema != certSchema && strings.HasPrefix(want.Package.Scope, "excerpt"))
 	vpr, t, err := translatePackage(paths, wantSafety)
 	check(err)
 	if wantStrictAI {
@@ -721,7 +764,7 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	target := filepath.Join(dir, "recheck.vpr")
 	check(os.WriteFile(target, []byte(vpr), 0o644))
 	got := emitCert(backend, input, target, z3dir, want.Package.Path,
-		strings.HasPrefix(want.Package.Scope, "excerpt"), wantSafety, paths, t, vpr, want.Prover.Args)
+		wantExcerpt, wantSafety, paths, t, vpr, want.Prover.Args)
 
 	if backend == "carbon" {
 		// One .vpr, two engines: Carbon's verdict must agree with the
@@ -740,6 +783,12 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	}
 
 	diffs := compareResults(want.Result, got.Result, skip)
+	if want.Package.Scope != got.Package.Scope {
+		diffs = append(diffs, fmt.Sprintf("package.scope: %q -> %q", want.Package.Scope, got.Package.Scope))
+	}
+	if srcPkg := declaredPkgPath(paths); srcPkg != "" && want.Package.Path != srcPkg {
+		diffs = append(diffs, fmt.Sprintf("package.path: %q -> %q", want.Package.Path, srcPkg))
+	}
 	// Enforce v2 completeness and prevent field-deletion / v1-downgrade tampering.
 	if want.Schema == certSchema {
 		if want.Result.Requires == nil && len(got.Result.Requires) > 0 {
@@ -757,16 +806,29 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		if want.Result.Summary != got.Result.Summary {
 			diffs = append(diffs, fmt.Sprintf("summary: %q -> %q", want.Result.Summary, got.Result.Summary))
 		}
-		if len(want.Package.Files) > 0 && !reflect.DeepEqual(want.Package.Files, got.Package.Files) {
+		if !reflect.DeepEqual(want.Package.Files, got.Package.Files) {
 			diffs = append(diffs, fmt.Sprintf("package.files: %v -> %v", want.Package.Files, got.Package.Files))
 		}
 		if want.Package.Coverage != got.Package.Coverage {
 			diffs = append(diffs, fmt.Sprintf("package.coverage: %q -> %q", want.Package.Coverage, got.Package.Coverage))
 		}
-	} else if len(got.Result.Premises) > 0 && len(want.Result.Premises) == 0 {
-		// In v1, `premises` was a superset of v2's `premises` (including oracle-tested ones);
-		// an empty v1 premises list when v2 finds unchecked premises indicates tampering.
-		diffs = append(diffs, fmt.Sprintf("premises (v1 downgrade check): %v -> %v", want.Result.Premises, got.Result.Premises))
+		if !reflect.DeepEqual(orEmpty(want.Result.Model), orEmpty(got.Result.Model)) {
+			diffs = append(diffs, fmt.Sprintf("model: %v -> %v", want.Result.Model, got.Result.Model))
+		}
+	} else {
+		// Legacy v1 compatibility without permitting forgery of unchecked premises,
+		// missing requires, or false "nothing assumed" summaries.
+		for _, p := range got.Result.Premises {
+			if !slices.Contains(want.Result.Premises, p) {
+				diffs = append(diffs, fmt.Sprintf("premises (v1 missing unchecked premise): %q", p))
+			}
+		}
+		if want.Result.Requires == nil && len(got.Result.Requires) > 0 {
+			diffs = append(diffs, fmt.Sprintf("requires (v1 omitted): %v", got.Result.Requires))
+		}
+		if strings.Contains(want.Result.Summary, "nothing assumed") && len(got.Result.Premises)+len(got.Result.PremisesTested) > 0 {
+			diffs = append(diffs, fmt.Sprintf("summary (v1 claims nothing assumed): %q", want.Result.Summary))
+		}
 	}
 	if len(diffs) > 0 {
 		fmt.Printf("RESULT DIFFERS from %s:\n", certPath)
@@ -841,6 +903,37 @@ func orEmpty(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// declaredPkgPath extracts an explicit `// PKGPATH: ...` header from paths or
+// a `module = "..."` line from a sibling gnomod.toml, returning "" if none.
+func declaredPkgPath(paths []string) string {
+	for _, p := range paths {
+		if b, err := os.ReadFile(p); err == nil {
+			for _, line := range strings.Split(string(b), "\n") {
+				if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// PKGPATH:"); ok {
+					if v := strings.TrimSpace(rest); v != "" {
+						return v
+					}
+				}
+			}
+		}
+	}
+	if len(paths) > 0 {
+		gm := filepath.Join(filepath.Dir(paths[0]), "gnomod.toml")
+		if b, err := os.ReadFile(gm); err == nil {
+			for _, line := range strings.Split(string(b), "\n") {
+				k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+				if ok && strings.TrimSpace(k) == "module" {
+					v = strings.Trim(strings.TrimSpace(v), `"'`)
+					if v != "" {
+						return v
+					}
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // hashFiles is the canonical hash of a package's source: every file in

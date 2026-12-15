@@ -168,25 +168,29 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 			droppedReq := false
 			for _, cl := range clauses {
 				cl = strings.TrimSpace(cl)
-				var kind, body string
-				switch {
-				case strings.HasPrefix(cl, "requires "):
-					kind, body = "requires", strings.TrimSpace(strings.TrimPrefix(cl, "requires "))
-				case strings.HasPrefix(cl, "ensures "):
-					kind, body = "ensures", strings.TrimSpace(strings.TrimPrefix(cl, "ensures "))
-				default:
-					continue
-				}
-				if mentionsPkgPrivate(body, pkgVars, paramNames) {
-					if kind == "requires" {
+				if body, ok := cutSpecKW(cl, "requires"); ok {
+					if body == "" || mentionsPkgPrivate(body, pkgVars, paramNames) {
 						droppedReq = true
+						continue
 					}
+					reqs = append(reqs, body)
 					continue
 				}
-				if kind == "requires" {
-					reqs = append(reqs, body)
-				} else {
+				if body, ok := cutSpecKW(cl, "ensures"); ok {
+					if body == "" || mentionsPkgPrivate(body, pkgVars, paramNames) {
+						continue
+					}
 					enss = append(enss, body)
+					continue
+				}
+				if body, ok := cutSpecKW(cl, "preserves"); ok {
+					if body == "" || mentionsPkgPrivate(body, pkgVars, paramNames) {
+						droppedReq = true
+						continue
+					}
+					reqs = append(reqs, body)
+					enss = append(enss, body)
+					continue
 				}
 			}
 			// Never keep postconditions after dropping an unexportable
