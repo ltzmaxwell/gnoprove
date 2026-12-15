@@ -106,7 +106,7 @@ executor's.)
   *core* (translate, verify, vacuity, cert, recheck, spec, speclib) or
   *experimental* (LSP, MCP, scan, Lean, per-function cache, SARIF, mutate,
   oracle, init). Experimental paths cannot print "verified" or "PROVED".
-- [ ] P2-3 **Two ways in.** A test pins that the CLI, `-report`, the
+- [x] P2-3 **Two ways in.** A test pins that the CLI, `-report`, the
   incremental path and the LSP produce the same verdict for the same input.
 
 **Phase exit:** `go test` pins the split; the review's B table cannot recur
@@ -186,3 +186,4 @@ proved.
 - 2026-12-15, P1-4, harden/P1-4: added `.github/workflows/hunt-nightly.yml` (scheduled + manual, single-prover concurrency group, artifact upload tagged by commit SHA) and completed Phase 1 exit run over all four roots (`testdata/`, `examples/`, `p/`, `r/`): `hunt.sh: commit=4deef1c seed=20261215 fuzz=20 scanned=1074 verified=280 vm_tested=99 skipped_raw=16 skipped_build=108 hits=0` (`exit 0`).
 - 2026-12-15, P2-1, harden/P2-1: added single `verdictRecord` in `verdict.go` (functions seen/checked/dropped, filter, premises, probes run, backend status) and routed CLI text, JSON, SARIF, cert, triage, `-realms`, and exit codes through it (`TestP21OneVerdictRecord`, `TestP21SinglePlaceVerdictComputed`).
 - 2026-12-15, P2-2, harden/P2-2: added `docs/stability.md` classifying all 69 CLI flags + `cmd/gnoprove-mcp` as core vs experimental (`flagStability`), enforced `isExperimentalRun()` so experimental paths (`-incremental`, `-isolate-methods`, `-profile`, `-lean-manifest`, `-auto-frame`, `-sarif`, `-scan`, `-mutate`, `-lsp`, `-oracle`, `-init`, `gnoprove-mcp`) never print `"verified"` or `"PROVED"` (`TestP22StabilitySurfacePinned`).
+- 2026-12-15, P2-3, harden/P2-3: unified `-report` (`report.go`) onto `translatePackageDo` (fixing `//@` and `owns()`/`reads()` desugaring + `analysePasses` parity) and contract vacuity sweeping on annotated files; pinned 4-way agreement across CLI, `-report`, `-incremental`, and LSP in `TestP23TwoWaysInAgree`.
