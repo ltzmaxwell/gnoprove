@@ -288,6 +288,34 @@ adt Struct_v {
   Struct_v_mk(Struct_v_A: Int)
 }
 
+// fooer, declared in another package
+adt fooer_v {
+  fooer_v_mk()
+}
+
+// StructB, declared in another package
+adt StructB_v {
+  StructB_v_mk(StructB_v_B: Ref)
+}
+
+// StructA, declared in another package
+adt StructA_v {
+  StructA_v_mk(StructA_v_A: Ref)
+}
+
+// tests_TestRealmObject2, declared in another package
+adt tests_TestRealmObject2_v {
+  tests_TestRealmObject2_v_mk(tests_TestRealmObject2_v_Field: Seq[Int])
+}
+
+// S, declared in another package
+adt S_v {
+  S_v_mk(S_v_v: Ref)
+}
+
+// A Gno map is a reference, so its contents sit in an object.
+field map_Str_Int: Map[Seq[Int], Int]
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -326,98 +354,40 @@ domain NilBox__pint {
   function nilBox__pint(): Ref
   axiom { nilBox__pint() != null && typeOf(nilBox__pint()) == 2 }
 }
+// f, a package-level variable: any value of its type
+function glob_f(): Ref
+// *fooer, declared outside this file: its heap fields
+// m, a package-level variable: any value of its type
+function glob_m(): Ref
+// s, a package-level variable: any value of its type
+function glob_s(): Ref
+// s_g, a package-level variable: any value of its type
+function glob_s_g_g(): Ref
+// sb, a package-level variable: any value of its type
+function glob_sb(): Ref
+// *StructB, declared outside this file: its heap fields
+field StructB_B: Ref
+// *StructA, declared outside this file: its heap fields
+field StructA_A: Ref
+// *tests_TestRealmObject2, declared outside this file: its heap fields
+field tests_TestRealmObject2_Field: Seq[Int]
+// v, declared in another file of this package.
+field glob_v: Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
 // crossrealm_b_IncrementObject, declared in package crossrealm_b: no contract, so it promises nothing
 method crossrealm_b_IncrementObject(a0: Ref)
   returns (r0: Ref)
+// println may invoke String()/Error() on its argument(s) in GnoVM
+method gno_println_dispatch()
 
+// init: not translated: its contract below is ASSUMED, not checked
 method init(cur: Ref)
-  requires acc(globals().glob_ourS)
-  ensures acc(globals().glob_ourS)
   ensures globals().glob_ourS != null
-{
-  var top: Int
-  var tmp0: Ref
-  var s: Ref
-  var tmp1: Int
-  var tmp2: Ref
-  var tmp3: Ref
-  var held4: Perm
-  var held5: Perm
-  var held6: Perm
-  var held7: Perm
-  inhale frameOf(cur) == top
-  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
-  tmp0 := new(Struct_A)
-  inhale typeOf(tmp0) == 1
-  inhale rlm(tmp0) == 1
-  tmp0.Struct_A := new(ptr_Int)
-  tmp0.Struct_A.ptr_Int := 100
-  s := tmp0
-  assert frameOf(cur) == top // cross: r must be the topmost crossing frame's cur
-  inhale frameOf(tmp2) == tmp1
-  inhale framePrev(tmp1) == cur // cross: tmp2's previous realm is r
-  inhale rlm(s.Struct_A) == rlm(s)
-  crossrealm_b_SetObject(tmp2, (s.Struct_A == null ? nilBox__pint() : s.Struct_A))
-  if (perm(globals().glob_ourS) > none) {
-    tmp3 := globals().glob_ourS
-  } else {
-    tmp3 := null
-  }
-  slot_reentry()
-  held4 := perm(s.Struct_A.ptr_Int)
-  exhale acc(s.Struct_A.ptr_Int, held4) // a call with no contract can change this
-  inhale acc(s.Struct_A.ptr_Int, held4)
-  held5 := perm(s.Struct_A.ptr_Int)
-  exhale acc(s.Struct_A.ptr_Int, held5) // opaque call: only private locals keep their facts
-  inhale acc(s.Struct_A.ptr_Int, held5)
-  held6 := perm(globals().glob_ourS)
-  exhale acc(globals().glob_ourS, held6) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_ourS, held6)
-  held7 := perm(tmp3.Struct_A.ptr_Int)
-  exhale acc(tmp3.Struct_A.ptr_Int, held7) // opaque call: only private locals keep their facts
-  inhale acc(tmp3.Struct_A.ptr_Int, held7)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  globals().glob_ourS := s
-}
 
+// main: not translated: its contract below is ASSUMED, not checked
 method main(cur: Ref)
-  requires acc(globals().glob_ourS, 1/2)
   requires frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109)
   requires globals().glob_ourS != null
-  ensures acc(globals().glob_ourS, 1/2)
   ensures globals().glob_ourS.Struct_A.ptr_Int == old(globals().glob_ourS.Struct_A.ptr_Int) + 1
-{
-  var top1: Int
-  var tmp8: Int
-  var tmp9: Ref
-  var tmp10: Ref
-  var tmp11: Ref
-  var held12: Perm
-  var held13: Perm
-  inhale frameOf(cur) == top1
-  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
-  assert frameOf(cur) == top1 // cross: r must be the topmost crossing frame's cur
-  inhale frameOf(tmp9) == tmp8
-  inhale framePrev(tmp8) == cur // cross: tmp9's previous realm is r
-  tmp10 := crossrealm_b_IncrementObject(tmp9)
-  if (perm(globals().glob_ourS) > none) {
-    tmp11 := globals().glob_ourS
-  } else {
-    tmp11 := null
-  }
-  slot_reentry()
-  held12 := perm(globals().glob_ourS)
-  exhale acc(globals().glob_ourS, held12) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_ourS, held12)
-  held13 := perm(tmp11.Struct_A.ptr_Int)
-  exhale acc(tmp11.Struct_A.ptr_Int, held13) // opaque call: only private locals keep their facts
-  inhale acc(tmp11.Struct_A.ptr_Int, held13)
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-}

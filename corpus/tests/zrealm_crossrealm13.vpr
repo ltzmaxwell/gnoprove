@@ -275,6 +275,11 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// runtime_Realm, declared in another package
+adt runtime_Realm_v {
+  runtime_Realm_v_mk(runtime_Realm_v_addr: Seq[Int], runtime_Realm_v_pkgPath: Seq[Int])
+}
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -370,6 +375,14 @@ function strLit_29f4b535f436049a(): Seq[Int]
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
+// unsafe_CurrentRealm, declared in package unsafe: no contract, so it promises nothing
+method unsafe_CurrentRealm()
+  returns (r0: runtime_Realm_v)
+// println may invoke String()/Error() on its argument(s) in GnoVM
+method gno_println_dispatch()
+// unsafe_PreviousRealm, declared in package unsafe: no contract, so it promises nothing
+method unsafe_PreviousRealm()
+  returns (r0: runtime_Realm_v)
 
 method pad(s: Seq[Int]) returns (res0: Seq[Int])
 {
@@ -385,10 +398,32 @@ method pad(s: Seq[Int]) returns (res0: Seq[Int])
 
 method PrintRealm()
 {
-  var tmp5: Seq[Int]
-  var tmp6: Seq[Int]
-  tmp5 := pad(strLit_c15dba58f8e9b9f2())
-  tmp6 := pad(strLit_29f4b535f436049a())
+  var tmp10: Seq[Int]
+  var tmp11: runtime_Realm_v
+  var tmp12: Seq[Int]
+  var tmp13: runtime_Realm_v
+  tmp10 := pad(strLit_c15dba58f8e9b9f2())
+  tmp11 := unsafe_CurrentRealm()
+  slot_reentry()
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  gno_println_dispatch()
+  slot_reentry()
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  tmp12 := pad(strLit_29f4b535f436049a())
+  tmp13 := unsafe_PreviousRealm()
+  slot_reentry()
+  label opq_w3
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
+  gno_println_dispatch()
+  slot_reentry()
+  label opq_w4
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
 }
 
 // main: not translated, so it promises nothing

@@ -281,6 +281,11 @@ adt Switch_v {
   Switch_v_mk(Switch_v_Closed: Bool)
 }
 
+// anon9723f6197249ff5b, an anonymous struct, keyed by its fields
+adt anon9723f6197249ff5b_v {
+  anon9723f6197249ff5b_v_mk(anon9723f6197249ff5b_v_Closed: Bool)
+}
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -311,6 +316,21 @@ domain RealmClass {
   axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
+// a 10-byte string constant
+function strLit_091e5c81a62f2360(): Seq[Int]
+  ensures |result| == 10
+  ensures result == Seq(82, 69, 67, 79, 86, 69, 82, 69, 68, 58)
+  ensures result[0] == 82
+  ensures result[1] == 69
+  ensures result[2] == 67
+  ensures result[3] == 79
+  ensures result[4] == 86
+  ensures result[5] == 69
+  ensures result[6] == 82
+  ensures result[7] == 69
+  ensures result[8] == 68
+  ensures result[9] == 58
+
 // ---- declared outside this package ----
 // crossrealm_SetObject, declared in package crossrealm: no contract, so it promises nothing
 method crossrealm_SetObject(a0: Ref, a1: Ref)
@@ -322,6 +342,23 @@ domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fdeferfixrecover_X2ESwitch {
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
+// println may invoke String()/Error() on its argument(s) in GnoVM
+method gno_println_dispatch()
+// *anon9723f6197249ff5b, declared outside this file: its heap fields
+// Switch by value, seen as an interface: an injective bridge
+domain Box_Switch {
+  function box_Switch(v: Switch_v): Ref
+  function unbox_Switch(r: Ref): Switch_v
+  axiom { forall v: Switch_v :: {box_Switch(v)} unbox_Switch(box_Switch(v)) == v }
+  axiom { forall v: Switch_v :: {box_Switch(v)} typeOf(box_Switch(v)) == 3 }
+}
+// anon9723f6197249ff5b by value, seen as an interface: an injective bridge
+domain Box_anon9723f6197249ff5b {
+  function box_anon9723f6197249ff5b(v: anon9723f6197249ff5b_v): Ref
+  function unbox_anon9723f6197249ff5b(r: Ref): anon9723f6197249ff5b_v
+  axiom { forall v: anon9723f6197249ff5b_v :: {box_anon9723f6197249ff5b(v)} unbox_anon9723f6197249ff5b(box_anon9723f6197249ff5b(v)) == v }
+  axiom { forall v: anon9723f6197249ff5b_v :: {box_anon9723f6197249ff5b(v)} typeOf(box_anon9723f6197249ff5b(v)) == 4 }
+}
 
 method Switch_Close(s: Ref, top: Int)
   requires rlm(s) == 1 // inferred: owned(s)

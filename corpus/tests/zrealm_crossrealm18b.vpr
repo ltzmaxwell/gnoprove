@@ -487,7 +487,13 @@ method init(cur: Ref)
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
 }
 
-// main: not translated: its contract below is ASSUMED, not checked
 method main(cur: Ref)
+  requires acc(globals().glob_f, 1/2)
   requires frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109)
   requires globals().glob_f != null
+  ensures acc(globals().glob_f, 1/2)
+{
+  var top3: Int
+  inhale frameOf(cur) == top3
+  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
+}

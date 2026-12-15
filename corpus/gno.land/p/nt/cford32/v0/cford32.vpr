@@ -1000,7 +1000,7 @@ method PutCompact(id: Int) returns (res0: Ref)
 method AppendCompact(id: Int, b: Ref) returns (res0: Ref)
   requires acc(b.slice_arr) && acc(b.slice_off) && acc(b.slice_len) && acc(b.slice_cap) && (forall q4: Int :: { aloc(b.slice_arr, q4) } b.slice_off <= q4 && q4 < b.slice_off + b.slice_cap ==> acc(aloc(b.slice_arr, q4).elem_Int))
   requires b.slice_len >= 0 && b.slice_off >= 0 && b.slice_len <= b.slice_cap
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q5: Int :: { aloc(res0.slice_arr, q5) } res0.slice_off <= q5 && q5 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q5).elem_Int))
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q5: Int :: { aloc(res0.slice_arr, q5) } res0.slice_off <= q5 && q5 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q5).elem_Int))
   ensures id >= 17179869184 || res0.slice_len == b.slice_len + 7
   ensures id < 17179869184 || res0.slice_len == b.slice_len + 13
 {
@@ -1291,7 +1291,7 @@ method AppendEncode(dst: Ref, src: Ref) returns (res0: Ref)
   requires acc(dst.slice_arr) && acc(dst.slice_off) && acc(dst.slice_len) && acc(dst.slice_cap) && (forall q40: Int :: { aloc(dst.slice_arr, q40) } dst.slice_off <= q40 && q40 < dst.slice_off + dst.slice_cap ==> acc(aloc(dst.slice_arr, q40).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q41: Int :: { aloc(src.slice_arr, q41) } src.slice_off <= q41 && q41 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q41).elem_Int))
   requires dst.slice_len >= 0 && dst.slice_off >= 0 && dst.slice_len <= dst.slice_cap
   requires src.slice_len >= 0 && src.slice_off >= 0 && src.slice_len <= src.slice_cap
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q42: Int :: { aloc(res0.slice_arr, q42) } res0.slice_off <= q42 && q42 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q42).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q43: Int :: { aloc(src.slice_arr, q43) } src.slice_off <= q43 && q43 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q43).elem_Int))
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q42: Int :: { aloc(res0.slice_arr, q42) } res0.slice_off <= q42 && q42 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q42).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q43: Int :: { aloc(src.slice_arr, q43) } src.slice_off <= q43 && q43 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q43).elem_Int))
   ensures res0.slice_len == old(dst.slice_len) + EncodedLen(src.slice_len)
 {
   var dst_l: Ref
@@ -1330,7 +1330,7 @@ method AppendEncodeLower(dst: Ref, src: Ref) returns (res0: Ref)
   requires acc(dst.slice_arr) && acc(dst.slice_off) && acc(dst.slice_len) && acc(dst.slice_cap) && (forall q48: Int :: { aloc(dst.slice_arr, q48) } dst.slice_off <= q48 && q48 < dst.slice_off + dst.slice_cap ==> acc(aloc(dst.slice_arr, q48).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q49: Int :: { aloc(src.slice_arr, q49) } src.slice_off <= q49 && q49 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q49).elem_Int))
   requires dst.slice_len >= 0 && dst.slice_off >= 0 && dst.slice_len <= dst.slice_cap
   requires src.slice_len >= 0 && src.slice_off >= 0 && src.slice_len <= src.slice_cap
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q50: Int :: { aloc(res0.slice_arr, q50) } res0.slice_off <= q50 && q50 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q50).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q51: Int :: { aloc(src.slice_arr, q51) } src.slice_off <= q51 && q51 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q51).elem_Int))
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q50: Int :: { aloc(res0.slice_arr, q50) } res0.slice_off <= q50 && q50 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q50).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q51: Int :: { aloc(src.slice_arr, q51) } src.slice_off <= q51 && q51 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q51).elem_Int))
   ensures res0.slice_len == old(dst.slice_len) + EncodedLen(src.slice_len)
 {
   var dst_l: Ref
@@ -1369,7 +1369,7 @@ method grow(s: Ref, n: Int) returns (res0: Ref)
   requires acc(s.slice_arr) && acc(s.slice_off) && acc(s.slice_len) && acc(s.slice_cap) && (forall q56: Int :: { aloc(s.slice_arr, q56) } s.slice_off <= q56 && q56 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, q56).elem_Int))
   requires n >= 0
   requires s.slice_len >= 0 && s.slice_off >= 0 && s.slice_len <= s.slice_cap
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q57: Int :: { aloc(res0.slice_arr, q57) } res0.slice_off <= q57 && q57 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q57).elem_Int))
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q57: Int :: { aloc(res0.slice_arr, q57) } res0.slice_off <= q57 && q57 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q57).elem_Int))
   ensures res0.slice_len == s.slice_len && res0.slice_cap >= s.slice_len + n
 {
   var n_l: Int
@@ -1687,7 +1687,7 @@ method AppendDecode(dst: Ref, src: Ref) returns (res0: Ref, res1: Ref)
   requires acc(dst.slice_arr) && acc(dst.slice_off) && acc(dst.slice_len) && acc(dst.slice_cap) && (forall q231: Int :: { aloc(dst.slice_arr, q231) } dst.slice_off <= q231 && q231 < dst.slice_off + dst.slice_cap ==> acc(aloc(dst.slice_arr, q231).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q232: Int :: { aloc(src.slice_arr, q232) } src.slice_off <= q232 && q232 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q232).elem_Int))
   requires dst.slice_len >= 0 && dst.slice_off >= 0 && dst.slice_len <= dst.slice_cap
   requires src.slice_len >= 0 && src.slice_off >= 0 && src.slice_len <= src.slice_cap
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q233: Int :: { aloc(res0.slice_arr, q233) } res0.slice_off <= q233 && q233 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q233).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q234: Int :: { aloc(src.slice_arr, q234) } src.slice_off <= q234 && q234 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q234).elem_Int))
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q233: Int :: { aloc(res0.slice_arr, q233) } res0.slice_off <= q233 && q233 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q233).elem_Int)) && acc(src.slice_arr) && acc(src.slice_off) && acc(src.slice_len) && acc(src.slice_cap) && (forall q234: Int :: { aloc(src.slice_arr, q234) } src.slice_off <= q234 && q234 < src.slice_off + src.slice_cap ==> acc(aloc(src.slice_arr, q234).elem_Int))
   ensures old(dst.slice_len) <= res0.slice_len && res0.slice_len <= old(dst.slice_len) + DecodedLen(src.slice_len)
 {
   var dst_l: Ref

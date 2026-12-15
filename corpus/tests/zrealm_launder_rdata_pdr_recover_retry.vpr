@@ -275,6 +275,11 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// launderrvictim_Immutable, declared in another package
+adt launderrvictim_Immutable_v {
+  launderrvictim_Immutable_v_mk(launderrvictim_Immutable_v_Field: Seq[Int])
+}
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> true)
@@ -328,6 +333,30 @@ function strLit_83dcac48afcd49a5(): Seq[Int]
   ensures result[15] == 99
   ensures result[16] == 107
 
+// a 19-byte string constant
+function strLit_a7578cf2c10c4e1f(): Seq[Int]
+  ensures |result| == 19
+  ensures result == Seq(97, 116, 116, 97, 99, 107, 101, 114, 32, 114, 101, 99, 111, 118, 101, 114, 101, 100, 58)
+  ensures result[0] == 97
+  ensures result[1] == 116
+  ensures result[2] == 116
+  ensures result[3] == 97
+  ensures result[4] == 99
+  ensures result[5] == 107
+  ensures result[6] == 101
+  ensures result[7] == 114
+  ensures result[8] == 32
+  ensures result[9] == 114
+  ensures result[10] == 101
+  ensures result[11] == 99
+  ensures result[12] == 111
+  ensures result[13] == 118
+  ensures result[14] == 101
+  ensures result[15] == 114
+  ensures result[16] == 101
+  ensures result[17] == 100
+  ensures result[18] == 58
+
 // ---- declared outside this package ----
 // launderrvictim_ReadImm, declared in package launderrvictim: no contract, so it promises nothing
 method launderrvictim_ReadImm()
@@ -339,6 +368,15 @@ method slot_reentry()
 field launderrvictim_Immutable_Field: Seq[Int]
 // launderrvictim_ApplyHook, declared in package launderrvictim: no contract, so it promises nothing
 method launderrvictim_ApplyHook(a0: Ref)
+// println may invoke String()/Error() on its argument(s) in GnoVM
+method gno_println_dispatch()
+// launderrvictim_Immutable by value, seen as an interface: an injective bridge
+domain Box_launderrvictim_Immutable {
+  function box_launderrvictim_Immutable(v: launderrvictim_Immutable_v): Ref
+  function unbox_launderrvictim_Immutable(r: Ref): launderrvictim_Immutable_v
+  axiom { forall v: launderrvictim_Immutable_v :: {box_launderrvictim_Immutable(v)} unbox_launderrvictim_Immutable(box_launderrvictim_Immutable(v)) == v }
+  axiom { forall v: launderrvictim_Immutable_v :: {box_launderrvictim_Immutable(v)} typeOf(box_launderrvictim_Immutable(v)) == 1 }
+}
 
 // main: not translated, so it promises nothing
 method main(cur: Ref)

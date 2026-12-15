@@ -76,6 +76,7 @@ type translator struct {
 	slotGlobals     map[string]string                // package-level variable marked `// @ slot C` -> C
 	slotFrom        map[string]string                // a defined type's slot field -> the one it copies
 	ghostResult     map[string]types.Type            // ghost function -> its Gno result type
+	refusedGhosts   map[string]bool                  // ghost predicates/functions refused during declaration
 	resultTypes     map[string][]string              // function -> the Viper type of each result
 	adtOrder        []string                         // declaration order, for a stable output
 	lifting         int                              // how many function literals deep we are
@@ -526,6 +527,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		paramCtx:        map[string]map[int][]string{},
 		readShare:       map[string]bool{},
 		ghostResult:     map[string]types.Type{},
+		refusedGhosts:   map[string]bool{},
 		specDecls:       map[string]bool{},
 		specSeeds:       map[string]bool{},
 		specCalls:       map[string]map[string]bool{},

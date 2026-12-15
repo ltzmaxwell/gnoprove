@@ -2323,6 +2323,16 @@ method Ledger_ExtensionKind(led: Ref) returns (res0: Seq[Int])
   res0 := strLit_fcaf2829d063128f()
 }
 
+method Ledger_OnMint(led: Ref, to: Seq[Int], tid: Seq[Int])
+  ensures led.Ledger_st.storage_perToken == old(led.Ledger_st.storage_perToken)
+{
+}
+
+method Ledger_OnTransfer(led: Ref, from: Seq[Int], to: Seq[Int], tid: Seq[Int])
+  ensures led.Ledger_st.storage_perToken == old(led.Ledger_st.storage_perToken)
+{
+}
+
 method Ledger_OnBurn(led: Ref, tid: Seq[Int])
   requires acc(led.Ledger_st.storage_perToken) && acc(led.Ledger_st.storage_hasDefault, 1/2) && acc(led.Ledger_st.storage_def, 1/2)
   ensures acc(led.Ledger_st.storage_perToken) && acc(led.Ledger_st.storage_hasDefault, 1/2) && acc(led.Ledger_st.storage_def, 1/2)
@@ -2395,11 +2405,3 @@ method NewRoyalty(coreLedger: Ref, maxBps: Int)
   requires coreLedger != null && maxBps >= 0 && maxBps <= 10000
   ensures res0 != null && res1 != null
   ensures res0.Ledger_st == res1.Ledger_st && res0.Ledger_st.storage_maxBps == maxBps
-
-// Ledger_OnMint: not translated: its contract below is ASSUMED, not checked
-method Ledger_OnMint(led: Ref, to: Seq[Int], tid: Seq[Int])
-  ensures led.Ledger_st.storage_perToken == old(led.Ledger_st.storage_perToken)
-
-// Ledger_OnTransfer: not translated: its contract below is ASSUMED, not checked
-method Ledger_OnTransfer(led: Ref, from: Seq[Int], to: Seq[Int], tid: Seq[Int])
-  ensures led.Ledger_st.storage_perToken == old(led.Ledger_st.storage_perToken)

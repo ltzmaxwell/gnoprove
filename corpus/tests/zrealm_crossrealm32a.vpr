@@ -302,12 +302,58 @@ domain RealmClass {
   axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
+// a 15-byte string constant
+function strLit_975a04d60f451b4b(): Seq[Int]
+  ensures |result| == 15
+  ensures result == Seq(99, 117, 114, 114, 101, 110, 116, 32, 114, 101, 97, 108, 109, 58, 32)
+  ensures result[0] == 99
+  ensures result[1] == 117
+  ensures result[2] == 114
+  ensures result[3] == 114
+  ensures result[4] == 101
+  ensures result[5] == 110
+  ensures result[6] == 116
+  ensures result[7] == 32
+  ensures result[8] == 114
+  ensures result[9] == 101
+  ensures result[10] == 97
+  ensures result[11] == 108
+  ensures result[12] == 109
+  ensures result[13] == 58
+  ensures result[14] == 32
+
+// frameCurrent(f): the realm minted for the crossing frame f.
+function frameCurrent(f: Int): Ref
+
+// a 16-byte string constant
+function strLit_eb160214e0321959(): Seq[Int]
+  ensures |result| == 16
+  ensures result == Seq(112, 114, 101, 118, 105, 111, 117, 115, 32, 114, 101, 97, 108, 109, 58, 32)
+  ensures result[0] == 112
+  ensures result[1] == 114
+  ensures result[2] == 101
+  ensures result[3] == 118
+  ensures result[4] == 105
+  ensures result[5] == 111
+  ensures result[6] == 117
+  ensures result[7] == 115
+  ensures result[8] == 32
+  ensures result[9] == 114
+  ensures result[10] == 101
+  ensures result[11] == 97
+  ensures result[12] == 108
+  ensures result[13] == 109
+  ensures result[14] == 58
+  ensures result[15] == 32
+
 // ---- declared outside this package ----
-// crossrealm_SetClosure2, declared in package crossrealm: no contract, so it promises nothing
-method crossrealm_SetClosure2(a0: Ref, a1: Ref)
+// println may invoke String()/Error() on its argument(s) in GnoVM
+method gno_println_dispatch()
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
+// crossrealm_SetClosure2, declared in package crossrealm: no contract, so it promises nothing
+method crossrealm_SetClosure2(a0: Ref, a1: Ref)
 // crossrealm_ExecuteClosureCross, declared in package crossrealm: no contract, so it promises nothing
 method crossrealm_ExecuteClosureCross(a0: Ref)
 
@@ -317,6 +363,16 @@ method Public(cur: Ref)
   var top: Int
   inhale frameOf(cur) == top
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 99, 114, 111, 115, 115, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
+  gno_println_dispatch()
+  slot_reentry()
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  gno_println_dispatch()
+  slot_reentry()
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
 }
 
 method main(cur: Ref)
@@ -340,17 +396,17 @@ method main(cur: Ref)
   inhale framePrev(tmp1) == cur // cross: tmp2's previous realm is r
   crossrealm_SetClosure2(tmp2, f)
   slot_reentry()
-  label opq_w1
+  label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   assert frameOf(cur) == top1 // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp4) == tmp3
   inhale framePrev(tmp3) == cur // cross: tmp4's previous realm is r
   crossrealm_ExecuteClosureCross(tmp4)
   slot_reentry()
-  label opq_w2
+  label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
 }
 
 // a function literal, lifted out of crossrealm
@@ -362,5 +418,9 @@ method lit1(fval: Ref, cur: Ref)
   inhale frameOf(cur) == top2
   unfold ClosureEnv(fval)
   Public(cur)
+  slot_reentry()
+  label opq_w5
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
   fold ClosureEnv(fval)
 }

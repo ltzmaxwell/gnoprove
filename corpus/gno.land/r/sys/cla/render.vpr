@@ -1336,8 +1336,8 @@ method Render(path: Seq[Int]) returns (res0: Seq[Int])
     exhale (tmp85 != null ==> (forall hq21: Int :: { aloc(opqh88, hq21) } opqh89 <= hq21 && hq21 < opqh89 + opqh91 ==> acc(aloc(opqh88, hq21).elem_Str, opqP_opq_l93(opqs93, hq21)))) // a call with no contract can change this
     inhale (tmp85 != null ==> (forall hq21: Int :: { aloc(opqh88, hq21) } opqh89 <= hq21 && hq21 < opqh89 + opqh91 ==> acc(aloc(opqh88, hq21).elem_Str, opqP_opq_l93(opqs93, hq21))))
   } else {
-    exhale (tmp85 != null ==> (forall hq21: Int :: { aloc(tmp85.slice_arr, hq21) } tmp85.slice_off <= hq21 && hq21 < tmp85.slice_off + tmp85.slice_cap ==> acc(aloc(tmp85.slice_arr, hq21).elem_Str))) // a call with no contract can change this
-    inhale (tmp85 != null ==> (forall hq21: Int :: { aloc(tmp85.slice_arr, hq21) } tmp85.slice_off <= hq21 && hq21 < tmp85.slice_off + tmp85.slice_cap ==> acc(aloc(tmp85.slice_arr, hq21).elem_Str)))
+    exhale (tmp85 != null ==> (perm(tmp85.slice_arr) > none || perm(tmp85.slice_off) > none || perm(tmp85.slice_len) > none || perm(tmp85.slice_cap) > none) ==> (forall hq21: Int :: { aloc(tmp85.slice_arr, hq21) } tmp85.slice_off <= hq21 && hq21 < tmp85.slice_off + tmp85.slice_cap ==> acc(aloc(tmp85.slice_arr, hq21).elem_Str))) // a call with no contract can change this
+    inhale (tmp85 != null ==> (perm(tmp85.slice_arr) > none || perm(tmp85.slice_off) > none || perm(tmp85.slice_len) > none || perm(tmp85.slice_cap) > none) ==> (forall hq21: Int :: { aloc(tmp85.slice_arr, hq21) } tmp85.slice_off <= hq21 && hq21 < tmp85.slice_off + tmp85.slice_cap ==> acc(aloc(tmp85.slice_arr, hq21).elem_Str)))
   }
   if (tmp86 != null) {
     if (perm(tmp86.slice_arr) > none && perm(tmp86.slice_off) > none && perm(tmp86.slice_len) > none && perm(tmp86.slice_cap) > none) {
@@ -1367,8 +1367,8 @@ method Render(path: Seq[Int]) returns (res0: Seq[Int])
     exhale (tmp86 != null ==> (forall hq24: Int :: { aloc(opqh94, hq24) } opqh95 <= hq24 && hq24 < opqh95 + opqh97 ==> acc(aloc(opqh94, hq24).elem_Ref, opqP_opq_l99(opqs99, hq24)))) // a call with no contract can change this
     inhale (tmp86 != null ==> (forall hq24: Int :: { aloc(opqh94, hq24) } opqh95 <= hq24 && hq24 < opqh95 + opqh97 ==> acc(aloc(opqh94, hq24).elem_Ref, opqP_opq_l99(opqs99, hq24))))
   } else {
-    exhale (tmp86 != null ==> (forall hq24: Int :: { aloc(tmp86.slice_arr, hq24) } tmp86.slice_off <= hq24 && hq24 < tmp86.slice_off + tmp86.slice_cap ==> acc(aloc(tmp86.slice_arr, hq24).elem_Ref))) // a call with no contract can change this
-    inhale (tmp86 != null ==> (forall hq24: Int :: { aloc(tmp86.slice_arr, hq24) } tmp86.slice_off <= hq24 && hq24 < tmp86.slice_off + tmp86.slice_cap ==> acc(aloc(tmp86.slice_arr, hq24).elem_Ref)))
+    exhale (tmp86 != null ==> (perm(tmp86.slice_arr) > none || perm(tmp86.slice_off) > none || perm(tmp86.slice_len) > none || perm(tmp86.slice_cap) > none) ==> (forall hq24: Int :: { aloc(tmp86.slice_arr, hq24) } tmp86.slice_off <= hq24 && hq24 < tmp86.slice_off + tmp86.slice_cap ==> acc(aloc(tmp86.slice_arr, hq24).elem_Ref))) // a call with no contract can change this
+    inhale (tmp86 != null ==> (perm(tmp86.slice_arr) > none || perm(tmp86.slice_off) > none || perm(tmp86.slice_len) > none || perm(tmp86.slice_cap) > none) ==> (forall hq24: Int :: { aloc(tmp86.slice_arr, hq24) } tmp86.slice_off <= hq24 && hq24 < tmp86.slice_off + tmp86.slice_cap ==> acc(aloc(tmp86.slice_arr, hq24).elem_Ref)))
   }
   held100 := perm(ASet(globals().glob_signatures))
   exhale acc(ASet(globals().glob_signatures), held100) // a call through an interface can re-enter and change this

@@ -2678,6 +2678,7 @@ reason about.
 | `` `%s` %s, so it is not a pure function a specification may call `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` has no field %s `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` has no pure contract, so a specification cannot call it `` | supply a function literal, package function or method value that fits the contract |
+| `` `%s` is a ghost declaration that could not be translated `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is declared by the specification module %q, which this file does not use `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is not a pointer `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is not a struct `` | rewrite the Gno so the construct is expressible; the message names the model's limit |

@@ -280,5 +280,45 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// ---- Gno builtins, modelled ----
+
+// a 26-byte string constant
+function strLit_5fb689e7707a901f(): Seq[Int]
+  ensures |result| == 26
+  ensures result == Seq(67, 117, 114, 114, 101, 110, 116, 82, 101, 97, 108, 109, 32, 97, 102, 116, 101, 114, 32, 114, 101, 116, 117, 114, 110, 58)
+  ensures result[0] == 67
+  ensures result[1] == 117
+  ensures result[2] == 114
+  ensures result[3] == 114
+  ensures result[4] == 101
+  ensures result[5] == 110
+  ensures result[6] == 116
+  ensures result[7] == 82
+  ensures result[8] == 101
+  ensures result[9] == 97
+  ensures result[10] == 108
+  ensures result[11] == 109
+  ensures result[12] == 32
+  ensures result[13] == 97
+  ensures result[14] == 102
+  ensures result[15] == 116
+  ensures result[16] == 101
+  ensures result[17] == 114
+  ensures result[18] == 32
+  ensures result[19] == 114
+  ensures result[20] == 101
+  ensures result[21] == 116
+  ensures result[22] == 117
+  ensures result[23] == 114
+  ensures result[24] == 110
+  ensures result[25] == 58
+
+// ---- declared outside this package ----
+// println may invoke String()/Error() on its argument(s) in GnoVM
+method gno_println_dispatch()
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
+
 // main: not translated, so it promises nothing
 method main(cur: Ref, top: Int)

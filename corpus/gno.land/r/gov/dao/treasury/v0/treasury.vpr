@@ -844,11 +844,11 @@ method SetTokenKeys(cur: Ref, keys: Ref)
     exhale acc(globals().glob_tokenKeys.slice_arr, held59) // a call through an interface can re-enter and change this
   }
   exhale acc(globals().glob_tokenKeys, held58) // a call through an interface can re-enter and change this
-  if (held58 > none) { inhale acc(globals().glob_tokenKeys, held58) }
-  if (held63 > none) { inhale acc(keys.slice_arr, held63) }
-  if (held64 > none) { inhale acc(keys.slice_cap, held64) }
-  if (held65 > none) { inhale acc(keys.slice_len, held65) }
-  if (held66 > none) { inhale acc(keys.slice_off, held66) }
+  inhale acc(globals().glob_tokenKeys, held58)
+  inhale acc(keys.slice_arr, held63)
+  inhale acc(keys.slice_cap, held64)
+  inhale acc(keys.slice_len, held65)
+  inhale acc(keys.slice_off, held66)
   inhale keys.slice_off >= 0 && 0 <= keys.slice_len && keys.slice_len <= keys.slice_cap
   inhale acc(globals().glob_tokenKeys.slice_arr) && acc(globals().glob_tokenKeys.slice_off) && acc(globals().glob_tokenKeys.slice_len) && acc(globals().glob_tokenKeys.slice_cap) && globals().glob_tokenKeys.slice_off >= 0 && 0 <= globals().glob_tokenKeys.slice_len && globals().glob_tokenKeys.slice_len <= globals().glob_tokenKeys.slice_cap && (forall q45: Int :: { aloc(globals().glob_tokenKeys.slice_arr, q45) } globals().glob_tokenKeys.slice_off <= q45 && q45 < globals().glob_tokenKeys.slice_off + globals().glob_tokenKeys.slice_cap ==> acc(aloc(globals().glob_tokenKeys.slice_arr, q45).elem_Str)) && globals().glob_tokenKeys.slice_len <= globals().glob_tokenKeys.slice_cap // every entry re-establishes it
   inhale globals().glob_tokenKeys.slice_off >= 0 && 0 <= globals().glob_tokenKeys.slice_len && globals().glob_tokenKeys.slice_len <= globals().glob_tokenKeys.slice_cap
