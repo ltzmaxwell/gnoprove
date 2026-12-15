@@ -422,9 +422,9 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 			flags = append(flags, args.Input)
 		}
 
-		var env map[string]string
+		env := map[string]string{"GNOPROVE_EXPERIMENTAL": "1"}
 		if args.GnoRoot != "" {
-			env = map[string]string{"GNOROOT": args.GnoRoot}
+			env["GNOROOT"] = args.GnoRoot
 		}
 		out, code, err := execCmd(repoDir, env, timeout, binPath, flags...)
 		return toolResult{

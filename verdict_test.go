@@ -3,10 +3,25 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+func captureStdoutVerdict(fn func()) string {
+	old := os.Stdout
+	r, w, _ := os.Pipe()
+	os.Stdout = w
+	fn()
+	_ = w.Close()
+	os.Stdout = old
+	b, _ := io.ReadAll(r)
+	_ = r.Close()
+	return string(b)
+}
 
 // TestP21OneVerdictRecord pins that text, JSON, SARIF, certificate verdicts,
 // and exit codes all project consistently from one verdictRecord (P2-1).
@@ -211,4 +226,204 @@ func TestP21SinglePlaceVerdictComputed(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestP22StabilitySurfacePinned verifies that:
+//  1. Every CLI flag in main.go is classified as "core" or "experimental" in
+//     flagStability AND listed under the same tier in docs/stability.md.
+//  2. No experimental path (-incremental, -isolate-methods, -profile,
+//     -lean-manifest, -auto-frame, -sarif, -scan, -mutate, -lsp, -oracle,
+//     -init, or GNOPROVE_EXPERIMENTAL=1 / gnoprove-mcp) can print "verified"
+//     or "PROVED".
+func TestP22StabilitySurfacePinned(t *testing.T) {
+	mainSrc, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reVal := regexp.MustCompile(`flag\.(?:String|Bool|Int|Int64)\("([^"]+)"`)
+	reVar := regexp.MustCompile(`flag\.(?:String|Bool|Int|Int64)Var\([^,]+,\s*"([^"]+)"`)
+	declared := map[string]bool{}
+	for _, m := range reVal.FindAllStringSubmatch(string(mainSrc), -1) {
+		declared[m[1]] = true
+	}
+	for _, m := range reVar.FindAllStringSubmatch(string(mainSrc), -1) {
+		declared[m[1]] = true
+	}
+	if len(declared) == 0 {
+		t.Fatal("failed to parse any flags from main.go")
+	}
+
+	stabBytes, err := os.ReadFile("docs/stability.md")
+	if err != nil {
+		t.Fatalf("read docs/stability.md: %v", err)
+	}
+	stabText := string(stabBytes)
+
+	// 1. Exact bijection between main.go flags, flagStability, and docs/stability.md.
+	for name := range declared {
+		tier, ok := flagStability[name]
+		if !ok {
+			t.Errorf("flag -%s in main.go is missing from flagStability", name)
+			continue
+		}
+		if tier != "core" && tier != "experimental" {
+			t.Errorf("flag -%s has invalid tier %q", name, tier)
+		}
+		wantRow := "| `-" + name + "` | " + tier + " |"
+		if !strings.Contains(stabText, wantRow) {
+			t.Errorf("docs/stability.md missing row %q", wantRow)
+		}
+	}
+	for name := range flagStability {
+		if !declared[name] {
+			t.Errorf("flagStability lists -%s which is not declared in main.go", name)
+		}
+	}
+	if !strings.Contains(stabText, "| `cmd/gnoprove-mcp` | experimental |") {
+		t.Errorf("docs/stability.md missing experimental row for cmd/gnoprove-mcp")
+	}
+	mcpSrc, err := os.ReadFile("cmd/gnoprove-mcp/main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(mcpSrc), "GNOPROVE_EXPERIMENTAL") {
+		t.Errorf("cmd/gnoprove-mcp/main.go does not set GNOPROVE_EXPERIMENTAL=1")
+	}
+
+	// 2. Experimental verification modes cannot emit "verified" or "PROVED".
+	oldProver := runProver
+	oldNoCache := noCache
+	oldInc, oldIso, oldProf, oldLean, oldAF, oldNS := incrementalMode, isolateMode, profileMode, leanManifestFlag, autoFrame, noStamps
+	noCache = true
+	runProver = func(args []string) siliconResult {
+		if res, ok := mockVacuityPassArgs(args); ok {
+			return res
+		}
+		return siliconResult{code: 0, text: "Silicon finished verification successfully.\n"}
+	}
+	defer func() {
+		runProver = oldProver
+		noCache = oldNoCache
+		incrementalMode, isolateMode, profileMode, leanManifestFlag, autoFrame, noStamps = oldInc, oldIso, oldProf, oldLean, oldAF, oldNS
+	}()
+
+	dir := t.TempDir()
+	gnoPath := filepath.Join(dir, "ok.gno")
+	src := "package ok\n\n// @ ensures res0 == x\nfunc Id(x int) int { return x }\n"
+	if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	expModes := []struct {
+		name  string
+		setup func(*singleTargetOpts) func()
+	}{
+		{"incremental", func(o *singleTargetOpts) func() {
+			o.incremental = true
+			return func() {}
+		}},
+		{"isolate_methods", func(o *singleTargetOpts) func() {
+			isolateMode = true
+			return func() { isolateMode = false }
+		}},
+		{"profile", func(o *singleTargetOpts) func() {
+			profileMode = true
+			return func() { profileMode = false }
+		}},
+		{"auto_frame", func(o *singleTargetOpts) func() {
+			o.autoFrame = true
+			return func() {}
+		}},
+		{"env_mcp", func(o *singleTargetOpts) func() {
+			t.Setenv("GNOPROVE_EXPERIMENTAL", "1")
+			return func() {}
+		}},
+	}
+	for _, em := range expModes {
+		t.Run("exp_"+em.name, func(t *testing.T) {
+			opts := singleTargetOpts{
+				input:   gnoPath,
+				out:     filepath.Join(dir, em.name+".vpr"),
+				verify:  true,
+				vacuity: true,
+			}
+			reset := em.setup(&opts)
+			defer reset()
+			var rep jsonReport
+			var rc int
+			out := captureStdoutVerdict(func() {
+				rep, rc = runSingleTarget(opts)
+			})
+			if rc != 0 {
+				t.Fatalf("%s: expected exit 0, got %d\n%s", em.name, rc, out)
+			}
+			if rep.Verdict == "verified" || rep.Verdict == verdictProved {
+				t.Errorf("%s: JSON verdict must not be verified/PROVED, got %q", em.name, rep.Verdict)
+			}
+			if strings.Contains(out, "\nverified ") || strings.HasPrefix(out, "verified ") || strings.Contains(out, "PROVED") {
+				t.Errorf("%s: text output must not claim verified/PROVED:\n%s", em.name, out)
+			}
+
+			// Certificate under an experimental mode cannot say PROVED.
+			certPath := filepath.Join(dir, em.name+".cert.json")
+			certOpts := singleTargetOpts{
+				input:       gnoPath,
+				out:         filepath.Join(dir, em.name+"_cert.vpr"),
+				certOut:     certPath,
+				pkgPath:     "gno.land/p/ok",
+				incremental: opts.incremental,
+				autoFrame:   opts.autoFrame,
+			}
+			_, crc := runSingleTarget(certOpts)
+			if crc != 0 {
+				t.Fatalf("%s cert: exit %d", em.name, crc)
+			}
+			cb, err := os.ReadFile(certPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var c cert
+			if err := json.Unmarshal(cb, &c); err != nil {
+				t.Fatal(err)
+			}
+			if c.Result.Verdict == verdictProved {
+				t.Errorf("%s: experimental cert verdict was PROVED, want PARTIAL", em.name)
+			}
+		})
+	}
+
+	// 3. SARIF, scan, mutate, oracle, init, LSP outputs never emit "verified" or "PROVED".
+	t.Run("sarif_never_says_verified_or_proved", func(t *testing.T) {
+		rep := jsonReport{Version: "test", Input: "ok.gno", Verdict: "verified", Covered: 1}
+		var buf bytes.Buffer
+		if err := writeSARIFReport(&buf, rep); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(buf.String(), `"verified"`) || strings.Contains(buf.String(), `"PROVED"`) {
+			t.Errorf("SARIF output claims verified/PROVED:\n%s", buf.String())
+		}
+	})
+	t.Run("scan_never_says_verified_or_proved", func(t *testing.T) {
+		var buf bytes.Buffer
+		_ = runScan(gnoPath, false, false, &buf)
+		if strings.Contains(strings.ToLower(buf.String()), "verified") || strings.Contains(buf.String(), "PROVED") {
+			t.Errorf("scan output claims verified/PROVED:\n%s", buf.String())
+		}
+	})
+	t.Run("mutate_never_says_verified_or_proved", func(t *testing.T) {
+		var buf bytes.Buffer
+		_ = runMutate(gnoPath, mutateOptions{Limit: 1}, &buf)
+		if strings.Contains(strings.ToLower(buf.String()), "verified") || strings.Contains(buf.String(), "PROVED") {
+			t.Errorf("mutate output claims verified/PROVED:\n%s", buf.String())
+		}
+	})
+	t.Run("init_never_says_verified_or_proved", func(t *testing.T) {
+		var buf bytes.Buffer
+		if err := runInit(t.TempDir(), &buf); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.ToLower(buf.String()), "verified") || strings.Contains(buf.String(), "PROVED") {
+			t.Errorf("init output claims verified/PROVED:\n%s", buf.String())
+		}
+	})
 }

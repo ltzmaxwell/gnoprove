@@ -2,8 +2,98 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
 )
+
+// flagStability classifies every CLI flag declared in main.go as "core" or
+// "experimental" (pinned against main.go and docs/stability.md by
+// TestP22StabilitySurfacePinned).
+var flagStability = map[string]string{
+	// Core flags
+	"audit":             "core",
+	"auto-fold":         "core",
+	"backend":           "core",
+	"cache-only":        "core",
+	"callargs":          "core",
+	"cert":              "core",
+	"check-overflow":    "core",
+	"counterexample":    "core",
+	"excerpt":           "core",
+	"exposed-only":      "core",
+	"func":              "core",
+	"gate":              "core",
+	"image":             "core",
+	"image-carbon":      "core",
+	"no-cache":          "core",
+	"o":                 "core",
+	"output-json":       "core",
+	"partial":           "core",
+	"pkgpath":           "core",
+	"realms":            "core",
+	"recheck":           "core",
+	"recheck-any-image": "core",
+	"registry":          "core",
+	"replay":            "core",
+	"safety":            "core",
+	"spec":              "core",
+	"speclib":           "core",
+	"speclist":          "core",
+	"strict-ai":         "core",
+	"vacuity":           "core",
+	"verify":            "core",
+	"version":           "core",
+	"z3":                "core",
+
+	// Experimental flags (cannot print "verified" or "PROVED")
+	"auto-frame":         "experimental",
+	"check":              "experimental",
+	"config":             "experimental",
+	"doctor":             "experimental",
+	"emit-lean-manifest": "experimental",
+	"emit-spec":          "experimental",
+	"errors":             "experimental",
+	"fuzz":               "experimental",
+	"gno":                "experimental",
+	"incremental":        "experimental",
+	"init":               "experimental",
+	"init-spec":          "experimental",
+	"isolate-methods":    "experimental",
+	"lean-dir":           "experimental",
+	"lean-manifest":      "experimental",
+	"local":              "experimental",
+	"lsp":                "experimental",
+	"mutate":             "experimental",
+	"mutate-dry-run":     "experimental",
+	"mutate-file":        "experimental",
+	"mutate-limit":       "experimental",
+	"needs":              "experimental",
+	"no-stamps":          "experimental",
+	"only":               "experimental",
+	"oracle":             "experimental",
+	"profile":            "experimental",
+	"report":             "experimental",
+	"report-md":          "experimental",
+	"repro":              "experimental",
+	"repro-run":          "experimental",
+	"sarif":              "experimental",
+	"scan":               "experimental",
+	"seed":               "experimental",
+	"typestats":          "experimental",
+	"warm":               "experimental",
+	"warm-stop":          "experimental",
+}
+
+// isExperimentalRun reports whether any experimental verification mode or
+// wrapper (such as -incremental, -isolate-methods, -profile, -lean-manifest,
+// -auto-frame, -no-stamps, or GNOPROVE_EXPERIMENTAL=1 from gnoprove-mcp) is
+// active. Experimental runs cannot print "verified" or "PROVED".
+func isExperimentalRun() bool {
+	return incrementalMode || isolateMode || profileMode ||
+		strings.TrimSpace(leanManifestFlag) != "" ||
+		autoFrame || noStamps ||
+		os.Getenv("GNOPROVE_EXPERIMENTAL") == "1"
+}
 
 // backendStatus records what the verification pipeline did on a target.
 type backendStatus string
@@ -91,6 +181,7 @@ func newVerdictRecord(t *translator, funcFilter string, safety, gate, excerpt bo
 		SafetyOnly:       safety,
 		GateMode:         gate,
 		Excerpt:          excerpt,
+		Experimental:     isExperimentalRun(),
 		ProbesRun:        false,
 		ContractsProbe:   probeNotRun,
 		BodiesProbe:      probeNotRun,
@@ -130,6 +221,7 @@ func verdictRecordFromCert(c *cert, verified bool) verdictRecord {
 		Filter:           scope,
 		SafetyOnly:       safety,
 		Excerpt:          excerpt,
+		Experimental:     isExperimentalRun(),
 		PkgPath:          c.Package.Path,
 		ProbesRun:        true,
 		ContractsProbe:   probeOutcome(r.Vacuity.Contracts),
