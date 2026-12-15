@@ -19,15 +19,21 @@ import (
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
 )
 
-// translateSafely contains a panic in the translator: one unexpected shape in
-// one file should be a reported bug, not the end of the run.
-func translateSafely(t *translator, node *gnolang.FileNode, path string) (out string, ok bool) {
+// translatePackageSafely runs translatePackageDo on a single file while
+// containing any translator panic so a corpus sweep records the bug instead
+// of aborting. Using translatePackageDo keeps -report identical to the CLI,
+// incremental, and LSP paths (no "two ways in" drift).
+func translatePackageSafely(path string, safety bool) (vpr string, t *translator, ok bool) {
 	defer func() {
 		if recover() != nil {
-			out, ok = "", false
+			vpr, t, ok = "", nil, false
 		}
 	}()
-	return t.File(node, filepath.Base(path)), true
+	v, tr, err := translatePackageDo([]string{path}, safety)
+	if err != nil {
+		return "", nil, false
+	}
+	return v, tr, true
 }
 
 // methodRange is where a method's text sits in the emitted program, so an
@@ -287,7 +293,6 @@ func report(root string, check bool, z3dir, errorLog string, sweep, safety bool)
 	pkgs := map[string]*pkgTally{}
 	var errLines []string
 	vac := &sweepTally{}
-	implied := map[string][]string{}
 
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".gno") {
@@ -308,30 +313,14 @@ func report(root string, check bool, z3dir, errorLog string, sweep, safety bool)
 			reasons["go/parser: "+firstLine(perr.Error())]++
 			return nil
 		}
-		node, ok := safeGo2Gno(fset, astFile)
-		if !ok {
+		if _, ok := safeGo2Gno(fset, astFile); !ok {
 			reasons["gnolang.Go2Gno panicked (Gno rejects the file)"]++
 			return nil
 		}
 		parsed++
 
-		t := newTranslator(string(src), checkTypes(path, src))
-		t.pkg = packageName(src)
-		t.safety = safety
-		t.pkgGhostNames = map[string]bool{}
-		for _, n := range packageGhostNames(path, src) {
-			t.pkgGhostNames[n] = true
-		}
-		t.pkgCollisionNames = map[string]bool{}
-		for _, n := range packageCollisionNames(path, src) {
-			t.pkgCollisionNames[n] = true
-		}
-		if _, ok := implied[filepath.Dir(path)]; !ok {
-			implied[filepath.Dir(path)] = dirImplied(filepath.Dir(path))
-		}
-		t.pkgImplied = implied[filepath.Dir(path)]
-		vpr, ok := translateSafely(t, node, path)
-		if !ok {
+		vpr, t, ok := translatePackageSafely(path, safety)
+		if !ok || t == nil {
 			reasons["gnoprove panicked (a translator bug)"]++
 			return nil
 		}
@@ -414,7 +403,8 @@ func report(root string, check bool, z3dir, errorLog string, sweep, safety bool)
 		// body be run to the end, or did we emit a contradiction that
 		// makes the proof about no execution at all?
 		if sweep && verdict == "well-formed (and verifies)" {
-			vac.probeFile(path, vpr, z3dir)
+			hasSpec := strings.Contains(string(src), "// @") || strings.Contains(string(src), "//@")
+			vac.probeFile(path, vpr, t.pureEmitted(), hasSpec, z3dir)
 		}
 
 		bad, loose := blamed(text, methodRanges(vpr))
@@ -556,8 +546,23 @@ type sweepTally struct {
 	dead, unread                []string
 }
 
-func (v *sweepTally) probeFile(path, vpr, z3dir string) {
+func (v *sweepTally) probeFile(path, vpr string, pure []string, checkContracts bool, z3dir string) {
 	v.files++
+	if checkContracts {
+		probeText, probes := vacuityProbe(vpr, pure)
+		if len(probes) > 0 {
+			cVac, cUnread, cWhy := vacuityVerdict(runBackend(probeText, z3dir), probes, nil)
+			if cWhy != "" {
+				v.inconclusive++
+			}
+			for _, name := range cVac {
+				v.dead = append(v.dead, filepath.Base(path)+": "+name+" (contract)")
+			}
+			for _, name := range cUnread {
+				v.unread = append(v.unread, filepath.Base(path)+": "+name+" (contract)")
+			}
+		}
+	}
 	// A panic makes the end unreachable by design, so the sweep ignores the
 	// always-panicking set; only a contradiction that survives the panic
 	// lines is a finding here (there is no NOPANIC clause to gate it).
@@ -582,9 +587,12 @@ func (v *sweepTally) print() {
 	fmt.Printf("vacuity sweep over the files the backend passes:\n")
 	fmt.Printf("  %d files, %d bodies probed, %d files the probe could not be read from\n",
 		v.files, v.bodies, v.inconclusive)
-	if len(v.dead) == 0 && len(v.unread) == 0 {
+	if len(v.dead) == 0 && len(v.unread) == 0 && v.inconclusive == 0 {
 		fmt.Printf("  every body can be run to its end, so none of those proofs is empty\n\n")
 		return
+	}
+	if v.inconclusive > 0 {
+		fmt.Printf("  %d probe(s) inconclusive -- vacuity could not be confirmed\n", v.inconclusive)
 	}
 	if len(v.dead) > 0 {
 		fmt.Printf("  %d bodies nothing reaches the end of -- their proofs are about no execution:\n", len(v.dead))

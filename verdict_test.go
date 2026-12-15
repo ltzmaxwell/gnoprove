@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -426,4 +427,222 @@ func TestP22StabilitySurfacePinned(t *testing.T) {
 			t.Errorf("init output claims verified/PROVED:\n%s", buf.String())
 		}
 	})
+}
+
+// TestP23TwoWaysInAgree pins that the CLI, -report, -incremental, and the LSP
+// all use the same translator pipeline and agree on translation, verification,
+// refusal, and vacuity verdicts for the same inputs (P2-3).
+func TestP23TwoWaysInAgree(t *testing.T) {
+	oldProver := runProver
+	oldNoCache := noCache
+	noCache = true
+	defer func() {
+		runProver = oldProver
+		noCache = oldNoCache
+	}()
+
+	type verdictCase struct {
+		name           string
+		src            string
+		mockVerify     func(args []string) siliconResult
+		wantRefused    bool
+		wantBackendOK  bool
+		wantVacuous    bool
+	}
+
+	readVprFromArgs := func(args []string) string {
+		for _, a := range args {
+			if strings.HasSuffix(a, ".vpr") {
+				for i := 0; i+1 < len(args); i++ {
+					if args[i] == "-v" && strings.HasSuffix(args[i+1], ":/work") {
+						hostDir := strings.TrimSuffix(args[i+1], ":/work")
+						if b, err := os.ReadFile(filepath.Join(hostDir, filepath.Base(a))); err == nil {
+							return string(b)
+						}
+					}
+				}
+			}
+		}
+		return ""
+	}
+
+	mockProbeByContent := func(args []string, vpr, skipMethod string) (siliconResult, bool) {
+		if !strings.Contains(vpr, "assert false") {
+			return siliconResult{}, false
+		}
+		base := "check.vpr"
+		for _, a := range args {
+			if strings.HasSuffix(a, ".vpr") {
+				base = filepath.Base(a)
+			}
+		}
+		var lines []string
+		curMethod := ""
+		for idx, l := range strings.Split(vpr, "\n") {
+			if strings.HasPrefix(l, "method ") {
+				curMethod = probeMethodName(l)
+			}
+			if strings.TrimSpace(l) == "assert false" && (skipMethod == "" || curMethod != skipMethod) {
+				lines = append(lines, "  [0] Assert might fail. Assertion false might not hold. ("+base+"@"+strconv.Itoa(idx+1)+".3--"+strconv.Itoa(idx+1)+".15)")
+			}
+		}
+		return siliconResult{code: 1, text: "Silicon found errors:\n" + strings.Join(lines, "\n") + "\n"}, true
+	}
+
+	cases := []verdictCase{
+		{
+			name: "clean_verified",
+			src:  "package p\n\n// @ ensures res0 == x\nfunc Id(x int) int { return x }\n",
+			mockVerify: func(args []string) siliconResult {
+				if res, ok := mockProbeByContent(args, readVprFromArgs(args), ""); ok {
+					return res
+				}
+				return siliconResult{code: 0, text: "Silicon finished verification successfully.\n"}
+			},
+			wantBackendOK: true,
+		},
+		{
+			name: "sugar_and_nospace_comment",
+			src:  "package p\n\ntype C struct{ n int }\n\n//@ requires owns(c.n)\n//@ ensures owns(c.n) && c.n == old(c.n)\nfunc Keep(c *C) {}\n",
+			mockVerify: func(args []string) siliconResult {
+				vpr := readVprFromArgs(args)
+				// Reject if owns() was not desugared into acc() (proves -report uses translatePackageDo).
+				if strings.Contains(vpr, "owns(") {
+					return siliconResult{code: 1, text: "Silicon found 1 error:\n  [0] Typechecker error: undeclared owns (check.vpr@1.1--1.1)\n"}
+				}
+				if res, ok := mockProbeByContent(args, vpr, ""); ok {
+					return res
+				}
+				return siliconResult{code: 0, text: "Silicon finished verification successfully.\n"}
+			},
+			wantBackendOK: true,
+		},
+		{
+			name:        "refused_recover",
+			src:         "package p\n\nfunc Bad() { _ = recover() }\n",
+			wantRefused: true,
+		},
+		{
+			name: "backend_failed",
+			src:  "package p\n\n// @ ensures res0 == x+1\nfunc Bad(x int) int { return x }\n",
+			mockVerify: func(args []string) siliconResult {
+				if res, ok := mockProbeByContent(args, readVprFromArgs(args), ""); ok {
+					return res
+				}
+				return siliconResult{code: 1, text: "Silicon found 1 error:\n  [0] Postcondition of Bad might not hold. (check.vpr@10.1--10.1)\n"}
+			},
+			wantBackendOK: false,
+		},
+		{
+			name: "vacuous_contract",
+			src:  "package p\n\n// @ requires false\n// @ ensures res0 == 42\nfunc Vac(x int) int { return x }\n",
+			mockVerify: func(args []string) siliconResult {
+				if res, ok := mockProbeByContent(args, readVprFromArgs(args), "Vac"); ok {
+					return res
+				}
+				return siliconResult{code: 0, text: "Silicon finished verification successfully.\n"}
+			},
+			wantBackendOK: true,
+			wantVacuous:   true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			gnoPath := filepath.Join(dir, "a.gno")
+			if err := os.WriteFile(gnoPath, []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tc.mockVerify != nil {
+				runProver = tc.mockVerify
+			}
+
+			// 1. CLI single-target path.
+			var cliRep jsonReport
+			var cliRC int
+			captureStdoutVerdict(func() {
+				cliRep, cliRC = runSingleTarget(singleTargetOpts{
+					input:   gnoPath,
+					out:     filepath.Join(t.TempDir(), "cli.vpr"),
+					verify:  true,
+					vacuity: true,
+				})
+			})
+
+			// 2. Incremental path (same pass/fail/refuse/vacuous decision).
+			var incRep jsonReport
+			var incRC int
+			captureStdoutVerdict(func() {
+				incRep, incRC = runSingleTarget(singleTargetOpts{
+					input:       gnoPath,
+					out:         filepath.Join(t.TempDir(), "inc.vpr"),
+					verify:      true,
+					vacuity:     true,
+					incremental: true,
+				})
+			})
+
+			// 3. -report -check -vacuity path.
+			repOut := captureStdoutVerdict(func() {
+				report(dir, true, "", "", true, false)
+			})
+
+			// 4. LSP front-end path.
+			lspDiags := lspDiagnosticsFor("file://"+gnoPath, tc.src)
+			lspRefused := false
+			for _, d := range lspDiags {
+				if d.Code == "refusal" || d.Code == "translate_error" || d.Code == "selfcheck" {
+					lspRefused = true
+				}
+			}
+
+			// Check exact 4-way agreement.
+			if cliRC != incRC {
+				t.Errorf("CLI rc=%d != incremental rc=%d (cli=%s inc=%s)", cliRC, incRC, cliRep.Verdict, incRep.Verdict)
+			}
+			if tc.wantRefused {
+				if cliRep.Verdict != "refused" || incRep.Verdict != "refused" {
+					t.Errorf("expected refused, got cli=%s inc=%s", cliRep.Verdict, incRep.Verdict)
+				}
+				if !strings.Contains(repOut, "translated:  0") {
+					t.Errorf("-report did not refuse:\n%s", repOut)
+				}
+				if !lspRefused {
+					t.Errorf("LSP did not report refusal diagnostic: %+v", lspDiags)
+				}
+				return
+			}
+			if lspRefused {
+				t.Errorf("LSP unexpectedly reported refusal/error: %+v", lspDiags)
+			}
+			if !strings.Contains(repOut, "translated:  1") {
+				t.Errorf("-report failed to translate cleanly:\n%s", repOut)
+			}
+			if !tc.wantBackendOK {
+				if cliRC == 0 || incRC == 0 || cliRep.Verdict != "failed" || incRep.Verdict != "failed" {
+					t.Errorf("expected backend failure, got cli=(%d,%s) inc=(%d,%s)", cliRC, cliRep.Verdict, incRC, incRep.Verdict)
+				}
+				if !strings.Contains(repOut, "well-formed (verification failures") {
+					t.Errorf("-report did not report verification failure:\n%s", repOut)
+				}
+				return
+			}
+			if tc.wantVacuous {
+				if cliRC == 0 || incRC == 0 || cliRep.Verdict != "vacuous" || incRep.Verdict != "vacuous" {
+					t.Errorf("expected vacuous failure, got cli=(%d,%s) inc=(%d,%s)", cliRC, cliRep.Verdict, incRC, incRep.Verdict)
+				}
+				if strings.Contains(repOut, "every body can be run to its end") {
+					t.Errorf("-report missed vacuous contract:\n%s", repOut)
+				}
+				return
+			}
+			if cliRC != 0 || incRC != 0 || cliRep.Verdict != "verified" || incRep.Verdict != "experimental_pass" {
+				t.Errorf("expected clean pass, got cli=(%d,%s) inc=(%d,%s)", cliRC, cliRep.Verdict, incRC, incRep.Verdict)
+			}
+			if !strings.Contains(repOut, "well-formed (and verifies)") || !strings.Contains(repOut, "every body can be run to its end") {
+				t.Errorf("-report did not report verified + non-vacuous:\n%s", repOut)
+			}
+		})
+	}
 }
