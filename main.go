@@ -749,7 +749,23 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		vr.ProbesRun = true
 		vr.ContractsProbe = probePass
 		vr.BodiesProbe = probePass
-		probeText, probes := vacuityProbe(vpr, t.pureEmitted())
+		probeVpr := vpr
+		if ff := parseFuncFilter(funcFilterFlag); len(ff) > 0 {
+			filtered, kept, total := filterViperMethods(vpr, ff, true)
+			if len(kept) == 0 {
+				if !opts.structured {
+					fmt.Fprintf(os.Stderr, "-func filter matched 0 of %d methods\n", total)
+				}
+				vr.ContractsProbe = probeInconclusive
+				vr.BodiesProbe = probeInconclusive
+				vr.Backend = backendStatusFailed
+				rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+				vr.applyToJSONReport(&rep)
+				return rep, vr.exitCode()
+			}
+			probeVpr = filtered
+		}
+		probeText, probes := vacuityProbe(probeVpr, t.pureEmitted())
 		probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 		check(os.WriteFile(probePath, []byte(probeText), 0o644))
 		if cRC := reportVacuity(backendOutput(probePath, opts.z3dir), probes, preKind, nil); cRC != 0 {
@@ -757,10 +773,10 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 			vr.ContractsProbe = probeVacuous
 		}
 
-		npifVac, npifN, npifWhy := npifVacuity(t, target, opts.z3dir, vpr)
+		npifVac, npifN, npifWhy := npifVacuity(t, target, opts.z3dir, probeVpr)
 		npifReport = func() int { return reportNopanicIf(t, npifVac, npifN, npifWhy) }
 		bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
-		body = bodyVacuity(vpr, func(text string) string {
+		body = bodyVacuity(probeVpr, func(text string) string {
 			check(os.WriteFile(bodyPath, []byte(text), 0o644))
 			return backendOutput(bodyPath, opts.z3dir)
 		})

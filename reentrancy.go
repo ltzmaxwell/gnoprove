@@ -1102,10 +1102,12 @@ func (t *translator) freezeQuant(pre *[]string, indent, term string) (snap, ex, 
 		indent+"  "+c+" := 0",
 		indent+"}",
 	)
-	// A union term's own header guard is the capture's guard now: keeping
-	// it would ask permission to a local, not the cells the term names.
+	// A union or struct-value term's own header guard is the capture's guard
+	// now: keeping it would ask permission to a local, not the cells the term names.
 	guard := "perm(" + base + ".slice_arr) > none && perm(" + base + ".slice_off) > none && perm(" + base + ".slice_len) > none && perm(" + base + ".slice_cap) > none ==> "
 	frozen := strings.Replace(term, guard, "", 1)
+	anyGuard := sliceAnyHeaderGuard(base) + " ==> "
+	frozen = strings.Replace(frozen, anyGuard, "", 1)
 	for _, f := range []struct{ field, name string }{
 		{"arr", a}, {"off", o}, {"len", n}, {"cap", c},
 	} {

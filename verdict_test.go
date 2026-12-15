@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -645,4 +646,160 @@ func TestP23TwoWaysInAgree(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestP31FuncFilterVacuityAndStructSliceGuard pins the P3-1 fixes:
+//  1. -func + -vacuity probes only selected bodies (not excluded ones) while
+//     still probing excluded methods' contracts as assumed stubs.
+//  2. Struct-value slice fields use sliceAnyHeaderGuard on the else branch so
+//     zero-held slice fields don't fail exhale while partial headers fail safe.
+//  3. examples/aib-ibc/verify.sh takes paths from args/env, pins its commit
+//     hash, rejects mismatches, and runs -vacuity on every target.
+func TestP31FuncFilterVacuityAndStructSliceGuard(t *testing.T) {
+	t.Run("func_filter_scopes_body_probe_and_keeps_assume_probe", func(t *testing.T) {
+		oldProver := runProver
+		oldNoCache := noCache
+		oldFilter := funcFilterFlag
+		noCache = true
+		funcFilterFlag = "Good"
+		defer func() {
+			runProver = oldProver
+			noCache = oldNoCache
+			funcFilterFlag = oldFilter
+		}()
+
+		dir := t.TempDir()
+		gnoPath := filepath.Join(dir, "f.gno")
+		src := `package f
+
+// @ ensures res0 == 1
+func Good() int { return 1 }
+
+// @ ensures res0 == 2
+func Bad() int { return 9 }
+`
+		if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var sawVac, sawBody string
+		failAllAsserts := func(text, base string) siliconResult {
+			var lines []string
+			for idx, l := range strings.Split(text, "\n") {
+				if strings.TrimSpace(l) == "assert false" {
+					lines = append(lines, "  [0] Assert might fail. Assertion false might not hold. ("+base+"@"+strconv.Itoa(idx+1)+".3--"+strconv.Itoa(idx+1)+".15)")
+				}
+			}
+			return siliconResult{code: 1, text: "Silicon found errors:\n" + strings.Join(lines, "\n") + "\n"}
+		}
+		runProver = func(args []string) siliconResult {
+			for i, a := range args {
+				if a == "-v" && i+1 < len(args) {
+					hostDir := strings.SplitN(args[i+1], ":", 2)[0]
+					base := filepath.Base(args[len(args)-1])
+					data, err := os.ReadFile(filepath.Join(hostDir, base))
+					if err != nil {
+						return siliconResult{code: 1, text: err.Error()}
+					}
+					text := string(data)
+					switch {
+					case strings.HasSuffix(base, ".vac.vpr"):
+						sawVac = text
+						return failAllAsserts(text, base)
+					case strings.HasSuffix(base, ".body.vpr"):
+						sawBody = text
+						return failAllAsserts(text, base)
+					default:
+						return siliconResult{code: 0, text: "Silicon finished verification successfully.\n"}
+					}
+				}
+			}
+			return siliconResult{code: 1, text: "no mount"}
+		}
+
+		vprPath := filepath.Join(dir, "f.vpr")
+		var rep jsonReport
+		var rc int
+		out := captureStdoutVerdict(func() {
+			rep, rc = runSingleTarget(singleTargetOpts{
+				input:   gnoPath,
+				out:     vprPath,
+				verify:  true,
+				vacuity: true,
+			})
+		})
+		if rc != 0 || rep.Verdict != "verified" {
+			t.Fatalf("expected filtered pass, got rc=%d verdict=%q\n%s", rc, rep.Verdict, out)
+		}
+		if !strings.Contains(sawVac, "method Bad__vprobe_assume") {
+			t.Errorf("expected excluded Bad to get an assume vacuity probe in .vac.vpr:\n%s", sawVac)
+		}
+		_, bodyProbes := bodyProbe(sawBody)
+		if len(bodyProbes) != 1 || bodyProbes[0].name != "Good" {
+			t.Errorf("expected body probe only for Good, got %+v", bodyProbes)
+		}
+	})
+
+	t.Run("struct_value_slice_field_uses_any_header_guard", func(t *testing.T) {
+		dir := t.TempDir()
+		gnoPath := filepath.Join(dir, "p.gno")
+		src := `package p
+
+type Packet struct {
+	Items []int
+}
+
+// @ ensures res0 == 1
+func Emit(pkt Packet, cb func()) int {
+	cb()
+	return 1
+}
+`
+		if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		vpr, tr, err := translatePackage([]string{gnoPath}, false)
+		if err != nil {
+			t.Fatalf("translate: %v", err)
+		}
+		if len(tr.errs) > 0 {
+			t.Fatalf("unexpected refusals: %v", tr.errs)
+		}
+		wantGuard := "(perm(pkt.Packet_v_Items.slice_arr) > none || perm(pkt.Packet_v_Items.slice_off) > none || perm(pkt.Packet_v_Items.slice_len) > none || perm(pkt.Packet_v_Items.slice_cap) > none)"
+		if !strings.Contains(vpr, wantGuard) {
+			t.Errorf("expected struct-value slice field else branch to use any-header guard %q:\n%s", wantGuard, vpr)
+		}
+	})
+
+	t.Run("aib_verify_script_pins_commit_and_requires_args", func(t *testing.T) {
+		data, err := os.ReadFile("examples/aib-ibc/verify.sh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		script := string(data)
+		if strings.Contains(script, "/Users/") {
+			t.Errorf("examples/aib-ibc/verify.sh still contains a machine-specific /Users/ path")
+		}
+		if !strings.Contains(script, "AIB_COMMIT=") || !strings.Contains(script, "rev-parse HEAD") {
+			t.Errorf("examples/aib-ibc/verify.sh must pin AIB_COMMIT and verify git rev-parse HEAD")
+		}
+		if !strings.Contains(script, "-verify -vacuity") {
+			t.Errorf("examples/aib-ibc/verify.sh must run -verify -vacuity on every target")
+		}
+		// Missing args -> exit 2.
+		cmd := exec.Command("sh", "examples/aib-ibc/verify.sh")
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
+		if err := cmd.Run(); err == nil {
+			t.Fatalf("expected non-zero exit when paths are omitted")
+		} else if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 {
+			t.Errorf("expected exit 2 on missing args, got %v", err)
+		}
+		// Wrong commit -> exit 1.
+		badDir := t.TempDir()
+		cmd2 := exec.Command("sh", "examples/aib-ibc/verify.sh", badDir, badDir)
+		if err := cmd2.Run(); err == nil {
+			t.Fatalf("expected non-zero exit on non-matching commit directory")
+		} else if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
+			t.Errorf("expected exit 1 on commit mismatch, got %v", err)
+		}
+	})
 }

@@ -340,8 +340,8 @@ method valueRecvDeep() returns (res0: Int)
   tmp3 := v.w_Deep_v_S
   w_Deep_WriteDeep(v)
   slot_reentry()
-  exhale (tmp3 != null ==> (forall hq0: Int :: { aloc(tmp3.slice_arr, hq0) } tmp3.slice_off <= hq0 && hq0 < tmp3.slice_off + tmp3.slice_cap ==> aloc(tmp3.slice_arr, hq0).elem_Ref != null ==> (acc(aloc(tmp3.slice_arr, hq0).elem_Ref.map_Str_Int)))) // a call with no contract can change this
-  inhale (tmp3 != null ==> (forall hq0: Int :: { aloc(tmp3.slice_arr, hq0) } tmp3.slice_off <= hq0 && hq0 < tmp3.slice_off + tmp3.slice_cap ==> aloc(tmp3.slice_arr, hq0).elem_Ref != null ==> (acc(aloc(tmp3.slice_arr, hq0).elem_Ref.map_Str_Int)))) // a call with no contract can change this
+  exhale (tmp3 != null ==> (perm(tmp3.slice_arr) > none || perm(tmp3.slice_off) > none || perm(tmp3.slice_len) > none || perm(tmp3.slice_cap) > none) ==> (forall hq0: Int :: { aloc(tmp3.slice_arr, hq0) } tmp3.slice_off <= hq0 && hq0 < tmp3.slice_off + tmp3.slice_cap ==> aloc(tmp3.slice_arr, hq0).elem_Ref != null ==> (acc(aloc(tmp3.slice_arr, hq0).elem_Ref.map_Str_Int)))) // a call with no contract can change this
+  inhale (tmp3 != null ==> (perm(tmp3.slice_arr) > none || perm(tmp3.slice_off) > none || perm(tmp3.slice_len) > none || perm(tmp3.slice_cap) > none) ==> (forall hq0: Int :: { aloc(tmp3.slice_arr, hq0) } tmp3.slice_off <= hq0 && hq0 < tmp3.slice_off + tmp3.slice_cap ==> aloc(tmp3.slice_arr, hq0).elem_Ref != null ==> (acc(aloc(tmp3.slice_arr, hq0).elem_Ref.map_Str_Int)))) // a call with no contract can change this
   if (tmp3 != null) {
     if (perm(tmp3.slice_arr) > none && perm(tmp3.slice_off) > none && perm(tmp3.slice_len) > none && perm(tmp3.slice_cap) > none) {
       opqg8 := true
@@ -370,8 +370,8 @@ method valueRecvDeep() returns (res0: Int)
     exhale (tmp3 != null ==> (forall hq2: Int :: { aloc(opqh4, hq2) } opqh5 <= hq2 && hq2 < opqh5 + opqh7 ==> acc(aloc(opqh4, hq2).elem_Ref, opqP_opq_l9(opqs9, hq2)))) // a call with no contract can change this
     inhale (tmp3 != null ==> (forall hq2: Int :: { aloc(opqh4, hq2) } opqh5 <= hq2 && hq2 < opqh5 + opqh7 ==> acc(aloc(opqh4, hq2).elem_Ref, opqP_opq_l9(opqs9, hq2))))
   } else {
-    exhale (tmp3 != null ==> (forall hq2: Int :: { aloc(tmp3.slice_arr, hq2) } tmp3.slice_off <= hq2 && hq2 < tmp3.slice_off + tmp3.slice_cap ==> acc(aloc(tmp3.slice_arr, hq2).elem_Ref))) // a call with no contract can change this
-    inhale (tmp3 != null ==> (forall hq2: Int :: { aloc(tmp3.slice_arr, hq2) } tmp3.slice_off <= hq2 && hq2 < tmp3.slice_off + tmp3.slice_cap ==> acc(aloc(tmp3.slice_arr, hq2).elem_Ref)))
+    exhale (tmp3 != null ==> (perm(tmp3.slice_arr) > none || perm(tmp3.slice_off) > none || perm(tmp3.slice_len) > none || perm(tmp3.slice_cap) > none) ==> (forall hq2: Int :: { aloc(tmp3.slice_arr, hq2) } tmp3.slice_off <= hq2 && hq2 < tmp3.slice_off + tmp3.slice_cap ==> acc(aloc(tmp3.slice_arr, hq2).elem_Ref))) // a call with no contract can change this
+    inhale (tmp3 != null ==> (perm(tmp3.slice_arr) > none || perm(tmp3.slice_off) > none || perm(tmp3.slice_len) > none || perm(tmp3.slice_cap) > none) ==> (forall hq2: Int :: { aloc(tmp3.slice_arr, hq2) } tmp3.slice_off <= hq2 && hq2 < tmp3.slice_off + tmp3.slice_cap ==> acc(aloc(tmp3.slice_arr, hq2).elem_Ref)))
   }
   held10 := perm(m.map_Str_Int)
   exhale acc(m.map_Str_Int, held10) // opaque call: only private locals keep their facts

@@ -490,8 +490,8 @@ method viaSliceHolder() returns (res0: Int)
     exhale (tmp14 != null ==> (forall hq1: Int :: { aloc(opqh15, hq1) } opqh16 <= hq1 && hq1 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq1).elem_Int, opqP_opq_l20(opqs20, hq1)))) // a call with no contract can change this
     inhale (tmp14 != null ==> (forall hq1: Int :: { aloc(opqh15, hq1) } opqh16 <= hq1 && hq1 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq1).elem_Int, opqP_opq_l20(opqs20, hq1))))
   } else {
-    exhale (tmp14 != null ==> (forall hq1: Int :: { aloc(tmp14.slice_arr, hq1) } tmp14.slice_off <= hq1 && hq1 < tmp14.slice_off + tmp14.slice_cap ==> acc(aloc(tmp14.slice_arr, hq1).elem_Int))) // a call with no contract can change this
-    inhale (tmp14 != null ==> (forall hq1: Int :: { aloc(tmp14.slice_arr, hq1) } tmp14.slice_off <= hq1 && hq1 < tmp14.slice_off + tmp14.slice_cap ==> acc(aloc(tmp14.slice_arr, hq1).elem_Int)))
+    exhale (tmp14 != null ==> (perm(tmp14.slice_arr) > none || perm(tmp14.slice_off) > none || perm(tmp14.slice_len) > none || perm(tmp14.slice_cap) > none) ==> (forall hq1: Int :: { aloc(tmp14.slice_arr, hq1) } tmp14.slice_off <= hq1 && hq1 < tmp14.slice_off + tmp14.slice_cap ==> acc(aloc(tmp14.slice_arr, hq1).elem_Int))) // a call with no contract can change this
+    inhale (tmp14 != null ==> (perm(tmp14.slice_arr) > none || perm(tmp14.slice_off) > none || perm(tmp14.slice_len) > none || perm(tmp14.slice_cap) > none) ==> (forall hq1: Int :: { aloc(tmp14.slice_arr, hq1) } tmp14.slice_off <= hq1 && hq1 < tmp14.slice_off + tmp14.slice_cap ==> acc(aloc(tmp14.slice_arr, hq1).elem_Int)))
   }
   if (s != null) {
     if (perm(s.slice_arr) > none && perm(s.slice_off) > none && perm(s.slice_len) > none && perm(s.slice_cap) > none) {
