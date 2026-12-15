@@ -282,6 +282,7 @@ func (t *translator) noteRawDecls(text string) {
 // it does not recognise is passed through, so Viper stays available.
 func (t *translator) ghostDecl(src string) string {
 	if rest, ok := strings.CutPrefix(src, rawBlockMark); ok {
+		t.noteUserRawViper("raw block")
 		t.noteRawDecls(rest)
 		t.noteRawBlockPremise(rest)
 		return rest // verbatim Viper
@@ -330,8 +331,10 @@ func (t *translator) ghostDecl(src string) string {
 		return keep(t.ghostAssume(body, false))
 	}
 	// Passed through verbatim (a `function`/`predicate`/`domain` not in the ghost
-	// language): register the names it emits, so the model word never wins, and
-	// record any assumption-introducing keywords on PREMISES.
+	// language): register the names it emits, so the model word never wins,
+	// mark raw Viper usage for -strict-ai, and record any assumption-introducing
+	// keywords on PREMISES.
+	t.noteUserRawViper("raw block")
 	t.noteRawDecls(src)
 	t.noteRawBlockPremise(src)
 	return src
@@ -425,9 +428,10 @@ func (t *translator) signatureHead(head string) (name, params string, sc *specSc
 func (t *translator) ghostPredicate(src string) string {
 	// No body: an abstract predicate, standing for state this proof does not
 	// look inside -- an imported structure's own invariant, say.
-	head, body, hasBody := splitBraces(src[len("predicate "):])
+	after := strings.TrimSpace(src[len("predicate"):])
+	head, body, hasBody := splitBraces(after)
 	if !hasBody {
-		head = src[len("predicate "):]
+		head = after
 	}
 	name, params, sc, err := t.signatureHead(head)
 	if err != "" {
@@ -451,7 +455,7 @@ func (t *translator) ghostPredicate(src string) string {
 
 // ghostFunction translates `pure func F(x T) R <clauses> { body }`.
 func (t *translator) ghostFunction(src string) string {
-	rest := src[len("pure func "):]
+	rest := strings.TrimSpace(src[len("pure func"):])
 	head, body, ok := splitFunctionBody(rest)
 	if !ok {
 		// No body: a definitional function, pinned only by its
@@ -554,6 +558,7 @@ func (t *translator) ghostFunction(src string) string {
 	// A bodiless function's postconditions are taken on trust: a premise,
 	// but only one the proof reaches (listed once every body is translated).
 	if body == "" && slices.ContainsFunc(clauses, func(c string) bool { return strings.HasPrefix(c, "ensures") }) {
+		t.noteUserAssumedDecl("bodiless pure func " + name)
 		if pureOracleRuns(src) {
 			t.pureTested = append(t.pureTested, ident(name))
 		} else {
@@ -681,9 +686,9 @@ func assumeDeclSigKey(decl string) string {
 }
 
 func (t *translator) ghostAssume(src string, pure bool) string {
-	kw := "assume func "
+	kw := "assume func"
 	if pure {
-		kw = "assume pure func "
+		kw = "assume pure func"
 	}
 	src, flag, flagged, ferr := cutStubFlag(src)
 	if ferr != "" {
@@ -702,6 +707,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 				t.assumedVariadic = map[string]bool{}
 			}
 			t.assumedVariadic[name] = true
+			t.noteUserAssumedDecl("assume func " + name)
 			if oracleRuns(src) {
 				t.oracleChecked = append(t.oracleChecked, name)
 			} else {
@@ -912,6 +918,11 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	if !pure && fnObj != nil && fnObj.Pkg() == t.ti.pkg && !shimFuncs[fnObj.Name()] {
 		t.assumedSib[name], t.dynamic[name] = true, true
 	}
+	if pure {
+		t.noteUserAssumedDecl("assume pure func " + name)
+	} else {
+		t.noteUserAssumedDecl("assume func " + name)
+	}
 	switch {
 	case pure && len(clauses) == 0:
 		t.reads = append(t.reads, name)
@@ -970,7 +981,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 //	  requires acc(Mem(n), 1/2)
 //	  ensures  acc(Mem(n), 1/2)
 func (t *translator) ghostContract(src string) string {
-	rest := strings.TrimSpace(src[len("contract "):])
+	rest := strings.TrimSpace(src[len("contract"):])
 	closeAt := matchParen(rest)
 	if closeAt < 0 {
 		return t.ghostError(src, "expected a parameter list")

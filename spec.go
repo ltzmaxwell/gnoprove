@@ -145,18 +145,50 @@ func (t *translator) signatureOf(fd *gnolang.FuncDecl) *types.Signature {
 	return nil
 }
 
+// cutSpecKW splits a leading specification keyword followed by ASCII space,
+// tab, CR/LF, or end-of-string. Matching tabs prevents whitespace evasion
+// (e.g. `ensures\t[A, B]` falling through to verbatim Viper).
+func cutSpecKW(s, kw string) (string, bool) {
+	if !strings.HasPrefix(s, kw) {
+		return "", false
+	}
+	r := s[len(kw):]
+	if r == "" {
+		return "", true
+	}
+	if r[0] == ' ' || r[0] == '\t' || r[0] == '\r' || r[0] == '\n' {
+		return strings.TrimSpace(r), true
+	}
+	return "", false
+}
+
 // specClause translates one `// @` line. The keyword is passed through and
 // the expression after it is translated from Gno.
 func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl) string {
-	if rest, ok := strings.CutPrefix(line, "raw "); ok {
-		out := strings.TrimSpace(rest)
-		t.noteEmittedRawClause(out, fd)
-		return out // verbatim Viper, the escape hatch
+	if rest, ok := cutSpecKW(line, "raw"); ok {
+		if rest == "" {
+			t.specClauseErr(fd, line, "expected Viper text after raw")
+			return ""
+		}
+		if hasUnclosedBlockComment(rest) {
+			t.specClauseErr(fd, line, "unclosed block comment in raw clause")
+			return ""
+		}
+		t.noteUserRawViper("raw clause: " + rest)
+		t.noteEmittedRawClause(rest, fd)
+		return rest // verbatim Viper, the escape hatch
 	}
 	for _, kw := range []string{"requires", "ensures", "invariant", "preserves", "decreases"} {
-		rest, ok := strings.CutPrefix(line, kw+" ")
+		rest, ok := cutSpecKW(line, kw)
 		if !ok {
 			continue
+		}
+		if rest == "" {
+			if kw == "decreases" {
+				return "decreases"
+			}
+			t.specClauseErr(fd, line, "expected an expression after "+kw)
+			return ""
 		}
 		// `cb is NodeVisitor` binds a parameter to a callback contract, and
 		// with it the right to use whatever that callback captured: calling
@@ -240,10 +272,24 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 		}
 		return kw + " " + out
 	}
-	// Not a clause we know: leave it alone rather than mangle it, but inspect
-	// whatever Viper text is emitted so unchecked assumptions cannot bypass PREMISES.
+	// Not a clause we know: refuse unclosed block comments so a single line
+	// cannot comment out generated Viper, record raw usage for -strict-ai, and
+	// inspect whatever Viper text is emitted so unchecked assumptions stay on PREMISES.
+	if hasUnclosedBlockComment(line) {
+		t.specClauseErr(fd, line, "unclosed block comment in ghost clause")
+		return ""
+	}
+	t.noteUserRawViper("raw clause: " + line)
 	t.noteEmittedRawClause(line, fd)
 	return line
+}
+
+func (t *translator) specClauseErr(fd *gnolang.FuncDecl, line, msg string) {
+	if fd == nil {
+		t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: %s", strings.TrimSpace(line), msg))
+	} else {
+		t.errorf(fd.GetSpan(), "in `%s`: %s", strings.TrimSpace(line), msg)
+	}
 }
 
 // selfMark keeps a contract's clause on `self` out of C_call: `requires
@@ -851,8 +897,8 @@ const rawBlockMark = "\x00raw\n"
 // rawText strips the escape-hatch marker from a clause that is emitted
 // verbatim, so `raw` never reaches the output.
 func rawText(clause string) string {
-	if rest, ok := strings.CutPrefix(clause, "raw "); ok {
-		return strings.TrimSpace(rest)
+	if rest, ok := cutSpecKW(clause, "raw"); ok {
+		return rest
 	}
 	return clause
 }
@@ -862,9 +908,81 @@ var (
 	// `domain Name` declarations (not Viper's built-in `domain(m)` map operator).
 	rawAssumeKwRe  = regexp.MustCompile(`\b(assume|inhale|axiom)\b|\b(domain)\s+[A-Za-z_]`)
 	rawGotoRe      = regexp.MustCompile(`\bgoto\b`)
+	rawControlRe   = regexp.MustCompile(`\b(if|else|while)\b`)
 	rawEnsuresRe   = regexp.MustCompile(`\bensures\b`)
 	rawDeclHeadRe  = regexp.MustCompile(`^\s*(function|method)\s+([A-Za-z_][A-Za-z0-9_]*)`)
 )
+
+// hasUnclosedBlockComment reports whether s opens a /* comment without closing
+// it on the same snippet, or contains a stray */ that would close an enclosing
+// comment (outside string literals and // line comments).
+func hasUnclosedBlockComment(s string) bool {
+	inBlock := false
+	for i := 0; i < len(s); {
+		if inBlock {
+			if i+1 < len(s) && s[i] == '*' && s[i+1] == '/' {
+				inBlock = false
+				i += 2
+				continue
+			}
+			i++
+			continue
+		}
+		switch {
+		case s[i] == '"':
+			i++
+			for i < len(s) && s[i] != '"' {
+				if s[i] == '\\' && i+1 < len(s) {
+					i += 2
+					continue
+				}
+				i++
+			}
+			if i < len(s) {
+				i++
+			}
+		case i+1 < len(s) && s[i] == '/' && s[i+1] == '/':
+			for i < len(s) && s[i] != '\n' {
+				i++
+			}
+		case i+1 < len(s) && s[i] == '/' && s[i+1] == '*':
+			inBlock = true
+			i += 2
+		case i+1 < len(s) && s[i] == '*' && s[i+1] == '/':
+			return true
+		default:
+			i++
+		}
+	}
+	return inBlock
+}
+
+// hasUnbalancedBraces reports whether cleaned (comment/string-stripped) Viper
+// text has unmatched `{` or `}` braces (e.g. `if (false) {` on a single line).
+func hasUnbalancedBraces(cleaned string) bool {
+	depth := 0
+	for i := 0; i < len(cleaned); i++ {
+		switch cleaned[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth < 0 {
+				return true
+			}
+		}
+	}
+	return depth != 0
+}
+
+// hasRawInhaleExhale reports whether cleaned (comment/string-stripped) Viper
+// text contains a Viper inhale-exhale expression `[e1, e2]`. Indexing (`s[i]`),
+// map updates (`m[k := v]`), and generic type constructors (`Map[Int, Int]`)
+// are preceded by a non-keyword identifier, `)`, or `]`, whereas `[e1, e2]`
+// starts an expression (after start-of-string, operator, or keyword).
+func hasRawInhaleExhale(cleaned string) bool {
+	return !nopanicIndexBracketsOK(cleaned)
+}
 
 // stripViperComments removes // line comments, /* ... */ block comments, and
 // string literals from raw Viper text so keyword checks only inspect code.
@@ -934,7 +1052,7 @@ func rawBodilessEnsures(cleaned string) []rawBodilessDecl {
 	isWord := func(b byte) bool {
 		return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 	}
-	topKws := []string{"function", "method", "predicate", "domain", "field", "define"}
+	topKws := []string{"function", "method", "predicate", "domain", "field", "define", "adt", "import", "axiom"}
 	var starts []int
 	depth := 0
 	for i := 0; i < len(cleaned); i++ {
@@ -984,11 +1102,33 @@ func rawBodilessEnsures(cleaned string) []rawBodilessDecl {
 	return out
 }
 
+func (t *translator) inShippedSpeclib() bool {
+	return t.specModule != "" && !t.userSpecModules[t.specModule]
+}
+
+func (t *translator) noteUserRawViper(desc string) {
+	if t.inShippedSpeclib() {
+		return
+	}
+	if !slices.Contains(t.userRawViper, desc) {
+		t.userRawViper = append(t.userRawViper, desc)
+	}
+}
+
+func (t *translator) noteUserAssumedDecl(name string) {
+	if t.inShippedSpeclib() {
+		return
+	}
+	if !slices.Contains(t.userAssumedDecl, name) {
+		t.userAssumedDecl = append(t.userAssumedDecl, name)
+	}
+}
+
 func (t *translator) addPremiseOnce(p string) {
 	if !slices.Contains(t.premises, p) {
 		t.premises = append(t.premises, p)
 	}
-	if t.specModule != "" && !t.userSpecModules[t.specModule] {
+	if t.inShippedSpeclib() {
 		if t.shippedPremises == nil {
 			t.shippedPremises = map[string]bool{}
 		}
@@ -1043,6 +1183,20 @@ func (t *translator) noteEmittedViperPremises(who, out string) {
 		}
 		t.addPremiseOnce(fmt.Sprintf("%s: %s (raw goto)", who, summary))
 	}
+	if hasRawInhaleExhale(cleaned) {
+		summary := rawPremiseSummary(out, cleaned, func(l string) bool { return hasRawInhaleExhale(l) })
+		if summary == "" {
+			summary = "[..., ...]"
+		}
+		t.addPremiseOnce(fmt.Sprintf("%s: %s (raw inhale-exhale)", who, summary))
+	}
+	if who != "raw block" && (rawControlRe.MatchString(cleaned) || hasUnbalancedBraces(cleaned)) {
+		summary := rawPremiseSummary(out, cleaned, func(l string) bool { return rawControlRe.MatchString(l) || hasUnbalancedBraces(l) })
+		if summary == "" {
+			summary = "control-flow"
+		}
+		t.addPremiseOnce(fmt.Sprintf("%s: %s (raw control-flow)", who, summary))
+	}
 }
 
 // noteRawBlockPremise records any assumption-introducing construct in a
@@ -1093,13 +1247,13 @@ func opensClause(line string) bool {
 		return true
 	}
 	for _, kw := range []string{
-		"requires ", "ensures ", "invariant ", "preserves ", "decreases ", "raw ",
-		"fold ", "unfold ", "assert ", "assume ", "inhale ", "exhale ",
+		"requires", "ensures", "invariant", "preserves", "decreases", "raw",
+		"fold", "unfold", "assert", "assume", "inhale", "exhale",
 		// `after <stmt>` is a statement of its own, placed once the
 		// statement below it has read its operands.
-		"after ", "slot ", "label ", "nopanic ",
+		"after", "slot", "label", "nopanic",
 	} {
-		if strings.HasPrefix(line, kw) {
+		if _, ok := cutSpecKW(line, kw); ok {
 			return true
 		}
 	}

@@ -185,22 +185,63 @@ func reWord(name string) *regexp.Regexp {
 // other method head is reported too: one with a body and no clause is
 // not proved to terminate, and a bodiless stub has nothing to check.
 func measuresOf(vpr string) []string {
-	src := reComment.ReplaceAllString(vpr, "")
-	heads := reDeclHead.FindAllStringSubmatchIndex(src, -1)
+	cleaned := stripViperComments(vpr)
+	isWord := func(b byte) bool {
+		return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+	}
+	topKws := []string{"method", "function", "predicate", "field", "domain", "define", "adt", "import", "axiom"}
+	var starts []int
+	depth := 0
+	for i := 0; i < len(cleaned); i++ {
+		switch cleaned[i] {
+		case '{':
+			depth++
+			continue
+		case '}':
+			if depth > 0 {
+				depth--
+			}
+			continue
+		}
+		if depth != 0 || (i > 0 && isWord(cleaned[i-1])) {
+			continue
+		}
+		for _, kw := range topKws {
+			if strings.HasPrefix(cleaned[i:], kw) {
+				end := i + len(kw)
+				if end == len(cleaned) || !isWord(cleaned[end]) {
+					starts = append(starts, i)
+					i = end - 1
+					break
+				}
+			}
+		}
+	}
+
 	var out []string
 	bodies := map[string]string{}
+	unprovedFn := map[string]bool{}
 	var bare []string // bodied functions with no clause; verdict waits on the call graph
 	bodiless := 0
-	for i, m := range heads {
-		end := len(src)
-		if i+1 < len(heads) {
-			end = heads[i+1][0]
+	for idx, st := range starts {
+		end := len(cleaned)
+		if idx+1 < len(starts) {
+			end = starts[idx+1]
 		}
-		isFunc := src[m[2]:m[3]] == "function"
-		name := src[m[4]:m[5]]
-		rest := src[m[1]:end]
-		head, ok := methodHead(rest)
-		if !ok {
+		chunk := strings.TrimSpace(cleaned[st:end])
+		m := rawDeclHeadRe.FindStringSubmatchIndex(chunk)
+		if m == nil {
+			continue
+		}
+		// Must be a signature `method/function Name(`
+		afterName := strings.TrimSpace(chunk[m[5]:])
+		if !strings.HasPrefix(afterName, "(") {
+			continue
+		}
+		isFunc := chunk[m[2]:m[3]] == "function"
+		name := chunk[m[4]:m[5]]
+		headText, bodyText, hasBody := splitViperDeclBody(chunk)
+		if !hasBody {
 			if isFunc {
 				bodiless++
 			} else {
@@ -209,11 +250,18 @@ func measuresOf(vpr string) []string {
 			continue
 		}
 		if isFunc {
-			bodies[name] = bodyOf(strings.Split(rest, "\n")[len(head):])
+			bodies[name] = bodyText
 		}
 		verdict := ""
-		for _, line := range head {
-			r, ok := strings.CutPrefix(strings.TrimSpace(line), "decreases")
+		// Extract decreases from contract clauses after the signature's closing `)`.
+		clauseArea := headText
+		if open := strings.IndexByte(headText, '('); open >= 0 {
+			if cl := matchParen(headText[open:]); cl >= 0 {
+				clauseArea = headText[open+cl+1:]
+			}
+		}
+		for _, line := range strings.Split(clauseArea, "\n") {
+			r, ok := cutSpecKW(strings.TrimSpace(line), "decreases")
 			if !ok {
 				continue
 			}
@@ -224,6 +272,11 @@ func measuresOf(vpr string) []string {
 			break
 		}
 		switch {
+		case verdict == "_" || verdict == "*":
+			out = append(out, name+": "+decreasesWild)
+			if isFunc {
+				unprovedFn[name] = true
+			}
 		case verdict != "":
 			out = append(out, name+": "+verdict)
 		case isFunc:
@@ -242,6 +295,11 @@ func measuresOf(vpr string) []string {
 	}
 	for _, f := range bare {
 		if reaches(calls, f) {
+			unprovedFn[f] = true
+		}
+	}
+	for _, f := range bare {
+		if reachesAny(calls, f, unprovedFn) {
 			out = append(out, f+": "+fnRecursive)
 		} else {
 			out = append(out, f+": "+fnFlat)
@@ -252,6 +310,51 @@ func measuresOf(vpr string) []string {
 		out = append(out, fmt.Sprintf("%d bodiless %s (uninterpreted, nothing runs)", bodiless, plural(bodiless, "function")))
 	}
 	return out
+}
+
+// splitViperDeclBody splits a top-level Viper `method` or `function` chunk
+// (already stripped of comments/strings and isolated from subsequent top-level
+// declarations) into its header+clauses and body. Because Viper has no brace
+// expressions that end a clause, a bodied declaration ends with a balanced `{ ... }`.
+func splitViperDeclBody(chunk string) (head, body string, hasBody bool) {
+	trimmed := strings.TrimRight(chunk, " \t\r\n;")
+	if !strings.HasSuffix(trimmed, "}") {
+		return trimmed, "", false
+	}
+	depth := 0
+	for i := len(trimmed) - 1; i >= 0; i-- {
+		switch trimmed[i] {
+		case '}':
+			depth++
+		case '{':
+			depth--
+			if depth == 0 {
+				return trimmed[:i], trimmed[i+1 : len(trimmed)-1], true
+			}
+		}
+	}
+	return trimmed, "", false
+}
+
+// reachesAny reports whether f is in targets or transitively calls any function in targets.
+func reachesAny(calls map[string][]string, f string, targets map[string]bool) bool {
+	if targets[f] {
+		return true
+	}
+	seen := map[string]bool{f: true}
+	stack := append([]string{}, calls[f]...)
+	for len(stack) > 0 {
+		g := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if targets[g] {
+			return true
+		}
+		if !seen[g] {
+			seen[g] = true
+			stack = append(stack, calls[g]...)
+		}
+	}
+	return false
 }
 
 // bodyOf is a declaration's body lines, cut at the next top-level
@@ -307,9 +410,10 @@ func methodHead(rest string) ([]string, bool) {
 var reTopDecl = regexp.MustCompile(`^(method|function|predicate|field|domain|define|adt)\b`)
 
 const (
-	oneStep = "(no measure: terminates in one step)"
-	noProof = "NO TERMINATION PROOF (no decreases clause; proved only if it returns)"
-	noBody  = "no body, so nothing checks it terminates (an assumed or external stub)"
+	oneStep       = "(no measure: terminates in one step)"
+	noProof       = "NO TERMINATION PROOF (no decreases clause; proved only if it returns)"
+	decreasesWild = "NO TERMINATION PROOF (decreases wildcard does not prove termination)"
+	noBody        = "no body, so nothing checks it terminates (an assumed or external stub)"
 
 	fnFlat      = "terminates (not recursive, no measure needed)"
 	fnRecursive = "NO TERMINATION PROOF (recursive, no decreases clause; an unsound axiom if it does not terminate)"

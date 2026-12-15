@@ -301,40 +301,83 @@ var preludeBodilessFuncs = map[string]bool{
 	"viewInt": true, "viewBool": true, "viewStr": true, "viewRef": true,
 }
 
+// startsTopViperKeyword reports whether trimmed begins a top-level Viper
+// declaration regardless of leading indentation (used when scanning at brace
+// depth 0 so indented raw ghost declarations cannot hide from vacuity).
+func startsTopViperKeyword(trimmed string) bool {
+	if trimmed == "" {
+		return true
+	}
+	for _, kw := range []string{"method", "field", "function", "predicate", "domain", "adt", "import", "define"} {
+		if _, ok := cutSpecKW(trimmed, kw); ok {
+			return true
+		}
+	}
+	return strings.HasPrefix(trimmed, "//")
+}
+
 // assumedPureFunctionDecls finds top-level bodiless `function` declarations
 // with `ensures` (i.e. `assume pure func` contracts), excluding prelude view
-// helpers.
+// helpers. Tracks brace depth so indented top-level declarations are probed
+// while functions nested inside `domain { ... }` blocks are skipped.
 func assumedPureFunctionDecls(vpr string) []assumedPureFn {
 	var out []assumedPureFn
 	lines := strings.Split(vpr, "\n")
+	depth := 0
+	inBlock := false
+	updateDepth := func(l string) {
+		code := stripComment(l, &inBlock)
+		for k := 0; k < len(code); k++ {
+			switch code[k] {
+			case '{':
+				depth++
+			case '}':
+				if depth > 0 {
+					depth--
+				}
+			}
+		}
+	}
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
-		if !strings.HasPrefix(line, "function ") {
+		if depth != 0 {
+			updateDepth(line)
 			continue
 		}
-		open := strings.IndexByte(line, '(')
+		trimmedLine := strings.TrimSpace(line)
+		restFn, ok := cutSpecKW(trimmedLine, "function")
+		if !ok || restFn == "" {
+			updateDepth(line)
+			continue
+		}
+		open := strings.IndexByte(restFn, '(')
 		if open < 0 {
+			updateDepth(line)
 			continue
 		}
-		closeAt := closeParen(line, open+1)
+		closeAt := closeParen(restFn, open+1)
 		if closeAt <= open {
+			updateDepth(line)
 			continue
 		}
-		name := strings.TrimSpace(line[len("function "):open])
+		name := strings.TrimSpace(restFn[:open])
 		if preludeBodilessFuncs[name] {
+			updateDepth(line)
 			continue
 		}
-		after := strings.TrimSpace(line[closeAt:])
+		after := strings.TrimSpace(restFn[closeAt:])
 		if !strings.HasPrefix(after, ":") {
+			updateDepth(line)
 			continue
 		}
 		retType := strings.TrimSpace(strings.TrimPrefix(after, ":"))
 		if retType == "" || strings.Contains(retType, "{") {
+			updateDepth(line)
 			continue
 		}
 		var paramNames []string
 		validParams := true
-		for _, p := range splitViperList(line[open+1 : closeAt-1]) {
+		for _, p := range splitViperList(restFn[open+1 : closeAt-1]) {
 			pname, _, cut := strings.Cut(p, ":")
 			if !cut {
 				validParams = false
@@ -343,8 +386,10 @@ func assumedPureFunctionDecls(vpr string) []assumedPureFn {
 			paramNames = append(paramNames, strings.TrimSpace(pname))
 		}
 		if !validParams {
+			updateDepth(line)
 			continue
 		}
+		updateDepth(line)
 		var reqs []string
 		hasEns, hasBody, keepReq := false, false, false
 		for j := i + 1; j < len(lines); j++ {
@@ -352,10 +397,11 @@ func assumedPureFunctionDecls(vpr string) []assumedPureFn {
 			trimmed := strings.TrimSpace(next)
 			if strings.HasPrefix(trimmed, "{") {
 				hasBody = true
+				updateDepth(next)
 				i = j
 				break
 			}
-			if startsDeclaration(next) {
+			if startsDeclaration(next) || (depth == 0 && startsTopViperKeyword(trimmed)) {
 				i = j - 1
 				break
 			}
@@ -373,12 +419,13 @@ func assumedPureFunctionDecls(vpr string) []assumedPureFn {
 					reqs = append(reqs, next)
 				}
 			}
+			updateDepth(next)
 			i = j
 		}
 		if !hasBody && hasEns {
 			out = append(out, assumedPureFn{
 				name:       name,
-				params:     line[open:closeAt],
+				params:     restFn[open:closeAt],
 				retType:    retType,
 				paramNames: paramNames,
 				requires:   reqs,

@@ -139,6 +139,7 @@ func translatePackageDo(paths []string, safety bool) (string, *translator, error
 	t.nopanicCheckRaw(vpr)
 	t.nopanicCheckGhost(vpr)
 	t.nopanicCheckSpec()
+	t.vprMeasures = measuresOf(vpr)
 	t.errs = append(t.errs, guardErrs...)
 	return vpr, t, nil
 }

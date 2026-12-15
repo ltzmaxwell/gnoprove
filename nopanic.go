@@ -1219,11 +1219,11 @@ func nopanicRawForm(text string) (callee string, call, ok bool) {
 // text is Viper the author wrote rather than a ghost statement.
 func rawGhostClause(clause string) bool {
 	c := strings.TrimSpace(clause)
-	if strings.HasPrefix(c, "raw ") {
+	if _, ok := cutSpecKW(c, "raw"); ok {
 		return true
 	}
-	for _, kw := range []string{"after ", "label ", "invariant ", "decreases ", "fold ", "unfold ", "assert ", "assume ", "inhale ", "exhale "} {
-		if strings.HasPrefix(c, kw) {
+	for _, kw := range []string{"after", "label", "invariant", "decreases", "fold", "unfold", "assert", "assume", "inhale", "exhale"} {
+		if _, ok := cutSpecKW(c, kw); ok {
 			return false
 		}
 	}
@@ -1450,7 +1450,7 @@ func nopanicIndexBracketsOK(s string) bool {
 			k--
 		}
 		switch s[k+1 : j+1] {
-		case "requires", "ensures", "invariant", "decreases", "assert", "fold", "unfold", "assume", "inhale", "exhale":
+		case "requires", "ensures", "invariant", "decreases", "assert", "fold", "unfold", "assume", "inhale", "exhale", "in", "then", "else":
 			return false
 		}
 	}
@@ -1588,7 +1588,14 @@ func (t *translator) nopanicCheckRaw(vpr string) {
 	t.nopanicVpr = vprDecls(vpr)
 	seen := map[string]bool{}
 	for _, l := range t.nopanicLines {
-		if !l.raw || strings.TrimSpace(l.text) == "" {
+		if strings.TrimSpace(l.text) == "" {
+			continue
+		}
+		if !nopanicIndexBracketsOK(stripViperComments(l.text)) {
+			t.errorf(l.span, "nopanic: inhale-exhale expression in %s is unsupported", l.who)
+			continue
+		}
+		if !l.raw {
 			continue
 		}
 		key := fmt.Sprintf("%s:%d:%s", l.who, l.span.Pos.Line, l.text)

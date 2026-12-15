@@ -2250,7 +2250,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 			out = t.nopanicGuardClause(out, fd)
 		}
 		if strings.TrimSpace(out) != "" {
-			if strings.HasPrefix(clause, "preserves ") {
+			if _, isPres := cutSpecKW(clause, "preserves"); isPres {
 				for _, part := range strings.Split(out, "\n") {
 					if p := strings.TrimSpace(part); p != "" {
 						kept = append(kept, p)
@@ -2268,6 +2268,15 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		}
 	}
 	author = kept
+	prevMethodDecreases := t.methodDecreases
+	t.methodDecreases = false
+	for _, c := range author {
+		if _, ok := cutSpecKW(strings.TrimSpace(c), "decreases"); ok {
+			t.methodDecreases = true
+			break
+		}
+	}
+	defer func() { t.methodDecreases = prevMethodDecreases }()
 	formals := map[string]bool{}
 	for _, f := range append(append([]gnolang.FieldTypeExpr(nil), fd.Recv), fd.Type.Params...) {
 		if f.Name != "" && f.Name != "_" {

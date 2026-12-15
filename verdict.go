@@ -149,6 +149,7 @@ type verdictRecord struct {
 	ReadsCount      int      `json:"reads_count,omitempty"`
 	CallbacksCount  int      `json:"callbacks_count,omitempty"`
 	RefusedCount    int      `json:"refused_count,omitempty"`
+	Measures        []string `json:"measures,omitempty"`
 }
 
 // newVerdictRecord initializes a verdictRecord from a completed translation
@@ -156,13 +157,14 @@ type verdictRecord struct {
 func newVerdictRecord(t *translator, funcFilter string, safety, gate, excerpt bool) verdictRecord {
 	var emitted []string
 	dropped := 0
-	var premises, tested, lean []string
+	var premises, tested, lean, measures []string
 	var assumed, reads, callbacks, refused int
 	if t != nil {
 		emitted = t.emitted
 		dropped = len(t.dropped)
 		premises, tested = splitPremises(t.premises, t.oracleChecked)
 		lean = append([]string{}, t.leanChecked...)
+		measures = append([]string{}, t.vprMeasures...)
 		assumed = len(t.assumed)
 		reads = len(t.reads)
 		callbacks = len(t.bindings)
@@ -193,6 +195,7 @@ func newVerdictRecord(t *translator, funcFilter string, safety, gate, excerpt bo
 		ReadsCount:       reads,
 		CallbacksCount:   callbacks,
 		RefusedCount:     refused,
+		Measures:         measures,
 	}
 }
 
@@ -236,6 +239,7 @@ func verdictRecordFromCert(c *cert, verified bool) verdictRecord {
 		ReadsCount:       len(r.Reads),
 		CallbacksCount:   len(r.Callbacks),
 		RefusedCount:     len(r.Refused),
+		Measures:         append([]string{}, r.Measures...),
 	}
 }
 
@@ -407,6 +411,15 @@ func (v verdictRecord) certVerdict() (string, string) {
 	}
 	if n := v.RefusedCount; n > 0 {
 		costs = append(costs, fmt.Sprintf("%d constructs refused", n))
+	}
+	var unprovedRec int
+	for _, m := range v.Measures {
+		if strings.Contains(m, fnRecursive) || strings.Contains(m, decreasesWild) {
+			unprovedRec++
+		}
+	}
+	if unprovedRec > 0 {
+		costs = append(costs, fmt.Sprintf("%d unproved recursive/wildcard termination %s", unprovedRec, plural(unprovedRec, "claim")))
 	}
 	if len(costs) == 0 && !v.Excerpt && !v.SafetyOnly && !v.Experimental {
 		return verdictProved, count + ", nothing assumed" + tail

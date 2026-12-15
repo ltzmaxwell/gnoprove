@@ -961,22 +961,52 @@ func ghostKeyword(text string) string {
 func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string, bool) {
 	// `after <stmt>` is an ordinary ghost statement with a placement mark.
 	// Translate what follows, and keep the mark for block() to act on.
-	if rest, ok := strings.CutPrefix(clause, "after "); ok {
-		return "after " + t.ghostStmt(strings.TrimSpace(rest), fd), true
+	if rest, ok := cutSpecKW(clause, "after"); ok {
+		if rest == "" {
+			t.errorf(fd.GetSpan(), "in `%s`: expected a ghost statement after after", clause)
+			return "", false
+		}
+		return "after " + t.ghostStmt(rest, fd), true
+	}
+	// `raw <viper>` is the explicit escape hatch; forbid unclosed block
+	// comments so a single line cannot comment out the generated method body.
+	// Raw control-flow / unbalanced braces remain allowed under explicit `raw`
+	// (recorded on PREMISES and rejected by -strict-ai).
+	if rest, ok := cutSpecKW(clause, "raw"); ok {
+		if rest == "" {
+			t.errorf(fd.GetSpan(), "in `%s`: expected Viper statement after raw", clause)
+			return "", false
+		}
+		if hasUnclosedBlockComment(rest) {
+			t.errorf(fd.GetSpan(), "in `%s`: unclosed block comment in raw ghost statement", clause)
+			return "", false
+		}
+		t.noteUserRawViper("raw stmt: " + rest)
+		return rest, false
 	}
 	// `label L` names this point for old[L](e) further down.
-	if l, ok := strings.CutPrefix(clause, "label "); ok {
-		if l = strings.TrimSpace(l); token.IsIdentifier(l) {
+	if l, ok := cutSpecKW(clause, "label"); ok {
+		if l == "" {
+			t.errorf(fd.GetSpan(), "in `%s`: expected a label name", clause)
+			return "", false
+		}
+		if token.IsIdentifier(l) {
 			return "label " + l, false
 		}
 	}
-	for _, kw := range []string{"invariant ", "decreases ", "fold ", "unfold ", "assert ", "assume ", "inhale ", "exhale "} {
-		rest, ok := strings.CutPrefix(clause, kw)
+	for _, kw := range []string{"invariant", "decreases", "fold", "unfold", "assert", "assume", "inhale", "exhale"} {
+		trimmed, ok := cutSpecKW(clause, kw)
 		if !ok {
 			continue
 		}
-		trimmed := strings.TrimSpace(rest)
-		if kw == "decreases " && (trimmed == "*" || trimmed == "_") {
+		if trimmed == "" {
+			if kw == "decreases" {
+				return "decreases", false
+			}
+			t.errorf(fd.GetSpan(), "in `%s`: expected an expression after %s", clause, kw)
+			return "", false
+		}
+		if kw == "decreases" && (trimmed == "*" || trimmed == "_") {
 			return "decreases " + trimmed, false
 		}
 		out, err := t.specStmt(trimmed, t.ghostScope(fd), fd)
@@ -984,10 +1014,18 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 			t.errorf(fd.GetSpan(), "in `%s`: %s", clause, err)
 			return "", false
 		}
-		k := strings.TrimSpace(kw)
-		t.ghostPremise(k, rest, fd)
-		return k + " " + out, k == "assume" || k == "inhale"
+		t.ghostPremise(kw, trimmed, fd)
+		return kw + " " + out, kw == "assume" || kw == "inhale"
 	}
+	if hasUnclosedBlockComment(clause) {
+		t.errorf(fd.GetSpan(), "in `%s`: unclosed block comment in ghost statement", clause)
+		return "", false
+	}
+	if hasUnbalancedBraces(stripViperComments(clause)) {
+		t.errorf(fd.GetSpan(), "in `%s`: unbalanced braces in ghost statement", clause)
+		return "", false
+	}
+	t.noteUserRawViper("raw stmt: " + clause)
 	return t.rawStmt(clause, fd), false
 }
 

@@ -721,10 +721,14 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 			// `goto L` is Viper's own, as long as neither end sits inside
 			// a loop -- Viper rejects a jump into one, and a jump out of
 			// one would leave the loop's invariant unaccounted for.
-			if x.Op == gnolang.GOTO && t.nopanicOn() {
+			if x.Op == gnolang.GOTO && (t.nopanicOn() || t.methodDecreases) {
 				// A backward goto is a loop with no decreases, and a jump
 				// of any direction breaks the termination claim (T1).
-				t.nopanicRefuse(x.GetSpan(), "goto "+string(x.Label))
+				if t.nopanicOn() {
+					t.nopanicRefuse(x.GetSpan(), "goto "+string(x.Label))
+				} else {
+					t.errorf(x.GetSpan(), "goto %s inside a function with decreases is unsupported: Viper does not check backward goto cycles for termination", string(x.Label))
+				}
 				break
 			}
 			if x.Op == gnolang.GOTO && t.labelsUsed[string(x.Label)] {
