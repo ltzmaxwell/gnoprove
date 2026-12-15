@@ -16,6 +16,8 @@ The short overview is in [README.md](../README.md).
 - [docs/specs.md](specs.md) — writing specifications, the ten shapes, and `speclib/` modules
 - [docs/language.md](language.md) — generated clause, module, and refusal reference
 - [docs/design.md](design.md) — translation pipeline, Viper encoding, and soundness rules
+- [docs/trust.md](trust.md) — written trust statement (TCB, assumptions, output lines, and pinning tests)
+- [docs/stability.md](stability.md) — core vs experimental CLI flags and verdict rules
 - [docs/coverage.md](coverage.md) — VM oracle coverage and the checked coverage block
 - [docs/backends.md](backends.md) — Silicon vs Carbon agreement table
 - [docs/wave-tiers.md](wave-tiers.md) — honest proof-depth classification across Waves 1–7
