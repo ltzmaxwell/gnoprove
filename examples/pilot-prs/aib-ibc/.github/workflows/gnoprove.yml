@@ -1,0 +1,91 @@
+name: gnoprove-pilot
+
+# Advisory formal-verification pilot for core All in Bits IBC v2 & authority realms.
+# - Zero edits to production .gno files (contracts live in specs/gnoprove/).
+# - Path-filtered so unrelated PRs pay zero CI time.
+# - Advisory (continue-on-error: true) while the team evaluates signal & ergonomics.
+on:
+  pull_request:
+    paths:
+      - 'gno.land/p/aib/authority/v0/**'
+      - 'gno.land/p/aib/ibc/host/v0/packet_key.gno'
+      - 'gno.land/r/aib/ibc/core/admin.gno'
+      - 'gno.land/r/aib/ibc/ibcgov/ibcgov.gno'
+      - 'specs/gnoprove/**'
+      - '.github/workflows/gnoprove.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GNOPROVE_VERSION: v0.6.1
+  GNO_STDLIB_COMMIT: 7c0d7e340b42a168d7ce96c212f0c4595a712505
+
+jobs:
+  verify-ibc-core:
+    name: Verify AIB IBC authority, packet keys, admin & ibcgov (advisory)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - name: Check out gno-realms
+        uses: actions/checkout@v4
+
+      - name: Check out pinned gno stdlibs (GNOROOT)
+        run: |
+          git clone --filter=blob:none https://github.com/gnolang/gno.git "$RUNNER_TEMP/gno"
+          git -C "$RUNNER_TEMP/gno" checkout --detach "$GNO_STDLIB_COMMIT"
+          echo "GNOROOT=$RUNNER_TEMP/gno" >> "$GITHUB_ENV"
+
+      - name: Cache pinned Z3 solver
+        uses: actions/cache@v4
+        with:
+          path: ~/.gnoprove/z3
+          key: gnoprove-z3-linux-amd64-${{ env.GNOPROVE_VERSION }}
+
+      - name: Download pinned gnoprove binary & verify SHA256
+        run: |
+          set -euo pipefail
+          BIN_DIR="$RUNNER_TEMP/gnoprove"
+          mkdir -p "$BIN_DIR"
+          TAR="gnoprove_${GNOPROVE_VERSION}_linux_amd64.tar.gz"
+          BASE="https://github.com/ltzmaxwell/gnoprove/releases/download/${GNOPROVE_VERSION}"
+          curl -fsSL "${BASE}/${TAR}" -o "${BIN_DIR}/${TAR}"
+          curl -fsSL "${BASE}/SHA256SUMS.txt" -o "${BIN_DIR}/SHA256SUMS.txt"
+          (cd "$BIN_DIR" && grep " ${TAR}\$" SHA256SUMS.txt | sha256sum -c -)
+          tar -xzf "${BIN_DIR}/${TAR}" -C "$BIN_DIR" gnoprove get-z3.sh
+          chmod +x "${BIN_DIR}/gnoprove"
+          if [ ! -x "$HOME/.gnoprove/z3/bin/z3" ]; then
+            sh "${BIN_DIR}/get-z3.sh"
+          fi
+          echo "GNOPROVE_BIN=${BIN_DIR}/gnoprove" >> "$GITHUB_ENV"
+          "${BIN_DIR}/gnoprove" -version
+
+      - name: Verify 4 unfiltered IBC core & governance targets (-verify -vacuity)
+        run: |
+          set -euo pipefail
+          COMMON="-speclib specs/gnoprove/speclib -verify -vacuity"
+
+          echo "=== 1/4 gno.land/p/aib/authority/v0 ==="
+          "$GNOPROVE_BIN" $COMMON \
+            -spec specs/gnoprove/p_authority_v0.spec.gno \
+            -o "$RUNNER_TEMP/aib_authority.vpr" \
+            gno.land/p/aib/authority/v0
+
+          echo "=== 2/4 gno.land/p/aib/ibc/host/v0/packet_key.gno ==="
+          "$GNOPROVE_BIN" $COMMON \
+            -spec specs/gnoprove/p_ibc_host_packet_key.spec.gno \
+            -o "$RUNNER_TEMP/aib_host_pk.vpr" \
+            gno.land/p/aib/ibc/host/v0/packet_key.gno
+
+          echo "=== 3/4 gno.land/r/aib/ibc/core/admin.gno ==="
+          "$GNOPROVE_BIN" $COMMON \
+            -spec specs/gnoprove/r_core_admin.spec.gno \
+            -o "$RUNNER_TEMP/aib_core_admin.vpr" \
+            gno.land/r/aib/ibc/core/admin.gno
+
+          echo "=== 4/4 gno.land/r/aib/ibc/ibcgov/ibcgov.gno ==="
+          "$GNOPROVE_BIN" $COMMON \
+            -spec specs/gnoprove/r_ibcgov_core.spec.gno \
+            -o "$RUNNER_TEMP/aib_ibcgov_core.vpr" \
+            gno.land/r/aib/ibc/ibcgov/ibcgov.gno

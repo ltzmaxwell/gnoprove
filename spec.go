@@ -858,7 +858,9 @@ func rawText(clause string) string {
 }
 
 var (
-	rawAssumeKwRe  = regexp.MustCompile(`\b(assume|inhale|axiom|domain)\b`)
+	// Match Viper assumption keywords: assume, inhale, axiom, and top-level
+	// `domain Name` declarations (not Viper's built-in `domain(m)` map operator).
+	rawAssumeKwRe  = regexp.MustCompile(`\b(assume|inhale|axiom)\b|\b(domain)\s+[A-Za-z_]`)
 	rawGotoRe      = regexp.MustCompile(`\bgoto\b`)
 	rawEnsuresRe   = regexp.MustCompile(`\bensures\b`)
 	rawDeclHeadRe  = regexp.MustCompile(`^\s*(function|method)\s+([A-Za-z_][A-Za-z0-9_]*)`)
@@ -912,7 +914,10 @@ func stripViperComments(s string) string {
 // of text, or "" if none appears.
 func rawAssumeKeyword(text string) string {
 	if m := rawAssumeKwRe.FindStringSubmatch(stripViperComments(text)); m != nil {
-		return m[1]
+		if m[1] != "" {
+			return m[1]
+		}
+		return m[2]
 	}
 	return ""
 }

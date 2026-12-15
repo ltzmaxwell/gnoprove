@@ -4,6 +4,15 @@ All notable changes to `gnoprove` are documented here.
 
 ## Unreleased
 
+## v0.6.2 (2026-12-15)
+
+### Fixed
+- **Map `domain(m)` false positive under `-strict-ai` (`spec.go`):** Restricted `rawAssumeKwRe` so Viper's built-in map `domain(m)` expression in translated loop invariants is no longer misclassified as a raw `domain Name { ... }` declaration (unblocking `-strict-ai` on map-heavy packages such as `p/gnoswap/rbac/v1`; pinned by `TestR2UncheckedAssumptionsOnPremises/map_domain_expr_not_raw_domain`).
+
+### Added
+- **Advisory external pilot PR kits (`examples/pilot-prs/`):** Self-contained, zero-edit, SHA256-verified advisory GitHub Actions pilot kits for `gnoswap-labs/gnoswap` (`p/gnoswap/rbac/v1`, 30/30 functions under `-verify -vacuity -strict-ai`) and `allinbits/gno-realms` (4 unfiltered IBC v2 & governance targets, 45 source / 47 Viper methods under `-verify -vacuity`).
+- **Standard CI runner speed & memory baseline (`scripts/bench-ci.sh`, `.github/workflows/ci-benchmark.yml`):** Measures cold wall-clock verification time and true Docker container cgroup peak RAM on `ubuntu-24.04` across flagship inline, upstream `gnolang/gno`, GnoSwap, and AIB IBC targets.
+
 ## v0.6.1 (2026-12-15)
 
 ### Security / Soundness

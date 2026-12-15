@@ -1,0 +1,65 @@
+name: gnoprove-pilot
+
+# Advisory formal-verification pilot for contract/p/gnoswap/rbac/v1.
+# - Zero edits to production .gno files (contracts live in specs/gnoprove/).
+# - Path-filtered so unrelated PRs pay zero CI time.
+# - Advisory (continue-on-error: true) while the team evaluates signal & ergonomics.
+on:
+  pull_request:
+    paths:
+      - 'contract/p/gnoswap/rbac/v1/**'
+      - 'specs/gnoprove/**'
+      - '.github/workflows/gnoprove.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GNOPROVE_VERSION: v0.6.2
+
+jobs:
+  verify-rbac:
+    name: Verify p/gnoswap/rbac/v1 (advisory)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - name: Check out gnoswap
+        uses: actions/checkout@v4
+
+      - name: Check out gno stdlibs (GNOROOT)
+        run: |
+          git clone --depth 1 https://github.com/gnoswap-labs/gno.git "$RUNNER_TEMP/gno" -b master
+          echo "GNOROOT=$RUNNER_TEMP/gno" >> "$GITHUB_ENV"
+
+      - name: Cache pinned Z3 solver
+        uses: actions/cache@v4
+        with:
+          path: ~/.gnoprove/z3
+          key: gnoprove-z3-linux-amd64-${{ env.GNOPROVE_VERSION }}
+
+      - name: Download pinned gnoprove binary & verify SHA256
+        run: |
+          set -euo pipefail
+          BIN_DIR="$RUNNER_TEMP/gnoprove"
+          mkdir -p "$BIN_DIR"
+          TAR="gnoprove_${GNOPROVE_VERSION}_linux_amd64.tar.gz"
+          BASE="https://github.com/ltzmaxwell/gnoprove/releases/download/${GNOPROVE_VERSION}"
+          curl -fsSL "${BASE}/${TAR}" -o "${BIN_DIR}/${TAR}"
+          curl -fsSL "${BASE}/SHA256SUMS.txt" -o "${BIN_DIR}/SHA256SUMS.txt"
+          (cd "$BIN_DIR" && grep " ${TAR}\$" SHA256SUMS.txt | sha256sum -c -)
+          tar -xzf "${BIN_DIR}/${TAR}" -C "$BIN_DIR" gnoprove get-z3.sh
+          chmod +x "${BIN_DIR}/gnoprove"
+          if [ ! -x "$HOME/.gnoprove/z3/bin/z3" ]; then
+            sh "${BIN_DIR}/get-z3.sh"
+          fi
+          echo "GNOPROVE_BIN=${BIN_DIR}/gnoprove" >> "$GITHUB_ENV"
+          "${BIN_DIR}/gnoprove" -version
+
+      - name: Verify contract/p/gnoswap/rbac/v1 (-verify -vacuity -strict-ai)
+        run: |
+          set -euo pipefail
+          "$GNOPROVE_BIN" -verify -vacuity -strict-ai \
+            -spec specs/gnoprove/p_rbac_v1.spec.gno \
+            -o "$RUNNER_TEMP/p_rbac_v1.vpr" \
+            contract/p/gnoswap/rbac/v1
