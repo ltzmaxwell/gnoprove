@@ -2,14 +2,20 @@
 // (unmodified All in Bits IBC core application registration & pause realm file,
 // allinbits/gno-realms@60d6e5f).
 //
-// Proves Tier 1 port-ownership, trusted-namespace, and pause invariants across
-// 8 core functions of app.gno (the other 4 — ApproveApp, RejectApp, rejectApp,
-// UnpauseApp — cross a sibling-file or bptree re-entry boundary in single-file mode):
+// Proves Tier 1 port-ownership, trusted-namespace activation, and pause
+// invariants across 8 core functions of app.gno (the other 4 — ApproveApp,
+// RejectApp, rejectApp, UnpauseApp — cross a sibling-file or bptree re-entry
+// boundary in single-file mode and are excluded via -func / -partial):
 //   - RegisterApp:
 //     * rejects user calls (!cur.Previous().IsUser())
 //     * forbids overwriting any active port (!old(has(store.routes, portID)))
-//     * trusted namespace ("gno.land/r/aib/") activates immediately in store.routes[portID]
-//     * untrusted namespaces queue in store.pendingApps without claiming store.routes[portID]
+//     * trusted namespace ("gno.land/r/aib/") activates immediately in
+//       store.routes[portID] with caller PkgPath, Address, and Paused == false
+//     * NOT PROVED: untrusted-namespace non-activation (!has(store.routes, portID))
+//       and pendingApps queuing (inBSet(store.pendingApps, ...)), because
+//       store.pendingApps.Set calls bptree and triggers conservative re-entry
+//       havoc over store.routes and store.pendingApps in single-file mode.
+//       A broken copy that activates untrusted callers still verifies.
 //   - AppPkgPath / IsAppPending / pendingKey / IsAppPaused: exact read semantics
 //   - PauseApp / pauseApp: gated by auth.Assert, requires registered port, sets Paused = true
 //   - setAppPaused: rejects unregistered port, updates Paused while preserving
@@ -29,7 +35,7 @@ package core
 // @ ensures  acc(store.routes) && acc(store.pendingApps, 1/2) && acc(BSetTree(store.pendingApps))
 // @ ensures  !cur.Previous().IsUser()
 // @ ensures  !old(has(store.routes, portID))
-// @ ensures  strings.HasPrefix(cur.Previous().PkgPath(), trustedAppPrefix) ==> has(store.routes, portID)
+// @ ensures  strings.HasPrefix(cur.Previous().PkgPath(), trustedAppPrefix) ==> has(store.routes, portID) && store.routes[portID].PkgPath == cur.Previous().PkgPath() && store.routes[portID].Address == cur.Previous().Address() && !store.routes[portID].Paused
 func RegisterApp(cur realm, portID string, a app.IBCApp)
 
 // Excluded from -func (not verified in single-file mode):

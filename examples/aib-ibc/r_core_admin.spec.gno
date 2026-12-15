@@ -12,17 +12,29 @@
 //   - AddAuthorityMember / RemoveAuthorityMember:
 //     * RemoveAuthorityMember refuses removing IBCGovPath
 //     * Both preserve IBCGovPath membership, authSize >= 1, paused, and all other members
+//   - AddRelayer / RemoveRelayer:
+//     * Proved: IBCGovPath governance gate (cur.Previous().PkgPath() == IBCGovPath).
+//     * NOT PROVED: post-call relayer membership effect (inBSet / !inBSet),
+//       because bptree.Set/Remove triggers conservative re-entry havoc due to
+//       client.gno:35 passing a closure to bptree.Iterate. A broken copy where
+//       AddRelayer removes instead of adding still verifies.
 //   - Tightening operations (Pause / pause): gated by auth.Assert (GovDAO or ibcgov),
 //     sets paused = true
 //   - Unpause: gated by IBCGovPath, clears paused = false
 //   - Paused / ensureNotPaused: exact global pause checks
-//   - RetireClient / RetireClientPort: gated by IBCGovPath, write-once retirement
-//     (panics if already retired); note bptree calls trigger conservative re-entry
-//     havoc due to client.gno:35 passing a closure to bptree.Iterate, so pre-call
-//     authorization & non-retirement checks are proved across re-entry
+//   - RetireClient / RetireClientPort:
+//     * Proved: IBCGovPath governance gate, client exists (old(store.getClient) != nil),
+//       and pre-call non-retirement (!old(inBSet(store.retired, ...))).
+//     * NOT PROVED: post-call retirement effect (inBSet(store.retired, ...)),
+//       because store.retired.Set triggers bptree re-entry havoc. A broken copy
+//       that omits store.retired.Set still verifies.
 //   - IsClientRetired / IsClientRetiredAny / IsClientRetiredFor / ensureNotRetired /
 //     ensureNotRetiredFor: exact retirement lookups and packet-path guards
-//   - Relayers / ensureAuthorizedRelayer / ensureRelayerFor: relayer lookup & origin checks
+//   - Relayers / ensureAuthorizedRelayer / ensureRelayerFor:
+//     * Proved: result == originCaller() (and non-nil slice on Relayers).
+//     * NOT PROVED: relayer whitelist membership enforcement (bsetSize == 0 ||
+//       inBSet(relayers, ...)), because bptree.Size/Has trigger conservative
+//       re-entry havoc between calls. Deleting the whitelist check still verifies.
 package core
 
 // @ use "aib/authority_client"
