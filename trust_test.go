@@ -415,3 +415,59 @@ func TestP42SecurityPolicyPresent(t *testing.T) {
 		}
 	}
 }
+
+// TestReentrancyExpandsLetInHeldTerms pins that heldTerms unwraps `(let qN ==
+// (expr) in ...)` before extracting quantified permissions so re-entry havocs
+// never emit unbound `qN` binders (the ValidateNymFormat / GovDAO CI fault).
+func TestReentrancyExpandsLetInHeldTerms(t *testing.T) {
+	head := "requires acc(glob_xs().slice_arr) && (let q74 == (glob_xs()) in (forall q73: Int :: { aloc(q74.slice_arr, q73) } q74.slice_off <= q73 && q73 < q74.slice_off + q74.slice_cap ==> acc(aloc(q74.slice_arr, q73).elem_Str)))"
+	terms := heldTerms(head)
+	foundQuant := false
+	for _, term := range terms {
+		if strings.Contains(term, "q74") {
+			t.Errorf("heldTerms leaked unbound let binder q74 in term %q", term)
+		}
+		if strings.HasPrefix(term, quantPrefix) && strings.Contains(term, "aloc(glob_xs().slice_arr, q73)") {
+			foundQuant = true
+		}
+	}
+	if !foundQuant {
+		t.Errorf("expected expanded quantifier over glob_xs() in heldTerms, got %v", terms)
+	}
+}
+
+// TestRefusedGhostDeclarationFailsCallersCleanly pins that when a ghost pure
+// func or predicate is refused, contracts referencing it fail cleanly instead
+// of emitting calls to an undeclared Viper symbol (the statusOf/membersOwner
+// TestProbesAreWellFormed CI fault).
+func TestRefusedGhostDeclarationFailsCallersCleanly(t *testing.T) {
+	dir := t.TempDir()
+	gnoPath := filepath.Join(dir, "g.gno")
+	src := `package g
+
+type S struct{ n int }
+
+/*@
+pure func badGhost(s *S) int
+@*/
+
+// @ requires badGhost(s) > 0
+// @ ensures  result == 1
+func Use(s *S) int {
+	return 1
+}
+`
+	if err := os.WriteFile(gnoPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, tr, err := translatePackage([]string{gnoPath}, true)
+	if err != nil {
+		t.Fatalf("translate: %v", err)
+	}
+	if len(tr.errs) < 2 {
+		t.Fatalf("expected refusals for both badGhost and Use, got %v", tr.errs)
+	}
+	if faults := selfCheck(vpr); len(faults) > 0 {
+		t.Errorf("partial Viper emitted selfcheck faults for refused ghost caller: %v", faults)
+	}
+}

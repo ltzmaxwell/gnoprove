@@ -355,6 +355,8 @@ field launderpkg_Immutable_Field: Seq[Int]
 // launderpkg_Immutable_RecoverApply, declared in package launderpkg: no contract, so it promises nothing
 method launderpkg_Immutable_RecoverApply(a0: Ref, a1: Ref)
   returns (r0: Ref)
+// println may invoke String()/Error() on its argument(s) in GnoVM
+method gno_println_dispatch()
 // launderpkg_Immutable by value, seen as an interface: an injective bridge
 domain Box_launderpkg_Immutable {
   function box_launderpkg_Immutable(v: launderpkg_Immutable_v): Ref
@@ -377,7 +379,7 @@ method main(cur: Ref)
   var held7: Perm
   var held8: Perm
   var rec: Ref
-  var tmp9: Seq[Int]
+  var tmp9: Ref
   var tmp10: Ref
   var tmp11: Ref
   var held12: Perm
@@ -388,6 +390,25 @@ method main(cur: Ref)
   var held17: Perm
   var held18: Perm
   var held19: Perm
+  var held20: Perm
+  var held21: Perm
+  var held22: Perm
+  var held23: Perm
+  var held24: Perm
+  var held25: Perm
+  var held26: Perm
+  var held27: Perm
+  var tmp28: Seq[Int]
+  var tmp29: Ref
+  var tmp30: Ref
+  var held31: Perm
+  var held32: Perm
+  var held33: Perm
+  var held34: Perm
+  var held35: Perm
+  var held36: Perm
+  var held37: Perm
+  var held38: Perm
   inhale frameOf(cur) == top
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 108, 97, 117, 110, 100, 101, 114, 114, 104, 95, 112, 100, 114, 95, 112, 95, 114, 101, 99, 111, 118, 101, 114) // the crossing entry runs in its own realm
   tmp0 := launderrvictim_ReadPtr()
@@ -427,7 +448,12 @@ method main(cur: Ref)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   rec := tmp3
-  tmp9 := launderrvictim_ReadPtr()
+  if (perm(rec.launderrvictim_WithPtr_Inner) > none) {
+    tmp9 := rec.launderrvictim_WithPtr_Inner
+  } else {
+    tmp9 := null
+  }
+  gno_println_dispatch()
   if (perm(rec.launderrvictim_WithPtr_Inner) > none) {
     tmp10 := rec.launderrvictim_WithPtr_Inner
   } else {
@@ -439,33 +465,96 @@ method main(cur: Ref)
     tmp11 := null
   }
   slot_reentry()
-  held12 := perm(inner.launderpkg_Immutable_Field)
-  exhale acc(inner.launderpkg_Immutable_Field, held12) // opaque call: only private locals keep their facts
-  inhale acc(inner.launderpkg_Immutable_Field, held12)
+  held12 := perm(rec.ptr_Ref)
+  exhale acc(rec.ptr_Ref, held12) // a call with no contract can change this
+  inhale acc(rec.ptr_Ref, held12)
   held13 := perm(rec.ptr_Ref)
-  exhale acc(rec.ptr_Ref, held13) // opaque call: only private locals keep their facts
+  exhale acc(rec.ptr_Ref, held13) // a call with no contract can change this
   inhale acc(rec.ptr_Ref, held13)
-  held14 := perm(rec.launderpkg_Immutable_Field)
-  exhale acc(rec.launderpkg_Immutable_Field, held14) // opaque call: only private locals keep their facts
-  inhale acc(rec.launderpkg_Immutable_Field, held14)
-  held15 := perm(rec.launderrvictim_WithPtr_Inner)
-  exhale acc(rec.launderrvictim_WithPtr_Inner, held15) // opaque call: only private locals keep their facts
-  inhale acc(rec.launderrvictim_WithPtr_Inner, held15)
-  held16 := perm(tmp10.launderpkg_Immutable_Field)
-  exhale acc(tmp10.launderpkg_Immutable_Field, held16) // opaque call: only private locals keep their facts
-  inhale acc(tmp10.launderpkg_Immutable_Field, held16)
-  held17 := perm(rec.ptr_Str)
-  exhale acc(rec.ptr_Str, held17) // opaque call: only private locals keep their facts
-  inhale acc(rec.ptr_Str, held17)
-  held18 := perm(tmp1.launderrvictim_WithPtr_Inner)
-  exhale acc(tmp1.launderrvictim_WithPtr_Inner, held18) // opaque call: only private locals keep their facts
-  inhale acc(tmp1.launderrvictim_WithPtr_Inner, held18)
-  held19 := perm(tmp11.launderpkg_Immutable_Field)
-  exhale acc(tmp11.launderpkg_Immutable_Field, held19) // opaque call: only private locals keep their facts
-  inhale acc(tmp11.launderpkg_Immutable_Field, held19)
+  held14 := perm(rec.ptr_Ref)
+  exhale acc(rec.ptr_Ref, held14) // a call with no contract can change this
+  inhale acc(rec.ptr_Ref, held14)
+  held15 := perm(rec.ptr_Ref)
+  exhale acc(rec.ptr_Ref, held15) // a call with no contract can change this
+  inhale acc(rec.ptr_Ref, held15)
+  held16 := perm(rec.launderpkg_Immutable_Field)
+  exhale acc(rec.launderpkg_Immutable_Field, held16) // a call with no contract can change this
+  inhale acc(rec.launderpkg_Immutable_Field, held16)
+  held17 := perm(rec.launderrvictim_WithPtr_Inner)
+  exhale acc(rec.launderrvictim_WithPtr_Inner, held17) // a call with no contract can change this
+  inhale acc(rec.launderrvictim_WithPtr_Inner, held17)
+  held18 := perm(tmp9.launderpkg_Immutable_Field)
+  exhale acc(tmp9.launderpkg_Immutable_Field, held18) // a call with no contract can change this
+  inhale acc(tmp9.launderpkg_Immutable_Field, held18)
+  held19 := perm(rec.ptr_Str)
+  exhale acc(rec.ptr_Str, held19) // a call with no contract can change this
+  inhale acc(rec.ptr_Str, held19)
+  held20 := perm(inner.launderpkg_Immutable_Field)
+  exhale acc(inner.launderpkg_Immutable_Field, held20) // opaque call: only private locals keep their facts
+  inhale acc(inner.launderpkg_Immutable_Field, held20)
+  held21 := perm(rec.ptr_Ref)
+  exhale acc(rec.ptr_Ref, held21) // opaque call: only private locals keep their facts
+  inhale acc(rec.ptr_Ref, held21)
+  held22 := perm(rec.launderpkg_Immutable_Field)
+  exhale acc(rec.launderpkg_Immutable_Field, held22) // opaque call: only private locals keep their facts
+  inhale acc(rec.launderpkg_Immutable_Field, held22)
+  held23 := perm(rec.launderrvictim_WithPtr_Inner)
+  exhale acc(rec.launderrvictim_WithPtr_Inner, held23) // opaque call: only private locals keep their facts
+  inhale acc(rec.launderrvictim_WithPtr_Inner, held23)
+  held24 := perm(tmp10.launderpkg_Immutable_Field)
+  exhale acc(tmp10.launderpkg_Immutable_Field, held24) // opaque call: only private locals keep their facts
+  inhale acc(tmp10.launderpkg_Immutable_Field, held24)
+  held25 := perm(rec.ptr_Str)
+  exhale acc(rec.ptr_Str, held25) // opaque call: only private locals keep their facts
+  inhale acc(rec.ptr_Str, held25)
+  held26 := perm(tmp1.launderrvictim_WithPtr_Inner)
+  exhale acc(tmp1.launderrvictim_WithPtr_Inner, held26) // opaque call: only private locals keep their facts
+  inhale acc(tmp1.launderrvictim_WithPtr_Inner, held26)
+  held27 := perm(tmp11.launderpkg_Immutable_Field)
+  exhale acc(tmp11.launderpkg_Immutable_Field, held27) // opaque call: only private locals keep their facts
+  inhale acc(tmp11.launderpkg_Immutable_Field, held27)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
+  tmp28 := launderrvictim_ReadPtr()
+  if (perm(rec.launderrvictim_WithPtr_Inner) > none) {
+    tmp29 := rec.launderrvictim_WithPtr_Inner
+  } else {
+    tmp29 := null
+  }
+  if (perm(tmp1.launderrvictim_WithPtr_Inner) > none) {
+    tmp30 := tmp1.launderrvictim_WithPtr_Inner
+  } else {
+    tmp30 := null
+  }
+  slot_reentry()
+  held31 := perm(inner.launderpkg_Immutable_Field)
+  exhale acc(inner.launderpkg_Immutable_Field, held31) // opaque call: only private locals keep their facts
+  inhale acc(inner.launderpkg_Immutable_Field, held31)
+  held32 := perm(rec.ptr_Ref)
+  exhale acc(rec.ptr_Ref, held32) // opaque call: only private locals keep their facts
+  inhale acc(rec.ptr_Ref, held32)
+  held33 := perm(rec.launderpkg_Immutable_Field)
+  exhale acc(rec.launderpkg_Immutable_Field, held33) // opaque call: only private locals keep their facts
+  inhale acc(rec.launderpkg_Immutable_Field, held33)
+  held34 := perm(rec.launderrvictim_WithPtr_Inner)
+  exhale acc(rec.launderrvictim_WithPtr_Inner, held34) // opaque call: only private locals keep their facts
+  inhale acc(rec.launderrvictim_WithPtr_Inner, held34)
+  held35 := perm(tmp29.launderpkg_Immutable_Field)
+  exhale acc(tmp29.launderpkg_Immutable_Field, held35) // opaque call: only private locals keep their facts
+  inhale acc(tmp29.launderpkg_Immutable_Field, held35)
+  held36 := perm(rec.ptr_Str)
+  exhale acc(rec.ptr_Str, held36) // opaque call: only private locals keep their facts
+  inhale acc(rec.ptr_Str, held36)
+  held37 := perm(tmp1.launderrvictim_WithPtr_Inner)
+  exhale acc(tmp1.launderrvictim_WithPtr_Inner, held37) // opaque call: only private locals keep their facts
+  inhale acc(tmp1.launderrvictim_WithPtr_Inner, held37)
+  held38 := perm(tmp30.launderpkg_Immutable_Field)
+  exhale acc(tmp30.launderpkg_Immutable_Field, held38) // opaque call: only private locals keep their facts
+  inhale acc(tmp30.launderpkg_Immutable_Field, held38)
+  label opq_w5
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
 }
 
 // a function literal, lifted out of launderrh_pdr_p_recover

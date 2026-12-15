@@ -312,6 +312,21 @@ domain RealmClass {
   axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
+// a 10-byte string constant
+function strLit_50d03c4dbc28d740(): Seq[Int]
+  ensures |result| == 10
+  ensures result == Seq(114, 101, 99, 111, 118, 101, 114, 101, 100, 58)
+  ensures result[0] == 114
+  ensures result[1] == 101
+  ensures result[2] == 99
+  ensures result[3] == 111
+  ensures result[4] == 118
+  ensures result[5] == 101
+  ensures result[6] == 114
+  ensures result[7] == 101
+  ensures result[8] == 100
+  ensures result[9] == 58
+
 // ---- declared outside this package ----
 // launderrvictim_ReadPtr, declared in package launderrvictim: no contract, so it promises nothing
 method launderrvictim_ReadPtr()
@@ -328,6 +343,8 @@ field launderrvictim_WithPtr_Inner: Ref
 method launderpkg_Immutable_PanicAfterApply(a0: Ref, a1: Ref)
 // *launderpkg_Immutable, declared outside this file: its heap fields
 field launderpkg_Immutable_Field: Seq[Int]
+// println may invoke String()/Error() on its argument(s) in GnoVM
+method gno_println_dispatch()
 
 // main: not translated, so it promises nothing
 method main(cur: Ref)

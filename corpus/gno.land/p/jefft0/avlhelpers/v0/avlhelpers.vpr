@@ -454,7 +454,7 @@ method IterCb_call(fval: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
 field lit1_env_maxResults: Int
 field lit1_env_result_g: Ref
 predicate ClosureEnv(fval: Ref) {
-  (closureTag(fval) == 1 ==> acc(fval.lit1_env_maxResults, 1/2) && acc(fval.lit1_env_result_g, 1/2) && acc(fval.lit1_env_result_g.ptr_Ref))
+  (closureTag(fval) == 1 ==> acc(fval.lit1_env_maxResults, 1/2) && acc(fval.lit1_env_result_g, 1/2) && acc(fval.lit1_env_result_g.ptr_Ref) && fval.lit1_env_result_g.ptr_Ref != null && acc(fval.lit1_env_result_g.ptr_Ref.slice_arr) && acc(fval.lit1_env_result_g.ptr_Ref.slice_off) && acc(fval.lit1_env_result_g.ptr_Ref.slice_len) && acc(fval.lit1_env_result_g.ptr_Ref.slice_cap) && fval.lit1_env_result_g.ptr_Ref.slice_off >= 0 && 0 <= fval.lit1_env_result_g.ptr_Ref.slice_len && fval.lit1_env_result_g.ptr_Ref.slice_len <= fval.lit1_env_result_g.ptr_Ref.slice_cap && (forall q2: Int :: { aloc(fval.lit1_env_result_g.ptr_Ref.slice_arr, q2) } fval.lit1_env_result_g.ptr_Ref.slice_off <= q2 && q2 < fval.lit1_env_result_g.ptr_Ref.slice_off + fval.lit1_env_result_g.ptr_Ref.slice_cap ==> acc(aloc(fval.lit1_env_result_g.ptr_Ref.slice_arr, q2).elem_Str)))
 }
 
 // ---- Gno builtins, modelled ----
@@ -480,10 +480,10 @@ method appendStr(s: Ref, x: Seq[Int]) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l10(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l10(sk, i) } opqP_opq_l10(sk, i) >= none }
-  function opqP_opq_l16(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l16(sk, i) } opqP_opq_l16(sk, i) >= none }
+  function opqP_opq_l11(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l11(sk, i) } opqP_opq_l11(sk, i) >= none }
+  function opqP_opq_l17(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l17(sk, i) } opqP_opq_l17(sk, i) >= none }
 }
 
 // ---- declared outside this package ----

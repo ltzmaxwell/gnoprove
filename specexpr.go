@@ -1147,6 +1147,9 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	if mod, ok := shippedModuleNames()[fn.Name]; ok && !s.t.ghostNames[fn.Name] && !s.t.pkgGhostNames[fn.Name] {
 		return s.fail("`%s` is declared by the specification module %q, which this file does not use", fn.Name, mod)
 	}
+	if s.t.refusedGhosts[fn.Name] {
+		return s.fail("`%s` is a ghost declaration that could not be translated", fn.Name)
+	}
 	s.t.noteSpecCall(ident(fn.Name))
 	return fmt.Sprintf("%s(%s)", ident(fn.Name), strings.Join(args, ", "))
 }

@@ -302,5 +302,12 @@ domain RealmClass {
   axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
+// ---- declared outside this package ----
+// println may invoke String()/Error() on its argument(s) in GnoVM
+method gno_println_dispatch()
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
+
 // main: not translated, so it promises nothing
 method main(cur: Ref)

@@ -350,7 +350,11 @@ domain Box_ExploiterB {
 // exported function can reach is forgotten after it
 method slot_reentry()
 
-method ExploiterB_SomethingPtr(recv: ExploiterB_v, g: Ref, top: Int)
+method ExploiterB_Something(recv: ExploiterB_v, g: launderpkg_Object_v, top: Int)
+{
+}
+
+method ExploiterB_SomethingPtr(recv: ExploiterB_v, g: Ref, top1: Int)
 {
   assert rlm(g) == 1 // write check: cannot directly modify readonly tainted object
   g.launderpkg_Object_Field := strLit_44a493dad2b1e74c()
@@ -358,8 +362,8 @@ method ExploiterB_SomethingPtr(recv: ExploiterB_v, g: Ref, top: Int)
 
 method main(cur: Ref)
 {
-  var top1: Int
-  inhale frameOf(cur) == top1
+  var top2: Int
+  inhale frameOf(cur) == top2
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 108, 97, 117, 110, 100, 101, 114, 98) // the crossing entry runs in its own realm
   laundervictim_Invoke(box_ExploiterB(ExploiterB_v_mk()))
   slot_reentry()
@@ -367,6 +371,3 @@ method main(cur: Ref)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
 }
-
-// ExploiterB_Something: not translated, so it promises nothing
-method ExploiterB_Something(recv: ExploiterB_v, g: launderpkg_Object_v, top: Int)

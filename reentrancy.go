@@ -164,9 +164,47 @@ func usesAnyIdent(s string, names []string) bool {
 	return false
 }
 
+// expandLets substitutes every `(let v == (rhs) in body)` in s with body[v := rhs],
+// so heldTerms never extracts an inner `(forall ...)` or `acc(...)` whose slice
+// expression still names an unbound let-binder (e.g. `q74` from ownsAll(glob)).
+func expandLets(s string) string {
+	for {
+		at := strings.Index(s, "(let ")
+		if at < 0 {
+			return s
+		}
+		shut := closeParen(s, at+1)
+		if shut <= at+1 {
+			return s
+		}
+		inner := s[at+len("(let ") : shut-1]
+		eq := strings.Index(inner, " == (")
+		if eq <= 0 {
+			return s
+		}
+		name := strings.TrimSpace(inner[:eq])
+		rhsOpen := eq + len(" == (")
+		rhsShut := closeParen(inner, rhsOpen)
+		if rhsShut <= rhsOpen {
+			return s
+		}
+		rhs := inner[rhsOpen : rhsShut-1]
+		rest := inner[rhsShut:]
+		const inTok = " in "
+		if !strings.HasPrefix(rest, inTok) {
+			return s
+		}
+		body := rest[len(inTok):]
+		wordRe := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
+		replaced := wordRe.ReplaceAllStringFunc(body, func(string) string { return rhs })
+		s = s[:at] + replaced + s[shut:]
+	}
+}
+
 // heldTerms is accTerms, but a quantified permission over slice elements
 // comes back whole, as one quantPrefix term.
 func heldTerms(head string) []string {
+	head = expandLets(head)
 	var rest strings.Builder
 	var quant []string
 	for i := 0; i < len(head); {

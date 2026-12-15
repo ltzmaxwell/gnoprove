@@ -442,6 +442,8 @@ func (t *translator) ghostPredicate(src string) string {
 	sc.inPred = true
 	out, err := t.specExpr(body, sc, nil)
 	if err != "" {
+		delete(t.declared, name)
+		t.refusedGhosts[name] = true
 		return t.ghostError(src, err)
 	}
 	return fmt.Sprintf("predicate %s(%s) {\n  %s\n}", ident(name), params, out)
@@ -462,6 +464,9 @@ func (t *translator) ghostFunction(src string) string {
 	}
 	name, params, sc, err := t.signatureHead(head[:closeAt+1])
 	if err != "" {
+		if name != "" {
+			t.refusedGhosts[name] = true
+		}
 		return t.ghostError(src, err)
 	}
 
@@ -470,6 +475,7 @@ func (t *translator) ghostFunction(src string) string {
 	lines := strings.SplitN(tail, "\n", 2)
 	resultType := t.resolveTypeName(strings.TrimSpace(lines[0]))
 	if resultType == nil {
+		t.refusedGhosts[name] = true
 		return t.ghostError(src, "unknown result type "+strings.TrimSpace(lines[0]))
 	}
 	sc = sc.with("result", resultType)
@@ -486,7 +492,7 @@ func (t *translator) ghostFunction(src string) string {
 				clauses = append(clauses, line)
 				continue
 			}
-			clauses = append(clauses, t.specClause(line, sc, nil))
+			clauses = appendSpecClause(clauses, line, t.specClause(line, sc, nil))
 		}
 	}
 	// A bodiless pure func reads the heap only through the acc(...) its
@@ -517,6 +523,8 @@ func (t *translator) ghostFunction(src string) string {
 		}
 		if len(heapParams) > 0 {
 			slices.Sort(heapParams)
+			delete(t.ghostResult, name)
+			t.refusedGhosts[name] = true
 			return t.ghostError(src, fmt.Sprintf(
 				"pure func %s takes heap-reaching parameter(s) %s outside any required acc(...): "+
 					"in Viper a pure function without permission ignores in-place mutations; "+
@@ -528,6 +536,8 @@ func (t *translator) ghostFunction(src string) string {
 	if body != "" {
 		var err string
 		if out, err = t.specExpr(body, sc, nil); err != "" {
+			delete(t.ghostResult, name)
+			t.refusedGhosts[name] = true
 			return t.ghostError(src, err)
 		}
 	}
@@ -841,7 +851,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	if len(lines) == 2 {
 		for _, line := range strings.Split(lines[1], "\n") {
 			if line = strings.TrimSpace(line); line != "" {
-				clauses = append(clauses, t.specClause(line, sc, nil))
+				clauses = appendSpecClause(clauses, line, t.specClause(line, sc, nil))
 			}
 		}
 	}
@@ -1025,7 +1035,7 @@ func (t *translator) ghostContract(src string) string {
 	if len(lines) == 2 {
 		for _, line := range strings.Split(lines[1], "\n") {
 			if line = strings.TrimSpace(line); line != "" {
-				clauses = append(clauses, t.specClause(line, sc, nil))
+				clauses = appendSpecClause(clauses, line, t.specClause(line, sc, nil))
 			}
 		}
 	}
@@ -1476,6 +1486,21 @@ func reachesHeap(typ types.Type, seen map[types.Type]bool) bool {
 		}
 	}
 	return false
+}
+
+// appendSpecClause appends the Viper clause(s) emitted by specClause,
+// splitting multi-line `preserves` output so orderContract keeps every
+// requires before every ensures.
+func appendSpecClause(clauses []string, raw, out string) []string {
+	if strings.HasPrefix(raw, "preserves ") {
+		for _, part := range strings.Split(out, "\n") {
+			if p := strings.TrimSpace(part); p != "" {
+				clauses = append(clauses, p)
+			}
+		}
+		return clauses
+	}
+	return append(clauses, out)
 }
 
 // accArguments returns the text inside each acc(...) of a clause.
