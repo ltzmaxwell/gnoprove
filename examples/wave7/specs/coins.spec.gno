@@ -12,7 +12,6 @@ package coins
 // @ use "mux/router"
 // @ use "neturl/values"
 // @ use "chain/banker_slice"
-// @ use "chain/banker"
 // @ use "chain/runtime"
 // @ use "ctg/convert"
 // @ use "coinsort/sort"

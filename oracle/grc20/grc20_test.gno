@@ -237,25 +237,25 @@ func TestTokenAndTellerReadClauses(cur realm, t *testing.T) {
 		}
 		var tel grc20.Teller
 		// assume func (l *grc20.PrivateLedger) CallerTeller() grc20.Teller
-		//   ensures result != nil
+		//   ensures result != nil && knownTeller(result)
 		if tel = led.CallerTeller(); tel == nil {
 			t.Fatal("CallerTeller returned nil")
 		}
 		// assume func (t grc20.Teller) TotalSupply() int64
 		//   requires t != nil
-		//   ensures  result >= 0
+		//   ensures  knownTeller(t) ==> result >= 0
 		if got := tel.TotalSupply(); got < 0 {
 			t.Errorf("Teller.TotalSupply = %d", got)
 		}
 		// assume func (t grc20.Teller) BalanceOf(owner address) int64
 		//   requires t != nil
-		//   ensures  result >= 0
+		//   ensures  knownTeller(t) ==> result >= 0
 		if got := tel.BalanceOf(addrs[0]); got < 0 {
 			t.Errorf("Teller.BalanceOf = %d", got)
 		}
 		// assume func (t grc20.Teller) Allowance(owner address, spender address) int64
 		//   requires t != nil
-		//   ensures  result >= 0
+		//   ensures  knownTeller(t) ==> result >= 0
 		if got := tel.Allowance(addrs[0], addrs[1]); got < 0 {
 			t.Errorf("Teller.Allowance = %d", got)
 		}

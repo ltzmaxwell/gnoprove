@@ -13,17 +13,22 @@ assume pure func (t grc20.Token) RenderHome() string
   requires acc(Ledger(t.ledger), wildcard)
   ensures  len(result) >= 0
 
+// knownTeller marks grc20.Teller implementations minted by grc20.PrivateLedger,
+// distinguishing them from arbitrary user types implementing the open Teller
+// interface (whose BalanceOf/TotalSupply/Allowance may return negative values).
+pure func knownTeller(t grc20.Teller) bool
+
 assume func (l *grc20.PrivateLedger) CallerTeller() grc20.Teller
-  ensures result != nil
+  ensures result != nil && knownTeller(result)
 
 assume func (t grc20.Teller) TotalSupply() int64
   requires t != nil
-  ensures  result >= 0
+  ensures  knownTeller(t) ==> result >= 0
 
 assume func (t grc20.Teller) BalanceOf(owner address) int64
   requires t != nil
-  ensures  result >= 0
+  ensures  knownTeller(t) ==> result >= 0
 
 assume func (t grc20.Teller) Allowance(owner address, spender address) int64
   requires t != nil
-  ensures  result >= 0
+  ensures  knownTeller(t) ==> result >= 0

@@ -165,6 +165,10 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 					*pre = append(*pre,
 						fmt.Sprintf("%svar %s: Ref", indent, s),
 						fmt.Sprintf("%sinhale frameOf(%s) == frameOf(%s)", indent, s, recv))
+					if t.pure["bpkgaddr"] {
+						t.declareFrameHelp("frameIsSub")
+						*pre = append(*pre, fmt.Sprintf("%sinhale frameIsSub(%s)", indent, s))
+					}
 					return s
 				}
 			case "Previous":
@@ -215,6 +219,17 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 			t.errorf(call.GetSpan(), "converting to %s is unsupported: it holds the slot %s, which a converted value would fill with no fit",
 				t.typeNameOf(t.ti.at(call.GetSpan())), what)
 			return "0"
+		}
+		// Converting between chain.Coins and another slice type (e.g. []chain.Coin)
+		// creates a shared-backing-array alias whose element mutations bypass
+		// refuseChainCoinsMutation while AmountOf/validCoins remain pure over Ref.
+		if t.pure["chain_Coins_AmountOf"] || t.declared["validCoins"] || t.pure["validCoins"] {
+			fromT, toT := t.ti.at(call.Args[0].GetSpan()), t.ti.at(call.GetSpan())
+			if fromT != nil && toT != nil && !types.IsInterface(nonNil(fromT)) && !types.IsInterface(nonNil(toT)) &&
+				(isChainCoins(fromT) != isChainCoins(toT)) {
+				t.errorf(call.GetSpan(), "converting between chain.Coins and another slice type is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
+				return "0"
+			}
 		}
 		// (*[N]T)(s) panics when |s| < N, and the slice-to-pointer form is
 		// the only conversion here with the same encoding and no check.
@@ -273,6 +288,10 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 		t.noteOwnCall(name)
 		t.noteCalleeGlobalFields(call, name)
 	}
+	if (name == "coinsort_SortByBalance" || name == "coinsort_SortBy") && (t.declared["validCoins"] || t.pure["validCoins"]) {
+		t.errorf(call.GetSpan(), "in-place sorting of chain.Coins via coinsort is unsupported while chain/banker models validCoins as pure over the slice")
+		return "0"
+	}
 	t.bankerCallAssert(name, args, call, pre, indent)
 	// A pure function is a Viper function: it is an expression, so it needs
 	// no temporary, and a pure caller stays pure. A clause-declared foreign
@@ -295,7 +314,12 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 		t.reopenClosures(pre, indent)
 		return ""
 	}
-	return t.emitCall(call, name, args, pre, indent)[0]
+	res := t.emitCall(call, name, args, pre, indent)[0]
+	if name == "gno0p9_realm_Sub" && t.pure["bpkgaddr"] {
+		t.declareFrameHelp("frameIsSub")
+		*pre = append(*pre, fmt.Sprintf("%sinhale frameIsSub(%s)", indent, res))
+	}
+	return res
 }
 
 // frameInferred: a NON-crossing function or method that crosses with a realm
@@ -460,9 +484,13 @@ func (t *translator) bankerCallAssert(name string, args []string, call *gnolang.
 	}
 	switch name {
 	case "banker_NewBanker":
-		if len(args) == 2 && t.frameMode() {
-			t.declareFrameOf()
-			*pre = append(*pre, fmt.Sprintf("%sassert frameOf(%s) == %s // banker: rlm must be the current realm", indent, args[1], t.top))
+		if len(args) == 2 {
+			if t.frameMode() {
+				t.declareFrameOf()
+				*pre = append(*pre, fmt.Sprintf("%sassert frameOf(%s) == %s // banker: rlm must be the current realm", indent, args[1], t.top))
+			}
+			t.declareFrameHelp("frameIsSub")
+			*pre = append(*pre, fmt.Sprintf("%sassert %s == 2 || !frameIsSub(%s) // banker: sub-realm only supports BankerTypeRealmSend", indent, args[0], args[1]))
 		}
 	case "banker_Banker_SendCoins":
 		if len(args) == 4 {
@@ -843,6 +871,9 @@ func (t *translator) ledgerCall(call *gnolang.CallExpr) string {
 // ledgerUse reports whether fd's contract or body touches the bank ledger,
 // and whether it writes it (full permission) rather than only reads it.
 func (t *translator) ledgerUse(fd *gnolang.FuncDecl, author []string) (use, full bool) {
+	if !t.declared["Bank"] {
+		return false, false
+	}
 	writes := map[string]bool{"SendCoins": true, "IssueCoin": true, "RemoveCoin": true}
 	if fd.Body != nil {
 		gnolang.Transcribe(fd, func(ns []gnolang.Node, ft gnolang.TransField, idx int,

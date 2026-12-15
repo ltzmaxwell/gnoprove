@@ -241,7 +241,7 @@ func TestTheWalksLeaveTheTree(t *testing.T) {
 		//   ensures  acc(TreeOf_T(t), 1/2)
 		//   ensures  size(t) == old(size(t))
 		//   ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
-		//   ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+		//   ensures  forall k string :: {obj(t, k)} has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))
 		if _ = tr.Iterate("", "", noop); !kept(tr, old) {
 			t.Error("Iterate changed the tree")
 		}
@@ -251,7 +251,7 @@ func TestTheWalksLeaveTheTree(t *testing.T) {
 		//   ensures  acc(TreeOf_T(t), 1/2)
 		//   ensures  size(t) == old(size(t))
 		//   ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
-		//   ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+		//   ensures  forall k string :: {obj(t, k)} has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))
 		if _ = tr.ReverseIterate("", "", noop); !kept(tr, old) {
 			t.Error("ReverseIterate changed the tree")
 		}
@@ -267,7 +267,7 @@ func TestTheOffsetWalksLeaveTheTree(t *testing.T) {
 		//   ensures  acc(TreeOf_T(t), 1/2)
 		//   ensures  size(t) == old(size(t))
 		//   ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
-		//   ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+		//   ensures  forall k string :: {obj(t, k)} has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))
 		if _ = tr.IterateByOffset(1, 2, noop); !kept(tr, old) {
 			t.Error("IterateByOffset changed the tree")
 		}
@@ -277,7 +277,7 @@ func TestTheOffsetWalksLeaveTheTree(t *testing.T) {
 		//   ensures  acc(TreeOf_T(t), 1/2)
 		//   ensures  size(t) == old(size(t))
 		//   ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
-		//   ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+		//   ensures  forall k string :: {obj(t, k)} has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))
 		if _ = tr.ReverseIterateByOffset(1, 2, noop); !kept(tr, old) {
 			t.Error("ReverseIterateByOffset changed the tree")
 		}

@@ -767,7 +767,7 @@ func isChainCoins(typ types.Type) bool {
 // when chain/banker or chain/origsend models AmountOf/validCoins as pure
 // functions over the slice reference (which ignore in-place element writes).
 func (t *translator) refuseChainCoinsMutation(l gnolang.Expr) bool {
-	if !t.pure["chain_Coins_AmountOf"] && !t.pure["validCoins"] {
+	if !t.pure["chain_Coins_AmountOf"] && !t.declared["validCoins"] && !t.pure["validCoins"] {
 		return false
 	}
 	for e := l; e != nil; {

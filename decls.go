@@ -463,7 +463,8 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	var allMods []string
 	seenUse := map[string]bool{}
 	for i := range files {
-		mods := append(append(ghostUseNames([]byte(strings.Join(srcs[i], "\n"))), impliedModules(files[i])...), t.pkgImplied...)
+		uses := ghostUseNames([]byte(strings.Join(srcs[i], "\n")))
+		mods := append(uses, dropImpliedForSpec(uses, append(impliedModules(files[i]), t.pkgImplied...))...)
 		for _, m := range mods {
 			if !seenUse[m] {
 				seenUse[m] = true
@@ -2013,19 +2014,7 @@ func funcHasBraces(fd *gnolang.FuncDecl, lines []string) bool {
 // message's coins to the target realm. Only a package loading chain/banker
 // names the ledger, so it is emitted only there.
 func (t *translator) originCreditFacts(cur string, holdsBank bool) string {
-	if !holdsBank {
-		return ""
-	}
-	loads := slices.Contains(t.pkgImplied, "chain/banker")
-	if !loads {
-		for _, m := range t.specImports() {
-			if mod, _ := splitUse(m); mod == "chain/banker" {
-				loads = true
-				break
-			}
-		}
-	}
-	if !loads {
+	if !holdsBank || !t.declared["coinbal"] {
 		return ""
 	}
 	t.declareFrameOf()
@@ -2579,6 +2568,10 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				body += fmt.Sprintf("  inhale frameRealmPath(%s) == %s // the crossing entry runs in its own realm\n",
 					firstParamViper, stringLiteral(fmt.Sprintf("%q", p)))
 			}
+		}
+		if t.pure["bpkgaddr"] {
+			t.declareFrameHelp("frameIsSub")
+			body += fmt.Sprintf("  inhale !frameIsSub(%s) // a crossing entry runs on its realm, not a synthesized sub-realm\n", firstParamViper)
 		}
 		body += t.originCreditFacts(firstParamViper, holdsBank)
 	}

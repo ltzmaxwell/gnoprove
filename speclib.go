@@ -684,6 +684,10 @@ func dropImpliedForSpec(uses, implied []string) []string {
 			implied = slices.DeleteFunc(implied, func(x string) bool { return x == "avl/ledger" })
 			continue
 		}
+		if u == "chain/banker_slice" {
+			implied = slices.DeleteFunc(implied, func(x string) bool { return x == "chain/banker" })
+			continue
+		}
 		if !isGnoPkgPath(u) {
 			continue
 		}

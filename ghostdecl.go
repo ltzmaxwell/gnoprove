@@ -976,7 +976,8 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	// never-reassigned global pointer, or re-enter through stored handlers:
 	// no import cycle rules that out, so its call forgets everything an
 	// unassumed sibling forgets.
-	if !pure && fnObj != nil && fnObj.Pkg() == t.ti.pkg && !shimFuncs[fnObj.Name()] {
+	samePkgAssumed := !pure && fnObj != nil && fnObj.Pkg() == t.ti.pkg && !shimFuncs[fnObj.Name()]
+	if samePkgAssumed {
 		t.assumedSib[name], t.dynamic[name] = true, true
 	}
 	// A non-pure assumed method on a foreign interface (e.g. grc20.Teller) or
@@ -1000,7 +1001,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		if oracleReadRuns(src) {
 			t.readsChecked = append(t.readsChecked, name)
 		}
-	case oracleRuns(src):
+	case !samePkgAssumed && oracleRuns(src):
 		t.oracleChecked = append(t.oracleChecked, name)
 	default:
 		// A Lean manifest is an unchecked claim until Lean is actually run on

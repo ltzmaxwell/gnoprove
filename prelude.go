@@ -833,11 +833,17 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		body += fmt.Sprintf("  var %s: Bool\n  %s := false\n", f, f)
 	}
 	body += litBlock
-	if t.frameMode() && crossing {
-		t.locals[topName] = true
-		t.types[topName] = "Int"
-		body = fmt.Sprintf("  var %s: Int\n  inhale frameOf(%s) == %s\n", topName, firstParamViper, topName) + body
-		body += t.originCreditFacts(firstParamViper, holdsBankEntry(lit))
+	if crossing {
+		if t.pure["bpkgaddr"] {
+			t.declareFrameHelp("frameIsSub")
+			body = fmt.Sprintf("  inhale !frameIsSub(%s) // a crossing entry runs on its realm, not a synthesized sub-realm\n", firstParamViper) + body
+		}
+		if t.frameMode() {
+			t.locals[topName] = true
+			t.types[topName] = "Int"
+			body = fmt.Sprintf("  var %s: Int\n  inhale frameOf(%s) == %s\n", topName, firstParamViper, topName) + body
+			body += t.originCreditFacts(firstParamViper, holdsBankEntry(lit))
+		}
 	}
 	t.litPathMethod = saveLitPath
 	t.inIterCb, t.litIterGlobal = saveIter, saveIterGlobal

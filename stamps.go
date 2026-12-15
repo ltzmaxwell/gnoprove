@@ -197,6 +197,7 @@ func (t *translator) declareFrameHelp(name string) {
 		"frameCurrent":   "\n// frameCurrent(f): the realm minted for the crossing frame f.\nfunction frameCurrent(f: Int): Ref\n",
 		"frameOrigin":    "\n// frameOrigin(f): the user realm at the root of the frame f's call chain.\nfunction frameOrigin(f: Int): Ref\n",
 		"frameRealmAddr": "\n// frameRealmAddr(r): the address the realm value r presents to the caller.\nfunction frameRealmAddr(r: Ref): Seq[Int]\n",
+		"frameIsSub":     "\n// frameIsSub(r): true when r is a synthesized sub-realm produced by cur.Sub(...).\nfunction frameIsSub(r: Ref): Bool\n",
 	}[name]
 	t.helpers[name] = text
 	t.helperOrder = append(t.helperOrder, name)
