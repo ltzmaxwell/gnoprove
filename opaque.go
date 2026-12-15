@@ -1184,17 +1184,17 @@ func (t *translator) recordLocalTypes(fd *gnolang.FuncDecl) {
 		return
 	}
 	// a renamed shadowing local is found by its declaration's position
-	shadowAt := map[int]string{}
+	shadowAt := map[int][]string{}
 	shadows, _ := fd.GetAttribute(shadowAttr).(map[string][2]int)
 	for n, lc := range shadows {
 		if p, ok := fs.pos(lc[0], lc[1]); ok {
-			shadowAt[p] = n
+			shadowAt[p] = append(shadowAt[p], n)
 		}
 	}
 	if t.ti != nil {
 		for lc, r := range t.ti.localRename {
 			if p, ok := fs.pos(lc[0], lc[1]); ok {
-				shadowAt[p] = r
+				shadowAt[p] = append(shadowAt[p], r)
 			}
 		}
 	}
@@ -1203,7 +1203,7 @@ func (t *translator) recordLocalTypes(fd *gnolang.FuncDecl) {
 		for _, n := range s.Names() {
 			if v, ok := s.Lookup(n).(*types.Var); ok && n != "_" {
 				t.noteLocal(n, v.Type(), v)
-				if r, ok := shadowAt[int(v.Pos())]; ok {
+				for _, r := range shadowAt[int(v.Pos())] {
 					t.noteLocal(r, v.Type(), v)
 				}
 			}

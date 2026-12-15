@@ -694,6 +694,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 					}
 					targets := make([]string, len(fd.Type.Results))
 					var boxUpdates []string
+					var stagingTmps []string
 					for i := range fd.Type.Results {
 						dest := t.resultName(fd, i)
 						needBox := false
@@ -716,6 +717,8 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 						if needBox {
 							tmp := t.fresh(t.viperOf(retGo))
 							t.declare(&b, indent, tmp, t.viperOf(retGo))
+							t.noteLocal(tmp, retGo, nil)
+							stagingTmps = append(stagingTmps, tmp)
 							targets[i] = tmp
 							boxed := tmp
 							if t.viperOf(retGo) != "Ref" {
@@ -745,6 +748,10 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 					writeAll(&b, post)
 					for _, u := range boxUpdates {
 						b.WriteString(u)
+					}
+					for _, st := range stagingTmps {
+						delete(t.locals, st)
+						delete(t.localGo, st)
 					}
 					for i := range fd.Type.Results {
 						if cell := t.resultCell(fd, i); cell != "" {

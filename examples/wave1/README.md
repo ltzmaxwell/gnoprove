@@ -12,7 +12,7 @@ See [`REPORT.md`](./REPORT.md) for the exact markdown report emitted by `gnoprov
 
 | # | Upstream Package / Realm | Corpus | Functions | Overflow | Key Properties Proved (Strict-AI + Non-Vacuous) |
 |---|---|---|---:|:---:|---|
-| 1 | `p/nt/ownable/v0` | `p/` | 6 | yes | Ownership init, owner-only `TransferOwnership` & `DropOwnership`, `OwnedBy` / `AssertOwnedBy` exact equivalence, error-path frame preservation |
+| 1 | `p/nt/ownable/v0` | `p/` | 6 | yes | Ownership init, owner-only `TransferOwnership` & `DropOwnership` safety and error-path frame preservation (liveness not proved: `rlm.IsCurrent()` is uninterpreted in `p/` packages), `OwnedBy` / `AssertOwnedBy` exact equivalence |
 | 2 | `p/nt/ownable2step/v0` | `p/` | 8 | yes | Two-step ownership transfer (`TransferOwnership` sets pending owner without changing current owner; `AcceptOwnership` promotes only when caller == pending owner; `DropOwnership` clears both) |
 | 3 | `p/nt/pausable/v0` | `p/` | 5 | yes | Owner-gated `Pause` / `Unpause`, idempotence error paths (`ErrAlreadyPaused` / `ErrNotPaused`), `IsPaused` / `Owned` read frames |
 | 4 | `p/nt/ownable/exts/authorizable/v0` | `p/` | 10 | yes | Owner-gated `AddToAuthList` / `DeleteFromAuthList` (`caller == owner`), `IsAuthorized` & `AssertIsAuthorized` consistency, list frame preservation |

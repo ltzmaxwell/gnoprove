@@ -133,7 +133,7 @@ func (o *Ownable) OwnedBy(addr address) bool
 func (o *Ownable) TransferOwnership(_ int, rlm realm, newOwner address) error
 ```
 
-`// @ preserves` avoids duplicating `requires`/`ensures`, `owns(*result)` frames every field of a returned struct pointer at once, and `unchanged(o.owner)` states frame preservation concisely. (You can also place the same `// @` clauses inline above functions, as in [`docs/golden/ownable/ownable.gno`](docs/golden/ownable/ownable.gno).)
+`// @ preserves` avoids duplicating `requires`/`ensures`, `owns(*result)` frames every field of a returned struct pointer at once, and `unchanged(o.owner)` states frame preservation concisely. (Because `rlm.IsCurrent()` is an uninterpreted havoc stub in non-realm `p/` packages, `TransferOwnership` and `DropOwnership` prove authorization safety and unchanged-on-error framing rather than liveness that a valid call returns `nil`. You can also place the same `// @` clauses inline above functions, as in [`docs/golden/ownable/ownable.gno`](docs/golden/ownable/ownable.gno).)
 
 ### Prove it
 

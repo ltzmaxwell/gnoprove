@@ -19,7 +19,10 @@
 //       addresses; on success updates only that role's address and never modifies ownable.
 //     * RemoveRole NEVER removes a reserved system role (isSysName(trimmed) ==> err != nil);
 //       deletes non-system roles on success; never modifies ownable.
-//     * IsAuthorized / GetRoleAddress / GetAllRoleAddresses match stored roles exactly.
+//     * IsAuthorized / GetRoleAddress match stored roles exactly;
+//       GetAllRoleAddresses proves non-nil map ownership and read framing only
+//       (NOT element-by-element map equality with rb.roles; returning an empty
+//       map still verifies).
 package rbac
 
 // @ use "std/strings"

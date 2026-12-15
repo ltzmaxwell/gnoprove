@@ -298,4 +298,49 @@ func RangeField() int {
 			t.Errorf("report on nonexistent path returned 0, want non-zero")
 		}
 	})
+
+	t.Run("multi_return_boxed_staging_tmp_records_go_type", func(t *testing.T) {
+		src := `package p
+import "errors"
+type Box struct{ n int }
+func (b *Box) Error() string { return "" }
+func mk() (*Box, error) { return &Box{n: 1}, errors.New("x") }
+func Wrap() (error, error) {
+	return mk()
+}
+`
+		_, tr, err := translateR4(t, src)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		for _, r := range tr.refusals() {
+			if strings.Contains(r, "its Go type is unknown") {
+				t.Errorf("staging temp in boxed multi-return lost Go type: %v", tr.refusals())
+			}
+		}
+	})
+
+	t.Run("shadow_local_and_type_conflict_both_preserve_go_type", func(t *testing.T) {
+		src := `package p
+import "errors"
+type S struct{ x int }
+func (s *S) Touch() error { return errors.New("t") }
+func Use(a []int) error {
+	for i := range a {
+		a[i] = 0
+	}
+	i := &S{x: 1}
+	return i.Touch()
+}
+`
+		_, tr, err := translateR4(t, src)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		for _, r := range tr.refusals() {
+			if strings.Contains(r, "its Go type is unknown") {
+				t.Errorf("renamed sibling local lost Go type in recordLocalTypes: %v", tr.refusals())
+			}
+		}
+	})
 }

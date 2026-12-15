@@ -2,15 +2,21 @@
 // (unmodified All in Bits ICS-024 packet key domain-separation helpers,
 // allinbits/gno-realms@60d6e5f).
 //
-// Proves Tier 1 ICS-024 key-space domain separation across all 6 functions:
+// Proves Phase 1 ICS-024 key-length and tag-byte separation across all 6 functions:
 //   - PacketCommitmentPrefixKey / PacketReceiptPrefixKey / PacketAcknowledgementPrefixKey:
 //     exact length len(clientID)+1 and pairwise-distinct domain tag bytes
 //     (PacketCommitmentBasePrefix=1, PacketReceiptBasePrefix=2,
-//     PacketAcknowledgementBasePrefix=3) at index len(clientID)
+//     PacketAcknowledgementBasePrefix=3) at index len(clientID).
 //   - PacketCommitmentKey / PacketReceiptKey / PacketAcknowledgementKey:
 //     exact length len(clientID)+9 with the same pairwise-distinct tag bytes
-//     at index len(clientID), guaranteeing commitments, receipts, and
-//     acknowledgements can never collide for any clientID or sequence.
+//     at index len(clientID), separating commitment, receipt, and
+//     acknowledgement keys for any fixed len(clientID).
+//
+// NOT PROVED here: prefix bytes [0..len(clientID)-1] (clientID content) and
+// suffix bytes [len(clientID)+1..len(clientID)+8] (big-endian sequence) are
+// unconstrained by this Phase 1 spec; zeroing clientID or sequence bytes still
+// verifies, so full injectivity across distinct (clientID, sequence) pairs is
+// outside the current claim.
 package host
 
 // @ use "aib/encoding"

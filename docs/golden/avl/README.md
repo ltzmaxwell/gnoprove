@@ -67,7 +67,7 @@ proved here").
   half share and the ordering it was given, and terminates:
   `// @ decreases ite(node == nil, 0, H(node))`
 - **If `Get` returns, then it finds the key and returns the value stored
-  there**, with the index the recursion carries.
+  there** (its returned `index` is not constrained by this specification).
   `// @ ensures  exists == old(inTree(node, key))`
   `// @ ensures  exists ==> value == old(valueAt(node, key))`
   `// @ ensures  !exists ==> value == nil`
@@ -333,6 +333,10 @@ function.
 
 ## Not proved here
 
+- **The `index` returned by `(*Node).Get`.** `Get`'s contract constrains
+  `exists`, `value`, and key/value/shape preservation, and leaves the
+  returned `index` unconstrained: a broken copy that corrupts `index` still
+  verifies.
 - **That a call returns, without `// @ nopanic`.** Without the clause the
   tool treats a panic as a path with nothing left to prove, so a body that
   always panics passes the same proof. `notproved_sizepanic.gno`

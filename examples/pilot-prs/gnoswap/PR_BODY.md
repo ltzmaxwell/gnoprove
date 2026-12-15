@@ -15,11 +15,12 @@ Adds a minimal, **zero-edit**, **advisory-only** formal verification CI pilot fo
 ## Properties checked on `p/gnoswap/rbac/v1`
 
 - **`Ownable2Step`:** `TransferOwnershipBy`, `AcceptOwnershipBy`, and `DropOwnershipBy` exact authorization, atomic promotion/clearing, and unchanged-on-error frame invariants.
-- **`RBAC`:** `RegisterRole` uniqueness/binding, `UpdateRoleAddress` targeted update, `RemoveRole` **never removes reserved system roles**, ownable non-interference across all role mutations, and exact lookup agreement for `IsAuthorized`/`GetRoleAddress`/`GetAllRoleAddresses`.
+- **`RBAC`:** `RegisterRole` uniqueness/binding, `UpdateRoleAddress` targeted update, `RemoveRole` **never removes reserved system roles**, ownable non-interference across all role mutations, and exact lookup agreement for `IsAuthorized`/`GetRoleAddress` (`GetAllRoleAddresses` currently proves non-nil map ownership and read framing only).
 
 ## Honest limits & trust boundary
 
 - Standard `gnoprove` model assumptions apply (no gas/persistence modelling, partial correctness without `decreases`, GnoVM-tested `std/strings` premise, pinned Silicon/Z3 container digest): see [`docs/trust.md`](https://github.com/ltzmaxwell/gnoprove/blob/main/docs/trust.md) and [`SECURITY.md`](https://github.com/ltzmaxwell/gnoprove/blob/main/SECURITY.md).
+- `GetAllRoleAddresses` is currently specified for non-nil map ownership and read framing only — not element-by-element equality with `rb.roles` (returning an empty map still verifies against this sidecar spec).
 - Writing this formal spec previously surfaced a minor library-level edge case (`Ownable2Step.IsOwner(address(""))` returns `true` after `DropOwnershipBy`); the sidecar spec faithfully documents and matches the current code.
 
 ## Files added (3 files, zero code changes)
