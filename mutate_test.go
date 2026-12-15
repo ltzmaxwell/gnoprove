@@ -421,3 +421,55 @@ func UsesAsmArray() int {
 		t.Fatalf("expected 1 killed mutant, got %+v", rep)
 	}
 }
+
+func TestMutateReportsSurvivingWithPromise(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "weak.gno")
+	src := `package weak
+
+// @ ensures true
+func Weak(x int) int {
+	return x + 1
+}
+`
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldRunner := runProver
+	oldNoCache := noCache
+	noCache = true
+	runProver = func([]string) siliconResult {
+		return siliconResult{text: "Silicon finished verification successfully.\n", code: 0}
+	}
+	defer func() {
+		runProver = oldRunner
+		noCache = oldNoCache
+	}()
+
+	var txt bytes.Buffer
+	mdPath := filepath.Join(dir, "m.md")
+	if rc := runMutate(p, mutateOptions{Limit: 1, ReportMD: mdPath}, &txt); rc != 0 {
+		t.Fatalf("runMutate exit = %d, want 0 (report only)\n%s", rc, txt.String())
+	}
+	if !strings.Contains(txt.String(), "promise: ensures true") {
+		t.Errorf("text report did not list surviving mutant's promise:\n%s", txt.String())
+	}
+	mdBytes, err := os.ReadFile(mdPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(mdBytes), "`ensures true`") {
+		t.Errorf("markdown report did not list surviving mutant's promise:\n%s", mdBytes)
+	}
+	var jbuf bytes.Buffer
+	if rc := runMutate(p, mutateOptions{Limit: 1, OutputJSON: true}, &jbuf); rc != 0 {
+		t.Fatalf("runMutate JSON exit = %d", rc)
+	}
+	var rep MutateReport
+	if err := json.Unmarshal(jbuf.Bytes(), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if rep.Survived != 1 || len(rep.Outcomes) != 1 || rep.Outcomes[0].Promise != "ensures true" {
+		t.Fatalf("JSON report did not record surviving promise: %+v", rep)
+	}
+}

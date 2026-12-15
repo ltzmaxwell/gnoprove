@@ -8,15 +8,19 @@
 #   sh scripts/hunt.sh [options] <root> [<root>...]
 #
 # Options:
-#   -bin <path>         gnoprove binary under test (default: build HEAD into tmp)
-#   -oracle-bin <path>  gnoprove binary for -oracle generation (default: build HEAD)
-#   -gno <path>         gno CLI binary (default: $GNOBIN or built from $GNOROOT)
-#   -fuzz <N>           random sample tuples per contract (default: 20)
-#   -seed <S>           PRNG seed for -oracle -fuzz (default: UTC YYYYMMDD)
-#   -out <dir>          save per-hit repro logs and summary.txt here
+#   -bin <path>            gnoprove binary under test (default: build HEAD into tmp)
+#   -oracle-bin <path>     gnoprove binary for -oracle generation (default: build HEAD)
+#   -gno <path>            gno CLI binary (default: $GNOBIN or built from $GNOROOT)
+#   -fuzz <N>              random sample tuples per contract (default: 20)
+#   -seed <S>              PRNG seed for -oracle -fuzz (default: UTC YYYYMMDD)
+#   -mutate                run -mutate on verified functions (report only, never fails)
+#   -mutate-report <file>  write surviving mutants with their promises here (implies -mutate)
+#   -mutate-limit <N>      cap mutants tested per verified file (default: 0 = all)
+#   -out <dir>             save per-hit repro logs, mutations.txt, and summary.txt here
 #
 # Output: one tab-separated HIT line on stdout per broken promise; exits 1 on
-# any hit, 0 when zero hits are found. One prover (Docker) runs at a time.
+# any hit, 0 when zero hits are found. Surviving mutants are reported, not
+# failures. One prover (Docker) runs at a time.
 set -eu
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,6 +34,9 @@ GNOBIN="${GNOBIN:-}"
 FUZZ="${HUNT_FUZZ:-20}"
 SEED="${HUNT_SEED:-$(date -u +%Y%m%d)}"
 OUT_DIR=""
+DO_MUTATE=0
+MUTATE_REPORT=""
+MUTATE_LIMIT="${HUNT_MUTATE_LIMIT:-0}"
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -43,10 +50,15 @@ while [ $# -gt 0 ]; do
 	-fuzz=*) FUZZ="${1#-fuzz=}"; shift ;;
 	-seed) SEED="$2"; shift 2 ;;
 	-seed=*) SEED="${1#-seed=}"; shift ;;
+	-mutate) DO_MUTATE=1; shift ;;
+	-mutate-report) DO_MUTATE=1; MUTATE_REPORT="$2"; shift 2 ;;
+	-mutate-report=*) DO_MUTATE=1; MUTATE_REPORT="${1#-mutate-report=}"; shift ;;
+	-mutate-limit) MUTATE_LIMIT="$2"; shift 2 ;;
+	-mutate-limit=*) MUTATE_LIMIT="${1#-mutate-limit=}"; shift ;;
 	-out) OUT_DIR="$2"; shift 2 ;;
 	-out=*) OUT_DIR="${1#-out=}"; shift ;;
 	-h|--help)
-		sed -n '2,18p' "$0"
+		sed -n '2,22p' "$0"
 		exit 0
 		;;
 	--) shift; break ;;
@@ -84,7 +96,15 @@ fi
 
 if [ -n "$OUT_DIR" ]; then
 	mkdir -p "$OUT_DIR"
+	if [ "$DO_MUTATE" -eq 1 ] && [ -z "$MUTATE_REPORT" ]; then
+		MUTATE_REPORT="$OUT_DIR/mutations.txt"
+	fi
 fi
+MUTATE_TMP="$TMP/mutations.txt"
+: > "$MUTATE_TMP"
+MUT_EVAL=0
+MUT_KILLED=0
+MUT_SURVIVED=0
 
 # Offline GNOHOME cache populated from pinned $GNOROOT/examples (no network).
 HOME_="$TMP/gnohome"
@@ -301,6 +321,43 @@ while IFS= read -r f; do
 	labels="$(contractLabels "$f")"
 	[ -n "$labels" ] || continue
 
+	# Optional P1-2 mutation-strength pass over the same verified functions.
+	# Report only: surviving broken copies measure promise strength, not failure.
+	if [ "$DO_MUTATE" -eq 1 ]; then
+		wait_prover_idle
+		mlim=""
+		[ "$MUTATE_LIMIT" -gt 0 ] 2>/dev/null && mlim="-mutate-limit $MUTATE_LIMIT"
+		mjson="$TMP/mutate.json"
+		# shellcheck disable=SC2086
+		if "$BIN" -mutate -vacuity -only "$labels" -output-json $mlim $Z3FLAG "$f" >"$mjson" 2>/dev/null; then
+			mstats="$(python3 -I - "$mjson" "$f" "$MUTATE_TMP" <<'PY'
+import json, sys
+jpath, src_file, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    rep = json.load(open(jpath))
+except Exception:
+    print("0 0 0")
+    sys.exit(0)
+ev = int(rep.get("evaluated", 0))
+ki = int(rep.get("killed", 0))
+su = int(rep.get("survived", 0))
+with open(out_path, "a") as out:
+    for o in rep.get("outcomes") or []:
+        if o.get("status") == "SURVIVED":
+            prom = o.get("promise") or "(no ensures/nopanic promise)"
+            out.write(f"SURVIVED\t{src_file}:{o.get('line', 0)}\t{o.get('func', '')}\t[{o.get('kind', '')}] {o.get('before', '')} -> {o.get('after', '')}\tpromise: {prom}\n")
+print(f"{ev} {ki} {su}")
+PY
+			)"
+			mev="$(printf '%s' "$mstats" | awk '{print $1}')"
+			mki="$(printf '%s' "$mstats" | awk '{print $2}')"
+			msu="$(printf '%s' "$mstats" | awk '{print $3}')"
+			MUT_EVAL=$((MUT_EVAL + ${mev:-0}))
+			MUT_KILLED=$((MUT_KILLED + ${mki:-0}))
+			MUT_SURVIVED=$((MUT_SURVIVED + ${msu:-0}))
+		fi
+	fi
+
 	work="$TMP/work"
 	rm -rf "$work"
 	mkdir -p "$work/pkg" "$work/deps"
@@ -326,7 +383,7 @@ while IFS= read -r f; do
 	fi
 	grep -q 'func TestGnoproveOracle_' "$work/pkg/oracle_test.gno" || continue
 
-	slug="$(printf '%s' "$f" | tr '/.: ' '____')"
+	slug="$(printf '%s' "$f" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9_' '_' | sed 's/^_*//;s/_*$//')"
 	mroot="p"
 	for pf in "$work"/pkg/*.gno; do
 		if [ -f "$pf" ] && usesRealm "$pf"; then
@@ -381,10 +438,23 @@ done < "$FILES_LIST"
 
 COMMIT="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 SUMMARY="hunt.sh: commit=$COMMIT seed=$SEED fuzz=$FUZZ scanned=$SCANNED verified=$VERIFIED vm_tested=$VM_TESTED skipped_raw=$SKIPPED_RAW skipped_build=$SKIPPED_BUILD hits=$HITS"
+if [ "$DO_MUTATE" -eq 1 ]; then
+	MUT_SUMMARY="hunt.sh mutate (report only): evaluated=$MUT_EVAL killed=$MUT_KILLED survived=$MUT_SURVIVED"
+	if [ -n "$MUTATE_REPORT" ]; then
+		{
+			echo "# $MUT_SUMMARY (commit=$COMMIT)"
+			cat "$MUTATE_TMP"
+		} > "$MUTATE_REPORT"
+	else
+		cat "$MUTATE_TMP" >&2
+	fi
+	echo "$MUT_SUMMARY" >&2
+fi
 echo "$SUMMARY" >&2
 if [ -n "$OUT_DIR" ]; then
 	{
 		echo "$SUMMARY"
+		[ "$DO_MUTATE" -eq 1 ] && echo "$MUT_SUMMARY"
 		cat "$HITS_FILE"
 	} > "$OUT_DIR/summary.txt"
 fi

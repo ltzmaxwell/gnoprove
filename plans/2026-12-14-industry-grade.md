@@ -82,7 +82,7 @@ Order matters: P0-1 first, because every later result is read through it.
   `oraclegen.go` already does this), run it under `gno test` with random
   inputs, and record any promise the VM breaks. Output: one line per hit,
   exit ≠ 0 on any hit.
-- [ ] P1-2 **Broken copies.** For the same functions run `-mutate`; a broken
+- [x] P1-2 **Broken copies.** For the same functions run `-mutate`; a broken
   body that still verifies is listed with its promise. This is a report,
   not a failure: it measures how much each promise says.
 - [ ] P1-3 **Seed with the past.** Every case in `reviews/*-repros/` and every
@@ -181,3 +181,4 @@ proved.
     - `r/` AFTER (`52754c1`): `packages: 58 (24 clean)`, `files: 159 parsed, 77 translated (48.4%)`, `functions: 1122 total, 835 translated (74.4%), 834 well-formed (99.9%)`, backend `43 well-formed (and verifies), 33 well-formed (verification failures), 1 timeout (r/sys/cla/render.gno 10m0s)`, vacuity `69 files, 233 bodies probed, 0 unreadable, every body reachable`.
 - 2026-12-15, P0-small, harden/P0-small: removed remaining "Lean-proved"/"proved in Lean" wording (`lean.go`, `main.go`, `cert.go`, `needs.go`, `translate.go`), recorded `speclibHash` in certificates and enforced `-speclib` content match in `-recheck` (relative, absolute, or unexpected), and documented `panic(v)` soundness rationale (`calls.go`).
 - 2026-12-15, P1-1, harden/P1-1: added differential wrong-proof hunter `scripts/hunt.sh <roots>` and extended `oraclegen.go` with `owns`/`reads` sugar, `nopanic` checks, adversarial `any`/`error` samplers, type-invariant guards, and stateful multi-call fuzzing (catches 14/14 Phase 0 soundness repros on `ba4a50e`, 0/14 on tip).
+- 2026-12-15, P1-2, harden/P1-2: attached each function's `// @` promise (`ensures`/`preserves`/`nopanic`) to `Mutant` and surviving-mutant reports in `mutate.go`, and wired report-only `-mutate` / `-mutate-report` into `scripts/hunt.sh` (non-failing strength report).
