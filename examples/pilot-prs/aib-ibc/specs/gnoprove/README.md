@@ -1,6 +1,6 @@
 # gnoprove Formal Verification Pilot (AIB IBC v2 & Governance)
 
-Advisory formal-verification pilot using [gnoprove](https://github.com/ltzmaxwell/gnoprove) (`v0.6.1`)
+Advisory formal-verification pilot using [gnoprove](https://github.com/ltzmaxwell/gnoprove) (`v0.6.2`)
 with **zero edits** to production `.gno` source files.
 
 ## What is proved (4 unfiltered targets, 45 source functions / 47 Viper methods)
