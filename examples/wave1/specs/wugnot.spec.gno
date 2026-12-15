@@ -35,7 +35,9 @@ func Deposit(cur realm)
 // @ ensures  gbal(adm, callerOf(cur)) == old(gbal(adm, callerOf(cur))) - amount
 // @ ensures  gsupply(adm) == old(gsupply(adm)) - amount
 // @ ensures  callerOf(cur) != cur.Address() ==> ugnot(cur.Address()) == old(ugnot(cur.Address())) - amount
+// @ ensures  callerOf(cur) != cur.Address() ==> ugnot(callerOf(cur)) == old(ugnot(callerOf(cur))) + amount
 // @ ensures  callerOf(cur) != cur.Address() ==> ugnot(cur.Address()) - gsupply(adm) == old(ugnot(cur.Address())) - old(gsupply(adm))
+// @ ensures  forall a address :: {ugnot(a)} a != cur.Address() && a != callerOf(cur) ==> ugnot(a) == old(ugnot(a))
 func Withdraw(cur realm, amount int64)
 
 // @ requires Token != nil && acc(Ledger(adm), 1/2)

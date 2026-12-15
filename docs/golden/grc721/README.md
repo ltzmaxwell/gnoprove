@@ -170,7 +170,7 @@ not proved, not a runtime failure, because the VM models no permissions at all.
 
   `corpus/gno.land/p/nt/grc721/v0/ledger.gno PrivateLedger_Approve PrivateLedger_Burn PrivateLedger_Mint PrivateLedger_SetApprovalForAll PrivateLedger_TransferFrom PrivateLedger_transfer`
 
-  One run of `./gnoprove -partial -verify corpus/gno.land/p/nt/grc721/v0/ledger.gno` at this commit prints, first failing line per method:
+  One run of `./gnoprove -partial -verify -vacuity corpus/gno.land/p/nt/grc721/v0/ledger.gno` at this commit prints, first failing line per method:
 
 ```
 corpus/gno.land/p/nt/grc721/v0/ledger.gno: in PrivateLedger_Mint: [0] Precondition of function stored might not hold. There might be insufficient permission to access MapTree(led.PrivateLedger_owners) (ledger.vpr@1156.77--1156.112)
@@ -239,11 +239,11 @@ GNOBIN=${GNOBIN:-$PWD/gnoprove-gno}
 test -x "$GNOBIN" || go build -C "$GNO" -o "$GNOBIN" ./gnovm/cmd/gno
 go build -o gnoprove .
 ./gnoprove -verify -vacuity docs/golden/grc721/grc721.gno
-./gnoprove -verify docs/golden/grc721/broken_getapproved_returns_zero.gno
-./gnoprove -verify docs/golden/grc721/broken_isapproved_swapped.gno
-./gnoprove -verify docs/golden/grc721/broken_getapproved_always_error.gno
-./gnoprove -verify docs/golden/grc721/broken_ownerof_panics.gno
-./gnoprove -partial -verify corpus/gno.land/p/nt/grc721/v0/ledger.gno
+./gnoprove -verify -vacuity docs/golden/grc721/broken_getapproved_returns_zero.gno
+./gnoprove -verify -vacuity docs/golden/grc721/broken_isapproved_swapped.gno
+./gnoprove -verify -vacuity docs/golden/grc721/broken_getapproved_always_error.gno
+./gnoprove -verify -vacuity docs/golden/grc721/broken_ownerof_panics.gno
+./gnoprove -partial -verify -vacuity corpus/gno.land/p/nt/grc721/v0/ledger.gno
 ./gnoprove -cert docs/golden/grc721/certificate.json -pkgpath gno.land/p/nt/grc721/v0 -excerpt docs/golden/grc721/grc721.gno
 ./gnoprove -recheck docs/golden/grc721/certificate.json docs/golden/grc721/grc721.gno
 ./gnoprove -no-cache -recheck docs/golden/grc721/certificate.json docs/golden/grc721/grc721.gno

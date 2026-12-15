@@ -233,6 +233,9 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 	case *ast.ParenExpr:
 		return s.typeOfSpec(x.X)
 	case *ast.SelectorExpr:
+		if _, v := s.importedVar(x); v != nil {
+			return v.Type()
+		}
 		base := s.typeOfSpec(x.X)
 		if base == nil {
 			return nil
@@ -378,6 +381,24 @@ func (s *specTrans) selector(x *ast.SelectorExpr) string {
 	span := noSpan
 	if s.fd != nil {
 		span = s.fd.GetSpan()
+	}
+	if name, v := s.importedVar(x); v != nil {
+		if s.t.extern[name] == "" && !s.t.declared[name] {
+			typ := s.t.viperOf(v.Type())
+			if typ == "" {
+				typ = "Ref"
+			}
+			s.t.declared[name] = true
+			pkgName := ""
+			if id, ok := x.X.(*ast.Ident); ok {
+				pkgName = id.Name
+			}
+			s.t.extern[name] = fmt.Sprintf(
+				"// %s.%s, declared in another package: any value of its type\nfunction %s(): %s\n",
+				pkgName, x.Sel.Name, name, typ)
+			s.t.externOrder = append(s.t.externOrder, name)
+		}
+		return name + "()"
 	}
 	base := s.typeOfSpec(x.X)
 	if base == nil {
@@ -897,6 +918,23 @@ func (s *specTrans) importedFunc(sel *ast.SelectorExpr) (string, *types.Func) {
 		if imp.Name() == pkg.Name {
 			f, _ := imp.Scope().Lookup(sel.Sel.Name).(*types.Func)
 			return ident(pkg.Name + "_" + sel.Sel.Name), f
+		}
+	}
+	return "", nil
+}
+
+// importedVar resolves pkg.V, pkg an import rather than a name in scope, to
+// the Viper function name the body translator emits for an imported variable.
+func (s *specTrans) importedVar(sel *ast.SelectorExpr) (string, *types.Var) {
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok || s.sc.names[pkg.Name] != nil || s.t.ti == nil || s.t.ti.pkg == nil {
+		return "", nil
+	}
+	for _, imp := range s.t.ti.pkg.Imports() {
+		if imp.Name() == pkg.Name {
+			if v, ok := imp.Scope().Lookup(sel.Sel.Name).(*types.Var); ok {
+				return ident(pkg.Name + "_" + sel.Sel.Name), v
+			}
 		}
 	}
 	return "", nil

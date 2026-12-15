@@ -231,10 +231,10 @@ an unknown id; `refund_outside` asks for 0.
 
 ```sh
 ./gnoprove -verify -vacuity -z3 ~/.gnoprove/z3/bin docs/golden/caught/caught.gno
-./gnoprove -verify -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_double_release.gno
-./gnoprove -verify -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_refund_amount.gno
-./gnoprove -verify -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_no_amount_check.gno
-./gnoprove -verify -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_panic_deposit.gno
+./gnoprove -verify -vacuity -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_double_release.gno
+./gnoprove -verify -vacuity -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_refund_amount.gno
+./gnoprove -verify -vacuity -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_no_amount_check.gno
+./gnoprove -verify -vacuity -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_panic_deposit.gno
 ./gnoprove -cert docs/golden/caught/certificate.json \
     -pkgpath gno.land/r/gnoprove/golden/caught -excerpt \
     -z3 ~/.gnoprove/z3/bin docs/golden/caught/caught.gno

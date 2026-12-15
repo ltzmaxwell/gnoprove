@@ -343,7 +343,7 @@ function.
   is a seven-function read-only excerpt (corpus `4e41c407`) with no
   `nopanic` clause and `Size`'s
   `return node.size` replaced by `panic("size")`; `GNOPROVE_CACHE=off
-  ./gnoprove -verify docs/golden/avl/notproved_sizepanic.gno` still prints
+  ./gnoprove -verify -vacuity docs/golden/avl/notproved_sizepanic.gno` still prints
   `verified 7 functions`, while on the VM that `Size` never returns. On
   `avl.gno` the `nopanic` clauses close this gap.
 - **Gas and the allocation limit.** `nopanic` excludes both, so it says

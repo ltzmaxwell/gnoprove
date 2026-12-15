@@ -249,4 +249,28 @@ func F(s []int) int { return len(s) }
 			t.Errorf("oracle output unexpectedly huge (%d bytes)", info.Size())
 		}
 	})
+
+	t.Run("MED01_importedVar_in_spec", func(t *testing.T) {
+		src := `package p
+import "io"
+// @ requires io.EOF != nil
+// @ ensures  res0 == nil ==> x > 0
+func Check(x int) error {
+	if x <= 0 {
+		return io.EOF
+	}
+	return nil
+}
+`
+		vpr, tr := translateR2(t, src)
+		if len(tr.refusals()) > 0 {
+			t.Fatalf("unexpected refusals: %v", tr.refusals())
+		}
+		if faults := selfCheck(vpr); len(faults) > 0 {
+			t.Fatalf("selfCheck failed: %v", faults)
+		}
+		if !strings.Contains(vpr, "requires io_EOF() != null") {
+			t.Errorf("expected spec to emit io_EOF() != null, got:\n%s", vpr[strings.Index(vpr, "method Check("):])
+		}
+	})
 }

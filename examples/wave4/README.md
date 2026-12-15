@@ -6,20 +6,20 @@ Every target is checked verbatim against unmodified upstream `$GNOROOT` sources 
 
 ## Wave 4 Scoreboard
 
-| # | Target | Kind | Functions | Verdict | Key Properties Proved |
+| # | Target | Kind | Functions | Verdict (`-config -warm`) | Key Properties Proved |
 | ---: | --- | :---: | ---: | :---: | --- |
-| 1 | `p/demo/gnorkle/agent/v0` | `p/` | 5 | ✅ `verified` | Exact `avl/set` membership (`inSet`, `setSize`) across `AddAddresses`, `RemoveAddress`, `ClearAddresses`, `HasAddress`, `HasDefinition` |
-| 2 | `r/gov/dao/loader/v0` | `r/` | 1 | ✅ `verified` | GovDAO v0 bootstrap `init()` via `dao.NewUpdateRequest` and `dao.UpdateImpl` |
-| 3 | `p/sunspirit/md/v0` | `p/` | 27 | ✅ `verified` | All 27 Markdown builder, list, quote, heading, image, link, and formatting functions |
-| 4 | `p/nt/testutils/v0` | `p/` | 7 | ✅ `verified` | Bech32 `TestAddress` encoding (`bech32/bech32`) and test helper utilities |
-| 5 | `p/nt/grc20/v0` | `p/` | 39 | ✅ `verified` | Full official GRC20 standard: `PrivateLedger` conservation invariants (`totalSupply == total(balances)`, `0 <= bal <= totalSupply`), exact `Transfer`/`Mint`/`Burn`/`Approve`/`SpendAllowance`/`TransferFrom`, `NewToken`, and `fnTeller` with verified `AccountFn` slot |
-| 6 | `r/tests/vm/crossrealm_e` | `r/` | 5 | ✅ `verified` | Ownership initialization (`balance == 1000`), `TransferOwnership`, and `TransferToken` balance decrement without int64 underflow |
-| 7 | `r/tests/vm/crossrealm_d` | `r/` | 6 | ✅ `verified` | Crossing/non-crossing state setters, overflow-guarded `DoubleCounter`, and realm-owned slice write (`owned(bz)`) in `MutateBytes` |
-| 8 | `r/tests/vm/subhost` | `r/` | 3 | ✅ `verified` | `realm.Sub` sub-identity crossing (`ActAsSub` → `Observe`) and `chain.SplitPkgSubPath` host extraction (`chain/subpath`) |
-| 9 | `r/tests/vm/subtests` | `r/` | 6 | ✅ `verified` | Inter-realm `CurrentRealm`, `PreviousRealm`, `AssertOriginCall`, `IsUser`, and `OriginSend().String()` (`std/chain`) |
-| 10 | `p/demo/tests/v0` | `p/` | 12 | ✅ `verified` | Cross-realm value/pointer mutation (`Modify`, `ModifyVal`, `clearField`, `init`, `ModifyTestRealmObject2a/b/c`) and realm/callback helpers |
+| 1 | `p/demo/gnorkle/agent/v0` | `p/` | 5 | ✅ `experimental_pass` | Exact `avl/set` membership (`inSet`, `setSize`) and other-key frame preservation across `AddAddresses`, `RemoveAddress`, `ClearAddresses`, `HasAddress`, `HasDefinition` |
+| 2 | `r/gov/dao/loader/v0` | `r/` | 1 | ✅ `experimental_pass` | GovDAO v0 bootstrap `init()` via `dao.NewUpdateRequest` and `dao.UpdateImpl` |
+| 3 | `p/sunspirit/md/v0` | `p/` | 27 | ✅ `experimental_pass` | All 27 Markdown builder, list, quote, heading, image, link, and formatting functions |
+| 4 | `p/nt/testutils/v0` | `p/` | 7 | ✅ `experimental_pass` | Bech32 `TestAddress` encoding (`bech32/bech32`) and test helper utilities |
+| 5 | `p/nt/grc20/v0` | `p/` | 39 | ✅ `experimental_pass` | Full official GRC20 standard: `PrivateLedger` conservation invariants (`totalSupply == total(balances)`, `0 <= bal <= totalSupply`), exact `Transfer`/`Mint`/`Burn`/`Approve`/`SpendAllowance`/`TransferFrom`, `NewToken`, and `fnTeller` with verified `AccountFn` slot |
+| 6 | `r/tests/vm/crossrealm_e` | `r/` | 5 | ✅ `experimental_pass` | Ownership initialization (`balance == 1000`), `TransferOwnership`, and `TransferToken` balance decrement without int64 underflow |
+| 7 | `r/tests/vm/crossrealm_d` | `r/` | 6 | ✅ `experimental_pass` | Crossing/non-crossing state setters, overflow-guarded `DoubleCounter`, and realm-owned slice write (`owned(bz)`) in `MutateBytes` |
+| 8 | `r/tests/vm/subhost` | `r/` | 3 | ✅ `experimental_pass` | `realm.Sub` sub-identity crossing (`ActAsSub` → `Observe`) and `chain.SplitPkgSubPath` host extraction (`chain/subpath`) |
+| 9 | `r/tests/vm/subtests` | `r/` | 6 | ✅ `experimental_pass` | Inter-realm `CurrentRealm`, `PreviousRealm`, `AssertOriginCall`, `IsUser`, and `OriginSend().String()` (`std/chain`) |
+| 10 | `p/demo/tests/v0` | `p/` | 12 | ✅ `experimental_pass` | Cross-realm value/pointer mutation (`Modify`, `ModifyVal`, `clearField`, `init`, `ModifyTestRealmObject2a/b/c`) and realm/callback helpers |
 
-**Wave 4 Total:** **10/10 targets verified (5 `p/` + 5 `r/`), 111 functions, 0 findings.**
+**Wave 4 Total:** **10/10 targets (`5 p/ + 5 r/`), 111 Viper methods checked (`experimental_pass` under `-config -warm -report-md`), 0 findings.**
 
 ## Cumulative Scoreboard (Waves 1–4)
 
