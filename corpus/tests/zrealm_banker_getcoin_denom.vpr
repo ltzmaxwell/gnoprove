@@ -460,10 +460,12 @@ function originSend(): Ref
   ensures validCoins(result)
 
 // The coins an origin-send banker has already moved in this transaction,
-// per denom. NewBanker(BankerTypeOriginSend, rlm) starts it at zero, and
-// SendCoins advances it.
+// per denom. Crossing entries inhale originSpent(d) == 0 on user calls, and
+// SendCoins advances it under Bank().
 function originSpent(d: Seq[Int]): Int
+  requires acc(Bank(), wildcard)
   ensures result >= 0
+  decreases
 
 function unsafe_OriginSend(): Ref
   ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == chain_Coins_AmountOf(originSend(), d))
@@ -488,7 +490,6 @@ method banker_NewBanker(bt: Int, rlm_g: Ref) returns (res0: Ref)
   ensures btype(res0) == bt
   ensures bpkgaddr(res0) == frameRealmAddr(rlm_g)
   ensures bpkgpath(res0) == frameRealmPath(rlm_g)
-  ensures (forall d: Seq[Int] :: {originSpent(d)} (bt == 1 ==> originSpent(d) == 0))
 
 method banker_NewReadonlyBanker() returns (res0: Ref)
   ensures btype(res0) == 0

@@ -294,10 +294,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -494,10 +494,12 @@ function originSend(): Ref
   ensures validCoins(result)
 
 // The coins an origin-send banker has already moved in this transaction,
-// per denom. NewBanker(BankerTypeOriginSend, rlm) starts it at zero, and
-// SendCoins advances it.
+// per denom. Crossing entries inhale originSpent(d) == 0 on user calls, and
+// SendCoins advances it under Bank().
 function originSpent(d: Seq[Int]): Int
+  requires acc(Bank(), wildcard)
   ensures result >= 0
+  decreases
 
 function unsafe_OriginSend(): Ref
   ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == chain_Coins_AmountOf(originSend(), d))
@@ -522,7 +524,6 @@ method banker_NewBanker(bt: Int, rlm_g: Ref) returns (res0: Ref)
   ensures btype(res0) == bt
   ensures bpkgaddr(res0) == frameRealmAddr(rlm_g)
   ensures bpkgpath(res0) == frameRealmPath(rlm_g)
-  ensures (forall d: Seq[Int] :: {originSpent(d)} (bt == 1 ==> originSpent(d) == 0))
 
 method banker_NewReadonlyBanker() returns (res0: Ref)
   ensures btype(res0) == 0
@@ -706,10 +707,10 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l8(sk, i) } opqP_opq_l8(sk, i) >= none }
   function opqP_opq_l14(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l14(sk, i) } opqP_opq_l14(sk, i) >= none }
-  function opqP_opq_l51(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l51(sk, i) } opqP_opq_l51(sk, i) >= none }
-  function opqP_opq_l58(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l58(sk, i) } opqP_opq_l58(sk, i) >= none }
+  function opqP_opq_l53(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l53(sk, i) } opqP_opq_l53(sk, i) >= none }
+  function opqP_opq_l60(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l60(sk, i) } opqP_opq_l60(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -751,21 +752,23 @@ method main(cur: Ref)
   var tmp42: Ref
   var held43: Perm
   var tmp44: Ref
-  var tmp45: Ref
-  var opqh46: Ref
-  var opqh47: Int
-  var opqh48: Int
+  var tmp45: Seq[Int]
+  var tmp46: Ref
+  var tmp47: Seq[Int]
+  var opqh48: Ref
   var opqh49: Int
-  var opqg50: Bool
-  var opqs51: Ref
-  var held52: Perm
-  var opqh53: Ref
-  var opqh54: Int
-  var opqh55: Int
+  var opqh50: Int
+  var opqh51: Int
+  var opqg52: Bool
+  var opqs53: Ref
+  var held54: Perm
+  var opqh55: Ref
   var opqh56: Int
-  var opqg57: Bool
-  var opqs58: Ref
-  var held59: Perm
+  var opqh57: Int
+  var opqh58: Int
+  var opqg59: Bool
+  var opqs60: Ref
+  var held61: Perm
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 115, 117, 98, 114, 101, 97, 108, 109) // the crossing entry runs in its own realm
   inhale frameOf(tmp38) == frameOf(cur)
@@ -795,43 +798,45 @@ method main(cur: Ref)
   assert tmp41 == bpkgaddr(sb) // banker: from must be the banker's realm
   banker_Banker_SendCoins(sb, tmp41, dest, tmp42)
   tmp44 := banker_NewReadonlyBanker()
-  tmp45 := banker_NewReadonlyBanker()
+  tmp45 := chain_Coins_String(banker_Banker_GetCoins(tmp44, frameRealmAddr(sub)))
+  tmp46 := banker_NewReadonlyBanker()
+  tmp47 := chain_Coins_String(banker_Banker_GetCoins(tmp46, dest))
   tryNewBanker(3, sub, top1)
   slot_reentry()
   if (tmp42 != null) {
     if (perm(tmp42.slice_arr) > none && perm(tmp42.slice_off) > none && perm(tmp42.slice_len) > none && perm(tmp42.slice_cap) > none) {
-      opqg50 := true
-      opqh46 := tmp42.slice_arr
-      opqh47 := tmp42.slice_off
-      opqh48 := tmp42.slice_len
-      opqh49 := tmp42.slice_cap
+      opqg52 := true
+      opqh48 := tmp42.slice_arr
+      opqh49 := tmp42.slice_off
+      opqh50 := tmp42.slice_len
+      opqh51 := tmp42.slice_cap
     } else {
-      opqg50 := false
-      opqh46 := null
-      opqh47 := 0
-      opqh48 := 0
+      opqg52 := false
+      opqh48 := null
       opqh49 := 0
+      opqh50 := 0
+      opqh51 := 0
     }
   } else {
-    opqg50 := false
-    opqh46 := null
-    opqh47 := 0
-    opqh48 := 0
+    opqg52 := false
+    opqh48 := null
     opqh49 := 0
+    opqh50 := 0
+    opqh51 := 0
   }
-  opqs51 := new()
-  if (opqg50) {
-    inhale (tmp42 != null ==> (forall hq5: Int :: { aloc(opqh46, hq5) } opqh47 <= hq5 && hq5 < opqh47 + opqh49 ==> opqP_opq_l51(opqs51, hq5) == perm(aloc(opqh46, hq5).elem_chain_Coin_v)))
-    label opq_l51 // opaque call: only private locals keep their facts
-    exhale (tmp42 != null ==> (forall hq5: Int :: { aloc(opqh46, hq5) } opqh47 <= hq5 && hq5 < opqh47 + opqh49 ==> acc(aloc(opqh46, hq5).elem_chain_Coin_v, opqP_opq_l51(opqs51, hq5)))) // opaque call: only private locals keep their facts
-    inhale (tmp42 != null ==> (forall hq5: Int :: { aloc(opqh46, hq5) } opqh47 <= hq5 && hq5 < opqh47 + opqh49 ==> acc(aloc(opqh46, hq5).elem_chain_Coin_v, opqP_opq_l51(opqs51, hq5))))
+  opqs53 := new()
+  if (opqg52) {
+    inhale (tmp42 != null ==> (forall hq5: Int :: { aloc(opqh48, hq5) } opqh49 <= hq5 && hq5 < opqh49 + opqh51 ==> opqP_opq_l53(opqs53, hq5) == perm(aloc(opqh48, hq5).elem_chain_Coin_v)))
+    label opq_l53 // opaque call: only private locals keep their facts
+    exhale (tmp42 != null ==> (forall hq5: Int :: { aloc(opqh48, hq5) } opqh49 <= hq5 && hq5 < opqh49 + opqh51 ==> acc(aloc(opqh48, hq5).elem_chain_Coin_v, opqP_opq_l53(opqs53, hq5)))) // opaque call: only private locals keep their facts
+    inhale (tmp42 != null ==> (forall hq5: Int :: { aloc(opqh48, hq5) } opqh49 <= hq5 && hq5 < opqh49 + opqh51 ==> acc(aloc(opqh48, hq5).elem_chain_Coin_v, opqP_opq_l53(opqs53, hq5))))
   } else {
     exhale (tmp42 != null ==> (forall hq5: Int :: { aloc(tmp42.slice_arr, hq5) } tmp42.slice_off <= hq5 && hq5 < tmp42.slice_off + tmp42.slice_cap ==> acc(aloc(tmp42.slice_arr, hq5).elem_chain_Coin_v))) // opaque call: only private locals keep their facts
     inhale (tmp42 != null ==> (forall hq5: Int :: { aloc(tmp42.slice_arr, hq5) } tmp42.slice_off <= hq5 && hq5 < tmp42.slice_off + tmp42.slice_cap ==> acc(aloc(tmp42.slice_arr, hq5).elem_chain_Coin_v)))
   }
-  held52 := perm(Bank())
-  exhale acc(Bank(), held52) // opaque call: only private locals keep their facts
-  if (held52 > none) { inhale acc(Bank(), held52) }
+  held54 := perm(Bank())
+  exhale acc(Bank(), held54) // opaque call: only private locals keep their facts
+  if (held54 > none) { inhale acc(Bank(), held54) }
   label opq_w3
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w3](perm(Bank())))
@@ -842,38 +847,38 @@ method main(cur: Ref)
   slot_reentry()
   if (tmp42 != null) {
     if (perm(tmp42.slice_arr) > none && perm(tmp42.slice_off) > none && perm(tmp42.slice_len) > none && perm(tmp42.slice_cap) > none) {
-      opqg57 := true
-      opqh53 := tmp42.slice_arr
-      opqh54 := tmp42.slice_off
-      opqh55 := tmp42.slice_len
-      opqh56 := tmp42.slice_cap
+      opqg59 := true
+      opqh55 := tmp42.slice_arr
+      opqh56 := tmp42.slice_off
+      opqh57 := tmp42.slice_len
+      opqh58 := tmp42.slice_cap
     } else {
-      opqg57 := false
-      opqh53 := null
-      opqh54 := 0
-      opqh55 := 0
+      opqg59 := false
+      opqh55 := null
       opqh56 := 0
+      opqh57 := 0
+      opqh58 := 0
     }
   } else {
-    opqg57 := false
-    opqh53 := null
-    opqh54 := 0
-    opqh55 := 0
+    opqg59 := false
+    opqh55 := null
     opqh56 := 0
+    opqh57 := 0
+    opqh58 := 0
   }
-  opqs58 := new()
-  if (opqg57) {
-    inhale (tmp42 != null ==> (forall hq7: Int :: { aloc(opqh53, hq7) } opqh54 <= hq7 && hq7 < opqh54 + opqh56 ==> opqP_opq_l58(opqs58, hq7) == perm(aloc(opqh53, hq7).elem_chain_Coin_v)))
-    label opq_l58 // opaque call: only private locals keep their facts
-    exhale (tmp42 != null ==> (forall hq7: Int :: { aloc(opqh53, hq7) } opqh54 <= hq7 && hq7 < opqh54 + opqh56 ==> acc(aloc(opqh53, hq7).elem_chain_Coin_v, opqP_opq_l58(opqs58, hq7)))) // opaque call: only private locals keep their facts
-    inhale (tmp42 != null ==> (forall hq7: Int :: { aloc(opqh53, hq7) } opqh54 <= hq7 && hq7 < opqh54 + opqh56 ==> acc(aloc(opqh53, hq7).elem_chain_Coin_v, opqP_opq_l58(opqs58, hq7))))
+  opqs60 := new()
+  if (opqg59) {
+    inhale (tmp42 != null ==> (forall hq7: Int :: { aloc(opqh55, hq7) } opqh56 <= hq7 && hq7 < opqh56 + opqh58 ==> opqP_opq_l60(opqs60, hq7) == perm(aloc(opqh55, hq7).elem_chain_Coin_v)))
+    label opq_l60 // opaque call: only private locals keep their facts
+    exhale (tmp42 != null ==> (forall hq7: Int :: { aloc(opqh55, hq7) } opqh56 <= hq7 && hq7 < opqh56 + opqh58 ==> acc(aloc(opqh55, hq7).elem_chain_Coin_v, opqP_opq_l60(opqs60, hq7)))) // opaque call: only private locals keep their facts
+    inhale (tmp42 != null ==> (forall hq7: Int :: { aloc(opqh55, hq7) } opqh56 <= hq7 && hq7 < opqh56 + opqh58 ==> acc(aloc(opqh55, hq7).elem_chain_Coin_v, opqP_opq_l60(opqs60, hq7))))
   } else {
     exhale (tmp42 != null ==> (forall hq7: Int :: { aloc(tmp42.slice_arr, hq7) } tmp42.slice_off <= hq7 && hq7 < tmp42.slice_off + tmp42.slice_cap ==> acc(aloc(tmp42.slice_arr, hq7).elem_chain_Coin_v))) // opaque call: only private locals keep their facts
     inhale (tmp42 != null ==> (forall hq7: Int :: { aloc(tmp42.slice_arr, hq7) } tmp42.slice_off <= hq7 && hq7 < tmp42.slice_off + tmp42.slice_cap ==> acc(aloc(tmp42.slice_arr, hq7).elem_chain_Coin_v)))
   }
-  held59 := perm(Bank())
-  exhale acc(Bank(), held59) // opaque call: only private locals keep their facts
-  if (held59 > none) { inhale acc(Bank(), held59) }
+  held61 := perm(Bank())
+  exhale acc(Bank(), held61) // opaque call: only private locals keep their facts
+  if (held61 > none) { inhale acc(Bank(), held61) }
   label opq_w5
   exhale acc(Bank(), perm(Bank())) // opaque call: only private locals keep their facts
   inhale acc(Bank(), old[opq_w5](perm(Bank())))

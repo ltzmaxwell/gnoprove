@@ -353,6 +353,13 @@ method appendAllStr(s: Ref, x: Ref) returns (r: Ref)
   ensures  viewStr(x) == old(viewStr(x))
   ensures  viewStr(r) == old(viewStr(s)) ++ old(viewStr(x))
 
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
@@ -435,7 +442,9 @@ method Board_Aliases(b: Board_v) returns (res0: Ref)
   tmp0.slice_cap := 0
   inhale 0 <= tmp0.slice_len && tmp0.slice_len <= tmp0.slice_cap
   inhale forall q1: Int :: { aloc(tmp0.slice_arr, q1) } 0 <= q1 && q1 < 0 ==> acc(aloc(tmp0.slice_arr, q1).elem_Str)
+  inhale isNilSlice(tmp0)
   tmp2 := appendAllStr(tmp0, b.Board_v_aliases)
+  inhale isNilSlice(tmp2) == (isNilSlice(tmp0) && b.Board_v_aliases.slice_len == 0)
   res0 := tmp2
 }
 

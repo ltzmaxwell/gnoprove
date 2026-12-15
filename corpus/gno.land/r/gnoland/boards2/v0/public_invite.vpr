@@ -410,10 +410,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -489,8 +489,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -543,8 +543,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -766,10 +766,12 @@ function originSend(): Ref
   ensures validCoins(result)
 
 // The coins an origin-send banker has already moved in this transaction,
-// per denom. NewBanker(BankerTypeOriginSend, rlm) starts it at zero, and
-// SendCoins advances it.
+// per denom. Crossing entries inhale originSpent(d) == 0 on user calls, and
+// SendCoins advances it under Bank().
 function originSpent(d: Seq[Int]): Int
+  requires acc(Bank(), wildcard)
   ensures result >= 0
+  decreases
 
 function unsafe_OriginSend(): Ref
   ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == chain_Coins_AmountOf(originSend(), d))
@@ -794,7 +796,6 @@ method banker_NewBanker(bt: Int, rlm: Ref) returns (res0: Ref)
   ensures btype(res0) == bt
   ensures bpkgaddr(res0) == gno0p9_realm_Address(rlm)
   ensures bpkgpath(res0) == gno0p9_realm_PkgPath(rlm)
-  ensures (forall d: Seq[Int] :: {originSpent(d)} (bt == 1 ==> originSpent(d) == 0))
 
 method banker_NewReadonlyBanker() returns (res0: Ref)
   ensures btype(res0) == 0
@@ -1012,6 +1013,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // viewInvite_v is the contents of a slice of Invite_v, as a sequence.
 function viewInvite_v(s: Ref): Seq[Invite_v]
@@ -1300,6 +1308,11 @@ domain BoxNamed_gno_X2Eland_p_gnoland_boards_v0__ID {
   function boxN_gno_X2Eland_p_gnoland_boards_v0__ID(v: Int): Ref
   axiom { forall v: Int :: {boxN_gno_X2Eland_p_gnoland_boards_v0__ID(v)} unboxInt(boxN_gno_X2Eland_p_gnoland_boards_v0__ID(v)) == v && typeOf(boxN_gno_X2Eland_p_gnoland_boards_v0__ID(v)) == 4 }
 }
+// a nil =[]gno.land/p/translated/boards2.Invite held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EInvite {
+  function nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EInvite(): Ref
+  axiom { nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EInvite() != null && typeOf(nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fboards2_X2EInvite()) == 6 }
+}
 // boards_Permissions_SetUserRoles_2, declared in package boards: no contract, so it promises nothing
 method boards_Permissions_SetUserRoles_2(a0: Ref, a1: Seq[Int])
 // bptree_BPTree_Remove, declared in package bptree: no contract, so it promises nothing
@@ -1333,6 +1346,7 @@ method InviteMember(cur: Ref, boardID: Int, user: Seq[Int], role: Seq[Int])
   tmp3.slice_cap := 1
   inhale 0 <= tmp3.slice_len && tmp3.slice_len <= tmp3.slice_cap
   inhale forall q4: Int :: { aloc(tmp3.slice_arr, q4) } 0 <= q4 && q4 < 1 ==> acc(aloc(tmp3.slice_arr, q4).elem_Invite_v)
+  inhale !isNilSlice(tmp3)
   aloc(tmp3.slice_arr, 0).elem_Invite_v := Invite_v_mk(user, role)
   inviteMembers(0, cur, boardID, tmp3)
   slot_reentry()
@@ -1511,6 +1525,7 @@ method assertNoDuplicatedInvites(invites: Ref)
   if ((invites.slice_len == 1)) {
     goto ret_end
   }
+  inhale 0 <= invites.slice_len && invites.slice_len <= 9223372036854775807
   tmp1862 := new(map_Str_Ref)
   tmp1862.map_Str_Ref := Map[Seq[Int], Ref]()
   seen := tmp1862

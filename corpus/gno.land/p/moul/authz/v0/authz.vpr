@@ -425,10 +425,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -512,8 +512,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -566,8 +566,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -862,6 +862,13 @@ function strLit_ea0b8e7d5201dda0(): Seq[Int]
   ensures result[15] == 105
   ensures result[16] == 116
   ensures result[17] == 121
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // appendStr models Gno's append on a slice of Seq[Int]. It consumes the slice it is
 // given -- the header and the whole backing range up to the capacity -- and
@@ -1505,6 +1512,7 @@ method Authorizer_Transfer(a: Ref, a0: Int, rlm: Ref, newAuthority: Ref) returns
   tmp29.slice_cap := 0
   inhale 0 <= tmp29.slice_len && tmp29.slice_len <= tmp29.slice_cap
   inhale forall q30: Int :: { aloc(tmp29.slice_arr, q30) } 0 <= q30 && q30 < 0 ==> acc(aloc(tmp29.slice_arr, q30).elem_Ref)
+  inhale !isNilSlice(tmp29)
   tmp31 := Authority_Authorize(a.Authorizer_auth, caller, strLit_ea0b8e7d5201dda0(), tmp28, tmp29)
   if (perm(a.Authorizer_auth) > none) {
     tmp32 := a.Authorizer_auth
@@ -1699,6 +1707,7 @@ method MemberAuthority_String(a: Ref) returns (res0: Seq[Int])
   tmp145.slice_cap := 0
   inhale 0 <= tmp145.slice_len && tmp145.slice_len <= tmp145.slice_cap
   inhale forall q146: Int :: { aloc(tmp145.slice_arr, q146) } 0 <= q146 && q146 < 0 ==> acc(aloc(tmp145.slice_arr, q146).elem_Str)
+  inhale !isNilSlice(tmp145)
   addrs_c.ptr_Ref := tmp145
   tmp176 := perm(ClosureEnv(tmp161)) == none && perm(tmp161.lit2_env_addrs) >= 1/2
   if (tmp176) {
@@ -1898,6 +1907,7 @@ method MemberAuthority_AddMember(a: Ref, a0: Int, rlm: Ref, addr: Seq[Int]) retu
   tmp190.slice_cap := 0
   inhale 0 <= tmp190.slice_len && tmp190.slice_len <= tmp190.slice_cap
   inhale forall q191: Int :: { aloc(tmp190.slice_arr, q191) } 0 <= q191 && q191 < 0 ==> acc(aloc(tmp190.slice_arr, q191).elem_Ref)
+  inhale !isNilSlice(tmp190)
   tmp192 := MemberAuthority_Authorize(a, caller, strLit_ac11f6bef9d54a6f(), tmp189, tmp190)
   slot_reentry()
   held193 := perm(a.MemberAuthority_members.addrset_Set_tree)
@@ -1953,6 +1963,7 @@ method MemberAuthority_RemoveMember(a: Ref, a0: Int, rlm: Ref, addr: Seq[Int]) r
   tmp246.slice_cap := 0
   inhale 0 <= tmp246.slice_len && tmp246.slice_len <= tmp246.slice_cap
   inhale forall q247: Int :: { aloc(tmp246.slice_arr, q247) } 0 <= q247 && q247 < 0 ==> acc(aloc(tmp246.slice_arr, q247).elem_Ref)
+  inhale !isNilSlice(tmp246)
   tmp248 := MemberAuthority_Authorize(a, caller, strLit_0eba279150af8910(), tmp245, tmp246)
   slot_reentry()
   held249 := perm(a.MemberAuthority_members.addrset_Set_tree)
@@ -2448,6 +2459,7 @@ method lit2(fval: Ref, key: Seq[Int], lit2_unused2: Ref) returns (res0: Bool)
   var tmp160: Ref
   unfold ClosureEnv(fval)
   tmp160 := appendStr(fval.lit2_env_addrs.ptr_Ref, key)
+  inhale !isNilSlice(tmp160)
   fval.lit2_env_addrs.ptr_Ref := tmp160
   res0 := false
   label ret_end

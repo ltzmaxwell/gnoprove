@@ -299,11 +299,11 @@ method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
 method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function bytes_Buffer_Len(b: Ref): Int
-  ensures result >= 0
+method bytes_Buffer_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
-function bytes_Buffer_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method bytes_Buffer_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method bytes_Buffer_Reset(b: Ref)
   ensures true
@@ -431,8 +431,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -485,8 +485,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -508,6 +508,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // appendStr models Gno's append on a slice of Seq[Int]. It consumes the slice it is
 // given -- the header and the whole backing range up to the capacity -- and
@@ -1301,6 +1308,7 @@ method extractNextSegment(buf: Ref, result_g: Ref)
   segment := viewInt(tmp335)
   if ((segment != Seq[Int]())) {
     tmp388 := appendStr(result_g.ptr_Ref, segment)
+    inhale !isNilSlice(tmp388)
     result_g.ptr_Ref := tmp388
   }
   label ret_end
@@ -1310,5 +1318,5 @@ method extractNextSegment(buf: Ref, result_g: Ref)
 method ParsePath(path: Seq[Int])
   returns (res0: Ref, res1: Ref)
   requires |path| >= 0
-  ensures (res1 != null ==> res0 == null)
-  ensures (res1 == null ==> res0 != null)
+  ensures (res1 != null ==> isNilSlice(res0))
+  ensures (res1 == null ==> !isNilSlice(res0))

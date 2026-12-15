@@ -299,11 +299,11 @@ method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
 method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function bytes_Buffer_Len(b: Ref): Int
-  ensures result >= 0
+method bytes_Buffer_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
-function bytes_Buffer_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method bytes_Buffer_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method bytes_Buffer_Reset(b: Ref)
   ensures true
@@ -431,6 +431,13 @@ function strLit_cc0f089f90be998b(): Seq[Int]
   ensures result[22] == 111
   ensures result[23] == 110
   ensures result[24] == 32
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // a 7-byte string constant
 function strLit_a6b1f8e55794f14d(): Seq[Int]
@@ -700,5 +707,5 @@ method Feed_Ingest(f: Ref, funcType: Seq[Int], msg: Seq[Int], providerAddress: S
 // Feed_MarshalJSON: not translated: its contract below is ASSUMED, not checked
 method Feed_MarshalJSON(f: Feed_v)
   returns (res0: Ref, res1: Ref)
-  ensures (res0 != null ==> res1 == null)
-  ensures (res1 != null ==> res0 == null)
+  ensures (!isNilSlice(res0) ==> res1 == null)
+  ensures (res1 != null ==> isNilSlice(res0))

@@ -366,10 +366,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -412,11 +412,11 @@ method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
 method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function bytes_Buffer_Len(b: Ref): Int
-  ensures result >= 0
+method bytes_Buffer_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
-function bytes_Buffer_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method bytes_Buffer_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method bytes_Buffer_Reset(b: Ref)
   ensures true
@@ -480,6 +480,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // a 6-byte string constant
 function strLit_63935cecc6cb37cd(): Seq[Int]
@@ -865,6 +872,7 @@ method init()
   tmp30.slice_cap := 1
   inhale 0 <= tmp30.slice_len && tmp30.slice_len <= tmp30.slice_cap
   inhale forall q31: Int :: { aloc(tmp30.slice_arr, q31) } 0 <= q31 && q31 < 1 ==> acc(aloc(tmp30.slice_arr, q31).elem_Str)
+  inhale !isNilSlice(tmp30)
   aloc(tmp30.slice_arr, 0).elem_Str := globals().glob_ownerAddress
   assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
   tmp32 := gnorkle_Instance_AddToWhitelist(globals().glob_oracle, Seq[Int](), tmp30)
@@ -1363,7 +1371,7 @@ method postGnorkleMessageHandler_Handle(h: postGnorkleMessageHandler_v, i: Ref, 
     goto ret_end
   }
   ok := (typeOf(aloc(feedTasks.slice_arr, feedTasks.slice_off + 0).elem_Ref) == 1 || aloc(feedTasks.slice_arr, feedTasks.slice_off + 0).elem_Ref == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fghverify_X2EverificationTask())
-  task := (aloc(feedTasks.slice_arr, feedTasks.slice_off + 0).elem_Ref == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fghverify_X2EverificationTask() ? null : aloc(feedTasks.slice_arr, feedTasks.slice_off + 0).elem_Ref)
+  task := (ok ? (aloc(feedTasks.slice_arr, feedTasks.slice_off + 0).elem_Ref == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fghverify_X2EverificationTask() ? null : aloc(feedTasks.slice_arr, feedTasks.slice_off + 0).elem_Ref) : null)
   if ((!ok)) {
     tmp153 := errors_New(strLit_d340cf7aaa006dda())
     res0 := tmp153
@@ -1903,6 +1911,7 @@ method SetOwner(a0: Ref, owner: Seq[Int])
   tmp278.slice_cap := 1
   inhale 0 <= tmp278.slice_len && tmp278.slice_len <= tmp278.slice_cap
   inhale forall q279: Int :: { aloc(tmp278.slice_arr, q279) } 0 <= q279 && q279 < 1 ==> acc(aloc(tmp278.slice_arr, q279).elem_Str)
+  inhale !isNilSlice(tmp278)
   aloc(tmp278.slice_arr, 0).elem_Str := globals().glob_ownerAddress
   assert acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap)) // a call that may re-enter owes the invariant
   tmp280 := gnorkle_Instance_AddToWhitelist(globals().glob_oracle, Seq[Int](), tmp278)
@@ -2096,6 +2105,7 @@ method Render(a0: Seq[Int]) returns (res0: Seq[Int])
   result_c := new(ptr_Str)
   result_c.ptr_Str := Seq(123)
   appendComma_c := new(ptr_Bool)
+  appendComma_c.ptr_Bool := false
   tmp308 := new(lit1_env_result_g, lit1_env_appendComma)
   inhale closureTag(tmp308) == 1
   tmp308.lit1_env_result_g := result_c

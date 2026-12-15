@@ -303,6 +303,15 @@ predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> acc(fval.lit1_env_current, 1/2) && acc(fval.lit1_env_current.ptr_Ref))
 }
 
+// ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 method New(maxSize: Int) returns (res0: Ref)
   ensures res0 != null && res0.List_head == null && res0.List_tail == null
   ensures res0.List_size == 0 && res0.List_maxSize == maxSize
@@ -470,6 +479,7 @@ method List_Entries(l: Ref) returns (res0: Ref)
   tmp3.slice_cap := l.List_size
   inhale 0 <= tmp3.slice_len && tmp3.slice_len <= tmp3.slice_cap
   inhale forall q4: Int :: { aloc(tmp3.slice_arr, q4) } 0 <= q4 && q4 < l.List_size ==> acc(aloc(tmp3.slice_arr, q4).elem_Ref)
+  inhale !isNilSlice(tmp3)
   entries := tmp3
   current := l.List_head
   i := 0

@@ -302,11 +302,11 @@ method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
 method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function bytes_Buffer_Len(b: Ref): Int
-  ensures result >= 0
+method bytes_Buffer_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
-function bytes_Buffer_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method bytes_Buffer_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method bytes_Buffer_Reset(b: Ref)
   ensures true
@@ -434,8 +434,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -488,8 +488,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -555,6 +555,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // appendAllInt models Gno's append(s, x...) on slices of Int.
 method appendAllInt(s: Ref, x: Ref) returns (r: Ref)
@@ -674,68 +681,70 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l164(sk, i) } opqP_opq_l164(sk, i) >= none }
   function opqP_opq_l2137(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l2137(sk, i) } opqP_opq_l2137(sk, i) >= none }
-  function opqP_opq_l2371(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2371(sk, i) } opqP_opq_l2371(sk, i) >= none }
-  function opqP_opq_l2389(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2389(sk, i) } opqP_opq_l2389(sk, i) >= none }
-  function opqP_opq_l2454(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2454(sk, i) } opqP_opq_l2454(sk, i) >= none }
-  function opqP_opq_l2523(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2523(sk, i) } opqP_opq_l2523(sk, i) >= none }
-  function opqP_opq_l2837(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2837(sk, i) } opqP_opq_l2837(sk, i) >= none }
-  function opqP_opq_l2849(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2849(sk, i) } opqP_opq_l2849(sk, i) >= none }
-  function opqP_opq_l2862(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2862(sk, i) } opqP_opq_l2862(sk, i) >= none }
-  function opqP_opq_l2868(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2868(sk, i) } opqP_opq_l2868(sk, i) >= none }
-  function opqP_opq_l2874(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2874(sk, i) } opqP_opq_l2874(sk, i) >= none }
-  function opqP_opq_l2883(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2883(sk, i) } opqP_opq_l2883(sk, i) >= none }
-  function opqP_opq_l2889(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2889(sk, i) } opqP_opq_l2889(sk, i) >= none }
-  function opqP_opq_l2903(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2903(sk, i) } opqP_opq_l2903(sk, i) >= none }
-  function opqP_opq_l2909(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2909(sk, i) } opqP_opq_l2909(sk, i) >= none }
-  function opqP_opq_l2915(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2915(sk, i) } opqP_opq_l2915(sk, i) >= none }
-  function opqP_opq_l2923(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2923(sk, i) } opqP_opq_l2923(sk, i) >= none }
-  function opqP_opq_l2937(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2937(sk, i) } opqP_opq_l2937(sk, i) >= none }
-  function opqP_opq_l2943(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2943(sk, i) } opqP_opq_l2943(sk, i) >= none }
-  function opqP_opq_l2949(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2949(sk, i) } opqP_opq_l2949(sk, i) >= none }
-  function opqP_opq_l3013(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3013(sk, i) } opqP_opq_l3013(sk, i) >= none }
-  function opqP_opq_l3082(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3082(sk, i) } opqP_opq_l3082(sk, i) >= none }
-  function opqP_opq_l3100(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3100(sk, i) } opqP_opq_l3100(sk, i) >= none }
-  function opqP_opq_l3106(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3106(sk, i) } opqP_opq_l3106(sk, i) >= none }
-  function opqP_opq_l3171(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3171(sk, i) } opqP_opq_l3171(sk, i) >= none }
-  function opqP_opq_l3240(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3240(sk, i) } opqP_opq_l3240(sk, i) >= none }
-  function opqP_opq_l3309(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3309(sk, i) } opqP_opq_l3309(sk, i) >= none }
-  function opqP_opq_l3376(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3376(sk, i) } opqP_opq_l3376(sk, i) >= none }
-  function opqP_opq_l3442(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3442(sk, i) } opqP_opq_l3442(sk, i) >= none }
-  function opqP_opq_l3456(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3456(sk, i) } opqP_opq_l3456(sk, i) >= none }
-  function opqP_opq_l3462(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3462(sk, i) } opqP_opq_l3462(sk, i) >= none }
-  function opqP_opq_l3468(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3468(sk, i) } opqP_opq_l3468(sk, i) >= none }
-  function opqP_opq_l3474(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3474(sk, i) } opqP_opq_l3474(sk, i) >= none }
+  function opqP_opq_l2369(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2369(sk, i) } opqP_opq_l2369(sk, i) >= none }
+  function opqP_opq_l2430(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2430(sk, i) } opqP_opq_l2430(sk, i) >= none }
+  function opqP_opq_l2448(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2448(sk, i) } opqP_opq_l2448(sk, i) >= none }
+  function opqP_opq_l2513(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2513(sk, i) } opqP_opq_l2513(sk, i) >= none }
+  function opqP_opq_l2582(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2582(sk, i) } opqP_opq_l2582(sk, i) >= none }
+  function opqP_opq_l2896(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2896(sk, i) } opqP_opq_l2896(sk, i) >= none }
+  function opqP_opq_l2908(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2908(sk, i) } opqP_opq_l2908(sk, i) >= none }
+  function opqP_opq_l2921(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2921(sk, i) } opqP_opq_l2921(sk, i) >= none }
+  function opqP_opq_l2927(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2927(sk, i) } opqP_opq_l2927(sk, i) >= none }
+  function opqP_opq_l2933(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2933(sk, i) } opqP_opq_l2933(sk, i) >= none }
+  function opqP_opq_l2942(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2942(sk, i) } opqP_opq_l2942(sk, i) >= none }
+  function opqP_opq_l2948(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2948(sk, i) } opqP_opq_l2948(sk, i) >= none }
+  function opqP_opq_l2962(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2962(sk, i) } opqP_opq_l2962(sk, i) >= none }
+  function opqP_opq_l2968(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2968(sk, i) } opqP_opq_l2968(sk, i) >= none }
+  function opqP_opq_l2974(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2974(sk, i) } opqP_opq_l2974(sk, i) >= none }
+  function opqP_opq_l2982(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2982(sk, i) } opqP_opq_l2982(sk, i) >= none }
+  function opqP_opq_l2996(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l2996(sk, i) } opqP_opq_l2996(sk, i) >= none }
+  function opqP_opq_l3002(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3002(sk, i) } opqP_opq_l3002(sk, i) >= none }
+  function opqP_opq_l3008(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3008(sk, i) } opqP_opq_l3008(sk, i) >= none }
+  function opqP_opq_l3072(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3072(sk, i) } opqP_opq_l3072(sk, i) >= none }
+  function opqP_opq_l3141(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3141(sk, i) } opqP_opq_l3141(sk, i) >= none }
+  function opqP_opq_l3159(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3159(sk, i) } opqP_opq_l3159(sk, i) >= none }
+  function opqP_opq_l3165(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3165(sk, i) } opqP_opq_l3165(sk, i) >= none }
+  function opqP_opq_l3230(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3230(sk, i) } opqP_opq_l3230(sk, i) >= none }
+  function opqP_opq_l3299(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3299(sk, i) } opqP_opq_l3299(sk, i) >= none }
+  function opqP_opq_l3368(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3368(sk, i) } opqP_opq_l3368(sk, i) >= none }
+  function opqP_opq_l3435(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3435(sk, i) } opqP_opq_l3435(sk, i) >= none }
+  function opqP_opq_l3501(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3501(sk, i) } opqP_opq_l3501(sk, i) >= none }
+  function opqP_opq_l3515(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3515(sk, i) } opqP_opq_l3515(sk, i) >= none }
+  function opqP_opq_l3521(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3521(sk, i) } opqP_opq_l3521(sk, i) >= none }
+  function opqP_opq_l3527(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3527(sk, i) } opqP_opq_l3527(sk, i) >= none }
+  function opqP_opq_l3533(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l3533(sk, i) } opqP_opq_l3533(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -877,31 +886,20 @@ method buffer_word(a0: Ref, a1: Ref)
 // ufmt_Errorf_3, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Errorf_3(a0: Seq[Int], a1: Ref, a2: Ref)
   returns (r0: Ref)
-
-method UnmarshalSafe(data: Ref) returns (res0: Ref, res1: Ref)
-  requires data.slice_len >= 0 && data.slice_off >= 0 && data.slice_len <= data.slice_cap
-  ensures (res1 != null ==> res0 == null)
-  ensures (res1 == null ==> res0 != null)
-{
-  var safe: Ref
-  var tmp2310: Ref
-  safe := new(slice_arr, slice_off, slice_len, slice_cap)
-  safe.slice_off := 0
-  safe.slice_len := 0
-  safe.slice_cap := 0
-  tmp2310 := appendAllInt(safe, data)
-  safe := tmp2310
-  res0, res1 := Unmarshal(safe)
+// a nil =[]byte held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5Dbyte {
+  function nilBox__X5B_X5Dbyte(): Ref
+  axiom { nilBox__X5B_X5Dbyte() != null && typeOf(nilBox__X5B_X5Dbyte()) == 1 }
 }
 
 method checkNestingDepth(nesting: Int) returns (res0: Int, res1: Ref)
 {
-  var tmp3449: Ref
+  var tmp3508: Ref
   inhale inI64(nesting)
   if ((nesting >= 10000)) {
     res0 := nesting
-    tmp3449 := errors_New(strLit_6f695585af0ed89f())
-    res1 := tmp3449
+    tmp3508 := errors_New(strLit_6f695585af0ed89f())
+    res1 := tmp3508
     goto ret_end
   }
   res0 := wrapI64((nesting + 1))
@@ -911,166 +909,172 @@ method checkNestingDepth(nesting: Int) returns (res0: Int, res1: Ref)
 
 method unexpectedTokenError(data: Ref, index: Int) returns (res0: Ref)
 {
-  var tmp3450: Ref
-  var opqh3451: Ref
-  var opqh3452: Int
-  var opqh3453: Int
-  var opqh3454: Int
-  var opqg3455: Bool
-  var opqs3456: Ref
-  var opqh3457: Ref
-  var opqh3458: Int
-  var opqh3459: Int
-  var opqh3460: Int
-  var opqg3461: Bool
-  var opqs3462: Ref
-  var opqh3463: Ref
-  var opqh3464: Int
-  var opqh3465: Int
-  var opqh3466: Int
-  var opqg3467: Bool
-  var opqs3468: Ref
-  var opqh3469: Ref
-  var opqh3470: Int
-  var opqh3471: Int
-  var opqh3472: Int
-  var opqg3473: Bool
-  var opqs3474: Ref
+  var tmp3509: Ref
+  var opqh3510: Ref
+  var opqh3511: Int
+  var opqh3512: Int
+  var opqh3513: Int
+  var opqg3514: Bool
+  var opqs3515: Ref
+  var opqh3516: Ref
+  var opqh3517: Int
+  var opqh3518: Int
+  var opqh3519: Int
+  var opqg3520: Bool
+  var opqs3521: Ref
+  var opqh3522: Ref
+  var opqh3523: Int
+  var opqh3524: Int
+  var opqh3525: Int
+  var opqg3526: Bool
+  var opqs3527: Ref
+  var opqh3528: Ref
+  var opqh3529: Int
+  var opqh3530: Int
+  var opqh3531: Int
+  var opqg3532: Bool
+  var opqs3533: Ref
   inhale inI64(index)
-  tmp3450 := ufmt_Errorf_3(strLit_3d392b1b0d90b8aa(), boxInt(index), data)
+  tmp3509 := ufmt_Errorf_3(strLit_3d392b1b0d90b8aa(), boxInt(index), (isNilSlice(data) ? nilBox__X5B_X5Dbyte() : data))
   slot_reentry()
   if (data != null) {
     if (perm(data.slice_arr) > none && perm(data.slice_off) > none && perm(data.slice_len) > none && perm(data.slice_cap) > none) {
-      opqg3455 := true
-      opqh3451 := data.slice_arr
-      opqh3452 := data.slice_off
-      opqh3453 := data.slice_len
-      opqh3454 := data.slice_cap
+      opqg3514 := true
+      opqh3510 := data.slice_arr
+      opqh3511 := data.slice_off
+      opqh3512 := data.slice_len
+      opqh3513 := data.slice_cap
     } else {
-      opqg3455 := false
-      opqh3451 := null
-      opqh3452 := 0
-      opqh3453 := 0
-      opqh3454 := 0
+      opqg3514 := false
+      opqh3510 := null
+      opqh3511 := 0
+      opqh3512 := 0
+      opqh3513 := 0
     }
   } else {
-    opqg3455 := false
-    opqh3451 := null
-    opqh3452 := 0
-    opqh3453 := 0
-    opqh3454 := 0
+    opqg3514 := false
+    opqh3510 := null
+    opqh3511 := 0
+    opqh3512 := 0
+    opqh3513 := 0
   }
-  opqs3456 := new()
-  if (opqg3455) {
-    inhale (data != null ==> (forall hq788: Int :: { aloc(opqh3451, hq788) } opqh3452 <= hq788 && hq788 < opqh3452 + opqh3454 ==> opqP_opq_l3456(opqs3456, hq788) == perm(aloc(opqh3451, hq788).elem_Int)))
-    label opq_l3456 // a call with no contract can change this
-    exhale (data != null ==> (forall hq788: Int :: { aloc(opqh3451, hq788) } opqh3452 <= hq788 && hq788 < opqh3452 + opqh3454 ==> acc(aloc(opqh3451, hq788).elem_Int, opqP_opq_l3456(opqs3456, hq788)))) // a call with no contract can change this
-    inhale (data != null ==> (forall hq788: Int :: { aloc(opqh3451, hq788) } opqh3452 <= hq788 && hq788 < opqh3452 + opqh3454 ==> acc(aloc(opqh3451, hq788).elem_Int, opqP_opq_l3456(opqs3456, hq788))))
+  opqs3515 := new()
+  if (opqg3514) {
+    inhale (data != null ==> (forall hq796: Int :: { aloc(opqh3510, hq796) } opqh3511 <= hq796 && hq796 < opqh3511 + opqh3513 ==> opqP_opq_l3515(opqs3515, hq796) == perm(aloc(opqh3510, hq796).elem_Int)))
+    label opq_l3515 // a call with no contract can change this
+    exhale (data != null ==> (forall hq796: Int :: { aloc(opqh3510, hq796) } opqh3511 <= hq796 && hq796 < opqh3511 + opqh3513 ==> acc(aloc(opqh3510, hq796).elem_Int, opqP_opq_l3515(opqs3515, hq796)))) // a call with no contract can change this
+    inhale (data != null ==> (forall hq796: Int :: { aloc(opqh3510, hq796) } opqh3511 <= hq796 && hq796 < opqh3511 + opqh3513 ==> acc(aloc(opqh3510, hq796).elem_Int, opqP_opq_l3515(opqs3515, hq796))))
   } else {
-    exhale (data != null ==> (forall hq788: Int :: { aloc(data.slice_arr, hq788) } data.slice_off <= hq788 && hq788 < data.slice_off + data.slice_cap ==> acc(aloc(data.slice_arr, hq788).elem_Int))) // a call with no contract can change this
-    inhale (data != null ==> (forall hq788: Int :: { aloc(data.slice_arr, hq788) } data.slice_off <= hq788 && hq788 < data.slice_off + data.slice_cap ==> acc(aloc(data.slice_arr, hq788).elem_Int)))
+    exhale (data != null ==> (forall hq796: Int :: { aloc(data.slice_arr, hq796) } data.slice_off <= hq796 && hq796 < data.slice_off + data.slice_cap ==> acc(aloc(data.slice_arr, hq796).elem_Int))) // a call with no contract can change this
+    inhale (data != null ==> (forall hq796: Int :: { aloc(data.slice_arr, hq796) } data.slice_off <= hq796 && hq796 < data.slice_off + data.slice_cap ==> acc(aloc(data.slice_arr, hq796).elem_Int)))
   }
   if (glob_falseLiteral() != null) {
     if (perm(glob_falseLiteral().slice_arr) > none && perm(glob_falseLiteral().slice_off) > none && perm(glob_falseLiteral().slice_len) > none && perm(glob_falseLiteral().slice_cap) > none) {
-      opqg3461 := true
-      opqh3457 := glob_falseLiteral().slice_arr
-      opqh3458 := glob_falseLiteral().slice_off
-      opqh3459 := glob_falseLiteral().slice_len
-      opqh3460 := glob_falseLiteral().slice_cap
+      opqg3520 := true
+      opqh3516 := glob_falseLiteral().slice_arr
+      opqh3517 := glob_falseLiteral().slice_off
+      opqh3518 := glob_falseLiteral().slice_len
+      opqh3519 := glob_falseLiteral().slice_cap
     } else {
-      opqg3461 := false
-      opqh3457 := null
-      opqh3458 := 0
-      opqh3459 := 0
-      opqh3460 := 0
+      opqg3520 := false
+      opqh3516 := null
+      opqh3517 := 0
+      opqh3518 := 0
+      opqh3519 := 0
     }
   } else {
-    opqg3461 := false
-    opqh3457 := null
-    opqh3458 := 0
-    opqh3459 := 0
-    opqh3460 := 0
+    opqg3520 := false
+    opqh3516 := null
+    opqh3517 := 0
+    opqh3518 := 0
+    opqh3519 := 0
   }
-  opqs3462 := new()
-  if (opqg3461) {
-    inhale (opqh3457 != null ==> (forall hq792: Int :: { aloc(opqh3457, hq792) } opqh3458 <= hq792 && hq792 < opqh3458 + opqh3460 ==> opqP_opq_l3462(opqs3462, hq792) == perm(aloc(opqh3457, hq792).elem_Int)))
-    label opq_l3462 // opaque call: only private locals keep their facts
-    exhale (opqh3457 != null ==> (forall hq792: Int :: { aloc(opqh3457, hq792) } opqh3458 <= hq792 && hq792 < opqh3458 + opqh3460 ==> acc(aloc(opqh3457, hq792).elem_Int, opqP_opq_l3462(opqs3462, hq792)))) // opaque call: only private locals keep their facts
-    inhale (opqh3457 != null ==> (forall hq792: Int :: { aloc(opqh3457, hq792) } opqh3458 <= hq792 && hq792 < opqh3458 + opqh3460 ==> acc(aloc(opqh3457, hq792).elem_Int, opqP_opq_l3462(opqs3462, hq792))))
+  opqs3521 := new()
+  if (opqg3520) {
+    inhale (opqh3516 != null ==> (forall hq800: Int :: { aloc(opqh3516, hq800) } opqh3517 <= hq800 && hq800 < opqh3517 + opqh3519 ==> opqP_opq_l3521(opqs3521, hq800) == perm(aloc(opqh3516, hq800).elem_Int)))
+    label opq_l3521 // opaque call: only private locals keep their facts
+    exhale (opqh3516 != null ==> (forall hq800: Int :: { aloc(opqh3516, hq800) } opqh3517 <= hq800 && hq800 < opqh3517 + opqh3519 ==> acc(aloc(opqh3516, hq800).elem_Int, opqP_opq_l3521(opqs3521, hq800)))) // opaque call: only private locals keep their facts
+    inhale (opqh3516 != null ==> (forall hq800: Int :: { aloc(opqh3516, hq800) } opqh3517 <= hq800 && hq800 < opqh3517 + opqh3519 ==> acc(aloc(opqh3516, hq800).elem_Int, opqP_opq_l3521(opqs3521, hq800))))
   } else {
-    exhale (glob_falseLiteral() != null ==> (forall hq792: Int :: { aloc(glob_falseLiteral().slice_arr, hq792) } glob_falseLiteral().slice_off <= hq792 && hq792 < glob_falseLiteral().slice_off + glob_falseLiteral().slice_cap ==> acc(aloc(glob_falseLiteral().slice_arr, hq792).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (glob_falseLiteral() != null ==> (forall hq792: Int :: { aloc(glob_falseLiteral().slice_arr, hq792) } glob_falseLiteral().slice_off <= hq792 && hq792 < glob_falseLiteral().slice_off + glob_falseLiteral().slice_cap ==> acc(aloc(glob_falseLiteral().slice_arr, hq792).elem_Int)))
+    exhale (glob_falseLiteral() != null ==> (forall hq800: Int :: { aloc(glob_falseLiteral().slice_arr, hq800) } glob_falseLiteral().slice_off <= hq800 && hq800 < glob_falseLiteral().slice_off + glob_falseLiteral().slice_cap ==> acc(aloc(glob_falseLiteral().slice_arr, hq800).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_falseLiteral() != null ==> (forall hq800: Int :: { aloc(glob_falseLiteral().slice_arr, hq800) } glob_falseLiteral().slice_off <= hq800 && hq800 < glob_falseLiteral().slice_off + glob_falseLiteral().slice_cap ==> acc(aloc(glob_falseLiteral().slice_arr, hq800).elem_Int)))
   }
   if (glob_nullLiteral() != null) {
     if (perm(glob_nullLiteral().slice_arr) > none && perm(glob_nullLiteral().slice_off) > none && perm(glob_nullLiteral().slice_len) > none && perm(glob_nullLiteral().slice_cap) > none) {
-      opqg3467 := true
-      opqh3463 := glob_nullLiteral().slice_arr
-      opqh3464 := glob_nullLiteral().slice_off
-      opqh3465 := glob_nullLiteral().slice_len
-      opqh3466 := glob_nullLiteral().slice_cap
+      opqg3526 := true
+      opqh3522 := glob_nullLiteral().slice_arr
+      opqh3523 := glob_nullLiteral().slice_off
+      opqh3524 := glob_nullLiteral().slice_len
+      opqh3525 := glob_nullLiteral().slice_cap
     } else {
-      opqg3467 := false
-      opqh3463 := null
-      opqh3464 := 0
-      opqh3465 := 0
-      opqh3466 := 0
+      opqg3526 := false
+      opqh3522 := null
+      opqh3523 := 0
+      opqh3524 := 0
+      opqh3525 := 0
     }
   } else {
-    opqg3467 := false
-    opqh3463 := null
-    opqh3464 := 0
-    opqh3465 := 0
-    opqh3466 := 0
+    opqg3526 := false
+    opqh3522 := null
+    opqh3523 := 0
+    opqh3524 := 0
+    opqh3525 := 0
   }
-  opqs3468 := new()
-  if (opqg3467) {
-    inhale (opqh3463 != null ==> (forall hq794: Int :: { aloc(opqh3463, hq794) } opqh3464 <= hq794 && hq794 < opqh3464 + opqh3466 ==> opqP_opq_l3468(opqs3468, hq794) == perm(aloc(opqh3463, hq794).elem_Int)))
-    label opq_l3468 // opaque call: only private locals keep their facts
-    exhale (opqh3463 != null ==> (forall hq794: Int :: { aloc(opqh3463, hq794) } opqh3464 <= hq794 && hq794 < opqh3464 + opqh3466 ==> acc(aloc(opqh3463, hq794).elem_Int, opqP_opq_l3468(opqs3468, hq794)))) // opaque call: only private locals keep their facts
-    inhale (opqh3463 != null ==> (forall hq794: Int :: { aloc(opqh3463, hq794) } opqh3464 <= hq794 && hq794 < opqh3464 + opqh3466 ==> acc(aloc(opqh3463, hq794).elem_Int, opqP_opq_l3468(opqs3468, hq794))))
+  opqs3527 := new()
+  if (opqg3526) {
+    inhale (opqh3522 != null ==> (forall hq802: Int :: { aloc(opqh3522, hq802) } opqh3523 <= hq802 && hq802 < opqh3523 + opqh3525 ==> opqP_opq_l3527(opqs3527, hq802) == perm(aloc(opqh3522, hq802).elem_Int)))
+    label opq_l3527 // opaque call: only private locals keep their facts
+    exhale (opqh3522 != null ==> (forall hq802: Int :: { aloc(opqh3522, hq802) } opqh3523 <= hq802 && hq802 < opqh3523 + opqh3525 ==> acc(aloc(opqh3522, hq802).elem_Int, opqP_opq_l3527(opqs3527, hq802)))) // opaque call: only private locals keep their facts
+    inhale (opqh3522 != null ==> (forall hq802: Int :: { aloc(opqh3522, hq802) } opqh3523 <= hq802 && hq802 < opqh3523 + opqh3525 ==> acc(aloc(opqh3522, hq802).elem_Int, opqP_opq_l3527(opqs3527, hq802))))
   } else {
-    exhale (glob_nullLiteral() != null ==> (forall hq794: Int :: { aloc(glob_nullLiteral().slice_arr, hq794) } glob_nullLiteral().slice_off <= hq794 && hq794 < glob_nullLiteral().slice_off + glob_nullLiteral().slice_cap ==> acc(aloc(glob_nullLiteral().slice_arr, hq794).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (glob_nullLiteral() != null ==> (forall hq794: Int :: { aloc(glob_nullLiteral().slice_arr, hq794) } glob_nullLiteral().slice_off <= hq794 && hq794 < glob_nullLiteral().slice_off + glob_nullLiteral().slice_cap ==> acc(aloc(glob_nullLiteral().slice_arr, hq794).elem_Int)))
+    exhale (glob_nullLiteral() != null ==> (forall hq802: Int :: { aloc(glob_nullLiteral().slice_arr, hq802) } glob_nullLiteral().slice_off <= hq802 && hq802 < glob_nullLiteral().slice_off + glob_nullLiteral().slice_cap ==> acc(aloc(glob_nullLiteral().slice_arr, hq802).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_nullLiteral() != null ==> (forall hq802: Int :: { aloc(glob_nullLiteral().slice_arr, hq802) } glob_nullLiteral().slice_off <= hq802 && hq802 < glob_nullLiteral().slice_off + glob_nullLiteral().slice_cap ==> acc(aloc(glob_nullLiteral().slice_arr, hq802).elem_Int)))
   }
   if (glob_trueLiteral() != null) {
     if (perm(glob_trueLiteral().slice_arr) > none && perm(glob_trueLiteral().slice_off) > none && perm(glob_trueLiteral().slice_len) > none && perm(glob_trueLiteral().slice_cap) > none) {
-      opqg3473 := true
-      opqh3469 := glob_trueLiteral().slice_arr
-      opqh3470 := glob_trueLiteral().slice_off
-      opqh3471 := glob_trueLiteral().slice_len
-      opqh3472 := glob_trueLiteral().slice_cap
+      opqg3532 := true
+      opqh3528 := glob_trueLiteral().slice_arr
+      opqh3529 := glob_trueLiteral().slice_off
+      opqh3530 := glob_trueLiteral().slice_len
+      opqh3531 := glob_trueLiteral().slice_cap
     } else {
-      opqg3473 := false
-      opqh3469 := null
-      opqh3470 := 0
-      opqh3471 := 0
-      opqh3472 := 0
+      opqg3532 := false
+      opqh3528 := null
+      opqh3529 := 0
+      opqh3530 := 0
+      opqh3531 := 0
     }
   } else {
-    opqg3473 := false
-    opqh3469 := null
-    opqh3470 := 0
-    opqh3471 := 0
-    opqh3472 := 0
+    opqg3532 := false
+    opqh3528 := null
+    opqh3529 := 0
+    opqh3530 := 0
+    opqh3531 := 0
   }
-  opqs3474 := new()
-  if (opqg3473) {
-    inhale (opqh3469 != null ==> (forall hq796: Int :: { aloc(opqh3469, hq796) } opqh3470 <= hq796 && hq796 < opqh3470 + opqh3472 ==> opqP_opq_l3474(opqs3474, hq796) == perm(aloc(opqh3469, hq796).elem_Int)))
-    label opq_l3474 // opaque call: only private locals keep their facts
-    exhale (opqh3469 != null ==> (forall hq796: Int :: { aloc(opqh3469, hq796) } opqh3470 <= hq796 && hq796 < opqh3470 + opqh3472 ==> acc(aloc(opqh3469, hq796).elem_Int, opqP_opq_l3474(opqs3474, hq796)))) // opaque call: only private locals keep their facts
-    inhale (opqh3469 != null ==> (forall hq796: Int :: { aloc(opqh3469, hq796) } opqh3470 <= hq796 && hq796 < opqh3470 + opqh3472 ==> acc(aloc(opqh3469, hq796).elem_Int, opqP_opq_l3474(opqs3474, hq796))))
+  opqs3533 := new()
+  if (opqg3532) {
+    inhale (opqh3528 != null ==> (forall hq804: Int :: { aloc(opqh3528, hq804) } opqh3529 <= hq804 && hq804 < opqh3529 + opqh3531 ==> opqP_opq_l3533(opqs3533, hq804) == perm(aloc(opqh3528, hq804).elem_Int)))
+    label opq_l3533 // opaque call: only private locals keep their facts
+    exhale (opqh3528 != null ==> (forall hq804: Int :: { aloc(opqh3528, hq804) } opqh3529 <= hq804 && hq804 < opqh3529 + opqh3531 ==> acc(aloc(opqh3528, hq804).elem_Int, opqP_opq_l3533(opqs3533, hq804)))) // opaque call: only private locals keep their facts
+    inhale (opqh3528 != null ==> (forall hq804: Int :: { aloc(opqh3528, hq804) } opqh3529 <= hq804 && hq804 < opqh3529 + opqh3531 ==> acc(aloc(opqh3528, hq804).elem_Int, opqP_opq_l3533(opqs3533, hq804))))
   } else {
-    exhale (glob_trueLiteral() != null ==> (forall hq796: Int :: { aloc(glob_trueLiteral().slice_arr, hq796) } glob_trueLiteral().slice_off <= hq796 && hq796 < glob_trueLiteral().slice_off + glob_trueLiteral().slice_cap ==> acc(aloc(glob_trueLiteral().slice_arr, hq796).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (glob_trueLiteral() != null ==> (forall hq796: Int :: { aloc(glob_trueLiteral().slice_arr, hq796) } glob_trueLiteral().slice_off <= hq796 && hq796 < glob_trueLiteral().slice_off + glob_trueLiteral().slice_cap ==> acc(aloc(glob_trueLiteral().slice_arr, hq796).elem_Int)))
+    exhale (glob_trueLiteral() != null ==> (forall hq804: Int :: { aloc(glob_trueLiteral().slice_arr, hq804) } glob_trueLiteral().slice_off <= hq804 && hq804 < glob_trueLiteral().slice_off + glob_trueLiteral().slice_cap ==> acc(aloc(glob_trueLiteral().slice_arr, hq804).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (glob_trueLiteral() != null ==> (forall hq804: Int :: { aloc(glob_trueLiteral().slice_arr, hq804) } glob_trueLiteral().slice_off <= hq804 && hq804 < glob_trueLiteral().slice_off + glob_trueLiteral().slice_cap ==> acc(aloc(glob_trueLiteral().slice_arr, hq804).elem_Int)))
   }
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp3450
+  res0 := tmp3509
 }
 
 // Unmarshal: not translated: its contract below is ASSUMED, not checked
 method Unmarshal(data: Ref)
+  returns (res0: Ref, res1: Ref)
+  ensures (res1 != null ==> res0 == null)
+  ensures (res1 == null ==> res0 != null)
+
+// UnmarshalSafe: not translated: its contract below is ASSUMED, not checked
+method UnmarshalSafe(data: Ref)
   returns (res0: Ref, res1: Ref)
   ensures (res1 != null ==> res0 == null)
   ensures (res1 == null ==> res0 != null)

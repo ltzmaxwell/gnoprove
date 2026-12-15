@@ -384,8 +384,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -438,8 +438,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -693,10 +693,12 @@ function originSend(): Ref
   ensures validCoins(result)
 
 // The coins an origin-send banker has already moved in this transaction,
-// per denom. NewBanker(BankerTypeOriginSend, rlm) starts it at zero, and
-// SendCoins advances it.
+// per denom. Crossing entries inhale originSpent(d) == 0 on user calls, and
+// SendCoins advances it under Bank().
 function originSpent(d: Seq[Int]): Int
+  requires acc(Bank(), wildcard)
   ensures result >= 0
+  decreases
 
 function unsafe_OriginSend(): Ref
   ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == chain_Coins_AmountOf(originSend(), d))
@@ -721,7 +723,6 @@ method banker_NewBanker(bt: Int, rlm: Ref) returns (res0: Ref)
   ensures btype(res0) == bt
   ensures bpkgaddr(res0) == gno0p9_realm_Address(rlm)
   ensures bpkgpath(res0) == gno0p9_realm_PkgPath(rlm)
-  ensures (forall d: Seq[Int] :: {originSpent(d)} (bt == 1 ==> originSpent(d) == 0))
 
 method banker_NewReadonlyBanker() returns (res0: Ref)
   ensures btype(res0) == 0
@@ -800,10 +801,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -989,12 +990,12 @@ field lit6_env_comments: Ref
 field lit7_env_replies: Ref
 predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> acc(fval.lit1_env_boards_, 1/2) && acc(fval.lit1_env_boards_.ptr_Ref) && fval.lit1_env_boards_.ptr_Ref != null && acc(fval.lit1_env_boards_.ptr_Ref.slice_arr) && acc(fval.lit1_env_boards_.ptr_Ref.slice_off) && acc(fval.lit1_env_boards_.ptr_Ref.slice_len) && acc(fval.lit1_env_boards_.ptr_Ref.slice_cap) && fval.lit1_env_boards_.ptr_Ref.slice_off >= 0 && 0 <= fval.lit1_env_boards_.ptr_Ref.slice_len && fval.lit1_env_boards_.ptr_Ref.slice_len <= fval.lit1_env_boards_.ptr_Ref.slice_cap && (forall q249: Int :: { aloc(fval.lit1_env_boards_.ptr_Ref.slice_arr, q249) } fval.lit1_env_boards_.ptr_Ref.slice_off <= q249 && q249 < fval.lit1_env_boards_.ptr_Ref.slice_off + fval.lit1_env_boards_.ptr_Ref.slice_cap ==> acc(aloc(fval.lit1_env_boards_.ptr_Ref.slice_arr, q249).elem_hub_Board_v))) &&
-  (closureTag(fval) == 2 ==> acc(fval.lit2_env_threads, 1/2) && acc(fval.lit2_env_threads.ptr_Ref) && fval.lit2_env_threads.ptr_Ref != null && acc(fval.lit2_env_threads.ptr_Ref.slice_arr) && acc(fval.lit2_env_threads.ptr_Ref.slice_off) && acc(fval.lit2_env_threads.ptr_Ref.slice_len) && acc(fval.lit2_env_threads.ptr_Ref.slice_cap) && fval.lit2_env_threads.ptr_Ref.slice_off >= 0 && 0 <= fval.lit2_env_threads.ptr_Ref.slice_len && fval.lit2_env_threads.ptr_Ref.slice_len <= fval.lit2_env_threads.ptr_Ref.slice_cap && (forall q357: Int :: { aloc(fval.lit2_env_threads.ptr_Ref.slice_arr, q357) } fval.lit2_env_threads.ptr_Ref.slice_off <= q357 && q357 < fval.lit2_env_threads.ptr_Ref.slice_off + fval.lit2_env_threads.ptr_Ref.slice_cap ==> acc(aloc(fval.lit2_env_threads.ptr_Ref.slice_arr, q357).elem_hub_Thread_v))) &&
-  (closureTag(fval) == 3 ==> acc(fval.lit3_env_members, 1/2) && acc(fval.lit3_env_members.ptr_Ref) && fval.lit3_env_members.ptr_Ref != null && acc(fval.lit3_env_members.ptr_Ref.slice_arr) && acc(fval.lit3_env_members.ptr_Ref.slice_off) && acc(fval.lit3_env_members.ptr_Ref.slice_len) && acc(fval.lit3_env_members.ptr_Ref.slice_cap) && fval.lit3_env_members.ptr_Ref.slice_off >= 0 && 0 <= fval.lit3_env_members.ptr_Ref.slice_len && fval.lit3_env_members.ptr_Ref.slice_len <= fval.lit3_env_members.ptr_Ref.slice_cap && (forall q528: Int :: { aloc(fval.lit3_env_members.ptr_Ref.slice_arr, q528) } fval.lit3_env_members.ptr_Ref.slice_off <= q528 && q528 < fval.lit3_env_members.ptr_Ref.slice_off + fval.lit3_env_members.ptr_Ref.slice_cap ==> acc(aloc(fval.lit3_env_members.ptr_Ref.slice_arr, q528).elem_hub_Member_v))) &&
-  (closureTag(fval) == 4 ==> acc(fval.lit4_env_reposts, 1/2) && acc(fval.lit4_env_reposts.ptr_Ref) && fval.lit4_env_reposts.ptr_Ref != null && acc(fval.lit4_env_reposts.ptr_Ref.slice_arr) && acc(fval.lit4_env_reposts.ptr_Ref.slice_off) && acc(fval.lit4_env_reposts.ptr_Ref.slice_len) && acc(fval.lit4_env_reposts.ptr_Ref.slice_cap) && fval.lit4_env_reposts.ptr_Ref.slice_off >= 0 && 0 <= fval.lit4_env_reposts.ptr_Ref.slice_len && fval.lit4_env_reposts.ptr_Ref.slice_len <= fval.lit4_env_reposts.ptr_Ref.slice_cap && (forall q734: Int :: { aloc(fval.lit4_env_reposts.ptr_Ref.slice_arr, q734) } fval.lit4_env_reposts.ptr_Ref.slice_off <= q734 && q734 < fval.lit4_env_reposts.ptr_Ref.slice_off + fval.lit4_env_reposts.ptr_Ref.slice_cap ==> acc(aloc(fval.lit4_env_reposts.ptr_Ref.slice_arr, q734).elem_hub_Thread_v))) &&
-  (closureTag(fval) == 5 ==> acc(fval.lit5_env_flags, 1/2) && acc(fval.lit5_env_flags.ptr_Ref) && fval.lit5_env_flags.ptr_Ref != null && acc(fval.lit5_env_flags.ptr_Ref.slice_arr) && acc(fval.lit5_env_flags.ptr_Ref.slice_off) && acc(fval.lit5_env_flags.ptr_Ref.slice_len) && acc(fval.lit5_env_flags.ptr_Ref.slice_cap) && fval.lit5_env_flags.ptr_Ref.slice_off >= 0 && 0 <= fval.lit5_env_flags.ptr_Ref.slice_len && fval.lit5_env_flags.ptr_Ref.slice_len <= fval.lit5_env_flags.ptr_Ref.slice_cap && (forall q1092: Int :: { aloc(fval.lit5_env_flags.ptr_Ref.slice_arr, q1092) } fval.lit5_env_flags.ptr_Ref.slice_off <= q1092 && q1092 < fval.lit5_env_flags.ptr_Ref.slice_off + fval.lit5_env_flags.ptr_Ref.slice_cap ==> acc(aloc(fval.lit5_env_flags.ptr_Ref.slice_arr, q1092).elem_hub_Flag_v))) &&
-  (closureTag(fval) == 6 ==> acc(fval.lit6_env_comments, 1/2) && acc(fval.lit6_env_comments.ptr_Ref) && fval.lit6_env_comments.ptr_Ref != null && acc(fval.lit6_env_comments.ptr_Ref.slice_arr) && acc(fval.lit6_env_comments.ptr_Ref.slice_off) && acc(fval.lit6_env_comments.ptr_Ref.slice_len) && acc(fval.lit6_env_comments.ptr_Ref.slice_cap) && fval.lit6_env_comments.ptr_Ref.slice_off >= 0 && 0 <= fval.lit6_env_comments.ptr_Ref.slice_len && fval.lit6_env_comments.ptr_Ref.slice_len <= fval.lit6_env_comments.ptr_Ref.slice_cap && (forall q1293: Int :: { aloc(fval.lit6_env_comments.ptr_Ref.slice_arr, q1293) } fval.lit6_env_comments.ptr_Ref.slice_off <= q1293 && q1293 < fval.lit6_env_comments.ptr_Ref.slice_off + fval.lit6_env_comments.ptr_Ref.slice_cap ==> acc(aloc(fval.lit6_env_comments.ptr_Ref.slice_arr, q1293).elem_hub_Comment_v))) &&
-  (closureTag(fval) == 7 ==> acc(fval.lit7_env_replies, 1/2) && acc(fval.lit7_env_replies.ptr_Ref) && fval.lit7_env_replies.ptr_Ref != null && acc(fval.lit7_env_replies.ptr_Ref.slice_arr) && acc(fval.lit7_env_replies.ptr_Ref.slice_off) && acc(fval.lit7_env_replies.ptr_Ref.slice_len) && acc(fval.lit7_env_replies.ptr_Ref.slice_cap) && fval.lit7_env_replies.ptr_Ref.slice_off >= 0 && 0 <= fval.lit7_env_replies.ptr_Ref.slice_len && fval.lit7_env_replies.ptr_Ref.slice_len <= fval.lit7_env_replies.ptr_Ref.slice_cap && (forall q1477: Int :: { aloc(fval.lit7_env_replies.ptr_Ref.slice_arr, q1477) } fval.lit7_env_replies.ptr_Ref.slice_off <= q1477 && q1477 < fval.lit7_env_replies.ptr_Ref.slice_off + fval.lit7_env_replies.ptr_Ref.slice_cap ==> acc(aloc(fval.lit7_env_replies.ptr_Ref.slice_arr, q1477).elem_hub_Comment_v)))
+  (closureTag(fval) == 2 ==> acc(fval.lit2_env_threads, 1/2) && acc(fval.lit2_env_threads.ptr_Ref) && fval.lit2_env_threads.ptr_Ref != null && acc(fval.lit2_env_threads.ptr_Ref.slice_arr) && acc(fval.lit2_env_threads.ptr_Ref.slice_off) && acc(fval.lit2_env_threads.ptr_Ref.slice_len) && acc(fval.lit2_env_threads.ptr_Ref.slice_cap) && fval.lit2_env_threads.ptr_Ref.slice_off >= 0 && 0 <= fval.lit2_env_threads.ptr_Ref.slice_len && fval.lit2_env_threads.ptr_Ref.slice_len <= fval.lit2_env_threads.ptr_Ref.slice_cap && (forall q358: Int :: { aloc(fval.lit2_env_threads.ptr_Ref.slice_arr, q358) } fval.lit2_env_threads.ptr_Ref.slice_off <= q358 && q358 < fval.lit2_env_threads.ptr_Ref.slice_off + fval.lit2_env_threads.ptr_Ref.slice_cap ==> acc(aloc(fval.lit2_env_threads.ptr_Ref.slice_arr, q358).elem_hub_Thread_v))) &&
+  (closureTag(fval) == 3 ==> acc(fval.lit3_env_members, 1/2) && acc(fval.lit3_env_members.ptr_Ref) && fval.lit3_env_members.ptr_Ref != null && acc(fval.lit3_env_members.ptr_Ref.slice_arr) && acc(fval.lit3_env_members.ptr_Ref.slice_off) && acc(fval.lit3_env_members.ptr_Ref.slice_len) && acc(fval.lit3_env_members.ptr_Ref.slice_cap) && fval.lit3_env_members.ptr_Ref.slice_off >= 0 && 0 <= fval.lit3_env_members.ptr_Ref.slice_len && fval.lit3_env_members.ptr_Ref.slice_len <= fval.lit3_env_members.ptr_Ref.slice_cap && (forall q530: Int :: { aloc(fval.lit3_env_members.ptr_Ref.slice_arr, q530) } fval.lit3_env_members.ptr_Ref.slice_off <= q530 && q530 < fval.lit3_env_members.ptr_Ref.slice_off + fval.lit3_env_members.ptr_Ref.slice_cap ==> acc(aloc(fval.lit3_env_members.ptr_Ref.slice_arr, q530).elem_hub_Member_v))) &&
+  (closureTag(fval) == 4 ==> acc(fval.lit4_env_reposts, 1/2) && acc(fval.lit4_env_reposts.ptr_Ref) && fval.lit4_env_reposts.ptr_Ref != null && acc(fval.lit4_env_reposts.ptr_Ref.slice_arr) && acc(fval.lit4_env_reposts.ptr_Ref.slice_off) && acc(fval.lit4_env_reposts.ptr_Ref.slice_len) && acc(fval.lit4_env_reposts.ptr_Ref.slice_cap) && fval.lit4_env_reposts.ptr_Ref.slice_off >= 0 && 0 <= fval.lit4_env_reposts.ptr_Ref.slice_len && fval.lit4_env_reposts.ptr_Ref.slice_len <= fval.lit4_env_reposts.ptr_Ref.slice_cap && (forall q743: Int :: { aloc(fval.lit4_env_reposts.ptr_Ref.slice_arr, q743) } fval.lit4_env_reposts.ptr_Ref.slice_off <= q743 && q743 < fval.lit4_env_reposts.ptr_Ref.slice_off + fval.lit4_env_reposts.ptr_Ref.slice_cap ==> acc(aloc(fval.lit4_env_reposts.ptr_Ref.slice_arr, q743).elem_hub_Thread_v))) &&
+  (closureTag(fval) == 5 ==> acc(fval.lit5_env_flags, 1/2) && acc(fval.lit5_env_flags.ptr_Ref) && fval.lit5_env_flags.ptr_Ref != null && acc(fval.lit5_env_flags.ptr_Ref.slice_arr) && acc(fval.lit5_env_flags.ptr_Ref.slice_off) && acc(fval.lit5_env_flags.ptr_Ref.slice_len) && acc(fval.lit5_env_flags.ptr_Ref.slice_cap) && fval.lit5_env_flags.ptr_Ref.slice_off >= 0 && 0 <= fval.lit5_env_flags.ptr_Ref.slice_len && fval.lit5_env_flags.ptr_Ref.slice_len <= fval.lit5_env_flags.ptr_Ref.slice_cap && (forall q1102: Int :: { aloc(fval.lit5_env_flags.ptr_Ref.slice_arr, q1102) } fval.lit5_env_flags.ptr_Ref.slice_off <= q1102 && q1102 < fval.lit5_env_flags.ptr_Ref.slice_off + fval.lit5_env_flags.ptr_Ref.slice_cap ==> acc(aloc(fval.lit5_env_flags.ptr_Ref.slice_arr, q1102).elem_hub_Flag_v))) &&
+  (closureTag(fval) == 6 ==> acc(fval.lit6_env_comments, 1/2) && acc(fval.lit6_env_comments.ptr_Ref) && fval.lit6_env_comments.ptr_Ref != null && acc(fval.lit6_env_comments.ptr_Ref.slice_arr) && acc(fval.lit6_env_comments.ptr_Ref.slice_off) && acc(fval.lit6_env_comments.ptr_Ref.slice_len) && acc(fval.lit6_env_comments.ptr_Ref.slice_cap) && fval.lit6_env_comments.ptr_Ref.slice_off >= 0 && 0 <= fval.lit6_env_comments.ptr_Ref.slice_len && fval.lit6_env_comments.ptr_Ref.slice_len <= fval.lit6_env_comments.ptr_Ref.slice_cap && (forall q1310: Int :: { aloc(fval.lit6_env_comments.ptr_Ref.slice_arr, q1310) } fval.lit6_env_comments.ptr_Ref.slice_off <= q1310 && q1310 < fval.lit6_env_comments.ptr_Ref.slice_off + fval.lit6_env_comments.ptr_Ref.slice_cap ==> acc(aloc(fval.lit6_env_comments.ptr_Ref.slice_arr, q1310).elem_hub_Comment_v))) &&
+  (closureTag(fval) == 7 ==> acc(fval.lit7_env_replies, 1/2) && acc(fval.lit7_env_replies.ptr_Ref) && fval.lit7_env_replies.ptr_Ref != null && acc(fval.lit7_env_replies.ptr_Ref.slice_arr) && acc(fval.lit7_env_replies.ptr_Ref.slice_off) && acc(fval.lit7_env_replies.ptr_Ref.slice_len) && acc(fval.lit7_env_replies.ptr_Ref.slice_cap) && fval.lit7_env_replies.ptr_Ref.slice_off >= 0 && 0 <= fval.lit7_env_replies.ptr_Ref.slice_len && fval.lit7_env_replies.ptr_Ref.slice_len <= fval.lit7_env_replies.ptr_Ref.slice_cap && (forall q1495: Int :: { aloc(fval.lit7_env_replies.ptr_Ref.slice_arr, q1495) } fval.lit7_env_replies.ptr_Ref.slice_off <= q1495 && q1495 < fval.lit7_env_replies.ptr_Ref.slice_off + fval.lit7_env_replies.ptr_Ref.slice_cap ==> acc(aloc(fval.lit7_env_replies.ptr_Ref.slice_arr, q1495).elem_hub_Comment_v)))
 }
 
 // ---- Gno builtins, modelled ----
@@ -1137,30 +1138,34 @@ method appendhub_Comment_v(s: Ref, x: hub_Comment_v) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l258(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l258(sk, i) } opqP_opq_l258(sk, i) >= none }
-  function opqP_opq_l265(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l265(sk, i) } opqP_opq_l265(sk, i) >= none }
-  function opqP_opq_l537(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l537(sk, i) } opqP_opq_l537(sk, i) >= none }
-  function opqP_opq_l543(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l543(sk, i) } opqP_opq_l543(sk, i) >= none }
-  function opqP_opq_l726(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l726(sk, i) } opqP_opq_l726(sk, i) >= none }
-  function opqP_opq_l906(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l906(sk, i) } opqP_opq_l906(sk, i) >= none }
-  function opqP_opq_l913(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l913(sk, i) } opqP_opq_l913(sk, i) >= none }
-  function opqP_opq_l1002(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1002(sk, i) } opqP_opq_l1002(sk, i) >= none }
-  function opqP_opq_l1100(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1100(sk, i) } opqP_opq_l1100(sk, i) >= none }
-  function opqP_opq_l1285(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1285(sk, i) } opqP_opq_l1285(sk, i) >= none }
-  function opqP_opq_l1379(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1379(sk, i) } opqP_opq_l1379(sk, i) >= none }
-  function opqP_opq_l1386(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1386(sk, i) } opqP_opq_l1386(sk, i) >= none }
+  function opqP_opq_l259(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l259(sk, i) } opqP_opq_l259(sk, i) >= none }
+  function opqP_opq_l266(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l266(sk, i) } opqP_opq_l266(sk, i) >= none }
+  function opqP_opq_l540(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l540(sk, i) } opqP_opq_l540(sk, i) >= none }
+  function opqP_opq_l546(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l546(sk, i) } opqP_opq_l546(sk, i) >= none }
+  function opqP_opq_l553(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l553(sk, i) } opqP_opq_l553(sk, i) >= none }
+  function opqP_opq_l735(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l735(sk, i) } opqP_opq_l735(sk, i) >= none }
+  function opqP_opq_l916(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l916(sk, i) } opqP_opq_l916(sk, i) >= none }
+  function opqP_opq_l923(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l923(sk, i) } opqP_opq_l923(sk, i) >= none }
+  function opqP_opq_l1012(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1012(sk, i) } opqP_opq_l1012(sk, i) >= none }
+  function opqP_opq_l1111(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1111(sk, i) } opqP_opq_l1111(sk, i) >= none }
+  function opqP_opq_l1118(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1118(sk, i) } opqP_opq_l1118(sk, i) >= none }
+  function opqP_opq_l1302(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1302(sk, i) } opqP_opq_l1302(sk, i) >= none }
+  function opqP_opq_l1397(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1397(sk, i) } opqP_opq_l1397(sk, i) >= none }
+  function opqP_opq_l1404(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l1404(sk, i) } opqP_opq_l1404(sk, i) >= none }
 }
 
 // ---- declared outside this package ----

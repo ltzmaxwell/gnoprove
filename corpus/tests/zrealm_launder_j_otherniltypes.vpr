@@ -318,6 +318,13 @@ domain RealmClass {
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/launderj.
 function rlm(o: Ref): Int
 
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
@@ -357,6 +364,16 @@ method laundervictim_ReadImm()
   returns (r0: Seq[Int])
 // *launderpkg_Immutable, declared outside this file: its heap fields
 field launderpkg_Immutable_Field: Seq[Int]
+// a nil =gno.land/p/demo/tests/launderattack/v0.EvilSlice held by an interface: not nil, tagged apart from a live one
+domain NilBox_gno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderattack_X2Fv0_X2EEvilSlice {
+  function nilBox_gno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderattack_X2Fv0_X2EEvilSlice(): Ref
+  axiom { nilBox_gno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderattack_X2Fv0_X2EEvilSlice() != null && typeOf(nilBox_gno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderattack_X2Fv0_X2EEvilSlice()) == 1 }
+}
+// a nil =gno.land/p/demo/tests/launderattack/v0.EvilMap held by an interface: not nil, tagged apart from a live one
+domain NilBox_gno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderattack_X2Fv0_X2EEvilMap {
+  function nilBox_gno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderattack_X2Fv0_X2EEvilMap(): Ref
+  axiom { nilBox_gno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderattack_X2Fv0_X2EEvilMap() != null && typeOf(nilBox_gno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderattack_X2Fv0_X2EEvilMap()) == 2 }
+}
 
 // main: not translated, so it promises nothing
 method main(cur: Ref)

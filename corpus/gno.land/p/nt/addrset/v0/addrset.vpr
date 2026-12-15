@@ -297,6 +297,26 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// ---- Gno builtins, modelled ----
+
+// Interface == on a dynamic type the file may not see (T296): Ref equality
+// is reflexive, the VM's == is not for a float inside, so it is left open.
+domain IfaceEqU {
+  function ifaceEqU(l: Ref, r: Ref): Bool
+  // a pointer or typed-nil tag: == is identity, never a NaN
+  function ptrKind(tag: Int): Bool
+  axiom ifaceEqUType {
+    forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
+  }
+  axiom ptrTags { ptrKind(1) }
+}
+
+function refEqTag(tag: Int): Bool
+{ (tag <= 0 && tag != -5 && tag != -6) || ptrKind(tag) }
+
+function ifaceRefEq(l: Ref, r: Ref): Bool
+{ refEqTag(typeOf(l)) || refEqTag(typeOf(r)) ? l == r : ifaceEqU(l, r) }
+
 // ---- declared outside this package ----
 // bptree_BPTree_Has, declared in package bptree: no contract, so it promises nothing
 method bptree_BPTree_Has(a0: Ref, a1: Seq[Int])
@@ -321,7 +341,7 @@ method NewReadonlySet(s: Ref) returns (res0: Ref)
 
 method Set_Has(s: Ref, addr: Seq[Int]) returns (res0: Bool)
   requires acc(s.Set_tree, 1/2)
-  ensures acc(s.Set_tree, 1/2) && s.Set_tree == old(s.Set_tree)
+  ensures acc(s.Set_tree, 1/2) && (ifaceRefEq(s.Set_tree.bptree_BPTree_v_root, old(s.Set_tree).bptree_BPTree_v_root) && (s.Set_tree.bptree_BPTree_v_size == old(s.Set_tree).bptree_BPTree_v_size) && (s.Set_tree.bptree_BPTree_v_fanout == old(s.Set_tree).bptree_BPTree_v_fanout))
 {
   var tmp1: Bool
   var held2: Perm
@@ -342,7 +362,7 @@ method Set_Has(s: Ref, addr: Seq[Int]) returns (res0: Bool)
 
 method Set_Size(s: Ref) returns (res0: Int)
   requires acc(s.Set_tree, 1/2)
-  ensures acc(s.Set_tree, 1/2) && s.Set_tree == old(s.Set_tree)
+  ensures acc(s.Set_tree, 1/2) && (ifaceRefEq(s.Set_tree.bptree_BPTree_v_root, old(s.Set_tree).bptree_BPTree_v_root) && (s.Set_tree.bptree_BPTree_v_size == old(s.Set_tree).bptree_BPTree_v_size) && (s.Set_tree.bptree_BPTree_v_fanout == old(s.Set_tree).bptree_BPTree_v_fanout))
 {
   var tmp4: Int
   var held5: Perm
@@ -363,7 +383,7 @@ method Set_Size(s: Ref) returns (res0: Int)
 
 method ReadonlySet_Has(r: ReadonlySet_v, addr: Seq[Int]) returns (res0: Bool)
   requires acc(r.ReadonlySet_v_set.Set_tree, 1/2)
-  ensures acc(r.ReadonlySet_v_set.Set_tree, 1/2) && r.ReadonlySet_v_set.Set_tree == old(r.ReadonlySet_v_set.Set_tree)
+  ensures acc(r.ReadonlySet_v_set.Set_tree, 1/2) && (ifaceRefEq(r.ReadonlySet_v_set.Set_tree.bptree_BPTree_v_root, old(r.ReadonlySet_v_set.Set_tree).bptree_BPTree_v_root) && (r.ReadonlySet_v_set.Set_tree.bptree_BPTree_v_size == old(r.ReadonlySet_v_set.Set_tree).bptree_BPTree_v_size) && (r.ReadonlySet_v_set.Set_tree.bptree_BPTree_v_fanout == old(r.ReadonlySet_v_set.Set_tree).bptree_BPTree_v_fanout))
 {
   var tmp7: Bool
   var held8: Perm
@@ -384,7 +404,7 @@ method ReadonlySet_Has(r: ReadonlySet_v, addr: Seq[Int]) returns (res0: Bool)
 
 method ReadonlySet_Size(r: ReadonlySet_v) returns (res0: Int)
   requires acc(r.ReadonlySet_v_set.Set_tree, 1/2)
-  ensures acc(r.ReadonlySet_v_set.Set_tree, 1/2) && r.ReadonlySet_v_set.Set_tree == old(r.ReadonlySet_v_set.Set_tree)
+  ensures acc(r.ReadonlySet_v_set.Set_tree, 1/2) && (ifaceRefEq(r.ReadonlySet_v_set.Set_tree.bptree_BPTree_v_root, old(r.ReadonlySet_v_set.Set_tree).bptree_BPTree_v_root) && (r.ReadonlySet_v_set.Set_tree.bptree_BPTree_v_size == old(r.ReadonlySet_v_set.Set_tree).bptree_BPTree_v_size) && (r.ReadonlySet_v_set.Set_tree.bptree_BPTree_v_fanout == old(r.ReadonlySet_v_set.Set_tree).bptree_BPTree_v_fanout))
 {
   var tmp10: Int
   var held11: Perm

@@ -464,10 +464,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -543,8 +543,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -597,8 +597,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -687,11 +687,11 @@ method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
 method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function bytes_Buffer_Len(b: Ref): Int
-  ensures result >= 0
+method bytes_Buffer_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
-function bytes_Buffer_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method bytes_Buffer_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method bytes_Buffer_Reset(b: Ref)
   ensures true
@@ -847,6 +847,13 @@ method appendRef(s: Ref, x: Ref) returns (r: Ref)
              acc(aloc(r.slice_arr, k).elem_Ref)
   ensures  viewRef(r) == old(viewRef(s)) ++ Seq(x)
 
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // a 10-byte string constant
 function strLit_3aa321ff4c6e4aeb(): Seq[Int]
   ensures |result| == 10
@@ -989,14 +996,14 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l222(sk, i) } opqP_opq_l222(sk, i) >= none }
   function opqP_opq_l249(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l249(sk, i) } opqP_opq_l249(sk, i) >= none }
-  function opqP_opq_l282(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l282(sk, i) } opqP_opq_l282(sk, i) >= none }
-  function opqP_opq_l300(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l300(sk, i) } opqP_opq_l300(sk, i) >= none }
-  function opqP_opq_l319(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l319(sk, i) } opqP_opq_l319(sk, i) >= none }
-  function opqP_opq_l336(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l336(sk, i) } opqP_opq_l336(sk, i) >= none }
+  function opqP_opq_l284(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l284(sk, i) } opqP_opq_l284(sk, i) >= none }
+  function opqP_opq_l304(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l304(sk, i) } opqP_opq_l304(sk, i) >= none }
+  function opqP_opq_l325(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l325(sk, i) } opqP_opq_l325(sk, i) >= none }
+  function opqP_opq_l342(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l342(sk, i) } opqP_opq_l342(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1036,6 +1043,11 @@ method seqid_ID_String(a0: Int)
   returns (r0: Seq[Int])
 // sort_Sort, declared in package sort: no contract, so it promises nothing
 method sort_Sort(a0: Ref)
+// a nil =gno.land/p/translated/events.eventsSlice held by an interface: not nil, tagged apart from a live one
+domain NilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice {
+  function nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice(): Ref
+  axiom { nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() != null && typeOf(nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice()) == 2 }
+}
 // chain_Emit_3, declared in package chain: an assumed clause-less contract, so it changes nothing
 method chain_Emit_3(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int])
 // time_Parse, declared in package time: no contract, so it promises nothing
@@ -1208,12 +1220,15 @@ method DeleteEvent(cur: Ref, id: Seq[Int])
   tmp138.slice_off := globals().glob_events.slice_off + 0
   tmp138.slice_len := idx - 0
   tmp138.slice_cap := globals().glob_events.slice_cap - 0
+  inhale isNilSlice(tmp138) == isNilSlice(globals().glob_events)
   tmp139 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp139.slice_arr := globals().glob_events.slice_arr
   tmp139.slice_off := globals().glob_events.slice_off + wrapI64((idx + 1))
   tmp139.slice_len := globals().glob_events.slice_len - wrapI64((idx + 1))
   tmp139.slice_cap := globals().glob_events.slice_cap - wrapI64((idx + 1))
+  inhale isNilSlice(tmp139) == isNilSlice(globals().glob_events)
   tmp140 := appendAllRef(tmp138, tmp139)
+  inhale isNilSlice(tmp140) == (isNilSlice(tmp138) && tmp139.slice_len == 0)
   globals().glob_events := tmp140
   chain_Emit_3(strLit_78176ca87a044968(), Seq(105, 100), e.Event_id)
 }
@@ -1599,12 +1614,12 @@ method EditEvent(cur: Ref, id: Seq[Int], name: Seq[Int], description: Seq[Int], 
     e.Event_startTime := st
     e.Event_endTime := et
     if ((oldStartTime != e.Event_startTime)) {
-      if (perm(globals().glob_events.ptr_Ref) > none) {
-        tmp208 := globals().glob_events.ptr_Ref
+      if (perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).ptr_Ref) > none) {
+        tmp208 := (isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).ptr_Ref
       } else {
         tmp208 := null
       }
-      sort_Sort(globals().glob_events)
+      sort_Sort((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events))
       if (perm(globals().glob_events) > none) {
         tmp209 := globals().glob_events
       } else {
@@ -1647,13 +1662,13 @@ method EditEvent(cur: Ref, id: Seq[Int], name: Seq[Int], description: Seq[Int], 
         exhale (tmp208 != null ==> (perm(tmp208.slice_arr) > none && perm(tmp208.slice_off) > none && perm(tmp208.slice_len) > none && perm(tmp208.slice_cap) > none ==> (forall hq37: Int :: { aloc(tmp208.slice_arr, hq37) } tmp208.slice_off <= hq37 && hq37 < tmp208.slice_off + tmp208.slice_cap ==> acc(aloc(tmp208.slice_arr, hq37).elem_Ref)))) // a call with no contract can change this
         inhale (tmp208 != null ==> (perm(tmp208.slice_arr) > none && perm(tmp208.slice_off) > none && perm(tmp208.slice_len) > none && perm(tmp208.slice_cap) > none ==> (forall hq37: Int :: { aloc(tmp208.slice_arr, hq37) } tmp208.slice_off <= hq37 && hq37 < tmp208.slice_off + tmp208.slice_cap ==> acc(aloc(tmp208.slice_arr, hq37).elem_Ref))))
       }
-      if (globals().glob_events != null) {
-        if (perm(globals().glob_events.slice_arr) > none && perm(globals().glob_events.slice_off) > none && perm(globals().glob_events.slice_len) > none && perm(globals().glob_events.slice_cap) > none) {
+      if ((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events) != null) {
+        if (perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_arr) > none && perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_off) > none && perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_len) > none && perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_cap) > none) {
           opqg221 := true
-          opqh217 := globals().glob_events.slice_arr
-          opqh218 := globals().glob_events.slice_off
-          opqh219 := globals().glob_events.slice_len
-          opqh220 := globals().glob_events.slice_cap
+          opqh217 := (isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_arr
+          opqh218 := (isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_off
+          opqh219 := (isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_len
+          opqh220 := (isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_cap
         } else {
           opqg221 := false
           opqh217 := null
@@ -1675,12 +1690,12 @@ method EditEvent(cur: Ref, id: Seq[Int], name: Seq[Int], description: Seq[Int], 
         exhale (opqh217 != null ==> ((forall hq39: Int :: { aloc(opqh217, hq39) } opqh218 <= hq39 && hq39 < opqh218 + opqh220 ==> acc(aloc(opqh217, hq39).elem_Ref, opqP_opq_l222(opqs222, hq39))))) // a call with no contract can change this
         inhale (opqh217 != null ==> ((forall hq39: Int :: { aloc(opqh217, hq39) } opqh218 <= hq39 && hq39 < opqh218 + opqh220 ==> acc(aloc(opqh217, hq39).elem_Ref, opqP_opq_l222(opqs222, hq39)))))
       } else {
-        exhale (globals().glob_events != null ==> (perm(globals().glob_events.slice_arr) > none && perm(globals().glob_events.slice_off) > none && perm(globals().glob_events.slice_len) > none && perm(globals().glob_events.slice_cap) > none ==> (forall hq39: Int :: { aloc(globals().glob_events.slice_arr, hq39) } globals().glob_events.slice_off <= hq39 && hq39 < globals().glob_events.slice_off + globals().glob_events.slice_cap ==> acc(aloc(globals().glob_events.slice_arr, hq39).elem_Ref)))) // a call with no contract can change this
-        inhale (globals().glob_events != null ==> (perm(globals().glob_events.slice_arr) > none && perm(globals().glob_events.slice_off) > none && perm(globals().glob_events.slice_len) > none && perm(globals().glob_events.slice_cap) > none ==> (forall hq39: Int :: { aloc(globals().glob_events.slice_arr, hq39) } globals().glob_events.slice_off <= hq39 && hq39 < globals().glob_events.slice_off + globals().glob_events.slice_cap ==> acc(aloc(globals().glob_events.slice_arr, hq39).elem_Ref))))
+        exhale ((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events) != null ==> (perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_arr) > none && perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_off) > none && perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_len) > none && perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_cap) > none ==> (forall hq39: Int :: { aloc((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_arr, hq39) } (isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_off <= hq39 && hq39 < (isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_off + (isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_cap ==> acc(aloc((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_arr, hq39).elem_Ref)))) // a call with no contract can change this
+        inhale ((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events) != null ==> (perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_arr) > none && perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_off) > none && perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_len) > none && perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_cap) > none ==> (forall hq39: Int :: { aloc((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_arr, hq39) } (isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_off <= hq39 && hq39 < (isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_off + (isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_cap ==> acc(aloc((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).slice_arr, hq39).elem_Ref))))
       }
-      held223 := perm(globals().glob_events.ptr_Ref)
-      exhale acc(globals().glob_events.ptr_Ref, held223) // a call with no contract can change this
-      inhale acc(globals().glob_events.ptr_Ref, held223)
+      held223 := perm((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).ptr_Ref)
+      exhale acc((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).ptr_Ref, held223) // a call with no contract can change this
+      inhale acc((isNilSlice(globals().glob_events) ? nilBox_gno_X2Eland_X2Fp_X2Ftranslated_X2Fevents_X2EeventsSlice() : globals().glob_events).ptr_Ref, held223)
       held224 := perm(Owned(glob_Ownable()))
       exhale acc(Owned(glob_Ownable()), held224) // a call through an interface can re-enter and change this
       held225 := perm(globals().glob_events)
@@ -1884,19 +1899,23 @@ method eventsSlice_Swap(m: Ref, i: Int, j: Int)
   requires 0 <= i && i < m.slice_len && 0 <= j && j < m.slice_len
 {
   var m_l: Ref
-  var tmp265: Int
+  var tmp265: Ref
   var tmp266: Int
   var tmp267: Ref
-  var tmp268: Ref
+  var tmp268: Int
+  var tmp269: Ref
+  var tmp270: Ref
   inhale inI64(i)
   inhale inI64(j)
   m_l := m
-  tmp265 := i
-  tmp266 := j
-  tmp267 := aloc(m_l.slice_arr, m_l.slice_off + j).elem_Ref
-  tmp268 := aloc(m_l.slice_arr, m_l.slice_off + i).elem_Ref
-  aloc(m_l.slice_arr, m_l.slice_off + tmp265).elem_Ref := tmp267
-  aloc(m_l.slice_arr, m_l.slice_off + tmp266).elem_Ref := tmp268
+  tmp265 := m_l
+  tmp266 := i
+  tmp267 := m_l
+  tmp268 := j
+  tmp269 := aloc(m_l.slice_arr, m_l.slice_off + j).elem_Ref
+  tmp270 := aloc(m_l.slice_arr, m_l.slice_off + i).elem_Ref
+  aloc(tmp265.slice_arr, tmp265.slice_off + tmp266).elem_Ref := tmp269
+  aloc(tmp267.slice_arr, tmp267.slice_off + tmp268).elem_Ref := tmp270
 }
 
 // AddEvent: not translated: its contract below is ASSUMED, not checked

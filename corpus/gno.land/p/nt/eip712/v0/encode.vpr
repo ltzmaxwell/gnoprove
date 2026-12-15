@@ -353,8 +353,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -407,8 +407,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -468,6 +468,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // copyInt models Gno's copy on slices of Int. The destination is held for
 // writing and the source for reading, so the two cannot overlap: an
@@ -633,6 +640,7 @@ method EncodeBool(b: Bool) returns (res0: Ref)
   tmp41.slice_off := w_c.slice_off + 0
   tmp41.slice_len := w_c.slice_len - 0
   tmp41.slice_cap := w_c.slice_cap - 0
+  inhale !isNilSlice(tmp41)
   res0 := tmp41
 }
 
@@ -641,7 +649,7 @@ method EncodeWord(b: Ref) returns (res0: Ref, res1: Ref)
   requires b.slice_len >= 0 && b.slice_off >= 0 && b.slice_len <= b.slice_cap
   ensures acc(b.slice_arr) && acc(b.slice_off) && acc(b.slice_len) && acc(b.slice_cap) && (forall q43: Int :: { aloc(b.slice_arr, q43) } b.slice_off <= q43 && q43 < b.slice_off + b.slice_cap ==> acc(aloc(b.slice_arr, q43).elem_Int))
   ensures b.slice_len != 32 || (res1 == null && acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q44: Int :: { aloc(res0.slice_arr, q44) } res0.slice_off <= q44 && q44 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q44).elem_Int)) && res0.slice_len == 32)
-  ensures b.slice_len == 32 || (res0 == null && res1 != null)
+  ensures b.slice_len == 32 || (isNilSlice(res0) && res1 != null)
 {
   var tmp45: Ref
   var w: Ref
@@ -658,6 +666,7 @@ method EncodeWord(b: Ref) returns (res0: Ref, res1: Ref)
   tmp45.slice_cap := 32
   inhale 0 <= tmp45.slice_len && tmp45.slice_len <= tmp45.slice_cap
   inhale forall q46: Int :: { aloc(tmp45.slice_arr, q46) } 0 <= q46 && q46 < 32 ==> acc(aloc(tmp45.slice_arr, q46).elem_Int)
+  inhale !isNilSlice(tmp45)
   w := tmp45
   tmp47 := copyInt(w, b)
   res0 := w
@@ -669,7 +678,7 @@ method EncodeBytesN(b: Ref) returns (res0: Ref, res1: Ref)
   requires acc(b.slice_arr) && acc(b.slice_off) && acc(b.slice_len) && acc(b.slice_cap) && (forall q48: Int :: { aloc(b.slice_arr, q48) } b.slice_off <= q48 && q48 < b.slice_off + b.slice_cap ==> acc(aloc(b.slice_arr, q48).elem_Int))
   requires b.slice_len >= 0 && b.slice_off >= 0 && b.slice_len <= b.slice_cap
   ensures acc(b.slice_arr) && acc(b.slice_off) && acc(b.slice_len) && acc(b.slice_cap) && (forall q49: Int :: { aloc(b.slice_arr, q49) } b.slice_off <= q49 && q49 < b.slice_off + b.slice_cap ==> acc(aloc(b.slice_arr, q49).elem_Int))
-  ensures (b.slice_len != 0 && b.slice_len <= 32) || (res0 == null && res1 != null)
+  ensures (b.slice_len != 0 && b.slice_len <= 32) || (isNilSlice(res0) && res1 != null)
   ensures (b.slice_len == 0 || b.slice_len > 32) || (res1 == null && acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q50: Int :: { aloc(res0.slice_arr, q50) } res0.slice_off <= q50 && q50 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q50).elem_Int)) && res0.slice_len == 32)
 {
   var tmp51: Ref
@@ -687,6 +696,7 @@ method EncodeBytesN(b: Ref) returns (res0: Ref, res1: Ref)
   tmp51.slice_cap := 32
   inhale 0 <= tmp51.slice_len && tmp51.slice_len <= tmp51.slice_cap
   inhale forall q52: Int :: { aloc(tmp51.slice_arr, q52) } 0 <= q52 && q52 < 32 ==> acc(aloc(tmp51.slice_arr, q52).elem_Int)
+  inhale !isNilSlice(tmp51)
   w := tmp51
   tmp53 := copyInt(w, b)
   res0 := w
@@ -696,7 +706,7 @@ method EncodeBytesN(b: Ref) returns (res0: Ref, res1: Ref)
 
 method EncodeAddress(addr: Seq[Int]) returns (res0: Ref, res1: Ref)
   ensures res1 != null || (acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q54: Int :: { aloc(res0.slice_arr, q54) } res0.slice_off <= q54 && q54 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q54).elem_Int)) && res0.slice_len == 32)
-  ensures res1 == null || res0 == null
+  ensures res1 == null || isNilSlice(res0)
   ensures res1 == null || |addr| == 40 || |addr| == 42
 {
   var s: Seq[Int]
@@ -808,12 +818,14 @@ method EncodeAddress(addr: Seq[Int]) returns (res0: Ref, res1: Ref)
   tmp68.slice_cap := 32
   inhale 0 <= tmp68.slice_len && tmp68.slice_len <= tmp68.slice_cap
   inhale forall q69: Int :: { aloc(tmp68.slice_arr, q69) } 0 <= q69 && q69 < 32 ==> acc(aloc(tmp68.slice_arr, q69).elem_Int)
+  inhale !isNilSlice(tmp68)
   w := tmp68
   tmp70 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp70.slice_arr := w.slice_arr
   tmp70.slice_off := w.slice_off + 12
   tmp70.slice_len := w.slice_len - 12
   tmp70.slice_cap := w.slice_cap - 12
+  inhale isNilSlice(tmp70) == isNilSlice(w)
   tmp71 := copyInt(tmp70, raw)
   res0 := w
   res1 := null
@@ -925,6 +937,7 @@ method EncodeString(s: Seq[Int]) returns (res0: Ref)
   tmp90.slice_off := sum_c.slice_off + 0
   tmp90.slice_len := sum_c.slice_len - 0
   tmp90.slice_cap := sum_c.slice_cap - 0
+  inhale !isNilSlice(tmp90)
   res0 := tmp90
 }
 
@@ -1027,6 +1040,7 @@ method EncodeBytes(b: Ref) returns (res0: Ref)
   tmp107.slice_off := sum_c.slice_off + 0
   tmp107.slice_len := sum_c.slice_len - 0
   tmp107.slice_cap := sum_c.slice_cap - 0
+  inhale !isNilSlice(tmp107)
   res0 := tmp107
 }
 
@@ -1037,7 +1051,7 @@ method EncodeArray(members: Ref) returns (res0: Ref, res1: Ref)
   ensures acc(members.slice_arr) && acc(members.slice_off) && acc(members.slice_len) && acc(members.slice_cap) && (forall q112: Int :: { aloc(members.slice_arr, q112) } members.slice_off <= q112 && q112 < members.slice_off + members.slice_cap ==> acc(aloc(members.slice_arr, q112).elem_Ref))
   ensures (forall q113: Int :: { aloc(members.slice_arr, q113) } members.slice_off <= q113 && q113 < members.slice_off + members.slice_len ==> acc(aloc(members.slice_arr, q113).elem_Ref, 1/4)) && (forall k: Int :: {viewRef(members)[k]} (0 <= k && k < |viewRef(members)| ==> acc(aloc(viewRef(members).slice_arr, viewRef(members).slice_off + k).elem_Ref) && (let q115 == (viewRef(members)[k]) in (acc(q115.slice_arr) && acc(q115.slice_off) && acc(q115.slice_len) && acc(q115.slice_cap) && q115.slice_off >= 0 && 0 <= q115.slice_len && q115.slice_len <= q115.slice_cap && (forall q114: Int :: { aloc(q115.slice_arr, q114) } q115.slice_off <= q114 && q114 < q115.slice_off + q115.slice_cap ==> acc(aloc(q115.slice_arr, q114).elem_Int))))))
   ensures res1 != null || (acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q116: Int :: { aloc(res0.slice_arr, q116) } res0.slice_off <= q116 && q116 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q116).elem_Int)) && res0.slice_len == 32)
-  ensures res1 == null || res0 == null
+  ensures res1 == null || isNilSlice(res0)
 {
   var opq_via: Bool
   var tmp117: Ref
@@ -1098,6 +1112,7 @@ method EncodeArray(members: Ref) returns (res0: Ref, res1: Ref)
   tmp117.slice_cap := wrapI64((members.slice_len * 32))
   inhale 0 <= tmp117.slice_len && tmp117.slice_len <= tmp117.slice_cap
   inhale forall q118: Int :: { aloc(tmp117.slice_arr, q118) } 0 <= q118 && q118 < wrapI64((members.slice_len * 32)) ==> acc(aloc(tmp117.slice_arr, q118).elem_Int)
+  inhale !isNilSlice(tmp117)
   buf := tmp117
   tmp119 := members
   tmp120 := tmp119.slice_len
@@ -1137,6 +1152,7 @@ method EncodeArray(members: Ref) returns (res0: Ref, res1: Ref)
       goto ret_end
     }
     tmp131 := appendAllInt(buf, m)
+    inhale isNilSlice(tmp131) == (isNilSlice(buf) && m.slice_len == 0)
     buf := tmp131
     i_range := i_range + 1
   }
@@ -1321,6 +1337,7 @@ method EncodeArray(members: Ref) returns (res0: Ref, res1: Ref)
   tmp172.slice_off := sum_c.slice_off + 0
   tmp172.slice_len := sum_c.slice_len - 0
   tmp172.slice_cap := sum_c.slice_cap - 0
+  inhale !isNilSlice(tmp172)
   res0 := tmp172
   res1 := null
   label ret_end
@@ -1334,7 +1351,7 @@ method HashStruct(typeHash: Ref, fields: Ref) returns (res0: Ref, res1: Ref)
   ensures acc(typeHash.slice_arr) && acc(typeHash.slice_off) && acc(typeHash.slice_len) && acc(typeHash.slice_cap) && (forall q178: Int :: { aloc(typeHash.slice_arr, q178) } typeHash.slice_off <= q178 && q178 < typeHash.slice_off + typeHash.slice_cap ==> acc(aloc(typeHash.slice_arr, q178).elem_Int)) && acc(fields.slice_arr) && acc(fields.slice_off) && acc(fields.slice_len) && acc(fields.slice_cap) && (forall q179: Int :: { aloc(fields.slice_arr, q179) } fields.slice_off <= q179 && q179 < fields.slice_off + fields.slice_cap ==> acc(aloc(fields.slice_arr, q179).elem_Ref))
   ensures (forall q180: Int :: { aloc(fields.slice_arr, q180) } fields.slice_off <= q180 && q180 < fields.slice_off + fields.slice_len ==> acc(aloc(fields.slice_arr, q180).elem_Ref, 1/4)) && (forall k: Int :: {viewRef(fields)[k]} (0 <= k && k < |viewRef(fields)| ==> acc(aloc(viewRef(fields).slice_arr, viewRef(fields).slice_off + k).elem_Ref) && (let q182 == (viewRef(fields)[k]) in (acc(q182.slice_arr) && acc(q182.slice_off) && acc(q182.slice_len) && acc(q182.slice_cap) && q182.slice_off >= 0 && 0 <= q182.slice_len && q182.slice_len <= q182.slice_cap && (forall q181: Int :: { aloc(q182.slice_arr, q181) } q182.slice_off <= q181 && q181 < q182.slice_off + q182.slice_cap ==> acc(aloc(q182.slice_arr, q181).elem_Int))))))
   ensures res1 != null || (acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q183: Int :: { aloc(res0.slice_arr, q183) } res0.slice_off <= q183 && q183 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q183).elem_Int)) && res0.slice_len == 32)
-  ensures res1 == null || res0 == null
+  ensures res1 == null || isNilSlice(res0)
 {
   var opq_via: Bool
   var tmp184: Ref
@@ -1416,8 +1433,10 @@ method HashStruct(typeHash: Ref, fields: Ref) returns (res0: Ref, res1: Ref)
   tmp184.slice_cap := wrapI64((32 * wrapI64((1 + fields.slice_len))))
   inhale 0 <= tmp184.slice_len && tmp184.slice_len <= tmp184.slice_cap
   inhale forall q185: Int :: { aloc(tmp184.slice_arr, q185) } 0 <= q185 && q185 < wrapI64((32 * wrapI64((1 + fields.slice_len)))) ==> acc(aloc(tmp184.slice_arr, q185).elem_Int)
+  inhale !isNilSlice(tmp184)
   buf := tmp184
   tmp186 := appendAllInt(buf, typeHash)
+  inhale isNilSlice(tmp186) == (isNilSlice(buf) && typeHash.slice_len == 0)
   buf := tmp186
   tmp187 := fields
   tmp188 := tmp187.slice_len
@@ -1457,6 +1476,7 @@ method HashStruct(typeHash: Ref, fields: Ref) returns (res0: Ref, res1: Ref)
       goto ret_end
     }
     tmp199 := appendAllInt(buf, f)
+    inhale isNilSlice(tmp199) == (isNilSlice(buf) && f.slice_len == 0)
     buf := tmp199
     i_range := i_range + 1
   }
@@ -1697,6 +1717,7 @@ method HashStruct(typeHash: Ref, fields: Ref) returns (res0: Ref, res1: Ref)
   tmp254.slice_off := sum_c.slice_off + 0
   tmp254.slice_len := sum_c.slice_len - 0
   tmp254.slice_cap := sum_c.slice_cap - 0
+  inhale !isNilSlice(tmp254)
   res0 := tmp254
   res1 := null
   label ret_end
@@ -1708,7 +1729,7 @@ method Digest(domainSeparator: Ref, structHash: Ref) returns (res0: Ref, res1: R
   requires structHash.slice_len >= 0 && structHash.slice_off >= 0 && structHash.slice_len <= structHash.slice_cap
   ensures acc(domainSeparator.slice_arr) && acc(domainSeparator.slice_off) && acc(domainSeparator.slice_len) && acc(domainSeparator.slice_cap) && (forall q257: Int :: { aloc(domainSeparator.slice_arr, q257) } domainSeparator.slice_off <= q257 && q257 < domainSeparator.slice_off + domainSeparator.slice_cap ==> acc(aloc(domainSeparator.slice_arr, q257).elem_Int)) && acc(structHash.slice_arr) && acc(structHash.slice_off) && acc(structHash.slice_len) && acc(structHash.slice_cap) && (forall q258: Int :: { aloc(structHash.slice_arr, q258) } structHash.slice_off <= q258 && q258 < structHash.slice_off + structHash.slice_cap ==> acc(aloc(structHash.slice_arr, q258).elem_Int))
   ensures res1 != null || (acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q259: Int :: { aloc(res0.slice_arr, q259) } res0.slice_off <= q259 && q259 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q259).elem_Int)) && res0.slice_len == 32)
-  ensures res1 == null || res0 == null
+  ensures res1 == null || isNilSlice(res0)
   ensures res1 == null || domainSeparator.slice_len != 32 || structHash.slice_len != 32
 {
   var tmp260: Ref
@@ -1773,13 +1794,18 @@ method Digest(domainSeparator: Ref, structHash: Ref) returns (res0: Ref, res1: R
   tmp260.slice_cap := 66
   inhale 0 <= tmp260.slice_len && tmp260.slice_len <= tmp260.slice_cap
   inhale forall q261: Int :: { aloc(tmp260.slice_arr, q261) } 0 <= q261 && q261 < 66 ==> acc(aloc(tmp260.slice_arr, q261).elem_Int)
+  inhale !isNilSlice(tmp260)
   buf := tmp260
   tmp262 := appendInt(buf, 25)
+  inhale !isNilSlice(tmp262)
   tmp263 := appendInt(tmp262, 1)
+  inhale !isNilSlice(tmp263)
   buf := tmp263
   tmp264 := appendAllInt(buf, domainSeparator)
+  inhale isNilSlice(tmp264) == (isNilSlice(buf) && domainSeparator.slice_len == 0)
   buf := tmp264
   tmp265 := appendAllInt(buf, structHash)
+  inhale isNilSlice(tmp265) == (isNilSlice(buf) && structHash.slice_len == 0)
   buf := tmp265
   tmp266 := keccak256_Sum256(buf)
   slot_reentry()
@@ -1972,6 +1998,7 @@ method Digest(domainSeparator: Ref, structHash: Ref) returns (res0: Ref, res1: R
   tmp309.slice_off := sum_c.slice_off + 0
   tmp309.slice_len := sum_c.slice_len - 0
   tmp309.slice_cap := sum_c.slice_cap - 0
+  inhale !isNilSlice(tmp309)
   res0 := tmp309
   res1 := null
   label ret_end

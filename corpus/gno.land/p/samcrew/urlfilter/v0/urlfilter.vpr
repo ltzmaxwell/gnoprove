@@ -339,8 +339,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -393,8 +393,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -428,6 +428,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // appendStr models Gno's append on a slice of Seq[Int]. It consumes the slice it is
 // given -- the header and the whole backing range up to the capacity -- and
@@ -536,37 +543,37 @@ method md_Strikethrough(a0: Seq[Int])
 
 method buildURL(path: Seq[Int], query: Ref) returns (res0: Seq[Int])
 {
-  var tmp283: Seq[Int]
-  var held284: Perm
-  var held290: Perm
+  var tmp284: Seq[Int]
+  var held285: Perm
+  var held291: Perm
   var enc: Seq[Int]
-  tmp283 := url_Values_Encode(query)
+  tmp284 := url_Values_Encode(query)
   slot_reentry()
-  held284 := perm(query.map_Str_Ref)
-  exhale acc(query.map_Str_Ref, held284) // a call with no contract can change this
-  inhale acc(query.map_Str_Ref, held284)
-  label opq_f285
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f285](perm(hr0.elem_Str)))
+  held285 := perm(query.map_Str_Ref)
+  exhale acc(query.map_Str_Ref, held285) // a call with no contract can change this
+  inhale acc(query.map_Str_Ref, held285)
   label opq_f286
-  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f286](perm(hr0.slice_arr)))
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f286](perm(hr0.elem_Str)))
   label opq_f287
-  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f287](perm(hr0.slice_cap)))
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f287](perm(hr0.slice_arr)))
   label opq_f288
-  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f288](perm(hr0.slice_len)))
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f288](perm(hr0.slice_cap)))
   label opq_f289
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f289](perm(hr0.slice_len)))
+  label opq_f290
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f289](perm(hr0.slice_off)))
-  held290 := perm(query.map_Str_Ref)
-  exhale acc(query.map_Str_Ref, held290) // opaque call: only private locals keep their facts
-  inhale acc(query.map_Str_Ref, held290)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f290](perm(hr0.slice_off)))
+  held291 := perm(query.map_Str_Ref)
+  exhale acc(query.map_Str_Ref, held291) // opaque call: only private locals keep their facts
+  inhale acc(query.map_Str_Ref, held291)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  enc := tmp283
+  enc := tmp284
   if ((enc != Seq[Int]())) {
     res0 := ((path ++ Seq(63)) ++ enc)
     goto ret_end
@@ -577,83 +584,83 @@ method buildURL(path: Seq[Int], query: Ref) returns (res0: Seq[Int])
 
 method parseFilterMap(query: Ref, paramName: Seq[Int]) returns (res0: Ref)
 {
-  var tmp291: Seq[Int]
-  var held292: Perm
-  var held298: Perm
+  var tmp292: Seq[Int]
+  var held293: Perm
   var held299: Perm
+  var held300: Perm
   var filterStr: Seq[Int]
-  var tmp300: Ref
   var tmp301: Ref
-  var m: Ref
   var tmp302: Ref
+  var m: Ref
   var tmp303: Ref
-  var tmp304: Int
+  var tmp304: Ref
+  var tmp305: Int
   var i_range: Int
-  var tmp305: Perm
   var tmp306: Perm
   var tmp307: Perm
   var tmp308: Perm
+  var tmp309: Perm
   var f: Seq[Int]
-  tmp291 := url_Values_Get(query, paramName)
+  tmp292 := url_Values_Get(query, paramName)
   slot_reentry()
-  held292 := perm(query.map_Str_Ref)
-  exhale acc(query.map_Str_Ref, held292) // a call with no contract can change this
-  inhale acc(query.map_Str_Ref, held292)
-  label opq_f293
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f293](perm(hr0.elem_Str)))
+  held293 := perm(query.map_Str_Ref)
+  exhale acc(query.map_Str_Ref, held293) // a call with no contract can change this
+  inhale acc(query.map_Str_Ref, held293)
   label opq_f294
-  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f294](perm(hr0.slice_arr)))
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f294](perm(hr0.elem_Str)))
   label opq_f295
-  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f295](perm(hr0.slice_cap)))
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f295](perm(hr0.slice_arr)))
   label opq_f296
-  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f296](perm(hr0.slice_len)))
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f296](perm(hr0.slice_cap)))
   label opq_f297
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f297](perm(hr0.slice_len)))
+  label opq_f298
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f297](perm(hr0.slice_off)))
-  held298 := perm(query.map_Str_Ref)
-  exhale acc(query.map_Str_Ref, held298) // opaque call: only private locals keep their facts
-  inhale acc(query.map_Str_Ref, held298)
-  held299 := perm(res0.map_Str_Bool)
-  exhale acc(res0.map_Str_Bool, held299) // opaque call: only private locals keep their facts
-  inhale acc(res0.map_Str_Bool, held299)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f298](perm(hr0.slice_off)))
+  held299 := perm(query.map_Str_Ref)
+  exhale acc(query.map_Str_Ref, held299) // opaque call: only private locals keep their facts
+  inhale acc(query.map_Str_Ref, held299)
+  held300 := perm(res0.map_Str_Bool)
+  exhale acc(res0.map_Str_Bool, held300) // opaque call: only private locals keep their facts
+  inhale acc(res0.map_Str_Bool, held300)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  filterStr := strings_TrimSpace(tmp291)
+  filterStr := strings_TrimSpace(tmp292)
   if ((filterStr == Seq[Int]())) {
-    tmp300 := new(map_Str_Bool)
-    tmp300.map_Str_Bool := Map[Seq[Int], Bool]()
-    res0 := tmp300
+    tmp301 := new(map_Str_Bool)
+    tmp301.map_Str_Bool := Map[Seq[Int], Bool]()
+    res0 := tmp301
     goto ret_end
   }
-  tmp301 := new(map_Str_Bool)
-  tmp301.map_Str_Bool := Map[Seq[Int], Bool]()
-  m := tmp301
-  tmp302 := strings_Split(filterStr, Seq(44))
-  tmp303 := tmp302
-  tmp304 := tmp303.slice_len
-  inhale 0 <= tmp304 && tmp304 <= 9223372036854775807
+  tmp302 := new(map_Str_Bool)
+  tmp302.map_Str_Bool := Map[Seq[Int], Bool]()
+  m := tmp302
+  tmp303 := strings_Split(filterStr, Seq(44))
+  tmp304 := tmp303
+  tmp305 := tmp304.slice_len
+  inhale 0 <= tmp305 && tmp305 <= 9223372036854775807
   i_range := 0
-  tmp305 := perm(tmp303.slice_arr)
-  tmp306 := perm(tmp303.slice_off)
-  tmp307 := perm(tmp303.slice_len)
-  tmp308 := perm(tmp303.slice_cap)
-  while (i_range < tmp304)
-    invariant tmp305 >= none && acc(tmp303.slice_arr, tmp305)
-    invariant tmp306 >= none && acc(tmp303.slice_off, tmp306)
-    invariant tmp307 >= none && acc(tmp303.slice_len, tmp307)
-    invariant tmp308 >= none && acc(tmp303.slice_cap, tmp308)
-    invariant tmp303.slice_off >= 0 && 0 <= tmp303.slice_len && tmp303.slice_len <= tmp303.slice_cap
-    invariant forall q309: Int :: { aloc(tmp303.slice_arr, q309) } tmp303.slice_off <= q309 && q309 < tmp303.slice_off + tmp303.slice_cap ==> acc(aloc(tmp303.slice_arr, q309).elem_Str, tmp305)
-    invariant tmp304 == tmp303.slice_len
+  tmp306 := perm(tmp304.slice_arr)
+  tmp307 := perm(tmp304.slice_off)
+  tmp308 := perm(tmp304.slice_len)
+  tmp309 := perm(tmp304.slice_cap)
+  while (i_range < tmp305)
+    invariant tmp306 >= none && acc(tmp304.slice_arr, tmp306)
+    invariant tmp307 >= none && acc(tmp304.slice_off, tmp307)
+    invariant tmp308 >= none && acc(tmp304.slice_len, tmp308)
+    invariant tmp309 >= none && acc(tmp304.slice_cap, tmp309)
+    invariant tmp304.slice_off >= 0 && 0 <= tmp304.slice_len && tmp304.slice_len <= tmp304.slice_cap
+    invariant forall q310: Int :: { aloc(tmp304.slice_arr, q310) } tmp304.slice_off <= q310 && q310 < tmp304.slice_off + tmp304.slice_cap ==> acc(aloc(tmp304.slice_arr, q310).elem_Str, tmp306)
+    invariant tmp305 == tmp304.slice_len
     invariant 0 <= i_range
   {
-    f := aloc(tmp303.slice_arr, tmp303.slice_off + i_range).elem_Str
-    inhale 0 <= tmp304 && tmp304 <= 9223372036854775807
+    f := aloc(tmp304.slice_arr, tmp304.slice_off + i_range).elem_Str
+    inhale 0 <= tmp305 && tmp305 <= 9223372036854775807
     f := strings_TrimSpace(f)
     if ((f != Seq[Int]())) {
       m.map_Str_Bool := m.map_Str_Bool[f := true]
@@ -666,115 +673,118 @@ method parseFilterMap(query: Ref, paramName: Seq[Int]) returns (res0: Ref)
 
 method toggleFilterQuery(active: Ref, toggled: Seq[Int], all: Ref, paramName: Seq[Int]) returns (res0: Ref)
 {
-  var tmp310: Ref
+  var tmp311: Ref
   var newFilters: Ref
-  var tmp312: Ref
-  var tmp313: Int
+  var tmp313: Ref
+  var tmp314: Int
   var i_range: Int
-  var tmp314: Perm
   var tmp315: Perm
   var tmp316: Perm
   var tmp317: Perm
-  var tmp319: Perm
+  var tmp318: Perm
   var tmp320: Perm
   var tmp321: Perm
   var tmp322: Perm
+  var tmp323: Perm
   var f: Seq[Int]
-  var tmp324: Ref
   var tmp325: Ref
   var tmp326: Ref
+  var tmp327: Ref
   var q: Ref
-  var tmp327: Seq[Int]
-  var held328: Perm
-  var held334: Perm
+  var tmp328: Seq[Int]
+  var held329: Perm
   var held335: Perm
   var held336: Perm
-  tmp310 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp310.slice_off := 0
-  tmp310.slice_len := 0
-  tmp310.slice_cap := 0
-  inhale 0 <= tmp310.slice_len && tmp310.slice_len <= tmp310.slice_cap
-  inhale forall q311: Int :: { aloc(tmp310.slice_arr, q311) } 0 <= q311 && q311 < 0 ==> acc(aloc(tmp310.slice_arr, q311).elem_Str)
-  newFilters := tmp310
-  tmp312 := all
-  tmp313 := tmp312.slice_len
-  inhale 0 <= tmp313 && tmp313 <= 9223372036854775807
+  var held337: Perm
+  tmp311 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp311.slice_off := 0
+  tmp311.slice_len := 0
+  tmp311.slice_cap := 0
+  inhale 0 <= tmp311.slice_len && tmp311.slice_len <= tmp311.slice_cap
+  inhale forall q312: Int :: { aloc(tmp311.slice_arr, q312) } 0 <= q312 && q312 < 0 ==> acc(aloc(tmp311.slice_arr, q312).elem_Str)
+  inhale !isNilSlice(tmp311)
+  newFilters := tmp311
+  tmp313 := all
+  tmp314 := tmp313.slice_len
+  inhale 0 <= tmp314 && tmp314 <= 9223372036854775807
   i_range := 0
-  tmp314 := perm(tmp312.slice_arr)
-  tmp315 := perm(tmp312.slice_off)
-  tmp316 := perm(tmp312.slice_len)
-  tmp317 := perm(tmp312.slice_cap)
-  tmp319 := perm(newFilters.slice_arr)
-  tmp320 := perm(newFilters.slice_off)
-  tmp321 := perm(newFilters.slice_len)
-  tmp322 := perm(newFilters.slice_cap)
-  while (i_range < tmp313)
-    invariant tmp314 >= none && acc(tmp312.slice_arr, tmp314)
-    invariant tmp315 >= none && acc(tmp312.slice_off, tmp315)
-    invariant tmp316 >= none && acc(tmp312.slice_len, tmp316)
-    invariant tmp317 >= none && acc(tmp312.slice_cap, tmp317)
-    invariant tmp312.slice_off >= 0 && 0 <= tmp312.slice_len && tmp312.slice_len <= tmp312.slice_cap
-    invariant forall q318: Int :: { aloc(tmp312.slice_arr, q318) } tmp312.slice_off <= q318 && q318 < tmp312.slice_off + tmp312.slice_cap ==> acc(aloc(tmp312.slice_arr, q318).elem_Str, tmp314)
-    invariant tmp313 == tmp312.slice_len
-    invariant tmp319 >= none && acc(newFilters.slice_arr, tmp319)
-    invariant tmp320 >= none && acc(newFilters.slice_off, tmp320)
-    invariant tmp321 >= none && acc(newFilters.slice_len, tmp321)
-    invariant tmp322 >= none && acc(newFilters.slice_cap, tmp322)
+  tmp315 := perm(tmp313.slice_arr)
+  tmp316 := perm(tmp313.slice_off)
+  tmp317 := perm(tmp313.slice_len)
+  tmp318 := perm(tmp313.slice_cap)
+  tmp320 := perm(newFilters.slice_arr)
+  tmp321 := perm(newFilters.slice_off)
+  tmp322 := perm(newFilters.slice_len)
+  tmp323 := perm(newFilters.slice_cap)
+  while (i_range < tmp314)
+    invariant tmp315 >= none && acc(tmp313.slice_arr, tmp315)
+    invariant tmp316 >= none && acc(tmp313.slice_off, tmp316)
+    invariant tmp317 >= none && acc(tmp313.slice_len, tmp317)
+    invariant tmp318 >= none && acc(tmp313.slice_cap, tmp318)
+    invariant tmp313.slice_off >= 0 && 0 <= tmp313.slice_len && tmp313.slice_len <= tmp313.slice_cap
+    invariant forall q319: Int :: { aloc(tmp313.slice_arr, q319) } tmp313.slice_off <= q319 && q319 < tmp313.slice_off + tmp313.slice_cap ==> acc(aloc(tmp313.slice_arr, q319).elem_Str, tmp315)
+    invariant tmp314 == tmp313.slice_len
+    invariant tmp320 >= none && acc(newFilters.slice_arr, tmp320)
+    invariant tmp321 >= none && acc(newFilters.slice_off, tmp321)
+    invariant tmp322 >= none && acc(newFilters.slice_len, tmp322)
+    invariant tmp323 >= none && acc(newFilters.slice_cap, tmp323)
     invariant newFilters.slice_off >= 0 && 0 <= newFilters.slice_len && newFilters.slice_len <= newFilters.slice_cap
-    invariant forall q323: Int :: { aloc(newFilters.slice_arr, q323) } newFilters.slice_off <= q323 && q323 < newFilters.slice_off + newFilters.slice_cap ==> acc(aloc(newFilters.slice_arr, q323).elem_Str, tmp319)
+    invariant forall q324: Int :: { aloc(newFilters.slice_arr, q324) } newFilters.slice_off <= q324 && q324 < newFilters.slice_off + newFilters.slice_cap ==> acc(aloc(newFilters.slice_arr, q324).elem_Str, tmp320)
     invariant 0 <= i_range
-    invariant tmp312 == all
+    invariant tmp313 == all
   {
-    f := aloc(tmp312.slice_arr, tmp312.slice_off + i_range).elem_Str
-    inhale 0 <= tmp313 && tmp313 <= 9223372036854775807
+    f := aloc(tmp313.slice_arr, tmp313.slice_off + i_range).elem_Str
+    inhale 0 <= tmp314 && tmp314 <= 9223372036854775807
     if ((f == toggled)) {
       if ((!(f in domain(active.map_Str_Bool) ? active.map_Str_Bool[f] : false))) {
-        tmp324 := appendStr(newFilters, f)
-        newFilters := tmp324
+        tmp325 := appendStr(newFilters, f)
+        inhale !isNilSlice(tmp325)
+        newFilters := tmp325
       }
     } else {
       if ((f in domain(active.map_Str_Bool) ? active.map_Str_Bool[f] : false)) {
-        tmp325 := appendStr(newFilters, f)
-        newFilters := tmp325
+        tmp326 := appendStr(newFilters, f)
+        inhale !isNilSlice(tmp326)
+        newFilters := tmp326
       }
     }
     i_range := i_range + 1
   }
-  tmp326 := new(map_Str_Ref)
-  tmp326.map_Str_Ref := Map[Seq[Int], Ref]()
-  q := tmp326
+  tmp327 := new(map_Str_Ref)
+  tmp327.map_Str_Ref := Map[Seq[Int], Ref]()
+  q := tmp327
   inhale 0 <= newFilters.slice_len && newFilters.slice_len <= 9223372036854775807
   if ((newFilters.slice_len > 0)) {
-    tmp327 := strings_Join(newFilters, Seq(44))
-    url_Values_Set_g(q, paramName, tmp327)
+    tmp328 := strings_Join(newFilters, Seq(44))
+    url_Values_Set_g(q, paramName, tmp328)
     slot_reentry()
-    held328 := perm(q.map_Str_Ref)
-    exhale acc(q.map_Str_Ref, held328) // a call with no contract can change this
-    inhale acc(q.map_Str_Ref, held328)
-    label opq_f329
-    exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f329](perm(hr0.elem_Str)))
+    held329 := perm(q.map_Str_Ref)
+    exhale acc(q.map_Str_Ref, held329) // a call with no contract can change this
+    inhale acc(q.map_Str_Ref, held329)
     label opq_f330
-    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f330](perm(hr0.slice_arr)))
+    exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f330](perm(hr0.elem_Str)))
     label opq_f331
-    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f331](perm(hr0.slice_cap)))
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f331](perm(hr0.slice_arr)))
     label opq_f332
-    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f332](perm(hr0.slice_len)))
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f332](perm(hr0.slice_cap)))
     label opq_f333
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f333](perm(hr0.slice_len)))
+    label opq_f334
     exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f333](perm(hr0.slice_off)))
-    held334 := perm(active.map_Str_Bool)
-    exhale acc(active.map_Str_Bool, held334) // opaque call: only private locals keep their facts
-    inhale acc(active.map_Str_Bool, held334)
-    held335 := perm(q.map_Str_Ref)
-    exhale acc(q.map_Str_Ref, held335) // opaque call: only private locals keep their facts
-    inhale acc(q.map_Str_Ref, held335)
-    held336 := perm(res0.map_Str_Ref)
-    exhale acc(res0.map_Str_Ref, held336) // opaque call: only private locals keep their facts
-    inhale acc(res0.map_Str_Ref, held336)
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f334](perm(hr0.slice_off)))
+    held335 := perm(active.map_Str_Bool)
+    exhale acc(active.map_Str_Bool, held335) // opaque call: only private locals keep their facts
+    inhale acc(active.map_Str_Bool, held335)
+    held336 := perm(q.map_Str_Ref)
+    exhale acc(q.map_Str_Ref, held336) // opaque call: only private locals keep their facts
+    inhale acc(q.map_Str_Ref, held336)
+    held337 := perm(res0.map_Str_Ref)
+    exhale acc(res0.map_Str_Ref, held337) // opaque call: only private locals keep their facts
+    inhale acc(res0.map_Str_Ref, held337)
     label opq_w3
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
@@ -784,23 +794,23 @@ method toggleFilterQuery(active: Ref, toggled: Seq[Int], all: Ref, paramName: Se
 
 method formatLabel(name: Seq[Int], active: Bool) returns (res0: Seq[Int])
 {
-  var tmp337: Seq[Int]
   var tmp338: Seq[Int]
+  var tmp339: Seq[Int]
   if (active) {
-    tmp337 := md_Bold(name)
+    tmp338 := md_Bold(name)
     slot_reentry()
     label opq_w4
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-    res0 := tmp337
+    res0 := tmp338
     goto ret_end
   }
-  tmp338 := md_Strikethrough(name)
+  tmp339 := md_Strikethrough(name)
   slot_reentry()
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  res0 := tmp338
+  res0 := tmp339
   label ret_end
 }
 

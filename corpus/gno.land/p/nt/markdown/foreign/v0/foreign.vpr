@@ -382,8 +382,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -436,8 +436,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -674,6 +674,7 @@ method wrapForeign(rawLabel: Seq[Int], body: Seq[Int]) returns (res0: Seq[Int])
   var opqs28: Ref
   var opener: Seq[Int]
   var tmp29: Seq[Int]
+  var tmp30: Seq[Int]
   body_l := body
   tmp6 := sanitizeLabel(rawLabel)
   slot_reentry()
@@ -778,25 +779,27 @@ method wrapForeign(rawLabel: Seq[Int], body: Seq[Int]) returns (res0: Seq[Int])
     opener := ((strLit_5aa0613df93b6ddb() ++ label_g) ++ Seq(34, 62))
   }
   tmp29 := ((Seq(10, 10) ++ opener) ++ Seq(10))
-  res0 := ((tmp29 ++ strings_Builder_String(b_c)) ++ strLit_2435c18e66c1b0cb())
+  tmp30 := strings_Builder_String(b_c)
+  slot_reentry()
+  res0 := ((tmp29 ++ tmp30) ++ strLit_2435c18e66c1b0cb())
 }
 
 method sanitizeLabel(s: Seq[Int]) returns (res0: Seq[Int])
 {
   var s_l: Seq[Int]
-  var tmp30: Ref
-  var tmp31: Seq[Int]
+  var tmp31: Ref
+  var tmp32: Seq[Int]
   s_l := s
   s_l := markdown_StripBidiAndZeroWidth(s_l)
-  tmp30 := new()
-  inhale closureTag(tmp30) == 1
-  fold ClosureEnv(tmp30)
-  tmp31 := strings_Map(tmp30, s_l)
+  tmp31 := new()
+  inhale closureTag(tmp31) == 1
+  fold ClosureEnv(tmp31)
+  tmp32 := strings_Map(tmp31, s_l)
   slot_reentry()
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  s_l := tmp31
+  s_l := tmp32
   s_l := strings_ReplaceAll(s_l, Seq(38), strLit_3880934a97958672())
   s_l := strings_ReplaceAll(s_l, Seq(34), strLit_899ed301b5e9e59d())
   s_l := strings_ReplaceAll(s_l, Seq(60), Seq(38, 108, 116, 59))
@@ -806,13 +809,13 @@ method sanitizeLabel(s: Seq[Int]) returns (res0: Seq[Int])
 
 method isForeignSentinelLine(s: Seq[Int]) returns (res0: Bool)
 {
-  var tmp32: Bool
   var tmp33: Bool
-  tmp32 := hasASCIIFoldPrefix(s, strLit_1047ad4cdb23b1ff())
-  if (!(tmp32)) {
-    tmp33 := hasASCIIFoldPrefix(s, strLit_4771d1eae16eb6ba())
+  var tmp34: Bool
+  tmp33 := hasASCIIFoldPrefix(s, strLit_1047ad4cdb23b1ff())
+  if (!(tmp33)) {
+    tmp34 := hasASCIIFoldPrefix(s, strLit_4771d1eae16eb6ba())
   }
-  res0 := (tmp32 || tmp33)
+  res0 := (tmp33 || tmp34)
 }
 
 method hasASCIIFoldPrefix(s: Seq[Int], prefix: Seq[Int]) returns (res0: Bool)

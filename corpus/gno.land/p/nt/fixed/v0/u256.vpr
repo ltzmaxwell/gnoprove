@@ -457,7 +457,8 @@ method u256_add(n: Seq[Int], m: Seq[Int]) returns (res0: Seq[Int])
   var tmp3: Int
   var tmp4: Int
   var tmp5: Int
-  inhale |r| == 4
+  r := Seq(0, 0, 0, 0)
+  c := 0
   inhale inU64(n[0])
   inhale inU64(m[0])
   tmp1, c := bits_Add64(n[0], m[0], 0)
@@ -491,7 +492,8 @@ method u256_sub(n: Seq[Int], m: Seq[Int]) returns (res0: Seq[Int])
   var tmp8: Int
   var tmp9: Int
   var tmp10: Int
-  inhale |r| == 4
+  r := Seq(0, 0, 0, 0)
+  b := 0
   inhale inU64(n[0])
   inhale inU64(m[0])
   tmp6, b := bits_Sub64(n[0], m[0], 0)
@@ -559,7 +561,7 @@ method u256_shl(n: Seq[Int], s: Int) returns (res0: Seq[Int])
   tmp12 := wrapU64(gnoRem(s, 64))
   w := tmp11
   b := tmp12
-  inhale |r| == 4
+  r := Seq(0, 0, 0, 0)
   i := 3
   while ((i >= w))
     invariant |r| == 4
@@ -604,7 +606,8 @@ method mul128(aHi: Int, aLo: Int, bHi: Int, bLo: Int) returns (res0: Seq[Int])
   inhale inU64(aLo)
   inhale inU64(bHi)
   inhale inU64(bLo)
-  inhale |r| == 4
+  r := Seq(0, 0, 0, 0)
+  c := 0
   h, l := bits_Mul64(aLo, bLo)
   tmp13 := l
   tmp14 := h
@@ -706,7 +709,7 @@ method divmod256by128(n: Seq[Int], dHi: Int, dLo: Int) returns (qHi: Int, qLo: I
   tmp26 := u256_shl(d, shift)
   dd := tmp26
   rem := n
-  inhale |q| == 4
+  q := Seq(0, 0, 0, 0)
   i := shift
   while ((i >= 0))
     invariant |dd| == 4
@@ -775,7 +778,7 @@ method isqrt256(n: Seq[Int]) returns (hi: Int, lo: Int)
   }
   tmp32 := u256_shl(Seq(1, 0, 0, 0), s)
   bit := tmp32
-  inhale |res| == 4
+  res := Seq(0, 0, 0, 0)
   rem := n
   while (true)
     invariant |bit| == 4
@@ -842,6 +845,7 @@ method add128(aHi: Int, aLo: Int, bHi: Int, bLo: Int) returns (hi: Int, lo: Int,
   inhale inU64(aLo)
   inhale inU64(bHi)
   inhale inU64(bLo)
+  c := 0
   lo, c := bits_Add64(aLo, bLo, 0)
   hi, carry := bits_Add64(aHi, bHi, c)
 }
@@ -854,6 +858,7 @@ method sub128(aHi: Int, aLo: Int, bHi: Int, bLo: Int) returns (hi: Int, lo: Int)
   inhale inU64(aLo)
   inhale inU64(bHi)
   inhale inU64(bLo)
+  b0 := 0
   lo, b0 := bits_Sub64(aLo, bLo, 0)
   hi, tmp42 := bits_Sub64(aHi, bHi, b0)
 }

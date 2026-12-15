@@ -442,10 +442,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -529,8 +529,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -583,8 +583,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -716,6 +716,13 @@ function strLit_6fd076fa3f0bb72f(): Seq[Int]
   ensures result[34] == 97
   ensures result[35] == 108
   ensures result[36] == 115
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // a 47-byte string constant
 function strLit_a7cc124aa8f2763f(): Seq[Int]
@@ -1059,6 +1066,7 @@ function strLit_ff84668450f5d771(): Seq[Int]
 
 // the float literal 66.66
 function fLit_66_66(): Flt
+  ensures fEq(result, result)
 
 // a 60-byte string constant
 function strLit_e725e1e060772f3c(): Seq[Int]
@@ -1066,9 +1074,11 @@ function strLit_e725e1e060772f3c(): Seq[Int]
 
 // the float literal 0
 function fLit_0(): Flt
+  ensures fEq(result, result)
 
 // the float literal 100
 function fLit_100(): Flt
+  ensures fEq(result, result)
 
 // a 40-byte string constant
 function strLit_72f33873f53f67f8(): Seq[Int]
@@ -3313,21 +3323,6 @@ method NewLaw(supermajority: Flt) returns (res0: Law_v)
   res0 := Law_v_mk(supermajority)
 }
 
-method Law_String(l: Ref) returns (res0: Seq[Int])
-  requires acc(globals().glob_law, 1/2)
-  requires globals().glob_law != null && acc(globals().glob_law.Law_Supermajority)
-  requires acc(l.Law_Supermajority, 1/2)
-  ensures acc(globals().glob_law, 1/2)
-  ensures globals().glob_law != null && acc(globals().glob_law.Law_Supermajority)
-  ensures acc(l.Law_Supermajority, 1/2)
-  ensures l.Law_Supermajority == old(l.Law_Supermajority)
-{
-  var tmp1635: Seq[Int]
-  assert globals().glob_law != null && acc(globals().glob_law.Law_Supermajority) // a call that may re-enter owes the invariant
-  tmp1635 := ufmt_Sprintf_2(strLit_e725e1e060772f3c(), boxFlt(l.Law_Supermajority))
-  res0 := tmp1635
-}
-
 method NewProposalsStatuses() returns (res0: ProposalsStatuses_v)
   requires acc(globals().glob_law, 1/2)
   requires globals().glob_law != null && acc(globals().glob_law.Law_Supermajority)
@@ -3977,7 +3972,7 @@ method ProposalsStatuses_GetStatus(pss: ProposalsStatuses_v, id: Int) returns (r
     goto ret_end
   }
   ok := (typeOf(psv) == 9 || psv == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fimpl_X2EproposalStatus())
-  ps := (psv == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fimpl_X2EproposalStatus() ? null : psv)
+  ps := (ok ? (psv == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fimpl_X2EproposalStatus() ? null : psv) : null)
   if ((!ok)) {
     assume false // panic
   }
@@ -8154,6 +8149,13 @@ method GovDAO_ExecuteProposal(g: Ref, a0: Int, rlm: Ref, pid: Int, e: Ref)
   returns (res0: Ref)
   requires acc(g.GovDAO_pss, 1/2) && acc(g.GovDAO_pss.ProposalsStatuses_BPTree, 1/2)
   ensures acc(g.GovDAO_pss, 1/2) && acc(g.GovDAO_pss.ProposalsStatuses_BPTree, 1/2)
+
+// Law_String: not translated: its contract below is ASSUMED, not checked
+method Law_String(l: Ref)
+  returns (res0: Seq[Int])
+  requires acc(l.Law_Supermajority, 1/2)
+  ensures acc(l.Law_Supermajority, 1/2)
+  ensures fEq(l.Law_Supermajority, old(l.Law_Supermajority))
 
 // proposalStatus_totalPower: not translated: its contract below is ASSUMED, not checked
 method proposalStatus_totalPower(ps: Ref, a0: Int, rlm: Ref)

@@ -456,10 +456,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -671,6 +671,13 @@ method appendRef(s: Ref, x: Ref) returns (r: Ref)
   ensures  forall k: Int :: { aloc(r.slice_arr, k) } r.slice_off <= k && k < r.slice_off + r.slice_cap ==>
              acc(aloc(r.slice_arr, k).elem_Ref)
   ensures  viewRef(r) == old(viewRef(s)) ++ Seq(x)
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // a 11-byte string constant
 function strLit_db247136d7232eb7(): Seq[Int]
@@ -909,6 +916,7 @@ method Roles_CreateRole(rs: Ref, a0: Int, rlm: Ref, name: Seq[Int]) returns (res
     goto ret_end
   }
   tmp16 := appendRef(rs.Roles_Roles, role)
+  inhale !isNilSlice(tmp16)
   rs.Roles_Roles := tmp16
   chain_Emit_5(strLit_db247136d7232eb7(), strLit_ae74478abc068772(), name, strLit_889e2518da4747a4(), gno0p9_address_String(ownable_Ownable_Owner(rs.Roles_Ownable)))
   res0 := role

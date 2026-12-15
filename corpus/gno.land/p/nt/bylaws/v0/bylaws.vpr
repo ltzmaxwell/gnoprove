@@ -455,8 +455,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -509,8 +509,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -535,6 +535,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // appendStr models Gno's append on a slice of Seq[Int]. It consumes the slice it is
 // given -- the header and the whole backing range up to the capacity -- and
@@ -749,6 +756,7 @@ method Bylaws_List(b: Ref, prefix: Seq[Int]) returns (res0: Ref)
   tmp14.slice_cap := 0
   inhale 0 <= tmp14.slice_len && tmp14.slice_len <= tmp14.slice_cap
   inhale forall q15: Int :: { aloc(tmp14.slice_arr, q15) } 0 <= q15 && q15 < 0 ==> acc(aloc(tmp14.slice_arr, q15).elem_Str)
+  inhale !isNilSlice(tmp14)
   paths_c.ptr_Ref := tmp14
   tmp18 := new(lit1_env_paths)
   inhale closureTag(tmp18) == 1
@@ -931,6 +939,7 @@ method lit1(fval: Ref, path: Seq[Int], lit1_unused2: Seq[Int]) returns (res0: Bo
   var tmp17: Ref
   unfold ClosureEnv(fval)
   tmp17 := appendStr(fval.lit1_env_paths.ptr_Ref, path)
+  inhale !isNilSlice(tmp17)
   fval.lit1_env_paths.ptr_Ref := tmp17
   res0 := false
   label ret_end

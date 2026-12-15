@@ -331,6 +331,13 @@ predicate ClosureEnv(fval: Ref) {
 
 // ---- Gno builtins, modelled ----
 
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // viewfeed_Value_v is the contents of a slice of feed_Value_v, as a sequence.
 function viewfeed_Value_v(s: Ref): Seq[feed_Value_v]
   requires acc(s.slice_arr, wildcard) && acc(s.slice_off, wildcard) && acc(s.slice_len, wildcard)
@@ -381,6 +388,7 @@ method NewStorage(maxValues: Int) returns (res0: Ref)
   tmp1.slice_off := 0
   tmp1.slice_len := 0
   tmp1.slice_cap := 0
+  inhale isNilSlice(tmp1)
   tmp0.Storage_values := tmp1
   tmp0.Storage_maxValues := maxValues_l
   res0 := tmp0
@@ -392,26 +400,30 @@ method Storage_Put(s: Ref, value: Seq[Int]) returns (res0: Ref)
   ensures s.Storage_values.slice_len >= 1 && s.Storage_values.slice_len <= s.Storage_maxValues
   ensures res0 == null && aloc(s.Storage_values.slice_arr, s.Storage_values.slice_off + s.Storage_values.slice_len - 1).elem_feed_Value_v.feed_Value_v_String == value
 {
-  var tmp4: time_Time_v
-  var tmp5: Ref
+  var tmp4: Ref
+  var tmp5: time_Time_v
   var tmp6: Ref
+  var tmp7: Ref
   inhale perm(s.Storage_maxValues) > none ==> inU64(s.Storage_maxValues)
   if ((s == null)) {
     res0 := storage_ErrUndefined()
     goto ret_end
   }
-  tmp4 := time_Now()
-  tmp5 := appendfeed_Value_v(s.Storage_values, feed_Value_v_mk(value, tmp4))
-  s.Storage_values := tmp5
+  tmp4 := s.Storage_values
+  tmp5 := time_Now()
+  tmp6 := appendfeed_Value_v(tmp4, feed_Value_v_mk(value, tmp5))
+  inhale !isNilSlice(tmp6)
+  s.Storage_values := tmp6
   inhale 0 <= s.Storage_values.slice_len && s.Storage_values.slice_len <= 9223372036854775807
   inhale inU64(s.Storage_maxValues)
   if ((wrapU64(s.Storage_values.slice_len) > s.Storage_maxValues)) {
-    tmp6 := new(slice_arr, slice_off, slice_len, slice_cap)
-    tmp6.slice_arr := s.Storage_values.slice_arr
-    tmp6.slice_off := s.Storage_values.slice_off + 1
-    tmp6.slice_len := s.Storage_values.slice_len - 1
-    tmp6.slice_cap := s.Storage_values.slice_cap - 1
-    s.Storage_values := tmp6
+    tmp7 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp7.slice_arr := s.Storage_values.slice_arr
+    tmp7.slice_off := s.Storage_values.slice_off + 1
+    tmp7.slice_len := s.Storage_values.slice_len - 1
+    tmp7.slice_cap := s.Storage_values.slice_cap - 1
+    inhale isNilSlice(tmp7) == isNilSlice(s.Storage_values)
+    s.Storage_values := tmp7
   }
   res0 := null
   label ret_end

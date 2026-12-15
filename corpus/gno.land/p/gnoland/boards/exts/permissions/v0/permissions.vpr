@@ -409,8 +409,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -463,8 +463,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -508,6 +508,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // appendAllInt models Gno's append(s, x...) on slices of Int.
 method appendAllInt(s: Ref, x: Ref) returns (r: Ref)
@@ -668,6 +675,11 @@ method groups_Group_AddRole(a0: Ref, a1: Seq[Int])
   returns (r0: Ref, r1: Ref)
 // groups_Role_SetMeta, declared in package groups: no contract, so it promises nothing
 method groups_Role_SetMeta(a0: Ref, a1: Ref)
+// a nil =gno.land/p/gnoland/boards/v0.PermissionSet held by an interface: not nil, tagged apart from a live one
+domain NilBox_gno_X2Eland_X2Fp_X2Fgnoland_X2Fboards_X2Fv0_X2EPermissionSet {
+  function nilBox_gno_X2Eland_X2Fp_X2Fgnoland_X2Fboards_X2Fv0_X2EPermissionSet(): Ref
+  axiom { nilBox_gno_X2Eland_X2Fp_X2Fgnoland_X2Fboards_X2Fv0_X2EPermissionSet() != null && typeOf(nilBox_gno_X2Eland_X2Fp_X2Fgnoland_X2Fboards_X2Fv0_X2EPermissionSet()) == 2 }
+}
 // groups_Group_HasRole, declared in package groups: no contract, so it promises nothing
 method groups_Group_HasRole(a0: Ref, a1: Seq[Int])
   returns (r0: Bool)
@@ -1274,6 +1286,7 @@ method Permissions_AddRole(ps: Ref, r: Seq[Int], p: Int, extra: Ref)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
   if ((!found)) {
+    err := null
     role, err := groups_Group_AddRole(ps.Permissions_group, name)
     if (perm(ps.Permissions_public) > none) {
       tmp121 := ps.Permissions_public
@@ -1400,8 +1413,10 @@ method Permissions_AddRole(ps: Ref, r: Seq[Int], p: Int, extra: Ref)
   tmp147.slice_cap := 1
   inhale 0 <= tmp147.slice_len && tmp147.slice_len <= tmp147.slice_cap
   inhale forall q148: Int :: { aloc(tmp147.slice_arr, q148) } 0 <= q148 && q148 < 1 ==> acc(aloc(tmp147.slice_arr, q148).elem_Int)
+  inhale !isNilSlice(tmp147)
   aloc(tmp147.slice_arr, 0).elem_Int := p
   tmp149 := appendAllInt(tmp147, extra)
+  inhale isNilSlice(tmp149) == (isNilSlice(tmp147) && extra.slice_len == 0)
   permissions := tmp149
   tmp150 := boards_NewPermissionSet(permissions)
   if (perm(ps.Permissions_public) > none) {
@@ -1550,7 +1565,7 @@ method Permissions_AddRole(ps: Ref, r: Seq[Int], p: Int, extra: Ref)
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  groups_Role_SetMeta(role, tmp150)
+  groups_Role_SetMeta(role, (isNilSlice(tmp150) ? nilBox_gno_X2Eland_X2Fp_X2Fgnoland_X2Fboards_X2Fv0_X2EPermissionSet() : tmp150))
   if (perm(ps.Permissions_public) > none) {
     tmp183 := ps.Permissions_public
   } else {
@@ -1909,7 +1924,7 @@ method Permissions_GetUserRoles(ps: Permissions_v, user: Seq[Int]) returns (res0
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
   names := tmp232
-  if ((names == null)) {
+  if (isNilSlice(names)) {
     res0 := null
     goto ret_end
   }
@@ -1920,6 +1935,7 @@ method Permissions_GetUserRoles(ps: Permissions_v, user: Seq[Int]) returns (res0
   tmp248.slice_cap := names.slice_len
   inhale 0 <= tmp248.slice_len && tmp248.slice_len <= tmp248.slice_cap
   inhale forall q249: Int :: { aloc(tmp248.slice_arr, q249) } 0 <= q249 && q249 < names.slice_len ==> acc(aloc(tmp248.slice_arr, q249).elem_Str)
+  inhale !isNilSlice(tmp248)
   roles := tmp248
   tmp250 := names
   tmp251 := tmp250.slice_len

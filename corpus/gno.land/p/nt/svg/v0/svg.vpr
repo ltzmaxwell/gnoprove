@@ -445,8 +445,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -499,8 +499,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -686,6 +686,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // a 11-byte string constant
 function strLit_f0690fbb81197abb(): Seq[Int]
@@ -1274,6 +1281,7 @@ method NewCanvas(width: Int, height: Int) returns (res0: Ref)
   tmp4.slice_off := 0
   tmp4.slice_len := 0
   tmp4.slice_cap := 0
+  inhale isNilSlice(tmp4)
   tmp3.Canvas_Elems := tmp4
   tmp3.Canvas_Style := null
   res0 := tmp3
@@ -2190,6 +2198,7 @@ method Canvas_Append(c: Ref, elem_g: Ref)
   inhale perm(c.Canvas_Width) > none ==> inI64(c.Canvas_Width)
   inhale perm(c.Canvas_Height) > none ==> inI64(c.Canvas_Height)
   tmp458 := appendAllRef(c.Canvas_Elems, elem_g)
+  inhale isNilSlice(tmp458) == (isNilSlice(c.Canvas_Elems) && elem_g.slice_len == 0)
   c.Canvas_Elems := tmp458
 }
 
@@ -2210,36 +2219,45 @@ method BaseAttrs_String(b: BaseAttrs_v) returns (res0: Seq[Int])
   elems.slice_off := 0
   elems.slice_len := 0
   elems.slice_cap := 0
+  inhale isNilSlice(elems)
   if ((b.BaseAttrs_v_ID != Seq[Int]())) {
     tmp459 := appendStr(elems, ((Seq(105, 100, 61, 34) ++ b.BaseAttrs_v_ID) ++ Seq(34)))
+    inhale !isNilSlice(tmp459)
     elems := tmp459
   }
   if ((b.BaseAttrs_v_Class != Seq[Int]())) {
     tmp460 := appendStr(elems, ((strLit_1eea07dd981355ec() ++ b.BaseAttrs_v_Class) ++ Seq(34)))
+    inhale !isNilSlice(tmp460)
     elems := tmp460
   }
   if ((b.BaseAttrs_v_Style != Seq[Int]())) {
     tmp461 := appendStr(elems, ((strLit_1bd638cab715f989() ++ b.BaseAttrs_v_Style) ++ Seq(34)))
+    inhale !isNilSlice(tmp461)
     elems := tmp461
   }
   if ((b.BaseAttrs_v_Stroke != Seq[Int]())) {
     tmp462 := appendStr(elems, ((strLit_d6b5d189a73dbfee() ++ b.BaseAttrs_v_Stroke) ++ Seq(34)))
+    inhale !isNilSlice(tmp462)
     elems := tmp462
   }
   if ((b.BaseAttrs_v_StrokeWidth != Seq[Int]())) {
     tmp463 := appendStr(elems, ((strLit_a1133a6798a91cfb() ++ b.BaseAttrs_v_StrokeWidth) ++ Seq(34)))
+    inhale !isNilSlice(tmp463)
     elems := tmp463
   }
   if ((b.BaseAttrs_v_Opacity != Seq[Int]())) {
     tmp464 := appendStr(elems, ((strLit_9e3d318ddc5d82d9() ++ b.BaseAttrs_v_Opacity) ++ Seq(34)))
+    inhale !isNilSlice(tmp464)
     elems := tmp464
   }
   if ((b.BaseAttrs_v_Transform != Seq[Int]())) {
     tmp465 := appendStr(elems, ((strLit_c3a84e209cd28790() ++ b.BaseAttrs_v_Transform) ++ Seq(34)))
+    inhale !isNilSlice(tmp465)
     elems := tmp465
   }
   if ((b.BaseAttrs_v_Visibility != Seq[Int]())) {
     tmp466 := appendStr(elems, ((strLit_a70438b0d054459e() ++ b.BaseAttrs_v_Visibility) ++ Seq(34)))
+    inhale !isNilSlice(tmp466)
     elems := tmp466
   }
   inhale 0 <= elems.slice_len && elems.slice_len <= 9223372036854775807
@@ -2606,6 +2624,7 @@ method NewGroup(fill: Seq[Int]) returns (res0: Ref)
   tmp697.slice_off := 0
   tmp697.slice_len := 0
   tmp697.slice_cap := 0
+  inhale isNilSlice(tmp697)
   tmp696.Group_Elems := tmp697
   tmp696.Group_Fill := fill
   tmp696.Group_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
@@ -2619,6 +2638,7 @@ method Group_Append(g: Ref, elem_g: Ref)
 {
   var tmp698: Ref
   tmp698 := appendAllRef(g.Group_Elems, elem_g)
+  inhale isNilSlice(tmp698) == (isNilSlice(g.Group_Elems) && elem_g.slice_len == 0)
   g.Group_Elems := tmp698
 }
 

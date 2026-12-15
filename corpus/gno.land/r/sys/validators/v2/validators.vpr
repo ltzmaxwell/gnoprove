@@ -372,10 +372,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -461,8 +461,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -515,8 +515,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -598,6 +598,13 @@ function strLit_2a0ec64383536d7f(): Seq[Int]
   ensures result[13] == 118
   ensures result[14] == 101
   ensures result[15] == 100
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // viewchange_v is the contents of a slice of change_v, as a sequence.
 function viewchange_v(s: Ref): Seq[change_v]
@@ -733,6 +740,11 @@ method chain_Emit_1(a0: Seq[Int])
 // gno__X2Eland__p__sys__validators__v0_ValsetProtocol_RemoveValidator, declared in package validators: no contract, so it promises nothing
 method gno__X2Eland__p__sys__validators__v0_ValsetProtocol_RemoveValidator(a0: Ref, a1: Seq[Int])
   returns (r0: gno__X2Eland__p__sys__validators__v0_Validator_v, r1: Ref)
+// a nil =[]gno.land/p/translated/validators.change held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fvalidators_X2Echange {
+  function nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fvalidators_X2Echange(): Ref
+  axiom { nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fvalidators_X2Echange() != null && typeOf(nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fvalidators_X2Echange()) == 2 }
+}
 // seqid_ID_String, declared in package seqid: no contract, so it promises nothing
 method seqid_ID_String(a0: Int)
   returns (r0: Seq[Int])
@@ -761,28 +773,28 @@ domain Box_bptree_BPTree {
   function box_bptree_BPTree(v: bptree_BPTree_v): Ref
   function unbox_bptree_BPTree(r: Ref): bptree_BPTree_v
   axiom { forall v: bptree_BPTree_v :: {box_bptree_BPTree(v)} unbox_bptree_BPTree(box_bptree_BPTree(v)) == v }
-  axiom { forall v: bptree_BPTree_v :: {box_bptree_BPTree(v)} typeOf(box_bptree_BPTree(v)) == 2 }
+  axiom { forall v: bptree_BPTree_v :: {box_bptree_BPTree(v)} typeOf(box_bptree_BPTree(v)) == 3 }
 }
 // gno__X2Eland__p__sys__validators__v0_Validator by value, seen as an interface: an injective bridge
 domain Box_gno__X2Eland__p__sys__validators__v0_Validator {
   function box_gno__X2Eland__p__sys__validators__v0_Validator(v: gno__X2Eland__p__sys__validators__v0_Validator_v): Ref
   function unbox_gno__X2Eland__p__sys__validators__v0_Validator(r: Ref): gno__X2Eland__p__sys__validators__v0_Validator_v
   axiom { forall v: gno__X2Eland__p__sys__validators__v0_Validator_v :: {box_gno__X2Eland__p__sys__validators__v0_Validator(v)} unbox_gno__X2Eland__p__sys__validators__v0_Validator(box_gno__X2Eland__p__sys__validators__v0_Validator(v)) == v }
-  axiom { forall v: gno__X2Eland__p__sys__validators__v0_Validator_v :: {box_gno__X2Eland__p__sys__validators__v0_Validator(v)} typeOf(box_gno__X2Eland__p__sys__validators__v0_Validator(v)) == 3 }
+  axiom { forall v: gno__X2Eland__p__sys__validators__v0_Validator_v :: {box_gno__X2Eland__p__sys__validators__v0_Validator(v)} typeOf(box_gno__X2Eland__p__sys__validators__v0_Validator(v)) == 4 }
 }
 // change by value, seen as an interface: an injective bridge
 domain Box_change {
   function box_change(v: change_v): Ref
   function unbox_change(r: Ref): change_v
   axiom { forall v: change_v :: {box_change(v)} unbox_change(box_change(v)) == v }
-  axiom { forall v: change_v :: {box_change(v)} typeOf(box_change(v)) == 4 }
+  axiom { forall v: change_v :: {box_change(v)} typeOf(box_change(v)) == 5 }
 }
 // anonecac545db1d6a543 by value, seen as an interface: an injective bridge
 domain Box_anonecac545db1d6a543 {
   function box_anonecac545db1d6a543(v: anonecac545db1d6a543_v): Ref
   function unbox_anonecac545db1d6a543(r: Ref): anonecac545db1d6a543_v
   axiom { forall v: anonecac545db1d6a543_v :: {box_anonecac545db1d6a543(v)} unbox_anonecac545db1d6a543(box_anonecac545db1d6a543(v)) == v }
-  axiom { forall v: anonecac545db1d6a543_v :: {box_anonecac545db1d6a543(v)} typeOf(box_anonecac545db1d6a543(v)) == 5 }
+  axiom { forall v: anonecac545db1d6a543_v :: {box_anonecac545db1d6a543(v)} typeOf(box_anonecac545db1d6a543(v)) == 6 }
 }
 // bptree_BPTree_ReverseIterateByOffset, declared in package bptree: no contract, so it promises nothing
 method bptree_BPTree_ReverseIterateByOffset(a0: Ref, a1: Int, a2: Int, a3: Ref)
@@ -1077,17 +1089,19 @@ method saveChange(ch: change_v)
     tmp47.slice_cap := 1
     inhale 0 <= tmp47.slice_len && tmp47.slice_len <= tmp47.slice_cap
     inhale forall q48: Int :: { aloc(tmp47.slice_arr, q48) } 0 <= q48 && q48 < 1 ==> acc(aloc(tmp47.slice_arr, q48).elem_change_v)
+    inhale !isNilSlice(tmp47)
     inhale typeOf(tmp47) == 1
     inhale aloc(tmp47.slice_arr, tmp47.slice_off + 0).elem_change_v == ch
-    tmp49 := bptree_BPTree_Set_g(globals().glob_changes, id, tmp47)
+    tmp49 := bptree_BPTree_Set_g(globals().glob_changes, id, (isNilSlice(tmp47) ? nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fvalidators_X2Echange() : tmp47))
     slot_reentry()
     goto ret_end
   }
-  assert typeOf(setRaw) == 1
-  set_g := setRaw
+  assert (typeOf(setRaw) == 1 || setRaw == nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fvalidators_X2Echange())
+  set_g := (setRaw == nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fvalidators_X2Echange() ? null : setRaw)
   tmp50 := appendchange_v(set_g, ch)
+  inhale !isNilSlice(tmp50)
   set_g := tmp50
-  tmp51 := bptree_BPTree_Set_g(globals().glob_changes, id, set_g)
+  tmp51 := bptree_BPTree_Set_g(globals().glob_changes, id, (isNilSlice(set_g) ? nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fvalidators_X2Echange() : set_g))
   slot_reentry()
   label ret_end
 }
@@ -1289,8 +1303,8 @@ method lit1(fval: Ref, lit1_unused1: Seq[Int], value: Ref) returns (res0: Bool)
   var held118: Perm
   var held119: Perm
   unfold ClosureEnv(fval)
-  assert typeOf(value) == 1
-  chs := value
+  assert (typeOf(value) == 1 || value == nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fvalidators_X2Echange())
+  chs := (value == nilBox__X5B_X5Dgno_X2Eland_X2Fp_X2Ftranslated_X2Fvalidators_X2Echange() ? null : value)
   tmp54 := chs
   tmp55 := tmp54.slice_len
   inhale 0 <= tmp55 && tmp55 <= 9223372036854775807

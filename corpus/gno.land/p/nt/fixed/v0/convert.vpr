@@ -614,29 +614,37 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
   ensures (res0.Dec_v_neg ==> res0.Dec_v_hi != 0 || res0.Dec_v_lo != 0)
 {
   var opq_via: Bool
-  var tmp0: Ref
+  var tmp0: Dec_v
+  var tmp1: Ref
   var neg: Bool
   var i: Int
   var hi: Int
   var lo: Int
-  var tmp1: Int
   var tmp2: Int
+  var tmp3: Int
   var digits: Int
   var frac: Int
   var c: Int
-  var tmp3: Ref
-  var tmp4: Ref
+  var tmp4: Dec_v
   var tmp5: Ref
-  var ok: Bool
-  var tmp6: Ref
+  var tmp6: Dec_v
   var tmp7: Ref
-  var tmp8: Ref
-  var tmp9: Dec_v
+  var tmp8: Dec_v
+  var tmp9: Ref
+  var ok: Bool
+  var tmp10: Dec_v
+  var tmp11: Ref
+  var tmp12: Dec_v
+  var tmp13: Ref
+  var tmp14: Dec_v
+  var tmp15: Ref
+  var tmp16: Dec_v
   opq_via := false
   if ((s == Seq[Int]())) {
-    res0 := Dec_v_mk(false, 0, 0)
-    tmp0 := errors_New(strLit_c52c162b281c1611())
-    res1 := tmp0
+    tmp0 := Dec_v_mk(false, 0, 0)
+    res0 := tmp0
+    tmp1 := errors_New(strLit_c52c162b281c1611())
+    res1 := tmp1
     goto ret_end
   }
   neg := false
@@ -645,10 +653,12 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
     neg := (s[0] == 45)
     i := 1
   }
-  tmp1 := 0
-  tmp2 := -1
-  digits := tmp1
-  frac := tmp2
+  hi := 0
+  lo := 0
+  tmp2 := 0
+  tmp3 := -1
+  digits := tmp2
+  frac := tmp3
   while ((i < |s|))
     invariant 0 <= i
   {
@@ -657,9 +667,10 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
     if ((c == 46)) {
       if ((frac >= 0)) {
         opq_via := true
-        res0 := Dec_v_mk(false, 0, 0)
-        tmp3 := errors_New((strLit_ee57dc2732a9e36a() ++ s))
-        res1 := tmp3
+        tmp4 := Dec_v_mk(false, 0, 0)
+        res0 := tmp4
+        tmp5 := errors_New((strLit_ee57dc2732a9e36a() ++ s))
+        res1 := tmp5
         goto ret_end
       }
       frac := 0
@@ -667,21 +678,24 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
     }
     if (((c < 48) || (c > 57))) {
       opq_via := true
-      res0 := Dec_v_mk(false, 0, 0)
-      tmp4 := errors_New((strLit_49038a597ce5d9fb() ++ s))
-      res1 := tmp4
+      tmp6 := Dec_v_mk(false, 0, 0)
+      res0 := tmp6
+      tmp7 := errors_New((strLit_49038a597ce5d9fb() ++ s))
+      res1 := tmp7
       goto ret_end
     }
     if ((frac >= 0)) {
       if ((frac == 18)) {
         opq_via := true
-        res0 := Dec_v_mk(false, 0, 0)
-        tmp5 := errors_New((((strLit_29df4f5577194293() ++ strconv_Itoa(18)) ++ strLit_44039563b75ca9d8()) ++ s))
-        res1 := tmp5
+        tmp8 := Dec_v_mk(false, 0, 0)
+        res0 := tmp8
+        tmp9 := errors_New((((strLit_29df4f5577194293() ++ strconv_Itoa(18)) ++ strLit_44039563b75ca9d8()) ++ s))
+        res1 := tmp9
         goto ret_end
       }
       frac := wrapI64(frac + 1)
     }
+    ok := false
     hi, lo, ok := mulAdd128(hi, lo, 10, wrapU8((c - 48)))
     slot_reentry()
     label opq_w1
@@ -689,9 +703,10 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
     if ((!ok)) {
       opq_via := true
-      res0 := Dec_v_mk(false, 0, 0)
-      tmp6 := errors_New((strLit_3900f1f7dc926b6e() ++ s))
-      res1 := tmp6
+      tmp10 := Dec_v_mk(false, 0, 0)
+      res0 := tmp10
+      tmp11 := errors_New((strLit_3900f1f7dc926b6e() ++ s))
+      res1 := tmp11
       goto ret_end
     }
     digits := wrapI64(digits + 1)
@@ -703,9 +718,10 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
   opq_via := false
   if ((digits == 0)) {
-    res0 := Dec_v_mk(false, 0, 0)
-    tmp7 := errors_New((strLit_90effd42749c2018() ++ s))
-    res1 := tmp7
+    tmp12 := Dec_v_mk(false, 0, 0)
+    res0 := tmp12
+    tmp13 := errors_New((strLit_90effd42749c2018() ++ s))
+    res1 := tmp13
     goto ret_end
   }
   if ((frac < 0)) {
@@ -718,17 +734,18 @@ method Parse(s: Seq[Int]) returns (res0: Dec_v, res1: Ref)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   if ((!ok)) {
-    res0 := Dec_v_mk(false, 0, 0)
-    tmp8 := errors_New((strLit_3900f1f7dc926b6e() ++ s))
-    res1 := tmp8
+    tmp14 := Dec_v_mk(false, 0, 0)
+    res0 := tmp14
+    tmp15 := errors_New((strLit_3900f1f7dc926b6e() ++ s))
+    res1 := tmp15
     goto ret_end
   }
-  tmp9 := mkDec(neg, hi, lo)
+  tmp16 := mkDec(neg, hi, lo)
   slot_reentry()
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res0 := tmp9
+  res0 := tmp16
   res1 := null
   label ret_end
   if (opq_via) {
@@ -759,32 +776,32 @@ method Dec_String(d: Dec_v) returns (res0: Seq[Int])
 {
   var intHi: Int
   var intLo: Int
-  var tmp11: Int
+  var tmp18: Int
   var rem: Int
-  var tmp10: Seq[Int]
-  var tmp12: Seq[Int]
+  var tmp17: Seq[Int]
+  var tmp19: Seq[Int]
   var out: Seq[Int]
-  var tmp13: Seq[Int]
+  var tmp20: Seq[Int]
   var f: Seq[Int]
   inhale inU64(d.Dec_v_hi)
   inhale inU64(d.Dec_v_lo)
   inhale inU64(d.Dec_v_hi)
   inhale inU64(d.Dec_v_lo)
-  tmp10 := from128(d.Dec_v_hi, d.Dec_v_lo)
+  tmp17 := from128(d.Dec_v_hi, d.Dec_v_lo)
   slot_reentry()
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  intHi, intLo, tmp11, rem := divmod256by128(tmp10, 0, 1000000000000000000)
+  intHi, intLo, tmp18, rem := divmod256by128(tmp17, 0, 1000000000000000000)
   slot_reentry()
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  tmp12 := u128Decimal(intHi, intLo)
-  out := tmp12
+  tmp19 := u128Decimal(intHi, intLo)
+  out := tmp19
   if ((rem != 0)) {
-    tmp13 := padDigits(rem, 18)
-    f := tmp13
+    tmp20 := padDigits(rem, 18)
+    f := tmp20
     while (((|f| > 0) && (f[wrapI64((|f| - 1))] == 48)))
       invariant |f| <= 9223372036854775807
     {
@@ -804,18 +821,18 @@ method Dec_StringFixed(d: Dec_v, places: Int) returns (res0: Seq[Int])
 {
   var qHi: Int
   var qLo: Int
-  var tmp14: Seq[Int]
-  var tmp15: Int
-  var tmp16: Int
-  var tmp17: Int
+  var tmp21: Seq[Int]
+  var tmp22: Int
+  var tmp23: Int
+  var tmp24: Int
   var intHi: Int
   var intLo: Int
   var rem: Int
-  var tmp19: Int
-  var tmp18: Seq[Int]
-  var tmp20: Seq[Int]
+  var tmp26: Int
+  var tmp25: Seq[Int]
+  var tmp27: Seq[Int]
   var out: Seq[Int]
-  var tmp21: Seq[Int]
+  var tmp28: Seq[Int]
   inhale inU64(d.Dec_v_hi)
   inhale inU64(d.Dec_v_lo)
   inhale inI64(places)
@@ -824,41 +841,41 @@ method Dec_StringFixed(d: Dec_v, places: Int) returns (res0: Seq[Int])
   }
   inhale inU64(d.Dec_v_hi)
   inhale inU64(d.Dec_v_lo)
-  tmp14 := from128(d.Dec_v_hi, d.Dec_v_lo)
+  tmp21 := from128(d.Dec_v_hi, d.Dec_v_lo)
   slot_reentry()
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
   inhale inU64(glob_pow10tab()[wrapI64((18 - places))])
-  qHi, qLo := divRound(tmp14, 0, glob_pow10tab()[wrapI64((18 - places))], 0)
+  qHi, qLo := divRound(tmp21, 0, glob_pow10tab()[wrapI64((18 - places))], 0)
   slot_reentry()
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  tmp15 := qHi
-  tmp16 := qLo
-  tmp17 := 0
-  intHi := tmp15
-  intLo := tmp16
-  rem := tmp17
+  tmp22 := qHi
+  tmp23 := qLo
+  tmp24 := 0
+  intHi := tmp22
+  intLo := tmp23
+  rem := tmp24
   if ((places > 0)) {
-    tmp18 := from128(qHi, qLo)
+    tmp25 := from128(qHi, qLo)
     slot_reentry()
     label opq_w11
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
     inhale inU64(glob_pow10tab()[places])
-    intHi, intLo, tmp19, rem := divmod256by128(tmp18, 0, glob_pow10tab()[places])
+    intHi, intLo, tmp26, rem := divmod256by128(tmp25, 0, glob_pow10tab()[places])
     slot_reentry()
     label opq_w12
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
   }
-  tmp20 := u128Decimal(intHi, intLo)
-  out := tmp20
+  tmp27 := u128Decimal(intHi, intLo)
+  out := tmp27
   if ((places > 0)) {
-    tmp21 := padDigits(rem, places)
-    out := out ++ ((Seq(46) ++ tmp21))
+    tmp28 := padDigits(rem, places)
+    out := out ++ ((Seq(46) ++ tmp28))
   }
   if ((d.Dec_v_neg && (!(((intHi == 0) && (intLo == 0)) && (rem == 0))))) {
     out := (Seq(45) ++ out)
@@ -871,18 +888,18 @@ method u128Decimal(hi: Int, lo: Int) returns (res0: Seq[Int])
   var hi_l: Int
   var lo_l: Int
   var parts: Ref
-  var tmp22: Perm
-  var tmp23: Perm
-  var tmp24: Perm
-  var tmp25: Perm
+  var tmp29: Perm
+  var tmp30: Perm
+  var tmp31: Perm
+  var tmp32: Perm
   var qh: Int
   var r: Int
   var ql: Int
-  var tmp27: Int
-  var tmp28: Int
-  var tmp29: Ref
-  var tmp30: Seq[Int]
-  var tmp31: Ref
+  var tmp34: Int
+  var tmp35: Int
+  var tmp36: Ref
+  var tmp37: Seq[Int]
+  var tmp38: Ref
   var out: Seq[Int]
   var i: Int
   inhale inU64(hi)
@@ -897,31 +914,31 @@ method u128Decimal(hi: Int, lo: Int) returns (res0: Seq[Int])
   parts.slice_off := 0
   parts.slice_len := 0
   parts.slice_cap := 0
-  tmp22 := perm(parts.slice_arr)
-  tmp23 := perm(parts.slice_off)
-  tmp24 := perm(parts.slice_len)
-  tmp25 := perm(parts.slice_cap)
+  tmp29 := perm(parts.slice_arr)
+  tmp30 := perm(parts.slice_off)
+  tmp31 := perm(parts.slice_len)
+  tmp32 := perm(parts.slice_cap)
   while (((hi_l != 0) || (lo_l != 0)))
-    invariant tmp22 >= none && acc(parts.slice_arr, tmp22)
-    invariant tmp23 >= none && acc(parts.slice_off, tmp23)
-    invariant tmp24 >= none && acc(parts.slice_len, tmp24)
-    invariant tmp25 >= none && acc(parts.slice_cap, tmp25)
+    invariant tmp29 >= none && acc(parts.slice_arr, tmp29)
+    invariant tmp30 >= none && acc(parts.slice_off, tmp30)
+    invariant tmp31 >= none && acc(parts.slice_len, tmp31)
+    invariant tmp32 >= none && acc(parts.slice_cap, tmp32)
     invariant parts.slice_off >= 0 && 0 <= parts.slice_len && parts.slice_len <= parts.slice_cap
-    invariant forall q26: Int :: { aloc(parts.slice_arr, q26) } parts.slice_off <= q26 && q26 < parts.slice_off + parts.slice_cap ==> acc(aloc(parts.slice_arr, q26).elem_Str, tmp22)
+    invariant forall q33: Int :: { aloc(parts.slice_arr, q33) } parts.slice_off <= q33 && q33 < parts.slice_off + parts.slice_cap ==> acc(aloc(parts.slice_arr, q33).elem_Str, tmp29)
   {
     qh, r := bits_Div64(0, hi_l, 10000000000000000000)
     ql, r := bits_Div64(r, lo_l, 10000000000000000000)
-    tmp27 := qh
-    tmp28 := ql
-    hi_l := tmp27
-    lo_l := tmp28
+    tmp34 := qh
+    tmp35 := ql
+    hi_l := tmp34
+    lo_l := tmp35
     if (((hi_l == 0) && (lo_l == 0))) {
-      tmp29 := appendStr(parts, strconv_FormatUint(r, 10))
-      parts := tmp29
+      tmp36 := appendStr(parts, strconv_FormatUint(r, 10))
+      parts := tmp36
     } else {
-      tmp30 := padDigits(r, 19)
-      tmp31 := appendStr(parts, tmp30)
-      parts := tmp31
+      tmp37 := padDigits(r, 19)
+      tmp38 := appendStr(parts, tmp37)
+      parts := tmp38
     }
   }
   out := Seq[Int]()

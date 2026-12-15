@@ -300,11 +300,11 @@ method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
 method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function bytes_Buffer_Len(b: Ref): Int
-  ensures result >= 0
+method bytes_Buffer_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
-function bytes_Buffer_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method bytes_Buffer_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method bytes_Buffer_Reset(b: Ref)
   ensures true
@@ -344,6 +344,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // copyInt models Gno's copy on slices of Int. The destination is held for
 // writing and the source for reading, so the two cannot overlap: an
@@ -632,7 +639,7 @@ method Tree_Len(t: Ref) returns (res0: Int)
 method Tree_Leaf(t: Ref, index: Int) returns (res0: Ref, res1: Ref)
   requires acc(t.Tree_levels, 1/2) && acc(t.Tree_levels.slice_arr, 1/2) && acc(t.Tree_levels.slice_off, 1/2) && acc(t.Tree_levels.slice_len, 1/2) && acc(t.Tree_levels.slice_cap, 1/2) && t.Tree_levels.slice_off >= 0 && 0 <= t.Tree_levels.slice_len && t.Tree_levels.slice_len <= t.Tree_levels.slice_cap
   ensures acc(t.Tree_levels, 1/2) && acc(t.Tree_levels.slice_arr, 1/2) && acc(t.Tree_levels.slice_off, 1/2) && acc(t.Tree_levels.slice_len, 1/2) && acc(t.Tree_levels.slice_cap, 1/2) && t.Tree_levels.slice_off >= 0 && 0 <= t.Tree_levels.slice_len && t.Tree_levels.slice_len <= t.Tree_levels.slice_cap
-  ensures (res1 != null ==> res0 == null)
+  ensures (res1 != null ==> isNilSlice(res0))
   ensures (res1 == null ==> res0.slice_len == 32)
 {
   var tmp210: Bool
@@ -655,7 +662,7 @@ method Tree_Leaf(t: Ref, index: Int) returns (res0: Ref, res1: Ref)
 method Tree_Proof(t: Ref, index: Int) returns (res0: Ref, res1: Ref)
   requires acc(t.Tree_levels, 1/2) && acc(t.Tree_levels.slice_arr, 1/2) && acc(t.Tree_levels.slice_off, 1/2) && acc(t.Tree_levels.slice_len, 1/2) && acc(t.Tree_levels.slice_cap, 1/2) && t.Tree_levels.slice_off >= 0 && 0 <= t.Tree_levels.slice_len && t.Tree_levels.slice_len <= t.Tree_levels.slice_cap
   ensures acc(t.Tree_levels, 1/2) && acc(t.Tree_levels.slice_arr, 1/2) && acc(t.Tree_levels.slice_off, 1/2) && acc(t.Tree_levels.slice_len, 1/2) && acc(t.Tree_levels.slice_cap, 1/2) && t.Tree_levels.slice_off >= 0 && 0 <= t.Tree_levels.slice_len && t.Tree_levels.slice_len <= t.Tree_levels.slice_cap
-  ensures (res1 != null ==> res0 == null)
+  ensures (res1 != null ==> isNilSlice(res0))
   ensures res1 == null
 {
   var index_l: Int
@@ -688,6 +695,7 @@ method Tree_Proof(t: Ref, index: Int) returns (res0: Ref, res1: Ref)
   tmp214.slice_cap := 0
   inhale 0 <= tmp214.slice_len && tmp214.slice_len <= tmp214.slice_cap
   inhale forall q215: Int :: { aloc(tmp214.slice_arr, q215) } 0 <= q215 && q215 < 0 ==> acc(aloc(tmp214.slice_arr, q215).elem_Ref)
+  inhale !isNilSlice(tmp214)
   proof := tmp214
   d := 0
   tmp216 := perm(proof.slice_arr)
@@ -709,6 +717,7 @@ method Tree_Proof(t: Ref, index: Int) returns (res0: Ref, res1: Ref)
     inhale 0 <= level.slice_len && level.slice_len <= 9223372036854775807
     if ((sibling < level.slice_len)) {
       tmp221 := appendRef(proof, aloc(level.slice_arr, level.slice_off + sibling).elem_Ref)
+      inhale !isNilSlice(tmp221)
       proof := tmp221
     }
     index_l := (2 == -1 ? wrapI64(-(index_l)) : gnoQuo(index_l, 2))
@@ -733,14 +742,14 @@ method HashPair(a: Ref, b: Ref)
 // Process: not translated: its contract below is ASSUMED, not checked
 method Process(leaf: Ref, proof: Ref)
   returns (res0: Ref, res1: Ref)
-  ensures (res1 != null ==> res0 == null)
+  ensures (res1 != null ==> isNilSlice(res0))
   ensures (leaf.slice_len != 32 ==> res1 == glob_ErrBadHashLength())
   ensures (res1 == null ==> res0.slice_len == 32)
 
 // Root: not translated: its contract below is ASSUMED, not checked
 method Root(leaves: Ref)
   returns (res0: Ref, res1: Ref)
-  ensures (leaves.slice_len == 0 ==> res0 == null && res1 == glob_ErrNoLeaves())
+  ensures (leaves.slice_len == 0 ==> isNilSlice(res0) && res1 == glob_ErrNoLeaves())
   ensures (res1 == null ==> res0.slice_len == 32)
 
 // NewTree: not translated: its contract below is ASSUMED, not checked

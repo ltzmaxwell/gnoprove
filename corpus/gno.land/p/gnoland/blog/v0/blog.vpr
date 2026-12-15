@@ -487,8 +487,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -541,8 +541,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -808,6 +808,13 @@ function strLit_799e20a925ac00e5(): Seq[Int]
   ensures result[6] == 116
   ensures result[7] == 115
   ensures result[8] == 46
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // appendStr models Gno's append on a slice of Seq[Int]. It consumes the slice it is
 // given -- the header and the whole backing range up to the capacity -- and
@@ -15566,6 +15573,7 @@ method Blog_NewPost(b: Ref, publisher: Seq[Int], slug: Seq[Int], title: Seq[Int]
     goto ret_end
   }
   parsedTime := time_Time_v_mk(0, 0, null)
+  err := null
   if ((pubDate != Seq[Int]())) {
     parsedTime, err := time_Parse(strLit_08b70e2ca93b2ee6(), pubDate)
     slot_reentry()
@@ -19825,6 +19833,7 @@ method Post_Summary(p: Ref) returns (res0: Seq[Int])
   tmp4450.slice_off := lines.slice_off + 0
   tmp4450.slice_len := 3 - 0
   tmp4450.slice_cap := lines.slice_cap - 0
+  inhale isNilSlice(tmp4450) == isNilSlice(lines)
   tmp4451 := strings_Join(tmp4450, Seq(10))
   res0 := (tmp4451 ++ Seq(46, 46, 46))
   label ret_end

@@ -384,8 +384,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -438,8 +438,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -827,6 +827,11 @@ method ufmt_Sprintf_2(a0: Seq[Int], a1: Ref)
 // Context_CheckExpectation, declared in a sibling file: no contract, so it promises nothing
 method Context_CheckExpectation(a0: Context_v, a1: Bool, a2: Ref)
   returns (r0: Bool)
+// a nil =[]byte held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5Dbyte {
+  function nilBox__X5B_X5Dbyte(): Ref
+  axiom { nilBox__X5B_X5Dbyte() != null && typeOf(nilBox__X5B_X5Dbyte()) == 3 }
+}
 // Stringer_String, declared in a sibling file: no contract, so it promises nothing
 method Stringer_String(a0: Ref)
   returns (r0: Seq[Int])
@@ -876,147 +881,147 @@ domain Box_BooleanChecker {
   function box_BooleanChecker(v: BooleanChecker_v): Ref
   function unbox_BooleanChecker(r: Ref): BooleanChecker_v
   axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} unbox_BooleanChecker(box_BooleanChecker(v)) == v }
-  axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} typeOf(box_BooleanChecker(v)) == 4 }
+  axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} typeOf(box_BooleanChecker(v)) == 5 }
 }
 // Context by value, seen as an interface: an injective bridge
 domain Box_Context {
   function box_Context(v: Context_v): Ref
   function unbox_Context(r: Ref): Context_v
   axiom { forall v: Context_v :: {box_Context(v)} unbox_Context(box_Context(v)) == v }
-  axiom { forall v: Context_v :: {box_Context(v)} typeOf(box_Context(v)) == 5 }
+  axiom { forall v: Context_v :: {box_Context(v)} typeOf(box_Context(v)) == 6 }
 }
 // ErrorChecker by value, seen as an interface: an injective bridge
 domain Box_ErrorChecker {
   function box_ErrorChecker(v: ErrorChecker_v): Ref
   function unbox_ErrorChecker(r: Ref): ErrorChecker_v
   axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} unbox_ErrorChecker(box_ErrorChecker(v)) == v }
-  axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} typeOf(box_ErrorChecker(v)) == 6 }
+  axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} typeOf(box_ErrorChecker(v)) == 7 }
 }
 // FloatChecker by value, seen as an interface: an injective bridge
 domain Box_FloatChecker {
   function box_FloatChecker(v: FloatChecker_v): Ref
   function unbox_FloatChecker(r: Ref): FloatChecker_v
   axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} unbox_FloatChecker(box_FloatChecker(v)) == v }
-  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} typeOf(box_FloatChecker(v)) == 7 }
+  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} typeOf(box_FloatChecker(v)) == 8 }
 }
 // FuncChecker by value, seen as an interface: an injective bridge
 domain Box_FuncChecker {
   function box_FuncChecker(v: FuncChecker_v): Ref
   function unbox_FuncChecker(r: Ref): FuncChecker_v
   axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} unbox_FuncChecker(box_FuncChecker(v)) == v }
-  axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} typeOf(box_FuncChecker(v)) == 8 }
+  axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} typeOf(box_FuncChecker(v)) == 9 }
 }
 // IntChecker by value, seen as an interface: an injective bridge
 domain Box_IntChecker {
   function box_IntChecker(v: IntChecker_v): Ref
   function unbox_IntChecker(r: Ref): IntChecker_v
   axiom { forall v: IntChecker_v :: {box_IntChecker(v)} unbox_IntChecker(box_IntChecker(v)) == v }
-  axiom { forall v: IntChecker_v :: {box_IntChecker(v)} typeOf(box_IntChecker(v)) == 9 }
+  axiom { forall v: IntChecker_v :: {box_IntChecker(v)} typeOf(box_IntChecker(v)) == 10 }
 }
 // MessageChecker by value, seen as an interface: an injective bridge
 domain Box_MessageChecker {
   function box_MessageChecker(v: MessageChecker_v): Ref
   function unbox_MessageChecker(r: Ref): MessageChecker_v
   axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} unbox_MessageChecker(box_MessageChecker(v)) == v }
-  axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} typeOf(box_MessageChecker(v)) == 10 }
+  axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} typeOf(box_MessageChecker(v)) == 11 }
 }
 // StringChecker by value, seen as an interface: an injective bridge
 domain Box_StringChecker {
   function box_StringChecker(v: StringChecker_v): Ref
   function unbox_StringChecker(r: Ref): StringChecker_v
   axiom { forall v: StringChecker_v :: {box_StringChecker(v)} unbox_StringChecker(box_StringChecker(v)) == v }
-  axiom { forall v: StringChecker_v :: {box_StringChecker(v)} typeOf(box_StringChecker(v)) == 11 }
+  axiom { forall v: StringChecker_v :: {box_StringChecker(v)} typeOf(box_StringChecker(v)) == 12 }
 }
 // UintChecker by value, seen as an interface: an injective bridge
 domain Box_UintChecker {
   function box_UintChecker(v: UintChecker_v): Ref
   function unbox_UintChecker(r: Ref): UintChecker_v
   axiom { forall v: UintChecker_v :: {box_UintChecker(v)} unbox_UintChecker(box_UintChecker(v)) == v }
-  axiom { forall v: UintChecker_v :: {box_UintChecker(v)} typeOf(box_UintChecker(v)) == 12 }
+  axiom { forall v: UintChecker_v :: {box_UintChecker(v)} typeOf(box_UintChecker(v)) == 13 }
 }
 // ValueChecker by value, seen as an interface: an injective bridge
 domain Box_ValueChecker {
   function box_ValueChecker(v: ValueChecker_v): Ref
   function unbox_ValueChecker(r: Ref): ValueChecker_v
   axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} unbox_ValueChecker(box_ValueChecker(v)) == v }
-  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} typeOf(box_ValueChecker(v)) == 13 }
+  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} typeOf(box_ValueChecker(v)) == 14 }
 }
 // anon1537772a482d2456 by value, seen as an interface: an injective bridge
 domain Box_anon1537772a482d2456 {
   function box_anon1537772a482d2456(v: anon1537772a482d2456_v): Ref
   function unbox_anon1537772a482d2456(r: Ref): anon1537772a482d2456_v
   axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} unbox_anon1537772a482d2456(box_anon1537772a482d2456(v)) == v }
-  axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} typeOf(box_anon1537772a482d2456(v)) == 14 }
+  axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} typeOf(box_anon1537772a482d2456(v)) == 15 }
 }
 // anon8e4b8c492171bc62 by value, seen as an interface: an injective bridge
 domain Box_anon8e4b8c492171bc62 {
   function box_anon8e4b8c492171bc62(v: anon8e4b8c492171bc62_v): Ref
   function unbox_anon8e4b8c492171bc62(r: Ref): anon8e4b8c492171bc62_v
   axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} unbox_anon8e4b8c492171bc62(box_anon8e4b8c492171bc62(v)) == v }
-  axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} typeOf(box_anon8e4b8c492171bc62(v)) == 15 }
+  axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} typeOf(box_anon8e4b8c492171bc62(v)) == 16 }
 }
 // anonc0f06959b1c17313 by value, seen as an interface: an injective bridge
 domain Box_anonc0f06959b1c17313 {
   function box_anonc0f06959b1c17313(v: anonc0f06959b1c17313_v): Ref
   function unbox_anonc0f06959b1c17313(r: Ref): anonc0f06959b1c17313_v
   axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} unbox_anonc0f06959b1c17313(box_anonc0f06959b1c17313(v)) == v }
-  axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} typeOf(box_anonc0f06959b1c17313(v)) == 16 }
+  axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} typeOf(box_anonc0f06959b1c17313(v)) == 17 }
 }
 // anon588cd01ef0e0d52a by value, seen as an interface: an injective bridge
 domain Box_anon588cd01ef0e0d52a {
   function box_anon588cd01ef0e0d52a(v: anon588cd01ef0e0d52a_v): Ref
   function unbox_anon588cd01ef0e0d52a(r: Ref): anon588cd01ef0e0d52a_v
   axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} unbox_anon588cd01ef0e0d52a(box_anon588cd01ef0e0d52a(v)) == v }
-  axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} typeOf(box_anon588cd01ef0e0d52a(v)) == 17 }
+  axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} typeOf(box_anon588cd01ef0e0d52a(v)) == 18 }
 }
 // anon7e96934cee9596b4 by value, seen as an interface: an injective bridge
 domain Box_anon7e96934cee9596b4 {
   function box_anon7e96934cee9596b4(v: anon7e96934cee9596b4_v): Ref
   function unbox_anon7e96934cee9596b4(r: Ref): anon7e96934cee9596b4_v
   axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} unbox_anon7e96934cee9596b4(box_anon7e96934cee9596b4(v)) == v }
-  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} typeOf(box_anon7e96934cee9596b4(v)) == 18 }
+  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} typeOf(box_anon7e96934cee9596b4(v)) == 19 }
 }
 // anonf7c9bc24d2f3c822 by value, seen as an interface: an injective bridge
 domain Box_anonf7c9bc24d2f3c822 {
   function box_anonf7c9bc24d2f3c822(v: anonf7c9bc24d2f3c822_v): Ref
   function unbox_anonf7c9bc24d2f3c822(r: Ref): anonf7c9bc24d2f3c822_v
   axiom { forall v: anonf7c9bc24d2f3c822_v :: {box_anonf7c9bc24d2f3c822(v)} unbox_anonf7c9bc24d2f3c822(box_anonf7c9bc24d2f3c822(v)) == v }
-  axiom { forall v: anonf7c9bc24d2f3c822_v :: {box_anonf7c9bc24d2f3c822(v)} typeOf(box_anonf7c9bc24d2f3c822(v)) == 19 }
+  axiom { forall v: anonf7c9bc24d2f3c822_v :: {box_anonf7c9bc24d2f3c822(v)} typeOf(box_anonf7c9bc24d2f3c822(v)) == 20 }
 }
 // anonc42c4243046f22be by value, seen as an interface: an injective bridge
 domain Box_anonc42c4243046f22be {
   function box_anonc42c4243046f22be(v: anonc42c4243046f22be_v): Ref
   function unbox_anonc42c4243046f22be(r: Ref): anonc42c4243046f22be_v
   axiom { forall v: anonc42c4243046f22be_v :: {box_anonc42c4243046f22be(v)} unbox_anonc42c4243046f22be(box_anonc42c4243046f22be(v)) == v }
-  axiom { forall v: anonc42c4243046f22be_v :: {box_anonc42c4243046f22be(v)} typeOf(box_anonc42c4243046f22be(v)) == 20 }
+  axiom { forall v: anonc42c4243046f22be_v :: {box_anonc42c4243046f22be(v)} typeOf(box_anonc42c4243046f22be(v)) == 21 }
 }
 // anon1b358548c771fabd by value, seen as an interface: an injective bridge
 domain Box_anon1b358548c771fabd {
   function box_anon1b358548c771fabd(v: anon1b358548c771fabd_v): Ref
   function unbox_anon1b358548c771fabd(r: Ref): anon1b358548c771fabd_v
   axiom { forall v: anon1b358548c771fabd_v :: {box_anon1b358548c771fabd(v)} unbox_anon1b358548c771fabd(box_anon1b358548c771fabd(v)) == v }
-  axiom { forall v: anon1b358548c771fabd_v :: {box_anon1b358548c771fabd(v)} typeOf(box_anon1b358548c771fabd(v)) == 21 }
+  axiom { forall v: anon1b358548c771fabd_v :: {box_anon1b358548c771fabd(v)} typeOf(box_anon1b358548c771fabd(v)) == 22 }
 }
 // anon6113c09bbd910a33 by value, seen as an interface: an injective bridge
 domain Box_anon6113c09bbd910a33 {
   function box_anon6113c09bbd910a33(v: anon6113c09bbd910a33_v): Ref
   function unbox_anon6113c09bbd910a33(r: Ref): anon6113c09bbd910a33_v
   axiom { forall v: anon6113c09bbd910a33_v :: {box_anon6113c09bbd910a33(v)} unbox_anon6113c09bbd910a33(box_anon6113c09bbd910a33(v)) == v }
-  axiom { forall v: anon6113c09bbd910a33_v :: {box_anon6113c09bbd910a33(v)} typeOf(box_anon6113c09bbd910a33(v)) == 22 }
+  axiom { forall v: anon6113c09bbd910a33_v :: {box_anon6113c09bbd910a33(v)} typeOf(box_anon6113c09bbd910a33(v)) == 23 }
 }
 // anon3609e70f6923795c by value, seen as an interface: an injective bridge
 domain Box_anon3609e70f6923795c {
   function box_anon3609e70f6923795c(v: anon3609e70f6923795c_v): Ref
   function unbox_anon3609e70f6923795c(r: Ref): anon3609e70f6923795c_v
   axiom { forall v: anon3609e70f6923795c_v :: {box_anon3609e70f6923795c(v)} unbox_anon3609e70f6923795c(box_anon3609e70f6923795c(v)) == v }
-  axiom { forall v: anon3609e70f6923795c_v :: {box_anon3609e70f6923795c(v)} typeOf(box_anon3609e70f6923795c(v)) == 23 }
+  axiom { forall v: anon3609e70f6923795c_v :: {box_anon3609e70f6923795c(v)} typeOf(box_anon3609e70f6923795c(v)) == 24 }
 }
 // anon9e468ac07e8e8f6a by value, seen as an interface: an injective bridge
 domain Box_anon9e468ac07e8e8f6a {
   function box_anon9e468ac07e8e8f6a(v: anon9e468ac07e8e8f6a_v): Ref
   function unbox_anon9e468ac07e8e8f6a(r: Ref): anon9e468ac07e8e8f6a_v
   axiom { forall v: anon9e468ac07e8e8f6a_v :: {box_anon9e468ac07e8e8f6a(v)} unbox_anon9e468ac07e8e8f6a(box_anon9e468ac07e8e8f6a(v)) == v }
-  axiom { forall v: anon9e468ac07e8e8f6a_v :: {box_anon9e468ac07e8e8f6a(v)} typeOf(box_anon9e468ac07e8e8f6a(v)) == 24 }
+  axiom { forall v: anon9e468ac07e8e8f6a_v :: {box_anon9e468ac07e8e8f6a(v)} typeOf(box_anon9e468ac07e8e8f6a(v)) == 25 }
 }
 // ErrIncompatibleType, a package-level variable: any value of its type
 function glob_ErrIncompatibleType(): Ref
@@ -1427,6 +1432,7 @@ method asBoolean(value: Ref) returns (res0: Bool, res1: Ref)
     res1 := null
     goto ret_end
   }
+  s := Seq[Int]()
   if (typeOf(value) == -2) {
     tmp83 := unboxBool(value)
     res0 := tmp83
@@ -1437,11 +1443,11 @@ method asBoolean(value: Ref) returns (res0: Bool, res1: Ref)
     tmp84 := unboxStr(value)
     s := tmp84
   } else {
-  if (typeOf(value) == 2) {
-    tmp85 := value
+  if ((typeOf(value) == 2 || value == nilBox__X5B_X5Dbyte())) {
+    tmp85 := (value == nilBox__X5B_X5Dbyte() ? null : value)
     s := viewInt(tmp85)
   } else {
-  if ((value != null && implIface(typeOf(value), 3))) {
+  if ((value != null && implIface(typeOf(value), 4))) {
     tmp86 := value
     tmp87 := Stringer_String(tmp86)
     if (perm(value.BooleanChecker_ctx) > none) {

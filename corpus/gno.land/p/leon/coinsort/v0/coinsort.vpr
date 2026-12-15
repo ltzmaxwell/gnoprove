@@ -310,10 +310,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -341,18 +341,18 @@ predicate ClosureEnv(fval: Ref) {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l14(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l14(sk, i) } opqP_opq_l14(sk, i) >= none }
-  function opqP_opq_l20(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l20(sk, i) } opqP_opq_l20(sk, i) >= none }
-  function opqP_opq_l26(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l26(sk, i) } opqP_opq_l26(sk, i) >= none }
-  function opqP_opq_l32(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l32(sk, i) } opqP_opq_l32(sk, i) >= none }
-  function opqP_opq_l41(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l41(sk, i) } opqP_opq_l41(sk, i) >= none }
-  function opqP_opq_l55(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l55(sk, i) } opqP_opq_l55(sk, i) >= none }
+  function opqP_opq_l16(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l16(sk, i) } opqP_opq_l16(sk, i) >= none }
+  function opqP_opq_l22(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l22(sk, i) } opqP_opq_l22(sk, i) >= none }
+  function opqP_opq_l28(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l28(sk, i) } opqP_opq_l28(sk, i) >= none }
+  function opqP_opq_l34(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l34(sk, i) } opqP_opq_l34(sk, i) >= none }
+  function opqP_opq_l43(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l43(sk, i) } opqP_opq_l43(sk, i) >= none }
+  function opqP_opq_l59(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l59(sk, i) } opqP_opq_l59(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -392,19 +392,23 @@ method ByAmount_Swap(b: ByAmount_v, i: Int, j: Int)
   ensures aloc(b.ByAmount_v_Coins.slice_arr, b.ByAmount_v_Coins.slice_off + i).elem_chain_Coin_v == old(aloc(b.ByAmount_v_Coins.slice_arr, b.ByAmount_v_Coins.slice_off + j).elem_chain_Coin_v) && aloc(b.ByAmount_v_Coins.slice_arr, b.ByAmount_v_Coins.slice_off + j).elem_chain_Coin_v == old(aloc(b.ByAmount_v_Coins.slice_arr, b.ByAmount_v_Coins.slice_off + i).elem_chain_Coin_v)
 {
   var b_l: ByAmount_v
-  var tmp0: Int
+  var tmp0: Ref
   var tmp1: Int
-  var tmp2: chain_Coin_v
-  var tmp3: chain_Coin_v
+  var tmp2: Ref
+  var tmp3: Int
+  var tmp4: chain_Coin_v
+  var tmp5: chain_Coin_v
   inhale inI64(i)
   inhale inI64(j)
   b_l := b
-  tmp0 := i
-  tmp1 := j
-  tmp2 := aloc(b_l.ByAmount_v_Coins.slice_arr, b_l.ByAmount_v_Coins.slice_off + j).elem_chain_Coin_v
-  tmp3 := aloc(b_l.ByAmount_v_Coins.slice_arr, b_l.ByAmount_v_Coins.slice_off + i).elem_chain_Coin_v
-  aloc(b_l.ByAmount_v_Coins.slice_arr, b_l.ByAmount_v_Coins.slice_off + tmp0).elem_chain_Coin_v := tmp2
-  aloc(b_l.ByAmount_v_Coins.slice_arr, b_l.ByAmount_v_Coins.slice_off + tmp1).elem_chain_Coin_v := tmp3
+  tmp0 := b_l.ByAmount_v_Coins
+  tmp1 := i
+  tmp2 := b_l.ByAmount_v_Coins
+  tmp3 := j
+  tmp4 := aloc(b_l.ByAmount_v_Coins.slice_arr, b_l.ByAmount_v_Coins.slice_off + j).elem_chain_Coin_v
+  tmp5 := aloc(b_l.ByAmount_v_Coins.slice_arr, b_l.ByAmount_v_Coins.slice_off + i).elem_chain_Coin_v
+  aloc(tmp0.slice_arr, tmp0.slice_off + tmp1).elem_chain_Coin_v := tmp4
+  aloc(tmp2.slice_arr, tmp2.slice_off + tmp3).elem_chain_Coin_v := tmp5
 }
 
 method ByAmount_Less(b: ByAmount_v, i: Int, j: Int) returns (res0: Bool)
@@ -420,223 +424,223 @@ method ByAmount_Less(b: ByAmount_v, i: Int, j: Int) returns (res0: Bool)
 
 method SortByBalance(c: Ref)
 {
-  var tmp4: Ref
-  var tmp5: Ref
   var tmp6: Ref
   var tmp7: Ref
   var tmp8: Ref
-  var opqh9: Ref
-  var opqh10: Int
-  var opqh11: Int
+  var tmp9: Ref
+  var tmp10: Ref
+  var opqh11: Ref
   var opqh12: Int
-  var opqg13: Bool
-  var opqs14: Ref
-  var opqh15: Ref
-  var opqh16: Int
-  var opqh17: Int
+  var opqh13: Int
+  var opqh14: Int
+  var opqg15: Bool
+  var opqs16: Ref
+  var opqh17: Ref
   var opqh18: Int
-  var opqg19: Bool
-  var opqs20: Ref
-  var opqh21: Ref
-  var opqh22: Int
-  var opqh23: Int
+  var opqh19: Int
+  var opqh20: Int
+  var opqg21: Bool
+  var opqs22: Ref
+  var opqh23: Ref
   var opqh24: Int
-  var opqg25: Bool
-  var opqs26: Ref
-  var opqh27: Ref
-  var opqh28: Int
-  var opqh29: Int
+  var opqh25: Int
+  var opqh26: Int
+  var opqg27: Bool
+  var opqs28: Ref
+  var opqh29: Ref
   var opqh30: Int
-  var opqg31: Bool
-  var opqs32: Ref
-  var held33: Perm
-  var held34: Perm
+  var opqh31: Int
+  var opqh32: Int
+  var opqg33: Bool
+  var opqs34: Ref
   var held35: Perm
-  var opqh36: Ref
-  var opqh37: Int
-  var opqh38: Int
+  var held36: Perm
+  var held37: Perm
+  var opqh38: Ref
   var opqh39: Int
-  var opqg40: Bool
-  var opqs41: Ref
+  var opqh40: Int
+  var opqh41: Int
+  var opqg42: Bool
+  var opqs43: Ref
   if (perm(box_ByAmount(ByAmount_v_mk(c)).ByAmount_Coins) > none) {
-    tmp4 := box_ByAmount(ByAmount_v_mk(c)).ByAmount_Coins
-  } else {
-    tmp4 := null
-  }
-  if (perm(box_ByAmount(ByAmount_v_mk(c)).customSorter_coins) > none) {
-    tmp5 := box_ByAmount(ByAmount_v_mk(c)).customSorter_coins
-  } else {
-    tmp5 := null
-  }
-  if (perm(box_ByAmount(ByAmount_v_mk(c)).customSorter_less) > none) {
-    tmp6 := box_ByAmount(ByAmount_v_mk(c)).customSorter_less
+    tmp6 := box_ByAmount(ByAmount_v_mk(c)).ByAmount_Coins
   } else {
     tmp6 := null
   }
-  tmp7 := unbox_ByAmount(box_ByAmount(ByAmount_v_mk(c))).ByAmount_v_Coins
-  tmp8 := unbox_customSorter(box_ByAmount(ByAmount_v_mk(c))).customSorter_v_coins
+  if (perm(box_ByAmount(ByAmount_v_mk(c)).customSorter_coins) > none) {
+    tmp7 := box_ByAmount(ByAmount_v_mk(c)).customSorter_coins
+  } else {
+    tmp7 := null
+  }
+  if (perm(box_ByAmount(ByAmount_v_mk(c)).customSorter_less) > none) {
+    tmp8 := box_ByAmount(ByAmount_v_mk(c)).customSorter_less
+  } else {
+    tmp8 := null
+  }
+  tmp9 := unbox_ByAmount(box_ByAmount(ByAmount_v_mk(c))).ByAmount_v_Coins
+  tmp10 := unbox_customSorter(box_ByAmount(ByAmount_v_mk(c))).customSorter_v_coins
   sort_Sort(box_ByAmount(ByAmount_v_mk(c)))
   slot_reentry()
-  if (tmp4 != null) {
-    if (perm(tmp4.slice_arr) > none && perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none) {
-      opqg13 := true
-      opqh9 := tmp4.slice_arr
-      opqh10 := tmp4.slice_off
-      opqh11 := tmp4.slice_len
-      opqh12 := tmp4.slice_cap
+  if (tmp6 != null) {
+    if (perm(tmp6.slice_arr) > none && perm(tmp6.slice_off) > none && perm(tmp6.slice_len) > none && perm(tmp6.slice_cap) > none) {
+      opqg15 := true
+      opqh11 := tmp6.slice_arr
+      opqh12 := tmp6.slice_off
+      opqh13 := tmp6.slice_len
+      opqh14 := tmp6.slice_cap
     } else {
-      opqg13 := false
-      opqh9 := null
-      opqh10 := 0
-      opqh11 := 0
+      opqg15 := false
+      opqh11 := null
       opqh12 := 0
+      opqh13 := 0
+      opqh14 := 0
     }
   } else {
-    opqg13 := false
-    opqh9 := null
-    opqh10 := 0
-    opqh11 := 0
+    opqg15 := false
+    opqh11 := null
     opqh12 := 0
+    opqh13 := 0
+    opqh14 := 0
   }
-  opqs14 := new()
-  if (opqg13) {
-    inhale (tmp4 != null ==> ((forall hq1: Int :: { aloc(opqh9, hq1) } opqh10 <= hq1 && hq1 < opqh10 + opqh12 ==> opqP_opq_l14(opqs14, hq1) == perm(aloc(opqh9, hq1).elem_chain_Coin_v))))
-    label opq_l14 // a call with no contract can change this
-    exhale (tmp4 != null ==> ((forall hq1: Int :: { aloc(opqh9, hq1) } opqh10 <= hq1 && hq1 < opqh10 + opqh12 ==> acc(aloc(opqh9, hq1).elem_chain_Coin_v, opqP_opq_l14(opqs14, hq1))))) // a call with no contract can change this
-    inhale (tmp4 != null ==> ((forall hq1: Int :: { aloc(opqh9, hq1) } opqh10 <= hq1 && hq1 < opqh10 + opqh12 ==> acc(aloc(opqh9, hq1).elem_chain_Coin_v, opqP_opq_l14(opqs14, hq1)))))
+  opqs16 := new()
+  if (opqg15) {
+    inhale (tmp6 != null ==> ((forall hq1: Int :: { aloc(opqh11, hq1) } opqh12 <= hq1 && hq1 < opqh12 + opqh14 ==> opqP_opq_l16(opqs16, hq1) == perm(aloc(opqh11, hq1).elem_chain_Coin_v))))
+    label opq_l16 // a call with no contract can change this
+    exhale (tmp6 != null ==> ((forall hq1: Int :: { aloc(opqh11, hq1) } opqh12 <= hq1 && hq1 < opqh12 + opqh14 ==> acc(aloc(opqh11, hq1).elem_chain_Coin_v, opqP_opq_l16(opqs16, hq1))))) // a call with no contract can change this
+    inhale (tmp6 != null ==> ((forall hq1: Int :: { aloc(opqh11, hq1) } opqh12 <= hq1 && hq1 < opqh12 + opqh14 ==> acc(aloc(opqh11, hq1).elem_chain_Coin_v, opqP_opq_l16(opqs16, hq1)))))
   } else {
-    exhale (tmp4 != null ==> (perm(tmp4.slice_arr) > none && perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none ==> (forall hq1: Int :: { aloc(tmp4.slice_arr, hq1) } tmp4.slice_off <= hq1 && hq1 < tmp4.slice_off + tmp4.slice_cap ==> acc(aloc(tmp4.slice_arr, hq1).elem_chain_Coin_v)))) // a call with no contract can change this
-    inhale (tmp4 != null ==> (perm(tmp4.slice_arr) > none && perm(tmp4.slice_off) > none && perm(tmp4.slice_len) > none && perm(tmp4.slice_cap) > none ==> (forall hq1: Int :: { aloc(tmp4.slice_arr, hq1) } tmp4.slice_off <= hq1 && hq1 < tmp4.slice_off + tmp4.slice_cap ==> acc(aloc(tmp4.slice_arr, hq1).elem_chain_Coin_v))))
-  }
-  if (tmp5 != null) {
-    if (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none) {
-      opqg19 := true
-      opqh15 := tmp5.slice_arr
-      opqh16 := tmp5.slice_off
-      opqh17 := tmp5.slice_len
-      opqh18 := tmp5.slice_cap
-    } else {
-      opqg19 := false
-      opqh15 := null
-      opqh16 := 0
-      opqh17 := 0
-      opqh18 := 0
-    }
-  } else {
-    opqg19 := false
-    opqh15 := null
-    opqh16 := 0
-    opqh17 := 0
-    opqh18 := 0
-  }
-  opqs20 := new()
-  if (opqg19) {
-    inhale (tmp5 != null ==> ((forall hq3: Int :: { aloc(opqh15, hq3) } opqh16 <= hq3 && hq3 < opqh16 + opqh18 ==> opqP_opq_l20(opqs20, hq3) == perm(aloc(opqh15, hq3).elem_chain_Coin_v))))
-    label opq_l20 // a call with no contract can change this
-    exhale (tmp5 != null ==> ((forall hq3: Int :: { aloc(opqh15, hq3) } opqh16 <= hq3 && hq3 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq3).elem_chain_Coin_v, opqP_opq_l20(opqs20, hq3))))) // a call with no contract can change this
-    inhale (tmp5 != null ==> ((forall hq3: Int :: { aloc(opqh15, hq3) } opqh16 <= hq3 && hq3 < opqh16 + opqh18 ==> acc(aloc(opqh15, hq3).elem_chain_Coin_v, opqP_opq_l20(opqs20, hq3)))))
-  } else {
-    exhale (tmp5 != null ==> (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp5.slice_arr, hq3) } tmp5.slice_off <= hq3 && hq3 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq3).elem_chain_Coin_v)))) // a call with no contract can change this
-    inhale (tmp5 != null ==> (perm(tmp5.slice_arr) > none && perm(tmp5.slice_off) > none && perm(tmp5.slice_len) > none && perm(tmp5.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp5.slice_arr, hq3) } tmp5.slice_off <= hq3 && hq3 < tmp5.slice_off + tmp5.slice_cap ==> acc(aloc(tmp5.slice_arr, hq3).elem_chain_Coin_v))))
+    exhale (tmp6 != null ==> (perm(tmp6.slice_arr) > none && perm(tmp6.slice_off) > none && perm(tmp6.slice_len) > none && perm(tmp6.slice_cap) > none ==> (forall hq1: Int :: { aloc(tmp6.slice_arr, hq1) } tmp6.slice_off <= hq1 && hq1 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq1).elem_chain_Coin_v)))) // a call with no contract can change this
+    inhale (tmp6 != null ==> (perm(tmp6.slice_arr) > none && perm(tmp6.slice_off) > none && perm(tmp6.slice_len) > none && perm(tmp6.slice_cap) > none ==> (forall hq1: Int :: { aloc(tmp6.slice_arr, hq1) } tmp6.slice_off <= hq1 && hq1 < tmp6.slice_off + tmp6.slice_cap ==> acc(aloc(tmp6.slice_arr, hq1).elem_chain_Coin_v))))
   }
   if (tmp7 != null) {
     if (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none) {
-      opqg25 := true
-      opqh21 := tmp7.slice_arr
-      opqh22 := tmp7.slice_off
-      opqh23 := tmp7.slice_len
-      opqh24 := tmp7.slice_cap
+      opqg21 := true
+      opqh17 := tmp7.slice_arr
+      opqh18 := tmp7.slice_off
+      opqh19 := tmp7.slice_len
+      opqh20 := tmp7.slice_cap
     } else {
-      opqg25 := false
-      opqh21 := null
-      opqh22 := 0
-      opqh23 := 0
+      opqg21 := false
+      opqh17 := null
+      opqh18 := 0
+      opqh19 := 0
+      opqh20 := 0
+    }
+  } else {
+    opqg21 := false
+    opqh17 := null
+    opqh18 := 0
+    opqh19 := 0
+    opqh20 := 0
+  }
+  opqs22 := new()
+  if (opqg21) {
+    inhale (tmp7 != null ==> ((forall hq3: Int :: { aloc(opqh17, hq3) } opqh18 <= hq3 && hq3 < opqh18 + opqh20 ==> opqP_opq_l22(opqs22, hq3) == perm(aloc(opqh17, hq3).elem_chain_Coin_v))))
+    label opq_l22 // a call with no contract can change this
+    exhale (tmp7 != null ==> ((forall hq3: Int :: { aloc(opqh17, hq3) } opqh18 <= hq3 && hq3 < opqh18 + opqh20 ==> acc(aloc(opqh17, hq3).elem_chain_Coin_v, opqP_opq_l22(opqs22, hq3))))) // a call with no contract can change this
+    inhale (tmp7 != null ==> ((forall hq3: Int :: { aloc(opqh17, hq3) } opqh18 <= hq3 && hq3 < opqh18 + opqh20 ==> acc(aloc(opqh17, hq3).elem_chain_Coin_v, opqP_opq_l22(opqs22, hq3)))))
+  } else {
+    exhale (tmp7 != null ==> (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp7.slice_arr, hq3) } tmp7.slice_off <= hq3 && hq3 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq3).elem_chain_Coin_v)))) // a call with no contract can change this
+    inhale (tmp7 != null ==> (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp7.slice_arr, hq3) } tmp7.slice_off <= hq3 && hq3 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq3).elem_chain_Coin_v))))
+  }
+  if (tmp9 != null) {
+    if (perm(tmp9.slice_arr) > none && perm(tmp9.slice_off) > none && perm(tmp9.slice_len) > none && perm(tmp9.slice_cap) > none) {
+      opqg27 := true
+      opqh23 := tmp9.slice_arr
+      opqh24 := tmp9.slice_off
+      opqh25 := tmp9.slice_len
+      opqh26 := tmp9.slice_cap
+    } else {
+      opqg27 := false
+      opqh23 := null
       opqh24 := 0
+      opqh25 := 0
+      opqh26 := 0
     }
   } else {
-    opqg25 := false
-    opqh21 := null
-    opqh22 := 0
-    opqh23 := 0
+    opqg27 := false
+    opqh23 := null
     opqh24 := 0
+    opqh25 := 0
+    opqh26 := 0
   }
-  opqs26 := new()
-  if (opqg25) {
-    inhale (tmp7 != null ==> ((forall hq5: Int :: { aloc(opqh21, hq5) } opqh22 <= hq5 && hq5 < opqh22 + opqh24 ==> opqP_opq_l26(opqs26, hq5) == perm(aloc(opqh21, hq5).elem_chain_Coin_v))))
-    label opq_l26 // a call with no contract can change this
-    exhale (tmp7 != null ==> ((forall hq5: Int :: { aloc(opqh21, hq5) } opqh22 <= hq5 && hq5 < opqh22 + opqh24 ==> acc(aloc(opqh21, hq5).elem_chain_Coin_v, opqP_opq_l26(opqs26, hq5))))) // a call with no contract can change this
-    inhale (tmp7 != null ==> ((forall hq5: Int :: { aloc(opqh21, hq5) } opqh22 <= hq5 && hq5 < opqh22 + opqh24 ==> acc(aloc(opqh21, hq5).elem_chain_Coin_v, opqP_opq_l26(opqs26, hq5)))))
+  opqs28 := new()
+  if (opqg27) {
+    inhale (tmp9 != null ==> ((forall hq5: Int :: { aloc(opqh23, hq5) } opqh24 <= hq5 && hq5 < opqh24 + opqh26 ==> opqP_opq_l28(opqs28, hq5) == perm(aloc(opqh23, hq5).elem_chain_Coin_v))))
+    label opq_l28 // a call with no contract can change this
+    exhale (tmp9 != null ==> ((forall hq5: Int :: { aloc(opqh23, hq5) } opqh24 <= hq5 && hq5 < opqh24 + opqh26 ==> acc(aloc(opqh23, hq5).elem_chain_Coin_v, opqP_opq_l28(opqs28, hq5))))) // a call with no contract can change this
+    inhale (tmp9 != null ==> ((forall hq5: Int :: { aloc(opqh23, hq5) } opqh24 <= hq5 && hq5 < opqh24 + opqh26 ==> acc(aloc(opqh23, hq5).elem_chain_Coin_v, opqP_opq_l28(opqs28, hq5)))))
   } else {
-    exhale (tmp7 != null ==> (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp7.slice_arr, hq5) } tmp7.slice_off <= hq5 && hq5 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq5).elem_chain_Coin_v)))) // a call with no contract can change this
-    inhale (tmp7 != null ==> (perm(tmp7.slice_arr) > none && perm(tmp7.slice_off) > none && perm(tmp7.slice_len) > none && perm(tmp7.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp7.slice_arr, hq5) } tmp7.slice_off <= hq5 && hq5 < tmp7.slice_off + tmp7.slice_cap ==> acc(aloc(tmp7.slice_arr, hq5).elem_chain_Coin_v))))
+    exhale (tmp9 != null ==> (perm(tmp9.slice_arr) > none && perm(tmp9.slice_off) > none && perm(tmp9.slice_len) > none && perm(tmp9.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp9.slice_arr, hq5) } tmp9.slice_off <= hq5 && hq5 < tmp9.slice_off + tmp9.slice_cap ==> acc(aloc(tmp9.slice_arr, hq5).elem_chain_Coin_v)))) // a call with no contract can change this
+    inhale (tmp9 != null ==> (perm(tmp9.slice_arr) > none && perm(tmp9.slice_off) > none && perm(tmp9.slice_len) > none && perm(tmp9.slice_cap) > none ==> (forall hq5: Int :: { aloc(tmp9.slice_arr, hq5) } tmp9.slice_off <= hq5 && hq5 < tmp9.slice_off + tmp9.slice_cap ==> acc(aloc(tmp9.slice_arr, hq5).elem_chain_Coin_v))))
   }
-  if (tmp8 != null) {
-    if (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none) {
-      opqg31 := true
-      opqh27 := tmp8.slice_arr
-      opqh28 := tmp8.slice_off
-      opqh29 := tmp8.slice_len
-      opqh30 := tmp8.slice_cap
+  if (tmp10 != null) {
+    if (perm(tmp10.slice_arr) > none && perm(tmp10.slice_off) > none && perm(tmp10.slice_len) > none && perm(tmp10.slice_cap) > none) {
+      opqg33 := true
+      opqh29 := tmp10.slice_arr
+      opqh30 := tmp10.slice_off
+      opqh31 := tmp10.slice_len
+      opqh32 := tmp10.slice_cap
     } else {
-      opqg31 := false
-      opqh27 := null
-      opqh28 := 0
-      opqh29 := 0
+      opqg33 := false
+      opqh29 := null
       opqh30 := 0
+      opqh31 := 0
+      opqh32 := 0
     }
   } else {
-    opqg31 := false
-    opqh27 := null
-    opqh28 := 0
-    opqh29 := 0
+    opqg33 := false
+    opqh29 := null
     opqh30 := 0
+    opqh31 := 0
+    opqh32 := 0
   }
-  opqs32 := new()
-  if (opqg31) {
-    inhale (tmp8 != null ==> ((forall hq7: Int :: { aloc(opqh27, hq7) } opqh28 <= hq7 && hq7 < opqh28 + opqh30 ==> opqP_opq_l32(opqs32, hq7) == perm(aloc(opqh27, hq7).elem_chain_Coin_v))))
-    label opq_l32 // a call with no contract can change this
-    exhale (tmp8 != null ==> ((forall hq7: Int :: { aloc(opqh27, hq7) } opqh28 <= hq7 && hq7 < opqh28 + opqh30 ==> acc(aloc(opqh27, hq7).elem_chain_Coin_v, opqP_opq_l32(opqs32, hq7))))) // a call with no contract can change this
-    inhale (tmp8 != null ==> ((forall hq7: Int :: { aloc(opqh27, hq7) } opqh28 <= hq7 && hq7 < opqh28 + opqh30 ==> acc(aloc(opqh27, hq7).elem_chain_Coin_v, opqP_opq_l32(opqs32, hq7)))))
+  opqs34 := new()
+  if (opqg33) {
+    inhale (tmp10 != null ==> ((forall hq7: Int :: { aloc(opqh29, hq7) } opqh30 <= hq7 && hq7 < opqh30 + opqh32 ==> opqP_opq_l34(opqs34, hq7) == perm(aloc(opqh29, hq7).elem_chain_Coin_v))))
+    label opq_l34 // a call with no contract can change this
+    exhale (tmp10 != null ==> ((forall hq7: Int :: { aloc(opqh29, hq7) } opqh30 <= hq7 && hq7 < opqh30 + opqh32 ==> acc(aloc(opqh29, hq7).elem_chain_Coin_v, opqP_opq_l34(opqs34, hq7))))) // a call with no contract can change this
+    inhale (tmp10 != null ==> ((forall hq7: Int :: { aloc(opqh29, hq7) } opqh30 <= hq7 && hq7 < opqh30 + opqh32 ==> acc(aloc(opqh29, hq7).elem_chain_Coin_v, opqP_opq_l34(opqs34, hq7)))))
   } else {
-    exhale (tmp8 != null ==> (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none ==> (forall hq7: Int :: { aloc(tmp8.slice_arr, hq7) } tmp8.slice_off <= hq7 && hq7 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, hq7).elem_chain_Coin_v)))) // a call with no contract can change this
-    inhale (tmp8 != null ==> (perm(tmp8.slice_arr) > none && perm(tmp8.slice_off) > none && perm(tmp8.slice_len) > none && perm(tmp8.slice_cap) > none ==> (forall hq7: Int :: { aloc(tmp8.slice_arr, hq7) } tmp8.slice_off <= hq7 && hq7 < tmp8.slice_off + tmp8.slice_cap ==> acc(aloc(tmp8.slice_arr, hq7).elem_chain_Coin_v))))
+    exhale (tmp10 != null ==> (perm(tmp10.slice_arr) > none && perm(tmp10.slice_off) > none && perm(tmp10.slice_len) > none && perm(tmp10.slice_cap) > none ==> (forall hq7: Int :: { aloc(tmp10.slice_arr, hq7) } tmp10.slice_off <= hq7 && hq7 < tmp10.slice_off + tmp10.slice_cap ==> acc(aloc(tmp10.slice_arr, hq7).elem_chain_Coin_v)))) // a call with no contract can change this
+    inhale (tmp10 != null ==> (perm(tmp10.slice_arr) > none && perm(tmp10.slice_off) > none && perm(tmp10.slice_len) > none && perm(tmp10.slice_cap) > none ==> (forall hq7: Int :: { aloc(tmp10.slice_arr, hq7) } tmp10.slice_off <= hq7 && hq7 < tmp10.slice_off + tmp10.slice_cap ==> acc(aloc(tmp10.slice_arr, hq7).elem_chain_Coin_v))))
   }
-  held33 := perm(box_ByAmount(ByAmount_v_mk(c)).ByAmount_Coins)
-  exhale acc(box_ByAmount(ByAmount_v_mk(c)).ByAmount_Coins, held33) // a call with no contract can change this
-  inhale acc(box_ByAmount(ByAmount_v_mk(c)).ByAmount_Coins, held33)
-  held34 := perm(box_ByAmount(ByAmount_v_mk(c)).customSorter_coins)
-  exhale acc(box_ByAmount(ByAmount_v_mk(c)).customSorter_coins, held34) // a call with no contract can change this
-  inhale acc(box_ByAmount(ByAmount_v_mk(c)).customSorter_coins, held34)
-  held35 := perm(box_ByAmount(ByAmount_v_mk(c)).customSorter_less)
-  exhale acc(box_ByAmount(ByAmount_v_mk(c)).customSorter_less, held35) // a call with no contract can change this
-  inhale acc(box_ByAmount(ByAmount_v_mk(c)).customSorter_less, held35)
+  held35 := perm(box_ByAmount(ByAmount_v_mk(c)).ByAmount_Coins)
+  exhale acc(box_ByAmount(ByAmount_v_mk(c)).ByAmount_Coins, held35) // a call with no contract can change this
+  inhale acc(box_ByAmount(ByAmount_v_mk(c)).ByAmount_Coins, held35)
+  held36 := perm(box_ByAmount(ByAmount_v_mk(c)).customSorter_coins)
+  exhale acc(box_ByAmount(ByAmount_v_mk(c)).customSorter_coins, held36) // a call with no contract can change this
+  inhale acc(box_ByAmount(ByAmount_v_mk(c)).customSorter_coins, held36)
+  held37 := perm(box_ByAmount(ByAmount_v_mk(c)).customSorter_less)
+  exhale acc(box_ByAmount(ByAmount_v_mk(c)).customSorter_less, held37) // a call with no contract can change this
+  inhale acc(box_ByAmount(ByAmount_v_mk(c)).customSorter_less, held37)
   if (c != null) {
     if (perm(c.slice_arr) > none && perm(c.slice_off) > none && perm(c.slice_len) > none && perm(c.slice_cap) > none) {
-      opqg40 := true
-      opqh36 := c.slice_arr
-      opqh37 := c.slice_off
-      opqh38 := c.slice_len
-      opqh39 := c.slice_cap
+      opqg42 := true
+      opqh38 := c.slice_arr
+      opqh39 := c.slice_off
+      opqh40 := c.slice_len
+      opqh41 := c.slice_cap
     } else {
-      opqg40 := false
-      opqh36 := null
-      opqh37 := 0
-      opqh38 := 0
+      opqg42 := false
+      opqh38 := null
       opqh39 := 0
+      opqh40 := 0
+      opqh41 := 0
     }
   } else {
-    opqg40 := false
-    opqh36 := null
-    opqh37 := 0
-    opqh38 := 0
+    opqg42 := false
+    opqh38 := null
     opqh39 := 0
+    opqh40 := 0
+    opqh41 := 0
   }
-  opqs41 := new()
-  if (opqg40) {
-    inhale (c != null ==> (forall hq9: Int :: { aloc(opqh36, hq9) } opqh37 <= hq9 && hq9 < opqh37 + opqh39 ==> opqP_opq_l41(opqs41, hq9) == perm(aloc(opqh36, hq9).elem_chain_Coin_v)))
-    label opq_l41 // opaque call: only private locals keep their facts
-    exhale (c != null ==> (forall hq9: Int :: { aloc(opqh36, hq9) } opqh37 <= hq9 && hq9 < opqh37 + opqh39 ==> acc(aloc(opqh36, hq9).elem_chain_Coin_v, opqP_opq_l41(opqs41, hq9)))) // opaque call: only private locals keep their facts
-    inhale (c != null ==> (forall hq9: Int :: { aloc(opqh36, hq9) } opqh37 <= hq9 && hq9 < opqh37 + opqh39 ==> acc(aloc(opqh36, hq9).elem_chain_Coin_v, opqP_opq_l41(opqs41, hq9))))
+  opqs43 := new()
+  if (opqg42) {
+    inhale (c != null ==> (forall hq9: Int :: { aloc(opqh38, hq9) } opqh39 <= hq9 && hq9 < opqh39 + opqh41 ==> opqP_opq_l43(opqs43, hq9) == perm(aloc(opqh38, hq9).elem_chain_Coin_v)))
+    label opq_l43 // opaque call: only private locals keep their facts
+    exhale (c != null ==> (forall hq9: Int :: { aloc(opqh38, hq9) } opqh39 <= hq9 && hq9 < opqh39 + opqh41 ==> acc(aloc(opqh38, hq9).elem_chain_Coin_v, opqP_opq_l43(opqs43, hq9)))) // opaque call: only private locals keep their facts
+    inhale (c != null ==> (forall hq9: Int :: { aloc(opqh38, hq9) } opqh39 <= hq9 && hq9 < opqh39 + opqh41 ==> acc(aloc(opqh38, hq9).elem_chain_Coin_v, opqP_opq_l43(opqs43, hq9))))
   } else {
     exhale (c != null ==> (forall hq9: Int :: { aloc(c.slice_arr, hq9) } c.slice_off <= hq9 && hq9 < c.slice_off + c.slice_cap ==> acc(aloc(c.slice_arr, hq9).elem_chain_Coin_v))) // opaque call: only private locals keep their facts
     inhale (c != null ==> (forall hq9: Int :: { aloc(c.slice_arr, hq9) } c.slice_off <= hq9 && hq9 < c.slice_off + c.slice_cap ==> acc(aloc(c.slice_arr, hq9).elem_chain_Coin_v)))
@@ -655,67 +659,71 @@ method customSorter_Len(cs: customSorter_v) returns (res0: Int)
 method customSorter_Swap(cs: customSorter_v, i: Int, j: Int)
 {
   var cs_l: customSorter_v
-  var tmp42: Int
-  var tmp43: Int
-  var tmp44: chain_Coin_v
-  var tmp45: chain_Coin_v
+  var tmp44: Ref
+  var tmp45: Int
+  var tmp46: Ref
+  var tmp47: Int
+  var tmp48: chain_Coin_v
+  var tmp49: chain_Coin_v
   inhale inI64(i)
   inhale inI64(j)
   cs_l := cs
-  tmp42 := i
-  tmp43 := j
-  tmp44 := aloc(cs_l.customSorter_v_coins.slice_arr, cs_l.customSorter_v_coins.slice_off + j).elem_chain_Coin_v
-  tmp45 := aloc(cs_l.customSorter_v_coins.slice_arr, cs_l.customSorter_v_coins.slice_off + i).elem_chain_Coin_v
-  aloc(cs_l.customSorter_v_coins.slice_arr, cs_l.customSorter_v_coins.slice_off + tmp42).elem_chain_Coin_v := tmp44
-  aloc(cs_l.customSorter_v_coins.slice_arr, cs_l.customSorter_v_coins.slice_off + tmp43).elem_chain_Coin_v := tmp45
+  tmp44 := cs_l.customSorter_v_coins
+  tmp45 := i
+  tmp46 := cs_l.customSorter_v_coins
+  tmp47 := j
+  tmp48 := aloc(cs_l.customSorter_v_coins.slice_arr, cs_l.customSorter_v_coins.slice_off + j).elem_chain_Coin_v
+  tmp49 := aloc(cs_l.customSorter_v_coins.slice_arr, cs_l.customSorter_v_coins.slice_off + i).elem_chain_Coin_v
+  aloc(tmp44.slice_arr, tmp44.slice_off + tmp45).elem_chain_Coin_v := tmp48
+  aloc(tmp46.slice_arr, tmp46.slice_off + tmp47).elem_chain_Coin_v := tmp49
 }
 
 method customSorter_Less(cs: customSorter_v, i: Int, j: Int) returns (res0: Bool)
 {
-  var tmp46: Bool
-  var tmp47: Ref
-  var tmp48: chain_Coin_v
-  var tmp49: chain_Coin_v
-  var opqh50: Ref
-  var opqh51: Int
-  var opqh52: Int
-  var opqh53: Int
-  var opqg54: Bool
-  var opqs55: Ref
+  var tmp50: Bool
+  var tmp51: Ref
+  var tmp52: chain_Coin_v
+  var tmp53: chain_Coin_v
+  var opqh54: Ref
+  var opqh55: Int
+  var opqh56: Int
+  var opqh57: Int
+  var opqg58: Bool
+  var opqs59: Ref
   inhale inI64(i)
   inhale inI64(j)
-  tmp47 := cs.customSorter_v_less
-  tmp48 := aloc(cs.customSorter_v_coins.slice_arr, cs.customSorter_v_coins.slice_off + i).elem_chain_Coin_v
-  tmp49 := aloc(cs.customSorter_v_coins.slice_arr, cs.customSorter_v_coins.slice_off + j).elem_chain_Coin_v
-  tmp46 := fnvalue_chain_Coin_v_chain_Coin_v_r_Bool(tmp47, tmp48, tmp49)
+  tmp51 := cs.customSorter_v_less
+  tmp52 := aloc(cs.customSorter_v_coins.slice_arr, cs.customSorter_v_coins.slice_off + i).elem_chain_Coin_v
+  tmp53 := aloc(cs.customSorter_v_coins.slice_arr, cs.customSorter_v_coins.slice_off + j).elem_chain_Coin_v
+  tmp50 := fnvalue_chain_Coin_v_chain_Coin_v_r_Bool(tmp51, tmp52, tmp53)
   slot_reentry()
   if (cs.customSorter_v_coins != null) {
     if (perm(cs.customSorter_v_coins.slice_arr) > none && perm(cs.customSorter_v_coins.slice_off) > none && perm(cs.customSorter_v_coins.slice_len) > none && perm(cs.customSorter_v_coins.slice_cap) > none) {
-      opqg54 := true
-      opqh50 := cs.customSorter_v_coins.slice_arr
-      opqh51 := cs.customSorter_v_coins.slice_off
-      opqh52 := cs.customSorter_v_coins.slice_len
-      opqh53 := cs.customSorter_v_coins.slice_cap
+      opqg58 := true
+      opqh54 := cs.customSorter_v_coins.slice_arr
+      opqh55 := cs.customSorter_v_coins.slice_off
+      opqh56 := cs.customSorter_v_coins.slice_len
+      opqh57 := cs.customSorter_v_coins.slice_cap
     } else {
-      opqg54 := false
-      opqh50 := null
-      opqh51 := 0
-      opqh52 := 0
-      opqh53 := 0
+      opqg58 := false
+      opqh54 := null
+      opqh55 := 0
+      opqh56 := 0
+      opqh57 := 0
     }
   } else {
-    opqg54 := false
-    opqh50 := null
-    opqh51 := 0
-    opqh52 := 0
-    opqh53 := 0
+    opqg58 := false
+    opqh54 := null
+    opqh55 := 0
+    opqh56 := 0
+    opqh57 := 0
   }
-  opqs55 := new()
-  if (opqg54) {
-    inhale (opqh50 != null ==> (forall hq11: Int :: { aloc(opqh50, hq11) } opqh51 <= hq11 && hq11 < opqh51 + opqh53 ==> opqP_opq_l55(opqs55, hq11) == perm(aloc(opqh50, hq11).elem_chain_Coin_v)))
-    label opq_l55 // opaque call: only private locals keep their facts
-    exhale (opqh50 != null ==> (forall hq11: Int :: { aloc(opqh50, hq11) } opqh51 <= hq11 && hq11 < opqh51 + opqh53 ==> acc(aloc(opqh50, hq11).elem_chain_Coin_v, opqP_opq_l55(opqs55, hq11)))) // opaque call: only private locals keep their facts
-    inhale (opqh50 != null ==> (forall hq11: Int :: { aloc(opqh50, hq11) } opqh51 <= hq11 && hq11 < opqh51 + opqh53 ==> acc(aloc(opqh50, hq11).elem_chain_Coin_v, opqP_opq_l55(opqs55, hq11))))
+  opqs59 := new()
+  if (opqg58) {
+    inhale (opqh54 != null ==> (forall hq11: Int :: { aloc(opqh54, hq11) } opqh55 <= hq11 && hq11 < opqh55 + opqh57 ==> opqP_opq_l59(opqs59, hq11) == perm(aloc(opqh54, hq11).elem_chain_Coin_v)))
+    label opq_l59 // opaque call: only private locals keep their facts
+    exhale (opqh54 != null ==> (forall hq11: Int :: { aloc(opqh54, hq11) } opqh55 <= hq11 && hq11 < opqh55 + opqh57 ==> acc(aloc(opqh54, hq11).elem_chain_Coin_v, opqP_opq_l59(opqs59, hq11)))) // opaque call: only private locals keep their facts
+    inhale (opqh54 != null ==> (forall hq11: Int :: { aloc(opqh54, hq11) } opqh55 <= hq11 && hq11 < opqh55 + opqh57 ==> acc(aloc(opqh54, hq11).elem_chain_Coin_v, opqP_opq_l59(opqs59, hq11))))
   } else {
     exhale (cs.customSorter_v_coins != null ==> (perm(cs.customSorter_v_coins.slice_arr) > none || perm(cs.customSorter_v_coins.slice_off) > none || perm(cs.customSorter_v_coins.slice_len) > none || perm(cs.customSorter_v_coins.slice_cap) > none) ==> (forall hq11: Int :: { aloc(cs.customSorter_v_coins.slice_arr, hq11) } cs.customSorter_v_coins.slice_off <= hq11 && hq11 < cs.customSorter_v_coins.slice_off + cs.customSorter_v_coins.slice_cap ==> acc(aloc(cs.customSorter_v_coins.slice_arr, hq11).elem_chain_Coin_v))) // opaque call: only private locals keep their facts
     inhale (cs.customSorter_v_coins != null ==> (perm(cs.customSorter_v_coins.slice_arr) > none || perm(cs.customSorter_v_coins.slice_off) > none || perm(cs.customSorter_v_coins.slice_len) > none || perm(cs.customSorter_v_coins.slice_cap) > none) ==> (forall hq11: Int :: { aloc(cs.customSorter_v_coins.slice_arr, hq11) } cs.customSorter_v_coins.slice_off <= hq11 && hq11 < cs.customSorter_v_coins.slice_off + cs.customSorter_v_coins.slice_cap ==> acc(aloc(cs.customSorter_v_coins.slice_arr, hq11).elem_chain_Coin_v)))
@@ -723,7 +731,7 @@ method customSorter_Less(cs: customSorter_v, i: Int, j: Int) returns (res0: Bool
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp46
+  res0 := tmp50
 }
 
 // SortBy: not translated, so it promises nothing

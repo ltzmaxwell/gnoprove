@@ -365,10 +365,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -444,8 +444,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -498,8 +498,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -776,6 +776,7 @@ method Execute(cur: Ref, daoID: Int, proposalID: Int)
   inhale inU64(daoID)
   inhale inU64(proposalID)
   opq_d1 := false
+  assert globals().glob_executing // noreentry latch must be held across dynamic call
   assertCurrent(cur)
   slot_reentry()
   held12 := perm(globals().glob_executing)
@@ -786,6 +787,7 @@ method Execute(cur: Ref, daoID: Int, proposalID: Int)
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
   enterExecute()
   opq_d1 := true
+  assert globals().glob_executing // noreentry latch must be held across dynamic call
   tmp13 := mustGetDAO(daoID)
   slot_reentry()
   held14 := perm(globals().glob_executing)
@@ -796,6 +798,7 @@ method Execute(cur: Ref, daoID: Int, proposalID: Int)
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
   dao := tmp13
   inhale acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, wildcard) && acc(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing, wildcard) // the DAO read out of the tree is readable
+  assert globals().glob_executing // noreentry latch must be held across dynamic call
   tmp15 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_GetProposal(gno__X2Eland__p__nt__commondao__v0_CommonDAO_v_mk(dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_id, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_name, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_description, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_purpose, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_addr, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_parent, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_children, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_council, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_genID, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_kinds, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_activeProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_finishedProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_deleted, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_treasuryFrozen, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_maxActiveProposals, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_proposing, dao.gno__X2Eland__p__nt__commondao__v0_CommonDAO_executing), proposalID)
   slot_reentry()
   held16 := perm(globals().glob_executing)
@@ -810,6 +813,7 @@ method Execute(cur: Ref, daoID: Int, proposalID: Int)
   }
   op := daoID
   inhale acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_id, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_status, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_definition, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_creator, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_record, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_electorate, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_statusReason, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_votingDeadline, wildcard) && acc(p.gno__X2Eland__p__nt__commondao__v0_Proposal_createdAt, wildcard) // the proposal the DAO returns is readable
+  assert globals().glob_executing // noreentry latch must be held across dynamic call
   tmp17 := gno__X2Eland__p__nt__commondao__v0_Proposal_Definition(gno__X2Eland__p__nt__commondao__v0_Proposal_v_mk(p.gno__X2Eland__p__nt__commondao__v0_Proposal_id, p.gno__X2Eland__p__nt__commondao__v0_Proposal_status, p.gno__X2Eland__p__nt__commondao__v0_Proposal_definition, p.gno__X2Eland__p__nt__commondao__v0_Proposal_creator, p.gno__X2Eland__p__nt__commondao__v0_Proposal_record, p.gno__X2Eland__p__nt__commondao__v0_Proposal_electorate, p.gno__X2Eland__p__nt__commondao__v0_Proposal_statusReason, p.gno__X2Eland__p__nt__commondao__v0_Proposal_votingDeadline, p.gno__X2Eland__p__nt__commondao__v0_Proposal_createdAt))
   slot_reentry()
   held18 := perm(globals().glob_executing)
@@ -819,8 +823,9 @@ method Execute(cur: Ref, daoID: Int, proposalID: Int)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
   ok := (tmp17 != null && implIface(typeOf(tmp17), 3))
-  f := tmp17
+  f := (ok ? tmp17 : null)
   if (ok) {
+    assert globals().glob_executing // noreentry latch must be held across dynamic call
     tmp19 := Funded_FundingDAOID(f)
     slot_reentry()
     held20 := perm(globals().glob_executing)
@@ -832,6 +837,7 @@ method Execute(cur: Ref, daoID: Int, proposalID: Int)
     op := tmp19
   }
   tmp21 := subpathOf(op)
+  assert globals().glob_executing // noreentry latch must be held across dynamic call
   tmp22 := gno0p9_realm_Sub(cur, tmp21)
   slot_reentry()
   held23 := perm(globals().glob_executing)
@@ -841,6 +847,7 @@ method Execute(cur: Ref, daoID: Int, proposalID: Int)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
   sub := tmp22
+  assert globals().glob_executing // noreentry latch must be held across dynamic call
   tmp24 := gno__X2Eland__p__nt__commondao__v0_CommonDAO_Execute(dao, proposalID, sub)
   slot_reentry()
   held25 := perm(globals().glob_executing)
