@@ -841,9 +841,19 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.litDyn = t.litDyn[:len(t.litDyn)-1]
 	t.litCon = t.litCon[:len(t.litCon)-1]
 	t.lifting--
+	// An escaping literal (returned, stored, or passed out) can be invoked from
+	// outside the package just like an exported entry point, so it owes the
+	// full package invariant on exit.
+	escaping := t.litEsc[x] != "" && contract == ""
 	// Its value is called only through a call that may re-enter, which owes
 	// the invariant: so the literal may assume it, at a read share.
-	if crossing {
+	if crossing || (escaping && len(t.invariants) > 0) {
+		if escaping && len(t.invariants) > 0 && t.inInit() && strings.HasPrefix(t.litEsc[x], "handed to ") {
+			t.errorf(x.GetSpan(), "passing a function literal out during init is unsupported: the package invariant is owed only at init's exit")
+		}
+		if escaping && len(t.invariants) > 0 && t.tinv.objT != "" {
+			t.errorf(x.GetSpan(), "an escaping function literal under a package objects invariant is unsupported")
+		}
 		// An entry: the whole of each cell the invariant names, as an exported entry holds it.
 		lit = append(lit, t.litInvClausesShare("")...)
 	} else if dyn {

@@ -37,21 +37,34 @@ var composedSpeclib string
 
 // specModule reads one module by the name a `use` clause writes.
 func specModule(name string) (string, error) {
+	src, _, err := specModuleResolved(name)
+	return src, err
+}
+
+// specModuleResolved reads one module by the name a `use` clause writes and
+// returns its text along with the host path read when resolved from userSpeclib
+// ("" for composed verified specs or shipped embedded modules).
+func specModuleResolved(name string) (text, userPath string, err error) {
 	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "..") {
-		return "", fmt.Errorf("%q is not a specification module name", name)
+		return "", "", fmt.Errorf("%q is not a specification module name", name)
 	}
-	for _, dir := range []string{composedSpeclib, userSpeclib} {
-		if dir != "" {
-			if b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)+".spec")); err == nil {
-				return string(b), nil
-			}
+	if composedSpeclib != "" {
+		p := filepath.Join(composedSpeclib, filepath.FromSlash(name)+".spec")
+		if b, err := os.ReadFile(p); err == nil {
+			return string(b), "", nil
+		}
+	}
+	if userSpeclib != "" {
+		p := filepath.Join(userSpeclib, filepath.FromSlash(name)+".spec")
+		if b, err := os.ReadFile(p); err == nil {
+			return string(b), p, nil
 		}
 	}
 	b, err := shippedSpecs.ReadFile("speclib/" + name + ".spec")
 	if err != nil {
-		return "", fmt.Errorf("no specification module named %q; `gnoprove -speclist` names the ones there are", name)
+		return "", "", fmt.Errorf("no specification module named %q; `gnoprove -speclist` names the ones there are", name)
 	}
-	return string(b), nil
+	return string(b), "", nil
 }
 
 // shippedModule reports whether a module is part of the tool's own library:
@@ -356,13 +369,22 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 		if seen[name] {
 			return
 		}
-		src, err := specModule(module)
+		modSrc, userPath, err := specModuleResolved(module)
 		if err != nil {
 			errs = append(errs, err)
 			seen[name] = true // report it once, not once per file
 			return
 		}
-		doc, uses, body := splitModule(src)
+		if src != nil && userPath != "" {
+			if !slices.Contains(src.userSpecFiles, userPath) {
+				src.userSpecFiles = append(src.userSpecFiles, userPath)
+			}
+			if src.userSpecModules == nil {
+				src.userSpecModules = map[string]bool{}
+			}
+			src.userSpecModules[module] = true
+		}
+		doc, uses, body := splitModule(modSrc)
 		for _, u := range uses {
 			visit(u, append(stack, name))
 		}

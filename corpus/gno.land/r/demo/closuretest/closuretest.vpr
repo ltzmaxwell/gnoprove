@@ -734,9 +734,13 @@ method Render(a0: Seq[Int]) returns (res0: Seq[Int])
 // a function literal, lifted out of closuretest
 method lit1(fval: Ref) returns (res0: Int)
   requires ClosureEnv(fval) && closureTag(fval) == 1
-  requires acc(globals().glob_count)
+  requires acc(globals().glob_count) && acc(globals().glob_history)
+  requires globals().glob_count >= 0
+  requires globals().glob_history.slice_len <= 10
   ensures  ClosureEnv(fval)
-  ensures acc(globals().glob_count)
+  ensures  acc(globals().glob_count) && acc(globals().glob_history)
+  ensures  globals().glob_count >= 0
+  ensures  globals().glob_history.slice_len <= 10
 {
   unfold ClosureEnv(fval)
   globals().glob_count := wrapI64(globals().glob_count + (fval.lit1_env_step))
@@ -749,8 +753,14 @@ method lit1(fval: Ref) returns (res0: Int)
 // a function literal, lifted out of closuretest
 method lit2(fval: Ref, val: Int)
   requires ClosureEnv(fval) && closureTag(fval) == 2
+  requires acc(globals().glob_count) && acc(globals().glob_history)
+  requires globals().glob_count >= 0
+  requires globals().glob_history.slice_len <= 10
   requires acc(globals().glob_history) && acc(globals().glob_history.slice_arr) && acc(globals().glob_history.slice_off) && acc(globals().glob_history.slice_len) && acc(globals().glob_history.slice_cap) && globals().glob_history.slice_off >= 0 && 0 <= globals().glob_history.slice_len && globals().glob_history.slice_len <= globals().glob_history.slice_cap && (forall q6: Int :: { aloc(globals().glob_history.slice_arr, q6) } globals().glob_history.slice_off <= q6 && q6 < globals().glob_history.slice_off + globals().glob_history.slice_cap ==> acc(aloc(globals().glob_history.slice_arr, q6).elem_Int))
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_count) && acc(globals().glob_history)
+  ensures  globals().glob_count >= 0
+  ensures  globals().glob_history.slice_len <= 10
   ensures acc(globals().glob_history) && acc(globals().glob_history.slice_arr) && acc(globals().glob_history.slice_off) && acc(globals().glob_history.slice_len) && acc(globals().glob_history.slice_cap) && globals().glob_history.slice_off >= 0 && 0 <= globals().glob_history.slice_len && globals().glob_history.slice_len <= globals().glob_history.slice_cap && (forall q6: Int :: { aloc(globals().glob_history.slice_arr, q6) } globals().glob_history.slice_off <= q6 && q6 < globals().glob_history.slice_off + globals().glob_history.slice_cap ==> acc(aloc(globals().glob_history.slice_arr, q6).elem_Int))
 {
   var tmp5: Ref

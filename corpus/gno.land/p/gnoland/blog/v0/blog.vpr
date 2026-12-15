@@ -533,13 +533,13 @@ method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
   ensures |res0| >= 0
 
 method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
 
 method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
 
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
 function strings_Builder_String(b: Ref): Seq[Int]
   ensures |result| >= 0
@@ -4835,53 +4835,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
     }
     exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held75) // opaque call: only private locals keep their facts
     exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held74) // opaque call: only private locals keep their facts
-    if (held74 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held74) }
-    if (held75 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held75) }
+    inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held74)
+    inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held75)
     if (held75 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held76) }
     if (held75 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held77) }
     if (held75 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held78) }
     if (held75 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held79) }
     if (held75 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held80) }
     if (held75 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held81) }
-    if (held82 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held82) }
-    if (held83 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held83) }
-    if (held84 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held84) }
-    if (held85 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held85) }
-    if (held86 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held86) }
-    if (held87 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held87) }
-    if (held88 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held88) }
-    if (held89 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held89) }
-    if (held90 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held90) }
-    if (held91 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held91) }
-    if (held92 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held92) }
-    if (held93 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held93) }
-    if (held94 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held94) }
-    if (held95 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held95) }
-    if (held96 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held96) }
-    if (held97 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held97) }
-    if (held98 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held98) }
-    if (held99 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held99) }
-    if (held100 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held100) }
-    if (held101 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held101) }
-    if (held102 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held102) }
-    if (held103 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held103) }
-    if (held104 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held104) }
+    inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held82)
+    inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held83)
+    inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held84)
+    inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held85)
+    inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held86)
+    inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held87)
+    inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held88)
+    inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held89)
+    inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held90)
+    inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held91)
+    inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held92)
+    inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held93)
+    inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held94)
+    inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held95)
+    inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held96)
+    inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held97)
+    inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held98)
+    inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held99)
+    inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held100)
+    inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held101)
+    inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held102)
+    inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held103)
+    inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held104)
     if (held104 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held105) }
     if (held104 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held106) }
     if (held104 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held107) }
     if (held104 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held108) }
     if (held104 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held109) }
     if (held104 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held110) }
-    if (held111 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held111) }
-    if (held112 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held112) }
-    if (held113 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held113) }
-    if (held114 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held114) }
-    if (held115 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held115) }
-    if (held116 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held116) }
-    if (held117 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held117) }
-    if (held118 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held118) }
-    if (held119 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held119) }
-    if (held120 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held120) }
+    inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held111)
+    inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held112)
+    inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held113)
+    inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held114)
+    inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held115)
+    inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held116)
+    inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held117)
+    inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held118)
+    inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held119)
+    inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held120)
     held121 := perm(post.ptr_Ref)
     exhale acc(post.ptr_Ref, held121) // opaque call: only private locals keep their facts
     inhale acc(post.ptr_Ref, held121)
@@ -5588,53 +5588,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held287) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held286) // opaque call: only private locals keep their facts
-  if (held286 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held286) }
-  if (held287 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held287) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held286)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held287)
   if (held287 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held288) }
   if (held287 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held289) }
   if (held287 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held290) }
   if (held287 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held291) }
   if (held287 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held292) }
   if (held287 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held293) }
-  if (held294 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held294) }
-  if (held295 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held295) }
-  if (held296 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held296) }
-  if (held297 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held297) }
-  if (held298 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held298) }
-  if (held299 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held299) }
-  if (held300 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held300) }
-  if (held301 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held301) }
-  if (held302 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held302) }
-  if (held303 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held303) }
-  if (held304 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held304) }
-  if (held305 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held305) }
-  if (held306 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held306) }
-  if (held307 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held307) }
-  if (held308 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held308) }
-  if (held309 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held309) }
-  if (held310 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held310) }
-  if (held311 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held311) }
-  if (held312 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held312) }
-  if (held313 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held313) }
-  if (held314 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held314) }
-  if (held315 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held315) }
-  if (held316 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held316) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held294)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held295)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held296)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held297)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held298)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held299)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held300)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held301)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held302)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held303)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held304)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held305)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held306)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held307)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held308)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held309)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held310)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held311)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held312)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held313)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held314)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held315)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held316)
   if (held316 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held317) }
   if (held316 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held318) }
   if (held316 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held319) }
   if (held316 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held320) }
   if (held316 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held321) }
   if (held316 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held322) }
-  if (held323 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held323) }
-  if (held324 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held324) }
-  if (held325 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held325) }
-  if (held326 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held326) }
-  if (held327 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held327) }
-  if (held328 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held328) }
-  if (held329 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held329) }
-  if (held330 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held330) }
-  if (held331 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held331) }
-  if (held332 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held332) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held323)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held324)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held325)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held326)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held327)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held328)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held329)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held330)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held331)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held332)
   held333 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held333) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held333)
@@ -6337,53 +6337,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held499) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held498) // opaque call: only private locals keep their facts
-  if (held498 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held498) }
-  if (held499 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held499) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held498)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held499)
   if (held499 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held500) }
   if (held499 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held501) }
   if (held499 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held502) }
   if (held499 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held503) }
   if (held499 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held504) }
   if (held499 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held505) }
-  if (held506 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held506) }
-  if (held507 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held507) }
-  if (held508 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held508) }
-  if (held509 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held509) }
-  if (held510 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held510) }
-  if (held511 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held511) }
-  if (held512 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held512) }
-  if (held513 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held513) }
-  if (held514 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held514) }
-  if (held515 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held515) }
-  if (held516 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held516) }
-  if (held517 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held517) }
-  if (held518 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held518) }
-  if (held519 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held519) }
-  if (held520 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held520) }
-  if (held521 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held521) }
-  if (held522 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held522) }
-  if (held523 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held523) }
-  if (held524 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held524) }
-  if (held525 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held525) }
-  if (held526 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held526) }
-  if (held527 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held527) }
-  if (held528 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held528) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held506)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held507)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held508)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held509)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held510)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held511)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held512)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held513)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held514)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held515)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held516)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held517)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held518)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held519)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held520)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held521)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held522)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held523)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held524)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held525)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held526)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held527)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held528)
   if (held528 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held529) }
   if (held528 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held530) }
   if (held528 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held531) }
   if (held528 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held532) }
   if (held528 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held533) }
   if (held528 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held534) }
-  if (held535 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held535) }
-  if (held536 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held536) }
-  if (held537 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held537) }
-  if (held538 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held538) }
-  if (held539 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held539) }
-  if (held540 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held540) }
-  if (held541 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held541) }
-  if (held542 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held542) }
-  if (held543 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held543) }
-  if (held544 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held544) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held535)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held536)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held537)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held538)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held539)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held540)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held541)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held542)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held543)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held544)
   held545 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held545) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held545)
@@ -7086,53 +7086,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held711) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held710) // opaque call: only private locals keep their facts
-  if (held710 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held710) }
-  if (held711 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held711) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held710)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held711)
   if (held711 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held712) }
   if (held711 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held713) }
   if (held711 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held714) }
   if (held711 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held715) }
   if (held711 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held716) }
   if (held711 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held717) }
-  if (held718 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held718) }
-  if (held719 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held719) }
-  if (held720 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held720) }
-  if (held721 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held721) }
-  if (held722 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held722) }
-  if (held723 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held723) }
-  if (held724 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held724) }
-  if (held725 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held725) }
-  if (held726 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held726) }
-  if (held727 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held727) }
-  if (held728 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held728) }
-  if (held729 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held729) }
-  if (held730 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held730) }
-  if (held731 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held731) }
-  if (held732 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held732) }
-  if (held733 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held733) }
-  if (held734 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held734) }
-  if (held735 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held735) }
-  if (held736 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held736) }
-  if (held737 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held737) }
-  if (held738 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held738) }
-  if (held739 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held739) }
-  if (held740 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held740) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held718)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held719)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held720)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held721)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held722)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held723)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held724)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held725)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held726)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held727)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held728)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held729)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held730)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held731)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held732)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held733)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held734)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held735)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held736)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held737)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held738)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held739)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held740)
   if (held740 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held741) }
   if (held740 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held742) }
   if (held740 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held743) }
   if (held740 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held744) }
   if (held740 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held745) }
   if (held740 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held746) }
-  if (held747 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held747) }
-  if (held748 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held748) }
-  if (held749 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held749) }
-  if (held750 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held750) }
-  if (held751 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held751) }
-  if (held752 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held752) }
-  if (held753 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held753) }
-  if (held754 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held754) }
-  if (held755 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held755) }
-  if (held756 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held756) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held747)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held748)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held749)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held750)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held751)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held752)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held753)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held754)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held755)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held756)
   held757 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held757) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held757)
@@ -7835,53 +7835,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held923) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held922) // opaque call: only private locals keep their facts
-  if (held922 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held922) }
-  if (held923 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held923) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held922)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held923)
   if (held923 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held924) }
   if (held923 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held925) }
   if (held923 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held926) }
   if (held923 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held927) }
   if (held923 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held928) }
   if (held923 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held929) }
-  if (held930 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held930) }
-  if (held931 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held931) }
-  if (held932 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held932) }
-  if (held933 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held933) }
-  if (held934 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held934) }
-  if (held935 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held935) }
-  if (held936 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held936) }
-  if (held937 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held937) }
-  if (held938 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held938) }
-  if (held939 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held939) }
-  if (held940 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held940) }
-  if (held941 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held941) }
-  if (held942 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held942) }
-  if (held943 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held943) }
-  if (held944 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held944) }
-  if (held945 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held945) }
-  if (held946 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held946) }
-  if (held947 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held947) }
-  if (held948 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held948) }
-  if (held949 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held949) }
-  if (held950 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held950) }
-  if (held951 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held951) }
-  if (held952 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held952) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held930)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held931)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held932)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held933)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held934)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held935)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held936)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held937)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held938)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held939)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held940)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held941)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held942)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held943)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held944)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held945)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held946)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held947)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held948)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held949)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held950)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held951)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held952)
   if (held952 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held953) }
   if (held952 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held954) }
   if (held952 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held955) }
   if (held952 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held956) }
   if (held952 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held957) }
   if (held952 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held958) }
-  if (held959 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held959) }
-  if (held960 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held960) }
-  if (held961 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held961) }
-  if (held962 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held962) }
-  if (held963 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held963) }
-  if (held964 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held964) }
-  if (held965 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held965) }
-  if (held966 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held966) }
-  if (held967 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held967) }
-  if (held968 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held968) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held959)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held960)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held961)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held962)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held963)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held964)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held965)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held966)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held967)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held968)
   held969 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held969) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held969)
@@ -8584,53 +8584,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1136) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1135) // opaque call: only private locals keep their facts
-  if (held1135 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1135) }
-  if (held1136 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1136) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1135)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1136)
   if (held1136 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held1137) }
   if (held1136 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held1138) }
   if (held1136 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held1139) }
   if (held1136 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held1140) }
   if (held1136 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held1141) }
   if (held1136 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held1142) }
-  if (held1143 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held1143) }
-  if (held1144 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held1144) }
-  if (held1145 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held1145) }
-  if (held1146 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held1146) }
-  if (held1147 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held1147) }
-  if (held1148 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held1148) }
-  if (held1149 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held1149) }
-  if (held1150 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held1150) }
-  if (held1151 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held1151) }
-  if (held1152 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held1152) }
-  if (held1153 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held1153) }
-  if (held1154 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held1154) }
-  if (held1155 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held1155) }
-  if (held1156 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held1156) }
-  if (held1157 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held1157) }
-  if (held1158 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held1158) }
-  if (held1159 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held1159) }
-  if (held1160 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held1160) }
-  if (held1161 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held1161) }
-  if (held1162 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held1162) }
-  if (held1163 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held1163) }
-  if (held1164 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held1164) }
-  if (held1165 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held1165) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held1143)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held1144)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held1145)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held1146)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held1147)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held1148)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held1149)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held1150)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held1151)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held1152)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held1153)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held1154)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held1155)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held1156)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held1157)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held1158)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held1159)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held1160)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held1161)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held1162)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held1163)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held1164)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held1165)
   if (held1165 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held1166) }
   if (held1165 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held1167) }
   if (held1165 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held1168) }
   if (held1165 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held1169) }
   if (held1165 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held1170) }
   if (held1165 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held1171) }
-  if (held1172 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held1172) }
-  if (held1173 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held1173) }
-  if (held1174 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held1174) }
-  if (held1175 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held1175) }
-  if (held1176 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held1176) }
-  if (held1177 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held1177) }
-  if (held1178 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held1178) }
-  if (held1179 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held1179) }
-  if (held1180 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held1180) }
-  if (held1181 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held1181) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held1172)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held1173)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held1174)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held1175)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held1176)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held1177)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held1178)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held1179)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held1180)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held1181)
   held1182 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held1182) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held1182)
@@ -9333,53 +9333,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1348) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1347) // opaque call: only private locals keep their facts
-  if (held1347 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1347) }
-  if (held1348 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1348) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1347)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1348)
   if (held1348 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held1349) }
   if (held1348 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held1350) }
   if (held1348 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held1351) }
   if (held1348 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held1352) }
   if (held1348 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held1353) }
   if (held1348 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held1354) }
-  if (held1355 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held1355) }
-  if (held1356 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held1356) }
-  if (held1357 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held1357) }
-  if (held1358 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held1358) }
-  if (held1359 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held1359) }
-  if (held1360 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held1360) }
-  if (held1361 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held1361) }
-  if (held1362 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held1362) }
-  if (held1363 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held1363) }
-  if (held1364 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held1364) }
-  if (held1365 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held1365) }
-  if (held1366 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held1366) }
-  if (held1367 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held1367) }
-  if (held1368 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held1368) }
-  if (held1369 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held1369) }
-  if (held1370 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held1370) }
-  if (held1371 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held1371) }
-  if (held1372 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held1372) }
-  if (held1373 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held1373) }
-  if (held1374 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held1374) }
-  if (held1375 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held1375) }
-  if (held1376 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held1376) }
-  if (held1377 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held1377) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held1355)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held1356)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held1357)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held1358)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held1359)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held1360)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held1361)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held1362)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held1363)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held1364)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held1365)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held1366)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held1367)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held1368)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held1369)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held1370)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held1371)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held1372)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held1373)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held1374)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held1375)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held1376)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held1377)
   if (held1377 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held1378) }
   if (held1377 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held1379) }
   if (held1377 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held1380) }
   if (held1377 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held1381) }
   if (held1377 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held1382) }
   if (held1377 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held1383) }
-  if (held1384 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held1384) }
-  if (held1385 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held1385) }
-  if (held1386 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held1386) }
-  if (held1387 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held1387) }
-  if (held1388 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held1388) }
-  if (held1389 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held1389) }
-  if (held1390 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held1390) }
-  if (held1391 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held1391) }
-  if (held1392 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held1392) }
-  if (held1393 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held1393) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held1384)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held1385)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held1386)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held1387)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held1388)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held1389)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held1390)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held1391)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held1392)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held1393)
   held1394 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held1394) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held1394)
@@ -10082,53 +10082,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1561) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1560) // opaque call: only private locals keep their facts
-  if (held1560 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1560) }
-  if (held1561 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1561) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1560)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1561)
   if (held1561 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held1562) }
   if (held1561 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held1563) }
   if (held1561 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held1564) }
   if (held1561 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held1565) }
   if (held1561 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held1566) }
   if (held1561 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held1567) }
-  if (held1568 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held1568) }
-  if (held1569 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held1569) }
-  if (held1570 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held1570) }
-  if (held1571 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held1571) }
-  if (held1572 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held1572) }
-  if (held1573 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held1573) }
-  if (held1574 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held1574) }
-  if (held1575 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held1575) }
-  if (held1576 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held1576) }
-  if (held1577 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held1577) }
-  if (held1578 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held1578) }
-  if (held1579 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held1579) }
-  if (held1580 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held1580) }
-  if (held1581 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held1581) }
-  if (held1582 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held1582) }
-  if (held1583 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held1583) }
-  if (held1584 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held1584) }
-  if (held1585 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held1585) }
-  if (held1586 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held1586) }
-  if (held1587 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held1587) }
-  if (held1588 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held1588) }
-  if (held1589 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held1589) }
-  if (held1590 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held1590) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held1568)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held1569)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held1570)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held1571)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held1572)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held1573)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held1574)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held1575)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held1576)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held1577)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held1578)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held1579)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held1580)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held1581)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held1582)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held1583)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held1584)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held1585)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held1586)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held1587)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held1588)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held1589)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held1590)
   if (held1590 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held1591) }
   if (held1590 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held1592) }
   if (held1590 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held1593) }
   if (held1590 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held1594) }
   if (held1590 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held1595) }
   if (held1590 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held1596) }
-  if (held1597 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held1597) }
-  if (held1598 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held1598) }
-  if (held1599 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held1599) }
-  if (held1600 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held1600) }
-  if (held1601 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held1601) }
-  if (held1602 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held1602) }
-  if (held1603 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held1603) }
-  if (held1604 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held1604) }
-  if (held1605 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held1605) }
-  if (held1606 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held1606) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held1597)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held1598)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held1599)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held1600)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held1601)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held1602)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held1603)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held1604)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held1605)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held1606)
   held1607 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held1607) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held1607)
@@ -10831,53 +10831,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1773) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1772) // opaque call: only private locals keep their facts
-  if (held1772 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1772) }
-  if (held1773 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1773) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1772)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1773)
   if (held1773 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held1774) }
   if (held1773 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held1775) }
   if (held1773 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held1776) }
   if (held1773 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held1777) }
   if (held1773 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held1778) }
   if (held1773 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held1779) }
-  if (held1780 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held1780) }
-  if (held1781 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held1781) }
-  if (held1782 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held1782) }
-  if (held1783 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held1783) }
-  if (held1784 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held1784) }
-  if (held1785 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held1785) }
-  if (held1786 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held1786) }
-  if (held1787 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held1787) }
-  if (held1788 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held1788) }
-  if (held1789 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held1789) }
-  if (held1790 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held1790) }
-  if (held1791 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held1791) }
-  if (held1792 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held1792) }
-  if (held1793 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held1793) }
-  if (held1794 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held1794) }
-  if (held1795 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held1795) }
-  if (held1796 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held1796) }
-  if (held1797 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held1797) }
-  if (held1798 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held1798) }
-  if (held1799 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held1799) }
-  if (held1800 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held1800) }
-  if (held1801 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held1801) }
-  if (held1802 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held1802) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held1780)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held1781)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held1782)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held1783)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held1784)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held1785)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held1786)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held1787)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held1788)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held1789)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held1790)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held1791)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held1792)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held1793)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held1794)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held1795)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held1796)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held1797)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held1798)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held1799)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held1800)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held1801)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held1802)
   if (held1802 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held1803) }
   if (held1802 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held1804) }
   if (held1802 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held1805) }
   if (held1802 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held1806) }
   if (held1802 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held1807) }
   if (held1802 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held1808) }
-  if (held1809 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held1809) }
-  if (held1810 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held1810) }
-  if (held1811 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held1811) }
-  if (held1812 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held1812) }
-  if (held1813 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held1813) }
-  if (held1814 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held1814) }
-  if (held1815 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held1815) }
-  if (held1816 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held1816) }
-  if (held1817 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held1817) }
-  if (held1818 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held1818) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held1809)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held1810)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held1811)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held1812)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held1813)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held1814)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held1815)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held1816)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held1817)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held1818)
   held1819 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held1819) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held1819)
@@ -11581,53 +11581,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1986) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1985) // opaque call: only private locals keep their facts
-  if (held1985 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1985) }
-  if (held1986 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1986) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held1985)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held1986)
   if (held1986 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held1987) }
   if (held1986 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held1988) }
   if (held1986 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held1989) }
   if (held1986 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held1990) }
   if (held1986 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held1991) }
   if (held1986 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held1992) }
-  if (held1993 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held1993) }
-  if (held1994 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held1994) }
-  if (held1995 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held1995) }
-  if (held1996 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held1996) }
-  if (held1997 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held1997) }
-  if (held1998 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held1998) }
-  if (held1999 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held1999) }
-  if (held2000 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held2000) }
-  if (held2001 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held2001) }
-  if (held2002 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held2002) }
-  if (held2003 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held2003) }
-  if (held2004 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held2004) }
-  if (held2005 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held2005) }
-  if (held2006 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held2006) }
-  if (held2007 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held2007) }
-  if (held2008 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held2008) }
-  if (held2009 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held2009) }
-  if (held2010 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held2010) }
-  if (held2011 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held2011) }
-  if (held2012 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held2012) }
-  if (held2013 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held2013) }
-  if (held2014 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held2014) }
-  if (held2015 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held2015) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held1993)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held1994)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held1995)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held1996)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held1997)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held1998)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held1999)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held2000)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held2001)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held2002)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held2003)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held2004)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held2005)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held2006)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held2007)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held2008)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held2009)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held2010)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held2011)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held2012)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held2013)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held2014)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held2015)
   if (held2015 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held2016) }
   if (held2015 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held2017) }
   if (held2015 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held2018) }
   if (held2015 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held2019) }
   if (held2015 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held2020) }
   if (held2015 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held2021) }
-  if (held2022 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held2022) }
-  if (held2023 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held2023) }
-  if (held2024 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held2024) }
-  if (held2025 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held2025) }
-  if (held2026 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held2026) }
-  if (held2027 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held2027) }
-  if (held2028 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held2028) }
-  if (held2029 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held2029) }
-  if (held2030 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held2030) }
-  if (held2031 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held2031) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held2022)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held2023)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held2024)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held2025)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held2026)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held2027)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held2028)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held2029)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held2030)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held2031)
   held2032 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held2032) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held2032)
@@ -12330,53 +12330,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held2198) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held2197) // opaque call: only private locals keep their facts
-  if (held2197 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held2197) }
-  if (held2198 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held2198) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held2197)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held2198)
   if (held2198 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held2199) }
   if (held2198 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held2200) }
   if (held2198 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held2201) }
   if (held2198 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held2202) }
   if (held2198 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held2203) }
   if (held2198 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held2204) }
-  if (held2205 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held2205) }
-  if (held2206 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held2206) }
-  if (held2207 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held2207) }
-  if (held2208 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held2208) }
-  if (held2209 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held2209) }
-  if (held2210 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held2210) }
-  if (held2211 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held2211) }
-  if (held2212 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held2212) }
-  if (held2213 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held2213) }
-  if (held2214 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held2214) }
-  if (held2215 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held2215) }
-  if (held2216 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held2216) }
-  if (held2217 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held2217) }
-  if (held2218 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held2218) }
-  if (held2219 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held2219) }
-  if (held2220 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held2220) }
-  if (held2221 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held2221) }
-  if (held2222 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held2222) }
-  if (held2223 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held2223) }
-  if (held2224 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held2224) }
-  if (held2225 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held2225) }
-  if (held2226 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held2226) }
-  if (held2227 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held2227) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held2205)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held2206)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held2207)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held2208)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held2209)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held2210)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held2211)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held2212)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held2213)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held2214)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held2215)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held2216)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held2217)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held2218)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held2219)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held2220)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held2221)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held2222)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held2223)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held2224)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held2225)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held2226)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held2227)
   if (held2227 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held2228) }
   if (held2227 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held2229) }
   if (held2227 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held2230) }
   if (held2227 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held2231) }
   if (held2227 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held2232) }
   if (held2227 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held2233) }
-  if (held2234 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held2234) }
-  if (held2235 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held2235) }
-  if (held2236 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held2236) }
-  if (held2237 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held2237) }
-  if (held2238 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held2238) }
-  if (held2239 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held2239) }
-  if (held2240 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held2240) }
-  if (held2241 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held2241) }
-  if (held2242 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held2242) }
-  if (held2243 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held2243) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held2234)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held2235)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held2236)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held2237)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held2238)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held2239)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held2240)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held2241)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held2242)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held2243)
   held2244 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held2244) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held2244)
@@ -13079,53 +13079,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held2410) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held2409) // opaque call: only private locals keep their facts
-  if (held2409 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held2409) }
-  if (held2410 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held2410) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held2409)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held2410)
   if (held2410 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held2411) }
   if (held2410 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held2412) }
   if (held2410 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held2413) }
   if (held2410 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held2414) }
   if (held2410 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held2415) }
   if (held2410 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held2416) }
-  if (held2417 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held2417) }
-  if (held2418 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held2418) }
-  if (held2419 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held2419) }
-  if (held2420 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held2420) }
-  if (held2421 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held2421) }
-  if (held2422 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held2422) }
-  if (held2423 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held2423) }
-  if (held2424 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held2424) }
-  if (held2425 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held2425) }
-  if (held2426 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held2426) }
-  if (held2427 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held2427) }
-  if (held2428 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held2428) }
-  if (held2429 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held2429) }
-  if (held2430 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held2430) }
-  if (held2431 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held2431) }
-  if (held2432 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held2432) }
-  if (held2433 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held2433) }
-  if (held2434 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held2434) }
-  if (held2435 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held2435) }
-  if (held2436 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held2436) }
-  if (held2437 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held2437) }
-  if (held2438 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held2438) }
-  if (held2439 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held2439) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held2417)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held2418)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held2419)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held2420)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held2421)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held2422)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held2423)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held2424)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held2425)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held2426)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held2427)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held2428)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held2429)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held2430)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held2431)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held2432)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held2433)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held2434)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held2435)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held2436)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held2437)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held2438)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held2439)
   if (held2439 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held2440) }
   if (held2439 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held2441) }
   if (held2439 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held2442) }
   if (held2439 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held2443) }
   if (held2439 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held2444) }
   if (held2439 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held2445) }
-  if (held2446 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held2446) }
-  if (held2447 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held2447) }
-  if (held2448 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held2448) }
-  if (held2449 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held2449) }
-  if (held2450 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held2450) }
-  if (held2451 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held2451) }
-  if (held2452 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held2452) }
-  if (held2453 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held2453) }
-  if (held2454 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held2454) }
-  if (held2455 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held2455) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held2446)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held2447)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held2448)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held2449)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held2450)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held2451)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held2452)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held2453)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held2454)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held2455)
   held2456 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held2456) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held2456)
@@ -13835,53 +13835,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held3050) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held3049) // opaque call: only private locals keep their facts
-  if (held3049 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held3049) }
-  if (held3050 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held3050) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held3049)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held3050)
   if (held3050 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held3051) }
   if (held3050 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held3052) }
   if (held3050 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held3053) }
   if (held3050 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held3054) }
   if (held3050 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held3055) }
   if (held3050 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held3056) }
-  if (held3057 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held3057) }
-  if (held3058 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held3058) }
-  if (held3059 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held3059) }
-  if (held3060 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held3060) }
-  if (held3061 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held3061) }
-  if (held3062 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held3062) }
-  if (held3063 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held3063) }
-  if (held3064 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held3064) }
-  if (held3065 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held3065) }
-  if (held3066 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held3066) }
-  if (held3067 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held3067) }
-  if (held3068 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held3068) }
-  if (held3069 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held3069) }
-  if (held3070 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held3070) }
-  if (held3071 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held3071) }
-  if (held3072 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held3072) }
-  if (held3073 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held3073) }
-  if (held3074 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held3074) }
-  if (held3075 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held3075) }
-  if (held3076 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held3076) }
-  if (held3077 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held3077) }
-  if (held3078 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held3078) }
-  if (held3079 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held3079) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held3057)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held3058)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held3059)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held3060)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held3061)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held3062)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held3063)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held3064)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held3065)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held3066)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held3067)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held3068)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held3069)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held3070)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held3071)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held3072)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held3073)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held3074)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held3075)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held3076)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held3077)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held3078)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held3079)
   if (held3079 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held3080) }
   if (held3079 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held3081) }
   if (held3079 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held3082) }
   if (held3079 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held3083) }
   if (held3079 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held3084) }
   if (held3079 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held3085) }
-  if (held3086 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held3086) }
-  if (held3087 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held3087) }
-  if (held3088 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held3088) }
-  if (held3089 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held3089) }
-  if (held3090 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held3090) }
-  if (held3091 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held3091) }
-  if (held3092 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held3092) }
-  if (held3093 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held3093) }
-  if (held3094 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held3094) }
-  if (held3095 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held3095) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held3086)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held3087)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held3088)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held3089)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held3090)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held3091)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held3092)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held3093)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held3094)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held3095)
   held3096 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held3096) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held3096)
@@ -14584,53 +14584,53 @@ method Blog_RenderPost(b: Blog_v, res: Ref, req: Ref)
   }
   exhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held3262) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held3261) // opaque call: only private locals keep their facts
-  if (held3261 > none) { inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held3261) }
-  if (held3262 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held3262) }
+  inhale acc(unbox_mux_Request(post).mux_Request_v_Query.map_Str_Ref, held3261)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog, held3262)
   if (held3262 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Title, held3263) }
   if (held3262 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Prefix, held3264) }
   if (held3262 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_Posts, held3265) }
   if (held3262 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsPublished, held3266) }
   if (held3262 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held3267) }
   if (held3262 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held3268) }
-  if (held3269 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held3269) }
-  if (held3270 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held3270) }
-  if (held3271 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held3271) }
-  if (held3272 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held3272) }
-  if (held3273 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held3273) }
-  if (held3274 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held3274) }
-  if (held3275 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held3275) }
-  if (held3276 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held3276) }
-  if (held3277 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held3277) }
-  if (held3278 > none) { inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held3278) }
-  if (held3279 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held3279) }
-  if (held3280 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held3280) }
-  if (held3281 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held3281) }
-  if (held3282 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held3282) }
-  if (held3283 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held3283) }
-  if (held3284 > none) { inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held3284) }
-  if (held3285 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held3285) }
-  if (held3286 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held3286) }
-  if (held3287 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held3287) }
-  if (held3288 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held3288) }
-  if (held3289 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held3289) }
-  if (held3290 > none) { inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held3290) }
-  if (held3291 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held3291) }
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Slug, held3269)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Title, held3270)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Body, held3271)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CreatedAt, held3272)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_UpdatedAt, held3273)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Comments, held3274)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Authors, held3275)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Publisher, held3276)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_Tags, held3277)
+  inhale acc(unbox_Comment(post).Comment_v_Post.Post_CommentIndex, held3278)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Title, held3279)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Prefix, held3280)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_Posts, held3281)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsPublished, held3282)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_PostsAlphabetical, held3283)
+  inhale acc(unbox_Post(post).Post_v_Blog.Blog_NoBreadcrumb, held3284)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Title, held3285)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held3286)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_Posts, held3287)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held3288)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held3289)
+  inhale acc(unbox_anon741607bb52bdfc57(post).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held3290)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog, held3291)
   if (held3291 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held3292) }
   if (held3291 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held3293) }
   if (held3291 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held3294) }
   if (held3291 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held3295) }
   if (held3291 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held3296) }
   if (held3291 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held3297) }
-  if (held3298 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held3298) }
-  if (held3299 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held3299) }
-  if (held3300 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held3300) }
-  if (held3301 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held3301) }
-  if (held3302 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held3302) }
-  if (held3303 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held3303) }
-  if (held3304 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held3304) }
-  if (held3305 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held3305) }
-  if (held3306 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held3306) }
-  if (held3307 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held3307) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Slug, held3298)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Title, held3299)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Body, held3300)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held3301)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held3302)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Comments, held3303)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Authors, held3304)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held3305)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_Tags, held3306)
+  inhale acc(unbox_anon337ee0b92e4d4e08(post).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held3307)
   held3308 := perm(post.ptr_Ref)
   exhale acc(post.ptr_Ref, held3308) // opaque call: only private locals keep their facts
   inhale acc(post.ptr_Ref, held3308)
@@ -17240,53 +17240,53 @@ method Blog_RemovePost(b: Ref, slug: Seq[Int])
   }
   exhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog, held3816) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(p).mux_Request_v_Query.map_Str_Ref, held3815) // opaque call: only private locals keep their facts
-  if (held3815 > none) { inhale acc(unbox_mux_Request(p).mux_Request_v_Query.map_Str_Ref, held3815) }
-  if (held3816 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog, held3816) }
+  inhale acc(unbox_mux_Request(p).mux_Request_v_Query.map_Str_Ref, held3815)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog, held3816)
   if (held3816 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_Title, held3817) }
   if (held3816 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_Prefix, held3818) }
   if (held3816 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_Posts, held3819) }
   if (held3816 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_PostsPublished, held3820) }
   if (held3816 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held3821) }
   if (held3816 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held3822) }
-  if (held3823 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Slug, held3823) }
-  if (held3824 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Title, held3824) }
-  if (held3825 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Body, held3825) }
-  if (held3826 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_CreatedAt, held3826) }
-  if (held3827 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_UpdatedAt, held3827) }
-  if (held3828 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Comments, held3828) }
-  if (held3829 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Authors, held3829) }
-  if (held3830 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Publisher, held3830) }
-  if (held3831 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Tags, held3831) }
-  if (held3832 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_CommentIndex, held3832) }
-  if (held3833 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_Title, held3833) }
-  if (held3834 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_Prefix, held3834) }
-  if (held3835 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_Posts, held3835) }
-  if (held3836 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_PostsPublished, held3836) }
-  if (held3837 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_PostsAlphabetical, held3837) }
-  if (held3838 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_NoBreadcrumb, held3838) }
-  if (held3839 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Title, held3839) }
-  if (held3840 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held3840) }
-  if (held3841 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Posts, held3841) }
-  if (held3842 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held3842) }
-  if (held3843 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held3843) }
-  if (held3844 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held3844) }
-  if (held3845 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog, held3845) }
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Slug, held3823)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Title, held3824)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Body, held3825)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_CreatedAt, held3826)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_UpdatedAt, held3827)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Comments, held3828)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Authors, held3829)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Publisher, held3830)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Tags, held3831)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_CommentIndex, held3832)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_Title, held3833)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_Prefix, held3834)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_Posts, held3835)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_PostsPublished, held3836)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_PostsAlphabetical, held3837)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_NoBreadcrumb, held3838)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Title, held3839)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held3840)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Posts, held3841)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held3842)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held3843)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held3844)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog, held3845)
   if (held3845 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held3846) }
   if (held3845 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held3847) }
   if (held3845 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held3848) }
   if (held3845 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held3849) }
   if (held3845 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held3850) }
   if (held3845 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held3851) }
-  if (held3852 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Slug, held3852) }
-  if (held3853 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Title, held3853) }
-  if (held3854 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Body, held3854) }
-  if (held3855 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held3855) }
-  if (held3856 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held3856) }
-  if (held3857 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Comments, held3857) }
-  if (held3858 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Authors, held3858) }
-  if (held3859 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held3859) }
-  if (held3860 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Tags, held3860) }
-  if (held3861 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held3861) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Slug, held3852)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Title, held3853)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Body, held3854)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held3855)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held3856)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Comments, held3857)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Authors, held3858)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held3859)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Tags, held3860)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held3861)
   held3862 := perm(p.ptr_Ref)
   exhale acc(p.ptr_Ref, held3862) // opaque call: only private locals keep their facts
   inhale acc(p.ptr_Ref, held3862)
@@ -17937,53 +17937,53 @@ method Blog_RemovePost(b: Ref, slug: Seq[Int])
   }
   exhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog, held4022) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(p).mux_Request_v_Query.map_Str_Ref, held4021) // opaque call: only private locals keep their facts
-  if (held4021 > none) { inhale acc(unbox_mux_Request(p).mux_Request_v_Query.map_Str_Ref, held4021) }
-  if (held4022 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog, held4022) }
+  inhale acc(unbox_mux_Request(p).mux_Request_v_Query.map_Str_Ref, held4021)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog, held4022)
   if (held4022 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_Title, held4023) }
   if (held4022 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_Prefix, held4024) }
   if (held4022 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_Posts, held4025) }
   if (held4022 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_PostsPublished, held4026) }
   if (held4022 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held4027) }
   if (held4022 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held4028) }
-  if (held4029 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Slug, held4029) }
-  if (held4030 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Title, held4030) }
-  if (held4031 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Body, held4031) }
-  if (held4032 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_CreatedAt, held4032) }
-  if (held4033 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_UpdatedAt, held4033) }
-  if (held4034 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Comments, held4034) }
-  if (held4035 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Authors, held4035) }
-  if (held4036 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Publisher, held4036) }
-  if (held4037 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_Tags, held4037) }
-  if (held4038 > none) { inhale acc(unbox_Comment(p).Comment_v_Post.Post_CommentIndex, held4038) }
-  if (held4039 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_Title, held4039) }
-  if (held4040 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_Prefix, held4040) }
-  if (held4041 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_Posts, held4041) }
-  if (held4042 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_PostsPublished, held4042) }
-  if (held4043 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_PostsAlphabetical, held4043) }
-  if (held4044 > none) { inhale acc(unbox_Post(p).Post_v_Blog.Blog_NoBreadcrumb, held4044) }
-  if (held4045 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Title, held4045) }
-  if (held4046 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held4046) }
-  if (held4047 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Posts, held4047) }
-  if (held4048 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held4048) }
-  if (held4049 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held4049) }
-  if (held4050 > none) { inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held4050) }
-  if (held4051 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog, held4051) }
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Slug, held4029)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Title, held4030)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Body, held4031)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_CreatedAt, held4032)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_UpdatedAt, held4033)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Comments, held4034)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Authors, held4035)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Publisher, held4036)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_Tags, held4037)
+  inhale acc(unbox_Comment(p).Comment_v_Post.Post_CommentIndex, held4038)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_Title, held4039)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_Prefix, held4040)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_Posts, held4041)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_PostsPublished, held4042)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_PostsAlphabetical, held4043)
+  inhale acc(unbox_Post(p).Post_v_Blog.Blog_NoBreadcrumb, held4044)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Title, held4045)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held4046)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_Posts, held4047)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held4048)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held4049)
+  inhale acc(unbox_anon741607bb52bdfc57(p).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held4050)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog, held4051)
   if (held4051 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held4052) }
   if (held4051 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held4053) }
   if (held4051 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held4054) }
   if (held4051 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held4055) }
   if (held4051 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held4056) }
   if (held4051 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held4057) }
-  if (held4058 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Slug, held4058) }
-  if (held4059 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Title, held4059) }
-  if (held4060 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Body, held4060) }
-  if (held4061 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held4061) }
-  if (held4062 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held4062) }
-  if (held4063 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Comments, held4063) }
-  if (held4064 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Authors, held4064) }
-  if (held4065 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held4065) }
-  if (held4066 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Tags, held4066) }
-  if (held4067 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held4067) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Slug, held4058)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Title, held4059)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Body, held4060)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held4061)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held4062)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Comments, held4063)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Authors, held4064)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held4065)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_Tags, held4066)
+  inhale acc(unbox_anon337ee0b92e4d4e08(p).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held4067)
   held4068 := perm(p.ptr_Ref)
   exhale acc(p.ptr_Ref, held4068) // opaque call: only private locals keep their facts
   inhale acc(p.ptr_Ref, held4068)
@@ -21027,53 +21027,53 @@ method lit1(fval: Ref, ctx2561: Ref, ctx2562: Seq[Int], ctx2563: Seq[Int], key: 
   }
   exhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog, held2631) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(value).mux_Request_v_Query.map_Str_Ref, held2630) // opaque call: only private locals keep their facts
-  if (held2630 > none) { inhale acc(unbox_mux_Request(value).mux_Request_v_Query.map_Str_Ref, held2630) }
-  if (held2631 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog, held2631) }
+  inhale acc(unbox_mux_Request(value).mux_Request_v_Query.map_Str_Ref, held2630)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog, held2631)
   if (held2631 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_Title, held2632) }
   if (held2631 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_Prefix, held2633) }
   if (held2631 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_Posts, held2634) }
   if (held2631 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_PostsPublished, held2635) }
   if (held2631 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held2636) }
   if (held2631 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held2637) }
-  if (held2638 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Slug, held2638) }
-  if (held2639 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Title, held2639) }
-  if (held2640 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Body, held2640) }
-  if (held2641 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_CreatedAt, held2641) }
-  if (held2642 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_UpdatedAt, held2642) }
-  if (held2643 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Comments, held2643) }
-  if (held2644 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Authors, held2644) }
-  if (held2645 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Publisher, held2645) }
-  if (held2646 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Tags, held2646) }
-  if (held2647 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_CommentIndex, held2647) }
-  if (held2648 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_Title, held2648) }
-  if (held2649 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_Prefix, held2649) }
-  if (held2650 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_Posts, held2650) }
-  if (held2651 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_PostsPublished, held2651) }
-  if (held2652 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_PostsAlphabetical, held2652) }
-  if (held2653 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_NoBreadcrumb, held2653) }
-  if (held2654 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Title, held2654) }
-  if (held2655 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held2655) }
-  if (held2656 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Posts, held2656) }
-  if (held2657 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held2657) }
-  if (held2658 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held2658) }
-  if (held2659 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held2659) }
-  if (held2660 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog, held2660) }
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Slug, held2638)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Title, held2639)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Body, held2640)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_CreatedAt, held2641)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_UpdatedAt, held2642)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Comments, held2643)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Authors, held2644)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Publisher, held2645)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Tags, held2646)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_CommentIndex, held2647)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_Title, held2648)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_Prefix, held2649)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_Posts, held2650)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_PostsPublished, held2651)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_PostsAlphabetical, held2652)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_NoBreadcrumb, held2653)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Title, held2654)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held2655)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Posts, held2656)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held2657)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held2658)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held2659)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog, held2660)
   if (held2660 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held2661) }
   if (held2660 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held2662) }
   if (held2660 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held2663) }
   if (held2660 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held2664) }
   if (held2660 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held2665) }
   if (held2660 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held2666) }
-  if (held2667 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Slug, held2667) }
-  if (held2668 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Title, held2668) }
-  if (held2669 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Body, held2669) }
-  if (held2670 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held2670) }
-  if (held2671 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held2671) }
-  if (held2672 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Comments, held2672) }
-  if (held2673 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Authors, held2673) }
-  if (held2674 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held2674) }
-  if (held2675 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Tags, held2675) }
-  if (held2676 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held2676) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Slug, held2667)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Title, held2668)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Body, held2669)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held2670)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held2671)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Comments, held2672)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Authors, held2673)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held2674)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Tags, held2675)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held2676)
   held2677 := perm(value.ptr_Ref)
   exhale acc(value.ptr_Ref, held2677) // opaque call: only private locals keep their facts
   inhale acc(value.ptr_Ref, held2677)
@@ -21770,53 +21770,53 @@ method lit1(fval: Ref, ctx2561: Ref, ctx2562: Seq[Int], ctx2563: Seq[Int], key: 
   }
   exhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog, held2841) // opaque call: only private locals keep their facts
   exhale acc(unbox_mux_Request(value).mux_Request_v_Query.map_Str_Ref, held2840) // opaque call: only private locals keep their facts
-  if (held2840 > none) { inhale acc(unbox_mux_Request(value).mux_Request_v_Query.map_Str_Ref, held2840) }
-  if (held2841 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog, held2841) }
+  inhale acc(unbox_mux_Request(value).mux_Request_v_Query.map_Str_Ref, held2840)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog, held2841)
   if (held2841 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_Title, held2842) }
   if (held2841 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_Prefix, held2843) }
   if (held2841 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_Posts, held2844) }
   if (held2841 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_PostsPublished, held2845) }
   if (held2841 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_PostsAlphabetical, held2846) }
   if (held2841 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Blog.Blog_NoBreadcrumb, held2847) }
-  if (held2848 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Slug, held2848) }
-  if (held2849 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Title, held2849) }
-  if (held2850 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Body, held2850) }
-  if (held2851 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_CreatedAt, held2851) }
-  if (held2852 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_UpdatedAt, held2852) }
-  if (held2853 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Comments, held2853) }
-  if (held2854 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Authors, held2854) }
-  if (held2855 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Publisher, held2855) }
-  if (held2856 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_Tags, held2856) }
-  if (held2857 > none) { inhale acc(unbox_Comment(value).Comment_v_Post.Post_CommentIndex, held2857) }
-  if (held2858 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_Title, held2858) }
-  if (held2859 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_Prefix, held2859) }
-  if (held2860 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_Posts, held2860) }
-  if (held2861 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_PostsPublished, held2861) }
-  if (held2862 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_PostsAlphabetical, held2862) }
-  if (held2863 > none) { inhale acc(unbox_Post(value).Post_v_Blog.Blog_NoBreadcrumb, held2863) }
-  if (held2864 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Title, held2864) }
-  if (held2865 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held2865) }
-  if (held2866 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Posts, held2866) }
-  if (held2867 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held2867) }
-  if (held2868 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held2868) }
-  if (held2869 > none) { inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held2869) }
-  if (held2870 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog, held2870) }
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Slug, held2848)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Title, held2849)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Body, held2850)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_CreatedAt, held2851)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_UpdatedAt, held2852)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Comments, held2853)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Authors, held2854)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Publisher, held2855)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_Tags, held2856)
+  inhale acc(unbox_Comment(value).Comment_v_Post.Post_CommentIndex, held2857)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_Title, held2858)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_Prefix, held2859)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_Posts, held2860)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_PostsPublished, held2861)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_PostsAlphabetical, held2862)
+  inhale acc(unbox_Post(value).Post_v_Blog.Blog_NoBreadcrumb, held2863)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Title, held2864)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Prefix, held2865)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_Posts, held2866)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_PostsPublished, held2867)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_PostsAlphabetical, held2868)
+  inhale acc(unbox_anon741607bb52bdfc57(value).anon741607bb52bdfc57_v_Blog.Blog_NoBreadcrumb, held2869)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog, held2870)
   if (held2870 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Title, held2871) }
   if (held2870 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Prefix, held2872) }
   if (held2870 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_Posts, held2873) }
   if (held2870 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsPublished, held2874) }
   if (held2870 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_PostsAlphabetical, held2875) }
   if (held2870 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Blog.Blog_NoBreadcrumb, held2876) }
-  if (held2877 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Slug, held2877) }
-  if (held2878 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Title, held2878) }
-  if (held2879 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Body, held2879) }
-  if (held2880 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held2880) }
-  if (held2881 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held2881) }
-  if (held2882 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Comments, held2882) }
-  if (held2883 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Authors, held2883) }
-  if (held2884 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held2884) }
-  if (held2885 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Tags, held2885) }
-  if (held2886 > none) { inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held2886) }
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Slug, held2877)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Title, held2878)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Body, held2879)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_CreatedAt, held2880)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_UpdatedAt, held2881)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Comments, held2882)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Authors, held2883)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Publisher, held2884)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_Tags, held2885)
+  inhale acc(unbox_anon337ee0b92e4d4e08(value).anon337ee0b92e4d4e08_v_Post.Post_CommentIndex, held2886)
   held2887 := perm(value.ptr_Ref)
   exhale acc(value.ptr_Ref, held2887) // opaque call: only private locals keep their facts
   inhale acc(value.ptr_Ref, held2887)

@@ -444,13 +444,13 @@ method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
   ensures |res0| >= 0
 
 method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
 
 method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
 
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
 function strings_Builder_String(b: Ref): Seq[Int]
   ensures |result| >= 0
@@ -1532,21 +1532,21 @@ method BechString(s: Seq[Int], prefix: Seq[Int]) returns (res0: Seq[Int])
     exhale acc(globals().glob_bechDataFirstHi.ptr_Int, held79) // a call through an interface can re-enter and change this
   }
   exhale acc(globals().glob_bechDataFirstHi, held78) // a call through an interface can re-enter and change this
-  if (held78 > none) { inhale acc(globals().glob_bechDataFirstHi, held78) }
+  inhale acc(globals().glob_bechDataFirstHi, held78)
   if (held78 > none) { inhale acc(globals().glob_bechDataFirstHi.ptr_Int, held79) }
-  if (held80 > none) { inhale acc(globals().glob_bechDataFirstLo, held80) }
+  inhale acc(globals().glob_bechDataFirstLo, held80)
   if (held80 > none) { inhale acc(globals().glob_bechDataFirstLo.ptr_Int, held81) }
-  if (held82 > none) { inhale acc(globals().glob_bechDataRestHi, held82) }
+  inhale acc(globals().glob_bechDataRestHi, held82)
   if (held82 > none) { inhale acc(globals().glob_bechDataRestHi.ptr_Int, held83) }
-  if (held84 > none) { inhale acc(globals().glob_bechDataRestLo, held84) }
+  inhale acc(globals().glob_bechDataRestLo, held84)
   if (held84 > none) { inhale acc(globals().glob_bechDataRestLo.ptr_Int, held85) }
-  if (held86 > none) { inhale acc(globals().glob_bechHrpFirstHi, held86) }
+  inhale acc(globals().glob_bechHrpFirstHi, held86)
   if (held86 > none) { inhale acc(globals().glob_bechHrpFirstHi.ptr_Int, held87) }
-  if (held88 > none) { inhale acc(globals().glob_bechHrpFirstLo, held88) }
+  inhale acc(globals().glob_bechHrpFirstLo, held88)
   if (held88 > none) { inhale acc(globals().glob_bechHrpFirstLo.ptr_Int, held89) }
-  if (held90 > none) { inhale acc(globals().glob_bechHrpRestHi, held90) }
+  inhale acc(globals().glob_bechHrpRestHi, held90)
   if (held90 > none) { inhale acc(globals().glob_bechHrpRestHi.ptr_Int, held91) }
-  if (held92 > none) { inhale acc(globals().glob_bechHrpRestLo, held92) }
+  inhale acc(globals().glob_bechHrpRestLo, held92)
   if (held92 > none) { inhale acc(globals().glob_bechHrpRestLo.ptr_Int, held93) }
   held94 := perm(globals().glob_bechDataFirstHi)
   exhale acc(globals().glob_bechDataFirstHi, held94) // opaque call: only private locals keep their facts
@@ -1809,13 +1809,13 @@ method LanguageCodeBlock(language: Seq[Int], content: Seq[Int]) returns (res0: S
     exhale acc(globals().glob_langFirstHi.ptr_Int, held117) // a call through an interface can re-enter and change this
   }
   exhale acc(globals().glob_langFirstHi, held116) // a call through an interface can re-enter and change this
-  if (held116 > none) { inhale acc(globals().glob_langFirstHi, held116) }
+  inhale acc(globals().glob_langFirstHi, held116)
   if (held116 > none) { inhale acc(globals().glob_langFirstHi.ptr_Int, held117) }
-  if (held118 > none) { inhale acc(globals().glob_langFirstLo, held118) }
+  inhale acc(globals().glob_langFirstLo, held118)
   if (held118 > none) { inhale acc(globals().glob_langFirstLo.ptr_Int, held119) }
-  if (held120 > none) { inhale acc(globals().glob_langRestHi, held120) }
+  inhale acc(globals().glob_langRestHi, held120)
   if (held120 > none) { inhale acc(globals().glob_langRestHi.ptr_Int, held121) }
-  if (held122 > none) { inhale acc(globals().glob_langRestLo, held122) }
+  inhale acc(globals().glob_langRestLo, held122)
   if (held122 > none) { inhale acc(globals().glob_langRestLo.ptr_Int, held123) }
   held124 := perm(globals().glob_langFirstHi)
   exhale acc(globals().glob_langFirstHi, held124) // opaque call: only private locals keep their facts
@@ -1931,13 +1931,13 @@ method FootnoteDefinition(name: Seq[Int], text: Seq[Int]) returns (res0: Seq[Int
     exhale acc(globals().glob_footnoteLabelFirstHi.ptr_Int, held136) // a call through an interface can re-enter and change this
   }
   exhale acc(globals().glob_footnoteLabelFirstHi, held135) // a call through an interface can re-enter and change this
-  if (held135 > none) { inhale acc(globals().glob_footnoteLabelFirstHi, held135) }
+  inhale acc(globals().glob_footnoteLabelFirstHi, held135)
   if (held135 > none) { inhale acc(globals().glob_footnoteLabelFirstHi.ptr_Int, held136) }
-  if (held137 > none) { inhale acc(globals().glob_footnoteLabelFirstLo, held137) }
+  inhale acc(globals().glob_footnoteLabelFirstLo, held137)
   if (held137 > none) { inhale acc(globals().glob_footnoteLabelFirstLo.ptr_Int, held138) }
-  if (held139 > none) { inhale acc(globals().glob_footnoteLabelRestHi, held139) }
+  inhale acc(globals().glob_footnoteLabelRestHi, held139)
   if (held139 > none) { inhale acc(globals().glob_footnoteLabelRestHi.ptr_Int, held140) }
-  if (held141 > none) { inhale acc(globals().glob_footnoteLabelRestLo, held141) }
+  inhale acc(globals().glob_footnoteLabelRestLo, held141)
   if (held141 > none) { inhale acc(globals().glob_footnoteLabelRestLo.ptr_Int, held142) }
   held143 := perm(globals().glob_footnoteLabelFirstHi)
   exhale acc(globals().glob_footnoteLabelFirstHi, held143) // opaque call: only private locals keep their facts
@@ -2093,13 +2093,13 @@ method LinkReferenceDefinition(label_g: Seq[Int], url: Seq[Int], title: Seq[Int]
     exhale acc(globals().glob_footnoteLabelFirstHi.ptr_Int, held175) // a call through an interface can re-enter and change this
   }
   exhale acc(globals().glob_footnoteLabelFirstHi, held174) // a call through an interface can re-enter and change this
-  if (held174 > none) { inhale acc(globals().glob_footnoteLabelFirstHi, held174) }
+  inhale acc(globals().glob_footnoteLabelFirstHi, held174)
   if (held174 > none) { inhale acc(globals().glob_footnoteLabelFirstHi.ptr_Int, held175) }
-  if (held176 > none) { inhale acc(globals().glob_footnoteLabelFirstLo, held176) }
+  inhale acc(globals().glob_footnoteLabelFirstLo, held176)
   if (held176 > none) { inhale acc(globals().glob_footnoteLabelFirstLo.ptr_Int, held177) }
-  if (held178 > none) { inhale acc(globals().glob_footnoteLabelRestHi, held178) }
+  inhale acc(globals().glob_footnoteLabelRestHi, held178)
   if (held178 > none) { inhale acc(globals().glob_footnoteLabelRestHi.ptr_Int, held179) }
-  if (held180 > none) { inhale acc(globals().glob_footnoteLabelRestLo, held180) }
+  inhale acc(globals().glob_footnoteLabelRestLo, held180)
   if (held180 > none) { inhale acc(globals().glob_footnoteLabelRestLo.ptr_Int, held181) }
   held182 := perm(globals().glob_footnoteLabelFirstHi)
   exhale acc(globals().glob_footnoteLabelFirstHi, held182) // opaque call: only private locals keep their facts

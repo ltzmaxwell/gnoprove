@@ -282,6 +282,24 @@ function globals(): Ref
 
 field glob_i: Ref
 
+// A, declared in another package
+adt A_v {
+  A_v_mk(A_v_A: Seq[Int])
+}
+
+// B, declared in another package
+adt B_v {
+  B_v_mk(B_v_A: Ref, B_v_B: Seq[Int])
+}
+
+// S, declared in another package
+adt S_v {
+  S_v_mk(S_v_S: Seq[Int])
+}
+
+// A Gno map is a reference, so its contents sit in an object.
+field map_Str_Int: Map[Seq[Int], Int]
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -321,6 +339,54 @@ function strLit_a430d84680aabd0b(): Seq[Int]
   ensures result[2] == 108
   ensures result[3] == 108
   ensures result[4] == 111
+
+// A forget's held amounts, snapshotted per execution: the axiom makes
+// each one a non-negative permission, as a held one is.
+domain OpqP {
+  function opqP_opq_l7(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l7(sk, i) } opqP_opq_l7(sk, i) >= none }
+}
+
+// ---- declared outside this package ----
+// println may invoke String()/Error() on its argument(s) in GnoVM
+method gno_println_dispatch()
+// G, a package-level variable: any value of its type
+function glob_G(): Ref
+// a, a package-level variable: any value of its type
+function glob_a(): Ref
+// *A, declared outside this file: its heap fields
+field A_A: Seq[Int]
+// a2, a package-level variable: any value of its type
+function glob_a2(): Ref
+// b, a package-level variable: any value of its type
+function glob_b(): Seq[Ref]
+  ensures |result| == 2
+// *B, declared outside this file: its heap fields
+field B_A: Ref
+field B_B: Seq[Int]
+// bs, a package-level variable: any value of its type
+function glob_bs(): Ref
+// m, a package-level variable: any value of its type
+function glob_m(): Ref
+// node, a package-level variable: any value of its type
+function glob_node(): Ref
+// ref, a package-level variable: any value of its type
+function glob_ref(): Ref
+// root, a package-level variable: any value of its type
+function glob_root(): Ref
+// s, a package-level variable: any value of its type
+function glob_s(): Ref
+// *S, declared outside this file: its heap fields
+field S_S: Seq[Int]
+// saved, a package-level variable: any value of its type
+function glob_saved(): Ref
+// saved2, a package-level variable: any value of its type
+function glob_saved2(): Ref
+// tree, a package-level variable: any value of its type
+function glob_tree(): Ref
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
 
 method init(top: Int)
   requires acc(globals().glob_i)

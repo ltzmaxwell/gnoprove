@@ -17,7 +17,10 @@ MODE=full
 case "${1:-}" in -ci) MODE=ci ;; -preview) MODE=preview ;; "") ;; *) echo "usage: sh scripts/check-filetests.sh [-ci|-preview]" >&2; exit 2 ;; esac
 TMP=$(mktemp -d)
 held=0
-release() { if [ "$held" = 1 ]; then touch /tmp/prover-free; held=0; fi; }
+release() {
+	if [ -x "${TMP:-}/gnoprove" ]; then "$TMP/gnoprove" -warm-stop >/dev/null 2>&1 || true; fi
+	if [ "$held" = 1 ]; then touch /tmp/prover-free; held=0; fi
+}
 trap 'release; rm -rf "$TMP"' EXIT
 trap 'release; exit 130' INT TERM
 go build -o "$TMP/gnoprove" .
@@ -29,7 +32,7 @@ export GNOROOT="$TMP/root"
 Z="${GNOPROVE_Z3:-$HOME/.gnoprove/z3}/bin"
 VERIFY=
 if [ "$MODE" = full ]; then
-	VERIFY="-verify -z3 $Z"
+	VERIFY="-warm -verify -gate -z3 $Z"
 	export GNOPROVE_TIMEOUT="${GNOPROVE_TIMEOUT:-10m}"
 	until [ -e /tmp/prover-free ] &&
 		[ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' | grep -c . || true)" = 0 ]; do

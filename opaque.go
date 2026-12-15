@@ -702,9 +702,13 @@ func (t *translator) wideFields(typ types.Type) (fields []string, ok bool, reaso
 				return "a struct " + ty.String() + " whose fields are not modelled"
 			}
 			// A field the output names must be declared, as ptrReach does.
-			t.heapFieldsFor(t.heapOwner(key), ty, noSpan)
+			owner := t.heapOwner(key)
+			t.heapFieldsFor(owner, ty, noSpan)
+			if t.refusedStructs[owner] {
+				return "a struct " + ty.String() + " whose field collides with its value type"
+			}
 			for _, f := range t.fields[key] {
-				add(t.heapOwner(key) + "_" + f.name)
+				add(owner + "_" + f.name)
 				if f.cell != "" {
 					add(f.cell) // a boxed field's own cell
 				}
@@ -958,6 +962,9 @@ func (t *translator) classifyCall(call *gnolang.CallExpr, own map[string]string,
 			obj = o
 		case nil:
 			if _, ok := types.Universe.Lookup(string(f.Name)).(*types.Builtin); ok {
+				if (f.Name == "print" || f.Name == "println") && t.printMayDispatch(call) {
+					return "", "calls " + string(f.Name) + " (may invoke String()/Error())"
+				}
 				return "", ""
 			}
 			obj = t.ti.externFuncAt(f.GetSpan(), string(f.Name))
@@ -990,8 +997,8 @@ func (t *translator) classifyCall(call *gnolang.CallExpr, own map[string]string,
 			if sig != nil && sig.Recv() != nil {
 				key = methodName(t.typeNameOf(deref(sig.Recv().Type())), key)
 			}
-			if t.assumedLib[key] && !t.noContract[key] && !t.sibling[key] {
-				return "", "" // a sibling function with an explicit assume contract
+			if t.assumedLib[key] && !t.noContract[key] && !t.sibling[key] && !t.assumedSib[key] {
+				return "", ""
 			}
 			return "", "calls " + text + " (a sibling stub)"
 		}
@@ -1380,7 +1387,7 @@ func (t *translator) isPrimitiveUfmtCall(callee string, call *gnolang.CallExpr) 
 }
 
 func (t *translator) opaqueCall(callee string) bool {
-	if t.noContract[callee] || t.sibling[callee] || strings.HasPrefix(callee, "fnvalue_") ||
+	if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] || strings.HasPrefix(callee, "fnvalue_") ||
 		t.localIface[callee] {
 		return true
 	}
@@ -1624,7 +1631,7 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 		}
 	}
 	flush()
-	if t.noContract[callee] || t.sibling[callee] {
+	if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] {
 		// An indexed read after its array cell was forgotten would need that
 		// cell's static length, which the exhale drops: refuse (R2, R3).
 		for _, g := range groups {

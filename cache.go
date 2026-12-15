@@ -203,7 +203,7 @@ func storeVerdict(in verdictInputs, r siliconResult) {
 	}
 }
 
-var backendFoundRe = regexp.MustCompile(`(?:Silicon|Carbon) found (\d+) error`)
+var backendFoundRe = regexp.MustCompile(`(?i)(?:silicon|carbon) found (\d+) error`)
 
 // definiteResult says whether the backend reached an answer: success or a list
 // of verification errors. A timeout, a crash, an unreachable docker, an
@@ -221,7 +221,7 @@ func definiteResult(r siliconResult) bool {
 			return false
 		}
 	}
-	if strings.Contains(r.text, "successfully") {
+	if backendVerified(r) {
 		return true
 	}
 	if m := backendFoundRe.FindStringSubmatch(r.text); m != nil {

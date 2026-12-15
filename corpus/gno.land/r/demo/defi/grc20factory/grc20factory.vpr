@@ -812,7 +812,7 @@ method New(cur: Ref, name: Seq[Int], symbol: Seq[Int], decimals: Int, initialMin
     exhale acc(globals().glob_nextTokenID.ptr_Int, held2) // a call through an interface can re-enter and change this
   }
   exhale acc(globals().glob_nextTokenID, held1) // a call through an interface can re-enter and change this
-  if (held1 > none) { inhale acc(globals().glob_nextTokenID, held1) }
+  inhale acc(globals().glob_nextTokenID, held1)
   if (held1 > none) { inhale acc(globals().glob_nextTokenID.ptr_Int, held2) }
   havoc_instances()
   held3 := perm(globals().glob_instances)
@@ -841,7 +841,7 @@ method New(cur: Ref, name: Seq[Int], symbol: Seq[Int], decimals: Int, initialMin
     exhale acc(globals().glob_nextTokenID.ptr_Int, held8) // a call through an interface can re-enter and change this
   }
   exhale acc(globals().glob_nextTokenID, held7) // a call through an interface can re-enter and change this
-  if (held7 > none) { inhale acc(globals().glob_nextTokenID, held7) }
+  inhale acc(globals().glob_nextTokenID, held7)
   if (held7 > none) { inhale acc(globals().glob_nextTokenID.ptr_Int, held8) }
   havoc_instances()
   held9 := perm(globals().glob_instances)
@@ -871,7 +871,7 @@ method New(cur: Ref, name: Seq[Int], symbol: Seq[Int], decimals: Int, initialMin
     exhale acc(globals().glob_nextTokenID.ptr_Int, held13) // a call through an interface can re-enter and change this
   }
   exhale acc(globals().glob_nextTokenID, held12) // a call through an interface can re-enter and change this
-  if (held12 > none) { inhale acc(globals().glob_nextTokenID, held12) }
+  inhale acc(globals().glob_nextTokenID, held12)
   if (held12 > none) { inhale acc(globals().glob_nextTokenID.ptr_Int, held13) }
   havoc_instances()
   held14 := perm(globals().glob_instances)
@@ -910,10 +910,10 @@ method mustGetInstance(symbol: Seq[Int]) returns (res0: Ref)
   ensures acc(globals().glob_instances, wildcard) && acc(TreeOf_instance(globals().glob_instances), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_instances, k)} has(globals().glob_instances, k) ==> obj(globals().glob_instances, k) != null && keyOf(globals().glob_instances, obj(globals().glob_instances, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_instances, k)} has(globals().glob_instances, k) ==> acc(obj(globals().glob_instances, k).instance_token, 1/2) && acc(obj(globals().glob_instances, k).instance_ledger, 1/2) && acc(obj(globals().glob_instances, k).instance_admin, 1/2) && acc(obj(globals().glob_instances, k).instance_faucet, 1/2))
   ensures has(globals().glob_instances, symbol) && res0 == obj(globals().glob_instances, symbol)
 {
-  var tmp305: Ref
+  var tmp240: Ref
   var t: Ref
-  tmp305 := avl_Tree_Get_instance(globals().glob_instances, symbol)
-  t := tmp305
+  tmp240 := avl_Tree_Get_instance(globals().glob_instances, symbol)
+  t := tmp240
   if ((t == null)) {
     assume false // panic
   }

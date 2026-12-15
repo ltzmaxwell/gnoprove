@@ -58,24 +58,33 @@ type certPackage struct {
 	Path string `json:"path"`
 	// Source lists the command-line paths this certificate was run on, so
 	// check-backends.sh can reconstruct them for -recheck.
-	Source  []string   `json:"source,omitempty"`
-	Scope   string     `json:"scope"`
-	SrcHash string     `json:"srcHash"`
-	Files   []certFile `json:"files"`
+	Source      []string   `json:"source,omitempty"`
+	Scope       string     `json:"scope"`
+	SrcHash     string     `json:"srcHash"`
+	SpeclibHash string     `json:"speclibHash,omitempty"`
+	Files       []certFile `json:"files"`
 	// For a source check-verbatim.sh pairs with an on-chain package: how
 	// many of that package's exported functions this run proves.
 	Coverage string `json:"coverage,omitempty"`
 }
 
 // certPackageFor records the source of a certificate: the command-line
-// paths, the canonical hash over them, and each file's hash.
+// paths, the canonical hash over them (plus any attached -spec files), and
+// each file's hash.
 func certPackageFor(pkgPath, scope string, paths []string) certPackage {
+	hashPaths := append([]string{}, paths...)
+	hashPaths = append(hashPaths, splitSpecList(sidecarSpecFlag)...)
+	var libHash string
+	if lib := strings.TrimSpace(userSpeclib); lib != "" {
+		libHash = localDigest(lib)
+	}
 	return certPackage{
-		Path:    pkgPath,
-		Source:  append([]string{}, paths...),
-		Scope:   scope,
-		SrcHash: hashFiles(paths),
-		Files:   fileHashes(paths),
+		Path:        pkgPath,
+		Source:      append([]string{}, paths...),
+		Scope:       scope,
+		SrcHash:     hashFiles(hashPaths),
+		SpeclibHash: libHash,
+		Files:       fileHashes(hashPaths),
 	}
 }
 
@@ -111,7 +120,8 @@ type certResult struct {
 	NotCovered []string `json:"notCovered"`
 	// Premises nothing checks; PremisesTested, those whose shipped clause
 	// an oracle (check-premises.sh) runs on the VM; PremisesLean, those
-	// discharged by a kernel-checked Lean 4 theorem (0 sorry, 0 extra axioms).
+	// listed in a -lean-manifest JSON (claimed in Lean, not re-checked by
+	// gnoprove; still kept on PREMISES and still forces PARTIAL).
 	Premises       []string `json:"premises"`
 	PremisesTested []string `json:"premisesTested"`
 	PremisesLean   []string `json:"premisesLean,omitempty"`
@@ -228,10 +238,13 @@ func splitPremises(premises, checked []string) (untested, tested []string) {
 // answers. It is deliberately not reachable without running them: a
 // certificate written from a translation alone would claim a proof that
 // never happened.
-func emitCert(engine, input, target, z3dir, pkgPath string, excerpt bool, paths []string, t *translator, vpr string, args []string) *cert {
+func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool, paths []string, t *translator, vpr string, args []string) *cert {
 	scope := "package"
 	if excerpt {
 		scope = "excerpt"
+	}
+	if safety {
+		scope += " (safety-only)"
 	}
 	if pkgPath == "" {
 		pkgPath = "(unnamed source at " + filepath.ToSlash(input) + ")"
@@ -245,7 +258,6 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt bool, paths 
 	r.NotCovered = gnoNamesOf(t, t.notCovered)
 	r.Premises, r.PremisesTested = splitPremises(t.premises, t.oracleChecked)
 	r.PremisesLean = append([]string{}, t.leanChecked...)
-	r.Premises = filterOutLean(r.Premises, r.PremisesLean)
 	r.Reads = append([]string{}, t.reads...)
 	r.Reentrancy = t.dynamicHavocs(vpr)
 	r.WritesThrough = append([]string{}, t.launderWrites...)
@@ -268,8 +280,9 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt bool, paths 
 		sort.Strings(s)
 	}
 
-	proof := backendOutput(target, z3dir)
-	verified := strings.Contains(proof, "successfully")
+	proofRes := backendRun(target, z3dir)
+	proof := proofRes.text
+	verified := backendVerified(proofRes)
 	// runSilicon's blocked rule: a successful verdict or a positioned line
 	// is a report; a timeout, crash or unattributed failure is not (N4).
 	blocked := !(verified || backendReported(proof)) || exceptionLine(proof) != "" || unattributedFailure(proof, vpr)
@@ -322,8 +335,56 @@ func newCert(engine, z3dir, pkgPath, scope string, paths, args []string) *cert {
 }
 
 // pathFlags are main.go's flags whose value is a file or directory.
-var pathFlags = map[string]bool{"z3": true, "speclib": true, "realms": true, "o": true, "cert": true,
-	"report": true, "errors": true, "recheck": true, "callargs": true, "replay": true}
+var pathFlags = map[string]bool{
+	"z3": true, "speclib": true, "spec": true, "realms": true, "o": true, "cert": true,
+	"report": true, "errors": true, "recheck": true, "callargs": true, "replay": true,
+	"lean-manifest": true, "report-md": true, "config": true, "emit-spec": true,
+	"gno": true, "lean-dir": true, "emit-lean-manifest": true,
+}
+
+func splitSpecList(val string) []string {
+	var out []string
+	for _, p := range strings.Split(val, ",") {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func specArgDigest(val string) string {
+	ps := splitSpecList(val)
+	if len(ps) == 1 {
+		return localDigest(ps[0])
+	}
+	h := sha256.New()
+	for _, p := range ps {
+		fmt.Fprintf(h, "%s\n", localDigest(p))
+	}
+	return "<local>@sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+func certArgValue(args []string, target string) (string, bool) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		name, val, eq := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if name != target {
+			continue
+		}
+		if eq {
+			return val, true
+		}
+		if i+1 < len(args) {
+			return args[i+1], true
+		}
+		return "true", true
+	}
+	return "", false
+}
 
 // claimArgs drops -z3 (backend.z3 names the solver) and replaces every other
 // absolute path-flag value by a content digest: a published certificate keeps
@@ -345,6 +406,19 @@ func claimArgs(args []string) []string {
 		}
 		switch {
 		case name == "z3":
+		case name == "spec":
+			hasAbs := false
+			for _, p := range splitSpecList(val) {
+				if filepath.IsAbs(p) {
+					hasAbs = true
+					break
+				}
+			}
+			if hasAbs {
+				out = append(out, "-spec="+specArgDigest(val))
+			} else {
+				out = append(out, kept...)
+			}
 		case filepath.IsAbs(val):
 			out = append(out, "-"+name+"="+localDigest(val))
 		default:
@@ -458,70 +532,10 @@ func probeStatus(vacuous, unread []string, why string) string {
 	return "PASS"
 }
 
-// verdictOf takes the worst of everything the run found. The summary says
-// the same thing in one line, and says the premises out loud: "8 functions
-// proved" is true of grc20 and useless without "on 7 assumed premises".
+// verdictOf computes a certificate's verdict and summary from the single
+// canonical verdictRecord (verdict.go).
 func verdictOf(c *cert, verified bool) (string, string) {
-	r := c.Result
-	total := len(r.Proved) + len(r.Assumed) + len(r.NotCovered)
-	tail := fmt.Sprintf("; vacuity %s/%s", r.Vacuity.Contracts, r.Vacuity.Bodies)
-	if c.Package.Scope == "excerpt" {
-		tail += "; an excerpt of " + c.Package.Path + ", not the package"
-	}
-	count := fmt.Sprintf("%d of %d functions proved", len(r.Proved), total)
-
-	switch {
-	case !verified:
-		return verdictFailed, "the backend did not verify this file" + tail
-	case len(r.Proved) == 0:
-		return verdictNothing, "no function translated, so nothing is covered" + tail
-	case r.Vacuity.Contracts == "VACUOUS" || r.Vacuity.Bodies == "VACUOUS":
-		return verdictVacuous, count + ", but " + strings.Join(r.Vacuity.Vacuous, ", ") +
-			" cannot be satisfied, so nothing proved under them means anything" + tail
-	case r.Vacuity.Contracts != "PASS" || r.Vacuity.Bodies != "PASS":
-		return verdictInconclusive, count + ", vacuity could not be read" + tail
-	}
-
-	var costs []string
-	if n := len(r.Assumed); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d contracts assumed, not checked", n))
-	}
-	if n := len(r.Premises); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d %s assumed that nothing checks", n, plural(n, "premise")))
-	}
-	if n := len(r.PremisesTested); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d %s assumed and tested on the VM by an oracle (check-premises.sh)", n, plural(n, "premise")))
-	}
-	if n := len(r.Reentrancy); n > 0 {
-		word := "places where a dynamic call made the model forget state"
-		if n == 1 {
-			word = "place where a dynamic call made the model forget state"
-		}
-		costs = append(costs, fmt.Sprintf("%d %s", n, word))
-	}
-	if n := len(r.Reads); n > 0 {
-		word := "reads assumed to be functions"
-		if n == 1 {
-			word = "read assumed to be a function"
-		}
-		costs = append(costs, fmt.Sprintf("%d %s", n, word))
-	}
-	if n := len(r.NotCovered); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d functions not covered", n))
-	}
-	if n := len(r.Callbacks); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d callback contracts bound", n))
-	}
-	if n := len(r.Refused); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d constructs refused", n))
-	}
-	if len(costs) == 0 && c.Package.Scope == "package" {
-		return verdictProved, count + ", nothing assumed" + tail
-	}
-	if len(costs) == 0 {
-		return verdictPartial, count + ", nothing assumed" + tail
-	}
-	return verdictPartial, count + " on " + strings.Join(costs, ", ") + tail
+	return verdictRecordFromCert(c, verified).certVerdict()
 }
 
 // recheckCert re-runs a certificate over source and reports every way the
@@ -541,9 +555,97 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 			strings.TrimPrefix(want.Schema, "gnoprove/cert/"), strings.Join(skip, ", "), reason)
 	}
 
+	// Honour -spec, -speclib, and semantic verification flags recorded in the
+	// certificate; reject missing or mismatched -spec/-speclib before running.
+	defer func(prevSpec, prevLib string, prevOverflow, prevFold, prevFrame bool) {
+		sidecarSpecFlag = prevSpec
+		userSpeclib = prevLib
+		checkOverflow = prevOverflow
+		autoFold = prevFold
+		autoFrame = prevFrame
+	}(sidecarSpecFlag, userSpeclib, checkOverflow, autoFold, autoFrame)
+
+	wantSpec, hasWantSpec := certArgValue(want.Prover.Args, "spec")
+	gotSpec := strings.TrimSpace(sidecarSpecFlag)
+	if hasWantSpec {
+		if gotSpec == "" {
+			if strings.HasPrefix(wantSpec, "<local>@sha256:") {
+				fmt.Printf("SPEC DIFFERS: certificate was produced with -spec=%s; pass -spec <file> to recheck\n", wantSpec)
+				return 1
+			}
+			for _, p := range splitSpecList(wantSpec) {
+				if _, err := os.Stat(p); err != nil {
+					fmt.Printf("SPEC DIFFERS: certificate records -spec=%s (%v)\n", wantSpec, err)
+					return 1
+				}
+			}
+			sidecarSpecFlag = wantSpec
+		} else if strings.HasPrefix(wantSpec, "<local>@sha256:") {
+			if gotDig := specArgDigest(gotSpec); gotDig != wantSpec {
+				fmt.Printf("SPEC DIFFERS: certificate records -spec=%s, got %s\n", wantSpec, gotDig)
+				return 1
+			}
+		} else if wantSpec != gotSpec && specArgDigest(gotSpec) != specArgDigest(wantSpec) {
+			fmt.Printf("SPEC DIFFERS: certificate records -spec=%s, got -spec=%s\n", wantSpec, gotSpec)
+			return 1
+		}
+	} else if gotSpec != "" {
+		fmt.Printf("SPEC DIFFERS: certificate was produced without -spec, but -spec=%s was given\n", gotSpec)
+		return 1
+	}
+
+	wantLib, hasWantLib := certArgValue(want.Prover.Args, "speclib")
+	gotLib := strings.TrimSpace(userSpeclib)
+	if hasWantLib {
+		if gotLib == "" {
+			if strings.HasPrefix(wantLib, "<local>@sha256:") {
+				fmt.Printf("SPECLIB DIFFERS: certificate was produced with -speclib=%s; pass -speclib <dir> to recheck\n", wantLib)
+				return 1
+			}
+			if _, err := os.Stat(wantLib); err != nil {
+				fmt.Printf("SPECLIB DIFFERS: certificate records -speclib=%s (%v)\n", wantLib, err)
+				return 1
+			}
+			userSpeclib = wantLib
+		} else if strings.HasPrefix(wantLib, "<local>@sha256:") {
+			if gotDig := localDigest(gotLib); gotDig != wantLib {
+				fmt.Printf("SPECLIB DIFFERS: certificate records -speclib=%s, got %s\n", wantLib, gotDig)
+				return 1
+			}
+		} else if want.Package.SpeclibHash == "" && wantLib != gotLib && localDigest(gotLib) != localDigest(wantLib) {
+			fmt.Printf("SPECLIB DIFFERS: certificate records -speclib=%s, got -speclib=%s\n", wantLib, gotLib)
+			return 1
+		}
+	} else if gotLib != "" {
+		fmt.Printf("SPECLIB DIFFERS: certificate was produced without -speclib, but -speclib=%s was given\n", gotLib)
+		return 1
+	}
+	if want.Package.SpeclibHash != "" {
+		curLib := strings.TrimSpace(userSpeclib)
+		if curLib == "" {
+			fmt.Printf("SPECLIB DIFFERS: certificate records speclibHash=%s; pass -speclib <dir> to recheck\n", want.Package.SpeclibHash)
+			return 1
+		}
+		if gotDig := localDigest(curLib); gotDig != want.Package.SpeclibHash {
+			fmt.Printf("SPECLIB DIFFERS: certificate records speclibHash=%s, got %s\n", want.Package.SpeclibHash, gotDig)
+			return 1
+		}
+	}
+	if v, ok := certArgValue(want.Prover.Args, "check-overflow"); ok && v == "true" {
+		checkOverflow = true
+	}
+	if v, ok := certArgValue(want.Prover.Args, "auto-fold"); ok && v == "true" {
+		autoFold = true
+	}
+	if v, ok := certArgValue(want.Prover.Args, "auto-frame"); ok && v == "true" {
+		autoFrame = true
+	}
+
 	paths, err := inputFiles(input)
 	check(err)
-	if got := hashFiles(paths); got != want.Package.SrcHash {
+	hashPaths := append([]string{}, paths...)
+	hashPaths = append(hashPaths, splitSpecList(sidecarSpecFlag)...)
+	if got := hashFiles(hashPaths); got != want.Package.SrcHash {
 		fmt.Printf("SOURCE DIFFERS: certificate is for %s, %s hashes to %s\n",
 			want.Package.SrcHash, input, got)
 		return 1
@@ -566,7 +668,8 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		}
 	}
 
-	vpr, t, err := translatePackage(paths, false)
+	wantSafety := strings.Contains(want.Package.Scope, "safety-only")
+	vpr, t, err := translatePackage(paths, wantSafety)
 	check(err)
 	if len(t.errs) > 0 && !partial {
 		fmt.Printf("TRANSLATION FAILED: %s\n", strings.Join(t.refusals(), "; "))
@@ -580,7 +683,7 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	target := filepath.Join(dir, "recheck.vpr")
 	check(os.WriteFile(target, []byte(vpr), 0o644))
 	got := emitCert(backend, input, target, z3dir, want.Package.Path,
-		want.Package.Scope == "excerpt", paths, t, vpr, want.Prover.Args)
+		strings.HasPrefix(want.Package.Scope, "excerpt"), wantSafety, paths, t, vpr, want.Prover.Args)
 
 	if backend == "carbon" {
 		// One .vpr, two engines: Carbon's verdict must agree with the
@@ -595,7 +698,7 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 			return 1
 		}
 		fmt.Printf("backends agree (silicon record vs carbon): %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
-		return 0
+		return certExitCode(got.Result.Verdict)
 	}
 
 	if diffs := compareResults(want.Result, got.Result, skip); len(diffs) > 0 {
@@ -606,7 +709,7 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		return 1
 	}
 	fmt.Printf("reproduced: %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
-	return 0
+	return certExitCode(got.Result.Verdict)
 }
 
 // compareResults compares what the two runs claim, field by field, except

@@ -16,6 +16,9 @@ The short overview is in [README.md](../README.md).
 - [docs/specs.md](specs.md) — writing specifications, the ten shapes, and `speclib/` modules
 - [docs/language.md](language.md) — generated clause, module, and refusal reference
 - [docs/design.md](design.md) — translation pipeline, Viper encoding, and soundness rules
+- [docs/trust.md](trust.md) — written trust statement (TCB, assumptions, output lines, and pinning tests)
+- [docs/stability.md](stability.md) — core vs experimental CLI flags and verdict rules
+- [SECURITY.md](../SECURITY.md) — reporting wrong proofs, advisories, version bumps, and void certificates
 - [docs/coverage.md](coverage.md) — VM oracle coverage and the checked coverage block
 - [docs/backends.md](backends.md) — Silicon vs Carbon agreement table
 - [docs/wave-tiers.md](wave-tiers.md) — honest proof-depth classification across Waves 1–7
@@ -42,33 +45,33 @@ Read this before trusting an answer.
 Three corpora: `examples/gno.land/p` (libraries), `examples/gno.land/r` (realms), and `gnovm/stdlibs`. Annotated excerpts live under [`corpus/`](../corpus/), and zero-edit Wave 1–7 proofs live under [`examples/`](../examples/) (summarized in [docs/wave-tiers.md](wave-tiers.md)).
 
 Front-end rows (marked `checked`) are at gno corpus `7c0d7e340`; `sh scripts/check-readme.sh` re-derives them with `-report` and fails on any difference.
-Backend rows are stamped `94172c7`, not re-derived: only a `-check` measure reproduces them.
+Backend rows are stamped `e8177a4`, not re-derived: only a `-check` measure reproduces them.
 
 ```
                           p/ (libraries)  r/ (realms)     stdlibs
 packages                      94              58              50             checked
-  no refusals at all          72              44              26             checked
-  once callbacks bound        72              44              26             checked
+  no refusals at all          39              24              21             checked
+  once callbacks bound        39              24              21             checked
 files                        230             159             160             checked
   parsed                     230             159             160             checked
-  translated                 202  (87.8%)    143  (89.9%)    111  (69.4%)    checked
-functions                   1941            1227            1608             checked
-  translated                1886  (97.2%)   1193  (97.2%)   1377  (85.6%)    checked
+  translated                 137  (59.6%)     77  (48.4%)     96  (60.0%)    checked
+functions                   1859            1122            1601             checked
+  translated                1499  (80.6%)    835  (74.4%)   1213  (75.8%)    checked
 the backend, at the stamp (percentages are of that measure's own counts)
-  functions well-formed     1880  (99.7%)   1195 (100.0%)   1300  (94.4%)    `94172c7`
+  functions well-formed     1499 (100.0%)    834  (99.9%)   1136  (93.7%)    `e8177a4`
 files the backend accepts
-  verifies                    82              54              66             `94172c7`
-  fails for want of specs    120              89              45             `94172c7`
-  ill-typed (our fault)        0               0               0              `94172c7`
-  parse error (our fault)      0               0               0              `94172c7`
-  backend fault (our fault)    0               0               0              `94172c7`
-  internal fault (our fault)   0               0               0              `94172c7`
+  verifies                    77              43              62             `e8177a4`
+  fails for want of specs     60              33              33             `e8177a4`
+  ill-typed (our fault)        0               0               0             `e8177a4`
+  parse error (our fault)      0               0               1             `e8177a4`
+  backend fault (our fault)    0               1               0             `e8177a4`
+  internal fault (our fault)   0               0               0             `e8177a4`
 ```
 
 Inter-realm filetest agreement (`sh scripts/check-filetests.sh`, `oracle/FILETESTS`, with known-open VM loopholes tracked in `filetests/loopholes.txt`):
 
 ```
-filetests   agree 166 of 166 scored, disagree 0, other 207   of 373 rows (297 distinct files)   `7c0d7e340`
+filetests   agree 159 of 159 scored, disagree 0, other 214   of 373 rows (297 distinct files)   `7c0d7e340`
 ```
 
 `translated` only means Viper came out; **`well-formed`** means the backend accepted the file; neither means *verified* without a meaningful specification.

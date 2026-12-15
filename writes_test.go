@@ -119,43 +119,53 @@ func TestLaunderAssertionsAreRef(t *testing.T) {
 			continue
 		}
 		checked++
-		types := map[string]string{}
-		for _, m := range declTypeRe.FindAllStringSubmatch(vpr, -1) {
-			types[m[1]] = m[2]
+		// Resolve parameter and local types per Viper method so a parameter
+		// named `g: Obj_v` in one method does not shadow `g: Ref` in another.
+		blocks := strings.Split("\n"+vpr, "\nmethod ")
+		baseTypes := map[string]string{}
+		for _, m := range declTypeRe.FindAllStringSubmatch(blocks[0], -1) {
+			baseTypes[m[1]] = m[2]
 		}
-		// A parameter's type is declared in its method's signature, which
-		// the line regex above does not read (the T133 corpus landed calls
-		// that name one: zrealm_crossrealm19/20).
-		for _, m := range paramDeclRe.FindAllStringSubmatch(vpr, -1) {
-			for _, p := range splitParams(m[1]) {
-				name, typ, ok := strings.Cut(strings.TrimSpace(p), ":")
-				if ok {
-					if _, seen := types[strings.TrimSpace(name)]; !seen {
+		for bi, blk := range blocks {
+			if bi > 0 {
+				blk = "method " + blk
+			}
+			types := map[string]string{}
+			for k, v := range baseTypes {
+				types[k] = v
+			}
+			for _, m := range declTypeRe.FindAllStringSubmatch(blk, -1) {
+				types[m[1]] = m[2]
+			}
+			for _, m := range paramDeclRe.FindAllStringSubmatch(blk, -1) {
+				for _, p := range splitParams(m[1]) {
+					name, typ, ok := strings.Cut(strings.TrimSpace(p), ":")
+					if ok {
 						types[strings.TrimSpace(name)] = strings.TrimSpace(typ)
 					}
 				}
 			}
-		}
-		for _, m := range assertRlmRe.FindAllStringSubmatch(vpr, -1) {
-			asserts++
-			obj := m[1]
-			base := obj
-			if i := strings.IndexAny(obj, ".("); i >= 0 {
-				base = obj[:i]
-			}
-			typ, ok := types[base]
-			if !ok {
-				t.Errorf("%s: cannot resolve the rlm operand %s", f, obj)
-				continue
-			}
-			if strings.HasSuffix(obj, ".slice_arr") {
-				if !strings.HasPrefix(typ, "Seq[") {
-					t.Errorf("%s: rlm(%s) reads .slice_arr of %s, which is %s", f, obj, base, typ)
+			for _, m := range assertRlmRe.FindAllStringSubmatch(blk, -1) {
+				asserts++
+				obj := m[1]
+				base := obj
+				if i := strings.IndexAny(obj, ".("); i >= 0 {
+					base = obj[:i]
 				}
-				continue
-			}
-			if typ != "Ref" {
-				t.Errorf("%s: rlm(%s) where %s is %s, not Ref", f, obj, base, typ)
+				typ, ok := types[base]
+				if !ok {
+					t.Errorf("%s: cannot resolve the rlm operand %s", f, obj)
+					continue
+				}
+				if strings.HasSuffix(obj, ".slice_arr") {
+					if !strings.HasPrefix(typ, "Seq[") {
+						t.Errorf("%s: rlm(%s) reads .slice_arr of %s, which is %s", f, obj, base, typ)
+					}
+					continue
+				}
+				if typ != "Ref" {
+					t.Errorf("%s: rlm(%s) where %s is %s, not Ref", f, obj, base, typ)
+				}
 			}
 		}
 		for _, m := range guardedRlmRe.FindAllStringSubmatch(vpr, -1) {

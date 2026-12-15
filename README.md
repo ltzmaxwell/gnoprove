@@ -24,7 +24,7 @@ gnoprove -doctor
 ### 2. Instant Zero-Spec Scan, Sidecar Proofs, Mutation Strength & IDE LSP
 
 ```sh
-# 0. Instant (<50ms, zero-Docker, zero-spec) security & gas-DoS scan (CLI / -sarif / -output-json)
+# 0. Instant (zero-Docker, zero-spec) security & gas-DoS scan (CLI / -sarif / -output-json)
 gnoprove -scan path/to/pkg
 
 # 1. Generate a starter companion rules file (.spec.gno) for any .gno file or package (zero edits to source)
@@ -84,7 +84,7 @@ once deployed. That changes what a check should optimize for:
 Writing promises is work. That trade is worth making for contract code, and
 it gets cheaper as agents write more of the code and the promises with it.
 
-As of **`v0.6.0`+ (Wave 7)**, `gnoprove` ships **62 GnoVM-oracle-verified specification modules**, **automated mutation-strength testing (`-mutate`)**, **zero-edit sidecar proofs across 70 unmodified upstream `gnolang/gno` packages & realms (661 annotated / 670 source functions / 698 Viper methods — mechanically audited into 33 Tier 1, 25 Tier 2, and 12 Tier 3 suites; see [proof-depth breakdown](docs/wave-tiers.md))**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062**, and an MCP server (`cmd/gnoprove-mcp`).
+As of **`v0.6.0`+ (Wave 7)**, `gnoprove` ships **62 GnoVM-oracle-verified specification modules** (`speclib/`), **automated mutation-strength testing (`-mutate`)**, **zero-edit sidecar proofs across 70 unmodified upstream `gnolang/gno` packages & realms (`examples/gno.land/{p,r}` at `GNO_COMMIT`: 661 annotated / 670 source functions / 698 Viper methods — mechanically audited into 33 Tier 1, 25 Tier 2, and 12 Tier 3 suites; see [proof-depth breakdown](docs/wave-tiers.md))**, **whole Lean 4 mechanizations of GnoVM interrealm PRs #6495, #6580, and #6062 (`examples/lean-spike/`)**, and an MCP server (`cmd/gnoprove-mcp`). Every number on this page is re-derived by `scripts/check-readme.sh`.
 
 ## How gnoprove works
 
@@ -151,14 +151,14 @@ Assertion res0 == (addr == o.Ownable_owner) might not hold.
 The same files run on the real Gno VM. The proof and the machine must agree:
 the broken copy fails its VM test too.
 
-## Verified Upstream `gnolang/gno` Corpus — 70 Packages & Realms (661 Annotated / 670 Source Functions / 698 Viper Methods)
+## Verified Upstream `gnolang/gno` Corpus (`examples/gno.land/{p,r}`) — 70 Packages & Realms (661 Annotated / 670 Source Functions / 698 Viper Methods)
 
 Every wave below checks **10 unique, unmodified upstream `examples/gno.land/{p,r}` packages & realms** end-to-end on Silicon using out-of-band `-spec` sidecar files under `-strict-ai`, `-vacuity`, and `-auto-fold` (**zero edits to upstream `gnolang/gno`**, **0 findings**, **0 vacuity**).
 
 **What "verified" covers (mechanically audited via `go run scripts/audit_tiers.go -md` — full per-package table in [docs/wave-tiers.md](docs/wave-tiers.md)):**
 - **Tier 1 — Functional / Conservation / Access-Control (33 pkgs):** ≥ 60% functional specs and ≤ 15% `ensures true`, including exact token supply/balance/allowance conservation & third-party non-interference (`p/nt/grc20/v0`), RBAC & owner/pause state machines (`p/nt/accesscontrol/v0`, `p/nt/ownable/v0`, `p/nt/ownable2step/v0`, `p/nt/pausable/v0`), address-set & name-registry invariants (`p/{nt,moul}/addrset/v0`, `r/sys/names`), and exact value/formatter laws (`p/nt/seqid/v0`, `p/moul/once/v0`, `p/moul/txlink/v0`, `p/moul/helplink/v0`, `p/jeronimoalbi/mdform/v0`).
 - **Tier 2 — Mixed, Shape, Nil-Safety, Bounds & Framing (25 pkgs):** partial functional coverage, framing/nil-safety, or mixed suites with `ensures true` stubs on delegating/re-entering entrypoints — including `r/gnoland/wugnot` (`Deposit`/`Withdraw` prove conservation, `Transfer`/`Approve`/`TransferFrom` are `ensures true`), `r/demo/defi/foo20` (`Mint`/`Burn` prove owner check only, `Transfer`/`Approve`/`TransferFrom`/`Faucet` are `ensures true`), `r/nt/grc20reg/v0` (`Register`/`Get`/`MustGet` prove registry uniqueness, `Transfer`/`Approve`/`TransferFrom` are `ensures true`), `r/sys/namereg/v0`, `r/gnoland/blog`, `p/nt/fixed/v0` (42 functional + 17 `ensures true` helpers), `p/nt/markdown/sanitize/v0`, `p/onbloc/int256/v0` (non-nil/aliasing/framing, not bit-exact 256-bit arithmetic), and `r/gnoland/coins`.
-- **Tier 3 — Smoke / `ensures true` (12 pkgs):** ≥ 50% `ensures true` stubs checking clean translation, framing, and vacuity-checked satisfiability (`81` of `952` `ensures` clauses across all 70 specs are `ensures true`).
+- **Tier 3 — Smoke / `ensures true` (12 pkgs):** ≥ 50% `ensures true` stubs checking clean translation, framing, and vacuity-checked satisfiability (`81` of `661` annotated functions across all 70 specs carry only `ensures true`; total across all 661 annotated functions: `378` functional, `202` framing/shape-only, `81` `ensures true`, spanning `952` `ensures` clauses).
 
 | Wave | Targets | `p/` Libraries | `r/` Realms | Source Funcs (Annotated) | Viper Methods | Flagship Highlights |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -193,14 +193,14 @@ Checked with zero `sorry`s in CI (`.github/workflows/ci.yml`):
 | [grc721](docs/golden/grc721/README.md) | the read functions return the stored owner or approval, or the right error (8 of 8) | 4 |
 | [ownable](docs/golden/ownable/README.md) | the constructor stores the owner; the reads report it (4 of 4) | 5 |
 | [escrow](docs/golden/caught/README.md) | what the escrow holds always equals the sum of open deposits (4 of 4) | 4 |
-| [crossrealm](docs/golden/crossrealm/README.md) | realm A's rule holds whatever realm calls it; realm B cannot write A's data | 6 |
+| [crossrealm](docs/golden/crossrealm/README.md) | realm A's rule holds whatever realm calls it; realm B cannot write A's data (4 of 4) | 6 |
 
 Some golden cases also keep a copy that gnoprove says it *cannot* prove, to show where it stops.
 
 ## Notes
 
 - **Cross-package mutation soundness:** when a pointer, slice, or map is passed to a contract-less foreign function, gnoprove forgets reachable facts (or refuses unbounded reaches) rather than assuming no mutation.
-- **VM-tested specification library:** all **62** shipped modules under `speclib/` are tested on the real GnoVM via `scripts/check-premises.sh`, alongside 20 realm-soundness challenge oracles.
+- **VM-tested specification library:** all **62** shipped modules under `speclib/` are tested on the real GnoVM via `scripts/check-premises.sh`, alongside **20** realm-soundness challenge oracles under `oracle/realms/`.
 - The full list of limits: [What it does not promise](docs/details.md#what-it-does-not-promise).
 
 ## Quickstart (Audit, CI & AI Loop)
@@ -210,7 +210,7 @@ Some golden cases also keep a copy that gnoprove says it *cannot* prove, to show
 gnoprove -init .
 
 # 2. Run a full security audit (-verify -vacuity -strict-ai -auto-fold -counterexample)
-#    using a persistent warm Silicon container (~2.75x faster) + live GnoVM repro:
+#    using a persistent warm Silicon container + live GnoVM repro:
 gnoprove -audit -warm -output-json -repro-run path/to/realm.gno
 
 # 3. Emit SARIF 2.1.0 for GitHub Code Scanning / CI:

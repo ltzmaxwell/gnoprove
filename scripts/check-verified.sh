@@ -63,7 +63,7 @@ if [ "$CI_ONLY" = 1 ]; then
   for f in $GOOD_FILES $BROKEN_FILES; do
     base="$(basename "$f" .gno)"
     out="$TMP/${base}.json"
-    "$BIN" -strict-ai -auto-fold -output-json -o "$TMP/${base}.vpr" "$f" > "$out" 2>/dev/null
+    "$BIN" -strict-ai -auto-fold -output-json -o "$TMP/${base}.vpr" "$f" > "$out" 2>/dev/null || true
     grep -q '"verdict": "translated"' "$out" || { echo "FAIL [translate]: $f"; cat "$out"; exit 1; }
   done
   echo "check-verified (-ci): all 26 templates & mutants translated cleanly under -strict-ai -auto-fold."
@@ -94,4 +94,4 @@ grep -q '"version": "2.1.0"' "$TMP/ok.sarif" || { echo "FAIL [sarif]: bad versio
 echo "PASS [sarif]:    examples/verified/vault/vault.gno"
 
 "$BIN" -warm-stop >/dev/null 2>&1 || true
-echo "check-verified: all 12 templates verified, all 12 security mutants caught, SARIF ok."
+echo "check-verified: all 13 templates verified, all 13 security mutants caught, SARIF ok."

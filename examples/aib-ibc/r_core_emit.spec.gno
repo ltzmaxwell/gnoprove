@@ -2,11 +2,14 @@
 // (unmodified All in Bits IBC core anti-forgery event-emission proxy gates,
 // allinbits/gno-realms@60d6e5f).
 //
-// Proves Tier 1 anti-spoofing proxy-realm access control across all 11 exported
-// Emit* entrypoints:
-//   - Every Emit* entrypoint enforces rlm.PkgPath() == corePkgPath via
-//     assertProxyRealm(0, rlm), guaranteeing no foreign realm can forge IBC
-//     events under gno.land/r/aib/ibc/core's package path.
+// Proves proxy-realm gate invocation across all 11 exported Emit* entrypoints,
+// CONDITIONAL ON THE ASSUMED CONTRACT OF sibling assertProxyRealm
+// (speclib/aib/core_emit_deps.spec, defined in upgrade.gno:152-156):
+//   - Every Emit* entrypoint establishes rlm.PkgPath() == corePkgPath by
+//     calling assertProxyRealm(0, rlm).
+//   - NOT PROVED here: the body of assertProxyRealm itself (in upgrade.gno).
+//     Emptying assertProxyRealm's body in upgrade.gno still verifies emit.gno
+//     in single-file mode because its contract is an unchecked premise.
 package core
 
 // @ use "aib/core_emit_deps"

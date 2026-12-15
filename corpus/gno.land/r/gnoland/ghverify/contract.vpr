@@ -2216,7 +2216,11 @@ method RequestVerification(cur: Ref, githubHandle: Seq[Int])
 // a function literal, lifted out of ghverify
 method lit1(fval: Ref, handle: Seq[Int], address_XXX: Ref) returns (res0: Bool)
   requires ClosureEnv(fval) && closureTag(fval) == 1
+  requires acc(globals().glob_addressToHandleMap) && acc(globals().glob_handleToAddressMap)
+  requires acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap))
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_addressToHandleMap) && acc(globals().glob_handleToAddressMap)
+  ensures  acc(BTree(globals().glob_handleToAddressMap)) && acc(BTree(globals().glob_addressToHandleMap))
 {
   unfold ClosureEnv(fval)
   if (fval.lit1_env_appendComma.ptr_Bool) {

@@ -455,13 +455,13 @@ method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
   ensures |res0| >= 0
 
 method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
 
 method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
 
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
 function strings_Builder_String(b: Ref): Seq[Int]
   ensures |result| >= 0
@@ -582,60 +582,62 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l282(sk, i) } opqP_opq_l282(sk, i) >= none }
   function opqP_opq_l292(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l292(sk, i) } opqP_opq_l292(sk, i) >= none }
-  function opqP_opq_l302(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l302(sk, i) } opqP_opq_l302(sk, i) >= none }
-  function opqP_opq_l330(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l330(sk, i) } opqP_opq_l330(sk, i) >= none }
-  function opqP_opq_l339(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l339(sk, i) } opqP_opq_l339(sk, i) >= none }
-  function opqP_opq_l366(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l366(sk, i) } opqP_opq_l366(sk, i) >= none }
+  function opqP_opq_l298(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l298(sk, i) } opqP_opq_l298(sk, i) >= none }
+  function opqP_opq_l308(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l308(sk, i) } opqP_opq_l308(sk, i) >= none }
+  function opqP_opq_l336(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l336(sk, i) } opqP_opq_l336(sk, i) >= none }
+  function opqP_opq_l345(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l345(sk, i) } opqP_opq_l345(sk, i) >= none }
   function opqP_opq_l372(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l372(sk, i) } opqP_opq_l372(sk, i) >= none }
   function opqP_opq_l378(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l378(sk, i) } opqP_opq_l378(sk, i) >= none }
-  function opqP_opq_l395(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l395(sk, i) } opqP_opq_l395(sk, i) >= none }
+  function opqP_opq_l384(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l384(sk, i) } opqP_opq_l384(sk, i) >= none }
   function opqP_opq_l401(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l401(sk, i) } opqP_opq_l401(sk, i) >= none }
   function opqP_opq_l407(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l407(sk, i) } opqP_opq_l407(sk, i) >= none }
-  function opqP_opq_l462(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l462(sk, i) } opqP_opq_l462(sk, i) >= none }
+  function opqP_opq_l413(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l413(sk, i) } opqP_opq_l413(sk, i) >= none }
   function opqP_opq_l468(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l468(sk, i) } opqP_opq_l468(sk, i) >= none }
   function opqP_opq_l474(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l474(sk, i) } opqP_opq_l474(sk, i) >= none }
   function opqP_opq_l480(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l480(sk, i) } opqP_opq_l480(sk, i) >= none }
-  function opqP_opq_l497(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l497(sk, i) } opqP_opq_l497(sk, i) >= none }
+  function opqP_opq_l486(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l486(sk, i) } opqP_opq_l486(sk, i) >= none }
   function opqP_opq_l503(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l503(sk, i) } opqP_opq_l503(sk, i) >= none }
   function opqP_opq_l509(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l509(sk, i) } opqP_opq_l509(sk, i) >= none }
   function opqP_opq_l515(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l515(sk, i) } opqP_opq_l515(sk, i) >= none }
-  function opqP_opq_l560(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l560(sk, i) } opqP_opq_l560(sk, i) >= none }
+  function opqP_opq_l521(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l521(sk, i) } opqP_opq_l521(sk, i) >= none }
   function opqP_opq_l566(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l566(sk, i) } opqP_opq_l566(sk, i) >= none }
   function opqP_opq_l572(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l572(sk, i) } opqP_opq_l572(sk, i) >= none }
   function opqP_opq_l578(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l578(sk, i) } opqP_opq_l578(sk, i) >= none }
-  function opqP_opq_l596(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l596(sk, i) } opqP_opq_l596(sk, i) >= none }
-  function opqP_opq_l611(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l611(sk, i) } opqP_opq_l611(sk, i) >= none }
-  function opqP_opq_l621(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l621(sk, i) } opqP_opq_l621(sk, i) >= none }
-  function opqP_opq_l635(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l635(sk, i) } opqP_opq_l635(sk, i) >= none }
-  function opqP_opq_l650(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l650(sk, i) } opqP_opq_l650(sk, i) >= none }
+  function opqP_opq_l584(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l584(sk, i) } opqP_opq_l584(sk, i) >= none }
+  function opqP_opq_l602(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l602(sk, i) } opqP_opq_l602(sk, i) >= none }
+  function opqP_opq_l617(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l617(sk, i) } opqP_opq_l617(sk, i) >= none }
+  function opqP_opq_l627(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l627(sk, i) } opqP_opq_l627(sk, i) >= none }
+  function opqP_opq_l641(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l641(sk, i) } opqP_opq_l641(sk, i) >= none }
   function opqP_opq_l656(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l656(sk, i) } opqP_opq_l656(sk, i) >= none }
+  function opqP_opq_l662(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l662(sk, i) } opqP_opq_l662(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1775,8 +1777,8 @@ method Permissions_RoleExists(ps: Permissions_v, r: Seq[Int]) returns (res0: Boo
       exhale (opqh223 != null ==> (forall hq39: Int :: { aloc(opqh223, hq39) } opqh224 <= hq39 && hq39 < opqh224 + opqh226 ==> acc(aloc(opqh223, hq39).elem_Int, opqP_opq_l228(opqs228, hq39)))) // opaque call: only private locals keep their facts
       inhale (opqh223 != null ==> (forall hq39: Int :: { aloc(opqh223, hq39) } opqh224 <= hq39 && hq39 < opqh224 + opqh226 ==> acc(aloc(opqh223, hq39).elem_Int, opqP_opq_l228(opqs228, hq39))))
     } else {
-      exhale (ps.Permissions_v_public != null ==> (forall hq39: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq39) } ps.Permissions_v_public.slice_off <= hq39 && hq39 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq39).elem_Int))) // opaque call: only private locals keep their facts
-      inhale (ps.Permissions_v_public != null ==> (forall hq39: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq39) } ps.Permissions_v_public.slice_off <= hq39 && hq39 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq39).elem_Int)))
+      exhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq39: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq39) } ps.Permissions_v_public.slice_off <= hq39 && hq39 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq39).elem_Int))) // opaque call: only private locals keep their facts
+      inhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq39: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq39) } ps.Permissions_v_public.slice_off <= hq39 && hq39 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq39).elem_Int)))
     }
     held229 := perm(ps.Permissions_v_validators.bptree_BPTree_root)
     exhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held229) // opaque call: only private locals keep their facts
@@ -1857,8 +1859,8 @@ method Permissions_GetUserRoles(ps: Permissions_v, user: Seq[Int]) returns (res0
     exhale (opqh233 != null ==> (forall hq41: Int :: { aloc(opqh233, hq41) } opqh234 <= hq41 && hq41 < opqh234 + opqh236 ==> acc(aloc(opqh233, hq41).elem_Int, opqP_opq_l238(opqs238, hq41)))) // opaque call: only private locals keep their facts
     inhale (opqh233 != null ==> (forall hq41: Int :: { aloc(opqh233, hq41) } opqh234 <= hq41 && hq41 < opqh234 + opqh236 ==> acc(aloc(opqh233, hq41).elem_Int, opqP_opq_l238(opqs238, hq41))))
   } else {
-    exhale (ps.Permissions_v_public != null ==> (forall hq41: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq41) } ps.Permissions_v_public.slice_off <= hq41 && hq41 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq41).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (ps.Permissions_v_public != null ==> (forall hq41: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq41) } ps.Permissions_v_public.slice_off <= hq41 && hq41 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq41).elem_Int)))
+    exhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq41: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq41) } ps.Permissions_v_public.slice_off <= hq41 && hq41 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq41).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq41: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq41) } ps.Permissions_v_public.slice_off <= hq41 && hq41 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq41).elem_Int)))
   }
   held239 := perm(ps.Permissions_v_validators.bptree_BPTree_root)
   exhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held239) // opaque call: only private locals keep their facts
@@ -2009,8 +2011,8 @@ method Permissions_HasRole(ps: Permissions_v, user: Seq[Int], r: Seq[Int]) retur
     exhale (opqh257 != null ==> (forall hq45: Int :: { aloc(opqh257, hq45) } opqh258 <= hq45 && hq45 < opqh258 + opqh260 ==> acc(aloc(opqh257, hq45).elem_Int, opqP_opq_l262(opqs262, hq45)))) // opaque call: only private locals keep their facts
     inhale (opqh257 != null ==> (forall hq45: Int :: { aloc(opqh257, hq45) } opqh258 <= hq45 && hq45 < opqh258 + opqh260 ==> acc(aloc(opqh257, hq45).elem_Int, opqP_opq_l262(opqs262, hq45))))
   } else {
-    exhale (ps.Permissions_v_public != null ==> (forall hq45: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq45) } ps.Permissions_v_public.slice_off <= hq45 && hq45 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq45).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (ps.Permissions_v_public != null ==> (forall hq45: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq45) } ps.Permissions_v_public.slice_off <= hq45 && hq45 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq45).elem_Int)))
+    exhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq45: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq45) } ps.Permissions_v_public.slice_off <= hq45 && hq45 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq45).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq45: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq45) } ps.Permissions_v_public.slice_off <= hq45 && hq45 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq45).elem_Int)))
   }
   held263 := perm(ps.Permissions_v_validators.bptree_BPTree_root)
   exhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held263) // opaque call: only private locals keep their facts
@@ -2061,8 +2063,8 @@ method Permissions_HasRole(ps: Permissions_v, user: Seq[Int], r: Seq[Int]) retur
     exhale (opqh267 != null ==> (forall hq47: Int :: { aloc(opqh267, hq47) } opqh268 <= hq47 && hq47 < opqh268 + opqh270 ==> acc(aloc(opqh267, hq47).elem_Int, opqP_opq_l272(opqs272, hq47)))) // opaque call: only private locals keep their facts
     inhale (opqh267 != null ==> (forall hq47: Int :: { aloc(opqh267, hq47) } opqh268 <= hq47 && hq47 < opqh268 + opqh270 ==> acc(aloc(opqh267, hq47).elem_Int, opqP_opq_l272(opqs272, hq47))))
   } else {
-    exhale (ps.Permissions_v_public != null ==> (forall hq47: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq47) } ps.Permissions_v_public.slice_off <= hq47 && hq47 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq47).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (ps.Permissions_v_public != null ==> (forall hq47: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq47) } ps.Permissions_v_public.slice_off <= hq47 && hq47 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq47).elem_Int)))
+    exhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq47: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq47) } ps.Permissions_v_public.slice_off <= hq47 && hq47 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq47).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq47: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq47) } ps.Permissions_v_public.slice_off <= hq47 && hq47 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq47).elem_Int)))
   }
   held273 := perm(ps.Permissions_v_validators.bptree_BPTree_root)
   exhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held273) // opaque call: only private locals keep their facts
@@ -2109,8 +2111,8 @@ method Permissions_HasRole(ps: Permissions_v, user: Seq[Int], r: Seq[Int]) retur
     exhale (opqh277 != null ==> (forall hq49: Int :: { aloc(opqh277, hq49) } opqh278 <= hq49 && hq49 < opqh278 + opqh280 ==> acc(aloc(opqh277, hq49).elem_Int, opqP_opq_l282(opqs282, hq49)))) // opaque call: only private locals keep their facts
     inhale (opqh277 != null ==> (forall hq49: Int :: { aloc(opqh277, hq49) } opqh278 <= hq49 && hq49 < opqh278 + opqh280 ==> acc(aloc(opqh277, hq49).elem_Int, opqP_opq_l282(opqs282, hq49))))
   } else {
-    exhale (ps.Permissions_v_public != null ==> (forall hq49: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq49) } ps.Permissions_v_public.slice_off <= hq49 && hq49 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq49).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (ps.Permissions_v_public != null ==> (forall hq49: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq49) } ps.Permissions_v_public.slice_off <= hq49 && hq49 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq49).elem_Int)))
+    exhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq49: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq49) } ps.Permissions_v_public.slice_off <= hq49 && hq49 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq49).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq49: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq49) } ps.Permissions_v_public.slice_off <= hq49 && hq49 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq49).elem_Int)))
   }
   held283 := perm(ps.Permissions_v_validators.bptree_BPTree_root)
   exhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held283) // opaque call: only private locals keep their facts
@@ -2136,229 +2138,229 @@ method Permissions_RemoveUser(ps: Ref, user: Seq[Int]) returns (res0: Bool)
   ensures acc(ps.Permissions_group, 1/2)
   ensures res0 == groups_Group_RemoveFromAll(ps.Permissions_group, user)
 {
-  var tmp587: Bool
-  var tmp588: Ref
-  var tmp589: Ref
-  var held590: Perm
-  var opqh591: Ref
-  var opqh592: Int
-  var opqh593: Int
-  var opqh594: Int
-  var opqg595: Bool
-  var opqs596: Ref
-  var held597: Perm
-  var held598: Perm
-  var held599: Perm
-  var held600: Perm
-  var held601: Perm
-  var held602: Perm
+  var tmp593: Bool
+  var tmp594: Ref
+  var tmp595: Ref
+  var held596: Perm
+  var opqh597: Ref
+  var opqh598: Int
+  var opqh599: Int
+  var opqh600: Int
+  var opqg601: Bool
+  var opqs602: Ref
   var held603: Perm
   var held604: Perm
-  tmp587 := groups_Group_RemoveFromAll(ps.Permissions_group, user)
+  var held605: Perm
+  var held606: Perm
+  var held607: Perm
+  var held608: Perm
+  var held609: Perm
+  var held610: Perm
+  tmp593 := groups_Group_RemoveFromAll(ps.Permissions_group, user)
   if (perm(ps.Permissions_public) > none) {
-    tmp588 := ps.Permissions_public
+    tmp594 := ps.Permissions_public
   } else {
-    tmp588 := null
+    tmp594 := null
   }
   if (perm(ps.Permissions_validators) > none) {
-    tmp589 := ps.Permissions_validators
+    tmp595 := ps.Permissions_validators
   } else {
-    tmp589 := null
+    tmp595 := null
   }
   slot_reentry()
-  held590 := perm(ps.Permissions_group)
-  exhale acc(ps.Permissions_group, held590) // a call through an interface can re-enter and change this
-  inhale acc(ps.Permissions_group, held590)
-  if (tmp588 != null) {
-    if (perm(tmp588.slice_arr) > none && perm(tmp588.slice_off) > none && perm(tmp588.slice_len) > none && perm(tmp588.slice_cap) > none) {
-      opqg595 := true
-      opqh591 := tmp588.slice_arr
-      opqh592 := tmp588.slice_off
-      opqh593 := tmp588.slice_len
-      opqh594 := tmp588.slice_cap
+  held596 := perm(ps.Permissions_group)
+  exhale acc(ps.Permissions_group, held596) // a call through an interface can re-enter and change this
+  inhale acc(ps.Permissions_group, held596)
+  if (tmp594 != null) {
+    if (perm(tmp594.slice_arr) > none && perm(tmp594.slice_off) > none && perm(tmp594.slice_len) > none && perm(tmp594.slice_cap) > none) {
+      opqg601 := true
+      opqh597 := tmp594.slice_arr
+      opqh598 := tmp594.slice_off
+      opqh599 := tmp594.slice_len
+      opqh600 := tmp594.slice_cap
     } else {
-      opqg595 := false
-      opqh591 := null
-      opqh592 := 0
-      opqh593 := 0
-      opqh594 := 0
+      opqg601 := false
+      opqh597 := null
+      opqh598 := 0
+      opqh599 := 0
+      opqh600 := 0
     }
   } else {
-    opqg595 := false
-    opqh591 := null
-    opqh592 := 0
-    opqh593 := 0
-    opqh594 := 0
+    opqg601 := false
+    opqh597 := null
+    opqh598 := 0
+    opqh599 := 0
+    opqh600 := 0
   }
-  opqs596 := new()
-  if (opqg595) {
-    inhale (tmp588 != null ==> (forall hq159: Int :: { aloc(opqh591, hq159) } opqh592 <= hq159 && hq159 < opqh592 + opqh594 ==> opqP_opq_l596(opqs596, hq159) == perm(aloc(opqh591, hq159).elem_Int)))
-    label opq_l596 // opaque call: only private locals keep their facts
-    exhale (tmp588 != null ==> (forall hq159: Int :: { aloc(opqh591, hq159) } opqh592 <= hq159 && hq159 < opqh592 + opqh594 ==> acc(aloc(opqh591, hq159).elem_Int, opqP_opq_l596(opqs596, hq159)))) // opaque call: only private locals keep their facts
-    inhale (tmp588 != null ==> (forall hq159: Int :: { aloc(opqh591, hq159) } opqh592 <= hq159 && hq159 < opqh592 + opqh594 ==> acc(aloc(opqh591, hq159).elem_Int, opqP_opq_l596(opqs596, hq159))))
+  opqs602 := new()
+  if (opqg601) {
+    inhale (tmp594 != null ==> (forall hq159: Int :: { aloc(opqh597, hq159) } opqh598 <= hq159 && hq159 < opqh598 + opqh600 ==> opqP_opq_l602(opqs602, hq159) == perm(aloc(opqh597, hq159).elem_Int)))
+    label opq_l602 // opaque call: only private locals keep their facts
+    exhale (tmp594 != null ==> (forall hq159: Int :: { aloc(opqh597, hq159) } opqh598 <= hq159 && hq159 < opqh598 + opqh600 ==> acc(aloc(opqh597, hq159).elem_Int, opqP_opq_l602(opqs602, hq159)))) // opaque call: only private locals keep their facts
+    inhale (tmp594 != null ==> (forall hq159: Int :: { aloc(opqh597, hq159) } opqh598 <= hq159 && hq159 < opqh598 + opqh600 ==> acc(aloc(opqh597, hq159).elem_Int, opqP_opq_l602(opqs602, hq159))))
   } else {
-    exhale (tmp588 != null ==> (forall hq159: Int :: { aloc(tmp588.slice_arr, hq159) } tmp588.slice_off <= hq159 && hq159 < tmp588.slice_off + tmp588.slice_cap ==> acc(aloc(tmp588.slice_arr, hq159).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (tmp588 != null ==> (forall hq159: Int :: { aloc(tmp588.slice_arr, hq159) } tmp588.slice_off <= hq159 && hq159 < tmp588.slice_off + tmp588.slice_cap ==> acc(aloc(tmp588.slice_arr, hq159).elem_Int)))
+    exhale (tmp594 != null ==> (forall hq159: Int :: { aloc(tmp594.slice_arr, hq159) } tmp594.slice_off <= hq159 && hq159 < tmp594.slice_off + tmp594.slice_cap ==> acc(aloc(tmp594.slice_arr, hq159).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (tmp594 != null ==> (forall hq159: Int :: { aloc(tmp594.slice_arr, hq159) } tmp594.slice_off <= hq159 && hq159 < tmp594.slice_off + tmp594.slice_cap ==> acc(aloc(tmp594.slice_arr, hq159).elem_Int)))
   }
-  held597 := perm(ps.Permissions_superRole)
-  exhale acc(ps.Permissions_superRole, held597) // opaque call: only private locals keep their facts
-  inhale acc(ps.Permissions_superRole, held597)
-  held598 := perm(ps.Permissions_group)
-  exhale acc(ps.Permissions_group, held598) // opaque call: only private locals keep their facts
-  inhale acc(ps.Permissions_group, held598)
-  held599 := perm(ps.Permissions_public)
-  exhale acc(ps.Permissions_public, held599) // opaque call: only private locals keep their facts
-  inhale acc(ps.Permissions_public, held599)
-  held600 := perm(ps.Permissions_validators)
-  exhale acc(ps.Permissions_validators, held600) // opaque call: only private locals keep their facts
-  inhale acc(ps.Permissions_validators, held600)
-  held601 := perm(tmp589.bptree_BPTree_root)
-  exhale acc(tmp589.bptree_BPTree_root, held601) // opaque call: only private locals keep their facts
-  inhale acc(tmp589.bptree_BPTree_root, held601)
-  held602 := perm(tmp589.bptree_BPTree_size)
-  exhale acc(tmp589.bptree_BPTree_size, held602) // opaque call: only private locals keep their facts
-  inhale acc(tmp589.bptree_BPTree_size, held602)
-  held603 := perm(tmp589.bptree_BPTree_fanout)
-  exhale acc(tmp589.bptree_BPTree_fanout, held603) // opaque call: only private locals keep their facts
-  inhale acc(tmp589.bptree_BPTree_fanout, held603)
-  held604 := perm(ps.Permissions_singleUserRole)
-  exhale acc(ps.Permissions_singleUserRole, held604) // opaque call: only private locals keep their facts
-  inhale acc(ps.Permissions_singleUserRole, held604)
+  held603 := perm(ps.Permissions_superRole)
+  exhale acc(ps.Permissions_superRole, held603) // opaque call: only private locals keep their facts
+  inhale acc(ps.Permissions_superRole, held603)
+  held604 := perm(ps.Permissions_group)
+  exhale acc(ps.Permissions_group, held604) // opaque call: only private locals keep their facts
+  inhale acc(ps.Permissions_group, held604)
+  held605 := perm(ps.Permissions_public)
+  exhale acc(ps.Permissions_public, held605) // opaque call: only private locals keep their facts
+  inhale acc(ps.Permissions_public, held605)
+  held606 := perm(ps.Permissions_validators)
+  exhale acc(ps.Permissions_validators, held606) // opaque call: only private locals keep their facts
+  inhale acc(ps.Permissions_validators, held606)
+  held607 := perm(tmp595.bptree_BPTree_root)
+  exhale acc(tmp595.bptree_BPTree_root, held607) // opaque call: only private locals keep their facts
+  inhale acc(tmp595.bptree_BPTree_root, held607)
+  held608 := perm(tmp595.bptree_BPTree_size)
+  exhale acc(tmp595.bptree_BPTree_size, held608) // opaque call: only private locals keep their facts
+  inhale acc(tmp595.bptree_BPTree_size, held608)
+  held609 := perm(tmp595.bptree_BPTree_fanout)
+  exhale acc(tmp595.bptree_BPTree_fanout, held609) // opaque call: only private locals keep their facts
+  inhale acc(tmp595.bptree_BPTree_fanout, held609)
+  held610 := perm(ps.Permissions_singleUserRole)
+  exhale acc(ps.Permissions_singleUserRole, held610) // opaque call: only private locals keep their facts
+  inhale acc(ps.Permissions_singleUserRole, held610)
   label opq_w23
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w23](perm(BTree(opq_q0))))
   label opq_w24
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
-  res0 := tmp587
+  res0 := tmp593
 }
 
 method Permissions_HasUser(ps: Permissions_v, user: Seq[Int]) returns (res0: Bool)
   ensures res0 == groups_Group_Has(ps.Permissions_v_group, user)
 {
-  var tmp605: Bool
-  var opqh606: Ref
-  var opqh607: Int
-  var opqh608: Int
-  var opqh609: Int
-  var opqg610: Bool
-  var opqs611: Ref
-  var held612: Perm
-  var held613: Perm
-  var held614: Perm
-  tmp605 := groups_Group_Has(ps.Permissions_v_group, user)
+  var tmp611: Bool
+  var opqh612: Ref
+  var opqh613: Int
+  var opqh614: Int
+  var opqh615: Int
+  var opqg616: Bool
+  var opqs617: Ref
+  var held618: Perm
+  var held619: Perm
+  var held620: Perm
+  tmp611 := groups_Group_Has(ps.Permissions_v_group, user)
   slot_reentry()
   if (ps.Permissions_v_public != null) {
     if (perm(ps.Permissions_v_public.slice_arr) > none && perm(ps.Permissions_v_public.slice_off) > none && perm(ps.Permissions_v_public.slice_len) > none && perm(ps.Permissions_v_public.slice_cap) > none) {
-      opqg610 := true
-      opqh606 := ps.Permissions_v_public.slice_arr
-      opqh607 := ps.Permissions_v_public.slice_off
-      opqh608 := ps.Permissions_v_public.slice_len
-      opqh609 := ps.Permissions_v_public.slice_cap
+      opqg616 := true
+      opqh612 := ps.Permissions_v_public.slice_arr
+      opqh613 := ps.Permissions_v_public.slice_off
+      opqh614 := ps.Permissions_v_public.slice_len
+      opqh615 := ps.Permissions_v_public.slice_cap
     } else {
-      opqg610 := false
-      opqh606 := null
-      opqh607 := 0
-      opqh608 := 0
-      opqh609 := 0
+      opqg616 := false
+      opqh612 := null
+      opqh613 := 0
+      opqh614 := 0
+      opqh615 := 0
     }
   } else {
-    opqg610 := false
-    opqh606 := null
-    opqh607 := 0
-    opqh608 := 0
-    opqh609 := 0
+    opqg616 := false
+    opqh612 := null
+    opqh613 := 0
+    opqh614 := 0
+    opqh615 := 0
   }
-  opqs611 := new()
-  if (opqg610) {
-    inhale (opqh606 != null ==> (forall hq161: Int :: { aloc(opqh606, hq161) } opqh607 <= hq161 && hq161 < opqh607 + opqh609 ==> opqP_opq_l611(opqs611, hq161) == perm(aloc(opqh606, hq161).elem_Int)))
-    label opq_l611 // opaque call: only private locals keep their facts
-    exhale (opqh606 != null ==> (forall hq161: Int :: { aloc(opqh606, hq161) } opqh607 <= hq161 && hq161 < opqh607 + opqh609 ==> acc(aloc(opqh606, hq161).elem_Int, opqP_opq_l611(opqs611, hq161)))) // opaque call: only private locals keep their facts
-    inhale (opqh606 != null ==> (forall hq161: Int :: { aloc(opqh606, hq161) } opqh607 <= hq161 && hq161 < opqh607 + opqh609 ==> acc(aloc(opqh606, hq161).elem_Int, opqP_opq_l611(opqs611, hq161))))
+  opqs617 := new()
+  if (opqg616) {
+    inhale (opqh612 != null ==> (forall hq161: Int :: { aloc(opqh612, hq161) } opqh613 <= hq161 && hq161 < opqh613 + opqh615 ==> opqP_opq_l617(opqs617, hq161) == perm(aloc(opqh612, hq161).elem_Int)))
+    label opq_l617 // opaque call: only private locals keep their facts
+    exhale (opqh612 != null ==> (forall hq161: Int :: { aloc(opqh612, hq161) } opqh613 <= hq161 && hq161 < opqh613 + opqh615 ==> acc(aloc(opqh612, hq161).elem_Int, opqP_opq_l617(opqs617, hq161)))) // opaque call: only private locals keep their facts
+    inhale (opqh612 != null ==> (forall hq161: Int :: { aloc(opqh612, hq161) } opqh613 <= hq161 && hq161 < opqh613 + opqh615 ==> acc(aloc(opqh612, hq161).elem_Int, opqP_opq_l617(opqs617, hq161))))
   } else {
-    exhale (ps.Permissions_v_public != null ==> (forall hq161: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq161) } ps.Permissions_v_public.slice_off <= hq161 && hq161 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq161).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (ps.Permissions_v_public != null ==> (forall hq161: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq161) } ps.Permissions_v_public.slice_off <= hq161 && hq161 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq161).elem_Int)))
+    exhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq161: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq161) } ps.Permissions_v_public.slice_off <= hq161 && hq161 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq161).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq161: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq161) } ps.Permissions_v_public.slice_off <= hq161 && hq161 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq161).elem_Int)))
   }
-  held612 := perm(ps.Permissions_v_validators.bptree_BPTree_root)
-  exhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held612) // opaque call: only private locals keep their facts
-  inhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held612)
-  held613 := perm(ps.Permissions_v_validators.bptree_BPTree_size)
-  exhale acc(ps.Permissions_v_validators.bptree_BPTree_size, held613) // opaque call: only private locals keep their facts
-  inhale acc(ps.Permissions_v_validators.bptree_BPTree_size, held613)
-  held614 := perm(ps.Permissions_v_validators.bptree_BPTree_fanout)
-  exhale acc(ps.Permissions_v_validators.bptree_BPTree_fanout, held614) // opaque call: only private locals keep their facts
-  inhale acc(ps.Permissions_v_validators.bptree_BPTree_fanout, held614)
+  held618 := perm(ps.Permissions_v_validators.bptree_BPTree_root)
+  exhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held618) // opaque call: only private locals keep their facts
+  inhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held618)
+  held619 := perm(ps.Permissions_v_validators.bptree_BPTree_size)
+  exhale acc(ps.Permissions_v_validators.bptree_BPTree_size, held619) // opaque call: only private locals keep their facts
+  inhale acc(ps.Permissions_v_validators.bptree_BPTree_size, held619)
+  held620 := perm(ps.Permissions_v_validators.bptree_BPTree_fanout)
+  exhale acc(ps.Permissions_v_validators.bptree_BPTree_fanout, held620) // opaque call: only private locals keep their facts
+  inhale acc(ps.Permissions_v_validators.bptree_BPTree_fanout, held620)
   label opq_w25
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w25](perm(BTree(opq_q0))))
   label opq_w26
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w26](perm(ClosureEnv(opq_q0))))
-  res0 := tmp605
+  res0 := tmp611
 }
 
 method Permissions_UsersCount(ps: Permissions_v) returns (res0: Int)
   ensures res0 == groups_Group_Size(ps.Permissions_v_group)
 {
-  var tmp615: Int
-  var opqh616: Ref
-  var opqh617: Int
-  var opqh618: Int
-  var opqh619: Int
-  var opqg620: Bool
-  var opqs621: Ref
-  var held622: Perm
-  var held623: Perm
-  var held624: Perm
-  tmp615 := groups_Group_Size(ps.Permissions_v_group)
+  var tmp621: Int
+  var opqh622: Ref
+  var opqh623: Int
+  var opqh624: Int
+  var opqh625: Int
+  var opqg626: Bool
+  var opqs627: Ref
+  var held628: Perm
+  var held629: Perm
+  var held630: Perm
+  tmp621 := groups_Group_Size(ps.Permissions_v_group)
   slot_reentry()
   if (ps.Permissions_v_public != null) {
     if (perm(ps.Permissions_v_public.slice_arr) > none && perm(ps.Permissions_v_public.slice_off) > none && perm(ps.Permissions_v_public.slice_len) > none && perm(ps.Permissions_v_public.slice_cap) > none) {
-      opqg620 := true
-      opqh616 := ps.Permissions_v_public.slice_arr
-      opqh617 := ps.Permissions_v_public.slice_off
-      opqh618 := ps.Permissions_v_public.slice_len
-      opqh619 := ps.Permissions_v_public.slice_cap
+      opqg626 := true
+      opqh622 := ps.Permissions_v_public.slice_arr
+      opqh623 := ps.Permissions_v_public.slice_off
+      opqh624 := ps.Permissions_v_public.slice_len
+      opqh625 := ps.Permissions_v_public.slice_cap
     } else {
-      opqg620 := false
-      opqh616 := null
-      opqh617 := 0
-      opqh618 := 0
-      opqh619 := 0
+      opqg626 := false
+      opqh622 := null
+      opqh623 := 0
+      opqh624 := 0
+      opqh625 := 0
     }
   } else {
-    opqg620 := false
-    opqh616 := null
-    opqh617 := 0
-    opqh618 := 0
-    opqh619 := 0
+    opqg626 := false
+    opqh622 := null
+    opqh623 := 0
+    opqh624 := 0
+    opqh625 := 0
   }
-  opqs621 := new()
-  if (opqg620) {
-    inhale (opqh616 != null ==> (forall hq163: Int :: { aloc(opqh616, hq163) } opqh617 <= hq163 && hq163 < opqh617 + opqh619 ==> opqP_opq_l621(opqs621, hq163) == perm(aloc(opqh616, hq163).elem_Int)))
-    label opq_l621 // opaque call: only private locals keep their facts
-    exhale (opqh616 != null ==> (forall hq163: Int :: { aloc(opqh616, hq163) } opqh617 <= hq163 && hq163 < opqh617 + opqh619 ==> acc(aloc(opqh616, hq163).elem_Int, opqP_opq_l621(opqs621, hq163)))) // opaque call: only private locals keep their facts
-    inhale (opqh616 != null ==> (forall hq163: Int :: { aloc(opqh616, hq163) } opqh617 <= hq163 && hq163 < opqh617 + opqh619 ==> acc(aloc(opqh616, hq163).elem_Int, opqP_opq_l621(opqs621, hq163))))
+  opqs627 := new()
+  if (opqg626) {
+    inhale (opqh622 != null ==> (forall hq163: Int :: { aloc(opqh622, hq163) } opqh623 <= hq163 && hq163 < opqh623 + opqh625 ==> opqP_opq_l627(opqs627, hq163) == perm(aloc(opqh622, hq163).elem_Int)))
+    label opq_l627 // opaque call: only private locals keep their facts
+    exhale (opqh622 != null ==> (forall hq163: Int :: { aloc(opqh622, hq163) } opqh623 <= hq163 && hq163 < opqh623 + opqh625 ==> acc(aloc(opqh622, hq163).elem_Int, opqP_opq_l627(opqs627, hq163)))) // opaque call: only private locals keep their facts
+    inhale (opqh622 != null ==> (forall hq163: Int :: { aloc(opqh622, hq163) } opqh623 <= hq163 && hq163 < opqh623 + opqh625 ==> acc(aloc(opqh622, hq163).elem_Int, opqP_opq_l627(opqs627, hq163))))
   } else {
-    exhale (ps.Permissions_v_public != null ==> (forall hq163: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq163) } ps.Permissions_v_public.slice_off <= hq163 && hq163 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq163).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (ps.Permissions_v_public != null ==> (forall hq163: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq163) } ps.Permissions_v_public.slice_off <= hq163 && hq163 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq163).elem_Int)))
+    exhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq163: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq163) } ps.Permissions_v_public.slice_off <= hq163 && hq163 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq163).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (ps.Permissions_v_public != null ==> (perm(ps.Permissions_v_public.slice_arr) > none || perm(ps.Permissions_v_public.slice_off) > none || perm(ps.Permissions_v_public.slice_len) > none || perm(ps.Permissions_v_public.slice_cap) > none) ==> (forall hq163: Int :: { aloc(ps.Permissions_v_public.slice_arr, hq163) } ps.Permissions_v_public.slice_off <= hq163 && hq163 < ps.Permissions_v_public.slice_off + ps.Permissions_v_public.slice_cap ==> acc(aloc(ps.Permissions_v_public.slice_arr, hq163).elem_Int)))
   }
-  held622 := perm(ps.Permissions_v_validators.bptree_BPTree_root)
-  exhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held622) // opaque call: only private locals keep their facts
-  inhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held622)
-  held623 := perm(ps.Permissions_v_validators.bptree_BPTree_size)
-  exhale acc(ps.Permissions_v_validators.bptree_BPTree_size, held623) // opaque call: only private locals keep their facts
-  inhale acc(ps.Permissions_v_validators.bptree_BPTree_size, held623)
-  held624 := perm(ps.Permissions_v_validators.bptree_BPTree_fanout)
-  exhale acc(ps.Permissions_v_validators.bptree_BPTree_fanout, held624) // opaque call: only private locals keep their facts
-  inhale acc(ps.Permissions_v_validators.bptree_BPTree_fanout, held624)
+  held628 := perm(ps.Permissions_v_validators.bptree_BPTree_root)
+  exhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held628) // opaque call: only private locals keep their facts
+  inhale acc(ps.Permissions_v_validators.bptree_BPTree_root, held628)
+  held629 := perm(ps.Permissions_v_validators.bptree_BPTree_size)
+  exhale acc(ps.Permissions_v_validators.bptree_BPTree_size, held629) // opaque call: only private locals keep their facts
+  inhale acc(ps.Permissions_v_validators.bptree_BPTree_size, held629)
+  held630 := perm(ps.Permissions_v_validators.bptree_BPTree_fanout)
+  exhale acc(ps.Permissions_v_validators.bptree_BPTree_fanout, held630) // opaque call: only private locals keep their facts
+  inhale acc(ps.Permissions_v_validators.bptree_BPTree_fanout, held630)
   label opq_w27
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w27](perm(BTree(opq_q0))))
   label opq_w28
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w28](perm(ClosureEnv(opq_q0))))
-  res0 := tmp615
+  res0 := tmp621
 }
 
 // New: not translated: its contract below is ASSUMED, not checked

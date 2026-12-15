@@ -328,7 +328,7 @@ predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> acc(fval.lit1_env_result_g, 1/2) && acc(fval.lit1_env_i, 1/2) && acc(fval.lit1_env_i.ptr_Int)) &&
   (closureTag(fval) == 2 ==> acc(fval.lit2_env_fn, 1/2) && acc(fval.lit2_env_index, 1/2) && acc(fval.lit2_env_index.ptr_Int)) &&
   (closureTag(fval) == 3 ==> acc(fval.lit3_env_newList, 1/2)) &&
-  (closureTag(fval) == 4 ==> acc(fval.lit4_env_keysToDelete, 1/2) && acc(fval.lit4_env_keysToDelete.ptr_Ref))
+  (closureTag(fval) == 4 ==> acc(fval.lit4_env_keysToDelete, 1/2) && acc(fval.lit4_env_keysToDelete.ptr_Ref) && fval.lit4_env_keysToDelete.ptr_Ref != null && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_off) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_len) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_cap) && fval.lit4_env_keysToDelete.ptr_Ref.slice_off >= 0 && 0 <= fval.lit4_env_keysToDelete.ptr_Ref.slice_len && fval.lit4_env_keysToDelete.ptr_Ref.slice_len <= fval.lit4_env_keysToDelete.ptr_Ref.slice_cap && (forall q453: Int :: { aloc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr, q453) } fval.lit4_env_keysToDelete.ptr_Ref.slice_off <= q453 && q453 < fval.lit4_env_keysToDelete.ptr_Ref.slice_off + fval.lit4_env_keysToDelete.ptr_Ref.slice_cap ==> acc(aloc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr, q453).elem_Str)))
 }
 
 // ---- Gno builtins, modelled ----
@@ -354,10 +354,10 @@ method appendStr(s: Ref, x: Seq[Int]) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l462(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l462(sk, i) } opqP_opq_l462(sk, i) >= none }
-  function opqP_opq_l491(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l491(sk, i) } opqP_opq_l491(sk, i) >= none }
+  function opqP_opq_l463(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l463(sk, i) } opqP_opq_l463(sk, i) >= none }
+  function opqP_opq_l492(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l492(sk, i) } opqP_opq_l492(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -757,9 +757,9 @@ method List_Delete(l: Ref, index: Int) returns (res0: Ref, res1: Bool)
     exhale acc(l.List_idGen.ptr_Int, held246) // a call through an interface can re-enter and change this
   }
   exhale acc(l.List_idGen, held245) // a call through an interface can re-enter and change this
-  if (held245 > none) { inhale acc(l.List_idGen, held245) }
+  inhale acc(l.List_idGen, held245)
   if (held245 > none) { inhale acc(l.List_idGen.ptr_Int, held246) }
-  if (held247 > none) { inhale acc(l.List_tree, held247) }
+  inhale acc(l.List_tree, held247)
   label opq_f248
   exhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, perm(hr0.List_idGen)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f248](perm(hr0.List_idGen)))
@@ -859,9 +859,9 @@ method List_Delete(l: Ref, index: Int) returns (res0: Ref, res1: Bool)
     exhale acc(l.List_idGen.ptr_Int, held274) // a call through an interface can re-enter and change this
   }
   exhale acc(l.List_idGen, held273) // a call through an interface can re-enter and change this
-  if (held273 > none) { inhale acc(l.List_idGen, held273) }
+  inhale acc(l.List_idGen, held273)
   if (held273 > none) { inhale acc(l.List_idGen.ptr_Int, held274) }
-  if (held275 > none) { inhale acc(l.List_tree, held275) }
+  inhale acc(l.List_tree, held275)
   label opq_f276
   exhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, perm(hr0.List_idGen)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f276](perm(hr0.List_idGen)))
@@ -979,9 +979,9 @@ method List_Delete(l: Ref, index: Int) returns (res0: Ref, res1: Bool)
     exhale acc(l.List_idGen.ptr_Int, held312) // a call through an interface can re-enter and change this
   }
   exhale acc(l.List_idGen, held311) // a call through an interface can re-enter and change this
-  if (held311 > none) { inhale acc(l.List_idGen, held311) }
+  inhale acc(l.List_idGen, held311)
   if (held311 > none) { inhale acc(l.List_idGen.ptr_Int, held312) }
-  if (held313 > none) { inhale acc(l.List_tree, held313) }
+  inhale acc(l.List_tree, held313)
   label opq_f314
   exhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, perm(hr0.List_idGen)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.List_idGen } acc(hr0.List_idGen, old[opq_f314](perm(hr0.List_idGen)))

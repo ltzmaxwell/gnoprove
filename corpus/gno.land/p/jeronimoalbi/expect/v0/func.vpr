@@ -430,13 +430,13 @@ method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
   ensures |res0| >= 0
 
 method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
 
 method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
 
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
 function strings_Builder_String(b: Ref): Seq[Int]
   ensures |result| >= 0
@@ -1234,9 +1234,6 @@ method ValueChecker_ToEqual(a0: ValueChecker_v, a1: Ref)
 // a function value with no contract bound to it: it may be
 // anything, so it promises nothing and may call back in
 method fnvalue_r(fval: Ref)
-// revive, declared in a sibling file: no contract, so it promises nothing
-method revive(a0: Ref)
-  returns (r0: Ref)
 
 method FuncChecker_WithFailPrefix(c: FuncChecker_v, prefix: Seq[Int]) returns (res0: FuncChecker_v)
   requires c.FuncChecker_v_ctx.Context_v_t != null
@@ -1256,41 +1253,6 @@ method FuncChecker_Not(c: FuncChecker_v) returns (res0: FuncChecker_v)
   c_l := c
   c_l := FuncChecker_v_mk(Context_v_mk(c_l.FuncChecker_v_ctx.Context_v_t, (!c_l.FuncChecker_v_ctx.Context_v_negated), c_l.FuncChecker_v_ctx.Context_v_prefix), c_l.FuncChecker_v_fn)
   res0 := c_l
-}
-
-method handleCrossPanic(fn: Ref) returns (res0: Seq[Int], res1: Bool)
-{
-  var tmp6421: Ref
-  var r: Ref
-  var err: Ref
-  var ok: Bool
-  var tmp6422: Seq[Int]
-  var s: Seq[Int]
-  tmp6421 := revive(fn)
-  r := tmp6421
-  if ((r == null)) {
-    res0 := Seq[Int]()
-    res1 := false
-    goto ret_end
-  }
-  ok := (r != null && implIface(typeOf(r), -4))
-  err := r
-  if (ok) {
-    tmp6422 := error_Error(err)
-    res0 := tmp6422
-    res1 := true
-    goto ret_end
-  }
-  ok := typeOf(r) == -3
-  s := unboxStr(r)
-  if (ok) {
-    res0 := s
-    res1 := true
-    goto ret_end
-  }
-  res0 := strLit_d247e48d04b97139()
-  res1 := true
-  label ret_end
 }
 
 // Func: not translated: its contract below is ASSUMED, not checked
@@ -1320,3 +1282,7 @@ method FuncChecker_ToReturn(c: FuncChecker_v, value: Ref)
 // handlePanic: not translated, so it promises nothing
 method handlePanic(fn: Ref)
   returns (msg: Seq[Int], panicked: Bool)
+
+// handleCrossPanic: not translated, so it promises nothing
+method handleCrossPanic(fn: Ref)
+  returns (res0: Seq[Int], res1: Bool)
