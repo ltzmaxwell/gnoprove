@@ -156,9 +156,10 @@ func generateSidecarSpec(input, specOutPath string, w io.Writer) error {
 	fmt.Fprintf(&buf, "//   gnoprove -audit -check-overflow -spec %s %s\n", filepath.ToSlash(specHint), filepath.ToSlash(input))
 	fmt.Fprintf(&buf, "//\n")
 	fmt.Fprintf(&buf, "// Quick syntax guide (remove the leading `// ` on any rule you want enforced):\n")
-	fmt.Fprintf(&buf, "//   // @ invariant <expr>  -- must hold after EVERY function call\n")
-	fmt.Fprintf(&buf, "//   // @ requires  <expr>  -- precondition that must hold BEFORE the function runs\n")
-	fmt.Fprintf(&buf, "//   // @ ensures   <expr>  -- postcondition guaranteed WHEN the function returns (use `result`, `old(x)`)\n")
+	fmt.Fprintf(&buf, "//   // @ invariant <expr>        -- must hold after EVERY function call\n")
+	fmt.Fprintf(&buf, "//   // @ preserves <expr>        -- holds on BOTH entry and exit (great for owns(*p) / reads(*p, 1/4))\n")
+	fmt.Fprintf(&buf, "//   // @ requires  <expr>        -- precondition that must hold BEFORE the function runs\n")
+	fmt.Fprintf(&buf, "//   // @ ensures   <expr>        -- postcondition guaranteed WHEN the function returns (use `result`, `old(x)`)\n")
 
 	if len(globals) > 0 {
 		fmt.Fprintf(&buf, "\n// Package-level state invariants (detected globals):")

@@ -1756,17 +1756,84 @@ func (e *sugarEnv) words(src string) (string, string) {
 				i = shut
 				continue
 			case "reads", "readsAll":
-				switch len(args) {
-				case 1:
+				if len(args) == 0 {
+					return "", fmt.Sprintf("%s takes at least one location", tk.lit)
+				}
+				if len(args) == 1 {
+					if isShareText(args[0]) {
+						return "", fmt.Sprintf("%s needs a location before the share", tk.lit)
+					}
 					edits = append(edits, specEdit{toks[shut].pos, toks[shut].pos, ", 1/2"})
-				case 2:
-				default:
-					return "", fmt.Sprintf("%s takes a location and an optional share: %s(e) or %s(e, q)", tk.lit, tk.lit, tk.lit)
+					edits = append(edits, specEdit{tk.pos, tk.end, fn})
+					continue
 				}
+				if len(args) == 2 && isShareText(args[1]) {
+					if isShareText(args[0]) {
+						return "", fmt.Sprintf("%s needs a location before the share", tk.lit)
+					}
+					edits = append(edits, specEdit{tk.pos, tk.end, fn})
+					continue
+				}
+				share := "1/2"
+				locs := args
+				if isShareText(args[len(args)-1]) {
+					share = strings.TrimSpace(args[len(args)-1])
+					locs = args[:len(args)-1]
+				}
+				if len(locs) == 0 {
+					return "", fmt.Sprintf("%s needs at least one location", tk.lit)
+				}
+				var parts []string
+				for _, loc := range locs {
+					if isShareText(loc) {
+						return "", fmt.Sprintf("%s share must be the last argument", tk.lit)
+					}
+					loc, err := e.words(loc)
+					if err != "" {
+						return "", err
+					}
+					parts = append(parts, fmt.Sprintf("%s(%s, %s)", fn, loc, share))
+				}
+				text := strings.Join(parts, " && ")
+				if !sugarSeparated(toks, i, shut) {
+					text = "(" + text + ")"
+				}
+				edits = append(edits, specEdit{tk.pos, toks[shut].end, text})
+				i = shut
+				continue
 			case "owns", "ownsAll":
-				if len(args) != 1 {
-					return "", fmt.Sprintf("%s takes one location; reads(e, q) is a share of it", tk.lit)
+				if len(args) == 0 {
+					return "", fmt.Sprintf("%s takes at least one location", tk.lit)
 				}
+				if len(args) == 1 {
+					if isShareText(args[0]) {
+						return "", fmt.Sprintf("%s takes a location, not a share", tk.lit)
+					}
+					edits = append(edits, specEdit{tk.pos, tk.end, fn})
+					continue
+				}
+				alt := "reads(e, q)"
+				if tk.lit == "ownsAll" {
+					alt = "readsAll(s, q)"
+				}
+				var parts []string
+				for _, loc := range args {
+					if isShareText(loc) {
+						return "", fmt.Sprintf("%s grants full permission and takes no share; write %s for a share", tk.lit, alt)
+					}
+					loc, err := e.words(loc)
+					if err != "" {
+						return "", err
+					}
+					parts = append(parts, fmt.Sprintf("%s(%s)", fn, loc))
+				}
+				text := strings.Join(parts, " && ")
+				if !sugarSeparated(toks, i, shut) {
+					text = "(" + text + ")"
+				}
+				edits = append(edits, specEdit{tk.pos, toks[shut].end, text})
+				i = shut
+				continue
 			}
 			edits = append(edits, specEdit{tk.pos, tk.end, fn})
 			continue
@@ -1791,6 +1858,32 @@ func (e *sugarEnv) words(src string) (string, string) {
 		}
 	}
 	return applyEdits(src, edits), ""
+}
+
+// isPermissionExpr reports whether e has the syntax of a Viper permission
+// share accepted by specTrans.permission: a literal fraction like 1/2, or
+// one of the share keywords write, wildcard, none.
+func isPermissionExpr(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		return x.Kind == token.INT || x.Kind == token.FLOAT
+	case *ast.Ident:
+		return x.Name == "write" || x.Name == "wildcard" || x.Name == "none"
+	case *ast.ParenExpr:
+		return isPermissionExpr(x.X)
+	case *ast.BinaryExpr:
+		return x.Op == token.QUO && isPermissionExpr(x.X) && isPermissionExpr(x.Y)
+	}
+	return false
+}
+
+func isShareText(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	e, err := parser.ParseExpr(s)
+	return err == nil && isPermissionExpr(e)
 }
 
 // sugarSeparated reports whether toks[from..to] stands where && and || bind

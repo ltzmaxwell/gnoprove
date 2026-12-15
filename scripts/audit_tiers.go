@@ -322,6 +322,8 @@ func auditPackage(group, name string, specFiles []string, targetPath string, onl
 					}
 					if strings.HasPrefix(cl, "ensures ") {
 						ensures = append(ensures, strings.TrimSpace(strings.TrimPrefix(cl, "ensures ")))
+					} else if strings.HasPrefix(cl, "preserves ") {
+						ensures = append(ensures, strings.TrimSpace(strings.TrimPrefix(cl, "preserves ")))
 					}
 				}
 			}
