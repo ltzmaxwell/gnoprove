@@ -589,6 +589,13 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 					return eq
 				}
 			}
+			// Reject obvious Viper sort mismatches between two non-interface concrete
+			// types (e.g. `res0 == "hello"` on an int result) before emitting Viper.
+			if !li && !ri {
+				if lv, rv := s.viperSortOfSpec(x.X, lt), s.viperSortOfSpec(x.Y, rt); lv != "" && rv != "" && lv != rv {
+					return s.fail("type mismatch in specification: cannot compare %s (%s) with %s (%s)", lt, lv, rt, rv)
+				}
+			}
 		}
 		if (s.t.eqValue(lt) || s.t.eqValue(rt)) && lt != nil && rt != nil &&
 			!types.IsInterface(lt) && !types.IsInterface(rt) {
@@ -2018,6 +2025,52 @@ func (s *specTrans) refStructOf(sel *ast.SelectorExpr) string {
 		return ""
 	}
 	return s.t.refStruct[owner+"_"+sel.Sel.Name]
+}
+
+// viperSortOfSpec returns the emitted Viper sort of spec expression e whose
+// Go type is typ, accounting for struct values held on the heap as Ref
+// (addressed fields, struct globals, boxed locals).
+func (s *specTrans) viperSortOfSpec(e ast.Expr, typ types.Type) string {
+	for {
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+			continue
+		case *ast.CallExpr:
+			if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "old" || id.Name == "oldAt") && len(x.Args) > 0 {
+				e = x.Args[0]
+				continue
+			}
+		}
+		break
+	}
+	if sel, ok := e.(*ast.SelectorExpr); ok {
+		if s.refStructOf(sel) != "" {
+			return "Ref"
+		}
+		if base := s.typeOfSpec(sel.X); base != nil {
+			if m := s.t.objModelAt(base); m != nil && m.opaque {
+				return ""
+			}
+		}
+	}
+	if id, ok := e.(*ast.Ident); ok && isStructValue(typ) {
+		if s.t.globals[id.Name] == "Ref" {
+			if _, local := s.sc.names[id.Name]; !local {
+				return "Ref"
+			}
+		}
+		if s.inBody && !s.sc.bound[id.Name] {
+			gnoName := id.Name
+			if gno, ok := s.sc.renamed[id.Name]; ok {
+				gnoName = gno
+			}
+			if _, boxed := s.t.boxedStruct[gnoName]; boxed {
+				return "Ref"
+			}
+		}
+	}
+	return s.t.viperOf(typ)
 }
 
 // cellOf names the cell a selector's value sits in, mirroring the code

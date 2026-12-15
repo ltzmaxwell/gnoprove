@@ -401,8 +401,9 @@ func undeclaredResults(vpr string) []string {
 var (
 	reSigParams = regexp.MustCompile(`(?m)^(?:unique\s+)?(?:method|function|predicate)\s+([\w$]+)\(([^)]*)\)(?:\s*returns\s*\(([^)]*)\))?`)
 	reParamName = regexp.MustCompile(`([\w$]+)\s*:`)
-	reTopLevel  = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field)\s+([\w$]+)`)
-	reLocalVar  = regexp.MustCompile(`(?m)^\s+var ([\w$]+):`)
+	reTopLevel     = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field|axiom)\s+([\w$]+)`)
+	reCheckAdtCtor = regexp.MustCompile(`(?m)^\s+([\w$]+_v_mk)\s*\(`)
+	reLocalVar     = regexp.MustCompile(`(?m)^\s+var ([\w$]+):`)
 	reLabelDecl = regexp.MustCompile(`(?m)^\s+label\s+([\w$]+)\b`)
 )
 
@@ -421,6 +422,9 @@ func duplicateIdentifiers(vpr string) []string {
 	src := reComment.ReplaceAllString(vpr, "")
 	top := map[string]int{}
 	for _, m := range reTopLevel.FindAllStringSubmatch(src, -1) {
+		top[m[1]]++
+	}
+	for _, m := range reCheckAdtCtor.FindAllStringSubmatch(src, -1) {
 		top[m[1]]++
 	}
 	seen := map[string]bool{}
@@ -466,14 +470,30 @@ func duplicateIdentifiers(vpr string) []string {
 		chunk := src[hm[0]:end]
 		mname := src[hm[4]:hm[5]]
 		scope := map[string]bool{}
+		paramScope := map[string]bool{}
 		if sm := reSigParams.FindStringSubmatch(chunk); sm != nil {
 			for _, part := range []string{sm[2], sm[3]} {
 				for _, p := range reParamName.FindAllStringSubmatch(part, -1) {
+					if paramScope[p[1]] && !seen["pp:"+mname+":"+p[1]] {
+						seen["pp:"+mname+":"+p[1]] = true
+						out = append(out, p[1]+" (duplicate parameter/result in "+mname+")")
+					}
 					scope[p[1]] = true
+					paramScope[p[1]] = true
 				}
 			}
 		}
+		localScope := map[string]bool{}
 		for _, lv := range reLocalVar.FindAllStringSubmatch(chunk, -1) {
+			if paramScope[lv[1]] && !seen["pl:"+mname+":"+lv[1]] {
+				seen["pl:"+mname+":"+lv[1]] = true
+				out = append(out, lv[1]+" (a local and a parameter in "+mname+")")
+			}
+			if localScope[lv[1]] && !seen["ll:"+mname+":"+lv[1]] {
+				seen["ll:"+mname+":"+lv[1]] = true
+				out = append(out, lv[1]+" (duplicate local in "+mname+")")
+			}
+			localScope[lv[1]] = true
 			scope[lv[1]] = true
 		}
 		lblSeen := map[string]bool{}

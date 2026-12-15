@@ -225,12 +225,87 @@ func splitShellSegments(command string) [][]string {
 
 func isRootOrHomeTarget(arg string) bool {
 	a := strings.TrimSpace(arg)
+	if a == "" {
+		return false
+	}
 	if a == "/" || a == "/*" || a == "~" || a == "~/" || strings.HasPrefix(a, "~/") ||
-		strings.HasPrefix(a, "/tmp") == false && (strings.HasPrefix(a, "/") && len(strings.Split(strings.Trim(a, "/"), "/")) <= 1) {
+		a == "$HOME" || a == "${HOME}" || strings.HasPrefix(a, "$HOME/") || strings.HasPrefix(a, "${HOME}/") {
 		return true
 	}
-	if a == "$HOME" || a == "${HOME}" || strings.HasPrefix(a, "$HOME/") || strings.HasPrefix(a, "${HOME}/") {
+	clean := filepath.Clean(a)
+	if clean == "/" || clean == "/*" || clean == "." || clean == ".." {
 		return true
+	}
+	if strings.HasPrefix(clean, "/") && !strings.HasPrefix(clean, "/tmp") &&
+		len(strings.Split(strings.Trim(clean, "/"), "/")) <= 1 {
+		return true
+	}
+	return false
+}
+
+// checkShellMeta rejects shell obfuscation/execution constructs that bypass
+// static command policy analysis: command/process substitution (`$(...)`,
+// backticks, `<(...)`, `>(...)`), and under enforceAllow also redirections
+// (`>`, `<`) and parameter expansions (`$VAR`, `${VAR}`).
+func checkShellMeta(command string, enforceAllow bool) error {
+	inSingle, inDouble := false, false
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		if inSingle {
+			if c == '\'' {
+				inSingle = false
+			}
+			continue
+		}
+		if c == '\\' && i+1 < len(command) {
+			i++
+			continue
+		}
+		if c == '"' {
+			inDouble = !inDouble
+			continue
+		}
+		if !inDouble && c == '\'' {
+			inSingle = true
+			continue
+		}
+		if c == '`' {
+			return fmt.Errorf("blocked by host permission policy (backtick command substitution)")
+		}
+		if c == '$' && i+1 < len(command) {
+			next := command[i+1]
+			if next == '(' {
+				return fmt.Errorf("blocked by host permission policy (command substitution $())")
+			}
+			if enforceAllow && (next == '{' || (next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z') || next == '_' || (next >= '0' && next <= '9') || next == '@' || next == '*') {
+				return fmt.Errorf("blocked by host permission policy (shell variable expansion under enforce-allow)")
+			}
+		}
+		if !inDouble {
+			if (c == '<' || c == '>') && i+1 < len(command) && command[i+1] == '(' {
+				return fmt.Errorf("blocked by host permission policy (process substitution)")
+			}
+			if enforceAllow && (c == '>' || c == '<') {
+				return fmt.Errorf("blocked by host permission policy (shell redirection under enforce-allow)")
+			}
+		}
+	}
+	return nil
+}
+
+// wrapperConsumesArg reports whether flag f of wrapper w consumes the next word.
+func wrapperConsumesArg(wrapper, flag string) bool {
+	switch wrapper {
+	case "env":
+		return flag == "-u" || flag == "--unset" || flag == "-C" || flag == "--chdir" || flag == "-S" || flag == "--split-string"
+	case "xargs":
+		return flag == "-I" || flag == "-L" || flag == "-n" || flag == "-P" || flag == "-s" || flag == "-E" || flag == "-d" || flag == "-a" || flag == "-J"
+	case "nice":
+		return flag == "-n" || flag == "--adjustment"
+	case "timeout":
+		return flag == "-k" || flag == "--kill-after" || flag == "-s" || flag == "--signal"
+	case "stdbuf":
+		return flag == "-i" || flag == "-o" || flag == "-e"
 	}
 	return false
 }
@@ -239,23 +314,59 @@ func checkSegmentSafety(words []string) error {
 	if len(words) == 0 {
 		return nil
 	}
-	// Skip leading env assignments (FOO=bar) and command wrappers (env, command, exec, xargs).
+	// Skip leading env assignments (FOO=bar) and command wrappers (env, command,
+	// exec, nohup, xargs, nice, time, timeout, stdbuf) along with their flags.
 	idx := 0
+	viaXargs := false
 	for idx < len(words) {
 		w := words[idx]
+		if strings.Contains(w, "$") {
+			return fmt.Errorf("blocked by host permission policy (variable expansion in command word %q)", w)
+		}
 		if strings.Contains(w, "=") && !strings.HasPrefix(w, "-") && !strings.HasPrefix(w, "/") {
 			idx++
 			continue
 		}
 		base := strings.ToLower(filepath.Base(w))
-		if base == "env" || base == "command" || base == "exec" || base == "nohup" {
+		switch base {
+		case "env", "command", "exec", "nohup", "xargs", "nice", "time", "timeout", "stdbuf":
+			if base == "xargs" {
+				viaXargs = true
+			}
 			idx++
+			for idx < len(words) {
+				fw := words[idx]
+				if fw == "--" {
+					idx++
+					break
+				}
+				if strings.HasPrefix(fw, "-") && len(fw) > 1 {
+					idx++
+					if wrapperConsumesArg(base, fw) && idx < len(words) {
+						idx++
+					}
+					continue
+				}
+				if base == "env" && strings.Contains(fw, "=") && !strings.HasPrefix(fw, "/") {
+					idx++
+					continue
+				}
+				if base == "timeout" {
+					// timeout <duration> <cmd>...
+					idx++
+					break
+				}
+				break
+			}
 			continue
 		}
 		break
 	}
 	if idx >= len(words) {
 		return nil
+	}
+	if strings.Contains(words[idx], "$") {
+		return fmt.Errorf("blocked by host permission policy (variable expansion in command %q)", words[idx])
 	}
 	cmd := strings.ToLower(filepath.Base(words[idx]))
 	args := words[idx+1:]
@@ -302,16 +413,37 @@ func checkSegmentSafety(words []string) error {
 			targets = append(targets, a)
 		}
 		if rec && force {
+			if viaXargs {
+				return fmt.Errorf("blocked by host permission policy (destructive xargs rm -rf)")
+			}
 			for _, t := range targets {
-				if isRootOrHomeTarget(t) || strings.HasPrefix(t, "/tmp") {
+				clean := filepath.Clean(strings.TrimSpace(t))
+				if isRootOrHomeTarget(t) || strings.HasPrefix(clean, "/tmp") {
 					return fmt.Errorf("blocked by host permission policy (destructive rm -rf %q)", t)
 				}
 			}
 		}
 	case cmd == "git":
-		if len(args) > 0 && strings.ToLower(args[0]) == "push" {
-			for _, a := range args[1:] {
-				if a == "--force" || a == "-f" || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a[1:], 'f')) {
+		// Skip git global flags (`-C <dir>`, `-c <k=v>`, `--git-dir <d>`, etc.)
+		// to find the real subcommand.
+		gi := 0
+		for gi < len(args) {
+			ga := args[gi]
+			if !strings.HasPrefix(ga, "-") {
+				break
+			}
+			gi++
+			switch ga {
+			case "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path":
+				if gi < len(args) {
+					gi++
+				}
+			}
+		}
+		if gi < len(args) && strings.ToLower(args[gi]) == "push" {
+			for _, a := range args[gi+1:] {
+				if a == "--force" || a == "-f" || a == "--force-with-lease" || strings.HasPrefix(a, "--force-with-lease=") ||
+					(strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a[1:], 'f')) {
 					return fmt.Errorf("blocked by host permission policy (git push force)")
 				}
 			}
@@ -321,13 +453,20 @@ func checkSegmentSafety(words []string) error {
 }
 
 func checkCommandPolicy(command string, denyPatterns []string) error {
-	return checkCommandPolicyWithAllow(command, nil, denyPatterns)
+	return checkCommandPolicyStrict(command, nil, false, denyPatterns)
 }
 
 func checkCommandPolicyWithAllow(command string, allowPatterns, denyPatterns []string) error {
+	return checkCommandPolicyStrict(command, allowPatterns, len(allowPatterns) > 0, denyPatterns)
+}
+
+func checkCommandPolicyStrict(command string, allowPatterns []string, enforceAllow bool, denyPatterns []string) error {
 	rawLow := strings.ToLower(strings.TrimSpace(command))
 	if strings.Contains(rawLow, ":(){") {
 		return fmt.Errorf("blocked by host permission policy (fork bomb pattern)")
+	}
+	if err := checkShellMeta(command, enforceAllow); err != nil {
+		return err
 	}
 	segs := splitShellSegments(command)
 	var normParts []string
@@ -347,7 +486,10 @@ func checkCommandPolicyWithAllow(command string, allowPatterns, denyPatterns []s
 			return fmt.Errorf("blocked by host permission policy (matched deny rule %q)", pat)
 		}
 	}
-	if len(allowPatterns) > 0 {
+	if enforceAllow {
+		if len(allowPatterns) == 0 {
+			return fmt.Errorf("blocked by host permission policy (GNOPROVE_MCP_ENFORCE_ALLOW=1 with no allow rules)")
+		}
 		for _, seg := range segs {
 			segLine := strings.ToLower(strings.Join(seg, " "))
 			matched := false
@@ -364,6 +506,136 @@ func checkCommandPolicyWithAllow(command string, allowPatterns, denyPatterns []s
 		}
 	}
 	return nil
+}
+
+// validateExtraEnv blocks caller-supplied environment overrides that hijack
+// shell startup, dynamic linkers, or binary lookup.
+func validateExtraEnv(env map[string]string, enforceAllow bool) error {
+	blocked := map[string]bool{
+		"HOME":                  true,
+		"BASH_ENV":              true,
+		"ENV":                   true,
+		"PROMPT_COMMAND":        true,
+		"LD_PRELOAD":            true,
+		"LD_LIBRARY_PATH":       true,
+		"DYLD_INSERT_LIBRARIES": true,
+		"DYLD_LIBRARY_PATH":     true,
+		"DYLD_FRAMEWORK_PATH":   true,
+		"IFS":                   true,
+		"CDPATH":                true,
+		"SHELLOPTS":             true,
+		"BASHOPTS":              true,
+		"ZDOTDIR":               true,
+	}
+	for k := range env {
+		up := strings.ToUpper(strings.TrimSpace(k))
+		if blocked[up] || strings.HasPrefix(up, "BASH_FUNC_") {
+			return fmt.Errorf("blocked by host permission policy (disallowed env override %q)", k)
+		}
+		if enforceAllow && up == "PATH" {
+			return fmt.Errorf("blocked by host permission policy (PATH override disallowed under enforce-allow)")
+		}
+	}
+	return nil
+}
+
+// validateVerifyExtraArgs restricts gnoprove_verify's extra_args to safe
+// verification/diagnostic flags so mode-switching or file-writing flags
+// (`-init`, `-init-spec`, `-o`, `-cert`, `-report-md`, `-repro-run`, etc.)
+// cannot be smuggled through extra_args.
+func validateVerifyExtraArgs(extra []string) error {
+	boolFlags := map[string]bool{
+		"-verify": true, "-vacuity": true, "-gate": true, "-strict-ai": true,
+		"-audit": true, "-check-overflow": true, "-output-json": true, "-sarif": true,
+		"-auto-fold": true, "-auto-frame": true, "-warm": true, "-incremental": true,
+		"-isolate-methods": true, "-no-cache": true, "-counterexample": true,
+		"-safety": true, "-partial": true, "-v": true, "-quiet": true, "-explain": true,
+		"-measures": true, "-premises": true, "-repro": true,
+	}
+	valFlags := map[string]bool{
+		"-func": true, "-backend": true, "-timeout": true, "-speclib": true,
+		"-z3": true, "-spec": true, "-realms": true,
+	}
+	for i := 0; i < len(extra); i++ {
+		arg := strings.TrimSpace(extra[i])
+		if arg == "" {
+			continue
+		}
+		flagName, _, hasEq := strings.Cut(arg, "=")
+		if strings.HasPrefix(flagName, "--") {
+			flagName = flagName[1:]
+		}
+		if boolFlags[flagName] {
+			continue
+		}
+		if valFlags[flagName] {
+			if !hasEq {
+				if i+1 >= len(extra) {
+					return fmt.Errorf("extra_args flag %q missing value", arg)
+				}
+				i++
+			}
+			continue
+		}
+		return fmt.Errorf("disallowed flag in extra_args: %q (mode-switching and file-writing flags are not permitted)", arg)
+	}
+	return nil
+}
+
+// validateInitSpecOut constrains gnoprove_init_spec's out path to a new
+// `.spec.gno` file inside repoDir, preventing path traversal or silent overwrites.
+func validateInitSpecOut(repoDir, out string) error {
+	if !strings.HasSuffix(out, ".spec.gno") {
+		return fmt.Errorf("gnoprove_init_spec out path must end in .spec.gno: %q", out)
+	}
+	absRepo, err := filepath.Abs(repoDir)
+	if err != nil {
+		return err
+	}
+	target := out
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(absRepo, target)
+	}
+	absTarget, err := filepath.Abs(target)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(absRepo, absTarget)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("gnoprove_init_spec out path escapes repository root: %q", out)
+	}
+	if _, err := os.Stat(absTarget); err == nil {
+		return fmt.Errorf("gnoprove_init_spec refuses to overwrite existing file: %q", out)
+	}
+	return nil
+}
+
+// readFileTail reads at most limit bytes (clamped to 1 MiB) from the end of path
+// without loading the entire file into memory.
+func readFileTail(path string, limit int) ([]byte, error) {
+	const maxTailBytes = 1 << 20
+	if limit <= 0 {
+		limit = 8192
+	}
+	if limit > maxTailBytes {
+		limit = maxTailBytes
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	size := info.Size()
+	if size > int64(limit) {
+		if _, err := f.Seek(size-int64(limit), io.SeekStart); err != nil {
+			return nil, err
+		}
+	}
+	return io.ReadAll(io.LimitReader(f, int64(limit)))
 }
 
 func defaultRepoDir() string {
@@ -471,7 +743,7 @@ func toolSchemas() []map[string]any {
 	}
 	devExec := map[string]any{
 		"readOnlyHint":    false,
-		"destructiveHint": false,
+		"destructiveHint": true,
 		"idempotentHint":  false,
 		"openWorldHint":   true,
 	}
@@ -525,7 +797,7 @@ func toolSchemas() []map[string]any {
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"command":     map[string]any{"type": "string", "description": "Shell command to execute via /bin/bash -lc"},
+					"command":     map[string]any{"type": "string", "description": "Shell command to execute via /bin/bash -c"},
 					"cwd":         map[string]any{"type": "string", "description": "Working directory (defaults to gnoprove repo)"},
 					"env":         map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Extra KEY=VALUE environment variables"},
 					"timeout_sec": map[string]any{"type": "integer", "description": "Timeout in seconds (default 300)"},
@@ -565,8 +837,9 @@ func toolSchemas() []map[string]any {
 
 func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 	pol := loadCommandPolicy()
+	enforceAllow := os.Getenv("GNOPROVE_MCP_ENFORCE_ALLOW") == "1"
 	var allow []string
-	if os.Getenv("GNOPROVE_MCP_ENFORCE_ALLOW") == "1" {
+	if enforceAllow {
 		allow = pol.Allow
 	}
 	deny := pol.Deny
@@ -598,6 +871,12 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		}
 		if strings.TrimSpace(args.Input) == "" && strings.TrimSpace(args.Config) == "" {
 			return errResult("either input or config is required")
+		}
+		if strings.HasPrefix(strings.TrimSpace(args.Input), "-") {
+			return errResult("invalid input path: cannot start with '-'")
+		}
+		if err := validateVerifyExtraArgs(args.ExtraArgs); err != nil {
+			return errResult(err.Error())
 		}
 		timeout := 600 * time.Second
 		if args.TimeoutSec > 0 {
@@ -657,7 +936,7 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		}
 		flags = append(flags, args.ExtraArgs...)
 		if args.Config == "" {
-			flags = append(flags, args.Input)
+			flags = append(flags, "--", args.Input)
 		}
 
 		env := map[string]string{"GNOPROVE_EXPERIMENTAL": "1"}
@@ -681,6 +960,16 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if strings.TrimSpace(args.Input) == "" {
 			return errResult("input is required")
 		}
+		if strings.HasPrefix(strings.TrimSpace(args.Input), "-") {
+			return errResult("invalid input path: cannot start with '-'")
+		}
+		flags := []string{"-init-spec"}
+		if strings.TrimSpace(args.Out) != "" {
+			if err := validateInitSpecOut(repoDir, strings.TrimSpace(args.Out)); err != nil {
+				return errResult(err.Error())
+			}
+			flags = append(flags, "-o", strings.TrimSpace(args.Out))
+		}
 		binPath, err := getRunnerBinPath()
 		if err != nil {
 			return errResult("failed to create runner temp dir: " + err.Error())
@@ -688,11 +977,7 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if out, code, err := execCmd(repoDir, nil, 120*time.Second, "go", "build", "-o", binPath, "."); err != nil || code != 0 {
 			return errResult(fmt.Sprintf("go build failed (exit %d): %s", code, out))
 		}
-		flags := []string{"-init-spec"}
-		if strings.TrimSpace(args.Out) != "" {
-			flags = append(flags, "-o", args.Out)
-		}
-		flags = append(flags, args.Input)
+		flags = append(flags, "--", args.Input)
 		out, code, err := execCmd(repoDir, nil, 60*time.Second, binPath, flags...)
 		return toolResult{
 			Content: []contentItem{{Type: "text", Text: formatOutput(out, code, err)}},
@@ -712,7 +997,10 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if strings.TrimSpace(args.Command) == "" {
 			return errResult("command is required")
 		}
-		if err := checkCommandPolicyWithAllow(args.Command, allow, deny); err != nil {
+		if err := checkCommandPolicyStrict(args.Command, allow, enforceAllow, deny); err != nil {
+			return errResult(err.Error())
+		}
+		if err := validateExtraEnv(args.Env, enforceAllow); err != nil {
 			return errResult(err.Error())
 		}
 		cwd := args.Cwd
@@ -723,7 +1011,7 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if args.TimeoutSec > 0 {
 			timeout = time.Duration(args.TimeoutSec) * time.Second
 		}
-		out, code, err := execCmd(cwd, args.Env, timeout, "/bin/bash", "-lc", args.Command)
+		out, code, err := execCmd(cwd, args.Env, timeout, "/bin/bash", "-c", args.Command)
 		return toolResult{
 			Content: []contentItem{{Type: "text", Text: formatOutput(out, code, err)}},
 			IsError: err != nil || code != 0,
@@ -741,7 +1029,10 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if strings.TrimSpace(args.Command) == "" {
 			return errResult("command is required")
 		}
-		if err := checkCommandPolicyWithAllow(args.Command, allow, deny); err != nil {
+		if err := checkCommandPolicyStrict(args.Command, allow, enforceAllow, deny); err != nil {
+			return errResult(err.Error())
+		}
+		if err := validateExtraEnv(args.Env, enforceAllow); err != nil {
 			return errResult(err.Error())
 		}
 		cwd := args.Cwd
@@ -754,7 +1045,7 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if err != nil {
 			return errResult("failed to create log file: " + err.Error())
 		}
-		cmd := exec.Command("/bin/bash", "-lc", args.Command)
+		cmd := exec.Command("/bin/bash", "-c", args.Command)
 		cmd.Dir = cwd
 		env := os.Environ()
 		for k, v := range args.Env {
@@ -814,14 +1105,7 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if !ok {
 			return errResult("unknown job_id: " + args.JobID)
 		}
-		limit := args.TailBytes
-		if limit <= 0 {
-			limit = 8192
-		}
-		data, _ := os.ReadFile(logPath)
-		if len(data) > limit {
-			data = data[len(data)-limit:]
-		}
+		data, _ := readFileTail(logPath, args.TailBytes)
 		status := "running"
 		if done {
 			status = "done"

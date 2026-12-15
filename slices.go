@@ -606,7 +606,16 @@ func (t *translator) mapLit(x *gnolang.CompositeLitExpr, pre *[]string, indent s
 // arrayLit builds [N]T{...}. An array is a value here, so the literal is a
 // sequence; Go fills what the literal leaves out with the zero value, and
 // a keyed element sets the index it names.
+// maxLitArrayLen bounds constant array/slice literal expansion so adversarial
+// sizes like `[1<<62]int{}` or `[]int{1<<62: 1}` fail cleanly instead of
+// triggering a makeslice panic or OOM.
+const maxLitArrayLen = 65536
+
 func (t *translator) arrayLit(x *gnolang.CompositeLitExpr, typ *types.Array, pre *[]string, indent string) string {
+	if typ.Len() < 0 || typ.Len() > maxLitArrayLen {
+		t.errorf(x.GetSpan(), "array literal of length %d is unsupported (max %d)", typ.Len(), maxLitArrayLen)
+		return "Seq()"
+	}
 	n := int(typ.Len())
 	zero := t.zeroOfType(typ.Elem())
 	if zero == "" {
@@ -690,6 +699,10 @@ func (t *translator) sliceLit(x *gnolang.CompositeLitExpr, typ *types.Slice, pre
 	// the number of elements written: []int{5: 1} has six.
 	n := 0
 	for _, i := range at {
+		if i < 0 || i >= maxLitArrayLen {
+			t.errorf(x.GetSpan(), "slice literal index %d is unsupported (max %d)", i, maxLitArrayLen-1)
+			return "null"
+		}
 		if i+1 > n {
 			n = i + 1
 		}

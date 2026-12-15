@@ -1245,6 +1245,16 @@ func recvName(fd *gnolang.FuncDecl) string {
 			used[ident(string(f.Name))] = true
 		}
 	}
+	if fd.Body != nil {
+		gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage == gnolang.TRANS_ENTER {
+				if ne, ok := n.(*gnolang.NameExpr); ok && ne.Name != "" && ne.Name != "_" {
+					used[ident(string(ne.Name))] = true
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
 	cand := "recv"
 	for k := 2; used[cand]; k++ {
 		cand = fmt.Sprintf("recv_%d", k)

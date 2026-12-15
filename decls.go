@@ -1932,6 +1932,10 @@ func (t *translator) noteNameCollisions(files []*gnolang.FileNode, tis []*typeIn
 				}
 				note(t.declName(d), what, d.GetSpan())
 			case *gnolang.TypeDecl:
+				if _, isStruct := d.Type.(*gnolang.StructTypeExpr); isStruct {
+					note(ctorName(string(d.Name)), "ADT constructor of struct "+string(d.Name), d.GetSpan())
+					continue
+				}
 				it, ok := d.Type.(*gnolang.InterfaceTypeExpr)
 				if !ok {
 					continue
@@ -2176,6 +2180,25 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		}
 	}
 	boxedParams, boxedStructParams := t.boxLocals(fd, isParam, nil)
+	// Collect every identifier referenced or declared in the body so synthetic
+	// parameter names (`a0`, ...) for blank `_` parameters never collide with
+	// user locals (e.g. `func F(_ int) int { a0 := 1; return a0 }`).
+	usedParamNames := map[string]bool{}
+	for n := range isParam {
+		if n != "" && n != "_" {
+			usedParamNames[ident(n)] = true
+		}
+	}
+	if fd.Body != nil {
+		gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage == gnolang.TRANS_ENTER {
+				if ne, ok := n.(*gnolang.NameExpr); ok && ne.Name != "" && ne.Name != "_" {
+					usedParamNames[ident(string(ne.Name))] = true
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
 	for i, p := range fd.Type.Params {
 		typ := t.viperType(p.Type)
 		name := string(p.Name)
@@ -2185,7 +2208,12 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// The abstract-declaration path already did this; the one
 		// that emits a body did not.
 		if name == "" || name == "_" {
-			name = fmt.Sprintf("a%d", i)
+			cand := fmt.Sprintf("a%d", i)
+			for k := 2; usedParamNames[cand]; k++ {
+				cand = fmt.Sprintf("a%d_p%d", i, k)
+			}
+			usedParamNames[cand] = true
+			name = cand
 		}
 		t.types[name] = typ
 		t.gnoType[name] = gnoTypeString(p.Type)

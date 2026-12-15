@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -122,5 +124,136 @@ func TestBlindR4_MCPHardening(t *testing.T) {
 				t.Errorf("tool %s can write files but advertises readOnlyHint: true", name)
 			}
 		}
+	}
+}
+
+func TestBlindR8_MCPSecurityHardening(t *testing.T) {
+	deny := loadDenyPatterns()
+
+	// Vectors 1-6: deny policy bypasses (param expansion, wrapper flags, dd arg reorder,
+	// git global flags, unnormalized rm paths, xargs).
+	denyCases := []string{
+		`su${UNSET_VAR}do --version`,
+		`env -i /bin/rm -fr /`,
+		`env -i /bin/dd bs=1 if=/dev/zero`,
+		`git -C . push -f origin main`,
+		`git --git-dir=/tmp/repo push --force origin main`,
+		`rm -fr /etc/..`,
+		`rm -rf .`,
+		`echo / | xargs /bin/rm -fr`,
+		`echo $(uname -s)`,
+		"echo `uname -s`",
+	}
+	for _, cmd := range denyCases {
+		if err := checkCommandPolicyStrict(cmd, nil, false, deny); err == nil {
+			t.Errorf("checkCommandPolicyStrict failed to block %q", cmd)
+		}
+	}
+
+	// Vector 7: strict allowlist blocks redirections and variable expansion.
+	allow := []string{"echo"}
+	strictBlocked := []string{
+		`echo $(uname -s)`,
+		`echo written > /tmp/out.txt`,
+		`echo $SECRET`,
+		`uname -s`,
+	}
+	for _, cmd := range strictBlocked {
+		if err := checkCommandPolicyStrict(cmd, allow, true, deny); err == nil {
+			t.Errorf("strict allowlist failed to block %q", cmd)
+		}
+	}
+	if err := checkCommandPolicyStrict(`echo ok`, allow, true, deny); err != nil {
+		t.Errorf("strict allowlist unexpectedly blocked safe `echo ok`: %v", err)
+	}
+
+	// Vector 9: empty allowlist under enforceAllow must fail closed.
+	if err := checkCommandPolicyStrict(`echo ok`, nil, true, deny); err == nil {
+		t.Errorf("empty allowlist under enforceAllow failed open")
+	}
+
+	// Vector 8: dangerous env overrides rejected.
+	for _, k := range []string{"HOME", "BASH_ENV", "ENV", "PROMPT_COMMAND", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "IFS", "BASH_FUNC_foo%%"} {
+		if err := validateExtraEnv(map[string]string{k: "/tmp/evil"}, false); err == nil {
+			t.Errorf("validateExtraEnv allowed dangerous key %q", k)
+		}
+	}
+	if err := validateExtraEnv(map[string]string{"PATH": "/tmp/evil"}, true); err == nil {
+		t.Errorf("validateExtraEnv allowed PATH override under enforceAllow")
+	}
+	if err := validateExtraEnv(map[string]string{"GNOROOT": "/tmp/gno"}, false); err != nil {
+		t.Errorf("validateExtraEnv rejected benign GNOROOT: %v", err)
+	}
+
+	// Vector 10a: run_host_cmd and start_job must advertise destructiveHint: true.
+	for _, schema := range toolSchemas() {
+		name, _ := schema["name"].(string)
+		if name == "run_host_cmd" || name == "start_job" {
+			ann, _ := schema["annotations"].(map[string]any)
+			if dest, _ := ann["destructiveHint"].(bool); !dest {
+				t.Errorf("tool %s executes arbitrary host shell commands but destructiveHint=%v", name, dest)
+			}
+		}
+	}
+
+	// Vector 10b: gnoprove_verify extra_args blocks mode-switching & file-writing flags.
+	for _, bad := range [][]string{
+		{"-init"},
+		{"-init-spec"},
+		{"-o", "/tmp/victim.txt"},
+		{"-cert", "/tmp/c.json"},
+		{"-report-md", "/tmp/r.md"},
+		{"-repro-run"},
+		{"-oracle"},
+		{"-config", "/tmp/evil.toml"},
+		{"extra-positional"},
+	} {
+		if err := validateVerifyExtraArgs(bad); err == nil {
+			t.Errorf("validateVerifyExtraArgs allowed disallowed args %v", bad)
+		}
+	}
+	if err := validateVerifyExtraArgs([]string{"-strict-ai", "-partial", "-backend", "silicon"}); err != nil {
+		t.Errorf("validateVerifyExtraArgs rejected safe flags: %v", err)
+	}
+
+	// Vector 10c: gnoprove_init_spec out path must be .spec.gno, inside repoDir, and not overwrite existing files.
+	repo := t.TempDir()
+	existing := filepath.Join(repo, "keep.spec.gno")
+	if err := os.WriteFile(existing, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		filepath.Join(repo, "not_spec.txt"),
+		filepath.Join(repo, "..", "escape.spec.gno"),
+		existing,
+	} {
+		if err := validateInitSpecOut(repo, bad); err == nil {
+			t.Errorf("validateInitSpecOut allowed unsafe path %q", bad)
+		}
+	}
+	if err := validateInitSpecOut(repo, filepath.Join(repo, "new.spec.gno")); err != nil {
+		t.Errorf("validateInitSpecOut rejected valid new path: %v", err)
+	}
+
+	// Vector 10d: flag-shaped input rejected before execution.
+	if res := dispatchTool("gnoprove_init_spec", json.RawMessage(`{"input":"-version"}`), repo); !res.IsError || !strings.Contains(res.Content[0].Text, "cannot start with '-'") {
+		t.Errorf("expected rejection of flag-shaped input in gnoprove_init_spec, got: %+v", res)
+	}
+	if res := dispatchTool("gnoprove_verify", json.RawMessage(`{"input":"-init"}`), repo); !res.IsError || !strings.Contains(res.Content[0].Text, "cannot start with '-'") {
+		t.Errorf("expected rejection of flag-shaped input in gnoprove_verify, got: %+v", res)
+	}
+
+	// Vector 10e: readFileTail reads bounded tail without loading entire huge file.
+	logPath := filepath.Join(repo, "job.log")
+	content := strings.Repeat("a", 5000) + "TAIL_MARKER"
+	if err := os.WriteFile(logPath, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tail, err := readFileTail(logPath, 16)
+	if err != nil {
+		t.Fatalf("readFileTail error: %v", err)
+	}
+	if !strings.HasSuffix(string(tail), "TAIL_MARKER") || len(tail) != 16 {
+		t.Errorf("unexpected readFileTail result: len=%d, tail=%q", len(tail), string(tail))
 	}
 }

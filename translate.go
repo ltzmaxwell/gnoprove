@@ -621,23 +621,24 @@ var viperKeywords = func() map[string]bool {
 		ensures invariant decreases inhale exhale assert assume fold unfold
 		package apply import define unique adt refute quasihavoc quasihavocall
 		elem ghost pure seq set multiset returning outline lemma copy backend
-		epsilon lhs`) {
+		epsilon lhs asserting assuming derives without inhaling exhaling folding
+		packaging interpretation interpretations`) {
 		m[w] = true
 	}
 	return m
 }()
 
-// preludeNames are the domains and domain functions the prelude declares
+// preludeNames are the domains, domain functions, and axioms the prelude declares
 // (decls.go). Viper has one namespace per file, so a Gno identifier equal to
-// one (`aloc`, `enum`, `fEq`, `Arr`, ...) is mangled like a keyword. Top-level
-// functions (like strLt) stay unmangled so specifications may name them.
+// one (`aloc`, `alocInj`, `runesFit`, `fEq`, `Arr`, ...) is mangled like a keyword.
+// Top-level functions (like strLt) stay unmangled so specifications may name them.
 var preludeNames = func() map[string]bool {
 	names := map[string]bool{}
 	reDom := regexp.MustCompile(`(?m)^domain\s+([A-Za-z_$][\w$]*)`)
 	for _, m := range reDom.FindAllStringSubmatch(prelude, -1) {
 		names[m[1]] = true
 	}
-	reDomFn := regexp.MustCompile(`(?m)^\s+function\s+([A-Za-z_$][\w$]*)`)
+	reDomFn := regexp.MustCompile(`(?m)^\s+(?:function|axiom)\s+([A-Za-z_$][\w$]*)`)
 	for _, m := range reDomFn.FindAllStringSubmatch(prelude, -1) {
 		names[m[1]] = true
 	}

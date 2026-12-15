@@ -1415,6 +1415,10 @@ func (t *translator) arrayZero(arr *types.Array, seq string) string {
 	if zero == "" {
 		return ""
 	}
+	if arr.Len() < 0 || arr.Len() > maxLitArrayLen {
+		t.errorf(gnolang.Span{}, "array of length %d is unsupported (max %d)", arr.Len(), maxLitArrayLen)
+		return ""
+	}
 	n := int(arr.Len())
 	if n == 0 {
 		return seq + "()"
