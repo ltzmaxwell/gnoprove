@@ -1305,64 +1305,16 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 	}
 	switch arg := x.Args[0].(type) {
 	case *ast.StarExpr:
+		// acc(*p) on a pointer to a locally declared struct grants permission
+		// to every direct heap field of *p, using the same per-field framing
+		// rules (slices, maps, addressed field cells) as writing each field out.
+		if base := s.typeOfSpec(arg.X); base != nil {
+			if ptr, ok := nonNilType(base).(*types.Pointer); ok && isStructValue(ptr.Elem()) {
+				return s.structFieldsAccess(arg, args[0], ptr.Elem(), perm)
+			}
+		}
 	case *ast.SelectorExpr:
-		// A field of an opaque imported object is no location: its reads are
-		// fresh unknowns, so a permission to it grants nothing (grc20/token's
-		// wildcard reads under `use "avl/objects" grc20.Token`).
-		if strings.HasPrefix(args[0], "unsupported_field_") {
-			return "true"
-		}
-		// A field read off an ADT -- a parameter or local that IS a struct
-		// value, rather than a field the translator keeps on the heap --
-		// is a destructor, not a location: the value is the whole thing
-		// and its parts have no addresses. Exception: a slice or map field
-		// inside a struct value holds a heap Ref whose header/contents DO
-		// have locations, so acc/accAll on it grants permission to the
-		// slice header or map field without demanding acc(h) on the ADT slot.
-		isADT := s.t.adtDestructor(args[0])
-		// A slice field: the field holds the header, and len() and the
-		// elements are read through it, so permission to one without the
-		// other says nothing usable.
-		if typ := s.typeOfSpec(arg); typ != nil {
-			_, isSlice := typ.Underlying().(*types.Slice)
-			if !isSlice {
-				_, isSlice = s.heapArrayOf(arg)
-			}
-			if isSlice {
-				h := args[0]
-				// The header's bounds come with the type, as they do for a
-				// slice parameter, and there is no way to write them in a
-				// specification: slice_off is not a Gno name.
-				hdr := fmt.Sprintf("%s && %s && %s && %s && %s",
-					accTerm(h+".slice_arr", perm),
-					accTerm(h+".slice_off", perm),
-					accTerm(h+".slice_len", perm),
-					accTerm(h+".slice_cap", perm),
-					fmt.Sprintf("%s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap", h, h, h, h))
-				if isADT {
-					return hdr
-				}
-				return fmt.Sprintf("%s && %s", accTerm(h, perm), hdr)
-			}
-			if isMapType(typ) {
-				if field := s.t.mapField(typ); field != "" {
-					if isADT {
-						return accTerm(args[0]+"."+field, perm)
-					}
-					return fmt.Sprintf("%s && %s", accTerm(args[0], perm), accTerm(args[0]+"."+field, perm))
-				}
-			}
-		}
-		if isADT {
-			return s.fail("acc on %s is not a location: it reads a field out of a struct value, and the parts of a value have no addresses",
-				exprText(arg))
-		}
-		// A field whose address is taken holds a reference to its value, so
-		// permission to the value is framed only alongside the reference --
-		// and so is every such hop on the way in.
-		if hops := s.framingTerms(arg, perm); len(hops) > 0 {
-			return strings.Join(append(hops, accTerm(args[0], perm)), " && ")
-		}
+		return s.accessSelector(arg, args[0], perm, true)
 	case *ast.CallExpr:
 		// acc(P(x)): permission to a ghost predicate.
 	case *ast.IndexExpr:
@@ -1433,6 +1385,108 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 		return s.fail("acc needs a location: a field, a *pointer, s[i], a slice or a predicate")
 	}
 	return accTerm(args[0], perm)
+}
+
+// accessSelector emits acc() for a single struct-field selector, including
+// slice header bounds, map field access, and addressed-field cell hops.
+func (s *specTrans) accessSelector(arg *ast.SelectorExpr, loc, perm string, includeBaseHops bool) string {
+	// A field of an opaque imported object is no location: its reads are
+	// fresh unknowns, so a permission to it grants nothing (grc20/token's
+	// wildcard reads under `use "avl/objects" grc20.Token`).
+	if strings.HasPrefix(loc, "unsupported_field_") {
+		return "true"
+	}
+	// A field read off an ADT -- a parameter or local that IS a struct
+	// value, rather than a field the translator keeps on the heap --
+	// is a destructor, not a location: the value is the whole thing
+	// and its parts have no addresses. Exception: a slice or map field
+	// inside a struct value holds a heap Ref whose header/contents DO
+	// have locations, so acc/accAll on it grants permission to the
+	// slice header or map field without demanding acc(h) on the ADT slot.
+	isADT := s.t.adtDestructor(loc)
+	// A slice field: the field holds the header, and len() and the
+	// elements are read through it, so permission to one without the
+	// other says nothing usable.
+	if typ := s.typeOfSpec(arg); typ != nil {
+		_, isSlice := typ.Underlying().(*types.Slice)
+		if !isSlice {
+			_, isSlice = s.heapArrayOf(arg)
+		}
+		if isSlice {
+			h := loc
+			// The header's bounds come with the type, as they do for a
+			// slice parameter, and there is no way to write them in a
+			// specification: slice_off is not a Gno name.
+			hdr := fmt.Sprintf("%s && %s && %s && %s && %s",
+				accTerm(h+".slice_arr", perm),
+				accTerm(h+".slice_off", perm),
+				accTerm(h+".slice_len", perm),
+				accTerm(h+".slice_cap", perm),
+				fmt.Sprintf("%s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap", h, h, h, h))
+			if isADT {
+				return hdr
+			}
+			return fmt.Sprintf("%s && %s", accTerm(h, perm), hdr)
+		}
+		if isMapType(typ) {
+			if field := s.t.mapField(typ); field != "" {
+				if isADT {
+					return accTerm(loc+"."+field, perm)
+				}
+				return fmt.Sprintf("%s && %s", accTerm(loc, perm), accTerm(loc+"."+field, perm))
+			}
+		}
+	}
+	if isADT {
+		return s.fail("acc on %s is not a location: it reads a field out of a struct value, and the parts of a value have no addresses",
+			exprText(arg))
+	}
+	// A field whose address is taken holds a reference to its value, so
+	// permission to the value is framed only alongside the reference --
+	// and so is every such hop on the way in.
+	var hops []string
+	if includeBaseHops {
+		hops = s.framingTerms(arg, perm)
+	} else if s.cellOf(arg) != "" {
+		hops = []string{accTerm(s.slotOf(arg), perm)}
+	}
+	if len(hops) > 0 {
+		return strings.Join(append(hops, accTerm(loc, perm)), " && ")
+	}
+	return accTerm(loc, perm)
+}
+
+// structFieldsAccess expands acc(*p, perm) for a pointer p to a declared local
+// struct into the conjunction of acc() over every direct heap field of *p.
+func (s *specTrans) structFieldsAccess(arg *ast.StarExpr, baseText string, elem types.Type, perm string) string {
+	if m := s.t.objModelAt(types.NewPointer(elem)); m != nil && m.opaque {
+		return s.fail("acc(*%s) is not supported: %s is opaque here", exprText(arg.X), elem)
+	}
+	sname := s.t.structKeyOf(elem)
+	if sname == "" || !s.t.structs[sname] || len(s.t.fields[sname]) == 0 {
+		return s.fail("acc(*%s) is not supported: struct %s has no declared heap fields here", exprText(arg.X), elem)
+	}
+	var terms []string
+	if inner, ok := arg.X.(*ast.SelectorExpr); ok {
+		terms = append(terms, s.framingTerms(inner, perm)...)
+	}
+	for _, sf := range s.t.fields[sname] {
+		if sf.name == "_" {
+			terms = append(terms, accTerm(baseText+"."+sname+"_"+sf.name, perm))
+			continue
+		}
+		sel := &ast.SelectorExpr{X: arg.X, Sel: ast.NewIdent(sf.name)}
+		loc := s.selector(sel)
+		if s.err != "" {
+			return ""
+		}
+		term := s.accessSelector(sel, loc, perm, false)
+		if s.err != "" {
+			return ""
+		}
+		terms = append(terms, term)
+	}
+	return strings.Join(terms, " && ")
 }
 
 // deref reads *p. A pointer to a struct IS its fields, so the star is the

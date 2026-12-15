@@ -22,8 +22,11 @@ did not change by a byte. The clause each form stands for is in the
 ### 1. What it may touch
 
 `owns(e)` is the whole of a location, `reads(e)` half of it (a read share),
-`reads(e, q)` a share `q`; `ownsAll(s)` is a slice header and every element.
-A location is a field, a pointer cell, or a predicate.
+`reads(e, q)` a share `q`; `ownsAll(s)` / `readsAll(s)` cover a slice header
+and every element. All four accept multiple comma-separated locations
+(`owns(a, b)`, `reads(a, b, 1/4)`), and `owns(*p)` / `reads(*p, q)` on a
+pointer to a locally declared struct frame every direct field of `*p` at once.
+A location is a field, a pointer cell, a `*struct`, a slice, or a predicate.
 [corpus/gno.land/p/nt/ownable/v0/ownable.gno](../corpus/gno.land/p/nt/ownable/v0/ownable.gno):27:
 
 ```go
@@ -499,7 +502,9 @@ as written, and it is what the generated Viper and the shipped modules spell.
 
 | readable | the clause it stands for |
 |---|---|
-| `owns(e)`, `reads(e)`, `reads(e, q)`, `ownsAll(s)` | `acc(e)`, `acc(e, 1/2)`, `acc(e, q)`, `accAll(s)` |
+| `owns(e)`, `reads(e)`, `reads(e, q)`, `ownsAll(s)`, `readsAll(s, q)` | `acc(e)`, `acc(e, 1/2)`, `acc(e, q)`, `accAll(s)`, `accAll(s, q)` |
+| `owns(a, b)`, `reads(a, b, q)` | `acc(a) && acc(b)`, `acc(a, q) && acc(b, q)` (likewise `ownsAll`/`readsAll`) |
+| `owns(*p)`, `reads(*p, q)` (`p *Struct`) | `acc(p.f1) && acc(p.f2) && ...` over every declared field of `*p` |
 | (nothing, for a lone pointer in a function with a contract) | `acc(p.f)` for a field written, `acc(p.f, 1/2)` for one read |
 | `result`, `result2`, … | `res0`, `res1`, … |
 | `unchanged(a, b)` | `a == old(a) && b == old(b)` |

@@ -2238,7 +2238,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		}
 	}
 	t.aliasResult(fd, scope)
-	t.permissionPremises(fd, author)
+	t.permissionPremises(fd, author, scope)
 	var kept []string
 	var ownAuthor []string
 	for _, clause := range author {
@@ -3135,7 +3135,7 @@ func inferSources(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) 
 				continue
 			}
 			if p.author {
-				return authorNeed(g.author, name)
+				return authorNeed(g.author, name, p.elem)
 			}
 			return p
 		}
@@ -3562,7 +3562,7 @@ func authorNames(author []string, name string) bool {
 var accTermRe = regexp.MustCompile(`\bacc\(\s*(Tree\(\s*)?\*?([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?\s*\)?\s*(?:,\s*([^()]*?))?\s*\)`)
 
 // authorNeed is what an author's requires asks of a parameter, as a footprint.
-func authorNeed(author []string, name string) *inferPtr {
+func authorNeed(author []string, name string, elem types.Type) *inferPtr {
 	q := &inferPtr{fields: map[string]bool{}, trees: map[string]bool{}}
 	for _, c := range author {
 		if !strings.HasPrefix(c, "requires ") && !strings.HasPrefix(c, "preserves ") {
@@ -3579,6 +3579,15 @@ func authorNeed(author []string, name string) *inferPtr {
 			case m[3] != "":
 				q.fields[m[3]] = q.fields[m[3]] || full
 			default:
+				if elem != nil {
+					if st, ok := elem.Underlying().(*types.Struct); ok {
+						for i := 0; i < st.NumFields(); i++ {
+							fn := st.Field(i).Name()
+							q.fields[fn] = q.fields[fn] || full
+						}
+						continue
+					}
+				}
 				q.cell = max(q.cell, 1+b2i(full))
 			}
 		}
@@ -3689,7 +3698,7 @@ func (t *translator) inferTerms(p *inferPtr, treePred bool) []string {
 // permissionPremises names what an entry's caller owes beyond the author's
 // clauses: each inferred permission, and the separation two full shares on
 // pointers of one type let Viper assume.
-func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string) {
+func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string, sc *specScope) {
 	if t.safety {
 		return
 	}
@@ -3704,12 +3713,26 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string)
 	if !exported(who) || sig == nil || len(contract) < len(inferred) {
 		return
 	}
+	// Sidecar clauses arrive after desugarSources; desugar them here so
+	// owns/reads/preserves get the exact same separation premises as inline acc.
+	norm := make([]string, len(contract))
+	env := &sugarEnv{t: t, sc: sc, fd: fd, objects: len(t.tinv.objModels) > 0}
+	for i, c := range contract {
+		if kw, expr, ok := strings.Cut(strings.TrimSpace(c), " "); ok &&
+			(kw == "requires" || kw == "ensures" || kw == "preserves") &&
+			maySugarRe.MatchString(expr) {
+			if out, err := env.desugar(expr); err == "" {
+				c = kw + " " + out
+			}
+		}
+		norm[i] = c
+	}
 	elem := map[string]types.Type{}
 	var held []string
 	note := func(v *types.Var) {
 		if p, ok := v.Type().Underlying().(*types.Pointer); ok && v.Name() != "" {
 			elem[v.Name()] = p.Elem()
-			if authorNames(contract, v.Name()) {
+			if authorNames(norm, v.Name()) {
 				held = append(held, v.Name())
 			}
 		}
@@ -3731,14 +3754,23 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string)
 		clause            string
 	}
 	var terms []term
-	for _, c := range contract[len(inferred):] {
-		if !strings.HasPrefix(c, "requires ") {
+	for _, c := range norm[len(inferred):] {
+		rest, ok := strings.CutPrefix(c, "requires ")
+		if !ok {
+			rest, ok = strings.CutPrefix(c, "preserves ")
+		}
+		if !ok {
 			continue
 		}
-		for _, conj := range splitClauseAt(strings.TrimPrefix(c, "requires "), "&&") {
+		for _, conj := range splitClauseAt(rest, "&&") {
 			for _, m := range accTermRe.FindAllStringSubmatch(conj, -1) {
-				if m[1] == "" && m[3] != "" && elem[m[2]] != nil {
-					terms = append(terms, term{m[2], m[3], m[0], m[4] == "" || m[4] == "write" || m[4] == "1", conj})
+				if m[1] == "" && elem[m[2]] != nil {
+					full := m[4] == "" || m[4] == "write" || m[4] == "1"
+					if m[3] != "" {
+						terms = append(terms, term{m[2], m[3], m[0], full, conj})
+					} else if st, ok := elem[m[2]].Underlying().(*types.Struct); ok && st.NumFields() > 0 {
+						terms = append(terms, term{m[2], st.Field(0).Name(), m[0], full, conj})
+					}
 				}
 			}
 		}
