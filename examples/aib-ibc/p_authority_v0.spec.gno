@@ -7,7 +7,10 @@
 //   - New(deployer): adds GovDAOPath, adds non-empty deployer & locks bootstrap,
 //     leaves bootstrap unlocked only when deployer == "" (gno test harness)
 //   - NewWithMembers(members...): locks bootstrap, rejects empty member sets
-//   - Assert: enforces member check against callerOf(rlm) without mutating state
+//   - Assert: enforces member check against callerOf(rlm) without mutating state.
+//     NOT PROVED: the rlm.IsCurrent() live-realm anti-replay guard (authority.gno:72),
+//     because IsCurrent() is modelled as an uninterpreted havoc stub in non-realm
+//     p/ packages (speclib/std/realm.spec). Deleting the IsCurrent guard still verifies.
 //   - AddMember: rejects "", enforces caller membership once bootstrapped,
 //     permanently latches bootstrapped = true (one-way), inserts addr, updates
 //     size accurately, and preserves all other members

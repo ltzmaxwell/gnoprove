@@ -803,3 +803,42 @@ func Emit(pkt Packet, cb func()) int {
 		}
 	})
 }
+
+// TestP32AIBClaimsMatchSpecs pins that examples/aib-ibc/README.md and its
+// sidecar specs do not overclaim what is proved (P3-2).
+func TestP32AIBClaimsMatchSpecs(t *testing.T) {
+	readmeB, err := os.ReadFile("examples/aib-ibc/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := string(readmeB)
+	for _, forbidden := range []string{
+		"+ -strict-ai",
+		"0 `-strict-ai` violations",
+		"activates immediately iff caller",
+		"100% of governance, authority, pause, and client-retirement bypasses",
+	} {
+		if strings.Contains(readme, forbidden) {
+			t.Errorf("examples/aib-ibc/README.md must not make overstated claim %q", forbidden)
+		}
+	}
+	for _, required := range []string{
+		"assertProxyRealm",
+		"RetireClient",
+		"AddRelayer",
+		"ensureAuthorizedRelayer",
+		"IsCurrent()",
+		"RegisterApp",
+	} {
+		if !strings.Contains(readme, required) {
+			t.Errorf("examples/aib-ibc/README.md missing honest scope/limit disclosure for %q", required)
+		}
+	}
+	emitSpecB, err := os.ReadFile("examples/aib-ibc/r_core_emit.spec.gno")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.ToLower(string(emitSpecB)), "assumed contract") || !strings.Contains(string(emitSpecB), "assertProxyRealm") {
+		t.Errorf("examples/aib-ibc/r_core_emit.spec.gno must explicitly label emit.gno as conditional on assumed assertProxyRealm")
+	}
+}

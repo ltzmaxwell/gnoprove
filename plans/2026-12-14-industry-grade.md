@@ -120,7 +120,7 @@ is the real one.
 - [x] P3-1 `examples/aib-ibc/verify.sh` runs on HEAD (`-verify` needs
   `-vacuity`), pins its outside source by commit hash and checks it, and
   takes paths from arguments, not one machine's layout.
-- [ ] P3-2 aib-ibc claims match what is proved: `emit.gno` is labelled as
+- [x] P3-2 aib-ibc claims match what is proved: `emit.gno` is labelled as
   resting on the assumed contract of `assertProxyRealm`; the headline
   claims that survive broken copies (RetireClient not retiring, AddRelayer
   removing, whitelist check deleted, `IsCurrent` guard deleted, RegisterApp
@@ -188,3 +188,4 @@ proved.
 - 2026-12-15, P2-2, harden/P2-2: added `docs/stability.md` classifying all 69 CLI flags + `cmd/gnoprove-mcp` as core vs experimental (`flagStability`), enforced `isExperimentalRun()` so experimental paths (`-incremental`, `-isolate-methods`, `-profile`, `-lean-manifest`, `-auto-frame`, `-sarif`, `-scan`, `-mutate`, `-lsp`, `-oracle`, `-init`, `gnoprove-mcp`) never print `"verified"` or `"PROVED"` (`TestP22StabilitySurfacePinned`).
 - 2026-12-15, P2-3, harden/P2-3: unified `-report` (`report.go`) onto `translatePackageDo` (fixing `//@` and `owns()`/`reads()` desugaring + `analysePasses` parity) and contract vacuity sweeping on annotated files; pinned 4-way agreement across CLI, `-report`, `-incremental`, and LSP in `TestP23TwoWaysInAgree`.
 - 2026-12-15, P3-1, harden/P3-1: made `examples/aib-ibc/verify.sh` run 7/7 on HEAD with `-verify -vacuity`, pinned & checked `AIB_COMMIT=60d6e5f6...`, replaced hardcoded paths with args/env, scoped `-func` vacuity probes to selected bodies while keeping assume probes on excluded contracts (`main.go`), and added `sliceAnyHeaderGuard` for unheld struct-value slice fields (`calls_reach.go`, `reentrancy.go`; `TestP31FuncFilterVacuityAndStructSliceGuard`; 4 golden `.vpr` diffs in `foreignhavoc2/4/8/9` adding the zero-perm guard in struct-value slice `else`/`keep` arms, live-verified all false claims still fail).
+- 2026-12-15, P3-2, harden/P3-2: aligned `examples/aib-ibc/` README and sidecars with what is actually proved — labelled `emit.gno` as conditional on assumed `assertProxyRealm`, strengthened `RegisterApp` trusted-branch `PkgPath`/`Address`/`!Paused` postcondition (verified 7/7 live), removed stale `-strict-ai` and `"iff"` claims, and explicitly withdrew the 5 surviving-mutant claims (`RetireClient`/`AddRelayer`/relayer-whitelist/`IsCurrent`/`RegisterApp` untrusted branch; `TestP32AIBClaimsMatchSpecs`).
