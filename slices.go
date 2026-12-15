@@ -165,6 +165,14 @@ func (t *translator) reslice(x *gnolang.SliceExpr, pre *[]string, indent string)
 		t.declareRlm()
 		*pre = append(*pre, fmt.Sprintf("%sinhale rlm(%s) == rlm(%s)", indent, tmp, base))
 	}
+	if t.needsNilSlice {
+		t.nilSliceHelper()
+		if _, _, isArr := t.arrBox(x.X); isArr {
+			*pre = append(*pre, fmt.Sprintf("%sinhale !isNilSlice(%s)", indent, tmp))
+		} else {
+			*pre = append(*pre, fmt.Sprintf("%sinhale isNilSlice(%s) == isNilSlice(%s)", indent, tmp, base))
+		}
+	}
 	return tmp
 }
 
@@ -251,6 +259,10 @@ func (t *translator) makeMap(typ types.Type, call *gnolang.CallExpr, pre *[]stri
 			return "0"
 		}
 	}
+	if len(call.Args) >= 2 {
+		// Evaluate the capacity hint for side effects and nopanic checks (e.g. 1/n).
+		t.expr(call.Args[1], pre, indent)
+	}
 	field := t.mapField(typ)
 	if field == "" {
 		t.errorf(call.GetSpan(), "a map with this key or value type is unsupported")
@@ -332,6 +344,25 @@ method %s(m: Ref, k: %s)
 	return name
 }
 
+// nilSliceHelper declares the pure NilSlice domain tracking whether a slice
+// header Ref represents a Go nil slice (`var s []T`, `[]T(nil)`, zero struct
+// slice field, or `nil`) versus an allocated non-nil slice (`[]T{}`, `make`).
+func (t *translator) nilSliceHelper() {
+	const name = "isNilSlice"
+	if t.helpers[name] != "" {
+		return
+	}
+	t.helpers[name] = `
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+`
+	t.helperOrder = append(t.helperOrder, name)
+}
+
 // allocSlice emits a fresh header over fresh backing memory, and the
 // permission to every cell up to the capacity. The permissions are inhaled
 // because the memory is new: nobody else can be holding them.
@@ -352,6 +383,32 @@ func (t *translator) allocSlice(length, capacity, field string, pre *[]string, i
 		fmt.Sprintf("%sinhale forall %s: Int :: { aloc(%s.slice_arr, %s) } 0 <= %s && %s < %s ==> acc(aloc(%s.slice_arr, %s).%s)",
 			indent, q, tmp, q, q, q, capacity, tmp, q, field))
 	*pre = append(*pre, t.stamp(tmp, indent)...)
+	if t.needsNilSlice {
+		t.nilSliceHelper()
+		*pre = append(*pre, fmt.Sprintf("%sinhale !isNilSlice(%s)", indent, tmp))
+	}
+	return tmp
+}
+
+// allocNilSlice emits a zero-length, zero-capacity header representing a Go
+// nil slice (such as `[]T(nil)`), marking isNilSlice(tmp) when tracked.
+func (t *translator) allocNilSlice(field string, pre *[]string, indent string) string {
+	tmp := t.fresh("Ref")
+	q := t.bound()
+	*pre = append(*pre,
+		fmt.Sprintf("%svar %s: Ref", indent, tmp),
+		fmt.Sprintf("%s%s := new(slice_arr, slice_off, slice_len, slice_cap)", indent, tmp),
+		fmt.Sprintf("%s%s.slice_off := 0", indent, tmp),
+		fmt.Sprintf("%s%s.slice_len := 0", indent, tmp),
+		fmt.Sprintf("%s%s.slice_cap := 0", indent, tmp),
+		fmt.Sprintf("%sinhale 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap", indent, tmp, tmp, tmp),
+		fmt.Sprintf("%sinhale forall %s: Int :: { aloc(%s.slice_arr, %s) } 0 <= %s && %s < 0 ==> acc(aloc(%s.slice_arr, %s).%s)",
+			indent, q, tmp, q, q, q, tmp, q, field))
+	*pre = append(*pre, t.stamp(tmp, indent)...)
+	if t.needsNilSlice {
+		t.nilSliceHelper()
+		*pre = append(*pre, fmt.Sprintf("%sinhale isNilSlice(%s)", indent, tmp))
+	}
 	return tmp
 }
 
@@ -434,6 +491,10 @@ func (t *translator) allocStruct(target, name string, values []string, indent st
 					fmt.Sprintf("%s%s.slice_len := 0", indent, obj),
 					fmt.Sprintf("%s%s.slice_cap := 0", indent, obj))
 				out = append(out, t.stamp(obj, indent)...)
+				if t.needsNilSlice {
+					t.nilSliceHelper()
+					out = append(out, fmt.Sprintf("%sinhale isNilSlice(%s)", indent, obj))
+				}
 				out = append(out, fmt.Sprintf("%s%s := %s", indent, slot, obj))
 				continue
 			}
@@ -1118,6 +1179,10 @@ func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent s
 			fmt.Sprintf("%svar %s: Ref", indent, tmp),
 			fmt.Sprintf("%s%s := %s(%s, %s)", indent, tmp, name, dst, src))
 		*pre = append(*pre, t.appendStamp(tmp, indent)...)
+		if t.needsNilSlice {
+			t.nilSliceHelper()
+			*pre = append(*pre, fmt.Sprintf("%sinhale isNilSlice(%s) == (isNilSlice(%s) && %s.slice_len == 0)", indent, tmp, dst, src))
+		}
 		return tmp
 	}
 	if len(call.Args) < 2 {
@@ -1131,9 +1196,13 @@ func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent s
 	}
 	name := t.appendHelper(field)
 	cur := t.expr(call.Args[0], pre, indent)
+	slElem := elemTypeOf(t.ti.at(call.Args[0].GetSpan()))
 	// append(s, a, b) is append(append(s, a), b).
 	for i, a := range call.Args[1:] {
 		arg := t.expr(a, pre, indent)
+		if slElem != nil {
+			arg = t.boxTo(slElem, a, arg)
+		}
 		tmp := t.fresh("Ref")
 		if i == 0 {
 			*pre = append(*pre, t.sliceWriteCheck(call.Args[0], cur,
@@ -1144,6 +1213,10 @@ func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent s
 			fmt.Sprintf("%svar %s: Ref", indent, tmp),
 			fmt.Sprintf("%s%s := %s(%s, %s)", indent, tmp, name, cur, arg))
 		*pre = append(*pre, t.appendStamp(tmp, indent)...)
+		if t.needsNilSlice {
+			t.nilSliceHelper()
+			*pre = append(*pre, fmt.Sprintf("%sinhale !isNilSlice(%s)", indent, tmp))
+		}
 		cur = tmp
 	}
 	return cur

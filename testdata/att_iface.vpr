@@ -294,6 +294,15 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // ---- declared outside this package ----
 // *q_T, declared outside this file: its heap fields
 field q_T_X: Int
@@ -314,8 +323,18 @@ method q_SetSliceOfIface(a0: Ref)
 method q_SetMapOfIface(a0: Ref)
 // q_SetArrayOfIface, declared in package q: no contract, so it promises nothing
 method q_SetArrayOfIface(a0: Seq[Ref])
+// a nil =[]int held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5Dint {
+  function nilBox__X5B_X5Dint(): Ref
+  axiom { nilBox__X5B_X5Dint() != null && typeOf(nilBox__X5B_X5Dint()) == 4 }
+}
 // q_SetSliceIfaceElem, declared in package q: no contract, so it promises nothing
 method q_SetSliceIfaceElem(a0: Ref)
+// a nil =map[string]int held by an interface: not nil, tagged apart from a live one
+domain NilBox_map_X5Bstring_X5Dint {
+  function nilBox_map_X5Bstring_X5Dint(): Ref
+  axiom { nilBox_map_X5Bstring_X5Dint() != null && typeOf(nilBox_map_X5Bstring_X5Dint()) == 5 }
+}
 // q_SetMapIfaceElem, declared in package q: no contract, so it promises nothing
 method q_SetMapIfaceElem(a0: Ref)
 

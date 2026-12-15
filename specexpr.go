@@ -559,6 +559,32 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 			return fmt.Sprintf("!strLt(%s, %s)", left, right)
 		}
 	}
+	// A slice compared against nil in a contract uses isNilSlice so zero
+	// slice headers (`var s []T`, `[]T(nil)`, zero struct fields) compare == nil.
+	if op == "==" || op == "!=" {
+		lNil := false
+		if id, ok := x.X.(*ast.Ident); ok && id.Name == "nil" {
+			lNil = true
+		}
+		rNil := false
+		if id, ok := x.Y.(*ast.Ident); ok && id.Name == "nil" {
+			rNil = true
+		}
+		if rNil && isSliceType(s.typeOfSpec(x.X)) {
+			s.t.nilSliceHelper()
+			if op == "!=" {
+				return fmt.Sprintf("!isNilSlice(%s)", left)
+			}
+			return fmt.Sprintf("isNilSlice(%s)", left)
+		}
+		if lNil && isSliceType(s.typeOfSpec(x.Y)) {
+			s.t.nilSliceHelper()
+			if op == "!=" {
+				return fmt.Sprintf("!isNilSlice(%s)", right)
+			}
+			return fmt.Sprintf("isNilSlice(%s)", right)
+		}
+	}
 	return fmt.Sprintf("%s %s %s", left, op, right)
 }
 

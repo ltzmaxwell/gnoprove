@@ -54,6 +54,8 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			okName := t.slot(&b, indent, x.Lhs[1], "Bool", x.Op == gnolang.DEFINE)
 			fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, test)
 			fmt.Fprintf(&b, "%s%s := %s\n", indent, target, value)
+			t.noteRefAlias(x.Lhs[0], nil)
+			t.noteRefAlias(x.Lhs[1], nil)
 			return b.String()
 		}
 	}
@@ -94,6 +96,8 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					fmt.Fprintf(&b, "%s%s := (%s in domain(%s.%s))\n", indent, okName, key, base, field)
 					fmt.Fprintf(&b, "%s%s := (%s ? %s.%s[%s] : %s)\n",
 						indent, target, okName, base, field, key, zero)
+					t.noteRefAlias(x.Lhs[0], nil)
+					t.noteRefAlias(x.Lhs[1], nil)
 					return b.String()
 				}
 			}
@@ -235,19 +239,51 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			if !ok {
 				return ""
 			}
+			// A non-interface call result assigned to an interface LHS needs
+			// boxing (value box or typed nilBox), so stage into a temp of the
+			// result's concrete Viper type and box on the write-back.
+			var retGo, lhsGo types.Type
+			if t.ti != nil {
+				lhsGo = t.ti.at(l.GetSpan())
+				if tup, ok := t.ti.at(call.GetSpan()).(*types.Tuple); ok && li < tup.Len() {
+					retGo = tup.At(li).Type()
+				}
+			}
+			needsBox := lhsGo != nil && types.IsInterface(nonNil(lhsGo)) &&
+				retGo != nil && !types.IsInterface(nonNil(retGo)) && !isUntypedNil(retGo) &&
+				(t.viperOf(retGo) != "Ref" || t.isNilRef(retGo))
 			// Viper binds a call's results to local variables only, so a
-			// field or element target catches into one and is written
-			// after -- the same shape `a[i]` above already needed.
-			if strings.ContainsAny(target, ".[") {
-				tmp := t.fresh(typ)
-				t.declare(&b, indent, tmp, typ)
-				if gt := t.ti.at(l.GetSpan()); gt != nil {
+			// field or element target (or boxed interface target) catches into
+			// one and is written after -- the same shape `a[i]` above needed.
+			if strings.ContainsAny(target, ".[") || needsBox {
+				if x.Op == gnolang.DEFINE && !strings.ContainsAny(target, ".[") {
+					t.declare(&b, indent, target, typ)
+				}
+				tmpTyp := typ
+				if needsBox {
+					if rt := t.viperOf(retGo); rt != "" {
+						tmpTyp = rt
+					}
+				}
+				tmp := t.fresh(tmpTyp)
+				t.declare(&b, indent, tmp, tmpTyp)
+				if gt := retGo; gt != nil {
+					t.noteLocal(tmp, gt, nil)
+				} else if gt := t.ti.at(l.GetSpan()); gt != nil {
 					t.noteLocal(tmp, gt, nil)
 				}
 				stagingTmps = append(stagingTmps, tmp)
 				targets = append(targets, tmp)
+				val := tmp
+				if needsBox {
+					if t.viperOf(retGo) != "Ref" {
+						val = t.box(tmp, retGo)
+					} else {
+						val = t.boxPtr(tmp, retGo)
+					}
+				}
 				updates = append(updates,
-					fmt.Sprintf("%s%s := %s\n", indent, target, tmp))
+					fmt.Sprintf("%s%s := %s\n", indent, target, val))
 				continue
 			}
 			if x.Op == gnolang.DEFINE {
@@ -280,6 +316,9 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		for _, st := range stagingTmps {
 			delete(t.locals, st)
 			delete(t.localGo, st)
+		}
+		for _, l := range x.Lhs {
+			t.noteRefAlias(l, nil)
 		}
 		return b.String()
 	}
@@ -663,6 +702,22 @@ func (t *translator) incDecInPlace(x *gnolang.IncDecStmt, indent string) (string
 	return t.storeInPlace(x, x.X, op, one, indent), true
 }
 
+// refuseCallbackAssign refuses reassigning or taking the address of a
+// parameter bound to a callback contract (`// @ requires cb is C`): calls
+// through cb dispatch to C_call unconditionally, so replacing cb without a fit
+// check would let an arbitrary function masquerade under C.
+func (t *translator) refuseCallbackAssign(l gnolang.Expr) bool {
+	n, ok := l.(*gnolang.NameExpr)
+	if !ok {
+		return false
+	}
+	if c := t.callbackOf[string(n.Name)]; c != "" {
+		t.errorf(l.GetSpan(), "reassigning or addressing callback parameter %s (bound to %s) is unsupported", n.Name, c)
+		return true
+	}
+	return false
+}
+
 // isChainCoins reports whether typ is chain.Coins.
 func isChainCoins(typ types.Type) bool {
 	if typ == nil {
@@ -816,6 +871,11 @@ func (t *translator) parallelAssign(x *gnolang.AssignStmt, indent string) string
 	var b strings.Builder
 	var pre []string
 
+	for _, l := range x.Lhs {
+		if t.refuseCallbackAssign(l) {
+			return ""
+		}
+	}
 	snap := make([]string, len(x.Rhs))
 	for i := range x.Rhs {
 		if n, ok := x.Lhs[i].(*gnolang.NameExpr); ok && n.Name == "_" {
@@ -828,11 +888,15 @@ func (t *translator) parallelAssign(x *gnolang.AssignStmt, indent string) string
 		if typ == "" {
 			typ = t.viperTypeAt(x.Lhs[i])
 		}
+		if t.ti != nil && types.IsInterface(nonNil(t.ti.at(x.Lhs[i].GetSpan()))) {
+			typ = "Ref"
+		}
 		if typ == "" {
 			t.errorf(x.GetSpan(), "a simultaneous assignment needs a known type on the right")
 			return ""
 		}
 		value := t.expr(x.Rhs[i], &pre, indent)
+		value = t.boxInto(x.Lhs[i], x.Rhs[i], value)
 		writeAll(&b, pre)
 		pre = nil
 		tmp := t.fresh(typ)
@@ -875,10 +939,17 @@ func (t *translator) parallelAssign(x *gnolang.AssignStmt, indent string) string
 			writeAll(&b, writes)
 			continue
 		}
+		t.writeAt = x.Lhs[i]
 		target := t.expr(x.Lhs[i], &pre, indent)
+		t.writeAt = nil
 		writeAll(&b, pre)
 		pre = nil
 		fmt.Fprintf(&b, "%s%s := %s\n", indent, target, snap[i])
+	}
+	for i := range x.Lhs {
+		t.noteGlobalWriteTo(x.Lhs[i])
+		t.noteBoxAlias(x.Lhs[i], x.Rhs[i])
+		t.noteRefAlias(x.Lhs[i], x.Rhs[i])
 	}
 	return b.String()
 }

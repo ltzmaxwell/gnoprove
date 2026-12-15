@@ -302,6 +302,15 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 method pair() returns (res0: Int, res1: Ref)
   ensures res0 == 7 && res1 == null
 {
@@ -357,6 +366,7 @@ method literal() returns (res0: Int)
   tmp3.slice_cap := 2
   inhale 0 <= tmp3.slice_len && tmp3.slice_len <= tmp3.slice_cap
   inhale forall q4: Int :: { aloc(tmp3.slice_arr, q4) } 0 <= q4 && q4 < 2 ==> acc(aloc(tmp3.slice_arr, q4).elem_Arr_Seq_Int)
+  inhale !isNilSlice(tmp3)
   aloc(tmp3.slice_arr, 0).elem_Arr_Seq_Int := Seq(1, 2)
   aloc(tmp3.slice_arr, 1).elem_Arr_Seq_Int := Seq(3, 4)
   xs := tmp3
@@ -409,6 +419,7 @@ method Gen_view(g: Ref) returns (res0: Ref)
   tmp7.slice_off := g.Gen_rsl.slice_off + 0
   tmp7.slice_len := g.Gen_rsl.slice_len - 0
   tmp7.slice_cap := g.Gen_rsl.slice_cap - 0
+  inhale isNilSlice(tmp7) == isNilSlice(g.Gen_rsl)
   res0 := tmp7
 }
 

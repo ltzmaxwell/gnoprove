@@ -566,6 +566,13 @@ predicate ClosureEnv(fval: Ref) {
 
 // ---- Gno builtins, modelled ----
 
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // a 10-byte string constant
 function strLit_5322009e05ec2313(): Seq[Int]
   ensures |result| == 10

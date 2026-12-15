@@ -1801,11 +1801,13 @@ func isUntypedNil(t types.Type) bool {
 	return ok && b.Kind() == types.UntypedNil
 }
 
-// isNilRef is a pointer, or in a nopanic package a map: a Ref whose nil, put
-// in an interface, is a typed nil the VM sees as != nil, so it boxes as a nilBox.
+// isNilRef is a pointer, map, or slice: a Ref whose nil, put in an interface,
+// is a typed nil the VM sees as != nil, so it boxes as a nilBox.
 func (t *translator) isNilRef(ty types.Type) bool {
-	_, isMap := types.Unalias(nonNil(ty)).Underlying().(*types.Map)
-	return isPointer(ty) || isMap && t.nopanicPkg()
+	u := types.Unalias(nonNil(ty)).Underlying()
+	_, isMap := u.(*types.Map)
+	_, isSlice := u.(*types.Slice)
+	return isPointer(ty) || isMap || isSlice
 }
 
 // isPointer reports whether t is a pointer type.

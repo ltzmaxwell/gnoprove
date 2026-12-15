@@ -309,6 +309,16 @@ domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fdemo_X2ECat {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fdemo_X2ECat(): Ref
   axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fdemo_X2ECat() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fdemo_X2ECat()) == 4 }
 }
+// a nil =map[string]int held by an interface: not nil, tagged apart from a live one
+domain NilBox_map_X5Bstring_X5Dint {
+  function nilBox_map_X5Bstring_X5Dint(): Ref
+  axiom { nilBox_map_X5Bstring_X5Dint() != null && typeOf(nilBox_map_X5Bstring_X5Dint()) == 6 }
+}
+// a nil =[]byte held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5Dbyte {
+  function nilBox__X5B_X5Dbyte(): Ref
+  axiom { nilBox__X5B_X5Dbyte() != null && typeOf(nilBox__X5B_X5Dbyte()) == 8 }
+}
 
 method asDog(a: Ref) returns (res: Ref, ok: Bool)
   ensures (ok ==> res != null)
@@ -366,15 +376,15 @@ method which(a: Ref) returns (res: Int)
 method shapeOf(a: Ref) returns (res0: Int)
   ensures res0 == 1 || res0 == 2 || res0 == 3 || res0 == 0
 {
-  if (typeOf(a) == 5) {
+  if ((typeOf(a) == 5 || a == nilBox_map_X5Bstring_X5Dint())) {
     res0 := 1
     goto ret_end
   } else {
-  if (typeOf(a) == 6) {
+  if ((typeOf(a) == 7 || a == nilBox__X5B_X5Dbyte())) {
     res0 := 2
     goto ret_end
   } else {
-  if ((a != null && implIface(typeOf(a), 7))) {
+  if ((a != null && implIface(typeOf(a), 9))) {
     res0 := 3
     goto ret_end
   } else {
@@ -388,11 +398,11 @@ method shapeOf(a: Ref) returns (res0: Int)
 method oneTagPerType(a: Ref) returns (res0: Int)
   ensures res0 == 1 || res0 == 0
 {
-  if ((a != null && implIface(typeOf(a), 7))) {
+  if ((a != null && implIface(typeOf(a), 9))) {
     res0 := 1
     goto ret_end
   } else {
-  if ((a != null && implIface(typeOf(a), 7))) {
+  if ((a != null && implIface(typeOf(a), 9))) {
     res0 := 1
     goto ret_end
   } else {

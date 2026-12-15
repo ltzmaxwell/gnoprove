@@ -283,6 +283,15 @@ predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> true)
 }
 
+// ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
@@ -298,6 +307,11 @@ domain OpqP {
 // a function value with no contract bound to it: it may be
 // anything, so it promises nothing and may call back in
 method fnvalue_Ref_r(fval: Ref, a0: Ref)
+// a nil =[]int held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5Dint {
+  function nilBox__X5B_X5Dint(): Ref
+  axiom { nilBox__X5B_X5Dint() != null && typeOf(nilBox__X5B_X5Dint()) == 2 }
+}
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -341,15 +355,16 @@ method F(cb: Ref) returns (res0: Int)
   tmp0.slice_cap := 2
   inhale 0 <= tmp0.slice_len && tmp0.slice_len <= tmp0.slice_cap
   inhale forall q1: Int :: { aloc(tmp0.slice_arr, q1) } 0 <= q1 && q1 < 2 ==> acc(aloc(tmp0.slice_arr, q1).elem_Int)
+  inhale !isNilSlice(tmp0)
   inhale typeOf(tmp0) == 1
   aloc(tmp0.slice_arr, 0).elem_Int := 7
   aloc(tmp0.slice_arr, 1).elem_Int := 2
   t := tmp0
   TakeCap(t)
-  fnvalue_Ref_r(cb, t)
+  fnvalue_Ref_r(cb, (isNilSlice(t) ? nilBox__X5B_X5Dint() : t))
   slot_reentry()
-  if (perm(t.ptr_Ref) > none) {
-    tmp2 := t.ptr_Ref
+  if (perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Ref) > none) {
+    tmp2 := (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Ref
   } else {
     tmp2 := null
   }
@@ -384,13 +399,13 @@ method F(cb: Ref) returns (res0: Int)
     exhale (tmp2 != null ==> (perm(tmp2.slice_arr) > none && perm(tmp2.slice_off) > none && perm(tmp2.slice_len) > none && perm(tmp2.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp2.slice_arr, hq3) } tmp2.slice_off <= hq3 && hq3 < tmp2.slice_off + tmp2.slice_cap ==> acc(aloc(tmp2.slice_arr, hq3).elem_Int)))) // a call through an interface can re-enter and change this
     inhale (tmp2 != null ==> (perm(tmp2.slice_arr) > none && perm(tmp2.slice_off) > none && perm(tmp2.slice_len) > none && perm(tmp2.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp2.slice_arr, hq3) } tmp2.slice_off <= hq3 && hq3 < tmp2.slice_off + tmp2.slice_cap ==> acc(aloc(tmp2.slice_arr, hq3).elem_Int))))
   }
-  if (t != null) {
-    if (perm(t.slice_arr) > none && perm(t.slice_off) > none && perm(t.slice_len) > none && perm(t.slice_cap) > none) {
+  if ((isNilSlice(t) ? nilBox__X5B_X5Dint() : t) != null) {
+    if (perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_len) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap) > none) {
       opqg13 := true
-      opqh9 := t.slice_arr
-      opqh10 := t.slice_off
-      opqh11 := t.slice_len
-      opqh12 := t.slice_cap
+      opqh9 := (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr
+      opqh10 := (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off
+      opqh11 := (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_len
+      opqh12 := (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap
     } else {
       opqg13 := false
       opqh9 := null
@@ -407,20 +422,20 @@ method F(cb: Ref) returns (res0: Int)
   }
   opqs14 := new()
   if (opqg13) {
-    inhale (t != null ==> ((forall hq5: Int :: { aloc(opqh9, hq5) } opqh10 <= hq5 && hq5 < opqh10 + opqh12 ==> opqP_opq_l14(opqs14, hq5) == perm(aloc(opqh9, hq5).elem_Int))))
+    inhale (opqh9 != null ==> ((forall hq5: Int :: { aloc(opqh9, hq5) } opqh10 <= hq5 && hq5 < opqh10 + opqh12 ==> opqP_opq_l14(opqs14, hq5) == perm(aloc(opqh9, hq5).elem_Int))))
     label opq_l14 // a call through an interface can re-enter and change this
-    exhale (t != null ==> ((forall hq5: Int :: { aloc(opqh9, hq5) } opqh10 <= hq5 && hq5 < opqh10 + opqh12 ==> acc(aloc(opqh9, hq5).elem_Int, opqP_opq_l14(opqs14, hq5))))) // a call through an interface can re-enter and change this
-    inhale (t != null ==> ((forall hq5: Int :: { aloc(opqh9, hq5) } opqh10 <= hq5 && hq5 < opqh10 + opqh12 ==> acc(aloc(opqh9, hq5).elem_Int, opqP_opq_l14(opqs14, hq5)))))
+    exhale (opqh9 != null ==> ((forall hq5: Int :: { aloc(opqh9, hq5) } opqh10 <= hq5 && hq5 < opqh10 + opqh12 ==> acc(aloc(opqh9, hq5).elem_Int, opqP_opq_l14(opqs14, hq5))))) // a call through an interface can re-enter and change this
+    inhale (opqh9 != null ==> ((forall hq5: Int :: { aloc(opqh9, hq5) } opqh10 <= hq5 && hq5 < opqh10 + opqh12 ==> acc(aloc(opqh9, hq5).elem_Int, opqP_opq_l14(opqs14, hq5)))))
   } else {
-    exhale (t != null ==> (perm(t.slice_arr) > none && perm(t.slice_off) > none && perm(t.slice_len) > none && perm(t.slice_cap) > none ==> (forall hq5: Int :: { aloc(t.slice_arr, hq5) } t.slice_off <= hq5 && hq5 < t.slice_off + t.slice_cap ==> acc(aloc(t.slice_arr, hq5).elem_Int)))) // a call through an interface can re-enter and change this
-    inhale (t != null ==> (perm(t.slice_arr) > none && perm(t.slice_off) > none && perm(t.slice_len) > none && perm(t.slice_cap) > none ==> (forall hq5: Int :: { aloc(t.slice_arr, hq5) } t.slice_off <= hq5 && hq5 < t.slice_off + t.slice_cap ==> acc(aloc(t.slice_arr, hq5).elem_Int))))
+    exhale ((isNilSlice(t) ? nilBox__X5B_X5Dint() : t) != null ==> (perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_len) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap) > none ==> (forall hq5: Int :: { aloc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr, hq5) } (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off <= hq5 && hq5 < (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off + (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap ==> acc(aloc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr, hq5).elem_Int)))) // a call through an interface can re-enter and change this
+    inhale ((isNilSlice(t) ? nilBox__X5B_X5Dint() : t) != null ==> (perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_len) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap) > none ==> (forall hq5: Int :: { aloc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr, hq5) } (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off <= hq5 && hq5 < (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off + (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap ==> acc(aloc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr, hq5).elem_Int))))
   }
-  held15 := perm(t.ptr_Ref)
-  exhale acc(t.ptr_Ref, held15) // a call through an interface can re-enter and change this
-  inhale acc(t.ptr_Ref, held15)
-  held16 := perm(t.ptr_Int)
-  exhale acc(t.ptr_Int, held16) // a call through an interface can re-enter and change this
-  inhale acc(t.ptr_Int, held16)
+  held15 := perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Ref)
+  exhale acc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Ref, held15) // a call through an interface can re-enter and change this
+  inhale acc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Ref, held15)
+  held16 := perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Int)
+  exhale acc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Int, held16) // a call through an interface can re-enter and change this
+  inhale acc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Int, held16)
   if (t != null) {
     if (perm(t.slice_arr) > none && perm(t.slice_off) > none && perm(t.slice_len) > none && perm(t.slice_cap) > none) {
       opqg21 := true
@@ -479,7 +494,7 @@ method lit1(fval: Ref, x: Ref)
   ensures  ClosureEnv(fval)
 {
   unfold ClosureEnv(fval)
-  assert typeOf(x) == 1
-  aloc(x.slice_arr, x.slice_off + 0).elem_Int := 5
+  assert (typeOf(x) == 1 || x == nilBox__X5B_X5Dint())
+  aloc((x == nilBox__X5B_X5Dint() ? null : x).slice_arr, (x == nilBox__X5B_X5Dint() ? null : x).slice_off + 0).elem_Int := 5
   fold ClosureEnv(fval)
 }

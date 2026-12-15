@@ -1512,7 +1512,7 @@ func (t *translator) conversion(call *gnolang.CallExpr, pre *[]string, indent st
 	// header `var x []T` gets.
 	if n, isNil := call.Args[0].(*gnolang.NameExpr); isNil && n.Name == "nil" && isSliceType(nonNil(to)) {
 		if field := t.sliceElem(to); field != "" {
-			return t.allocSlice("0", "0", field, pre, indent), true
+			return t.allocNilSlice(field, pre, indent), true
 		}
 	}
 	// error(v): a value converted to an interface is boxed, as when assigned.

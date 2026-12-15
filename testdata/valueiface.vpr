@@ -301,6 +301,15 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // ---- declared outside this package ----
 // stub by value, seen as an interface: an injective bridge
 domain Box_stub {
@@ -366,6 +375,7 @@ method Slice() returns (res0: Ref)
   tmp4.slice_cap := 1
   inhale 0 <= tmp4.slice_len && tmp4.slice_len <= tmp4.slice_cap
   inhale forall q5: Int :: { aloc(tmp4.slice_arr, q5) } 0 <= q5 && q5 < 1 ==> acc(aloc(tmp4.slice_arr, q5).elem_Ref)
+  inhale !isNilSlice(tmp4)
   aloc(tmp4.slice_arr, 0).elem_Ref := box_stub(stub_v_mk())
   res0 := tmp4
 }

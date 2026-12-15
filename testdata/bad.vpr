@@ -1585,6 +1585,13 @@ predicate ClosureEnv(fval: Ref) {
 
 // ---- Gno builtins, modelled ----
 
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // appendInt models Gno's append on a slice of Int. It consumes the slice it is
 // given -- the header and the whole backing range up to the capacity -- and
 // returns the result. Demanding all of it is what makes "wrote into the
@@ -1909,9 +1916,12 @@ method stale() returns (res0: Int)
   a.slice_off := 0
   a.slice_len := 0
   a.slice_cap := 0
+  inhale isNilSlice(a)
   tmp6 := appendInt(a, 1)
+  inhale !isNilSlice(tmp6)
   a := tmp6
   tmp7 := appendInt(a, 2)
+  inhale !isNilSlice(tmp7)
   b := tmp7
   inhale 0 <= a.slice_len && a.slice_len <= 9223372036854775807
   inhale 0 <= b.slice_len && b.slice_len <= 9223372036854775807
@@ -1978,6 +1988,7 @@ method literalsAlias() returns (res: Int)
   tmp10.slice_cap := 1
   inhale 0 <= tmp10.slice_len && tmp10.slice_len <= tmp10.slice_cap
   inhale forall q11: Int :: { aloc(tmp10.slice_arr, q11) } 0 <= q11 && q11 < 1 ==> acc(aloc(tmp10.slice_arr, q11).elem_Int)
+  inhale !isNilSlice(tmp10)
   aloc(tmp10.slice_arr, 0).elem_Int := 1
   a := tmp10
   tmp12 := new(slice_arr, slice_off, slice_len, slice_cap)
@@ -1986,6 +1997,7 @@ method literalsAlias() returns (res: Int)
   tmp12.slice_cap := 1
   inhale 0 <= tmp12.slice_len && tmp12.slice_len <= tmp12.slice_cap
   inhale forall q13: Int :: { aloc(tmp12.slice_arr, q13) } 0 <= q13 && q13 < 1 ==> acc(aloc(tmp12.slice_arr, q13).elem_Int)
+  inhale !isNilSlice(tmp12)
   aloc(tmp12.slice_arr, 0).elem_Int := 1
   b := tmp12
   aloc(a.slice_arr, a.slice_off + 0).elem_Int := 9
@@ -2161,6 +2173,7 @@ method alwaysGrows(b: Ref, n: Int, add: Bool)
     goto ret_end
   }
   tmp34 := appendInt(b.Bag_items, n)
+  inhale !isNilSlice(tmp34)
   b.Bag_items := tmp34
   label ret_end
 }
@@ -2260,6 +2273,7 @@ method sliceSharesTheBuffer(s: Ref)
   tmp41.slice_off := s.Cbuf_arr.slice_off + 0
   tmp41.slice_len := s.Cbuf_arr.slice_len - 0
   tmp41.slice_cap := s.Cbuf_arr.slice_cap - 0
+  inhale isNilSlice(tmp41) == isNilSlice(s.Cbuf_arr)
   v := tmp41
   aloc(v.slice_arr, v.slice_off + 0).elem_Int := 2
 }
@@ -3858,6 +3872,7 @@ method Cbuf_Touch(b: Ref)
   tmp285.slice_off := b.Cbuf_arr.slice_off + 0
   tmp285.slice_len := b.Cbuf_arr.slice_len - 0
   tmp285.slice_cap := b.Cbuf_arr.slice_cap - 0
+  inhale isNilSlice(tmp285) == isNilSlice(b.Cbuf_arr)
   s := tmp285
   aloc(s.slice_arr, s.slice_off + 0).elem_Int := 1
 }
@@ -3928,6 +3943,7 @@ method Sbuf_Touch(b: Ref)
   tmp307.slice_off := b.Sbuf_arr.slice_off + 0
   tmp307.slice_len := b.Sbuf_arr.slice_len - 0
   tmp307.slice_cap := b.Sbuf_arr.slice_cap - 0
+  inhale isNilSlice(tmp307) == isNilSlice(b.Sbuf_arr)
   s := tmp307
   aloc(s.slice_arr, s.slice_off + 1).elem_Str := Seq(116)
 }
@@ -7651,6 +7667,7 @@ method structKindWrong() returns (res0: Int)
   tmp899.slice_cap := 2
   inhale 0 <= tmp899.slice_len && tmp899.slice_len <= tmp899.slice_cap
   inhale forall q900: Int :: { aloc(tmp899.slice_arr, q900) } 0 <= q900 && q900 < 2 ==> acc(aloc(tmp899.slice_arr, q900).elem_Ref)
+  inhale !isNilSlice(tmp899)
   aloc(tmp899.slice_arr, 0).elem_Ref := tmp897
   aloc(tmp899.slice_arr, 1).elem_Ref := tmp898
   s := tmp899
@@ -7694,6 +7711,7 @@ method opaqueNilWrong(key: Seq[Int])
 {
   var tok: Ref
   var tmp918: Bool
+  tok := null
   tmp918 := gno__X2Eland__p__nt__avl__v0_Tree_Set_grc20_Token(globals().glob_tokenReg, key, (tok == null ? nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fgrc20_X2Fv0_X2EToken() : tok))
 }
 
@@ -7728,6 +7746,7 @@ method badStale() returns (res: Int)
   tmp922.slice_off := a_c.slice_off + 0
   tmp922.slice_len := a_c.slice_len - 0
   tmp922.slice_cap := a_c.slice_cap - 0
+  inhale !isNilSlice(tmp922)
   s := tmp922
   aloc(s.slice_arr, s.slice_off + 0).elem_Int := 1
   inhale inU64(aloc(a_c.slice_arr, a_c.slice_off + 0).elem_Int)
@@ -7753,6 +7772,7 @@ method badCopy() returns (res: Int)
   tmp924.slice_off := a_c.slice_off + 0
   tmp924.slice_len := a_c.slice_len - 0
   tmp924.slice_cap := a_c.slice_cap - 0
+  inhale !isNilSlice(tmp924)
   s := tmp924
   aloc(s.slice_arr, s.slice_off + 0).elem_Int := 1
   inhale inU64(b[0])
@@ -7772,12 +7792,13 @@ method badAlias() returns (res: Int)
   a_c.slice_cap := 2
   inhale forall q925: Int :: { aloc(a_c.slice_arr, q925) } 0 <= q925 && q925 < 2 ==> acc(aloc(a_c.slice_arr, q925).elem_Int)
   inhale forall q925: Int :: { aloc(a_c.slice_arr, q925) } 0 <= q925 && q925 < 2 ==> aloc(a_c.slice_arr, q925).elem_Int == 0
-  inhale |b| == 2
+  b := Seq(0, 0)
   tmp926 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp926.slice_arr := a_c.slice_arr
   tmp926.slice_off := a_c.slice_off + 0
   tmp926.slice_len := a_c.slice_len - 0
   tmp926.slice_cap := a_c.slice_cap - 0
+  inhale !isNilSlice(tmp926)
   s := tmp926
   aloc(s.slice_arr, s.slice_off + 0).elem_Int := 1
   inhale inU64(b[0])
@@ -7828,6 +7849,7 @@ method redefineAliasWrong() returns (res: Int)
   tmp928.slice_off := a_c.slice_off + 0
   tmp928.slice_len := a_c.slice_len - 0
   tmp928.slice_cap := a_c.slice_cap - 0
+  inhale !isNilSlice(tmp928)
   s := tmp928
   aloc(s.slice_arr, s.slice_off + 0).elem_Int := 1
   tmp929, x := badFour()
@@ -8081,9 +8103,7 @@ method InferSwapA(a: Ref, b: Ref)
   tmp978 := b.inferBox_a
   inhale inI64(a.inferBox_a)
   tmp979 := a.inferBox_a
-  inhale inI64(tmp976.inferBox_a)
   tmp976.inferBox_a := tmp978
-  inhale inI64(tmp977.inferBox_a)
   tmp977.inferBox_a := tmp979
 }
 
@@ -8243,6 +8263,7 @@ method wugnotBackingWrong(b: Ref, from: Seq[Int], to: Seq[Int], supply: Int, amo
   tmp993.slice_cap := 1
   inhale 0 <= tmp993.slice_len && tmp993.slice_len <= tmp993.slice_cap
   inhale forall q994: Int :: { aloc(tmp993.slice_arr, q994) } 0 <= q994 && q994 < 1 ==> acc(aloc(tmp993.slice_arr, q994).elem_chain_Coin_v)
+  inhale !isNilSlice(tmp993)
   inhale aloc(tmp993.slice_arr, tmp993.slice_off + 0).elem_chain_Coin_v == chain_Coin_v_mk(strLit_dcefcd182e7de8fa(), amount)
   inhale validDenom(strLit_dcefcd182e7de8fa()) // "ugnot": valid by the chain's rule
   inhale validCoins(tmp993) == (amount > 0) // valid when every amount is positive
@@ -8340,6 +8361,7 @@ method nftBalanceWrong(l: Ref, from: Seq[Int], to: Seq[Int], tid: Seq[Int])
   var tmp1003: Ref
   var tmp1004: Bool
   var tmp1005: Bool
+  n := 0
   tmp1001 := l.nftLedger_balances
   tmp1002 := gno__X2Eland__p__nt__avl__v0_Tree_Get_nftLedger(tmp1001, gno0p9_address_String(to))
   b := tmp1002
@@ -8450,6 +8472,7 @@ method namesTwiceWrong() returns (res0: Ref)
   tmp1015.slice_cap := 2
   inhale 0 <= tmp1015.slice_len && tmp1015.slice_len <= tmp1015.slice_cap
   inhale forall q1016: Int :: { aloc(tmp1015.slice_arr, q1016) } 0 <= q1016 && q1016 < 2 ==> acc(aloc(tmp1015.slice_arr, q1016).elem_anon494a5ec07eef781d_v)
+  inhale !isNilSlice(tmp1015)
   inhale aloc(tmp1015.slice_arr, tmp1015.slice_off + 0).elem_anon494a5ec07eef781d_v == anon494a5ec07eef781d_v_mk(Seq(103, 110, 111), strLit_9d267124e567449f())
   inhale aloc(tmp1015.slice_arr, tmp1015.slice_off + 1).elem_anon494a5ec07eef781d_v == anon494a5ec07eef781d_v_mk(Seq(103, 110, 111), strLit_2da733ee689ec052())
   res0 := tmp1015

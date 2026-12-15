@@ -836,8 +836,14 @@ func (t *translator) noteRefAlias(lhs, rhs gnolang.Expr) {
 		delete(t.refAliasGlobal, name)
 		return
 	}
-	t.refAlias[name] = t.globalSlot(string(g.Name))
-	t.refAliasGlobal[name] = string(g.Name)
+	// If the local itself is boxed (addressed or mutated by a closure), it
+	// can change indirectly, so never record it as a must-alias in refAlias.
+	if _, boxed := t.boxed[name]; boxed {
+		delete(t.refAlias, name)
+	} else {
+		t.refAlias[name] = t.globalSlot(string(g.Name))
+	}
+	t.refAliasGlobal[name] = map[string]bool{string(g.Name): true}
 }
 
 func (t *translator) storeBoxedStruct(b *strings.Builder, indent, cell, key string, values []string) {
@@ -884,7 +890,7 @@ func (t *translator) boxCopy(b *strings.Builder, indent, name, v string) {
 // call-shaped. A package-level variable is a function here, and `f() := e`
 // is not a parse error we should hand to the backend: it costs the file.
 func (t *translator) assignTarget(l gnolang.Expr, pre *[]string, indent string) (string, bool) {
-	if t.refuseChainCoinsMutation(l) {
+	if t.refuseChainCoinsMutation(l) || t.refuseCallbackAssign(l) {
 		return "", false
 	}
 	if name, ok := l.(*gnolang.NameExpr); ok {

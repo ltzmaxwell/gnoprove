@@ -301,6 +301,15 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
@@ -318,8 +327,18 @@ method slot_reentry()
 method w_SetViaMapHolder(a0: w_MH_v)
 // w_SetIfaceSlice, declared in package w: no contract, so it promises nothing
 method w_SetIfaceSlice(a0: Ref)
+// a nil =[]int held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5Dint {
+  function nilBox__X5B_X5Dint(): Ref
+  axiom { nilBox__X5B_X5Dint() != null && typeOf(nilBox__X5B_X5Dint()) == 1 }
+}
 // w_SetIfaceMap, declared in package w: no contract, so it promises nothing
 method w_SetIfaceMap(a0: Ref)
+// a nil =map[string]int held by an interface: not nil, tagged apart from a live one
+domain NilBox_map_X5Bstring_X5Dint {
+  function nilBox_map_X5Bstring_X5Dint(): Ref
+  axiom { nilBox_map_X5Bstring_X5Dint() != null && typeOf(nilBox_map_X5Bstring_X5Dint()) == 2 }
+}
 // *w_T, declared outside this file: its heap fields
 field w_T_X: Int
 // w_SetIfaceHolder, declared in package w: no contract, so it promises nothing
@@ -329,7 +348,7 @@ domain Box_w_Holder {
   function box_w_Holder(v: w_Holder_v): Ref
   function unbox_w_Holder(r: Ref): w_Holder_v
   axiom { forall v: w_Holder_v :: {box_w_Holder(v)} unbox_w_Holder(box_w_Holder(v)) == v }
-  axiom { forall v: w_Holder_v :: {box_w_Holder(v)} typeOf(box_w_Holder(v)) == 2 }
+  axiom { forall v: w_Holder_v :: {box_w_Holder(v)} typeOf(box_w_Holder(v)) == 4 }
 }
 
 method ptrToMap() returns (res0: Int)
@@ -434,9 +453,10 @@ method ifaceSlice() returns (res0: Int)
   tmp13.slice_cap := 1
   inhale 0 <= tmp13.slice_len && tmp13.slice_len <= tmp13.slice_cap
   inhale forall q14: Int :: { aloc(tmp13.slice_arr, q14) } 0 <= q14 && q14 < 1 ==> acc(aloc(tmp13.slice_arr, q14).elem_Int)
+  inhale !isNilSlice(tmp13)
   aloc(tmp13.slice_arr, 0).elem_Int := 0
   s := tmp13
-  w_SetIfaceSlice(s)
+  w_SetIfaceSlice((isNilSlice(s) ? nilBox__X5B_X5Dint() : s))
   slot_reentry()
   if (s != null) {
     if (perm(s.slice_arr) > none && perm(s.slice_off) > none && perm(s.slice_len) > none && perm(s.slice_cap) > none) {
@@ -487,7 +507,7 @@ method ifaceMap() returns (res0: Int)
   tmp21.map_Str_Int := Map[Seq[Int], Int]()
   tmp21.map_Str_Int := tmp21.map_Str_Int[Seq(107) := 0]
   m := tmp21
-  w_SetIfaceMap(m)
+  w_SetIfaceMap((m == null ? nilBox_map_X5Bstring_X5Dint() : m))
   slot_reentry()
   held22 := perm(m.map_Str_Int)
   exhale acc(m.map_Str_Int, held22) // a call with no contract can change this
@@ -511,7 +531,7 @@ method ifaceHolder() returns (res0: Int)
   var held26: Perm
   var held27: Perm
   tmp24 := new(w_T_X)
-  inhale typeOf(tmp24) == 1
+  inhale typeOf(tmp24) == 3
   tmp24.w_T_X := 0
   p := tmp24
   tmp25 := w_Holder_v_mk(p).w_Holder_v_P

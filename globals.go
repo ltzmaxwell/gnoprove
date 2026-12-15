@@ -1527,8 +1527,10 @@ func (t *translator) noteGlobalWriteTo(l gnolang.Expr) {
 		case *gnolang.NameExpr:
 			if _, written := t.globals[string(e.Name)]; written && !t.locals[string(e.Name)] {
 				t.touchGlobal(string(e.Name), true)
-			} else if g, aliased := t.refAliasGlobal[string(e.Name)]; aliased {
-				t.touchGlobal(g, true)
+			} else if gs, aliased := t.refAliasGlobal[string(e.Name)]; aliased {
+				for g := range gs {
+					t.touchGlobal(g, true)
+				}
 			}
 			return
 		case *gnolang.SelectorExpr:

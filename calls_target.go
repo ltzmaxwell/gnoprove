@@ -1007,6 +1007,10 @@ func (t *translator) boxPtr(value string, typ types.Type) string {
 	if g, ok := t.retagBox(typ); ok {
 		live = fmt.Sprintf("gnoRetag(%s, %d)", value, g)
 	}
+	if isSliceType(typ) {
+		t.nilSliceHelper()
+		return fmt.Sprintf("(isNilSlice(%s) ? %s : %s)", value, nb, live)
+	}
 	return fmt.Sprintf("(%s == null ? %s : %s)", value, nb, live)
 }
 

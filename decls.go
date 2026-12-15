@@ -452,6 +452,7 @@ func (t *translator) File(fn *gnolang.FileNode, name string) string {
 func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][]string, tis []*typeIndex) string {
 	t.retagClass = retagClasses(tis)
 	t.pkgHasValueMap = packageUsesValueMap(srcs)
+	t.needsNilSlice = t.scanNeedsNilSlice(files, srcs, tis)
 	t.noteWandSource(srcs)
 	// A `use` module is a declaration of the Viper file this translation
 	// emits, so its callable names are known before any body: caller order
@@ -1362,8 +1363,16 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 			return n, gnolang.TRANS_CONTINUE
 		})
 	}
-	// define gives a name a new variable when it redeclares a parameter in a
-	// scope that has not declared it yet; otherwise it is an ordinary use.
+	// escaped records local names that can outlive their lexical block (used
+	// inside a defer or closure, addressed via &, sliced via a[:], or passed
+	// as a method receiver that may take &x). Claimed tracks them across
+	// sibling blocks so e.g. `if { x := 1; defer func(){...x...}() }; if { x := 99 }`
+	// never share one flat Viper variable.
+	escaped := escapedBlockNames(fd)
+	claimed := map[gnolang.Name]bool{}
+	// define gives a name a new variable when it redeclares a parameter,
+	// outer-block local, or an escaped local already claimed by a sibling block;
+	// otherwise it is an ordinary use.
 	define := func(x gnolang.Expr, e env, declared map[gnolang.Name]bool) {
 		ne, ok := x.(*gnolang.NameExpr)
 		if !ok || ne == nil {
@@ -1375,14 +1384,16 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 		case ne.Name == "_":
 		case declared[ne.Name]:
 			expr(ne, e)
-		case visible || params[ne.Name] || pkgVars[ne.Name]:
+		case visible || params[ne.Name] || pkgVars[ne.Name] || (escaped[ne.Name] && claimed[ne.Name]):
 			declared[ne.Name] = true
+			claimed[ne.Name] = true
 			r := fresh(ne.Name)
 			shadowGo[string(r)] = [2]int{ne.GetSpan().Pos.Line, ne.GetSpan().Pos.Column} // its declaration, for A9
 			e[ne.Name] = r
 			ne.Name = r
 		default:
 			declared[ne.Name] = true
+			claimed[ne.Name] = true
 			e[ne.Name] = ne.Name // visible from here on, so an inner block renames
 		}
 	}
@@ -1447,12 +1458,16 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 			inner, decl := clone(e), map[gnolang.Name]bool{}
 			stmt(x.Init, inner, decl)
 			expr(x.X, inner)
-			if _, visible := inner[x.VarName]; visible || params[x.VarName] || pkgVars[x.VarName] {
-				r := fresh(x.VarName)
-				inner[x.VarName] = r
-				x.VarName = r
-			} else if x.VarName != "" {
-				inner[x.VarName] = x.VarName
+			if x.VarName != "" {
+				if _, visible := inner[x.VarName]; visible || params[x.VarName] || pkgVars[x.VarName] || (escaped[x.VarName] && claimed[x.VarName]) {
+					claimed[x.VarName] = true
+					r := fresh(x.VarName)
+					inner[x.VarName] = r
+					x.VarName = r
+				} else {
+					claimed[x.VarName] = true
+					inner[x.VarName] = x.VarName
+				}
 			}
 			for i := range x.Clauses {
 				for _, c := range x.Clauses[i].Cases {
@@ -1477,6 +1492,65 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 		top[n] = true
 	}
 	stmts(fd.Body, env{}, top)
+}
+
+// escapedBlockNames returns local names in fd that may outlive their declaring
+// lexical block (referenced inside a defer or closure literal, addressed with
+// &, sliced with a[:], or used as a method receiver).
+func escapedBlockNames(fd *gnolang.FuncDecl) map[gnolang.Name]bool {
+	out := map[gnolang.Name]bool{}
+	markRoot := func(e gnolang.Expr) {
+		for e != nil {
+			switch x := e.(type) {
+			case *gnolang.NameExpr:
+				if x.Name != "" && x.Name != "_" {
+					out[x.Name] = true
+				}
+				return
+			case *gnolang.SelectorExpr:
+				e = x.X
+			case *gnolang.IndexExpr:
+				e = x.X
+			default:
+				return
+			}
+		}
+	}
+	markAllNames := func(root gnolang.Node) {
+		gnolang.Transcribe(root, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage == gnolang.TRANS_ENTER {
+				if ne, ok := n.(*gnolang.NameExpr); ok && ne.Name != "" && ne.Name != "_" && ftype != gnolang.TRANS_COMPOSITE_KEY {
+					out[ne.Name] = true
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	for _, st := range fd.Body {
+		gnolang.Transcribe(st, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			switch x := n.(type) {
+			case *gnolang.DeferStmt:
+				markAllNames(x)
+			case *gnolang.FuncLitExpr:
+				markAllNames(x)
+			case *gnolang.RefExpr:
+				markRoot(x.X)
+			case *gnolang.SliceExpr:
+				markRoot(x.X)
+			case *gnolang.CallExpr:
+				if sel, ok := x.Func.(*gnolang.SelectorExpr); ok {
+					markRoot(sel.X)
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	return out
 }
 
 // scopeBeforeAttr and scopeAfterAttr hold the renames in force just before
@@ -1991,6 +2065,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	t.rename = map[string]string{}
 	t.locals = map[string]bool{}
 	t.refAlias = map[string]string{}
+	t.refAliasGlobal = map[string]map[string]bool{}
 	// A callback contract is bound to one function's parameter, not to the
 	// package: another function's cb is a different cb.
 	t.callbackOf = map[string]string{}
@@ -3847,10 +3922,217 @@ func (t *translator) applyLocalRenames(fd *gnolang.FuncDecl) {
 			if ne, ok := n.(*gnolang.NameExpr); ok {
 				sp := ne.GetSpan()
 				if renamed, hit := t.ti.localRename[[2]int{sp.Pos.Line, sp.Pos.Column}]; hit {
-					ne.Name = gnolang.Name(renamed)
+					if strings.HasPrefix(renamed, string(ne.Name)+"_") {
+						ne.Name = gnolang.Name(renamed)
+					}
 				}
 			}
 			return n, gnolang.TRANS_CONTINUE
 		})
 	}
+}
+
+// scanNeedsNilSlice reports whether the package compares any slice with nil
+// (in code or contracts) or boxes any slice into an interface value, in which
+// case zero slice headers carry isNilSlice so nil slices compare == nil and
+// box as typed nilBoxes rather than untyped null.
+func (t *translator) scanNeedsNilSlice(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) bool {
+	hasSlice := false
+	needs := false
+	isIfaceType := func(ty types.Type) bool {
+		return ty != nil && types.IsInterface(nonNil(ty))
+	}
+	for i, fn := range files {
+		ti := tis[i]
+		if ti == nil {
+			continue
+		}
+		var funcResIface []bool
+		var scanNode func(gnolang.Node)
+		scanNode = func(root gnolang.Node) {
+			if root == nil || needs {
+				return
+			}
+			gnolang.Transcribe(root, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+				n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+				if needs {
+					return n, gnolang.TRANS_SKIP
+				}
+				if stage != gnolang.TRANS_ENTER {
+					if _, ok := n.(*gnolang.FuncDecl); ok && len(funcResIface) > 0 {
+						funcResIface = funcResIface[:len(funcResIface)-1]
+					}
+					if _, ok := n.(*gnolang.FuncLitExpr); ok && len(funcResIface) > 0 {
+						funcResIface = funcResIface[:len(funcResIface)-1]
+					}
+					return n, gnolang.TRANS_CONTINUE
+				}
+				if e, ok := n.(gnolang.Expr); ok {
+					if isSliceType(ti.at(e.GetSpan())) {
+						hasSlice = true
+					}
+				}
+				switch x := n.(type) {
+				case *gnolang.SliceTypeExpr:
+					hasSlice = true
+				case *gnolang.FuncDecl:
+					hasIface := false
+					for _, r := range x.Type.Results {
+						if isIfaceType(ti.at(r.Type.GetSpan())) {
+							hasIface = true
+						}
+						if isSliceType(ti.at(r.Type.GetSpan())) {
+							hasSlice = true
+						}
+					}
+					for _, p := range x.Type.Params {
+						if isSliceType(ti.at(p.Type.GetSpan())) {
+							hasSlice = true
+						}
+					}
+					funcResIface = append(funcResIface, hasIface)
+				case *gnolang.FuncLitExpr:
+					hasIface := false
+					for _, r := range x.Type.Results {
+						if isIfaceType(ti.at(r.Type.GetSpan())) {
+							hasIface = true
+						}
+						if isSliceType(ti.at(r.Type.GetSpan())) {
+							hasSlice = true
+						}
+					}
+					funcResIface = append(funcResIface, hasIface)
+				case *gnolang.BinaryExpr:
+					if x.Op == gnolang.EQL || x.Op == gnolang.NEQ {
+						lt, rt := ti.at(x.Left.GetSpan()), ti.at(x.Right.GetSpan())
+						if (isSliceType(lt) && isUntypedNil(rt)) || (isUntypedNil(lt) && isSliceType(rt)) {
+							needs = true
+						}
+					}
+				case *gnolang.AssignStmt:
+					if len(x.Rhs) == 1 && len(x.Lhs) > 1 {
+						if tup, ok := ti.at(x.Rhs[0].GetSpan()).(*types.Tuple); ok {
+							for k, l := range x.Lhs {
+								if k < tup.Len() && isIfaceType(ti.at(l.GetSpan())) && isSliceType(tup.At(k).Type()) {
+									needs = true
+								}
+							}
+						}
+					} else {
+						for k := 0; k < len(x.Lhs) && k < len(x.Rhs); k++ {
+							if isIfaceType(ti.at(x.Lhs[k].GetSpan())) && isSliceType(ti.at(x.Rhs[k].GetSpan())) {
+								needs = true
+							}
+						}
+					}
+				case *gnolang.ValueDecl:
+					if x.Type != nil && isIfaceType(ti.at(x.Type.GetSpan())) {
+						for _, v := range x.Values {
+							if isSliceType(ti.at(v.GetSpan())) {
+								needs = true
+							}
+						}
+					}
+				case *gnolang.ReturnStmt:
+					if len(funcResIface) > 0 && funcResIface[len(funcResIface)-1] {
+						for _, r := range x.Results {
+							rt := ti.at(r.GetSpan())
+							if isSliceType(rt) {
+								needs = true
+							}
+							if tup, ok := rt.(*types.Tuple); ok {
+								for k := 0; k < tup.Len(); k++ {
+									if isSliceType(tup.At(k).Type()) {
+										needs = true
+									}
+								}
+							}
+						}
+					}
+				case *gnolang.CallExpr:
+					// Interface conversion `any(s)` or call passing slice to interface param.
+					if len(x.Args) == 1 && isIfaceType(ti.at(x.GetSpan())) && isSliceType(ti.at(x.Args[0].GetSpan())) {
+						needs = true
+					}
+					if sig, ok := nonNil(ti.at(x.Func.GetSpan())).(*types.Signature); ok {
+						params := sig.Params()
+						for k, a := range x.Args {
+							if !isSliceType(ti.at(a.GetSpan())) {
+								continue
+							}
+							if sig.Variadic() && k >= params.Len()-1 {
+								if sl, ok := params.At(params.Len() - 1).Type().(*types.Slice); ok && isIfaceType(sl.Elem()) {
+									needs = true
+								}
+							} else if k < params.Len() && isIfaceType(params.At(k).Type()) {
+								needs = true
+							}
+						}
+					}
+					// append([]any, s)
+					if fn, ok := x.Func.(*gnolang.NameExpr); ok && fn.Name == "append" && ti.isBuiltin(fn.GetSpan()) && len(x.Args) >= 2 {
+						if sl, ok := nonNil(ti.at(x.Args[0].GetSpan())).(*types.Slice); ok && isIfaceType(sl.Elem()) {
+							for _, a := range x.Args[1:] {
+								if isSliceType(ti.at(a.GetSpan())) {
+									needs = true
+								}
+							}
+						}
+					}
+				case *gnolang.CompositeLitExpr:
+					ct := nonNil(ti.at(x.GetSpan()))
+					hasIfaceSlot := false
+					switch u := ct.(type) {
+					case *types.Slice:
+						hasIfaceSlot = isIfaceType(u.Elem())
+					case *types.Array:
+						hasIfaceSlot = isIfaceType(u.Elem())
+					case *types.Map:
+						hasIfaceSlot = isIfaceType(u.Key()) || isIfaceType(u.Elem())
+					case *types.Struct:
+						for k := 0; k < u.NumFields(); k++ {
+							if isIfaceType(u.Field(k).Type()) {
+								hasIfaceSlot = true
+							}
+						}
+					}
+					if hasIfaceSlot {
+						for _, kv := range x.Elts {
+							if kv.Value != nil && isSliceType(ti.at(kv.Value.GetSpan())) {
+								needs = true
+							}
+							if kv.Key != nil && isSliceType(ti.at(kv.Key.GetSpan())) {
+								needs = true
+							}
+						}
+					}
+				}
+				return n, gnolang.TRANS_CONTINUE
+			})
+		}
+		scanNode(fn)
+		if needs {
+			return true
+		}
+	}
+	if !hasSlice {
+		return false
+	}
+	for _, lines := range srcs {
+		inBlock := false
+		for _, line := range lines {
+			trim := strings.TrimSpace(line)
+			if strings.Contains(trim, "/*@") {
+				inBlock = true
+			}
+			isSpec := inBlock || strings.HasPrefix(trim, "// @") || strings.HasPrefix(trim, "//@")
+			if isSpec && (strings.Contains(trim, "nil") || strings.Contains(trim, "any(") || strings.Contains(trim, "interface{")) {
+				return true
+			}
+			if strings.Contains(trim, "@*/") {
+				inBlock = false
+			}
+		}
+	}
+	return false
 }

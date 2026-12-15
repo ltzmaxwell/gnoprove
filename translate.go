@@ -179,6 +179,7 @@ type translator struct {
 	declared        map[string]bool       // method names already declared in this file
 	assumedLib      map[string]bool       // an `assume func` declares it: the call's contract is its effect
 	assumedRefRecv  map[string]bool       // an `assume func` whose receiver parameter is Ref
+	needsNilSlice   bool                  // package compares a slice to nil or boxes a slice into an interface
 	assumedVariadic map[string]bool       // a clause-less variadic `assume func`, by its unsuffixed name
 	assumedNoop     map[string]bool       // foreignObjKey of a shipped clause-less assume that changes nothing
 	results         map[string]int        // function -> how many results it returns
@@ -191,8 +192,8 @@ type translator struct {
 	arrCell         map[string]string     // where a captured boxed array's header lives, inside a literal
 	arrWhy          map[string]string     // array local -> why slicing it stays refused
 	boxAlias        map[string]string     // pointer local -> the addressed struct whose box it names
-	refAlias        map[string]string     // p := &s of a struct global -> the variable's location
-	refAliasGlobal  map[string]string     // pointer local -> the global's name, for write inference
+	refAlias        map[string]string          // p := &s of a struct global -> the variable's location
+	refAliasGlobal  map[string]map[string]bool // pointer local -> globals it may alias, for write inference
 	ownSitePrefixes map[string]bool       // allocation-site prefixes of this package's files
 	locals          map[string]bool       // names already declared in this function
 	out             *strings.Builder
@@ -578,7 +579,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		arrWhy:          map[string]string{},
 		boxAlias:        map[string]string{},
 		refAlias:        map[string]string{},
-		refAliasGlobal:  map[string]string{},
+		refAliasGlobal:  map[string]map[string]bool{},
 		ownSitePrefixes: map[string]bool{},
 		ranges:          map[string]bool{},
 	}
@@ -1369,6 +1370,22 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 			// Comparing an interface panics when the dynamic type is not
 			// comparable; T287c refuses the row (F4 row 19).
 			lt, rt := t.ti.at(x.Left.GetSpan()), t.ti.at(x.Right.GetSpan())
+			// A Go nil slice (`var s []T`, zero struct slice field, `[]T(nil)`)
+			// carries a zero header Ref for len/cap/append yet compares == nil.
+			if isSliceType(lt) && isUntypedNil(rt) {
+				t.nilSliceHelper()
+				if x.Op == gnolang.NEQ {
+					return fmt.Sprintf("!isNilSlice(%s)", left)
+				}
+				return fmt.Sprintf("isNilSlice(%s)", left)
+			}
+			if isUntypedNil(lt) && isSliceType(rt) {
+				t.nilSliceHelper()
+				if x.Op == gnolang.NEQ {
+					return fmt.Sprintf("!isNilSlice(%s)", right)
+				}
+				return fmt.Sprintf("isNilSlice(%s)", right)
+			}
 			if t.nopanicOn() && (hasIface(lt) || hasIface(rt)) && !t.nilIfaceCompare(x) {
 				t.nopanicRefuse(x.GetSpan(), "interface comparison")
 			}
@@ -2106,7 +2123,7 @@ func (t *translator) foreignStructBase(e gnolang.Expr) bool {
 }
 
 func (t *translator) addressOf(x *gnolang.RefExpr, pre *[]string, indent string) string {
-	if t.refuseChainCoinsMutation(x.X) {
+	if t.refuseChainCoinsMutation(x.X) || t.refuseCallbackAssign(x.X) {
 		return "null"
 	}
 	if c, what, ok := t.fnPlace(x.X); ok && c != "" {
