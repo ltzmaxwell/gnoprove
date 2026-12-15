@@ -230,6 +230,9 @@ type translator struct {
 	mutatesArgs       map[string]bool            // assume func taking non-sealed interface -> havoc arg reach via foreignArgLocs
 	initMethodSet     map[string]bool            // exact Viper method names generated from Go `func init()` declarations
 	globalMut         map[string]map[string]bool // method -> package vars mutated via field/index/method writes
+	fnRetGlobals      map[string][]string        // own func/method -> package vars its return values may alias
+	pkgGhostBlocks    []string                   // all ghost declaration texts in the package (for rule dependency closure)
+	realmTainted      map[string]bool            // locals assigned a realm value (including boxed in any/composite)
 	litDepth          int      // > 0 while a function literal's body is translated
 	pendingShapes     []string // slice-header facts to inhale once invAfter gave the header back
 	inMethod          string

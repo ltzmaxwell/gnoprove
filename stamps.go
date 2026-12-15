@@ -227,7 +227,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 `
 	t.helperOrder = append(t.helperOrder, "frameDomain")
@@ -590,11 +589,38 @@ func (t *translator) realmValueIn(e gnolang.Expr) gnolang.Expr {
 				}
 			}
 		}
+		// Interface/any conversion: any(cur) wraps a realm value!
+		if len(x.Args) == 1 && t.ti != nil {
+			if typ := t.ti.at(x.GetSpan()); typ != nil && types.IsInterface(nonNil(typ)) {
+				if v := t.realmValueIn(x.Args[0]); v != nil {
+					return v
+				}
+			}
+		}
+	case *gnolang.NameExpr:
+		if t.realmTainted[string(x.Name)] {
+			return x
+		}
 	}
 	if isRealmValueType(t.ti.at(e.GetSpan())) {
 		return e
 	}
 	return nil
+}
+
+// noteRealmTaint records when a local variable receives a realm value (even
+// boxed into `any`/interface or inside a composite), so a subsequent store of
+// that local into package state is still refused ("cannot persist realm value").
+func (t *translator) noteRealmTaint(lhsName string, rhs gnolang.Expr) {
+	if lhsName == "" || lhsName == "_" || rhs == nil {
+		return
+	}
+	if t.realmValueIn(rhs) != nil {
+		if t.realmTainted == nil {
+			t.realmTainted = map[string]bool{}
+		}
+		t.realmTainted[lhsName] = true
+	}
 }
 
 // refusePersistStore refuses a store of a realm value into package state:
@@ -606,6 +632,9 @@ func (t *translator) refusePersistStore(x *gnolang.AssignStmt) bool {
 	}
 	bad := false
 	for i, l := range x.Lhs {
+		if ne, ok := l.(*gnolang.NameExpr); ok && !t.persists(l) {
+			t.noteRealmTaint(string(ne.Name), x.Rhs[i])
+		}
 		if !t.persists(l) {
 			continue
 		}
@@ -763,7 +792,22 @@ func (t *translator) refTarget(e gnolang.Expr, elem types.Type) writeTarget {
 		}
 	}
 	if n, ok := e.(*gnolang.NameExpr); ok && !t.locals[string(n.Name)] && t.ti.isGlobal(e.GetSpan()) {
-		w.global = true
+		// Only a value global (struct/array) or a reference global that is
+		// never assigned a non-fresh expression (!t.globalShare[name]) is
+		// guaranteed to carry this realm's stamp; a pointer/map/slice/interface
+		// global that may hold a foreign parameter or return can be readonly tainted.
+		name := string(n.Name)
+		typ := t.ti.at(e.GetSpan())
+		isRef := false
+		if typ != nil {
+			switch typ.Underlying().(type) {
+			case *types.Pointer, *types.Map, *types.Slice, *types.Interface:
+				isRef = true
+			}
+		}
+		if !isRef || !t.globalShare[name] {
+			w.global = true
+		}
 	}
 	return w
 }

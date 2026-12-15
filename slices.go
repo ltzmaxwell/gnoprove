@@ -740,7 +740,7 @@ func (t *translator) sliceLit(x *gnolang.CompositeLitExpr, typ *types.Slice, pre
 // exact sum per denom, so a proof can read what the literal carries. A denom
 // must be a constant string; an amount may be any expression.
 func (t *translator) coinAmountFact(tmp string, x *gnolang.CompositeLitExpr, typ *types.Slice, pre *[]string, indent string) string {
-	if gnoTypeString(x.Type) != "chain.Coins" {
+	if gnoTypeString(x.Type) != "chain.Coins" || !t.pure["chain_Coins_AmountOf"] {
 		return ""
 	}
 	st, ok := nonNil(typ.Elem()).Underlying().(*types.Struct)
@@ -1151,7 +1151,8 @@ method copyFromStr(d: Ref, s: Seq[Int]) returns (n: Int)
 // reads them. appendInt's precondition asks for the bounds, and the global's
 // entry permissions grant the fields but not the facts (T123 round 2).
 func (t *translator) globalSliceWF(dstExpr gnolang.Expr, dst, indent string) []string {
-	if w := t.refTarget(dstExpr, nil); !w.global {
+	n, ok := dstExpr.(*gnolang.NameExpr)
+	if !ok || t.locals[string(n.Name)] || t.ti == nil || !t.ti.isGlobal(dstExpr.GetSpan()) {
 		return nil
 	}
 	return []string{fmt.Sprintf("%sinhale %s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap", indent, dst, dst, dst, dst)}

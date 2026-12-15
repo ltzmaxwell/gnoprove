@@ -87,9 +87,10 @@ func (t *translator) refuseAliasedGlobalGrants(fd *gnolang.FuncDecl, clauses, au
 					autoGlobal = append(autoGlobal, [2]globalGrant{p, g})
 					continue
 				}
-				if t.confinedGlobal(g.root) {
-					// an unexported, read-only fresh slice of basic values that never
-					// leaves the package cannot alias any parameter or its backing array
+				if !g.deep && t.confinedGlobal(g.root) {
+					// an unexported, read-only fresh slice of basic values (or direct
+					// non-deep value struct) that never leaves the package cannot alias
+					// any parameter or its backing array
 					continue
 				}
 				// a caller of an entry can hand it the object a global holds

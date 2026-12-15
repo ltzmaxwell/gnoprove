@@ -97,6 +97,9 @@ func (t *translator) valueFlow(ns []gnolang.Node, ftype gnolang.TransField, idx 
 			return ""
 		}
 		if t.ownStaticCallee(p) {
+			if ptr && t.ownCalleeMayEscapePtr(p) {
+				return "handed to " + callText(p.Func)
+			}
 			return "" // its contract carries what it is handed
 		}
 		// a library function may store it in an object a holder reaches
@@ -155,6 +158,91 @@ func (t *translator) localFlow(name string, def *gnolang.NameExpr, body gnolang.
 		return n, gnolang.TRANS_CONTINUE
 	})
 	return why
+}
+
+// ownCalleeMayEscapePtr reports whether calling an own static function/method
+// with a local pointer argument (&x) may store, return, capture, or forward
+// that pointer beyond the call frame.
+func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
+	if call == nil || t.ti == nil || len(t.pkgFiles) == 0 {
+		return true
+	}
+	findDecl := func(c *gnolang.CallExpr) *gnolang.FuncDecl {
+		switch fn := c.Func.(type) {
+		case *gnolang.NameExpr:
+			for _, f := range t.pkgFiles {
+				for _, d := range f.Decls {
+					if fd, ok := d.(*gnolang.FuncDecl); ok && !fd.IsMethod && fd.Name == fn.Name {
+						return fd
+					}
+				}
+			}
+		case *gnolang.SelectorExpr:
+			callee := t.methodCallee(fn)
+			for _, f := range t.pkgFiles {
+				for _, d := range f.Decls {
+					if fd, ok := d.(*gnolang.FuncDecl); ok && fd.IsMethod && t.declName(fd) == callee {
+						return fd
+					}
+				}
+			}
+		}
+		return nil
+	}
+	visited := map[*gnolang.FuncDecl]bool{}
+	var checkFD func(fd *gnolang.FuncDecl) bool
+	checkFD = func(fd *gnolang.FuncDecl) bool {
+		if fd == nil {
+			return true
+		}
+		if visited[fd] {
+			return false
+		}
+		visited[fd] = true
+		if len(fd.Body) == 0 {
+			return true
+		}
+		escapes := false
+		gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(ns []gnolang.Node, ftype gnolang.TransField, _ int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER || escapes {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			switch x := n.(type) {
+			case *gnolang.FuncLitExpr:
+				escapes = true
+			case *gnolang.ReturnStmt:
+				if len(x.Results) > 0 {
+					escapes = true
+				}
+			case *gnolang.AssignStmt:
+				for _, l := range x.Lhs {
+					switch lh := l.(type) {
+					case *gnolang.NameExpr:
+						if t.pkgVarNames[lh.Name] {
+							escapes = true
+						}
+					case *gnolang.SelectorExpr, *gnolang.IndexExpr, *gnolang.StarExpr:
+						escapes = true
+					}
+				}
+			case *gnolang.CallExpr:
+				if nm, ok := x.Func.(*gnolang.NameExpr); ok && (nm.Name == "len" || nm.Name == "cap" || nm.Name == "panic" || nm.Name == "min" || nm.Name == "max") {
+					return n, gnolang.TRANS_CONTINUE
+				}
+				if sub := findDecl(x); sub != nil {
+					if checkFD(sub) {
+						escapes = true
+					}
+				} else {
+					escapes = true
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+		return escapes
+	}
+	return checkFD(findDecl(call))
 }
 
 // ownStaticCallee: call goes to a function or method this package declares,

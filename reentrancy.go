@@ -409,21 +409,10 @@ func (t *translator) isInitOnlyGlobal(g string) bool {
 // isInitMethodName reports whether Viper method name m was emitted from a real
 // Go `func init()` declaration (never a user type/func named `init_*`).
 func (t *translator) isInitMethodName(m string) bool {
-	if len(t.initMethodSet) > 0 {
+	if t.initMethodSet != nil {
 		return t.initMethodSet[m]
 	}
-	if m == "init" {
-		return true
-	}
-	if rest, ok := strings.CutPrefix(m, "init_"); ok && rest != "" {
-		for i := 0; i < len(rest); i++ {
-			if rest[i] < '0' || rest[i] > '9' {
-				return false
-			}
-		}
-		return true
-	}
-	return false
+	return m == "init"
 }
 
 var rePredHead = regexp.MustCompile(`(?m)^predicate (\w+)\(`)

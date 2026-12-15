@@ -36,7 +36,7 @@ func (t *translator) checkCurCall(call *gnolang.CallExpr) {
 	if known && (realm == "" || realm == own) {
 		return // the same realm's crossing function: row 3's plain call
 	}
-	if n, ok := call.Args[0].(*gnolang.NameExpr); ok && string(n.Name) == "cur" {
+	if !isCrossCallExpr(call.Args[0]) && isRealmType(t.ti.at(call.Args[0].GetSpan())) {
 		where := realm
 		if !known || where == "" {
 			where = "an unknown realm"
@@ -44,6 +44,15 @@ func (t *translator) checkCurCall(call *gnolang.CallExpr) {
 		t.errorf(call.GetSpan(), "unsupported: cannot cur-call %s: a crossing function of %s called with the caller's cur from %s; use cross(cur)",
 			callText(call.Func), where, own)
 	}
+}
+
+func isCrossCallExpr(e gnolang.Expr) bool {
+	c, ok := e.(*gnolang.CallExpr)
+	if !ok {
+		return false
+	}
+	n, ok := c.Func.(*gnolang.NameExpr)
+	return ok && n.Name == "cross"
 }
 
 // curCallee is the signature called at call, the realm its code runs in, and

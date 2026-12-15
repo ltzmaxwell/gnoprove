@@ -760,8 +760,11 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	}
 	// A walk hands the callback a held object, so it holds that object's
 	// fields too. The carried term grants them to the caller; the lifted
-	// literal names only the tree, so they are restated on its value.
-	if len(ctx) > 0 && contract != "" && t.tinv.objT != "" {
+	// literal names only the tree, so they are restated on its value — UNLESS
+	// iterGlobal != "", in which case objectsTerm(loc, true, "") below already
+	// grants 1/2 of TreeOf_T(loc) and 1/2 of Mem_T(obj(loc, k)) for every key
+	// (avoiding 3/2 TreeOf_T and 2/1 Mem_T vacuous over-grants).
+	if len(ctx) > 0 && contract != "" && t.tinv.objT != "" && iterGlobal == "" {
 		if cp := t.contractParams[contract]; len(cp) > len(ctx) {
 			mem := t.memTerm(cp[len(cp)-1], "")
 			lit = append(lit, "requires "+mem, "ensures  "+mem)
@@ -769,10 +772,11 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	}
 	// The callback runs inside a walk over the package's own tree, so it
 	// holds the global and the invariant an exported helper on a held
-	// object names in its own contract.
+	// object names in its own contract. Use half share (1/2) so it sums with
+	// ObjectsIterCb's 1/2 to <= 1 rather than 3/2.
 	if len(ctx) > 0 && iterGlobal != "" && t.tinv.objT != "" {
 		loc := globalLoc(iterGlobal)
-		term := t.objectsTerm(loc, false, "")
+		term := t.objectsTerm(loc, true, "")
 		ic := t.litInvClauses()
 		if len(ic) >= 2 && strings.HasPrefix(ic[0], "requires acc(") {
 			// The slot's permission first, then the tree it holds, then

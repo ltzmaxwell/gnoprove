@@ -493,6 +493,9 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 					t.noteBoxAlias(&name, vd.Values[i])
 					t.noteRefAlias(&name, vd.Values[i])
 				}
+				if i < len(vd.Values) {
+					t.noteRealmTaint(string(name.Name), vd.Values[i])
+				}
 				if key, boxed := t.boxedStruct[string(name.Name)]; boxed {
 					var init gnolang.Expr
 					if i < len(vd.Values) {

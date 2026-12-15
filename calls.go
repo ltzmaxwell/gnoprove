@@ -151,6 +151,11 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 				return fmt.Sprintf("(frameOf(%s) == %s)", recv, t.top)
 			case "Sub":
 				if len(call.Args) == 1 {
+					if t.nopanicOn() {
+						// Sub panics if receiver is already synthesized/invalid or subpath is invalid.
+						t.nopanicRefuse(call.GetSpan(), "realm.Sub()")
+						return "null"
+					}
 					recv := t.expr(fn.X, pre, indent)
 					t.expr(call.Args[0], pre, indent) // the subpath is a pure value; its name is not modelled
 					t.declareFrameOf()
@@ -166,6 +171,11 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 				recv := t.expr(fn.X, pre, indent)
 				t.declareFrameOf()
 				t.declareFrameHelp("framePrev")
+				if t.nopanicOn() {
+					// Previous() panics on a user/origin frame ("cannot seek beyond origin").
+					t.declareFrameHelp("frameIsCode")
+					t.nopanicAssert(fmt.Sprintf("frameIsCode(%s)", recv), "realm.Previous() on user frame", pre, indent)
+				}
 				return fmt.Sprintf("framePrev(frameOf(%s))", recv)
 			case "PkgPath":
 				recv := t.expr(fn.X, pre, indent)
@@ -491,15 +501,26 @@ func (t *translator) literalDenomFact(e gnolang.Expr, arg string, pre *[]string,
 }
 
 // emitDenomFact inhales validDenom (or its negation) for one literal denom,
-// decided at translation time with the chain's own rule.
+// decided at translation time with the chain's own rule. Only emitted when
+// validDenom is declared (chain/banker module loaded), and never inhales
+// !validDenom for realm-issued `/...:...` denoms whose validity depends on the
+// realm path format.
 func (t *translator) emitDenomFact(text, arg string, pre *[]string, indent string) {
-	why := "valid by the chain's rule"
-	fact := "validDenom"
-	if !validBaseDenom(text) {
-		why = "invalid by the chain's rule"
-		fact = "!validDenom"
+	if !t.declared["validDenom"] {
+		return
 	}
-	*pre = append(*pre, fmt.Sprintf("%sinhale %s(%s) // %q: %s", indent, fact, arg, text, why))
+	if validBaseDenom(text) {
+		*pre = append(*pre, fmt.Sprintf("%sinhale validDenom(%s) // %q: valid by the chain's rule", indent, arg, text))
+		return
+	}
+	if looksLikeRealmDenom(text) {
+		return
+	}
+	*pre = append(*pre, fmt.Sprintf("%sinhale !validDenom(%s) // %q: invalid by the chain's rule", indent, arg, text))
+}
+
+func looksLikeRealmDenom(s string) bool {
+	return strings.HasPrefix(s, "/") && strings.Contains(s, ":")
 }
 
 // coinDenomFacts inhales validDenom for every literal denom of a chain.Coins
@@ -508,6 +529,9 @@ func (t *translator) emitDenomFact(text, arg string, pre *[]string, indent strin
 // negation, decided at translation time from the literal's denoms and amounts.
 func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slice, tmp string, pre *[]string, indent string) {
 	if gnoTypeString(x.Type) != "chain.Coins" {
+		return
+	}
+	if !t.declared["validCoins"] && !t.declared["validDenom"] {
 		return
 	}
 	st, ok := nonNil(typ.Elem()).Underlying().(*types.Struct)
@@ -535,6 +559,7 @@ func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slic
 	var denoms []denomFact
 	var amounts []amountFact
 	denomsOK := true
+	hasRealmDenom := false
 	hasNonConst := false
 	for i, kv := range x.Elts {
 		de, ok := coinLiteralDenom(kv.Value, denomIdx)
@@ -549,7 +574,12 @@ func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slic
 		if !ok {
 			return
 		}
-		if !validBaseDenom(text) || (i > 0 && denoms[i-1].text >= text) {
+		if looksLikeRealmDenom(text) {
+			hasRealmDenom = true
+			if i > 0 && denoms[i-1].text >= text {
+				denomsOK = false
+			}
+		} else if !validBaseDenom(text) || (i > 0 && denoms[i-1].text >= text) {
 			denomsOK = false
 		}
 		af := amountFact{term: t.expr(ae, pre, indent)}
@@ -572,8 +602,16 @@ func (t *translator) coinDenomFacts(x *gnolang.CompositeLitExpr, typ *types.Slic
 			}
 		}
 	}
+	if !t.declared["validCoins"] {
+		return
+	}
 	if !denomsOK {
 		*pre = append(*pre, fmt.Sprintf("%sinhale !validCoins(%s) // invalid by the literal's denoms or amounts", indent, tmp))
+		return
+	}
+	if hasRealmDenom {
+		// Realm-issued denom validity is not decided syntactically here:
+		// avoid inhaling either validCoins or !validCoins unconditionally.
 		return
 	}
 	if !hasNonConst {

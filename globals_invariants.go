@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -143,15 +144,78 @@ func (t *translator) realmRules() []entryRule {
 	return out
 }
 
+// ruleMentionedGlobals returns every package-level variable referenced by rule
+// expression expr directly (`g` or `glob_g`) OR transitively through any
+// package-level ghost predicate/pure func or `// @ pure` Go function/method.
+func (t *translator) ruleMentionedGlobals(expr string) map[string]bool {
+	words := map[string]bool{}
+	for _, w := range identWord.FindAllString(expr, -1) {
+		words[w] = true
+	}
+	// Build a name -> text/identifiers map for ghost decls and Go pure funcs.
+	expand := map[string][]string{}
+	for _, fn := range t.pkgFiles {
+		for _, d := range fn.Decls {
+			fd, ok := d.(*gnolang.FuncDecl)
+			if !ok || len(fd.Body) == 0 {
+				continue
+			}
+			fname := string(fd.Name)
+			var bodyWords []string
+			gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
+				n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+				if stage == gnolang.TRANS_ENTER {
+					if ne, ok := n.(*gnolang.NameExpr); ok {
+						bodyWords = append(bodyWords, string(ne.Name))
+					}
+				}
+				return n, gnolang.TRANS_CONTINUE
+			})
+			expand[fname] = append(expand[fname], bodyWords...)
+			expand[t.declName(fd)] = append(expand[t.declName(fd)], bodyWords...)
+		}
+	}
+	for _, src := range t.pkgGhostBlocks {
+		for _, decl := range splitGhostDecls(src) {
+			if name := ghostCallName(decl); name != "" {
+				expand[name] = append(expand[name], identWord.FindAllString(decl, -1)...)
+			}
+		}
+	}
+	// Fixed-point transitive closure over called helpers / predicates.
+	for changed := true; changed; {
+		changed = false
+		for w := range words {
+			for _, sub := range expand[w] {
+				if !words[sub] {
+					words[sub] = true
+					changed = true
+				}
+			}
+		}
+	}
+	out := map[string]bool{}
+	for gv := range t.pkgVarNames {
+		g := string(gv)
+		if words[g] || words["glob_"+g] {
+			out[g] = true
+		}
+	}
+	return out
+}
+
 // ruleGlobals names every package-level variable mentioned in a parametric rule.
 func (t *translator) ruleGlobals() []string {
 	var out []string
+	seen := map[string]bool{}
+	for _, r := range t.entryRules {
+		for g := range t.ruleMentionedGlobals(r.expr) {
+			seen[g] = true
+		}
+	}
 	for _, name := range t.globalOrder {
-		for _, r := range t.entryRules {
-			if reWord(name).MatchString(r.expr) || reWord("glob_"+name).MatchString(r.expr) {
-				out = append(out, name)
-				break
-			}
+		if seen[name] {
+			out = append(out, name)
 		}
 	}
 	return out
@@ -695,6 +759,37 @@ func requiresNegatedGlobal(pres []string, field string) bool {
 	return false
 }
 
+// isFullAccShare reports whether an acc(...) permission term grants a full
+// write share (or an unknown/possibly-full permission expression), parsing the
+// second argument at top-level parenthesis depth so commas inside `aloc(a, i)`
+// never fool it into treating a full write permission as a read share.
+func isFullAccShare(h string) bool {
+	s := strings.TrimSpace(h)
+	if !strings.HasPrefix(s, "acc(") || !strings.HasSuffix(s, ")") {
+		return true
+	}
+	parts := splitClauseAt(s[4:len(s)-1], ",")
+	if len(parts) < 2 {
+		return true
+	}
+	perm := strings.TrimSpace(parts[1])
+	switch perm {
+	case "", "write", "1", "1/1":
+		return true
+	case "none", "wildcard":
+		return false
+	}
+	// Fractional literal n/d: read-only strictly when 0 <= n < d.
+	if numS, denS, ok := strings.Cut(perm, "/"); ok {
+		num, err1 := strconv.Atoi(strings.TrimSpace(numS))
+		den, err2 := strconv.Atoi(strings.TrimSpace(denS))
+		if err1 == nil && err2 == nil && den > 0 && num >= 0 && num < den {
+			return false
+		}
+	}
+	return true
+}
+
 // guardHolds checks one latch against what the first pass read out of
 // the emitted Viper. A full share in a precondition is a write. Locations
 // match by alias key (locKeys), as the havoc does, not by spelling.
@@ -715,7 +810,7 @@ func (t *translator) guardHolds(guard string, methods map[string]reentrantFn, ou
 	held := func(name string, f reentrantFn, full bool) []string {
 		var out []string
 		for _, h := range f.held {
-			if reachable(accLocation(h)) && (!full || !strings.Contains(h, ", ")) {
+			if reachable(accLocation(h)) && (!full || isFullAccShare(h)) {
 				out = append(out, accLocation(h))
 			}
 		}
@@ -2252,6 +2347,20 @@ func (t *translator) rootGlobalExpr(e gnolang.Expr, aliases map[string]map[strin
 			e = x.X
 		case *gnolang.RefExpr:
 			e = x.X
+		case *gnolang.CallExpr:
+			if len(t.fnRetGlobals) > 0 {
+				var callee string
+				switch fn := x.Func.(type) {
+				case *gnolang.NameExpr:
+					callee = ident(string(fn.Name))
+				case *gnolang.SelectorExpr:
+					callee = t.methodCallee(fn)
+				}
+				if gs := t.fnRetGlobals[callee]; len(gs) > 0 {
+					return gs
+				}
+			}
+			return nil
 		case *gnolang.NameExpr:
 			name := string(x.Name)
 			if t.ti != nil && t.ti.isGlobal(x.GetSpan()) && t.pkgVarNames[x.Name] {
@@ -2411,8 +2520,82 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 	if len(t.pkgVarNames) == 0 {
 		return out
 	}
-	callees := map[string][]string{}
+	// First compute fixed-point fnRetGlobals: which package globals each own
+	// function/method's return value(s) may alias (e.g. `func getCfg() *Cfg { return cfg }`),
+	// so `p := getCfg(); p.owner = ...` is tracked as mutating `cfg`.
+	retSet := map[string]map[string]bool{}
 	saveTi := t.ti
+	for changed := true; changed; {
+		changed = false
+		t.fnRetGlobals = map[string][]string{}
+		for fn, gs := range retSet {
+			t.fnRetGlobals[fn] = slices.Sorted(maps.Keys(gs))
+		}
+		for i, fn := range files {
+			t.ti = tis[i]
+			for _, d := range fn.Decls {
+				fd, ok := d.(*gnolang.FuncDecl)
+				if !ok || len(fd.Body) == 0 {
+					continue
+				}
+				mname := t.declName(fd)
+				aliases := map[string]map[string]bool{}
+				gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
+					n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+					if stage != gnolang.TRANS_ENTER {
+						return n, gnolang.TRANS_CONTINUE
+					}
+					switch s := n.(type) {
+					case *gnolang.AssignStmt:
+						for idx, lhs := range s.Lhs {
+							if ne, ok := lhs.(*gnolang.NameExpr); ok && idx < len(s.Rhs) {
+								if gs := t.rootGlobalExpr(s.Rhs[idx], aliases); len(gs) > 0 {
+									if aliases[string(ne.Name)] == nil {
+										aliases[string(ne.Name)] = map[string]bool{}
+									}
+									for _, g := range gs {
+										aliases[string(ne.Name)][g] = true
+									}
+								}
+							}
+						}
+					case *gnolang.ValueDecl:
+						for idx, ne := range s.NameExprs {
+							if idx < len(s.Values) {
+								if gs := t.rootGlobalExpr(s.Values[idx], aliases); len(gs) > 0 {
+									if aliases[string(ne.Name)] == nil {
+										aliases[string(ne.Name)] = map[string]bool{}
+									}
+									for _, g := range gs {
+										aliases[string(ne.Name)][g] = true
+									}
+								}
+							}
+						}
+					case *gnolang.ReturnStmt:
+						for _, res := range s.Results {
+							for _, g := range t.rootGlobalExpr(res, aliases) {
+								if retSet[mname] == nil {
+									retSet[mname] = map[string]bool{}
+								}
+								if !retSet[mname][g] {
+									retSet[mname][g] = true
+									changed = true
+								}
+							}
+						}
+					}
+					return n, gnolang.TRANS_CONTINUE
+				})
+			}
+		}
+	}
+	t.fnRetGlobals = map[string][]string{}
+	for fn, gs := range retSet {
+		t.fnRetGlobals[fn] = slices.Sorted(maps.Keys(gs))
+	}
+
+	callees := map[string][]string{}
 	for i, fn := range files {
 		t.ti = tis[i]
 		for _, d := range fn.Decls {

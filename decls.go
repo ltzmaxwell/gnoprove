@@ -654,6 +654,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 				blocks = append(blocks, d)
 				blockLines = append(blockLines, gb.line)
 				blockRaw = append(blockRaw, gb.raw)
+				t.pkgGhostBlocks = append(t.pkgGhostBlocks, d)
 			}
 		}
 		// Registered before any contract is translated, so a clause that
@@ -2109,6 +2110,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// A closure made for a call that never happened must not have its
 	// reopening land in the next function.
 	t.closeAfter = nil
+	t.realmTainted = map[string]bool{}
 	t.applyLocalRenames(fd)
 	t.escapeScan(fd)
 	t.private = t.privateLocals(fd)
@@ -2467,9 +2469,10 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		sort.Strings(pkgVars)
 		for _, r := range t.entryRules {
 			if reWord("cur").MatchString(r.expr) && !hasCur {
+				mentioned := t.ruleMentionedGlobals(r.expr)
 				var written []string
 				for _, g := range pkgVars {
-					if (reWord(g).MatchString(r.expr) || reWord("glob_"+g).MatchString(r.expr)) &&
+					if mentioned[g] &&
 						(t.globalWrit[mname][g] || t.globalWrite[mname][g] || t.globalWrit[mname][treeKey(g)] || t.globalMut[mname][g]) {
 						written = append(written, g)
 					}
