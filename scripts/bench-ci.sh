@@ -173,9 +173,12 @@ REPORT="$TMP/report.md"
 	bench_one "grc20_golden" "docs/golden/grc20/grc20.gno" "inline" \
 		"docs/golden/grc20/grc20.gno"
 
-	bench_one "grc20_upstream" "gno.land/p/nt/grc20/v0 (upstream)" "-spec -strict-ai -auto-fold" \
-		-strict-ai -auto-fold -spec "examples/wave4/specs/grc20.spec.gno" \
-		"$GNO/examples/gno.land/p/nt/grc20/v0"
+	bench_one "avl_golden" "docs/golden/avl/avl.gno" "inline" \
+		"docs/golden/avl/avl.gno"
+
+	bench_one "ownable2step_upstream" "gno.land/p/nt/ownable2step/v0 (upstream)" "-spec -strict-ai" \
+		-strict-ai -spec "examples/wave1/specs/ownable2step.spec.gno" \
+		"$GNO/examples/gno.land/p/nt/ownable2step/v0"
 
 	if [ -n "${GNOSWAP:-}" ] && [ -d "${GNOSWAP}/contract/p/gnoswap/rbac/v1" ]; then
 		bench_one "gnoswap_rbac" "gnoswap p/gnoswap/rbac/v1" "-spec -strict-ai" \
