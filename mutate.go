@@ -23,6 +23,7 @@ type Mutant struct {
 	Kind        string `json:"kind"` // rel_boundary, arith_op, cond_polarity, drop_guard, drop_assign, bool_literal
 	Before      string `json:"before"`
 	After       string `json:"after"`
+	Promise     string `json:"promise,omitempty"` // ensures/preserves/nopanic clauses on Func
 	StartOffset int    `json:"-"`
 	EndOffset   int    `json:"-"`
 	Source      []byte `json:"-"`
@@ -70,6 +71,8 @@ func generateMutants(filename string, src []byte) ([]Mutant, error) {
 		return nil, fmt.Errorf("parse %s: %w", filename, err)
 	}
 
+	srcLines := strings.Split(string(src), "\n")
+	var curPromise string
 	var mutants []Mutant
 	seen := map[string]bool{}
 	add := func(fn string, startOff, endOff int, kind, before, after, replacement string) {
@@ -104,6 +107,7 @@ func generateMutants(filename string, src []byte) ([]Mutant, error) {
 			Kind:        kind,
 			Before:      oneLineSummary(before),
 			After:       oneLineSummary(after),
+			Promise:     curPromise,
 			StartOffset: startOff,
 			EndOffset:   endOff,
 			Source:      buf,
@@ -119,6 +123,7 @@ func generateMutants(filename string, src []byte) ([]Mutant, error) {
 		if fd.Recv != nil && len(fd.Recv.List) > 0 {
 			fnName = recvTypeName(fd.Recv.List[0].Type) + "." + fnName
 		}
+		curPromise = funcPromiseSummary(srcLines, fset.Position(fd.Pos()).Line)
 
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			if n == nil {
@@ -300,6 +305,23 @@ func oneLineSummary(s string) string {
 		return s[:61] + "..."
 	}
 	return s
+}
+
+// funcPromiseSummary joins the ensures/preserves/nopanic clauses directly
+// above line (1-based) so surviving mutants are reported next to the promise
+// that failed to catch them.
+func funcPromiseSummary(lines []string, line int) string {
+	var parts []string
+	for _, c := range ogenBlock(lines, line) {
+		if strings.HasPrefix(c, "ensures ") || strings.HasPrefix(c, "preserves ") ||
+			c == "nopanic" || strings.HasPrefix(c, "nopanic ") {
+			parts = append(parts, strings.Join(strings.Fields(c), " "))
+		}
+	}
+	if len(parts) == 0 {
+		return "(no ensures/nopanic promise)"
+	}
+	return strings.Join(parts, "; ")
 }
 
 // collectMutateSources resolves target (either a single .gno file or a package
@@ -561,8 +583,13 @@ func runMutate(target string, opts mutateOptions, out io.Writer) int {
 		fmt.Fprintf(out, "\nSurviving mutants (spec did not catch these changes):\n")
 		for _, o := range rep.Outcomes {
 			if o.Status == "SURVIVED" {
-				fmt.Fprintf(out, "  %s  %s:%d  in %s  [%s]  %s  ->  %s\n",
-					o.ID, o.File, o.Line, o.Func, o.Kind, o.Before, o.After)
+				if o.Promise != "" {
+					fmt.Fprintf(out, "  %s  %s:%d  in %s  [%s]  %s  ->  %s  | promise: %s\n",
+						o.ID, o.File, o.Line, o.Func, o.Kind, o.Before, o.After, o.Promise)
+				} else {
+					fmt.Fprintf(out, "  %s  %s:%d  in %s  [%s]  %s  ->  %s\n",
+						o.ID, o.File, o.Line, o.Func, o.Kind, o.Before, o.After)
+				}
 			}
 		}
 	}
@@ -684,17 +711,19 @@ func formatMutateMarkdown(rep MutateReport) string {
 		b.WriteString("\n## Mutant Details\n\n")
 	}
 
-	b.WriteString("| ID | Status | Location | Function | Kind | Change |\n")
-	b.WriteString("| --- | --- | --- | --- | --- | --- |\n")
+	b.WriteString("| ID | Status | Location | Function | Kind | Change | Promise |\n")
+	b.WriteString("| --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, o := range rep.Outcomes {
 		loc := fmt.Sprintf("%d", o.Line)
 		if o.File != "" {
 			loc = fmt.Sprintf("`%s:%d`", o.File, o.Line)
 		}
-		fmt.Fprintf(&b, "| %s | **%s** | %s | `%s` | `%s` | `%s` → `%s` |\n",
+		prom := strings.ReplaceAll(o.Promise, "|", "\\|")
+		fmt.Fprintf(&b, "| %s | **%s** | %s | `%s` | `%s` | `%s` → `%s` | `%s` |\n",
 			o.ID, o.Status, loc, o.Func, o.Kind,
 			strings.ReplaceAll(o.Before, "|", "\\|"),
-			strings.ReplaceAll(o.After, "|", "\\|"))
+			strings.ReplaceAll(o.After, "|", "\\|"),
+			prom)
 	}
 	return b.String()
 }
