@@ -36,27 +36,37 @@ import (
 // source order, consuming them so no contract picks one up as its own.
 func (t *translator) realmInvariants() []string {
 	var out []string
+	st := &lexState{}
 	for i, line := range t.lines {
+		if st.inRaw || st.inBlock {
+			advanceLex(st, line, 0)
+			continue
+		}
 		text := strings.TrimSpace(line)
 		rest, ok := strings.CutPrefix(text, "// @")
 		if !ok {
+			advanceLex(st, line, 0)
 			continue
 		}
 		clause, ok := strings.CutPrefix(strings.TrimSpace(rest), "invariant ")
 		if !ok {
+			advanceLex(st, line, 0)
 			continue
 		}
 		// A loop invariant sits inside a body, indented, and belongs to
 		// the statement below it. A realm invariant is at the margin.
 		if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+			advanceLex(st, line, 0)
 			continue
 		}
 		t.used[i] = true
 		if m := typeInvRe.FindStringSubmatch(strings.TrimSpace(clause)); m != nil {
 			t.noteTypeInv(m[1], m[2], m[3], i+1)
+			advanceLex(st, line, 0)
 			continue
 		}
 		out = append(out, strings.TrimSpace(clause))
+		advanceLex(st, line, 0)
 	}
 	return out
 }
@@ -105,21 +115,30 @@ func isSimpleIdent(s string) bool {
 // order, consuming them so no function contract picks them up as its own.
 func (t *translator) realmRules() []entryRule {
 	var out []entryRule
+	st := &lexState{}
 	for i, line := range t.lines {
+		if st.inRaw || st.inBlock {
+			advanceLex(st, line, 0)
+			continue
+		}
 		text := strings.TrimSpace(line)
 		rest, ok := strings.CutPrefix(text, "// @")
 		if !ok {
+			advanceLex(st, line, 0)
 			continue
 		}
 		if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+			advanceLex(st, line, 0)
 			continue
 		}
 		r, ok := parseEntryRule(strings.TrimSpace(rest), len(t.entryRules)+len(out))
 		if !ok {
+			advanceLex(st, line, 0)
 			continue
 		}
 		t.used[i] = true
 		out = append(out, r)
+		advanceLex(st, line, 0)
 	}
 	return out
 }
@@ -129,7 +148,7 @@ func (t *translator) ruleGlobals() []string {
 	var out []string
 	for _, name := range t.globalOrder {
 		for _, r := range t.entryRules {
-			if reWord(name).MatchString(r.expr) {
+			if reWord(name).MatchString(r.expr) || reWord("glob_"+name).MatchString(r.expr) {
 				out = append(out, name)
 				break
 			}
@@ -271,6 +290,19 @@ func measuresOf(vpr string) []string {
 				verdict = oneStep
 			}
 			break
+		}
+		// Loop-level `decreases *` / `decreases _` inside a method body also
+		// disables termination checking and must surface in TERMINATES and -strict-ai.
+		if !isFunc && verdict != "_" && verdict != "*" {
+			for _, line := range strings.Split(bodyText, "\n") {
+				if r, ok := cutSpecKW(strings.TrimSpace(line), "decreases"); ok {
+					w := strings.TrimSpace(r)
+					if w == "_" || w == "*" {
+						verdict = w
+						break
+					}
+				}
+			}
 		}
 		switch {
 		case verdict == "_" || verdict == "*":

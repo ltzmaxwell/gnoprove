@@ -276,16 +276,23 @@ func splitUse(name string) (module, arg string) {
 // contract picks it up as one of its own lines.
 func (t *translator) specImports() []string {
 	var out []string
+	st := &lexState{}
 	for i, line := range t.lines {
+		if st.inRaw || st.inBlock {
+			advanceLex(st, line, 0)
+			continue
+		}
 		text := strings.TrimSpace(line)
 		rest, ok := strings.CutPrefix(text, "// @")
 		if !ok {
+			advanceLex(st, line, 0)
 			continue
 		}
 		if name, ok := parseUse(strings.TrimSpace(rest)); ok {
 			out = append(out, name)
 			t.used[i] = true
 		}
+		advanceLex(st, line, 0)
 	}
 	return out
 }
@@ -295,14 +302,21 @@ func (t *translator) specImports() []string {
 // not name it must not decide one way by being processed first.
 func packageUsesValueMap(srcs [][]string) bool {
 	for _, lines := range srcs {
+		st := &lexState{}
 		for _, line := range lines {
+			if st.inRaw || st.inBlock {
+				advanceLex(st, line, 0)
+				continue
+			}
 			rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// @")
 			if !ok {
+				advanceLex(st, line, 0)
 				continue
 			}
 			if name, ok := parseUse(strings.TrimSpace(rest)); ok && name == "avl/pkgmap" {
 				return true
 			}
+			advanceLex(st, line, 0)
 		}
 	}
 	return false

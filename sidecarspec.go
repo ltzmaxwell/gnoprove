@@ -527,7 +527,7 @@ func checkSidecarParamNames(path, key string, sig sidecarSig, fd *gnolang.FuncDe
 			return fmt.Sprintf("-spec %s: receiver of %s is named %q in sidecar, but %q in source", path, key, sig.recv, wantRecv)
 		}
 	}
-	if len(sig.params) > 0 && len(sig.params) != len(fd.Type.Params) {
+	if len(sig.params) != len(fd.Type.Params) {
 		return fmt.Sprintf("-spec %s: %s has %d parameter(s) in sidecar, but %d in source", path, key, len(sig.params), len(fd.Type.Params))
 	}
 	for i, got := range sig.params {

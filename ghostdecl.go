@@ -83,6 +83,8 @@ func (t *translator) resolveTypeName(name string) types.Type {
 // splitGhostDecls divides a /*@ ... @*/ block into its declarations, each
 // ending where its braces close.
 func splitGhostDecls(block string) []string {
+	block = strings.ReplaceAll(block, "\r\n", "\n")
+	block = strings.ReplaceAll(block, "\r", "\n")
 	if rest, ok := strings.CutPrefix(block, rawBlockMark); ok {
 		return []string{rawBlockMark + rest}
 	}
@@ -379,13 +381,43 @@ func matchParen(s string) int {
 	return -1
 }
 
+func isValidGhostDeclName(name string, allowDot bool) bool {
+	if name == "" || strings.ContainsAny(name, "\r\n;{}()/*:=") {
+		return false
+	}
+	if base, rest, hasBr := strings.Cut(name, "["); hasBr {
+		if !strings.HasSuffix(rest, "]") {
+			return false
+		}
+		name = strings.TrimSpace(base)
+	}
+	if strings.ContainsAny(name, " \t") {
+		return false
+	}
+	if allowDot {
+		if pkg, fn, dotted := strings.Cut(name, "."); dotted {
+			return token.IsIdentifier(pkg) && token.IsIdentifier(fn)
+		}
+	}
+	return token.IsIdentifier(name)
+}
+
 func (t *translator) signatureHead(head string) (name, params string, sc *specScope, err string) {
+	if strings.ContainsAny(head, "\r\n") {
+		return "", "", nil, "signature header must not contain newlines"
+	}
 	open := strings.Index(head, "(")
 	closeAt := strings.LastIndex(head, ")")
 	if open < 0 || closeAt < open {
 		return "", "", nil, "expected a parameter list"
 	}
+	if strings.TrimSpace(head[closeAt+1:]) != "" {
+		return "", "", nil, fmt.Sprintf("unexpected trailing text in signature %q", strings.TrimSpace(head[closeAt+1:]))
+	}
 	name = strings.TrimSpace(head[:open])
+	if !isValidGhostDeclName(name, true) {
+		return "", "", nil, fmt.Sprintf("invalid ghost declaration name %q", name)
+	}
 	sc = &specScope{names: map[string]types.Type{}, renamed: map[string]string{}, pkg: t.ti.pkg}
 
 	var out []string
@@ -397,6 +429,9 @@ func (t *translator) signatureHead(head string) (name, params string, sc *specSc
 			if !cut || pName == "" || typeText == "" {
 				return "", "", nil, fmt.Sprintf("expected `name type`, got %q", strings.TrimSpace(p))
 			}
+			if !token.IsIdentifier(pName) {
+				return "", "", nil, fmt.Sprintf("invalid parameter name %q", pName)
+			}
 			vName := ident(pName)
 			if t.pkgFuncs[vName] {
 				vName += "_p"
@@ -405,6 +440,9 @@ func (t *translator) signatureHead(head string) (name, params string, sc *specSc
 			// A function-typed parameter is a callback: a reference here,
 			// with whatever contract `is` binds to it saying the rest.
 			if strings.HasPrefix(typeText, "func(") {
+				if strings.ContainsAny(typeText, "\r\n;{}/*") {
+					return "", "", nil, fmt.Sprintf("invalid function parameter type %q", typeText)
+				}
 				sc.names[pName] = funcPlaceholder
 				out = append(out, fmt.Sprintf("%s: Ref", vName))
 				continue
@@ -436,6 +474,9 @@ func (t *translator) ghostPredicate(src string) string {
 	name, params, sc, err := t.signatureHead(head)
 	if err != "" {
 		return t.ghostError(src, err)
+	}
+	if !isValidGhostDeclName(name, false) {
+		return t.ghostError(src, fmt.Sprintf("invalid predicate name %q", name))
 	}
 	// Emitted as a Viper predicate, so a call to it is the user's declaration
 	// and must never be read as the realm-context model (T199).
@@ -472,6 +513,10 @@ func (t *translator) ghostFunction(src string) string {
 			t.refusedGhosts[name] = true
 		}
 		return t.ghostError(src, err)
+	}
+	if !isValidGhostDeclName(name, false) {
+		t.refusedGhosts[name] = true
+		return t.ghostError(src, fmt.Sprintf("invalid pure func name %q", name))
 	}
 
 	// After the parameters: the result type, then any clauses, one per line.
@@ -734,6 +779,9 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		fields := strings.Fields(rest[1:closeAt])
 		if len(fields) != 2 {
 			return t.ghostError(src, "a receiver is a name and a type")
+		}
+		if !token.IsIdentifier(fields[0]) {
+			return t.ghostError(src, fmt.Sprintf("invalid receiver name %q", fields[0]))
 		}
 		recvName, recvType = fields[0], fields[1]
 		rest = strings.TrimSpace(rest[closeAt+1:])
@@ -1055,6 +1103,9 @@ func (t *translator) ghostContract(src string) string {
 	name, params, sc, err := t.signatureHead(rest[:closeAt+1])
 	if err != "" {
 		return t.ghostError(src, err)
+	}
+	if !isValidGhostDeclName(name, false) {
+		return t.ghostError(src, fmt.Sprintf("invalid contract name %q", name))
 	}
 	// The Gno types of the parameters, so a lifted literal's ghost
 	// statements can name the context the walk supplies.

@@ -346,6 +346,10 @@ func runRealms(dir, outDir, z3 string, verify, vacuity, partial bool) int {
 }
 
 func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gateMode bool) int {
+	return runRealmsModeStrict(dir, outDir, z3, verify, vacuity, partial, safety, gateMode, false)
+}
+
+func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safety, gateMode, strictAI bool) int {
 	paths, err := loadRealms(dir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -364,6 +368,18 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 			worst = max(worst, 1)
 			continue
 		}
+		if strictAI {
+			if viols := checkStrictAI([]string{p}, t, partial); len(viols) > 0 {
+				for _, v := range viols {
+					fmt.Fprintln(os.Stderr, v.String())
+					if v.Hint != "" {
+						fmt.Fprintf(os.Stderr, "  hint: %s\n", v.Hint)
+					}
+				}
+				worst = max(worst, 1)
+				continue
+			}
+		}
 		for _, e := range t.errs {
 			fmt.Fprintf(os.Stderr, "%s:%s\n", p, e)
 		}
@@ -374,8 +390,12 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 			worst = max(worst, 1)
 			continue
 		}
-		for _, fault := range selfCheck(vpr) {
-			fmt.Fprintf(os.Stderr, "INTERNAL: the generated file %s\n", fault)
+		if faults := selfCheck(vpr); len(faults) > 0 {
+			for _, fault := range faults {
+				fmt.Fprintf(os.Stderr, "INTERNAL: the generated file %s\n", fault)
+			}
+			worst = max(worst, 1)
+			continue
 		}
 		if line := runPremisesLine(t); line != "" {
 			fmt.Println(line)
@@ -386,6 +406,15 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 		if line := t.inferredLine(); line != "" {
 			fmt.Println(line)
 		}
+		for _, inv := range t.invariantReport() {
+			fmt.Printf("INVARIANT (%s): %s\n", invariantHead([]string{p}, gnoNamesOf(t, t.emitted)), inv)
+		}
+		for _, rule := range t.ruleReport() {
+			fmt.Printf("RULE (checked on every exported entry point): %s\n", rule)
+		}
+		if line := terminatesLine(measuresOf(vpr)); line != "" {
+			fmt.Println(line)
+		}
 		for _, r := range t.dynamicHavocs(vpr) {
 			fmt.Printf("RE-ENTERED (a call through an interface may come back in, so the model forgets): %s\n", r)
 		}
@@ -394,6 +423,14 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 		}
 		if line := t.exposedLine(); line != "" {
 			fmt.Println(line)
+		}
+		if len(t.bindings) > 0 {
+			fmt.Printf("CALLBACKS (a callback supplied in this package is checked against the contract, one from outside is assumed): %s\n",
+				strings.Join(markPanicFits(t.bindings, vpr), ", "))
+		}
+		if len(t.assumed) > 0 {
+			fmt.Printf("ASSUMED (body not translated, contract taken on trust): %s\n",
+				strings.Join(t.assumed, ", "))
 		}
 		target := realmVpr(p, outDir)
 		check(os.WriteFile(target, []byte(vpr), 0o644))

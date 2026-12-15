@@ -974,7 +974,7 @@ func vacuityVerdict(output string, probes []probe, skip map[string]bool) (vacuou
 		// The backend's type-checker warnings carry positions too, and
 		// counting one as a reported fault would make every file look
 		// unreadable. Only errors say something about a probe.
-		if strings.Contains(strings.ToLower(line), "warning") {
+		if isViperWarningLine(line) {
 			continue
 		}
 		if m := posRe.FindStringSubmatch(line); m != nil {

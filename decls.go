@@ -2469,7 +2469,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 			if reWord("cur").MatchString(r.expr) && !hasCur {
 				var written []string
 				for _, g := range pkgVars {
-					if reWord(g).MatchString(r.expr) &&
+					if (reWord(g).MatchString(r.expr) || reWord("glob_"+g).MatchString(r.expr)) &&
 						(t.globalWrit[mname][g] || t.globalWrite[mname][g] || t.globalWrit[mname][treeKey(g)] || t.globalMut[mname][g]) {
 						written = append(written, g)
 					}

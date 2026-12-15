@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -171,9 +172,16 @@ func (s *specTrans) literal(x *ast.BasicLit) string {
 			return strconv.Itoa(int(r))
 		}
 	}
-	// Viper reads decimal only, so 0xC2 and 1_000 have to be spelled out.
-	if n, err := strconv.ParseInt(strings.ReplaceAll(x.Value, "_", ""), 0, 64); err == nil {
+	// Viper reads decimal only, so 0xC2, 1_000, and uint64/big literals have to be spelled out.
+	clean := strings.ReplaceAll(x.Value, "_", "")
+	if n, err := strconv.ParseInt(clean, 0, 64); err == nil {
 		return strconv.FormatInt(n, 10)
+	}
+	if u, err := strconv.ParseUint(clean, 0, 64); err == nil {
+		return strconv.FormatUint(u, 10)
+	}
+	if bi, ok := new(big.Int).SetString(clean, 0); ok {
+		return bi.String()
 	}
 	return x.Value
 }
@@ -1842,12 +1850,16 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		if !ok {
 			return s.fail("old[L](e) needs a label name")
 		}
-		l, _ := strconv.Unquote(lit.Value)
+		l, err := strconv.Unquote(lit.Value)
+		if err != nil || !token.IsIdentifier(l) {
+			return s.fail("old[L](e) needs a valid identifier label name")
+		}
+		vl := ident(l)
 		a, da := s.sub(args[1])
 		if da != "" {
-			s.owe(fmt.Sprintf("old[%s](%s)", l, da))
+			s.owe(fmt.Sprintf("old[%s](%s)", vl, da))
 		}
-		return fmt.Sprintf("old[%s](%s)", l, a)
+		return fmt.Sprintf("old[%s](%s)", vl, a)
 	case name == "old" && len(args) == 1:
 		a, da := s.sub(args[0])
 		if da != "" {

@@ -489,7 +489,7 @@ func counterexamples(text, vpr string, sc *cxScope) []certCounterexample {
 	lines := strings.Split(text, "\n")
 	ranges := methodRanges(vpr)
 	for i, line := range lines {
-		if !strings.Contains(line, ".vpr@") || strings.Contains(line, "warning") {
+		if !strings.Contains(line, ".vpr@") || isViperWarningLine(line) {
 			continue
 		}
 		if w := sc.whereFor(line, lines[i+1:], ranges); w != "" {

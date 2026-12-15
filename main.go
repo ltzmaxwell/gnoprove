@@ -198,6 +198,7 @@ func main() {
 	if *reproRun {
 		*repro = true
 	}
+	typestatsMode = *typestats
 	if *repro {
 		*counterexample = true
 	}
@@ -331,7 +332,7 @@ func main() {
 		if *exposedOnly {
 			os.Exit(runRealmsExposedOnly(*realmsDir))
 		}
-		os.Exit(runRealmsMode(*realmsDir, *out, *z3, *verify, *vacuity, *partial, *safety, *gate))
+		os.Exit(runRealmsModeStrict(*realmsDir, *out, *z3, *verify, *vacuity, *partial, *safety, *gate, *strictAI))
 	}
 	if *reportDir != "" {
 		// Several roots, measured one after another and each labelled.
@@ -968,13 +969,13 @@ func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped in
 	for i, line := range lines {
 		if strings.Contains(line, ".vpr@") {
 			where := ""
-			if sc != nil && !strings.Contains(line, "warning") {
+			if sc != nil && !isViperWarningLine(line) {
 				where = sc.whereFor(line, lines[i+1:], ranges)
 				if rc, ok := extractReproCase(sc, vpr, line, lines[i+1:]); ok {
 					repros = append(repros, rc)
 				}
 			}
-			if !strings.Contains(line, "warning") {
+			if !isViperWarningLine(line) {
 				diags = append(diags, parseBackendError(gnoPath, vpr, line, where, gnoLine))
 			}
 			if printText {
@@ -1007,11 +1008,22 @@ func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped in
 	return 1, failed, blocked, diags, repros
 }
 
+// isViperWarningLine reports whether a backend output line is a Viper/Silicon
+// warning (e.g. "Type checker warning: ...", "warning: ...") rather than an
+// error whose filename or method name happens to contain "warning".
+func isViperWarningLine(line string) bool {
+	low := strings.ToLower(strings.TrimSpace(line))
+	return strings.HasPrefix(low, "warning:") ||
+		strings.HasPrefix(low, "warning ") ||
+		strings.HasPrefix(low, "[warning]") ||
+		strings.Contains(low, " warning:")
+}
+
 // backendReported reports a backend run that gave at least one real result:
 // a type-checker warning is not one, and counting it hid a timeout.
 func backendReported(text string) bool {
 	for _, line := range strings.Split(text, "\n") {
-		if strings.Contains(line, ".vpr@") && !strings.Contains(line, "warning") {
+		if strings.Contains(line, ".vpr@") && !isViperWarningLine(line) {
 			return true
 		}
 	}

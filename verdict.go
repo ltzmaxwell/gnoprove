@@ -85,20 +85,21 @@ var flagStability = map[string]string{
 }
 
 var (
-	configMode   bool
-	emitSpecMode bool
-	reportMDMode bool
-	reproMode    bool
+	configMode    bool
+	emitSpecMode  bool
+	reportMDMode  bool
+	reproMode     bool
+	typestatsMode bool
 )
 
 // isExperimentalRun reports whether any experimental verification mode or
 // wrapper (such as -incremental, -isolate-methods, -profile, -lean-manifest,
 // -auto-frame, -no-stamps, -config, -warm, -local, -emit-spec, -report-md,
-// -repro/-repro-run, or GNOPROVE_EXPERIMENTAL=1 from gnoprove-mcp) is active.
+// -repro/-repro-run, -typestats, or GNOPROVE_EXPERIMENTAL=1 from gnoprove-mcp) is active.
 // Experimental runs cannot print "verified" or "PROVED".
 func isExperimentalRun() bool {
 	return incrementalMode || isolateMode || profileMode ||
-		warmMode || localSolver || configMode || emitSpecMode || reportMDMode || reproMode ||
+		warmMode || localSolver || configMode || emitSpecMode || reportMDMode || reproMode || typestatsMode ||
 		strings.TrimSpace(leanManifestFlag) != "" ||
 		autoFrame || noStamps ||
 		os.Getenv("GNOPROVE_EXPERIMENTAL") == "1"

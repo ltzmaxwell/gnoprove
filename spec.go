@@ -196,6 +196,14 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 		// about every caller, so it is also reported as a premise.
 		if param, binding, bound := strings.Cut(strings.TrimSpace(rest), " is "); bound {
 			param, binding = strings.TrimSpace(param), strings.TrimSpace(binding)
+			if !token.IsIdentifier(param) {
+				t.specClauseErr(fd, line, fmt.Sprintf("callback binding subject %q must be a parameter identifier", param))
+				return ""
+			}
+			if _, inScope := sc.names[param]; !inScope {
+				t.specClauseErr(fd, line, fmt.Sprintf("callback binding subject %q is not a parameter in scope", param))
+				return ""
+			}
 			contract, ctx := binding, []string(nil)
 			// `cb is IterCb(t, start, end)` also names the context the
 			// callback's clauses read: the first parameters of the contract,
@@ -203,8 +211,8 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 			// the walk. They become parameters of the lifted literal.
 			if open := strings.Index(binding, "("); open >= 0 {
 				shut := strings.LastIndex(binding, ")")
-				if shut < open {
-					t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: expected `)` after the context", strings.TrimSpace(line)))
+				if shut < open || strings.TrimSpace(binding[shut+1:]) != "" {
+					t.specClauseErr(fd, line, "expected `)` after the context")
 					return ""
 				}
 				contract = strings.TrimSpace(binding[:open])
@@ -214,18 +222,18 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 					}
 				}
 			}
-			if !t.contracts[contract] {
-				t.errorf(fd.GetSpan(), "in `%s`: no contract named %s", strings.TrimSpace(line), contract)
+			if !token.IsIdentifier(contract) || !t.contracts[contract] {
+				t.specClauseErr(fd, line, fmt.Sprintf("no contract named %s", contract))
 				return ""
 			}
 			cp := t.contractParams[contract]
 			if len(ctx) > len(cp) {
-				t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: %s has %d parameters, not %d context names", strings.TrimSpace(line), contract, len(cp), len(ctx)))
+				t.specClauseErr(fd, line, fmt.Sprintf("%s has %d parameters, not %d context names", contract, len(cp), len(ctx)))
 				return ""
 			}
 			for i, n := range ctx {
 				if cp[i] != n {
-					t.errs = append(t.errs, fmt.Sprintf("0: in `%s`: context %s is not parameter %d of %s", strings.TrimSpace(line), n, i+1, contract))
+					t.specClauseErr(fd, line, fmt.Sprintf("context %s is not parameter %d of %s", n, i+1, contract))
 					return ""
 				}
 			}

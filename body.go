@@ -995,13 +995,11 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 	}
 	// `label L` names this point for old[L](e) further down.
 	if l, ok := cutSpecKW(clause, "label"); ok {
-		if l == "" {
-			t.errorf(fd.GetSpan(), "in `%s`: expected a label name", clause)
+		if l == "" || !token.IsIdentifier(l) {
+			t.errorf(fd.GetSpan(), "in `%s`: expected a valid identifier label name", clause)
 			return "", false
 		}
-		if token.IsIdentifier(l) {
-			return "label " + l, false
-		}
+		return "label " + ident(l), false
 	}
 	for _, kw := range []string{"invariant", "decreases", "fold", "unfold", "assert", "assume", "inhale", "exhale"} {
 		trimmed, ok := cutSpecKW(clause, kw)

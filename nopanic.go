@@ -546,7 +546,7 @@ func (t *translator) nopanicEdgeFrom(caller, callee string) {
 func unattributedFailure(text, vpr string) bool {
 	ranges := declRanges(vpr)
 	for _, line := range strings.Split(text, "\n") {
-		if !strings.Contains(line, ".vpr@") || strings.Contains(line, "warning") {
+		if !strings.Contains(line, ".vpr@") || isViperWarningLine(line) {
 			continue
 		}
 		// A file the backend could not parse, type-check or find consistent
@@ -693,7 +693,7 @@ func failedMethods(text, vpr string) map[string]bool {
 	bad := map[string]bool{}
 	ranges := declRanges(vpr)
 	for _, line := range strings.Split(text, "\n") {
-		if !strings.Contains(line, ".vpr@") || strings.Contains(line, "warning") {
+		if !strings.Contains(line, ".vpr@") || isViperWarningLine(line) {
 			continue
 		}
 		m := posRe.FindStringSubmatch(line)
