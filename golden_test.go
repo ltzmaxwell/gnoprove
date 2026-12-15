@@ -55,7 +55,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		t.Skip("skipping refusal fixture sweep in -short mode")
 	}
 	expected := map[string]int{
-		"testdata/bad.gno":          8,
+		"testdata/bad.gno":          9, // +1 R7-1 C-07: multi-value := whole-array redefinition refused
 		"testdata/foreignwrite.gno": 0, // a_Set writes through its pointer arg; the call is a stub, not a refusal
 
 		"corpus/gno.land/p/onbloc/uint256/v0/uint256_cmp.gno":                   1,    // a pure function that is not one return
@@ -306,7 +306,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/r/gnoland/boards2/v0/public_ban.gno":                   18,   // a contract-less call may write through its interface{} argument, whose reach the model can
 		"corpus/gno.land/r/gnoland/boards2/v0/public_invite.gno":                42,   // a contract-less call may write through its interface{} argument, whose reach the model can
 		"corpus/gno.land/r/gnoland/boards2/v0/public_lock.gno":                  1,    // a contract-less call may write through its interface{} argument, whose reach the model can
-		"corpus/gno.land/r/gnoland/coins/coins.gno":                             14,   // a contract-less call may write through its mux_HandlerFunc argument, whose reach the model
+		"corpus/gno.land/r/gnoland/coins/coins.gno":                             15,   // +1 R6-2 F-11: coinsort.Sort(chain.Coins) refused while validCoins is pure
 		"corpus/gno.land/r/gnoland/ghverify/contract.gno":                       1,    // a contract-less call may write through its any argument, whose reach the model cannot boun
 		"corpus/gno.land/r/gnoland/home" + "/home.gno":                          0,    // a contract-less call may write through its func() string argument, whose reach the model c
 		"corpus/gno.land/r/gnops/valopers/valopers.gno":                         17,   // a contract-less call may write through its any argument, whose reach the model cannot boun
@@ -433,7 +433,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_sub_derive_reject.gno":                             2,    // recover() and println opaque arg (P0-2)
 		"examples/checkpoint_votes.gno":                                         0,    // T228: opaque-call forget refusals
 		"testdata/badlatchalias.gno":                                            0,    // T228: opaque-call forget refusals
-		"testdata/boxedlocal.gno":                                               1,    // T228: opaque-call forget refusals
+		"testdata/boxedlocal.gno":                                               2,    // T228 opaque-call forget + R7-1 C-07 multi-value := whole-array redefinition
 		"testdata/crosslit_bad.gno":                                             2,    // T228: opaque-call forget refusals
 		"testdata/fitnamed.gno":                                                 0,    // T228: opaque-call forget refusals
 		"testdata/guarded.gno":                                                  0,    // T228: opaque-call forget refusals

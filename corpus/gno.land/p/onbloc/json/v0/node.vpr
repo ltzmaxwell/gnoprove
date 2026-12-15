@@ -318,6 +318,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -1646,19 +1647,19 @@ method Node_Path(n: Ref) returns (res0: Seq[Int])
   ensures (n != null && n.Node_prev == null ==> res0 == Seq(36))
 {
   var sb_c: Ref
-  var tmp1237: Ref
-  var tmp1238: Int
   var tmp1239: Ref
-  var tmp1240: Seq[Int]
-  var tmp1241: Int
-  var tmp1242: Ref
-  var tmp1243: Seq[Int]
-  var tmp1244: Int
-  var tmp1245: Ref
+  var tmp1240: Int
+  var tmp1241: Ref
+  var tmp1242: Seq[Int]
+  var tmp1243: Int
+  var tmp1244: Ref
+  var tmp1245: Seq[Int]
   var tmp1246: Int
-  var tmp1247: Int
-  var tmp1248: Ref
-  var tmp1249: Seq[Int]
+  var tmp1247: Ref
+  var tmp1248: Int
+  var tmp1249: Int
+  var tmp1250: Ref
+  var tmp1251: Seq[Int]
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
   if ((n == null)) {
     res0 := Seq[Int]()
@@ -1667,27 +1668,27 @@ method Node_Path(n: Ref) returns (res0: Seq[Int])
   sb_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(sb_c) == 6
   sb_c.strings_Builder_addr := null
-  tmp1237 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp1237.slice_off := 0
-  tmp1237.slice_len := 0
-  tmp1237.slice_cap := 0
-  inhale isNilSlice(tmp1237)
-  sb_c.strings_Builder_buf := tmp1237
+  tmp1239 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp1239.slice_off := 0
+  tmp1239.slice_len := 0
+  tmp1239.slice_cap := 0
+  inhale isNilSlice(tmp1239)
+  sb_c.strings_Builder_buf := tmp1239
   if ((n.Node_prev == null)) {
-    tmp1238, tmp1239 := strings_Builder_WriteString(sb_c, Seq(36))
+    tmp1240, tmp1241 := strings_Builder_WriteString(sb_c, Seq(36))
   } else {
-    tmp1240 := Node_Path(n.Node_prev)
-    tmp1241, tmp1242 := strings_Builder_WriteString(sb_c, tmp1240)
+    tmp1242 := Node_Path(n.Node_prev)
+    tmp1243, tmp1244 := strings_Builder_WriteString(sb_c, tmp1242)
     if ((n.Node_key != null)) {
-      tmp1243 := Node_Key(n)
-      tmp1244, tmp1245 := strings_Builder_WriteString(sb_c, ((Seq(91, 39) ++ tmp1243) ++ Seq(39, 93)))
+      tmp1245 := Node_Key(n)
+      tmp1246, tmp1247 := strings_Builder_WriteString(sb_c, ((Seq(91, 39) ++ tmp1245) ++ Seq(39, 93)))
     } else {
-      tmp1246 := Node_Index(n)
-      tmp1247, tmp1248 := strings_Builder_WriteString(sb_c, ((Seq(91) ++ strconv_Itoa(tmp1246)) ++ Seq(93)))
+      tmp1248 := Node_Index(n)
+      tmp1249, tmp1250 := strings_Builder_WriteString(sb_c, ((Seq(91) ++ strconv_Itoa(tmp1248)) ++ Seq(93)))
     }
   }
-  tmp1249 := strings_Builder_String(sb_c)
-  res0 := tmp1249
+  tmp1251 := strings_Builder_String(sb_c)
+  res0 := tmp1251
   label ret_end
 }
 
@@ -1695,14 +1696,14 @@ method Node_isContainer(n: Ref) returns (res0: Bool)
   requires acc(n.Node_nodeType, 1/2)
   ensures acc(n.Node_nodeType, 1/2)
 {
-  var tmp1250: Bool
-  var tmp1251: Bool
+  var tmp1252: Bool
+  var tmp1253: Bool
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
-  tmp1250 := Node_IsArray(n)
-  if (!(tmp1250)) {
-    tmp1251 := Node_IsObject(n)
+  tmp1252 := Node_IsArray(n)
+  if (!(tmp1252)) {
+    tmp1253 := Node_IsObject(n)
   }
-  res0 := (tmp1250 || tmp1251)
+  res0 := (tmp1252 || tmp1253)
 }
 
 method Node_dropIndex(n: Ref, idx: Int)
@@ -1713,9 +1714,9 @@ method Node_dropIndex(n: Ref, idx: Int)
   var prv_c: Ref
   var curr: Ref
   var ok: Bool
-  var tmp1365: Ref
-  var tmp1366: Seq[Int]
   var tmp1367: Ref
+  var tmp1368: Seq[Int]
+  var tmp1369: Ref
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
   inhale inI64(idx)
   i := wrapI64((idx + 1))
@@ -1728,13 +1729,13 @@ method Node_dropIndex(n: Ref, idx: Int)
     curr := (ok ? n.Node_next.map_Str_Ref[strconv_Itoa(i)] : null)
     if (ok) {
       curr.Node_index := prv_c
-      tmp1365 := n.Node_next
+      tmp1367 := n.Node_next
       inhale inI64(prv_c.ptr_Int)
-      tmp1366 := strconv_Itoa(prv_c.ptr_Int)
-      tmp1365.map_Str_Ref := tmp1365.map_Str_Ref[tmp1366 := curr]
+      tmp1368 := strconv_Itoa(prv_c.ptr_Int)
+      tmp1367.map_Str_Ref := tmp1367.map_Str_Ref[tmp1368 := curr]
     }
-    tmp1367 := n.Node_next
-    mapDelete_Str_Ref(tmp1367, strconv_Itoa(i))
+    tmp1369 := n.Node_next
+    mapDelete_Str_Ref(tmp1369, strconv_Itoa(i))
     i := wrapI64(i + 1)
   }
 }

@@ -478,6 +478,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -579,6 +580,9 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
   var tmp23: Ref
   var tmp24: Ref
   var tmp25: Ref
+  var tmp41: Perm
+  var tmp42: Perm
+  var tmp43: Perm
   var opqh26: Ref
   var opqh27: Int
   var opqh28: Int
@@ -790,7 +794,16 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
     }
     i := wrapI64(i + 1)
   }
+  tmp41 := perm(out_c.bytes_Buffer_buf)
+  exhale acc(out_c.bytes_Buffer_buf, tmp41) // out's address left the frame: a re-entry may write it
+  tmp42 := perm(out_c.bytes_Buffer_off)
+  exhale acc(out_c.bytes_Buffer_off, tmp42) // out's address left the frame: a re-entry may write it
+  tmp43 := perm(out_c.bytes_Buffer_lastRead)
+  exhale acc(out_c.bytes_Buffer_lastRead, tmp43) // out's address left the frame: a re-entry may write it
   tmp25 := bytes_Buffer_Bytes(out_c)
+  inhale acc(out_c.bytes_Buffer_buf, tmp41)
+  inhale acc(out_c.bytes_Buffer_off, tmp42)
+  inhale acc(out_c.bytes_Buffer_lastRead, tmp43)
   slot_reentry()
   if (data != null) {
     if (perm(data.slice_arr) > none && perm(data.slice_off) > none && perm(data.slice_len) > none && perm(data.slice_cap) > none) {
@@ -873,19 +886,19 @@ method Indent(data: Ref, indent: Seq[Int]) returns (res0: Ref, res1: Ref)
 
 method writeNewlineAndIndent(out: Ref, level: Int, indent: Seq[Int]) returns (res0: Ref)
 {
-  var tmp41: Ref
+  var tmp44: Ref
   var err: Ref
   var idt: Seq[Int]
-  var tmp42: Int
+  var tmp45: Int
   inhale inI64(level)
-  tmp41 := bytes_Buffer_WriteByte(out, 10)
-  err := tmp41
+  tmp44 := bytes_Buffer_WriteByte(out, 10)
+  err := tmp44
   if ((err != null)) {
     res0 := err
     goto ret_end
   }
   idt := strings_Repeat(indent, wrapI64((level * 2)))
-  tmp42, err := bytes_Buffer_WriteString(out, idt)
+  tmp45, err := bytes_Buffer_WriteString(out, idt)
   if ((err != null)) {
     res0 := err
     goto ret_end

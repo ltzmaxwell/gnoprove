@@ -440,7 +440,12 @@ func (t *translator) signatureHead(head string) (name, params string, sc *specSc
 			// A function-typed parameter is a callback: a reference here,
 			// with whatever contract `is` binds to it saying the rest.
 			if strings.HasPrefix(typeText, "func(") {
-				if strings.ContainsAny(typeText, "\r\n;{}/*") {
+				if strings.ContainsAny(typeText, "\r\n;") || strings.Contains(typeText, "//") || strings.Contains(typeText, "/*") {
+					return "", "", nil, fmt.Sprintf("invalid function parameter type %q", typeText)
+				}
+				if expr, err := parser.ParseExpr(typeText); err != nil {
+					return "", "", nil, fmt.Sprintf("invalid function parameter type %q", typeText)
+				} else if _, ok := expr.(*ast.FuncType); !ok {
 					return "", "", nil, fmt.Sprintf("invalid function parameter type %q", typeText)
 				}
 				sc.names[pName] = funcPlaceholder

@@ -312,7 +312,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/crossrealm.
@@ -409,7 +408,6 @@ method init(cur: Ref)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  inhale rlm(globals().glob_f) == 1 // an own package var
   assert rlm(globals().glob_f) == 1 // write check: cannot directly modify readonly tainted object
   globals().glob_f.fooer_s := Seq(66)
   assert frameOf(cur) == top2 // cross: r must be the topmost crossing frame's cur
@@ -431,7 +429,6 @@ method init(cur: Ref)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  inhale rlm(globals().glob_f) == 1 // an own package var
   assert rlm(globals().glob_f) == 1 // write check: cannot directly modify readonly tainted object
   globals().glob_f.fooer_s := Seq(67)
   assert frameOf(cur) == top2 // cross: r must be the topmost crossing frame's cur
@@ -453,7 +450,6 @@ method init(cur: Ref)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  inhale rlm(globals().glob_f) == 1 // an own package var
   assert rlm(globals().glob_f) == 1 // write check: cannot directly modify readonly tainted object
   globals().glob_f.fooer_s := Seq(68)
   crossrealm_CallFooerGetterBar()

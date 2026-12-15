@@ -450,7 +450,7 @@ method avl_Tree_Iterate_Swap(t: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) re
   ensures acc(TreeOf_Swap(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 method avl_Tree_ReverseIterate_Swap(t: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) returns (res0: Bool)
   requires acc(TreeOf_Swap(t), 1/2)
@@ -459,7 +459,7 @@ method avl_Tree_ReverseIterate_Swap(t: Ref, start: Seq[Int], end: Seq[Int], cb: 
   ensures acc(TreeOf_Swap(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 method avl_Tree_IterateByOffset_Swap(t: Ref, offset: Int, count: Int, cb: Ref) returns (res0: Bool)
   requires acc(TreeOf_Swap(t), 1/2)
@@ -468,7 +468,7 @@ method avl_Tree_IterateByOffset_Swap(t: Ref, offset: Int, count: Int, cb: Ref) r
   ensures acc(TreeOf_Swap(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 method avl_Tree_ReverseIterateByOffset_Swap(t: Ref, offset: Int, count: Int, cb: Ref) returns (res0: Bool)
   requires acc(TreeOf_Swap(t), 1/2)
@@ -477,7 +477,7 @@ method avl_Tree_ReverseIterateByOffset_Swap(t: Ref, offset: Int, count: Int, cb:
   ensures acc(TreeOf_Swap(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 // ---- std/realm ----
 // What a realm frame is, taken from the VM rather than guessed:
@@ -675,8 +675,12 @@ function unsafe_OriginSend(): Ref
   ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == chain_Coins_AmountOf(originSend(), d))
   ensures validCoins(result)
 
-// The banker's own fields, as far as a caller may name them: its type and
-// the realm that minted it (whose address is the only from SendCoins takes).
+// The banker's own fields, as far as a caller may name them: its type,
+// whether it is a canonical VM banker (returned by NewBanker or
+// NewReadonlyBanker, not an arbitrary user type implementing banker.Banker),
+// and the realm that minted it (whose address is the only from SendCoins takes).
+function canonicalBanker(b: Ref): Bool
+
 function btype(b: Ref): Int
 
 function bpkgaddr(b: Ref): Seq[Int]
@@ -685,17 +689,19 @@ function bpkgpath(b: Ref): Seq[Int]
 
 // NewBanker: Readonly (0) is refused, the type must be in range, an origin
 // send needs a user-call previous realm, and the result carries the type
-// and the realm that minted it. frameOf(rlm) == top is checked by the body
-// translator, not here: it needs the frame model (gnoprove-realms.md §2).
+// and the realm that minted it. frameOf(rlm) == top and sub-realm gating are
+// checked by the body translator, not here: they need the frame model.
 method banker_NewBanker(bt: Int, rlm: Ref) returns (res0: Ref)
   requires bt != 0
   requires bt < 4
   requires (bt == 1 ==> gno0p9_realm_IsUserCall(gno0p9_realm_Previous(rlm)))
+  ensures canonicalBanker(res0)
   ensures btype(res0) == bt
   ensures bpkgaddr(res0) == gno0p9_realm_Address(rlm)
   ensures bpkgpath(res0) == gno0p9_realm_PkgPath(rlm)
 
 method banker_NewReadonlyBanker() returns (res0: Ref)
+  ensures canonicalBanker(res0)
   ensures btype(res0) == 0
 
 // Every denom in `amt` moves at once: from loses amt.AmountOf(d), to gains
@@ -707,6 +713,7 @@ method banker_NewReadonlyBanker() returns (res0: Ref)
 // transaction's carried coins, and its spent ghost advances by amt.
 method banker_Banker_SendCoins(b: Ref, from: Seq[Int], to: Seq[Int], amt: Ref)
   requires acc(Bank()) && acc(amt.slice_arr, 1/2) && acc(amt.slice_off, 1/2) && acc(amt.slice_len, 1/2) && acc(amt.slice_cap, 1/2)
+  requires canonicalBanker(b)
   requires validCoins(amt)
   requires btype(b) != 0
   requires from == bpkgaddr(b)
@@ -719,9 +726,10 @@ method banker_Banker_SendCoins(b: Ref, from: Seq[Int], to: Seq[Int], amt: Ref)
 
 // Minting and burning one denom, only for the realm-issue banker. The
 // keeper's AddCoins/SubtractCoins (keeper.go:261,303) validate the single
-// coin, so amount must be positive.
+// coin, so amount must be positive and RemoveCoin requires sufficient balance.
 method banker_Banker_IssueCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: Int)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
   ensures acc(Bank())
@@ -732,26 +740,30 @@ method banker_Banker_IssueCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: 
 
 method banker_Banker_RemoveCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: Int)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
+  requires coinbal(addr, denom) >= amount
+  requires coinTotal(denom) >= amount
   ensures acc(Bank())
   ensures coinbal(addr, denom) == old(coinbal(addr, denom)) - amount
   ensures coinTotal(denom) == old(coinTotal(denom)) - amount
   ensures (forall a: Seq[Int] :: {coinbal(a, denom)} (a != addr ==> coinbal(a, denom) == old(coinbal(a, denom))))
   ensures (forall d: Seq[Int] :: {coinTotal(d)} (d != denom ==> coinTotal(d) == old(coinTotal(d))))
 
-// The reads: a balance, every balance, and the total.
+// The reads: a balance, every balance, and the total (guaranteed only for
+// canonical VM bankers, not arbitrary user types implementing banker.Banker).
 function banker_Banker_GetCoin(b: Ref, addr: Seq[Int], denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures result == coinbal(addr, denom)
+  ensures (canonicalBanker(b) ==> result == coinbal(addr, denom))
 
 function banker_Banker_GetCoins(b: Ref, addr: Seq[Int]): Ref
   requires acc(Bank(), wildcard)
-  ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d))
+  ensures (canonicalBanker(b) ==> ((forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d))))
 
 function banker_Banker_TotalCoin(b: Ref, denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures result == coinTotal(denom)
+  ensures (canonicalBanker(b) ==> result == coinTotal(denom))
 
 // ---- std/strconv ----
 // The strconv functions realm code calls most, over a string as its bytes.
@@ -768,6 +780,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -1013,6 +1026,9 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// frameIsSub(r): true when r is a synthesized sub-realm produced by cur.Sub(...).
+function frameIsSub(r: Ref): Bool
 
 // a 34-byte string constant
 function strLit_fc41a0cb34eec49d(): Seq[Int]
@@ -1593,6 +1609,7 @@ method NewCoinSwap(cur: Ref, recipient: Seq[Int], hashlock: Seq[Int]) returns (r
   var held21: Perm
   var held22: Perm
   var held23: Perm
+  inhale !frameIsSub(cur) // a crossing entry runs on its realm, not a synthesized sub-realm
   tmp0 := time_Now()
   assert (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} (has(globals().glob_swaps, k) ==> !((obj(globals().glob_swaps, k).Swap_claimed && obj(globals().glob_swaps, k).Swap_refunded)))) // a call that may re-enter owes the invariant
   tmp1 := time_Time_Add(tmp0, 604800000000000)
@@ -1730,6 +1747,7 @@ method NewCustomCoinSwap(cur: Ref, recipient: Seq[Int], hashlock: Seq[Int], time
   var swap: Ref
   var id: Seq[Int]
   var tmp45: Bool
+  inhale !frameIsSub(cur) // a crossing entry runs on its realm, not a synthesized sub-realm
   inhale inI64(timelock.time_Time_v_sec)
   inhale inI32(timelock.time_Time_v_nsec)
   if ((!gno0p9_realm_IsUserCall(gno0p9_realm_Previous(cur)))) {
@@ -1856,6 +1874,7 @@ method Claim(cur: Ref, id: Int, secret: Seq[Int])
   var held53: Perm
   var held54: Perm
   var held55: Perm
+  inhale !frameIsSub(cur) // a crossing entry runs on its realm, not a synthesized sub-realm
   inhale inI64(id)
   tmp46 := mustGet(id)
   swap := tmp46
@@ -1922,6 +1941,7 @@ method Refund(cur: Ref, id: Int)
   var held63: Perm
   var held64: Perm
   var held65: Perm
+  inhale !frameIsSub(cur) // a crossing entry runs on its realm, not a synthesized sub-realm
   inhale inI64(id)
   tmp56 := mustGet(id)
   swap := tmp56
@@ -2229,6 +2249,7 @@ method lit1(fval: Ref, cur: Ref, to: Seq[Int])
   var banker_: Ref
   var pkgAddr: Seq[Int]
   unfold ClosureEnv(fval)
+  assert 2 == 2 || !frameIsSub(cur) // banker: sub-realm only supports BankerTypeRealmSend
   tmp24 := banker_NewBanker(2, cur)
   banker_ := tmp24
   pkgAddr := gno0p9_realm_Address(cur)

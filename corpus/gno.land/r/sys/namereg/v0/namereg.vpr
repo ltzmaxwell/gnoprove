@@ -610,6 +610,10 @@ function strLit_1737f69e334c12b3(): Seq[Int]
   ensures result[5] == 115
   ensures result[6] == 115
 
+// the one value of struct{}, which is not nil
+function unitValue(): Ref
+  ensures result != null
+
 // a 30-byte string constant
 function strLit_9bba3d893c3a3f58(): Seq[Int]
   ensures |result| == 30
@@ -644,10 +648,6 @@ function strLit_9bba3d893c3a3f58(): Seq[Int]
   ensures result[27] == 110
   ensures result[28] == 111
   ensures result[29] == 116
-
-// the one value of struct{}, which is not nil
-function unitValue(): Ref
-  ensures result != null
 
 // a 25-byte string constant
 function strLit_467bbfaf974d4262(): Seq[Int]
@@ -1607,7 +1607,7 @@ method IsReserved(stem: Seq[Int]) returns (res0: Bool)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
   found := (tmp147 in domain(globals().glob_reservedSet.map_Str_Ref))
-  tmp151 := (found ? globals().glob_reservedSet.map_Str_Ref[tmp147] : null)
+  tmp151 := (found ? globals().glob_reservedSet.map_Str_Ref[tmp147] : unitValue())
   res0 := found
 }
 
