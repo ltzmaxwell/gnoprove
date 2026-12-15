@@ -1482,12 +1482,198 @@ func (t *translator) refuseUnplacedInvariants() {
 	}
 }
 
-// holderOf names where a T sits in typ other than as the direct slot: a
-// field, an element, a map entry. Only this package's types can hold one.
-func (t *translator) holderOf(typ string, root types.Type, where string, direct bool, seen map[*types.Named]bool) string {
-	switch x := root.(type) {
+// collectPackageConcreteTypes gathers every concrete (non-interface) type
+// declared at package scope or constructed inside the translated files (local
+// named types and anonymous composite types such as struct{ *Embed; c *T }).
+// Used by ifaceCanHold to check whether any wrapper type reaching T can sit
+// inside an interface value.
+func (t *translator) collectPackageConcreteTypes(tis []*typeIndex) []types.Type {
+	if t.ti == nil || t.ti.pkg == nil {
+		return nil
+	}
+	var out []types.Type
+	seenNamed := map[*types.Named]bool{}
+	add := func(ty types.Type) {
+		if ty == nil {
+			return
+		}
+		ty = types.Unalias(ty)
+		if ptr, ok := ty.(*types.Pointer); ok {
+			ty = types.Unalias(ptr.Elem())
+		}
+		if ty == nil {
+			return
+		}
+		if _, isIface := ty.Underlying().(*types.Interface); isIface {
+			return
+		}
+		if _, isBasic := ty.Underlying().(*types.Basic); isBasic {
+			if _, isNamed := ty.(*types.Named); !isNamed {
+				return
+			}
+		}
+		if n, ok := ty.(*types.Named); ok {
+			if n.Obj().Pkg() != t.ti.pkg || seenNamed[n] {
+				return
+			}
+			seenNamed[n] = true
+			out = append(out, n)
+			return
+		}
+		for _, existing := range out {
+			if types.Identical(existing, ty) {
+				return
+			}
+		}
+		out = append(out, ty)
+	}
+	for _, name := range t.ti.pkg.Scope().Names() {
+		if tn, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName); ok {
+			add(tn.Type())
+		}
+	}
+	for _, ti := range tis {
+		if ti == nil {
+			continue
+		}
+		spans := make([][4]int, 0, len(ti.bySpan))
+		for sp := range ti.bySpan {
+			spans = append(spans, sp)
+		}
+		slices.SortFunc(spans, func(a, b [4]int) int {
+			for k := 0; k < 4; k++ {
+				if a[k] != b[k] {
+					return a[k] - b[k]
+				}
+			}
+			return 0
+		})
+		for _, sp := range spans {
+			add(ti.bySpan[sp])
+		}
+	}
+	return out
+}
+
+// typeReaches reports whether a value of type root can be or reach a value of
+// the package type named typ (through pointers, structs, slices, arrays, maps,
+// channels, or interfaces that can hold a type reaching typ).
+func (t *translator) typeReaches(typ string, root types.Type, cands []types.Type, seen map[*types.Named]bool, seenIface map[*types.Interface]bool) bool {
+	if root == nil {
+		return false
+	}
+	unaliased := types.Unalias(root)
+	if iface, ok := unaliased.Underlying().(*types.Interface); ok {
+		return t.ifaceCanHold(typ, unaliased, iface, cands, seen, seenIface)
+	}
+	switch x := unaliased.(type) {
 	case *types.Pointer:
-		return t.holderOf(typ, x.Elem(), where, direct, seen)
+		return t.typeReaches(typ, x.Elem(), cands, seen, seenIface)
+	case *types.Named:
+		if x.Obj().Pkg() != t.ti.pkg {
+			return false
+		}
+		if x.Obj().Name() == typ {
+			return true
+		}
+		if seen[x] {
+			return false
+		}
+		seen[x] = true
+		if st, ok := x.Underlying().(*types.Struct); ok {
+			for i := 0; i < st.NumFields(); i++ {
+				if t.typeReaches(typ, st.Field(i).Type(), cands, seen, seenIface) {
+					return true
+				}
+			}
+			return false
+		}
+		return t.typeReaches(typ, x.Underlying(), cands, seen, seenIface)
+	case *types.Struct:
+		for i := 0; i < x.NumFields(); i++ {
+			if t.typeReaches(typ, x.Field(i).Type(), cands, seen, seenIface) {
+				return true
+			}
+		}
+	case *types.Slice:
+		return t.typeReaches(typ, x.Elem(), cands, seen, seenIface)
+	case *types.Array:
+		return t.typeReaches(typ, x.Elem(), cands, seen, seenIface)
+	case *types.Map:
+		return t.typeReaches(typ, x.Key(), cands, seen, seenIface) ||
+			t.typeReaches(typ, x.Elem(), cands, seen, seenIface)
+	case *types.Chan:
+		return t.typeReaches(typ, x.Elem(), cands, seen, seenIface)
+	}
+	return false
+}
+
+// ifaceCanHold reports whether an interface type iface (excluding VM-sealed
+// realm/runtime.Realm) can hold a value of the package type named typ (as T or
+// *T) or any wrapper type in the package that reaches typ.
+func (t *translator) ifaceCanHold(typ string, root types.Type, iface *types.Interface, cands []types.Type, seen map[*types.Named]bool, seenIface map[*types.Interface]bool) bool {
+	if isRealmType(root) || isRuntimeRealmType(root) {
+		return false
+	}
+	if t.ti == nil || t.ti.pkg == nil {
+		return true
+	}
+	if iface.NumMethods() == 0 {
+		return true
+	}
+	if seenIface[iface] {
+		return false
+	}
+	seenIface[iface] = true
+	obj := t.ti.pkg.Scope().Lookup(typ)
+	if obj == nil {
+		return true
+	}
+	named := obj.Type()
+	if types.Implements(named, iface) || types.Implements(types.NewPointer(named), iface) {
+		return true
+	}
+	for _, cand := range cands {
+		if types.Implements(cand, iface) || types.Implements(types.NewPointer(cand), iface) {
+			if t.typeReaches(typ, cand, cands, maps.Clone(seen), seenIface) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isDirectNamedType reports whether ty (as T or *T) is the package type named typ.
+func isDirectNamedType(ty types.Type, pkg *types.Package, typ string) bool {
+	if ty == nil {
+		return false
+	}
+	ty = types.Unalias(ty)
+	if ptr, ok := ty.(*types.Pointer); ok {
+		ty = types.Unalias(ptr.Elem())
+	}
+	n, ok := ty.(*types.Named)
+	return ok && n.Obj().Pkg() == pkg && n.Obj().Name() == typ
+}
+
+// holderOf names where a T sits in typ other than as the direct slot: a
+// field, an element, a map entry, or an interface (including `any` and
+// universe/foreign interfaces like `error` or `fmt.Stringer`) that T, *T, or
+// any wrapper type reaching T implements.
+func (t *translator) holderOf(typ string, root types.Type, where string, direct bool, cands []types.Type, seen map[*types.Named]bool, seenIface map[*types.Interface]bool) string {
+	if root == nil {
+		return ""
+	}
+	unaliased := types.Unalias(root)
+	if iface, ok := unaliased.Underlying().(*types.Interface); ok {
+		if t.ifaceCanHold(typ, unaliased, iface, cands, seen, seenIface) {
+			return where
+		}
+		return ""
+	}
+	switch x := unaliased.(type) {
+	case *types.Pointer:
+		return t.holderOf(typ, x.Elem(), where, direct, cands, seen, seenIface)
 	case *types.Named:
 		if x.Obj().Pkg() != t.ti.pkg {
 			return ""
@@ -1501,30 +1687,30 @@ func (t *translator) holderOf(typ string, root types.Type, where string, direct 
 		seen[x] = true
 		st, ok := x.Underlying().(*types.Struct)
 		if !ok {
-			return t.holderOf(typ, x.Underlying(), where, false, seen)
+			return t.holderOf(typ, x.Underlying(), where, false, cands, seen, seenIface)
 		}
 		for i := 0; i < st.NumFields(); i++ {
-			if h := t.holderOf(typ, st.Field(i).Type(), x.Obj().Name()+"."+st.Field(i).Name(), false, seen); h != "" {
+			if h := t.holderOf(typ, st.Field(i).Type(), x.Obj().Name()+"."+st.Field(i).Name(), false, cands, seen, seenIface); h != "" {
 				return h
 			}
 		}
 	case *types.Struct:
 		for i := 0; i < x.NumFields(); i++ {
-			if h := t.holderOf(typ, x.Field(i).Type(), where+"."+x.Field(i).Name(), false, seen); h != "" {
+			if h := t.holderOf(typ, x.Field(i).Type(), where+"."+x.Field(i).Name(), false, cands, seen, seenIface); h != "" {
 				return h
 			}
 		}
 	case *types.Slice:
-		return t.holderOf(typ, x.Elem(), where, false, seen)
+		return t.holderOf(typ, x.Elem(), where, false, cands, seen, seenIface)
 	case *types.Array:
-		return t.holderOf(typ, x.Elem(), where, false, seen)
+		return t.holderOf(typ, x.Elem(), where, false, cands, seen, seenIface)
 	case *types.Map:
-		if h := t.holderOf(typ, x.Key(), where, false, seen); h != "" {
+		if h := t.holderOf(typ, x.Key(), where, false, cands, seen, seenIface); h != "" {
 			return h
 		}
-		return t.holderOf(typ, x.Elem(), where, false, seen)
+		return t.holderOf(typ, x.Elem(), where, false, cands, seen, seenIface)
 	case *types.Chan:
-		return t.holderOf(typ, x.Elem(), where, false, seen)
+		return t.holderOf(typ, x.Elem(), where, false, cands, seen, seenIface)
 	}
 	return ""
 }
@@ -1537,16 +1723,18 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 	if len(t.tinv.invs) == 0 || t.ti == nil || t.ti.pkg == nil {
 		return
 	}
+	cands := t.collectPackageConcreteTypes(tis)
 	type root struct {
-		typ    types.Type
-		where  string
-		direct bool
+		typ      types.Type
+		where    string
+		direct   bool
+		variadic bool
 	}
 	var roots []root
 	exportedDecl := map[string]string{}
 	for _, name := range t.ti.pkg.Scope().Names() {
 		if v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var); ok {
-			roots = append(roots, root{v.Type(), "the package variable " + name, false})
+			roots = append(roots, root{v.Type(), "the package variable " + name, false, false})
 		}
 	}
 	for i, fn := range files {
@@ -1563,17 +1751,15 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 				continue
 			}
 			if r := sig.Recv(); r != nil {
-				roots = append(roots, root{r.Type(), "the receiver of " + who, true})
+				roots = append(roots, root{r.Type(), "the receiver of " + who, true, false})
 			}
 			for k := 0; k < sig.Params().Len(); k++ {
-				if sig.Variadic() && k == sig.Params().Len()-1 {
-					continue // invSlots refuses a variadic T by name
-				}
 				p := sig.Params().At(k)
-				roots = append(roots, root{p.Type(), "the parameter " + p.Name() + " of " + who, true})
+				isVar := sig.Variadic() && k == sig.Params().Len()-1
+				roots = append(roots, root{p.Type(), "the parameter " + p.Name() + " of " + who, true, isVar})
 			}
 			for k := 0; k < sig.Results().Len(); k++ {
-				roots = append(roots, root{sig.Results().At(k).Type(), "a result of " + who, true})
+				roots = append(roots, root{sig.Results().At(k).Type(), "a result of " + who, true, false})
 			}
 		}
 	}
@@ -1582,9 +1768,14 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 		refuse := func(why string, args ...any) {
 			t.errorf(lineSpan(inv.line), "unsupported: the invariant `%s(%s): %s`, because %s", inv.typ, inv.binder, inv.clause, fmt.Sprintf(why, args...))
 		}
-		seen, holder := map[*types.Named]bool{}, ""
+		holder := ""
 		for _, r := range roots {
-			if holder = t.holderOf(inv.typ, r.typ, r.where, r.direct, seen); holder != "" {
+			if r.variadic {
+				if sl, ok := r.typ.(*types.Slice); ok && isDirectNamedType(sl.Elem(), t.ti.pkg, inv.typ) {
+					continue // invSlots refuses a variadic T or *T by name
+				}
+			}
+			if holder = t.holderOf(inv.typ, r.typ, r.where, r.direct, cands, map[*types.Named]bool{}, map[*types.Interface]bool{}); holder != "" {
 				break
 			}
 		}

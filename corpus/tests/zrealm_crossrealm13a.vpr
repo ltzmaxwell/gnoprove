@@ -320,6 +320,9 @@ function strLit_06d55b144696d3fd(): Seq[Int]
   ensures result[11] == 109
   ensures result[12] == 58
 
+// frameCurrent(f): the realm minted for the crossing frame f.
+function frameCurrent(f: Int): Ref
+
 // a 14-byte string constant
 function strLit_1b24cf3a9f25aaf3(): Seq[Int]
   ensures |result| == 14
@@ -400,6 +403,13 @@ function strLit_15d12273cc1b202f(): Seq[Int]
   ensures result[24] == 109
   ensures result[25] == 58
 
+// ---- declared outside this package ----
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
+// println may invoke String()/Error() on its argument(s) in GnoVM
+method gno_println_dispatch()
+
 method pad(s: Seq[Int], top1: Int) returns (res0: Seq[Int])
 {
   var s_l: Seq[Int]
@@ -420,7 +430,17 @@ method PrintRealm(cur: Ref)
   inhale frameOf(cur) == top2
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 100, 101, 109, 111, 47, 103, 114, 111, 117, 112, 115) // the crossing entry runs in its own realm
   tmp11 := pad(strLit_359a980ffe44ce31(), top2)
+  gno_println_dispatch()
+  slot_reentry()
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   tmp12 := pad(strLit_15d12273cc1b202f(), top2)
+  gno_println_dispatch()
+  slot_reentry()
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
 }
 
 // main: not translated, so it promises nothing

@@ -83,36 +83,33 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 	}
 
 	// 1. Collect // @ use "..." directives and margin-level package/type invariants.
-	for _, line := range lines {
-		text := strings.TrimSpace(line)
-		rest, ok := strings.CutPrefix(text, "// @")
-		if !ok {
-			continue
-		}
-		trimmed := strings.TrimSpace(rest)
-		if mod, ok := parseUse(trimmed); ok {
-			ps.uses = append(ps.uses, mod)
-			continue
-		}
-		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
-			if r, ok := parseEntryRule(trimmed, len(ps.rules)); ok {
-				ps.rules = append(ps.rules, r)
-				continue
+	claimed := map[int]bool{}
+	st := &lexState{}
+	for i, line := range lines {
+		if !st.inBlock && !st.inRaw {
+			text := strings.TrimSpace(line)
+			if rest, ok := strings.CutPrefix(text, "// @"); ok {
+				trimmed := strings.TrimSpace(rest)
+				if mod, ok := parseUse(trimmed); ok {
+					ps.uses = append(ps.uses, mod)
+					claimed[i] = true
+				} else if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
+					if r, ok := parseEntryRule(trimmed, len(ps.rules)); ok {
+						ps.rules = append(ps.rules, r)
+						claimed[i] = true
+					} else if clause, ok := strings.CutPrefix(trimmed, "invariant "); ok {
+						clause = strings.TrimSpace(clause)
+						if m := typeInvRe.FindStringSubmatch(clause); m != nil {
+							ps.typeInvs = append(ps.typeInvs, struct{ typ, name, body string }{m[1], m[2], m[3]})
+						} else {
+							ps.invariants = append(ps.invariants, clause)
+						}
+						claimed[i] = true
+					}
+				}
 			}
 		}
-		clause, ok := strings.CutPrefix(trimmed, "invariant ")
-		if !ok {
-			continue
-		}
-		if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
-			continue
-		}
-		clause = strings.TrimSpace(clause)
-		if m := typeInvRe.FindStringSubmatch(clause); m != nil {
-			ps.typeInvs = append(ps.typeInvs, struct{ typ, name, body string }{m[1], m[2], m[3]})
-			continue
-		}
-		ps.invariants = append(ps.invariants, clause)
+		advanceLex(st, line, 0)
 	}
 
 	// 2. Collect // @ blocks directly above each func declaration, plus any
@@ -134,9 +131,13 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 					for _, f := range st.Fields.List {
 						lno := fset.Position(f.Pos()).Line
 						var slots []string
-						for _, cl := range collectRawSpecAbove(lines, lno, false) {
+						clauses, idxs := collectRawSpecAbove(lines, lno, false)
+						for ci, cl := range clauses {
 							if strings.HasPrefix(cl, "slot ") {
 								slots = append(slots, cl)
+								for _, ln := range idxs[ci] {
+									claimed[ln] = true
+								}
 							}
 						}
 						if len(slots) == 0 {
@@ -156,9 +157,13 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 					}
 					lno := fset.Position(vs.Pos()).Line
 					var slots []string
-					for _, cl := range collectRawSpecAbove(lines, lno, false) {
+					clauses, idxs := collectRawSpecAbove(lines, lno, false)
+					for ci, cl := range clauses {
 						if strings.HasPrefix(cl, "slot ") {
 							slots = append(slots, cl)
+							for _, ln := range idxs[ci] {
+								claimed[ln] = true
+							}
 						}
 					}
 					if len(slots) == 0 {
@@ -180,9 +185,14 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 			continue
 		}
 		line := fset.Position(fd.Pos()).Line
-		clauses := collectRawSpecAbove(lines, line, true)
+		clauses, idxs := collectRawSpecAbove(lines, line, true)
 		if len(clauses) > 0 {
 			ps.funcs[key] = append(ps.funcs[key], clauses...)
+			for _, g := range idxs {
+				for _, ln := range g {
+					claimed[ln] = true
+				}
+			}
 		}
 		if fd.Body != nil {
 			var loopSpecs [][]string
@@ -193,7 +203,13 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 				switch n.(type) {
 				case *ast.ForStmt, *ast.RangeStmt:
 					lno := fset.Position(n.Pos()).Line
-					loopSpecs = append(loopSpecs, collectRawSpecAbove(lines, lno, false))
+					lclauses, lidxs := collectRawSpecAbove(lines, lno, false)
+					loopSpecs = append(loopSpecs, lclauses)
+					for _, g := range lidxs {
+						for _, ln := range g {
+							claimed[ln] = true
+						}
+					}
 				}
 				return true
 			})
@@ -201,6 +217,20 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 				ps.loops[key] = append(ps.loops[key], loopSpecs...)
 			}
 		}
+	}
+
+	// 3. Reject any // @ clause in the sidecar that attached to no declaration
+	//    (e.g. separated from its func by a doc comment, trailing at EOF, or
+	//    placed above an unsupported declaration).
+	st = &lexState{}
+	for i, line := range lines {
+		if !st.inBlock && !st.inRaw && !claimed[i] {
+			text := strings.TrimSpace(line)
+			if rest, ok := strings.CutPrefix(text, "// @"); ok {
+				return nil, fmt.Errorf("-spec %s:%d: unattached // @ clause %q (must sit directly above a func, loop, field, or var)", path, i+1, strings.TrimSpace(rest))
+			}
+		}
+		advanceLex(st, line, 0)
 	}
 
 	return ps, nil
@@ -228,14 +258,20 @@ func astFuncDeclKey(fd *ast.FuncDecl) string {
 }
 
 // collectRawSpecAbove collects the contiguous `// @` lines above 1-based line,
-// joining continuation lines identically to translator.annotationsAbove.
-// When skipMarginInv is true, margin-level `// @ invariant ...` lines (package
-// invariants) are skipped; inside a loop stub body skipMarginInv is false.
-func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) []string {
+// joining continuation lines identically to translator.annotationsAbove, and
+// returns both the joined clauses and the 0-based line indices belonging to
+// each clause. When skipMarginInv is true, margin-level `// @ invariant ...`
+// lines (package invariants) are skipped; inside a loop stub body skipMarginInv
+// is false.
+func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) ([]string, [][]int) {
 	if line < 2 || line-2 >= len(lines) {
-		return nil
+		return nil, nil
 	}
-	var raw []string
+	type rawLine struct {
+		text string
+		idx  int
+	}
+	var raw []rawLine
 	for i := line - 2; i >= 0; i-- {
 		text := strings.TrimSpace(lines[i])
 		if text == "" || strings.HasPrefix(text, "// // @") || strings.HasPrefix(text, "// //@") {
@@ -253,17 +289,20 @@ func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) []string 
 			!strings.HasPrefix(lines[i], " ") && !strings.HasPrefix(lines[i], "\t") {
 			continue
 		}
-		raw = append([]string{clause}, raw...)
+		raw = append([]rawLine{{text: clause, idx: i}}, raw...)
 	}
 	var out []string
-	for _, clause := range raw {
-		if len(out) > 0 && !opensClause(clause) {
-			out[len(out)-1] += " " + clause
+	var idxs [][]int
+	for _, r := range raw {
+		if len(out) > 0 && !opensClause(r.text) {
+			out[len(out)-1] += " " + r.text
+			idxs[len(idxs)-1] = append(idxs[len(idxs)-1], r.idx)
 			continue
 		}
-		out = append(out, clause)
+		out = append(out, r.text)
+		idxs = append(idxs, []int{r.idx})
 	}
-	return out
+	return out, idxs
 }
 
 // attachSidecarSpecs parses any -spec files and attaches their package

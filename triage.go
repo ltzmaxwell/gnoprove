@@ -119,9 +119,10 @@ func renderMarkdownReport(reports []jsonReport, title string) string {
 	allPassed := true
 	for i := range reports {
 		enrichReportDiagnostics(&reports[i])
-		totalCovered += reports[i].Covered
+		vr := verdictRecordFromJSON(reports[i])
+		totalCovered += vr.FunctionsChecked
 		totalDiags += len(reports[i].Diagnostics)
-		if reports[i].Verdict != "verified" && reports[i].Verdict != "translated" {
+		if vr.exitCode() != 0 {
 			allPassed = false
 		}
 	}
@@ -134,8 +135,9 @@ func renderMarkdownReport(reports []jsonReport, title string) string {
 	fmt.Fprintf(&b, "| Target | Verdict | Functions Covered | Findings | GnoVM Repro |\n")
 	fmt.Fprintf(&b, "| --- | --- | ---: | ---: | --- |\n")
 	for _, r := range reports {
+		vr := verdictRecordFromJSON(r)
 		icon := "✅"
-		if r.Verdict != "verified" && r.Verdict != "translated" {
+		if vr.exitCode() != 0 {
 			icon = "❌"
 		}
 		repro := "—"
@@ -143,7 +145,7 @@ func renderMarkdownReport(reports []jsonReport, title string) string {
 			repro = "`" + r.ReproStatus + "`"
 		}
 		fmt.Fprintf(&b, "| `%s` | %s `%s` | %d | %d | %s |\n",
-			r.Input, icon, r.Verdict, r.Covered, len(r.Diagnostics), repro)
+			r.Input, icon, r.Verdict, vr.FunctionsChecked, len(r.Diagnostics), repro)
 	}
 	fmt.Fprintf(&b, "\n**Total:** %d function(s) covered, %d finding(s).\n", totalCovered, totalDiags)
 

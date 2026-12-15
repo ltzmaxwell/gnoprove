@@ -104,6 +104,9 @@ func (t *translator) nopanicCallee(call *gnolang.CallExpr) string {
 		// package variable named `max` is not, and calling it is the
 		// dynamic case this clause refuses (H1, challenge6 N1).
 		if t.ti.isBuiltin(fn.GetSpan()) {
+			if (name == "print" || name == "println") && t.printMayDispatch(call) {
+				return name
+			}
 			return ""
 		}
 		// A declared function is a *types.Func in package scope. A package
@@ -1918,7 +1921,7 @@ func (t *translator) nopanicSmokeVerified(target, z3dir, vpr string) bool {
 		return false
 	}
 	defer os.Remove(path)
-	return strings.Contains(backendOutput(path, z3dir), "successfully")
+	return backendVerified(backendRun(path, z3dir))
 }
 
 // blankCanon is v of type typ with every blank `_` field zeroed, nested ones

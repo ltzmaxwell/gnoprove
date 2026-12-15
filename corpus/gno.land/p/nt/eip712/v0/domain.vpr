@@ -445,13 +445,13 @@ method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
   ensures |res0| >= 0
 
 method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
 
 method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
 
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
 function strings_Builder_String(b: Ref): Seq[Int]
   ensures |result| >= 0
@@ -667,6 +667,8 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l137(sk, i) } opqP_opq_l137(sk, i) >= none }
   function opqP_opq_l151(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l151(sk, i) } opqP_opq_l151(sk, i) >= none }
+  function opqP_opq_l157(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l157(sk, i) } opqP_opq_l157(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -846,8 +848,14 @@ method Domain_Separator(d: Domain_v) returns (res0: Ref, res1: Ref)
   var opqh149: Int
   var opqg150: Bool
   var opqs151: Ref
-  var held152: Perm
-  var tmp153: Ref
+  var opqh152: Ref
+  var opqh153: Int
+  var opqh154: Int
+  var opqh155: Int
+  var opqg156: Bool
+  var opqs157: Ref
+  var held158: Perm
+  var tmp159: Ref
   inhale inU64(d.Domain_v_ChainID)
   tmp11 := Domain_Types(d)
   types := tmp11
@@ -905,8 +913,8 @@ method Domain_Separator(d: Domain_v) returns (res0: Ref, res1: Ref)
     exhale (opqh20 != null ==> (forall hq3: Int :: { aloc(opqh20, hq3) } opqh21 <= hq3 && hq3 < opqh21 + opqh23 ==> acc(aloc(opqh20, hq3).elem_Int, opqP_opq_l25(opqs25, hq3)))) // opaque call: only private locals keep their facts
     inhale (opqh20 != null ==> (forall hq3: Int :: { aloc(opqh20, hq3) } opqh21 <= hq3 && hq3 < opqh21 + opqh23 ==> acc(aloc(opqh20, hq3).elem_Int, opqP_opq_l25(opqs25, hq3))))
   } else {
-    exhale (d.Domain_v_Salt != null ==> (forall hq3: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq3) } d.Domain_v_Salt.slice_off <= hq3 && hq3 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq3).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (d.Domain_v_Salt != null ==> (forall hq3: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq3) } d.Domain_v_Salt.slice_off <= hq3 && hq3 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq3).elem_Int)))
+    exhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq3: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq3) } d.Domain_v_Salt.slice_off <= hq3 && hq3 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq3).elem_Int))) // opaque call: only private locals keep their facts
+    inhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq3: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq3) } d.Domain_v_Salt.slice_off <= hq3 && hq3 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq3).elem_Int)))
   }
   if (res0 != null) {
     if (perm(res0.slice_arr) > none && perm(res0.slice_off) > none && perm(res0.slice_len) > none && perm(res0.slice_cap) > none) {
@@ -1043,8 +1051,8 @@ method Domain_Separator(d: Domain_v) returns (res0: Ref, res1: Ref)
       exhale (opqh50 != null ==> (forall hq13: Int :: { aloc(opqh50, hq13) } opqh51 <= hq13 && hq13 < opqh51 + opqh53 ==> acc(aloc(opqh50, hq13).elem_Int, opqP_opq_l55(opqs55, hq13)))) // opaque call: only private locals keep their facts
       inhale (opqh50 != null ==> (forall hq13: Int :: { aloc(opqh50, hq13) } opqh51 <= hq13 && hq13 < opqh51 + opqh53 ==> acc(aloc(opqh50, hq13).elem_Int, opqP_opq_l55(opqs55, hq13))))
     } else {
-      exhale (d.Domain_v_Salt != null ==> (forall hq13: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq13) } d.Domain_v_Salt.slice_off <= hq13 && hq13 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq13).elem_Int))) // opaque call: only private locals keep their facts
-      inhale (d.Domain_v_Salt != null ==> (forall hq13: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq13) } d.Domain_v_Salt.slice_off <= hq13 && hq13 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq13).elem_Int)))
+      exhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq13: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq13) } d.Domain_v_Salt.slice_off <= hq13 && hq13 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq13).elem_Int))) // opaque call: only private locals keep their facts
+      inhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq13: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq13) } d.Domain_v_Salt.slice_off <= hq13 && hq13 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq13).elem_Int)))
     }
     if (fields != null) {
       if (perm(fields.slice_arr) > none && perm(fields.slice_off) > none && perm(fields.slice_len) > none && perm(fields.slice_cap) > none) {
@@ -1141,8 +1149,8 @@ method Domain_Separator(d: Domain_v) returns (res0: Ref, res1: Ref)
       exhale (opqh73 != null ==> (forall hq24: Int :: { aloc(opqh73, hq24) } opqh74 <= hq24 && hq24 < opqh74 + opqh76 ==> acc(aloc(opqh73, hq24).elem_Int, opqP_opq_l78(opqs78, hq24)))) // opaque call: only private locals keep their facts
       inhale (opqh73 != null ==> (forall hq24: Int :: { aloc(opqh73, hq24) } opqh74 <= hq24 && hq24 < opqh74 + opqh76 ==> acc(aloc(opqh73, hq24).elem_Int, opqP_opq_l78(opqs78, hq24))))
     } else {
-      exhale (d.Domain_v_Salt != null ==> (forall hq24: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq24) } d.Domain_v_Salt.slice_off <= hq24 && hq24 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq24).elem_Int))) // opaque call: only private locals keep their facts
-      inhale (d.Domain_v_Salt != null ==> (forall hq24: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq24) } d.Domain_v_Salt.slice_off <= hq24 && hq24 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq24).elem_Int)))
+      exhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq24: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq24) } d.Domain_v_Salt.slice_off <= hq24 && hq24 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq24).elem_Int))) // opaque call: only private locals keep their facts
+      inhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq24: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq24) } d.Domain_v_Salt.slice_off <= hq24 && hq24 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq24).elem_Int)))
     }
     if (fields != null) {
       if (perm(fields.slice_arr) > none && perm(fields.slice_off) > none && perm(fields.slice_len) > none && perm(fields.slice_cap) > none) {
@@ -1241,8 +1249,8 @@ method Domain_Separator(d: Domain_v) returns (res0: Ref, res1: Ref)
       exhale (opqh96 != null ==> (forall hq35: Int :: { aloc(opqh96, hq35) } opqh97 <= hq35 && hq35 < opqh97 + opqh99 ==> acc(aloc(opqh96, hq35).elem_Int, opqP_opq_l101(opqs101, hq35)))) // opaque call: only private locals keep their facts
       inhale (opqh96 != null ==> (forall hq35: Int :: { aloc(opqh96, hq35) } opqh97 <= hq35 && hq35 < opqh97 + opqh99 ==> acc(aloc(opqh96, hq35).elem_Int, opqP_opq_l101(opqs101, hq35))))
     } else {
-      exhale (d.Domain_v_Salt != null ==> (forall hq35: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq35) } d.Domain_v_Salt.slice_off <= hq35 && hq35 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq35).elem_Int))) // opaque call: only private locals keep their facts
-      inhale (d.Domain_v_Salt != null ==> (forall hq35: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq35) } d.Domain_v_Salt.slice_off <= hq35 && hq35 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq35).elem_Int)))
+      exhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq35: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq35) } d.Domain_v_Salt.slice_off <= hq35 && hq35 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq35).elem_Int))) // opaque call: only private locals keep their facts
+      inhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq35: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq35) } d.Domain_v_Salt.slice_off <= hq35 && hq35 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq35).elem_Int)))
     }
     if (fields != null) {
       if (perm(fields.slice_arr) > none && perm(fields.slice_off) > none && perm(fields.slice_len) > none && perm(fields.slice_cap) > none) {
@@ -1339,8 +1347,8 @@ method Domain_Separator(d: Domain_v) returns (res0: Ref, res1: Ref)
       exhale (opqh118 != null ==> (forall hq46: Int :: { aloc(opqh118, hq46) } opqh119 <= hq46 && hq46 < opqh119 + opqh121 ==> acc(aloc(opqh118, hq46).elem_Int, opqP_opq_l123(opqs123, hq46)))) // opaque call: only private locals keep their facts
       inhale (opqh118 != null ==> (forall hq46: Int :: { aloc(opqh118, hq46) } opqh119 <= hq46 && hq46 < opqh119 + opqh121 ==> acc(aloc(opqh118, hq46).elem_Int, opqP_opq_l123(opqs123, hq46))))
     } else {
-      exhale (d.Domain_v_Salt != null ==> (forall hq46: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq46) } d.Domain_v_Salt.slice_off <= hq46 && hq46 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq46).elem_Int))) // opaque call: only private locals keep their facts
-      inhale (d.Domain_v_Salt != null ==> (forall hq46: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq46) } d.Domain_v_Salt.slice_off <= hq46 && hq46 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq46).elem_Int)))
+      exhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq46: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq46) } d.Domain_v_Salt.slice_off <= hq46 && hq46 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq46).elem_Int))) // opaque call: only private locals keep their facts
+      inhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq46: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq46) } d.Domain_v_Salt.slice_off <= hq46 && hq46 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq46).elem_Int)))
     }
     if (fields != null) {
       if (perm(fields.slice_arr) > none && perm(fields.slice_off) > none && perm(fields.slice_len) > none && perm(fields.slice_cap) > none) {
@@ -1446,13 +1454,13 @@ method Domain_Separator(d: Domain_v) returns (res0: Ref, res1: Ref)
     label opq_f145
     exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
     inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f145](perm(hr0.slice_off)))
-    if (fields != null) {
-      if (perm(fields.slice_arr) > none && perm(fields.slice_off) > none && perm(fields.slice_len) > none && perm(fields.slice_cap) > none) {
+    if (d.Domain_v_Salt != null) {
+      if (perm(d.Domain_v_Salt.slice_arr) > none && perm(d.Domain_v_Salt.slice_off) > none && perm(d.Domain_v_Salt.slice_len) > none && perm(d.Domain_v_Salt.slice_cap) > none) {
         opqg150 := true
-        opqh146 := fields.slice_arr
-        opqh147 := fields.slice_off
-        opqh148 := fields.slice_len
-        opqh149 := fields.slice_cap
+        opqh146 := d.Domain_v_Salt.slice_arr
+        opqh147 := d.Domain_v_Salt.slice_off
+        opqh148 := d.Domain_v_Salt.slice_len
+        opqh149 := d.Domain_v_Salt.slice_cap
       } else {
         opqg150 := false
         opqh146 := null
@@ -1469,17 +1477,48 @@ method Domain_Separator(d: Domain_v) returns (res0: Ref, res1: Ref)
     }
     opqs151 := new()
     if (opqg150) {
-      inhale (fields != null ==> (forall hq63: Int :: { aloc(opqh146, hq63) } opqh147 <= hq63 && hq63 < opqh147 + opqh149 ==> opqP_opq_l151(opqs151, hq63) == perm(aloc(opqh146, hq63).elem_Ref)))
+      inhale (opqh146 != null ==> (forall hq60: Int :: { aloc(opqh146, hq60) } opqh147 <= hq60 && hq60 < opqh147 + opqh149 ==> opqP_opq_l151(opqs151, hq60) == perm(aloc(opqh146, hq60).elem_Int)))
       label opq_l151 // opaque call: only private locals keep their facts
-      exhale (fields != null ==> (forall hq63: Int :: { aloc(opqh146, hq63) } opqh147 <= hq63 && hq63 < opqh147 + opqh149 ==> acc(aloc(opqh146, hq63).elem_Ref, opqP_opq_l151(opqs151, hq63)))) // opaque call: only private locals keep their facts
-      inhale (fields != null ==> (forall hq63: Int :: { aloc(opqh146, hq63) } opqh147 <= hq63 && hq63 < opqh147 + opqh149 ==> acc(aloc(opqh146, hq63).elem_Ref, opqP_opq_l151(opqs151, hq63))))
+      exhale (opqh146 != null ==> (forall hq60: Int :: { aloc(opqh146, hq60) } opqh147 <= hq60 && hq60 < opqh147 + opqh149 ==> acc(aloc(opqh146, hq60).elem_Int, opqP_opq_l151(opqs151, hq60)))) // opaque call: only private locals keep their facts
+      inhale (opqh146 != null ==> (forall hq60: Int :: { aloc(opqh146, hq60) } opqh147 <= hq60 && hq60 < opqh147 + opqh149 ==> acc(aloc(opqh146, hq60).elem_Int, opqP_opq_l151(opqs151, hq60))))
+    } else {
+      exhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq60: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq60) } d.Domain_v_Salt.slice_off <= hq60 && hq60 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq60).elem_Int))) // opaque call: only private locals keep their facts
+      inhale (d.Domain_v_Salt != null ==> (perm(d.Domain_v_Salt.slice_arr) > none || perm(d.Domain_v_Salt.slice_off) > none || perm(d.Domain_v_Salt.slice_len) > none || perm(d.Domain_v_Salt.slice_cap) > none) ==> (forall hq60: Int :: { aloc(d.Domain_v_Salt.slice_arr, hq60) } d.Domain_v_Salt.slice_off <= hq60 && hq60 < d.Domain_v_Salt.slice_off + d.Domain_v_Salt.slice_cap ==> acc(aloc(d.Domain_v_Salt.slice_arr, hq60).elem_Int)))
+    }
+    if (fields != null) {
+      if (perm(fields.slice_arr) > none && perm(fields.slice_off) > none && perm(fields.slice_len) > none && perm(fields.slice_cap) > none) {
+        opqg156 := true
+        opqh152 := fields.slice_arr
+        opqh153 := fields.slice_off
+        opqh154 := fields.slice_len
+        opqh155 := fields.slice_cap
+      } else {
+        opqg156 := false
+        opqh152 := null
+        opqh153 := 0
+        opqh154 := 0
+        opqh155 := 0
+      }
+    } else {
+      opqg156 := false
+      opqh152 := null
+      opqh153 := 0
+      opqh154 := 0
+      opqh155 := 0
+    }
+    opqs157 := new()
+    if (opqg156) {
+      inhale (fields != null ==> (forall hq63: Int :: { aloc(opqh152, hq63) } opqh153 <= hq63 && hq63 < opqh153 + opqh155 ==> opqP_opq_l157(opqs157, hq63) == perm(aloc(opqh152, hq63).elem_Ref)))
+      label opq_l157 // opaque call: only private locals keep their facts
+      exhale (fields != null ==> (forall hq63: Int :: { aloc(opqh152, hq63) } opqh153 <= hq63 && hq63 < opqh153 + opqh155 ==> acc(aloc(opqh152, hq63).elem_Ref, opqP_opq_l157(opqs157, hq63)))) // opaque call: only private locals keep their facts
+      inhale (fields != null ==> (forall hq63: Int :: { aloc(opqh152, hq63) } opqh153 <= hq63 && hq63 < opqh153 + opqh155 ==> acc(aloc(opqh152, hq63).elem_Ref, opqP_opq_l157(opqs157, hq63))))
     } else {
       exhale (fields != null ==> (forall hq63: Int :: { aloc(fields.slice_arr, hq63) } fields.slice_off <= hq63 && hq63 < fields.slice_off + fields.slice_cap ==> acc(aloc(fields.slice_arr, hq63).elem_Ref))) // opaque call: only private locals keep their facts
       inhale (fields != null ==> (forall hq63: Int :: { aloc(fields.slice_arr, hq63) } fields.slice_off <= hq63 && hq63 < fields.slice_off + fields.slice_cap ==> acc(aloc(fields.slice_arr, hq63).elem_Ref)))
     }
-    held152 := perm(types.map_Str_Ref)
-    exhale acc(types.map_Str_Ref, held152) // opaque call: only private locals keep their facts
-    inhale acc(types.map_Str_Ref, held152)
+    held158 := perm(types.map_Str_Ref)
+    exhale acc(types.map_Str_Ref, held158) // opaque call: only private locals keep their facts
+    inhale acc(types.map_Str_Ref, held158)
     label opq_w6
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
@@ -1488,8 +1527,8 @@ method Domain_Separator(d: Domain_v) returns (res0: Ref, res1: Ref)
       res1 := err_s2
       goto ret_end
     }
-    tmp153 := appendRef(fields, w)
-    fields := tmp153
+    tmp159 := appendRef(fields, w)
+    fields := tmp159
   }
   res0, res1 := HashStruct(typeHash, fields)
   label ret_end

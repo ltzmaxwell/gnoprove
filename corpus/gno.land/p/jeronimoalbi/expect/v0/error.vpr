@@ -430,13 +430,13 @@ method strings_Join(elems: Ref, sep: Seq[Int]) returns (res0: Seq[Int])
   ensures |res0| >= 0
 
 method strings_Split(s: Seq[Int], sep: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q0: Int :: { aloc(res0.slice_arr, q0) } res0.slice_off <= q0 && q0 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q0).elem_Str)) && res0.slice_len >= 0
 
 method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q1: Int :: { aloc(res0.slice_arr, q1) } res0.slice_off <= q1 && q1 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q1).elem_Str)) && res0.slice_len >= 0
 
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
-  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
+  ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
 function strings_Builder_String(b: Ref): Seq[Int]
   ensures |result| >= 0
@@ -759,13 +759,13 @@ method ErrorChecker_WithError(c: ErrorChecker_v, err: Ref)
   var tmp44: Context_v
   var tmp45: Seq[Int]
   var tmp46: Bool
-  var tmp59: Ref
-  var tmp60: Bool
-  var tmp61: Ref
+  var tmp60: Ref
+  var tmp61: Bool
   var tmp62: Ref
-  var held63: Perm
+  var tmp63: Ref
   var held64: Perm
   var held65: Perm
+  var held66: Perm
   if (perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf) > none) {
     tmp27 := c.ErrorChecker_v_ctx.Context_v_t.testingT_buf
   } else {
@@ -835,32 +835,32 @@ method ErrorChecker_WithError(c: ErrorChecker_v, err: Ref)
   tmp44 := c.ErrorChecker_v_ctx
   tmp45 := error_Error(err)
   tmp46 := (got == tmp45)
-  tmp59 := new(lit1_env_got, lit1_env_err)
-  inhale closureTag(tmp59) == 1
-  tmp59.lit1_env_got := got
-  tmp59.lit1_env_err := err
-  fold ClosureEnv(tmp59)
+  tmp60 := new(lit1_env_got, lit1_env_err)
+  inhale closureTag(tmp60) == 1
+  tmp60.lit1_env_got := got
+  tmp60.lit1_env_err := err
+  fold ClosureEnv(tmp60)
   if (perm(tmp44.Context_v_t.testingT_buf) > none) {
-    tmp61 := tmp44.Context_v_t.testingT_buf
+    tmp62 := tmp44.Context_v_t.testingT_buf
   } else {
-    tmp61 := null
+    tmp62 := null
   }
-  tmp62 := unbox_testingT(tmp44.Context_v_t).testingT_v_buf
-  tmp60 := Context_CheckExpectation(tmp44, tmp46, tmp59)
+  tmp63 := unbox_testingT(tmp44.Context_v_t).testingT_v_buf
+  tmp61 := Context_CheckExpectation(tmp44, tmp46, tmp60)
   slot_reentry()
-  held63 := perm(tmp44.Context_v_t.testingT_buf)
-  exhale acc(tmp44.Context_v_t.testingT_buf, held63) // a call with no contract can change this
-  inhale acc(tmp44.Context_v_t.testingT_buf, held63)
-  held64 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held64) // opaque call: only private locals keep their facts
-  inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held64)
-  held65 := perm(tmp26.testingT_buf)
-  exhale acc(tmp26.testingT_buf, held65) // opaque call: only private locals keep their facts
-  inhale acc(tmp26.testingT_buf, held65)
+  held64 := perm(tmp44.Context_v_t.testingT_buf)
+  exhale acc(tmp44.Context_v_t.testingT_buf, held64) // a call with no contract can change this
+  inhale acc(tmp44.Context_v_t.testingT_buf, held64)
+  held65 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
+  exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held65) // opaque call: only private locals keep their facts
+  inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held65)
+  held66 := perm(tmp26.testingT_buf)
+  exhale acc(tmp26.testingT_buf, held66) // opaque call: only private locals keep their facts
+  inhale acc(tmp26.testingT_buf, held66)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp59)
+  unfold ClosureEnv(tmp60)
   label ret_end
 }
 
@@ -882,9 +882,10 @@ method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   var held53: Perm
   var tmp54: Seq[Int]
   var tmp55: Seq[Int]
-  var tmp56: Seq[Int]
+  var tmp56: Ref
   var tmp57: Seq[Int]
-  var tmp58: Ref
+  var tmp58: Seq[Int]
+  var tmp59: Ref
   unfold ClosureEnv(fval)
   if (perm(ctx.Context_v_t.testingT_buf) > none) {
     tmp48 := ctx.Context_v_t.testingT_buf
@@ -911,14 +912,15 @@ method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
   if ((!tmp47)) {
     tmp54 := fval.lit1_env_got
-    tmp55 := error_Error(fval.lit1_env_err)
-    tmp56 := ufmt_Sprintf_3(strLit_8975c55ee0d11b54(), boxStr(tmp54), boxStr(tmp55))
-    res0 := tmp56
+    tmp56 := fval.lit1_env_err
+    tmp55 := error_Error(tmp56)
+    tmp57 := ufmt_Sprintf_3(strLit_8975c55ee0d11b54(), boxStr(tmp54), boxStr(tmp55))
+    res0 := tmp57
     goto ret_end
   }
-  tmp58 := boxStr(fval.lit1_env_got)
-  tmp57 := ufmt_Sprintf_2(strLit_7692d0338427bd79(), tmp58)
-  res0 := tmp57
+  tmp59 := boxStr(fval.lit1_env_got)
+  tmp58 := ufmt_Sprintf_2(strLit_7692d0338427bd79(), tmp59)
+  res0 := tmp58
   label ret_end
   fold ClosureEnv(fval)
 }

@@ -140,6 +140,7 @@ func buildSARIFLog(r jsonReport) sarifLog {
 		results = append(results, res)
 	}
 
+	vr := verdictRecordFromJSON(r)
 	return sarifLog{
 		Version: "2.1.0",
 		Schema:  sarifSchemaURL,
@@ -155,9 +156,10 @@ func buildSARIFLog(r jsonReport) sarifLog {
 				},
 				Results: results,
 				Properties: map[string]any{
-					"verdict":     r.Verdict,
-					"covered":     r.Covered,
-					"dropped":     r.Dropped,
+					"verdict":     vr.sarifVerdict(),
+					"scope":       vr.Filter,
+					"covered":     vr.FunctionsChecked,
+					"dropped":     vr.FunctionsDropped,
 					"strictAI":    r.StrictAI,
 					"autoFold":    r.AutoFold,
 					"reproStatus": r.ReproStatus,
@@ -189,9 +191,10 @@ func buildMergedSARIFLog(reports []jsonReport) sarifLog {
 		if r.Version != "" {
 			version = r.Version
 		}
-		totalCovered += r.Covered
-		totalDropped += r.Dropped
-		if r.Verdict != "verified" && r.Verdict != "translated" {
+		vr := verdictRecordFromJSON(r)
+		totalCovered += vr.FunctionsChecked
+		totalDropped += vr.FunctionsDropped
+		if vr.exitCode() != 0 {
 			failedTargets++
 		}
 		sub := buildSARIFLog(r)

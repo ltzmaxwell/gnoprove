@@ -137,7 +137,7 @@ func main() {
 	mutateDryRun := flag.Bool("mutate-dry-run", false, "with -mutate: list generated mutants without invoking the verifier")
 	mutateFile := flag.String("mutate-file", "", "with -mutate on a package directory: mutate only these comma-separated .gno basenames")
 	emitSpecOut := flag.String("emit-spec", "", "with -verify -vacuity: export the package's machine-verified public contracts as a reusable .spec module for compositional cross-package proofs")
-	flag.StringVar(&leanManifestFlag, "lean-manifest", "", "path to a Lean 4 premise manifest JSON (discharges matching speclib assume clauses into the Lean-proved PREMISES tier)")
+	flag.StringVar(&leanManifestFlag, "lean-manifest", "", "path to a Lean 4 premise manifest JSON (labels matching speclib assume clauses as claimed in Lean, not checked by gnoprove; stays on PREMISES)")
 	emitLeanManifest := flag.String("emit-lean-manifest", "", "run `lake exe check-axioms` in -lean-dir, hash matching speclib assume clauses, and write a verified Lean 4 premise manifest JSON")
 	leanDir := flag.String("lean-dir", "lean", "path to the Lean 4 companion Lake project for -emit-lean-manifest")
 	needsFlag := flag.Bool("needs", false, "fast zero-Docker readiness report: ready functions, refusals (flagging Lean 4 candidates), unmodeled stubs, and premise tiers")
@@ -283,6 +283,9 @@ func main() {
 	if *certOut != "" && strings.TrimSpace(funcFilterFlag) != "" {
 		fatal("-func cannot be combined with -cert: a filtered run does not prove the whole package")
 	}
+	if *certOut != "" && *gate {
+		fatal("-gate cannot be combined with -cert: -gate skips vacuity probes and claims no proof")
+	}
 	if *emitSpecOut != "" {
 		if !*verify || !*vacuity {
 			fatal("-emit-spec requires -verify -vacuity so only machine-verified contracts are exported")
@@ -310,7 +313,7 @@ func main() {
 	}
 	if *recheck != "" {
 		if flag.NArg() != 1 {
-			fmt.Fprintln(os.Stderr, "usage: gnoprove -recheck cert.json [-partial] [-z3 dir] [-backend silicon|carbon] [-image ref@sha256:...] [-image-carbon ref] [-recheck-any-image] file.gno")
+			fmt.Fprintln(os.Stderr, "usage: gnoprove -recheck cert.json [-spec file.spec.gno] [-partial] [-z3 dir] [-backend silicon|carbon] [-image ref@sha256:...] [-image-carbon ref] [-recheck-any-image] file.gno")
 			os.Exit(2)
 		}
 		rc := recheckCert(*recheck, flag.Arg(0), *z3, *partial, *anyImage)
@@ -321,14 +324,14 @@ func main() {
 		// The same entry gate the single-file path applies: -realms -verify
 		// without -vacuity would report a function verified under an entry
 		// nothing checked. The nopanic-if gate runs below under -vacuity.
-		if *verify && !*vacuity {
+		if *verify && !*vacuity && !*gate {
 			fmt.Fprintln(os.Stderr, "-realms -verify requires -vacuity: without it a function can be reported verified while its entry contract is unsatisfiable; re-run with -realms -verify -vacuity")
 			os.Exit(2)
 		}
 		if *exposedOnly {
 			os.Exit(runRealmsExposedOnly(*realmsDir))
 		}
-		os.Exit(runRealms(*realmsDir, *out, *z3, *verify, *vacuity, *partial))
+		os.Exit(runRealmsMode(*realmsDir, *out, *z3, *verify, *vacuity, *partial, *safety, *gate))
 	}
 	if *reportDir != "" {
 		// Several roots, measured one after another and each labelled.
@@ -462,7 +465,7 @@ func main() {
 	if structuredOut && *certOut == "" {
 		_ = writeStructuredReport(os.Stdout, rep, *sarif)
 	}
-	if *emitSpecOut != "" && rc == 0 && rep.Verdict == "verified" && rep.Dropped == 0 {
+	if *emitSpecOut != "" && rc == 0 && rep.Record != nil && rep.Record.Backend == backendStatusVerified && rep.Record.Filter == "full" && rep.Record.FunctionsDropped == 0 && rep.Record.exitCode() == 0 {
 		var sidecars []string
 		if sidecarSpecFlag != "" {
 			sidecars = strings.Split(sidecarSpecFlag, ",")
@@ -581,8 +584,10 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 
 	if opts.strictAI {
 		if viols := checkStrictAI(paths, t, opts.partial); len(viols) > 0 {
+			vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+			vr.Backend = backendStatusStrictAI
 			rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-			rep.Verdict = "strict_ai_rejected"
+			vr.applyToJSONReport(&rep)
 			for _, v := range viols {
 				rep.Diagnostics = append(rep.Diagnostics, jsonDiagnostic{
 					File: v.File, Line: v.Line, Kind: "strict_ai", Rule: v.Rule, Message: v.Message, Hint: v.Hint,
@@ -599,7 +604,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 					}
 				}
 			}
-			return rep, 1
+			return rep, vr.exitCode()
 		}
 	}
 
@@ -622,12 +627,14 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		}
 	}
 	if len(t.errs) > 0 && !opts.partial {
+		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.Backend = backendStatusRefused
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-		rep.Verdict = "refused"
+		vr.applyToJSONReport(&rep)
 		for _, e := range t.errs {
 			rep.Diagnostics = append(rep.Diagnostics, parseTranslatorError(input, e))
 		}
-		return rep, 1
+		return rep, vr.exitCode()
 	}
 
 	if opts.out != "" && len(paths) == 1 && !strings.HasSuffix(opts.out, ".vpr") {
@@ -684,8 +691,10 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		}
 	}
 	if faults := selfCheck(vpr); len(faults) > 0 {
+		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.Backend = backendStatusSelfCheck
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-		rep.Verdict = "fault"
+		vr.applyToJSONReport(&rep)
 		for _, f := range faults {
 			rep.Diagnostics = append(rep.Diagnostics, jsonDiagnostic{
 				File: input, Kind: "fault", Message: f,
@@ -694,13 +703,17 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		if !opts.structured {
 			reportFaults(vpr, os.Stderr)
 		}
-		return rep, 1
+		return rep, vr.exitCode()
 	}
 	if err := os.WriteFile(target, []byte(vpr), 0o644); err != nil {
 		if !opts.structured {
 			fmt.Fprintf(os.Stderr, "gnoprove: %v\n", err)
 		}
-		return jsonReport{Version: proverVersion(), Input: input, Verdict: "error", Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: err.Error()}}}, 1
+		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.Backend = backendStatusError
+		rep := jsonReport{Version: proverVersion(), Input: input, Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: err.Error()}}}
+		vr.applyToJSONReport(&rep)
+		return rep, vr.exitCode()
 	}
 	if !opts.structured {
 		fmt.Printf("%s -> %s (%d lines)\n", input, target, strings.Count(vpr, "\n"))
@@ -710,53 +723,81 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		if opts.counterexample {
 			cxPaths = paths
 		}
-		c := emitCert(backend, input, target, opts.z3dir, opts.pkgPath, opts.excerpt, paths, t, vpr, certArgs())
+		c := emitCert(backend, input, target, opts.z3dir, opts.pkgPath, opts.excerpt, opts.safety, paths, t, vpr, certArgs())
 		writeCert(opts.certOut, c)
+		vr := verdictRecordFromCert(c, c.Result.Verdict != verdictFailed)
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+		rep.Record = &vr
+		rep.Scope = vr.Filter
+		rep.Covered = vr.FunctionsChecked
+		rep.Dropped = vr.FunctionsDropped
 		rep.Verdict = c.Result.Verdict
-		switch c.Result.Verdict {
-		case verdictFailed, verdictVacuous, verdictNothing, verdictInconclusive:
-			return rep, 1
-		}
-		return rep, 0
+		return rep, certExitCode(c.Result.Verdict)
 	}
 
+	vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
 	if !opts.verify && !opts.vacuity {
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-		rep.Verdict = "translated"
-		return rep, 0
+		vr.applyToJSONReport(&rep)
+		return rep, vr.exitCode()
 	}
 
 	worst := 0
 	var body bodyProbeResult
 	npifReport := func() int { return 0 }
 	if opts.vacuity {
-		probeText, probes := vacuityProbe(vpr, t.pureEmitted())
+		vr.ProbesRun = true
+		vr.ContractsProbe = probePass
+		vr.BodiesProbe = probePass
+		probeVpr := vpr
+		if ff := parseFuncFilter(funcFilterFlag); len(ff) > 0 {
+			filtered, kept, total := filterViperMethods(vpr, ff, true)
+			if len(kept) == 0 {
+				if !opts.structured {
+					fmt.Fprintf(os.Stderr, "-func filter matched 0 of %d methods\n", total)
+				}
+				vr.ContractsProbe = probeInconclusive
+				vr.BodiesProbe = probeInconclusive
+				vr.Backend = backendStatusFailed
+				rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+				vr.applyToJSONReport(&rep)
+				return rep, vr.exitCode()
+			}
+			probeVpr = filtered
+		}
+		probeText, probes := vacuityProbe(probeVpr, t.pureEmitted())
 		probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 		check(os.WriteFile(probePath, []byte(probeText), 0o644))
-		worst = max(worst, reportVacuity(backendOutput(probePath, opts.z3dir), probes, preKind, nil))
+		if cRC := reportVacuity(backendOutput(probePath, opts.z3dir), probes, preKind, nil); cRC != 0 {
+			worst = max(worst, cRC)
+			vr.ContractsProbe = probeVacuous
+		}
 
-		npifVac, npifN, npifWhy := npifVacuity(t, target, opts.z3dir, vpr)
+		npifVac, npifN, npifWhy := npifVacuity(t, target, opts.z3dir, probeVpr)
 		npifReport = func() int { return reportNopanicIf(t, npifVac, npifN, npifWhy) }
 		bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
-		body = bodyVacuity(vpr, func(text string) string {
+		body = bodyVacuity(probeVpr, func(text string) string {
 			check(os.WriteFile(bodyPath, []byte(text), 0o644))
 			return backendOutput(bodyPath, opts.z3dir)
 		})
 		if !opts.verify {
-			worst = max(worst, reportBodyVacuity(t, body), npifReport())
+			bRC := reportBodyVacuity(t, body)
+			nRC := npifReport()
+			if bRC != 0 {
+				vr.BodiesProbe = probeVacuous
+			}
+			if nRC != 0 {
+				vr.ContractsProbe = probeVacuous
+			}
+			worst = max(worst, bRC, nRC)
 			if !opts.structured {
 				if line := t.nopanicReport(nil, false, false); line != "" {
 					fmt.Println(line)
 				}
 			}
 			rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-			if worst != 0 {
-				rep.Verdict = "vacuous"
-			} else {
-				rep.Verdict = "translated"
-			}
-			return rep, worst
+			vr.applyToJSONReport(&rep)
+			return rep, vr.exitCode()
 		}
 	}
 	if opts.verify {
@@ -764,7 +805,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		if opts.counterexample {
 			sc = cxScopeOf(paths)
 		}
-		rc, failed, blocked, diags, reproCases := runSiliconDetailed(target, input, vpr, opts.z3dir, len(t.emitted), len(t.dropped), sc, t.gnoLine, !opts.vacuity, !opts.structured)
+		rc, failed, blocked, diags, reproCases := runSiliconDetailed(target, input, vpr, opts.z3dir, len(t.emitted), len(t.dropped), sc, t.gnoLine, false, !opts.structured)
 		reproPath := ""
 		reproStatus := ""
 		reproOutput := ""
@@ -791,28 +832,36 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 				}
 			}
 			body.unread = unread
-			worst = max(worst, reportBodyVacuity(t, body), npifReport())
-			if rc == 0 && worst == 0 && !opts.structured {
-				if strings.TrimSpace(funcFilterFlag) != "" {
-					fmt.Printf("verified (filtered: -func %s; partial check — full package not proved)\n", funcFilterFlag)
-				} else {
-					reportVerified(len(t.emitted), len(t.dropped))
-				}
+			bRC := reportBodyVacuity(t, body)
+			nRC := npifReport()
+			if bRC != 0 {
+				vr.BodiesProbe = probeVacuous
+			}
+			if nRC != 0 {
+				vr.ContractsProbe = probeVacuous
+			}
+			worst = max(worst, bRC, nRC)
+		}
+		if rc == 0 {
+			if len(t.emitted) == 0 {
+				vr.Backend = backendStatusNothing
+			} else {
+				vr.Backend = backendStatusVerified
+			}
+		} else {
+			vr.Backend = backendStatusFailed
+		}
+		if !opts.structured {
+			if line := vr.textLine(); line != "" {
+				fmt.Println(line)
 			}
 		}
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
+		vr.applyToJSONReport(&rep)
 		rep.ReproFile = reproPath
 		rep.ReproStatus = reproStatus
 		rep.ReproOutput = reproOutput
 		rep.Diagnostics = append(rep.Diagnostics, diags...)
-		switch {
-		case rc == 0 && worst == 0:
-			rep.Verdict = "verified"
-		case rc != 0:
-			rep.Verdict = "failed"
-		default:
-			rep.Verdict = "vacuous"
-		}
 		if !opts.structured && (opts.vacuity || !opts.gate) {
 			if len(t.nopanicNames(failed, blocked)) > 0 && t.nopanicSmokeVerified(target, opts.z3dir, vpr) {
 				fmt.Println("NOPANIC: none (encoding proves false)")
@@ -820,20 +869,32 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 				fmt.Println(line)
 			}
 		}
-		return rep, max(worst, rc)
+		return rep, vr.exitCode()
 	}
 	rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
-	rep.Verdict = "translated"
-	return rep, 0
+	vr.applyToJSONReport(&rep)
+	return rep, vr.exitCode()
 }
 
-// reportVerified prints the success line; the caller decides when it may.
-func reportVerified(covered, dropped int) {
-	if dropped > 0 {
-		fmt.Printf("verified %d of %d functions (%d not translated, so not covered)\n",
-			covered, covered+dropped, dropped)
-	} else {
-		fmt.Printf("verified %d functions\n", covered)
+// reportFilteredOrVerified projects the text verdict line through the single
+// canonical verdictRecord (verdict.go).
+func reportFilteredOrVerified(covered, dropped int, emitted []string, funcFilter string, safety, gate bool) {
+	checked, seen := filteredMethodCounts(emitted, dropped, funcFilter)
+	if len(emitted) == 0 {
+		checked, seen = covered, covered+dropped
+	}
+	vr := verdictRecord{
+		FunctionsSeen:    seen,
+		FunctionsChecked: checked,
+		FunctionsDropped: dropped,
+		Filter:           filterScope(funcFilter, safety, gate),
+		FuncFilter:       strings.TrimSpace(funcFilter),
+		SafetyOnly:       safety,
+		GateMode:         gate,
+		Backend:          backendStatusVerified,
+	}
+	if line := vr.textLine(); line != "" {
+		fmt.Println(line)
 	}
 }
 
@@ -868,7 +929,7 @@ func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped in
 	}
 	res := run(nil)
 	text := res.text
-	if strings.Contains(text, "successfully") {
+	if backendVerified(res) {
 		// "verified" on its own would be a lie when functions were dropped:
 		// a file whose specifications do not translate drops every function
 		// and then has nothing left to fail.
@@ -879,11 +940,7 @@ func runSiliconDetailed(vprPath, gnoPath, vpr, z3dir string, covered, dropped in
 			return 1, nil, false, []jsonDiagnostic{{File: gnoPath, Kind: "verification_failure", Message: "no function translated"}}, nil
 		}
 		if say && printText {
-			if len(funcFilter) > 0 {
-				fmt.Printf("verified (filtered: -func %s; partial check — full package not proved)\n", funcFilterFlag)
-			} else {
-				reportVerified(covered, dropped)
-			}
+			reportFilteredOrVerified(covered, dropped, nil, funcFilterFlag, false, false)
 		}
 		return 0, nil, false, nil, nil
 	}
@@ -1300,6 +1357,39 @@ type siliconResult struct {
 	code         int
 	timedOut     bool
 	z3           string // the -z3 directory; empty for the image's own Z3
+}
+
+// backendSuccessLine matches only the backend's own anchored final summary line
+// on a clean verification, never a substring inside a message quoting user names.
+var backendSuccessLine = regexp.MustCompile(
+	`^(?i)(?:(?:silicon|carbon) finished verification successfully(?:\s+in\s+\S+)?|verification completed successfully)\.?$`,
+)
+
+// backendSummaryVerified reports whether text ends with a clean backend
+// verification summary line and contains no prover exception or error count.
+func backendSummaryVerified(text string) bool {
+	if exceptionLine(text) != "" {
+		return false
+	}
+	if m := backendFoundRe.FindStringSubmatch(text); m != nil {
+		if n, err := strconv.Atoi(m[1]); err != nil || n > 0 {
+			return false
+		}
+	}
+	var last string
+	for _, line := range strings.Split(text, "\n") {
+		if s := strings.TrimSpace(line); s != "" {
+			last = s
+		}
+	}
+	return last != "" && backendSuccessLine.MatchString(last)
+}
+
+// backendVerified is the single source of truth for whether a backend run
+// succeeded: exit status 0, not timed out, and ending with the backend's own
+// clean verification summary line.
+func backendVerified(r siliconResult) bool {
+	return r.code == 0 && !r.timedOut && backendSummaryVerified(r.text)
 }
 
 // backendFault says how a run that produced no verdict ended.

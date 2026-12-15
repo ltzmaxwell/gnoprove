@@ -283,6 +283,7 @@ func (t *translator) noteRawDecls(text string) {
 func (t *translator) ghostDecl(src string) string {
 	if rest, ok := strings.CutPrefix(src, rawBlockMark); ok {
 		t.noteRawDecls(rest)
+		t.noteRawBlockPremise(rest)
 		return rest // verbatim Viper
 	}
 	// A block declares one ghost. A nested opener is author text this parser
@@ -328,9 +329,11 @@ func (t *translator) ghostDecl(src string) string {
 	case headAfter(body, "assume func"):
 		return keep(t.ghostAssume(body, false))
 	}
-	// Passed through verbatim (a `function`/`predicate` not in the ghost
-	// language): register the names it emits, so the model word never wins.
+	// Passed through verbatim (a `function`/`predicate`/`domain` not in the ghost
+	// language): register the names it emits, so the model word never wins, and
+	// record any assumption-introducing keywords on PREMISES.
 	t.noteRawDecls(src)
+	t.noteRawBlockPremise(src)
 	return src
 }
 
@@ -439,6 +442,8 @@ func (t *translator) ghostPredicate(src string) string {
 	sc.inPred = true
 	out, err := t.specExpr(body, sc, nil)
 	if err != "" {
+		delete(t.declared, name)
+		t.refusedGhosts[name] = true
 		return t.ghostError(src, err)
 	}
 	return fmt.Sprintf("predicate %s(%s) {\n  %s\n}", ident(name), params, out)
@@ -459,6 +464,9 @@ func (t *translator) ghostFunction(src string) string {
 	}
 	name, params, sc, err := t.signatureHead(head[:closeAt+1])
 	if err != "" {
+		if name != "" {
+			t.refusedGhosts[name] = true
+		}
 		return t.ghostError(src, err)
 	}
 
@@ -467,6 +475,7 @@ func (t *translator) ghostFunction(src string) string {
 	lines := strings.SplitN(tail, "\n", 2)
 	resultType := t.resolveTypeName(strings.TrimSpace(lines[0]))
 	if resultType == nil {
+		t.refusedGhosts[name] = true
 		return t.ghostError(src, "unknown result type "+strings.TrimSpace(lines[0]))
 	}
 	sc = sc.with("result", resultType)
@@ -483,7 +492,7 @@ func (t *translator) ghostFunction(src string) string {
 				clauses = append(clauses, line)
 				continue
 			}
-			clauses = append(clauses, t.specClause(line, sc, nil))
+			clauses = appendSpecClause(clauses, line, t.specClause(line, sc, nil))
 		}
 	}
 	// A bodiless pure func reads the heap only through the acc(...) its
@@ -514,6 +523,8 @@ func (t *translator) ghostFunction(src string) string {
 		}
 		if len(heapParams) > 0 {
 			slices.Sort(heapParams)
+			delete(t.ghostResult, name)
+			t.refusedGhosts[name] = true
 			return t.ghostError(src, fmt.Sprintf(
 				"pure func %s takes heap-reaching parameter(s) %s outside any required acc(...): "+
 					"in Viper a pure function without permission ignores in-place mutations; "+
@@ -525,6 +536,8 @@ func (t *translator) ghostFunction(src string) string {
 	if body != "" {
 		var err string
 		if out, err = t.specExpr(body, sc, nil); err != "" {
+			delete(t.ghostResult, name)
+			t.refusedGhosts[name] = true
 			return t.ghostError(src, err)
 		}
 	}
@@ -838,7 +851,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	if len(lines) == 2 {
 		for _, line := range strings.Split(lines[1], "\n") {
 			if line = strings.TrimSpace(line); line != "" {
-				clauses = append(clauses, t.specClause(line, sc, nil))
+				clauses = appendSpecClause(clauses, line, t.specClause(line, sc, nil))
 			}
 		}
 	}
@@ -892,11 +905,12 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		t.assumedLib = map[string]bool{}
 	}
 	t.assumedLib[name] = true
-	// A same-package function may write any global: no import cycle rules
-	// that out, so its call forgets package state. Its arguments keep the
-	// frame its contract states, which is the premise.
+	// A same-package function may write any global, reach through any
+	// never-reassigned global pointer, or re-enter through stored handlers:
+	// no import cycle rules that out, so its call forgets everything an
+	// unassumed sibling forgets.
 	if !pure && fnObj != nil && fnObj.Pkg() == t.ti.pkg && !shimFuncs[fnObj.Name()] {
-		t.assumedSib[name] = true
+		t.assumedSib[name], t.dynamic[name] = true, true
 	}
 	switch {
 	case pure && len(clauses) == 0:
@@ -904,20 +918,19 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		if oracleReadRuns(src) {
 			t.readsChecked = append(t.readsChecked, name)
 		}
-	case func() bool {
-		lvl, ok := leanProves(name, src)
-		if ok {
+	case oracleRuns(src):
+		t.oracleChecked = append(t.oracleChecked, name)
+	default:
+		// A Lean manifest is an unchecked claim until Lean is actually run on
+		// it: record the claim for labelling, and keep name in t.premises so
+		// neither PREMISES nor cert/JSON drops it as discharged.
+		if lvl, ok := leanProves(name, src); ok {
 			t.leanChecked = append(t.leanChecked, name)
 			if t.leanCheckedLvl == nil {
 				t.leanCheckedLvl = map[string]string{}
 			}
 			t.leanCheckedLvl[name] = lvl
 		}
-		return ok
-	}():
-	case oracleRuns(src):
-		t.oracleChecked = append(t.oracleChecked, name)
-	default:
 		t.premises = append(t.premises, name)
 	}
 	if pure {
@@ -1022,7 +1035,7 @@ func (t *translator) ghostContract(src string) string {
 	if len(lines) == 2 {
 		for _, line := range strings.Split(lines[1], "\n") {
 			if line = strings.TrimSpace(line); line != "" {
-				clauses = append(clauses, t.specClause(line, sc, nil))
+				clauses = appendSpecClause(clauses, line, t.specClause(line, sc, nil))
 			}
 		}
 	}
@@ -1473,6 +1486,21 @@ func reachesHeap(typ types.Type, seen map[types.Type]bool) bool {
 		}
 	}
 	return false
+}
+
+// appendSpecClause appends the Viper clause(s) emitted by specClause,
+// splitting multi-line `preserves` output so orderContract keeps every
+// requires before every ensures.
+func appendSpecClause(clauses []string, raw, out string) []string {
+	if strings.HasPrefix(raw, "preserves ") {
+		for _, part := range strings.Split(out, "\n") {
+			if p := strings.TrimSpace(part); p != "" {
+				clauses = append(clauses, p)
+			}
+		}
+		return clauses
+	}
+	return append(clauses, out)
 }
 
 // accArguments returns the text inside each acc(...) of a clause.

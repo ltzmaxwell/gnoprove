@@ -932,7 +932,10 @@ func (t *translator) ghostScope(fd *gnolang.FuncDecl) *specScope {
 // inhale, however the line is spelled, so the emitted text is scanned by
 // token and any raw text has its calls recorded (U2, F9).
 func (t *translator) ghostStmt(clause string, fd *gnolang.FuncDecl) string {
-	out := t.ghostStmtInner(clause, fd)
+	out, recorded := t.ghostStmtInner(clause, fd)
+	if out != "" && !recorded {
+		t.noteEmittedGhostStmt(out, fd)
+	}
 	if t.nopanicOn() && out != "" {
 		if kw := ghostKeyword(out); kw != "" {
 			t.nopanicRefuse(fd.GetSpan(), kw)
@@ -955,16 +958,16 @@ func ghostKeyword(text string) string {
 	return ""
 }
 
-func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) string {
+func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string, bool) {
 	// `after <stmt>` is an ordinary ghost statement with a placement mark.
 	// Translate what follows, and keep the mark for block() to act on.
 	if rest, ok := strings.CutPrefix(clause, "after "); ok {
-		return "after " + t.ghostStmt(strings.TrimSpace(rest), fd)
+		return "after " + t.ghostStmt(strings.TrimSpace(rest), fd), true
 	}
 	// `label L` names this point for old[L](e) further down.
 	if l, ok := strings.CutPrefix(clause, "label "); ok {
 		if l = strings.TrimSpace(l); token.IsIdentifier(l) {
-			return "label " + l
+			return "label " + l, false
 		}
 	}
 	for _, kw := range []string{"invariant ", "decreases ", "fold ", "unfold ", "assert ", "assume ", "inhale ", "exhale "} {
@@ -974,17 +977,18 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) string 
 		}
 		trimmed := strings.TrimSpace(rest)
 		if kw == "decreases " && (trimmed == "*" || trimmed == "_") {
-			return "decreases " + trimmed
+			return "decreases " + trimmed, false
 		}
 		out, err := t.specStmt(trimmed, t.ghostScope(fd), fd)
 		if err != "" {
 			t.errorf(fd.GetSpan(), "in `%s`: %s", clause, err)
-			return ""
+			return "", false
 		}
-		t.ghostPremise(strings.TrimSpace(kw), rest, fd)
-		return strings.TrimSpace(kw) + " " + out
+		k := strings.TrimSpace(kw)
+		t.ghostPremise(k, rest, fd)
+		return k + " " + out, k == "assume" || k == "inhale"
 	}
-	return t.rawStmt(clause, fd)
+	return t.rawStmt(clause, fd), false
 }
 
 // condition translates a test, and refuses to emit nothing: an expression

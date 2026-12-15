@@ -59,6 +59,36 @@ func checkStrictAI(paths []string, t *translator, partial bool) []strictViolatio
 			out = append(out, scanStrictAISource(p, string(b))...)
 		}
 	}
+	var loadedSpecs []string
+	if t != nil {
+		loadedSpecs = t.userSpecFiles
+	} else if strings.TrimSpace(userSpeclib) != "" {
+		var uses []string
+		for _, p := range paths {
+			if b, err := os.ReadFile(p); err == nil {
+				uses = append(uses, ghostUseNames(b)...)
+			}
+		}
+		if strings.TrimSpace(sidecarSpecFlag) != "" {
+			for _, raw := range strings.Split(sidecarSpecFlag, ",") {
+				if p := strings.TrimSpace(raw); p != "" {
+					if b, err := os.ReadFile(p); err == nil {
+						uses = append(uses, ghostUseNames(b)...)
+					}
+				}
+			}
+		}
+		var scratch translator
+		expandSpec(&scratch, uses, map[string]bool{})
+		loadedSpecs = scratch.userSpecFiles
+	}
+	for _, p := range loadedSpecs {
+		b, rerr := os.ReadFile(p)
+		if rerr != nil {
+			continue
+		}
+		out = append(out, scanStrictAISpeclib(p, string(b))...)
+	}
 	if t != nil {
 		for _, fn := range t.assumed {
 			out = append(out, strictViolation{
@@ -68,9 +98,18 @@ func checkStrictAI(paths []string, t *translator, partial bool) []strictViolatio
 				Hint:    "Remove the assume marker so the function body is verified.",
 			})
 		}
-		// Belt-and-suspenders: catch any raw/ghost assume or inhale recorded in premises.
+		// Belt-and-suspenders: catch any raw/ghost assume, inhale, axiom, domain,
+		// raw assignment, raw goto, or bodiless raw function/method recorded in premises
+		// (shipped embedded speclib/ modules like chain/banker remain allowed by -strict-ai
+		// while staying on PREMISES and certificates).
 		for _, pr := range t.premises {
+			if t.shippedPremises[pr] {
+				continue
+			}
 			if strings.HasSuffix(pr, "(raw assume)") || strings.HasSuffix(pr, "(raw inhale)") ||
+				strings.HasSuffix(pr, "(raw axiom)") || strings.HasSuffix(pr, "(raw domain)") ||
+				strings.HasSuffix(pr, "(raw assignment)") || strings.HasSuffix(pr, "(raw goto)") ||
+				strings.HasSuffix(pr, "(raw bodiless function)") || strings.HasSuffix(pr, "(raw bodiless method)") ||
 				strings.HasSuffix(pr, "(assume)") || strings.HasSuffix(pr, "(inhale)") {
 				already := false
 				for _, v := range out {
@@ -196,6 +235,70 @@ func scanStrictAISource(path, src string) []strictViolation {
 				}
 			}
 		}
+	}
+	return out
+}
+
+// scanStrictAISpeclib inspects a user -speclib `.spec` module (which holds
+// ghost-block text without `/*@ ... @*/` wrappers) for disallowed escape
+// hatches under -strict-ai.
+func scanStrictAISpeclib(path, src string) []strictViolation {
+	var out []strictViolation
+	for i, line := range strings.Split(src, "\n") {
+		lineNo := i + 1
+		code := strings.TrimSpace(stripViperComments(line))
+		if code == "" {
+			continue
+		}
+		if strings.HasPrefix(code, "assume func ") || strings.HasPrefix(code, "assume pure func ") ||
+			strings.Contains(code, " assume func ") || strings.Contains(code, " assume pure func ") {
+			out = append(out, strictViolation{
+				File:    path,
+				Line:    lineNo,
+				Rule:    "no_local_assume_func",
+				Message: "`assume func` in user -speclib module is disallowed under -strict-ai",
+				Hint:    "Use a shipped specification module instead of supplying unverified axioms via -speclib.",
+			})
+			continue
+		}
+		if strings.HasPrefix(code, "raw ") || strings.Contains(code, "/*@raw") {
+			out = append(out, strictViolation{
+				File:    path,
+				Line:    lineNo,
+				Rule:    "no_raw_viper",
+				Message: "raw Viper in user -speclib module is disallowed under -strict-ai",
+				Hint:    "Remove raw Viper from user -speclib modules under -strict-ai.",
+			})
+			continue
+		}
+		if kw := rawAssumeKeyword(code); kw != "" {
+			out = append(out, strictViolation{
+				File:    path,
+				Line:    lineNo,
+				Rule:    "no_raw_viper",
+				Message: fmt.Sprintf("unverified `%s` in user -speclib module is disallowed under -strict-ai", kw),
+				Hint:    "Remove unverified assumptions/axioms from user -speclib modules under -strict-ai.",
+			})
+			continue
+		}
+		if strings.Contains(code, ":=") || rawGotoRe.MatchString(code) {
+			out = append(out, strictViolation{
+				File:    path,
+				Line:    lineNo,
+				Rule:    "no_raw_viper",
+				Message: "raw assignment/goto in user -speclib module is disallowed under -strict-ai",
+				Hint:    "Remove raw Viper state mutation or control flow from user -speclib modules under -strict-ai.",
+			})
+		}
+	}
+	for _, b := range rawBodilessEnsures(stripViperComments(src)) {
+		out = append(out, strictViolation{
+			File:    path,
+			Line:    1,
+			Rule:    "no_raw_viper",
+			Message: fmt.Sprintf("body-less raw %s %s with ensures in user -speclib module is disallowed under -strict-ai", b.kind, b.name),
+			Hint:    "Remove unverified bodiless declarations from user -speclib modules under -strict-ai.",
+		})
 	}
 	return out
 }

@@ -219,11 +219,11 @@ rests on.
 
 <!-- BEGIN REF coverage -->
 ```text
-FILETESTS        agree 166 of 166 scored
+FILETESTS        agree 159 of 159 scored
 FILETESTS        disagree 0 rows
-FILETESTS        other 207
+FILETESTS        other 214
 FILETESTS        rows 373
-FILETESTS        verdicts FAILED 67 FAILED-WRITE 41 REFUSED 124 VERIFIES 141
+FILETESTS        verdicts FAILED 60 FAILED-WRITE 39 REFUSED 139 VERIFIES 135
 EXPOSURE_GEN     generated 854
 EXPOSURE_GEN     refused 854
 EXPOSURE_GEN     vm-run 267
@@ -236,7 +236,7 @@ EXPOSURE_DYN     over-approximation 78
 EXPOSURE_DYN     misses 0
 loopholes        5 files
 certificates     30
-refusals         261 templates
+refusals         268 templates
 modules          62
 allowlist        199 premises
 replay           5 realms qualified

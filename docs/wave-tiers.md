@@ -16,7 +16,7 @@ GNOROOT=/path/to/gno GNOSWAP=/path/to/gnoswap go run scripts/audit_tiers.go -md
   - Across the **661 annotated functions** (**952 `ensures` clauses**): **378 functional**, **202 framing/shape-only**, and **81 `ensures true`**.
 - **GnoSwap Mainnet (`gnoswap-labs/gnoswap@bd08145`, 9 Viper+Z3 modules + 2 Lean 4 bit-level files):**
   - **168 source `func`/method declarations** in scope (`162` explicitly annotated in `examples/gnoswap/*.spec.gno`, `6` unannotated helpers/inits checked against realm invariants; `referral/v1.Render` excluded), translating to **170 Viper methods verified** (including lifted closures / combined `init_genesis`).
-  - Across the **162 annotated functions** (**403 `ensures` clauses**): **150 functional**, **12 framing/shape-only**, and **0 `ensures true`**.
+  - Across the **162 annotated functions** (**406 `ensures` clauses**): **150 functional**, **12 framing/shape-only**, and **0 `ensures true`**.
 
 ## Mechanical Classification Rule
 

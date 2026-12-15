@@ -53,14 +53,6 @@ func (t *translator) foreignArgLocs(call *gnolang.CallExpr, foreign bool) ([]str
 	case *gnolang.NameExpr:
 		fn = t.ti.externFuncAt(f.GetSpan(), string(f.Name))
 	}
-	if fn == nil {
-		return nil, nil
-	}
-	sig, ok := fn.Type().(*types.Signature)
-	if !ok {
-		return nil, nil
-	}
-	args := t.callArgs[call]
 	// A boxed struct value's reference field is read through a pure unbox with
 	// no permission cell to guard: a foreign call through it cannot be bounded.
 	refuseBoxed := func(typ types.Type) bool {
@@ -72,6 +64,9 @@ func (t *translator) foreignArgLocs(call *gnolang.CallExpr, foreign bool) ([]str
 			return false
 		}
 		for _, c := range t.ifaceCandidates(iface) {
+			if t.reachBlocked(c) || t.sealedType(c) {
+				continue
+			}
 			if st, ok := nonNil(c).(*types.Struct); ok {
 				for i := 0; i < st.NumFields(); i++ {
 					if isReference(st.Field(i).Type()) {
@@ -83,6 +78,30 @@ func (t *translator) foreignArgLocs(call *gnolang.CallExpr, foreign bool) ([]str
 		}
 		return false
 	}
+	if _, isPrint := t.isPrintBuiltin(call); isPrint {
+		args := t.callArgs[call]
+		var out []string
+		var caps []capRef
+		for j, a := range call.Args {
+			if j >= len(args) || !t.printArgCallsMethod(a) {
+				continue
+			}
+			at := t.ti.at(a.GetSpan())
+			if refuseBoxed(at) {
+				return nil, nil
+			}
+			out = t.reachOf(out, args[j], at, nil, &caps, false)
+		}
+		return slices.DeleteFunc(out, func(l string) bool { return l == "" }), caps
+	}
+	if fn == nil {
+		return nil, nil
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok {
+		return nil, nil
+	}
+	args := t.callArgs[call]
 	var out []string
 	var caps []capRef
 	i := 0
@@ -803,6 +822,11 @@ func (t *translator) sliceArgElem(expr string, typ types.Type, union bool) strin
 		q, expr, q, expr, q, q, expr, expr, expr, q, f)
 	if union {
 		body = "(" + sliceHeaderGuard(expr) + " ==> " + body + ")"
+	} else if t.reachValue {
+		// A struct value's slice field gets no automatic header permission;
+		// skip the fail-safe exhale only when ZERO header cells are held so
+		// partial-header cases (e.g. arr/off/len without cap) still fail safe.
+		body = sliceAnyHeaderGuard(expr) + " ==> " + body
 	}
 	return quantPrefix + fmt.Sprintf("(%s != null ==> %s)", expr, body)
 }
@@ -811,6 +835,15 @@ func (t *translator) sliceArgElem(expr string, typ types.Type, union bool) strin
 // term reads: a union candidate the caller does not hold reaches nothing (T223).
 func sliceHeaderGuard(expr string) string {
 	return fmt.Sprintf("perm(%s.slice_arr) > none && perm(%s.slice_off) > none && perm(%s.slice_len) > none && perm(%s.slice_cap) > none",
+		expr, expr, expr, expr)
+}
+
+// sliceAnyHeaderGuard holds when at least one cell of a slice header is held.
+// Used on struct-value slice fields (where the function may hold no permission
+// to the slice at all) so zero-permission slices are skipped while partial
+// headers (e.g. arr/off/len without cap) still hit the fail-safe exhale.
+func sliceAnyHeaderGuard(expr string) string {
+	return fmt.Sprintf("(perm(%s.slice_arr) > none || perm(%s.slice_off) > none || perm(%s.slice_len) > none || perm(%s.slice_cap) > none)",
 		expr, expr, expr, expr)
 }
 
@@ -834,6 +867,8 @@ func (t *translator) sliceArgReach(expr string, typ types.Type, path []string, u
 		q, expr, q, expr, q, q, expr, expr, reach)
 	if union {
 		body = "(" + sliceHeaderGuard(expr) + " ==> " + body + ")"
+	} else if t.reachValue {
+		body = sliceAnyHeaderGuard(expr) + " ==> " + body
 	}
 	return keepPrefix + fmt.Sprintf("(%s != null ==> %s)", expr, body)
 }
@@ -1479,7 +1514,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 			d.opaqueCall, d.opaqueCallee, d.opaquePre = call, callee, slices.Clone(*pre)
 		}
 		groups := t.opaqueForget(call.GetSpan(), callee, *pre, indent)
-		if t.noContract[callee] || t.sibling[callee] {
+		if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] {
 			// the argument forget below already takes these, pointees first (K1):
 			// again after its element forget they would read havocked elements
 			argLocs := t.argLocs[call]
@@ -1517,7 +1552,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 	// pointer, slice and map arguments may be written through: forget what
 	// each reaches (T205).
 	t.havocSpan = call.GetSpan()
-	if t.noContract[callee] || t.sibling[callee] {
+	if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] {
 		if locs := t.argLocs[call]; len(locs) > 0 {
 			t.havocLocList(locs, map[string]bool{}, pre, indent, "a call with no contract can change this")
 		}
@@ -1568,7 +1603,11 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 	}
 	t.objectsHavoc(call, pre, indent)
 	if opaque {
-		t.emitOpaqueForget(opqOthers, opqFlat, pre, indent, "opaque call: only private locals keep their facts", call.GetSpan())
+		why := "opaque call: only private locals keep their facts"
+		if t.assumedSib[callee] {
+			why = "an assumed same-package call may write any global"
+		}
+		t.emitOpaqueForget(opqOthers, opqFlat, pre, indent, why, call.GetSpan())
 	}
 	// A sibling's function is proved in its own file, which owes nothing
 	// here: the invariant is not given back after it, nor after a value.

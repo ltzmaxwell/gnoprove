@@ -25,6 +25,9 @@ type translator struct {
 	inferredAt      map[*string][]string // a function's line -> the permissions inferred for it
 	sidecarAt       map[*string][]string // a function's line -> contracts attached via -spec
 	sidecarUses     []string             // // @ use "..." directives attached via -spec
+	userSpecFiles   []string             // exact -speclib .spec file paths resolved by the loader
+	userSpecModules map[string]bool      // module names loaded from user -speclib (not shipped embedded speclib/)
+	shippedPremises map[string]bool      // premises originating from shipped embedded speclib/ modules
 	sidecarGhosts   []ghostBlock         // /*@ ... @*/ blocks attached via -spec
 	used            map[int]bool
 	structs         map[string]bool
@@ -73,6 +76,7 @@ type translator struct {
 	slotGlobals     map[string]string                // package-level variable marked `// @ slot C` -> C
 	slotFrom        map[string]string                // a defined type's slot field -> the one it copies
 	ghostResult     map[string]types.Type            // ghost function -> its Gno result type
+	refusedGhosts   map[string]bool                  // ghost predicates/functions refused during declaration
 	resultTypes     map[string][]string              // function -> the Viper type of each result
 	adtOrder        []string                         // declaration order, for a stable output
 	lifting         int                              // how many function literals deep we are
@@ -192,7 +196,7 @@ type translator struct {
 	assumed         []string      // dropped, but their contract is taken on trust
 	premises        []string      // imports the author gave a contract with `assume func`
 	oracleChecked   []string      // premises whose shipped clause an oracle runs on the VM
-	leanChecked     []string          // premises proved in Lean 4 (0 sorry, 0 extra axioms) via -lean-manifest
+	leanChecked     []string          // premises matched by a -lean-manifest (claimed in Lean, not re-checked by gnoprove)
 	leanCheckedLvl  map[string]string // premise -> "limb-refinement" | "bitvec-model"
 	// A pure assumed function with no clauses promises only the same
 	// answer for the same argument -- far weaker than a contract, and a
@@ -523,6 +527,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		paramCtx:        map[string]map[int][]string{},
 		readShare:       map[string]bool{},
 		ghostResult:     map[string]types.Type{},
+		refusedGhosts:   map[string]bool{},
 		specDecls:       map[string]bool{},
 		specSeeds:       map[string]bool{},
 		specCalls:       map[string]map[string]bool{},

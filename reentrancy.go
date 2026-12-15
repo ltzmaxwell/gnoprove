@@ -164,9 +164,47 @@ func usesAnyIdent(s string, names []string) bool {
 	return false
 }
 
+// expandLets substitutes every `(let v == (rhs) in body)` in s with body[v := rhs],
+// so heldTerms never extracts an inner `(forall ...)` or `acc(...)` whose slice
+// expression still names an unbound let-binder (e.g. `q74` from ownsAll(glob)).
+func expandLets(s string) string {
+	for {
+		at := strings.Index(s, "(let ")
+		if at < 0 {
+			return s
+		}
+		shut := closeParen(s, at+1)
+		if shut <= at+1 {
+			return s
+		}
+		inner := s[at+len("(let ") : shut-1]
+		eq := strings.Index(inner, " == (")
+		if eq <= 0 {
+			return s
+		}
+		name := strings.TrimSpace(inner[:eq])
+		rhsOpen := eq + len(" == (")
+		rhsShut := closeParen(inner, rhsOpen)
+		if rhsShut <= rhsOpen {
+			return s
+		}
+		rhs := inner[rhsOpen : rhsShut-1]
+		rest := inner[rhsShut:]
+		const inTok = " in "
+		if !strings.HasPrefix(rest, inTok) {
+			return s
+		}
+		body := rest[len(inTok):]
+		wordRe := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
+		replaced := wordRe.ReplaceAllStringFunc(body, func(string) string { return rhs })
+		s = s[:at] + replaced + s[shut:]
+	}
+}
+
 // heldTerms is accTerms, but a quantified permission over slice elements
 // comes back whole, as one quantPrefix term.
 func heldTerms(head string) []string {
+	head = expandLets(head)
 	var rest strings.Builder
 	var quant []string
 	for i := 0; i < len(head); {
@@ -847,7 +885,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 			return !strings.Contains(l, "globals()") && !strings.Contains(l, "glob_") && !strings.Contains(l, "fval")
 		})
 	}
-	if t.sibling[callee] {
+	if t.sibling[callee] || t.assumedSib[orig] {
 		// It may write any global, not only what an exported door reaches.
 		locs = slices.Clone(locs)
 		for _, g := range t.globalNeed[t.inMethod] {
@@ -859,8 +897,11 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 	}
 	// What the invariant grants is given back by invAfter's inhale of it;
 	// taking it back here as well would hold it twice, a contradiction.
-	t.havocLocList(locs, covered, pre, indent,
-		"a call through an interface can re-enter and change this")
+	why := "a call through an interface can re-enter and change this"
+	if t.assumedSib[orig] {
+		why = "an assumed same-package call may write any global"
+	}
+	t.havocLocList(locs, covered, pre, indent, why)
 }
 
 // havocLocList forgets and re-assumes the given locations: each is exhaled
@@ -1099,10 +1140,12 @@ func (t *translator) freezeQuant(pre *[]string, indent, term string) (snap, ex, 
 		indent+"  "+c+" := 0",
 		indent+"}",
 	)
-	// A union term's own header guard is the capture's guard now: keeping
-	// it would ask permission to a local, not the cells the term names.
+	// A union or struct-value term's own header guard is the capture's guard
+	// now: keeping it would ask permission to a local, not the cells the term names.
 	guard := "perm(" + base + ".slice_arr) > none && perm(" + base + ".slice_off) > none && perm(" + base + ".slice_len) > none && perm(" + base + ".slice_cap) > none ==> "
 	frozen := strings.Replace(term, guard, "", 1)
+	anyGuard := sliceAnyHeaderGuard(base) + " ==> "
+	frozen = strings.Replace(frozen, anyGuard, "", 1)
 	for _, f := range []struct{ field, name string }{
 		{"arr", a}, {"off", o}, {"len", n}, {"cap", c},
 	} {
@@ -1381,7 +1424,7 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 // call (value, interface, callback) may run one once sibling code can be
 // reached indirectly: a value, a method, or any exported function (T256).
 func (t *translator) noInvBack(callee string) bool {
-	return t.sibling[callee] || t.sibFuncs
+	return t.sibling[callee] || t.assumedSib[callee] || t.sibFuncs
 }
 
 // invCovered is what invAfter's inhale of the invariant will grant after a
@@ -1586,6 +1629,11 @@ func (t *translator) findInitEscapes(files []*gnolang.FileNode, srcs [][]string,
 					}
 					g := ""
 					switch x := n.(type) {
+					case *gnolang.FuncLitExpr:
+						if len(t.invariants) > 0 {
+							t.errorf(x.GetSpan(), "a function literal in a package-level variable initializer is unsupported under a package invariant: lift it into a named function or assign it in init()")
+							return n, gnolang.TRANS_SKIP
+						}
 					case *gnolang.NameExpr:
 						g = t.ownFuncValue(x)
 						if g == "" && t.globalFuncValue(x) {
@@ -2198,7 +2246,7 @@ func (t *translator) opaqueBody(key string) bool {
 // unknown, so no forget can name what the callee may run. A realm callee is
 // exempt: its reentry model already forgets what the value could reach.
 func (t *translator) refuseDynamicFuncArgs(call *gnolang.CallExpr, name string) bool {
-	if len(call.Args) == 0 || !(t.noContract[name] || t.sibling[name] ||
+	if len(call.Args) == 0 || !(t.noContract[name] || t.sibling[name] || t.assumedSib[name] ||
 		strings.HasPrefix(name, "fnvalue_") || t.localIface[name]) {
 		return false
 	}
