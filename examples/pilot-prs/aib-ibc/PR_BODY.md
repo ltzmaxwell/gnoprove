@@ -1,0 +1,39 @@
+# PR Title
+ci: add advisory gnoprove formal verification pilot for IBC authority, packet keys, admin & ibcgov
+
+# PR Body
+
+## Summary
+
+Adds a minimal, **zero-edit**, **advisory-only** formal verification CI pilot covering 4 core IBC v2 & governance targets using [`gnoprove`](https://github.com/ltzmaxwell/gnoprove) (`v0.6.1`):
+
+- **Zero edits to `.gno` contracts:** all sidecar contracts live under `specs/gnoprove/`.
+- **Non-blocking & path-scoped:** `.github/workflows/gnoprove.yml` sets `continue-on-error: true` and runs **only** on PRs touching the 4 verified paths or `specs/gnoprove/**` (plus `workflow_dispatch`).
+- **Unfiltered core verification:** runs `gnoprove -verify -vacuity` (no `-func` filters, no `-partial`, every contract and body vacuity-probed) over **45 source functions / 47 Viper methods**:
+  1. `gno.land/p/aib/authority/v0` (7/7)
+  2. `gno.land/p/aib/ibc/host/v0/packet_key.gno` (6/6)
+  3. `gno.land/r/aib/ibc/core/admin.gno` (23/23)
+  4. `gno.land/r/aib/ibc/ibcgov/ibcgov.gno` (9/9)
+- **Supply-chain pinned:** downloads `gnoprove v0.6.1`, verifies `SHA256SUMS.txt`, and pins the Silicon Docker digest and Z3 5.3.3.
+
+## Honest scope & assumptions
+
+- Sibling/dependency helpers are modelled in `specs/gnoprove/speclib/aib/` (7 small `.spec` files), reported explicitly on every run's `PREMISES` line and vacuity-probed for satisfiability.
+- Explicit non-claims are documented in `specs/gnoprove/README.md` (e.g., `RetireClient`/`AddRelayer`/relayer-whitelist effects and `Authority.Assert`'s `IsCurrent()` guard are framing/gating-only today, not full effect proofs).
+- Full TCB statement and wrong-proof policy: [`docs/trust.md`](https://github.com/ltzmaxwell/gnoprove/blob/main/docs/trust.md), [`SECURITY.md`](https://github.com/ltzmaxwell/gnoprove/blob/main/SECURITY.md).
+
+## Files added (zero contract edits)
+
+- `.github/workflows/gnoprove.yml`
+- `specs/gnoprove/{p_authority_v0,p_ibc_host_packet_key,r_core_admin,r_ibcgov_core}.spec.gno`
+- `specs/gnoprove/speclib/aib/*.spec` (7 minimal dependency specs)
+- `specs/gnoprove/README.md`
+
+## Local verification (`gnoprove v0.6.1`, cold `-no-cache`, Z3 5.3.3)
+
+```text
+p_authority_v0.spec.gno        -> verified  8 functions ( 44 contracts, 10 bodies, 50.2s)
+p_ibc_host_packet_key.spec.gno -> verified  6 functions ( 61 contracts,  8 bodies, 47.5s)
+r_core_admin.spec.gno          -> verified 24 functions (151 contracts, 26 bodies, 57.8s)
+r_ibcgov_core.spec.gno         -> verified  9 functions (156 contracts, 11 bodies, 49.5s)
+```

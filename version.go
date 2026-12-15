@@ -6,10 +6,10 @@ import "runtime/debug"
 // in every certificate's prover entry. Overridden at release build time via
 // `-ldflags "-X main.Version=vX.Y.Z"`; otherwise filled from Go module/VCS
 // build info when available.
-var Version = "v0.6.1-dev"
+var Version = "v0.6.2-dev"
 
 func init() {
-	if Version != "v0.6.1-dev" {
+	if Version != "v0.6.2-dev" {
 		return
 	}
 	info, ok := debug.ReadBuildInfo()
@@ -31,7 +31,7 @@ func init() {
 		}
 	}
 	if len(rev) >= 7 {
-		v := "v0.6.1-dev+" + rev[:7]
+		v := "v0.6.2-dev+" + rev[:7]
 		if dirty {
 			v += "-dirty"
 		}

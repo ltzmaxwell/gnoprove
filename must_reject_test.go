@@ -2503,6 +2503,31 @@ func F(x int) int {
 			t.Errorf("bodied pure raw lemma unexpectedly recorded premises: %v", tr.premises)
 		}
 	})
+
+	t.Run("map_domain_expr_not_raw_domain", func(t *testing.T) {
+		src := `package a
+// @ requires reads(m)
+// @ ensures  reads(m)
+func Count(m map[string]int) int {
+	n := 0
+	// @ invariant reads(m)
+	// @ invariant forall k string :: {has(m, k)} has(m, k) ==> has(m, k)
+	for range m {
+		n++
+	}
+	return n
+}
+`
+		p, _, tr := translate(t, src)
+		for _, pr := range tr.premises {
+			if strings.Contains(pr, "raw domain") {
+				t.Errorf("Viper map domain(m) operator was falsely recorded as raw domain premise: %v", tr.premises)
+			}
+		}
+		if viols := checkStrictAI([]string{p}, tr, false); len(viols) > 0 {
+			t.Errorf("loop invariant over map domain(m) should pass -strict-ai, got: %+v", viols)
+		}
+	})
 }
 
 // TestR3RealmsAndSingleFileVerdictAgree pins R3 (2026-12-14 review): -realms

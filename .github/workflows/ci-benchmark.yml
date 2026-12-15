@@ -1,0 +1,78 @@
+# Phase 5 CI runner baseline: measures real cold wall-clock time and peak
+# Silicon+Z3 Docker container memory on a standard GitHub-hosted ubuntu-24.04
+# runner across flagship inline, upstream gno.land, GnoSwap, and AIB IBC targets.
+name: ci-benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/bench-ci.sh'
+      - '.github/workflows/ci-benchmark.yml'
+
+concurrency:
+  group: gnoprove-ci-benchmark
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Speed & memory baseline (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out gnoprove
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+
+      - name: Check out pinned gno, gnoswap, and gno-realms
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/gnolang/gno.git "$RUNNER_TEMP/gno"
+          git -C "$RUNNER_TEMP/gno" checkout --detach "$(cat GNO_COMMIT)"
+
+          git clone --filter=blob:none https://github.com/gnoswap-labs/gnoswap.git "$RUNNER_TEMP/gnoswap"
+          git -C "$RUNNER_TEMP/gnoswap" checkout --detach bd08145540bb59f0904dcecb54ee0282410b58f9
+
+          git clone --filter=blob:none https://github.com/allinbits/gno-realms.git "$RUNNER_TEMP/gno-realms"
+          git -C "$RUNNER_TEMP/gno-realms" checkout --detach 60d6e5f6fef1755e22e3b671749a0c76b0f8f68e
+
+          echo "GNOROOT=$RUNNER_TEMP/gno" >> "$GITHUB_ENV"
+          echo "GNOSWAP=$RUNNER_TEMP/gnoswap" >> "$GITHUB_ENV"
+          echo "AIB_REALMS=$RUNNER_TEMP/gno-realms" >> "$GITHUB_ENV"
+
+      - name: Cache pinned Z3 solver
+        uses: actions/cache@v4
+        with:
+          path: ~/.gnoprove/z3
+          key: gnoprove-z3-5.3.3
+
+      - name: Install Z3 5.3.3
+        run: sh get-z3.sh
+
+      - name: Build gnoprove
+        run: go build -o "$RUNNER_TEMP/gnoprove-bench" .
+
+      - name: Run cold prover baseline (one prover at a time)
+        env:
+          GNOPROVE_BIN: ${{ runner.temp }}/gnoprove-bench
+        run: |
+          set -euo pipefail
+          bash scripts/bench-ci.sh --out "$RUNNER_TEMP/ci-benchmark.md"
+          cat "$RUNNER_TEMP/ci-benchmark.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-benchmark-${{ github.sha }}
+          path: ${{ runner.temp }}/ci-benchmark.md
+          retention-days: 90
