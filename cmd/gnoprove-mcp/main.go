@@ -1,7 +1,8 @@
 // gnoprove-mcp is a zero-dependency stdio MCP server for running gnoprove
 // (including Docker/Silicon/Z3 verification) and host commands with full
-// host network and Docker access, background job polling, and Claude-style
-// allow/deny command guardrails.
+// host network and Docker access, background job polling, and command policy
+// guardrails (built-in destructive-command parser + ~/.claude/settings.json
+// deny rules, plus optional allowlist enforcement via GNOPROVE_MCP_ENFORCE_ALLOW=1).
 package main
 
 import (
@@ -71,9 +72,22 @@ type bgJob struct {
 }
 
 var (
-	jobsMu sync.Mutex
-	jobs   = map[string]*bgJob{}
+	jobsMu        sync.Mutex
+	jobs          = map[string]*bgJob{}
+	runnerDirOnce sync.Once
+	runnerBinDir  string
+	runnerDirErr  error
 )
+
+func getRunnerBinPath() (string, error) {
+	runnerDirOnce.Do(func() {
+		runnerBinDir, runnerDirErr = os.MkdirTemp("", "gnoprove-mcp-bin-*")
+	})
+	if runnerDirErr != nil {
+		return "", runnerDirErr
+	}
+	return filepath.Join(runnerBinDir, "gnoprove-mcp-runner"), nil
+}
 
 // claudeSettings mirrors the relevant subset of ~/.claude/settings.json.
 type claudeSettings struct {
@@ -83,22 +97,27 @@ type claudeSettings struct {
 	} `json:"permissions"`
 }
 
-// loadDenyPatterns reads any Bash(...) deny patterns from ~/.claude/settings.json
-// and combines them with built-in safety denylists.
-func loadDenyPatterns() []string {
-	deny := []string{
-		"rm -rf /",
-		"rm -rf ~",
-		"sudo ",
-		"mkfs",
-		"dd if=",
-		"git push --force",
-		"git push -f",
-		":(){",
+type commandPolicy struct {
+	Allow []string
+	Deny  []string
+}
+
+func loadCommandPolicy() commandPolicy {
+	pol := commandPolicy{
+		Deny: []string{
+			"rm -rf /",
+			"rm -rf ~",
+			"sudo",
+			"mkfs",
+			"dd if=",
+			"git push --force",
+			"git push -f",
+			":(){",
+		},
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return deny
+		return pol
 	}
 	for _, rel := range []string{
 		filepath.Join(".claude", "settings.json"),
@@ -112,13 +131,23 @@ func loadDenyPatterns() []string {
 		if json.Unmarshal(b, &cfg) != nil {
 			continue
 		}
+		for _, rule := range cfg.Permissions.Allow {
+			if pat, ok := parseBashRule(rule); ok && pat != "" {
+				pol.Allow = append(pol.Allow, pat)
+			}
+		}
 		for _, rule := range cfg.Permissions.Deny {
 			if pat, ok := parseBashRule(rule); ok && pat != "" {
-				deny = append(deny, pat)
+				pol.Deny = append(pol.Deny, pat)
 			}
 		}
 	}
-	return deny
+	return pol
+}
+
+// loadDenyPatterns returns the active deny rules (built-in + ~/.claude/settings.json).
+func loadDenyPatterns() []string {
+	return loadCommandPolicy().Deny
 }
 
 func parseBashRule(rule string) (string, bool) {
@@ -131,12 +160,207 @@ func parseBashRule(rule string) (string, bool) {
 	return strings.TrimSpace(inner), true
 }
 
+// splitShellSegments splits a shell command line into simple command word lists
+// while stripping quote and backslash obfuscations (`s\udo`, `'su'do`, `"su"do`).
+func splitShellSegments(command string) [][]string {
+	var segs [][]string
+	var cur []string
+	var tok strings.Builder
+	flushTok := func() {
+		if tok.Len() > 0 {
+			cur = append(cur, tok.String())
+			tok.Reset()
+		}
+	}
+	flushSeg := func() {
+		flushTok()
+		if len(cur) > 0 {
+			segs = append(segs, cur)
+			cur = nil
+		}
+	}
+	inSingle, inDouble := false, false
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		if inSingle {
+			if c == '\'' {
+				inSingle = false
+			} else {
+				tok.WriteByte(c)
+			}
+			continue
+		}
+		if inDouble {
+			if c == '"' {
+				inDouble = false
+			} else if c == '\\' && i+1 < len(command) {
+				i++
+				tok.WriteByte(command[i])
+			} else {
+				tok.WriteByte(c)
+			}
+			continue
+		}
+		switch c {
+		case '\\':
+			if i+1 < len(command) {
+				i++
+				tok.WriteByte(command[i])
+			}
+		case '\'':
+			inSingle = true
+		case '"':
+			inDouble = true
+		case ' ', '\t', '\r':
+			flushTok()
+		case ';', '\n', '|', '&':
+			flushSeg()
+		default:
+			tok.WriteByte(c)
+		}
+	}
+	flushSeg()
+	return segs
+}
+
+func isRootOrHomeTarget(arg string) bool {
+	a := strings.TrimSpace(arg)
+	if a == "/" || a == "/*" || a == "~" || a == "~/" || strings.HasPrefix(a, "~/") ||
+		strings.HasPrefix(a, "/tmp") == false && (strings.HasPrefix(a, "/") && len(strings.Split(strings.Trim(a, "/"), "/")) <= 1) {
+		return true
+	}
+	if a == "$HOME" || a == "${HOME}" || strings.HasPrefix(a, "$HOME/") || strings.HasPrefix(a, "${HOME}/") {
+		return true
+	}
+	return false
+}
+
+func checkSegmentSafety(words []string) error {
+	if len(words) == 0 {
+		return nil
+	}
+	// Skip leading env assignments (FOO=bar) and command wrappers (env, command, exec, xargs).
+	idx := 0
+	for idx < len(words) {
+		w := words[idx]
+		if strings.Contains(w, "=") && !strings.HasPrefix(w, "-") && !strings.HasPrefix(w, "/") {
+			idx++
+			continue
+		}
+		base := strings.ToLower(filepath.Base(w))
+		if base == "env" || base == "command" || base == "exec" || base == "nohup" {
+			idx++
+			continue
+		}
+		break
+	}
+	if idx >= len(words) {
+		return nil
+	}
+	cmd := strings.ToLower(filepath.Base(words[idx]))
+	args := words[idx+1:]
+	switch {
+	case cmd == "sudo" || cmd == "su" || cmd == "doas":
+		return fmt.Errorf("blocked by host permission policy (privileged command %q)", cmd)
+	case cmd == "mkfs" || strings.HasPrefix(cmd, "mkfs."):
+		return fmt.Errorf("blocked by host permission policy (filesystem formatter %q)", cmd)
+	case cmd == "dd":
+		for _, a := range args {
+			if strings.HasPrefix(strings.ToLower(a), "if=") {
+				return fmt.Errorf("blocked by host permission policy (dd if=)")
+			}
+		}
+	case cmd == "rm":
+		rec, force := false, false
+		var targets []string
+		endFlags := false
+		for _, a := range args {
+			if !endFlags && a == "--" {
+				endFlags = true
+				continue
+			}
+			if !endFlags && strings.HasPrefix(a, "--") {
+				switch a {
+				case "--recursive":
+					rec = true
+				case "--force":
+					force = true
+				}
+				continue
+			}
+			if !endFlags && strings.HasPrefix(a, "-") && len(a) > 1 {
+				for _, ch := range a[1:] {
+					if ch == 'r' || ch == 'R' {
+						rec = true
+					}
+					if ch == 'f' {
+						force = true
+					}
+				}
+				continue
+			}
+			targets = append(targets, a)
+		}
+		if rec && force {
+			for _, t := range targets {
+				if isRootOrHomeTarget(t) || strings.HasPrefix(t, "/tmp") {
+					return fmt.Errorf("blocked by host permission policy (destructive rm -rf %q)", t)
+				}
+			}
+		}
+	case cmd == "git":
+		if len(args) > 0 && strings.ToLower(args[0]) == "push" {
+			for _, a := range args[1:] {
+				if a == "--force" || a == "-f" || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a[1:], 'f')) {
+					return fmt.Errorf("blocked by host permission policy (git push force)")
+				}
+			}
+		}
+	}
+	return nil
+}
+
 func checkCommandPolicy(command string, denyPatterns []string) error {
-	low := strings.ToLower(strings.TrimSpace(command))
+	return checkCommandPolicyWithAllow(command, nil, denyPatterns)
+}
+
+func checkCommandPolicyWithAllow(command string, allowPatterns, denyPatterns []string) error {
+	rawLow := strings.ToLower(strings.TrimSpace(command))
+	if strings.Contains(rawLow, ":(){") {
+		return fmt.Errorf("blocked by host permission policy (fork bomb pattern)")
+	}
+	segs := splitShellSegments(command)
+	var normParts []string
+	for _, seg := range segs {
+		if err := checkSegmentSafety(seg); err != nil {
+			return err
+		}
+		normParts = append(normParts, strings.ToLower(strings.Join(seg, " ")))
+	}
+	norm := strings.Join(normParts, " ; ")
 	for _, pat := range denyPatterns {
-		p := strings.ToLower(strings.TrimSpace(pat))
-		if p != "" && strings.Contains(low, p) {
+		p := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(pat)), " "))
+		if p == "" {
+			continue
+		}
+		if strings.Contains(rawLow, p) || strings.Contains(norm, p) {
 			return fmt.Errorf("blocked by host permission policy (matched deny rule %q)", pat)
+		}
+	}
+	if len(allowPatterns) > 0 {
+		for _, seg := range segs {
+			segLine := strings.ToLower(strings.Join(seg, " "))
+			matched := false
+			for _, ap := range allowPatterns {
+				a := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(ap)), " "))
+				if a != "" && (segLine == a || strings.HasPrefix(segLine, a+" ")) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				return fmt.Errorf("blocked by host permission policy (command %q not matched by allow rules)", segLine)
+			}
 		}
 	}
 	return nil
@@ -233,10 +457,16 @@ func handleRequest(req rpcRequest, repoDir string) rpcResponse {
 }
 
 func toolSchemas() []map[string]any {
-	nonDestructive := map[string]any{
+	readOnlyTool := map[string]any{
 		"readOnlyHint":    true,
 		"destructiveHint": false,
 		"idempotentHint":  true,
+		"openWorldHint":   false,
+	}
+	writeCapableTool := map[string]any{
+		"readOnlyHint":    false,
+		"destructiveHint": false,
+		"idempotentHint":  false,
 		"openWorldHint":   false,
 	}
 	devExec := map[string]any{
@@ -249,7 +479,7 @@ func toolSchemas() []map[string]any {
 		{
 			"name":        "gnoprove_verify",
 			"description": "Build (if needed) and run gnoprove verification (single target or gnoprove.toml) on the host with full Docker, Z3, and network access.",
-			"annotations": nonDestructive,
+			"annotations": writeCapableTool,
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -278,7 +508,7 @@ func toolSchemas() []map[string]any {
 		{
 			"name":        "gnoprove_init_spec",
 			"description": "Generate a starter companion .spec.gno rules file for any .gno file or package directory without modifying production code.",
-			"annotations": nonDestructive,
+			"annotations": writeCapableTool,
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -320,7 +550,7 @@ func toolSchemas() []map[string]any {
 		{
 			"name":        "poll_job",
 			"description": "Check status and tail output of a background job started with start_job.",
-			"annotations": nonDestructive,
+			"annotations": readOnlyTool,
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -334,7 +564,12 @@ func toolSchemas() []map[string]any {
 }
 
 func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
-	deny := loadDenyPatterns()
+	pol := loadCommandPolicy()
+	var allow []string
+	if os.Getenv("GNOPROVE_MCP_ENFORCE_ALLOW") == "1" {
+		allow = pol.Allow
+	}
+	deny := pol.Deny
 	switch name {
 	case "gnoprove_verify":
 		var args struct {
@@ -368,7 +603,10 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if args.TimeoutSec > 0 {
 			timeout = time.Duration(args.TimeoutSec) * time.Second
 		}
-		binPath := filepath.Join(os.TempDir(), "gnoprove-mcp-runner")
+		binPath, err := getRunnerBinPath()
+		if err != nil {
+			return errResult("failed to create runner temp dir: " + err.Error())
+		}
 		if out, code, err := execCmd(repoDir, nil, 120*time.Second, "go", "build", "-o", binPath, "."); err != nil || code != 0 {
 			return errResult(fmt.Sprintf("go build failed (exit %d): %s", code, out))
 		}
@@ -443,7 +681,10 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if strings.TrimSpace(args.Input) == "" {
 			return errResult("input is required")
 		}
-		binPath := filepath.Join(os.TempDir(), "gnoprove-mcp-runner")
+		binPath, err := getRunnerBinPath()
+		if err != nil {
+			return errResult("failed to create runner temp dir: " + err.Error())
+		}
 		if out, code, err := execCmd(repoDir, nil, 120*time.Second, "go", "build", "-o", binPath, "."); err != nil || code != 0 {
 			return errResult(fmt.Sprintf("go build failed (exit %d): %s", code, out))
 		}
@@ -471,7 +712,7 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if strings.TrimSpace(args.Command) == "" {
 			return errResult("command is required")
 		}
-		if err := checkCommandPolicy(args.Command, deny); err != nil {
+		if err := checkCommandPolicyWithAllow(args.Command, allow, deny); err != nil {
 			return errResult(err.Error())
 		}
 		cwd := args.Cwd
@@ -500,7 +741,7 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if strings.TrimSpace(args.Command) == "" {
 			return errResult("command is required")
 		}
-		if err := checkCommandPolicy(args.Command, deny); err != nil {
+		if err := checkCommandPolicyWithAllow(args.Command, allow, deny); err != nil {
 			return errResult(err.Error())
 		}
 		cwd := args.Cwd

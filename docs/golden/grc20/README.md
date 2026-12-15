@@ -440,18 +440,18 @@ Set `<z3dir>` to a directory holding `z3` (the runs below used
 
 ```sh
 ./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/grc20.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_mint.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_reports_error.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_from_moves.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_from_spends.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_from_other_allowance.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_from_other_balance.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_from_frame.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_panicking_transfer.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/notproved_mint_always_error.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/notproved_burn_always_error.gno
-./gnoprove -verify -counterexample -z3 <z3dir> docs/golden/grc20/broken_transfer.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_mint.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_reports_error.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_from_moves.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_from_spends.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_from_other_allowance.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_from_other_balance.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_from_frame.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_panicking_transfer.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/notproved_mint_always_error.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/notproved_burn_always_error.gno
+./gnoprove -verify -vacuity -counterexample -z3 <z3dir> docs/golden/grc20/broken_transfer.gno
 ./gnoprove -no-cache -cert docs/golden/grc20/certificate.json -pkgpath gno.land/p/nt/grc20/v0 -excerpt -z3 <z3dir> docs/golden/grc20/grc20.gno
 ./gnoprove -recheck docs/golden/grc20/certificate.json -z3 <z3dir> docs/golden/grc20/grc20.gno
 ```

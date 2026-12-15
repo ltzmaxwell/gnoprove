@@ -209,7 +209,7 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 			// A goto can jump here after reassigning locals, so drop any
 			// flow-sensitive must-alias assumptions at label entry.
 			t.refAlias = map[string]string{}
-			fmt.Fprintf(&b, "%slabel %s\n", indent, ident(string(l)))
+			fmt.Fprintf(&b, "%slabel glbl_%s\n", indent, ident(string(l)))
 		}
 		// A loop that redeclares a parameter: its ghosts name the loop's own.
 		saved := t.loopNames
@@ -877,7 +877,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				break
 			}
 			if x.Op == gnolang.GOTO && t.labelsUsed[string(x.Label)] {
-				fmt.Fprintf(&b, "%sgoto %s\n", indent, ident(string(x.Label)))
+				fmt.Fprintf(&b, "%sgoto glbl_%s\n", indent, ident(string(x.Label)))
 				break
 			}
 			t.errorf(x.GetSpan(), "a labelled %s is unsupported%s", branchWord(x.Op), t.whyNotLabelled(x))
@@ -1414,13 +1414,21 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	beforeA, beforeG, beforeBox := cloneStrMap(t.refAlias), cloneSetMap(t.refAliasGlobal), cloneStrMap(t.boxAlias)
 	subjectPath := subject
 	typ := t.ti.at(x.X.GetSpan())
-	// Go ranges over a copy of an array: a boxed one is read once, here.
+	// Go ranges over a copy of an array: a boxed local array or a sliced
+	// heapArray struct field is snapshotted once as a Seq[T] via view.
 	boxedArr := false
 	if _, _, boxed := t.arrBox(x.X); boxed {
 		boxedArr = true
 		snap := t.fresh(t.viperOf(typ))
 		pre = append(pre, fmt.Sprintf("%svar %s: %s", indent, snap, t.viperOf(typ)), fmt.Sprintf("%s%s := %s", indent, snap, subject))
 		subject = snap
+	} else if _, heap := t.heapArrayOf(x.X); heap {
+		if ba, ok := t.boxArrShape(typ); ok {
+			boxedArr = true
+			snap := t.fresh(t.viperOf(typ))
+			pre = append(pre, fmt.Sprintf("%svar %s: %s", indent, snap, t.viperOf(typ)), fmt.Sprintf("%s%s := %s", indent, snap, t.arrView(subject, ba)))
+			subject = snap
+		}
 	}
 	isArray := isArrayType(typ)
 	// Go hands the body a code point and an index into the BYTES, and a

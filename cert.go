@@ -1018,8 +1018,11 @@ func z3Label(z3dir string) string {
 // is AttestFields' parameter order: MsgCall builds only primitive
 // arguments, so a certificate reaches the chain as its fields.
 func printCallArgs(certPath, realmPath string) int {
-	fmt.Printf("gnokey maketx call -pkgpath %s -func AttestFields \\\n", realmPath)
-	for _, a := range callArgs(certPath) {
+	// Validate and build all arguments BEFORE printing anything to stdout so
+	// malformed/invalid-schema certs never emit a partial gnokey command.
+	args := callArgs(certPath)
+	fmt.Printf("gnokey maketx call -pkgpath %s -func AttestFields \\\n", shellQuote(realmPath))
+	for _, a := range args {
 		fmt.Printf("  -args %s \\\n", shellQuote(a))
 	}
 	fmt.Println("  -gas-fee 1000000ugnot -gas-wanted 20000000 -broadcast -chainid gnoland-1 <key>")

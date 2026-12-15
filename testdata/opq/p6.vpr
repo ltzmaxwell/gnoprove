@@ -286,7 +286,7 @@ adt lib_T_v {
 // What a function value captured, and who may open it.
 field lit1_env_p: Ref
 predicate ClosureEnv(fval: Ref) {
-  (closureTag(fval) == 1 ==> acc(fval.lit1_env_p, 1/2))
+  (closureTag(fval) == 1 ==> acc(fval.lit1_env_p, 1/2) && acc(fval.lit1_env_p.ptr_Ref))
 }
 
 // ---- declared outside this package ----
@@ -306,63 +306,86 @@ method lib_Fire()
 method F() returns (res0: Int)
   ensures res0 == 0
 {
-  var p: Ref
+  var p_c: Ref
   var tmp4: Ref
   var f: Ref
   var tmp5: Ref
   var q: Ref
-  var tmp10: Bool
-  var tmp11: Bool
-  var held6: Perm
+  var tmp14: Bool
+  var tmp15: Bool
+  var tmp6: Ref
   var held7: Perm
   var held8: Perm
   var held9: Perm
-  p := null
+  var tmp10: Ref
+  var held11: Perm
+  var held12: Perm
+  var held13: Perm
+  p_c := new(ptr_Ref)
+  p_c.ptr_Ref := null
   tmp4 := new(lit1_env_p)
   inhale closureTag(tmp4) == 1
-  tmp4.lit1_env_p := p
+  tmp4.lit1_env_p := p_c
   fold ClosureEnv(tmp4)
   f := tmp4
+  if (perm(ClosureEnv(tmp4)) > none) {
+    unfold ClosureEnv(tmp4)
+  }
   tmp5 := new(lib_T_X)
   inhale typeOf(tmp5) == 1
   tmp5.lib_T_X := 0
-  p := tmp5
-  q := p
-  tmp10 := perm(ClosureEnv(tmp4)) == none && perm(tmp4.lit1_env_p) >= 1/2
-  if (tmp10) {
+  p_c.ptr_Ref := tmp5
+  q := p_c.ptr_Ref
+  tmp14 := perm(ClosureEnv(tmp4)) == none && perm(tmp4.lit1_env_p) >= 1/2
+  if (tmp14) {
     fold ClosureEnv(tmp4)
   }
-  tmp11 := perm(ClosureEnv(tmp4)) > none
-  if (tmp11) {
+  tmp15 := perm(ClosureEnv(tmp4)) > none
+  if (tmp15) {
     exhale ClosureEnv(tmp4)
   }
   fnvalue_r(f)
-  if (tmp11) {
+  if (tmp15) {
     inhale ClosureEnv(tmp4)
   }
-  if (tmp10) {
+  if (tmp14) {
     unfold ClosureEnv(tmp4)
   }
+  if (perm(p_c.ptr_Ref) > none) {
+    tmp6 := p_c.ptr_Ref
+  } else {
+    tmp6 := null
+  }
   slot_reentry()
-  held6 := perm(p.lib_T_X)
-  exhale acc(p.lib_T_X, held6) // opaque call: only private locals keep their facts
-  inhale acc(p.lib_T_X, held6)
   held7 := perm(q.lib_T_X)
   exhale acc(q.lib_T_X, held7) // opaque call: only private locals keep their facts
   inhale acc(q.lib_T_X, held7)
+  held8 := perm(p_c.ptr_Ref)
+  exhale acc(p_c.ptr_Ref, held8) // opaque call: only private locals keep their facts
+  inhale acc(p_c.ptr_Ref, held8)
+  held9 := perm(tmp6.lib_T_X)
+  exhale acc(tmp6.lib_T_X, held9) // opaque call: only private locals keep their facts
+  inhale acc(tmp6.lib_T_X, held9)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp4)
   q.lib_T_X := 0
   lib_Fire()
+  if (perm(p_c.ptr_Ref) > none) {
+    tmp10 := p_c.ptr_Ref
+  } else {
+    tmp10 := null
+  }
   slot_reentry()
-  held8 := perm(p.lib_T_X)
-  exhale acc(p.lib_T_X, held8) // opaque call: only private locals keep their facts
-  inhale acc(p.lib_T_X, held8)
-  held9 := perm(q.lib_T_X)
-  exhale acc(q.lib_T_X, held9) // opaque call: only private locals keep their facts
-  inhale acc(q.lib_T_X, held9)
+  held11 := perm(q.lib_T_X)
+  exhale acc(q.lib_T_X, held11) // opaque call: only private locals keep their facts
+  inhale acc(q.lib_T_X, held11)
+  held12 := perm(p_c.ptr_Ref)
+  exhale acc(p_c.ptr_Ref, held12) // opaque call: only private locals keep their facts
+  inhale acc(p_c.ptr_Ref, held12)
+  held13 := perm(tmp10.lib_T_X)
+  exhale acc(tmp10.lib_T_X, held13) // opaque call: only private locals keep their facts
+  inhale acc(tmp10.lib_T_X, held13)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
@@ -380,19 +403,19 @@ method lit1(fval: Ref)
   var held2: Perm
   var held3: Perm
   unfold ClosureEnv(fval)
-  lib_Keep(fval.lit1_env_p)
-  if (perm(fval.lit1_env_p) > none) {
-    tmp0 := fval.lit1_env_p
+  lib_Keep(fval.lit1_env_p.ptr_Ref)
+  if (perm(fval.lit1_env_p.ptr_Ref) > none) {
+    tmp0 := fval.lit1_env_p.ptr_Ref
   } else {
     tmp0 := null
   }
   slot_reentry()
-  held1 := perm(fval.lit1_env_p.lib_T_X)
-  exhale acc(fval.lit1_env_p.lib_T_X, held1) // a call with no contract can change this
-  inhale acc(fval.lit1_env_p.lib_T_X, held1)
-  held2 := perm(fval.lit1_env_p)
-  exhale acc(fval.lit1_env_p, held2) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_p, held2)
+  held1 := perm(fval.lit1_env_p.ptr_Ref.lib_T_X)
+  exhale acc(fval.lit1_env_p.ptr_Ref.lib_T_X, held1) // a call with no contract can change this
+  inhale acc(fval.lit1_env_p.ptr_Ref.lib_T_X, held1)
+  held2 := perm(fval.lit1_env_p.ptr_Ref)
+  exhale acc(fval.lit1_env_p.ptr_Ref, held2) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_p.ptr_Ref, held2)
   held3 := perm(tmp0.lib_T_X)
   exhale acc(tmp0.lib_T_X, held3) // opaque call: only private locals keep their facts
   inhale acc(tmp0.lib_T_X, held3)

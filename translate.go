@@ -616,19 +616,25 @@ var viperKeywords = func() map[string]bool {
 		domain axiom field label goto if elseif else while var returns requires
 		ensures invariant decreases inhale exhale assert assume fold unfold
 		package apply import define unique adt refute quasihavoc quasihavocall
-		elem ghost pure seq set multiset returning outline lemma copy backend`) {
+		elem ghost pure seq set multiset returning outline lemma copy backend
+		epsilon lhs`) {
 		m[w] = true
 	}
 	return m
 }()
 
-// preludeNames are the domains the prelude declares (decls.go). Viper has one
-// namespace per file, so a Gno name equal to one is mangled like a keyword.
-// Its functions stay unmangled: a specification may call strLt.
+// preludeNames are the domains and domain functions the prelude declares
+// (decls.go). Viper has one namespace per file, so a Gno identifier equal to
+// one (`aloc`, `enum`, `fEq`, `Arr`, ...) is mangled like a keyword. Top-level
+// functions (like strLt) stay unmangled so specifications may name them.
 var preludeNames = func() map[string]bool {
 	names := map[string]bool{}
-	re := regexp.MustCompile(`(?m)^domain\s+([A-Za-z_$][\w$]*)`)
-	for _, m := range re.FindAllStringSubmatch(prelude, -1) {
+	reDom := regexp.MustCompile(`(?m)^domain\s+([A-Za-z_$][\w$]*)`)
+	for _, m := range reDom.FindAllStringSubmatch(prelude, -1) {
+		names[m[1]] = true
+	}
+	reDomFn := regexp.MustCompile(`(?m)^\s+function\s+([A-Za-z_$][\w$]*)`)
+	for _, m := range reDomFn.FindAllStringSubmatch(prelude, -1) {
 		names[m[1]] = true
 	}
 	return names
@@ -665,16 +671,53 @@ type branchFrame struct {
 // reHavocName is the spelling havocBound gives a forget binder (hq0, hk1).
 var reHavocName = regexp.MustCompile(`^h[a-z][0-9]+$`)
 
+// mangleNonASCII rewrites any non-ASCII rune in a Gno identifier into a valid
+// ASCII Viper identifier fragment (`café` -> `caf_ue9_`, `α` -> `u_3b1_`).
+func mangleNonASCII(name string) string {
+	ascii := true
+	for i := 0; i < len(name); i++ {
+		if name[i] >= 0x80 {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		return name
+	}
+	var b strings.Builder
+	for i, r := range name {
+		if r < 0x80 {
+			b.WriteRune(r)
+		} else {
+			if i == 0 {
+				b.WriteString("u_")
+			} else {
+				b.WriteString("_u")
+			}
+			fmt.Fprintf(&b, "%x_", r)
+		}
+	}
+	return b.String()
+}
+
+var stampHelperNames = map[string]bool{
+	"rlm": true, "pctx": true,
+	"frameCurrent": true, "frameOrigin": true, "frameRealmAddr": true,
+	"frameOf": true, "framePrev": true, "frameRealmPath": true,
+	"frameIsUserCall": true, "frameIsUserRun": true, "frameIsCode": true, "frameIsUser": true,
+}
+
 // ident keeps the Viper namespace one-to-one: a name in a renamed class, or
 // one already ending in _g, gets another suffix, so hq0_g and hq0 are distinct.
 // A $ is an escape no Gno name can spell, so applying ident again is safe.
 func ident(name string) string {
+	name = mangleNonASCII(name)
 	if strings.Contains(name, "$") {
 		return name
 	}
 	if viperKeywords[name] || preludeNames[name] || isHelperName(name) || name == envParam ||
 		reHavocName.MatchString(name) || strings.HasSuffix(name, "_g") ||
-		(stampIdents && (name == "rlm" || name == "pctx")) {
+		(stampIdents && stampHelperNames[name]) {
 		return name + "_g"
 	}
 	return name
@@ -1851,6 +1894,150 @@ func (t *translator) addressedLocals(fd *gnolang.FuncDecl) (raw map[string]*gnol
 	t.cellShare, t.shared = litsCapturing(fd.Body), nil
 	raw = map[string]*gnolang.NameExpr{}
 	written := map[string]*gnolang.NameExpr{}
+	// Also box any outer variable read by a non-inlined function literal when
+	// the enclosing function mutates that variable at or after the literal's
+	// creation (or inside a loop / function with goto): Go closures capture by
+	// reference, so the closure must observe the later write via a shared cell.
+	earliestLit := map[string]int{}
+	litUse := map[string]*gnolang.NameExpr{}
+	hasGoto := false
+	gnolang.Transcribe(fd, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if stage != gnolang.TRANS_ENTER {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		if br, ok := n.(*gnolang.BranchStmt); ok && br.Op == gnolang.GOTO {
+			hasGoto = true
+		}
+		if lit, ok := n.(*gnolang.FuncLitExpr); ok {
+			// Skip immediately-invoked `defer func() { ... }()`, which is
+			// inlined directly in the enclosing method rather than lifted.
+			inlinedDefer := false
+			if len(ns) >= 2 {
+				if _, isCall := ns[len(ns)-1].(*gnolang.CallExpr); isCall {
+					if _, isDef := ns[len(ns)-2].(*gnolang.DeferStmt); isDef {
+						inlinedDefer = true
+					}
+				}
+			}
+			if !inlinedDefer {
+				inLoop := false
+				for _, anc := range ns {
+					switch anc.(type) {
+					case *gnolang.ForStmt, *gnolang.RangeStmt:
+						inLoop = true
+					}
+				}
+				litLine := lit.GetSpan().Pos.Line
+				if inLoop {
+					litLine = 0
+				}
+				litLocal := map[string]bool{}
+				for _, f := range append(append(gnolang.FieldTypeExprs{}, lit.Type.Params...), lit.Type.Results...) {
+					if f.Name != "" && f.Name != "_" {
+						litLocal[string(f.Name)] = true
+					}
+				}
+				gnolang.Transcribe(lit, func(_ []gnolang.Node, ft gnolang.TransField, _ int,
+					cn gnolang.Node, st gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+					if st != gnolang.TRANS_ENTER {
+						return cn, gnolang.TRANS_CONTINUE
+					}
+					switch cx := cn.(type) {
+					case *gnolang.AssignStmt:
+						if cx.Op == gnolang.DEFINE {
+							for _, l := range cx.Lhs {
+								if ne, ok := l.(*gnolang.NameExpr); ok {
+									litLocal[string(ne.Name)] = true
+								}
+							}
+						}
+					case *gnolang.DeclStmt:
+						for _, d := range cx.Body {
+							if vd, ok := d.(*gnolang.ValueDecl); ok {
+								for i := range vd.NameExprs {
+									litLocal[string(vd.NameExprs[i].Name)] = true
+								}
+							}
+						}
+					case *gnolang.NameExpr:
+						name := string(cx.Name)
+						if name == "" || name == "_" || litLocal[name] || ft == gnolang.TRANS_COMPOSITE_KEY {
+							return cn, gnolang.TRANS_CONTINUE
+						}
+						if t.ti != nil && (t.ti.isGlobal(cx.GetSpan()) || t.ti.isPackage(cx.GetSpan()) || t.ti.isBuiltin(cx.GetSpan()) || t.ti.denotesType(cx.GetSpan())) {
+							return cn, gnolang.TRANS_CONTINUE
+						}
+						if prev, seen := earliestLit[name]; !seen || litLine < prev {
+							earliestLit[name] = litLine
+							litUse[name] = cx
+						}
+					}
+					return cn, gnolang.TRANS_CONTINUE
+				})
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	if len(earliestLit) > 0 {
+		rootName := func(e gnolang.Expr) string {
+			for e != nil {
+				switch x := e.(type) {
+				case *gnolang.NameExpr:
+					return string(x.Name)
+				case *gnolang.SelectorExpr:
+					if isStructValue(t.ti.at(x.X.GetSpan())) {
+						e = x.X
+						continue
+					}
+					return ""
+				case *gnolang.IndexExpr:
+					if isArrayType(t.ti.at(x.X.GetSpan())) {
+						e = x.X
+						continue
+					}
+					return ""
+				default:
+					return ""
+				}
+			}
+			return ""
+		}
+		noteOuterWrite := func(name string, line int) {
+			if name == "" || name == "_" {
+				return
+			}
+			litLine, captured := earliestLit[name]
+			if captured && (hasGoto || line >= litLine) {
+				keepLocals{t: t, into: written}.set(name, litUse[name])
+			}
+		}
+		gnolang.Transcribe(fd, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			if _, isLit := n.(*gnolang.FuncLitExpr); isLit {
+				return n, gnolang.TRANS_SKIP
+			}
+			switch x := n.(type) {
+			case *gnolang.AssignStmt:
+				if x.Op != gnolang.DEFINE {
+					for _, l := range x.Lhs {
+						noteOuterWrite(rootName(l), x.GetSpan().Pos.Line)
+					}
+				}
+			case *gnolang.IncDecStmt:
+				noteOuterWrite(rootName(x.X), x.GetSpan().Pos.Line)
+			case *gnolang.RangeStmt:
+				if x.Op == gnolang.ASSIGN {
+					noteOuterWrite(rootName(x.Key), x.GetSpan().Pos.Line)
+					noteOuterWrite(rootName(x.Value), x.GetSpan().Pos.Line)
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
 	// A package-level variable already has a location -- its field on
 	// the package's state object -- so nothing here may box one. Three
 	// branches reached this map and only one checked, which cost two

@@ -1035,6 +1035,7 @@ func (t *translator) typeDecl(td *gnolang.TypeDecl) {
 	fmt.Fprintf(t.out, "\n// %s: heap fields for *%s, an ADT for %s by value\n", name, name, name)
 
 	var adt, decls []string
+	blankCount := 0
 	for _, f := range st.Fields {
 		fname := string(f.Name)
 		if fname == "" {
@@ -1043,6 +1044,7 @@ func (t *translator) typeDecl(td *gnolang.TypeDecl) {
 			// sets it is refused for a field nobody declared.
 			fname = embeddedName(f.Type)
 		}
+		fname = structFieldName(fname, &blankCount)
 		key := name + "_" + fname
 		var vt string
 		// A field held as a heap object is never copied as a value, so a
@@ -1916,16 +1918,20 @@ func (t *translator) noteNameCollisions(files []*gnolang.FileNode, tis []*typeIn
 				}
 			case *gnolang.ValueDecl:
 				// Only a function value is called by its own name; any
-				// other variable lives in a global field under another name.
+				// other variable lives under glob_<name>.
 				for _, n := range d.NameExprs {
-					obj := t.ti.pkgVars[string(n.Name)]
+					vname := string(n.Name)
+					if !d.Const && vname != "" && vname != "_" {
+						note("glob_"+ident(vname), "package variable "+vname, n.GetSpan())
+					}
+					obj := t.ti.pkgVars[vname]
 					if obj == nil {
 						continue
 					}
 					if _, isFunc := obj.Type().Underlying().(*types.Signature); !isFunc {
 						continue
 					}
-					note(ident(string(n.Name)), "variable "+string(n.Name), d.GetSpan())
+					note(ident(vname), "variable "+vname, d.GetSpan())
 				}
 			}
 		}

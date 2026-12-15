@@ -94,3 +94,33 @@ func TestStartAndPollJob(t *testing.T) {
 	}
 	t.Fatal("background job did not finish in time")
 }
+
+func TestBlindR4_MCPHardening(t *testing.T) {
+	deny := loadDenyPatterns()
+	bypasses := []string{
+		`s\udo --version`,
+		`'su'do --version`,
+		`rm  -rf /tmp/foo`,
+		`rm -fr /`,
+		`rm -r -f /`,
+		`git  push --force`,
+		`git push -f origin main`,
+		`/usr/bin/sudo echo hi`,
+	}
+	for _, cmd := range bypasses {
+		if err := checkCommandPolicy(cmd, deny); err == nil {
+			t.Errorf("checkCommandPolicy failed to block bypass %q", cmd)
+		}
+	}
+
+	// Verify gnoprove_verify and gnoprove_init_spec do not advertise readOnlyHint: true.
+	for _, schema := range toolSchemas() {
+		name, _ := schema["name"].(string)
+		if name == "gnoprove_verify" || name == "gnoprove_init_spec" {
+			ann, _ := schema["annotations"].(map[string]any)
+			if ro, _ := ann["readOnlyHint"].(bool); ro {
+				t.Errorf("tool %s can write files but advertises readOnlyHint: true", name)
+			}
+		}
+	}
+}

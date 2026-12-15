@@ -43,6 +43,7 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 	var name string
 	var args []string
 	iterGlobal := ""
+	var methodExprValRecv types.Type // (*T).M(p) where M has value receiver T -> deref p with nil check
 
 	switch fn := call.Func.(type) {
 	case *gnolang.NameExpr:
@@ -120,12 +121,18 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 				}
 			}
 		} else if t.ti.denotesType(fn.X.GetSpan()) {
-			// A method expression, T.M(recv): the receiver is the first
-			// argument, not a base expression to evaluate.
-			recv := t.typeNameOf(t.ti.at(fn.X.GetSpan()))
+			// A method expression, T.M(recv) or (*T).M(recv): the receiver is
+			// the first argument, not a base expression to evaluate.
+			exprTyp := t.ti.at(fn.X.GetSpan())
+			recv := t.typeNameOf(exprTyp)
 			if m := t.ti.methodOf(fn.GetSpan(), string(fn.Sel)); m != nil {
 				if sig, ok := m.Type().(*types.Signature); ok && sig.Recv() != nil {
 					recv = t.typeNameOf(sig.Recv().Type())
+					// (*T).M(p) calling a value-receiver method (t T) M()
+					// dereferences p before the call (panics if p == nil).
+					if isPointer(exprTyp) && !isPointer(sig.Recv().Type()) {
+						methodExprValRecv = sig.Recv().Type()
+					}
 				}
 			}
 			if recv == "" {
@@ -367,6 +374,33 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			}
 			args = append(args, t.callArg(a, t.paramContract[name][i], t.paramCtx[name][i], iterGlobal, pre, indent))
 			t.litCtxVals = nil
+		}
+	}
+	if methodExprValRecv != nil && argBase < len(args) {
+		var recvArg gnolang.Expr
+		if len(call.Args) > 0 {
+			recvArg = call.Args[0]
+		}
+		if t.nopanicOn() {
+			t.nopanicNilGuard(recvArg, args[argBase], pre, indent)
+		}
+		obj := t.objModelAt(methodExprValRecv)
+		if !(obj != nil && obj.opaque) && !t.assumedRefRecv[name] {
+			if isStructValue(methodExprValRecv) && !(t.frameMode() && isRuntimeRealmType(methodExprValRecv)) {
+				v, ok := t.derefToValue(args[argBase], methodExprValRecv)
+				if !ok {
+					t.errorf(call.GetSpan(), "method expression (*%s) calling value-receiver method needs the struct as a value, which this cannot build", t.typeNameOf(methodExprValRecv))
+					return "", nil, false
+				}
+				args[argBase] = v
+			} else if !types.IsInterface(methodExprValRecv) {
+				field := ptrField(t.viperOf(methodExprValRecv))
+				if field == "" {
+					t.errorf(call.GetSpan(), "method expression with value receiver %s reached through a pointer whose cell this cannot read", t.typeNameOf(methodExprValRecv))
+					return "", nil, false
+				}
+				args[argBase] += "." + field
+			}
 		}
 	}
 	t.ownedAtValueCall(call, args[argBase:], pre, indent)

@@ -55,8 +55,7 @@ func undeclaredCalls(vpr string) []string {
 			continue
 		}
 		name := src[m[2]:m[3]]
-		if declared[name] || viperBuiltin[name] || seen[name] ||
-			strings.HasPrefix(name, "box") || strings.HasPrefix(name, "unbox") {
+		if declared[name] || viperBuiltin[name] || seen[name] {
 			continue
 		}
 		seen[name] = true
@@ -400,10 +399,11 @@ func undeclaredResults(vpr string) []string {
 }
 
 var (
-	reSigParams = regexp.MustCompile(`(?m)^(?:unique\s+)?(?:method|function)\s+[\w$]+\(([^)]*)\)`)
-	reParamName = regexp.MustCompile(`(\w+)\s*:`)
-	reTopLevel  = regexp.MustCompile(`(?m)^(?:unique\s+)?(?:method|function|predicate|adt|domain|field)\s+([\w$]+)`)
+	reSigParams = regexp.MustCompile(`(?m)^(?:unique\s+)?(?:method|function|predicate)\s+([\w$]+)\(([^)]*)\)(?:\s*returns\s*\(([^)]*)\))?`)
+	reParamName = regexp.MustCompile(`([\w$]+)\s*:`)
+	reTopLevel  = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field)\s+([\w$]+)`)
 	reLocalVar  = regexp.MustCompile(`(?m)^\s+var ([\w$]+):`)
+	reLabelDecl = regexp.MustCompile(`(?m)^\s+label\s+([\w$]+)\b`)
 )
 
 // duplicateIdentifiers names everything Viper would see as declared
@@ -437,14 +437,60 @@ func duplicateIdentifiers(vpr string) []string {
 			out = append(out, m[1]+" (a local and a declaration)")
 		}
 	}
-	// A parameter counts too. r/gnoland/blog has a package-level `b`, and
-	// the prelude's own gnoRem(a, b) names one -- the duplicate cost the
-	// whole file, and this check watched locals only.
+	// A parameter or result counts too (both against top-level declarations
+	// and against duplicate parameter names in the same signature).
 	for _, m := range reSigParams.FindAllStringSubmatch(src, -1) {
-		for _, p := range reParamName.FindAllStringSubmatch(m[1], -1) {
-			if top[p[1]] > 0 && !seen[p[1]] {
-				seen[p[1]] = true
-				out = append(out, p[1]+" (a parameter and a declaration)")
+		inSig := map[string]bool{}
+		for _, part := range []string{m[2], m[3]} {
+			for _, p := range reParamName.FindAllStringSubmatch(part, -1) {
+				if inSig[p[1]] && !seen[m[1]+":"+p[1]] {
+					seen[m[1]+":"+p[1]] = true
+					out = append(out, p[1]+" (duplicate parameter in "+m[1]+")")
+				}
+				inSig[p[1]] = true
+				if top[p[1]] > 0 && !seen[p[1]] {
+					seen[p[1]] = true
+					out = append(out, p[1]+" (a parameter and a declaration)")
+				}
+			}
+		}
+	}
+	// Labels live in the same namespace as declarations, parameters, locals,
+	// and other labels of the same method.
+	heads := reHead.FindAllStringSubmatchIndex(src, -1)
+	for i, hm := range heads {
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		chunk := src[hm[0]:end]
+		mname := src[hm[4]:hm[5]]
+		scope := map[string]bool{}
+		if sm := reSigParams.FindStringSubmatch(chunk); sm != nil {
+			for _, part := range []string{sm[2], sm[3]} {
+				for _, p := range reParamName.FindAllStringSubmatch(part, -1) {
+					scope[p[1]] = true
+				}
+			}
+		}
+		for _, lv := range reLocalVar.FindAllStringSubmatch(chunk, -1) {
+			scope[lv[1]] = true
+		}
+		lblSeen := map[string]bool{}
+		for _, lm := range reLabelDecl.FindAllStringSubmatch(chunk, -1) {
+			lbl := lm[1]
+			if lblSeen[lbl] && !seen["lbl:"+mname+":"+lbl] {
+				seen["lbl:"+mname+":"+lbl] = true
+				out = append(out, lbl+" (duplicate label in "+mname+")")
+			}
+			lblSeen[lbl] = true
+			if top[lbl] > 0 && !seen["lbltop:"+lbl] {
+				seen["lbltop:"+lbl] = true
+				out = append(out, lbl+" (a label and a declaration)")
+			}
+			if scope[lbl] && !seen["lblscope:"+mname+":"+lbl] {
+				seen["lblscope:"+mname+":"+lbl] = true
+				out = append(out, lbl+" (a label and a parameter/local in "+mname+")")
 			}
 		}
 	}

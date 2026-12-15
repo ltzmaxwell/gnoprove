@@ -282,6 +282,10 @@ func dirImplied(dir string) []string {
 }
 
 func report(root string, check bool, z3dir, errorLog string, sweep, safety bool) int {
+	if _, err := os.Stat(root); err != nil {
+		fmt.Fprintf(os.Stderr, "gnoprove -report: %v\n", err)
+		return 1
+	}
 	var files, parsed, clean int
 	emitted := map[string]int{}
 	var funcsTotal, funcsEmitted, funcsWellFormed, taintedFiles, taintedFuncs int

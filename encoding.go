@@ -221,7 +221,20 @@ func methodName(recv, method string) string {
 	if recv == "" {
 		return ident(method)
 	}
-	return recv + "_" + ident(method)
+	return mangleNonASCII(recv) + "_" + ident(method)
+}
+
+// structFieldName mangles non-ASCII field names and numbers duplicate blank
+// `_` fields (`_`, `_1`, `_2`, ...) so Viper never sees duplicate field names.
+func structFieldName(name string, blankCount *int) string {
+	if name == "_" {
+		*blankCount++
+		if *blankCount > 1 {
+			return fmt.Sprintf("_%d", *blankCount-1)
+		}
+		return "_"
+	}
+	return mangleNonASCII(name)
 }
 
 func (t *translator) structKeyOf(typ types.Type) string {
@@ -329,15 +342,17 @@ func (t *translator) adtFor(typ types.Type) string {
 	t.structType[key] = typ
 
 	var parts []string
+	blankCount := 0
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
+		fname := structFieldName(f.Name(), &blankCount)
 		ft := t.viperOf(f.Type())
 		if ft == "" {
 			ft = "Ref"
 		}
-		_, held, cell := t.boxing(bare+"_"+f.Name(), ft)
-		t.fields[key] = append(t.fields[key], structField{f.Name(), held, cell, f.Type()})
-		parts = append(parts, fmt.Sprintf("%s: %s", destructor(key, f.Name()), held))
+		_, held, cell := t.boxing(bare+"_"+fname, ft)
+		t.fields[key] = append(t.fields[key], structField{fname, held, cell, f.Type()})
+		parts = append(parts, fmt.Sprintf("%s: %s", destructor(key, fname), held))
 	}
 	where := "declared in another package"
 	if _, anon := types.Unalias(typ).(*types.Struct); anon {
@@ -714,16 +729,18 @@ func (t *translator) heapFieldsFor(name string, typ types.Type, span gnolang.Spa
 	var b strings.Builder
 	var decls []string
 	fmt.Fprintf(&b, "// *%s, declared outside this file: its heap fields\n", name)
+	blankCount := 0
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
+		fname := structFieldName(f.Name(), &blankCount)
 		ft := t.viperOf(f.Type())
-		if _, sliced := t.heapArray[name+"_"+f.Name()]; ft == "" || sliced {
+		if _, sliced := t.heapArray[name+"_"+fname]; ft == "" || sliced {
 			ft = "Ref" // a sliced array field holds a header, as in decls.go
 		}
-		heap, held, _ := t.boxing(name+"_"+f.Name(), ft)
-		t.types[name+"_"+f.Name()] = held
-		fmt.Fprintf(&b, "field %s_%s: %s\n", name, f.Name(), heap)
-		decls = append(decls, f.Name()+": "+heap)
+		heap, held, _ := t.boxing(name+"_"+fname, ft)
+		t.types[name+"_"+fname] = held
+		fmt.Fprintf(&b, "field %s_%s: %s\n", name, fname, heap)
+		decls = append(decls, fname+": "+heap)
 	}
 	t.noteFieldShape(name, st, decls)
 	t.extern[key] = b.String()

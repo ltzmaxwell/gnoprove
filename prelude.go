@@ -489,11 +489,13 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 			ownStamps = append(ownStamps, fmt.Sprintf("  inhale rlm(%s.%s) == %s // captured at creation: the realm's own object\n", envParam, captured[i], t.ctxExpr()))
 		}
 		// Capturing &pkgvar: the env field is that pointer, so the literal's
-		// contract states which package variable it aliases (T123).
-		if loc, ok := t.refAlias[r]; ok {
+		// contract states which package variable it aliases (T123). Wrap with
+		// `unfolding ClosureEnv(fval) in` so the field read is framed, and skip
+		// boxed captures whose cell value can change after closure creation.
+		if loc, ok := t.refAlias[r]; ok && cells[r] == "" {
 			aliasEqs = append(aliasEqs,
-				"requires "+envParam+"."+captured[i]+" == "+loc,
-				"ensures  "+envParam+"."+captured[i]+" == "+loc)
+				"requires (unfolding ClosureEnv("+envParam+") in "+envParam+"."+captured[i]+" == "+loc+")",
+				"ensures  (unfolding ClosureEnv("+envParam+") in "+envParam+"."+captured[i]+" == "+loc+")")
 		}
 	}
 
@@ -1227,7 +1229,17 @@ func recvName(fd *gnolang.FuncDecl) string {
 	if n := string(fd.Recv.Name); n != "" && n != "_" {
 		return ident(n)
 	}
-	return "recv"
+	used := map[string]bool{}
+	for _, f := range append(append(gnolang.FieldTypeExprs{}, fd.Type.Params...), fd.Type.Results...) {
+		if f.Name != "" && f.Name != "_" {
+			used[ident(string(f.Name))] = true
+		}
+	}
+	cand := "recv"
+	for k := 2; used[cand]; k++ {
+		cand = fmt.Sprintf("recv_%d", k)
+	}
+	return cand
 }
 
 // intPreludeMark is where intPrelude goes once the rows the program uses are known.

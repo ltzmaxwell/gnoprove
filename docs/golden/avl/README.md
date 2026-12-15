@@ -490,14 +490,14 @@ before the file.
 
 ```sh
 GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/avl.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_balance_norotate.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_get_height.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_recursion.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_get_wrong_answer.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_get_writes_value.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_set_drop.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/broken_set_wrong_side.gno
-GNOPROVE_CACHE=off ./gnoprove -verify docs/golden/avl/notproved_sizepanic.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_balance_norotate.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_get_height.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_recursion.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_get_wrong_answer.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_get_writes_value.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_set_drop.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/broken_set_wrong_side.gno
+GNOPROVE_CACHE=off ./gnoprove -verify -vacuity docs/golden/avl/notproved_sizepanic.gno
 GNOPROVE_CACHE=off ./gnoprove -oracle docs/golden/avl/avl.gno
 GNOPROVE_CACHE=off ./gnoprove -cert docs/golden/avl/certificate.json -pkgpath gno.land/p/nt/avl/v0 -excerpt docs/golden/avl/avl.gno
 GNOPROVE_CACHE=off ./gnoprove -recheck docs/golden/avl/certificate.json docs/golden/avl/avl.gno

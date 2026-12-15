@@ -98,6 +98,8 @@ func (s *lspServer) run() int {
 	}
 }
 
+const maxLSPMessageBytes = 16 << 20 // 16 MiB cap prevents OOM/makeslice panic on malformed Content-Length
+
 func readLSPMessage(r *bufio.Reader) ([]byte, error) {
 	contentLen := -1
 	for {
@@ -111,13 +113,17 @@ func readLSPMessage(r *bufio.Reader) ([]byte, error) {
 		}
 		if k, v, ok := strings.Cut(line, ":"); ok && strings.EqualFold(strings.TrimSpace(k), "Content-Length") {
 			n, err := strconv.Atoi(strings.TrimSpace(v))
-			if err == nil {
-				contentLen = n
+			if err != nil || n < 0 {
+				return nil, fmt.Errorf("invalid Content-Length header")
 			}
+			contentLen = n
 		}
 	}
 	if contentLen < 0 {
 		return nil, fmt.Errorf("missing Content-Length header")
+	}
+	if contentLen > maxLSPMessageBytes {
+		return nil, fmt.Errorf("Content-Length %d exceeds limit %d", contentLen, maxLSPMessageBytes)
 	}
 	buf := make([]byte, contentLen)
 	if _, err := io.ReadFull(r, buf); err != nil {
