@@ -518,6 +518,9 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 		incrementalMode = origIncremental
 		composedSpeclib = origComposed
 	}()
+	origConfigMode := configMode
+	configMode = true
+	defer func() { configMode = origConfigMode }()
 
 	vprTmpDir, err := os.MkdirTemp("", "gnoprove-config-*")
 	if err != nil {
@@ -543,6 +546,7 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 	}
 
 	passedTarget := map[string]bool{}
+	strictTarget := map[string]bool{}
 	for i, rt := range targets {
 		if !structured {
 			if i > 0 {
@@ -552,14 +556,21 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 		}
 		// Never verify a dependent target against an unverified dependency!
 		var failedDep string
+		var failedReason string
 		for _, dep := range rt.DependsOn {
 			if !passedTarget[dep] {
 				failedDep = dep
+				failedReason = fmt.Sprintf("dependency %q failed verification; skipping %q so unverified contracts are never assumed", dep, rt.Name)
+				break
+			}
+			if rt.StrictAI && !strictTarget[dep] {
+				failedDep = dep
+				failedReason = fmt.Sprintf("dependency %q did not verify under strict_ai = true; skipping strict_ai target %q", dep, rt.Name)
 				break
 			}
 		}
 		if failedDep != "" {
-			msg := fmt.Sprintf("dependency %q failed verification; skipping %q so unverified contracts are never assumed", failedDep, rt.Name)
+			msg := failedReason
 			if !structured {
 				fmt.Fprintf(stdout, "BLOCKED: %s\n", msg)
 			}
@@ -614,15 +625,32 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 
 		if rc == 0 {
 			passedTarget[rt.Name] = true
-			if rt.ExportSpec != "" && rt.Verify {
-				specText, serr := emitVerifiedSpec(rt.Path, rt.Specs)
-				if serr != nil {
+			if rt.StrictAI {
+				strictTarget[rt.Name] = true
+			}
+			if rt.ExportSpec != "" {
+				if err := validateExportSpecName(rt.ExportSpec); err != nil {
+					fmt.Fprintf(stderr, "gnoprove: export_spec for %s: %v\n", rt.Name, err)
+					rc = 1
+					passedTarget[rt.Name] = false
+				} else if !rt.Verify || !rt.Vacuity || rt.Safety || rt.Partial ||
+					rep.Record == nil || rep.Record.Backend != backendStatusVerified ||
+					rep.Record.Filter != "full" || rep.Record.FunctionsDropped != 0 || rep.Record.exitCode() != 0 {
+					fmt.Fprintf(stderr, "gnoprove: export_spec for %s requires full verification (-verify -vacuity, without safety or partial)\n", rt.Name)
+					rc = 1
+					passedTarget[rt.Name] = false
+				} else if specText, serr := emitVerifiedSpec(rt.Path, rt.Specs); serr != nil {
 					fmt.Fprintf(stderr, "gnoprove: export_spec for %s: %v\n", rt.Name, serr)
 					rc = 1
 					passedTarget[rt.Name] = false
 				} else {
 					dest := filepath.Join(composeDir, filepath.FromSlash(rt.ExportSpec)+".spec")
-					if merr := os.MkdirAll(filepath.Dir(dest), 0o755); merr != nil {
+					rel, rerr := filepath.Rel(composeDir, dest)
+					if rerr != nil || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+						fmt.Fprintf(stderr, "gnoprove: export_spec %q escapes compose directory\n", rt.ExportSpec)
+						rc = 1
+						passedTarget[rt.Name] = false
+					} else if merr := os.MkdirAll(filepath.Dir(dest), 0o755); merr != nil {
 						fmt.Fprintf(stderr, "gnoprove: mkdir export_spec: %v\n", merr)
 						rc = 1
 						passedTarget[rt.Name] = false
@@ -712,4 +740,14 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 	}
 	fmt.Fprintln(stdout)
 	return exitCode
+}
+
+// validateExportSpecName rejects empty, absolute, backslash, or parent-traversing
+// export_spec module names (same discipline as speclib.go).
+func validateExportSpecName(name string) error {
+	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") ||
+		strings.Contains(name, "..") || filepath.IsAbs(name) {
+		return fmt.Errorf("%q is not a valid export_spec module name", name)
+	}
+	return nil
 }

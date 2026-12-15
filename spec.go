@@ -230,6 +230,7 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 				}
 			}
 			t.callbackOf[param] = contract
+			t.noteSpecCall(ident(contract))
 			if len(ctx) > 0 {
 				t.callbackCtx[param] = ctx
 			}
@@ -2523,8 +2524,11 @@ func accNotice(path string) string {
 var predDeclRe = regexp.MustCompile(`(?m)^predicate (\w+)\(`)
 
 // entryRequires lists each translated entry's author-written requires and
-// preserves clauses, from the source as written (the sugar), except those
-// that only ask for permission: the separation premise already names those.
+// preserves clauses, from the source as written (the sugar) plus any attached
+// sidecar -spec files, except those that only ask for permission: the
+// separation premise already names those. A bodied predicate whose body holds
+// non-permission constraints (e.g. `predicate Impossible() { false }`) is NOT
+// hidden as permission-only.
 func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 	entries := map[string]bool{}
 	for _, m := range append(slices.Clone(t.emitted), t.assumed...) {
@@ -2532,16 +2536,41 @@ func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 			entries[g] = true
 		}
 	}
+	bodiedBodies := map[string]string{}
+	for _, pd := range bodiedPredicateDecls(vpr) {
+		bodiedBodies[pd.name] = pd.body
+	}
 	preds := map[string]bool{}
 	for _, m := range predDeclRe.FindAllStringSubmatch(vpr, -1) {
-		preds[m[1]] = true
+		name := m[1]
+		if body, bodied := bodiedBodies[name]; !bodied || permissionOnly(body, nil) {
+			preds[name] = true
+		}
+	}
+	// Fixed-point: a bodied predicate whose body is purely acc(...) and other
+	// permission-only predicates (e.g. `acc(x.a) && Tree(x.t)`) also counts.
+	for changed := true; changed; {
+		changed = false
+		for name, body := range bodiedBodies {
+			if !preds[name] && permissionOnly(body, preds) {
+				preds[name] = true
+				changed = true
+			}
+		}
+	}
+	allPaths := append([]string{}, paths...)
+	for _, sp := range splitSpecList(sidecarSpecFlag) {
+		if !slices.Contains(allPaths, sp) {
+			allPaths = append(allPaths, sp)
+		}
 	}
 	out := []certRequire{}
-	for _, p := range paths {
+	for _, p := range allPaths {
 		src, err := os.ReadFile(p)
 		if err != nil {
 			continue
 		}
+		src = normalizeSpecCommentPrefix(src)
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, p, src, parser.SkipObjectResolution)
 		if err != nil {
@@ -2554,9 +2583,9 @@ func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 				continue
 			}
 			for _, c := range authorClauses(lines, fset.Position(fd.Pos()).Line) {
-				kw, rest, _ := strings.Cut(c, " ")
+				kw, rest := splitLeadingWord(c)
 				if kw == "raw" {
-					kw, rest, _ = strings.Cut(strings.TrimSpace(rest), " ")
+					kw, rest = splitLeadingWord(rest)
 				}
 				clause := stripClauseComment(strings.TrimSpace(rest))
 				if (kw != "requires" && kw != "preserves") || clause == "" {
@@ -2573,7 +2602,10 @@ func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 					}
 					clause += " -- assumed at entry:" + strings.TrimRight(why, " ")
 				}
-				out = append(out, certRequire{Func: astDisplayName(fd), Clause: clause})
+				cr := certRequire{Func: astDisplayName(fd), Clause: clause}
+				if !slices.Contains(out, cr) {
+					out = append(out, cr)
+				}
 			}
 		}
 	}
@@ -2591,6 +2623,16 @@ func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Func < out[j].Func })
 	return out
+}
+
+// splitLeadingWord splits s into its first whitespace-delimited token and the trimmed remainder.
+func splitLeadingWord(s string) (string, string) {
+	s = strings.TrimSpace(s)
+	i := strings.IndexAny(s, " \t\r\n")
+	if i < 0 {
+		return s, ""
+	}
+	return s[:i], strings.TrimSpace(s[i:])
 }
 
 // astDisplayName is gnoDisplayName for a go/ast declaration.

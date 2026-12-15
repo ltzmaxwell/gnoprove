@@ -161,7 +161,7 @@ func ghostCallName(decl string) string {
 		}
 		body = rest
 	}
-	for _, kw := range []string{"assume pure func ", "assume func ", "pure func ", "predicate "} {
+	for _, kw := range []string{"assume pure func ", "assume func ", "pure func ", "predicate ", "contract "} {
 		rest, ok := strings.CutPrefix(body, kw)
 		if !ok {
 			continue

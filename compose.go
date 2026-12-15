@@ -165,6 +165,7 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 			}
 
 			var reqs, enss []string
+			droppedReq := false
 			for _, cl := range clauses {
 				cl = strings.TrimSpace(cl)
 				var kind, body string
@@ -177,6 +178,9 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 					continue
 				}
 				if mentionsPkgPrivate(body, pkgVars, paramNames) {
+					if kind == "requires" {
+						droppedReq = true
+					}
 					continue
 				}
 				if kind == "requires" {
@@ -184,6 +188,12 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 				} else {
 					enss = append(enss, body)
 				}
+			}
+			// Never keep postconditions after dropping an unexportable
+			// precondition: weakening `requires` without weakening `ensures`
+			// produces an unsound assumed contract for callers.
+			if droppedReq {
+				enss = nil
 			}
 			if len(reqs) == 0 && len(enss) == 0 {
 				enss = []string{"true"}

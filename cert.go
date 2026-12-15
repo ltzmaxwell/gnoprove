@@ -365,6 +365,27 @@ func specArgDigest(val string) string {
 	return "<local>@sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 
+// certBoolFlag reports whether a boolean CLI flag (e.g. -check-overflow,
+// -check-overflow=true, --strict-ai) was enabled in args, without misreading a
+// following flag token as its value.
+func certBoolFlag(args []string, target string) bool {
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		name, val, eq := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if name != target {
+			continue
+		}
+		if !eq {
+			return true
+		}
+		v := strings.ToLower(strings.TrimSpace(val))
+		return v == "true" || v == "1" || v == "t" || v == "yes"
+	}
+	return false
+}
+
 func certArgValue(args []string, target string) (string, bool) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -378,7 +399,7 @@ func certArgValue(args []string, target string) (string, bool) {
 		if eq {
 			return val, true
 		}
-		if i+1 < len(args) {
+		if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 			return args[i+1], true
 		}
 		return "true", true
@@ -620,6 +641,10 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		fmt.Printf("SPECLIB DIFFERS: certificate was produced without -speclib, but -speclib=%s was given\n", gotLib)
 		return 1
 	}
+	if want.Schema == certSchema && hasWantLib && !strings.HasPrefix(wantLib, "<local>@sha256:") && want.Package.SpeclibHash == "" {
+		fmt.Printf("SPECLIB DIFFERS: v2 certificate records -speclib=%s without speclibHash\n", wantLib)
+		return 1
+	}
 	if want.Package.SpeclibHash != "" {
 		curLib := strings.TrimSpace(userSpeclib)
 		if curLib == "" {
@@ -631,14 +656,19 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 			return 1
 		}
 	}
-	if v, ok := certArgValue(want.Prover.Args, "check-overflow"); ok && v == "true" {
+	if certBoolFlag(want.Prover.Args, "check-overflow") {
 		checkOverflow = true
 	}
-	if v, ok := certArgValue(want.Prover.Args, "auto-fold"); ok && v == "true" {
+	if certBoolFlag(want.Prover.Args, "auto-fold") {
 		autoFold = true
 	}
-	if v, ok := certArgValue(want.Prover.Args, "auto-frame"); ok && v == "true" {
+	if certBoolFlag(want.Prover.Args, "auto-frame") {
 		autoFrame = true
+	}
+	wantStrictAI := certBoolFlag(want.Prover.Args, "strict-ai") || certBoolFlag(want.Prover.Args, "audit")
+	if want.Schema != certSchema && wantStrictAI {
+		fmt.Printf("SCHEMA DIFFERS: %s predates -strict-ai/-audit and cannot claim strict-ai\n", want.Schema)
+		return 1
 	}
 
 	paths, err := inputFiles(input)
@@ -671,6 +701,14 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	wantSafety := strings.Contains(want.Package.Scope, "safety-only")
 	vpr, t, err := translatePackage(paths, wantSafety)
 	check(err)
+	if wantStrictAI {
+		if viols := checkStrictAI(paths, t, partial); len(viols) > 0 {
+			for _, v := range viols {
+				fmt.Println("STRICT-AI FAILED:", v.String())
+			}
+			return 1
+		}
+	}
 	if len(t.errs) > 0 && !partial {
 		fmt.Printf("TRANSLATION FAILED: %s\n", strings.Join(t.refusals(), "; "))
 		return 1
@@ -701,7 +739,36 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		return certExitCode(got.Result.Verdict)
 	}
 
-	if diffs := compareResults(want.Result, got.Result, skip); len(diffs) > 0 {
+	diffs := compareResults(want.Result, got.Result, skip)
+	// Enforce v2 completeness and prevent field-deletion / v1-downgrade tampering.
+	if want.Schema == certSchema {
+		if want.Result.Requires == nil && len(got.Result.Requires) > 0 {
+			diffs = append(diffs, fmt.Sprintf("requires: <omitted> -> %v", got.Result.Requires))
+		}
+		if want.Result.NopanicPremises == nil && len(got.Result.NopanicPremises) > 0 {
+			diffs = append(diffs, fmt.Sprintf("nopanicPremises: <omitted> -> %v", got.Result.NopanicPremises))
+		}
+		if want.Result.Inferred == nil && len(got.Result.Inferred) > 0 {
+			diffs = append(diffs, fmt.Sprintf("inferred: <omitted> -> %v", got.Result.Inferred))
+		}
+		if !reflect.DeepEqual(orEmpty(want.Result.PremisesLean), orEmpty(got.Result.PremisesLean)) {
+			diffs = append(diffs, fmt.Sprintf("premisesLean: %v -> %v", want.Result.PremisesLean, got.Result.PremisesLean))
+		}
+		if want.Result.Summary != got.Result.Summary {
+			diffs = append(diffs, fmt.Sprintf("summary: %q -> %q", want.Result.Summary, got.Result.Summary))
+		}
+		if len(want.Package.Files) > 0 && !reflect.DeepEqual(want.Package.Files, got.Package.Files) {
+			diffs = append(diffs, fmt.Sprintf("package.files: %v -> %v", want.Package.Files, got.Package.Files))
+		}
+		if want.Package.Coverage != got.Package.Coverage {
+			diffs = append(diffs, fmt.Sprintf("package.coverage: %q -> %q", want.Package.Coverage, got.Package.Coverage))
+		}
+	} else if len(got.Result.Premises) > 0 && len(want.Result.Premises) == 0 {
+		// In v1, `premises` was a superset of v2's `premises` (including oracle-tested ones);
+		// an empty v1 premises list when v2 finds unchecked premises indicates tampering.
+		diffs = append(diffs, fmt.Sprintf("premises (v1 downgrade check): %v -> %v", want.Result.Premises, got.Result.Premises))
+	}
+	if len(diffs) > 0 {
 		fmt.Printf("RESULT DIFFERS from %s:\n", certPath)
 		for _, d := range diffs {
 			fmt.Println("  " + d)

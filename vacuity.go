@@ -215,15 +215,120 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: af.name + " (assume)", start: start, assert: len(out) - 1})
 	}
-	// The pure functions the translator emitted: add each one's probe last,
-	// where no rewritten body can swallow it.
+	// The pure functions the translator emitted (including bodied ghost pure
+	// functions): add each one's probe last, where no rewritten body can
+	// swallow it.
 	for _, d := range pureFunctionDecls(vpr, pure) {
 		start = len(out) + 1
 		out = append(out, "method "+d.name+"$pure"+d.params)
 		out = append(out, d.requires...)
 		body(d.name)
 	}
+	// Probes for bodied predicates: an unsatisfiable predicate like
+	// `predicate Impossible() { false }` is opaque to callers until unfolded,
+	// so unfold acc(P(args)) and assert false directly.
+	for _, pd := range bodiedPredicateDecls(vpr) {
+		start = len(out) + 1
+		out = append(out, "method "+pd.name+"__vprobe_pred"+pd.params)
+		predCall := fmt.Sprintf("%s(%s)", pd.name, strings.Join(pd.paramNames, ", "))
+		out = append(out, "  requires acc("+predCall+")")
+		out = append(out, "{")
+		out = append(out, "  unfold acc("+predCall+")")
+		out = append(out, "  assert false", "}")
+		probes = append(probes, probe{name: pd.name + " (predicate)", start: start, assert: len(out) - 1})
+	}
 	return strings.Join(out, "\n"), probes
+}
+
+type bodiedPred struct {
+	name, params string
+	paramNames   []string
+	body         string
+}
+
+// bodiedPredicateDecls finds every top-level Viper `predicate Name(params) { body }`
+// declaration (excluding abstract bodiless predicates).
+func bodiedPredicateDecls(vpr string) []bodiedPred {
+	cleaned := stripViperComments(vpr)
+	isWord := func(b byte) bool {
+		return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+	}
+	topKws := []string{"method", "function", "predicate", "field", "domain", "define", "adt", "import", "axiom"}
+	var starts []int
+	depth := 0
+	for i := 0; i < len(cleaned); i++ {
+		switch cleaned[i] {
+		case '{':
+			depth++
+			continue
+		case '}':
+			if depth > 0 {
+				depth--
+			}
+			continue
+		}
+		if depth != 0 || (i > 0 && isWord(cleaned[i-1])) {
+			continue
+		}
+		for _, kw := range topKws {
+			if strings.HasPrefix(cleaned[i:], kw) {
+				end := i + len(kw)
+				if end == len(cleaned) || !isWord(cleaned[end]) {
+					starts = append(starts, i)
+					i = end - 1
+					break
+				}
+			}
+		}
+	}
+	var out []bodiedPred
+	for idx, st := range starts {
+		end := len(cleaned)
+		if idx+1 < len(starts) {
+			end = starts[idx+1]
+		}
+		chunk := strings.TrimSpace(cleaned[st:end])
+		rest, ok := cutSpecKW(chunk, "predicate")
+		if !ok || rest == "" {
+			continue
+		}
+		head, bodyText, hasBody := splitViperDeclBody(rest)
+		if !hasBody {
+			continue
+		}
+		open := strings.IndexByte(head, '(')
+		if open < 0 {
+			continue
+		}
+		closeAt := closeParen(head, open+1)
+		if closeAt <= open {
+			continue
+		}
+		name := strings.TrimSpace(head[:open])
+		if name == "" || name == "ClosureEnv" {
+			continue
+		}
+		var paramNames []string
+		valid := true
+		for _, p := range splitViperList(head[open+1 : closeAt-1]) {
+			pname, _, cut := strings.Cut(p, ":")
+			if !cut {
+				valid = false
+				break
+			}
+			paramNames = append(paramNames, strings.TrimSpace(pname))
+		}
+		if !valid {
+			continue
+		}
+		out = append(out, bodiedPred{
+			name:       name,
+			params:     head[open:closeAt],
+			paramNames: paramNames,
+			body:       strings.TrimSpace(bodyText),
+		})
+	}
+	return out
 }
 
 // splitViperList splits a comma-separated Viper parameter/return list outside
@@ -441,8 +546,16 @@ func assumedPureFunctionDecls(vpr string) []assumedPureFn {
 // its ensures vacuously and reports verified.
 func (t *translator) pureEmitted() []string {
 	var out []string
+	seen := map[string]bool{}
 	for _, name := range t.emitted {
-		if t.pure[name] {
+		if t.pure[name] && !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	for _, name := range t.ghostPure {
+		if !seen[name] {
+			seen[name] = true
 			out = append(out, name)
 		}
 	}
@@ -465,26 +578,51 @@ func pureFunctionDecls(vpr string, pure []string) []pureFn {
 	}
 	var out []pureFn
 	lines := strings.Split(vpr, "\n")
+	depth := 0
+	inBlock := false
+	updateDepth := func(l string) {
+		code := stripComment(l, &inBlock)
+		for k := 0; k < len(code); k++ {
+			switch code[k] {
+			case '{':
+				depth++
+			case '}':
+				if depth > 0 {
+					depth--
+				}
+			}
+		}
+	}
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
-		if !strings.HasPrefix(line, "function ") {
+		if depth != 0 {
+			updateDepth(line)
 			continue
 		}
-		open := strings.IndexByte(line, '(')
-		closeAt := strings.IndexByte(line, ')')
-		if open < 0 || closeAt < open {
+		trimmedLine := strings.TrimSpace(line)
+		restFn, ok := cutSpecKW(trimmedLine, "function")
+		if !ok || restFn == "" {
+			updateDepth(line)
 			continue
 		}
-		name := strings.TrimSpace(line[len("function "):open])
+		open := strings.IndexByte(restFn, '(')
+		closeAt := closeParen(restFn, open+1)
+		if open < 0 || closeAt <= open {
+			updateDepth(line)
+			continue
+		}
+		name := strings.TrimSpace(restFn[:open])
 		if !in[name] {
+			updateDepth(line)
 			continue
 		}
-		d := pureFn{name: name, params: line[open : closeAt+1]}
+		updateDepth(line)
+		d := pureFn{name: name, params: restFn[open:closeAt]}
 		keep := false
 		for j := i + 1; j < len(lines); j++ {
 			next := lines[j]
 			trimmed := strings.TrimSpace(next)
-			if strings.HasPrefix(trimmed, "{") || startsDeclaration(next) {
+			if strings.HasPrefix(trimmed, "{") || startsDeclaration(next) || (depth == 0 && startsTopViperKeyword(trimmed)) {
 				i = j - 1
 				break
 			}
@@ -499,6 +637,7 @@ func pureFunctionDecls(vpr string, pure []string) []pureFn {
 					d.requires = append(d.requires, next)
 				}
 			}
+			updateDepth(next)
 			i = j
 		}
 		out = append(out, d)
@@ -1120,6 +1259,7 @@ func reportNopanicIf(t *translator, vac []string, n int, why string) int {
 		}
 		fmt.Fprintf(vacuityOut, "VACUOUS (NOPANIC IF): %d of %d conditions cannot hold under their requires, so the claim promises nothing: %s\n",
 			len(vac), n, strings.Join(names, ", "))
+		return 1
 	}
 	if n == 0 || len(vac) == 0 {
 		if n > 0 {

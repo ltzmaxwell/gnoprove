@@ -557,6 +557,13 @@ func (t *translator) ghostFunction(src string) string {
 
 	// A bodiless function's postconditions are taken on trust: a premise,
 	// but only one the proof reaches (listed once every body is translated).
+	// A bodied ghost pure func must still be probed by vacuity so `requires false`
+	// cannot slip through.
+	if body != "" {
+		if !slices.Contains(t.ghostPure, ident(name)) {
+			t.ghostPure = append(t.ghostPure, ident(name))
+		}
+	}
 	if body == "" && slices.ContainsFunc(clauses, func(c string) bool { return strings.HasPrefix(c, "ensures") }) {
 		t.noteUserAssumedDecl("bodiless pure func " + name)
 		if pureOracleRuns(src) {

@@ -430,6 +430,9 @@ func main() {
 		os.Exit(2)
 	}
 
+	emitSpecMode = *emitSpecOut != ""
+	reportMDMode = *reportMD != ""
+	reproMode = *repro || *reproRun
 	rep, rc := runSingleTarget(singleTargetOpts{
 		input:          flag.Arg(0),
 		out:            *out,
