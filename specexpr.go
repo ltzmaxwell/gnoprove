@@ -1529,8 +1529,9 @@ func (s *specTrans) structFieldsAccess(arg *ast.StarExpr, baseText string, elem 
 	if inner, ok := arg.X.(*ast.SelectorExpr); ok {
 		terms = append(terms, s.framingTerms(inner, perm)...)
 	}
-	for _, sf := range s.t.fields[sname] {
-		if sf.name == "_" {
+	st, _ := nonNil(elem).(*types.Struct)
+	for i, sf := range s.t.fields[sname] {
+		if sf.name == "_" || (st != nil && i < st.NumFields() && st.Field(i).Name() == "_") {
 			terms = append(terms, accTerm(baseText+"."+sname+"_"+sf.name, perm))
 			continue
 		}
@@ -1610,7 +1611,7 @@ func (s *specTrans) index(x *ast.IndexExpr) string {
 	// says the same thing the code does rather than assuming the key.
 	if isMapType(base) {
 		field := s.t.mapField(base)
-		zero := s.t.zeroFor(s.t.viperOf(base.Underlying().(*types.Map).Elem()))
+		zero := s.t.zeroOfType(base.Underlying().(*types.Map).Elem())
 		if field == "" || zero == "" {
 			return s.fail("a map with this key or value type is not in the ghost language")
 		}

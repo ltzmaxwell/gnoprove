@@ -561,10 +561,8 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				// across a goto back-edge).
 				if !vd.Const && i >= len(vd.Values) && vd.Type != nil &&
 					!isSliceType(vdGo) && !isMapType(vdGo) && t.arrayLenOfExpr(vd.Type) < 0 {
-					if isStructValue(vdGo) {
-						if zero := t.zeroFor(typ); zero != "" {
-							fmt.Fprintf(&b, "%s%s := %s\n", indent, target, zero)
-						}
+					if zero := t.zeroOfType(vdGo); zero != "" {
+						fmt.Fprintf(&b, "%s%s := %s\n", indent, target, zero)
 					} else if zero := zeroValue(typ); zero != "" {
 						fmt.Fprintf(&b, "%s%s := %s\n", indent, target, zero)
 					}
@@ -3117,10 +3115,15 @@ func (t *translator) refuseWholeArrayAssign(fd *gnolang.FuncDecl) {
 		return n, gnolang.TRANS_CONTINUE
 	})
 	for _, x := range assigns {
-		if x.Op != gnolang.ASSIGN {
+		if x.Op != gnolang.ASSIGN && x.Op != gnolang.DEFINE {
 			continue
 		}
 		for _, l := range x.Lhs {
+			// In a multi-value `:=` redefinition (`a, y := f()`), an already-in-scope
+			// LHS variable is overwritten just like `=`.
+			if x.Op == gnolang.DEFINE && !t.ti.redefines(l.GetSpan()) {
+				continue
+			}
 			typ := t.ti.at(l.GetSpan())
 			if isStructValue(typ) && t.detachesField(typ, map[types.Type]bool{}) {
 				t.errorf(x.GetSpan(), addrMsg)

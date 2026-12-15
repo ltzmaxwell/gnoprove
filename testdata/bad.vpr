@@ -7845,35 +7845,6 @@ method badFour() returns (res0: Seq[Int], res1: Int)
   res1 := 3
 }
 
-method redefineAliasWrong() returns (res: Int)
-  ensures res == 1
-{
-  var a_c: Ref
-  var tmp928: Ref
-  var s: Ref
-  var tmp929: Seq[Int]
-  var x: Int
-  a_c := new(slice_arr, slice_off, slice_len, slice_cap)
-  a_c.slice_off := 0
-  a_c.slice_len := 4
-  a_c.slice_cap := 4
-  inhale forall q927: Int :: { aloc(a_c.slice_arr, q927) } 0 <= q927 && q927 < 4 ==> acc(aloc(a_c.slice_arr, q927).elem_Int)
-  inhale forall q927: Int :: { aloc(a_c.slice_arr, q927) } 0 <= q927 && q927 < 4 ==> aloc(a_c.slice_arr, q927).elem_Int == 0
-  tmp928 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp928.slice_arr := a_c.slice_arr
-  tmp928.slice_off := a_c.slice_off + 0
-  tmp928.slice_len := a_c.slice_len - 0
-  tmp928.slice_cap := a_c.slice_cap - 0
-  inhale !isNilSlice(tmp928)
-  s := tmp928
-  aloc(s.slice_arr, s.slice_off + 0).elem_Int := 1
-  tmp929, x := badFour()
-  exhale forall q930: Int :: { aloc(a_c.slice_arr, q930) } a_c.slice_off <= q930 && q930 < a_c.slice_off + 4 ==> acc(aloc(a_c.slice_arr, q930).elem_Int)
-  inhale forall q930: Int :: { aloc(a_c.slice_arr, q930) } a_c.slice_off <= q930 && q930 < a_c.slice_off + 4 ==> acc(aloc(a_c.slice_arr, q930).elem_Int) && aloc(a_c.slice_arr, q930).elem_Int == tmp929[q930 - a_c.slice_off]
-  inhale inI64(aloc(s.slice_arr, s.slice_off + 0).elem_Int)
-  res := aloc(s.slice_arr, s.slice_off + 0).elem_Int
-}
-
 method badPP() returns (res0: badP_v, res1: Int)
   ensures res0.badP_v_n == 9
 {
@@ -8624,6 +8595,11 @@ method escapeRouteWrong(path: Seq[Int])
 method opaqueStateWrong(tok: Ref)
   requires has(globals().glob_tokenReg, Seq(120))
   ensures grc20_Token_GetName_opaque1035(tok) == old(grc20_Token_GetName_opaque1036(tok))
+
+// redefineAliasWrong: not translated: its contract below is ASSUMED, not checked
+method redefineAliasWrong()
+  returns (res: Int)
+  ensures res == 1
 
 // capturedWrong: not translated: its contract below is ASSUMED, not checked
 method capturedWrong()

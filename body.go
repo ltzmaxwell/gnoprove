@@ -729,7 +729,13 @@ func (t *translator) defineBoxedStruct(b *strings.Builder, indent, name, key str
 	fields := t.fields[key]
 	values := make([]string, len(fields))
 	for i, f := range fields {
-		values[i] = zeroValue(f.viper)
+		if values[i] = t.fieldZero(f); values[i] == "" {
+			values[i] = zeroValue(f.viper)
+		}
+		if values[i] == "" {
+			t.errorf(gnolang.Span{}, "zero-initializing addressed struct %s is unsupported: no zero value for field %s", key, f.name)
+			return
+		}
 	}
 	switch rhs := init.(type) {
 	case nil:

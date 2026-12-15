@@ -1810,6 +1810,13 @@ func (t *translator) pureFunc(fd *gnolang.FuncDecl, params, results, contract []
 	var pre []string
 	t.pureOverflow = nil
 	body := t.expr(ret.Results[0], &pre, "")
+	if t.viperType(fd.Type.Results[0].Type) == "Ref" {
+		if rt := t.ti.at(ret.Results[0].GetSpan()); rt != nil && t.viperOf(rt) != "Ref" {
+			body = t.box(body, rt)
+		} else if lt := t.ti.at(fd.Type.Results[0].Type.GetSpan()); t.isNilRef(rt) && lt != nil && types.IsInterface(nonNil(lt)) {
+			body = t.boxPtr(body, rt)
+		}
+	}
 	pureOv := t.pureOverflow
 	t.pureOverflow = nil
 	if len(pre) > 0 {
@@ -2143,10 +2150,14 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// declared, which costs the whole file; it did so in six files of
 	// r/nt/commondao.
 	namedResult := map[string]bool{}
+	namedResultTyp := map[string]types.Type{}
 	for _, r := range fd.Type.Results {
 		if n := string(r.Name); n != "" && n != "_" {
 			isParam[n] = true
 			namedResult[n] = true
+			if r.Type != nil {
+				namedResultTyp[n] = t.ti.at(r.Type.GetSpan())
+			}
 		}
 	}
 	boxedParams, boxedStructParams := t.boxLocals(fd, isParam, nil)
@@ -2587,7 +2598,11 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// uninitialised Viper local holds.
 		seed := ident(name)
 		if namedResult[name] {
-			seed = zeroValue(t.types[name])
+			if z := t.zeroOfType(namedResultTyp[name]); z != "" {
+				seed = z
+			} else {
+				seed = zeroValue(t.types[name])
+			}
 		}
 		body += fmt.Sprintf("  var %s: Ref\n  %s := new(%s)\n  %s.%s := %s\n",
 			cell, cell, t.boxed[name], cell, t.boxed[name], seed)

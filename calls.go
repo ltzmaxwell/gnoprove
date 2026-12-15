@@ -247,8 +247,8 @@ func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent str
 	if len(call.Args) == 1 && t.ti.denotesType(call.Func.GetSpan()) {
 		from := t.viperOf(t.ti.at(call.Args[0].GetSpan()))
 		to := t.viperOf(t.ti.at(call.GetSpan()))
-		// any(p) of a nil pointer is not nil: it goes through the box below.
-		toIface := types.IsInterface(nonNil(t.ti.at(call.GetSpan()))) && isPointer(t.ti.at(call.Args[0].GetSpan()))
+		// any(p) of a nil pointer, map, or slice is not nil: it goes through boxPtr below.
+		toIface := types.IsInterface(nonNil(t.ti.at(call.GetSpan()))) && t.isNilRef(t.ti.at(call.Args[0].GetSpan()))
 		if from != "" && from == to && !toIface {
 			// A conversion the VM rejects when the value may be another
 			// realm's object: refused, not cut, in a nopanic body (row 12).

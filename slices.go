@@ -68,7 +68,7 @@ func (t *translator) index(x *gnolang.IndexExpr, pre *[]string, indent string) s
 			t.errorf(x.GetSpan(), "a map with this key or value type is unsupported")
 			return "0"
 		}
-		zero := t.zeroFor(t.viperOf(mapType.(*types.Map).Elem()))
+		zero := t.zeroOfType(mapType.(*types.Map).Elem())
 		if k, ok := t.mapKey(mapType, idx, x.GetSpan()); ok {
 			idx = k
 		} else {
@@ -446,9 +446,8 @@ func (t *translator) allocStruct(target, name string, values []string, indent st
 			src, hdr := "", ""
 			if i < len(values) && strings.HasPrefix(t.types[values[i]], "Seq[") {
 				src = values[i] // a literal's array value, snapshotted by literalValues
-			} else if i < len(values) && (strings.HasSuffix(values[i], "."+owner+"_"+f.name) ||
-				strings.HasSuffix(values[i], "."+destructor(name, f.name))) {
-				hdr = values[i] // a copy of another struct: Go copies its elements
+			} else if i < len(values) && values[i] != "" && values[i] != "null" && values[i] != f.viper+"()" {
+				hdr = values[i] // a copy from another heapArray header (same or different field/struct)
 			}
 			field, zero := t.arrayFieldElem(bare + "_" + f.name)
 			out = append(out, t.allocArrayField(slot, n, src, hdr, field, zero, indent)...)
@@ -609,13 +608,7 @@ func (t *translator) mapLit(x *gnolang.CompositeLitExpr, pre *[]string, indent s
 // a keyed element sets the index it names.
 func (t *translator) arrayLit(x *gnolang.CompositeLitExpr, typ *types.Array, pre *[]string, indent string) string {
 	n := int(typ.Len())
-	elemSeq := t.viperOf(typ.Elem())
-	zero := t.zeroFor(elemSeq)
-	// A nested array element's zero is N zeroes of its own element, not the
-	// empty sequence its sort alone gives ([2][2]*T{} is [Seq(nil,nil), …]).
-	if arr, ok := typ.Elem().Underlying().(*types.Array); ok && strings.HasPrefix(elemSeq, "Seq[") {
-		zero = t.arrayZero(arr, elemSeq)
-	}
+	zero := t.zeroOfType(typ.Elem())
 	if zero == "" {
 		t.errorf(x.GetSpan(), "no zero value for the elements of %s", describeLit(x))
 		return "Seq()"
@@ -701,7 +694,7 @@ func (t *translator) sliceLit(x *gnolang.CompositeLitExpr, typ *types.Slice, pre
 			n = i + 1
 		}
 	}
-	zero := t.zeroFor(t.viperOf(typ.Elem()))
+	zero := t.zeroOfType(typ.Elem())
 	if zero == "" {
 		t.errorf(x.GetSpan(), "no zero value for the elements of %s", describeLit(x))
 		return "null"
@@ -1027,9 +1020,14 @@ func (t *translator) newObject(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "new of this type is unsupported")
 		return "0"
 	}
+	zero := t.zeroOfType(ptr.Elem())
+	if zero == "" {
+		t.errorf(call.GetSpan(), "new of this type is unsupported: no zero value")
+		return "0"
+	}
 	*pre = append(*pre,
 		fmt.Sprintf("%s%s := new(%s)", indent, tmp, field),
-		fmt.Sprintf("%s%s.%s := %s", indent, tmp, field, zeroValue(t.viperOf(ptr.Elem()))))
+		fmt.Sprintf("%s%s.%s := %s", indent, tmp, field, zero))
 	*pre = append(*pre, t.stamp(tmp, indent)...)
 	return tmp
 }
@@ -1357,7 +1355,7 @@ func (t *translator) allocArrayField(slot string, n int64, src, hdr, field, zero
 func (t *translator) arrayFieldElem(key string) (field, zero string) {
 	if elem := t.heapArrayElem[key]; elem != nil {
 		if field = t.sliceElem(types.NewSlice(elem)); field != "" {
-			return field, t.zeroFor(t.viperOf(elem))
+			return field, t.zeroOfType(elem)
 		}
 	}
 	return "elem_Int", "0"
@@ -1405,7 +1403,7 @@ func (t *translator) boxArrShape(typ types.Type) (boxArr, bool) {
 	if field == "" {
 		return boxArr{}, false
 	}
-	return boxArr{n: arr.Len(), field: field, zero: t.zeroFor(t.viperOf(arr.Elem()))}, true
+	return boxArr{n: arr.Len(), field: field, zero: t.zeroOfType(arr.Elem())}, true
 }
 
 // defineBoxedArr gives a boxed array its value: a fresh buffer at its

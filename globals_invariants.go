@@ -579,8 +579,14 @@ func (t *translator) noteStructGlobals(vd *gnolang.ValueDecl) {
 		return // `var x = f()`: no written type to read it off
 	}
 	// The DECLARATION's type, not the index: the index records where an
-	// expression is used, and a declaration is not a use.
-	if v := t.viperType(vd.Type); !strings.HasSuffix(v, "_v") {
+	// expression is used, and a declaration is not a use. A package-level
+	// struct variable lives in a heap slot (globals().glob_x) and is never
+	// copied by its declaration, so check struct-ness without refuseShared.
+	if typ := t.ti.at(vd.Type.GetSpan()); typ != nil {
+		if !isStructValue(typ) || t.adtFor(typ) == "" {
+			return
+		}
+	} else if v := t.viperType(vd.Type); !strings.HasSuffix(v, "_v") {
 		return
 	}
 	for _, name := range vd.NameExprs {
@@ -2171,6 +2177,13 @@ func (t *translator) pkgVarConstInit(name string, files []*gnolang.FileNode) str
 					continue
 				}
 				if len(vd.Values) == 0 {
+					if t.ti != nil && t.ti.pkg != nil {
+						if obj, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var); ok {
+							if z := t.zeroOfType(obj.Type()); z != "" {
+								return z
+							}
+						}
+					}
 					return zeroValue(t.globals[name])
 				}
 				if i >= len(vd.Values) {

@@ -49,11 +49,9 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 	if len(x.Rhs) == 1 && len(x.Lhs) == 2 {
 		if assert, ok := x.Rhs[0].(*gnolang.TypeAssertExpr); ok {
 			vtype := t.viperType(assert.Type)
-			var zero string
-			ty := nonNil(t.ti.at(assert.Type.GetSpan()))
-			if arr, isArr := ty.(*types.Array); isArr && strings.HasPrefix(vtype, "Seq[") {
-				zero = t.arrayZero(arr, vtype)
-			} else {
+			ty := t.ti.at(assert.Type.GetSpan())
+			zero := t.zeroOfType(ty)
+			if zero == "" {
 				zero = t.zeroFor(vtype)
 			}
 			if zero == "" {
@@ -64,8 +62,19 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			writeAll(&b, pre)
 			target := t.slot(&b, indent, x.Lhs[0], vtype, x.Op == gnolang.DEFINE)
 			okName := t.slot(&b, indent, x.Lhs[1], "Bool", x.Op == gnolang.DEFINE)
-			fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, test)
-			fmt.Fprintf(&b, "%s%s := (%s ? %s : %s)\n", indent, target, okName, value, zero)
+			// Go assigns left-to-right (target before okName). When both targets
+			// may alias (e.g. `b, b = x.(bool)` or field/index targets), stage
+			// test into a fresh Bool so okName wins after target is written.
+			if target == okName || strings.Contains(target, ".") || strings.Contains(okName, ".") {
+				okTmp := t.fresh("Bool")
+				fmt.Fprintf(&b, "%svar %s: Bool\n", indent, okTmp)
+				fmt.Fprintf(&b, "%s%s := %s\n", indent, okTmp, test)
+				fmt.Fprintf(&b, "%s%s := (%s ? %s : %s)\n", indent, target, okTmp, value, zero)
+				fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, okTmp)
+			} else {
+				fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, test)
+				fmt.Fprintf(&b, "%s%s := (%s ? %s : %s)\n", indent, target, okName, value, zero)
+			}
 			t.noteRefAlias(x.Lhs[0], nil)
 			t.noteRefAlias(x.Lhs[1], nil)
 			return b.String()
@@ -92,7 +101,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			}
 			if field != "" {
 				elem := mt.(*types.Map).Elem()
-				if zero := t.zeroFor(t.viperOf(elem)); zero != "" {
+				if zero := t.zeroOfType(elem); zero != "" {
 					// The key and the map are evaluated once: asking t.expr
 					// for the whole index would hoist any call in them a
 					// second time.
@@ -102,11 +111,16 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					if !ok {
 						return b.String()
 					}
-					// Snapshot base/key when writing okName could overwrite them
-					// (e.g. `v, ok = m[ok]` or `v, s.ok = m[s.ok]`).
+					// Snapshot base/key when writing either LHS could overwrite
+					// them (e.g. `v, ok = m[ok]`, `k, ok = m[k]`, or field targets).
+					valLhs, valIsName := x.Lhs[0].(*gnolang.NameExpr)
 					okLhs, okIsName := x.Lhs[1].(*gnolang.NameExpr)
-					snapBase := !okIsName || (okLhs.Name != "_" && exprUsesName(ix.X, string(okLhs.Name)))
-					snapKey := !okIsName || (okLhs.Name != "_" && exprUsesName(ix.Index, string(okLhs.Name)))
+					snapBase := !okIsName || !valIsName ||
+						(okLhs.Name != "_" && exprUsesName(ix.X, string(okLhs.Name))) ||
+						(valLhs.Name != "_" && exprUsesName(ix.X, string(valLhs.Name)))
+					snapKey := !okIsName || !valIsName ||
+						(okLhs.Name != "_" && exprUsesName(ix.Index, string(okLhs.Name))) ||
+						(valLhs.Name != "_" && exprUsesName(ix.Index, string(valLhs.Name)))
 					if snapBase && !isConstArg(base) {
 						btmp := t.fresh("Ref")
 						pre = append(pre, fmt.Sprintf("%svar %s: Ref", indent, btmp),
@@ -124,9 +138,18 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					writeAll(&b, pre)
 					target := t.slot(&b, indent, x.Lhs[0], t.viperOf(elem), x.Op == gnolang.DEFINE)
 					okName := t.slot(&b, indent, x.Lhs[1], "Bool", x.Op == gnolang.DEFINE)
-					fmt.Fprintf(&b, "%s%s := (%s in domain(%s.%s))\n", indent, okName, key, base, field)
-					fmt.Fprintf(&b, "%s%s := (%s ? %s.%s[%s] : %s)\n",
-						indent, target, okName, base, field, key, zero)
+					if target == okName || strings.Contains(target, ".") || strings.Contains(okName, ".") {
+						okTmp := t.fresh("Bool")
+						fmt.Fprintf(&b, "%svar %s: Bool\n", indent, okTmp)
+						fmt.Fprintf(&b, "%s%s := (%s in domain(%s.%s))\n", indent, okTmp, key, base, field)
+						fmt.Fprintf(&b, "%s%s := (%s ? %s.%s[%s] : %s)\n",
+							indent, target, okTmp, base, field, key, zero)
+						fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, okTmp)
+					} else {
+						fmt.Fprintf(&b, "%s%s := (%s in domain(%s.%s))\n", indent, okName, key, base, field)
+						fmt.Fprintf(&b, "%s%s := (%s ? %s.%s[%s] : %s)\n",
+							indent, target, okName, base, field, key, zero)
+					}
 					t.noteRefAlias(x.Lhs[0], nil)
 					t.noteRefAlias(x.Lhs[1], nil)
 					return b.String()

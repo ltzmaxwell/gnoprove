@@ -1970,7 +1970,7 @@ func (t *translator) blankCanon(typ types.Type, v string) (string, bool) {
 		for i, f := range fields {
 			ft := u.Field(i).Type()
 			switch {
-			case f.name == "_":
+			case u.Field(i).Name() == "_":
 				parts[i] = t.fieldZero(f)
 			case hasBlankField(ft) && f.viper != t.viperOf(ft):
 				return "", false // held as a Ref: no value to rebuild

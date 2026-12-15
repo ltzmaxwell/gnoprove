@@ -652,7 +652,9 @@ func (t *translator) pointeeField(e gnolang.Expr) string {
 	}
 	// A struct behind the pointer IS its fields, so there is no cell. A
 	// pointer to a pointer is not that: **T has a cell holding the *T.
-	if isStructValue(ptr.Elem()) {
+	// An empty struct encoded as Ref (unitValue(), i.e. no ADT) uses a ptr_Ref
+	// cell just like new(struct{}) and var s struct{}; &s.
+	if isStructValue(ptr.Elem()) && !t.isUnitStruct(ptr.Elem()) {
 		return ""
 	}
 	return ptrField(t.viperOf(ptr.Elem()))
@@ -745,6 +747,29 @@ func (t *translator) heapFieldsFor(name string, typ types.Type, span gnolang.Spa
 	t.noteFieldShape(name, st, decls)
 	t.extern[key] = b.String()
 	t.externOrder = append(t.externOrder, key)
+}
+
+// isUnitStruct reports whether typ is an empty struct encoded as Viper Ref
+// (`unitValue()`) rather than a named ADT (`T_v`).
+func (t *translator) isUnitStruct(typ types.Type) bool {
+	return isEmptyStruct(typ) && t.adtFor(typ) == ""
+}
+
+// zeroOfType is Go's zero value for Go type typ: unitValue() for struct{},
+// arrayZero for [N]T held as a sequence, and zeroFor for everything else
+// (recursing into nested struct ADTs).
+func (t *translator) zeroOfType(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
+	if t.isUnitStruct(typ) {
+		return t.unitValue()
+	}
+	vt := t.viperOf(typ)
+	if arr, ok := nonNil(typ).Underlying().(*types.Array); ok && strings.HasPrefix(vt, "Seq[") {
+		return t.arrayZero(arr, vt)
+	}
+	return t.zeroFor(vt)
 }
 
 // zeroFor is Go's zero value. A nested struct value has no literal zero in
@@ -1130,20 +1155,40 @@ func hasPointerMethods(typ types.Type) bool {
 }
 
 // sharedField names a field of a struct that is held by value in Go but as
-// its own heap object here, because its type has pointer methods.
+// its own heap object here (because its type has pointer methods or its
+// address is taken), checking nested struct values recursively.
 func (t *translator) sharedField(typ types.Type) (field, ftype string) {
+	field, ftype, _ = t.sharedFieldRec(typ, map[types.Type]bool{})
+	return field, ftype
+}
+
+func (t *translator) sharedFieldRec(typ types.Type, seen map[types.Type]bool) (field, ftype string, ptrMethods bool) {
+	for {
+		arr, ok := nonNil(typ).Underlying().(*types.Array)
+		if !ok {
+			break
+		}
+		typ = arr.Elem()
+	}
+	if typ == nil || seen[typ] {
+		return "", "", false
+	}
+	seen[typ] = true
 	st, ok := nonNil(typ).(*types.Struct)
 	bare := structNameOfGo(typ)
 	if !ok || bare == "" {
-		return "", ""
+		return "", "", false
 	}
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
-		if t.refStruct[bare+"_"+f.Name()] != "" && hasPointerMethods(f.Type()) {
-			return f.Name(), types.TypeString(f.Type(), func(p *types.Package) string { return p.Name() })
+		if t.refStruct[bare+"_"+f.Name()] != "" {
+			return f.Name(), types.TypeString(f.Type(), func(p *types.Package) string { return p.Name() }), hasPointerMethods(f.Type())
+		}
+		if subField, subType, subPtr := t.sharedFieldRec(f.Type(), seen); subType != "" {
+			return f.Name() + "." + subField, subType, subPtr
 		}
 	}
-	return "", ""
+	return "", "", false
 }
 
 // refuseShared refuses a value use of a struct holding such a field: a copy
@@ -1156,12 +1201,17 @@ func (t *translator) refuseShared(span gnolang.Span, typ types.Type) bool {
 		}
 		typ = arr.Elem()
 	}
-	_, ftype := t.sharedField(typ)
+	_, ftype, ptrMethods := t.sharedFieldRec(typ, map[types.Type]bool{})
 	if ftype == "" {
 		return false
 	}
-	t.errorf(span, "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies",
-		structNameOfGo(typ), ftype, ftype)
+	if ptrMethods {
+		t.errorf(span, "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies",
+			structNameOfGo(typ), ftype, ftype)
+	} else {
+		t.errorf(span, "%s holds %s by value as a heap object, so it cannot be used by value: a copy would share the object Go copies",
+			structNameOfGo(typ), ftype)
+	}
 	return true
 }
 
@@ -1329,27 +1379,38 @@ func (t *translator) eachSizedField(owner string, typ types.Type, fn func(struct
 }
 
 // fieldZero is a field's Go zero value: an array field held as a sequence
-// is N zeroes of its element, not the empty sequence its sort alone gives.
+// is N zeroes of its element, struct{} is unitValue(), and nested ADTs build
+// recursively.
 func (t *translator) fieldZero(f structField) string {
-	if f.goTyp != nil && strings.HasPrefix(f.viper, "Seq[") {
-		if arr, ok := f.goTyp.Underlying().(*types.Array); ok {
-			return t.arrayZero(arr, f.viper)
+	if f.goTyp != nil {
+		if t.isUnitStruct(f.goTyp) {
+			return t.unitValue()
+		}
+		if strings.HasPrefix(f.viper, "Seq[") {
+			if arr, ok := f.goTyp.Underlying().(*types.Array); ok {
+				return t.arrayZero(arr, f.viper)
+			}
 		}
 	}
 	return t.zeroFor(f.viper)
 }
 
 // arrayZero is [N]T{} in the sequence sort seq: N zeroes of its element
-// sort (null for a Ref element), through arrayConst past longArray.
+// sort (null for a Ref element, unitValue() for struct{}), through arrayConst
+// past longArray.
 func (t *translator) arrayZero(arr *types.Array, seq string) string {
 	elem, ok := strings.CutPrefix(seq, "Seq[")
 	if !ok || !strings.HasSuffix(elem, "]") {
 		return ""
 	}
 	elem = strings.TrimSuffix(elem, "]")
-	zero := t.zeroFor(elem)
-	if inner, ok := arr.Elem().Underlying().(*types.Array); ok && strings.HasPrefix(elem, "Seq[") {
+	var zero string
+	if t.isUnitStruct(arr.Elem()) {
+		zero = t.unitValue()
+	} else if inner, ok := arr.Elem().Underlying().(*types.Array); ok && strings.HasPrefix(elem, "Seq[") {
 		zero = t.arrayZero(inner, elem)
+	} else {
+		zero = t.zeroFor(elem)
 	}
 	if zero == "" {
 		return ""

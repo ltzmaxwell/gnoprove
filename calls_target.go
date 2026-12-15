@@ -1012,11 +1012,21 @@ func (t *translator) box(value string, typ types.Type) string {
 		return value // the frame model's realm value is already a Ref
 	}
 	if !isStructValue(typ) {
+		if isUntypedNil(typ) {
+			return value
+		}
 		if op := t.basicBox(typ); op != "" {
 			return fmt.Sprintf("%s(%s)", op, value)
 		}
 		if op := t.arrIfaceBox(typ); op != "" {
 			return fmt.Sprintf("box_%s(%s)", op, value)
+		}
+		if op := t.generalArrBox(typ); op != "" {
+			return fmt.Sprintf("box_%s(%s)", op, value)
+		}
+		if vt := t.viperOf(typ); vt != "" && vt != "Ref" {
+			t.errorf(gnolang.Span{}, "boxing %s into an interface is unsupported", typ)
+			return "null"
 		}
 		return value
 	}
@@ -1180,6 +1190,36 @@ domain Box_%s {
   axiom { forall r: Ref :: {unbox_%s(r)} typeOf(r) == %d ==> |unbox_%s(r)| == %d }
 }
 `, key, name, name, vt, name, vt, vt, name, name, name, name, t.tagOf(key), name, t.tagOf(key), name, arr.Len())
+		t.externOrder = append(t.externOrder, k)
+	}
+	return name
+}
+
+// generalArrBox declares an injective box/unbox bridge for non-float [N]T
+// arrays (N <= 64) stored in an interface so `var a any = [2]int{1, 2}`
+// produces a properly typed Ref rather than a bare Seq[Int].
+func (t *translator) generalArrBox(typ types.Type) string {
+	arr, ok := nonNil(typ).Underlying().(*types.Array)
+	if !ok || hasFloat(typ) || arr.Len() > 64 {
+		return ""
+	}
+	vt, key := t.viperOf(typ), t.tagKey(typ)
+	if !strings.HasPrefix(vt, "Seq[") || key == "" {
+		return ""
+	}
+	name := "arr_" + mangleType(key)
+	if d := t.extern["boxarr "+name]; d != "" && !strings.HasPrefix(d, "// a "+key+" by value") {
+		name = "arrX_" + strings.TrimPrefix(nilBoxName(nilBoxTypeString(typ)), "nilBox_")
+	}
+	if k := "boxarr " + name; t.extern[k] == "" {
+		t.extern[k] = fmt.Sprintf(`// a %s by value, seen as an interface: an injective bridge
+domain Box_%s {
+  function box_%s(v: %s): Ref
+  function unbox_%s(r: Ref): %s
+  axiom { forall v: %s :: {box_%s(v)} unbox_%s(box_%s(v)) == v && typeOf(box_%s(v)) == %d && box_%s(v) != null }
+  axiom { forall r: Ref :: {unbox_%s(r)} typeOf(r) == %d ==> |unbox_%s(r)| == %d }
+}
+`, key, name, name, vt, name, vt, vt, name, name, name, name, t.tagOf(key), name, name, t.tagOf(key), name, arr.Len())
 		t.externOrder = append(t.externOrder, k)
 	}
 	return name

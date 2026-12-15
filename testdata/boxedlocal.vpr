@@ -589,36 +589,6 @@ method four() returns (res0: Seq[Int], res1: Int)
   res1 := 3
 }
 
-method redefineAlias() returns (res: Int, a0: Int)
-  ensures res == 9 && a0 == 9
-{
-  var a_c: Ref
-  var tmp35: Ref
-  var s: Ref
-  var tmp36: Seq[Int]
-  var x: Int
-  a_c := new(slice_arr, slice_off, slice_len, slice_cap)
-  a_c.slice_off := 0
-  a_c.slice_len := 4
-  a_c.slice_cap := 4
-  inhale forall q34: Int :: { aloc(a_c.slice_arr, q34) } 0 <= q34 && q34 < 4 ==> acc(aloc(a_c.slice_arr, q34).elem_Int)
-  inhale forall q34: Int :: { aloc(a_c.slice_arr, q34) } 0 <= q34 && q34 < 4 ==> aloc(a_c.slice_arr, q34).elem_Int == 0
-  tmp35 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp35.slice_arr := a_c.slice_arr
-  tmp35.slice_off := a_c.slice_off + 0
-  tmp35.slice_len := a_c.slice_len - 0
-  tmp35.slice_cap := a_c.slice_cap - 0
-  s := tmp35
-  aloc(s.slice_arr, s.slice_off + 0).elem_Int := 1
-  tmp36, x := four()
-  exhale forall q37: Int :: { aloc(a_c.slice_arr, q37) } a_c.slice_off <= q37 && q37 < a_c.slice_off + 4 ==> acc(aloc(a_c.slice_arr, q37).elem_Int)
-  inhale forall q37: Int :: { aloc(a_c.slice_arr, q37) } a_c.slice_off <= q37 && q37 < a_c.slice_off + 4 ==> acc(aloc(a_c.slice_arr, q37).elem_Int) && aloc(a_c.slice_arr, q37).elem_Int == tmp36[q37 - a_c.slice_off]
-  inhale inI64(aloc(s.slice_arr, s.slice_off + 0).elem_Int)
-  res := aloc(s.slice_arr, s.slice_off + 0).elem_Int
-  inhale inI64(aloc(a_c.slice_arr, a_c.slice_off + 0).elem_Int)
-  a0 := aloc(a_c.slice_arr, a_c.slice_off + 0).elem_Int
-}
-
 method pp() returns (res0: P_v, res1: Int)
   ensures res0.P_v_n == 9
 {
@@ -679,3 +649,8 @@ method forTrue() returns (res: Int)
 // captured: not translated, so it promises nothing
 method captured()
   returns (res: Int)
+
+// redefineAlias: not translated: its contract below is ASSUMED, not checked
+method redefineAlias()
+  returns (res: Int, a0: Int)
+  ensures res == 9 && a0 == 9

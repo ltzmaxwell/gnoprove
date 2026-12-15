@@ -675,29 +675,31 @@ type branchFrame struct {
 var reHavocName = regexp.MustCompile(`^h[a-z][0-9]+$`)
 
 // mangleNonASCII rewrites any non-ASCII rune in a Gno identifier into a valid
-// ASCII Viper identifier fragment (`café` -> `caf_ue9_`, `α` -> `u_3b1_`).
+// ASCII Viper identifier fragment using a bijective `gnoU_` escape:
+//   - any literal `gnoU_` in an identifier gets an extra `_` (`gnoU__`)
+//   - any non-ASCII rune r becomes `gnoU_<hex>_` (hex never starts with `_`)
+// Thus distinct Gno identifiers (e.g. `α` vs `u_3b1_` vs `gnoU_3b1_`) never
+// collide, while pure ASCII identifiers without `gnoU_` are unchanged.
 func mangleNonASCII(name string) string {
-	ascii := true
-	for i := 0; i < len(name); i++ {
-		if name[i] >= 0x80 {
-			ascii = false
-			break
+	needsEscape := strings.Contains(name, "gnoU_")
+	if !needsEscape {
+		for i := 0; i < len(name); i++ {
+			if name[i] >= 0x80 {
+				needsEscape = true
+				break
+			}
 		}
 	}
-	if ascii {
+	if !needsEscape {
 		return name
 	}
+	escaped := strings.ReplaceAll(name, "gnoU_", "gnoU__")
 	var b strings.Builder
-	for i, r := range name {
+	for _, r := range escaped {
 		if r < 0x80 {
 			b.WriteRune(r)
 		} else {
-			if i == 0 {
-				b.WriteString("u_")
-			} else {
-				b.WriteString("_u")
-			}
-			fmt.Fprintf(&b, "%x_", r)
+			fmt.Fprintf(&b, "gnoU_%x_", r)
 		}
 	}
 	return b.String()
@@ -2813,6 +2815,14 @@ func (t *translator) typeAssertOn(base string, typeExpr gnolang.Expr, span gnola
 	if t.isNilRef(ty) {
 		if nb := t.nilBox(ty); nb != "" {
 			return t.unboxPtr(base, nb, ty), test
+		}
+	}
+	if ty != nil {
+		if op := t.arrIfaceBox(ty); op != "" {
+			return fmt.Sprintf("unbox_%s(%s)", op, base), test
+		}
+		if op := t.generalArrBox(ty); op != "" {
+			return fmt.Sprintf("unbox_%s(%s)", op, base), test
 		}
 	}
 
