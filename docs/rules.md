@@ -11,8 +11,8 @@ Contracts are Gno comments placed directly above a function or method. The code 
 | `// @ requires P` | Caller must ensure `P` holds on entry. |
 | `// @ ensures Q` | Function promises `Q` holds on return (`result` names a single return value; `old(e)` reads entry state). |
 | `// @ preserves P` | Shorthand for `requires P` **and** `ensures P`. Ideal for struct permissions and predicates. |
-| `// @ owns(x.f)` | Full read/write permission to field `x.f` (equivalent to `acc(x.f)`). |
-| `// @ reads(x.f)` | Shared read-only permission (`1/2`) to `x.f` (equivalent to `acc(x.f, 1/2)`). |
+| `// @ owns(x.f)` | Full read/write permission (`acc(x.f)`). Accepts multiple locations (`owns(a, b)`) and whole-struct pointers (`owns(*p)` frames every field of `*p`). |
+| `// @ reads(x.f)` | Shared read-only permission (`1/2`, or explicit trailing share `reads(a, b, 1/4)`). Supports multiple locations and whole-struct pointers (`reads(*p, 1/4)`). |
 | `// @ invariant I` | Package-level (margin) realm invariant: `init` establishes it, every exported/escaping entry preserves it. Indented inside a function = loop invariant. |
 | `// @ nopanic` | Function never panics and always terminates (requires `decreases` on loops/recursion). |
 | `// @ nopanic if C` | Function never panics when entry condition `C` holds. |
@@ -33,10 +33,12 @@ predicate Valid(v *Vault) {
 
 ## 2. Ergonomics: What You Do NOT Have to Write
 
-1. **`// @ preserves P`** replaces paired `requires P` + `ensures P` lines (works with nil guards like `v != nil ==> Valid(v)`).
-2. **`-auto-fold`** automatically inserts `unfold` on entry and `fold` before every `return` for bodied predicates (including `p != nil ==> P(p)` and realm-global `g != nil ==> P(g)` guards), exit `fold` for constructors (`ensures result != nil && owns(P(result))`), **and** auto-wraps direct field reads in contracts (`result == n.size`) with `unfolding ... in` so contracts need no Viper syntax. It runs *before* `selfCheck` and Silicon, so it never bypasses soundness.
-3. **Canonical Gno-native syntax**: both `// @` and `//@` are accepted; prefer `owns(...)`, `reads(...)`, `unchanged(x)`, `MaxInt64`, and `MinInt64` over raw Viper `acc(...)` or magic numbers. Type invariants (`// @ invariant T(x): E`) automatically grant permissions for all fields of `T` touched by the invariant, contract, or method body.
-3. **Automatic permission inference** infers `reads`/`owns` for pointer parameters/receivers of annotated functions **and** unexported helpers transitively called by them — so small private helpers don't need boilerplate permission annotations.
+1. **Zero-edit `.spec.gno` sidecar files (`-spec`)** keep production `.gno` files untouched (generate a starter skeleton with `gnoprove -init-spec`).
+2. **`// @ preserves P`** replaces paired `requires P` + `ensures P` lines (works with nil guards like `v != nil ==> Valid(v)` and inside `/*@ assume func @*/` / `contract` blocks).
+3. **Compact permission shorthand**: group multiple locations (`owns(a, b)`, `reads(a, b, 1/4)`, `readsAll(xs, ys, 1/4)`) and frame every field of a declared struct pointer in one call (`owns(*p)`, `reads(*p, 1/4)`).
+4. **`-auto-fold`** automatically inserts `unfold` on entry and `fold` before every `return` for bodied predicates (including `p != nil ==> P(p)` and realm-global `g != nil ==> P(g)` guards), exit `fold` for constructors (`ensures result != nil && owns(P(result))`), **and** auto-wraps direct field reads in contracts (`result == n.size`) with `unfolding ... in` so contracts need no Viper syntax. It runs *before* `selfCheck` and Silicon, so it never bypasses soundness.
+5. **Canonical Gno-native syntax**: both `// @` and `//@` are accepted; prefer `owns(...)`, `reads(...)`, `unchanged(x)`, `MaxInt64`, and `MinInt64` over raw Viper `acc(...)` or magic numbers. Type invariants (`// @ invariant T(x): E`) automatically grant permissions for all fields of `T` touched by the invariant, contract, or method body.
+6. **Automatic permission inference** infers `reads`/`owns` for pointer parameters/receivers of annotated functions **and** unexported helpers transitively called by them — so small private helpers don't need boilerplate permission annotations.
 
 ## 3. Soundness Rules: Why gnoprove Refuses Code
 
