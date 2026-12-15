@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/parser"
+	"go/token"
 	"go/types"
 	"maps"
 	"regexp"
@@ -614,13 +615,59 @@ type latchCheck struct {
 
 func (l latchCheck) upheld() bool { return len(l.latched) > 0 && len(l.offenders) == 0 }
 
+// requiresNegatedGlobal reports whether pres unconditionally requires
+// `!globals().<field>` (or `globals().<field> == false`) as a top-level
+// conjunct, rejecting disjunctions (`!executing || true`) and implications
+// (`cond ==> !executing`).
+func requiresNegatedGlobal(pres []string, field string) bool {
+	target := "globals()." + field
+	stripParens := func(s string) string {
+		s = strings.TrimSpace(s)
+		for len(s) > 1 && s[0] == '(' && parenClose(s, 0) == len(s)-1 {
+			s = strings.TrimSpace(s[1 : len(s)-1])
+		}
+		return s
+	}
+	var matchConj func(expr string) bool
+	matchConj = func(expr string) bool {
+		expr = stripParens(expr)
+		if expr == "" || conditionalTop(expr) || indexTopLevel(expr, "?") >= 0 {
+			return false
+		}
+		if parts := splitClauseAt(expr, "&&"); len(parts) > 1 {
+			for _, p := range parts {
+				if matchConj(p) {
+					return true
+				}
+			}
+			return false
+		}
+		if rest, ok := strings.CutPrefix(expr, "!"); ok {
+			return stripParens(rest) == target
+		}
+		if lhs, rhs, ok := strings.Cut(expr, "=="); ok {
+			l, r := stripParens(lhs), stripParens(rhs)
+			return (l == target && r == "false") || (l == "false" && r == target)
+		}
+		return false
+	}
+	for _, line := range pres {
+		r, ok := strings.CutPrefix(strings.TrimSpace(line), "requires ")
+		if !ok {
+			continue
+		}
+		if matchConj(r) {
+			return true
+		}
+	}
+	return false
+}
+
 // guardHolds checks one latch against what the first pass read out of
 // the emitted Viper. A full share in a precondition is a write. Locations
 // match by alias key (locKeys), as the havoc does, not by spelling.
 func (t *translator) guardHolds(guard string, methods map[string]reentrantFn, outside map[string]bool, preds map[string][]string) latchCheck {
-	// `!x` is emitted as `!(x)` once the clause has been through the
-	// ghost translator, so match the field rather than the spelling.
-	want := regexp.MustCompile(`!\s*\(?\s*globals\(\)\.` + regexp.QuoteMeta(globalField(guard)))
+	guardField := globalField(guard)
 	reach := reachableKeys(outside, preds)
 	keysOf := func(loc string) []string { return locKeys(loc, preds, map[string]bool{}) }
 	reachable := func(loc string) bool {
@@ -674,7 +721,7 @@ func (t *translator) guardHolds(guard string, methods map[string]reentrantFn, ou
 		if !t.isEntry(name) {
 			continue
 		}
-		if want.MatchString(strings.Join(f.pre, " ")) {
+		if requiresNegatedGlobal(f.pre, guardField) {
 			continue
 		}
 		l.unlatched = append(l.unlatched, gno)
@@ -1708,6 +1755,24 @@ func (t *translator) typeReaches(typ string, root types.Type, cands []types.Type
 			t.typeReaches(typ, x.Elem(), cands, seen, seenIface)
 	case *types.Chan:
 		return t.typeReaches(typ, x.Elem(), cands, seen, seenIface)
+	case *types.Signature:
+		if r := x.Recv(); r != nil && t.typeReaches(typ, r.Type(), cands, seen, seenIface) {
+			return true
+		}
+		if ps := x.Params(); ps != nil {
+			for i := 0; i < ps.Len(); i++ {
+				if t.typeReaches(typ, ps.At(i).Type(), cands, seen, seenIface) {
+					return true
+				}
+			}
+		}
+		if rs := x.Results(); rs != nil {
+			for i := 0; i < rs.Len(); i++ {
+				if t.typeReaches(typ, rs.At(i).Type(), cands, seen, seenIface) {
+					return true
+				}
+			}
+		}
 	}
 	return false
 }
@@ -1815,6 +1880,26 @@ func (t *translator) holderOf(typ string, root types.Type, where string, direct 
 		return t.holderOf(typ, x.Elem(), where, false, cands, seen, seenIface)
 	case *types.Chan:
 		return t.holderOf(typ, x.Elem(), where, false, cands, seen, seenIface)
+	case *types.Signature:
+		if r := x.Recv(); r != nil {
+			if h := t.holderOf(typ, r.Type(), where, false, cands, seen, seenIface); h != "" {
+				return h
+			}
+		}
+		if ps := x.Params(); ps != nil {
+			for i := 0; i < ps.Len(); i++ {
+				if h := t.holderOf(typ, ps.At(i).Type(), where, false, cands, seen, seenIface); h != "" {
+					return h
+				}
+			}
+		}
+		if rs := x.Results(); rs != nil {
+			for i := 0; i < rs.Len(); i++ {
+				if h := t.holderOf(typ, rs.At(i).Type(), where, false, cands, seen, seenIface); h != "" {
+					return h
+				}
+			}
+		}
 	}
 	return ""
 }
@@ -1888,10 +1973,14 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 			continue
 		}
 		names, _ := bareNames(inv.clause)
-		writer, read := "", ""
+		writer, read, exportedVar := "", "", ""
 		for _, n := range slices.Sorted(maps.Keys(names)) {
 			if _, isVar := t.ti.pkg.Scope().Lookup(n).(*types.Var); !isVar || n == inv.binder {
 				continue
+			}
+			if token.IsExported(n) {
+				exportedVar = n
+				break
 			}
 			for _, m := range slices.Sorted(maps.Keys(exportedDecl)) {
 				if t.globalWrit[m][n] || t.globalWrit[m][treeKey(n)] {
@@ -1903,6 +1992,10 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 				break
 			}
 		}
+		if exportedVar != "" {
+			refuse("it reads the exported package variable %s, which code outside the package may write at any time", exportedVar)
+			continue
+		}
 		if writer != "" {
 			refuse("it reads %s, which %s writes while owing nothing on a %s", read, writer, inv.typ)
 			continue
@@ -1910,4 +2003,423 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 		kept = append(kept, inv)
 	}
 	t.tinv.invs = kept
+}
+
+// refuseExportedGlobalInvariants refuses any package-level `// @ invariant`
+// that depends on an exported package variable: in Gno (especially p/ packages),
+// callers outside the package can overwrite exported package variables directly
+// without passing through any entry point.
+func (t *translator) refuseExportedGlobalInvariants() {
+	if len(t.invariants) == 0 || t.ti == nil || t.ti.pkg == nil {
+		return
+	}
+	for _, inv := range t.invariants {
+		names, _ := bareNames(inv)
+		for _, n := range slices.Sorted(maps.Keys(names)) {
+			if _, isVar := t.ti.pkg.Scope().Lookup(n).(*types.Var); isVar && token.IsExported(n) {
+				t.errs = append(t.errs, fmt.Sprintf("0: unsupported: the invariant `%s`, because it reads the exported package variable %s, which code outside the package may write at any time", inv, n))
+				break
+			}
+		}
+	}
+}
+
+// pkgVarConstInit returns the Viper literal for package variable g when g is
+// never written by any init() and has either no initializer (zero value) or a
+// compile-time literal initializer. Returns "" otherwise.
+func (t *translator) pkgVarConstInit(name string, files []*gnolang.FileNode) string {
+	for _, initMethod := range t.initNames {
+		if t.globalWrit[initMethod][name] || t.globalWrite[initMethod][name] || t.globalMut[initMethod][name] {
+			return ""
+		}
+	}
+	for _, fn := range files {
+		for _, d := range fn.Decls {
+			vd, ok := d.(*gnolang.ValueDecl)
+			if !ok || vd.Const {
+				continue
+			}
+			for i, ne := range vd.NameExprs {
+				if string(ne.Name) != name {
+					continue
+				}
+				if len(vd.Values) == 0 {
+					return zeroValue(t.globals[name])
+				}
+				if i >= len(vd.Values) {
+					return ""
+				}
+				switch v := vd.Values[i].(type) {
+				case *gnolang.BasicLitExpr:
+					if v.Kind == gnolang.INT {
+						c := constant.MakeFromLiteral(v.Value, token.INT, 0)
+						if c.Kind() == constant.Int {
+							return c.ExactString()
+						}
+					}
+					if v.Kind == gnolang.STRING && (v.Value == `""` || v.Value == "``") {
+						return "strEmpty()"
+					}
+				case *gnolang.UnaryExpr:
+					if v.Op == gnolang.SUB {
+						if bl, ok := v.X.(*gnolang.BasicLitExpr); ok && bl.Kind == gnolang.INT {
+							c := constant.MakeFromLiteral(bl.Value, token.INT, 0)
+							if c.Kind() == constant.Int {
+								return "-" + c.ExactString()
+							}
+						}
+					}
+				case *gnolang.NameExpr:
+					switch string(v.Name) {
+					case "true", "false":
+						return string(v.Name)
+					case "nil":
+						return "null"
+					}
+				}
+				return ""
+			}
+		}
+	}
+	return ""
+}
+
+// emitExportedTypeInvZeroChecks emits a synthetic Viper method
+// `typeInvZero_<T>()` for every exported struct T that carries placed type
+// invariants. Because external callers in Go/Gno can construct `&T{}` or
+// `var x T` directly without calling any constructor in this package, the
+// zero value of T must satisfy every type invariant on T.
+func (t *translator) emitExportedTypeInvZeroChecks(files []*gnolang.FileNode) string {
+	if len(t.tinv.invs) == 0 || t.ti == nil || t.ti.pkg == nil {
+		return ""
+	}
+	byType := map[string][]typeInv{}
+	for _, inv := range t.tinv.invs {
+		if !inv.placed || !token.IsExported(inv.typ) {
+			continue
+		}
+		byType[inv.typ] = append(byType[inv.typ], inv)
+	}
+	if len(byType) == 0 {
+		return ""
+	}
+	var out strings.Builder
+	for _, typ := range slices.Sorted(maps.Keys(byType)) {
+		invs := byType[typ]
+		tn, ok := t.ti.pkg.Scope().Lookup(typ).(*types.TypeName)
+		if !ok {
+			continue
+		}
+		key := t.typeNameOf(tn.Type())
+		if key == "" {
+			key = typ
+		}
+		if t.fields[key] == nil {
+			t.adtFor(tn.Type())
+		}
+		fields := t.fields[key]
+		if fields == nil {
+			t.errorf(lineSpan(invs[0].line), "unsupported: type invariant on exported struct %s: cannot construct zero value because its fields are not known", typ)
+			continue
+		}
+		values := make([]string, len(fields))
+		badField := ""
+		for i, f := range fields {
+			values[i] = t.fieldZero(f)
+			if values[i] == "" {
+				badField = f.name
+				break
+			}
+		}
+		if badField != "" {
+			t.errorf(lineSpan(invs[0].line), "unsupported: type invariant on exported struct %s: cannot construct zero value for field %s", typ, badField)
+			continue
+		}
+		// Collect any read-only package globals mentioned by the clauses so
+		// the synthetic zero-value check has read permission and knows their
+		// package-level constant initializers (when no init() writes them).
+		var reqs []string
+		seenGlob := map[string]bool{}
+		for _, inv := range invs {
+			names, _ := bareNames(inv.clause)
+			for _, n := range slices.Sorted(maps.Keys(names)) {
+				if n == inv.binder || seenGlob[n] {
+					continue
+				}
+				if _, isVar := t.ti.pkg.Scope().Lookup(n).(*types.Var); !isVar {
+					continue
+				}
+				seenGlob[n] = true
+				if _, isField := t.globals[n]; isField {
+					reqs = append(reqs, fmt.Sprintf("  requires acc(%s, 1/2)", globalLoc(n)))
+					if initVal := t.pkgVarConstInit(n, files); initVal != "" {
+						reqs = append(reqs, fmt.Sprintf("  requires %s == %s", globalLoc(n), initVal))
+					}
+				}
+			}
+		}
+		sc := &specScope{
+			names: map[string]types.Type{"r": types.NewPointer(tn.Type())},
+			pkg:   t.ti.pkg,
+		}
+		var asserts []string
+		failed := false
+		for _, inv := range invs {
+			re := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(inv.binder) + `\b`)
+			clause := re.ReplaceAllString(inv.clause, "${1}r")
+			tr := strings.TrimSpace(t.specClause("requires "+clause, sc, nil))
+			if tr == "" {
+				t.errorf(lineSpan(inv.line), "unsupported: zero-value check for exported struct invariant `%s(%s): %s` did not translate", typ, inv.binder, inv.clause)
+				failed = true
+				continue
+			}
+			for _, ln := range strings.Split(tr, "\n") {
+				ln = strings.TrimSpace(ln)
+				if body, ok := strings.CutPrefix(ln, "requires "); ok && strings.TrimSpace(body) != "" {
+					asserts = append(asserts, "  assert "+strings.TrimSpace(body))
+				}
+			}
+		}
+		if failed || len(asserts) == 0 {
+			continue
+		}
+		alloc := t.allocStruct("r", key, values, "  ")
+		if len(alloc) == 0 {
+			continue
+		}
+		fmt.Fprintf(&out, "\n// Exported struct %s can be zero-constructed outside the package (&%s{}),\n// so its zero value must satisfy every type invariant on %s.\n", typ, typ, typ)
+		fmt.Fprintf(&out, "method typeInvZero_%s()\n", ident(typ))
+		for _, rq := range reqs {
+			out.WriteString(rq + "\n")
+		}
+		out.WriteString("{\n  var r: Ref\n")
+		for _, line := range alloc {
+			out.WriteString(line + "\n")
+		}
+		for _, a := range asserts {
+			out.WriteString(a + "\n")
+		}
+		out.WriteString("}\n")
+	}
+	return out.String()
+}
+
+// rootGlobalExpr peels field selectors, indexes, slices, dereferences, and
+// parentheses down to a NameExpr, returning its name and whether it resolves
+// to a package-level variable (either directly or via local alias map).
+func (t *translator) rootGlobalExpr(e gnolang.Expr, aliases map[string]map[string]bool) []string {
+	for e != nil {
+		switch x := e.(type) {
+		case *gnolang.SelectorExpr:
+			e = x.X
+		case *gnolang.IndexExpr:
+			e = x.X
+		case *gnolang.SliceExpr:
+			e = x.X
+		case *gnolang.StarExpr:
+			e = x.X
+		case *gnolang.RefExpr:
+			e = x.X
+		case *gnolang.NameExpr:
+			name := string(x.Name)
+			if t.ti != nil && t.ti.isGlobal(x.GetSpan()) && t.pkgVarNames[x.Name] {
+				return []string{name}
+			}
+			if gs := aliases[name]; len(gs) > 0 {
+				return slices.Sorted(maps.Keys(gs))
+			}
+			return nil
+		default:
+			return nil
+		}
+	}
+	return nil
+}
+
+// stmtsMutateGlobals reports every package-level variable mutated within stmts
+// (including through field writes, index writes, dereferences, local aliases,
+// taking addresses, delete/copy, non-read-only method calls, or passing a
+// reference-typed global as a call argument).
+func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string) map[string]bool {
+	mut := map[string]bool{}
+	if len(stmts) == 0 || len(t.pkgVarNames) == 0 {
+		return mut
+	}
+	aliases := map[string]map[string]bool{}
+	addAlias := func(local string, gs []string) {
+		if local == "" || local == "_" || len(gs) == 0 {
+			return
+		}
+		if aliases[local] == nil {
+			aliases[local] = map[string]bool{}
+		}
+		for _, g := range gs {
+			aliases[local][g] = true
+		}
+	}
+	mark := func(gs []string) {
+		for _, g := range gs {
+			mut[g] = true
+		}
+	}
+	isMutableGlobalType := func(g string) bool {
+		if t.ti == nil || t.ti.pkg == nil {
+			return true
+		}
+		v, ok := t.ti.pkg.Scope().Lookup(g).(*types.Var)
+		if !ok {
+			return true
+		}
+		switch u := v.Type().Underlying().(type) {
+		case *types.Pointer, *types.Slice, *types.Map, *types.Interface, *types.Chan:
+			return true
+		case *types.Struct:
+			_ = u
+			return hasPointerMethods(v.Type()) || isAvlTree(v.Type()) || isBPTree(v.Type())
+		}
+		return false
+	}
+	var walk func(node gnolang.Node)
+	walk = func(root gnolang.Node) {
+		gnolang.Transcribe(root, func(ns []gnolang.Node, _ gnolang.TransField, _ int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			// Do not fold nested function literal mutations into the enclosing
+			// function's own direct mutation set; escaping closures are checked
+			// separately as their own entries.
+			if _, isLit := n.(*gnolang.FuncLitExpr); isLit && n != root {
+				return n, gnolang.TRANS_SKIP
+			}
+			switch s := n.(type) {
+			case *gnolang.AssignStmt:
+				for i, lhs := range s.Lhs {
+					mark(t.rootGlobalExpr(lhs, aliases))
+					if ne, ok := lhs.(*gnolang.NameExpr); ok && i < len(s.Rhs) {
+						addAlias(string(ne.Name), t.rootGlobalExpr(s.Rhs[i], aliases))
+					}
+				}
+			case *gnolang.ValueDecl:
+				for i, ne := range s.NameExprs {
+					if i < len(s.Values) {
+						addAlias(string(ne.Name), t.rootGlobalExpr(s.Values[i], aliases))
+					}
+				}
+			case *gnolang.IncDecStmt:
+				mark(t.rootGlobalExpr(s.X, aliases))
+			case *gnolang.RefExpr:
+				mark(t.rootGlobalExpr(s.X, aliases))
+			case *gnolang.CallExpr:
+				switch fn := s.Func.(type) {
+				case *gnolang.NameExpr:
+					fname := string(fn.Name)
+					switch fname {
+					case "delete", "copy":
+						if len(s.Args) > 0 {
+							mark(t.rootGlobalExpr(s.Args[0], aliases))
+						}
+					case "len", "cap", "print", "println", "make", "new", "min", "max", "panic":
+						// read-only or non-mutating builtins
+					default:
+						if ownCallees != nil && t.declared[fname] {
+							*ownCallees = append(*ownCallees, fname)
+						}
+						for _, a := range s.Args {
+							for _, g := range t.rootGlobalExpr(a, aliases) {
+								if isMutableGlobalType(g) {
+									mut[g] = true
+								}
+							}
+						}
+					}
+				case *gnolang.SelectorExpr:
+					callee := t.methodCallee(fn)
+					if ownCallees != nil && callee != "" && t.declared[callee] {
+						*ownCallees = append(*ownCallees, callee)
+					}
+					if !t.readShare[callee] {
+						mark(t.rootGlobalExpr(fn.X, aliases))
+					}
+					if !t.readShare[callee] {
+						for _, a := range s.Args {
+							for _, g := range t.rootGlobalExpr(a, aliases) {
+								if isMutableGlobalType(g) {
+									mut[g] = true
+								}
+							}
+						}
+					}
+				default:
+					for _, a := range s.Args {
+						for _, g := range t.rootGlobalExpr(a, aliases) {
+							if isMutableGlobalType(g) {
+								mut[g] = true
+							}
+						}
+					}
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	// Run a shallow alias-seeding pass then the full walk via a synthetic BlockStmt.
+	blk := &gnolang.BlockStmt{Body: stmts}
+	walk(blk)
+	return mut
+}
+
+// computeGlobalMutations builds the transitive map `method -> global -> true`
+// for every package variable mutated directly, via fields/indexes/methods, or
+// via same-package helper calls. Used by `// @ rule` non-crossing enforcement
+// so mutating never-reassigned pointer/struct/AVL/slice/map globals cannot
+// silently bypass a rule mentioning `cur`.
+func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*typeIndex) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	if len(t.pkgVarNames) == 0 {
+		return out
+	}
+	callees := map[string][]string{}
+	saveTi := t.ti
+	for i, fn := range files {
+		t.ti = tis[i]
+		for _, d := range fn.Decls {
+			fd, ok := d.(*gnolang.FuncDecl)
+			if !ok || len(fd.Body) == 0 {
+				continue
+			}
+			mname := t.declName(fd)
+			var cs []string
+			m := t.stmtsMutateGlobals(fd.Body, &cs)
+			if len(m) > 0 {
+				out[mname] = m
+			}
+			if len(cs) > 0 {
+				callees[mname] = cs
+			}
+		}
+	}
+	t.ti = saveTi
+	for m, cs := range t.globalCalls {
+		for c := range cs {
+			callees[m] = append(callees[m], c)
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for caller, cs := range callees {
+			for _, c := range cs {
+				for g := range out[c] {
+					if out[caller] == nil {
+						out[caller] = map[string]bool{}
+					}
+					if !out[caller][g] {
+						out[caller][g] = true
+						changed = true
+					}
+				}
+			}
+		}
+	}
+	return out
 }

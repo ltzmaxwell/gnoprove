@@ -1152,7 +1152,7 @@ func (t *translator) refuseShared(span gnolang.Span, typ types.Type) bool {
 // struct held as its own object because its type has pointer methods.
 func (t *translator) zeroObject(owner, field, indent string) ([]string, string) {
 	key := t.refStruct[owner+"_"+field]
-	if key == "" || t.fields[key] == nil || !hasPointerMethods(t.structType[key]) {
+	if key == "" {
 		return nil, ""
 	}
 	if isAvlTree(t.structType[key]) && t.assumedLib["avl_NewTree"] {
@@ -1164,6 +1164,9 @@ func (t *translator) zeroObject(owner, field, indent string) ([]string, string) 
 		}
 		lines = append(lines, t.stamp(obj, indent)...)
 		return lines, obj
+	}
+	if t.fields[key] == nil || !hasPointerMethods(t.structType[key]) {
+		return nil, ""
 	}
 	values := make([]string, len(t.fields[key]))
 	for j, g := range t.fields[key] {

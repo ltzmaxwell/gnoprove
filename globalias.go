@@ -149,15 +149,52 @@ func (t *translator) confinedGlobal(name string) bool {
 	if name == "" || t.ti == nil || t.ti.pkg == nil || len(t.pkgFiles) == 0 {
 		return false
 	}
-	// Must be unexported and never written after initialization.
+	// Must be unexported.
 	if name[0] >= 'A' && name[0] <= 'Z' {
-		return false
-	}
-	if _, written := t.globals[name]; written {
 		return false
 	}
 	v, ok := t.ti.pkg.Scope().Lookup(name).(*types.Var)
 	if !ok {
+		return false
+	}
+	// An unexported value struct that is never addressed and has no pointer
+	// methods lives in its own package-frame slot: no pointer to it can ever
+	// exist or alias an entry parameter.
+	if _, isStruct := v.Type().Underlying().(*types.Struct); isStruct && !t.globalAddressed[name] && !hasPointerMethods(v.Type()) {
+		addrTaken := false
+		for _, fn := range t.pkgFiles {
+			gnolang.Transcribe(fn, func(ns []gnolang.Node, _ gnolang.TransField, _ int, cur gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+				if stage != gnolang.TRANS_ENTER || addrTaken {
+					return cur, gnolang.TRANS_CONTINUE
+				}
+				ref, ok := cur.(*gnolang.RefExpr)
+				if !ok {
+					return cur, gnolang.TRANS_CONTINUE
+				}
+				e := ref.X
+				for e != nil {
+					switch x := e.(type) {
+					case *gnolang.SelectorExpr:
+						e = x.X
+					case *gnolang.IndexExpr:
+						e = x.X
+					case *gnolang.NameExpr:
+						if string(x.Name) == name && t.ti.isGlobal(x.GetSpan()) {
+							addrTaken = true
+						}
+						e = nil
+					default:
+						e = nil
+					}
+				}
+				return cur, gnolang.TRANS_CONTINUE
+			})
+		}
+		if !addrTaken {
+			return true
+		}
+	}
+	if _, written := t.globals[name]; written {
 		return false
 	}
 	sl, isSlice := v.Type().Underlying().(*types.Slice)

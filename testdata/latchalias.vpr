@@ -345,6 +345,7 @@ method Wallet_pay(w: Ref, a0: Int, rlm: Ref, token: Ref, to: Seq[Int], n: Int) r
   inhale inI64(n)
   globals().glob_executing := true
   w.Wallet_total := n
+  assert globals().glob_executing // noreentry latch must be held across dynamic call
   tmp3 := grc20_Teller_Transfer(token, 0, rlm, to, n)
   slot_reentry()
   held4 := perm(w.Wallet_total)

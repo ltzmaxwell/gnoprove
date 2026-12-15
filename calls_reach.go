@@ -1514,7 +1514,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 			d.opaqueCall, d.opaqueCallee, d.opaquePre = call, callee, slices.Clone(*pre)
 		}
 		groups := t.opaqueForget(call.GetSpan(), callee, *pre, indent)
-		if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] {
+		if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] || t.mutatesArgs[callee] {
 			// the argument forget below already takes these, pointees first (K1):
 			// again after its element forget they would read havocked elements
 			argLocs := t.argLocs[call]
@@ -1552,7 +1552,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 	// pointer, slice and map arguments may be written through: forget what
 	// each reaches (T205).
 	t.havocSpan = call.GetSpan()
-	if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] {
+	if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] || t.mutatesArgs[callee] {
 		if locs := t.argLocs[call]; len(locs) > 0 {
 			t.havocLocList(locs, map[string]bool{}, pre, indent, "a call with no contract can change this")
 		}

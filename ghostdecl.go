@@ -925,6 +925,16 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	if !pure && fnObj != nil && fnObj.Pkg() == t.ti.pkg && !shimFuncs[fnObj.Name()] {
 		t.assumedSib[name], t.dynamic[name] = true, true
 	}
+	// A non-pure assumed method on a foreign interface (e.g. grc20.Teller) or
+	// taking a non-sealed method-bearing interface (e.g. sort.Interface) performs
+	// dynamic dispatch and may re-enter exported entries or mutate arg reach.
+	if !pure && assumeIsDynamicInterface(sc, recvName) {
+		t.dynamic[name] = true
+		if t.mutatesArgs == nil {
+			t.mutatesArgs = map[string]bool{}
+		}
+		t.mutatesArgs[name] = true
+	}
 	if pure {
 		t.noteUserAssumedDecl("assume pure func " + name)
 	} else {
@@ -976,6 +986,49 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		fmt.Fprintf(&b, "  %s\n", c)
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+func isVMSealedInterface(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	if isRealmType(typ) || isRuntimeRealmType(typ) {
+		return true
+	}
+	if named, ok := types.Unalias(typ).(*types.Named); ok {
+		if named.Obj().Name() == "error" && named.Obj().Pkg() == nil {
+			return true
+		}
+		if named.Obj().Pkg() != nil && strings.HasSuffix(named.Obj().Pkg().Path(), "chain/banker") && named.Obj().Name() == "Banker" {
+			return true
+		}
+	}
+	if iface, ok := types.Unalias(typ).Underlying().(*types.Interface); ok && iface.NumMethods() == 0 {
+		return true
+	}
+	return false
+}
+
+func assumeIsDynamicInterface(sc *specScope, recvName string) bool {
+	if sc == nil {
+		return false
+	}
+	if recvName != "" {
+		if rt := sc.names[recvName]; rt != nil {
+			if _, ok := types.Unalias(rt).Underlying().(*types.Interface); ok && !isVMSealedInterface(rt) {
+				return true
+			}
+		}
+	}
+	for pname, pt := range sc.names {
+		if pname == "result" || pname == recvName || pt == nil {
+			continue
+		}
+		if iface, ok := types.Unalias(pt).Underlying().(*types.Interface); ok && iface.NumMethods() > 0 && !isVMSealedInterface(pt) {
+			return true
+		}
+	}
+	return false
 }
 
 // ghostContract declares what any function value of a given shape promises.

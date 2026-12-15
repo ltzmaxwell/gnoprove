@@ -652,16 +652,61 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 			if call, ok := x.Results[0].(*gnolang.CallExpr); ok {
 				name, args, ok := t.callTarget(call, &pre, indent)
 				if ok {
-					targets := make([]string, len(fd.Type.Results))
-					for i := range fd.Type.Results {
-						targets[i] = t.resultName(fd, i)
+					var sig *types.Signature
+					if t.ti != nil {
+						sig = t.ti.signatureAt(call.Func.GetSpan(), calleeName(call.Func))
 					}
+					targets := make([]string, len(fd.Type.Results))
+					var boxUpdates []string
+					for i := range fd.Type.Results {
+						dest := t.resultName(fd, i)
+						needBox := false
+						var retGo types.Type
+						if sig != nil && i < sig.Results().Len() {
+							retGo = sig.Results().At(i).Type()
+							dstGo := t.ti.at(fd.Type.Results[i].Type.GetSpan())
+							if t.viperType(fd.Type.Results[i].Type) == "Ref" && retGo != nil {
+								if t.viperOf(retGo) != "Ref" || (t.isNilRef(retGo) && dstGo != nil && types.IsInterface(dstGo)) {
+									needBox = true
+								}
+							}
+						}
+						if needBox {
+							tmp := t.fresh(t.viperOf(retGo))
+							t.declare(&b, indent, tmp, t.viperOf(retGo))
+							targets[i] = tmp
+							boxed := tmp
+							if t.viperOf(retGo) != "Ref" {
+								boxed = t.box(tmp, retGo)
+							} else {
+								boxed = t.boxPtr(tmp, retGo)
+							}
+							boxUpdates = append(boxUpdates, fmt.Sprintf("%s%s := %s\n", indent, dest, boxed))
+						} else {
+							targets[i] = dest
+						}
+					}
+					t.lendEnv(call, name, args, &pre, indent)
+					t.invBefore(name, call, args, &pre, indent)
+					t.foreignWriteCall(call, args, &pre, indent)
+					t.ownVarStamp(call, &pre, indent)
+					t.npifCallAssert(call, name, args, &pre, indent)
 					writeAll(&b, pre)
 					fmt.Fprintf(&b, "%s%s := %s(%s)\n", indent,
 						strings.Join(targets, ", "), name, strings.Join(args, ", "))
+					var post []string
+					post = append(post, t.libStamps(call, targets, indent)...)
+					post = append(post, t.ownedAfterCall(name, targets, indent)...)
+					t.takeEnvBack(call, &post, indent)
+					t.havocAfter(name, call, &post, indent)
+					t.reopenClosures(&post, indent)
+					writeAll(&b, post)
+					for _, u := range boxUpdates {
+						b.WriteString(u)
+					}
 					for i := range fd.Type.Results {
 						if cell := t.resultCell(fd, i); cell != "" {
-							fmt.Fprintf(&b, "%s%s := %s\n", indent, cell, targets[i])
+							fmt.Fprintf(&b, "%s%s := %s\n", indent, cell, t.resultName(fd, i))
 						}
 					}
 					t.flushReturnGhosts(&b, indent)
@@ -2314,7 +2359,7 @@ func (t *translator) runDefers(fd *gnolang.FuncDecl, indent string) string {
 		if d.opaqueCall != nil {
 			var extra []string
 			groups := t.opaqueForgetExtra(d.opaqueCall.GetSpan(), d.opaqueCallee, d.opaquePre, "", resultExtra)
-			if t.noContract[d.opaqueCallee] || t.sibling[d.opaqueCallee] || t.assumedSib[d.opaqueCallee] {
+			if t.noContract[d.opaqueCallee] || t.sibling[d.opaqueCallee] || t.assumedSib[d.opaqueCallee] || t.mutatesArgs[d.opaqueCallee] {
 				// the argument forget already took these, pointees first (K1)
 				done := map[string]bool{}
 				for _, l := range t.argLocs[d.opaqueCall] {

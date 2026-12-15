@@ -1065,8 +1065,8 @@ func (t *translator) lendEnv(call *gnolang.CallExpr, name string, args []string,
 	// reach after it. The reach's captures read the pre-lend value of a cell
 	// the frame-exhale below re-aims, so walk it (and take the captures) here,
 	// before the lend, and let havocAfter use the pre-walked locations.
-	if (t.noContract[name] || t.sibling[name] || t.assumedSib[name]) && !t.isPrimitiveUfmtCall(name, call) {
-		if locs, caps := t.foreignArgLocs(call, t.noContract[name]); len(locs) > 0 {
+	if (t.noContract[name] || t.sibling[name] || t.assumedSib[name] || t.mutatesArgs[name]) && !t.isPrimitiveUfmtCall(name, call) {
+		if locs, caps := t.foreignArgLocs(call, t.noContract[name] || t.mutatesArgs[name]); len(locs) > 0 {
 			if t.argLocs == nil {
 				t.argLocs = map[*gnolang.CallExpr][]string{}
 			}

@@ -1058,3 +1058,20 @@ method Put(s: Ref, i: Int, v: Int)
   s_l := s
   aloc(s_l.slice_arr, s_l.slice_off + i).elem_Int := v
 }
+
+// Exported struct PrivateLedger can be zero-constructed outside the package (&PrivateLedger{}),
+// so its zero value must satisfy every type invariant on PrivateLedger.
+method typeInvZero_PrivateLedger()
+{
+  var r: Ref
+  r := new(PrivateLedger_totalSupply, PrivateLedger_balances, PrivateLedger_allowances)
+  inhale typeOf(r) == 2
+  r.PrivateLedger_totalSupply := 0
+  var tmp24: Ref
+  tmp24 := avl_NewTree()
+  inhale typeOf(tmp24) == 3
+  r.PrivateLedger_balances := tmp24
+  r.PrivateLedger_allowances := avl_Tree_v_mk(null)
+  assert r.PrivateLedger_totalSupply == sum(r.PrivateLedger_balances)
+  assert (forall k: Seq[Int] :: {bal(r.PrivateLedger_balances, k)} bal(r.PrivateLedger_balances, k) <= r.PrivateLedger_totalSupply)
+}

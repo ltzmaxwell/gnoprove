@@ -378,6 +378,9 @@ func analysePasses(mk func() *translator, files []*gnolang.FileNode, names []str
 	// An objects tree is havocked by its own stub (see objectsHavoc), and
 	// its global, which nothing reassigns, keeps its location.
 	for m, locs := range havoc {
+		if strings.HasPrefix(m, "\x00latch ") {
+			continue
+		}
 		kept := locs[:0]
 		for _, loc := range locs {
 			if !second.objectsLoc(loc) && !second.ownObjectLoc(m, loc) {
@@ -479,6 +482,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 
 	// Go allows any number of init functions; Viper one name each.
 	t.initNames = map[*gnolang.FuncDecl]string{}
+	t.initMethodSet = map[string]bool{}
 	for _, fn := range files {
 		for _, d := range fn.Decls {
 			if fd, ok := d.(*gnolang.FuncDecl); ok && !fd.IsMethod && fd.Name == "init" {
@@ -487,6 +491,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 				} else {
 					t.initNames[fd] = "init"
 				}
+				t.initMethodSet[t.initNames[fd]] = true
 			}
 		}
 	}
@@ -741,6 +746,8 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	t.findCallbackParams(files, srcs, tis)
 	t.checkSlots(files, srcs, tis)
 	t.findTreeWrites(files, srcs, tis)
+	t.refuseExportedGlobalInvariants()
+	t.globalMut = t.computeGlobalMutations(files, tis)
 	// The nopanic set is package-wide and read before any body: a call is
 	// only allowed to a function that carries the clause itself.
 	for _, fn := range files {
@@ -869,6 +876,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	for _, f := range t.fits {
 		methods += t.fitDecl(f)
 	}
+	methods += t.emitExportedTypeInvZeroChecks(files)
 	marks := 0
 	for _, cl := range t.contractClauses {
 		marks += strings.Count(strings.Join(cl, "\n"), selfMark)
@@ -2290,7 +2298,6 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	if len(author) == 0 {
 		autoGrants = pointerFacts // the grants the body gets below
 	}
-	t.refuseAliasedGlobalGrants(fd, append(append([]string(nil), author...), t.globalClauses(t.declName(fd))...), autoGrants, formals)
 	if t.nopanicOn() {
 		for _, c := range ownAuthor {
 			t.nopanicNoteLine(c, false, fd)
@@ -2318,6 +2325,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// A clause that does not translate is refused by name, never dropped.
 	var typeClauses, genesis, genesisHead []string
 	if t.isEntryDecl(fd) {
+		var entryInvReqs []string
 		invs := t.invariants
 		if !t.entryNeedsInv(fd) {
 			invs = nil
@@ -2334,22 +2342,34 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				continue
 			}
 			t.tinv.pkgPlaced[inv] = true
+			entryInvReqs = append(entryInvReqs, out)
 			contract = append(contract, out, t.specClause("ensures "+inv, scope, fd))
 		}
 		grants, clauses := t.typeInvClauses(fd, scope)
 		contract = append(contract, grants...)
 		typeClauses = clauses
+		entryInvReqs = append(entryInvReqs, grants...)
+		entryInvReqs = append(entryInvReqs, clauses...)
+		aliasClauses := append(append([]string(nil), author...), t.globalClauses(t.declName(fd))...)
+		aliasClauses = append(aliasClauses, entryInvReqs...)
+		t.refuseAliasedGlobalGrants(fd, aliasClauses, autoGrants, formals)
 		// Parametric entry rules (`// @ rule <name>: <expr>`): checked as
 		// postconditions on every exported entry point. If a rule names `cur`
 		// and a non-crossing entry has no `cur` parameter, refuse if that entry
-		// writes any global the rule mentions (no silent bypass).
+		// writes or mutates any global the rule mentions (no silent bypass).
 		mname := t.declName(fd)
 		_, hasCur := scope.names["cur"]
+		var pkgVars []string
+		for gv := range t.pkgVarNames {
+			pkgVars = append(pkgVars, string(gv))
+		}
+		sort.Strings(pkgVars)
 		for _, r := range t.entryRules {
 			if reWord("cur").MatchString(r.expr) && !hasCur {
 				var written []string
-				for _, g := range t.globalOrder {
-					if reWord(g).MatchString(r.expr) && t.globalWrit[mname][g] {
+				for _, g := range pkgVars {
+					if reWord(g).MatchString(r.expr) &&
+						(t.globalWrit[mname][g] || t.globalWrite[mname][g] || t.globalWrit[mname][treeKey(g)] || t.globalMut[mname][g]) {
 						written = append(written, g)
 					}
 				}

@@ -410,6 +410,19 @@ func (t *translator) allocStruct(target, name string, values []string, indent st
 				out = append(out, fmt.Sprintf("%s%s := %s", indent, slot, obj))
 				continue
 			}
+			if f.goTyp != nil {
+				if _, isPtr := f.goTyp.(*types.Pointer); !isPtr && isAvlTree(f.goTyp) && t.assumedLib["avl_NewTree"] {
+					obj := t.fresh("Ref")
+					out = append(out,
+						fmt.Sprintf("%svar %s: Ref", indent, obj),
+						fmt.Sprintf("%s%s := avl_NewTree()", indent, obj),
+						fmt.Sprintf("%sinhale typeOf(%s) == %d", indent, obj, t.tagOf("*avl.Tree")),
+					)
+					out = append(out, t.stamp(obj, indent)...)
+					out = append(out, fmt.Sprintf("%s%s := %s", indent, slot, obj))
+					continue
+				}
+			}
 			// A zero slice field has length and capacity zero (like stmt.go's
 			// `var s []T`), so `len(x.s)` and `append(x.s, v)` have a header.
 			if f.goTyp != nil && isSliceType(f.goTyp) && f.cell == "" {

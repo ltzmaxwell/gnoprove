@@ -859,6 +859,66 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	} else if dyn {
 		lit = append(lit, t.litInvClauses()...)
 	}
+	if (escaping || crossing) && len(t.entryRules) > 0 {
+		var litCallees []string
+		litMut := t.stmtsMutateGlobals(x.Body, &litCallees)
+		for _, c := range litCallees {
+			for g := range t.globalMut[c] {
+				litMut[g] = true
+			}
+		}
+		for c := range t.globalCalls[name] {
+			for g := range t.globalMut[c] {
+				litMut[g] = true
+			}
+		}
+		hasCur := false
+		for _, p := range x.Type.Params {
+			if string(p.Name) == "cur" {
+				hasCur = true
+				break
+			}
+		}
+		var pkgVars []string
+		for gv := range t.pkgVarNames {
+			pkgVars = append(pkgVars, string(gv))
+		}
+		slices.Sort(pkgVars)
+		who := t.gnoNames[t.inMethod]
+		if who == "" {
+			who = t.inMethod
+		}
+		for _, r := range t.entryRules {
+			if reWord("cur").MatchString(r.expr) && !hasCur {
+				var written []string
+				for _, g := range pkgVars {
+					if reWord(g).MatchString(r.expr) &&
+						(t.globalWrit[name][g] || t.globalWrite[name][g] || t.globalWrit[name][treeKey(g)] || litMut[g]) {
+						written = append(written, g)
+					}
+				}
+				if len(written) > 0 {
+					t.errorf(x.GetSpan(), "rule %s names cur, but escaping closure in %s writes %s",
+						r.name, who, strings.Join(written, ", "))
+				}
+				continue
+			}
+			sc := &specScope{names: map[string]types.Type{}, pkg: t.ti.pkg}
+			for _, p := range x.Type.Params {
+				if pname := string(p.Name); pname != "" && pname != "_" {
+					if pt := t.ti.at(p.Type.GetSpan()); pt != nil {
+						sc.names[pname] = pt
+					}
+				}
+			}
+			out := t.specClause("ensures "+r.expr, sc, nil)
+			if strings.TrimSpace(out) == "" {
+				t.errorf(x.GetSpan(), "unsupported in escaping closure: rule %s (`%s`), because it does not translate there", r.name, r.expr)
+				continue
+			}
+			lit = append(lit, out)
+		}
+	}
 	// A call inside the literal on a package-variable actual owes the callee's
 	// field permissions, as an ordinary method's entry permissions do (T119).
 	lit = append(lit, t.calleePathLitClauses(name)...)

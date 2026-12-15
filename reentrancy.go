@@ -399,11 +399,31 @@ func (t *translator) isInitOnlyGlobal(g string) bool {
 		if !ws[g] {
 			continue
 		}
-		if m != "init" && !strings.HasPrefix(m, "init_") {
+		if !t.isInitMethodName(m) {
 			return false
 		}
 	}
 	return true
+}
+
+// isInitMethodName reports whether Viper method name m was emitted from a real
+// Go `func init()` declaration (never a user type/func named `init_*`).
+func (t *translator) isInitMethodName(m string) bool {
+	if len(t.initMethodSet) > 0 {
+		return t.initMethodSet[m]
+	}
+	if m == "init" {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(m, "init_"); ok && rest != "" {
+		for i := 0; i < len(rest); i++ {
+			if rest[i] < '0' || rest[i] > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 var rePredHead = regexp.MustCompile(`(?m)^predicate (\w+)\(`)
@@ -498,6 +518,7 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 	// reader and a false proof.
 	var guardErrs []string
 	kept := map[string]map[string]bool{} // method -> locations its latch protects
+	latchedGuards := map[string][]string{}
 	for _, l := range t.latchChecks(methods, outside, preds) {
 		if !l.upheld() {
 			guardErrs = append(guardErrs, fmt.Sprintf(
@@ -511,7 +532,13 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			for _, loc := range l.protects {
 				kept[name][loc] = true
 			}
+			if !slices.Contains(latchedGuards[name], l.guard) {
+				latchedGuards[name] = append(latchedGuards[name], l.guard)
+			}
 		}
+	}
+	for name := range latchedGuards {
+		sort.Strings(latchedGuards[name])
 	}
 
 	out := map[string][]string{}
@@ -568,8 +595,13 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			}
 		}
 	}
+	for name, gs := range latchedGuards {
+		out[latchKey(name)] = gs
+	}
 	return out, guardErrs
 }
+
+func latchKey(method string) string { return "\x00latch " + method }
 
 func shareKey(method, loc string) string { return "\x00share " + method + " " + loc }
 
@@ -1747,7 +1779,27 @@ func (t *translator) invBefore(name string, call *gnolang.CallExpr, args []strin
 		}
 		t.litCallees[c][name] = true
 	}
+	isCallbackContract := strings.HasSuffix(name, "_call") && t.contracts[strings.TrimSuffix(name, "_call")]
+	directReentry := t.dynamic[name] ||
+		(t.opaqueCall(name) && !t.isPrimitiveUfmtCall(name, call)) ||
+		t.reenterCalls[call] || t.passesOwnFunc(call) || t.callsIntoFor(name, call) != "" ||
+		(t.reContract[strings.TrimSuffix(name, "_call")] && strings.HasSuffix(name, "_call")) ||
+		isCallbackContract
+	emitLatchAssert := func() {
+		if !directReentry {
+			return
+		}
+		m := t.methodForGlobals()
+		calleeLatches := t.reentrantHavoc[latchKey(name)]
+		for _, g := range t.reentrantHavoc[latchKey(m)] {
+			if slices.Contains(calleeLatches, g) {
+				continue
+			}
+			*pre = append(*pre, fmt.Sprintf("%sassert %s // noreentry latch must be held across dynamic call", indent, globalLoc(g)))
+		}
+	}
 	if !t.reenters(name, call) {
+		emitLatchAssert()
 		return
 	}
 	t.dynCallers[t.inMethod] = true
@@ -1762,6 +1814,7 @@ func (t *translator) invBefore(name string, call *gnolang.CallExpr, args []strin
 		}
 		t.litDyn[len(t.litDyn)-1] = 1
 	}
+	emitLatchAssert()
 	for _, c := range t.invAtCall() {
 		*pre = append(*pre, fmt.Sprintf("%sassert %s // %s", indent, c, reentryOwes))
 	}

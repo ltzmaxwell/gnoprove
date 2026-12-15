@@ -225,6 +225,9 @@ type translator struct {
 	// call inside it could reach by re-entering through an exported
 	// function. They are havoced at the call site.
 	reentrantHavoc    map[string][]string
+	mutatesArgs       map[string]bool            // assume func taking non-sealed interface -> havoc arg reach via foreignArgLocs
+	initMethodSet     map[string]bool            // exact Viper method names generated from Go `func init()` declarations
+	globalMut         map[string]map[string]bool // method -> package vars mutated via field/index/method writes
 	litDepth          int      // > 0 while a function literal's body is translated
 	pendingShapes     []string // slice-header facts to inhale once invAfter gave the header back
 	inMethod          string
