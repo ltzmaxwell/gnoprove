@@ -205,6 +205,9 @@ func (t *translator) makeSlice(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "make of a non-slice is unsupported")
 		return "0"
 	}
+	if len(call.Args) > 2 {
+		defer t.snapOperands(call.Args[1:], pre, indent)()
+	}
 	length := t.expr(call.Args[1], pre, indent)
 	// make([]T, n, c) reserves c, and the memory is fresh all the way to it:
 	// that spare room is exactly what append may write into.
@@ -306,6 +309,7 @@ func (t *translator) deleteMap(call *gnolang.CallExpr, pre *[]string, indent str
 		return ""
 	}
 	t.noteGlobalWriteTo(call.Args[0])
+	defer t.snapOperands(call.Args, pre, indent)()
 	m := t.expr(call.Args[0], pre, indent)
 	k := t.expr(call.Args[1], pre, indent)
 	k, ok := t.mapKey(mt, k, call.Args[1].GetSpan())
@@ -1047,6 +1051,7 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "copying into this value is unsupported")
 		return "0"
 	}
+	defer t.snapOperands(call.Args, pre, indent)()
 	srcTyp := t.ti.at(call.Args[1].GetSpan())
 	if t.sliceElem(srcTyp) != field {
 		if field == "elem_Int" && isStringy(srcTyp) {
@@ -1158,6 +1163,7 @@ func (t *translator) globalSliceWF(dstExpr gnolang.Expr, dst, indent string) []s
 // array. The helper consumes the whole range up to the capacity, so no such
 // slice can exist and the two cases cannot be told apart.
 func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent string) string {
+	defer t.snapOperands(call.Args, pre, indent)()
 	if call.Varg {
 		if len(call.Args) != 2 {
 			t.errorf(call.GetSpan(), "append with ... takes one slice")

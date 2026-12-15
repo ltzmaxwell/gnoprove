@@ -48,12 +48,24 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 	// v, ok := x.(T)
 	if len(x.Rhs) == 1 && len(x.Lhs) == 2 {
 		if assert, ok := x.Rhs[0].(*gnolang.TypeAssertExpr); ok {
+			vtype := t.viperType(assert.Type)
+			var zero string
+			ty := nonNil(t.ti.at(assert.Type.GetSpan()))
+			if arr, isArr := ty.(*types.Array); isArr && strings.HasPrefix(vtype, "Seq[") {
+				zero = t.arrayZero(arr, vtype)
+			} else {
+				zero = t.zeroFor(vtype)
+			}
+			if zero == "" {
+				t.errorf(assert.GetSpan(), "comma-ok type assertion to %s is unsupported: no zero value for the failed case", gnoTypeString(assert.Type))
+				return ""
+			}
 			value, test := t.typeAssert(assert, &pre, indent)
 			writeAll(&b, pre)
-			target := t.slot(&b, indent, x.Lhs[0], t.viperType(assert.Type), x.Op == gnolang.DEFINE)
+			target := t.slot(&b, indent, x.Lhs[0], vtype, x.Op == gnolang.DEFINE)
 			okName := t.slot(&b, indent, x.Lhs[1], "Bool", x.Op == gnolang.DEFINE)
 			fmt.Fprintf(&b, "%s%s := %s\n", indent, okName, test)
-			fmt.Fprintf(&b, "%s%s := %s\n", indent, target, value)
+			fmt.Fprintf(&b, "%s%s := (%s ? %s : %s)\n", indent, target, okName, value, zero)
 			t.noteRefAlias(x.Lhs[0], nil)
 			t.noteRefAlias(x.Lhs[1], nil)
 			return b.String()
@@ -89,6 +101,25 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					key, ok := t.mapKey(mt, key, ix.GetSpan())
 					if !ok {
 						return b.String()
+					}
+					// Snapshot base/key when writing okName could overwrite them
+					// (e.g. `v, ok = m[ok]` or `v, s.ok = m[s.ok]`).
+					okLhs, okIsName := x.Lhs[1].(*gnolang.NameExpr)
+					snapBase := !okIsName || (okLhs.Name != "_" && exprUsesName(ix.X, string(okLhs.Name)))
+					snapKey := !okIsName || (okLhs.Name != "_" && exprUsesName(ix.Index, string(okLhs.Name)))
+					if snapBase && !isConstArg(base) {
+						btmp := t.fresh("Ref")
+						pre = append(pre, fmt.Sprintf("%svar %s: Ref", indent, btmp),
+							fmt.Sprintf("%s%s := %s", indent, btmp, base))
+						base = btmp
+					}
+					if snapKey && !isConstArg(key) {
+						if kt := t.viperOf(mt.(*types.Map).Key()); kt != "" {
+							ktmp := t.fresh(kt)
+							pre = append(pre, fmt.Sprintf("%svar %s: %s", indent, ktmp, kt),
+								fmt.Sprintf("%s%s := %s", indent, ktmp, key))
+							key = ktmp
+						}
 					}
 					writeAll(&b, pre)
 					target := t.slot(&b, indent, x.Lhs[0], t.viperOf(elem), x.Op == gnolang.DEFINE)
@@ -663,7 +694,12 @@ func (t *translator) hasUserCall(e gnolang.Expr) bool {
 		switch fn := call.Func.(type) {
 		case *gnolang.NameExpr:
 			if t.ti.isBuiltin(fn.GetSpan()) {
-				return n, gnolang.TRANS_CONTINUE // a builtin: no effect to keep
+				switch string(fn.Name) {
+				case "copy", "delete", "append", "clear", "panic", "recover":
+					found = true
+					return n, gnolang.TRANS_SKIP
+				}
+				return n, gnolang.TRANS_CONTINUE // pure builtin: inspect args only
 			}
 			if t.ti.denotesType(fn.GetSpan()) {
 				return n, gnolang.TRANS_CONTINUE // a conversion: no effect to keep
@@ -1200,4 +1236,26 @@ func (t *translator) copyIntoHeld(at gnolang.Node, dst, key, rhs string, fromRef
 		writes = append(writes, fmt.Sprintf("%s%s := %s", indent, to, tmp))
 	}
 	return append(reads, writes...), true
+}
+
+// exprUsesName reports whether e mentions the bare identifier name anywhere.
+func exprUsesName(e gnolang.Expr, name string) bool {
+	if e == nil || name == "" || name == "_" {
+		return false
+	}
+	found := false
+	gnolang.Transcribe(e, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if found {
+			return n, gnolang.TRANS_SKIP
+		}
+		if stage == gnolang.TRANS_ENTER {
+			if ne, ok := n.(*gnolang.NameExpr); ok && string(ne.Name) == name && ftype != gnolang.TRANS_COMPOSITE_KEY {
+				found = true
+				return n, gnolang.TRANS_SKIP
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return found
 }

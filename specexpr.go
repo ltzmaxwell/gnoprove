@@ -520,11 +520,13 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 	}
 	// A float is an uninterpreted value, so an operator on one is the
 	// domain's function -- Viper would otherwise read `+` on it as
-	// permission arithmetic. Equality is Viper's own and means what it says.
+	// permission arithmetic. Equality uses fEq (no reflexivity axiom, NaN != NaN).
 	if isFloaty(s.typeOfSpec(x.X)) || isFloaty(s.typeOfSpec(x.Y)) {
 		switch op {
-		case "==", "!=":
-			return fmt.Sprintf("%s %s %s", left, op, right)
+		case "==":
+			return fmt.Sprintf("fEq(%s, %s)", left, right)
+		case "!=":
+			return fmt.Sprintf("!fEq(%s, %s)", left, right)
 		case "<":
 			return fmt.Sprintf("fLt(%s, %s)", left, right)
 		case ">":
@@ -541,6 +543,29 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 			return fmt.Sprintf("fMul(%s, %s)", left, right)
 		}
 		return s.fail("operator %s on a float is not in the ghost language", op)
+	}
+	// A struct or array holding a float or blank `_` field expands via floatEq
+	// (matching code translation in translate.go so specs and code agree).
+	if op == "==" || op == "!=" {
+		lt, rt := s.typeOfSpec(x.X), s.typeOfSpec(x.Y)
+		if (s.t.eqValue(lt) || s.t.eqValue(rt)) && lt != nil && rt != nil &&
+			!types.IsInterface(lt) && !types.IsInterface(rt) {
+			typ := lt
+			if !s.t.eqValue(typ) {
+				typ = rt
+			}
+			var sp gnolang.Span
+			if s.fd != nil {
+				sp = s.fd.GetSpan()
+			}
+			if eq, ok := s.t.floatEq(typ, left, right, sp); ok {
+				if op == "!=" {
+					return "!(" + eq + ")"
+				}
+				return eq
+			}
+			return s.fail("equality on a type holding a float or a blank field is unsupported: fEq cannot encode this shape")
+		}
 	}
 	// Comparing strings means comparing byte sequences, and Viper has no
 	// ordering on those: the prelude defines one. Joining them is ++, not

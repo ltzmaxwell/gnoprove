@@ -370,25 +370,27 @@ method Put(cur: Ref, p: Ref)
 {
   var top1: Int
   var tmp0: Ref
+  var tmp1: Ref
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 49, 48, 99, 115, 108, 105, 99, 101, 97, 112, 112) // the crossing entry runs in its own realm
-  inhale rlm(glob_g()) == 1 // an own package var
-  assert rlm(glob_g()) == 1 // write check: cannot directly modify readonly tainted object
+  tmp0 := glob_g()
+  inhale rlm(tmp0) == 1 // an own package var
+  assert rlm(tmp0) == 1 // write check: cannot directly modify readonly tainted object
   assert (glob_g().box_S.slice_len < glob_g().box_S.slice_cap) ==> rlm(glob_g().box_S) == 1 // write check: cannot directly modify readonly tainted object
-  tmp0 := appendinner_v(glob_g().box_S, inner_v_mk(p))
-  inhale rlm(tmp0) == 1
-  glob_g().box_S := tmp0
+  tmp1 := appendinner_v(glob_g().box_S, inner_v_mk(p))
+  inhale rlm(tmp1) == 1
+  glob_g().box_S := tmp1
 }
 
 method Write(cur: Ref)
 {
   var top2: Int
-  var tmp1: Ref
+  var tmp2: Ref
   var b: Ref
   inhale frameOf(cur) == top2
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 49, 48, 99, 115, 108, 105, 99, 101, 97, 112, 112) // the crossing entry runs in its own realm
-  tmp1 := get(true, top2)
-  b := tmp1
+  tmp2 := get(true, top2)
+  b := tmp2
   assert rlm(b) == 1 // write check: cannot directly modify readonly tainted object
   b.royalty_RoyaltyInfo_Bps := 2
 }

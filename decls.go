@@ -1804,17 +1804,37 @@ func (t *translator) pureFunc(fd *gnolang.FuncDecl, params, results, contract []
 		return
 	}
 	var pre []string
+	t.pureOverflow = nil
 	body := t.expr(ret.Results[0], &pre, "")
+	pureOv := t.pureOverflow
+	t.pureOverflow = nil
 	if len(pre) > 0 {
 		t.errorf(fd.GetSpan(), "a pure function may not call anything that is not itself pure")
 		return
 	}
+	ordered := orderContract(t.addTreeFieldReads(contract))
 	fmt.Fprintf(t.out, "\nfunction %s(%s): %s\n", name, strings.Join(params, ", "),
 		t.viperType(fd.Type.Results[0].Type))
-	for _, c := range orderContract(t.addTreeFieldReads(contract)) {
+	for _, c := range ordered {
 		fmt.Fprintf(t.out, "  %s\n", c)
 	}
 	fmt.Fprintf(t.out, "{ %s }\n", body)
+	if len(pureOv) > 0 {
+		fmt.Fprintf(t.out, "\nmethod pureOverflow_%s(%s)\n", name, strings.Join(params, ", "))
+		for _, c := range ordered {
+			if strings.HasPrefix(c, "requires ") {
+				fmt.Fprintf(t.out, "  %s\n", c)
+			}
+		}
+		fmt.Fprintf(t.out, "{\n")
+		for _, fact := range t.sizedParams(fd) {
+			fmt.Fprintf(t.out, "  inhale %s\n", fact)
+		}
+		for _, cond := range pureOv {
+			fmt.Fprintf(t.out, "  assert %s // overflow\n", cond)
+		}
+		fmt.Fprintf(t.out, "}\n")
+	}
 }
 
 // noteNameCollisions refuses two Go declarations emitted under one Viper

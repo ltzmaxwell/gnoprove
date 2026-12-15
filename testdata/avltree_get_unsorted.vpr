@@ -1683,7 +1683,7 @@ decreases (node == null ? 0 : H(node))
 {
   var node_l: Ref
   var tmp23: Ref
-  var tmp24: Ref
+  var tmp24: Seq[Int]
   var tmp25: Ref
   var tmp26: Ref
   var tmp27: Ref
@@ -1694,6 +1694,7 @@ decreases (node == null ? 0 : H(node))
   var tmp32: Ref
   var tmp33: Ref
   var tmp34: Ref
+  var tmp35: Ref
   inhale perm(node.Node_height) > none ==> inI8(node.Node_height)
   inhale perm(node.Node_size) > none ==> inI64(node.Node_size)
   node_l := node
@@ -1728,16 +1729,17 @@ decreases (node == null ? 0 : H(node))
       assert !(inTree(node_l, key))
       assert !(old[pre](inTree(node_l, key)))
       unfold acc(Mem(node_l))
-      tmp24 := NewNode(key, value)
-      tmp25 := new(Node_key, Node_value, Node_height, Node_size, Node_leftNode, Node_rightNode)
-      inhale typeOf(tmp25) == 1
-      tmp25.Node_key := node_l.Node_key
-      tmp25.Node_value := null
-      tmp25.Node_height := 1
-      tmp25.Node_size := 2
-      tmp25.Node_leftNode := tmp24
-      tmp25.Node_rightNode := node_l
-      newSelf := tmp25
+      tmp24 := node_l.Node_key
+      tmp25 := NewNode(key, value)
+      tmp26 := new(Node_key, Node_value, Node_height, Node_size, Node_leftNode, Node_rightNode)
+      inhale typeOf(tmp26) == 1
+      tmp26.Node_key := tmp24
+      tmp26.Node_value := null
+      tmp26.Node_height := 1
+      tmp26.Node_size := 2
+      tmp26.Node_leftNode := tmp25
+      tmp26.Node_rightNode := node_l
+      newSelf := tmp26
       updated := false
       fold acc(Mem(node_l))
       assert (forall k: Seq[Int] :: {inTree(node_l, k)} inTree(node_l, k) == old[pre](inTree(node_l, k)))
@@ -1762,8 +1764,8 @@ decreases (node == null ? 0 : H(node))
         assert inTreeStep(node_l, key)
         assert inTree(node_l, key)
         assert old[pre](inTree(node_l, key))
-        tmp26 := NewNode(key, value)
-        newSelf := tmp26
+        tmp27 := NewNode(key, value)
+        newSelf := tmp27
         updated := true
         assert (forall k: Seq[Int] :: {inTree(node_l, k)} inTree(node_l, k) == old[pre](inTree(node_l, k)))
         assert (forall k: Seq[Int] :: {valueAt(node_l, k)} valueAt(node_l, k) == old[pre](valueAt(node_l, k)))
@@ -1787,16 +1789,16 @@ decreases (node == null ? 0 : H(node))
         assert !(inTree(node_l, key))
         assert !(old[pre](inTree(node_l, key)))
         unfold acc(Mem(node_l))
-        tmp27 := NewNode(key, value)
-        tmp28 := new(Node_key, Node_value, Node_height, Node_size, Node_leftNode, Node_rightNode)
-        inhale typeOf(tmp28) == 1
-        tmp28.Node_key := key
-        tmp28.Node_value := null
-        tmp28.Node_height := 1
-        tmp28.Node_size := 2
-        tmp28.Node_leftNode := node_l
-        tmp28.Node_rightNode := tmp27
-        newSelf := tmp28
+        tmp28 := NewNode(key, value)
+        tmp29 := new(Node_key, Node_value, Node_height, Node_size, Node_leftNode, Node_rightNode)
+        inhale typeOf(tmp29) == 1
+        tmp29.Node_key := key
+        tmp29.Node_value := null
+        tmp29.Node_height := 1
+        tmp29.Node_size := 2
+        tmp29.Node_leftNode := node_l
+        tmp29.Node_rightNode := tmp28
+        newSelf := tmp29
         updated := false
         fold acc(Mem(node_l))
         assert (forall k: Seq[Int] :: {inTree(node_l, k)} inTree(node_l, k) == old[pre](inTree(node_l, k)))
@@ -1813,8 +1815,8 @@ decreases (node == null ? 0 : H(node))
       }
     }
   } else {
-    tmp29 := Node__copy(node_l)
-    node_l := tmp29
+    tmp30 := Node__copy(node_l)
+    node_l := tmp30
     assert node_l.Node_leftNode == node.Node_leftNode
     assert node_l.Node_rightNode == node.Node_rightNode
     assert node_l.Node_key == node.Node_key
@@ -1838,9 +1840,9 @@ decreases (node == null ? 0 : H(node))
       label preL
       assert (forall k: Seq[Int] :: {inTree(node_l.Node_leftNode, k)} old[pre](inTree(node, k)) == (old[preL](inTree(node_l.Node_leftNode, k)) || old[preL](inTree(node_l.Node_rightNode, k))))
       assert (forall k: Seq[Int] :: {inTree(node_l.Node_rightNode, k)} old[pre](inTree(node, k)) == (old[preL](inTree(node_l.Node_leftNode, k)) || old[preL](inTree(node_l.Node_rightNode, k))))
-      tmp30 := node_l
-      tmp31, updated := Node_Set_g(Node_getLeftNode(node_l), key, value)
-      tmp30.Node_leftNode := tmp31
+      tmp31 := node_l
+      tmp32, updated := Node_Set_g(Node_getLeftNode(node_l), key, value)
+      tmp31.Node_leftNode := tmp32
       assert updated == old[preL](inTree(node_l.Node_leftNode, key))
       assert !(old[preL](inTree(node_l.Node_rightNode, key)))
       assert strLt(key, maxKey(node_l.Node_rightNode))
@@ -1863,9 +1865,9 @@ decreases (node == null ? 0 : H(node))
       label preR
       assert (forall k: Seq[Int] :: {inTree(node_l.Node_leftNode, k)} old[pre](inTree(node, k)) == (old[preR](inTree(node_l.Node_leftNode, k)) || old[preR](inTree(node_l.Node_rightNode, k))))
       assert (forall k: Seq[Int] :: {inTree(node_l.Node_rightNode, k)} old[pre](inTree(node, k)) == (old[preR](inTree(node_l.Node_leftNode, k)) || old[preR](inTree(node_l.Node_rightNode, k))))
-      tmp32 := node_l
-      tmp33, updated := Node_Set_g(Node_getRightNode(node_l), key, value)
-      tmp32.Node_rightNode := tmp33
+      tmp33 := node_l
+      tmp34, updated := Node_Set_g(Node_getRightNode(node_l), key, value)
+      tmp33.Node_rightNode := tmp34
       assert updated == old[preR](inTree(node_l.Node_rightNode, key))
       assert !(old[preR](inTree(node_l.Node_leftNode, key)))
       assert strLtAsymIf(minKey(node_l.Node_leftNode), key)
@@ -1914,8 +1916,8 @@ decreases (node == null ? 0 : H(node))
       assert minKeyS(node_l) == (strLt(key, old[pre](minKey(node))) ? key : old[pre](minKey(node)))
       assert maxKeyS(node_l) == (strLt(old[pre](maxKey(node)), key) ? key : old[pre](maxKey(node)))
       assert (value != null && old[pre](noNil(node)) ==> noNilS(node_l))
-      tmp34 := Node_balance(node_l)
-      newSelf := tmp34
+      tmp35 := Node_balance(node_l)
+      newSelf := tmp35
       assert (forall k: Seq[Int] :: {inTree(newSelf, k)} inTree(newSelf, k) == (k == key || old[pre](inTree(node, k))))
       assert (forall k: Seq[Int] :: {valueAt(newSelf, k)} valueAt(newSelf, k) == (k == key ? value : old[pre](valueAt(node, k))))
       assert minKey(newSelf) == (strLt(key, old[pre](minKey(node))) ? key : old[pre](minKey(node)))
@@ -1965,11 +1967,11 @@ method Tree_Get(tree: Ref, key: Seq[Int]) returns (res0: Ref)
   ensures (forall k: Seq[Int] :: {treeValueAt(tree, k)} treeValueAt(tree, k) == old(treeValueAt(tree, k)))
 decreases
 {
-  var tmp35: Int
+  var tmp36: Int
   var value: Ref
-  var tmp36: Bool
+  var tmp37: Bool
   unfold acc(TreeMem(tree), 1/2)
-  tmp35, value, tmp36 := Node_Get(tree.Tree_node, key)
+  tmp36, value, tmp37 := Node_Get(tree.Tree_node, key)
   fold acc(TreeMem(tree), 1/2)
   assert treeSorted(tree)
   assert (old(treeNoNil(tree)) ==> treeNoNil(tree))
@@ -1979,51 +1981,51 @@ decreases
 method treeWitness()
   decreases
 {
-  var tmp37: Ref
+  var tmp38: Ref
   var t: Ref
   var one: Ref
   var two: Ref
   var three: Ref
   var nine: Ref
-  var tmp38: Bool
   var tmp39: Bool
   var tmp40: Bool
-  var tmp41: Ref
-  var vb: Ref
+  var tmp41: Bool
   var tmp42: Ref
+  var vb: Ref
+  var tmp43: Ref
   var vz: Ref
-  var tmp43: Bool
+  var tmp44: Bool
   var updated: Bool
-  var tmp44: Ref
+  var tmp45: Ref
   var vb9: Ref
-  tmp37 := new(Tree_node)
-  inhale typeOf(tmp37) == 2
-  tmp37.Tree_node := null
-  t := tmp37
+  tmp38 := new(Tree_node)
+  inhale typeOf(tmp38) == 2
+  tmp38.Tree_node := null
+  t := tmp38
   one := boxInt(1)
   two := boxInt(2)
   three := boxInt(3)
   nine := boxInt(9)
   fold acc(TreeMem(t))
-  tmp38 := Tree_Set_g(t, Seq(97), one)
+  tmp39 := Tree_Set_g(t, Seq(97), one)
   assert treeSorted(t)
   assert treeValueAt(t, Seq(97)) == one
-  tmp39 := Tree_Set_g(t, Seq(98), two)
+  tmp40 := Tree_Set_g(t, Seq(98), two)
   assert treeSorted(t)
-  tmp40 := Tree_Set_g(t, Seq(99), three)
+  tmp41 := Tree_Set_g(t, Seq(99), three)
   assert treeSorted(t)
   assert treeValueAt(t, Seq(98)) == two
-  tmp41 := Tree_Get(t, Seq(98))
-  vb := tmp41
+  tmp42 := Tree_Get(t, Seq(98))
+  vb := tmp42
   assert vb == two
-  tmp42 := Tree_Get(t, Seq(122))
-  vz := tmp42
+  tmp43 := Tree_Get(t, Seq(122))
+  vz := tmp43
   assert vz == null
-  tmp43 := Tree_Set_g(t, Seq(98), nine)
-  updated := tmp43
+  tmp44 := Tree_Set_g(t, Seq(98), nine)
+  updated := tmp44
   assert updated
-  tmp44 := Tree_Get(t, Seq(98))
-  vb9 := tmp44
+  tmp45 := Tree_Get(t, Seq(98))
+  vb9 := tmp45
   assert vb9 == nine
   assert acc(TreeMem(t))
 }

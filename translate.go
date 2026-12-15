@@ -374,7 +374,10 @@ type translator struct {
 	// guardWrap is set while a guarded call's own lines are being emitted: its
 	// nested calls already sit under the same if, so they are not wrapped again.
 	guardWrap int
-	writeAt   gnolang.Expr
+	// pureOverflow collects -check-overflow conditions while translating a
+	// // @ pure function body so a companion method verifies them.
+	pureOverflow []string
+	writeAt      gnolang.Expr
 	ranges    map[string]bool // the range lines readRange emitted, for forStmt
 
 	pkgVarNames map[gnolang.Name]bool // every package-level variable, assigned or not
@@ -1056,6 +1059,9 @@ func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent
 		if t.forcedSnap == nil {
 			t.forcedSnap = map[gnolang.Expr]bool{}
 		}
+		if t.holdSnap == nil {
+			t.holdSnap = map[gnolang.Expr]bool{}
+		}
 		v := t.expr(op, pre, indent)
 		if !isConstArg(v) {
 			tmp := t.fresh(typ)
@@ -1065,6 +1071,7 @@ func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent
 		}
 		t.snapped[op] = v
 		t.forcedSnap[op] = true
+		t.holdSnap[op] = true
 		if strings.HasPrefix(v, "tmp") && t.types[v] != "" {
 			t.noteRefTemp(v, t.ti.at(op.GetSpan()))
 		}
@@ -1074,6 +1081,7 @@ func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent
 		for _, op := range mine {
 			delete(t.snapped, op)
 			delete(t.forcedSnap, op)
+			delete(t.holdSnap, op)
 		}
 	}
 }
@@ -1083,16 +1091,16 @@ var (
 	ctorCall  = regexp.MustCompile(`^(\w+_v)_mk\(`)
 )
 
-// hoistGuarded emits a call hoisted out of the right operand of && or || under
-// that operand's guard: the VM runs it only when the left lets it. Its result
-// temporary is declared outside and is unconstrained when the guard fails.
-func (t *translator) hoistGuarded(call *gnolang.CallExpr, pre *[]string, indent string) string {
+// emitGuarded runs fn under the active && / || guard conditions when
+// t.guarded > 0, wrapping any statements fn appends to *pre inside
+// `if (guardConds) { ... }` while hoisting top-level var declarations out.
+func (t *translator) emitGuarded(pre *[]string, indent string, fn func() string) string {
 	if t.guarded == 0 || pre == nil || t.guardWrap > 0 {
-		return t.hoistCall(call, pre, indent)
+		return fn()
 	}
 	n := len(*pre)
 	t.guardWrap++
-	v := t.hoistCall(call, pre, indent)
+	v := fn()
 	t.guardWrap--
 	added := append([]string(nil), (*pre)[n:]...)
 	if len(added) == 0 {
@@ -1101,8 +1109,8 @@ func (t *translator) hoistGuarded(call *gnolang.CallExpr, pre *[]string, indent 
 	*pre = (*pre)[:n]
 	var decls, body []string
 	for _, line := range added {
-		// Only this call's own declarations move out; a helper's block-scoped
-		// declaration keeps its place inside the guard.
+		// Only this expression's own declarations move out; a helper's
+		// block-scoped declaration keeps its place inside the guard.
 		if strings.HasPrefix(line, indent+"var ") {
 			decls = append(decls, line)
 		} else {
@@ -1114,6 +1122,15 @@ func (t *translator) hoistGuarded(call *gnolang.CallExpr, pre *[]string, indent 
 	*pre = append(*pre, body...)
 	*pre = append(*pre, indent+"}")
 	return v
+}
+
+// hoistGuarded emits a call hoisted out of the right operand of && or || under
+// that operand's guard: the VM runs it only when the left lets it. Its result
+// temporary is declared outside and is unconstrained when the guard fails.
+func (t *translator) hoistGuarded(call *gnolang.CallExpr, pre *[]string, indent string) string {
+	return t.emitGuarded(pre, indent, func() string {
+		return t.hoistCall(call, pre, indent)
+	})
 }
 
 // snapValue copies v into a fresh temporary of Viper type typ, under the
@@ -1310,7 +1327,9 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		}
 		return base
 	case *gnolang.RefExpr:
-		return t.addressOf(x, pre, indent)
+		return t.emitGuarded(pre, indent, func() string {
+			return t.addressOf(x, pre, indent)
+		})
 	case *gnolang.FuncLitExpr:
 		// The literal is its own function: the caller's loops are not its own,
 		// so a return inside one must not mark them (T239 A).
@@ -1320,13 +1339,15 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		t.loops = savedLoops
 		return out
 	case *gnolang.CompositeLitExpr:
-		t.markSlotLit(x)
-		ops := make([]gnolang.Expr, 0, 2*len(x.Elts))
-		for _, kv := range x.Elts {
-			ops = append(ops, kv.Key, kv.Value)
-		}
-		defer t.snapOperands(ops, pre, indent)()
-		return t.compositeLit(x, pre, indent)
+		return t.emitGuarded(pre, indent, func() string {
+			t.markSlotLit(x)
+			ops := make([]gnolang.Expr, 0, 2*len(x.Elts))
+			for _, kv := range x.Elts {
+				ops = append(ops, kv.Key, kv.Value)
+			}
+			defer t.snapOperands(ops, pre, indent)()
+			return t.compositeLit(x, pre, indent)
+		})
 	case *gnolang.IndexExpr:
 		if t.writeAt != gnolang.Expr(x) && t.locUse != gnolang.Expr(x) {
 			defer t.snapOperands([]gnolang.Expr{x.X, x.Index}, pre, indent)()
@@ -1348,7 +1369,9 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		}
 		return v
 	case *gnolang.SliceExpr:
-		return t.reslice(x, pre, indent)
+		return t.emitGuarded(pre, indent, func() string {
+			return t.reslice(x, pre, indent)
+		})
 	case *gnolang.BinaryExpr:
 		defer t.snapOperands([]gnolang.Expr{x.Left, x.Right}, pre, indent)()
 		left := t.expr(x.Left, pre, indent)
@@ -1593,22 +1616,34 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 				t.lenRange(v, local, pre, indent)
 				return v
 			case "make":
-				return t.makeSlice(x, pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.makeSlice(x, pre, indent)
+				})
 			case "append":
-				return t.appendSlice(x, pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.appendSlice(x, pre, indent)
+				})
 			case "cap":
 				if t.isArrayExpr(x.Args[0]) {
 					return fmt.Sprintf("|%s|", t.expr(x.Args[0], pre, indent))
 				}
 				return fmt.Sprintf("%s.slice_cap", t.expr(x.Args[0], pre, indent))
 			case "copy":
-				return t.copySlice(x, pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.copySlice(x, pre, indent)
+				})
 			case "delete":
-				return t.deleteMap(x, pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.deleteMap(x, pre, indent)
+				})
 			case "new":
-				return t.newObject(x, pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.newObject(x, pre, indent)
+				})
 			case "min", "max":
-				return t.minMax(x, string(name.Name) == "min", pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.minMax(x, string(name.Name) == "min", pre, indent)
+				})
 			}
 		}
 		// A conversion BETWEEN integer types is the identity in Viper,
@@ -2202,6 +2237,13 @@ func (t *translator) structLitAddr(lit *gnolang.CompositeLitExpr, span gnolang.S
 		return "0"
 	}
 
+	ops := make([]gnolang.Expr, 0, len(lit.Elts))
+	for _, kv := range lit.Elts {
+		if kv.Value != nil {
+			ops = append(ops, kv.Value)
+		}
+	}
+	defer t.snapOperands(ops, pre, indent)()
 	values := t.literalValues(lit, name, fields, pre, indent)
 	tmp := t.fresh("Ref")
 	*pre = append(*pre, fmt.Sprintf("%svar %s: Ref", indent, tmp))
@@ -2256,7 +2298,7 @@ func (t *translator) floatConst(text string) string {
 	mangled := strings.NewReplacer(".", "_", "-", "neg", "+", "", "e", "e", "E", "e", "_", "").Replace(text)
 	name := "fLit_" + mangled
 	if t.helpers[name] == "" {
-		t.helpers[name] = fmt.Sprintf("\n// the float literal %s\nfunction %s(): Flt\n", text, name)
+		t.helpers[name] = fmt.Sprintf("\n// the float literal %s\nfunction %s(): Flt\n  ensures fEq(result, result)\n", text, name)
 		t.helperOrder = append(t.helperOrder, name)
 	}
 	return name + "()"
@@ -2307,6 +2349,7 @@ func (t *translator) minMax(call *gnolang.CallExpr, least bool, pre *[]string, i
 		t.errorf(call.GetSpan(), "min and max of floats are unsupported: floats are uninterpreted here, and on a NaN or a signed zero the result is not a comparison's pick")
 		return "fZero()"
 	}
+	defer t.snapOperands(call.Args, pre, indent)()
 	out := t.expr(call.Args[0], pre, indent)
 	for _, a := range call.Args[1:] {
 		next := t.expr(a, pre, indent)
@@ -3134,11 +3177,15 @@ func (t *translator) sharedGlobal(x *gnolang.NameExpr) bool {
 func (t *translator) intResult(x gnolang.Expr, op gnolang.Word, left, right, v string, pre *[]string, indent string) string {
 	typ := t.ti.at(x.GetSpan())
 	emitOverflow := func(cond string) {
-		if !checkOverflow || pre == nil || t.pure[t.inMethod] {
+		if !checkOverflow || pre == nil {
 			return
 		}
 		if len(t.guardConds) > 0 {
 			cond = "(" + strings.Join(t.guardConds, " && ") + ") ==> " + cond
+		}
+		if t.pure[t.inMethod] {
+			t.pureOverflow = append(t.pureOverflow, cond)
+			return
 		}
 		*pre = append(*pre, fmt.Sprintf("%sassert %s // overflow", indent, cond))
 	}

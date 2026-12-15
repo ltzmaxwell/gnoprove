@@ -310,7 +310,10 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 func (t *translator) targetOperands(l gnolang.Expr) []gnolang.Expr {
 	switch x := l.(type) {
 	case *gnolang.IndexExpr:
-		return append(t.addressOperands(x.X), x.Index)
+		if t.inPlaceTarget(l) {
+			return append(t.addressOperands(x.X), x.Index)
+		}
+		return []gnolang.Expr{x.X, x.Index}
 	case *gnolang.SelectorExpr:
 		if t.inPlaceTarget(l) {
 			return t.addressOperands(x.X)
@@ -330,6 +333,9 @@ func (t *translator) addressOperands(e gnolang.Expr) []gnolang.Expr {
 	case *gnolang.NameExpr:
 		return nil
 	case *gnolang.IndexExpr:
+		if !t.isArrayExpr(x.X) {
+			return []gnolang.Expr{x.X, x.Index}
+		}
 		return append(t.addressOperands(x.X), x.Index)
 	case *gnolang.SelectorExpr:
 		if t.inPlaceTarget(e) {
@@ -753,6 +759,33 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				}
 			}
 		}
+		// Stage multi-value returns when a later return expression can read an
+		// earlier named result (`return b, a` or a call reading an addressed
+		// named result), matching Go's simultaneous return assignment.
+		stageNamed := false
+		if len(x.Results) > 1 && hasNamedResult(fd) {
+			for i := 0; i < len(x.Results)-1 && !stageNamed; i++ {
+				if i >= len(fd.Type.Results) {
+					break
+				}
+				rname := string(fd.Type.Results[i].Name)
+				if rname == "" || rname == "_" {
+					continue
+				}
+				_, isBoxedArr := t.boxedArr[rname]
+				boxed := t.boxed[rname] != "" || t.boxedStruct[rname] != "" || isBoxedArr
+				for j := i + 1; j < len(x.Results); j++ {
+					if exprUsesName(x.Results[j], rname) || (boxed && t.hasUserCall(x.Results[j])) {
+						stageNamed = true
+						break
+					}
+				}
+			}
+		}
+		if len(x.Results) > 1 {
+			defer t.snapOperands(x.Results, &pre, indent)()
+		}
+		stagedVals := make([]string, len(x.Results))
 		for i, r := range x.Results {
 			value := t.expr(r, &pre, indent)
 			// A basic value returned where the result is an interface goes
@@ -768,6 +801,23 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 			}
 			writeAll(&b, pre)
 			pre = nil
+			if stageNamed {
+				vtyp := t.viperType(fd.Type.Results[i].Type)
+				if vtyp == "" {
+					vtyp = t.viperTypeAt(r)
+				}
+				if vtyp != "" && !isConstArg(value) {
+					tmp := t.fresh(vtyp)
+					fmt.Fprintf(&b, "%svar %s: %s\n%s%s := %s\n", indent, tmp, vtyp, indent, tmp, value)
+					if typ, ok := t.refTemps[value]; ok && t.resultTemps != nil {
+						t.resultTemps[value] = typ
+						t.resultTemps[tmp] = typ
+					}
+					value = tmp
+				}
+				stagedVals[i] = value
+				continue
+			}
 			if cell := t.resultCell(fd, i); cell != "" {
 				if cell != value {
 					fmt.Fprintf(&b, "%s%s := %s\n", indent, cell, value)
@@ -778,6 +828,20 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 			// The result is this temporary: the exit forget must cover it (T249).
 			if typ, ok := t.refTemps[value]; ok && t.resultTemps != nil {
 				t.resultTemps[value] = typ
+			}
+		}
+		if stageNamed {
+			for i, value := range stagedVals {
+				if cell := t.resultCell(fd, i); cell != "" {
+					if cell != value {
+						fmt.Fprintf(&b, "%s%s := %s\n", indent, cell, value)
+					}
+				} else if name := t.resultName(fd, i); name != value {
+					fmt.Fprintf(&b, "%s%s := %s\n", indent, name, value)
+				}
+				if typ, ok := t.refTemps[value]; ok && t.resultTemps != nil {
+					t.resultTemps[value] = typ
+				}
 			}
 		}
 		// After the results are assigned, before the jump: a fold written
@@ -950,6 +1014,7 @@ func (t *translator) forStmt(x *gnolang.ForStmt, indent string, fd *gnolang.Func
 	if f.contUsed {
 		fmt.Fprintf(&b, "%s  label %s\n", indent, f.cont)
 	}
+	t.forLoopFreshCells(&b, x, indent+"  ")
 	if x.Post != nil {
 		b.WriteString(t.stmt(x.Post, indent+"  ", fd))
 	}
@@ -1419,6 +1484,7 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	// counter is fresh, and k and v are assigned through their rename or cell.
 	assignForm := x.Op == gnolang.ASSIGN
 	var assignKey, assignVal gnolang.Expr
+	var mutatedKey string
 	if assignForm {
 		for _, e := range []gnolang.Expr{x.Key, x.Value} {
 			if e == nil {
@@ -1440,7 +1506,15 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 		}
 	} else if x.Key != nil {
 		if name, ok := x.Key.(*gnolang.NameExpr); ok && name.Name != "_" {
-			index = ident(string(name.Name))
+			kname := string(name.Name)
+			// If the loop body mutates or takes the address of the range index
+			// variable, keep a separate hidden counter so `i = 100` cannot
+			// corrupt iteration count (Go binds a fresh `i` each turn).
+			if rangeBodyWritesName(x.Body, kname) || t.boxed[kname] != "" {
+				mutatedKey = kname
+			} else {
+				index = ident(kname)
+			}
 		}
 	}
 	declareIndex := true
@@ -1489,6 +1563,9 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 
 	if declareIndex {
 		fmt.Fprintf(&b, "%svar %s: Int\n", indent, index)
+	}
+	if mutatedKey != "" && t.boxed[mutatedKey] == "" {
+		t.declare(&b, indent, ident(mutatedKey), "Int")
 	}
 	fmt.Fprintf(&b, "%s%s := 0\n", indent, index)
 	envInv := append(t.envLoopInvariants(&b, indent), t.boxLoopInvariants(&b, indent)...)
@@ -1597,6 +1674,13 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	}
 	fmt.Fprintf(&b, "%s{\n", indent)
 
+	if mutatedKey != "" {
+		if t.boxed[mutatedKey] != "" {
+			t.boxCopy(&b, indent+"  ", mutatedKey, index)
+		} else {
+			fmt.Fprintf(&b, "%s  %s := %s\n", indent, ident(mutatedKey), index)
+		}
+	}
 	for _, w := range [][2]interface{}{{assignKey, index}, {assignVal, element}} {
 		if w[0] == nil || w[0].(gnolang.Expr) == nil {
 			continue
@@ -3143,6 +3227,127 @@ func (t *translator) clearRefAliasesWrittenIn(body gnolang.Body, extra ...gnolan
 			dropExpr(e)
 		} else {
 			scan(node)
+		}
+	}
+}
+
+func hasNamedResult(fd *gnolang.FuncDecl) bool {
+	if fd == nil {
+		return false
+	}
+	for _, r := range fd.Type.Results {
+		if r.Name != "" && r.Name != "_" {
+			return true
+		}
+	}
+	return false
+}
+
+// rangeBodyWritesName reports whether body assigns, inc/decs, or takes the
+// address of the local variable name.
+func rangeBodyWritesName(body gnolang.Body, name string) bool {
+	if name == "" || name == "_" {
+		return false
+	}
+	written := false
+	check := func(e gnolang.Expr) {
+		if ne, ok := e.(*gnolang.NameExpr); ok && ne != nil && string(ne.Name) == name {
+			written = true
+		}
+	}
+	for _, st := range body {
+		gnolang.Transcribe(st, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if written {
+				return n, gnolang.TRANS_SKIP
+			}
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			switch x := n.(type) {
+			case *gnolang.AssignStmt:
+				for _, l := range x.Lhs {
+					check(l)
+				}
+			case *gnolang.IncDecStmt:
+				check(x.X)
+			case *gnolang.RefExpr:
+				check(x.X)
+			case *gnolang.RangeStmt:
+				check(x.Key)
+				check(x.Value)
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	return written
+}
+
+// forLoopFreshCells implements Go 1.22 / GnoVM per-iteration scoping for
+// variables declared in a for loop's init clause (`for i := ...; ...; ...`):
+// when i's address is taken or a closure captures it, the next iteration (and
+// the post statement) gets a fresh heap cell holding a copy of i's value so
+// post mutations cannot overwrite pointers/closures captured in earlier turns.
+func (t *translator) forLoopFreshCells(b *strings.Builder, x *gnolang.ForStmt, indent string) {
+	as, ok := x.Init.(*gnolang.AssignStmt)
+	if !ok || as.Op != gnolang.DEFINE {
+		return
+	}
+	for _, l := range as.Lhs {
+		ne, ok := l.(*gnolang.NameExpr)
+		if !ok || ne == nil || ne.Name == "_" {
+			continue
+		}
+		name := string(ne.Name)
+		if key, isStruct := t.boxedStruct[name]; isStruct {
+			cell := t.cellName(name)
+			if !t.locals[cell] {
+				continue
+			}
+			fields := t.fields[key]
+			bare := t.bareStruct(key)
+			vals := make([]string, len(fields))
+			for i, f := range fields {
+				if _, heap := t.heapArray[bare+"_"+f.name]; heap {
+					t.errorf(x.GetSpan(), "for loop variable %s with addressed array field %s is unsupported for per-iteration copying", name, f.name)
+					return
+				}
+				if t.refStruct[key+"_"+f.name] != "" {
+					t.errorf(x.GetSpan(), "for loop variable %s with addressed struct field %s is unsupported for per-iteration copying", name, f.name)
+					return
+				}
+				slot := fmt.Sprintf("%s.%s_%s", cell, key, f.name)
+				if f.cell != "" {
+					slot += "." + f.cell
+				}
+				vals[i] = slot
+			}
+			tmp := t.fresh("Ref")
+			fmt.Fprintf(b, "%svar %s: Ref\n", indent, tmp)
+			for _, line := range t.allocStruct(tmp, key, vals, indent) {
+				b.WriteString(line + "\n")
+			}
+			fmt.Fprintf(b, "%s%s := %s\n", indent, cell, tmp)
+			continue
+		}
+		if field, isBoxed := t.boxed[name]; isBoxed {
+			cell := t.cellName(name)
+			if !t.locals[cell] {
+				continue
+			}
+			tmp := t.fresh("Ref")
+			fmt.Fprintf(b, "%svar %s: Ref\n", indent, tmp)
+			fmt.Fprintf(b, "%s%s := new(%s)\n", indent, tmp, field)
+			fmt.Fprintf(b, "%s%s.%s := %s.%s\n", indent, tmp, field, cell, field)
+			fmt.Fprintf(b, "%s%s := %s\n", indent, cell, tmp)
+			continue
+		}
+		if ba, isArr := t.boxedArr[name]; isArr {
+			cell := t.cellName(name)
+			if !t.locals[cell] {
+				continue
+			}
+			t.defineBoxedArr(b, indent, name, ba, t.arrView(cell, ba), false)
 		}
 	}
 }

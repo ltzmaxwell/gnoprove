@@ -494,57 +494,59 @@ method RetList() returns (res0: Int, res1: Int)
   var tmp24: Ref
   var p: Ref
   var tmp25: Int
-  var held26: Perm
+  var tmp26: Int
   var held27: Perm
+  var held28: Perm
   tmp24 := new(W_X)
   inhale typeOf(tmp24) == 1
   tmp24.W_X := 0
   p := tmp24
   inhale inI64(p.W_X)
-  res0 := p.W_X
-  tmp25 := lib_Ret7(p)
+  tmp25 := p.W_X
+  res0 := tmp25
+  tmp26 := lib_Ret7(p)
   slot_reentry()
-  held26 := perm(p.W_X)
-  exhale acc(p.W_X, held26) // a call with no contract can change this
-  inhale acc(p.W_X, held26)
   held27 := perm(p.W_X)
-  exhale acc(p.W_X, held27) // opaque call: only private locals keep their facts
+  exhale acc(p.W_X, held27) // a call with no contract can change this
   inhale acc(p.W_X, held27)
+  held28 := perm(p.W_X)
+  exhale acc(p.W_X, held28) // opaque call: only private locals keep their facts
+  inhale acc(p.W_X, held28)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
   inhale inI64(p.W_X)
-  res1 := wrapI64((wrapI64((tmp25 * 0)) + p.W_X))
+  res1 := wrapI64((wrapI64((tmp26 * 0)) + p.W_X))
 }
 
 method Lit() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp28: Ref
+  var tmp29: Ref
   var p: Ref
-  var tmp29: Int
   var tmp30: Int
-  var held31: Perm
+  var tmp31: Int
   var held32: Perm
+  var held33: Perm
   var s: S_v
-  tmp28 := new(W_X)
-  inhale typeOf(tmp28) == 1
-  tmp28.W_X := 0
-  p := tmp28
+  tmp29 := new(W_X)
+  inhale typeOf(tmp29) == 1
+  tmp29.W_X := 0
+  p := tmp29
   inhale inI64(p.W_X)
-  tmp29 := p.W_X
-  tmp30 := lib_Ret7(p)
+  tmp30 := p.W_X
+  tmp31 := lib_Ret7(p)
   slot_reentry()
-  held31 := perm(p.W_X)
-  exhale acc(p.W_X, held31) // a call with no contract can change this
-  inhale acc(p.W_X, held31)
   held32 := perm(p.W_X)
-  exhale acc(p.W_X, held32) // opaque call: only private locals keep their facts
+  exhale acc(p.W_X, held32) // a call with no contract can change this
   inhale acc(p.W_X, held32)
+  held33 := perm(p.W_X)
+  exhale acc(p.W_X, held33) // opaque call: only private locals keep their facts
+  inhale acc(p.W_X, held33)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  s := S_v_mk(tmp29, tmp30)
+  s := S_v_mk(tmp30, tmp31)
   inhale inI64(s.S_v_A)
   inhale inI64(p.W_X)
   res0 := wrapI64((s.S_v_A - p.W_X))
@@ -553,41 +555,41 @@ method Lit() returns (res0: Int)
 method Index() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp33: Ref
-  var p: Ref
   var tmp34: Ref
+  var p: Ref
+  var tmp35: Ref
   var m: Ref
-  var tmp35: Int
   var tmp36: Int
-  var held37: Perm
+  var tmp37: Int
   var held38: Perm
   var held39: Perm
-  tmp33 := new(W_X)
-  inhale typeOf(tmp33) == 1
-  tmp33.W_X := 0
-  p := tmp33
-  tmp34 := new(map_Int_Int)
-  tmp34.map_Int_Int := Map[Int, Int]()
-  tmp34.map_Int_Int := tmp34.map_Int_Int[0 := 5]
-  m := tmp34
+  var held40: Perm
+  tmp34 := new(W_X)
+  inhale typeOf(tmp34) == 1
+  tmp34.W_X := 0
+  p := tmp34
+  tmp35 := new(map_Int_Int)
+  tmp35.map_Int_Int := Map[Int, Int]()
+  tmp35.map_Int_Int := tmp35.map_Int_Int[0 := 5]
+  m := tmp35
   inhale inI64(p.W_X)
   inhale inI64((p.W_X in domain(m.map_Int_Int) ? m.map_Int_Int[p.W_X] : 0))
-  tmp35 := (p.W_X in domain(m.map_Int_Int) ? m.map_Int_Int[p.W_X] : 0)
-  tmp36 := lib_Ret7(p)
+  tmp36 := (p.W_X in domain(m.map_Int_Int) ? m.map_Int_Int[p.W_X] : 0)
+  tmp37 := lib_Ret7(p)
   slot_reentry()
-  held37 := perm(p.W_X)
-  exhale acc(p.W_X, held37) // a call with no contract can change this
-  inhale acc(p.W_X, held37)
-  held38 := perm(m.map_Int_Int)
-  exhale acc(m.map_Int_Int, held38) // opaque call: only private locals keep their facts
-  inhale acc(m.map_Int_Int, held38)
-  held39 := perm(p.W_X)
-  exhale acc(p.W_X, held39) // opaque call: only private locals keep their facts
-  inhale acc(p.W_X, held39)
+  held38 := perm(p.W_X)
+  exhale acc(p.W_X, held38) // a call with no contract can change this
+  inhale acc(p.W_X, held38)
+  held39 := perm(m.map_Int_Int)
+  exhale acc(m.map_Int_Int, held39) // opaque call: only private locals keep their facts
+  inhale acc(m.map_Int_Int, held39)
+  held40 := perm(p.W_X)
+  exhale acc(p.W_X, held40) // opaque call: only private locals keep their facts
+  inhale acc(p.W_X, held40)
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  res0 := wrapI64((wrapI64((tmp35 + wrapI64((tmp36 * 0)))) - (p.W_X in domain(m.map_Int_Int) ? m.map_Int_Int[p.W_X] : 0)))
+  res0 := wrapI64((wrapI64((tmp36 + wrapI64((tmp37 * 0)))) - (p.W_X in domain(m.map_Int_Int) ? m.map_Int_Int[p.W_X] : 0)))
 }
 
 method h(a: Int, b: Int)
@@ -606,48 +608,48 @@ method Defer() returns (res0: Int)
   ensures globals().glob_out == res0
 {
   var opq_d1: Bool
-  var tmp40: Ref
+  var tmp41: Ref
   var p: Ref
-  var tmp41: Int
   var tmp42: Int
-  var held43: Perm
+  var tmp43: Int
   var held44: Perm
   var held45: Perm
   var held46: Perm
-  var tmp47: Int
+  var held47: Perm
   var tmp48: Int
+  var tmp49: Int
   opq_d1 := false
-  tmp40 := new(W_X)
-  inhale typeOf(tmp40) == 1
-  tmp40.W_X := 0
-  p := tmp40
+  tmp41 := new(W_X)
+  inhale typeOf(tmp41) == 1
+  tmp41.W_X := 0
+  p := tmp41
   inhale inI64(p.W_X)
-  tmp41 := p.W_X
-  tmp42 := lib_Ret7(p)
+  tmp42 := p.W_X
+  tmp43 := lib_Ret7(p)
   slot_reentry()
-  held43 := perm(p.W_X)
-  exhale acc(p.W_X, held43) // a call with no contract can change this
-  inhale acc(p.W_X, held43)
-  held44 := perm(globals().glob_out)
-  exhale acc(globals().glob_out, held44) // a call through an interface can re-enter and change this
-  inhale acc(globals().glob_out, held44)
-  held45 := perm(p.W_X)
-  exhale acc(p.W_X, held45) // opaque call: only private locals keep their facts
-  inhale acc(p.W_X, held45)
-  held46 := perm(globals().glob_out)
-  exhale acc(globals().glob_out, held46) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_out, held46)
+  held44 := perm(p.W_X)
+  exhale acc(p.W_X, held44) // a call with no contract can change this
+  inhale acc(p.W_X, held44)
+  held45 := perm(globals().glob_out)
+  exhale acc(globals().glob_out, held45) // a call through an interface can re-enter and change this
+  inhale acc(globals().glob_out, held45)
+  held46 := perm(p.W_X)
+  exhale acc(p.W_X, held46) // opaque call: only private locals keep their facts
+  inhale acc(p.W_X, held46)
+  held47 := perm(globals().glob_out)
+  exhale acc(globals().glob_out, held47) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_out, held47)
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  tmp47 := tmp41
   tmp48 := tmp42
+  tmp49 := tmp43
   opq_d1 := true
   inhale inI64(p.W_X)
   res0 := p.W_X
   // deferred from line 87
   if (opq_d1) {
-    h(tmp47, tmp48)
+    h(tmp48, tmp49)
   }
 }
 
@@ -662,18 +664,18 @@ method ret7(p: Ref) returns (res0: Int)
 method Cond() returns (res0: Int)
   ensures res0 == 1
 {
-  var tmp49: Ref
+  var tmp50: Ref
   var p: Ref
-  var tmp50: Int
   var tmp51: Int
-  tmp49 := new(W_X)
-  inhale typeOf(tmp49) == 1
-  tmp49.W_X := 0
-  p := tmp49
+  var tmp52: Int
+  tmp50 := new(W_X)
+  inhale typeOf(tmp50) == 1
+  tmp50.W_X := 0
+  p := tmp50
   inhale inI64(p.W_X)
-  tmp50 := p.W_X
-  tmp51 := ret7(p)
-  if ((tmp50 == tmp51)) {
+  tmp51 := p.W_X
+  tmp52 := ret7(p)
+  if ((tmp51 == tmp52)) {
     res0 := 1
     goto ret_end
   }
@@ -684,32 +686,32 @@ method Cond() returns (res0: Int)
 method Lazy() returns (res0: Int)
   ensures res0 == 1
 {
-  var tmp52: Ref
+  var tmp53: Ref
   var p: Ref
-  var tmp53: Bool
-  var tmp54: Int
-  var held55: Perm
+  var tmp54: Bool
+  var tmp55: Int
   var held56: Perm
-  tmp52 := new(W_X)
-  inhale typeOf(tmp52) == 1
-  tmp52.W_X := 0
-  p := tmp52
+  var held57: Perm
+  tmp53 := new(W_X)
+  inhale typeOf(tmp53) == 1
+  tmp53.W_X := 0
+  p := tmp53
   inhale inI64(p.W_X)
-  tmp53 := (p.W_X == 0)
-  if (tmp53) {
-    tmp54 := lib_Ret7(p)
+  tmp54 := (p.W_X == 0)
+  if (tmp54) {
+    tmp55 := lib_Ret7(p)
     slot_reentry()
-    held55 := perm(p.W_X)
-    exhale acc(p.W_X, held55) // a call with no contract can change this
-    inhale acc(p.W_X, held55)
     held56 := perm(p.W_X)
-    exhale acc(p.W_X, held56) // opaque call: only private locals keep their facts
+    exhale acc(p.W_X, held56) // a call with no contract can change this
     inhale acc(p.W_X, held56)
+    held57 := perm(p.W_X)
+    exhale acc(p.W_X, held57) // opaque call: only private locals keep their facts
+    inhale acc(p.W_X, held57)
     label opq_w9
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
   }
-  if (((tmp53 && (tmp54 == 7)) && (p.W_X == 0))) {
+  if (((tmp54 && (tmp55 == 7)) && (p.W_X == 0))) {
     res0 := 1
     goto ret_end
   }
