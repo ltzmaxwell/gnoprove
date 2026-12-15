@@ -1,0 +1,97 @@
+# Nightly differential wrong-proof hunt (Phase 1, P1-4):
+# Runs scripts/hunt.sh sequentially (one prover at a time) over testdata/,
+# examples/, and both upstream corpus halves (p/ and r/), filing summary,
+# mutation-strength report, and any hit repros as an artifact tagged with the
+# commit SHA they ran at.
+name: hunt-nightly
+
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+    inputs:
+      fuzz:
+        description: 'Random sample tuples per contract (-fuzz)'
+        required: false
+        default: '20'
+      mutate_limit:
+        description: 'Per-file mutant cap for strength report (0 = all)'
+        required: false
+        default: '5'
+
+concurrency:
+  group: gnoprove-hunt-prover
+  cancel-in-progress: false
+
+env:
+  GNO_REPO: ${{ vars.GNO_REPO || 'https://github.com/gnolang/gno' }}
+
+defaults:
+  run:
+    working-directory: tools/gnoprove
+
+jobs:
+  hunt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools/gnoprove
+      - name: gno tree at GNO_COMMIT
+        run: |
+          git clone --filter=blob:none "$GNO_REPO" ../../gno
+          git -C ../../gno checkout --detach "$(cat GNO_COMMIT)"
+          printf 'go 1.25.9\nuse .\nreplace github.com/gnolang/gno => ../../gno\n' > go.work
+          echo "GNOROOT=$GITHUB_WORKSPACE/gno" >> "$GITHUB_ENV"
+          echo "GNOBIN=${RUNNER_TEMP}/gnoprove-gno" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.9'
+          cache: false
+      - name: verdict cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.gnoprove/verdicts
+          key: gnoprove-hunt-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            gnoprove-hunt-verdicts-${{ hashFiles('tools/gnoprove/GNO_COMMIT', 'tools/gnoprove/go.mod', 'tools/gnoprove/go.sum') }}-
+            gnoprove-verdicts-
+      - name: z3
+        uses: actions/cache@v4
+        with:
+          path: ~/.gnoprove/z3
+          key: gnoprove-z3-5.3.3
+      - name: install z3 and build binaries
+        run: |
+          sh get-z3.sh
+          go build -o "${RUNNER_TEMP}/gnoprove-hunt" .
+          go build -C ../../gno -o "$GNOBIN" ./gnovm/cmd/gno
+      - name: run differential hunt over all four roots (one prover at a time)
+        id: hunt
+        run: |
+          mkdir -p hunt-results
+          {
+            echo "gnoprove_commit=$(git rev-parse HEAD)"
+            echo "gno_commit=$(cat GNO_COMMIT)"
+            echo "run_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > hunt-results/commit.txt
+          Z3="$HOME/.gnoprove/z3/bin" sh scripts/hunt.sh \
+            -bin "${RUNNER_TEMP}/gnoprove-hunt" \
+            -oracle-bin "${RUNNER_TEMP}/gnoprove-hunt" \
+            -gno "$GNOBIN" \
+            -fuzz "${{ github.event.inputs.fuzz || '20' }}" \
+            -mutate \
+            -mutate-limit "${{ github.event.inputs.mutate_limit || '5' }}" \
+            -out hunt-results \
+            testdata \
+            examples \
+            "$GNOROOT/examples/gno.land/p" \
+            "$GNOROOT/examples/gno.land/r"
+      - name: upload hunt results artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hunt-results-${{ github.sha }}
+          path: tools/gnoprove/hunt-results
+          retention-days: 30

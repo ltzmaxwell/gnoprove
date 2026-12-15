@@ -146,7 +146,7 @@ PY
 
 wait_prover_idle() {
 	if command -v docker >/dev/null 2>&1; then
-		while [ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' 2>/dev/null | grep -c . || true)" != "0" ]; do
+		while [ "$(docker ps --filter name=gnoprove- --format '{{.Names}}' 2>/dev/null | grep -v '^gnoprove-warm-' | grep -c . || true)" != "0" ]; do
 			sleep 2
 		done
 	fi
@@ -265,7 +265,7 @@ resolveDeps() {
 }
 
 isRawPremise() {
-	printf '%s\n' "$1" | grep -qE '^PREMISES .*\(raw (assume|inhale|assignment|goto|bodiless|axiom|domain)'
+	printf '%s\n' "$1" | grep -qE '^PREMISES .*\(((raw )?(assume|inhale)|raw (assignment|goto|bodiless|axiom|domain))'
 }
 
 FILES_LIST="$TMP/files.txt"
