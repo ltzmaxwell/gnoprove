@@ -56,9 +56,10 @@ type ogenPkg struct {
 	imports map[string]string // local name -> path, of the input file
 	used    map[string]string // imports the generated file needs
 
-	pure       map[string]bool   // "F", "T.M", "pkg.F" -> declared pure
-	methodPure map[string]string // method name -> pure, impure or shipped
-	samplers   map[string]string // type and length hint -> helper name
+	pure       map[string]bool      // "F", "T.M", "pkg.F" -> declared pure
+	methodPure map[string]string    // method name -> pure, impure or shipped
+	typeInv    map[string][2]string // "T" -> [varName, expr] from `// @ invariant T(v): expr`
+	samplers   map[string]string    // type and length hint -> helper name
 	helperSrc  []string
 	badConst   map[*types.Const]bool // built from a rounded value
 
@@ -68,6 +69,10 @@ type ogenPkg struct {
 
 	randCases int // random variants each sampler carries when -fuzz is on
 	edgeDraw  int // small-integer draws so far, so -16..16 is swept
+
+	evilEmitted    bool // adversarial String()/Error() re-entry helper emitted
+	panicEmitted   bool // adversarial panicking String()/Error() helper emitted
+	samplerNopanic bool // current test checks nopanic, so panicking interface draws apply
 }
 
 // ogenOpts selects the fuzz samples; the zero value is the fixed run.
@@ -167,7 +172,7 @@ func ogenLoad(path string, src []byte) (*ogenPkg, error) {
 	markInexactConsts(gofs, info, imp.badConst)
 	p := &ogenPkg{fset: gofset, pkg: checked, badConst: imp.badConst, lines: strings.Split(string(src), "\n"),
 		imports: map[string]string{}, used: map[string]string{}, samplers: map[string]string{},
-		pure: map[string]bool{}, methodPure: map[string]string{}}
+		pure: map[string]bool{}, methodPure: map[string]string{}, typeInv: map[string][2]string{}}
 	for _, f := range gofs {
 		if filepath.Base(gofset.Position(f.Pos()).Filename) == filepath.Base(path) {
 			p.file = f
@@ -177,6 +182,7 @@ func ogenLoad(path string, src []byte) (*ogenPkg, error) {
 		return nil, fmt.Errorf("%s: not found in its package", path)
 	}
 	p.collectPure(gofs, mpkg.Files)
+	p.collectTypeInvariants()
 	for _, im := range p.file.Imports {
 		ipath, _ := strconv.Unquote(im.Path.Value)
 		local := ipath[strings.LastIndex(ipath, "/")+1:]
@@ -217,23 +223,32 @@ func oracleGenerateOpts(path string, src []byte, opts ogenOpts) (*ogenResult, er
 	var tests []string
 	for _, d := range p.file.Decls {
 		fd, ok := d.(*ast.FuncDecl)
-		if !ok || !fd.Name.IsExported() {
+		if !ok {
 			continue
+		}
+		label := ogenLabel(fd)
+		if !fd.Name.IsExported() {
+			// Unexported functions are skipped in default -oracle output,
+			// but allowed when explicitly named via -only (e.g. hunt.sh).
+			if opts.Only == nil || (!opts.Only[label] && !opts.Only[strings.ReplaceAll(label, ".", "_")]) {
+				continue
+			}
 		}
 		clauses := p.contractOf(fd)
 		if len(clauses) == 0 {
 			continue
 		}
-		label := ogenLabel(fd)
 		// -only narrows the run to the functions the prover claims verified.
 		if opts.Only != nil && !opts.Only[label] && !opts.Only[strings.ReplaceAll(label, ".", "_")] {
 			continue
 		}
 		// A skipped contract must not leave its imports or samplers behind.
 		used, samplers, nh := maps.Clone(p.used), maps.Clone(p.samplers), len(p.helperSrc)
+		evilWas, panicWas := p.evilEmitted, p.panicEmitted
 		test, why := p.testFor(fd, label, clauses)
 		if why != "" {
 			p.used, p.samplers, p.helperSrc = used, samplers, p.helperSrc[:nh]
+			p.evilEmitted, p.panicEmitted = evilWas, panicWas
 			res.skipped = append(res.skipped, label+": "+why)
 			continue
 		}
@@ -338,12 +353,91 @@ func ogenLabel(fd *ast.FuncDecl) string {
 	return fd.Name.Name
 }
 
+var ogenTypeInvRe = regexp.MustCompile(`^invariant\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*:\s*(.+)$`)
+
+// collectTypeInvariants records `// @ invariant T(v): expr` declarations in
+// the file so synthetic samples of T / *T satisfy T's assumed type invariant.
+func (p *ogenPkg) collectTypeInvariants() {
+	for _, line := range p.lines {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// @")
+		if !ok {
+			continue
+		}
+		if m := ogenTypeInvRe.FindStringSubmatch(strings.TrimSpace(rest)); m != nil {
+			p.typeInv[m[1]] = [2]string{m[2], strings.TrimSpace(m[3])}
+		}
+	}
+}
+
+// typeInvGuard returns an expressible Gno guard enforcing q's type invariant
+// on synthetic samples (or "" if q has no expressible type invariant).
+func (p *ogenPkg) typeInvGuard(q ogenParam, locals map[string]bool) string {
+	t := q.typ
+	isPtr := false
+	if ptr, ok := t.(*types.Pointer); ok {
+		isPtr = true
+		t = ptr.Elem()
+	}
+	named, ok := t.(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() != p.pkg {
+		return ""
+	}
+	inv, ok := p.typeInv[named.Obj().Name()]
+	if !ok {
+		return ""
+	}
+	var conds []string
+	if isPtr {
+		conds = append(conds, q.name+" != nil")
+	}
+	for _, conj := range ogenConjuncts(inv[1]) {
+		e, err := parser.ParseExpr(implications(conj))
+		if err != nil || ogenIsAcc(e) {
+			continue
+		}
+		subst := substIdent(e, inv[0], q.name)
+		if p.expressible(subst, locals, false) == "" {
+			conds = append(conds, p.print(subst))
+		}
+	}
+	return strings.Join(conds, " && ")
+}
+
+func substIdent(e ast.Expr, from, to string) ast.Expr {
+	switch x := e.(type) {
+	case *ast.Ident:
+		if x.Name == from {
+			return ast.NewIdent(to)
+		}
+		return x
+	case *ast.ParenExpr:
+		return &ast.ParenExpr{X: substIdent(x.X, from, to)}
+	case *ast.UnaryExpr:
+		return &ast.UnaryExpr{Op: x.Op, X: substIdent(x.X, from, to)}
+	case *ast.BinaryExpr:
+		return &ast.BinaryExpr{Op: x.Op, X: substIdent(x.X, from, to), Y: substIdent(x.Y, from, to)}
+	case *ast.SelectorExpr:
+		return &ast.SelectorExpr{X: substIdent(x.X, from, to), Sel: x.Sel}
+	case *ast.IndexExpr:
+		return &ast.IndexExpr{X: substIdent(x.X, from, to), Index: substIdent(x.Index, from, to)}
+	case *ast.CallExpr:
+		c := *x
+		c.Fun = substIdent(x.Fun, from, to)
+		c.Args = make([]ast.Expr, len(x.Args))
+		for i, a := range x.Args {
+			c.Args[i] = substIdent(a, from, to)
+		}
+		return &c
+	}
+	return e
+}
+
 // contractOf is the `// @` block above fd, continuation lines joined.
 func (p *ogenPkg) contractOf(fd *ast.FuncDecl) []string {
 	var out []string
 	for _, c := range ogenBlock(p.lines, p.fset.Position(fd.Pos()).Line) {
 		if strings.HasPrefix(c, "requires ") || strings.HasPrefix(c, "ensures ") ||
-			strings.HasPrefix(c, "preserves ") || strings.HasPrefix(c, "nopanic ") {
+			strings.HasPrefix(c, "preserves ") || c == "nopanic" || strings.HasPrefix(c, "nopanic ") {
 			out = append(out, c)
 		}
 	}
@@ -495,11 +589,17 @@ func (p *ogenPkg) testFor(fd *ast.FuncDecl, label string, clauses []string) (str
 	lenHint := map[string]int{}
 	var partial []string
 	var olds []string // precomputed `gnoproveOldN := e`
+	isNopanic := false
 	for _, c := range clauses {
+		if c == "nopanic" {
+			isNopanic = true
+			continue
+		}
 		kw, rest, _ := strings.Cut(c, " ")
 		rest = strings.TrimSpace(rest)
 		// `nopanic if C` allows a panic outside C, so C guards the samples.
 		if kw == "nopanic" {
+			isNopanic = true
 			guard, ok := strings.CutPrefix(rest, "if ")
 			if !ok {
 				continue
@@ -557,7 +657,7 @@ func (p *ogenPkg) testFor(fd *ast.FuncDecl, label string, clauses []string) (str
 			}
 		}
 	}
-	if len(ensures) == 0 {
+	if len(ensures) == 0 && !isNopanic {
 		why := "no ensures clause to check"
 		if len(partial) > 0 {
 			why = strings.Join(partial, "; ")
@@ -574,6 +674,9 @@ func (p *ogenPkg) testFor(fd *ast.FuncDecl, label string, clauses []string) (str
 	var b strings.Builder
 	testName := "TestGnoproveOracle_" + strings.ReplaceAll(label, ".", "_")
 	var helpers []string
+	prevNopanic := p.samplerNopanic
+	p.samplerNopanic = isNopanic
+	defer func() { p.samplerNopanic = prevNopanic }()
 	for i, q := range params {
 		nonNil := false
 		if _, ok := q.typ.Underlying().(*types.Pointer); ok {
@@ -585,6 +688,9 @@ func (p *ogenPkg) testFor(fd *ast.FuncDecl, label string, clauses []string) (str
 		key := fmt.Sprintf("%s/%d", p.typeString(q.typ), lenHint[q.name])
 		if nonNil {
 			key += "/nonnil"
+		}
+		if isNopanic {
+			key += "/nopanic"
 		}
 		h, ok := p.samplers[key]
 		if !ok {
@@ -617,46 +723,67 @@ func (p *ogenPkg) testFor(fd *ast.FuncDecl, label string, clauses []string) (str
 			args = append(args, a)
 		}
 	}
-	if len(requires) > 0 {
+	// Enforce type invariants on synthetic samples (not on stateful
+	// constructor-created values, whose invariant violation is a real bug).
+	synthRequires := append([]string{}, requires...)
+	for _, q := range params {
+		if g := p.typeInvGuard(q, locals); g != "" {
+			synthRequires = append(synthRequires, g)
+		}
+	}
+	if len(synthRequires) > 0 {
 		if p.fuzz > 0 {
-			fmt.Fprintf(&b, "\t\tif !(%s) {\n\t\t\tskipped++\n\t\t\tcontinue\n\t\t}\n", strings.Join(requires, " && "))
+			fmt.Fprintf(&b, "\t\tif !(%s) {\n\t\t\tskipped++\n\t\t\tcontinue\n\t\t}\n", strings.Join(synthRequires, " && "))
 		} else {
-			fmt.Fprintf(&b, "\t\tif !(%s) {\n\t\t\tcontinue\n\t\t}\n", strings.Join(requires, " && "))
+			fmt.Fprintf(&b, "\t\tif !(%s) {\n\t\t\tcontinue\n\t\t}\n", strings.Join(synthRequires, " && "))
 		}
 	}
 	b.WriteString("\t\tchecked++\n")
-	for _, o := range olds {
-		fmt.Fprintf(&b, "\t\t%s\n", o)
-	}
 	callee := fd.Name.Name
 	if fd.Recv != nil {
 		callee = params[0].name + "." + callee
 	}
 	call := fmt.Sprintf("%s(%s)", callee, strings.Join(args, ", "))
-	if n := sig.Results().Len(); n > 0 {
-		var rs []string
-		for i := 0; i < n; i++ {
-			rs = append(rs, fmt.Sprintf("res%d", i))
+	emitBody := func(out *strings.Builder, ind, sampleExpr string) {
+		inner := ind
+		if isNopanic {
+			fmt.Fprintf(out, "%sfunc() {\n%s\tdefer func() {\n%s\t\tif r := recover(); r != nil {\n%s\t\t\tt.Errorf(\"%%s: nopanic violated (panicked: %%v) on sample %%v\", %q, r, %s)\n%s\t\t}\n%s\t}()\n",
+				ind, ind, ind, ind, label, sampleExpr, ind, ind)
+			inner = ind + "\t"
 		}
-		fmt.Fprintf(&b, "\t\t%s := %s\n", strings.Join(rs, ", "), call)
-		for i, r := range rs {
-			fmt.Fprintf(&b, "\t\t_ = %s\n", r)
-			if n := resNames[i]; n != "" && n != "_" && n != r {
-				fmt.Fprintf(&b, "\t\t%s := %s\n\t\t_ = %s\n", n, r, n)
+		for _, o := range olds {
+			fmt.Fprintf(out, "%s%s\n", inner, o)
+		}
+		if n := sig.Results().Len(); n > 0 {
+			var rs []string
+			for i := 0; i < n; i++ {
+				rs = append(rs, fmt.Sprintf("res%d", i))
 			}
+			fmt.Fprintf(out, "%s%s := %s\n", inner, strings.Join(rs, ", "), call)
+			for i, r := range rs {
+				fmt.Fprintf(out, "%s_ = %s\n", inner, r)
+				if nm := resNames[i]; nm != "" && nm != "_" && nm != r {
+					fmt.Fprintf(out, "%s%s := %s\n%s_ = %s\n", inner, nm, r, inner, nm)
+				}
+			}
+			if n == 1 && resNames[0] != "result" {
+				fmt.Fprintf(out, "%sresult := res0\n%s_ = result\n", inner, inner)
+			}
+		} else {
+			fmt.Fprintf(out, "%s%s\n", inner, call)
 		}
-		if n == 1 && resNames[0] != "result" {
-			b.WriteString("\t\tresult := res0\n\t\t_ = result\n")
+		for i := 0; i < len(ensures); i += 2 {
+			fmt.Fprintf(out, "%sif !(%s) {\n%s\tt.Errorf(\"%%s: ensures %%s does not hold on sample %%v\", %q, %s, %s)\n%s}\n",
+				inner, ensures[i+1], inner, label, ensures[i], sampleExpr, inner)
 		}
-	} else {
-		fmt.Fprintf(&b, "\t\t%s\n", call)
+		if isNopanic {
+			fmt.Fprintf(out, "%s}()\n", ind)
+		}
 	}
-	for i := 0; i < len(ensures); i += 2 {
-		fmt.Fprintf(&b, "\t\tif !(%s) {\n\t\t\tt.Errorf(\"%%s: ensures %%s does not hold on sample %%v\", %q, %s, ks)\n\t\t}\n",
-			ensures[i+1], label, ensures[i])
-	}
+	emitBody(&b, "\t\t", "ks")
 	b.WriteString("\t}\n")
 	if p.fuzz > 0 {
+		p.emitStatefulChecks(&b, fd, params, requires, emitBody)
 		fmt.Fprintf(&b, "\tif skipped > 0 {\n\t\tt.Logf(\"%%s: %%d samples skipped, requires does not hold\", %q, skipped)\n\t}\n", label)
 	}
 	b.WriteString("\tif checked == 0 {\n")
@@ -812,7 +939,7 @@ func ogenIsAcc(e ast.Expr) bool {
 		return false
 	}
 	id, ok := c.Fun.(*ast.Ident)
-	return ok && (id.Name == "acc" || id.Name == "accAll")
+	return ok && (id.Name == "acc" || id.Name == "accAll" || id.Name == "owns" || id.Name == "reads")
 }
 
 // ogenLenHints records `len(p) == N` and `len(p.f) == N` so a slice sample
@@ -880,7 +1007,7 @@ func (p *ogenPkg) expressible(e ast.Expr, locals map[string]bool, post bool) str
 				switch id.Name {
 				case "old":
 					why = "old over heap"
-				case "acc", "accAll", "implies", "perm", "unfolding":
+				case "acc", "accAll", "owns", "reads", "implies", "perm", "unfolding":
 					why = id.Name + " has no Gno form"
 				}
 			}
@@ -1103,6 +1230,55 @@ func (p *ogenPkg) randValue(t types.Type, n, depth int, nonNil bool, r int) (str
 			return "&" + v, ""
 		}
 		return fmt.Sprintf("func() %s { v := %s; return &v }()", ts, v), ""
+	case *types.Interface:
+		if u.Empty() {
+			if p.samplerNopanic {
+				switch p.rng.Intn(5) {
+				case 0:
+					return "nil", ""
+				case 1:
+					return "0", ""
+				case 2:
+					return `"a"`, ""
+				case 3:
+					p.ensureEvilHelper()
+					return ogenPrefix + "Evil{}", ""
+				default:
+					p.ensurePanicHelper()
+					return ogenPrefix + "Panic{}", ""
+				}
+			}
+			switch p.rng.Intn(4) {
+			case 0:
+				return "nil", ""
+			case 1:
+				return "0", ""
+			case 2:
+				return `"a"`, ""
+			default:
+				p.ensureEvilHelper()
+				return ogenPrefix + "Evil{}", ""
+			}
+		}
+		if t.String() == "error" {
+			if p.samplerNopanic {
+				switch p.rng.Intn(3) {
+				case 0:
+					return "nil", ""
+				case 1:
+					p.ensureEvilHelper()
+					return ogenPrefix + "Evil{}", ""
+				default:
+					p.ensurePanicHelper()
+					return ogenPrefix + "Panic{}", ""
+				}
+			}
+			if p.rng.Intn(2) == 0 {
+				return "nil", ""
+			}
+			p.ensureEvilHelper()
+			return ogenPrefix + "Evil{}", ""
+		}
 	}
 	return "", "cannot sample " + ts
 }
@@ -1334,8 +1510,271 @@ func (p *ogenPkg) value(t types.Type, k, i, n, depth int) (string, string) {
 			return "", why
 		}
 		return fmt.Sprintf("func() %s { v := %s; return &v }()", ts, v), ""
+	case *types.Interface:
+		if u.Empty() {
+			if p.samplerNopanic {
+				switch k {
+				case 0:
+					return "nil", ""
+				case 1:
+					return `"a"`, ""
+				case 2:
+					p.ensureEvilHelper()
+					return ogenPrefix + "Evil{}", ""
+				default:
+					p.ensurePanicHelper()
+					return ogenPrefix + "Panic{}", ""
+				}
+			}
+			switch k {
+			case 0:
+				return "nil", ""
+			case 1:
+				return "0", ""
+			case 2:
+				return `"a"`, ""
+			default:
+				p.ensureEvilHelper()
+				return ogenPrefix + "Evil{}", ""
+			}
+		}
+		if t.String() == "error" {
+			switch k {
+			case 0:
+				return "nil", ""
+			case 3:
+				if p.samplerNopanic {
+					p.ensurePanicHelper()
+					return ogenPrefix + "Panic{}", ""
+				}
+				p.ensureEvilHelper()
+				return ogenPrefix + "Evil{}", ""
+			default:
+				p.ensureEvilHelper()
+				return ogenPrefix + "Evil{}", ""
+			}
+		}
 	}
 	return "", "cannot sample " + ts
+}
+
+type ogenHook struct {
+	name  string
+	guard string // optional expressible requires condition
+}
+
+type ogenCtor struct {
+	name  string
+	guard string
+	ret   types.Type
+}
+
+// zeroArgHooks finds exported zero-arg package functions whose non-permission
+// requires (if any) are expressible in Gno. Used to build adversarial callback
+// values and stateful fuzz sequences without violating uncheckable preconditions.
+func (p *ogenPkg) zeroArgHooks(exclude string) (mutators []ogenHook, closures []ogenHook, ctors []ogenCtor) {
+	for _, d := range p.file.Decls {
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok || fd.Recv != nil || !fd.Name.IsExported() || fd.Name.Name == "init" || fd.Name.Name == exclude {
+			continue
+		}
+		obj, _ := p.pkg.Scope().Lookup(fd.Name.Name).(*types.Func)
+		if obj == nil {
+			continue
+		}
+		sig, ok := obj.Type().(*types.Signature)
+		if !ok || sig.TypeParams().Len() > 0 || sig.Params().Len() != 0 {
+			continue
+		}
+		guard, safe := p.zeroArgRequiresGuard(fd)
+		if !safe {
+			continue
+		}
+		switch sig.Results().Len() {
+		case 0:
+			mutators = append(mutators, ogenHook{name: fd.Name.Name, guard: guard})
+		case 1:
+			rt := sig.Results().At(0).Type()
+			if csig, ok := rt.Underlying().(*types.Signature); ok && csig.Params().Len() == 0 && csig.Results().Len() == 0 {
+				closures = append(closures, ogenHook{name: fd.Name.Name, guard: guard})
+			} else if _, ok := rt.Underlying().(*types.Pointer); ok {
+				ctors = append(ctors, ogenCtor{name: fd.Name.Name, guard: guard, ret: rt})
+			}
+		}
+	}
+	return mutators, closures, ctors
+}
+
+// zeroArgRequiresGuard returns the expressible boolean guard for a zero-arg
+// function's requires clauses (ignoring permission-only acc/owns/reads), or
+// safe=false if any requires clause cannot be checked in Gno.
+func (p *ogenPkg) zeroArgRequiresGuard(fd *ast.FuncDecl) (string, bool) {
+	var reqs []string
+	emptyLocals := map[string]bool{}
+	for _, c := range p.contractOf(fd) {
+		if c == "nopanic" {
+			continue
+		}
+		kw, rest, _ := strings.Cut(c, " ")
+		rest = strings.TrimSpace(rest)
+		if kw != "requires" && kw != "preserves" {
+			continue
+		}
+		if strings.Contains(rest, " is ") {
+			return "", false
+		}
+		for _, conj := range ogenConjuncts(rest) {
+			e, err := parser.ParseExpr(implications(conj))
+			if err != nil {
+				return "", false
+			}
+			if ogenIsAcc(e) {
+				continue
+			}
+			var pre []string
+			r, why := p.rewriteOld(e, fd, &pre, 0)
+			if why != "" || len(pre) > 0 {
+				return "", false
+			}
+			if p.expressible(r, emptyLocals, false) != "" {
+				return "", false
+			}
+			reqs = append(reqs, p.print(r))
+		}
+	}
+	return strings.Join(reqs, " && "), true
+}
+
+func (p *ogenPkg) ensureEvilHelper() {
+	if p.evilEmitted {
+		return
+	}
+	p.evilEmitted = true
+	muts, closures, _ := p.zeroArgHooks("")
+	var b strings.Builder
+	fmt.Fprintf(&b, "type %sEvil struct{}\n", ogenPrefix)
+	if len(muts) == 0 && len(closures) == 0 {
+		fmt.Fprintf(&b, "func (%sEvil) String() string { return \"evil\" }\n", ogenPrefix)
+		fmt.Fprintf(&b, "func (e %sEvil) Error() string { return e.String() }\n\n", ogenPrefix)
+		p.helperSrc = append(p.helperSrc, b.String())
+		return
+	}
+	fmt.Fprintf(&b, "var %sHookBusy bool\n", ogenPrefix)
+	fmt.Fprintf(&b, "func (%sEvil) String() string {\n", ogenPrefix)
+	fmt.Fprintf(&b, "\tif %sHookBusy {\n\t\treturn \"evil\"\n\t}\n", ogenPrefix)
+	fmt.Fprintf(&b, "\t%sHookBusy = true\n\tdefer func() { %sHookBusy = false }()\n", ogenPrefix, ogenPrefix)
+	for _, m := range muts {
+		if m.guard != "" {
+			fmt.Fprintf(&b, "\tfunc() { defer func() { _ = recover() }(); if %s { %s() } }()\n", m.guard, m.name)
+		} else {
+			fmt.Fprintf(&b, "\tfunc() { defer func() { _ = recover() }(); %s() }()\n", m.name)
+		}
+	}
+	for _, ch := range closures {
+		if ch.guard != "" {
+			fmt.Fprintf(&b, "\tfunc() { defer func() { _ = recover() }(); if %s { if fn := %s(); fn != nil { fn() } } }()\n", ch.guard, ch.name)
+		} else {
+			fmt.Fprintf(&b, "\tfunc() { defer func() { _ = recover() }(); if fn := %s(); fn != nil { fn() } }()\n", ch.name)
+		}
+	}
+	b.WriteString("\treturn \"evil\"\n}\n")
+	fmt.Fprintf(&b, "func (e %sEvil) Error() string { return e.String() }\n\n", ogenPrefix)
+	p.helperSrc = append(p.helperSrc, b.String())
+}
+
+func (p *ogenPkg) ensurePanicHelper() {
+	if p.panicEmitted {
+		return
+	}
+	p.panicEmitted = true
+	var b strings.Builder
+	fmt.Fprintf(&b, "type %sPanic struct{}\n", ogenPrefix)
+	fmt.Fprintf(&b, "func (%sPanic) String() string { panic(\"%sPanic\") }\n", ogenPrefix, ogenPrefix)
+	fmt.Fprintf(&b, "func (%sPanic) Error() string { panic(\"%sPanic\") }\n\n", ogenPrefix, ogenPrefix)
+	p.helperSrc = append(p.helperSrc, b.String())
+}
+
+// emitStatefulChecks exercises multi-call package sequences (exported
+// constructors, returned closures, and zero-arg mutators whose preconditions
+// hold and which return without panicking) before re-checking fd's contract.
+func (p *ogenPkg) emitStatefulChecks(b *strings.Builder, fd *ast.FuncDecl, params []ogenParam, requires []string, emitBody func(*strings.Builder, string, string)) {
+	muts, closures, ctors := p.zeroArgHooks(fd.Name.Name)
+	if len(params) == 0 {
+		for _, ch := range closures {
+			b.WriteString("\tfunc() {\n\t\tok := false\n\t\tfunc() {\n\t\t\tdefer func() { _ = recover() }()\n")
+			if ch.guard != "" {
+				fmt.Fprintf(b, "\t\t\tif !(%s) { return }\n", ch.guard)
+			}
+			fmt.Fprintf(b, "\t\t\tif fn := %s(); fn != nil {\n\t\t\t\tfn()\n\t\t\t}\n\t\t\tok = true\n\t\t}()\n", ch.name)
+			b.WriteString("\t\tif !ok {\n\t\t\treturn\n\t\t}\n")
+			if len(requires) > 0 {
+				fmt.Fprintf(b, "\t\tif !(%s) {\n\t\t\treturn\n\t\t}\n", strings.Join(requires, " && "))
+			}
+			b.WriteString("\t\tchecked++\n")
+			emitBody(b, "\t\t", strconv.Quote("stateful:"+ch.name))
+			b.WriteString("\t}()\n")
+		}
+		for _, m := range muts {
+			b.WriteString("\tfunc() {\n\t\tok := false\n\t\tfunc() {\n\t\t\tdefer func() { _ = recover() }()\n")
+			if m.guard != "" {
+				fmt.Fprintf(b, "\t\t\tif !(%s) { return }\n", m.guard)
+			}
+			fmt.Fprintf(b, "\t\t\t%s()\n\t\t\tok = true\n\t\t}()\n", m.name)
+			b.WriteString("\t\tif !ok {\n\t\t\treturn\n\t\t}\n")
+			if len(requires) > 0 {
+				fmt.Fprintf(b, "\t\tif !(%s) {\n\t\t\treturn\n\t\t}\n", strings.Join(requires, " && "))
+			}
+			b.WriteString("\t\tchecked++\n")
+			emitBody(b, "\t\t", strconv.Quote("stateful:"+m.name))
+			b.WriteString("\t}()\n")
+		}
+		return
+	}
+	if len(params) == 1 && (len(muts) > 0 || len(closures) > 0) {
+		q := params[0]
+		ts := p.typeString(q.typ)
+		for _, ct := range ctors {
+			if !types.Identical(ct.ret, q.typ) {
+				continue
+			}
+			for _, m := range muts {
+				fmt.Fprintf(b, "\tfunc() {\n\t\tvar %s %s\n\t\tok := false\n\t\tfunc() {\n\t\t\tdefer func() { _ = recover() }()\n", q.name, ts)
+				if ct.guard != "" {
+					fmt.Fprintf(b, "\t\t\tif !(%s) { return }\n", ct.guard)
+				}
+				fmt.Fprintf(b, "\t\t\t%s = %s()\n", q.name, ct.name)
+				if m.guard != "" {
+					fmt.Fprintf(b, "\t\t\tif !(%s) { return }\n", m.guard)
+				}
+				fmt.Fprintf(b, "\t\t\t%s()\n\t\t\tok = true\n\t\t}()\n", m.name)
+				fmt.Fprintf(b, "\t\tif !ok || %s == nil {\n\t\t\treturn\n\t\t}\n", q.name)
+				if len(requires) > 0 {
+					fmt.Fprintf(b, "\t\tif !(%s) {\n\t\t\treturn\n\t\t}\n", strings.Join(requires, " && "))
+				}
+				b.WriteString("\t\tchecked++\n")
+				emitBody(b, "\t\t", strconv.Quote("stateful:"+ct.name+"+"+m.name))
+				b.WriteString("\t}()\n")
+			}
+			for _, ch := range closures {
+				fmt.Fprintf(b, "\tfunc() {\n\t\tvar %s %s\n\t\tok := false\n\t\tfunc() {\n\t\t\tdefer func() { _ = recover() }()\n", q.name, ts)
+				if ct.guard != "" {
+					fmt.Fprintf(b, "\t\t\tif !(%s) { return }\n", ct.guard)
+				}
+				fmt.Fprintf(b, "\t\t\t%s = %s()\n", q.name, ct.name)
+				if ch.guard != "" {
+					fmt.Fprintf(b, "\t\t\tif !(%s) { return }\n", ch.guard)
+				}
+				fmt.Fprintf(b, "\t\t\tif fn := %s(); fn != nil {\n\t\t\t\tfn()\n\t\t\t}\n\t\t\tok = true\n\t\t}()\n", ch.name)
+				fmt.Fprintf(b, "\t\tif !ok || %s == nil {\n\t\t\treturn\n\t\t}\n", q.name)
+				if len(requires) > 0 {
+					fmt.Fprintf(b, "\t\tif !(%s) {\n\t\t\treturn\n\t\t}\n", strings.Join(requires, " && "))
+				}
+				b.WriteString("\t\tchecked++\n")
+				emitBody(b, "\t\t", strconv.Quote("stateful:"+ct.name+"+"+ch.name))
+				b.WriteString("\t}()\n")
+			}
+		}
+	}
 }
 
 func ogenBasic(u *types.Basic, k, i int) (string, string) {
