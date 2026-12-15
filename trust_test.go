@@ -378,3 +378,40 @@ func TestP41TrustDocLinksExist(t *testing.T) {
 		}
 	}
 }
+
+// TestP42SecurityPolicyPresent pins that SECURITY.md exists and documents how
+// wrong proofs are reported, disclosed via advisory + version bump, and which
+// earlier certificates become void (P4-2).
+func TestP42SecurityPolicyPresent(t *testing.T) {
+	raw, err := os.ReadFile("SECURITY.md")
+	if err != nil {
+		t.Fatalf("read SECURITY.md: %v", err)
+	}
+	doc := string(raw)
+	lower := strings.ToLower(doc)
+	for _, required := range []string{
+		"wrong proof",
+		"security advisory",
+		"version bump",
+		"void",
+		"-recheck",
+		"prover.commit",
+		"backend.image",
+		"docs/trust.md",
+	} {
+		if !strings.Contains(lower, required) {
+			t.Errorf("SECURITY.md missing required section/term %q", required)
+		}
+	}
+	anyLinkRe := regexp.MustCompile(`\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)`)
+	for _, m := range anyLinkRe.FindAllStringSubmatch(doc, -1) {
+		target := m[1]
+		if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") {
+			continue
+		}
+		resolved := filepath.Clean(target)
+		if _, err := os.Stat(resolved); err != nil {
+			t.Errorf("SECURITY.md: broken relative link %q: %v", target, err)
+		}
+	}
+}
