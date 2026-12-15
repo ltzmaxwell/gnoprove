@@ -554,8 +554,42 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 	}
 	// A struct or array holding a float or blank `_` field expands via floatEq
 	// (matching code translation in translate.go so specs and code agree).
+	// Interface equality/inequality in specs:
+	//  - concrete non-Ref side compared to an interface (e.g. `a == 1`) is boxed
+	//    via s.t.box so Viper never sees `Ref == Int`.
+	//  - in `nopanic if` (specWrap: Gno runtime entry condition) or when comparing
+	//    against a float/blank eqModeled type, use ifaceEq / ifaceRefEq so
+	//    non-reflexive NaN (`a != a`) matches GnoVM rather than raw Ref ==.
 	if op == "==" || op == "!=" {
 		lt, rt := s.typeOfSpec(x.X), s.typeOfSpec(x.Y)
+		lNil := false
+		if id, ok := x.X.(*ast.Ident); ok && id.Name == "nil" {
+			lNil = true
+		}
+		rNil := false
+		if id, ok := x.Y.(*ast.Ident); ok && id.Name == "nil" {
+			rNil = true
+		}
+		if lt != nil && rt != nil && !lNil && !rNil && !isUntypedNil(lt) && !isUntypedNil(rt) {
+			li, ri := types.IsInterface(nonNil(lt)), types.IsInterface(nonNil(rt))
+			if li && !ri && s.t.viperOf(rt) != "Ref" {
+				right = s.t.box(right, rt)
+			} else if ri && !li && s.t.viperOf(lt) != "Ref" {
+				left = s.t.box(left, lt)
+			}
+			if (li || ri) && (s.t.specWrap || (!li && s.t.eqModeled(lt)) || (!ri && s.t.eqModeled(rt))) {
+				var sp gnolang.Span
+				if s.fd != nil {
+					sp = s.fd.GetSpan()
+				}
+				if eq, handled := s.t.ifaceEq(lt, rt, left, right, sp); handled {
+					if op == "!=" {
+						return "!(" + eq + ")"
+					}
+					return eq
+				}
+			}
+		}
 		if (s.t.eqValue(lt) || s.t.eqValue(rt)) && lt != nil && rt != nil &&
 			!types.IsInterface(lt) && !types.IsInterface(rt) {
 			typ := lt

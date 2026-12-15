@@ -374,9 +374,10 @@ type translator struct {
 	// guardConds are the lazy operands a right-hand side runs under:
 	// a panicking type assertion there is asserted only when they hold.
 	guardConds []string
-	// guardWrap is set while a guarded call's own lines are being emitted: its
-	// nested calls already sit under the same if, so they are not wrapped again.
-	guardWrap int
+	// guardDepth is the len(t.guardConds) already wrapped by the enclosing
+	// emitGuarded: nested &&/|| inside an argument adds new conditions beyond
+	// guardDepth and gets its own inner `if (...)` guard.
+	guardDepth int
 	// pureOverflow collects -check-overflow conditions while translating a
 	// // @ pure function body so a companion method verifies them.
 	pureOverflow []string
@@ -1143,13 +1144,15 @@ var (
 // t.guarded > 0, wrapping any statements fn appends to *pre inside
 // `if (guardConds) { ... }` while hoisting top-level var declarations out.
 func (t *translator) emitGuarded(pre *[]string, indent string, fn func() string) string {
-	if t.guarded == 0 || pre == nil || t.guardWrap > 0 {
+	if t.guarded == 0 || pre == nil || len(t.guardConds) <= t.guardDepth {
 		return fn()
 	}
 	n := len(*pre)
-	t.guardWrap++
+	prevDepth := t.guardDepth
+	t.guardDepth = len(t.guardConds)
+	cond := strings.Join(t.guardConds[prevDepth:], " && ")
 	v := fn()
-	t.guardWrap--
+	t.guardDepth = prevDepth
 	added := append([]string(nil), (*pre)[n:]...)
 	if len(added) == 0 {
 		return v
@@ -1166,7 +1169,7 @@ func (t *translator) emitGuarded(pre *[]string, indent string, fn func() string)
 		}
 	}
 	*pre = append(*pre, decls...)
-	*pre = append(*pre, fmt.Sprintf("%sif (%s) {", indent, strings.Join(t.guardConds, " && ")))
+	*pre = append(*pre, fmt.Sprintf("%sif (%s) {", indent, cond))
 	*pre = append(*pre, body...)
 	*pre = append(*pre, indent+"}")
 	return v
@@ -2542,10 +2545,19 @@ func (t *translator) minMax(call *gnolang.CallExpr, least bool, pre *[]string, i
 		return "fZero()"
 	}
 	defer t.snapOperands(call.Args, pre, indent)()
+	isStr := isStringy(t.ti.at(call.GetSpan())) || t.viperTypeAt(call) == "Seq[Int]"
 	out := t.expr(call.Args[0], pre, indent)
 	for _, a := range call.Args[1:] {
 		next := t.expr(a, pre, indent)
-		out = fmt.Sprintf("(%s %s %s ? %s : %s)", out, op, next, out, next)
+		if isStr {
+			if least {
+				out = fmt.Sprintf("(strLt(%s, %s) ? %s : %s)", out, next, out, next)
+			} else {
+				out = fmt.Sprintf("(strLt(%s, %s) ? %s : %s)", next, out, out, next)
+			}
+		} else {
+			out = fmt.Sprintf("(%s %s %s ? %s : %s)", out, op, next, out, next)
+		}
 	}
 	return out
 }

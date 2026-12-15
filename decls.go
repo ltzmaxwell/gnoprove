@@ -1349,8 +1349,23 @@ func (t *translator) renameParamShadows(fd *gnolang.FuncDecl) {
 			}
 			switch x := n.(type) {
 			case *gnolang.NameExpr:
-				if r, ok := e[x.Name]; ok && ftype != gnolang.TRANS_COMPOSITE_KEY {
-					x.Name = r
+				if r, ok := e[x.Name]; ok {
+					skipKey := false
+					if ftype == gnolang.TRANS_COMPOSITE_KEY {
+						// Only skip struct literal field names (`S{x: 1}`), never
+						// map/slice/array keys (`map[int]int{x: 99}`) which evaluate x.
+						for i := len(ns) - 1; i >= 0; i-- {
+							if lit, isLit := ns[i].(*gnolang.CompositeLitExpr); isLit {
+								if t.ti != nil && isStructValue(t.ti.at(lit.GetSpan())) {
+									skipKey = true
+								}
+								break
+							}
+						}
+					}
+					if !skipKey {
+						x.Name = r
+					}
 				}
 			case *gnolang.FuncLitExpr:
 				// The literal's own parameters hide the outer names again.
@@ -2615,7 +2630,15 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		body += fmt.Sprintf("  var %s: Ref\n", cell)
 		values := make([]string, 0, len(t.fields[key]))
 		for _, f := range t.fields[key] {
-			values = append(values, fmt.Sprintf("%s.%s", ident(name), destructor(key, f.name)))
+			if namedResult[name] {
+				z := t.fieldZero(f)
+				if z == "" {
+					z = zeroValue(f.viper)
+				}
+				values = append(values, z)
+			} else {
+				values = append(values, fmt.Sprintf("%s.%s", ident(name), destructor(key, f.name)))
+			}
 		}
 		for _, line := range t.allocStruct(cell, key, values, "  ") {
 			body += line + "\n"
@@ -3497,13 +3520,19 @@ func (t *translator) inferCallee(call *gnolang.CallExpr) string {
 		if t.ti.isPackage(fn.X.GetSpan()) {
 			return ""
 		}
-		n := namedOf(t.ti.at(fn.X.GetSpan()))
-		if n == nil || n.Obj().Pkg() != t.ti.pkg {
+		recvTyp := t.ti.at(fn.X.GetSpan())
+		if recvTyp == nil {
 			return ""
 		}
-		for i := 0; i < n.NumMethods(); i++ {
-			if n.Method(i).Name() == string(fn.Sel) {
-				return inferKey(n.Obj().Name(), string(fn.Sel))
+		// LookupFieldOrMethod resolves both directly declared methods and
+		// methods promoted from embedded structs at any depth.
+		if obj, _, _ := types.LookupFieldOrMethod(recvTyp, true, t.ti.pkg, string(fn.Sel)); obj != nil {
+			if mf, ok := obj.(*types.Func); ok && mf.Pkg() == t.ti.pkg {
+				if sig, ok := mf.Type().(*types.Signature); ok && sig.Recv() != nil {
+					if rn := namedOf(sig.Recv().Type()); rn != nil && rn.Obj().Pkg() == t.ti.pkg {
+						return inferKey(rn.Obj().Name(), mf.Name())
+					}
+				}
 			}
 		}
 	}

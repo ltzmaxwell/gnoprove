@@ -84,8 +84,12 @@ func (t *translator) nopanicNilGuard(x gnolang.Expr, base string, pre *[]string,
 	if pre == nil || x == nil || !t.nopanicOn() || t.pure[t.inMethod] {
 		return
 	}
-	if !isPointer(t.ti.at(x.GetSpan())) {
-		return
+	typ := t.ti.at(x.GetSpan())
+	if !isPointer(typ) && !isUntypedNil(typ) {
+		tup, ok := typ.(*types.Tuple)
+		if !ok || tup.Len() == 0 || !isPointer(tup.At(0).Type()) {
+			return
+		}
 	}
 	t.nopanicAssert(base+" != null", "nil", pre, indent)
 }

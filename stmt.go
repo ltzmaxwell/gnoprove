@@ -826,12 +826,8 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				stagedVals[i] = value
 				continue
 			}
-			if cell := t.resultCell(fd, i); cell != "" {
-				if cell != value {
-					fmt.Fprintf(&b, "%s%s := %s\n", indent, cell, value)
-				}
-			} else if name := t.resultName(fd, i); name != value {
-				fmt.Fprintf(&b, "%s%s := %s\n", indent, name, value)
+			if !t.writeResult(&b, indent, fd, i, value, x) {
+				return ""
 			}
 			// The result is this temporary: the exit forget must cover it (T249).
 			if typ, ok := t.refTemps[value]; ok && t.resultTemps != nil {
@@ -840,12 +836,8 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 		}
 		if stageNamed {
 			for i, value := range stagedVals {
-				if cell := t.resultCell(fd, i); cell != "" {
-					if cell != value {
-						fmt.Fprintf(&b, "%s%s := %s\n", indent, cell, value)
-					}
-				} else if name := t.resultName(fd, i); name != value {
-					fmt.Fprintf(&b, "%s%s := %s\n", indent, name, value)
+				if !t.writeResult(&b, indent, fd, i, value, x) {
+					return ""
 				}
 				if typ, ok := t.refTemps[value]; ok && t.resultTemps != nil {
 					t.resultTemps[value] = typ
@@ -2098,7 +2090,11 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 	// chain there is no next clause to fall into, so each body that ends
 	// with it carries a copy of the one after -- which is sound because
 	// the copy is translated and checked like any other statement.
-	eff := effectiveBodies(x.Clauses)
+	eff, labelFall := effectiveBodies(x.Clauses)
+	if labelFall {
+		t.errorf(x.GetSpan(), "switch fallthrough into a labeled clause is unsupported")
+		return ""
+	}
 
 	beforeA, beforeG, beforeBox := cloneStrMap(t.refAlias), cloneSetMap(t.refAliasGlobal), cloneStrMap(t.boxAlias)
 	var mergedA map[string]string
@@ -2357,6 +2353,10 @@ func (t *translator) deferStmt(x *gnolang.DeferStmt, b *strings.Builder, indent 
 	flag := t.newDeferFlag()
 	t.bodyDeferFlags = append(t.bodyDeferFlags, flag)
 	if lit, ok := x.Call.Func.(*gnolang.FuncLitExpr); ok && len(x.Call.Args) == 0 {
+		if len(lit.Type.Results) > 0 {
+			t.errorf(x.GetSpan(), "defer of a function literal with result parameters is unsupported: lift it into a named function")
+			return
+		}
 		t.defers = append(t.defers, deferral{body: lit.Body, span: x.GetSpan()})
 		t.deferFlags = append(t.deferFlags, flag)
 		fmt.Fprintf(b, "%s%s := true\n", indent, flag)
@@ -2578,24 +2578,80 @@ func (t *translator) runDefers(fd *gnolang.FuncDecl, indent string) string {
 	}
 	t.defers = nil
 	t.deferFlags = nil
-	// A named result in a cell is returned as the cell holds it once the
-	// deferred bodies have run: a return only wrote the cell.
+	// A named result in a cell (scalar or addressed struct) is returned as the
+	// cell holds it once the deferred bodies have run: a return only wrote the cell.
 	opened := false
-	for i := range fd.Type.Results {
-		cell := t.resultCell(fd, i)
-		if cell == "" {
-			continue
-		}
-		// A path that returned before any call still holds its closures folded.
+	unfoldEnvs := func() {
 		for _, e := range t.envObjs {
 			if !opened {
 				fmt.Fprintf(&b, "%sif (perm(ClosureEnv(%s)) > none) {\n%s  unfold ClosureEnv(%s)\n%s}\n", indent, e.obj, indent, e.obj, indent)
 			}
 		}
 		opened = true
-		fmt.Fprintf(&b, "%s%s := %s\n", indent, t.resultName(fd, i), cell)
+	}
+	for i := range fd.Type.Results {
+		if cell := t.resultCell(fd, i); cell != "" {
+			unfoldEnvs()
+			fmt.Fprintf(&b, "%s%s := %s\n", indent, t.resultName(fd, i), cell)
+			continue
+		}
+		if key, cell := t.resultStructCell(fd, i); key != "" {
+			unfoldEnvs()
+			var rt types.Type
+			if fd.Type.Results[i].Type != nil {
+				rt = t.ti.at(fd.Type.Results[i].Type.GetSpan())
+			}
+			val, ok := t.derefToValue(cell, rt)
+			if !ok {
+				parts := t.fieldsOfValue(cell, key, true)
+				val = fmt.Sprintf("%s(%s)", ctorName(key), strings.Join(parts, ", "))
+			}
+			fmt.Fprintf(&b, "%s%s := %s\n", indent, t.resultName(fd, i), val)
+		}
 	}
 	return b.String()
+}
+
+// writeResult assigns value into the i-th result of fd (writing through the
+// heap cell if it is a boxed scalar or addressed boxed struct named result).
+func (t *translator) writeResult(b *strings.Builder, indent string, fd *gnolang.FuncDecl, i int, value string, node gnolang.Node) bool {
+	if cell := t.resultCell(fd, i); cell != "" {
+		if cell != value {
+			fmt.Fprintf(b, "%s%s := %s\n", indent, cell, value)
+		}
+		return true
+	}
+	if key, cell := t.resultStructCell(fd, i); key != "" {
+		snap := t.fresh(adtName(key))
+		fmt.Fprintf(b, "%svar %s: %s\n%s%s := %s\n", indent, snap, adtName(key), indent, snap, value)
+		writes, ok := t.storeFields(node, "returning into addressed named struct result "+key, cell, key, snap, indent)
+		if !ok {
+			return false
+		}
+		writeAll(b, writes)
+		return true
+	}
+	if name := t.resultName(fd, i); name != value {
+		fmt.Fprintf(b, "%s%s := %s\n", indent, name, value)
+	}
+	return true
+}
+
+// resultStructCell returns (structKey, cellVar) when the i-th result of fd is
+// an addressed named struct result (`t.boxedStruct[r]`).
+func (t *translator) resultStructCell(fd *gnolang.FuncDecl, i int) (string, string) {
+	if fd == nil || i >= len(fd.Type.Results) || fd.Name == "" {
+		return "", ""
+	}
+	r := string(fd.Type.Results[i].Name)
+	if key, boxed := t.boxedStruct[r]; boxed && r != "" && r != "_" {
+		cell := t.cellName(r)
+		if loc, captured := t.boxCell[r]; captured {
+			cell = loc
+		}
+		return key, cell
+	}
+	return "", ""
 }
 
 // exitForgetExtra is what a deferred opaque call at the exit must forget
@@ -2649,11 +2705,32 @@ func namePath(e gnolang.Expr) string {
 // clause backwards, because the clause fallen into may fall through itself.
 // Go forbids it in the last clause and in a type switch, so there is always
 // a next clause and never a binding to redo.
-func effectiveBodies(clauses []gnolang.SwitchClauseStmt) []gnolang.Body {
+func effectiveBodies(clauses []gnolang.SwitchClauseStmt) ([]gnolang.Body, bool) {
 	eff := make([]gnolang.Body, len(clauses))
+	hasLabel := func(body gnolang.Body) bool {
+		found := false
+		for _, s := range body {
+			gnolang.Transcribe(s, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+				if stage == gnolang.TRANS_ENTER && !found {
+					if st, ok := n.(gnolang.Stmt); ok && st.GetLabel() != "" {
+						found = true
+					}
+					if _, ok := n.(*gnolang.FuncLitExpr); ok {
+						return n, gnolang.TRANS_SKIP
+					}
+				}
+				return n, gnolang.TRANS_CONTINUE
+			})
+		}
+		return found
+	}
+	labelFall := false
 	for i := len(clauses) - 1; i >= 0; i-- {
 		body := clauses[i].Body
 		if n := len(body); n > 0 && isFallthrough(body[n-1]) && i+1 < len(clauses) {
+			if hasLabel(eff[i+1]) {
+				labelFall = true
+			}
 			joined := make(gnolang.Body, 0, n-1+len(eff[i+1]))
 			joined = append(joined, body[:n-1]...)
 			joined = append(joined, eff[i+1]...)
@@ -2661,7 +2738,7 @@ func effectiveBodies(clauses []gnolang.SwitchClauseStmt) []gnolang.Body {
 		}
 		eff[i] = body
 	}
-	return eff
+	return eff, labelFall
 }
 
 func isFallthrough(s gnolang.Stmt) bool {
