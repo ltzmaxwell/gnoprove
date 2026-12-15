@@ -46,3 +46,6 @@ function exists in its referenced `*_test.go` file.
 4. **Specification strength:** Run `gnoprove -mutate` (or inspect the `.spec.gno`
    clauses) to confirm the postconditions reject broken implementations rather
    than proving only framing or `ensures true`.
+5. **Vulnerability & certificate invalidation policy:** See
+   [SECURITY.md](../SECURITY.md) for how wrong proofs are reported, disclosed,
+   and which prior certificates become void when a soundness bug is fixed.
