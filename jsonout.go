@@ -10,6 +10,7 @@ import (
 // jsonReport is the machine-readable output emitted by -output-json for AI
 // agents, editors, and CI pipelines.
 type jsonReport struct {
+	Record        *verdictRecord   `json:"-"`
 	Version       string           `json:"version"`
 	Input         string           `json:"input"`
 	Verdict       string           `json:"verdict"`

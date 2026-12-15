@@ -532,73 +532,10 @@ func probeStatus(vacuous, unread []string, why string) string {
 	return "PASS"
 }
 
-// verdictOf takes the worst of everything the run found. The summary says
-// the same thing in one line, and says the premises out loud: "8 functions
-// proved" is true of grc20 and useless without "on 7 assumed premises".
+// verdictOf computes a certificate's verdict and summary from the single
+// canonical verdictRecord (verdict.go).
 func verdictOf(c *cert, verified bool) (string, string) {
-	r := c.Result
-	total := len(r.Proved) + len(r.Assumed) + len(r.NotCovered)
-	tail := fmt.Sprintf("; vacuity %s/%s", r.Vacuity.Contracts, r.Vacuity.Bodies)
-	if c.Package.Scope == "excerpt" {
-		tail += "; an excerpt of " + c.Package.Path + ", not the package"
-	}
-	count := fmt.Sprintf("%d of %d functions proved", len(r.Proved), total)
-
-	switch {
-	case !verified:
-		return verdictFailed, "the backend did not verify this file" + tail
-	case len(r.Proved) == 0:
-		return verdictNothing, "no function translated, so nothing is covered" + tail
-	case r.Vacuity.Contracts == "VACUOUS" || r.Vacuity.Bodies == "VACUOUS":
-		return verdictVacuous, count + ", but " + strings.Join(r.Vacuity.Vacuous, ", ") +
-			" cannot be satisfied, so nothing proved under them means anything" + tail
-	case r.Vacuity.Contracts != "PASS" || r.Vacuity.Bodies != "PASS":
-		return verdictInconclusive, count + ", vacuity could not be read" + tail
-	}
-
-	var costs []string
-	if strings.Contains(c.Package.Scope, "safety-only") {
-		costs = append(costs, "safety-only mode: author contracts were not checked")
-	}
-	if n := len(r.Assumed); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d contracts assumed, not checked", n))
-	}
-	if n := len(r.Premises); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d %s assumed that nothing checks", n, plural(n, "premise")))
-	}
-	if n := len(r.PremisesTested); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d %s assumed and tested on the VM by an oracle (check-premises.sh)", n, plural(n, "premise")))
-	}
-	if n := len(r.Reentrancy); n > 0 {
-		word := "places where a dynamic call made the model forget state"
-		if n == 1 {
-			word = "place where a dynamic call made the model forget state"
-		}
-		costs = append(costs, fmt.Sprintf("%d %s", n, word))
-	}
-	if n := len(r.Reads); n > 0 {
-		word := "reads assumed to be functions"
-		if n == 1 {
-			word = "read assumed to be a function"
-		}
-		costs = append(costs, fmt.Sprintf("%d %s", n, word))
-	}
-	if n := len(r.NotCovered); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d functions not covered", n))
-	}
-	if n := len(r.Callbacks); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d callback contracts bound", n))
-	}
-	if n := len(r.Refused); n > 0 {
-		costs = append(costs, fmt.Sprintf("%d constructs refused", n))
-	}
-	if len(costs) == 0 && c.Package.Scope == "package" {
-		return verdictProved, count + ", nothing assumed" + tail
-	}
-	if len(costs) == 0 {
-		return verdictPartial, count + ", nothing assumed" + tail
-	}
-	return verdictPartial, count + " on " + strings.Join(costs, ", ") + tail
+	return verdictRecordFromCert(c, verified).certVerdict()
 }
 
 // recheckCert re-runs a certificate over source and reports every way the
@@ -761,11 +698,7 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 			return 1
 		}
 		fmt.Printf("backends agree (silicon record vs carbon): %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
-		switch got.Result.Verdict {
-		case verdictFailed, verdictVacuous, verdictNothing, verdictInconclusive:
-			return 1
-		}
-		return 0
+		return certExitCode(got.Result.Verdict)
 	}
 
 	if diffs := compareResults(want.Result, got.Result, skip); len(diffs) > 0 {
@@ -776,11 +709,7 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		return 1
 	}
 	fmt.Printf("reproduced: %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
-	switch got.Result.Verdict {
-	case verdictFailed, verdictVacuous, verdictNothing, verdictInconclusive:
-		return 1
-	}
-	return 0
+	return certExitCode(got.Result.Verdict)
 }
 
 // compareResults compares what the two runs claim, field by field, except

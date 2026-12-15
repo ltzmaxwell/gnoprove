@@ -398,34 +398,55 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 		target := realmVpr(p, outDir)
 		check(os.WriteFile(target, []byte(vpr), 0o644))
 		fmt.Printf("%s -> %s (%d lines)\n", p, target, strings.Count(vpr, "\n"))
+		vr := newVerdictRecord(t, funcFilterFlag, safety, gateMode, false)
 		vacGate := 0
 		if vacuity {
+			vr.ProbesRun = true
+			vr.ContractsProbe = probePass
+			vr.BodiesProbe = probePass
 			// The same gate as -verify -vacuity, per realm file: a vacuous
 			// nopanic if must not discharge an always-panicking body (T269).
 			probeText, probes := vacuityProbe(vpr, t.pureEmitted())
 			probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 			check(os.WriteFile(probePath, []byte(probeText), 0o644))
-			vacGate = max(vacGate, reportVacuity(backendOutput(probePath, z3), probes, preKind, nil))
+			if cRC := reportVacuity(backendOutput(probePath, z3), probes, preKind, nil); cRC != 0 {
+				vacGate = max(vacGate, cRC)
+				vr.ContractsProbe = probeVacuous
+			}
 
 			npifVac, npifN, npifWhy := npifVacuity(t, target, z3, vpr)
 			bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
-			vacGate = max(vacGate, reportBodyVacuity(t, bodyVacuity(vpr, func(text string) string {
+			if bRC := reportBodyVacuity(t, bodyVacuity(vpr, func(text string) string {
 				check(os.WriteFile(bodyPath, []byte(text), 0o644))
 				return backendOutput(bodyPath, z3)
-			})))
-			vacGate = max(vacGate, reportNopanicIf(t, npifVac, npifN, npifWhy))
+			})); bRC != 0 {
+				vacGate = max(vacGate, bRC)
+				vr.BodiesProbe = probeVacuous
+			}
+			if nRC := reportNopanicIf(t, npifVac, npifN, npifWhy); nRC != 0 {
+				vacGate = max(vacGate, nRC)
+				vr.ContractsProbe = probeVacuous
+			}
 			worst = max(worst, vacGate)
 		}
 		if verify {
 			// The backend runs even when a probe fired, so its own failures
 			// (a nopanic assert false, a wrong-realm write) are reported;
-			// the verdict line goes through the same reportFilteredOrVerified
-			// helper as the single-file path.
+			// text output and exit code come from the single verdictRecord.
 			rc, _, _ := runSilicon(target, p, vpr, z3, len(t.emitted), len(t.dropped), nil, t.gnoLine, false)
-			if rc == 0 && (!vacuity || vacGate == 0) {
-				reportFilteredOrVerified(len(t.emitted), len(t.dropped), t.emitted, funcFilterFlag, safety, gateMode)
+			if rc == 0 {
+				if len(t.emitted) == 0 {
+					vr.Backend = backendStatusNothing
+				} else {
+					vr.Backend = backendStatusVerified
+				}
+			} else {
+				vr.Backend = backendStatusFailed
 			}
-			worst = max(worst, rc)
+			if line := vr.textLine(); line != "" {
+				fmt.Println(line)
+			}
+			worst = max(worst, vr.exitCode())
 		}
 	}
 	return worst
