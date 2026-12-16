@@ -352,7 +352,11 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		seenCalls := map[string]bool{normPredCallKey(pd.name, pd.paramNames): true}
 		budget := vacUnfoldBudget
 		vwCounter := 0
-		out = append(out, nestedPredUnfolds(pd.body, predByName, visits, seenCalls, &budget, &vwCounter, "  ", "")...)
+		initBranch := 0
+		if predIsBranching(pd, predByName) {
+			initBranch = 1
+		}
+		out = append(out, nestedPredUnfolds(pd.body, predByName, visits, seenCalls, &budget, &vwCounter, initBranch, "  ", "")...)
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: pd.name + " (predicate)", start: start, assert: len(out) - 1})
 	}
@@ -361,15 +365,25 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 
 const (
 	vacMaxLinearDepth = 5
-	vacMaxBranchDepth = 3
+	vacMaxBranchDepth = 1
 	vacUnfoldBudget   = 24
 )
 
-func predDepthLimit(p bodiedPred) int {
-	if strings.Count(p.body, p.name+"(") > 1 {
-		return vacMaxBranchDepth
+// predIsBranching reports whether p's body invokes more than one bodied
+// predicate (such as a binary tree predicate calling itself twice or a wrapper
+// like MemS calling Mem twice). Limiting total branching depth across all
+// predicates prevents exponential path blowup on tree specs like AVL while
+// still unfolding branching predicates one level into their children (catching
+// B(1) -> B(0) -> false) and keeping full linear depth (vacMaxLinearDepth).
+func predIsBranching(p bodiedPred, preds map[string]bodiedPred) bool {
+	count := 0
+	for name := range preds {
+		count += strings.Count(p.body, name+"(")
+		if count > 1 {
+			return true
+		}
 	}
-	return vacMaxLinearDepth
+	return false
 }
 
 func normPredCallKey(name string, args []string) string {
@@ -416,7 +430,7 @@ func clausePredUnfolds(lines []string, kw string, preds map[string]bodiedPred) [
 	budget := vacUnfoldBudget
 	vwCounter := 0
 	for _, e := range exprs {
-		out = append(out, nestedPredUnfolds(e, preds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, "  ", "")...)
+		out = append(out, nestedPredUnfolds(e, preds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "  ", "")...)
 	}
 	return out
 }
@@ -684,7 +698,7 @@ func extractQuantWitness(name, typ, cond string, boundSet map[string]bool) (stri
 // (and an existential fallback in the `else` branch so permission is consumed
 // for at most one index per path). Returns nil when rhs contains no bodied
 // predicate calls (e.g., slice/array `accAll` quantifiers).
-func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, indent, outerPerm string) []string {
+func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, branchDepth int, indent, outerPerm string) []string {
 	rest := strings.TrimSpace(strings.TrimPrefix(c, "forall "))
 	sep := strings.Index(rest, "::")
 	if sep < 0 {
@@ -767,7 +781,7 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 			innerIndent = exIndent
 		}
 		exRhs := substViperVars(rhs, binderNames, wVars)
-		exInner := nestedPredUnfolds(exRhs, preds, visits, seenCalls, budget, vwCounter, innerIndent, outerPerm)
+		exInner := nestedPredUnfolds(exRhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, innerIndent, outerPerm)
 		if len(exInner) == 0 {
 			return nil
 		}
@@ -796,7 +810,7 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 		if cond != "" {
 			innerIndent = indent + "  "
 		}
-		inner := nestedPredUnfolds(subRhs, preds, visits, seenCalls, budget, vwCounter, innerIndent, outerPerm)
+		inner := nestedPredUnfolds(subRhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, innerIndent, outerPerm)
 		if len(inner) == 0 {
 			return nil
 		}
@@ -823,7 +837,7 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 // for bodied predicate calls in body, recursing into Q's body up to a bounded
 // per-predicate depth so recursive predicates like `R(1) -> R(0) -> false` are
 // caught (V-01, V-02) while guaranteeing termination and bounded probe size.
-func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, indent, outerPerm string) []string {
+func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, branchDepth int, indent, outerPerm string) []string {
 	if strings.TrimSpace(body) == "" || *budget <= 0 {
 		return nil
 	}
@@ -854,7 +868,7 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 			continue
 		}
 		if strings.HasPrefix(c, "forall ") {
-			out = append(out, unfoldQuantifiedPred(c, preds, visits, seenCalls, budget, vwCounter, indent, outerPerm)...)
+			out = append(out, unfoldQuantifiedPred(c, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent, outerPerm)...)
 			continue
 		}
 		if len(splitClauseAt(c, "||")) > 1 {
@@ -865,7 +879,7 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 			cond := strings.TrimSpace(imp[0])
 			rhs := strings.TrimSpace(strings.Join(imp[1:], " ==> "))
 			if cond != "" && !strings.HasPrefix(cond, "forall ") && !strings.HasPrefix(cond, "exists ") && !isImpureViperCond(cond) {
-				inner := nestedPredUnfolds(rhs, preds, visits, seenCalls, budget, vwCounter, indent+"  ", outerPerm)
+				inner := nestedPredUnfolds(rhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm)
 				if len(inner) > 0 {
 					out = append(out, indent+"if ("+cond+") {")
 					out = append(out, inner...)
@@ -877,8 +891,8 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 		// Ternary `cond ? thenBr : elseBr`: emit `if (cond) { ... } else { ... }`.
 		if cond, thenBr, elseBr, ok := splitTopTernary(c); ok {
 			if cond != "" && !strings.HasPrefix(cond, "forall ") && !strings.HasPrefix(cond, "exists ") && !isImpureViperCond(cond) {
-				tIn := nestedPredUnfolds(thenBr, preds, visits, seenCalls, budget, vwCounter, indent+"  ", outerPerm)
-				eIn := nestedPredUnfolds(elseBr, preds, visits, seenCalls, budget, vwCounter, indent+"  ", outerPerm)
+				tIn := nestedPredUnfolds(thenBr, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm)
+				eIn := nestedPredUnfolds(elseBr, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm)
 				if len(tIn) > 0 || len(eIn) > 0 {
 					out = append(out, indent+"if ("+cond+") {")
 					out = append(out, tIn...)
@@ -912,7 +926,7 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 		}
 		qName := m[1]
 		qPred, ok := preds[qName]
-		if !ok || visits[qName] >= predDepthLimit(qPred) {
+		if !ok || visits[qName] >= vacMaxLinearDepth {
 			continue
 		}
 		argsRaw := strings.TrimSpace(callText[len(m[0]) : len(callText)-1])
@@ -931,13 +945,21 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 		} else {
 			out = append(out, fmt.Sprintf("%sunfold acc(%s)", indent, callText))
 		}
-		// Substitute Q's formals with call arguments and recurse.
-		subBody := substViperVars(qPred.body, qPred.paramNames, args)
-		visits[qName]++
-		seenCalls[callKey] = true
-		out = append(out, nestedPredUnfolds(subBody, preds, visits, seenCalls, budget, vwCounter, indent, effPerm)...)
-		delete(seenCalls, callKey)
-		visits[qName]--
+		// Substitute Q's formals with call arguments and recurse unless a
+		// branching predicate has already hit vacMaxBranchDepth.
+		branching := predIsBranching(qPred, preds)
+		if !branching || branchDepth < vacMaxBranchDepth {
+			nextBranch := branchDepth
+			if branching {
+				nextBranch++
+			}
+			subBody := substViperVars(qPred.body, qPred.paramNames, args)
+			visits[qName]++
+			seenCalls[callKey] = true
+			out = append(out, nestedPredUnfolds(subBody, preds, visits, seenCalls, budget, vwCounter, nextBranch, indent, effPerm)...)
+			delete(seenCalls, callKey)
+			visits[qName]--
+		}
 	}
 	return out
 }

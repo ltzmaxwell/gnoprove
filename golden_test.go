@@ -140,7 +140,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/nt/treasury/v0/treasury.gno":                         23,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/uassert/v0/helpers.gno":                           2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/nt/uassert/v0/uassert.gno":                           49,   // revive() (P0-2) and function-value args
-		"corpus/gno.land/p/nt/ufmt/v0/ufmt.gno":                                 286,  // a contract-less call may write through an interface/any argument
+		"corpus/gno.land/p/nt/ufmt/v0/ufmt.gno":                                 312,  // a contract-less call may write through an interface/any argument (incl. R10-1 F2/F3 retag/reentrancy)
 		"corpus/gno.land/p/nt/urequire/v0/urequire.gno":                         20,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/diff/v0/diff.gno":                             2,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/onbloc/json/v0/buffer.gno":                           2,    // a contract-less call may write through an interface/any argument

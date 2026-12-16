@@ -397,20 +397,24 @@ method Do7b(s: Ref) returns (res0: Int)
   ensures acc(s.Inner_n) && res0 == 0
 {
   var tmp6: Ref
-  var tmp8: Perm
+  var tmp9: Perm
   var held7: Perm
+  var held8: Perm
   inhale perm(s.Inner_n) > none ==> inI64(s.Inner_n)
   s.Inner_n := 0
   tmp6 := closure(2)
   fold ClosureEnv(tmp6)
-  tmp8 := perm(s.Inner_n)
-  exhale acc(s.Inner_n, tmp8) // s's address left the frame: a re-entry may write it
+  tmp9 := perm(s.Inner_n)
+  exhale acc(s.Inner_n, tmp9) // s's address left the frame: a re-entry may write it
   fnlib_Run(tmp6)
-  inhale acc(s.Inner_n, tmp8)
+  inhale acc(s.Inner_n, tmp9)
   slot_reentry()
   held7 := perm(s.Inner_n)
-  exhale acc(s.Inner_n, held7) // opaque call: only private locals keep their facts
+  exhale acc(s.Inner_n, held7) // a call through an interface can re-enter and change this
   inhale acc(s.Inner_n, held7)
+  held8 := perm(s.Inner_n)
+  exhale acc(s.Inner_n, held8) // opaque call: only private locals keep their facts
+  inhale acc(s.Inner_n, held8)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
@@ -429,45 +433,53 @@ method Node_deep(p: Ref)
 method Do7c() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp9: Ref
   var tmp10: Ref
+  var tmp11: Ref
   var p: Ref
   var l: Ref
-  var tmp11: Ref
-  var tmp16: Perm
   var tmp12: Ref
-  var held13: Perm
+  var tmp19: Perm
+  var tmp13: Ref
   var held14: Perm
   var held15: Perm
-  tmp9 := new(Inner_n)
-  inhale typeOf(tmp9) == 1
-  tmp9.Inner_n := 0
-  tmp10 := new(Node_child)
-  inhale typeOf(tmp10) == 2
-  tmp10.Node_child := tmp9
-  p := tmp10
+  var held16: Perm
+  var held17: Perm
+  var held18: Perm
+  tmp10 := new(Inner_n)
+  inhale typeOf(tmp10) == 1
+  tmp10.Inner_n := 0
+  tmp11 := new(Node_child)
+  inhale typeOf(tmp11) == 2
+  tmp11.Node_child := tmp10
+  p := tmp11
   l := p.Node_child
-  tmp11 := closure(3)
-  fold ClosureEnv(tmp11)
-  tmp16 := perm(p.Node_child)
-  exhale acc(p.Node_child, tmp16) // p's address left the frame: a re-entry may write it
-  fnlib_Run(tmp11)
-  inhale acc(p.Node_child, tmp16)
+  tmp12 := closure(3)
+  fold ClosureEnv(tmp12)
+  tmp19 := perm(p.Node_child)
+  exhale acc(p.Node_child, tmp19) // p's address left the frame: a re-entry may write it
+  fnlib_Run(tmp12)
+  inhale acc(p.Node_child, tmp19)
   if (perm(p.Node_child) > none) {
-    tmp12 := p.Node_child
+    tmp13 := p.Node_child
   } else {
-    tmp12 := null
+    tmp13 := null
   }
   slot_reentry()
-  held13 := perm(l.Inner_n)
-  exhale acc(l.Inner_n, held13) // opaque call: only private locals keep their facts
-  inhale acc(l.Inner_n, held13)
-  held14 := perm(p.Node_child)
-  exhale acc(p.Node_child, held14) // opaque call: only private locals keep their facts
-  inhale acc(p.Node_child, held14)
-  held15 := perm(tmp12.Inner_n)
-  exhale acc(tmp12.Inner_n, held15) // opaque call: only private locals keep their facts
-  inhale acc(tmp12.Inner_n, held15)
+  held14 := perm(l.Inner_n)
+  exhale acc(l.Inner_n, held14) // a call through an interface can re-enter and change this
+  inhale acc(l.Inner_n, held14)
+  held15 := perm(p.Node_child)
+  exhale acc(p.Node_child, held15) // a call through an interface can re-enter and change this
+  inhale acc(p.Node_child, held15)
+  held16 := perm(l.Inner_n)
+  exhale acc(l.Inner_n, held16) // opaque call: only private locals keep their facts
+  inhale acc(l.Inner_n, held16)
+  held17 := perm(p.Node_child)
+  exhale acc(p.Node_child, held17) // opaque call: only private locals keep their facts
+  inhale acc(p.Node_child, held17)
+  held18 := perm(tmp13.Inner_n)
+  exhale acc(tmp13.Inner_n, held18) // opaque call: only private locals keep their facts
+  inhale acc(tmp13.Inner_n, held18)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))

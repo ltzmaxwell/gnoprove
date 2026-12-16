@@ -357,4 +357,40 @@ func Lie(x int) int {
 			t.Error("clauseOrderErrors missed requires after ensures")
 		}
 	})
+
+	t.Run("V01_branching_predicate_bounded_without_blowup", func(t *testing.T) {
+		vpr := `field left: Ref
+field right: Ref
+field h: Int
+predicate Node(n: Ref) {
+  acc(n.h) && acc(n.left) && acc(n.right) &&
+  (n.h > 0 ==> acc(Node(n.left)) && acc(Node(n.right)))
+}
+predicate Skew(n: Ref) {
+  acc(n.h) && acc(n.left) && acc(n.right) &&
+  (n.h > 0 ==> acc(Node(n.left)) && acc(Node(n.right)))
+}
+predicate BadTree(k: Int) {
+  k <= 0 ? false : acc(BadTree(k - 1)) && acc(BadTree(k - 1))
+}
+method UseBad()
+  requires acc(BadTree(1))
+{
+}
+`
+		probeVpr, _ := vacuityProbe(vpr, nil)
+		if faults := selfCheck(probeVpr); len(faults) > 0 {
+			t.Fatalf("vacuity probe selfCheck failed: %v\n%s", faults, probeVpr)
+		}
+		// Indirect branching wrapper Skew -> Node(left), Node(right) stays at 3 unfolds (not 15).
+		skewBody := extractMethodBody(t, probeVpr, "method Skew__vprobe_pred(")
+		if got := strings.Count(skewBody, "unfold acc("); got != 3 {
+			t.Fatalf("Skew__vprobe_pred expected 3 unfolds, got %d:\n%s", got, skewBody)
+		}
+		// Branching recursive BadTree(1) still unfolds BadTree(1) -> BadTree((1) - 1).
+		badBody := extractMethodBody(t, probeVpr, "method UseBad(")
+		if !strings.Contains(badBody, "unfold acc(BadTree(1))") || !strings.Contains(badBody, "unfold acc(BadTree((1) - 1))") {
+			t.Fatalf("UseBad expected BadTree(1) and BadTree((1) - 1) unfolds:\n%s", badBody)
+		}
+	})
 }

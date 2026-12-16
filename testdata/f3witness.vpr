@@ -295,12 +295,8 @@ domain NilSlice {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l8(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l8(sk, i) } opqP_opq_l8(sk, i) >= none }
-  function opqP_opq_l14(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l14(sk, i) } opqP_opq_l14(sk, i) >= none }
-  function opqP_opq_l22(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l22(sk, i) } opqP_opq_l22(sk, i) >= none }
+  function opqP_opq_l7(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l7(sk, i) } opqP_opq_l7(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -328,27 +324,12 @@ method F(cb: Ref) returns (res0: Int)
 {
   var tmp0: Ref
   var t: Ref
-  var tmp2: Ref
-  var opqh3: Ref
+  var opqh2: Ref
+  var opqh3: Int
   var opqh4: Int
   var opqh5: Int
-  var opqh6: Int
-  var opqg7: Bool
-  var opqs8: Ref
-  var opqh9: Ref
-  var opqh10: Int
-  var opqh11: Int
-  var opqh12: Int
-  var opqg13: Bool
-  var opqs14: Ref
-  var held15: Perm
-  var held16: Perm
-  var opqh17: Ref
-  var opqh18: Int
-  var opqh19: Int
-  var opqh20: Int
-  var opqg21: Bool
-  var opqs22: Ref
+  var opqg6: Bool
+  var opqs7: Ref
   tmp0 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp0.slice_off := 0
   tmp0.slice_len := 2
@@ -363,109 +344,36 @@ method F(cb: Ref) returns (res0: Int)
   TakeCap(t)
   fnvalue_Ref_r(cb, (isNilSlice(t) ? nilBox__X5B_X5Dint() : t))
   slot_reentry()
-  if (perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Ref) > none) {
-    tmp2 := (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Ref
-  } else {
-    tmp2 := null
-  }
-  if (tmp2 != null) {
-    if (perm(tmp2.slice_arr) > none && perm(tmp2.slice_off) > none && perm(tmp2.slice_len) > none && perm(tmp2.slice_cap) > none) {
-      opqg7 := true
-      opqh3 := tmp2.slice_arr
-      opqh4 := tmp2.slice_off
-      opqh5 := tmp2.slice_len
-      opqh6 := tmp2.slice_cap
-    } else {
-      opqg7 := false
-      opqh3 := null
-      opqh4 := 0
-      opqh5 := 0
-      opqh6 := 0
-    }
-  } else {
-    opqg7 := false
-    opqh3 := null
-    opqh4 := 0
-    opqh5 := 0
-    opqh6 := 0
-  }
-  opqs8 := new()
-  if (opqg7) {
-    inhale (tmp2 != null ==> ((forall hq3: Int :: { aloc(opqh3, hq3) } opqh4 <= hq3 && hq3 < opqh4 + opqh6 ==> opqP_opq_l8(opqs8, hq3) == perm(aloc(opqh3, hq3).elem_Int))))
-    label opq_l8 // a call through an interface can re-enter and change this
-    exhale (tmp2 != null ==> ((forall hq3: Int :: { aloc(opqh3, hq3) } opqh4 <= hq3 && hq3 < opqh4 + opqh6 ==> acc(aloc(opqh3, hq3).elem_Int, opqP_opq_l8(opqs8, hq3))))) // a call through an interface can re-enter and change this
-    inhale (tmp2 != null ==> ((forall hq3: Int :: { aloc(opqh3, hq3) } opqh4 <= hq3 && hq3 < opqh4 + opqh6 ==> acc(aloc(opqh3, hq3).elem_Int, opqP_opq_l8(opqs8, hq3)))))
-  } else {
-    exhale (tmp2 != null ==> (perm(tmp2.slice_arr) > none && perm(tmp2.slice_off) > none && perm(tmp2.slice_len) > none && perm(tmp2.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp2.slice_arr, hq3) } tmp2.slice_off <= hq3 && hq3 < tmp2.slice_off + tmp2.slice_cap ==> acc(aloc(tmp2.slice_arr, hq3).elem_Int)))) // a call through an interface can re-enter and change this
-    inhale (tmp2 != null ==> (perm(tmp2.slice_arr) > none && perm(tmp2.slice_off) > none && perm(tmp2.slice_len) > none && perm(tmp2.slice_cap) > none ==> (forall hq3: Int :: { aloc(tmp2.slice_arr, hq3) } tmp2.slice_off <= hq3 && hq3 < tmp2.slice_off + tmp2.slice_cap ==> acc(aloc(tmp2.slice_arr, hq3).elem_Int))))
-  }
-  if ((isNilSlice(t) ? nilBox__X5B_X5Dint() : t) != null) {
-    if (perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_len) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap) > none) {
-      opqg13 := true
-      opqh9 := (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr
-      opqh10 := (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off
-      opqh11 := (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_len
-      opqh12 := (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap
-    } else {
-      opqg13 := false
-      opqh9 := null
-      opqh10 := 0
-      opqh11 := 0
-      opqh12 := 0
-    }
-  } else {
-    opqg13 := false
-    opqh9 := null
-    opqh10 := 0
-    opqh11 := 0
-    opqh12 := 0
-  }
-  opqs14 := new()
-  if (opqg13) {
-    inhale (opqh9 != null ==> ((forall hq5: Int :: { aloc(opqh9, hq5) } opqh10 <= hq5 && hq5 < opqh10 + opqh12 ==> opqP_opq_l14(opqs14, hq5) == perm(aloc(opqh9, hq5).elem_Int))))
-    label opq_l14 // a call through an interface can re-enter and change this
-    exhale (opqh9 != null ==> ((forall hq5: Int :: { aloc(opqh9, hq5) } opqh10 <= hq5 && hq5 < opqh10 + opqh12 ==> acc(aloc(opqh9, hq5).elem_Int, opqP_opq_l14(opqs14, hq5))))) // a call through an interface can re-enter and change this
-    inhale (opqh9 != null ==> ((forall hq5: Int :: { aloc(opqh9, hq5) } opqh10 <= hq5 && hq5 < opqh10 + opqh12 ==> acc(aloc(opqh9, hq5).elem_Int, opqP_opq_l14(opqs14, hq5)))))
-  } else {
-    exhale ((isNilSlice(t) ? nilBox__X5B_X5Dint() : t) != null ==> (perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_len) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap) > none ==> (forall hq5: Int :: { aloc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr, hq5) } (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off <= hq5 && hq5 < (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off + (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap ==> acc(aloc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr, hq5).elem_Int)))) // a call through an interface can re-enter and change this
-    inhale ((isNilSlice(t) ? nilBox__X5B_X5Dint() : t) != null ==> (perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_len) > none && perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap) > none ==> (forall hq5: Int :: { aloc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr, hq5) } (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off <= hq5 && hq5 < (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_off + (isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_cap ==> acc(aloc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).slice_arr, hq5).elem_Int))))
-  }
-  held15 := perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Ref)
-  exhale acc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Ref, held15) // a call through an interface can re-enter and change this
-  inhale acc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Ref, held15)
-  held16 := perm((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Int)
-  exhale acc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Int, held16) // a call through an interface can re-enter and change this
-  inhale acc((isNilSlice(t) ? nilBox__X5B_X5Dint() : t).ptr_Int, held16)
   if (t != null) {
     if (perm(t.slice_arr) > none && perm(t.slice_off) > none && perm(t.slice_len) > none && perm(t.slice_cap) > none) {
-      opqg21 := true
-      opqh17 := t.slice_arr
-      opqh18 := t.slice_off
-      opqh19 := t.slice_len
-      opqh20 := t.slice_cap
+      opqg6 := true
+      opqh2 := t.slice_arr
+      opqh3 := t.slice_off
+      opqh4 := t.slice_len
+      opqh5 := t.slice_cap
     } else {
-      opqg21 := false
-      opqh17 := null
-      opqh18 := 0
-      opqh19 := 0
-      opqh20 := 0
+      opqg6 := false
+      opqh2 := null
+      opqh3 := 0
+      opqh4 := 0
+      opqh5 := 0
     }
   } else {
-    opqg21 := false
-    opqh17 := null
-    opqh18 := 0
-    opqh19 := 0
-    opqh20 := 0
+    opqg6 := false
+    opqh2 := null
+    opqh3 := 0
+    opqh4 := 0
+    opqh5 := 0
   }
-  opqs22 := new()
-  if (opqg21) {
-    inhale (t != null ==> (forall hq1: Int :: { aloc(opqh17, hq1) } opqh18 <= hq1 && hq1 < opqh18 + opqh20 ==> opqP_opq_l22(opqs22, hq1) == perm(aloc(opqh17, hq1).elem_Int)))
-    label opq_l22 // opaque call: only private locals keep their facts
-    exhale (t != null ==> (forall hq1: Int :: { aloc(opqh17, hq1) } opqh18 <= hq1 && hq1 < opqh18 + opqh20 ==> acc(aloc(opqh17, hq1).elem_Int, opqP_opq_l22(opqs22, hq1)))) // opaque call: only private locals keep their facts
-    inhale (t != null ==> (forall hq1: Int :: { aloc(opqh17, hq1) } opqh18 <= hq1 && hq1 < opqh18 + opqh20 ==> acc(aloc(opqh17, hq1).elem_Int, opqP_opq_l22(opqs22, hq1))))
+  opqs7 := new()
+  if (opqg6) {
+    inhale (t != null ==> (forall hq3: Int :: { aloc(opqh2, hq3) } opqh3 <= hq3 && hq3 < opqh3 + opqh5 ==> opqP_opq_l7(opqs7, hq3) == perm(aloc(opqh2, hq3).elem_Int)))
+    label opq_l7 // a call through an interface can re-enter and change this
+    exhale (t != null ==> (forall hq3: Int :: { aloc(opqh2, hq3) } opqh3 <= hq3 && hq3 < opqh3 + opqh5 ==> acc(aloc(opqh2, hq3).elem_Int, opqP_opq_l7(opqs7, hq3)))) // a call through an interface can re-enter and change this
+    inhale (t != null ==> (forall hq3: Int :: { aloc(opqh2, hq3) } opqh3 <= hq3 && hq3 < opqh3 + opqh5 ==> acc(aloc(opqh2, hq3).elem_Int, opqP_opq_l7(opqs7, hq3))))
   } else {
-    exhale (t != null ==> (forall hq1: Int :: { aloc(t.slice_arr, hq1) } t.slice_off <= hq1 && hq1 < t.slice_off + t.slice_cap ==> acc(aloc(t.slice_arr, hq1).elem_Int))) // opaque call: only private locals keep their facts
-    inhale (t != null ==> (forall hq1: Int :: { aloc(t.slice_arr, hq1) } t.slice_off <= hq1 && hq1 < t.slice_off + t.slice_cap ==> acc(aloc(t.slice_arr, hq1).elem_Int)))
+    exhale (t != null ==> (forall hq3: Int :: { aloc(t.slice_arr, hq3) } t.slice_off <= hq3 && hq3 < t.slice_off + t.slice_cap ==> acc(aloc(t.slice_arr, hq3).elem_Int))) // a call through an interface can re-enter and change this
+    inhale (t != null ==> (forall hq3: Int :: { aloc(t.slice_arr, hq3) } t.slice_off <= hq3 && hq3 < t.slice_off + t.slice_cap ==> acc(aloc(t.slice_arr, hq3).elem_Int)))
   }
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
@@ -476,12 +384,12 @@ method F(cb: Ref) returns (res0: Int)
 
 method main()
 {
-  var tmp23: Ref
-  var tmp24: Int
-  tmp23 := new()
-  inhale closureTag(tmp23) == 1
-  fold ClosureEnv(tmp23)
-  tmp24 := F(tmp23)
+  var tmp8: Ref
+  var tmp9: Int
+  tmp8 := new()
+  inhale closureTag(tmp8) == 1
+  fold ClosureEnv(tmp8)
+  tmp9 := F(tmp8)
   slot_reentry()
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts

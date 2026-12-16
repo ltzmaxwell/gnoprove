@@ -630,7 +630,7 @@ func (t *translator) ghostFunction(src string) string {
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "function %s(%s): %s\n", ident(name), params, t.viperOf(resultType))
-	for _, c := range orderContract(clauses) {
+	for _, c := range orderGhostClauses(clauses) {
 		fmt.Fprintf(&b, "  %s\n", c)
 	}
 	if body == "" {
@@ -1644,6 +1644,24 @@ func reachesHeap(typ types.Type, seen map[types.Type]bool) bool {
 		}
 	}
 	return false
+}
+
+// orderGhostClauses puts requires before ensures while keeping each decreases
+// clause as its own indented line (preserving ghost pure func layout).
+func orderGhostClauses(clauses []string) []string {
+	var req, ens, rest []string
+	for _, c := range clauses {
+		t := strings.TrimSpace(c)
+		switch {
+		case strings.HasPrefix(t, "requires"):
+			req = append(req, c)
+		case strings.HasPrefix(t, "ensures"):
+			ens = append(ens, c)
+		default:
+			rest = append(rest, c)
+		}
+	}
+	return append(append(req, ens...), rest...)
 }
 
 // appendSpecClause appends the Viper clause(s) emitted by specClause,

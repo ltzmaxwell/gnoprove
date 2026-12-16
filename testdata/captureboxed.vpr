@@ -322,10 +322,11 @@ method capturedField() returns (res: Int)
   var pc: Ref
   var tmp0: Ref
   var f: Ref
-  var tmp3: Bool
   var tmp4: Bool
+  var tmp5: Bool
   var held1: Perm
   var held2: Perm
+  var held3: Perm
   c_c := new(Counter_n)
   inhale typeOf(c_c) == 1
   c_c.Counter_n := 0
@@ -335,28 +336,31 @@ method capturedField() returns (res: Int)
   tmp0.lit1_env_c := c_c
   fold ClosureEnv(tmp0)
   f := tmp0
-  tmp3 := perm(ClosureEnv(tmp0)) == none && perm(tmp0.lit1_env_c) >= 1/2
-  if (tmp3) {
+  tmp4 := perm(ClosureEnv(tmp0)) == none && perm(tmp0.lit1_env_c) >= 1/2
+  if (tmp4) {
     fold ClosureEnv(tmp0)
   }
-  tmp4 := perm(ClosureEnv(tmp0)) > none
-  if (tmp4) {
+  tmp5 := perm(ClosureEnv(tmp0)) > none
+  if (tmp5) {
     exhale ClosureEnv(tmp0)
   }
   fnvalue_r(f)
-  if (tmp4) {
+  if (tmp5) {
     inhale ClosureEnv(tmp0)
   }
-  if (tmp3) {
+  if (tmp4) {
     unfold ClosureEnv(tmp0)
   }
   slot_reentry()
-  held1 := perm(c_c.Counter_n)
-  exhale acc(c_c.Counter_n, held1) // opaque call: only private locals keep their facts
-  inhale acc(c_c.Counter_n, held1)
-  held2 := perm(pc.Counter_n)
-  exhale acc(pc.Counter_n, held2) // opaque call: only private locals keep their facts
-  inhale acc(pc.Counter_n, held2)
+  held1 := perm(pc.Counter_n)
+  exhale acc(pc.Counter_n, held1) // a call through an interface can re-enter and change this
+  inhale acc(pc.Counter_n, held1)
+  held2 := perm(c_c.Counter_n)
+  exhale acc(c_c.Counter_n, held2) // opaque call: only private locals keep their facts
+  inhale acc(c_c.Counter_n, held2)
+  held3 := perm(pc.Counter_n)
+  exhale acc(pc.Counter_n, held3) // opaque call: only private locals keep their facts
+  inhale acc(pc.Counter_n, held3)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -369,47 +373,51 @@ method capturedMethod() returns (res: Int)
 {
   var c_c: Ref
   var pc: Ref
-  var tmp5: Ref
+  var tmp6: Ref
   var f: Ref
-  var tmp8: Bool
-  var tmp9: Bool
-  var held6: Perm
+  var tmp10: Bool
+  var tmp11: Bool
   var held7: Perm
+  var held8: Perm
+  var held9: Perm
   c_c := new(Counter_n)
   inhale typeOf(c_c) == 1
   c_c.Counter_n := 0
   pc := c_c
-  tmp5 := new(lit2_env_c)
-  inhale closureTag(tmp5) == 2
-  tmp5.lit2_env_c := c_c
-  fold ClosureEnv(tmp5)
-  f := tmp5
-  tmp8 := perm(ClosureEnv(tmp5)) == none && perm(tmp5.lit2_env_c) >= 1/2
-  if (tmp8) {
-    fold ClosureEnv(tmp5)
+  tmp6 := new(lit2_env_c)
+  inhale closureTag(tmp6) == 2
+  tmp6.lit2_env_c := c_c
+  fold ClosureEnv(tmp6)
+  f := tmp6
+  tmp10 := perm(ClosureEnv(tmp6)) == none && perm(tmp6.lit2_env_c) >= 1/2
+  if (tmp10) {
+    fold ClosureEnv(tmp6)
   }
-  tmp9 := perm(ClosureEnv(tmp5)) > none
-  if (tmp9) {
-    exhale ClosureEnv(tmp5)
+  tmp11 := perm(ClosureEnv(tmp6)) > none
+  if (tmp11) {
+    exhale ClosureEnv(tmp6)
   }
   fnvalue_r(f)
-  if (tmp9) {
-    inhale ClosureEnv(tmp5)
+  if (tmp11) {
+    inhale ClosureEnv(tmp6)
   }
-  if (tmp8) {
-    unfold ClosureEnv(tmp5)
+  if (tmp10) {
+    unfold ClosureEnv(tmp6)
   }
   slot_reentry()
-  held6 := perm(c_c.Counter_n)
-  exhale acc(c_c.Counter_n, held6) // opaque call: only private locals keep their facts
-  inhale acc(c_c.Counter_n, held6)
   held7 := perm(pc.Counter_n)
-  exhale acc(pc.Counter_n, held7) // opaque call: only private locals keep their facts
+  exhale acc(pc.Counter_n, held7) // a call through an interface can re-enter and change this
   inhale acc(pc.Counter_n, held7)
+  held8 := perm(c_c.Counter_n)
+  exhale acc(c_c.Counter_n, held8) // opaque call: only private locals keep their facts
+  inhale acc(c_c.Counter_n, held8)
+  held9 := perm(pc.Counter_n)
+  exhale acc(pc.Counter_n, held9) // opaque call: only private locals keep their facts
+  inhale acc(pc.Counter_n, held9)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp5)
+  unfold ClosureEnv(tmp6)
   inhale inI64(pc.Counter_n)
   res := pc.Counter_n
 }
@@ -418,125 +426,133 @@ method capturedShared() returns (res: Int)
 {
   var c_c: Ref
   var pc: Ref
-  var tmp10: Ref
+  var tmp12: Ref
   var f: Ref
-  var tmp11: Ref
+  var tmp13: Ref
   var g: Ref
-  var tmp16: Ref
-  var tmp17: Perm
-  var tmp18: Bool
-  var tmp19: Bool
-  var tmp20: Bool
-  var tmp21: Bool
-  var held12: Perm
-  var held13: Perm
-  var tmp22: Ref
-  var tmp23: Perm
+  var tmp20: Ref
+  var tmp21: Perm
+  var tmp22: Bool
+  var tmp23: Bool
   var tmp24: Bool
   var tmp25: Bool
-  var tmp26: Bool
-  var tmp27: Bool
   var held14: Perm
   var held15: Perm
+  var held16: Perm
+  var tmp26: Ref
+  var tmp27: Perm
+  var tmp28: Bool
+  var tmp29: Bool
+  var tmp30: Bool
+  var tmp31: Bool
+  var held17: Perm
+  var held18: Perm
+  var held19: Perm
   c_c := new(Counter_n)
   inhale typeOf(c_c) == 1
   c_c.Counter_n := 0
   pc := c_c
-  tmp10 := new(lit3_env_c)
-  inhale closureTag(tmp10) == 3
-  tmp10.lit3_env_c := c_c
-  fold ClosureEnv(tmp10)
-  f := tmp10
-  tmp11 := new(lit4_env_c)
-  inhale closureTag(tmp11) == 4
-  tmp11.lit4_env_c := c_c
-  fold ClosureEnv(tmp11)
-  g := tmp11
-  tmp16 := c_c
-  tmp18 := perm(ClosureEnv(tmp10)) == none && perm(tmp10.lit3_env_c) >= 1/2
-  if (tmp18) {
-    fold ClosureEnv(tmp10)
+  tmp12 := new(lit3_env_c)
+  inhale closureTag(tmp12) == 3
+  tmp12.lit3_env_c := c_c
+  fold ClosureEnv(tmp12)
+  f := tmp12
+  tmp13 := new(lit4_env_c)
+  inhale closureTag(tmp13) == 4
+  tmp13.lit4_env_c := c_c
+  fold ClosureEnv(tmp13)
+  g := tmp13
+  tmp20 := c_c
+  tmp22 := perm(ClosureEnv(tmp12)) == none && perm(tmp12.lit3_env_c) >= 1/2
+  if (tmp22) {
+    fold ClosureEnv(tmp12)
   }
-  tmp19 := perm(ClosureEnv(tmp10)) > none
-  if (tmp19) {
-    exhale ClosureEnv(tmp10)
+  tmp23 := perm(ClosureEnv(tmp12)) > none
+  if (tmp23) {
+    exhale ClosureEnv(tmp12)
   }
-  tmp20 := perm(ClosureEnv(tmp11)) == none && perm(tmp11.lit4_env_c) >= 1/2
-  if (tmp20) {
-    fold ClosureEnv(tmp11)
+  tmp24 := perm(ClosureEnv(tmp13)) == none && perm(tmp13.lit4_env_c) >= 1/2
+  if (tmp24) {
+    fold ClosureEnv(tmp13)
   }
-  tmp21 := perm(ClosureEnv(tmp11)) > none
-  if (tmp21) {
-    exhale ClosureEnv(tmp11)
+  tmp25 := perm(ClosureEnv(tmp13)) > none
+  if (tmp25) {
+    exhale ClosureEnv(tmp13)
   }
-  tmp17 := perm(tmp16.Counter_n)
-  exhale acc(tmp16.Counter_n, tmp17)
+  tmp21 := perm(tmp20.Counter_n)
+  exhale acc(tmp20.Counter_n, tmp21)
   fnvalue_r(f)
-  inhale acc(tmp16.Counter_n, tmp17)
-  if (tmp19) {
-    inhale ClosureEnv(tmp10)
+  inhale acc(tmp20.Counter_n, tmp21)
+  if (tmp23) {
+    inhale ClosureEnv(tmp12)
   }
-  if (tmp18) {
-    unfold ClosureEnv(tmp10)
+  if (tmp22) {
+    unfold ClosureEnv(tmp12)
   }
-  if (tmp21) {
-    inhale ClosureEnv(tmp11)
+  if (tmp25) {
+    inhale ClosureEnv(tmp13)
   }
-  if (tmp20) {
-    unfold ClosureEnv(tmp11)
+  if (tmp24) {
+    unfold ClosureEnv(tmp13)
   }
   slot_reentry()
-  held12 := perm(c_c.Counter_n)
-  exhale acc(c_c.Counter_n, held12) // opaque call: only private locals keep their facts
-  inhale acc(c_c.Counter_n, held12)
-  held13 := perm(pc.Counter_n)
-  exhale acc(pc.Counter_n, held13) // opaque call: only private locals keep their facts
-  inhale acc(pc.Counter_n, held13)
+  held14 := perm(pc.Counter_n)
+  exhale acc(pc.Counter_n, held14) // a call through an interface can re-enter and change this
+  inhale acc(pc.Counter_n, held14)
+  held15 := perm(c_c.Counter_n)
+  exhale acc(c_c.Counter_n, held15) // opaque call: only private locals keep their facts
+  inhale acc(c_c.Counter_n, held15)
+  held16 := perm(pc.Counter_n)
+  exhale acc(pc.Counter_n, held16) // opaque call: only private locals keep their facts
+  inhale acc(pc.Counter_n, held16)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp10)
-  unfold ClosureEnv(tmp11)
-  tmp22 := c_c
-  tmp24 := perm(ClosureEnv(tmp10)) == none && perm(tmp10.lit3_env_c) >= 1/2
-  if (tmp24) {
-    fold ClosureEnv(tmp10)
+  unfold ClosureEnv(tmp12)
+  unfold ClosureEnv(tmp13)
+  tmp26 := c_c
+  tmp28 := perm(ClosureEnv(tmp12)) == none && perm(tmp12.lit3_env_c) >= 1/2
+  if (tmp28) {
+    fold ClosureEnv(tmp12)
   }
-  tmp25 := perm(ClosureEnv(tmp10)) > none
-  if (tmp25) {
-    exhale ClosureEnv(tmp10)
+  tmp29 := perm(ClosureEnv(tmp12)) > none
+  if (tmp29) {
+    exhale ClosureEnv(tmp12)
   }
-  tmp26 := perm(ClosureEnv(tmp11)) == none && perm(tmp11.lit4_env_c) >= 1/2
-  if (tmp26) {
-    fold ClosureEnv(tmp11)
+  tmp30 := perm(ClosureEnv(tmp13)) == none && perm(tmp13.lit4_env_c) >= 1/2
+  if (tmp30) {
+    fold ClosureEnv(tmp13)
   }
-  tmp27 := perm(ClosureEnv(tmp11)) > none
-  if (tmp27) {
-    exhale ClosureEnv(tmp11)
+  tmp31 := perm(ClosureEnv(tmp13)) > none
+  if (tmp31) {
+    exhale ClosureEnv(tmp13)
   }
-  tmp23 := perm(tmp22.Counter_n)
-  exhale acc(tmp22.Counter_n, tmp23)
+  tmp27 := perm(tmp26.Counter_n)
+  exhale acc(tmp26.Counter_n, tmp27)
   fnvalue_r(g)
-  inhale acc(tmp22.Counter_n, tmp23)
-  if (tmp25) {
-    inhale ClosureEnv(tmp10)
+  inhale acc(tmp26.Counter_n, tmp27)
+  if (tmp29) {
+    inhale ClosureEnv(tmp12)
   }
-  if (tmp24) {
-    unfold ClosureEnv(tmp10)
+  if (tmp28) {
+    unfold ClosureEnv(tmp12)
   }
-  if (tmp27) {
-    inhale ClosureEnv(tmp11)
+  if (tmp31) {
+    inhale ClosureEnv(tmp13)
   }
-  if (tmp26) {
-    unfold ClosureEnv(tmp11)
+  if (tmp30) {
+    unfold ClosureEnv(tmp13)
   }
   slot_reentry()
-  held14 := perm(c_c.Counter_n)
-  exhale acc(c_c.Counter_n, held14) // opaque call: only private locals keep their facts
-  inhale acc(c_c.Counter_n, held14)
-  held15 := perm(pc.Counter_n)
-  exhale acc(pc.Counter_n, held15) // opaque call: only private locals keep their facts
-  inhale acc(pc.Counter_n, held15)
+  held17 := perm(pc.Counter_n)
+  exhale acc(pc.Counter_n, held17) // a call through an interface can re-enter and change this
+  inhale acc(pc.Counter_n, held17)
+  held18 := perm(c_c.Counter_n)
+  exhale acc(c_c.Counter_n, held18) // opaque call: only private locals keep their facts
+  inhale acc(c_c.Counter_n, held18)
+  held19 := perm(pc.Counter_n)
+  exhale acc(pc.Counter_n, held19) // opaque call: only private locals keep their facts
+  inhale acc(pc.Counter_n, held19)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))

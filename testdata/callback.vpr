@@ -411,36 +411,48 @@ method visitVia(node: Ref, cb: Ref) returns (res0: Bool)
 {
   var tmp15: Bool
   var held16: Perm
-  var held20: Perm
-  var held21: Perm
-  var held22: Perm
+  var held17: Perm
+  var held18: Perm
+  var held19: Perm
   var held23: Perm
+  var held24: Perm
+  var held25: Perm
+  var held26: Perm
   tmp15 := visit(node, cb)
   slot_reentry()
   held16 := perm(Mem(node))
   exhale acc(Mem(node), held16) // a call through an interface can re-enter and change this
+  held17 := perm(node.Node_key)
+  exhale acc(node.Node_key, held17) // a call through an interface can re-enter and change this
+  inhale acc(node.Node_key, held17)
+  held18 := perm(node.Node_left)
+  exhale acc(node.Node_left, held18) // a call through an interface can re-enter and change this
+  inhale acc(node.Node_left, held18)
+  held19 := perm(node.Node_right)
+  exhale acc(node.Node_right, held19) // a call through an interface can re-enter and change this
+  inhale acc(node.Node_right, held19)
   if (held16 > none) { inhale acc(Mem(node), held16) }
-  label opq_f17
+  label opq_f20
   exhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, perm(hr0.Node_key)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, old[opq_f17](perm(hr0.Node_key)))
-  label opq_f18
+  inhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, old[opq_f20](perm(hr0.Node_key)))
+  label opq_f21
   exhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, perm(hr0.Node_left)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, old[opq_f18](perm(hr0.Node_left)))
-  label opq_f19
+  inhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, old[opq_f21](perm(hr0.Node_left)))
+  label opq_f22
   exhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, perm(hr0.Node_right)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, old[opq_f19](perm(hr0.Node_right)))
-  held20 := perm(node.Node_key)
-  exhale acc(node.Node_key, held20) // opaque call: only private locals keep their facts
-  inhale acc(node.Node_key, held20)
-  held21 := perm(node.Node_left)
-  exhale acc(node.Node_left, held21) // opaque call: only private locals keep their facts
-  inhale acc(node.Node_left, held21)
-  held22 := perm(node.Node_right)
-  exhale acc(node.Node_right, held22) // opaque call: only private locals keep their facts
-  inhale acc(node.Node_right, held22)
-  held23 := perm(Mem(node))
-  exhale acc(Mem(node), held23) // opaque call: only private locals keep their facts
-  if (held23 > none) { inhale acc(Mem(node), held23) }
+  inhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, old[opq_f22](perm(hr0.Node_right)))
+  held23 := perm(node.Node_key)
+  exhale acc(node.Node_key, held23) // opaque call: only private locals keep their facts
+  inhale acc(node.Node_key, held23)
+  held24 := perm(node.Node_left)
+  exhale acc(node.Node_left, held24) // opaque call: only private locals keep their facts
+  inhale acc(node.Node_left, held24)
+  held25 := perm(node.Node_right)
+  exhale acc(node.Node_right, held25) // opaque call: only private locals keep their facts
+  inhale acc(node.Node_right, held25)
+  held26 := perm(Mem(node))
+  exhale acc(Mem(node), held26) // opaque call: only private locals keep their facts
+  if (held26 > none) { inhale acc(Mem(node), held26) }
   label opq_w3
   exhale forall opq_q0: Ref :: { Mem(opq_q0) } acc(Mem(opq_q0), perm(Mem(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Mem(opq_q0) } acc(Mem(opq_q0), old[opq_w3](perm(Mem(opq_q0))))
@@ -456,62 +468,62 @@ method read(node: Ref, cb: Ref) returns (res0: Bool)
   ensures  ClosureEnv(cb)
   ensures acc(node.Node_key, 1/2) && acc(node.Node_left, 1/2) && acc(node.Node_right, 1/2)
 {
-  var tmp24: Bool
-  tmp24 := Reader_call(cb, node)
-  res0 := tmp24
+  var tmp27: Bool
+  tmp27 := Reader_call(cb, node)
+  res0 := tmp27
 }
 
 method isLeaf(n: Ref) returns (res0: Bool)
   requires acc(n.Node_key, 1/2) && acc(n.Node_left, 1/2) && acc(n.Node_right, 1/2)
   ensures acc(n.Node_key, 1/2) && acc(n.Node_left, 1/2) && acc(n.Node_right, 1/2)
 {
-  var tmp25: Ref
-  var tmp26: Bool
-  var held27: Perm
-  var held28: Perm
-  var held29: Perm
-  var held33: Perm
-  var held34: Perm
-  var held35: Perm
-  tmp25 := new()
-  inhale closureTag(tmp25) == 1
-  fold ClosureEnv(tmp25)
-  tmp26 := read(n, tmp25)
+  var tmp28: Ref
+  var tmp29: Bool
+  var held30: Perm
+  var held31: Perm
+  var held32: Perm
+  var held36: Perm
+  var held37: Perm
+  var held38: Perm
+  tmp28 := new()
+  inhale closureTag(tmp28) == 1
+  fold ClosureEnv(tmp28)
+  tmp29 := read(n, tmp28)
   slot_reentry()
-  held27 := perm(n.Node_key)
-  exhale acc(n.Node_key, held27) // a call through an interface can re-enter and change this
-  inhale acc(n.Node_key, held27)
-  held28 := perm(n.Node_left)
-  exhale acc(n.Node_left, held28) // a call through an interface can re-enter and change this
-  inhale acc(n.Node_left, held28)
-  held29 := perm(n.Node_right)
-  exhale acc(n.Node_right, held29) // a call through an interface can re-enter and change this
-  inhale acc(n.Node_right, held29)
-  label opq_f30
+  held30 := perm(n.Node_key)
+  exhale acc(n.Node_key, held30) // a call through an interface can re-enter and change this
+  inhale acc(n.Node_key, held30)
+  held31 := perm(n.Node_left)
+  exhale acc(n.Node_left, held31) // a call through an interface can re-enter and change this
+  inhale acc(n.Node_left, held31)
+  held32 := perm(n.Node_right)
+  exhale acc(n.Node_right, held32) // a call through an interface can re-enter and change this
+  inhale acc(n.Node_right, held32)
+  label opq_f33
   exhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, perm(hr0.Node_key)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, old[opq_f30](perm(hr0.Node_key)))
-  label opq_f31
+  inhale forall hr0: Ref :: { hr0.Node_key } acc(hr0.Node_key, old[opq_f33](perm(hr0.Node_key)))
+  label opq_f34
   exhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, perm(hr0.Node_left)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, old[opq_f31](perm(hr0.Node_left)))
-  label opq_f32
+  inhale forall hr0: Ref :: { hr0.Node_left } acc(hr0.Node_left, old[opq_f34](perm(hr0.Node_left)))
+  label opq_f35
   exhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, perm(hr0.Node_right)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, old[opq_f32](perm(hr0.Node_right)))
-  held33 := perm(n.Node_key)
-  exhale acc(n.Node_key, held33) // opaque call: only private locals keep their facts
-  inhale acc(n.Node_key, held33)
-  held34 := perm(n.Node_left)
-  exhale acc(n.Node_left, held34) // opaque call: only private locals keep their facts
-  inhale acc(n.Node_left, held34)
-  held35 := perm(n.Node_right)
-  exhale acc(n.Node_right, held35) // opaque call: only private locals keep their facts
-  inhale acc(n.Node_right, held35)
+  inhale forall hr0: Ref :: { hr0.Node_right } acc(hr0.Node_right, old[opq_f35](perm(hr0.Node_right)))
+  held36 := perm(n.Node_key)
+  exhale acc(n.Node_key, held36) // opaque call: only private locals keep their facts
+  inhale acc(n.Node_key, held36)
+  held37 := perm(n.Node_left)
+  exhale acc(n.Node_left, held37) // opaque call: only private locals keep their facts
+  inhale acc(n.Node_left, held37)
+  held38 := perm(n.Node_right)
+  exhale acc(n.Node_right, held38) // opaque call: only private locals keep their facts
+  inhale acc(n.Node_right, held38)
   label opq_w5
   exhale forall opq_q0: Ref :: { Mem(opq_q0) } acc(Mem(opq_q0), perm(Mem(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Mem(opq_q0) } acc(Mem(opq_q0), old[opq_w5](perm(Mem(opq_q0))))
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  res0 := tmp26
+  res0 := tmp29
 }
 
 // a function literal, checked against Reader

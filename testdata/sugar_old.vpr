@@ -389,42 +389,42 @@ function treeRank(t: Ref, key: Seq[Int]): Int
 method ObjectsIterCb_call(fval: Ref, t: Ref, start: Seq[Int], end: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_game(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_game(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : obj(t, key)) == value && isT_game(value)
   requires (start == Seq[Int]() || !strLt(key, start)) && (end == Seq[Int]() || strLt(key, end))
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_game(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : obj(t, key)) == value
 
 // a call through any function value bound to ObjectsIterCbOffset
 method ObjectsIterCbOffset_call(fval: Ref, t: Ref, offset: Int, count: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_game(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_game(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : obj(t, key)) == value && isT_game(value)
   requires (offset < 0 ? 0 : offset) <= treeRank(t, key) && treeRank(t, key) < (offset < 0 ? 0 : offset) + count
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_game(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : obj(t, key)) == value
 
 // p/nt/avl's descending walk keeps both bounds, so this one is inclusive.
 // a call through any function value bound to ObjectsReverseIterCb
 method ObjectsReverseIterCb_call(fval: Ref, t: Ref, start: Seq[Int], end: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_game(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_game(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : obj(t, key)) == value && isT_game(value)
   requires (start == Seq[Int]() || !strLt(key, start)) && (end == Seq[Int]() || !strLt(end, key))
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_game(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : obj(t, key)) == value
 
 // a call through any function value bound to ObjectsReverseIterCbOffset
 method ObjectsReverseIterCbOffset_call(fval: Ref, t: Ref, offset: Int, count: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_game(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_game(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : obj(t, key)) == value && isT_game(value)
   requires (offset < 0 ? 0 : offset) <= size(t) - 1 - treeRank(t, key) && size(t) - 1 - treeRank(t, key) < (offset < 0 ? 0 : offset) + count
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_game(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : obj(t, key)) == value
 
 // Everything below is ASSUMED, not checked: it is what a proof using this
 // module takes on trust about p/nt/avl. oracle/avl_objects runs each on the VM.
@@ -432,9 +432,9 @@ method avl_Tree_Set_game(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(TreeOf_game(t))
   requires value != null
   ensures acc(TreeOf_game(t))
-  ensures has(t, key) && obj(t, key) == value && keyOf(t, value) == key
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : obj(t, key)) == value && keyOf(t, value) == key
   ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key ==> has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key && has(t, k) && obj(t, k) != value ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key && has(t, k) && (obj(t, k) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : obj(t, k)) != value ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
   ensures res0 == old(has(t, key))
   ensures size(t) == old(size(t)) + (old(has(t, key)) ? 0 : 1)
 
@@ -443,7 +443,7 @@ method avl_Tree_Set_game(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
 method avl_Tree_Get_game(t: Ref, key: Seq[Int]) returns (res0: Ref)
   requires acc(TreeOf_game(t), 1/4)
   ensures acc(TreeOf_game(t), 1/4)
-  ensures res0 == obj(t, key)
+  ensures res0 == (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : obj(t, key))
 
 method avl_Tree_Remove_game(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(TreeOf_game(t))
@@ -451,7 +451,7 @@ method avl_Tree_Remove_game(t: Ref, key: Seq[Int]) returns (result0: Ref, result
   ensures !(has(t, key))
   ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key ==> has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))))
   ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key && has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
-  ensures result1 == old(has(t, key)) && result0 == old(obj(t, key))
+  ensures result1 == old(has(t, key)) && result0 == (old(obj(t, key)) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() : old(obj(t, key)))
   ensures size(t) == old(size(t)) - (old(has(t, key)) ? 1 : 0)
 
 method avl_Tree_Has_game(t: Ref, key: Seq[Int]) returns (res0: Bool)
@@ -701,7 +701,7 @@ method Votes_movePower(v: Ref, height: Int, from: Seq[Int], to: Seq[Int], amount
   ensures acc(v.Votes_delegates, 1/4) && acc(v.Votes_power, 1/4) && acc(v.Votes_total, 1/4)
 
 // a held object is a *game: what Get's result is asserted to be
-function isT_game(r: Ref): Bool { typeOf(r) == 1 }
+function isT_game(r: Ref): Bool { typeOf(r) == 2 }
 
 // avl_Tree, declared in another package
 adt avl_Tree_v {
@@ -771,6 +771,11 @@ function strLit_c24d02139bbebf72(): Seq[Int]
   ensures result[13] == 100
 
 // ---- declared outside this package ----
+// a nil *struct game held by an interface: not nil, tagged apart from a live one
+domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame {
+  function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame(): Ref
+  axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fsugar_X2Egame()) == 1 }
+}
 // a int64 seen as an interface: injective, and tagged int64 alone, not as its underlying type
 domain BoxNamed_int64 {
   function boxN_int64(v: Int): Ref
@@ -1065,11 +1070,11 @@ method typeInvZero_PrivateLedger()
 {
   var r: Ref
   r := new(PrivateLedger_totalSupply, PrivateLedger_balances, PrivateLedger_allowances)
-  inhale typeOf(r) == 2
+  inhale typeOf(r) == 3
   r.PrivateLedger_totalSupply := 0
   var tmp24: Ref
   tmp24 := avl_NewTree()
-  inhale typeOf(tmp24) == 3
+  inhale typeOf(tmp24) == 4
   r.PrivateLedger_balances := tmp24
   r.PrivateLedger_allowances := avl_Tree_v_mk(null)
   assert r.PrivateLedger_totalSupply == sum(r.PrivateLedger_balances)

@@ -324,11 +324,14 @@ method Sealed() returns (res0: Int)
   var c: Ref
   var tmp1: Ref
   var held2: Perm
-  var b: Ref
   var held3: Perm
+  var b: Ref
   var held4: Perm
-  var v: Int
   var held5: Perm
+  var held6: Perm
+  var v: Int
+  var held7: Perm
+  var held8: Perm
   tmp0 := new(C_n)
   inhale typeOf(tmp0) == 1
   tmp0.C_n := 0
@@ -336,20 +339,26 @@ method Sealed() returns (res0: Int)
   tmp1 := lib_NewAnyBox()
   slot_reentry()
   held2 := perm(c.C_n)
-  exhale acc(c.C_n, held2) // opaque call: only private locals keep their facts
+  exhale acc(c.C_n, held2) // a call through an interface can re-enter and change this
   inhale acc(c.C_n, held2)
+  held3 := perm(c.C_n)
+  exhale acc(c.C_n, held3) // opaque call: only private locals keep their facts
+  inhale acc(c.C_n, held3)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   b := tmp1
   lib_AnyBox_Put(b, (c == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fseal7_X2EC() : c))
   slot_reentry()
-  held3 := perm((c == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fseal7_X2EC() : c).C_n)
-  exhale acc((c == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fseal7_X2EC() : c).C_n, held3) // a call with no contract can change this
-  inhale acc((c == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fseal7_X2EC() : c).C_n, held3)
   held4 := perm(c.C_n)
-  exhale acc(c.C_n, held4) // opaque call: only private locals keep their facts
+  exhale acc(c.C_n, held4) // a call with no contract can change this
   inhale acc(c.C_n, held4)
+  held5 := perm(c.C_n)
+  exhale acc(c.C_n, held5) // a call through an interface can re-enter and change this
+  inhale acc(c.C_n, held5)
+  held6 := perm(c.C_n)
+  exhale acc(c.C_n, held6) // opaque call: only private locals keep their facts
+  inhale acc(c.C_n, held6)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
@@ -357,9 +366,12 @@ method Sealed() returns (res0: Int)
   v := c.C_n
   lib_AnyBox_Poke(b)
   slot_reentry()
-  held5 := perm(c.C_n)
-  exhale acc(c.C_n, held5) // opaque call: only private locals keep their facts
-  inhale acc(c.C_n, held5)
+  held7 := perm(c.C_n)
+  exhale acc(c.C_n, held7) // a call through an interface can re-enter and change this
+  inhale acc(c.C_n, held7)
+  held8 := perm(c.C_n)
+  exhale acc(c.C_n, held8) // opaque call: only private locals keep their facts
+  inhale acc(c.C_n, held8)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
