@@ -114,14 +114,14 @@ func TestLaunderAssertionsAreRef(t *testing.T) {
 		if strings.Contains(f, string(filepath.Separator)+"realms"+string(filepath.Separator)) {
 			realmDir = filepath.Dir(f)
 		}
-		vpr, tr, err := cachedTranslate(realmDir, f)
-		if err != nil || len(tr.errs) > 0 {
+		res := cachedTranslate(realmDir, f)
+		if res.err != nil || len(res.errs) > 0 {
 			continue
 		}
 		checked++
 		// Resolve parameter and local types per Viper method so a parameter
 		// named `g: Obj_v` in one method does not shadow `g: Ref` in another.
-		blocks := strings.Split("\n"+vpr, "\nmethod ")
+		blocks := strings.Split("\n"+res.vpr, "\nmethod ")
 		baseTypes := map[string]string{}
 		for _, m := range declTypeRe.FindAllStringSubmatch(blocks[0], -1) {
 			baseTypes[m[1]] = m[2]
@@ -168,7 +168,7 @@ func TestLaunderAssertionsAreRef(t *testing.T) {
 				}
 			}
 		}
-		for _, m := range guardedRlmRe.FindAllStringSubmatch(vpr, -1) {
+		for _, m := range guardedRlmRe.FindAllStringSubmatch(res.vpr, -1) {
 			// The guard must read the same slice on the same line, as
 			// sliceWriteCheck emits it; a guarded rlm is never checked by
 			// an unrelated .slice_* elsewhere in the file (T325 A240).
