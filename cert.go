@@ -219,7 +219,7 @@ func notNilPremise(name string) string { return name + notNilSuffix }
 func splitPremises(premises, checked []string) (untested, tested []string) {
 	tested = append([]string{}, checked...)
 	untested = []string{}
-	byOracle := oracleClauses()[errorsNewClause]
+	byOracle := oracleClausesCached()[errorsNewClause]
 	for _, p := range premises {
 		// A ghost premise in a body translated twice (init) is one premise.
 		if slices.Contains(untested, p) || slices.Contains(tested, p) {

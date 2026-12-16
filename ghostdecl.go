@@ -1243,22 +1243,10 @@ func (t *translator) ghostContract(src string) string {
 // shipped module's read that an oracle quotes above a stability test.
 func oracleReadRuns(src string) bool {
 	n := normClause(src)
-	if strings.Contains(n, "\n") || !oracleClauses()[n] {
+	if strings.Contains(n, "\n") || !oracleClausesCached()[n] {
 		return false
 	}
-	for _, m := range specModules() {
-		b, err := shippedSpecs.ReadFile("speclib/" + m + ".spec")
-		if err != nil {
-			continue
-		}
-		_, _, body := splitModule(string(b))
-		for _, d := range splitGhostDecls(strings.TrimSpace(body)) {
-			if normClause(d) == n {
-				return true
-			}
-		}
-	}
-	return false
+	return shippedDecl(n)
 }
 
 // pureOracleRuns says whether a bodiless pure function is, word for word, a
