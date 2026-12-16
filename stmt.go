@@ -2506,6 +2506,8 @@ func (t *translator) deferStmt(x *gnolang.DeferStmt, b *strings.Builder, indent 
 	t.bankerCallAssert(name, args, &x.Call, &lend, "")
 	t.lendEnv(&x.Call, name, args, &lend, "")
 	t.invBefore(name, &x.Call, args, &lend, "")
+	t.foreignWriteCall(&x.Call, args, &lend, "")
+	t.ownVarStamp(&x.Call, &lend, "")
 	t.takeEnvBack(&x.Call, &back, "")
 	// A deferred dynamic call is a dynamic call at the exit: its re-entry
 	// havoc (and an objects tree's refusal at half share) runs there.

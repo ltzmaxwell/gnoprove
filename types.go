@@ -829,7 +829,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 		}
 	}
 	idx.escapedInto, idx.funcIface = escapesInto(gofs, gofset, info, checked, self, imp.callable)
-	idx.stateAt, idx.pPkgAt = pStateMarks(gofs, gofset, info, self)
+	idx.stateAt, idx.pPkgAt = pStateMarks(gofs, gofset, info, self, idx.impAST)
 	markInexactConsts(gofs, info, imp.badConst)
 	idx.inexact = inexactConstSpans(gofs, gofset, info, self, imp.badConst)
 	idx.badConst = imp.badConst
@@ -971,8 +971,9 @@ func buildLocalRenames(gofs []*ast.File, fset *token.FileSet, info *types.Info, 
 }
 
 // pStateMarks finds the identifiers whose value is /p/ package state: names
-// of /p/ packages, and locals assigned a pointer from one, plus their uses.
-func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self string) (map[[2]int]bool, map[[2]int]bool) {
+// of /p/ packages, and locals assigned a pointer/ref/value-with-ref from one
+// (including through /p/ getters), plus their uses.
+func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self string, impAST map[string][]*ast.File) (map[[2]int]bool, map[[2]int]bool) {
 	pPkgAt := map[[2]int]bool{}
 	for id, obj := range info.Uses {
 		pn, ok := obj.(*types.PkgName)
@@ -984,7 +985,8 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 		}
 	}
 	stateObjs := map[types.Object]bool{}
-	fromP := func(e ast.Expr) bool {
+	var fromP func(e ast.Expr) bool
+	fromP = func(e ast.Expr) bool {
 		for {
 			p, ok := e.(*ast.ParenExpr)
 			if !ok {
@@ -998,6 +1000,40 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 				if _, isPkg := info.Uses[id].(*types.PkgName); isPkg {
 					p := fset.Position(id.Pos())
 					return pPkgAt[[2]int{p.Line, p.Column}]
+				}
+			}
+			return fromP(x.X)
+		case *ast.IndexExpr:
+			return fromP(x.X)
+		case *ast.StarExpr:
+			return fromP(x.X)
+		case *ast.SliceExpr:
+			return fromP(x.X)
+		case *ast.TypeAssertExpr:
+			return fromP(x.X)
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				return fromP(x.X)
+			}
+		case *ast.CallExpr:
+			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+				if fn, ok := info.Uses[sel.Sel].(*types.Func); ok && fn.Pkg() != nil {
+					p := fn.Pkg().Path()
+					if !isRealmPath(p) && strings.Contains(p, "/p/") && funcReturnsPStateAST(impAST, fn, map[string]bool{}) {
+						return true
+					}
+				}
+				if id, ok := sel.X.(*ast.Ident); ok {
+					if _, isPkg := info.Uses[id].(*types.PkgName); !isPkg && fromP(sel.X) {
+						return true
+					}
+				} else if fromP(sel.X) {
+					return true
+				}
+			}
+			for _, a := range x.Args {
+				if fromP(a) {
+					return true
 				}
 			}
 		case *ast.Ident:
@@ -1014,6 +1050,12 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 					if len(x.Lhs) == len(x.Rhs) {
 						for i, l := range x.Lhs {
 							if markPState(info, stateObjs, l, x.Rhs[i], fromP) {
+								changed = true
+							}
+						}
+					} else if len(x.Rhs) == 1 && len(x.Lhs) > 0 {
+						for _, l := range x.Lhs {
+							if markPState(info, stateObjs, l, x.Rhs[0], fromP) {
 								changed = true
 							}
 						}
@@ -1046,7 +1088,7 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 }
 
 // markPState records lhs as holding /p/ package state when rhs comes from it
-// and lhs is a pointer.
+// and lhs is a pointer or holds a mutable reference (slice, map, pointer field).
 func markPState(info *types.Info, stateObjs map[types.Object]bool, lhs, rhs ast.Expr, fromP func(ast.Expr) bool) bool {
 	id, ok := lhs.(*ast.Ident)
 	if !ok {
@@ -1059,7 +1101,7 @@ func markPState(info *types.Info, stateObjs map[types.Object]bool, lhs, rhs ast.
 	if obj == nil || stateObjs[obj] {
 		return false
 	}
-	if _, isPtr := obj.Type().(*types.Pointer); !isPtr {
+	if !typeHasMutableRef(obj.Type(), map[types.Type]bool{}) {
 		return false
 	}
 	if !fromP(rhs) {

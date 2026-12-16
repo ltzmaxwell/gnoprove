@@ -1371,12 +1371,21 @@ func (t *translator) realmValueIn(e gnolang.Expr) gnolang.Expr {
 	}
 	switch x := e.(type) {
 	case *gnolang.CompositeLitExpr:
+		isStruct := t.ti != nil && isStructValue(t.ti.at(x.GetSpan()))
 		for i := range x.Elts {
-			if v := t.realmValueIn(&x.Elts[i]); v != nil {
+			if !isStruct && x.Elts[i].Key != nil {
+				if v := t.realmValueIn(x.Elts[i].Key); v != nil {
+					return v
+				}
+			}
+			if v := t.realmValueIn(x.Elts[i].Value); v != nil {
 				return v
 			}
 		}
 	case *gnolang.KeyValueExpr:
+		if v := t.realmValueIn(x.Key); v != nil {
+			return v
+		}
 		return t.realmValueIn(x.Value)
 	case *gnolang.RefExpr:
 		return t.realmValueIn(x.X)
@@ -1454,6 +1463,22 @@ func (t *translator) noteRealmTaint(lhsName string, rhs gnolang.Expr) {
 // and prove facts about a transaction the VM never completes.
 func (t *translator) refusePersistStore(x *gnolang.AssignStmt) bool {
 	bad := false
+	// Storing a realm-tainted value as a map key (e.g. `savedMap[b] = 1` where
+	// b holds a realm, or into a local map later stored into package state)
+	// persists the realm value in the map's key table too.
+	for _, l := range x.Lhs {
+		if ix, ok := l.(*gnolang.IndexExpr); ok && t.ti != nil && isMapType(t.ti.at(ix.X.GetSpan())) {
+			if v := t.realmValueIn(ix.Index); v != nil {
+				if root := t.localRootName(ix.X); root != "" {
+					t.markRealmTainted(root)
+				}
+				if t.persists(l) {
+					t.errorf(ix.Index.GetSpan(), "unsupported: storing the realm value %s as a map key in %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(l))
+					bad = true
+				}
+			}
+		}
+	}
 	if len(x.Lhs) != len(x.Rhs) {
 		if len(x.Rhs) != 1 || len(x.Lhs) < 2 {
 			return false
@@ -2294,7 +2319,7 @@ func (t *translator) foreignWriteCall(call *gnolang.CallExpr, args []string, pre
 		return
 	}
 	sig, ok := fn.Type().(*types.Signature)
-	if !ok || sig.Variadic() {
+	if !ok {
 		return
 	}
 	var exprs []gnolang.Expr
@@ -2304,11 +2329,66 @@ func (t *translator) foreignWriteCall(call *gnolang.CallExpr, args []string, pre
 		if !ok {
 			return
 		}
-		exprs, params = append(exprs, sel.X), append(params, recv.Type())
+		params = append(params, recv.Type())
+		// Method value (`g.Set(cross(cur))`) passes sel.X as the receiver;
+		// method expression (`(*fwr.Box).Set(&g, cross(cur))`) passes it in
+		// call.Args[0] while sel.X denotes the type.
+		if !t.ti.denotesType(sel.X.GetSpan()) {
+			exprs = append(exprs, sel.X)
+		}
 	}
 	exprs = append(exprs, call.Args...)
 	for i := 0; i < sig.Params().Len(); i++ {
 		params = append(params, sig.Params().At(i).Type())
+	}
+	if sig.Variadic() {
+		// Check every non-variadic prefix parameter (1-to-1 with args/exprs),
+		// plus the variadic parameter if its element type is *R.T.
+		prefixLen := len(params) - 1
+		if prefixLen < 0 || prefixLen > len(args) {
+			return
+		}
+		for i := 0; i < prefixLen && i < len(exprs); i++ {
+			pr, ok := types.Unalias(nonNilRaw(params[i])).Underlying().(*types.Pointer)
+			if !ok {
+				continue
+			}
+			elem := namedType(pr.Elem())
+			if elem == nil || elem.Obj().Pkg() == nil || elem.Obj().Pkg().Path() != r {
+				continue
+			}
+			if !t.inlineInV(exprs[i], r) || !t.foreignWritesThrough(fn, i) {
+				continue
+			}
+			t.declareRlm()
+			*pre = append(*pre, fmt.Sprintf("%sassert rlm(%s) == %d // inferred: owned(%s) of %s, which this call may run",
+				indent, args[i], t.rlmTag(r), elem.Obj().Name(), fn.Name()))
+		}
+		if sl, ok := types.Unalias(nonNilRaw(params[prefixLen])).Underlying().(*types.Slice); ok {
+			if pr, ok := types.Unalias(nonNilRaw(sl.Elem())).Underlying().(*types.Pointer); ok {
+				if elem := namedType(pr.Elem()); elem != nil && elem.Obj().Pkg() != nil && elem.Obj().Pkg().Path() == r && t.foreignWritesThrough(fn, prefixLen) {
+					if call.Varg {
+						if prefixLen < len(args) {
+							t.declareRlm()
+							k := t.bound()
+							s := args[prefixLen]
+							*pre = append(*pre, fmt.Sprintf("%sassert (forall %s: Int :: 0 <= %s && %s < %s.slice_len ==> (aloc(%s.slice_arr, %s.slice_off + %s).elem_Ref != null ==> rlm(aloc(%s.slice_arr, %s.slice_off + %s).elem_Ref) == %d)) // inferred: owned(%s) of %s, which this call may run",
+								indent, k, k, k, s, s, s, k, s, s, k, t.rlmTag(r), elem.Obj().Name(), fn.Name()))
+						}
+					} else {
+						for j := prefixLen; j < len(exprs) && j < len(args); j++ {
+							if !t.inlineInV(exprs[j], r) {
+								continue
+							}
+							t.declareRlm()
+							*pre = append(*pre, fmt.Sprintf("%sassert rlm(%s) == %d // inferred: owned(%s) of %s, which this call may run",
+								indent, args[j], t.rlmTag(r), elem.Obj().Name(), fn.Name()))
+						}
+					}
+				}
+			}
+		}
+		return
 	}
 	if len(exprs) != len(args) || len(params) != len(args) {
 		return
