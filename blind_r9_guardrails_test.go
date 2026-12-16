@@ -479,6 +479,28 @@ func Check(_ int, rlm realm) bool {
 		if !strings.Contains(strings.Join(tr2.errs, "\n"), "has no pure contract") {
 			t.Fatalf("expected IsCurrent without frameMode() to be refused cleanly, got errs=%v", tr2.errs)
 		}
+		// 4. Fractional/wildcard nested predicate unfolds scale permissions cleanly (avl golden cert).
+		fracVpr := `
+field Tree_node: Ref
+field Node_val: Int
+predicate Mem(n: Ref) { acc(n.Node_val) }
+predicate TreeMem(t: Ref) { acc(t.Tree_node) && (t.Tree_node != null ==> acc(Mem(t.Tree_node))) }
+method ReadHalf(t: Ref)
+  requires acc(TreeMem(t), 1/2)
+{
+}
+method ReadWild(t: Ref)
+  requires acc(TreeMem(t), wildcard)
+{
+}
+`
+		vacFrac, _ := vacuityProbe(fracVpr, nil)
+		if !strings.Contains(vacFrac, "unfold acc(Mem((t).Tree_node), 1/2)") {
+			t.Fatalf("fractional nested unfold must scale to 1/2:\n%s", vacFrac)
+		}
+		if !strings.Contains(vacFrac, "unfold acc(Mem((t).Tree_node), wildcard)") {
+			t.Fatalf("wildcard nested unfold must scale to wildcard:\n%s", vacFrac)
+		}
 	})
 }
 

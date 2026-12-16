@@ -272,7 +272,7 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		out = append(out, "{")
 		out = append(out, "  unfold acc("+predCall+")")
 		visited := map[string]bool{pd.name: true}
-		out = append(out, nestedPredUnfolds(pd.body, predByName, visited, "  ")...)
+		out = append(out, nestedPredUnfolds(pd.body, predByName, visited, "  ", "")...)
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: pd.name + " (predicate)", start: start, assert: len(out) - 1})
 	}
@@ -309,9 +309,64 @@ func reqPredUnfolds(reqLines []string, preds map[string]bodiedPred) []string {
 	flush()
 	var out []string
 	for _, e := range exprs {
-		out = append(out, nestedPredUnfolds(e, preds, map[string]bool{}, "  ")...)
+		out = append(out, nestedPredUnfolds(e, preds, map[string]bool{}, "  ", "")...)
 	}
 	return out
+}
+
+// scaleVacPerm multiplies an enclosing unfold permission by an inner predicate
+// permission so unfolding nested predicates inside fractional/wildcard contexts
+// (e.g. `requires acc(TreeMem(t), 1/2)` or `acc(MemS(n), wildcard)`) never asks
+// for more permission than the outer unfold actually produced.
+func scaleVacPerm(outer, inner string) string {
+	o := strings.TrimSpace(outer)
+	i := strings.TrimSpace(inner)
+	if o == "write" {
+		o = ""
+	}
+	if i == "write" {
+		i = ""
+	}
+	if o == "" {
+		return i
+	}
+	if i == "" {
+		return o
+	}
+	if o == "wildcard" || i == "wildcard" {
+		return "wildcard"
+	}
+	parseFrac := func(s string) (int64, int64, bool) {
+		aStr, bStr, ok := strings.Cut(s, "/")
+		if !ok {
+			v, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+			return v, 1, err == nil && v > 0
+		}
+		a, err1 := strconv.ParseInt(strings.TrimSpace(aStr), 10, 64)
+		b, err2 := strconv.ParseInt(strings.TrimSpace(bStr), 10, 64)
+		return a, b, err1 == nil && err2 == nil && a > 0 && b > 0
+	}
+	a, b, ok1 := parseFrac(o)
+	c, d, ok2 := parseFrac(i)
+	if !ok1 || !ok2 {
+		return "wildcard"
+	}
+	num, den := a*c, b*d
+	gcd := func(x, y int64) int64 {
+		for y != 0 {
+			x, y = y, x%y
+		}
+		return x
+	}
+	g := gcd(num, den)
+	num, den = num/g, den/g
+	if den == 1 {
+		if num == 1 {
+			return ""
+		}
+		return strconv.FormatInt(num, 10)
+	}
+	return fmt.Sprintf("%d/%d", num, den)
 }
 
 // splitTopTernary splits `cond ? thenBr : elseBr` at the top-level `?` and matching `:`.
@@ -373,7 +428,7 @@ found:
 // `cond ? a : b`) for bodied predicate calls in body, recursing into Q's body
 // with formal parameter substitution. Cycle tracking via visited guarantees
 // termination without an arbitrary depth cutoff.
-func nestedPredUnfolds(body string, preds map[string]bodiedPred, visited map[string]bool, indent string) []string {
+func nestedPredUnfolds(body string, preds map[string]bodiedPred, visited map[string]bool, indent, outerPerm string) []string {
 	if strings.TrimSpace(body) == "" {
 		return nil
 	}
@@ -397,7 +452,7 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visited map[str
 			cond := strings.TrimSpace(imp[0])
 			rhs := strings.TrimSpace(strings.Join(imp[1:], " ==> "))
 			if cond != "" && !strings.HasPrefix(cond, "forall ") && !strings.HasPrefix(cond, "exists ") {
-				inner := nestedPredUnfolds(rhs, preds, visited, indent+"  ")
+				inner := nestedPredUnfolds(rhs, preds, visited, indent+"  ", outerPerm)
 				if len(inner) > 0 {
 					out = append(out, indent+"if ("+cond+") {")
 					out = append(out, inner...)
@@ -409,8 +464,8 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visited map[str
 		// Ternary `cond ? thenBr : elseBr`: emit `if (cond) { ... } else { ... }`.
 		if cond, thenBr, elseBr, ok := splitTopTernary(c); ok {
 			if cond != "" && !strings.HasPrefix(cond, "forall ") && !strings.HasPrefix(cond, "exists ") {
-				tIn := nestedPredUnfolds(thenBr, preds, visited, indent+"  ")
-				eIn := nestedPredUnfolds(elseBr, preds, visited, indent+"  ")
+				tIn := nestedPredUnfolds(thenBr, preds, visited, indent+"  ", outerPerm)
+				eIn := nestedPredUnfolds(elseBr, preds, visited, indent+"  ", outerPerm)
 				if len(tIn) > 0 || len(eIn) > 0 {
 					out = append(out, indent+"if ("+cond+") {")
 					out = append(out, tIn...)
@@ -452,15 +507,16 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visited map[str
 		if len(args) != len(qPred.paramNames) {
 			continue
 		}
-		if permText != "" {
-			out = append(out, fmt.Sprintf("%sunfold acc(%s, %s)", indent, callText, permText))
+		effPerm := scaleVacPerm(outerPerm, permText)
+		if effPerm != "" {
+			out = append(out, fmt.Sprintf("%sunfold acc(%s, %s)", indent, callText, effPerm))
 		} else {
 			out = append(out, fmt.Sprintf("%sunfold acc(%s)", indent, callText))
 		}
 		// Substitute Q's formals with call arguments and recurse.
 		subBody := substViperVars(qPred.body, qPred.paramNames, args)
 		visited[qName] = true
-		out = append(out, nestedPredUnfolds(subBody, preds, visited, indent)...)
+		out = append(out, nestedPredUnfolds(subBody, preds, visited, indent, effPerm)...)
 		delete(visited, qName)
 	}
 	return out
