@@ -1886,6 +1886,7 @@ func (t *translator) pureFunc(fd *gnolang.FuncDecl, params, results, contract []
 		fmt.Fprintf(t.out, "  %s\n", c)
 	}
 	fmt.Fprintf(t.out, "{ %s }\n", body)
+	t.recordVacTypeFacts(name, fd)
 	if len(pureOv) > 0 {
 		fmt.Fprintf(t.out, "\nmethod pureOverflow_%s(%s)\n", name, strings.Join(params, ", "))
 		for _, c := range ordered {
@@ -2698,6 +2699,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	for _, p := range t.sizedParams(fd) {
 		body += fmt.Sprintf("  inhale %s\n", p)
 	}
+	t.recordVacTypeFacts(t.declName(fd), fd)
 	for _, name := range boxedParams {
 		cell := t.cellName(name)
 		t.locals[cell] = true

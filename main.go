@@ -771,7 +771,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 			}
 			probeVpr = filtered
 		}
-		probeText, probes := vacuityProbe(probeVpr, t.pureEmitted())
+		probeText, probes := vacuityProbeWithFacts(probeVpr, t.pureEmitted(), t.vacTypeFacts())
 		probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 		check(os.WriteFile(probePath, []byte(probeText), 0o644))
 		if cRC := reportVacuity(backendOutput(probePath, opts.z3dir), probes, preKind, nil); cRC != 0 {

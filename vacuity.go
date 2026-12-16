@@ -35,6 +35,10 @@ var vacuityOut io.Writer = os.Stdout
 // method `name$pure`: its parameters and requires copied verbatim, its body
 // `assert false`. A `$` cannot spell a Gno identifier, so it cannot collide.
 func vacuityProbe(vpr string, pure []string) (string, []probe) {
+	return vacuityProbeWithFacts(vpr, pure, nil)
+}
+
+func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (string, []probe) {
 	var out []string
 	var probes []probe
 	start := 0
@@ -44,6 +48,8 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 	for _, pd := range bodiedPreds {
 		predByName[pd.name] = pd
 	}
+	heapFields := declaredViperHeapFields(vpr)
+	hasAloc := strings.Contains(vpr, "function aloc(")
 
 	// Method body unfold counts: if a method body explicitly unfolds a
 	// recursive predicate N times (e.g. `unfold Sneaky(6)`..`unfold Sneaky(0)`),
@@ -51,16 +57,55 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 	// behind the default cap while keeping unrelated methods (like AVL) fast.
 	bodyUnfolds := methodPredUnfoldCounts(vpr, predByName)
 
+	emitTypeFacts := func(name string, reqLines []string) []string {
+		if facts == nil || len(reqLines) == 0 {
+			return nil
+		}
+		reqText := strings.Join(reqLines, "\n")
+		var res []string
+		apply := func(fs []vacTypeFact) {
+			for _, f := range fs {
+				if f.needAloc && !hasAloc {
+					continue
+				}
+				okFields := true
+				for _, nf := range f.needFields {
+					if !heapFields[nf] {
+						okFields = false
+						break
+					}
+				}
+				if !okFields {
+					continue
+				}
+				if f.paramName != "" &&
+					!exprMentionsAny(reqText, map[string]bool{f.paramName: true}) &&
+					!strings.Contains(reqText, f.paramName+"(") &&
+					!strings.Contains(reqText, "."+f.paramName) {
+					continue
+				}
+				res = append(res, f.lines...)
+			}
+		}
+		apply(facts.byMethod[name])
+		apply(facts.globals)
+		return res
+	}
+
 	// emit the probe body for the method named, unfolding any required bodied
 	// predicates first (so unsatisfiable concrete instantiations like Lie(0)
 	// or implication-wrapped nested predicates like P() -> (true ==> Q(1))
-	// are caught) and remembering where `assert false` landed.
+	// are caught), inhaling Go-type sized-integer bounds for mentioned
+	// parameters/containers/globals, and remembering where `assert false` landed.
 	body := func(name string, reqLines []string) {
 		out = append(out, "{")
 		if len(predByName) > 0 && len(reqLines) > 0 {
 			for _, u := range reqPredUnfoldsWithDepth(reqLines, predByName, bodyUnfolds[name]) {
 				out = append(out, u)
 			}
+		}
+		if tf := emitTypeFacts(name, reqLines); len(tf) > 0 {
+			out = append(out, tf...)
 		}
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: name, start: start, assert: len(out) - 1})
@@ -362,7 +407,7 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		if predIsBranching(pd, predByName) {
 			initBranch = 1
 		}
-		out = append(out, nestedPredUnfolds(pd.body, predByName, visits, seenCalls, &budget, &vwCounter, initBranch, "  ", "", nil)...)
+		out = append(out, nestedPredUnfolds(pd.body, predByName, visits, seenCalls, &budget, &vwCounter, initBranch, "  ", "", nil, nil)...)
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: pd.name + " (predicate)", start: start, assert: len(out) - 1})
 	}
@@ -393,7 +438,7 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 			if len(nonSCCPreds) > 0 {
 				budget := vacUnfoldBudget
 				vwCounter := 0
-				out = append(out, nestedPredUnfolds(baseBody, nonSCCPreds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "  ", "", nil)...)
+				out = append(out, nestedPredUnfolds(baseBody, nonSCCPreds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "  ", "", nil, nil)...)
 			}
 			out = append(out, "  assert false", "}")
 			probes = append(probes, probe{name: pd.name + " (well-founded base case)", start: start, assert: len(out) - 1})
@@ -427,7 +472,7 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 			if len(nonSCCPreds) > 0 {
 				budget := vacUnfoldBudget
 				vwCounter := 0
-				out = append(out, nestedPredUnfolds(baseBody, nonSCCPreds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "    ", "", nil)...)
+				out = append(out, nestedPredUnfolds(baseBody, nonSCCPreds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "    ", "", nil, nil)...)
 			}
 		}
 		out = append(out, "  } else {", "    assume false", "  }")
@@ -525,8 +570,10 @@ func clausePredUnfoldsWithDepth(lines []string, kw string, preds map[string]bodi
 		budget = 128
 	}
 	vwCounter := 0
-	for _, e := range exprs {
-		out = append(out, nestedPredUnfolds(e, preds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "  ", "", extraDepth)...)
+	constEnv := extractConstScalarEnv(exprs)
+	if len(exprs) > 0 {
+		joined := strings.Join(exprs, " && ")
+		out = append(out, nestedPredUnfolds(joined, preds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "  ", "", extraDepth, constEnv)...)
 	}
 	return out
 }
@@ -659,11 +706,214 @@ found:
 	return strings.TrimSpace(s[:qPos]), strings.TrimSpace(s[qPos+1 : cPos]), strings.TrimSpace(s[cPos+1:]), true
 }
 
+var reWildcardWord = regexp.MustCompile(`\bwildcard\b`)
+
+// stripUnfoldingHeaders removes `unfolding <pred> in` prefixes (which are pure
+// expressions in Viper, legal inside `if` conditions) so isImpureViperCond
+// only rejects bare `acc(...)` / `wildcard` assertions outside unfolding.
+func stripUnfoldingHeaders(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		if strings.HasPrefix(s[i:], "unfolding") &&
+			(i == 0 || !isWordByte(s[i-1])) &&
+			(i+9 < len(s) && !isWordByte(s[i+9])) {
+			j := i + 9
+			for j < len(s) && (s[j] == ' ' || s[j] == '\t' || s[j] == '\n') {
+				j++
+			}
+			// Skip predicate access `acc(...)` or `Name(...)`.
+			k := j
+			for k < len(s) && isWordByte(s[k]) {
+				k++
+			}
+			if k < len(s) && s[k] == '(' {
+				closeIdx := parenClose(s, k)
+				if closeIdx > k {
+					j = closeIdx + 1
+					for j < len(s) && (s[j] == ' ' || s[j] == '\t' || s[j] == '\n') {
+						j++
+					}
+					if strings.HasPrefix(s[j:], "in") && (j+2 == len(s) || !isWordByte(s[j+2])) {
+						b.WriteByte(' ')
+						i = j + 2
+						continue
+					}
+				}
+			}
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}
+
 func isImpureViperCond(cond string) bool {
-	if strings.Contains(cond, "acc(") || strings.Contains(cond, "perm(") {
+	stripped := stripUnfoldingHeaders(cond)
+	if strings.Contains(stripped, "acc(") {
 		return true
 	}
-	return regexp.MustCompile(`\bwildcard\b`).MatchString(cond)
+	return reWildcardWord.MatchString(stripped)
+}
+
+// parseViperLet parses `let v == (expr) in body` (or `let v == expr in body`)
+// at depth 0, returning (v, expr, body, true).
+func parseViperLet(s string) (varName, rhs, body string, ok bool) {
+	s = stripOuterViperParens(s)
+	if !strings.HasPrefix(s, "let ") {
+		return "", "", "", false
+	}
+	rest := strings.TrimSpace(s[4:])
+	eq := strings.Index(rest, "==")
+	if eq <= 0 {
+		return "", "", "", false
+	}
+	varName = strings.TrimSpace(rest[:eq])
+	if !isSimpleViperIdent(varName) {
+		return "", "", "", false
+	}
+	afterEq := strings.TrimSpace(rest[eq+2:])
+	depth := 0
+	for i := 0; i < len(afterEq); i++ {
+		switch afterEq[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		}
+		if depth == 0 && strings.HasPrefix(afterEq[i:], "in") &&
+			(i > 0 && !isWordByte(afterEq[i-1])) &&
+			(i+2 < len(afterEq) && !isWordByte(afterEq[i+2])) {
+			rhs = stripOuterViperParens(afterEq[:i])
+			body = strings.TrimSpace(afterEq[i+2:])
+			if rhs != "" && body != "" {
+				return varName, rhs, body, true
+			}
+			return "", "", "", false
+		}
+	}
+	return "", "", "", false
+}
+
+func isSimpleViperIdent(s string) bool {
+	if s == "" {
+		return false
+	}
+	if s[0] >= '0' && s[0] <= '9' {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if !isWordByte(s[i]) {
+			return false
+		}
+	}
+	switch s {
+	case "true", "false", "null", "none", "write", "wildcard":
+		return false
+	}
+	return true
+}
+
+func substConstEnv(expr string, env map[string]string) string {
+	if len(env) == 0 {
+		return expr
+	}
+	keys := make([]string, 0, len(env))
+	for k := range env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	vals := make([]string, len(keys))
+	for i, k := range keys {
+		vals[i] = env[k]
+	}
+	return substViperVars(expr, keys, vals)
+}
+
+func allConstScalarArgsWithEnv(args []string, env map[string]string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	if len(env) == 0 {
+		return allConstScalarArgs(args)
+	}
+	sub := make([]string, len(args))
+	for i, a := range args {
+		sub[i] = substConstEnv(a, env)
+	}
+	return allConstScalarArgs(sub)
+}
+
+// extractConstScalarEnv collects top-level `v == <constScalar>` equalities
+// across conjuncts (transitively) so `requires n == 3; requires Trap(n)` treats
+// `n` as a known scalar constant for bounded branching predicate unfolding.
+func extractConstScalarEnv(exprs []string) map[string]string {
+	var conjs []string
+	for _, e := range exprs {
+		for _, c := range splitClauseAt(stripOuterViperParens(e), "&&") {
+			c = stripOuterViperParens(c)
+			if c != "" {
+				conjs = append(conjs, c)
+			}
+		}
+	}
+	env := map[string]string{}
+	for changed := true; changed; {
+		changed = false
+		for _, c := range conjs {
+			lhs, op, rhs, ok := splitTopComparison(c)
+			if !ok || op != "==" {
+				continue
+			}
+			lhs = stripOuterViperParens(lhs)
+			rhs = stripOuterViperParens(rhs)
+			if isSimpleViperIdent(lhs) && env[lhs] == "" && allConstScalarArgsWithEnv([]string{rhs}, env) {
+				env[lhs] = "(" + substConstEnv(rhs, env) + ")"
+				changed = true
+			} else if isSimpleViperIdent(rhs) && env[rhs] == "" && allConstScalarArgsWithEnv([]string{lhs}, env) {
+				env[rhs] = "(" + substConstEnv(lhs, env) + ")"
+				changed = true
+			}
+		}
+	}
+	if len(env) == 0 {
+		return nil
+	}
+	return env
+}
+
+func mergeConstScalarEnv(base map[string]string, cond string) map[string]string {
+	add := extractConstScalarEnv([]string{cond})
+	if len(add) == 0 {
+		return base
+	}
+	out := map[string]string{}
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range add {
+		if out[k] == "" {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// predAllScalarParams reports whether every formal parameter of p has a pure
+// non-Ref scalar type (Int, Bool, or Seq[Int]), i.e. never a heap/tree Ref.
+func predAllScalarParams(p bodiedPred) bool {
+	decls := parseParamNameTypes(p.params)
+	if len(decls) == 0 {
+		return false
+	}
+	for _, pt := range decls {
+		switch pt[1] {
+		case "Int", "Bool", "Seq[Int]":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func exprMentionsAny(expr string, names map[string]bool) bool {
@@ -798,7 +1048,7 @@ func extractQuantWitness(name, typ, cond string, boundSet map[string]bool) (stri
 // (and an existential fallback in the `else` branch so permission is consumed
 // for at most one index per path). Returns nil when rhs contains no bodied
 // predicate calls (e.g., slice/array `accAll` quantifiers).
-func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, branchDepth int, indent, outerPerm string, extraDepth map[string]int) []string {
+func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, branchDepth int, indent, outerPerm string, extraDepth map[string]int, constEnv map[string]string) []string {
 	rest := strings.TrimSpace(strings.TrimPrefix(c, "forall "))
 	sep := strings.Index(rest, "::")
 	if sep < 0 {
@@ -881,7 +1131,7 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 			innerIndent = exIndent
 		}
 		exRhs := substViperVars(rhs, binderNames, wVars)
-		exInner := nestedPredUnfolds(exRhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, innerIndent, outerPerm, extraDepth)
+		exInner := nestedPredUnfolds(exRhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, innerIndent, outerPerm, extraDepth, constEnv)
 		if len(exInner) == 0 {
 			return nil
 		}
@@ -910,7 +1160,7 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 		if cond != "" {
 			innerIndent = indent + "  "
 		}
-		inner := nestedPredUnfolds(subRhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, innerIndent, outerPerm, extraDepth)
+		inner := nestedPredUnfolds(subRhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, innerIndent, outerPerm, extraDepth, constEnv)
 		if len(inner) == 0 {
 			return nil
 		}
@@ -937,28 +1187,35 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 // for bodied predicate calls in body, recursing into Q's body up to a bounded
 // per-predicate depth so recursive predicates like `R(1) -> R(0) -> false` are
 // caught (V-01, V-02) while guaranteeing termination and bounded probe size.
-func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, branchDepth int, indent, outerPerm string, extraDepth map[string]int) []string {
+func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, branchDepth int, indent, outerPerm string, extraDepth map[string]int, constEnv map[string]string) []string {
 	body = stripOuterViperParens(body)
 	if body == "" || *budget <= 0 {
 		return nil
 	}
-	// Run guarded/quantified sibling conjuncts before bare unconditional unfolds
-	// so any pure-function guard reading a sibling predicate still holds permission.
-	var guardedConjs, directConjs []string
+	// Run unfolding-guarded conjuncts first, then other guarded/quantified/let
+	// conjuncts, then bare unconditional unfolds so any `unfolding Q() in ...`
+	// or pure-function guard reading a sibling predicate still sees it folded.
+	var unfoldingConjs, guardedConjs, directConjs []string
 	for _, conj := range splitClauseAt(body, "&&") {
 		c := stripOuterViperParens(conj)
 		if c == "" {
 			continue
 		}
-		if strings.HasPrefix(c, "forall ") || len(splitClauseAt(c, "==>")) > 1 {
-			guardedConjs = append(guardedConjs, c)
-		} else if _, _, _, ok := splitTopTernary(c); ok {
+		isGuarded := strings.HasPrefix(c, "forall ") || strings.HasPrefix(c, "let ") || len(splitClauseAt(c, "==>")) > 1
+		if !isGuarded {
+			if _, _, _, ok := splitTopTernary(c); ok {
+				isGuarded = true
+			}
+		}
+		if isGuarded && strings.Contains(c, "unfolding ") {
+			unfoldingConjs = append(unfoldingConjs, c)
+		} else if isGuarded {
 			guardedConjs = append(guardedConjs, c)
 		} else {
 			directConjs = append(directConjs, c)
 		}
 	}
-	ordered := append(guardedConjs, directConjs...)
+	ordered := append(append(unfoldingConjs, guardedConjs...), directConjs...)
 
 	var out []string
 	spineFollowed := map[string]bool{}
@@ -966,22 +1223,29 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 		if *budget <= 0 {
 			break
 		}
-		if strings.HasPrefix(c, "exists ") || strings.HasPrefix(c, "let ") {
+		if strings.HasPrefix(c, "exists ") {
+			continue
+		}
+		if letVar, letExpr, letBody, ok := parseViperLet(c); ok {
+			if !isImpureViperCond(letExpr) {
+				sub := substViperVars(letBody, []string{letVar}, []string{letExpr})
+				out = append(out, nestedPredUnfolds(sub, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent, outerPerm, extraDepth, constEnv)...)
+			}
 			continue
 		}
 		if strings.HasPrefix(c, "forall ") {
-			out = append(out, unfoldQuantifiedPred(c, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent, outerPerm, extraDepth)...)
+			out = append(out, unfoldQuantifiedPred(c, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent, outerPerm, extraDepth, constEnv)...)
 			continue
 		}
-		if len(splitClauseAt(c, "||")) > 1 {
-			continue
-		}
-		// Conditional implication `cond ==> rhs`: emit `if (cond) { <unfolds> }`.
+		// Conditional implication `cond ==> rhs` MUST be checked before `||`:
+		// in Viper precedence `||` binds tighter than `==>`, so `a || b ==> P(1)`
+		// means `(a || b) ==> P(1)`.
 		if imp := splitClauseAt(c, "==>"); len(imp) > 1 {
 			cond := strings.TrimSpace(imp[0])
 			rhs := strings.TrimSpace(strings.Join(imp[1:], " ==> "))
 			if cond != "" && !strings.HasPrefix(cond, "forall ") && !strings.HasPrefix(cond, "exists ") && !isImpureViperCond(cond) {
-				inner := nestedPredUnfolds(rhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm, extraDepth)
+				branchEnv := mergeConstScalarEnv(constEnv, cond)
+				inner := nestedPredUnfolds(rhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm, extraDepth, branchEnv)
 				if len(inner) > 0 {
 					out = append(out, indent+"if ("+cond+") {")
 					out = append(out, inner...)
@@ -990,11 +1254,12 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 			}
 			continue
 		}
-		// Ternary `cond ? thenBr : elseBr`: emit `if (cond) { ... } else { ... }`.
+		// Ternary `cond ? thenBr : elseBr` also binds looser than `||`.
 		if cond, thenBr, elseBr, ok := splitTopTernary(c); ok {
 			if cond != "" && !strings.HasPrefix(cond, "forall ") && !strings.HasPrefix(cond, "exists ") && !isImpureViperCond(cond) {
-				tIn := nestedPredUnfolds(thenBr, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm, extraDepth)
-				eIn := nestedPredUnfolds(elseBr, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm, extraDepth)
+				thenEnv := mergeConstScalarEnv(constEnv, cond)
+				tIn := nestedPredUnfolds(thenBr, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm, extraDepth, thenEnv)
+				eIn := nestedPredUnfolds(elseBr, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm, extraDepth, constEnv)
 				if len(tIn) > 0 || len(eIn) > 0 {
 					out = append(out, indent+"if ("+cond+") {")
 					out = append(out, tIn...)
@@ -1005,6 +1270,9 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 					out = append(out, indent+"}")
 				}
 			}
+			continue
+		}
+		if len(splitClauseAt(c, "||")) > 1 {
 			continue
 		}
 		// Match either `acc(Q(args))`, `acc(Q(args), perm)`, or bare `Q(args)`.
@@ -1058,11 +1326,11 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 			out = append(out, fmt.Sprintf("%sunfold acc(%s)", indent, callText))
 		}
 		// Substitute Q's formals with call arguments and recurse unless a
-		// branching predicate has already hit vacMaxBranchDepth. When Q's
-		// arguments are pure scalar constants (ints, bools, strings -- never
-		// heap/pointer tree refs like AVL Mem(node)), unfold beyond
-		// vacMaxBranchDepth (bounded by budget and visit limit) so unsatisfiable
-		// branching predicates are caught on any branch, not only the first spine.
+		// branching predicate has already hit vacMaxBranchDepth.
+		// Beyond vacMaxBranchDepth we still unfold (bounded by budget and visit cap):
+		// 1. constDeep: args resolve to pure scalar constants (including via requires `n == 3`);
+		// 2. scalarDeep: predicate has only pure scalar params (never heap/tree Refs like AVL Mem);
+		// 3. spineDeep: method body explicitly unfolds Q deeper than vacMaxBranchDepth (1 linear spine).
 		branching := predIsBranching(qPred, preds)
 		constLim := extraDepth[qName]
 		if constLim < 3 {
@@ -1072,9 +1340,26 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 			constLim = 16
 		}
 		constDeep := branching && branchDepth >= vacMaxBranchDepth &&
-			visits[qName] < constLim && allConstScalarArgs(args)
-		_ = spineFollowed
-		if !branching || branchDepth < vacMaxBranchDepth || constDeep {
+			visits[qName] < constLim && allConstScalarArgsWithEnv(args, constEnv)
+		scalarLim := extraDepth[qName]
+		if scalarLim < 4 {
+			scalarLim = 4
+		}
+		if scalarLim > 16 {
+			scalarLim = 16
+		}
+		scalarDeep := branching && branchDepth >= vacMaxBranchDepth &&
+			predAllScalarParams(qPred) && visits[qName] < scalarLim
+		spineLim := extraDepth[qName]
+		if spineLim > 8 {
+			spineLim = 8
+		}
+		spineDeep := branching && branchDepth >= vacMaxBranchDepth &&
+			visits[qName] < spineLim && !spineFollowed[qName]
+		if !branching || branchDepth < vacMaxBranchDepth || constDeep || scalarDeep || spineDeep {
+			if spineDeep && !constDeep && !scalarDeep {
+				spineFollowed[qName] = true
+			}
 			nextBranch := branchDepth
 			if branching {
 				nextBranch++
@@ -1082,7 +1367,7 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 			subBody := substViperVars(qPred.body, qPred.paramNames, args)
 			visits[qName]++
 			seenCalls[callKey] = true
-			out = append(out, nestedPredUnfolds(subBody, preds, visits, seenCalls, budget, vwCounter, nextBranch, indent, effPerm, extraDepth)...)
+			out = append(out, nestedPredUnfolds(subBody, preds, visits, seenCalls, budget, vwCounter, nextBranch, indent, effPerm, extraDepth, constEnv)...)
 			delete(seenCalls, callKey)
 			visits[qName]--
 		}

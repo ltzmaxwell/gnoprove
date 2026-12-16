@@ -1390,6 +1390,334 @@ func (t *translator) sizedValue(v string, typ types.Type) []string {
 	return nil
 }
 
+// vacTypeFact holds a Go-type sized-integer bound statement emitted into entry
+// vacuity probes (vacuity.go) for a parameter, receiver, or package global.
+type vacTypeFact struct {
+	paramName  string   // identifier name in requires to gate emission ("" = always)
+	needFields []string // Viper heap fields that must be declared in vpr
+	needAloc   bool     // requires `function aloc(` in vpr
+	lines      []string // 2-space indented Viper statements
+}
+
+type vacTypeFactSet struct {
+	byMethod map[string][]vacTypeFact
+	globals  []vacTypeFact
+}
+
+// recordVacTypeFacts records Go-type sized-integer bounds (scalars, pointers,
+// value structs, slices, arrays, and maps) for method or pure function `name`
+// so entry vacuity probes cannot treat sized-int container elements (like
+// `[]uint8`) as unbounded Viper Ints.
+func (t *translator) recordVacTypeFacts(name string, fd *gnolang.FuncDecl) {
+	if fd == nil || t.ti == nil {
+		return
+	}
+	var facts []vacTypeFact
+	if fd.IsMethod {
+		rn := recvName(fd)
+		facts = append(facts, t.vacFactsForValue(rn, rn, t.ti.at(fd.Recv.Type.GetSpan()))...)
+	}
+	for i, p := range fd.Type.Params {
+		pn := string(p.Name)
+		if pn == "" || pn == "_" {
+			pn = fmt.Sprintf("a%d", i)
+		}
+		vname := ident(pn)
+		facts = append(facts, t.vacFactsForValue(vname, vname, t.ti.at(p.Type.GetSpan()))...)
+	}
+	if len(facts) == 0 {
+		return
+	}
+	if t.vacFacts == nil {
+		t.vacFacts = map[string][]vacTypeFact{}
+	}
+	t.vacFacts[name] = facts
+}
+
+// vacTypeFacts builds the complete per-method and package-global sized-integer
+// bound table for vacuityProbeWithFacts.
+func (t *translator) vacTypeFacts() *vacTypeFactSet {
+	if t == nil {
+		return nil
+	}
+	set := &vacTypeFactSet{
+		byMethod: t.vacFacts,
+	}
+	if t.ti != nil && t.ti.pkg != nil {
+		scope := t.ti.pkg.Scope()
+		for _, gname := range scope.Names() {
+			v, ok := scope.Lookup(gname).(*types.Var)
+			if !ok {
+				continue
+			}
+			var expr string
+			var needField string
+			gfName := globalField(gname)
+			if _, ok := t.globals[gname]; ok {
+				if t.globalCell[gname] != "" {
+					continue
+				}
+				needField = gfName
+				expr = "globals()." + gfName
+			} else if t.extern[gfName] != "" {
+				expr = gfName + "()"
+			} else {
+				continue
+			}
+			gf := t.vacFactsForValue(gfName, expr, v.Type())
+			for _, f := range gf {
+				if needField != "" {
+					// Guard heap-stored global reads by perm(globals().glob_g) > none.
+					var wrapped []string
+					wrapped = append(wrapped, fmt.Sprintf("  if (perm(%s) > none) {", expr))
+					for _, l := range f.lines {
+						wrapped = append(wrapped, "  "+l)
+					}
+					wrapped = append(wrapped, "  }")
+					f.lines = wrapped
+					f.needFields = append([]string{needField}, f.needFields...)
+				}
+				set.globals = append(set.globals, f)
+			}
+		}
+	}
+	if len(set.byMethod) == 0 && len(set.globals) == 0 {
+		return nil
+	}
+	return set
+}
+
+func (t *translator) vacFactsForValue(matchName, v string, typ types.Type) []vacTypeFact {
+	if typ == nil {
+		return nil
+	}
+	raw := nonNilRaw(typ)
+	if w := intWidth(raw); w != "" {
+		return []vacTypeFact{{
+			paramName: matchName,
+			lines:     []string{fmt.Sprintf("  inhale in%s(%s)", w, v)},
+		}}
+	}
+	switch u := raw.Underlying().(type) {
+	case *types.Pointer:
+		if w := intWidth(u.Elem()); w != "" {
+			loc := v + ".ptr_Int"
+			return []vacTypeFact{{
+				paramName:  matchName,
+				needFields: []string{"ptr_Int"},
+				lines:      []string{fmt.Sprintf("  if (%s != null && perm(%s) > none) { inhale in%s(%s) }", v, loc, w, loc)},
+			}}
+		}
+		owner := t.typeNameOf(u.Elem())
+		if owner == "" || !t.structs[owner] {
+			return nil
+		}
+		var out []vacTypeFact
+		t.eachSizedField(owner, u.Elem(), func(f structField, w string) {
+			if f.cell == "" {
+				fn := owner + "_" + f.name
+				loc := fmt.Sprintf("%s.%s", v, fn)
+				out = append(out, vacTypeFact{
+					paramName:  matchName,
+					needFields: []string{fn},
+					lines:      []string{fmt.Sprintf("  if (%s != null && perm(%s) > none) { inhale in%s(%s) }", v, loc, w, loc)},
+				})
+			}
+		})
+		if st, ok := nonNilRaw(u.Elem()).Underlying().(*types.Struct); ok {
+			for _, f := range t.fields[owner] {
+				if f.cell != "" || f.viper == "Ref" {
+					continue
+				}
+				for i := 0; i < st.NumFields(); i++ {
+					if st.Field(i).Name() == f.name && isStructValue(st.Field(i).Type()) {
+						fn := owner + "_" + f.name
+						loc := fmt.Sprintf("%s.%s", v, fn)
+						for _, sub := range t.sizedStructValue(loc, st.Field(i).Type(), 1) {
+							out = append(out, vacTypeFact{
+								paramName:  matchName,
+								needFields: []string{fn},
+								lines:      []string{fmt.Sprintf("  if (%s != null && perm(%s) > none) { inhale %s }", v, loc, sub)},
+							})
+						}
+					}
+				}
+			}
+		}
+		return out
+	case *types.Slice:
+		elem := u.Elem()
+		if w := intWidth(elem); w != "" {
+			t.vacSeq++
+			id := t.vacSeq
+			arrVar := fmt.Sprintf("vp_arr_%d", id)
+			idxVar := fmt.Sprintf("vp_i_%d", id)
+			return []vacTypeFact{{
+				paramName:  matchName,
+				needFields: []string{"slice_arr", "elem_Int"},
+				needAloc:   true,
+				lines: []string{
+					fmt.Sprintf("  if (%s != null && perm(%s.slice_arr) > none) {", v, v),
+					fmt.Sprintf("    var %s: Ref", arrVar),
+					fmt.Sprintf("    %s := %s.slice_arr", arrVar, v),
+					fmt.Sprintf("    inhale forall %s: Int :: { aloc(%s, %s) } perm(aloc(%s, %s).elem_Int) > none ==> in%s(aloc(%s, %s).elem_Int)",
+						idxVar, arrVar, idxVar, arrVar, idxVar, w, arrVar, idxVar),
+					"  }",
+				},
+			}}
+		}
+		if isStructValue(elem) {
+			adt := t.adtFor(elem)
+			if adt != "" {
+				ef := "elem_" + adt
+				t.vacSeq++
+				id := t.vacSeq
+				arrVar := fmt.Sprintf("vp_arr_%d", id)
+				idxVar := fmt.Sprintf("vp_i_%d", id)
+				subs := t.sizedStructValue(fmt.Sprintf("aloc(%s, %s).%s", arrVar, idxVar, ef), elem, 0)
+				if len(subs) > 0 {
+					return []vacTypeFact{{
+						paramName:  matchName,
+						needFields: []string{"slice_arr", ef},
+						needAloc:   true,
+						lines: []string{
+							fmt.Sprintf("  if (%s != null && perm(%s.slice_arr) > none) {", v, v),
+							fmt.Sprintf("    var %s: Ref", arrVar),
+							fmt.Sprintf("    %s := %s.slice_arr", arrVar, v),
+							fmt.Sprintf("    inhale forall %s: Int :: { aloc(%s, %s) } perm(aloc(%s, %s).%s) > none ==> (%s)",
+								idxVar, arrVar, idxVar, arrVar, idxVar, ef, strings.Join(subs, " && ")),
+							"  }",
+						},
+					}}
+				}
+			}
+		}
+		if pr, ok := nonNilRaw(elem).Underlying().(*types.Pointer); ok {
+			if w := intWidth(pr.Elem()); w != "" {
+				t.vacSeq++
+				id := t.vacSeq
+				arrVar := fmt.Sprintf("vp_arr_%d", id)
+				idxVar := fmt.Sprintf("vp_i_%d", id)
+				cell := fmt.Sprintf("aloc(%s, %s).elem_Ref", arrVar, idxVar)
+				return []vacTypeFact{{
+					paramName:  matchName,
+					needFields: []string{"slice_arr", "elem_Ref", "ptr_Int"},
+					needAloc:   true,
+					lines: []string{
+						fmt.Sprintf("  if (%s != null && perm(%s.slice_arr) > none) {", v, v),
+						fmt.Sprintf("    var %s: Ref", arrVar),
+						fmt.Sprintf("    %s := %s.slice_arr", arrVar, v),
+						fmt.Sprintf("    inhale forall %s: Int :: { aloc(%s, %s) } perm(%s) > none && %s != null && perm(%s.ptr_Int) > none ==> in%s(%s.ptr_Int)",
+							idxVar, arrVar, idxVar, cell, cell, cell, w, cell),
+						"  }",
+					},
+				}}
+			}
+		}
+	case *types.Array:
+		vt := t.viperOf(raw)
+		elem := u.Elem()
+		if vt == "Seq[Int]" {
+			if w := intWidth(elem); w != "" {
+				t.vacSeq++
+				idxVar := fmt.Sprintf("vp_i_%d", t.vacSeq)
+				return []vacTypeFact{{
+					paramName: matchName,
+					lines: []string{
+						fmt.Sprintf("  inhale forall %s: Int :: { %s[%s] } 0 <= %s && %s < |%s| ==> in%s(%s[%s])",
+							idxVar, v, idxVar, idxVar, idxVar, v, w, v, idxVar),
+					},
+				}}
+			}
+		} else if strings.HasPrefix(vt, "Seq[") && isStructValue(elem) {
+			t.vacSeq++
+			idxVar := fmt.Sprintf("vp_i_%d", t.vacSeq)
+			subs := t.sizedStructValue(fmt.Sprintf("%s[%s]", v, idxVar), elem, 0)
+			if len(subs) > 0 {
+				return []vacTypeFact{{
+					paramName: matchName,
+					lines: []string{
+						fmt.Sprintf("  inhale forall %s: Int :: { %s[%s] } 0 <= %s && %s < |%s| ==> (%s)",
+							idxVar, v, idxVar, idxVar, idxVar, v, strings.Join(subs, " && ")),
+					},
+				}}
+			}
+		} else if vt == "Ref" {
+			if w := intWidth(elem); w != "" {
+				t.vacSeq++
+				idxVar := fmt.Sprintf("vp_i_%d", t.vacSeq)
+				return []vacTypeFact{{
+					paramName:  matchName,
+					needFields: []string{"elem_Int"},
+					needAloc:   true,
+					lines: []string{
+						fmt.Sprintf("  if (%s != null) {", v),
+						fmt.Sprintf("    inhale forall %s: Int :: { aloc(%s, %s) } perm(aloc(%s, %s).elem_Int) > none ==> in%s(aloc(%s, %s).elem_Int)",
+							idxVar, v, idxVar, v, idxVar, w, v, idxVar),
+						"  }",
+					},
+				}}
+			}
+		}
+	case *types.Map:
+		kv, vv := t.viperOf(u.Key()), t.viperOf(u.Elem())
+		if kv == "" || vv == "" {
+			return nil
+		}
+		mfield := "map_" + viperTag(kv) + "_" + viperTag(vv)
+		var out []vacTypeFact
+		if w := intWidth(u.Elem()); w != "" && vv == "Int" {
+			t.vacSeq++
+			id := t.vacSeq
+			mVar := fmt.Sprintf("vp_m_%d", id)
+			kVar := fmt.Sprintf("vp_k_%d", id)
+			out = append(out, vacTypeFact{
+				paramName:  matchName,
+				needFields: []string{mfield},
+				lines: []string{
+					fmt.Sprintf("  if (%s != null && perm(%s.%s) > none) {", v, v, mfield),
+					fmt.Sprintf("    var %s: Map[%s, %s]", mVar, kv, vv),
+					fmt.Sprintf("    %s := %s.%s", mVar, v, mfield),
+					fmt.Sprintf("    inhale forall %s: %s :: { %s[%s] } (%s in domain(%s)) ==> in%s(%s[%s])",
+						kVar, kv, mVar, kVar, kVar, mVar, w, mVar, kVar),
+					"  }",
+				},
+			})
+		}
+		if w := intWidth(u.Key()); w != "" && kv == "Int" {
+			t.vacSeq++
+			id := t.vacSeq
+			mVar := fmt.Sprintf("vp_m_%d", id)
+			kVar := fmt.Sprintf("vp_k_%d", id)
+			out = append(out, vacTypeFact{
+				paramName:  matchName,
+				needFields: []string{mfield},
+				lines: []string{
+					fmt.Sprintf("  if (%s != null && perm(%s.%s) > none) {", v, v, mfield),
+					fmt.Sprintf("    var %s: Map[%s, %s]", mVar, kv, vv),
+					fmt.Sprintf("    %s := %s.%s", mVar, v, mfield),
+					fmt.Sprintf("    inhale forall %s: Int :: { %s in domain(%s) } (%s in domain(%s)) ==> in%s(%s)",
+						kVar, kVar, mVar, kVar, mVar, w, kVar),
+					"  }",
+				},
+			})
+		}
+		return out
+	}
+	if isStructValue(raw) {
+		subs := t.sizedStructValue(v, raw, 0)
+		if len(subs) == 0 {
+			return nil
+		}
+		lines := make([]string, len(subs))
+		for i, s := range subs {
+			lines[i] = "  inhale " + s
+		}
+		return []vacTypeFact{{paramName: matchName, lines: lines}}
+	}
+	return nil
+}
+
 // sizedStructValue recursively collects in<W>(...) range facts for every sized
 // integer field inside a value struct and any nested value-struct fields.
 func (t *translator) sizedStructValue(v string, typ types.Type, depth int) []string {

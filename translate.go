@@ -126,6 +126,8 @@ type translator struct {
 	fnvalueReq      map[string]map[int][]string // function-value trampoline key -> literal tag -> frame terms to forward (T120)
 	strText         map[string]string           // strLit_ helper -> the string it states
 	strNamed        map[string]bool             // strings a contract names: their bytes are stated
+	vacFacts        map[string][]vacTypeFact    // per-method/pure-func Go-type range facts for entry vacuity probes
+	vacSeq          int                         // counter for unique vp_* locals in vacuity type facts
 	elemFields      map[string]string           // elem_T_v -> its declaration, emitted where used
 	elemOrder       []string
 	envFields       []string              // a closure's captured variables, as fields
