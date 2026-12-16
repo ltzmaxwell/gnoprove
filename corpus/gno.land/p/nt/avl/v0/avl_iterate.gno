@@ -54,7 +54,7 @@ func (node *Node) Key() string {
 
 // Value returns the value of the node.
 // @ requires reads(node.value)
-// @ ensures  reads(node.value) && result == node.value
+// @ ensures  reads(node.value) && same(result, node.value)
 func (node *Node) Value() any {
 	return node.value
 }

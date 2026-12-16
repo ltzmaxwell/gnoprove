@@ -540,14 +540,18 @@ method useField(p: Ref) returns (res0: Int)
   var tmp16: Ref
   var tmp17: Int
   var held18: Perm
+  var held19: Perm
   inhale perm(p.Named_self) > none ==> inI64(p.Named_self)
   tmp16 := closure(5)
   fold ClosureEnv(tmp16)
   tmp17 := field_g(tmp16, p)
   slot_reentry()
   held18 := perm(p.Named_self)
-  exhale acc(p.Named_self, held18) // opaque call: only private locals keep their facts
+  exhale acc(p.Named_self, held18) // a call through an interface can re-enter and change this
   inhale acc(p.Named_self, held18)
+  held19 := perm(p.Named_self)
+  exhale acc(p.Named_self, held19) // opaque call: only private locals keep their facts
+  inhale acc(p.Named_self, held19)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
@@ -576,28 +580,28 @@ method setVia(c: Ref, d: Int)
   requires acc(c.Counter_n) && c.Counter_n >= 0
   ensures acc(c.Counter_n)
 {
-  var tmp19: Ref
-  var held20: Perm
+  var tmp20: Ref
   var held21: Perm
+  var held22: Perm
   inhale perm(c.Counter_n) > none ==> inI64(c.Counter_n)
   inhale inI64(d)
   if ((d >= 0)) {
-    tmp19 := new(mv6_self)
-    inhale closureTag(tmp19) == 6
-    tmp19.mv6_self := c
-    fold ClosureEnv(tmp19)
-    step(tmp19, d)
+    tmp20 := new(mv6_self)
+    inhale closureTag(tmp20) == 6
+    tmp20.mv6_self := c
+    fold ClosureEnv(tmp20)
+    step(tmp20, d)
     slot_reentry()
-    held20 := perm(c.Counter_n)
-    exhale acc(c.Counter_n, held20) // a call through an interface can re-enter and change this
-    inhale acc(c.Counter_n, held20)
     held21 := perm(c.Counter_n)
-    exhale acc(c.Counter_n, held21) // opaque call: only private locals keep their facts
+    exhale acc(c.Counter_n, held21) // a call through an interface can re-enter and change this
     inhale acc(c.Counter_n, held21)
+    held22 := perm(c.Counter_n)
+    exhale acc(c.Counter_n, held22) // opaque call: only private locals keep their facts
+    inhale acc(c.Counter_n, held22)
     label opq_w6
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-    unfold ClosureEnv(tmp19)
+    unfold ClosureEnv(tmp20)
   }
 }
 

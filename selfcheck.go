@@ -1144,7 +1144,7 @@ func splitTopLevel(s string) []string {
 }
 
 var (
-	reBodyHead     = regexp.MustCompile(`(?m)^(?:unique\s+)?(method|function|predicate|adt|domain|field)\s+([A-Za-z_$][\w$]*)`)
+	reBodyHead     = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(method|function|predicate|adt|domain|field)\s+([A-Za-z_$][\w$]*)`)
 	reLocalVarDecl = regexp.MustCompile(`(?m)^\s*var\s+([A-Za-z_$][\w$]*)\s*:`)
 	reParamDecl = regexp.MustCompile(`\b([A-Za-z_$][\w$]*)\s*:\s*[A-Za-z]`)
 	reBaseUse   = regexp.MustCompile(`(?:^|[^\w.$])([A-Za-z_$][\w$]*)\.[A-Za-z_$]`)

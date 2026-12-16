@@ -342,8 +342,8 @@ method Put(cur: Ref, p: Ref)
   var tmp_c: Ref
   var tmp0: Ref
   var f: Ref
+  var tmp14: Bool
   var tmp15: Bool
-  var tmp16: Bool
   var tmp1: Ref
   var tmp2: Ref
   var held3: Perm
@@ -357,7 +357,6 @@ method Put(cur: Ref, p: Ref)
   var held11: Perm
   var held12: Perm
   var held13: Perm
-  var held14: Perm
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 49, 48, 108, 105, 116, 99, 97, 112) // the crossing entry runs in its own realm
   tmp_c := new(ptr_Ref)
@@ -368,19 +367,19 @@ method Put(cur: Ref, p: Ref)
   tmp0.lit1_env_tmp := tmp_c
   fold ClosureEnv(tmp0)
   f := tmp0
-  tmp15 := perm(ClosureEnv(tmp0)) == none && perm(tmp0.lit1_env_tmp) >= 1/2
-  if (tmp15) {
+  tmp14 := perm(ClosureEnv(tmp0)) == none && perm(tmp0.lit1_env_tmp) >= 1/2
+  if (tmp14) {
     fold ClosureEnv(tmp0)
   }
-  tmp16 := perm(ClosureEnv(tmp0)) > none
-  if (tmp16) {
+  tmp15 := perm(ClosureEnv(tmp0)) > none
+  if (tmp15) {
     exhale ClosureEnv(tmp0)
   }
   fnvalue_Ref_r(f, p, top1)
-  if (tmp16) {
+  if (tmp15) {
     inhale ClosureEnv(tmp0)
   }
-  if (tmp15) {
+  if (tmp14) {
     unfold ClosureEnv(tmp0)
   }
   if (perm(tmp_c.ptr_Ref) > none) {
@@ -403,33 +402,30 @@ method Put(cur: Ref, p: Ref)
   held5 := perm(p.royalty_RoyaltyInfo_Bps)
   exhale acc(p.royalty_RoyaltyInfo_Bps, held5) // a call through an interface can re-enter and change this
   inhale acc(p.royalty_RoyaltyInfo_Bps, held5)
-  held6 := perm(tmp_c.ptr_Ref.royalty_RoyaltyInfo_Bps)
-  exhale acc(tmp_c.ptr_Ref.royalty_RoyaltyInfo_Bps, held6) // a call through an interface can re-enter and change this
-  inhale acc(tmp_c.ptr_Ref.royalty_RoyaltyInfo_Bps, held6)
-  held7 := perm(p.royalty_RoyaltyInfo_Receiver)
-  exhale acc(p.royalty_RoyaltyInfo_Receiver, held7) // opaque call: only private locals keep their facts
-  inhale acc(p.royalty_RoyaltyInfo_Receiver, held7)
-  held8 := perm(p.royalty_RoyaltyInfo_Bps)
-  exhale acc(p.royalty_RoyaltyInfo_Bps, held8) // opaque call: only private locals keep their facts
-  inhale acc(p.royalty_RoyaltyInfo_Bps, held8)
-  held9 := perm(tmp_c.ptr_Ref)
-  exhale acc(tmp_c.ptr_Ref, held9) // opaque call: only private locals keep their facts
-  inhale acc(tmp_c.ptr_Ref, held9)
-  held10 := perm(tmp1.royalty_RoyaltyInfo_Receiver)
-  exhale acc(tmp1.royalty_RoyaltyInfo_Receiver, held10) // opaque call: only private locals keep their facts
-  inhale acc(tmp1.royalty_RoyaltyInfo_Receiver, held10)
-  held11 := perm(tmp1.royalty_RoyaltyInfo_Bps)
-  exhale acc(tmp1.royalty_RoyaltyInfo_Bps, held11) // opaque call: only private locals keep their facts
-  inhale acc(tmp1.royalty_RoyaltyInfo_Bps, held11)
-  held12 := perm(globals().glob_g)
-  exhale acc(globals().glob_g, held12) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_g, held12)
-  held13 := perm(tmp2.royalty_RoyaltyInfo_Receiver)
-  exhale acc(tmp2.royalty_RoyaltyInfo_Receiver, held13) // opaque call: only private locals keep their facts
-  inhale acc(tmp2.royalty_RoyaltyInfo_Receiver, held13)
-  held14 := perm(tmp2.royalty_RoyaltyInfo_Bps)
-  exhale acc(tmp2.royalty_RoyaltyInfo_Bps, held14) // opaque call: only private locals keep their facts
-  inhale acc(tmp2.royalty_RoyaltyInfo_Bps, held14)
+  held6 := perm(p.royalty_RoyaltyInfo_Receiver)
+  exhale acc(p.royalty_RoyaltyInfo_Receiver, held6) // opaque call: only private locals keep their facts
+  inhale acc(p.royalty_RoyaltyInfo_Receiver, held6)
+  held7 := perm(p.royalty_RoyaltyInfo_Bps)
+  exhale acc(p.royalty_RoyaltyInfo_Bps, held7) // opaque call: only private locals keep their facts
+  inhale acc(p.royalty_RoyaltyInfo_Bps, held7)
+  held8 := perm(tmp_c.ptr_Ref)
+  exhale acc(tmp_c.ptr_Ref, held8) // opaque call: only private locals keep their facts
+  inhale acc(tmp_c.ptr_Ref, held8)
+  held9 := perm(tmp1.royalty_RoyaltyInfo_Receiver)
+  exhale acc(tmp1.royalty_RoyaltyInfo_Receiver, held9) // opaque call: only private locals keep their facts
+  inhale acc(tmp1.royalty_RoyaltyInfo_Receiver, held9)
+  held10 := perm(tmp1.royalty_RoyaltyInfo_Bps)
+  exhale acc(tmp1.royalty_RoyaltyInfo_Bps, held10) // opaque call: only private locals keep their facts
+  inhale acc(tmp1.royalty_RoyaltyInfo_Bps, held10)
+  held11 := perm(globals().glob_g)
+  exhale acc(globals().glob_g, held11) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_g, held11)
+  held12 := perm(tmp2.royalty_RoyaltyInfo_Receiver)
+  exhale acc(tmp2.royalty_RoyaltyInfo_Receiver, held12) // opaque call: only private locals keep their facts
+  inhale acc(tmp2.royalty_RoyaltyInfo_Receiver, held12)
+  held13 := perm(tmp2.royalty_RoyaltyInfo_Bps)
+  exhale acc(tmp2.royalty_RoyaltyInfo_Bps, held13) // opaque call: only private locals keep their facts
+  inhale acc(tmp2.royalty_RoyaltyInfo_Bps, held13)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -446,12 +442,12 @@ method Write(cur: Ref)
   ensures acc(globals().glob_g.royalty_RoyaltyInfo_Bps)
 {
   var top3: Int
-  var tmp17: Ref
+  var tmp16: Ref
   var b: Ref
   inhale frameOf(cur) == top3
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 103, 110, 111, 112, 114, 111, 118, 101, 47, 114, 101, 97, 108, 109, 115, 47, 99, 49, 49, 48, 108, 105, 116, 99, 97, 112) // the crossing entry runs in its own realm
-  tmp17 := pick(globals().glob_g, top3)
-  b := tmp17
+  tmp16 := pick(globals().glob_g, top3)
+  b := tmp16
   assert rlm(b) == 1 // write check: cannot directly modify readonly tainted object
   b.royalty_RoyaltyInfo_Bps := 2
 }

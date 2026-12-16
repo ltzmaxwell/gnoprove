@@ -794,7 +794,7 @@ func (t *translator) bodyWritesCross(fd *ast.FuncDecl, pkg *types.Package, vars 
 							}
 						}
 					}
-				} else if imp := importedPPkgOfExpr(sel.X, impMap, sh); imp != nil && !isRealmPath(imp.Path()) && strings.Contains(imp.Path(), "/p/") {
+				} else if imp := t.importedPStateOfExpr(sel.X, impMap, sh); imp != nil && !isRealmPath(imp.Path()) && strings.Contains(imp.Path(), "/p/") {
 					impFiles := t.ti.impAST[imp.Path()]
 					impFuncs, impMethods := astFuncs(impFiles)
 					for _, m := range impMethods[sel.Sel.Name] {
@@ -853,10 +853,11 @@ func exprContainsAny(e ast.Expr, a, b map[string]bool) bool {
 	return hit
 }
 
-// importedPPkgOfExpr returns the imported /p/ package if e is rooted at a
-// selector or call into an imported /p/ package (e.g. plib2.GlobalBox or
-// plib2.GetGlobalBox()).
-func importedPPkgOfExpr(e ast.Expr, impMap map[string]*types.Package, shadowed map[string]bool) *types.Package {
+// importedPStateOfExpr returns the imported /p/ package if e is rooted at a
+// package variable of an imported /p/ package (e.g. plib2.GlobalBox) or a call
+// to an imported /p/ function that may return /p/ state (e.g.
+// plib2.GetGlobalBox()). Fresh constructors like svg.NewCanvas(...) return nil.
+func (t *translator) importedPStateOfExpr(e ast.Expr, impMap map[string]*types.Package, shadowed map[string]bool) *types.Package {
 	for e != nil {
 		switch x := e.(type) {
 		case *ast.ParenExpr:
@@ -864,6 +865,20 @@ func importedPPkgOfExpr(e ast.Expr, impMap map[string]*types.Package, shadowed m
 		case *ast.SelectorExpr:
 			if id, ok := x.X.(*ast.Ident); ok && !shadowed[id.Name] {
 				if imp := impMap[id.Name]; imp != nil {
+					if obj := imp.Scope().Lookup(x.Sel.Name); obj != nil {
+						switch o := obj.(type) {
+						case *types.Var:
+							return imp
+						case *types.Func:
+							if !isRealmPath(imp.Path()) && strings.Contains(imp.Path(), "/p/") &&
+								funcReturnsPStateAST(t.ti.impAST, o, map[string]bool{}) {
+								return imp
+							}
+							return nil
+						default:
+							return nil
+						}
+					}
 					return imp
 				}
 			}

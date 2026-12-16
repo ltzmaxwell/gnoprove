@@ -418,9 +418,11 @@ method level(n: Int) returns (a: Int, b: Int)
   var k: Int
   var tmp2: Pos_v
   var tmp3: Pos_v
+  var tmp4: Int
   inhale inI64(n)
   k := 0
-  k, tmp2, tmp3 := mk(n)
+  tmp4, tmp2, tmp3 := mk(n)
+  k := tmp4
   globals().glob_start.Pos_X := tmp2.Pos_v_X
   globals().glob_start.Pos_K := tmp2.Pos_v_K
   globals().glob_start.Pos_A := tmp2.Pos_v_A
@@ -440,20 +442,20 @@ method place(p: Pos_v) returns (a: Int, b: Int)
   ensures acc(globals().glob_end) && acc(globals().glob_end.Pos_X) && acc(globals().glob_end.Pos_K) && acc(globals().glob_end.Pos_A) && acc(globals().glob_end.Pos_Fl) && acc(globals().glob_start) && acc(globals().glob_start.Pos_X) && acc(globals().glob_start.Pos_K) && acc(globals().glob_start.Pos_A) && acc(globals().glob_start.Pos_Fl)
   ensures a == p.Pos_v_X && b == p.Pos_v_X
 {
-  var tmp4: Pos_v
   var tmp5: Pos_v
+  var tmp6: Pos_v
   inhale inI64(p.Pos_v_X)
   inhale inU16(p.Pos_v_K)
-  tmp4 := p
-  globals().glob_start.Pos_X := tmp4.Pos_v_X
-  globals().glob_start.Pos_K := tmp4.Pos_v_K
-  globals().glob_start.Pos_A := tmp4.Pos_v_A
-  globals().glob_start.Pos_Fl := tmp4.Pos_v_Fl
-  tmp5 := Pos_v_mk(globals().glob_start.Pos_X, globals().glob_start.Pos_K, globals().glob_start.Pos_A, globals().glob_start.Pos_Fl)
-  globals().glob_end.Pos_X := tmp5.Pos_v_X
-  globals().glob_end.Pos_K := tmp5.Pos_v_K
-  globals().glob_end.Pos_A := tmp5.Pos_v_A
-  globals().glob_end.Pos_Fl := tmp5.Pos_v_Fl
+  tmp5 := p
+  globals().glob_start.Pos_X := tmp5.Pos_v_X
+  globals().glob_start.Pos_K := tmp5.Pos_v_K
+  globals().glob_start.Pos_A := tmp5.Pos_v_A
+  globals().glob_start.Pos_Fl := tmp5.Pos_v_Fl
+  tmp6 := Pos_v_mk(globals().glob_start.Pos_X, globals().glob_start.Pos_K, globals().glob_start.Pos_A, globals().glob_start.Pos_Fl)
+  globals().glob_end.Pos_X := tmp6.Pos_v_X
+  globals().glob_end.Pos_K := tmp6.Pos_v_K
+  globals().glob_end.Pos_A := tmp6.Pos_v_A
+  globals().glob_end.Pos_Fl := tmp6.Pos_v_Fl
   inhale inI64(globals().glob_start.Pos_X)
   a := globals().glob_start.Pos_X
   inhale inI64(globals().glob_end.Pos_X)
@@ -479,19 +481,19 @@ method iotaGroup() returns (res0: Int, a: Int)
 
 method litParam() returns (res0: Int)
 {
-  var tmp6: Ref
+  var tmp7: Ref
   var g: Ref
-  var tmp7: Int
-  tmp6 := new()
-  inhale closureTag(tmp6) == 1
-  fold ClosureEnv(tmp6)
-  g := tmp6
-  tmp7 := fnvalue_Int_r_Int(g, 1)
+  var tmp8: Int
+  tmp7 := new()
+  inhale closureTag(tmp7) == 1
+  fold ClosureEnv(tmp7)
+  g := tmp7
+  tmp8 := fnvalue_Int_r_Int(g, 1)
   slot_reentry()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp7
+  res0 := tmp8
 }
 
 // a function literal, lifted out of adtfield

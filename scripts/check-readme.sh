@@ -104,13 +104,13 @@ while IFS= read -r line; do
 	elif ! git rev-parse --verify --quiet "$s^{commit}" > /dev/null; then echo "  note: row stamp $s does not resolve here"
 	fi
 done < "$OUT.rest"
-for lab in 'functions well-formed' 'verifies' 'fails for want of specs' 'ill-typed' 'parse error' 'backend fault' 'internal fault'; do
+for lab in 'files checked' 'functions well-formed' 'verifies' 'fails for want of specs' 'ill-typed' 'parse error' 'backend fault' 'internal fault'; do
 	grep -q "^  $lab.* \`[0-9a-f]*\`\$" "$OUT.block" || bad "backend row \"$lab\" missing or unstamped"
 done
 
-# Every translated file lands in exactly one verdict row.
+# Every file checked at the backend stamp lands in exactly one verdict row.
 awk '
-	/^  translated / && !seen { seen = 1; t[1] = $2; t[2] = $4; t[3] = $6; next }
+	/^  files checked / { for (i = 1; i <= 3; i++) t[i] = $(NF - 4 + i); next }
 	/^  (verifies|fails for want of specs|ill-typed|parse error|backend fault|internal fault)/ {
 		for (i = 1; i <= 3; i++) { n = $(NF - 4 + i); if (n ~ /^[0-9]+$/) v[i] += n }
 	}
@@ -118,7 +118,7 @@ awk '
 		split("p r stdlibs", nm, " ")
 		for (i = 1; i <= 3; i++)
 			if (v[i] != t[i])
-				printf "%s: verdict rows sum to %d, %d files translated\n", nm[i], v[i], t[i]
+				printf "%s: verdict rows sum to %d, %d files checked at stamp\n", nm[i], v[i], t[i]
 	}
 ' "$OUT.block" > "$OUT.sum"
 [ -s "$OUT.sum" ] && { bad "backend rows in docs/details.md do not account for every translated file:"; cat "$OUT.sum"; }

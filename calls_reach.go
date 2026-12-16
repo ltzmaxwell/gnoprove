@@ -1621,7 +1621,7 @@ func (t *translator) havocAfter(name string, call *gnolang.CallExpr, pre *[]stri
 	}
 	fvLocs, fvCaps := t.fnvalueArgLocs(callee, call)
 	emitCaps(pre, indent, fvCaps)
-	t.havocReachable(name, callee, fvLocs, pre, indent, opqCaps)
+	t.havocReachable(name, callee, fvLocs, pre, indent, opqCaps, opaque)
 	// The argument forget and the opaque forget can build the same reach twice;
 	// the second exhale would read what the first already re-aimed, so drop it.
 	// Likewise, drop any predicate instance that havocReachable already exhaled

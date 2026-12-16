@@ -601,14 +601,16 @@ method redefineBox() returns (res: Int)
 {
   var st_c: Ref
   var q: Ref
-  var tmp38: P_v
+  var tmp39: P_v
   var y: Int
+  var tmp40: Int
   st_c := new(P_n)
   inhale typeOf(st_c) == 1
   st_c.P_n := 1
   q := st_c
-  tmp38, y := pp()
-  st_c.P_n := tmp38.P_v_n
+  tmp39, tmp40 := pp()
+  st_c.P_n := tmp39.P_v_n
+  y := tmp40
   inhale inI64(q.P_n)
   res := q.P_n
 }
@@ -617,26 +619,26 @@ method forTrue() returns (res: Int)
   ensures res == 1
 {
   var a_c: Ref
-  var tmp40: Ref
+  var tmp42: Ref
   var s: Ref
   var i: Int
-  var tmp42: Bool
+  var tmp44: Bool
   a_c := new(slice_arr, slice_off, slice_len, slice_cap)
   a_c.slice_off := 0
   a_c.slice_len := 4
   a_c.slice_cap := 4
-  inhale forall q39: Int :: { aloc(a_c.slice_arr, q39) } 0 <= q39 && q39 < 4 ==> acc(aloc(a_c.slice_arr, q39).elem_Int)
-  inhale forall q39: Int :: { aloc(a_c.slice_arr, q39) } 0 <= q39 && q39 < 4 ==> aloc(a_c.slice_arr, q39).elem_Int == 0
-  tmp40 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp40.slice_arr := a_c.slice_arr
-  tmp40.slice_off := a_c.slice_off + 0
-  tmp40.slice_len := a_c.slice_len - 0
-  tmp40.slice_cap := a_c.slice_cap - 0
-  s := tmp40
+  inhale forall q41: Int :: { aloc(a_c.slice_arr, q41) } 0 <= q41 && q41 < 4 ==> acc(aloc(a_c.slice_arr, q41).elem_Int)
+  inhale forall q41: Int :: { aloc(a_c.slice_arr, q41) } 0 <= q41 && q41 < 4 ==> aloc(a_c.slice_arr, q41).elem_Int == 0
+  tmp42 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp42.slice_arr := a_c.slice_arr
+  tmp42.slice_off := a_c.slice_off + 0
+  tmp42.slice_len := a_c.slice_len - 0
+  tmp42.slice_cap := a_c.slice_cap - 0
+  s := tmp42
   i := 0
-  tmp42 := perm(a_c.slice_arr) == write && perm(a_c.slice_off) == write && perm(a_c.slice_len) == write && perm(a_c.slice_cap) == write && (forall q41: Int :: { aloc(a_c.slice_arr, q41) } 0 <= q41 && q41 < 4 ==> perm(aloc(a_c.slice_arr, q41).elem_Int) == write)
+  tmp44 := perm(a_c.slice_arr) == write && perm(a_c.slice_off) == write && perm(a_c.slice_len) == write && perm(a_c.slice_cap) == write && (forall q43: Int :: { aloc(a_c.slice_arr, q43) } 0 <= q43 && q43 < 4 ==> perm(aloc(a_c.slice_arr, q43).elem_Int) == write)
   while ((i < 4))
-    invariant tmp42 ==> acc(a_c.slice_arr, 1/2) && acc(a_c.slice_off, 1/2) && acc(a_c.slice_len, 1/2) && acc(a_c.slice_cap, 1/2) && a_c.slice_off == 0 && a_c.slice_len == 4 && a_c.slice_cap == 4 && (forall q41: Int :: { aloc(a_c.slice_arr, q41) } 0 <= q41 && q41 < 4 ==> acc(aloc(a_c.slice_arr, q41).elem_Int))
+    invariant tmp44 ==> acc(a_c.slice_arr, 1/2) && acc(a_c.slice_off, 1/2) && acc(a_c.slice_len, 1/2) && acc(a_c.slice_cap, 1/2) && a_c.slice_off == 0 && a_c.slice_len == 4 && a_c.slice_cap == 4 && (forall q43: Int :: { aloc(a_c.slice_arr, q43) } 0 <= q43 && q43 < 4 ==> acc(aloc(a_c.slice_arr, q43).elem_Int))
     invariant 0 <= i && i <= 4 && ((i > 0 ==> viewInt(a_c)[0] == 1))
   {
     aloc(a_c.slice_arr, a_c.slice_off + i).elem_Int := 1

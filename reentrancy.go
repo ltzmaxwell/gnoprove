@@ -1052,7 +1052,7 @@ func (t *translator) havocGlobals(pre *[]string, indent string) {
 // havocReachable is emitted after a dynamic call: the callee may have
 // re-entered through an exported function and changed anything that
 // function can reach, so the model stops knowing those values.
-func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]string, indent string, caps map[string]string) {
+func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]string, indent string, caps map[string]string, opaque bool) {
 	if !t.dynamic[callee] {
 		return
 	}
@@ -1115,7 +1115,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 		}
 		sort.Strings(locs)
 	}
-	{
+	if !opaque {
 		rkSet := map[string]bool{}
 		for _, k := range t.reentrantHavoc[reentryKeysKey] {
 			rkSet[k] = true

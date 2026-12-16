@@ -379,7 +379,6 @@ method main()
   var tmp12: Ref
   var tmp13: Bool
   var held14: Perm
-  var held15: Perm
   tmp11 := new(T_B)
   inhale typeOf(tmp11) == 1
   tmp11.T_B := true
@@ -391,11 +390,8 @@ method main()
   tmp13 := F(t, tmp12)
   slot_reentry()
   held14 := perm(t.T_B)
-  exhale acc(t.T_B, held14) // a call through an interface can re-enter and change this
+  exhale acc(t.T_B, held14) // opaque call: only private locals keep their facts
   inhale acc(t.T_B, held14)
-  held15 := perm(t.T_B)
-  exhale acc(t.T_B, held15) // opaque call: only private locals keep their facts
-  inhale acc(t.T_B, held15)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))

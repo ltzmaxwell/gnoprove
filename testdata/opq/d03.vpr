@@ -316,7 +316,6 @@ method D03() returns (res0: Int)
   var t: Ref
   var held1: Perm
   var held2: Perm
-  var held3: Perm
   tmp0 := new(T_X)
   inhale typeOf(tmp0) == 1
   tmp0.T_X := 0
@@ -327,11 +326,8 @@ method D03() returns (res0: Int)
   exhale acc(t.T_X, held1) // a call with no contract can change this
   inhale acc(t.T_X, held1)
   held2 := perm(t.T_X)
-  exhale acc(t.T_X, held2) // a call through an interface can re-enter and change this
+  exhale acc(t.T_X, held2) // opaque call: only private locals keep their facts
   inhale acc(t.T_X, held2)
-  held3 := perm(t.T_X)
-  exhale acc(t.T_X, held3) // opaque call: only private locals keep their facts
-  inhale acc(t.T_X, held3)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

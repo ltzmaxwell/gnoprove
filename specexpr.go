@@ -1223,12 +1223,14 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		// A promoted method's receiver is the embedded field. Naming the
 		// method after the type that declares it but passing the struct
 		// that embeds it states the contract about the wrong object.
+		projectedToADT := false
 		if path := embedFields(recv, idx); len(path) > 0 {
-			projected, _, _, ok := s.t.projectEmbedded(base, recv, s.t.viperOf(recv), path)
+			projected, _, penc, ok := s.t.projectEmbedded(base, recv, s.t.viperOf(recv), path)
 			if !ok {
 				return s.fail("`%s` is promoted through an embedded field this cannot read out", sel.Sel.Name)
 			}
 			base = projected
+			projectedToADT = penc != "Ref"
 		}
 		// A value-map tree has no method a specification may call: Viper
 		// takes a pure function as a term there, so Get reads treeStored
@@ -1276,7 +1278,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 				return s.fail("`%s` has no pure contract, so a specification cannot call it", exprText(x.Fun))
 			}
 		}
-		if fn != nil {
+		if fn != nil && !projectedToADT {
 			if sig, ok := fn.Type().(*types.Signature); ok && sig.Recv() != nil {
 				base = s.coerceValueStruct(sel.X, base, sig.Recv().Type(), exprText(x.Fun))
 			}

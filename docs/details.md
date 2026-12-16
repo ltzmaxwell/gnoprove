@@ -51,14 +51,15 @@ Backend rows are stamped `e8177a4`, not re-derived: only a `-check` measure repr
 ```
                           p/ (libraries)  r/ (realms)     stdlibs
 packages                      94              58              50             checked
-  no refusals at all          39              24              21             checked
-  once callbacks bound        39              24              21             checked
+  no refusals at all          37              24              21             checked
+  once callbacks bound        37              24              21             checked
 files                        230             159             160             checked
   parsed                     230             159             160             checked
-  translated                 137  (59.6%)     77  (48.4%)     96  (60.0%)    checked
-functions                   1859            1122            1601             checked
-  translated                1496  (80.5%)    833  (74.2%)   1225  (76.5%)    checked
+  translated                 135  (58.7%)     75  (47.2%)     96  (60.0%)    checked
+functions                   1859            1121            1601             checked
+  translated                1493  (80.3%)    827  (73.8%)   1225  (76.5%)    checked
 the backend, at the stamp (percentages are of that measure's own counts)
+  files checked              137              77              96             `e8177a4`
   functions well-formed     1499 (100.0%)    834  (99.9%)   1136  (93.7%)    `e8177a4`
 files the backend accepts
   verifies                    77              43              62             `e8177a4`

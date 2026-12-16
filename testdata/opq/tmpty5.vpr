@@ -323,7 +323,6 @@ method F(p: Ref) returns (res0: Int)
   var held9: Perm
   var held10: Perm
   var held11: Perm
-  var held12: Perm
   lib_Keep(p)
   slot_reentry()
   held0 := perm(p.lib_T_X)
@@ -362,26 +361,23 @@ method F(p: Ref) returns (res0: Int)
     held7 := perm(p.lib_T_X)
     exhale acc(p.lib_T_X, held7) // a call through an interface can re-enter and change this
     inhale acc(p.lib_T_X, held7)
-    held8 := perm(q.lib_T_X)
-    exhale acc(q.lib_T_X, held8) // a call through an interface can re-enter and change this
-    inhale acc(q.lib_T_X, held8)
-    held9 := perm(p.lib_T_X)
-    exhale acc(p.lib_T_X, held9) // opaque call: only private locals keep their facts
-    inhale acc(p.lib_T_X, held9)
-    held10 := perm(q.lib_T_X)
-    exhale acc(q.lib_T_X, held10) // opaque call: only private locals keep their facts
-    inhale acc(q.lib_T_X, held10)
+    held8 := perm(p.lib_T_X)
+    exhale acc(p.lib_T_X, held8) // opaque call: only private locals keep their facts
+    inhale acc(p.lib_T_X, held8)
+    held9 := perm(q.lib_T_X)
+    exhale acc(q.lib_T_X, held9) // opaque call: only private locals keep their facts
+    inhale acc(q.lib_T_X, held9)
     label opq_w3
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
     q := null
   }
-  held11 := perm(p.lib_T_X)
-  exhale acc(p.lib_T_X, held11) // opaque call in a loop: only private locals keep their facts
-  inhale acc(p.lib_T_X, held11)
-  held12 := perm(q.lib_T_X)
-  exhale acc(q.lib_T_X, held12) // opaque call in a loop: only private locals keep their facts
-  inhale acc(q.lib_T_X, held12)
+  held10 := perm(p.lib_T_X)
+  exhale acc(p.lib_T_X, held10) // opaque call in a loop: only private locals keep their facts
+  inhale acc(p.lib_T_X, held10)
+  held11 := perm(q.lib_T_X)
+  exhale acc(q.lib_T_X, held11) // opaque call in a loop: only private locals keep their facts
+  inhale acc(q.lib_T_X, held11)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
