@@ -31,3 +31,68 @@ func TestStructPointerCompared(t *testing.T) {
 		t.Errorf("a struct holding a slice was compared as a value: %v", refused)
 	}
 }
+
+// TestContractAcrossComment: a doc comment or directive between a contract and
+// its function does not drop the contract.
+func TestContractAcrossComment(t *testing.T) {
+	for _, between := range []string{
+		"//\n// AddFee returns the amount plus the fee.\n",
+		"//go:noinline\n",
+		"// one\n//\n// two\n",
+		"// one\n// @ requires b >= 0\n",
+	} {
+		got, refused := translateSrc(t, "package p\n\n// @ requires a >= 0\n// @ ensures result == a + b\n"+between+"func AddFee(a, b int) int { return 666 }\n")
+		if len(refused) > 0 || !strings.Contains(got, "ensures res0 == a + b") || !strings.Contains(got, "requires a >= 0") {
+			t.Errorf("contract lost across %q: %v", between, refused)
+		}
+	}
+	got, refused := translateSrc(t, "package p\n\nfunc F(n int) int {\n\tx := n\n\t// @ assert x == n\n\t// a note\n\tx++\n\treturn x\n}\n")
+	if len(refused) > 0 || !strings.Contains(got, "assert x == n") {
+		t.Errorf("a ghost statement above a comment is lost: %v", refused)
+	}
+	for _, near := range []string{"//  @ ensures", "//\t@ ensures", "//@ ensures"} {
+		if got, refused := translateSrc(t, "package p\n\n"+near+" result == 1\nfunc One() int { return 1 }\n"); len(refused) > 0 || !strings.Contains(got, "ensures res0 == 1") {
+			t.Errorf("%q is not read as a clause: %v", near, refused)
+		}
+	}
+}
+
+// TestDetachedContractRefused: a contract line nothing reads is an error, not
+// a proof of less than the file says.
+func TestDetachedContractRefused(t *testing.T) {
+	const f = "func F(n int) int {\n\treturn n\n}\n"
+	for name, src := range map[string]string{
+		"above a blank and a comment": "// @ ensures result == n + 1\n\n// doc\n" + f,
+		"above a type":                "// @ requires n > 0\ntype T int\n\n" + f,
+		"end of file":                 f + "\n// @ ensures result == 2\n",
+		"after code":                  "func F(n int) int { // @ ensures result == 2\n\treturn n\n}\n",
+		"block comment":               "/* @ ensures result == n + 1 */\n" + f,
+		"above a case":                "func F(n int) int {\n\tswitch n {\n\t// @ assert n == 7\n\tcase 1:\n\t\treturn 2\n\t}\n\treturn n\n}\n",
+	} {
+		_, refused := translateSrc(t, "package p\n\n"+src)
+		if !strings.Contains(strings.Join(refused, "\n"), "contract") {
+			t.Errorf("%s: dropped without a word: %v", name, refused)
+		}
+	}
+	for name, src := range map[string]string{
+		"a mention":        "// @alice wrote this\nvar x int // @bob\n\n" + f,
+		"a raw string":     "var s = `\n// @ ensures false\n//  @ x\n`\n\n" + f,
+		"commented out":    "// // @ ensures false\n\n" + f,
+		"a line by itself": "// @ use \"std/strings\"\n\nvar x int\n\n" + f,
+	} {
+		if refused := detachedSpecs("package p\n\n" + src); len(refused) > 0 {
+			t.Errorf("%s: refused: %v", name, refused)
+		}
+	}
+	if src := "package p\n\nvar s = `\n//  @ x\n`\n"; string(normalizeSpecCommentPrefix([]byte(src))) != src {
+		t.Error("a raw string's text was rewritten")
+	}
+}
+
+// TestWrappedFileClause: every line of a wrapped invariant or rule is read.
+func TestWrappedFileClause(t *testing.T) {
+	got, refused := translateSrc(t, "package p\n\n// @ invariant total >= 0\n// @   && total < 9\nvar total int\n\nfunc Inc() { total = 1 }\n")
+	if len(refused) > 0 || !strings.Contains(got, "glob_total >= 0 && ") || !strings.Contains(got, "glob_total < 9") {
+		t.Errorf("the invariant's second line is lost: %v", refused)
+	}
+}

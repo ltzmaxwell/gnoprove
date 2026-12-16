@@ -739,16 +739,8 @@ func (t *translator) annotationsAbove(line int) []string {
 	if line < 2 {
 		return nil // a synthetic block has no source line above it
 	}
-	for i := line - 2; i >= 0; i-- {
-		text := strings.TrimSpace(t.lines[i])
-		if text == "" {
-			continue // a blank line does not end the annotation block
-		}
-		rest, ok := strings.CutPrefix(text, "// @")
-		if !ok {
-			break
-		}
-		clause := strings.TrimSpace(rest)
+	for _, i := range annotationLines(t.lines, line) {
+		clause := specClauseText(t.lines[i])
 		t.used[i] = true
 		// A `use` clause is file-scoped and already consumed; it is not
 		// part of the contract it happens to sit above.

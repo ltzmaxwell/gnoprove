@@ -153,25 +153,64 @@ func (t *translator) refusals() []string {
 	return out
 }
 
-// normalizeSpecCommentPrefix rewrites leading `//@` spec comments to `// @`
-// (preserving indentation and line numbers) so a missing space never silently
-// drops a specification clause.
+// normalizeSpecCommentPrefix rewrites leading `//@`, `//  @` and `//<tab>@`
+// spec comments to `// @` (preserving indentation and line numbers) so a
+// missing or extra space never silently drops a specification clause.
 func normalizeSpecCommentPrefix(src []byte) []byte {
-	if !strings.Contains(string(src), "//@") {
-		return src
-	}
 	lines := strings.Split(string(src), "\n")
 	changed := false
+	st := &lexState{}
 	for i, l := range lines {
+		quoted := st.inRaw || st.inBlock // a string's own text is not a comment
+		advanceLex(st, l, 0)
+		if quoted {
+			continue
+		}
 		trim := strings.TrimLeft(l, " \t")
-		if strings.HasPrefix(trim, "//@") {
-			indent := l[:len(l)-len(trim)]
-			lines[i] = indent + "// @" + trim[len("//@"):]
+		text, ok := strings.CutPrefix(trim, "//")
+		if !ok || strings.HasPrefix(text, " @") {
+			continue
+		}
+		if text = strings.TrimLeft(text, " \t"); strings.HasPrefix(text, "@") {
+			lines[i] = l[:len(l)-len(trim)] + "// " + text
 			changed = true
 		}
+	}
+	if joinFileClauses(lines) {
+		changed = true
 	}
 	if !changed {
 		return src
 	}
 	return []byte(strings.Join(lines, "\n"))
+}
+
+// joinFileClauses puts a wrapped margin-level invariant or rule on its first
+// line: its readers take one line each, and dropped the rest. The lines it
+// came from become plain comments, so every line keeps its number.
+func joinFileClauses(lines []string) bool {
+	changed, head := false, -1
+	st := &lexState{}
+	for i, l := range lines {
+		quoted := st.inRaw || st.inBlock
+		advanceLex(st, l, 0)
+		if quoted || !strings.HasPrefix(l, "// @") {
+			head = -1
+			continue
+		}
+		clause := specClauseText(l)
+		if _, use := parseUse(clause); use || opensClause(clause) || fileClause(clause) {
+			head = -1
+			if fileClause(clause) {
+				head = i
+			}
+			continue
+		}
+		if head >= 0 {
+			lines[head] = "// @ " + stripComments(specClauseText(lines[head])) + " " + clause
+			lines[i] = "//"
+			changed = true
+		}
+	}
+	return changed
 }

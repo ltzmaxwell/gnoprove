@@ -450,6 +450,9 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	t.retagClass = retagClasses(tis)
 	t.pkgHasValueMap = packageUsesValueMap(srcs)
 	t.noteWandSource(srcs)
+	for _, lines := range srcs {
+		t.errs = append(t.errs, detachedSpecs(strings.Join(lines, "\n"))...)
+	}
 	// A `use` module is a declaration of the Viper file this translation
 	// emits, so its callable names are known before any body: caller order
 	// cannot change what a ghost body means (T179 F-D). Only the files being

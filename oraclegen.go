@@ -447,12 +447,8 @@ func (p *ogenPkg) contractOf(fd *ast.FuncDecl) []string {
 // ogenBlock is the `// @` block above line (1-based) of lines.
 func ogenBlock(lines []string, line int) []string {
 	var raw []string
-	for i := line - 2; i >= 0 && i < len(lines); i-- {
-		rest, ok := strings.CutPrefix(strings.TrimSpace(lines[i]), "// @")
-		if !ok {
-			break
-		}
-		raw = append([]string{strings.TrimSpace(rest)}, raw...)
+	for _, i := range annotationLines(lines, line) {
+		raw = append([]string{specClauseText(lines[i])}, raw...)
 	}
 	var block []string
 	for _, c := range raw {
