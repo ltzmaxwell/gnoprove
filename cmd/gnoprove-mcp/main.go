@@ -161,28 +161,71 @@ func parseBashRule(rule string) (string, bool) {
 	return strings.TrimSpace(inner), true
 }
 
-// splitShellSegments splits a shell command line into simple command word lists
-// while stripping quote and backslash obfuscations (`s\udo`, `'su'do`, `"su"do`).
-// Grouping tokens `(`, `)`, `{`, `}` (except parameter expansion `${...}`) act
-// as segment separators so subshells `(dd if=...)` and brace groups `{ rm -rf /; }`
-// cannot hide commands from policy inspection.
-func splitShellSegments(command string) [][]string {
-	var segs [][]string
-	var cur []string
+type shellSegment struct {
+	words         []string
+	hasStdinRedir bool
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// splitShellSegmentsDetailed splits a shell command line into simple command
+// word lists while stripping quote/backslash obfuscations (`s\udo`, `'su'do`,
+// `"su"do`) and separating/removing I/O redirections (`<`, `>`, `>>`, `>&`,
+// `<&`, `<>`, `>|`, `<<`, `<<<`, `&>`, `&>>`, and fd-prefixed forms like
+// `2>/dev/null` or glued `sudo</dev/null` / `sh>/dev/stdout`) so redirections
+// can never disguise a command name or argument.
+func splitShellSegmentsDetailed(command string) []shellSegment {
+	var segs []shellSegment
+	var cur shellSegment
 	var tok strings.Builder
+	tokQuoted := false
+	skipRedirTarget := false
+
 	flushTok := func() {
-		if tok.Len() > 0 {
-			cur = append(cur, tok.String())
+		if tok.Len() > 0 || tokQuoted {
+			w := tok.String()
 			tok.Reset()
+			tokQuoted = false
+			if skipRedirTarget {
+				skipRedirTarget = false
+				return
+			}
+			cur.words = append(cur.words, w)
 		}
 	}
 	flushSeg := func() {
 		flushTok()
-		if len(cur) > 0 {
+		skipRedirTarget = false
+		if len(cur.words) > 0 {
 			segs = append(segs, cur)
-			cur = nil
+			cur = shellSegment{}
 		}
 	}
+	startRedir := func(isInput bool) {
+		if tok.Len() > 0 {
+			if !tokQuoted && isAllDigits(tok.String()) {
+				// Numeric fd prefix glued directly to < or > (e.g., 2>/dev/null).
+				tok.Reset()
+			} else {
+				flushTok()
+			}
+		}
+		if isInput {
+			cur.hasStdinRedir = true
+		}
+		skipRedirTarget = true
+	}
+
 	inSingle, inDouble := false, false
 	inParamBrace := 0
 	for i := 0; i < len(command); i++ {
@@ -217,13 +260,16 @@ func splitShellSegments(command string) [][]string {
 		}
 		switch c {
 		case '\\':
+			tokQuoted = true
 			if i+1 < len(command) {
 				i++
 				tok.WriteByte(command[i])
 			}
 		case '\'':
+			tokQuoted = true
 			inSingle = true
 		case '"':
+			tokQuoted = true
 			inDouble = true
 		case '$':
 			tok.WriteByte(c)
@@ -234,13 +280,46 @@ func splitShellSegments(command string) [][]string {
 			}
 		case ' ', '\t', '\r':
 			flushTok()
-		case ';', '\n', '|', '&', '(', ')', '{', '}':
+		case '<':
+			startRedir(true)
+			if i+2 < len(command) && command[i+1] == '<' && (command[i+2] == '<' || command[i+2] == '-') {
+				i += 2
+			} else if i+1 < len(command) && (command[i+1] == '<' || command[i+1] == '&' || command[i+1] == '>') {
+				i++
+			}
+		case '>':
+			startRedir(false)
+			if i+1 < len(command) && (command[i+1] == '>' || command[i+1] == '&' || command[i+1] == '|') {
+				i++
+			}
+		case '&':
+			if i+1 < len(command) && command[i+1] == '>' {
+				// Bash/zsh `&>` / `&>>` combined stdout+stderr redirection.
+				flushTok()
+				skipRedirTarget = true
+				i++
+				if i+1 < len(command) && command[i+1] == '>' {
+					i++
+				}
+				continue
+			}
+			flushSeg()
+		case ';', '\n', '|', '(', ')', '{', '}':
 			flushSeg()
 		default:
 			tok.WriteByte(c)
 		}
 	}
 	flushSeg()
+	return segs
+}
+
+func splitShellSegments(command string) [][]string {
+	detailed := splitShellSegmentsDetailed(command)
+	segs := make([][]string, 0, len(detailed))
+	for _, s := range detailed {
+		segs = append(segs, s.words)
+	}
 	return segs
 }
 
@@ -354,6 +433,29 @@ var shellInterpreters = map[string]bool{
 	"ash": true, "mksh": true, "csh": true, "tcsh": true, "fish": true,
 }
 
+func hasGlobOrExpandMeta(w string) bool {
+	if w == "[" || w == "[[" {
+		return false
+	}
+	return strings.ContainsAny(w, "*?[]") || strings.HasPrefix(w, "~")
+}
+
+func checkInlineEnvAssignment(w string) error {
+	k, v, ok := strings.Cut(w, "=")
+	if !ok || k == "" {
+		return nil
+	}
+	// Strip bash array/append syntax like `PATH+=...` or `PATH[0]=...`.
+	k = strings.TrimSuffix(k, "+")
+	if bi := strings.IndexByte(k, '['); bi >= 0 {
+		k = k[:bi]
+	}
+	if !validEnvKeyRe.MatchString(k) {
+		return nil
+	}
+	return validateExtraEnv(map[string]string{k: v}, false)
+}
+
 // unwrapSegmentCommand strips leading shell control keywords (`!`, `if`, `then`,
 // ...), inline env assignments (`FOO=bar`), and command wrappers (`env`, `nohup`,
 // `xargs`, `timeout`, ...) returning the index of the effective command word,
@@ -369,8 +471,14 @@ func unwrapSegmentCommand(words []string) (idx int, viaXargs bool, err error) {
 			continue
 		}
 		if strings.Contains(w, "=") && !strings.HasPrefix(w, "-") && !strings.HasPrefix(w, "/") {
+			if err := checkInlineEnvAssignment(w); err != nil {
+				return 0, false, err
+			}
 			idx++
 			continue
+		}
+		if hasGlobOrExpandMeta(w) {
+			return 0, false, fmt.Errorf("blocked by host permission policy (glob or tilde expansion in command word %q)", w)
 		}
 		base := strings.ToLower(filepath.Base(w))
 		switch base {
@@ -396,6 +504,9 @@ func unwrapSegmentCommand(words []string) (idx int, viaXargs bool, err error) {
 					continue
 				}
 				if base == "env" && strings.Contains(fw, "=") && !strings.HasPrefix(fw, "/") {
+					if err := checkInlineEnvAssignment(fw); err != nil {
+						return 0, false, err
+					}
 					idx++
 					continue
 				}
@@ -414,7 +525,9 @@ func unwrapSegmentCommand(words []string) (idx int, viaXargs bool, err error) {
 }
 
 // extractShellCScripts extracts any inline script passed to `eval`, `source`/`.`,
-// or `<shell> -c <script>` / `--command=<script>`.
+// or `<shell> -c <script>` / `--command=<script>`, faithfully skipping option
+// flags (such as `-e`, `+e`, `-o errexit`, `--`) placed between `-c` and the
+// command_string operand per POSIX/bash/zsh option parsing.
 func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar bool, err error) {
 	if cmd == "eval" || cmd == "source" || cmd == "." {
 		joined := strings.Join(args, " ")
@@ -429,10 +542,18 @@ func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar b
 	if !shellInterpreters[cmd] {
 		return nil, false, nil
 	}
+	hasC := false
+	firstPosIdx := -1
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
+			if i+1 < len(args) {
+				firstPosIdx = i + 1
+			}
 			break
+		}
+		if a == "--rcfile" || a == "--init-file" || strings.HasPrefix(a, "--rcfile=") || strings.HasPrefix(a, "--init-file=") {
+			return nil, false, fmt.Errorf("blocked by host permission policy (%s %s disallowed)", cmd, a)
 		}
 		if strings.HasPrefix(a, "--command=") {
 			sc := strings.TrimPrefix(a, "--command=")
@@ -443,15 +564,28 @@ func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar b
 			continue
 		}
 		if a == "-c" || a == "--command" || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a[1:], 'c')) {
-			if i+1 < len(args) {
-				sc := args[i+1]
-				i++
-				if strings.Contains(sc, "$") {
-					return nil, true, fmt.Errorf("blocked by host permission policy (variable expansion in %s -c disallowed)", cmd)
-				}
-				scripts = append(scripts, sc)
-			}
+			hasC = true
+			continue
 		}
+		if a == "-o" || a == "+o" || a == "-O" || a == "+O" {
+			i++ // consumes option name argument
+			continue
+		}
+		if len(a) > 1 && (a[0] == '-' || a[0] == '+') {
+			continue
+		}
+		firstPosIdx = i
+		break
+	}
+	if hasC {
+		if firstPosIdx < 0 || firstPosIdx >= len(args) {
+			return nil, false, fmt.Errorf("blocked by host permission policy (%s -c missing script argument)", cmd)
+		}
+		sc := args[firstPosIdx]
+		if strings.Contains(sc, "$") {
+			return nil, true, fmt.Errorf("blocked by host permission policy (variable expansion in %s -c disallowed)", cmd)
+		}
+		scripts = append(scripts, sc)
 	}
 	return scripts, false, nil
 }
@@ -470,9 +604,23 @@ func checkSegmentSafety(words []string) error {
 	if strings.Contains(words[idx], "$") {
 		return fmt.Errorf("blocked by host permission policy (variable expansion in command %q)", words[idx])
 	}
+	if hasGlobOrExpandMeta(words[idx]) {
+		return fmt.Errorf("blocked by host permission policy (glob or tilde expansion in command %q)", words[idx])
+	}
 	cmd := strings.ToLower(filepath.Base(words[idx]))
 	args := words[idx+1:]
 	switch {
+	case cmd == "export" || cmd == "declare" || cmd == "typeset" || cmd == "local" || cmd == "readonly":
+		for _, a := range args {
+			if strings.HasPrefix(a, "-") {
+				continue
+			}
+			if strings.Contains(a, "=") {
+				if err := checkInlineEnvAssignment(a); err != nil {
+					return err
+				}
+			}
+		}
 	case cmd == "sudo" || cmd == "su" || cmd == "doas":
 		return fmt.Errorf("blocked by host permission policy (privileged command %q)", cmd)
 	case cmd == "mkfs" || strings.HasPrefix(cmd, "mkfs."):
@@ -577,11 +725,12 @@ func checkCommandPolicyStrictDepth(command string, allowPatterns []string, enfor
 	if err := checkShellMeta(command, enforceAllow); err != nil {
 		return err
 	}
-	segs := splitShellSegments(command)
+	detailedSegs := splitShellSegmentsDetailed(command)
 	hasPipe := strings.Contains(strings.ReplaceAll(command, "||", ""), "|")
 	var normParts []string
 	var nestedScripts []string
-	for si, seg := range segs {
+	for si, dseg := range detailedSegs {
+		seg := dseg.words
 		if err := checkSegmentSafety(seg); err != nil {
 			return err
 		}
@@ -594,8 +743,8 @@ func checkCommandPolicyStrictDepth(command string, allowPatterns []string, enfor
 			if serr != nil {
 				return serr
 			}
-			if si > 0 && hasPipe && shellInterpreters[cmd] && len(scripts) == 0 {
-				return fmt.Errorf("blocked by host permission policy (piping into shell interpreter %q disallowed)", cmd)
+			if shellInterpreters[cmd] && len(scripts) == 0 && ((si > 0 && hasPipe) || dseg.hasStdinRedir) {
+				return fmt.Errorf("blocked by host permission policy (piping or redirecting into shell interpreter %q disallowed)", cmd)
 			}
 			nestedScripts = append(nestedScripts, scripts...)
 		}
@@ -614,8 +763,8 @@ func checkCommandPolicyStrictDepth(command string, allowPatterns []string, enfor
 		if len(allowPatterns) == 0 {
 			return fmt.Errorf("blocked by host permission policy (GNOPROVE_MCP_ENFORCE_ALLOW=1 with no allow rules)")
 		}
-		for _, seg := range segs {
-			segLine := strings.ToLower(strings.Join(seg, " "))
+		for _, dseg := range detailedSegs {
+			segLine := strings.ToLower(strings.Join(dseg.words, " "))
 			matched := false
 			for _, ap := range allowPatterns {
 				a := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(ap)), " "))
@@ -656,7 +805,7 @@ var safeEnforceAllowEnv = map[string]bool{
 
 func validateExtraEnv(env map[string]string, enforceAllow bool) error {
 	blocked := map[string]bool{
-		"HOME": true, "TMPDIR": true, "SHELL": true,
+		"PATH": true, "FPATH": true, "HOME": true, "TMPDIR": true, "SHELL": true,
 		"BASH_ENV": true, "ENV": true, "PROMPT_COMMAND": true, "PS4": true,
 		"IFS": true, "CDPATH": true, "SHELLOPTS": true, "BASHOPTS": true, "ZDOTDIR": true,
 		"EDITOR": true, "VISUAL": true, "PAGER": true, "MANPAGER": true, "BROWSER": true,
@@ -701,10 +850,20 @@ func validateExtraEnv(env map[string]string, enforceAllow bool) error {
 // (`-z3`), gate-weakening (`-gate`), or security-disabling (`-strict-ai=false`,
 // `-vacuity=false`, `-verify=false`, `-audit=false`) flags cannot be smuggled.
 func validateVerifyExtraArgs(extra []string) error {
-	return validateVerifyExtraArgsInRepo("", extra)
+	_, err := sanitizeVerifyExtraArgsInRepo("", extra)
+	return err
 }
 
 func validateVerifyExtraArgsInRepo(repoDir string, extra []string) error {
+	_, err := sanitizeVerifyExtraArgsInRepo(repoDir, extra)
+	return err
+}
+
+// sanitizeVerifyExtraArgsInRepo validates gnoprove_verify's extra_args,
+// rejecting empty/whitespace-padded tokens, flag-shaped values, disallowed
+// flags, or escaping path flags, and returning a canonicalized argument slice
+// whose path values have been resolved inside repoDir.
+func sanitizeVerifyExtraArgsInRepo(repoDir string, extra []string) ([]string, error) {
 	boolFlags := map[string]bool{
 		"-verify": true, "-vacuity": true, "-strict-ai": true,
 		"-audit": true, "-check-overflow": true, "-output-json": true, "-sarif": true,
@@ -724,21 +883,33 @@ func validateVerifyExtraArgsInRepo(repoDir string, extra []string) error {
 	pathValFlags := map[string]bool{
 		"-spec": true, "-speclib": true, "-realms": true,
 	}
+	sanitized := make([]string, 0, len(extra))
 	for i := 0; i < len(extra); i++ {
-		arg := strings.TrimSpace(extra[i])
-		if arg == "" {
-			continue
+		raw := extra[i]
+		if raw == "" || raw != strings.TrimSpace(raw) || strings.ContainsAny(raw, "\x00\n\r\t") {
+			return nil, fmt.Errorf("disallowed empty or whitespace-padded token in extra_args: %q", raw)
 		}
-		flagName, eqVal, hasEq := strings.Cut(arg, "=")
+		if !strings.HasPrefix(raw, "-") || raw == "-" || raw == "--" || strings.HasPrefix(raw, "---") {
+			return nil, fmt.Errorf("disallowed flag in extra_args: %q (mode-switching, file-writing, and gate-weakening flags are not permitted)", raw)
+		}
+		flagName, eqVal, hasEq := strings.Cut(raw, "=")
 		if strings.HasPrefix(flagName, "--") {
 			flagName = flagName[1:]
 		}
 		if boolFlags[flagName] {
-			if hasEq && securityBoolFlags[flagName] {
-				low := strings.ToLower(strings.TrimSpace(eqVal))
-				if low != "true" && low != "1" && low != "t" {
-					return fmt.Errorf("disallowed flag value in extra_args: %q (cannot disable security flag %s)", arg, flagName)
+			if hasEq {
+				low := strings.ToLower(eqVal)
+				switch low {
+				case "true", "false", "1", "0", "t", "f":
+				default:
+					return nil, fmt.Errorf("disallowed boolean value in extra_args: %q", raw)
 				}
+				if securityBoolFlags[flagName] && low != "true" && low != "1" && low != "t" {
+					return nil, fmt.Errorf("disallowed flag value in extra_args: %q (cannot disable security flag %s)", raw, flagName)
+				}
+				sanitized = append(sanitized, flagName+"="+low)
+			} else {
+				sanitized = append(sanitized, flagName)
 			}
 			continue
 		}
@@ -746,76 +917,158 @@ func validateVerifyExtraArgsInRepo(repoDir string, extra []string) error {
 			val := eqVal
 			if !hasEq {
 				if i+1 >= len(extra) {
-					return fmt.Errorf("extra_args flag %q missing value", arg)
+					return nil, fmt.Errorf("extra_args flag %q missing value", raw)
 				}
 				i++
 				val = extra[i]
+			}
+			if val == "" || val != strings.TrimSpace(val) || strings.ContainsAny(val, "\x00\n\r\t") {
+				return nil, fmt.Errorf("disallowed empty or whitespace-padded value for %s in extra_args: %q", flagName, val)
+			}
+			if strings.HasPrefix(val, "-") {
+				return nil, fmt.Errorf("disallowed flag-shaped value for %s in extra_args: %q", flagName, val)
 			}
 			if pathValFlags[flagName] {
 				parts := []string{val}
 				if flagName == "-spec" {
 					parts = strings.Split(val, ",")
 				}
+				resolvedParts := make([]string, 0, len(parts))
 				for _, p := range parts {
-					p = strings.TrimSpace(p)
-					if p == "" {
-						continue
+					if p == "" || p != strings.TrimSpace(p) {
+						return nil, fmt.Errorf("disallowed empty or whitespace-padded path for %s in extra_args: %q", flagName, val)
 					}
-					if err := checkConfinedPath(repoDir, p); err != nil {
-						return fmt.Errorf("disallowed path for %s in extra_args: %v", flagName, err)
+					if repoDir == "" {
+						if err := checkConfinedPath("", p); err != nil {
+							return nil, fmt.Errorf("disallowed path for %s in extra_args: %v", flagName, err)
+						}
+						resolvedParts = append(resolvedParts, p)
+					} else {
+						_, realP, err := resolvePathInRepo(repoDir, p)
+						if err != nil {
+							return nil, fmt.Errorf("disallowed path for %s in extra_args: %v", flagName, err)
+						}
+						resolvedParts = append(resolvedParts, realP)
 					}
 				}
+				val = strings.Join(resolvedParts, ",")
 			}
+			sanitized = append(sanitized, flagName, val)
 			continue
 		}
-		return fmt.Errorf("disallowed flag in extra_args: %q (mode-switching, file-writing, and gate-weakening flags are not permitted)", arg)
+		return nil, fmt.Errorf("disallowed flag in extra_args: %q (mode-switching, file-writing, and gate-weakening flags are not permitted)", raw)
 	}
-	return nil
+	return sanitized, nil
 }
 
-// resolveSymlinksAllowDangling resolves every symlink component along absPath,
-// including dangling file or directory symlinks (e.g. `repo/link_dang/a.spec.gno`
-// where `link_dang -> /outside/newdir` does not exist yet), up to maxHops hops.
-func resolveSymlinksAllowDangling(absPath string, maxHops int) (string, error) {
-	if maxHops <= 0 {
-		return "", fmt.Errorf("too many symlink levels resolving %q", absPath)
+// splitRawPathComponents splits p on path separators WITHOUT lexically
+// collapsing `..` segments, so symlink resolution precedes `..` traversal
+// identically to the OS kernel.
+func splitRawPathComponents(p string) []string {
+	var parts []string
+	start := 0
+	for i := 0; i < len(p); i++ {
+		if p[i] == '/' || p[i] == os.PathSeparator {
+			if i > start {
+				parts = append(parts, p[start:i])
+			}
+			start = i + 1
+		}
 	}
-	cur := filepath.Clean(absPath)
-	var tail []string
-	for {
-		info, err := os.Lstat(cur)
+	if start < len(p) {
+		parts = append(parts, p[start:])
+	}
+	return parts
+}
+
+// resolvePathStepByStep performs kernel-faithful left-to-right path resolution
+// starting from baseDir (which must already be canonical/symlink-free, or "/"
+// for absolute paths), resolving every symlink component BEFORE processing any
+// following `..` component, including dangling symlink targets.
+func resolvePathStepByStep(baseDir, rawPath string, maxHops int) (string, error) {
+	if strings.ContainsRune(rawPath, 0) {
+		return "", fmt.Errorf("NUL byte in path")
+	}
+	cur := baseDir
+	if filepath.IsAbs(rawPath) {
+		cur = string(filepath.Separator)
+	}
+	if cur == "" {
+		cur = string(filepath.Separator)
+	}
+	queue := splitRawPathComponents(rawPath)
+	hops := 0
+	missing := false
+	for len(queue) > 0 {
+		comp := queue[0]
+		queue = queue[1:]
+		if comp == "" || comp == "." {
+			continue
+		}
+		if comp == ".." {
+			if missing {
+				return "", fmt.Errorf("invalid '..' traversal past non-existent component in %q", rawPath)
+			}
+			cur = filepath.Dir(cur)
+			continue
+		}
+		next := filepath.Join(cur, comp)
+		if missing {
+			cur = next
+			continue
+		}
+		info, err := os.Lstat(next)
 		if err == nil {
 			if info.Mode()&os.ModeSymlink != 0 {
-				linkTarget, rerr := os.Readlink(cur)
+				hops++
+				if hops > maxHops {
+					return "", fmt.Errorf("too many symlink levels resolving %q", rawPath)
+				}
+				linkTarget, rerr := os.Readlink(next)
 				if rerr != nil {
 					return "", rerr
 				}
-				if !filepath.IsAbs(linkTarget) {
-					linkTarget = filepath.Join(filepath.Dir(cur), linkTarget)
+				if filepath.IsAbs(linkTarget) {
+					cur = string(filepath.Separator)
 				}
-				next := filepath.Clean(filepath.Join(append([]string{linkTarget}, tail...)...))
-				return resolveSymlinksAllowDangling(next, maxHops-1)
+				linkParts := splitRawPathComponents(linkTarget)
+				queue = append(linkParts, queue...)
+				continue
 			}
-			resolvedCur, eerr := filepath.EvalSymlinks(cur)
-			if eerr != nil {
-				return "", eerr
-			}
-			return filepath.Clean(filepath.Join(append([]string{resolvedCur}, tail...)...)), nil
+			cur = next
+			continue
 		}
-		if !os.IsNotExist(err) {
-			return "", err
+		if os.IsNotExist(err) {
+			missing = true
+			cur = next
+			continue
 		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return filepath.Clean(filepath.Join(append([]string{cur}, tail...)...)), nil
-		}
-		tail = append([]string{filepath.Base(cur)}, tail...)
-		cur = parent
+		return "", err
 	}
+	return cur, nil
 }
 
-// resolvePathInRepo resolves symlinks (including dangling directory/file
-// symlinks) along absTarget and confirms the resolved path remains inside realRepo.
+// resolveSymlinksAllowDangling resolves every symlink component along absPath
+// left-to-right (resolving symlinks before any `..` segments), including
+// dangling file or directory symlinks, up to maxHops hops.
+func resolveSymlinksAllowDangling(absPath string, maxHops int) (string, error) {
+	if !filepath.IsAbs(absPath) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		realWD, err := filepath.EvalSymlinks(wd)
+		if err != nil {
+			realWD = wd
+		}
+		return resolvePathStepByStep(realWD, absPath, maxHops)
+	}
+	return resolvePathStepByStep(string(filepath.Separator), absPath, maxHops)
+}
+
+// resolvePathInRepo resolves symlinks left-to-right (resolving every symlink
+// BEFORE any `..` segment, including dangling symlinks) relative to realRepo
+// and confirms the resolved path remains inside realRepo.
 func resolvePathInRepo(repoDir, p string) (absTarget, realTarget string, err error) {
 	if strings.ContainsRune(p, 0) {
 		return "", "", fmt.Errorf("NUL byte in path")
@@ -828,15 +1081,11 @@ func resolvePathInRepo(repoDir, p string) (absTarget, realTarget string, err err
 	if err != nil {
 		return "", "", err
 	}
-	target := p
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(absRepo, target)
+	if filepath.IsAbs(p) {
+		realTarget, err = resolvePathStepByStep(string(filepath.Separator), p, 40)
+	} else {
+		realTarget, err = resolvePathStepByStep(realRepo, p, 40)
 	}
-	absTarget, err = filepath.Abs(target)
-	if err != nil {
-		return "", "", err
-	}
-	realTarget, err = resolveSymlinksAllowDangling(absTarget, 40)
 	if err != nil {
 		return "", "", err
 	}
@@ -844,74 +1093,75 @@ func resolvePathInRepo(repoDir, p string) (absTarget, realTarget string, err err
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return "", "", fmt.Errorf("path escapes repository root: %q", p)
 	}
-	return absTarget, realTarget, nil
+	return realTarget, realTarget, nil
 }
 
-// validateZ3Dir prevents arbitrary host binary execution via `z3_dir`: callers
+// resolveZ3Dir prevents arbitrary host binary execution via `z3_dir`: callers
 // may not point gnoprove at an arbitrary directory containing an attacker `z3`
 // executable; only a path matching the server's own trusted Z3/GNOPROVE_Z3 env
 // is permitted (M-01).
-func validateZ3Dir(z3dir string) error {
+func resolveZ3Dir(z3dir string) (string, error) {
 	z := strings.TrimSpace(z3dir)
 	if z == "" {
-		return nil
+		return "", nil
 	}
 	if strings.ContainsRune(z, 0) {
-		return fmt.Errorf("invalid z3_dir: NUL byte")
+		return "", fmt.Errorf("invalid z3_dir: NUL byte")
 	}
-	absZ, err := filepath.Abs(z)
+	realZ, err := resolveSymlinksAllowDangling(z, 40)
 	if err != nil {
-		return fmt.Errorf("disallowed z3_dir: %v", err)
-	}
-	realZ, err := resolveSymlinksAllowDangling(absZ, 40)
-	if err != nil {
-		return fmt.Errorf("disallowed z3_dir: %v", err)
+		return "", fmt.Errorf("disallowed z3_dir: %v", err)
 	}
 	for _, envName := range []string{"Z3", "GNOPROVE_Z3"} {
 		trusted := strings.TrimSpace(os.Getenv(envName))
 		if trusted == "" {
 			continue
 		}
-		absT, err := filepath.Abs(trusted)
-		if err != nil {
-			continue
-		}
-		realT, err := resolveSymlinksAllowDangling(absT, 40)
+		realT, err := resolveSymlinksAllowDangling(trusted, 40)
 		if err == nil && realZ == realT {
-			return nil
+			return realZ, nil
 		}
 	}
-	return fmt.Errorf("disallowed z3_dir %q: cannot execute untrusted host z3 binary (configure Z3 on the MCP server instead)", z3dir)
+	return "", fmt.Errorf("disallowed z3_dir %q: cannot execute untrusted host z3 binary (configure Z3 on the MCP server instead)", z3dir)
 }
 
-// validateGnoRoot allows gnoroot only when it stays inside repoDir or matches
+func validateZ3Dir(z3dir string) error {
+	_, err := resolveZ3Dir(z3dir)
+	return err
+}
+
+// resolveGnoRoot allows gnoroot only when it stays inside repoDir or matches
 // the server's trusted GNOROOT environment variable (M-04).
-func validateGnoRoot(repoDir, gr string) error {
+func resolveGnoRoot(repoDir, gr string) (string, error) {
 	g := strings.TrimSpace(gr)
 	if g == "" {
-		return nil
+		return "", nil
 	}
 	if strings.ContainsRune(g, 0) {
-		return fmt.Errorf("invalid gnoroot: NUL byte")
+		return "", fmt.Errorf("invalid gnoroot: NUL byte")
 	}
-	if err := checkConfinedPath(repoDir, g); err == nil {
-		return nil
+	if _, realG, err := resolvePathInRepo(repoDir, g); err == nil {
+		return realG, nil
 	}
 	if trusted := strings.TrimSpace(os.Getenv("GNOROOT")); trusted != "" {
-		absG, err1 := filepath.Abs(g)
-		absT, err2 := filepath.Abs(trusted)
-		if err1 == nil && err2 == nil {
-			realG, r1 := resolveSymlinksAllowDangling(absG, 40)
-			realT, r2 := resolveSymlinksAllowDangling(absT, 40)
-			if r1 == nil && r2 == nil && realG == realT {
-				return nil
-			}
+		realG, r1 := resolveSymlinksAllowDangling(g, 40)
+		realT, r2 := resolveSymlinksAllowDangling(trusted, 40)
+		if r1 == nil && r2 == nil && realG == realT {
+			return realG, nil
 		}
 	}
-	return fmt.Errorf("disallowed gnoroot %q: must be inside repository root or match server GNOROOT", gr)
+	return "", fmt.Errorf("disallowed gnoroot %q: must be inside repository root or match server GNOROOT", gr)
+}
+
+func validateGnoRoot(repoDir, gr string) error {
+	_, err := resolveGnoRoot(repoDir, gr)
+	return err
 }
 
 func checkConfinedPath(repoDir, p string) error {
+	if strings.ContainsRune(p, 0) {
+		return fmt.Errorf("NUL byte in path")
+	}
 	clean := filepath.Clean(p)
 	if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("path traversal disallowed: %q", p)
@@ -920,37 +1170,354 @@ func checkConfinedPath(repoDir, p string) error {
 		if filepath.IsAbs(p) {
 			return fmt.Errorf("absolute path disallowed: %q", p)
 		}
+		for _, comp := range splitRawPathComponents(p) {
+			if comp == ".." {
+				return fmt.Errorf("path traversal disallowed: %q", p)
+			}
+		}
 		return nil
 	}
 	_, _, err := resolvePathInRepo(repoDir, p)
 	return err
 }
 
-// validateInitSpecOut constrains gnoprove_init_spec's out path to a new
-// `.spec.gno` file inside repoDir (after symlink resolution), preventing
-// directory/dangling-symlink escapes or overwrites.
-func validateInitSpecOut(repoDir, out string) error {
+// resolveInitSpecOut constrains gnoprove_init_spec's out path to a new
+// `.spec.gno` file inside repoDir (after kernel-faithful left-to-right symlink
+// resolution), preventing symlink+`..` escapes, dangling-symlink escapes, or
+// overwrites, and returns the canonical resolved target path.
+func resolveInitSpecOut(repoDir, out string) (string, error) {
 	if !strings.HasSuffix(out, ".spec.gno") {
-		return fmt.Errorf("gnoprove_init_spec out path must end in .spec.gno: %q", out)
+		return "", fmt.Errorf("gnoprove_init_spec out path must end in .spec.gno: %q", out)
 	}
-	absTarget, realTarget, err := resolvePathInRepo(repoDir, out)
+	_, realTarget, err := resolvePathInRepo(repoDir, out)
 	if err != nil {
-		return fmt.Errorf("gnoprove_init_spec out %v", err)
+		return "", fmt.Errorf("gnoprove_init_spec out %v", err)
 	}
 	if !strings.HasSuffix(realTarget, ".spec.gno") {
-		return fmt.Errorf("gnoprove_init_spec resolved out path must end in .spec.gno: %q", out)
-	}
-	if _, err := os.Lstat(absTarget); err == nil {
-		return fmt.Errorf("gnoprove_init_spec refuses to overwrite existing file or symlink: %q", out)
-	} else if !os.IsNotExist(err) {
-		return err
+		return "", fmt.Errorf("gnoprove_init_spec resolved out path must end in .spec.gno: %q", out)
 	}
 	if _, err := os.Lstat(realTarget); err == nil {
-		return fmt.Errorf("gnoprove_init_spec refuses to overwrite existing file or symlink: %q", out)
+		return "", fmt.Errorf("gnoprove_init_spec refuses to overwrite existing file or symlink: %q", out)
 	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	return realTarget, nil
+}
+
+func validateInitSpecOut(repoDir, out string) error {
+	_, err := resolveInitSpecOut(repoDir, out)
+	return err
+}
+
+// validateConfigFileInRepo parses a gnoprove.toml file (already confined inside
+// repoDir) and ensures every target `path` and `spec` resolves inside repoDir
+// without environment-variable expansion (`$VAR`), `export_spec` has no path
+// separators/traversal, and `repro_run = true` is forbidden.
+func validateConfigFileInRepo(repoDir, realConfigPath string) error {
+	raw, err := os.ReadFile(realConfigPath)
+	if err != nil {
+		return fmt.Errorf("read config %q: %v", realConfigPath, err)
+	}
+	cfgDir, err := resolveSymlinksAllowDangling(filepath.Dir(realConfigPath), 40)
+	if err != nil {
+		return fmt.Errorf("resolve config dir %q: %v", realConfigPath, err)
+	}
+	absRepo, err := filepath.Abs(repoDir)
+	if err != nil {
 		return err
 	}
+	realRepo, err := filepath.EvalSymlinks(absRepo)
+	if err != nil {
+		return err
+	}
+	checkCfgPath := func(field, val string) error {
+		if val == "" {
+			return fmt.Errorf("disallowed empty %s in config", field)
+		}
+		if strings.Contains(val, "$") {
+			return fmt.Errorf("disallowed environment expansion in config %s: %q", field, val)
+		}
+		if strings.ContainsRune(val, 0) {
+			return fmt.Errorf("NUL byte in config %s", field)
+		}
+		var resolved string
+		var rerr error
+		if filepath.IsAbs(val) {
+			resolved, rerr = resolvePathStepByStep(string(filepath.Separator), val, 40)
+		} else {
+			resolved, rerr = resolvePathStepByStep(cfgDir, val, 40)
+		}
+		if rerr != nil {
+			return fmt.Errorf("disallowed config %s %q: %v", field, val, rerr)
+		}
+		rel, rerr := filepath.Rel(realRepo, resolved)
+		if rerr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+			return fmt.Errorf("config %s escapes repository root: %q", field, val)
+		}
+		return nil
+	}
+	const (
+		secNone = iota
+		secDefaults
+		secTarget
+	)
+	section := secNone
+	targets := 0
+	for idx, rawLine := range strings.Split(string(raw), "\n") {
+		lineNum := idx + 1
+		line := strings.TrimSpace(stripConfigComment(rawLine))
+		if line == "" {
+			continue
+		}
+		if line == "[defaults]" {
+			section = secDefaults
+			continue
+		}
+		if line == "[[target]]" {
+			section = secTarget
+			targets++
+			continue
+		}
+		if strings.HasPrefix(line, "[") {
+			return fmt.Errorf("config line %d: unsupported section %s", lineNum, line)
+		}
+		eq := strings.IndexByte(line, '=')
+		if eq < 0 {
+			return fmt.Errorf("config line %d: expected key = value", lineNum)
+		}
+		key := strings.TrimSpace(line[:eq])
+		val := strings.TrimSpace(line[eq+1:])
+		if section == secNone {
+			return fmt.Errorf("config line %d: key %q outside [defaults] or [[target]]", lineNum, key)
+		}
+		switch key {
+		case "repro_run":
+			if val == "true" {
+				return fmt.Errorf("config line %d: repro_run = true is disallowed via MCP", lineNum)
+			}
+			if val != "false" {
+				return fmt.Errorf("config line %d: invalid boolean for repro_run: %q", lineNum, val)
+			}
+		case "path":
+			if section != secTarget {
+				return fmt.Errorf("config line %d: path only allowed inside [[target]]", lineNum)
+			}
+			s, perr := parseConfigString(val)
+			if perr != nil {
+				return fmt.Errorf("config line %d: path: %v", lineNum, perr)
+			}
+			if err := checkCfgPath("path", s); err != nil {
+				return err
+			}
+		case "spec":
+			if section != secTarget {
+				return fmt.Errorf("config line %d: spec only allowed inside [[target]]", lineNum)
+			}
+			specs, perr := parseConfigStringOrArray(val)
+			if perr != nil {
+				return fmt.Errorf("config line %d: spec: %v", lineNum, perr)
+			}
+			for _, sp := range specs {
+				if err := checkCfgPath("spec", sp); err != nil {
+					return err
+				}
+			}
+		case "export_spec":
+			if section != secTarget {
+				return fmt.Errorf("config line %d: export_spec only allowed inside [[target]]", lineNum)
+			}
+			s, perr := parseConfigString(val)
+			if perr != nil {
+				return fmt.Errorf("config line %d: export_spec: %v", lineNum, perr)
+			}
+			if s == "" || strings.ContainsAny(s, "$/\\\x00") || strings.Contains(s, "..") {
+				return fmt.Errorf("config line %d: disallowed export_spec %q", lineNum, s)
+			}
+		case "name":
+			if section != secTarget {
+				return fmt.Errorf("config line %d: name only allowed inside [[target]]", lineNum)
+			}
+			if _, perr := parseConfigString(val); perr != nil {
+				return fmt.Errorf("config line %d: name: %v", lineNum, perr)
+			}
+		case "depends_on":
+			if section != secTarget {
+				return fmt.Errorf("config line %d: depends_on only allowed inside [[target]]", lineNum)
+			}
+			if _, perr := parseConfigStringOrArray(val); perr != nil {
+				return fmt.Errorf("config line %d: depends_on: %v", lineNum, perr)
+			}
+		case "allow_fail":
+			if section != secTarget {
+				return fmt.Errorf("config line %d: allow_fail only allowed inside [[target]]", lineNum)
+			}
+			if val != "true" && val != "false" {
+				return fmt.Errorf("config line %d: invalid boolean for allow_fail: %q", lineNum, val)
+			}
+		case "verify", "vacuity", "strict_ai", "check_overflow", "auto_fold", "auto_frame",
+			"counterexample", "repro", "warm", "incremental", "partial", "safety":
+			if val != "true" && val != "false" {
+				return fmt.Errorf("config line %d: invalid boolean for %s: %q", lineNum, key, val)
+			}
+		default:
+			return fmt.Errorf("config line %d: unknown or disallowed option %q", lineNum, key)
+		}
+	}
+	if targets == 0 {
+		return fmt.Errorf("config defines no [[target]] entries")
+	}
 	return nil
+}
+
+func stripConfigComment(s string) string {
+	inDouble, inSingle, escaped := false, false, false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if inDouble {
+			if c == '\\' {
+				escaped = true
+			} else if c == '"' {
+				inDouble = false
+			}
+			continue
+		}
+		if inSingle {
+			if c == '\'' {
+				inSingle = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inDouble = true
+		case '\'':
+			inSingle = true
+		case '#':
+			return s[:i]
+		}
+	}
+	return s
+}
+
+func parseConfigString(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		var out strings.Builder
+		escaped := false
+		for i := 1; i < len(s)-1; i++ {
+			c := s[i]
+			if escaped {
+				switch c {
+				case '"', '\\':
+					out.WriteByte(c)
+				case 'n':
+					out.WriteByte('\n')
+				case 't':
+					out.WriteByte('\t')
+				default:
+					return "", fmt.Errorf("unsupported escape \\%c", c)
+				}
+				escaped = false
+				continue
+			}
+			if c == '\\' {
+				escaped = true
+				continue
+			}
+			out.WriteByte(c)
+		}
+		if escaped {
+			return "", fmt.Errorf("unterminated escape in %s", s)
+		}
+		return out.String(), nil
+	}
+	if len(s) >= 2 && s[0] == '\'' && s[len(s)-1] == '\'' {
+		return s[1 : len(s)-1], nil
+	}
+	return "", fmt.Errorf("expected quoted string, got %q", s)
+}
+
+func parseConfigStringOrArray(s string) ([]string, error) {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "[") {
+		if !strings.HasSuffix(s, "]") {
+			return nil, fmt.Errorf("unterminated array %q", s)
+		}
+		inner := strings.TrimSpace(s[1 : len(s)-1])
+		if inner == "" {
+			return nil, nil
+		}
+		var out []string
+		var cur strings.Builder
+		inDouble, inSingle, escaped := false, false, false
+		flush := func() error {
+			part := strings.TrimSpace(cur.String())
+			cur.Reset()
+			if part == "" {
+				return nil
+			}
+			str, err := parseConfigString(part)
+			if err != nil {
+				return err
+			}
+			out = append(out, str)
+			return nil
+		}
+		for i := 0; i < len(inner); i++ {
+			c := inner[i]
+			if escaped {
+				cur.WriteByte(c)
+				escaped = false
+				continue
+			}
+			if inDouble {
+				if c == '\\' {
+					escaped = true
+				} else if c == '"' {
+					inDouble = false
+				}
+				cur.WriteByte(c)
+				continue
+			}
+			if inSingle {
+				if c == '\'' {
+					inSingle = false
+				}
+				cur.WriteByte(c)
+				continue
+			}
+			switch c {
+			case '"':
+				inDouble = true
+				cur.WriteByte(c)
+			case '\'':
+				inSingle = true
+				cur.WriteByte(c)
+			case ',':
+				if err := flush(); err != nil {
+					return nil, err
+				}
+			default:
+				cur.WriteByte(c)
+			}
+		}
+		if err := flush(); err != nil {
+			return nil, err
+		}
+		return out, nil
+	}
+	single, err := parseConfigString(s)
+	if err != nil {
+		return nil, err
+	}
+	if single == "" {
+		return nil, nil
+	}
+	return []string{single}, nil
 }
 
 // readFileTail reads at most limit bytes (clamped to 1 MiB) from the end of path
@@ -1218,34 +1785,51 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if strings.HasPrefix(strings.TrimSpace(args.Input), "-") {
 			return errResult("invalid input path: cannot start with '-'")
 		}
+		var realInput string
 		if strings.TrimSpace(args.Input) != "" {
-			if err := checkConfinedPath(repoDir, strings.TrimSpace(args.Input)); err != nil {
-				return errResult("disallowed input path: " + err.Error())
+			var rerr error
+			_, realInput, rerr = resolvePathInRepo(repoDir, strings.TrimSpace(args.Input))
+			if rerr != nil {
+				return errResult("disallowed input path: " + rerr.Error())
 			}
 		}
+		var realConfig string
 		if strings.TrimSpace(args.Config) != "" {
-			if err := checkConfinedPath(repoDir, strings.TrimSpace(args.Config)); err != nil {
-				return errResult("disallowed config path: " + err.Error())
+			var rerr error
+			_, realConfig, rerr = resolvePathInRepo(repoDir, strings.TrimSpace(args.Config))
+			if rerr != nil {
+				return errResult("disallowed config path: " + rerr.Error())
+			}
+			if err := validateConfigFileInRepo(repoDir, realConfig); err != nil {
+				return errResult("disallowed config file: " + err.Error())
 			}
 		}
+		var realSpec string
 		if strings.TrimSpace(args.Spec) != "" {
+			var specParts []string
 			for _, sp := range strings.Split(args.Spec, ",") {
 				sp = strings.TrimSpace(sp)
 				if sp == "" {
 					continue
 				}
-				if err := checkConfinedPath(repoDir, sp); err != nil {
-					return errResult("disallowed spec path: " + err.Error())
+				_, rSp, rerr := resolvePathInRepo(repoDir, sp)
+				if rerr != nil {
+					return errResult("disallowed spec path: " + rerr.Error())
 				}
+				specParts = append(specParts, rSp)
 			}
+			realSpec = strings.Join(specParts, ",")
 		}
-		if err := validateGnoRoot(repoDir, args.GnoRoot); err != nil {
+		realGnoRoot, err := resolveGnoRoot(repoDir, args.GnoRoot)
+		if err != nil {
 			return errResult(err.Error())
 		}
-		if err := validateZ3Dir(args.Z3Dir); err != nil {
+		realZ3Dir, err := resolveZ3Dir(args.Z3Dir)
+		if err != nil {
 			return errResult(err.Error())
 		}
-		if err := validateVerifyExtraArgsInRepo(repoDir, args.ExtraArgs); err != nil {
+		sanitizedExtra, err := sanitizeVerifyExtraArgsInRepo(repoDir, args.ExtraArgs)
+		if err != nil {
 			return errResult(err.Error())
 		}
 		timeout := 600 * time.Second
@@ -1259,15 +1843,16 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if out, code, err := execCmd(repoDir, nil, 120*time.Second, "go", "build", "-o", binPath, "."); err != nil || code != 0 {
 			return errResult(fmt.Sprintf("go build failed (exit %d): %s", code, out))
 		}
-		// Place extra_args BEFORE structured flags so structured security flags
-		// (`-verify`, `-vacuity`, `-strict-ai`, `-check-overflow`) always win.
+		// Place sanitized extra_args BEFORE structured flags so structured
+		// security flags (`-verify`, `-vacuity`, `-strict-ai`, `-check-overflow`)
+		// always win, and forward only canonicalized repo-confined paths.
 		var flags []string
-		flags = append(flags, args.ExtraArgs...)
-		if args.Config != "" {
-			flags = append(flags, "-config", args.Config)
+		flags = append(flags, sanitizedExtra...)
+		if realConfig != "" {
+			flags = append(flags, "-config", realConfig)
 		}
-		if args.Spec != "" {
-			flags = append(flags, "-spec", args.Spec)
+		if realSpec != "" {
+			flags = append(flags, "-spec", realSpec)
 		}
 		if args.Verify {
 			flags = append(flags, "-verify", "-vacuity")
@@ -1304,16 +1889,16 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if args.IsolateMethods {
 			flags = append(flags, "-isolate-methods")
 		}
-		if args.Z3Dir != "" {
-			flags = append(flags, "-z3", args.Z3Dir)
+		if realZ3Dir != "" {
+			flags = append(flags, "-z3", realZ3Dir)
 		}
-		if args.Config == "" {
-			flags = append(flags, "--", args.Input)
+		if realConfig == "" {
+			flags = append(flags, "--", realInput)
 		}
 
 		env := map[string]string{"GNOPROVE_EXPERIMENTAL": "1"}
-		if args.GnoRoot != "" {
-			env["GNOROOT"] = args.GnoRoot
+		if realGnoRoot != "" {
+			env["GNOROOT"] = realGnoRoot
 		}
 		out, code, err := execCmd(repoDir, env, timeout, binPath, flags...)
 		return toolResult{
@@ -1335,15 +1920,17 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if strings.HasPrefix(strings.TrimSpace(args.Input), "-") {
 			return errResult("invalid input path: cannot start with '-'")
 		}
-		if err := checkConfinedPath(repoDir, strings.TrimSpace(args.Input)); err != nil {
+		_, realInput, err := resolvePathInRepo(repoDir, strings.TrimSpace(args.Input))
+		if err != nil {
 			return errResult("disallowed input path: " + err.Error())
 		}
 		flags := []string{"-init-spec"}
 		if strings.TrimSpace(args.Out) != "" {
-			if err := validateInitSpecOut(repoDir, strings.TrimSpace(args.Out)); err != nil {
+			realOut, err := resolveInitSpecOut(repoDir, strings.TrimSpace(args.Out))
+			if err != nil {
 				return errResult(err.Error())
 			}
-			flags = append(flags, "-o", strings.TrimSpace(args.Out))
+			flags = append(flags, "-o", realOut)
 		}
 		binPath, err := getRunnerBinPath()
 		if err != nil {
@@ -1352,7 +1939,7 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if out, code, err := execCmd(repoDir, nil, 120*time.Second, "go", "build", "-o", binPath, "."); err != nil || code != 0 {
 			return errResult(fmt.Sprintf("go build failed (exit %d): %s", code, out))
 		}
-		flags = append(flags, "--", args.Input)
+		flags = append(flags, "--", realInput)
 		out, code, err := execCmd(repoDir, nil, 60*time.Second, binPath, flags...)
 		return toolResult{
 			Content: []contentItem{{Type: "text", Text: formatOutput(out, code, err)}},

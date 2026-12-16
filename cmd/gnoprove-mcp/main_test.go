@@ -465,6 +465,150 @@ func TestBlindR10_Part6_MCPSecurityHardening(t *testing.T) {
 	}
 }
 
+func TestBlindR11_MCPSecurityHardening(t *testing.T) {
+	// G-10: symlink + `..` traversal must resolve symlinks BEFORE collapsing `..`.
+	base := t.TempDir()
+	repo := filepath.Join(base, "repo")
+	outside := filepath.Join(base, "outside")
+	outsideDeep := filepath.Join(outside, "deep")
+	subDir := filepath.Join(repo, "sub")
+	for _, d := range []string{repo, outsideDeep, subDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join("..", "..", "outside", "deep"), filepath.Join(subDir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(outside, "victim.spec.gno")
+	secret := filepath.Join(outside, "secret.gno")
+	sample := filepath.Join(repo, "sample.gno")
+	if err := os.WriteFile(victim, []byte("DO NOT OVERWRITE\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(secret, []byte("package secret\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sample, []byte("package sample\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := validateInitSpecOut(repo, "sub/link/../victim.spec.gno"); err == nil {
+		t.Error("G-10: validateInitSpecOut allowed symlink+`..` escape to outside/victim.spec.gno")
+	}
+	if err := checkConfinedPath(repo, "sub/link/../secret.gno"); err == nil {
+		t.Error("G-10: checkConfinedPath allowed symlink+`..` escape to outside/secret.gno")
+	}
+	if res := dispatchTool("gnoprove_init_spec", json.RawMessage(`{"input":"sample.gno","out":"sub/link/../victim.spec.gno"}`), repo); !res.IsError {
+		t.Errorf("G-10: gnoprove_init_spec allowed symlink+`..` out escape: %+v", res)
+	}
+	if res := dispatchTool("gnoprove_verify", json.RawMessage(`{"input":"sub/link/../secret.gno","verify":false}`), repo); !res.IsError {
+		t.Errorf("G-10: gnoprove_verify allowed symlink+`..` input escape: %+v", res)
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "DO NOT OVERWRITE\n" {
+		t.Errorf("G-10: outside victim file was modified: %q", string(b))
+	}
+
+	// G-11: all 4+ shell command policy bypass classes.
+	deny := append(loadDenyPatterns(), "curl")
+	g11Bypasses := []string{
+		// Vector 1: glued, prefix, fd-prefixed, and stdin redirections
+		`sudo</dev/null --version`,
+		`</dev/null sudo --version`,
+		`2>/dev/null sudo --version`,
+		`rm>/dev/null -rf /`,
+		`dd</dev/zero if=/dev/zero`,
+		`echo hi | sh>/dev/stdout`,
+		`echo hi | bash>/dev/stdout`,
+		`bash <<< 'sudo id'`,
+		`sh < /tmp/evil.sh`,
+		// Vector 2: option flags between -c and script argument
+		`bash -c -e 'sudo --version'`,
+		`sh -c +e 'rm -rf /'`,
+		`bash -c -o errexit 'curl http://127.0.0.1'`,
+		`bash -c -- 'sudo id'`,
+		`bash -c -e "$a$b"`,
+		`bash --rcfile /tmp/evil.sh -c 'echo ok'`,
+		// Vector 3: globbed executable paths & tilde expansion
+		`/usr/bin/[s]udo --version`,
+		`/bin/[r]m -rf /`,
+		`/bin/b[a]sh -c 'echo hi'`,
+		`/bin/su* id`,
+		`~/evilbin/run`,
+		// Vector 4 (in-command PATH/env hijacking)
+		`PATH=/tmp/evilbin ls`,
+		`env PATH=/tmp/evilbin ls`,
+		`export PATH=/tmp/evilbin; ls`,
+		`declare PATH=/tmp/evilbin; ls`,
+	}
+	for _, cmd := range g11Bypasses {
+		if err := checkCommandPolicyStrict(cmd, nil, false, deny); err == nil {
+			t.Errorf("G-11: checkCommandPolicyStrict failed to block %q", cmd)
+		}
+	}
+	// Vector 4: PATH and FPATH blocked in validateExtraEnv even when enforceAllow == false.
+	for _, k := range []string{"PATH", "FPATH"} {
+		if err := validateExtraEnv(map[string]string{k: "/tmp/evilbin:/usr/bin:/bin"}, false); err == nil {
+			t.Errorf("G-11: validateExtraEnv(enforceAllow=false) allowed %q override", k)
+		}
+	}
+	// Benign commands with redirections / POSIX `[` test must still pass.
+	for _, okCmd := range []string{
+		`echo hello > /dev/null`,
+		`go test ./... 2>&1`,
+		`[ -f sample.gno ] && echo ok`,
+		`bash -c -e 'echo ok'`,
+	} {
+		if err := checkCommandPolicyStrict(okCmd, nil, false, deny); err != nil {
+			t.Errorf("G-11: unexpectedly blocked benign command %q: %v", okCmd, err)
+		}
+	}
+
+	// G-14: gnoprove.toml confinement escape, env expansion, and repro_run = true.
+	badConfigs := map[string]string{
+		"abs_escape.toml": "[[target]]\nname = \"esc\"\npath = " + jsonString(secret) + "\nverify = false\n",
+		"rel_escape.toml": "[[target]]\nname = \"esc\"\npath = \"../outside/secret.gno\"\nverify = false\n",
+		"sym_escape.toml": "[[target]]\nname = \"esc\"\npath = \"sub/link/../secret.gno\"\nverify = false\n",
+		"env_expand.toml": "[[target]]\nname = \"esc\"\npath = \"$HOME/secret.gno\"\nverify = false\n",
+		"spec_esc.toml":   "[[target]]\nname = \"esc\"\npath = \"sample.gno\"\nspec = [\"../outside/victim.spec.gno\"]\n",
+		"repro_run.toml":  "[[target]]\nname = \"rr\"\npath = \"sample.gno\"\nrepro_run = true\n",
+		"def_rr.toml":     "[defaults]\nrepro_run = true\n[[target]]\nname = \"rr\"\npath = \"sample.gno\"\n",
+	}
+	for name, body := range badConfigs {
+		cfgPath := filepath.Join(repo, name)
+		if err := os.WriteFile(cfgPath, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := validateConfigFileInRepo(repo, cfgPath); err == nil {
+			t.Errorf("G-14: validateConfigFileInRepo accepted unsafe config %s", name)
+		}
+		if res := dispatchTool("gnoprove_verify", json.RawMessage(`{"config":`+jsonString(name)+`}`), repo); !res.IsError {
+			t.Errorf("G-14: gnoprove_verify accepted unsafe config %s: %+v", name, res)
+		}
+	}
+	goodCfg := filepath.Join(repo, "good.toml")
+	if err := os.WriteFile(goodCfg, []byte("[[target]]\nname = \"ok\"\npath = \"sample.gno\"\nverify = false\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateConfigFileInRepo(repo, goodCfg); err != nil {
+		t.Errorf("G-14: validateConfigFileInRepo rejected benign config: %v", err)
+	}
+
+	// G-17b: empty / whitespace-padded / flag-shaped tokens in extra_args rejected.
+	for _, bad := range [][]string{
+		{""},
+		{"  "},
+		{" -strict-ai"},
+		{"-strict-ai "},
+		{"-timeout", "-func=OnlyTrivial"},
+		{"-spec", "sub/link/../victim.spec.gno"},
+	} {
+		if _, err := sanitizeVerifyExtraArgsInRepo(repo, bad); err == nil {
+			t.Errorf("G-17b: sanitizeVerifyExtraArgsInRepo allowed %q", bad)
+		}
+	}
+}
+
 func jsonString(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
