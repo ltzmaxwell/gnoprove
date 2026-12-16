@@ -157,8 +157,11 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 				rvt = t.viperOf(it.typ)
 			}
 			if rvt == "Ref" {
-				t.declareRlm()
-				borrowedRealm = fmt.Sprintf("(%s != null ? rlm(%s) : %s)", it.viperArg, it.viperArg, t.ctxExpr())
+				ctxName := "1"
+				if t.stampMode() != "r" {
+					ctxName = "pctx()"
+				}
+				borrowedRealm = fmt.Sprintf("(%s != null ? rlm(%s) : %s)", it.viperArg, it.viperArg, ctxName)
 			}
 			break
 		}

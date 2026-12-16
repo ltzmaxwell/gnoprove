@@ -1294,22 +1294,6 @@ method NewCanvas(width: Int, height: Int) returns (res0: Ref)
   res0 := tmp3
 }
 
-method Canvas_AddStyle(c: Ref, key: Seq[Int], value: Seq[Int]) returns (res0: Ref)
-  requires c.Canvas_Style == null || acc(c.Canvas_Style)
-  ensures acc(c.Canvas_Style) && res0 == c
-{
-  var tmp5: Ref
-  var tmp6: Bool
-  inhale perm(c.Canvas_Width) > none ==> inI64(c.Canvas_Width)
-  inhale perm(c.Canvas_Height) > none ==> inI64(c.Canvas_Height)
-  if ((c.Canvas_Style == null)) {
-    tmp5 := avl_NewTree()
-    c.Canvas_Style := tmp5
-  }
-  tmp6 := avl_Tree_Set_g(c.Canvas_Style, key, boxStr(value))
-  res0 := c
-}
-
 method Canvas_WithViewBox(c: Ref, x: Int, y: Int, width: Int, height: Int) returns (res0: Ref)
   requires acc(c.Canvas_ViewBox)
   ensures acc(c.Canvas_ViewBox) && res0 == c
@@ -2656,6 +2640,11 @@ method Group_WithClass(g: Ref, class: Seq[Int]) returns (res0: Ref)
   g.Group_Attr := BaseAttrs_v_mk(g.Group_Attr.BaseAttrs_v_ID, class, g.Group_Attr.BaseAttrs_v_Style, g.Group_Attr.BaseAttrs_v_Stroke, g.Group_Attr.BaseAttrs_v_StrokeWidth, g.Group_Attr.BaseAttrs_v_Opacity, g.Group_Attr.BaseAttrs_v_Transform, g.Group_Attr.BaseAttrs_v_Visibility)
   res0 := g
 }
+
+// Canvas_AddStyle: not translated: its contract below is ASSUMED, not checked
+method Canvas_AddStyle(c: Ref, key: Seq[Int], value: Seq[Int])
+  returns (res0: Ref)
+  ensures acc(c.Canvas_Style) && res0 == c
 
 // Canvas_String: not translated: its contract below is ASSUMED, not checked
 method Canvas_String(c: Canvas_v)

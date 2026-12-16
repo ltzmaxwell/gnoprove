@@ -388,7 +388,8 @@ method main(cur: Ref)
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   imm := tmp2
   nilEvil := null
-  assert rlm(imm) == 1 // write check: a /p/ call may write its argument imm: the VM rejects a write to another realm's object
+  assert rlm(imm) == (gp != null ? rlm(gp) : 1) // write check: a /p/ call may write its argument imm: the VM rejects a write to another realm's object
+  assert rlm(nilEvil) == (gp != null ? rlm(gp) : 1) // write check: a /p/ call may write its argument nilEvil: the VM rejects a write to another realm's object
   launderpkg_Object_UseMutator(gp, imm, (nilEvil == null ? nilBox__pgno_X2Eland_X2Fp_X2Fdemo_X2Ftests_X2Flaunderattack_X2Fv0_X2EEvilNilRecv() : nilEvil))
   slot_reentry()
   held4 := perm(gp.launderpkg_Immutable_Field)

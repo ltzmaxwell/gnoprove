@@ -55,9 +55,9 @@ packages                      94              58              50             che
   once callbacks bound        37              24              21             checked
 files                        230             159             160             checked
   parsed                     230             159             160             checked
-  translated                 135  (58.7%)     75  (47.2%)     96  (60.0%)    checked
-functions                   1859            1121            1601             checked
-  translated                1493  (80.3%)    827  (73.8%)   1225  (76.5%)    checked
+  translated                 135  (58.7%)     74  (46.5%)     96  (60.0%)    checked
+functions                   1859            1119            1601             checked
+  translated                1494  (80.4%)    819  (73.2%)   1225  (76.5%)    checked
 the backend, at the stamp (percentages are of that measure's own counts)
   files checked              137              77              96             `e8177a4`
   functions well-formed     1499 (100.0%)    834  (99.9%)   1136  (93.7%)    `e8177a4`

@@ -654,9 +654,11 @@ method MessageChecker_WithMessage(c: MessageChecker_v, msg: Seq[Int])
   tmp5 := unbox_testingT(c.MessageChecker_v_ctx.Context_v_t).testingT_v_buf
   tmp3 := Context_T(c.MessageChecker_v_ctx)
   slot_reentry()
-  held6 := perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held6) // a call with no contract can change this
-  inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held6)
+  held6 := (c.MessageChecker_v_ctx.Context_v_t != null ? perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  if (c.MessageChecker_v_ctx.Context_v_t != null) {
+    exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held6) // a call with no contract can change this
+  }
+  if (c.MessageChecker_v_ctx.Context_v_t != null) { inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held6) }
   held7 := perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held7) // opaque call: only private locals keep their facts
   inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held7)
@@ -698,9 +700,11 @@ method MessageChecker_WithMessage(c: MessageChecker_v, msg: Seq[Int])
   tmp34 := unbox_testingT(tmp13.Context_v_t).testingT_v_buf
   tmp32 := Context_CheckExpectation(tmp13, tmp14, tmp31)
   slot_reentry()
-  held35 := perm(tmp13.Context_v_t.testingT_buf)
-  exhale acc(tmp13.Context_v_t.testingT_buf, held35) // a call with no contract can change this
-  inhale acc(tmp13.Context_v_t.testingT_buf, held35)
+  held35 := (tmp13.Context_v_t != null ? perm(tmp13.Context_v_t.testingT_buf) : none)
+  if (tmp13.Context_v_t != null) {
+    exhale acc(tmp13.Context_v_t.testingT_buf, held35) // a call with no contract can change this
+  }
+  if (tmp13.Context_v_t != null) { inhale acc(tmp13.Context_v_t.testingT_buf, held35) }
   held36 := perm(c.MessageChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held36) // opaque call: only private locals keep their facts
   inhale acc(c.MessageChecker_v_ctx.Context_v_t.testingT_buf, held36)
@@ -746,9 +750,11 @@ method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
     tmp18 := fval.lit1_env_c
   }
   slot_reentry()
-  held19 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held19) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held19)
+  held19 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  if (ctx.Context_v_t != null) {
+    exhale acc(ctx.Context_v_t.testingT_buf, held19) // a call with no contract can change this
+  }
+  if (ctx.Context_v_t != null) { inhale acc(ctx.Context_v_t.testingT_buf, held19) }
   held20 := perm(ctx.Context_v_t.testingT_buf)
   exhale acc(ctx.Context_v_t.testingT_buf, held20) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.testingT_buf, held20)

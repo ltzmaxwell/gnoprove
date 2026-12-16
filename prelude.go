@@ -890,7 +890,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	lit = append(lit, t.globalClauses(name)...)
 	if (escaping || crossing) && len(t.entryRules) > 0 {
 		var litCallees []string
-		litMut := t.stmtsMutateGlobals(x.Body, &litCallees)
+		litMut := t.stmtsMutateGlobals(x.Body, &litCallees, nil)
 		for _, c := range litCallees {
 			for g := range t.globalMut[c] {
 				litMut[g] = true

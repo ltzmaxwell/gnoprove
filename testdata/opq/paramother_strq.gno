@@ -1,9 +1,9 @@
 package p
 
-// The '(' is inside a string literal, so the top-level || still binds; a ||
-// is no xs != zs ==> guard, so the grant still earns the separation premise.
+// The '(' is inside a string literal, so the top-level || in the antecedent still binds;
+// a || guard is no xs != zs ==> guard, so the grant still earns the separation premise.
 // @ requires ownsAll(zs)
-// @ requires tag == "(" || xs != zs && ownsAll(xs)
+// @ requires tag == "(" || xs != zs ==> ownsAll(xs)
 // @ ensures true
 func StrParen(xs, zs []int, tag string) {
 	for _, z := range zs {

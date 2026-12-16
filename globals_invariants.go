@@ -2939,7 +2939,7 @@ func (t *translator) rootGlobalExpr(e gnolang.Expr, aliases map[string]map[strin
 // (including through field writes, index writes, dereferences, local aliases,
 // taking addresses, delete/copy, non-read-only method calls, or passing a
 // reference-typed global as a call argument).
-func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string) map[string]bool {
+func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string, hasDyn *bool) map[string]bool {
 	mut := map[string]bool{}
 	if len(stmts) == 0 || len(t.pkgVarNames) == 0 {
 		return mut
@@ -3104,6 +3104,10 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 			mark(t.rootGlobalExpr(s.X, aliases))
 		case *gnolang.CallExpr:
 			markAllGlobals := func() {
+				if hasDyn != nil {
+					*hasDyn = true
+					return
+				}
 				for gv := range t.pkgVarNames {
 					mut[string(gv)] = true
 				}
@@ -3380,6 +3384,7 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 	}
 
 	callees := map[string][]string{}
+	dynMethods := map[string]bool{}
 	for i, fn := range files {
 		t.ti = tis[i]
 		for _, d := range fn.Decls {
@@ -3389,9 +3394,13 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 			}
 			mname := t.declName(fd)
 			var cs []string
-			m := t.stmtsMutateGlobals(fd.Body, &cs)
+			dyn := false
+			m := t.stmtsMutateGlobals(fd.Body, &cs, &dyn)
 			if len(m) > 0 {
 				out[mname] = m
+			}
+			if dyn {
+				dynMethods[mname] = true
 			}
 			if len(cs) > 0 {
 				callees[mname] = cs
@@ -3399,6 +3408,43 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 		}
 	}
 	t.ti = saveTi
+	// Dynamic/reentrant calls can only mutate package globals that are either
+	// mutated somewhere in this package, exported, or addressed/aliased — never
+	// unexported read-only globals that nothing in the package writes.
+	if len(dynMethods) > 0 {
+		writtenAnywhere := map[string]bool{}
+		for gv := range t.pkgVarNames {
+			g := string(gv)
+			if token.IsExported(g) || t.globalAddressed[g] || t.globalCell[g] != "" || !t.unaliasedGlobal(g) {
+				writtenAnywhere[g] = true
+			}
+		}
+		for _, ms := range out {
+			for g := range ms {
+				writtenAnywhere[g] = true
+			}
+		}
+		for _, ms := range t.globalWrit {
+			for g := range ms {
+				writtenAnywhere[g] = true
+			}
+		}
+		for _, ms := range t.globalWrite {
+			for g := range ms {
+				writtenAnywhere[g] = true
+			}
+		}
+		if len(writtenAnywhere) > 0 {
+			for m := range dynMethods {
+				if out[m] == nil {
+					out[m] = map[string]bool{}
+				}
+				for g := range writtenAnywhere {
+					out[m][g] = true
+				}
+			}
+		}
+	}
 	for m, cs := range t.globalCalls {
 		for c := range cs {
 			callees[m] = append(callees[m], c)

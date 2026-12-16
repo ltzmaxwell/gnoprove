@@ -333,9 +333,11 @@ method F() returns (res0: Int)
   w := W_v_mk(tmp0, tmp1)
   lib_Box_Put(w.W_v_b, w.W_v_q)
   slot_reentry()
-  held2 := perm(w.W_v_q.lib_T_X)
-  exhale acc(w.W_v_q.lib_T_X, held2) // a call with no contract can change this
-  inhale acc(w.W_v_q.lib_T_X, held2)
+  held2 := (w.W_v_q != null ? perm(w.W_v_q.lib_T_X) : none)
+  if (w.W_v_q != null) {
+    exhale acc(w.W_v_q.lib_T_X, held2) // a call with no contract can change this
+  }
+  if (w.W_v_q != null) { inhale acc(w.W_v_q.lib_T_X, held2) }
   held3 := perm(w.W_v_q.lib_T_X)
   exhale acc(w.W_v_q.lib_T_X, held3) // opaque call: only private locals keep their facts
   inhale acc(w.W_v_q.lib_T_X, held3)

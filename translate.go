@@ -1335,6 +1335,13 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		if (x.Name == "true" || x.Name == "false") && !t.locals[string(x.Name)] {
 			return string(x.Name)
 		}
+		if name := string(x.Name); x.GetSpan().Pos.Line > 0 && t.writeAt != gnolang.Expr(x) &&
+			!t.locals[name] && !t.locals[ident(name)] &&
+			t.globals[name] == "" && !t.declared[ident(name)] &&
+			t.ti != nil && t.ti.at(x.GetSpan()) == nil && t.ti.objectAt(x.GetSpan()) == nil {
+			t.errorf(x.GetSpan(), "undefined identifier %s", x.Name)
+			return "0"
+		}
 		return ident(string(x.Name))
 	case *gnolang.BasicLitExpr:
 		return t.literal(x)

@@ -312,4 +312,43 @@ func Steal(cur FakeRealm, next address) { owner = next }
 			t.Fatalf("expected FakeRealm cur param to be treated as non-crossing, got %q", refs)
 		}
 	})
+
+	t.Run("R13_7_locSafetyGuard_nested_unbox_and_undefined_ident", func(t *testing.T) {
+		got1 := locSafetyGuard("unbox_Post(res0.Board_Meta).Post_v_Replies.anon_posts")
+		want1 := "res0 != null && perm(res0.Board_Meta) > none && unbox_Post(res0.Board_Meta).Post_v_Replies != null"
+		if got1 != want1 {
+			t.Fatalf("locSafetyGuard nested unbox:\ngot:  %q\nwant: %q", got1, want1)
+		}
+		got2 := locSafetyGuard("unbox_Proposal(r.ProposalRequest_v_filter.VoteRequest_Metadata).Proposal_v_executor.SafeExecutor_e")
+		want2 := "r.ProposalRequest_v_filter != null && perm(r.ProposalRequest_v_filter.VoteRequest_Metadata) > none && unbox_Proposal(r.ProposalRequest_v_filter.VoteRequest_Metadata).Proposal_v_executor != null"
+		if got2 != want2 {
+			t.Fatalf("locSafetyGuard deep unbox:\ngot:  %q\nwant: %q", got2, want2)
+		}
+		got3 := locSafetyGuard("a[0][1].Box_V")
+		want3 := "0 <= 0 && 0 < |a| && 0 <= 1 && 1 < |a[0]| && a[0][1] != null"
+		if got3 != want3 {
+			t.Fatalf("locSafetyGuard nested index:\ngot:  %q\nwant: %q", got3, want3)
+		}
+		got4 := locSafetyGuard("o.a.b")
+		want4 := "o != null && perm(o.a) > none && o.a != null"
+		if got4 != want4 {
+			t.Fatalf("locSafetyGuard ref chain:\ngot:  %q\nwant: %q", got4, want4)
+		}
+
+		dir := t.TempDir()
+		f := filepath.Join(dir, "undef.gno")
+		if err := os.WriteFile(f, []byte("package p\nfunc f(x int) int { return x }\nfunc g() int { return f(noSuchName) }\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		vpr, tr, err := translatePackage([]string{f}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if refs := strings.Join(tr.refusals(), "\n"); !strings.Contains(refs, "undefined identifier noSuchName") {
+			t.Fatalf("expected undefined identifier refusal, got %q", refs)
+		}
+		if faults := selfCheck(vpr); len(faults) > 0 {
+			t.Fatalf("selfCheck failed after refusing undefined ident: %v", faults)
+		}
+	})
 }

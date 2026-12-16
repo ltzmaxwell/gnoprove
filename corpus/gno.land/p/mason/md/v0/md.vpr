@@ -542,22 +542,6 @@ method MD_Bullet(m: Ref, point: Seq[Int])
   m.MD_elements := tmp11
 }
 
-method Link(text: Seq[Int], url: Seq[Int], title: Ref) returns (res0: Seq[Int])
-  requires acc(title.slice_arr) && acc(title.slice_off) && acc(title.slice_len) && acc(title.slice_cap)
-  requires title.slice_len >= 0 && title.slice_off >= 0 && title.slice_len <= title.slice_cap
-  ensures (acc(title.slice_arr) && acc(title.slice_off) && acc(title.slice_len) && acc(title.slice_cap) && title.slice_len == 0 ==> res0 == ((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(41)))
-  ensures (title.slice_len > 0 && aloc(title.slice_arr, title.slice_off + 0).elem_Str == Seq[Int]() ==> res0 == ((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(41)))
-  ensures (title.slice_len > 0 && aloc(title.slice_arr, title.slice_off + 0).elem_Str != Seq[Int]() ==> res0 == ((((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(32, 34)) ++ aloc(title.slice_arr, title.slice_off + 0).elem_Str) ++ Seq(34, 41)))
-{
-  inhale 0 <= title.slice_len && title.slice_len <= 9223372036854775807
-  if (((title.slice_len > 0) && (aloc(title.slice_arr, title.slice_off + 0).elem_Str != Seq[Int]()))) {
-    res0 := ((((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(32, 34)) ++ aloc(title.slice_arr, title.slice_off + 0).elem_Str) ++ Seq(34, 41))
-    goto ret_end
-  }
-  res0 := ((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(41))
-  label ret_end
-}
-
 method MD_Render(m: Ref) returns (res0: Seq[Int])
   requires acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap
   ensures acc(m.MD_elements) && acc(m.MD_elements.slice_arr) && acc(m.MD_elements.slice_off) && acc(m.MD_elements.slice_len) && acc(m.MD_elements.slice_cap) && m.MD_elements.slice_off >= 0 && 0 <= m.MD_elements.slice_len && m.MD_elements.slice_len <= m.MD_elements.slice_cap
@@ -566,3 +550,10 @@ method MD_Render(m: Ref) returns (res0: Seq[Int])
   tmp12 := strings_Join(m.MD_elements, Seq(10, 10))
   res0 := tmp12
 }
+
+// Link: not translated: its contract below is ASSUMED, not checked
+method Link(text: Seq[Int], url: Seq[Int], title: Ref)
+  returns (res0: Seq[Int])
+  requires acc(title.slice_arr) && acc(title.slice_off) && acc(title.slice_len) && acc(title.slice_cap)
+  ensures (title.slice_len > 0 && aloc(title.slice_arr, title.slice_off + 0).elem_Str == Seq[Int]() ==> res0 == ((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(41)))
+  ensures (title.slice_len > 0 && aloc(title.slice_arr, title.slice_off + 0).elem_Str != Seq[Int]() ==> res0 == ((((((Seq(91) ++ text) ++ Seq(93, 40)) ++ url) ++ Seq(32, 34)) ++ aloc(title.slice_arr, title.slice_off + 0).elem_Str) ++ Seq(34, 41)))

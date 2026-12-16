@@ -374,6 +374,11 @@ adt executionDef_v {
   executionDef_v_mk(executionDef_v_title: Seq[Int], executionDef_v_body: Seq[Int], executionDef_v_fn: Ref)
 }
 
+// anone1dd2c14d4faa59f, an anonymous struct, keyed by its fields
+adt anone1dd2c14d4faa59f_v {
+  anone1dd2c14d4faa59f_v_mk(anone1dd2c14d4faa59f_v_root: Ref, anone1dd2c14d4faa59f_v_size: Int, anone1dd2c14d4faa59f_v_fanout: Int)
+}
+
 // addrset_ReadonlySet, declared in another package
 adt addrset_ReadonlySet_v {
   addrset_ReadonlySet_v_mk(addrset_ReadonlySet_v_set: Ref)
@@ -548,9 +553,11 @@ method ReadonlyCommonDAO_Council(r: ReadonlyCommonDAO_v) returns (res0: Ref)
   var held1: Perm
   tmp0 := addrset_Set_Readonly(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
   slot_reentry()
-  held1 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held1) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held1)
+  held1 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council) : none)
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held1) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held1) }
   res0 := tmp0
 }
 
@@ -639,57 +646,91 @@ method ReadonlyCommonDAO_HasKind(r: ReadonlyCommonDAO_v, name: Seq[Int]) returns
   held13 := perm(tmp8.proposalStorage_storage)
   exhale acc(tmp8.proposalStorage_storage, held13) // a call with no contract can change this
   inhale acc(tmp8.proposalStorage_storage, held13)
-  held14 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held14) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held14)
-  held15 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held15) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held15)
-  held16 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held16) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held16)
-  held17 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held17) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held17)
-  held18 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held18) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held18)
-  held19 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held19) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held19)
-  held20 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held20) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held20)
-  held21 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held21) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held21)
-  held22 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held22) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held22)
-  held23 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held23) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held23)
-  held24 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held24) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held24)
-  held25 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held25) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held25)
-  held26 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held26) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held26)
-  held27 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held27) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held27)
-  held28 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held28) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held28)
-  held29 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held29) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held29)
-  held30 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held30) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held30)
+  held14 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals) : none)
+  held15 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr) : none)
+  held16 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children) : none)
+  held17 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council) : none)
+  held18 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted) : none)
+  held19 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description) : none)
+  held20 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing) : none)
+  held21 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals) : none)
+  held22 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID) : none)
+  held23 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id) : none)
+  held24 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds) : none)
+  held25 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals) : none)
+  held26 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name) : none)
+  held27 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent) : none)
+  held28 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing) : none)
+  held29 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose) : none)
+  held30 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen) : none)
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held30) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held29) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held28) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held27) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held26) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held25) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held24) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held23) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held22) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held21) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held20) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held19) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held18) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held17) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held16) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held15) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held14) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held14) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held15) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held16) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held17) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held18) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held19) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held20) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held21) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held22) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held23) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held24) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held25) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held26) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held27) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held28) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held29) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held30) }
   label opq_f31
   exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, old[opq_f31](perm(hr0.CommonDAO_activeProposals)))
@@ -898,57 +939,91 @@ method ReadonlyCommonDAO_KindNames(r: ReadonlyCommonDAO_v) returns (res0: Ref)
   held79 := perm(tmp74.proposalStorage_storage)
   exhale acc(tmp74.proposalStorage_storage, held79) // a call with no contract can change this
   inhale acc(tmp74.proposalStorage_storage, held79)
-  held80 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held80) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held80)
-  held81 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held81) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held81)
-  held82 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held82) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held82)
-  held83 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held83) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held83)
-  held84 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held84) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held84)
-  held85 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held85) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held85)
-  held86 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held86) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held86)
-  held87 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held87) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held87)
-  held88 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held88) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held88)
-  held89 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held89) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held89)
-  held90 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held90) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held90)
-  held91 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held91) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held91)
-  held92 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held92) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held92)
-  held93 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held93) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held93)
-  held94 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held94) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held94)
-  held95 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held95) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held95)
-  held96 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held96) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held96)
+  held80 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals) : none)
+  held81 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr) : none)
+  held82 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children) : none)
+  held83 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council) : none)
+  held84 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted) : none)
+  held85 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description) : none)
+  held86 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing) : none)
+  held87 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals) : none)
+  held88 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID) : none)
+  held89 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id) : none)
+  held90 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds) : none)
+  held91 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals) : none)
+  held92 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name) : none)
+  held93 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent) : none)
+  held94 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing) : none)
+  held95 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose) : none)
+  held96 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen) : none)
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held96) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held95) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held94) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held93) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held92) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held91) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held90) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held89) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held88) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held87) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held86) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held85) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held84) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held83) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held82) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held81) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held80) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held80) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held81) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held82) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held83) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held84) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held85) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held86) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held87) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held88) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held89) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held90) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held91) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held92) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held93) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held94) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held95) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held96) }
   label opq_f97
   exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, old[opq_f97](perm(hr0.CommonDAO_activeProposals)))
@@ -1153,9 +1228,11 @@ method ReadonlyCommonDAO_ChildrenCount(r: ReadonlyCommonDAO_v) returns (res0: In
     tmp143 := null
   }
   slot_reentry()
-  held144 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held144) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held144)
+  held144 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children) : none)
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held144) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held144) }
   label opq_f145
   exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, old[opq_f145](perm(hr0.CommonDAO_activeProposals)))
@@ -1386,57 +1463,91 @@ method ReadonlyCommonDAO_GetProposal(r: ReadonlyCommonDAO_v, proposalID: Int) re
   held202 := perm(tmp195.proposalStorage_storage)
   exhale acc(tmp195.proposalStorage_storage, held202) // a call with no contract can change this
   inhale acc(tmp195.proposalStorage_storage, held202)
-  held203 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held203) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held203)
-  held204 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held204) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held204)
-  held205 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held205) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held205)
-  held206 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held206) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held206)
-  held207 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held207) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held207)
-  held208 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held208) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held208)
-  held209 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held209) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held209)
-  held210 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held210) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held210)
-  held211 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held211) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held211)
-  held212 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held212) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held212)
-  held213 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held213) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held213)
-  held214 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held214) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held214)
-  held215 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held215) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held215)
-  held216 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held216) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held216)
-  held217 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held217) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held217)
-  held218 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held218) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held218)
-  held219 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held219) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held219)
+  held203 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals) : none)
+  held204 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr) : none)
+  held205 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_children) : none)
+  held206 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_council) : none)
+  held207 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted) : none)
+  held208 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_description) : none)
+  held209 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing) : none)
+  held210 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals) : none)
+  held211 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID) : none)
+  held212 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_id) : none)
+  held213 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds) : none)
+  held214 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals) : none)
+  held215 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_name) : none)
+  held216 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent) : none)
+  held217 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing) : none)
+  held218 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose) : none)
+  held219 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen) : none)
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held219) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held218) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held217) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held216) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held215) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held214) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held213) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held212) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held211) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held210) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held209) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held208) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held207) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held206) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held205) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held204) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held203) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held203) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_addr, held204) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_children, held205) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_council, held206) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_deleted, held207) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_description, held208) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_executing, held209) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held210) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_genID, held211) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_id, held212) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_kinds, held213) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_maxActiveProposals, held214) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_name, held215) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_parent, held216) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_proposing, held217) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_purpose, held218) }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_treasuryFrozen, held219) }
   label opq_f220
   exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
   inhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, old[opq_f220](perm(hr0.CommonDAO_activeProposals)))
@@ -1642,11 +1753,13 @@ method ReadonlyCommonDAO_ActiveProposalsSize(r: ReadonlyCommonDAO_v) returns (re
     tmp274 := null
   }
   slot_reentry()
-  held275 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held275) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held275)
+  held275 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals) : none)
   held276 := perm(tmp273.proposalStorage_storage)
   exhale acc(tmp273.proposalStorage_storage, held276) // a call through an interface can re-enter and change this
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held275) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_activeProposals, held275) }
   inhale acc(tmp273.proposalStorage_storage, held276)
   label opq_f277
   exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
@@ -1805,11 +1918,13 @@ method ReadonlyCommonDAO_FinishedProposalsSize(r: ReadonlyCommonDAO_v) returns (
     tmp317 := null
   }
   slot_reentry()
-  held318 := perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals)
-  exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held318) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held318)
+  held318 := (r.ReadonlyCommonDAO_v_dao != null ? perm(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals) : none)
   held319 := perm(tmp317.proposalStorage_storage)
   exhale acc(tmp317.proposalStorage_storage, held319) // a call through an interface can re-enter and change this
+  if (r.ReadonlyCommonDAO_v_dao != null) {
+    exhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held318) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyCommonDAO_v_dao != null) { inhale acc(r.ReadonlyCommonDAO_v_dao.CommonDAO_finishedProposals, held318) }
   inhale acc(tmp317.proposalStorage_storage, held319)
   label opq_f320
   exhale forall hr0: Ref :: { hr0.CommonDAO_activeProposals } acc(hr0.CommonDAO_activeProposals, perm(hr0.CommonDAO_activeProposals)) // opaque call: only private locals keep their facts
@@ -2019,18 +2134,26 @@ method ReadonlyProposal_Title(r: ReadonlyProposal_v) returns (res0: Seq[Int])
     tmp390 := null
   }
   slot_reentry()
-  held391 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held391) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held391)
-  held392 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held392) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held392)
-  held393 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held393) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held393)
-  held394 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held394) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held394)
+  held391 := (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null ? perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title) : none)
+  held392 := (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null ? perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body) : none)
+  held393 := (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null ? perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn) : none)
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held393) // a call with no contract can change this
+  }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held392) // a call with no contract can change this
+  }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held391) // a call with no contract can change this
+  }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held391) }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held392) }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held393) }
+  held394 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_definition) : none)
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held394) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held394) }
   held395 := perm(r.ReadonlyProposal_v_p.Proposal_id)
   exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held395) // opaque call: only private locals keep their facts
   inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held395)
@@ -2118,18 +2241,26 @@ method ReadonlyProposal_Body(r: ReadonlyProposal_v) returns (res0: Seq[Int])
     tmp411 := null
   }
   slot_reentry()
-  held412 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held412) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held412)
-  held413 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held413) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held413)
-  held414 := perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held414) // a call with no contract can change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held414)
-  held415 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held415) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held415)
+  held412 := (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null ? perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title) : none)
+  held413 := (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null ? perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body) : none)
+  held414 := (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null ? perm(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn) : none)
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held414) // a call with no contract can change this
+  }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held413) // a call with no contract can change this
+  }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held412) // a call with no contract can change this
+  }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_title, held412) }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_body, held413) }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && r.ReadonlyProposal_v_p.Proposal_definition != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_definition.executionDef_fn, held414) }
+  held415 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_definition) : none)
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held415) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held415) }
   held416 := perm(r.ReadonlyProposal_v_p.Proposal_id)
   exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held416) // opaque call: only private locals keep their facts
   inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held416)
@@ -2209,11 +2340,13 @@ method ReadonlyProposal_VotingRecord(r: ReadonlyProposal_v) returns (res0: Reado
     tmp431 := null
   }
   slot_reentry()
-  held432 := perm(r.ReadonlyProposal_v_p.Proposal_record)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held432) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held432)
+  held432 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_record) : none)
   held433 := perm(tmp431.VotingRecord_ReadonlyVotingRecord)
   exhale acc(tmp431.VotingRecord_ReadonlyVotingRecord, held433) // a call through an interface can re-enter and change this
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held432) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held432) }
   inhale acc(tmp431.VotingRecord_ReadonlyVotingRecord, held433)
   held434 := perm(r.ReadonlyProposal_v_p.Proposal_id)
   exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held434) // opaque call: only private locals keep their facts
@@ -2316,45 +2449,69 @@ method ReadonlyProposal_Electorate(r: ReadonlyProposal_v) returns (res0: Ref)
     tmp452 := null
   }
   slot_reentry()
-  held453 := perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title)
-  exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held453) // a call with no contract can change this
-  inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held453)
-  held454 := perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body)
-  exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held454) // a call with no contract can change this
-  inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held454)
-  held455 := perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn)
-  exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held455) // a call with no contract can change this
-  inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held455)
+  held453 := (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_id) > none && perm(r.ReadonlyProposal_v_p.Proposal_status) > none && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && perm(r.ReadonlyProposal_v_p.Proposal_creator) > none && perm(r.ReadonlyProposal_v_p.Proposal_record) > none && perm(r.ReadonlyProposal_v_p.Proposal_electorate) > none && perm(r.ReadonlyProposal_v_p.Proposal_statusReason) > none && perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline) > none && perm(r.ReadonlyProposal_v_p.Proposal_createdAt) > none && Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition != null ? perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title) : none)
+  held454 := (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_id) > none && perm(r.ReadonlyProposal_v_p.Proposal_status) > none && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && perm(r.ReadonlyProposal_v_p.Proposal_creator) > none && perm(r.ReadonlyProposal_v_p.Proposal_record) > none && perm(r.ReadonlyProposal_v_p.Proposal_electorate) > none && perm(r.ReadonlyProposal_v_p.Proposal_statusReason) > none && perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline) > none && perm(r.ReadonlyProposal_v_p.Proposal_createdAt) > none && Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition != null ? perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body) : none)
+  held455 := (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_id) > none && perm(r.ReadonlyProposal_v_p.Proposal_status) > none && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && perm(r.ReadonlyProposal_v_p.Proposal_creator) > none && perm(r.ReadonlyProposal_v_p.Proposal_record) > none && perm(r.ReadonlyProposal_v_p.Proposal_electorate) > none && perm(r.ReadonlyProposal_v_p.Proposal_statusReason) > none && perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline) > none && perm(r.ReadonlyProposal_v_p.Proposal_createdAt) > none && Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition != null ? perm(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn) : none)
   held456 := perm(tmp449.VotingRecord_ReadonlyVotingRecord)
   exhale acc(tmp449.VotingRecord_ReadonlyVotingRecord, held456) // a call with no contract can change this
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_id) > none && perm(r.ReadonlyProposal_v_p.Proposal_status) > none && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && perm(r.ReadonlyProposal_v_p.Proposal_creator) > none && perm(r.ReadonlyProposal_v_p.Proposal_record) > none && perm(r.ReadonlyProposal_v_p.Proposal_electorate) > none && perm(r.ReadonlyProposal_v_p.Proposal_statusReason) > none && perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline) > none && perm(r.ReadonlyProposal_v_p.Proposal_createdAt) > none && Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition != null) {
+    exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held455) // a call with no contract can change this
+  }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_id) > none && perm(r.ReadonlyProposal_v_p.Proposal_status) > none && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && perm(r.ReadonlyProposal_v_p.Proposal_creator) > none && perm(r.ReadonlyProposal_v_p.Proposal_record) > none && perm(r.ReadonlyProposal_v_p.Proposal_electorate) > none && perm(r.ReadonlyProposal_v_p.Proposal_statusReason) > none && perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline) > none && perm(r.ReadonlyProposal_v_p.Proposal_createdAt) > none && Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition != null) {
+    exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held454) // a call with no contract can change this
+  }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_id) > none && perm(r.ReadonlyProposal_v_p.Proposal_status) > none && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && perm(r.ReadonlyProposal_v_p.Proposal_creator) > none && perm(r.ReadonlyProposal_v_p.Proposal_record) > none && perm(r.ReadonlyProposal_v_p.Proposal_electorate) > none && perm(r.ReadonlyProposal_v_p.Proposal_statusReason) > none && perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline) > none && perm(r.ReadonlyProposal_v_p.Proposal_createdAt) > none && Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition != null) {
+    exhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held453) // a call with no contract can change this
+  }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_id) > none && perm(r.ReadonlyProposal_v_p.Proposal_status) > none && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && perm(r.ReadonlyProposal_v_p.Proposal_creator) > none && perm(r.ReadonlyProposal_v_p.Proposal_record) > none && perm(r.ReadonlyProposal_v_p.Proposal_electorate) > none && perm(r.ReadonlyProposal_v_p.Proposal_statusReason) > none && perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline) > none && perm(r.ReadonlyProposal_v_p.Proposal_createdAt) > none && Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition != null) { inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_title, held453) }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_id) > none && perm(r.ReadonlyProposal_v_p.Proposal_status) > none && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && perm(r.ReadonlyProposal_v_p.Proposal_creator) > none && perm(r.ReadonlyProposal_v_p.Proposal_record) > none && perm(r.ReadonlyProposal_v_p.Proposal_electorate) > none && perm(r.ReadonlyProposal_v_p.Proposal_statusReason) > none && perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline) > none && perm(r.ReadonlyProposal_v_p.Proposal_createdAt) > none && Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition != null) { inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_body, held454) }
+  if (r.ReadonlyProposal_v_p != null && perm(r.ReadonlyProposal_v_p.Proposal_id) > none && perm(r.ReadonlyProposal_v_p.Proposal_status) > none && perm(r.ReadonlyProposal_v_p.Proposal_definition) > none && perm(r.ReadonlyProposal_v_p.Proposal_creator) > none && perm(r.ReadonlyProposal_v_p.Proposal_record) > none && perm(r.ReadonlyProposal_v_p.Proposal_electorate) > none && perm(r.ReadonlyProposal_v_p.Proposal_statusReason) > none && perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline) > none && perm(r.ReadonlyProposal_v_p.Proposal_createdAt) > none && Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition != null) { inhale acc(Proposal_v_mk(r.ReadonlyProposal_v_p.Proposal_id, r.ReadonlyProposal_v_p.Proposal_status, r.ReadonlyProposal_v_p.Proposal_definition, r.ReadonlyProposal_v_p.Proposal_creator, r.ReadonlyProposal_v_p.Proposal_record, r.ReadonlyProposal_v_p.Proposal_electorate, r.ReadonlyProposal_v_p.Proposal_statusReason, r.ReadonlyProposal_v_p.Proposal_votingDeadline, r.ReadonlyProposal_v_p.Proposal_createdAt).Proposal_v_definition.executionDef_fn, held455) }
   inhale acc(tmp449.VotingRecord_ReadonlyVotingRecord, held456)
-  held457 := perm(r.ReadonlyProposal_v_p.Proposal_createdAt)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held457) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held457)
-  held458 := perm(r.ReadonlyProposal_v_p.Proposal_creator)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held458) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held458)
-  held459 := perm(r.ReadonlyProposal_v_p.Proposal_definition)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held459) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held459)
-  held460 := perm(r.ReadonlyProposal_v_p.Proposal_electorate)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held460) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held460)
-  held461 := perm(r.ReadonlyProposal_v_p.Proposal_id)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held461) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held461)
-  held462 := perm(r.ReadonlyProposal_v_p.Proposal_record)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held462) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held462)
-  held463 := perm(r.ReadonlyProposal_v_p.Proposal_status)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held463) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held463)
-  held464 := perm(r.ReadonlyProposal_v_p.Proposal_statusReason)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held464) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held464)
-  held465 := perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline)
-  exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held465) // a call through an interface can re-enter and change this
-  inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held465)
+  held457 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_createdAt) : none)
+  held458 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_creator) : none)
+  held459 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_definition) : none)
+  held460 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_electorate) : none)
+  held461 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_id) : none)
+  held462 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_record) : none)
+  held463 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_status) : none)
+  held464 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_statusReason) : none)
+  held465 := (r.ReadonlyProposal_v_p != null ? perm(r.ReadonlyProposal_v_p.Proposal_votingDeadline) : none)
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held465) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held464) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_status, held463) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_record, held462) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_id, held461) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held460) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held459) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held458) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) {
+    exhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held457) // a call through an interface can re-enter and change this
+  }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_createdAt, held457) }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_creator, held458) }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_definition, held459) }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_electorate, held460) }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_id, held461) }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_record, held462) }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_status, held463) }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_statusReason, held464) }
+  if (r.ReadonlyProposal_v_p != null) { inhale acc(r.ReadonlyProposal_v_p.Proposal_votingDeadline, held465) }
   held466 := perm(res0.addrset_ReadonlySet_set)
   exhale acc(res0.addrset_ReadonlySet_set, held466) // opaque call: only private locals keep their facts
   inhale acc(res0.addrset_ReadonlySet_set, held466)

@@ -167,9 +167,9 @@ func (s *Swap) Claim(_ int, rlm realm, preimage string) {
 	require(!s.refunded, "already refunded")
 	require(rlm.Previous().Address() == s.recipient, "unauthorized")
 
-	// @ (three lines left out: the sha256 preimage check slices a local
-	// @ array, `hashlock[:]`, which gnoprove refuses; it guards nothing
-	// @ the invariant is about)
+	// (three lines left out: the sha256 preimage check slices a local
+	// array, `hashlock[:]`, which gnoprove refuses; it guards nothing
+	// the invariant is about)
 
 	s.claimed = true
 	s.sendFn(cross(rlm), s.recipient)

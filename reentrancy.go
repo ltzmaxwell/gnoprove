@@ -1845,50 +1845,219 @@ func hasADTOrIndexLoc(locs []string) bool {
 	return false
 }
 
-// locSafetyGuard builds well-formedness guards for a nested/ADT/indexed heap
-// location (e.g. `o.outerVal_in.Wrap_v_B.Box_V`, `w.Wrap_v_B.Box_V`, or
-// `arr[0].Box_V`): ensures intermediate heap fields have perm > none, Seq indices
-// are in bounds, and the final receiver is non-null.
-func locSafetyGuard(loc string) string {
-	dot := strings.LastIndex(loc, ".")
-	if dot <= 0 {
-		return ""
+// splitTopDot splits s on '.' at parenthesis/bracket depth 0.
+func splitTopDot(s string) []string {
+	var parts []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			if depth > 0 {
+				depth--
+			}
+		case '.':
+			if depth == 0 {
+				parts = append(parts, s[start:i])
+				start = i + 1
+			}
+		}
 	}
-	recv := loc[:dot]
-	if recv == "globals()" || isIdent(recv) {
-		return ""
+	parts = append(parts, s[start:])
+	return parts
+}
+
+// splitTopComma splits s on ',' at parenthesis/bracket depth 0.
+func splitTopComma(s string) []string {
+	var parts []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				parts = append(parts, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
+		}
 	}
-	var conds []string
+	parts = append(parts, strings.TrimSpace(s[start:]))
+	return parts
+}
+
+// parseIndexedSeg splits `head[i][j]` into head and top-level index strings.
+func parseIndexedSeg(seg string) (string, []string) {
+	first := -1
+	pdepth := 0
+	for i := 0; i < len(seg); i++ {
+		switch seg[i] {
+		case '(':
+			pdepth++
+		case ')':
+			if pdepth > 0 {
+				pdepth--
+			}
+		case '[':
+			if pdepth == 0 {
+				first = i
+			}
+		}
+		if first >= 0 {
+			break
+		}
+	}
+	if first < 0 || !strings.HasSuffix(seg, "]") {
+		return seg, nil
+	}
+	head := seg[:first]
+	var idxs []string
+	i := first
+	for i < len(seg) && seg[i] == '[' {
+		depth := 0
+		end := -1
+		for j := i; j < len(seg); j++ {
+			switch seg[j] {
+			case '[', '(':
+				depth++
+			case ']', ')':
+				depth--
+				if depth == 0 && seg[j] == ']' {
+					end = j
+				}
+			}
+			if end >= 0 {
+				break
+			}
+		}
+		if end < 0 {
+			return seg, nil
+		}
+		idxs = append(idxs, seg[i+1:end])
+		i = end + 1
+	}
+	if i != len(seg) {
+		return seg, nil
+	}
+	return head, idxs
+}
+
+// isHeapFieldAccess reports whether expr's outermost depth-0 access is a heap field
+// (not an ADT `_v_` destructor and not an index).
+func isHeapFieldAccess(expr string) bool {
+	parts := splitTopDot(expr)
+	if len(parts) < 2 {
+		return false
+	}
+	last := parts[len(parts)-1]
+	return !strings.Contains(last, "_v_") && !strings.Contains(last, "[")
+}
+
+// guardLocExpr appends well-formedness guards for expr (intermediate perm > none,
+// Ref != null before heap-field deref, and Seq index bounds) to conds.
+func guardLocExpr(expr string, needPerm, needNonNull bool, conds *[]string, seen map[string]bool) {
+	add := func(c string) {
+		if c != "" && !seen[c] {
+			seen[c] = true
+			*conds = append(*conds, c)
+		}
+	}
+	parts := splitTopDot(expr)
 	var cur strings.Builder
-	parts := strings.Split(recv, ".")
 	for idx, seg := range parts {
 		if idx > 0 {
 			cur.WriteByte('.')
 		}
-		if br := strings.IndexByte(seg, '['); br >= 0 && strings.HasSuffix(seg, "]") {
-			base := cur.String() + seg[:br]
-			idxStr := seg[br+1 : len(seg)-1]
-			if idx > 0 && !strings.Contains(seg[:br], "_v_") {
-				conds = append(conds, "perm("+base+") > none")
+		// Check for a top-level call head such as `unbox_T(inner)` or `aloc(a, i)`.
+		if idx == 0 && strings.HasSuffix(seg, ")") {
+			if lp := strings.IndexByte(seg, '('); lp > 0 {
+				inner := strings.TrimSpace(seg[lp+1 : len(seg)-1])
+				if inner != "" {
+					for _, arg := range splitTopComma(inner) {
+						if strings.ContainsAny(arg, ".[") {
+							guardLocExpr(arg, isHeapFieldAccess(arg), false, conds, seen)
+						}
+					}
+				}
+				cur.WriteString(seg)
+				if seg != "globals()" && !strings.HasPrefix(seg, "aloc(") && !strings.HasSuffix(seg, "()") {
+					if idx+1 < len(parts) {
+						nextHead, _ := parseIndexedSeg(parts[idx+1])
+						if !strings.Contains(nextHead, "_v_") {
+							add(seg + " != null")
+						}
+					}
+				}
+				continue
 			}
-			conds = append(conds, "0 <= "+idxStr+" && "+idxStr+" < |"+base+"|")
+		}
+		head, idxs := parseIndexedSeg(seg)
+		if len(idxs) > 0 {
+			base := cur.String() + head
+			if idx > 0 && !strings.Contains(head, "_v_") {
+				add("perm(" + base + ") > none")
+			}
+			for _, idxStr := range idxs {
+				add("0 <= " + idxStr + " && " + idxStr + " < |" + base + "|")
+				base = base + "[" + idxStr + "]"
+			}
 			cur.WriteString(seg)
+			if idx+1 < len(parts) {
+				nextHead, _ := parseIndexedSeg(parts[idx+1])
+				if !strings.Contains(nextHead, "_v_") {
+					add(cur.String() + " != null")
+				}
+			}
 			continue
 		}
 		cur.WriteString(seg)
 		if idx == 0 {
 			if seg != "globals()" && !strings.HasSuffix(seg, "()") {
-				// Root local might be null only if it is a Ref; if followed by an
-				// ADT destructor (`w.Wrap_v_B`), `w` is an ADT (not Ref), so skip `!= null`.
-				if idx+1 < len(parts) && !strings.Contains(parts[idx+1], "_v_") {
-					conds = append(conds, seg+" != null")
+				if idx+1 < len(parts) {
+					nextHead, _ := parseIndexedSeg(parts[idx+1])
+					if !strings.Contains(nextHead, "_v_") {
+						add(seg + " != null")
+					}
 				}
 			}
-		} else if !strings.Contains(seg, "_v_") {
-			conds = append(conds, "perm("+cur.String()+") > none")
+		} else {
+			if !strings.Contains(seg, "_v_") && (idx < len(parts)-1 || needPerm) {
+				add("perm(" + cur.String() + ") > none")
+			}
+			if idx+1 < len(parts) {
+				nextHead, _ := parseIndexedSeg(parts[idx+1])
+				if !strings.Contains(nextHead, "_v_") {
+					add(cur.String() + " != null")
+				}
+			}
 		}
 	}
-	conds = append(conds, recv+" != null")
+	if needNonNull {
+		add(expr + " != null")
+	}
+}
+
+// locSafetyGuard builds well-formedness guards for a nested/ADT/indexed heap
+// location (e.g. `o.outerVal_in.Wrap_v_B.Box_V`, `w.Wrap_v_B.Box_V`, or
+// `arr[0].Box_V`): ensures intermediate heap fields have perm > none, Seq indices
+// are in bounds, and the final receiver is non-null.
+func locSafetyGuard(loc string) string {
+	parts := splitTopDot(loc)
+	if len(parts) < 2 {
+		return ""
+	}
+	recv := strings.Join(parts[:len(parts)-1], ".")
+	if recv == "globals()" || isIdent(recv) {
+		return ""
+	}
+	var conds []string
+	seen := map[string]bool{}
+	guardLocExpr(recv, isHeapFieldAccess(recv), true, &conds, seen)
 	return strings.Join(conds, " && ")
 }
 

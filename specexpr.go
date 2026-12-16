@@ -625,7 +625,7 @@ func (s *specTrans) exprHasResource(e ast.Expr) bool {
 					return s.exprHasResource(x.Args[1])
 				}
 				return false
-			case "acc", "owns", "reads", "ownsAll", "readsAll", "validTree", "readTree", "ClosureEnv":
+			case "acc", "accAll", "owns", "reads", "ownsAll", "readsAll", "validTree", "readTree", "ClosureEnv":
 				return true
 			case "implies":
 				if len(x.Args) == 2 {

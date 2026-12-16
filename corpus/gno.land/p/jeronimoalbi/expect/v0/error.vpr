@@ -469,6 +469,11 @@ adt testingT_v {
   testingT_v_mk(testingT_v_buf: Ref)
 }
 
+// anon9e468ac07e8e8f6a, an anonymous struct, keyed by its fields
+adt anon9e468ac07e8e8f6a_v {
+  anon9e468ac07e8e8f6a_v_mk(anon9e468ac07e8e8f6a_v_t: Ref, anon9e468ac07e8e8f6a_v_negated: Bool, anon9e468ac07e8e8f6a_v_prefix: Seq[Int])
+}
+
 // MessageChecker, declared in another package
 adt MessageChecker_v {
   MessageChecker_v_mk(MessageChecker_v_ctx: Context_v, MessageChecker_v_msg: Seq[Int], MessageChecker_v_msgType: Seq[Int])
@@ -792,9 +797,11 @@ method ErrorChecker_WithError(c: ErrorChecker_v, err: Ref)
   tmp28 := unbox_testingT(c.ErrorChecker_v_ctx.Context_v_t).testingT_v_buf
   tmp26 := Context_T(c.ErrorChecker_v_ctx)
   slot_reentry()
-  held29 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held29) // a call with no contract can change this
-  inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held29)
+  held29 := (c.ErrorChecker_v_ctx.Context_v_t != null ? perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  if (c.ErrorChecker_v_ctx.Context_v_t != null) {
+    exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held29) // a call with no contract can change this
+  }
+  if (c.ErrorChecker_v_ctx.Context_v_t != null) { inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held29) }
   held30 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held30) // opaque call: only private locals keep their facts
   inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held30)
@@ -833,9 +840,11 @@ method ErrorChecker_WithError(c: ErrorChecker_v, err: Ref)
       tmp39 := unbox_testingT(tmp36.Context_v_t).testingT_v_buf
       Context_Fail_3(tmp36, strLit_9d8fb69820ddf03b(), boxStr(tmp37))
       slot_reentry()
-      held40 := perm(tmp36.Context_v_t.testingT_buf)
-      exhale acc(tmp36.Context_v_t.testingT_buf, held40) // a call with no contract can change this
-      inhale acc(tmp36.Context_v_t.testingT_buf, held40)
+      held40 := (tmp36.Context_v_t != null ? perm(tmp36.Context_v_t.testingT_buf) : none)
+      if (tmp36.Context_v_t != null) {
+        exhale acc(tmp36.Context_v_t.testingT_buf, held40) // a call with no contract can change this
+      }
+      if (tmp36.Context_v_t != null) { inhale acc(tmp36.Context_v_t.testingT_buf, held40) }
       held41 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
       exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held41) // opaque call: only private locals keep their facts
       inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held41)
@@ -866,9 +875,11 @@ method ErrorChecker_WithError(c: ErrorChecker_v, err: Ref)
   tmp63 := unbox_testingT(tmp44.Context_v_t).testingT_v_buf
   tmp61 := Context_CheckExpectation(tmp44, tmp46, tmp60)
   slot_reentry()
-  held64 := perm(tmp44.Context_v_t.testingT_buf)
-  exhale acc(tmp44.Context_v_t.testingT_buf, held64) // a call with no contract can change this
-  inhale acc(tmp44.Context_v_t.testingT_buf, held64)
+  held64 := (tmp44.Context_v_t != null ? perm(tmp44.Context_v_t.testingT_buf) : none)
+  if (tmp44.Context_v_t != null) {
+    exhale acc(tmp44.Context_v_t.testingT_buf, held64) // a call with no contract can change this
+  }
+  if (tmp44.Context_v_t != null) { inhale acc(tmp44.Context_v_t.testingT_buf, held64) }
   held65 := perm(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held65) // opaque call: only private locals keep their facts
   inhale acc(c.ErrorChecker_v_ctx.Context_v_t.testingT_buf, held65)
@@ -913,9 +924,11 @@ method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
   tmp49 := unbox_testingT(ctx.Context_v_t).testingT_v_buf
   tmp47 := Context_IsNegated(ctx)
   slot_reentry()
-  held50 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held50) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held50)
+  held50 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  if (ctx.Context_v_t != null) {
+    exhale acc(ctx.Context_v_t.testingT_buf, held50) // a call with no contract can change this
+  }
+  if (ctx.Context_v_t != null) { inhale acc(ctx.Context_v_t.testingT_buf, held50) }
   held51 := perm(ctx.Context_v_t.testingT_buf)
   exhale acc(ctx.Context_v_t.testingT_buf, held51) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.testingT_buf, held51)

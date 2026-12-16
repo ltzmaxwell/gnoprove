@@ -376,7 +376,7 @@ method main(cur: Ref)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   imm := tmp2
-  assert rlm(imm) == 1 // write check: a /p/ call may write its argument imm: the VM rejects a write to another realm's object
+  assert rlm(imm) == (gp != null ? rlm(gp) : 1) // write check: a /p/ call may write its argument imm: the VM rejects a write to another realm's object
   launderpkg_Object_UseAnyMutator(gp, imm, boxN_gno_X2Eland_p_demo_tests_launderattack_v0__EvilAnyMutator(0))
   slot_reentry()
   held4 := perm(gp.launderpkg_Immutable_Field)
