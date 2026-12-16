@@ -244,8 +244,8 @@ func TestResolverInnermost(t *testing.T) {
 		runs = append(runs, []string{"", f})
 	}
 	for _, r := range runs {
-		_, tr, err := cachedTranslate(r[0], r[1])
-		if err != nil || tr.pt == nil || tr.ti == nil {
+		tr, res := sweepTranslate(r[0], r[1])
+		if res.err != nil || tr.pt == nil || tr.ti == nil {
 			continue
 		}
 		w := &ptWalk{t: tr, p: newPointsTo(), fn: "fn:x"}
