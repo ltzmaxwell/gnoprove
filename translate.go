@@ -451,7 +451,7 @@ type translator struct {
 	fieldSel       map[string]bool
 	collide        map[string]string
 	assumeObj      map[string][]*types.Func
-	assumePkgPath  map[string]string       // Viper name -> canonical import path required by module binding
+	assumePkgPath  map[string][]string     // Viper name -> canonical import path(s) required by module binding
 	composeModPath map[string]string       // module name -> COMPOSE-IMPORT path
 	ghostParams    map[string][]types.Type // ghost/pure callable name -> parameter Go types
 	pureRetWidth   map[string]string       // Viper pure function name -> Go int width ("U64", "I8", ...)

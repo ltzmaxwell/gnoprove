@@ -1144,15 +1144,135 @@ func splitTopLevel(s string) []string {
 }
 
 var (
-	reBodyHead = regexp.MustCompile(`(?m)^(?:unique\s+)?(method|function|predicate|adt|domain|field)\s+([A-Za-z_$][\w$]*)`)
-	reBinder   = regexp.MustCompile(`\b([A-Za-z_$][\w$]*):\s+[A-Za-z]|\blet\s+([A-Za-z_$][\w$]*)\s*==`)
-	reBaseUse  = regexp.MustCompile(`(?:^|[^\w.$])([A-Za-z_$][\w$]*)\.[A-Za-z_$]`)
-	reTarget   = regexp.MustCompile(`(?m)^\s*([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*:=`)
+	reBodyHead     = regexp.MustCompile(`(?m)^(?:unique\s+)?(method|function|predicate|adt|domain|field)\s+([A-Za-z_$][\w$]*)`)
+	reLocalVarDecl = regexp.MustCompile(`(?m)^\s*var\s+([A-Za-z_$][\w$]*)\s*:`)
+	reParamDecl = regexp.MustCompile(`\b([A-Za-z_$][\w$]*)\s*:\s*[A-Za-z]`)
+	reBaseUse   = regexp.MustCompile(`(?:^|[^\w.$])([A-Za-z_$][\w$]*)\.[A-Za-z_$]`)
+	reTarget    = regexp.MustCompile(`(?m)^\s*([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*:=`)
 )
 
+// viperBoundScope records a quantifier (`forall`/`exists`) or `let` binding
+// valid strictly within [start, end) byte offsets of a Viper expression/chunk.
+type viperBoundScope struct {
+	start, end int
+	names      map[string]bool
+}
+
+// findViperScopedBinders scans text left-to-right and returns the exact byte
+// spans where quantifier (`forall`/`exists`) and `let x ==` binders are in
+// scope (each bounded by its enclosing parenthesis depth, or end of line/text
+// when at top level).
+func findViperScopedBinders(text string) []viperBoundScope {
+	isWord := func(b byte) bool {
+		return b == '_' || b == '$' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+	}
+	type openScope struct {
+		depth int
+		idx   int
+	}
+	var scopes []viperBoundScope
+	var stack []openScope
+	depth := 0
+	for i := 0; i < len(text); {
+		c := text[i]
+		if c == '(' {
+			depth++
+			i++
+			continue
+		}
+		if c == ')' {
+			if depth > 0 {
+				depth--
+			}
+			for len(stack) > 0 && stack[len(stack)-1].depth > depth {
+				top := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				scopes[top.idx].end = i
+			}
+			i++
+			continue
+		}
+		if c == '\n' && depth == 0 {
+			// A top-level (unparenthesized) quantifier spans indented
+			// continuation lines (e.g. `requires forall k: Ref :: ...\n  acc(k.F)`),
+			// and ends at the next clause/statement/brace or blank line.
+			next := text[i+1:]
+			if nl := strings.IndexByte(next, '\n'); nl >= 0 {
+				next = next[:nl]
+			}
+			tr := strings.TrimSpace(next)
+			endsTop := tr == "" || tr == "{" || tr == "}"
+			if !endsTop {
+				for _, kw := range []string{"requires ", "ensures ", "invariant ", "decreases", "var ", "assert ", "assume ", "inhale ", "exhale ", "fold ", "unfold ", "label ", "if ", "while ", "method ", "function ", "predicate "} {
+					if strings.HasPrefix(tr, kw) {
+						endsTop = true
+						break
+					}
+				}
+			}
+			if endsTop {
+				for len(stack) > 0 && stack[len(stack)-1].depth == 0 {
+					top := stack[len(stack)-1]
+					stack = stack[:len(stack)-1]
+					scopes[top.idx].end = i
+				}
+			}
+			i++
+			continue
+		}
+		if (c == 'f' || c == 'e' || c == 'l') && (i == 0 || !isWord(text[i-1])) {
+			for _, kw := range []string{"forall", "exists"} {
+				if strings.HasPrefix(text[i:], kw) && (i+len(kw) == len(text) || !isWord(text[i+len(kw)])) {
+					colon := strings.Index(text[i+len(kw):], "::")
+					if colon >= 0 {
+						hdr := text[i+len(kw) : i+len(kw)+colon]
+						names := map[string]bool{}
+						for _, bm := range reParamDecl.FindAllStringSubmatch(hdr, -1) {
+							names[bm[1]] = true
+						}
+						if len(names) > 0 {
+							idx := len(scopes)
+							scopes = append(scopes, viperBoundScope{start: i, end: len(text), names: names})
+							stack = append(stack, openScope{depth: depth, idx: idx})
+						}
+						i = i + len(kw) + colon + 2
+						goto nextChar
+					}
+				}
+			}
+			if strings.HasPrefix(text[i:], "let") && (i+3 == len(text) || !isWord(text[i+3])) {
+				rest := text[i+3:]
+				if eq := strings.Index(rest, "=="); eq >= 0 {
+					vname := strings.TrimSpace(rest[:eq])
+					if vname != "" && !strings.ContainsAny(vname, " \t\n()[]{}") {
+						idx := len(scopes)
+						scopes = append(scopes, viperBoundScope{start: i, end: len(text), names: map[string]bool{vname: true}})
+						stack = append(stack, openScope{depth: depth, idx: idx})
+					}
+					i = i + 3 + eq + 2
+					goto nextChar
+				}
+			}
+		}
+		i++
+	nextChar:
+	}
+	return scopes
+}
+
+func isScopedBoundAt(scopes []viperBoundScope, name string, pos int) bool {
+	for _, sc := range scopes {
+		if pos >= sc.start && pos < sc.end && sc.names[name] {
+			return true
+		}
+	}
+	return false
+}
+
 // undeclaredLocals names an identifier a method or function body reads a
-// field of, or assigns, that neither its signature nor a binder declares:
-// an addressed local's cell written before anything allocated it.
+// field of, or assigns, that neither its signature nor a binder in scope
+// declares: an addressed local's cell written before anything allocated it,
+// or a quantifier variable leaked outside its quantifier body.
 func undeclaredLocals(vpr string) []string {
 	src := reComment.ReplaceAllString(vpr, "")
 	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
@@ -1172,29 +1292,52 @@ func undeclaredLocals(vpr string) []string {
 		}
 		body := src[m[0]:end]
 		declared := map[string]bool{"result": true}
-		for _, d := range reBinder.FindAllStringSubmatch(body, -1) {
-			declared[d[1]+d[2]] = true
+		// Collect signature parameters and returns (all header lines before
+		// requires/ensures/decreases/`{`), body `var x: T` declarations, and
+		// `label L` declarations as method-wide. Quantifier (`forall`/`exists`)
+		// and `let` binders are scoped strictly to their enclosing expression.
+		var sigHdr strings.Builder
+		for _, ln := range strings.Split(body, "\n") {
+			tr := strings.TrimSpace(ln)
+			if strings.HasPrefix(tr, "requires ") || strings.HasPrefix(tr, "ensures ") ||
+				strings.HasPrefix(tr, "decreases") || strings.HasPrefix(tr, "{") {
+				break
+			}
+			sigHdr.WriteString(ln)
+			sigHdr.WriteByte('\n')
+		}
+		for _, d := range reParamDecl.FindAllStringSubmatch(sigHdr.String(), -1) {
+			declared[d[1]] = true
+		}
+		for _, d := range reLocalVarDecl.FindAllStringSubmatch(body, -1) {
+			declared[d[1]] = true
 		}
 		for _, lm := range reLabelDecl.FindAllStringSubmatch(body, -1) {
 			declared[lm[1]] = true
 		}
-		var used []string
-		for _, u := range reBaseUse.FindAllStringSubmatch(body, -1) {
-			used = append(used, u[1])
-		}
-		for _, u := range reTarget.FindAllStringSubmatch(body, -1) {
-			for _, n := range strings.Split(u[1], ",") {
-				used = append(used, strings.TrimSpace(n))
-			}
-		}
-		for _, line := range reContract.FindAllString(body, -1) {
-			used = append(used, contractNames(line, global)...)
-		}
+		scopes := findViperScopedBinders(body)
 		seen := map[string]bool{}
-		for _, u := range used {
+		report := func(u string) {
 			if !declared[u] && !seen[u] {
 				seen[u] = true
 				out = append(out, src[m[4]:m[5]]+" uses "+u)
+			}
+		}
+		for _, u := range reBaseUse.FindAllStringSubmatchIndex(body, -1) {
+			name := body[u[2]:u[3]]
+			if !isScopedBoundAt(scopes, name, u[2]) {
+				report(name)
+			}
+		}
+		for _, u := range reTarget.FindAllStringSubmatch(body, -1) {
+			for _, n := range strings.Split(u[1], ",") {
+				report(strings.TrimSpace(n))
+			}
+		}
+		for _, loc := range reContract.FindAllStringIndex(body, -1) {
+			line := body[loc[0]:loc[1]]
+			for _, u := range scopedContractNames(line, global) {
+				report(u)
 			}
 		}
 	}
@@ -1208,9 +1351,10 @@ var (
 	reSpecWord = regexp.MustCompile(`[A-Za-z_$][\w$]*`)
 )
 
-// contractNames lists the bare names a contract line reads: not a field
-// (after '.'), a call (before '('), a builtin or a top-level declaration.
-func contractNames(line string, global map[string]bool) []string {
+// scopedContractNames lists bare free names a contract line reads outside any
+// enclosing quantifier (`forall`/`exists`) or `let` binder scope.
+func scopedContractNames(line string, global map[string]bool) []string {
+	scopes := findViperScopedBinders(line)
 	var out []string
 	for _, m := range reSpecWord.FindAllStringIndex(line, -1) {
 		w := line[m[0]:m[1]]
@@ -1218,6 +1362,9 @@ func contractNames(line string, global map[string]bool) []string {
 		after := strings.TrimLeft(line[m[1]:], " \t")
 		if viperBuiltin[w] || global[w] || strings.HasSuffix(before, ".") || strings.HasPrefix(after, "(") ||
 			(m[0] > 0 && line[m[0]-1] >= '0' && line[m[0]-1] <= '9') {
+			continue
+		}
+		if isScopedBoundAt(scopes, w, m[0]) {
 			continue
 		}
 		out = append(out, w)

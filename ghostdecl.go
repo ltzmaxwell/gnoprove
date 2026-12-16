@@ -868,14 +868,14 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	// The Go object the contract is written for: a contract must bind to it,
 	// never to the mangled Viper string alone (T235r2 B).
 	var fnObj *types.Func
-	var wantPath string
+	var wantPaths []string
 	if pkgName, fn, dotted := strings.Cut(bare, "."); dotted {
 		name = ident(pkgName + "_" + fn)
-		wantPath = t.moduleExpectedPkgPath(pkgName)
+		wantPaths = t.moduleExpectedPkgPaths(pkgName)
 		if t.ti != nil && t.ti.pkg != nil {
 			for _, imp := range t.ti.pkg.Imports() {
-				if wantPath != "" {
-					if imp.Path() != wantPath {
+				if len(wantPaths) > 0 {
+					if !slices.Contains(wantPaths, imp.Path()) {
 						continue
 					}
 				} else if imp.Name() != pkgName {
@@ -897,9 +897,9 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 			return t.ghostError(src, "unknown receiver type "+recvType)
 		}
 		if rpkg, _, dotted := strings.Cut(strings.TrimPrefix(recvType, "*"), "."); dotted {
-			wantPath = t.moduleExpectedPkgPath(rpkg)
+			wantPaths = t.moduleExpectedPkgPaths(rpkg)
 		} else if t.composeModPath[t.specModule] != "" {
-			wantPath = t.composeModPath[t.specModule]
+			wantPaths = []string{t.composeModPath[t.specModule]}
 		}
 		// Named exactly as a call site names it, so the stub is replaced
 		// rather than duplicated. The method's own receiver decides that
@@ -908,7 +908,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		recv := t.typeNameOf(deref(owner))
 		if obj, _, _ := types.LookupFieldOrMethod(owner, true, t.ti.pkg, bare); obj != nil {
 			if f, isFunc := obj.(*types.Func); isFunc {
-				if wantPath == "" || f.Pkg() == nil || f.Pkg().Path() == wantPath {
+				if len(wantPaths) == 0 || f.Pkg() == nil || slices.Contains(wantPaths, f.Pkg().Path()) {
 					fnObj = f
 				}
 				if sig, isSig := f.Type().(*types.Signature); isSig && sig.Recv() != nil {
@@ -1064,11 +1064,11 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	// the verdict can say which assumed contracts an oracle tests on
 	// the VM and which nothing checks.
 	t.declared[name] = true
-	if wantPath != "" {
+	if len(wantPaths) > 0 {
 		if t.assumePkgPath == nil {
-			t.assumePkgPath = map[string]string{}
+			t.assumePkgPath = map[string][]string{}
 		}
-		t.assumePkgPath[name] = wantPath
+		t.assumePkgPath[name] = wantPaths
 	}
 	if fnObj != nil {
 		if t.assumeObj == nil {

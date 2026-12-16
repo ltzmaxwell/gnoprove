@@ -930,8 +930,21 @@ func (t *translator) annotationsAbove(line int) []string {
 		clause := strings.TrimSpace(rest)
 		t.used[i] = true
 		// A `use` clause is file-scoped and already consumed; it is not
-		// part of the contract it happens to sit above.
+		// part of the contract it happens to sit above. Never allow trailing
+		// continuation lines to jump across a `use` directive onto an earlier clause.
 		if _, ok := parseUse(clause); ok {
+			if len(raw) > 0 && !opensClause(raw[0]) {
+				if t.nopanicBad == nil {
+					t.nopanicBad = map[int]bool{}
+				}
+				if !t.nopanicBad[line] {
+					t.nopanicBad[line] = true
+					t.errs = append(t.errs, fmt.Sprintf("%d: unexpected continuation line %q after `use` directive", i+1, raw[0]))
+				}
+				for len(raw) > 0 && !opensClause(raw[0]) {
+					raw = raw[1:]
+				}
+			}
 			continue
 		}
 		// The nopanic marker is not a clause: the encoding must not move.
@@ -958,6 +971,24 @@ func (t *translator) annotationsAbove(line int) []string {
 					raw = raw[1:]
 				}
 				info.cond, info.isIf = cond, true
+			} else if len(raw) > 0 && !opensClause(raw[0]) {
+				// Bare `// @ nopanic` takes no continuation lines; refuse so a
+				// trailing `// @ && P` can never attach to a clause above it
+				// while other parsers attach it to `nopanic`.
+				if t.nopanicBad == nil {
+					t.nopanicBad = map[int]bool{}
+				}
+				if !t.nopanicBad[line] {
+					t.nopanicBad[line] = true
+					name := "this declaration"
+					if m := declNameRe.FindStringSubmatch(t.lines[line-1]); m != nil {
+						name = m[1]
+					}
+					t.errs = append(t.errs, fmt.Sprintf("%d: unexpected continuation line %q after bare `nopanic` in %s", i+1, raw[0], name))
+				}
+				for len(raw) > 0 && !opensClause(raw[0]) {
+					raw = raw[1:]
+				}
 			}
 			t.nopanicIf[line] = info
 			t.nopanicAt[line] = true
@@ -976,12 +1007,18 @@ func (t *translator) annotationsAbove(line int) []string {
 				}
 				t.errs = append(t.errs, fmt.Sprintf("%d: nopanic if: the word %q after nopanic in %s is unsupported", line, word, name))
 			}
+			for len(raw) > 0 && !opensClause(raw[0]) {
+				raw = raw[1:]
+			}
 			continue
 		}
 		// A margin-level invariant or rule is package-/type-scoped, already read
 		// by realmInvariants/packageRules; an indented invariant is a loop's.
 		if (strings.HasPrefix(clause, "invariant ") || strings.HasPrefix(clause, "rule ")) &&
 			!strings.HasPrefix(t.lines[i], " ") && !strings.HasPrefix(t.lines[i], "\t") {
+			for len(raw) > 0 && !opensClause(raw[0]) {
+				raw = raw[1:]
+			}
 			continue
 		}
 		raw = append([]string{clause}, raw...)
@@ -2808,15 +2845,31 @@ func authorClauses(lines []string, line int) []string {
 		first--
 	}
 	var out []string
+	skipCont := false
 	for _, l := range lines[first : line-1] {
 		c := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "// @"))
-		if _, ok := parseUse(c); ok || c == "" {
+		if c == "" {
 			continue
 		}
-		if len(out) > 0 && !opensClause(c) {
-			out[len(out)-1] += " " + c
+		if _, ok := parseUse(c); ok {
+			skipCont = true
 			continue
 		}
+		if (strings.HasPrefix(c, "invariant ") || strings.HasPrefix(c, "rule ")) &&
+			!strings.HasPrefix(l, " ") && !strings.HasPrefix(l, "\t") {
+			skipCont = true
+			continue
+		}
+		if !opensClause(c) {
+			if skipCont {
+				continue
+			}
+			if len(out) > 0 {
+				out[len(out)-1] += " " + c
+				continue
+			}
+		}
+		skipCont = false
 		out = append(out, c)
 	}
 	return out

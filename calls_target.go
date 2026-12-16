@@ -136,9 +136,9 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 					} else if t.declared[canon] && !t.noContract[canon] {
 						name = canon
 					}
-					if wantPath := t.assumePkgPath[name]; wantPath != "" && obj.Pkg().Path() != wantPath {
+					if wantPaths := t.assumePkgPath[name]; len(wantPaths) > 0 && !slices.Contains(wantPaths, obj.Pkg().Path()) {
 						t.errorf(call.GetSpan(), "%s resolves to %q, which conflicts with the contract for %s bound to %q",
-							callText(call.Func), obj.Pkg().Path(), name, wantPath)
+							callText(call.Func), obj.Pkg().Path(), name, strings.Join(wantPaths, " / "))
 						return "", nil, false
 					}
 					if owners := t.assumeObj[name]; len(owners) > 0 && !slices.ContainsFunc(owners, func(o *types.Func) bool {
@@ -171,9 +171,9 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			}
 			name = methodName(recv, string(fn.Sel))
 			if m := t.ti.methodOf(fn.GetSpan(), string(fn.Sel)); m != nil && m.Pkg() != nil {
-				if wantPath := t.assumePkgPath[name]; wantPath != "" && m.Pkg().Path() != wantPath {
+				if wantPaths := t.assumePkgPath[name]; len(wantPaths) > 0 && !slices.Contains(wantPaths, m.Pkg().Path()) {
 					t.errorf(call.GetSpan(), "%s resolves to %q, which conflicts with the contract for %s bound to %q",
-						callText(call.Func), m.Pkg().Path(), name, wantPath)
+						callText(call.Func), m.Pkg().Path(), name, strings.Join(wantPaths, " / "))
 					return "", nil, false
 				}
 				if owners := t.assumeObj[name]; len(owners) > 0 && !slices.ContainsFunc(owners, func(o *types.Func) bool {
@@ -230,9 +230,9 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			}
 			name = methodName(recv, string(fn.Sel))
 			if m := t.ti.methodOf(fn.GetSpan(), string(fn.Sel)); m != nil && m.Pkg() != nil {
-				if wantPath := t.assumePkgPath[name]; wantPath != "" && m.Pkg().Path() != wantPath {
+				if wantPaths := t.assumePkgPath[name]; len(wantPaths) > 0 && !slices.Contains(wantPaths, m.Pkg().Path()) {
 					t.errorf(call.GetSpan(), "%s resolves to %q, which conflicts with the contract for %s bound to %q",
-						callText(call.Func), m.Pkg().Path(), name, wantPath)
+						callText(call.Func), m.Pkg().Path(), name, strings.Join(wantPaths, " / "))
 					return "", nil, false
 				}
 				if owners := t.assumeObj[name]; len(owners) > 0 && !slices.ContainsFunc(owners, func(o *types.Func) bool {

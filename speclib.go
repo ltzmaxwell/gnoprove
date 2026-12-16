@@ -496,42 +496,104 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 	return decls, errs
 }
 
-// shippedStdPkgPath maps a short package name used inside shipped `std/*` or
-// `chain/*` modules to its canonical Gno standard-library import path.
-func shippedStdPkgPath(pkgName string) string {
+// shippedPkgPaths maps a short package name used inside a shipped `speclib/`
+// module to its canonical Gno import path(s). Every shipped module declaring
+// `assume [pure] func` over an external package MUST resolve here so a
+// malicious package sharing the short name (e.g. `gno.land/p/evil/bech32`)
+// can never hijack a shipped oracle-tested contract.
+func shippedPkgPaths(module, pkgName string) []string {
 	switch pkgName {
 	case "errors", "strings", "strconv", "bytes", "time", "html", "regexp", "sort", "math", "chain":
-		return pkgName
+		return []string{pkgName}
 	case "bits":
-		return "math/bits"
+		return []string{"math/bits"}
+	case "overflow":
+		return []string{"math/overflow"}
+	case "url":
+		return []string{"net/url"}
+	case "bech32":
+		return []string{"crypto/bech32"}
 	case "banker":
-		return "chain/banker"
+		return []string{"chain/banker"}
 	case "runtime":
-		return "chain/runtime"
+		return []string{"chain/runtime"}
 	case "unsafe":
-		return "chain/runtime/unsafe"
+		return []string{"chain/runtime/unsafe"}
 	case "params":
-		return "chain/params"
+		return []string{"chain/params"}
 	case "markdown":
-		return "chain/markdown"
+		return []string{"chain/markdown"}
+	case "addrset":
+		return []string{"gno.land/p/nt/addrset/v0", "gno.land/p/moul/addrset/v0"}
+	case "avl":
+		return []string{"gno.land/p/nt/avl/v0"}
+	case "blog":
+		return []string{"gno.land/p/gnoland/blog/v0"}
+	case "bptree":
+		return []string{"gno.land/p/nt/bptree/v0"}
+	case "cford32":
+		return []string{"gno.land/p/nt/cford32/v0"}
+	case "coinsort":
+		return []string{"gno.land/p/leon/coinsort/v0"}
+	case "commondao":
+		return []string{"gno.land/p/nt/commondao/v0"}
+	case "ctg":
+		return []string{"gno.land/p/leon/ctg/v0"}
+	case "dao":
+		return []string{"gno.land/r/gov/dao"}
+	case "fifo":
+		return []string{"gno.land/p/moul/fifo/v0"}
+	case "fqname":
+		return []string{"gno.land/p/nt/fqname/v0"}
+	case "grc20":
+		return []string{"gno.land/p/nt/grc20/v0"}
+	case "grc20reg":
+		return []string{"gno.land/r/nt/grc20reg/v0"}
+	case "grc721":
+		return []string{"gno.land/p/nt/grc721/v0"}
+	case "md":
+		if module == "md/mason" {
+			return []string{"gno.land/p/mason/md/v0"}
+		}
+		return []string{"gno.land/p/moul/md/v0"}
+	case "mdtable":
+		return []string{"gno.land/p/moul/mdtable/v0"}
+	case "mux":
+		return []string{"gno.land/p/nt/mux/v0"}
+	case "ownable":
+		return []string{"gno.land/p/nt/ownable/v0"}
+	case "realmpath":
+		return []string{"gno.land/p/moul/realmpath/v0"}
+	case "rotree":
+		return []string{"gno.land/p/nt/avl/rotree/v0"}
+	case "sanitize":
+		return []string{"gno.land/p/nt/markdown/sanitize/v0"}
+	case "seqid":
+		return []string{"gno.land/p/nt/seqid/v0"}
+	case "txlink":
+		return []string{"gno.land/p/moul/txlink/v0"}
+	case "uint256":
+		return []string{"gno.land/p/onbloc/uint256/v0"}
+	case "users":
+		return []string{"gno.land/r/sys/users"}
 	}
-	return ""
+	return nil
 }
 
-// moduleExpectedPkgPath returns the canonical import path that an assumed
+// moduleExpectedPkgPaths returns the canonical import path(s) that an assumed
 // declaration for pkgName inside the currently active spec module must bind to,
-// or "" when no canonical path constraint applies.
-func (t *translator) moduleExpectedPkgPath(pkgName string) string {
+// or nil when no canonical path constraint applies.
+func (t *translator) moduleExpectedPkgPaths(pkgName string) []string {
 	if t.specModule == "" {
-		return ""
+		return nil
 	}
 	if p := t.composeModPath[t.specModule]; p != "" {
-		return p
+		return []string{p}
 	}
 	if !t.userSpecModules[t.specModule] {
-		return shippedStdPkgPath(pkgName)
+		return shippedPkgPaths(t.specModule, pkgName)
 	}
-	return ""
+	return nil
 }
 
 // composeSpecBinding extracts `// COMPOSE-IMPORT: <path>` and

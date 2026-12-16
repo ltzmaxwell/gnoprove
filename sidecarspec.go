@@ -298,10 +298,16 @@ func collectRawSpecAbove(lines []string, line int, skipMarginInv, allowCommented
 		}
 		clause := strings.TrimSpace(rest)
 		if _, ok := parseUse(clause); ok {
+			for len(raw) > 0 && !opensClause(raw[0].text) {
+				raw = raw[1:]
+			}
 			continue
 		}
 		if skipMarginInv && (strings.HasPrefix(clause, "invariant ") || strings.HasPrefix(clause, "rule ")) &&
 			!strings.HasPrefix(lines[i], " ") && !strings.HasPrefix(lines[i], "\t") {
+			for len(raw) > 0 && !opensClause(raw[0].text) {
+				raw = raw[1:]
+			}
 			continue
 		}
 		raw = append([]rawLine{{text: clause, idx: i}}, raw...)

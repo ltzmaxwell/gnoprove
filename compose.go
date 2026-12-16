@@ -360,6 +360,16 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 					enss = append(enss, ensR)
 					continue
 				}
+				// Malformed `nopanic` with trailing tokens (not `nopanic` or
+				// `nopanic if ...`) must fail closed rather than silently
+				// dropping a continuation line.
+				if strings.HasPrefix(cl, "nopanic") && cl != "nopanic" {
+					cond, isIf := strings.CutPrefix(cl, "nopanic if")
+					if !isIf || (cond != "" && cond[0] != ' ' && cond[0] != '\t' && cond[0] != '(') {
+						droppedReq = true
+						continue
+					}
+				}
 			}
 			// Never keep postconditions after dropping an unexportable
 			// precondition: weakening `requires` without weakening `ensures`
@@ -465,22 +475,79 @@ func isReservedResultName(name string) bool {
 	return false
 }
 
+// parseExportQuantBinders parses binder variable names from a Gno spec
+// quantifier header starting right after `forall`/`exists` up to `::`
+// (e.g. `g string ::`, `i, j int ::`, `k: Int ::`), returning the bound
+// names and the index right after `::` (or -1 if malformed).
+func parseExportQuantBinders(clause string, pos int) (map[string]bool, int) {
+	colon := strings.Index(clause[pos:], "::")
+	if colon < 0 {
+		return nil, -1
+	}
+	hdr := clause[pos : pos+colon]
+	names := map[string]bool{}
+	// Split header on commas, handling both `x, y int` and `x int, y string`
+	// and Viper-style `x: Int, y: Seq[Int]`.
+	isIdent := func(s string) bool {
+		if s == "" {
+			return false
+		}
+		for i := 0; i < len(s); i++ {
+			b := s[i]
+			ok := b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (i > 0 && b >= '0' && b <= '9')
+			if !ok {
+				return false
+			}
+		}
+		return true
+	}
+	for _, part := range strings.Split(hdr, ",") {
+		p := strings.TrimSpace(part)
+		if p == "" {
+			continue
+		}
+		if lhs, _, hasColon := strings.Cut(p, ":"); hasColon {
+			w := strings.TrimSpace(lhs)
+			if isIdent(w) {
+				names[w] = true
+			}
+			continue
+		}
+		fields := strings.Fields(p)
+		if len(fields) > 0 && isIdent(fields[0]) {
+			names[fields[0]] = true
+		}
+	}
+	return names, pos + colon + 2
+}
+
 // rewriteExportedClause rewrites named returns (and res0/resN) in an exported
 // contract clause to canonical `assume func` result names (`result` / `resultN`),
 // renames any parameters colliding with result names, and rejects any clause
 // referencing package-private vars/consts, local ghosts, unused shipped names,
-// or unbound identifiers.
+// or unbound identifiers. Quantifier-bound variables are scoped strictly to
+// their enclosing quantifier expression.
 func rewriteExportedClause(clause string, isEns bool, nRes int, retRename, paramRename map[string]string, paramNames, pkgVars, localGhosts, usedShipped map[string]bool) (string, bool) {
 	clause = strings.TrimSpace(clause)
 	if clause == "" {
 		return "", false
 	}
-	// Collect quantifier-bound variable names (`forall x T ::`, `exists x T ::`).
-	qBound := map[string]bool{}
-	for _, m := range reExportQuant.FindAllStringSubmatch(clause, -1) {
-		qBound[m[1]] = true
-	}
 	shipped := shippedModuleNames()
+
+	type quantScope struct {
+		depth int
+		names map[string]bool
+	}
+	var qStack []quantScope
+	isQBound := func(w string) bool {
+		for k := len(qStack) - 1; k >= 0; k-- {
+			if qStack[k].names[w] {
+				return true
+			}
+		}
+		return false
+	}
+	parenDepth := 0
 
 	var out strings.Builder
 	isIdentStart := func(b byte) bool {
@@ -509,6 +576,23 @@ func rewriteExportedClause(clause string, isEns bool, nRes int, retRename, param
 					break
 				}
 			}
+			continue
+		}
+		if c == '(' {
+			parenDepth++
+			out.WriteByte(c)
+			i++
+			continue
+		}
+		if c == ')' {
+			if parenDepth > 0 {
+				parenDepth--
+			}
+			for len(qStack) > 0 && qStack[len(qStack)-1].depth > parenDepth {
+				qStack = qStack[:len(qStack)-1]
+			}
+			out.WriteByte(c)
+			i++
 			continue
 		}
 		if !isIdentStart(c) {
@@ -544,6 +628,14 @@ func rewriteExportedClause(clause string, isEns bool, nRes int, retRename, param
 			i = j
 			continue
 		}
+		if (w == "forall" || w == "exists") && !nextParen {
+			if names, afterColon := parseExportQuantBinders(clause, j); afterColon > j {
+				qStack = append(qStack, quantScope{depth: parenDepth, names: names})
+				out.WriteString(clause[i:afterColon])
+				i = afterColon
+				continue
+			}
+		}
 		if nextParen {
 			if exportAllowedCall[w] {
 				out.WriteString(w)
@@ -561,8 +653,14 @@ func rewriteExportedClause(clause string, isEns bool, nRes int, retRename, param
 			// shipped name), or unused shipped symbol is not safe to export.
 			return "", false
 		}
+		// Quantifier binders shadow parameters and globals within their scope.
+		if isQBound(w) {
+			out.WriteString(w)
+			i = j
+			continue
+		}
 		// Free identifier: check parameters (applying paramRename for C-01),
-		// quantifier binders, return names, and built-in spec words.
+		// return names, and built-in spec words.
 		if paramNames[w] {
 			if repl := paramRename[w]; repl != "" {
 				out.WriteString(repl)
@@ -572,7 +670,7 @@ func rewriteExportedClause(clause string, isEns bool, nRes int, retRename, param
 			i = j
 			continue
 		}
-		if qBound[w] || exportAllowedIdent[w] {
+		if exportAllowedIdent[w] {
 			out.WriteString(w)
 			i = j
 			continue
