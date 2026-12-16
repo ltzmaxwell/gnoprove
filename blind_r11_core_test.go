@@ -419,7 +419,7 @@ func Get() int { return g }
 
 type S struct { x int; y int }
 
-// @ ensures result0.x == 7 && result0.y == 9 && result1 == true
+// @ ensures result.x == 7 && result.y == 9 && result2 == true
 func makeS() (S, bool) {
 	return S{x: 7, y: 9}, true
 }
