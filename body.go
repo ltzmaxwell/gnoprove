@@ -620,25 +620,28 @@ func (t *translator) assignedParams(fd *gnolang.FuncDecl) []string {
 // or the struct value (or array) a field or element write rebuilds; ""
 // when the write goes through a reference instead.
 func (t *translator) assignedRoot(l gnolang.Expr) string {
+	// Keep 1D slice/map `s[i] = e` top-level behavior for assignedParams
+	// while recursing strictly through value containers (arrays/structs)
+	// for nested targets like `a[0][0] = e`, `a[0].V = e`, `v.a[0][0] = e`.
+	if ix, ok := l.(*gnolang.IndexExpr); ok {
+		if n, ok := ix.X.(*gnolang.NameExpr); ok {
+			return string(n.Name)
+		}
+	}
+	return t.assignedValueRoot(l)
+}
+
+func (t *translator) assignedValueRoot(l gnolang.Expr) string {
 	switch target := l.(type) {
 	case *gnolang.NameExpr:
 		return string(target.Name)
 	case *gnolang.IndexExpr:
-		if n, ok := target.X.(*gnolang.NameExpr); ok {
-			return string(n.Name)
-		} else if n, ok := rootExpr(target).(*gnolang.NameExpr); ok &&
-			isStructValue(t.ti.at(n.GetSpan())) {
-			return string(n.Name) // `v.a[i] = e` rebuilds v
+		if t.ti != nil && isArrayType(t.ti.at(target.X.GetSpan())) {
+			return t.assignedValueRoot(target.X)
 		}
 	case *gnolang.SelectorExpr:
-		// `v.f = e` assigns to v only when v is a struct value;
-		// through a pointer it writes to the heap instead. The
-		// chain matters as much as the first hop: `c.ctx.n = e`
-		// rebuilds c, and the parameter is assigned even though
-		// its name is nowhere on the left.
-		if n, ok := rootExpr(target).(*gnolang.NameExpr); ok &&
-			isStructValue(t.ti.at(n.GetSpan())) {
-			return string(n.Name)
+		if t.ti != nil && isStructValue(t.ti.at(target.X.GetSpan())) {
+			return t.assignedValueRoot(target.X)
 		}
 	}
 	return ""
@@ -1150,11 +1153,31 @@ func (t *translator) rebuildValue(sel *gnolang.SelectorExpr, rhs string, pre *[]
 	}
 	value = fmt.Sprintf("%s(%s)", ctorName(owner), strings.Join(args, ", "))
 
-	// The base is itself a field of a value: that one has to be rebuilt too.
+	// The base is itself a field of a value or an array element: rebuild outward.
 	if inner, ok := sel.X.(*gnolang.SelectorExpr); ok && isStructValue(t.ti.at(inner.X.GetSpan())) {
 		return t.rebuildValue(inner, value, pre, indent)
 	}
+	if ix, ok := sel.X.(*gnolang.IndexExpr); ok && t.isArrayExpr(ix.X) {
+		return t.rebuildArray(ix, value, pre, indent)
+	}
 	return base, value
+}
+
+func (t *translator) rebuildArray(ix *gnolang.IndexExpr, elemVal string, pre *[]string, indent string) (target, value string) {
+	if t.nopanicOn() {
+		t.nopanicRefuse(ix.GetSpan(), "index")
+		return "", ""
+	}
+	arr := t.expr(ix.X, pre, indent)
+	idx := t.expr(ix.Index, pre, indent)
+	updated := fmt.Sprintf("%s[%s := %s]", arr, idx, elemVal)
+	if inner, ok := ix.X.(*gnolang.IndexExpr); ok && t.isArrayExpr(inner.X) {
+		return t.rebuildArray(inner, updated, pre, indent)
+	}
+	if sel, ok := ix.X.(*gnolang.SelectorExpr); ok && isStructValue(nonNil(t.ti.at(sel.X.GetSpan()))) && !t.boxedBase(sel) {
+		return t.rebuildValue(sel, updated, pre, indent)
+	}
+	return arr, updated
 }
 
 // pointeeStruct names the struct an expression points at, or "" when it is

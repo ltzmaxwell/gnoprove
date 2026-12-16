@@ -1192,13 +1192,20 @@ func (t *translator) basicBox(typ types.Type) string {
 	if d := t.extern["boxnamed "+name]; d != "" && !strings.HasPrefix(d, "// a "+key+" seen") {
 		name = "X" + strings.TrimPrefix(nilBoxName(nilBoxTypeString(typ)), "nilBox_")
 	}
+	tag := t.tagOf(key)
+	if vt != "Flt" && tag > 0 {
+		if t.refEqTags == nil {
+			t.refEqTags = map[int]bool{}
+		}
+		t.refEqTags[tag] = true
+	}
 	if k := "boxnamed " + name; t.extern[k] == "" {
 		t.extern[k] = fmt.Sprintf(`// a %s seen as an interface: injective, and tagged %s alone, not as its underlying type
 domain BoxNamed_%s {
   function boxN_%s(v: %s): Ref
   axiom { forall v: %s :: {boxN_%s(v)} %s(boxN_%s(v)) == v && typeOf(boxN_%s(v)) == %d }
 }
-`, key, key, name, name, vt, vt, name, unbox, name, name, t.tagOf(key))
+`, key, key, name, name, vt, vt, name, unbox, name, name, tag)
 		t.externOrder = append(t.externOrder, k)
 	}
 	return "boxN_" + name

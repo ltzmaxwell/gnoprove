@@ -1300,36 +1300,81 @@ func badAssignTargets(vpr string) []string {
 	}
 	var out []string
 	seen := map[string]bool{}
+	var curMethod string
+	var formals map[string]bool
+	inBody := false
+	depth := 0
 	for _, line := range strings.Split(src, "\n") {
 		tr := strings.TrimSpace(line)
-		idx := strings.Index(tr, ":=")
-		if idx <= 0 {
-			continue
-		}
-		lhs := strings.TrimSpace(tr[:idx])
-		if lhs == "" || strings.HasPrefix(lhs, "var ") || strings.HasPrefix(lhs, "//") {
-			continue
-		}
-		for _, part := range strings.Split(lhs, ",") {
-			p := strings.TrimSpace(part)
-			if p == "" {
-				continue
-			}
-			// Sequence/map bracket index on LHS (e.g. `a[0] := ...`) is illegal Viper.
-			if strings.HasSuffix(p, "]") {
-				if !seen[p] {
-					seen[p] = true
-					out = append(out, p)
+		if depth == 0 && strings.HasPrefix(tr, "method ") {
+			curMethod = ""
+			formals = nil
+			inBody = false
+			if lp := strings.IndexByte(tr, '('); lp > len("method ") {
+				curMethod = strings.TrimSpace(tr[len("method "):lp])
+				if rp, ok := closeParenOK(tr, lp+1); ok && rp > lp+1 {
+					formals = map[string]bool{}
+					for _, param := range splitTopLevel(tr[lp+1 : rp-1]) {
+						if col := strings.IndexByte(param, ':'); col > 0 {
+							pname := strings.TrimSpace(param[:col])
+							if pname != "" {
+								formals[pname] = true
+							}
+						}
+					}
 				}
-				continue
 			}
-			// ADT destructor on LHS (e.g. `s.S_v_x := ...`) is illegal Viper.
-			if dot := strings.LastIndexByte(p, '.'); dot >= 0 {
-				f := strings.TrimSpace(p[dot+1:])
-				if adtDtors[f] && !seen[p] {
-					seen[p] = true
-					out = append(out, p)
+		} else if depth == 0 && (strings.HasPrefix(tr, "function ") || strings.HasPrefix(tr, "predicate ") || strings.HasPrefix(tr, "domain ") || strings.HasPrefix(tr, "adt ")) {
+			curMethod = ""
+			formals = nil
+			inBody = false
+		}
+		if curMethod != "" && strings.Contains(tr, "{") {
+			inBody = true
+		}
+		if idx := strings.Index(tr, ":="); idx > 0 {
+			lhs := strings.TrimSpace(tr[:idx])
+			if lhs != "" && !strings.HasPrefix(lhs, "var ") && !strings.HasPrefix(lhs, "//") {
+				for _, part := range strings.Split(lhs, ",") {
+					p := strings.TrimSpace(part)
+					if p == "" {
+						continue
+					}
+					// Sequence/map bracket index on LHS (e.g. `a[0] := ...`) is illegal Viper.
+					if strings.HasSuffix(p, "]") {
+						if !seen[p] {
+							seen[p] = true
+							out = append(out, p)
+						}
+						continue
+					}
+					// ADT destructor on LHS (e.g. `s.S_v_x := ...`) is illegal Viper.
+					if dot := strings.LastIndexByte(p, '.'); dot >= 0 {
+						f := strings.TrimSpace(p[dot+1:])
+						if adtDtors[f] && !seen[p] {
+							seen[p] = true
+							out = append(out, p)
+						}
+						continue
+					}
+					// Bare assignment to an immutable method formal parameter is illegal Viper.
+					if inBody && formals[p] {
+						key := curMethod + "." + p + " (immutable formal parameter)"
+						if !seen[key] {
+							seen[key] = true
+							out = append(out, key)
+						}
+					}
 				}
+			}
+		}
+		depth += strings.Count(tr, "{") - strings.Count(tr, "}")
+		if depth <= 0 {
+			depth = 0
+			if inBody {
+				curMethod = ""
+				formals = nil
+				inBody = false
 			}
 		}
 	}

@@ -29,16 +29,16 @@ assume func (t *avl.Tree) Get(key string) any
   nopanic if t != nil
   requires acc(MapTree(t), 1/4)
   ensures  acc(MapTree(t), 1/4)
-  ensures  result == stored(t, key)
+  ensures  same(result, stored(t, key))
 
 assume func (t *avl.Tree) Set(key string, value any) bool
   nopanic if t != nil
   requires acc(MapTree(t))
   requires value != nil
   ensures  acc(MapTree(t))
-  ensures  stored(t, key) == old(value)
-  ensures  forall k string :: {stored(t, k)} k != key ==> stored(t, k) == old(stored(t, k))
-  ensures  forall v any :: {countOf(t, v)} v != nil ==> countOf(t, v) == old(countOf(t, v)) - ite(old(stored(t, key)) == v, 1, 0) + ite(old(value) == v, 1, 0)
+  ensures  same(stored(t, key), old(value))
+  ensures  forall k string :: {stored(t, k)} k != key ==> same(stored(t, k), old(stored(t, k)))
+  ensures  forall v any :: {countOf(t, v)} v != nil ==> countOf(t, v) == old(countOf(t, v)) - ite(same(old(stored(t, key)), v), 1, 0) + ite(same(old(value), v), 1, 0)
   ensures  result == (old(stored(t, key)) != nil)
 
 assume func (t *avl.Tree) Remove(key string) (any, bool)
@@ -46,9 +46,9 @@ assume func (t *avl.Tree) Remove(key string) (any, bool)
   requires acc(MapTree(t))
   ensures  acc(MapTree(t))
   ensures  stored(t, key) == nil
-  ensures  forall k string :: {stored(t, k)} k != key ==> stored(t, k) == old(stored(t, k))
-  ensures  forall v any :: {countOf(t, v)} v != nil ==> countOf(t, v) == old(countOf(t, v)) - ite(old(stored(t, key)) == v, 1, 0)
-  ensures  result0 == old(stored(t, key)) && result1 == (old(stored(t, key)) != nil)
+  ensures  forall k string :: {stored(t, k)} k != key ==> same(stored(t, k), old(stored(t, k)))
+  ensures  forall v any :: {countOf(t, v)} v != nil ==> countOf(t, v) == old(countOf(t, v)) - ite(same(old(stored(t, key)), v), 1, 0)
+  ensures  same(result0, old(stored(t, key))) && result1 == (old(stored(t, key)) != nil)
 
 assume func (t *avl.Tree) Has(key string) bool
   nopanic if t != nil

@@ -425,9 +425,28 @@ func (t *translator) viperType(expr gnolang.Expr) string {
 			t.errorf(expr.GetSpan(), "unsupported struct value type")
 			return "Ref"
 		}
-		if _, isArr := typ.Underlying().(*types.Array); isArr && !t.valueRecv &&
-			t.refuseShared(expr.GetSpan(), typ) {
-			return "Ref"
+		if arr, isArr := typ.Underlying().(*types.Array); isArr {
+			if !t.valueRecv && t.refuseShared(expr.GetSpan(), typ) {
+				return "Ref"
+			}
+			for e := arr.Elem(); ; {
+				if isStructValue(e) {
+					if name := structNameOfGo(e); t.hasHeapArray(name) {
+						t.errorf(expr.GetSpan(),
+							"%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies", name)
+						return "Ref"
+					}
+					break
+				}
+				if sub, ok := e.Underlying().(*types.Array); ok {
+					e = sub.Elem()
+					continue
+				}
+				break
+			}
+			if v := t.viperOf(typ); v != "" {
+				return v
+			}
 		}
 		if v := viperTypeOfGo(typ); v != "" {
 			return v

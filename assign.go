@@ -178,7 +178,17 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		}
 		t.bankerCallAssert(name, args, call, &pre, indent)
 		targets := make([]string, 0, len(x.Lhs))
-		var updates []string
+		type mvSlot struct {
+			direct bool
+			target string
+			typ    string
+			goTyp  types.Type
+			update string
+		}
+		slots := make([]mvSlot, len(x.Lhs))
+		hasUpdate := false
+		seenDirect := map[string]bool{}
+		hasDupDirect := false
 		var stagingTmps []string
 		declared := t.resultTypes[name]
 		for li, l := range x.Lhs {
@@ -206,8 +216,12 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			// a[i] is not a location: catch the result in a local and
 			// update the array after the call, as `a := a[i := tmp]`.
 			if ix, ok := l.(*gnolang.IndexExpr); ok && t.isArrayExpr(ix.X) {
-				arr := t.expr(ix.X, &pre, indent)
-				idx := t.expr(ix.Index, &pre, indent)
+				if t.refuseChainCoinsMutation(l) {
+					return ""
+				}
+				if x.Op != gnolang.DEFINE {
+					t.noteGlobalWriteTo(l)
+				}
 				tmp := t.fresh(typ)
 				t.declare(&b, indent, tmp, typ)
 				if gt := t.ti.at(l.GetSpan()); gt != nil {
@@ -215,8 +229,17 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				}
 				stagingTmps = append(stagingTmps, tmp)
 				targets = append(targets, tmp)
-				updates = append(updates,
-					fmt.Sprintf("%s%s := %s[%s := %s]\n", indent, arr, arr, idx, tmp))
+				var u string
+				if t.nestedArrayTarget(ix) {
+					var uPre []string
+					u = t.setNestedElement(ix, tmp, &uPre, indent)
+				} else {
+					arr := t.expr(ix.X, &pre, indent)
+					idx := t.expr(ix.Index, &pre, indent)
+					u = t.setArrayElement(ix, arr, idx, tmp, indent)
+				}
+				slots[li] = mvSlot{update: u}
+				hasUpdate = true
 				continue
 			}
 			// A sliced local array: catch the value, then fill its buffer.
@@ -232,7 +255,8 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				// `a, x := f()` with a already in scope assigns into its buffer.
 				fresh := x.Op == gnolang.DEFINE && !t.ti.redefines(l.GetSpan())
 				t.defineBoxedArr(&u, indent, string(l.(*gnolang.NameExpr).Name), ba, tmp, fresh)
-				updates = append(updates, u.String())
+				slots[li] = mvSlot{update: u.String()}
+				hasUpdate = true
 				continue
 			}
 			// An addressed struct is a heap object: catch the value, then
@@ -266,7 +290,8 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					} else {
 						t.boxCopy(&u, indent, string(n.Name), tmp)
 					}
-					updates = append(updates, u.String())
+					slots[li] = mvSlot{update: u.String()}
+					hasUpdate = true
 					continue
 				}
 			}
@@ -287,7 +312,8 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				if !ok {
 					return ""
 				}
-				updates = append(updates, strings.Join(writes, "\n")+"\n")
+				slots[li] = mvSlot{update: strings.Join(writes, "\n") + "\n"}
+				hasUpdate = true
 				continue
 			}
 			// *p, err = f() on a struct pointer: catch the returned struct value
@@ -321,7 +347,8 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 					if !ok {
 						return ""
 					}
-					updates = append(updates, strings.Join(writes, "\n")+"\n")
+					slots[li] = mvSlot{update: strings.Join(writes, "\n") + "\n"}
+					hasUpdate = true
 					continue
 				}
 			}
@@ -394,14 +421,38 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				} else if needsAdapt {
 					val = t.adaptType(l.GetSpan(), lhsGo, retGo, tmp)
 				}
-				updates = append(updates,
-					fmt.Sprintf("%s%s := %s\n", indent, target, val))
+				slots[li] = mvSlot{update: fmt.Sprintf("%s%s := %s\n", indent, target, val)}
+				hasUpdate = true
 				continue
 			}
 			if x.Op == gnolang.DEFINE {
 				t.declare(&b, indent, target, typ)
 			}
+			if seenDirect[target] {
+				hasDupDirect = true
+			}
+			seenDirect[target] = true
+			slots[li] = mvSlot{direct: true, target: target, typ: typ, goTyp: lhsGo}
 			targets = append(targets, target)
+		}
+		// When any LHS requires deferred writeback (or two LHS name the same
+		// target), stage every direct LHS too so all assignments execute
+		// strictly left-to-right (e.g. `a[0], a = pairArr()` overwrites `a`
+		// last rather than letting `a[0]` clobber the new `a`).
+		if hasUpdate || hasDupDirect {
+			for li := range slots {
+				if !slots[li].direct {
+					continue
+				}
+				tmp := t.fresh(slots[li].typ)
+				t.declare(&b, indent, tmp, slots[li].typ)
+				if slots[li].goTyp != nil {
+					t.noteLocal(tmp, slots[li].goTyp, nil)
+				}
+				stagingTmps = append(stagingTmps, tmp)
+				targets[li] = tmp
+				slots[li].update = fmt.Sprintf("%s%s := %s\n", indent, slots[li].target, tmp)
+			}
 		}
 		t.lendEnv(call, name, args, &pre, indent) // as emitCall: a function value may run a literal
 		t.invBefore(name, call, args, &pre, indent)
@@ -422,8 +473,10 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		t.havocAfter(name, call, &post, indent)
 		t.reopenClosures(&post, indent)
 		writeAll(&b, post)
-		for _, u := range updates {
-			b.WriteString(u)
+		for _, s := range slots {
+			if s.update != "" {
+				b.WriteString(s.update)
+			}
 		}
 		for _, st := range stagingTmps {
 			delete(t.locals, st)

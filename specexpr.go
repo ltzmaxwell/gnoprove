@@ -400,7 +400,7 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 		}
 		if fn, ok := x.Fun.(*ast.Ident); ok && !s.t.declared[fn.Name] {
 			switch fn.Name {
-			case "implies", "has", "owned", "strLtIrreflF", "strLtTransF", "strLtTotalF":
+			case "implies", "has", "owned", "same", "strLtIrreflF", "strLtTransF", "strLtTotalF":
 				return types.Typ[types.Bool]
 			case "ite":
 				if len(x.Args) == 3 {
@@ -611,12 +611,48 @@ func (s *specTrans) unary(x *ast.UnaryExpr) string {
 		return "!(" + out + ")"
 	case "-":
 		out := s.expr(x.X)
-		if sv := s.knownSort(x.X); sv != "" && sv != "Int" && sv != "Flt" {
+		sv := s.knownSort(x.X)
+		if sv != "" && sv != "Int" && sv != "Flt" {
 			return s.fail("type mismatch in specification: unary - expects numeric operand, got %s", sv)
+		}
+		if sv == "Flt" || isFloaty(s.typeOfSpec(x.X)) {
+			return fmt.Sprintf("fNeg(%s)", out)
 		}
 		return s.wrapped(x.X, "-("+out+")")
 	}
 	return s.fail("unary %s is not in the ghost language", x.Op)
+}
+
+// coerceToFloat converts an untyped integer operand (e.g. `1`, `-1`, `const N`)
+// participating in a floating-point spec expression into a Viper Flt term,
+// matching translate.go's floatConst / fRound32 encoding.
+func (s *specTrans) coerceToFloat(e ast.Expr, rendered, sv string, typ types.Type, f32 bool) string {
+	if sv == "Flt" || isFloaty(typ) {
+		return rendered
+	}
+	if lit, ok := e.(*ast.BasicLit); ok && lit.Kind == token.INT {
+		clean := strings.ReplaceAll(lit.Value, "_", "")
+		if bi, ok := new(big.Int).SetString(clean, 0); ok {
+			fv, _ := new(big.Float).SetInt(bi).Float64()
+			name := s.t.floatConst(strconv.FormatFloat(fv, 'g', -1, 64))
+			if f32 {
+				return "fRound32(" + name + ")"
+			}
+			return name
+		}
+	}
+	if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.SUB {
+		inner := s.coerceToFloat(u.X, s.expr(u.X), s.knownSort(u.X), s.typeOfSpec(u.X), f32)
+		return fmt.Sprintf("fNeg(%s)", inner)
+	}
+	if p, ok := e.(*ast.ParenExpr); ok {
+		return s.coerceToFloat(p.X, rendered, sv, typ, f32)
+	}
+	res := fmt.Sprintf("fFromInt(%s)", rendered)
+	if f32 {
+		return "fRound32(" + res + ")"
+	}
+	return res
 }
 
 func (s *specTrans) binary(x *ast.BinaryExpr) string {
@@ -648,6 +684,17 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 	ls, rs := s.knownSort(x.X), s.knownSort(x.Y)
 	strOp := s.isStringOperand(x.X) || s.isStringOperand(x.Y)
 	fltOp := isFloaty(lt) || isFloaty(rt)
+	if fltOp && op != "&&" && op != "||" && op != "%" {
+		okF := func(sv string, typ types.Type) bool {
+			return sv == "" || sv == "Flt" || (sv == "Int" && isUntyped(typ))
+		}
+		if !okF(ls, lt) || !okF(rs, rt) {
+			return s.fail("type mismatch in specification: float operator %s expects numeric operands, got %s and %s", op, ls, rs)
+		}
+		f32 := isFloat32Type(lt) || isFloat32Type(rt)
+		left = s.coerceToFloat(x.X, left, ls, lt, f32)
+		right = s.coerceToFloat(x.Y, right, rs, rt, f32)
+	}
 	switch op {
 	case "+", "-", "*", "/", "%", "<", "<=", ">", ">=":
 		if strOp && (op == "+" || op == "<" || op == "<=" || op == ">" || op == ">=") {
@@ -655,12 +702,7 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 				return s.fail("type mismatch in specification: string operator %s expects string operands, got %s and %s", op, ls, rs)
 			}
 		} else if fltOp && op != "%" {
-			okF := func(sv string, typ types.Type) bool {
-				return sv == "" || sv == "Flt" || (sv == "Int" && isUntyped(typ))
-			}
-			if !okF(ls, lt) || !okF(rs, rt) {
-				return s.fail("type mismatch in specification: float operator %s expects numeric operands, got %s and %s", op, ls, rs)
-			}
+			// Already type-checked and coerced above.
 		} else {
 			if ls != "" && ls != "Int" {
 				return s.fail("type mismatch in specification: operator %s expects Int, got %s", op, ls)
@@ -677,7 +719,11 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 		}
 	case "/":
 		if fltOp {
-			return fmt.Sprintf("fDiv(%s, %s)", left, right)
+			v := fmt.Sprintf("fDiv(%s, %s)", left, right)
+			if isFloat32Type(lt) || isFloat32Type(rt) {
+				return "fRound32(" + v + ")"
+			}
+			return v
 		}
 		if s.t.specWrap {
 			// MinInt / -1 wraps on the VM, as the body's division does.
@@ -695,6 +741,13 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 	// domain's function -- Viper would otherwise read `+` on it as
 	// permission arithmetic. Equality uses fEq (no reflexivity axiom, NaN != NaN).
 	if fltOp {
+		f32 := isFloat32Type(lt) || isFloat32Type(rt)
+		round := func(v string) string {
+			if f32 {
+				return "fRound32(" + v + ")"
+			}
+			return v
+		}
 		switch op {
 		case "==":
 			return fmt.Sprintf("fEq(%s, %s)", left, right)
@@ -709,22 +762,20 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 		case ">=":
 			return fmt.Sprintf("fLe(%s, %s)", right, left)
 		case "+":
-			return fmt.Sprintf("fAdd(%s, %s)", left, right)
+			return round(fmt.Sprintf("fAdd(%s, %s)", left, right))
 		case "-":
-			return fmt.Sprintf("fSub(%s, %s)", left, right)
+			return round(fmt.Sprintf("fSub(%s, %s)", left, right))
 		case "*":
-			return fmt.Sprintf("fMul(%s, %s)", left, right)
+			return round(fmt.Sprintf("fMul(%s, %s)", left, right))
 		}
 		return s.fail("operator %s on a float is not in the ghost language", op)
 	}
 	// A struct or array holding a float or blank `_` field expands via floatEq
 	// (matching code translation in translate.go so specs and code agree).
-	// Interface equality/inequality in specs:
-	//  - concrete non-Ref side compared to an interface (e.g. `a == 1`) is boxed
-	//    via s.t.box so Viper never sees `Ref == Int`.
-	//  - in `nopanic if` (specWrap: Gno runtime entry condition) or when comparing
-	//    against a float/blank eqModeled type, use ifaceEq / ifaceRefEq so
-	//    non-reflexive NaN (`a != a`) matches GnoVM rather than raw Ref ==.
+	// Interface equality/inequality in specs always matches Gno runtime ==
+	// via ifaceEq / ifaceRefEq so non-reflexive NaN (`a != a`) and blank-field
+	// structs agree between code and specification even when the package itself
+	// mentions no local float type.
 	if op == "==" || op == "!=" {
 		lt, rt := s.typeOfSpec(x.X), s.typeOfSpec(x.Y)
 		lNil := false
@@ -748,7 +799,7 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 			} else if ri && !li {
 				left = s.t.box(left, lt)
 			}
-			if (li || ri) && (s.t.specWrap || (!li && s.t.eqModeled(lt)) || (!ri && s.t.eqModeled(rt)) || (li && ri && s.t.hasLocalModeled(lt, rt))) {
+			if li || ri {
 				var sp gnolang.Span
 				if s.fd != nil {
 					sp = s.fd.GetSpan()
@@ -1301,6 +1352,42 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		// Since T108, slice write checks stamp the slice header Ref directly
 		// (rlm(s) == ctx), matching every other Ref type.
 		return fmt.Sprintf("rlm(%s) == %s", args[0], s.t.ctxExpr())
+	case "same":
+		// same(a, b): mathematical / representation identity (Viper ==),
+		// valid even for floats (NaN) or opaque `any` values where Gno `==`
+		// is irreflexive or panics on uncomparable dynamic types.
+		if s.t.declared["same"] {
+			break // the package's own function named same
+		}
+		if len(args) != 2 {
+			return s.fail("same takes two arguments")
+		}
+		left, right := args[0], args[1]
+		lt, rt := s.typeOfSpec(x.Args[0]), s.typeOfSpec(x.Args[1])
+		ls, rs := s.knownSort(x.Args[0]), s.knownSort(x.Args[1])
+		lNil := false
+		if id, ok := x.Args[0].(*ast.Ident); ok && id.Name == "nil" {
+			lNil = true
+		}
+		rNil := false
+		if id, ok := x.Args[1].(*ast.Ident); ok && id.Name == "nil" {
+			rNil = true
+		}
+		if lt != nil && rt != nil && !lNil && !rNil && !isUntypedNil(lt) && !isUntypedNil(rt) {
+			li, ri := types.IsInterface(nonNil(lt)), types.IsInterface(nonNil(rt))
+			if li && !ri {
+				right = s.t.box(right, rt)
+			} else if ri && !li {
+				left = s.t.box(left, lt)
+			} else if !li && !ri {
+				if lv, rv := s.viperSortOfSpec(x.Args[0], lt), s.viperSortOfSpec(x.Args[1], rt); lv != "" && rv != "" && lv != rv {
+					return s.fail("type mismatch in specification: same cannot compare %s (%s) with %s (%s)", lt, lv, rt, rv)
+				}
+			}
+		} else if ls != "" && rs != "" && ls != rs {
+			return s.fail("type mismatch in specification: same cannot compare %s with %s", ls, rs)
+		}
+		return fmt.Sprintf("(%s == %s)", left, right)
 	case "implies":
 		if len(args) != 2 {
 			return s.fail("an implication needs both sides")
@@ -2531,6 +2618,8 @@ func triggerlessCall(x *ast.CallExpr) bool {
 	switch id.Name {
 	case "implies", "len", "cap", "acc", "accAll", "old", "oldAt", "view", "perm", "unfolding", "__quant__":
 		return true
+	case "same":
+		return len(x.Args) == 2
 	}
 	return false
 }

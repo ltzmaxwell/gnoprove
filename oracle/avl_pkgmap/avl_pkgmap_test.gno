@@ -90,7 +90,7 @@ func TestAvlPkgMapClausesHoldOnTheMachine(t *testing.T) {
 			// assume func (t *avl.Tree) Get(key string) any
 			//   requires acc(Tree(t), 1/4)
 			//   ensures  acc(Tree(t), 1/4)
-			//   ensures  result == treeStored(t, key)
+			//   ensures  same(result, treeStored(t, key))
 			if got := tr.Get(key); got != treeStored(tr, key) {
 				t.Errorf("Get(%q) = %v, treeStored %v", key, got, treeStored(tr, key))
 			}
@@ -110,8 +110,8 @@ func TestAvlPkgMapClausesHoldOnTheMachine(t *testing.T) {
 				//   requires acc(Tree(t))
 				//   requires value != nil
 				//   ensures  acc(Tree(t))
-				//   ensures  treeStored(t, key) == old(value)
-				//   ensures  forall k string :: {treeStored(t, k)} k != key ==> treeStored(t, k) == old(treeStored(t, k))
+				//   ensures  same(treeStored(t, key), old(value))
+				//   ensures  forall k string :: {treeStored(t, k)} k != key ==> same(treeStored(t, k), old(treeStored(t, k)))
 				//   ensures  result == (old(treeStored(t, key)) != nil)
 				if r := tr.Set(key, v); treeStored(tr, key) != v || !othersKept(tr, key, olds) || r != (oldVal != nil) {
 					t.Errorf("Set(%q, %v) on a tree holding %v", key, v, oldVal)
@@ -125,8 +125,8 @@ func TestAvlPkgMapClausesHoldOnTheMachine(t *testing.T) {
 			//   requires acc(Tree(t))
 			//   ensures  acc(Tree(t))
 			//   ensures  treeStored(t, key) == nil
-			//   ensures  forall k string :: {treeStored(t, k)} k != key ==> treeStored(t, k) == old(treeStored(t, k))
-			//   ensures  result0 == old(treeStored(t, key)) && result1 == (old(treeStored(t, key)) != nil)
+			//   ensures  forall k string :: {treeStored(t, k)} k != key ==> same(treeStored(t, k), old(treeStored(t, k)))
+			//   ensures  same(result0, old(treeStored(t, key))) && result1 == (old(treeStored(t, key)) != nil)
 			if r0, r1 := tr.Remove(key); treeStored(tr, key) != nil || !othersKept(tr, key, olds) || r0 != oldVal || r1 != (oldVal != nil) {
 				t.Errorf("Remove(%q) on a tree holding %v", key, oldVal)
 			}

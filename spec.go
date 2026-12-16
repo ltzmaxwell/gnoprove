@@ -2038,7 +2038,19 @@ func (e *sugarEnv) words(src string) (string, string) {
 					if err != "" {
 						return "", err
 					}
-					parts = append(parts, a+" == old("+a+")")
+					useSame := false
+					if parsed, perr := parser.ParseExpr(a); perr == nil && e.t != nil && e.sc != nil {
+						if typ := e.collType(parsed); typ != nil {
+							if (types.IsInterface(nonNil(typ)) && !isRealmType(typ) && !isRuntimeRealmType(typ)) || isFloaty(typ) || e.t.eqValue(typ) {
+								useSame = true
+							}
+						}
+					}
+					if useSame {
+						parts = append(parts, "same("+a+", old("+a+"))")
+					} else {
+						parts = append(parts, a+" == old("+a+")")
+					}
 				}
 				text := strings.Join(parts, " && ")
 				if !sugarSeparated(toks, i, shut) {

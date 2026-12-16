@@ -1008,7 +1008,7 @@ func (p *ogenPkg) expressible(e ast.Expr, locals map[string]bool, post bool) str
 				switch id.Name {
 				case "old":
 					why = "old over heap"
-				case "acc", "accAll", "owns", "reads", "implies", "perm", "unfolding":
+				case "acc", "accAll", "owns", "reads", "implies", "perm", "unfolding", "same":
 					why = id.Name + " has no Gno form"
 				}
 			}

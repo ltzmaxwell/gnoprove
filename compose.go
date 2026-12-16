@@ -617,7 +617,7 @@ var exportAllowedIdent = map[string]bool{
 
 var exportAllowedCall = map[string]bool{
 	"old": true, "len": true, "cap": true, "acc": true,
-	"owns": true, "ownsAll": true, "ownsMap": true, "owned": true,
+	"owns": true, "ownsAll": true, "ownsMap": true, "owned": true, "same": true,
 	"int": true, "int8": true, "int16": true, "int32": true, "int64": true,
 	"uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true,
 	"byte": true, "rune": true, "string": true, "bool": true, "address": true,

@@ -110,6 +110,7 @@ type translator struct {
 	localObj        map[string][]types.Object        // local name -> its declared variables (A9)
 	rename          map[string]string                // parameter -> local copy, inside one function
 	tags            map[string]int                   // type name -> its dynamic-type tag
+	refEqTags       map[int]bool                     // positive tags for named non-float basic types (reflexive ==)
 	pkgPaths        map[string]map[string]bool       // package name -> the paths reachable under it
 	pkgPathsOf      *types.Package                   // the package pkgPaths was walked from
 	extern          map[string]string                // name -> stub for something declared elsewhere
@@ -3017,6 +3018,9 @@ func (t *translator) ifaceEq(lt, rt types.Type, l, r string, span gnolang.Span) 
 	if lt == nil || rt == nil || isUntypedNil(lt) || isUntypedNil(rt) {
 		return "", false
 	}
+	if isRealmType(lt) || isRuntimeRealmType(lt) || isRealmType(rt) || isRuntimeRealmType(rt) {
+		return "", false
+	}
 	li, ri := types.IsInterface(lt), types.IsInterface(rt)
 	var cands []types.Type
 	switch {
@@ -3085,7 +3089,7 @@ const ifaceEqHelper = "ifaceRefEq"
 func (t *translator) ifaceEqDecl() string {
 	var ptrs []string
 	for k, tag := range t.tags {
-		if strings.HasPrefix(k, "*") || strings.HasPrefix(k, "nil ") {
+		if strings.HasPrefix(k, "*") || strings.HasPrefix(k, "nil ") || t.refEqTags[tag] {
 			ptrs = append(ptrs, fmt.Sprintf("ptrKind(%d)", tag))
 		}
 	}
@@ -3246,37 +3250,6 @@ func (t *translator) floatDynTypes(a, b types.Type) []types.Type {
 		out[i] = seen[k]
 	}
 	return out
-}
-
-// hasLocalModeled reports whether the current package actually references any
-// concrete type with non-structural Gno equality (a float, or a struct/array
-// containing a float or blank `_` field) that implements both a and b. Unlike
-// modeledSet(), it does not count synthetic fallback float32/float64 entries
-// when the package uses neither floats nor blank-field structs, so generic
-// container specs (e.g. avl value == old(valueAt(...))) retain Ref identity
-// while packages boxing floats or blank-field structs expand via ifaceEq.
-func (t *translator) hasLocalModeled(a, b types.Type) bool {
-	if t.ti == nil {
-		return false
-	}
-	ia, _ := a.Underlying().(*types.Interface)
-	ib, _ := b.Underlying().(*types.Interface)
-	if ia == nil || ib == nil {
-		return false
-	}
-	for _, raw := range t.ti.bySpan {
-		c := types.Unalias(raw)
-		if c == nil || types.IsInterface(c) || !types.Comparable(c) {
-			continue
-		}
-		if bt, ok := c.(*types.Basic); ok && bt.Info()&types.IsUntyped != 0 {
-			c = types.Default(bt)
-		}
-		if eqShaped(c) && types.Implements(c, ia) && types.Implements(c, ib) {
-			return true
-		}
-	}
-	return false
 }
 
 // dynUnbox is the tag box gives a value of typ and the function reading the

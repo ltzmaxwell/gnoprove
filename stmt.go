@@ -778,8 +778,9 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 			}
 		}
 		// Stage multi-value returns when a later return expression can read an
-		// earlier named result (`return b, a` or a call reading an addressed
-		// named result), matching Go's simultaneous return assignment.
+		// earlier named result (`return b, a`, pointer-aliased `*p` / `p.F`
+		// on a boxed named result, or a call reading one), matching Go's
+		// simultaneous return assignment.
 		stageNamed := false
 		if len(x.Results) > 1 && hasNamedResult(fd) {
 			for i := 0; i < len(x.Results)-1 && !stageNamed; i++ {
@@ -792,8 +793,12 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				}
 				_, isBoxedArr := t.boxedArr[rname]
 				boxed := t.boxed[rname] != "" || t.boxedStruct[rname] != "" || isBoxedArr
+				if boxed {
+					stageNamed = true
+					break
+				}
 				for j := i + 1; j < len(x.Results); j++ {
-					if exprUsesName(x.Results[j], rname) || (boxed && t.hasUserCall(x.Results[j])) {
+					if exprUsesName(x.Results[j], rname) {
 						stageNamed = true
 						break
 					}
