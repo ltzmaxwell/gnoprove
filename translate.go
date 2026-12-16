@@ -349,6 +349,7 @@ type translator struct {
 	opqLoopRet  bool
 	errBase     int
 	pure        map[string]bool // functions a specification may call
+	pureDecls   map[string]bool // same-package `// @ pure` FuncDecls discovered before body pass
 	tmp         int
 	opqPFns     []string // snapshot functions a quantified forget declares
 	// A quantified forget inside any loop crashes the prover, so the depth
@@ -565,6 +566,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		realmContext:    map[string]bool{},
 		results:         map[string]int{},
 		pure:            map[string]bool{},
+		pureDecls:       map[string]bool{},
 		nopanic:         map[string]bool{},
 		nopanicObjs:     map[string]bool{},
 		nopanicAt:       map[int]bool{},

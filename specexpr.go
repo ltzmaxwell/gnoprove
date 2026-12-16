@@ -995,7 +995,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if recv == nil {
 			return s.fail("cannot tell what `%s` is", exprText(sel.X))
 		}
-		if s.t.frameMode() && isRealmType(recv) {
+		if s.t.frameMode() && (isRealmType(recv) || isRuntimeRealmType(recv)) {
 			if out := s.realmFrameCall(sel.Sel.Name, s.expr(sel.X)); out != "" {
 				return out
 			}
@@ -1069,11 +1069,15 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 				return s.fail("`%s` %s, so a specification cannot call it", exprText(x.Fun), why)
 			}
 		}
-		if fn != nil && !isRealmType(recv) && !isRuntimeRealmType(recv) {
+		if isRealmType(recv) || isRuntimeRealmType(recv) {
+			if !s.t.pure[name] && !s.t.pureDecls[name] && !s.t.preds[name] {
+				return s.fail("`%s` has no pure contract (and requires the realm frame model `// PKGPATH:` or `gnomod.toml`), so a specification cannot call it", exprText(x.Fun))
+			}
+		} else if fn != nil {
 			if why := s.t.pureOwnedBy(name, fn); why != "" {
 				return s.fail("`%s` %s, so a specification cannot call it", exprText(x.Fun), why)
 			}
-			if (s.t.isLocalPkg(fn.Pkg()) || s.t.declared[name] || s.bodyCallsSel(sel.Sel.Name)) && !s.t.pure[name] && !s.t.preds[name] {
+			if (s.t.isLocalPkg(fn.Pkg()) || s.t.declared[name] || s.bodyCallsSel(sel.Sel.Name)) && !s.t.pure[name] && !s.t.pureDecls[name] && !s.t.preds[name] {
 				return s.fail("`%s` has no pure contract, so a specification cannot call it", exprText(x.Fun))
 			}
 		}
@@ -1301,7 +1305,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if obj := s.sc.pkg.Scope().Lookup(fn.Name); obj != nil {
 			if _, isFunc := obj.(*types.Func); isFunc {
 				vn := ident(fn.Name)
-				if !s.t.pure[vn] && !s.t.preds[vn] && !s.t.ghostNames[fn.Name] && !s.t.pkgGhostNames[fn.Name] {
+				if !s.t.pure[vn] && !s.t.pureDecls[vn] && !s.t.preds[vn] && !s.t.ghostNames[fn.Name] && !s.t.pkgGhostNames[fn.Name] {
 					return s.fail("`%s` is not a pure function, so a specification cannot call it", fn.Name)
 				}
 			}

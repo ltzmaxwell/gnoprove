@@ -510,18 +510,6 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
-method Post_Summary(post: Post_v) returns (res0: Seq[Int])
-  ensures res0 == SummaryOf(post.Post_v_Body, 80)
-{
-  var tmp3: Seq[Int]
-  inhale inU64(post.Post_v_ID)
-  inhale inU64(post.Post_v_ParentID)
-  inhale inU64(post.Post_v_ThreadID)
-  inhale inU64(post.Post_v_OriginalBoardID)
-  tmp3 := SummaryOf(post.Post_v_Body, 80)
-  res0 := tmp3
-}
-
 method Post_SetID(post: Ref, v: Int)
   requires acc(post.Post_ID)
   ensures acc(post.Post_ID) && post.Post_ID == v
@@ -763,3 +751,7 @@ method SummaryOf(text: Seq[Int], length: Int) returns (res0: Seq[Int])
   res0 := line
   label ret_end
 }
+
+// Post_Summary: not translated, so it promises nothing
+method Post_Summary(post: Post_v)
+  returns (res0: Seq[Int])

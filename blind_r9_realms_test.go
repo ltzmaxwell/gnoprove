@@ -143,6 +143,29 @@ func Persist(cur realm) {
 }
 `,
 			},
+			{
+				name: "local_helper_returns_realm_wrapped_in_error",
+				src: `// PKGPATH: gno.land/r/audit/r9c07g
+package r9c07g
+type badErr struct { r realm }
+func (badErr) Error() string { return "bad" }
+var saved error
+func wrapErr(cur realm) error { return badErr{r: cur} }
+func Persist(cur realm) { saved = wrapErr(cur) }
+`,
+			},
+			{
+				name: "local_helper_named_return_realm",
+				src: `// PKGPATH: gno.land/r/audit/r9c07h
+package r9c07h
+var saved any
+func wrapNamed(cur realm) (out any) {
+	out = cur
+	return
+}
+func Persist(cur realm) { saved = wrapNamed(cur) }
+`,
+			},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {

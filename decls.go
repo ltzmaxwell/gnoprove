@@ -778,20 +778,20 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			}
 		}
 	}
-	// Pure functions are known before any body is translated, so a call to
-	// one does not get the frame id its declaration never takes. The frame
-	// model exists only in realm files; elsewhere this would change the
-	// order in which pure names are known for no reason.
-	if t.frameMode() {
-		for i, fn := range files {
-			t.lines, t.ti = srcs[i], tis[i]
-			for _, d := range fn.Decls {
-				fd, ok := d.(*gnolang.FuncDecl)
-				if !ok {
-					continue
-				}
-				if _, pure := splitPure(t.annotationsAbove(fd.GetSpan().Pos.Line)); pure {
-					name := t.declName(fd)
+	// Record every `// @ pure` declaration package-wide before bodies run so
+	// forward spec references (e.g. `allowanceKey` defined below `Allowance`)
+	// are recognized as pure without perturbing non-frame body translation order.
+	for i, fn := range files {
+		t.lines, t.ti = srcs[i], tis[i]
+		for _, d := range fn.Decls {
+			fd, ok := d.(*gnolang.FuncDecl)
+			if !ok {
+				continue
+			}
+			if _, pure := splitPure(t.annotationsAbove(fd.GetSpan().Pos.Line)); pure {
+				name := t.declName(fd)
+				t.pureDecls[name] = true
+				if t.frameMode() {
 					t.pure[name] = true
 					delete(t.topParam, name) // a pure function never takes the ghost top
 				}

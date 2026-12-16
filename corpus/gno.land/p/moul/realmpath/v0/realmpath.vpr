@@ -524,24 +524,6 @@ method Request_PathParts(r: Ref) returns (res0: Ref)
   res0 := tmp16
 }
 
-method Request_PathPart(r: Ref, index: Int) returns (res0: Seq[Int])
-  requires acc(r.Request_Path, 1/2)
-  ensures acc(r.Request_Path, 1/2)
-  ensures (index < 0 || index >= Request_PathParts(r).slice_len ==> res0 == Seq[Int]())
-{
-  var tmp17: Ref
-  var parts: Ref
-  inhale inI64(index)
-  tmp17 := Request_PathParts(r)
-  parts := tmp17
-  if (((index < 0) || (index >= parts.slice_len))) {
-    res0 := Seq[Int]()
-    goto ret_end
-  }
-  res0 := aloc(parts.slice_arr, parts.slice_off + index).elem_Str
-  label ret_end
-}
-
 method Request_String(r: Ref) returns (res0: Seq[Int])
   requires acc(r.Request_Path, 1/2) && acc(r.Request_Query, 1/2) && acc(r.Request_Query.map_Str_Ref, 1/2) && acc(r.Request_Realm)
   ensures acc(r.Request_Path, 1/2) && acc(r.Request_Query, 1/2) && acc(r.Request_Query.map_Str_Ref, 1/2) && acc(r.Request_Realm)
@@ -764,3 +746,9 @@ method splitPathAndQuery(rawPath: Seq[Int]) returns (res0: Seq[Int], res1: Seq[I
   res1 := Seq[Int]()
   label ret_end
 }
+
+// Request_PathPart: not translated: its contract below is ASSUMED, not checked
+method Request_PathPart(r: Ref, index: Int)
+  returns (res0: Seq[Int])
+  requires acc(r.Request_Path, 1/2)
+  ensures acc(r.Request_Path, 1/2)

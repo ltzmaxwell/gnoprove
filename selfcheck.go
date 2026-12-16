@@ -361,14 +361,15 @@ func nonPredicateAcc(vpr string) []string {
 		if !nonPred[name] || seen[name] {
 			continue
 		}
-		// m[1] is right after the '(' of Name(. Skip if followed by '.' (field access).
+		// m[1] is right after the '(' of Name(. Skip if followed by '.' (field access)
+		// or '[' (sequence element projection such as `acc(viewRef(s)[k].Field)`).
 		end, ok := closeParenOK(src, m[1])
 		if ok {
 			p := end
 			for p < len(src) && (src[p] == ' ' || src[p] == '\t') {
 				p++
 			}
-			if p < len(src) && src[p] == '.' {
+			if p < len(src) && (src[p] == '.' || src[p] == '[') {
 				continue
 			}
 		}

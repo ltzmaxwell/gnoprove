@@ -275,9 +275,6 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
-// Sized integers: the VM wraps on overflow, and so does this model.
-function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
-
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -427,254 +424,6 @@ method gno0p9_realm_PkgPath(a0: Ref)
 method gno0p9_realm_Previous(a0: Ref)
   returns (r0: Ref)
 
-method IsCallerSubPath(a0: Int, rlm: Ref) returns (res0: Bool)
-  ensures (!(gno0p9_realm_IsCurrent(rlm)) ==> !(res0))
-{
-  var tmp3: Bool
-  var curPath: Seq[Int]
-  var tmp4: Seq[Int]
-  var prevPath: Seq[Int]
-  var tmp5: Ref
-  var tmp6: Seq[Int]
-  inhale inI64(a0)
-  tmp3 := gno0p9_realm_IsCurrent(rlm)
-  slot_reentry()
-  label opq_w1
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  if ((!tmp3)) {
-    res0 := false
-    goto ret_end
-  }
-  tmp4 := gno0p9_realm_PkgPath(rlm)
-  slot_reentry()
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  curPath := (tmp4 ++ Seq(47))
-  tmp5 := gno0p9_realm_Previous(rlm)
-  slot_reentry()
-  label opq_w3
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  tmp6 := gno0p9_realm_PkgPath(tmp5)
-  slot_reentry()
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  prevPath := (tmp6 ++ Seq(47))
-  res0 := strings_HasPrefix(prevPath, curPath)
-  label ret_end
-}
-
-method AssertCallerIsSubPath(a0: Int, rlm: Ref)
-  ensures gno0p9_realm_IsCurrent(rlm)
-{
-  var tmp7: Bool
-  var curPath: Seq[Int]
-  var tmp8: Seq[Int]
-  var prevPath: Seq[Int]
-  var tmp9: Ref
-  var tmp10: Seq[Int]
-  inhale inI64(a0)
-  tmp7 := gno0p9_realm_IsCurrent(rlm)
-  slot_reentry()
-  label opq_w5
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  if ((!tmp7)) {
-    assume false // panic
-  }
-  tmp8 := gno0p9_realm_PkgPath(rlm)
-  slot_reentry()
-  label opq_w6
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  curPath := (tmp8 ++ Seq(47))
-  tmp9 := gno0p9_realm_Previous(rlm)
-  slot_reentry()
-  label opq_w7
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  tmp10 := gno0p9_realm_PkgPath(tmp9)
-  slot_reentry()
-  label opq_w8
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  prevPath := (tmp10 ++ Seq(47))
-  if ((!strings_HasPrefix(prevPath, curPath))) {
-    assume false // panic
-  }
-}
-
-method IsCallerParentPath(a0: Int, rlm: Ref) returns (res0: Bool)
-  ensures (!(gno0p9_realm_IsCurrent(rlm)) ==> !(res0))
-{
-  var tmp11: Bool
-  var curPath: Seq[Int]
-  var tmp12: Seq[Int]
-  var prevPath: Seq[Int]
-  var tmp13: Ref
-  var tmp14: Seq[Int]
-  inhale inI64(a0)
-  tmp11 := gno0p9_realm_IsCurrent(rlm)
-  slot_reentry()
-  label opq_w9
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  if ((!tmp11)) {
-    res0 := false
-    goto ret_end
-  }
-  tmp12 := gno0p9_realm_PkgPath(rlm)
-  slot_reentry()
-  label opq_w10
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  curPath := (tmp12 ++ Seq(47))
-  tmp13 := gno0p9_realm_Previous(rlm)
-  slot_reentry()
-  label opq_w11
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  tmp14 := gno0p9_realm_PkgPath(tmp13)
-  slot_reentry()
-  label opq_w12
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  prevPath := (tmp14 ++ Seq(47))
-  res0 := strings_HasPrefix(curPath, prevPath)
-  label ret_end
-}
-
-method AssertCallerIsParentPath(a0: Int, rlm: Ref)
-  ensures gno0p9_realm_IsCurrent(rlm)
-{
-  var tmp15: Bool
-  var curPath: Seq[Int]
-  var tmp16: Seq[Int]
-  var prevPath: Seq[Int]
-  var tmp17: Ref
-  var tmp18: Seq[Int]
-  inhale inI64(a0)
-  tmp15 := gno0p9_realm_IsCurrent(rlm)
-  slot_reentry()
-  label opq_w13
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))
-  if ((!tmp15)) {
-    assume false // panic
-  }
-  tmp16 := gno0p9_realm_PkgPath(rlm)
-  slot_reentry()
-  label opq_w14
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w14](perm(ClosureEnv(opq_q0))))
-  curPath := (tmp16 ++ Seq(47))
-  tmp17 := gno0p9_realm_Previous(rlm)
-  slot_reentry()
-  label opq_w15
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
-  tmp18 := gno0p9_realm_PkgPath(tmp17)
-  slot_reentry()
-  label opq_w16
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w16](perm(ClosureEnv(opq_q0))))
-  prevPath := (tmp18 ++ Seq(47))
-  if ((!strings_HasPrefix(curPath, prevPath))) {
-    assume false // panic
-  }
-}
-
-method IsSameNamespace(a0: Int, rlm: Ref) returns (res0: Bool)
-  ensures (!(gno0p9_realm_IsCurrent(rlm)) ==> !(res0))
-{
-  var tmp19: Bool
-  var curNs: Seq[Int]
-  var tmp20: Seq[Int]
-  var tmp21: Seq[Int]
-  var prevNs: Seq[Int]
-  var tmp22: Ref
-  var tmp23: Seq[Int]
-  var tmp24: Seq[Int]
-  inhale inI64(a0)
-  tmp19 := gno0p9_realm_IsCurrent(rlm)
-  slot_reentry()
-  label opq_w17
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w17](perm(ClosureEnv(opq_q0))))
-  if ((!tmp19)) {
-    res0 := false
-    goto ret_end
-  }
-  tmp20 := gno0p9_realm_PkgPath(rlm)
-  slot_reentry()
-  label opq_w18
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
-  tmp21 := nsFromPath(tmp20)
-  curNs := (tmp21 ++ Seq(47))
-  tmp22 := gno0p9_realm_Previous(rlm)
-  slot_reentry()
-  label opq_w19
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w19](perm(ClosureEnv(opq_q0))))
-  tmp23 := gno0p9_realm_PkgPath(tmp22)
-  slot_reentry()
-  label opq_w20
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w20](perm(ClosureEnv(opq_q0))))
-  tmp24 := nsFromPath(tmp23)
-  prevNs := (tmp24 ++ Seq(47))
-  res0 := (curNs == prevNs)
-  label ret_end
-}
-
-method AssertIsSameNamespace(a0: Int, rlm: Ref)
-  ensures gno0p9_realm_IsCurrent(rlm)
-{
-  var tmp25: Bool
-  var curNs: Seq[Int]
-  var tmp26: Seq[Int]
-  var tmp27: Seq[Int]
-  var prevNs: Seq[Int]
-  var tmp28: Ref
-  var tmp29: Seq[Int]
-  var tmp30: Seq[Int]
-  inhale inI64(a0)
-  tmp25 := gno0p9_realm_IsCurrent(rlm)
-  slot_reentry()
-  label opq_w21
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
-  if ((!tmp25)) {
-    assume false // panic
-  }
-  tmp26 := gno0p9_realm_PkgPath(rlm)
-  slot_reentry()
-  label opq_w22
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
-  tmp27 := nsFromPath(tmp26)
-  curNs := (tmp27 ++ Seq(47))
-  tmp28 := gno0p9_realm_Previous(rlm)
-  slot_reentry()
-  label opq_w23
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w23](perm(ClosureEnv(opq_q0))))
-  tmp29 := gno0p9_realm_PkgPath(tmp28)
-  slot_reentry()
-  label opq_w24
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
-  tmp30 := nsFromPath(tmp29)
-  prevNs := (tmp30 ++ Seq(47))
-  if ((curNs != prevNs)) {
-    assume false // panic
-  }
-}
-
 method nsFromPath(pkgpath: Seq[Int]) returns (res0: Seq[Int])
 {
   var tmp31: Ref
@@ -689,3 +438,24 @@ method nsFromPath(pkgpath: Seq[Int]) returns (res0: Seq[Int])
   res0 := Seq[Int]()
   label ret_end
 }
+
+// IsCallerSubPath: not translated, so it promises nothing
+method IsCallerSubPath(a0: Int, rlm: Ref)
+  returns (res0: Bool)
+
+// AssertCallerIsSubPath: not translated, so it promises nothing
+method AssertCallerIsSubPath(a0: Int, rlm: Ref)
+
+// IsCallerParentPath: not translated, so it promises nothing
+method IsCallerParentPath(a0: Int, rlm: Ref)
+  returns (res0: Bool)
+
+// AssertCallerIsParentPath: not translated, so it promises nothing
+method AssertCallerIsParentPath(a0: Int, rlm: Ref)
+
+// IsSameNamespace: not translated, so it promises nothing
+method IsSameNamespace(a0: Int, rlm: Ref)
+  returns (res0: Bool)
+
+// AssertIsSameNamespace: not translated, so it promises nothing
+method AssertIsSameNamespace(a0: Int, rlm: Ref)

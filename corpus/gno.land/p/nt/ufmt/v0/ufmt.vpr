@@ -867,6 +867,13 @@ domain NilBox__X5B_X5Dbyte {
   function nilBox__X5B_X5Dbyte(): Ref
   axiom { nilBox__X5B_X5Dbyte() != null && typeOf(nilBox__X5B_X5Dbyte()) == 8 }
 }
+// a pointer in an interface, under the pointer type it was boxed as: the box
+// carries that type, and gnoUnretag gives back the very object (C7-5)
+domain GnoRetag {
+  function gnoRetag(r: Ref, g: Int): Ref
+  function gnoUnretag(b: Ref): Ref
+  axiom { forall r: Ref, g: Int :: { gnoRetag(r, g) } r != null ==> gnoRetag(r, g) != null && typeOf(gnoRetag(r, g)) == g && gnoUnretag(gnoRetag(r, g)) == r }
+}
 // a nil =[]rune held by an interface: not nil, tagged apart from a live one
 domain NilBox__X5B_X5Drune {
   function nilBox__X5B_X5Drune(): Ref

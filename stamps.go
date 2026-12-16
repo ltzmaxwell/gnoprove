@@ -612,6 +612,162 @@ func typeCanHoldRealm(typ types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
+// hasDirectRealmType reports whether typ explicitly names a realm value type
+// (directly or inside a pointer/slice/array/map/struct/tuple without crossing
+// into arbitrary interfaces or closures).
+func hasDirectRealmType(typ types.Type, seen map[types.Type]bool) bool {
+	if typ == nil {
+		return false
+	}
+	if isRealmValueType(typ) {
+		return true
+	}
+	if seen[typ] {
+		return false
+	}
+	seen[typ] = true
+	switch u := typ.Underlying().(type) {
+	case *types.Pointer:
+		return hasDirectRealmType(u.Elem(), seen)
+	case *types.Slice:
+		return hasDirectRealmType(u.Elem(), seen)
+	case *types.Array:
+		return hasDirectRealmType(u.Elem(), seen)
+	case *types.Map:
+		return hasDirectRealmType(u.Key(), seen) || hasDirectRealmType(u.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if hasDirectRealmType(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	case *types.Tuple:
+		for i := 0; i < u.Len(); i++ {
+			if hasDirectRealmType(u.At(i).Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// typeCanDirectlyHoldRealm reports whether an external call returning typ
+// (having received a realm only in a realm-typed parameter) could directly
+// return that realm value: realm itself, empty interface (`any`), closure,
+// or a container/struct whose own package fields hold one — without descending
+// into foreign-package container internals (like grc20.PrivateLedger -> avl.Tree
+// -> avl.Node.value) or non-empty interfaces (`error`, `Fooer`) that `realm`
+// does not implement.
+func typeCanDirectlyHoldRealm(typ types.Type, ownerPkg *types.Package, seen map[types.Type]bool) bool {
+	if typ == nil {
+		return false
+	}
+	if isRealmValueType(typ) {
+		return true
+	}
+	if seen[typ] {
+		return false
+	}
+	seen[typ] = true
+	if n, ok := types.Unalias(typ).(*types.Named); ok && n.Obj() != nil {
+		pkg := n.Obj().Pkg()
+		if ownerPkg != nil && pkg != ownerPkg {
+			return hasDirectRealmType(typ, map[types.Type]bool{})
+		}
+		if ownerPkg == nil {
+			ownerPkg = pkg
+		}
+	}
+	switch u := typ.Underlying().(type) {
+	case *types.Basic:
+		return false
+	case *types.Interface:
+		return u.NumMethods() == 0
+	case *types.Signature:
+		return true
+	case *types.Pointer:
+		return typeCanDirectlyHoldRealm(u.Elem(), ownerPkg, seen)
+	case *types.Slice:
+		return typeCanDirectlyHoldRealm(u.Elem(), ownerPkg, seen)
+	case *types.Array:
+		return typeCanDirectlyHoldRealm(u.Elem(), ownerPkg, seen)
+	case *types.Map:
+		return typeCanDirectlyHoldRealm(u.Key(), ownerPkg, seen) || typeCanDirectlyHoldRealm(u.Elem(), ownerPkg, seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if typeCanDirectlyHoldRealm(u.Field(i).Type(), ownerPkg, seen) {
+				return true
+			}
+		}
+		return false
+	case *types.Tuple:
+		for i := 0; i < u.Len(); i++ {
+			if typeCanDirectlyHoldRealm(u.At(i).Type(), ownerPkg, seen) {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
+// isStatelessLibCall reports whether call is a package-qualified function call
+// into Go/Gno stdlib or a frozen `/p/` package (no `/r/` in package path).
+// Unlike libFresh, this does not depend on stampMode() or return type.
+func (t *translator) isStatelessLibCall(ti *typeIndex, call *gnolang.CallExpr) bool {
+	if ti == nil || call == nil {
+		return false
+	}
+	var f *types.Func
+	switch fn := call.Func.(type) {
+	case *gnolang.SelectorExpr:
+		if !ti.isPackage(fn.X.GetSpan()) {
+			return false
+		}
+		f = ti.externFuncAt(fn.GetSpan(), string(fn.Sel))
+	case *gnolang.NameExpr:
+		f = ti.externFuncAt(fn.GetSpan(), string(fn.Name))
+	}
+	return f != nil && f.Pkg() != nil && !t.isLocalPkg(f.Pkg()) && !isRealmPath(f.Pkg().Path())
+}
+
+// isRealmReceiverCall reports whether call is a method call on a `realm` or
+// `runtime.Realm` receiver (e.g. `rlm.PkgPath()`, `cur.Previous()`), which
+// reads frame metadata and never persists values into package state.
+func isRealmReceiverCall(ti *typeIndex, call *gnolang.CallExpr) bool {
+	if ti == nil || call == nil {
+		return false
+	}
+	sel, ok := call.Func.(*gnolang.SelectorExpr)
+	if !ok || ti.isPackage(sel.X.GetSpan()) {
+		return false
+	}
+	rt := ti.at(sel.X.GetSpan())
+	return isRealmValueType(rt) || isRuntimeRealmType(rt)
+}
+
+// callParamType returns the formal parameter type for argument i of call,
+// unwrapping variadic slices when call.Varg is false.
+func callParamType(sig *types.Signature, call *gnolang.CallExpr, i int) types.Type {
+	if sig == nil || sig.Params().Len() == 0 {
+		return nil
+	}
+	pi := i
+	if sig.Variadic() && pi >= sig.Params().Len()-1 {
+		pi = sig.Params().Len() - 1
+	}
+	if pi >= sig.Params().Len() {
+		return nil
+	}
+	pt := sig.Params().At(pi).Type()
+	if sig.Variadic() && pi == sig.Params().Len()-1 && !call.Varg {
+		if sl, ok := pt.Underlying().(*types.Slice); ok {
+			pt = sl.Elem()
+		}
+	}
+	return pt
+}
+
 // callResultMayHoldRealm reports the realm-tainted expression flowing into
 // result index idx (or the sole result when idx < 0) of call, or nil.
 func (t *translator) callResultMayHoldRealm(call *gnolang.CallExpr, idx int) gnolang.Expr {
@@ -627,25 +783,341 @@ func (t *translator) callResultMayHoldRealm(call *gnolang.CallExpr, idx int) gno
 	} else if idx > 0 {
 		return nil
 	}
-	if isRealmValueType(resTyp) {
+	if hasDirectRealmType(resTyp, map[types.Type]bool{}) {
 		return call
+	}
+	// Type conversion T(x): propagate realm taint when target type can hold one.
+	if len(call.Args) == 1 && t.ti.denotesType(call.Func.GetSpan()) {
+		if typeCanHoldRealm(resTyp, map[types.Type]bool{}) {
+			return t.realmValueIn(call.Args[0])
+		}
+		return nil
 	}
 	if !typeCanHoldRealm(resTyp, map[types.Type]bool{}) {
 		return nil
 	}
-	// If any argument (or receiver) carries a realm value, the callee can
-	// return it in any result slot whose type can hold a realm value.
+	// Local package function: inspect its body directly so helpers returning
+	// `cur` in any/error/struct are caught while ordinary realm wrappers (e.g.
+	// `getMembers(cross(rlm))`) are not falsely tainted.
+	if fd := t.localCalleeDecl(call); fd != nil {
+		taintedParams := map[int]bool{}
+		var witness gnolang.Expr
+		for i, a := range call.Args {
+			if v := t.realmValueIn(a); v != nil {
+				taintedParams[i] = true
+				if witness == nil {
+					witness = v
+				}
+			}
+		}
+		if t.fnResultMayHoldRealm(fd, idx, taintedParams, map[*gnolang.FuncDecl]bool{}) {
+			if witness != nil {
+				return witness
+			}
+			return call
+		}
+		return nil
+	}
+	// External / interface / dynamic call:
+	// - A realm-tainted receiver or non-`realm`-typed argument means the caller
+	//   explicitly passed a boxed/contained realm into the callee.
+	// - A realm passed only to a `realm`-typed parameter (crossing calls like
+	//   `cross(cur)` or realm-aware constructors like `grc20.NewToken(..., cur)`)
+	//   only taints results that can directly carry a realm (`realm`, `any`,
+	//   closures, or structs whose own fields hold one).
+	sig, _ := nonNilRaw(t.ti.at(call.Func.GetSpan())).Underlying().(*types.Signature)
+	var nonRealmArg, realmParamArg gnolang.Expr
 	if sel, ok := call.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) {
 		if v := t.realmValueIn(sel.X); v != nil {
-			return v
+			if isRealmValueType(t.ti.at(sel.X.GetSpan())) {
+				realmParamArg = v
+			} else {
+				nonRealmArg = v
+			}
 		}
 	}
-	for _, a := range call.Args {
-		if v := t.realmValueIn(a); v != nil {
-			return v
+	for i, a := range call.Args {
+		v := t.realmValueIn(a)
+		if v == nil {
+			continue
 		}
+		pt := callParamType(sig, call, i)
+		if isRealmValueType(pt) {
+			if realmParamArg == nil {
+				realmParamArg = v
+			}
+		} else if nonRealmArg == nil {
+			nonRealmArg = v
+		}
+	}
+	if nonRealmArg != nil {
+		return nonRealmArg
+	}
+	if realmParamArg != nil && typeCanDirectlyHoldRealm(resTyp, nil, map[types.Type]bool{}) {
+		return realmParamArg
 	}
 	return nil
+}
+
+// fnResultMayHoldRealm reports whether local function fd can return an ephemeral
+// realm value in result slot idx (or any slot when idx < 0) given taintedParams.
+func (t *translator) fnResultMayHoldRealm(fd *gnolang.FuncDecl, idx int, taintedParams map[int]bool, seen map[*gnolang.FuncDecl]bool) bool {
+	if fd == nil || fd.Body == nil {
+		return true
+	}
+	if seen[fd] {
+		return false
+	}
+	seen[fd] = true
+	ti := t.ti
+	if t.ptTi != nil {
+		if ft := t.ptTi[t.declName(fd)]; ft != nil {
+			ti = ft
+		}
+	}
+	tainted := map[string]bool{}
+	for i, p := range fd.Type.Params {
+		name := string(p.Name)
+		if name == "" || name == "_" {
+			continue
+		}
+		if taintedParams[i] || (ti != nil && isRealmValueType(ti.at(p.GetSpan()))) {
+			tainted[name] = true
+		}
+	}
+	var exprHasRealm func(gnolang.Expr) bool
+	callSlotHasRealm := func(call *gnolang.CallExpr, slot int) bool {
+		if ti == nil || call == nil {
+			return false
+		}
+		resTyp := ti.at(call.GetSpan())
+		if tup, ok := resTyp.(*types.Tuple); ok {
+			if slot >= 0 {
+				if slot >= tup.Len() {
+					return false
+				}
+				resTyp = tup.At(slot).Type()
+			}
+		} else if slot > 0 {
+			return false
+		}
+		if hasDirectRealmType(resTyp, map[types.Type]bool{}) {
+			return true
+		}
+		if len(call.Args) == 1 && ti.denotesType(call.Func.GetSpan()) {
+			return typeCanHoldRealm(resTyp, map[types.Type]bool{}) && exprHasRealm(call.Args[0])
+		}
+		if nm, ok := call.Func.(*gnolang.NameExpr); ok && nm.Name == "append" &&
+			(ti.pkg == nil || ti.pkg.Scope().Lookup("append") == nil) && !ti.isLocalVar(nm.GetSpan()) {
+			for _, a := range call.Args {
+				if exprHasRealm(a) {
+					return true
+				}
+			}
+			return false
+		}
+		if !typeCanHoldRealm(resTyp, map[types.Type]bool{}) {
+			return false
+		}
+		if nm, ok := call.Func.(*gnolang.NameExpr); ok && t.ptFuncs != nil && !ti.isLocalVar(nm.GetSpan()) && !ti.isGlobal(nm.GetSpan()) {
+			if sub := t.ptFuncs[ident(string(nm.Name))]; sub != nil {
+				subTainted := map[int]bool{}
+				for i, a := range call.Args {
+					if exprHasRealm(a) {
+						subTainted[i] = true
+					}
+				}
+				return t.fnResultMayHoldRealm(sub, slot, subTainted, seen)
+			}
+		}
+		sig, _ := nonNilRaw(ti.at(call.Func.GetSpan())).Underlying().(*types.Signature)
+		hasNonRealm, hasRealmParam := false, false
+		if sel, ok := call.Func.(*gnolang.SelectorExpr); ok && !ti.isPackage(sel.X.GetSpan()) && exprHasRealm(sel.X) {
+			if isRealmValueType(ti.at(sel.X.GetSpan())) {
+				hasRealmParam = true
+			} else {
+				hasNonRealm = true
+			}
+		}
+		for i, a := range call.Args {
+			if !exprHasRealm(a) {
+				continue
+			}
+			if isRealmValueType(callParamType(sig, call, i)) {
+				hasRealmParam = true
+			} else {
+				hasNonRealm = true
+			}
+		}
+		if hasNonRealm {
+			return true
+		}
+		return hasRealmParam && typeCanDirectlyHoldRealm(resTyp, nil, map[types.Type]bool{})
+	}
+	exprHasRealm = func(e gnolang.Expr) bool {
+		if e == nil {
+			return false
+		}
+		if ti != nil && isRealmValueType(ti.at(e.GetSpan())) {
+			return true
+		}
+		switch x := e.(type) {
+		case *gnolang.NameExpr:
+			return tainted[string(x.Name)]
+		case *gnolang.CompositeLitExpr:
+			for i := range x.Elts {
+				if exprHasRealm(&x.Elts[i]) {
+					return true
+				}
+			}
+		case *gnolang.KeyValueExpr:
+			return exprHasRealm(x.Value)
+		case *gnolang.RefExpr:
+			return exprHasRealm(x.X)
+		case *gnolang.StarExpr:
+			return (ti == nil || typeCanHoldRealm(ti.at(x.GetSpan()), map[types.Type]bool{})) && exprHasRealm(x.X)
+		case *gnolang.SelectorExpr:
+			return ti != nil && !ti.isPackage(x.X.GetSpan()) && typeCanHoldRealm(ti.at(x.GetSpan()), map[types.Type]bool{}) && exprHasRealm(x.X)
+		case *gnolang.IndexExpr:
+			return (ti == nil || typeCanHoldRealm(ti.at(x.GetSpan()), map[types.Type]bool{})) && exprHasRealm(x.X)
+		case *gnolang.SliceExpr:
+			return (ti == nil || typeCanHoldRealm(ti.at(x.GetSpan()), map[types.Type]bool{})) && exprHasRealm(x.X)
+		case *gnolang.TypeAssertExpr:
+			return (ti == nil || typeCanHoldRealm(ti.at(x.GetSpan()), map[types.Type]bool{})) && exprHasRealm(x.X)
+		case *gnolang.CallExpr:
+			return callSlotHasRealm(x, -1)
+		case *gnolang.FuncLitExpr:
+			litHas := false
+			t.eachNode(gnolang.Body(x.Body), func(_ []gnolang.Node, n gnolang.Node) {
+				if litHas {
+					return
+				}
+				if nm, ok := n.(*gnolang.NameExpr); ok && tainted[string(nm.Name)] {
+					litHas = true
+				}
+			})
+			return litHas
+		}
+		return false
+	}
+	lhsName := func(e gnolang.Expr) string {
+		for {
+			switch x := e.(type) {
+			case *gnolang.NameExpr:
+				if x.Name != "_" {
+					return string(x.Name)
+				}
+				return ""
+			case *gnolang.SelectorExpr:
+				if ti != nil && ti.isPackage(x.X.GetSpan()) {
+					return ""
+				}
+				e = x.X
+			case *gnolang.IndexExpr:
+				e = x.X
+			case *gnolang.StarExpr:
+				e = x.X
+			default:
+				return ""
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		t.eachNode(gnolang.Body(fd.Body), func(_ []gnolang.Node, n gnolang.Node) {
+			switch x := n.(type) {
+			case *gnolang.AssignStmt:
+				if len(x.Lhs) == len(x.Rhs) {
+					for i, l := range x.Lhs {
+						if name := lhsName(l); name != "" && !tainted[name] && exprHasRealm(x.Rhs[i]) {
+							tainted[name] = true
+							changed = true
+						}
+					}
+				} else if len(x.Rhs) == 1 {
+					for i, l := range x.Lhs {
+						name := lhsName(l)
+						if name == "" || tainted[name] {
+							continue
+						}
+						hit := false
+						switch r := x.Rhs[0].(type) {
+						case *gnolang.CallExpr:
+							hit = callSlotHasRealm(r, i)
+						case *gnolang.TypeAssertExpr:
+							hit = i == 0 && exprHasRealm(r.X)
+						case *gnolang.IndexExpr:
+							hit = i == 0 && exprHasRealm(r.X)
+						}
+						if hit {
+							tainted[name] = true
+							changed = true
+						}
+					}
+				}
+			case *gnolang.ValueDecl:
+				if len(x.NameExprs) == len(x.Values) {
+					for i, nm := range x.NameExprs {
+						name := string(nm.Name)
+						if name != "" && name != "_" && !tainted[name] && exprHasRealm(x.Values[i]) {
+							tainted[name] = true
+							changed = true
+						}
+					}
+				} else if len(x.Values) == 1 {
+					if call, ok := x.Values[0].(*gnolang.CallExpr); ok {
+						for i, nm := range x.NameExprs {
+							name := string(nm.Name)
+							if name != "" && name != "_" && !tainted[name] && callSlotHasRealm(call, i) {
+								tainted[name] = true
+								changed = true
+							}
+						}
+					}
+				}
+			}
+		})
+	}
+	found := false
+	t.eachNode(gnolang.Body(fd.Body), func(_ []gnolang.Node, n gnolang.Node) {
+		if found {
+			return
+		}
+		ret, ok := n.(*gnolang.ReturnStmt)
+		if !ok {
+			return
+		}
+		if len(ret.Results) == 0 {
+			for i, r := range fd.Type.Results {
+				if idx >= 0 && i != idx {
+					continue
+				}
+				if name := string(r.Name); name != "" && tainted[name] {
+					found = true
+					return
+				}
+			}
+			return
+		}
+		if len(ret.Results) == 1 && len(fd.Type.Results) > 1 {
+			if call, ok := ret.Results[0].(*gnolang.CallExpr); ok {
+				if callSlotHasRealm(call, idx) {
+					found = true
+				}
+				return
+			}
+		}
+		for i, r := range ret.Results {
+			if idx >= 0 && i != idx {
+				continue
+			}
+			if exprHasRealm(r) {
+				found = true
+				return
+			}
+		}
+	})
+	return found
 }
 
 // localRootName returns the local variable name at the root of an lvalue
@@ -865,7 +1337,7 @@ func (t *translator) refusePersistCallArgs(call *gnolang.CallExpr) bool {
 	}
 	// /p/ and stdlib receiver-less functions have no mutable package state;
 	// their return values are tracked by callResultMayHoldRealm instead.
-	if _, _, isLib := t.libFresh(call); isLib {
+	if t.isStatelessLibCall(t.ti, call) {
 		// Only risky if another argument points directly to package state.
 		for _, a := range call.Args {
 			if ref, ok := a.(*gnolang.RefExpr); ok && t.persists(ref.X) {
@@ -944,7 +1416,7 @@ func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, seen map[*gnolang.FuncDe
 					}
 				}
 			}
-			if _, _, isLib := t.libFresh(x); !isLib {
+			if !t.isStatelessLibCall(ti, x) && !isRealmReceiverCall(ti, x) {
 				may = true
 			}
 		}

@@ -690,6 +690,13 @@ domain NilBox__pstring {
   function nilBox__pstring(): Ref
   axiom { nilBox__pstring() != null && typeOf(nilBox__pstring()) == 3 }
 }
+// a pointer in an interface, under the pointer type it was boxed as: the box
+// carries that type, and gnoUnretag gives back the very object (C7-5)
+domain GnoRetag {
+  function gnoRetag(r: Ref, g: Int): Ref
+  function gnoUnretag(b: Ref): Ref
+  axiom { forall r: Ref, g: Int :: { gnoRetag(r, g) } r != null ==> gnoRetag(r, g) != null && typeOf(gnoRetag(r, g)) == g && gnoUnretag(gnoRetag(r, g)) == r }
+}
 // a nil *int held by an interface: not nil, tagged apart from a live one
 domain NilBox__pint {
   function nilBox__pint(): Ref
@@ -1455,10 +1462,9 @@ method join(slice: Ref)
 method joinTimes(slice: Ref)
   returns (res0: Seq[Int])
 
-// ToBool: not translated: its contract below is ASSUMED, not checked
+// ToBool: not translated, so it promises nothing
 method ToBool(val: Ref)
   returns (res0: Bool)
-  ensures (IsZero(val) ==> !(res0))
 
 // IsZero: not translated: its contract below is ASSUMED, not checked
 method IsZero(val: Ref)

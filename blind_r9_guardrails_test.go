@@ -442,6 +442,44 @@ func SetOwner(cur realm, a address) {
 			t.Fatalf("margin-level // @ rule above func should not be parsed as a function clause: err=%v errs=%v", err, tr.errs)
 		}
 	})
+
+	t.Run("R9_5_viewRef_index_acc_forward_pure_and_nonframe_IsCurrent", func(t *testing.T) {
+		// 1. acc(viewRef(s)[k].Field) is a field permission on an indexed sequence element, not acc(pred).
+		vpr := `
+field slice_arr: Ref
+field Role_Name: Seq[Int]
+function viewRef(s: Ref): Seq[Ref]
+method Check(s: Ref)
+  requires forall k: Int :: 0 <= k && k < |viewRef(s)| ==> acc(viewRef(s)[k].Role_Name, 1/2)
+{}
+`
+		if got := nonPredicateAcc(vpr); len(got) != 0 {
+			t.Fatalf("nonPredicateAcc must allow viewRef(s)[k].Field, got %v", got)
+		}
+		// 2. Forward reference to a same-package `// @ pure` function works without frameMode().
+		p1 := writeTempGno(t, `package p
+// @ ensures result == myPureKey(a)
+func Use(a string) string { return myPureKey(a) }
+// @ pure
+func myPureKey(a string) string { return a }
+`)
+		if _, tr, err := translatePackage([]string{p1}, false); err != nil || len(tr.errs) > 0 {
+			t.Fatalf("forward // @ pure reference failed: err=%v errs=%v", err, tr.errs)
+		}
+		// 3. rlm.IsCurrent() in a spec without frameMode() is refused rather than emitting invalid Viper.
+		p2 := writeTempGno(t, `package p
+// @ use "std/realm"
+// @ ensures !rlm.IsCurrent() ==> !result
+func Check(_ int, rlm realm) bool {
+	if !rlm.IsCurrent() { return false }
+	return true
+}
+`)
+		_, tr2, _ := translatePackage([]string{p2}, false)
+		if !strings.Contains(strings.Join(tr2.errs, "\n"), "has no pure contract") {
+			t.Fatalf("expected IsCurrent without frameMode() to be refused cleanly, got errs=%v", tr2.errs)
+		}
+	})
 }
 
 func writeTempGno(t *testing.T, src string) string {
