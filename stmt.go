@@ -296,6 +296,10 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 			}
 		}
 		for _, ghost := range t.annotationsAbove(endLine) {
+			if _, isAfter := cutSpecKW(strings.TrimSpace(ghost), "after"); isAfter {
+				t.errorf(lineSpan(endLine), "in `%s`: `after` must sit directly above a statement, not at the end of a block", ghost)
+				continue
+			}
 			ghost = t.ghostStmt(ghost, fd)
 			fmt.Fprintf(&b, "%s%s\n", indent, ghost)
 		}

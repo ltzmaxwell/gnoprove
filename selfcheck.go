@@ -249,6 +249,9 @@ func selfCheck(vpr string) []string {
 	if got := badAssignTargets(vpr); len(got) > 0 {
 		out = append(out, "assigns to a non-location (indexed expression or ADT destructor), which Viper cannot parse: "+strings.Join(got, ", "))
 	}
+	if got := badStmtPrefixes(vpr); len(got) > 0 {
+		out = append(out, "contains an invalid ghost statement prefix in method body: "+strings.Join(got, ", "))
+	}
 	if got := arityMismatches(vpr); len(got) > 0 {
 		out = append(out, "calls with the wrong number of arguments: "+strings.Join(got, ", "))
 	}
@@ -1519,11 +1522,67 @@ func unframedGlobalReadsInFunctions(vpr string) []string {
 		}
 		for _, gm := range reGlob.FindAllStringSubmatch(checkStr, -1) {
 			gf := gm[1]
-			if !strings.Contains(reqStr, "acc(globals()."+gf) {
+			reAcc := regexp.MustCompile(`acc\(\s*globals\(\)\.` + regexp.QuoteMeta(gf) + `\s*[,)]`)
+			if !reAcc.MatchString(reqStr) {
 				tag := fn + " reads " + gf
 				if !seen[tag] {
 					seen[tag] = true
 					out = append(out, tag)
+				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// badStmtPrefixes catches invalid gnoprove-only keywords (such as a second
+// `after` from `// @ after after assert true`) that leaked into Viper method
+// statement position.
+func badStmtPrefixes(vpr string) []string {
+	var out []string
+	seen := map[string]bool{}
+	reMethod := regexp.MustCompile(`^\s*method\s+([A-Za-z_][A-Za-z0-9_]*)`)
+	lines := strings.Split(vpr, "\n")
+	for i := 0; i < len(lines); i++ {
+		m := reMethod.FindStringSubmatch(lines[i])
+		if m == nil {
+			continue
+		}
+		mname := m[1]
+		depth := 0
+		inBody := false
+		for j := i + 1; j < len(lines); j++ {
+			ln := stripViperLineComment(lines[j])
+			tr := strings.TrimSpace(ln)
+			if !inBody {
+				if strings.HasPrefix(tr, "{") {
+					inBody = true
+				} else if tr == "" || strings.HasPrefix(tr, "requires ") || strings.HasPrefix(tr, "ensures ") || strings.HasPrefix(tr, "decreases") {
+					continue
+				} else {
+					break
+				}
+			}
+			if inBody {
+				if _, ok := cutSpecKW(tr, "after"); ok {
+					tag := mname + ": " + tr
+					if !seen[tag] {
+						seen[tag] = true
+						out = append(out, tag)
+					}
+				}
+				for k := 0; k < len(ln); k++ {
+					switch ln[k] {
+					case '{':
+						depth++
+					case '}':
+						depth--
+					}
+				}
+				i = j
+				if depth <= 0 {
+					break
 				}
 			}
 		}

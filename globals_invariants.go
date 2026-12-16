@@ -274,6 +274,19 @@ func measuresOf(vpr string) []string {
 		return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 	}
 	topKws := []string{"method", "function", "predicate", "field", "domain", "define", "adt", "import", "axiom"}
+	atDeclBoundary := func(pos int) bool {
+		for k := pos - 1; k >= 0; k-- {
+			switch cleaned[k] {
+			case ' ', '\t', '\r':
+				continue
+			case '\n', '}':
+				return true
+			default:
+				return false
+			}
+		}
+		return true
+	}
 	var starts []int
 	depth := 0
 	for i := 0; i < len(cleaned); i++ {
@@ -287,13 +300,16 @@ func measuresOf(vpr string) []string {
 			}
 			continue
 		}
-		if depth != 0 || (i > 0 && isWord(cleaned[i-1])) {
+		if depth != 0 || (i > 0 && isWord(cleaned[i-1])) || !atDeclBoundary(i) {
 			continue
 		}
 		for _, kw := range topKws {
 			if strings.HasPrefix(cleaned[i:], kw) {
 				end := i + len(kw)
-				if end == len(cleaned) || !isWord(cleaned[end]) {
+				// A top-level Viper declaration keyword is always followed by
+				// whitespace before its name/body (never `(`, as in the map
+				// expression `domain(m.map_Int_Int)`).
+				if end < len(cleaned) && (cleaned[end] == ' ' || cleaned[end] == '\t' || cleaned[end] == '\n' || cleaned[end] == '\r') {
 					starts = append(starts, i)
 					i = end - 1
 					break
@@ -861,8 +877,20 @@ func (t *translator) guardHolds(guard string, methods map[string]reentrantFn, ou
 			continue
 		}
 		l.unlatched = append(l.unlatched, gno)
+		seenOff := map[string]bool{}
 		for _, loc := range held(name, f, true) {
-			if guarded(loc) {
+			if guarded(loc) && !seenOff[loc] {
+				seenOff[loc] = true
+				l.offenders = append(l.offenders, gno+" writes "+loc)
+			}
+		}
+		for g := range t.globalMut[name] {
+			if strings.HasPrefix(g, "\x00") {
+				continue
+			}
+			loc := globalLoc(g)
+			if guarded(loc) && !seenOff[loc] {
+				seenOff[loc] = true
 				l.offenders = append(l.offenders, gno+" writes "+loc)
 			}
 		}
@@ -2325,12 +2353,53 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 		sort.Strings(q)
 		return q
 	}
-	clauseCallees := func(clause string) []string {
+	clauseCallees := func(clause string, extraBindings map[string]types.Type) []string {
 		var out []string
 		_ = walkSpecExprAST(clause, func(n ast.Node) bool {
-			if call, ok := n.(*ast.CallExpr); ok {
-				if id, ok := call.Fun.(*ast.Ident); ok {
-					out = append(out, id.Name)
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			switch fun := call.Fun.(type) {
+			case *ast.Ident:
+				out = append(out, fun.Name)
+			case *ast.SelectorExpr:
+				selName := fun.Sel.Name
+				resolved := false
+				if id, ok := fun.X.(*ast.Ident); ok {
+					var recvTyp types.Type
+					if extraBindings != nil {
+						recvTyp = extraBindings[id.Name]
+					}
+					if recvTyp == nil && t.ti != nil && t.ti.pkg != nil {
+						if obj := t.ti.pkg.Scope().Lookup(id.Name); obj != nil {
+							recvTyp = obj.Type()
+						}
+					}
+					if recvTyp != nil {
+						if rn := t.typeNameOf(recvTyp); rn != "" {
+							out = append(out, methodName(rn, selName))
+							resolved = true
+						}
+						if mf := lookupMethod(recvTyp, t.ti.pkg, selName); mf != nil {
+							if sig, ok := mf.Type().(*types.Signature); ok && sig.Recv() != nil {
+								if rn := t.typeNameOf(deref(sig.Recv().Type())); rn != "" {
+									out = append(out, methodName(rn, selName))
+									resolved = true
+								}
+							}
+						}
+					}
+				}
+				if !resolved {
+					// Chained receiver (e.g. `getBox().getX()`) or field receiver:
+					// include every declared Viper function/predicate matching *_<selName>.
+					suffix := "_" + ident(selName)
+					for fn := range fnBodies {
+						if strings.HasSuffix(fn, suffix) {
+							out = append(out, fn)
+						}
+					}
 				}
 			}
 			return true
@@ -2365,7 +2434,7 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 		if len(expFields) == 0 {
 			continue
 		}
-		callees := reachable(clauseCallees(inv.clause))
+		callees := reachable(clauseCallees(inv.clause, map[string]types.Type{inv.binder: types.NewPointer(tn.Type())}))
 		reported := false
 		for _, callee := range callees {
 			if reported {
@@ -2393,7 +2462,7 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 	if len(expGlobals) > 0 {
 		sort.Strings(expGlobals)
 		for _, inv := range t.invariants {
-			callees := reachable(clauseCallees(inv))
+			callees := reachable(clauseCallees(inv, nil))
 			reported := false
 			for _, callee := range callees {
 				if reported {
@@ -2926,29 +2995,76 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 		case *gnolang.RefExpr:
 			mark(t.rootGlobalExpr(s.X, aliases))
 		case *gnolang.CallExpr:
+			markAllGlobals := func() {
+				for gv := range t.pkgVarNames {
+					mut[string(gv)] = true
+				}
+			}
+			if t.ti != nil && t.ti.denotesType(s.Func.GetSpan()) {
+				// Type conversion, e.g. int(x) or seqid.ID(1): does not mutate globals.
+				break
+			}
 			switch fn := s.Func.(type) {
 			case *gnolang.NameExpr:
 				fname := string(fn.Name)
 				switch fname {
-				case "delete", "copy", "append":
+				case "delete", "copy", "append", "clear":
 					if len(s.Args) > 0 {
 						mark(t.rootGlobalExpr(s.Args[0], aliases))
 					}
-				case "len", "cap", "print", "println", "make", "new", "min", "max", "panic":
+				case "len", "cap", "print", "println", "make", "new", "min", "max", "panic", "complex", "real", "imag", "close", "recover":
 					// read-only or non-mutating builtins
 				default:
-					if ownCallees != nil && t.declared[fname] {
-						*ownCallees = append(*ownCallees, fname)
-					}
-					for _, a := range s.Args {
-						for _, g := range t.rootGlobalExpr(a, aliases) {
-							if isMutableGlobalType(g) {
-								mut[g] = true
+					if t.declared[fname] {
+						if ownCallees != nil {
+							*ownCallees = append(*ownCallees, fname)
+						}
+						for _, a := range s.Args {
+							for _, g := range t.rootGlobalExpr(a, aliases) {
+								if isMutableGlobalType(g) {
+									mut[g] = true
+								}
 							}
 						}
+					} else {
+						// Dynamic call through a function variable/parameter/global:
+						// may dispatch to a closure or package function mutating any global.
+						markAllGlobals()
 					}
 				}
 			case *gnolang.SelectorExpr:
+				if t.ti != nil && t.ti.isPackage(fn.X.GetSpan()) {
+					// Cross-realm call may re-enter this package and mutate any global.
+					if ef := t.ti.externFuncAt(fn.GetSpan(), string(fn.Sel)); ef != nil && ef.Pkg() != nil && isRealmPath(ef.Pkg().Path()) {
+						markAllGlobals()
+					} else {
+						for _, a := range s.Args {
+							for _, g := range t.rootGlobalExpr(a, aliases) {
+								if isMutableGlobalType(g) {
+									mut[g] = true
+								}
+							}
+						}
+					}
+					break
+				}
+				// Dynamic dispatch via an interface receiver (except VM runtime.Realm
+				// queries like Address/PkgPath/Previous) or a struct function field
+				// may invoke any unexported implementer or re-enter the package.
+				if t.ti != nil {
+					if rt := t.ti.at(fn.X.GetSpan()); rt != nil && !isRealmType(rt) && !isRuntimeRealmType(rt) {
+						if types.IsInterface(nonNilRaw(rt).Underlying()) {
+							markAllGlobals()
+							break
+						}
+					}
+					if t.ti.methodOf(fn.GetSpan(), string(fn.Sel)) == nil {
+						if ft, ok := nonNilRaw(t.ti.at(fn.GetSpan())).(*types.Signature); ok && ft.Recv() == nil {
+							markAllGlobals()
+							break
+						}
+					}
+				}
 				callee := t.methodCallee(fn)
 				if ownCallees != nil && callee != "" && t.declared[callee] {
 					*ownCallees = append(*ownCallees, callee)
@@ -2965,14 +3081,11 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 						}
 					}
 				}
+			case *gnolang.FuncLitExpr:
+				// Immediately invoked closure: its body is walked directly by Transcribe.
 			default:
-				for _, a := range s.Args {
-					for _, g := range t.rootGlobalExpr(a, aliases) {
-						if isMutableGlobalType(g) {
-							mut[g] = true
-						}
-					}
-				}
+				// Indirect call (returned/indexed/dereferenced function value).
+				markAllGlobals()
 			}
 		}
 		return n, gnolang.TRANS_CONTINUE

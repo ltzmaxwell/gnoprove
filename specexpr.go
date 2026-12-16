@@ -1276,9 +1276,22 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 				return s.fail("`%s` has no pure contract, so a specification cannot call it", exprText(x.Fun))
 			}
 		}
+		if fn != nil {
+			if sig, ok := fn.Type().(*types.Signature); ok && sig.Recv() != nil {
+				base = s.coerceValueStruct(sel.X, base, sig.Recv().Type(), exprText(x.Fun))
+			}
+		}
 		args := []string{base}
-		for _, a := range x.Args {
-			args = append(args, s.expr(a))
+		var paramSig *types.Signature
+		if fn != nil {
+			paramSig, _ = fn.Type().(*types.Signature)
+		}
+		for i, a := range x.Args {
+			argText := s.expr(a)
+			if paramSig != nil && i < paramSig.Params().Len() {
+				argText = s.coerceValueStruct(a, argText, paramSig.Params().At(i).Type(), exprText(x.Fun))
+			}
+			args = append(args, argText)
 		}
 		return fmt.Sprintf("%s(%s)", name, strings.Join(args, ", "))
 	}
@@ -1547,10 +1560,17 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	}
 	if s.sc != nil && s.sc.pkg != nil {
 		if obj := s.sc.pkg.Scope().Lookup(fn.Name); obj != nil {
-			if _, isFunc := obj.(*types.Func); isFunc {
+			if fobj, isFunc := obj.(*types.Func); isFunc {
 				vn := ident(fn.Name)
 				if !s.t.pure[vn] && !s.t.pureDecls[vn] && !s.t.preds[vn] && !s.t.ghostNames[fn.Name] && !s.t.pkgGhostNames[fn.Name] {
 					return s.fail("`%s` is not a pure function, so a specification cannot call it", fn.Name)
+				}
+				if sig, ok := fobj.Type().(*types.Signature); ok {
+					for i, a := range x.Args {
+						if i < sig.Params().Len() {
+							args[i] = s.coerceValueStruct(a, args[i], sig.Params().At(i).Type(), fn.Name)
+						}
+					}
 				}
 			}
 		}
@@ -1561,10 +1581,66 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 				return s.fail("argument %d of %s has type %s, expected %s",
 					i+1, fn.Name, s.t.viperOf(argT), s.t.viperOf(ptypes[i]))
 			}
+			if ptypes[i] != nil {
+				args[i] = s.coerceValueStruct(arg, args[i], ptypes[i], fn.Name)
+			}
 		}
 	}
 	s.t.noteSpecCall(ident(fn.Name))
 	return fmt.Sprintf("%s(%s)", ident(fn.Name), strings.Join(args, ", "))
+}
+
+// coerceValueStruct converts or refuses a heap-held Ref struct value (a struct
+// package global, a boxed struct local, a reference-held struct field, or an
+// auto-dereferenced pointer) passed to a pure function/method expecting an ADT
+// value struct. Empty structs reconstruct cleanly as `<adt>_mk()`; non-empty
+// heap-held structs are refused cleanly rather than emitting a Viper `Ref`
+// where an ADT is declared.
+func (s *specTrans) coerceValueStruct(e ast.Expr, rendered string, paramTyp types.Type, callee string) string {
+	if paramTyp == nil || !isStructValue(paramTyp) {
+		return rendered
+	}
+	adt := s.t.adtFor(paramTyp)
+	if adt == "" {
+		return rendered
+	}
+	isHeapRef := false
+	if et := s.typeOfSpec(e); et != nil {
+		if _, isPtr := types.Unalias(et).Underlying().(*types.Pointer); isPtr {
+			isHeapRef = true
+		}
+	}
+	if !isHeapRef {
+		switch x := e.(type) {
+		case *ast.Ident:
+			if s.t.globals[x.Name] == "Ref" {
+				if _, local := s.sc.names[x.Name]; !local {
+					isHeapRef = true
+				}
+			}
+			if !isHeapRef && s.inBody && !s.sc.bound[x.Name] {
+				gnoName := x.Name
+				if gno, ok := s.sc.renamed[x.Name]; ok {
+					gnoName = gno
+				}
+				if _, boxed := s.t.boxedStruct[gnoName]; boxed {
+					isHeapRef = true
+				}
+			}
+		case *ast.SelectorExpr:
+			if s.refStructOf(x) != "" {
+				isHeapRef = true
+			}
+		}
+	}
+	if !isHeapRef {
+		return rendered
+	}
+	if st, ok := types.Unalias(paramTyp).Underlying().(*types.Struct); ok && st.NumFields() == 0 {
+		s.t.heapOrAdt(paramTyp)
+		return adt + "_mk()"
+	}
+	return s.fail("passing heap-held struct `%s` by value to `%s` in a specification is unsupported", exprText(e), callee)
 }
 
 // realmWordBound reports whether the program binds name in this scope: a

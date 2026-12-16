@@ -985,6 +985,10 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 			t.errorf(fd.GetSpan(), "in `%s`: expected a ghost statement after after", clause)
 			return "", false
 		}
+		if _, dup := cutSpecKW(rest, "after"); dup {
+			t.errorf(fd.GetSpan(), "in `%s`: duplicate `after` in ghost statement", clause)
+			return "", false
+		}
 		return "after " + t.ghostStmt(rest, fd), true
 	}
 	// `raw <viper>` is the explicit escape hatch; forbid unclosed block

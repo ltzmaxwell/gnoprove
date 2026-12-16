@@ -2553,6 +2553,22 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// writes or mutates any global the rule mentions (no silent bypass).
 		mname := t.declName(fd)
 		_, hasCur := scope.names["cur"]
+		ruleScope := scope
+		if crossing && !hasCur && firstParamViper != "" {
+			cp := *scope
+			cp.names = maps.Clone(scope.names)
+			if cp.names == nil {
+				cp.names = map[string]types.Type{}
+			}
+			cp.renamed = maps.Clone(scope.renamed)
+			if cp.renamed == nil {
+				cp.renamed = map[string]string{}
+			}
+			cp.names["cur"] = t.ti.at(fd.Type.Params[0].Type.GetSpan())
+			cp.renamed["cur"] = firstParamViper
+			ruleScope = &cp
+			hasCur = true
+		}
 		var pkgVars []string
 		for gv := range t.pkgVarNames {
 			pkgVars = append(pkgVars, string(gv))
@@ -2575,7 +2591,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				continue
 			}
 			expr := renameBoundK(r.expr, fd)
-			out := t.specClause("ensures "+expr, scope, fd)
+			out := t.specClause("ensures "+expr, ruleScope, fd)
 			if strings.TrimSpace(out) == "" {
 				t.errorf(fd.GetSpan(), "unsupported in %s: rule %s (`%s`), because it does not translate there",
 					gnoDisplayName(fd), r.name, r.expr)

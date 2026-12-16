@@ -605,7 +605,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.recordLitTypes(x, fd, reads, caps)
 	declared := declaredIn(x)
 	t.escapeUnnamedResults(fd, declared)
-	crossing := contract == "" && t.tinv.objT == "" && crossingLit(x)
+	crossing := contract == "" && t.tinv.objT == "" && t.crossingLit(x)
 	// A crossing literal mints its own frame; any other takes the caller's
 	// frame id as a ghost parameter.
 	topName := t.topParamName()
@@ -880,6 +880,14 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	} else if dyn {
 		lit = append(lit, t.litInvClauses()...)
 	}
+	// A call inside the literal on a package-variable actual owes the callee's
+	// field permissions, as an ordinary method's entry permissions do (T119).
+	lit = append(lit, t.calleePathLitClauses(name)...)
+	// The literal is its own entry method, so it carries the same global terms
+	// a named function's contract gains (T123): permission to every package
+	// variable its body reads or writes, with the same shares. Emit these before
+	// entry rules so postconditions calling pure helpers over globals are framed.
+	lit = append(lit, t.globalClauses(name)...)
 	if (escaping || crossing) && len(t.entryRules) > 0 {
 		var litCallees []string
 		litMut := t.stmtsMutateGlobals(x.Body, &litCallees)
@@ -900,6 +908,9 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 				break
 			}
 		}
+		if crossing && firstParamViper != "" {
+			hasCur = true
+		}
 		var pkgVars []string
 		for gv := range t.pkgVarNames {
 			pkgVars = append(pkgVars, string(gv))
@@ -910,10 +921,11 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 			who = t.inMethod
 		}
 		for _, r := range t.entryRules {
+			mentioned := t.ruleMentionedGlobals(r.expr)
 			if reWord("cur").MatchString(r.expr) && !hasCur {
 				var written []string
 				for _, g := range pkgVars {
-					if reWord(g).MatchString(r.expr) &&
+					if mentioned[g] &&
 						(t.globalWrit[name][g] || t.globalWrite[name][g] || t.globalWrit[name][treeKey(g)] || litMut[g]) {
 						written = append(written, g)
 					}
@@ -924,12 +936,27 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 				}
 				continue
 			}
-			sc := &specScope{names: map[string]types.Type{}, pkg: t.ti.pkg}
+			sc := &specScope{names: map[string]types.Type{}, renamed: map[string]string{}, pkg: t.ti.pkg}
 			for _, p := range x.Type.Params {
 				if pname := string(p.Name); pname != "" && pname != "_" {
 					if pt := t.ti.at(p.Type.GetSpan()); pt != nil {
 						sc.names[pname] = pt
 					}
+				}
+			}
+			if crossing && firstParamViper != "" {
+				if _, ok := sc.names["cur"]; !ok {
+					sc.names["cur"] = t.ti.at(x.Type.Params[0].Type.GetSpan())
+					sc.renamed["cur"] = firstParamViper
+				}
+			}
+			for _, g := range pkgVars {
+				if !mentioned[g] || t.globals[g] == "" {
+					continue
+				}
+				loc := globalLoc(g)
+				if !holdsAccShare(lit, "requires", loc, "") && !holdsAccShare(lit, "requires", loc, "1/2") {
+					lit = append(lit, "requires acc("+loc+", 1/2)", "ensures  acc("+loc+", 1/2)")
 				}
 			}
 			out := t.specClause("ensures "+r.expr, sc, nil)
@@ -940,13 +967,6 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 			lit = append(lit, out)
 		}
 	}
-	// A call inside the literal on a package-variable actual owes the callee's
-	// field permissions, as an ordinary method's entry permissions do (T119).
-	lit = append(lit, t.calleePathLitClauses(name)...)
-	// The literal is its own entry method, so it carries the same global terms
-	// a named function's contract gains (T123): permission to every package
-	// variable its body reads or writes, with the same shares.
-	lit = append(lit, t.globalClauses(name)...)
 	if use, full := t.litLedgerUse(x.Body); use {
 		share := ", wildcard"
 		if full {
@@ -1653,12 +1673,18 @@ func zeroForeignStruct(vd *gnolang.ValueDecl, ti *typeIndex) bool {
 	return isStruct
 }
 
-// crossingLit: x is `func(cur realm, ...)`, which Gno calls only across a
-// realm boundary (cross): every call of it is an entry, as a door back in is.
-func crossingLit(x *gnolang.FuncLitExpr) bool {
+// crossingLit reports whether x is a Gno 0.9 crossing function literal whose
+// first parameter has type `realm` (`func(cur realm, ...)`, `func(_ realm, ...)`,
+// or `func(r realm, ...)`): every call of it is an entry, as a door back in is.
+func (t *translator) crossingLit(x *gnolang.FuncLitExpr) bool {
 	ps := x.Type.Params
-	if len(ps) == 0 || ps[0].Name != "cur" {
+	if len(ps) == 0 || ps[0].Type == nil {
 		return false
+	}
+	if t.ti != nil {
+		if typ := t.ti.at(ps[0].Type.GetSpan()); typ != nil {
+			return isRealmType(typ)
+		}
 	}
 	n, ok := ps[0].Type.(*gnolang.NameExpr)
 	return ok && n.Name == "realm"
