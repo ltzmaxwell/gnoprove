@@ -163,6 +163,9 @@ func parseBashRule(rule string) (string, bool) {
 
 // splitShellSegments splits a shell command line into simple command word lists
 // while stripping quote and backslash obfuscations (`s\udo`, `'su'do`, `"su"do`).
+// Grouping tokens `(`, `)`, `{`, `}` (except parameter expansion `${...}`) act
+// as segment separators so subshells `(dd if=...)` and brace groups `{ rm -rf /; }`
+// cannot hide commands from policy inspection.
 func splitShellSegments(command string) [][]string {
 	var segs [][]string
 	var cur []string
@@ -181,6 +184,7 @@ func splitShellSegments(command string) [][]string {
 		}
 	}
 	inSingle, inDouble := false, false
+	inParamBrace := 0
 	for i := 0; i < len(command); i++ {
 		c := command[i]
 		if inSingle {
@@ -202,6 +206,15 @@ func splitShellSegments(command string) [][]string {
 			}
 			continue
 		}
+		if inParamBrace > 0 {
+			tok.WriteByte(c)
+			if c == '{' {
+				inParamBrace++
+			} else if c == '}' {
+				inParamBrace--
+			}
+			continue
+		}
 		switch c {
 		case '\\':
 			if i+1 < len(command) {
@@ -212,9 +225,16 @@ func splitShellSegments(command string) [][]string {
 			inSingle = true
 		case '"':
 			inDouble = true
+		case '$':
+			tok.WriteByte(c)
+			if i+1 < len(command) && command[i+1] == '{' {
+				i++
+				tok.WriteByte('{')
+				inParamBrace = 1
+			}
 		case ' ', '\t', '\r':
 			flushTok()
-		case ';', '\n', '|', '&':
+		case ';', '\n', '|', '&', '(', ')', '{', '}':
 			flushSeg()
 		default:
 			tok.WriteByte(c)
@@ -322,18 +342,31 @@ func wrapperConsumesArg(wrapper, flag string) bool {
 	return false
 }
 
-func checkSegmentSafety(words []string) error {
-	if len(words) == 0 {
-		return nil
-	}
-	// Skip leading env assignments (FOO=bar) and command wrappers (env, command,
-	// exec, nohup, xargs, nice, time, timeout, stdbuf) along with their flags.
-	idx := 0
-	viaXargs := false
+var shellPrefixKeywords = map[string]bool{
+	"!": true, "if": true, "then": true, "elif": true, "else": true, "fi": true,
+	"while": true, "until": true, "for": true, "do": true, "done": true,
+	"case": true, "esac": true, "in": true, "coproc": true, "builtin": true,
+	"select": true, "function": true,
+}
+
+var shellInterpreters = map[string]bool{
+	"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true,
+	"ash": true, "mksh": true, "csh": true, "tcsh": true, "fish": true,
+}
+
+// unwrapSegmentCommand strips leading shell control keywords (`!`, `if`, `then`,
+// ...), inline env assignments (`FOO=bar`), and command wrappers (`env`, `nohup`,
+// `xargs`, `timeout`, ...) returning the index of the effective command word,
+// whether xargs was traversed, and any safety error encountered while unwrapping.
+func unwrapSegmentCommand(words []string) (idx int, viaXargs bool, err error) {
 	for idx < len(words) {
 		w := words[idx]
 		if strings.Contains(w, "$") {
-			return fmt.Errorf("blocked by host permission policy (variable expansion in command word %q)", w)
+			return 0, false, fmt.Errorf("blocked by host permission policy (variable expansion in command word %q)", w)
+		}
+		if shellPrefixKeywords[strings.ToLower(w)] {
+			idx++
+			continue
 		}
 		if strings.Contains(w, "=") && !strings.HasPrefix(w, "-") && !strings.HasPrefix(w, "/") {
 			idx++
@@ -354,7 +387,7 @@ func checkSegmentSafety(words []string) error {
 				}
 				if strings.HasPrefix(fw, "-") && len(fw) > 1 {
 					if base == "env" && (fw == "-S" || strings.HasPrefix(fw, "-S") || fw == "--split-string" || strings.HasPrefix(fw, "--split-string=") || (!strings.HasPrefix(fw, "--") && strings.Contains(fw, "S"))) {
-						return fmt.Errorf("blocked by host permission policy (env -S/--split-string disallowed)")
+						return 0, false, fmt.Errorf("blocked by host permission policy (env -S/--split-string disallowed)")
 					}
 					idx++
 					if wrapperConsumesArg(base, fw) && idx < len(words) {
@@ -376,6 +409,60 @@ func checkSegmentSafety(words []string) error {
 			continue
 		}
 		break
+	}
+	return idx, viaXargs, nil
+}
+
+// extractShellCScripts extracts any inline script passed to `eval`, `source`/`.`,
+// or `<shell> -c <script>` / `--command=<script>`.
+func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar bool, err error) {
+	if cmd == "eval" || cmd == "source" || cmd == "." {
+		joined := strings.Join(args, " ")
+		if strings.Contains(joined, "$") {
+			return nil, true, fmt.Errorf("blocked by host permission policy (variable expansion in %s disallowed)", cmd)
+		}
+		if cmd == "eval" && strings.TrimSpace(joined) != "" {
+			scripts = append(scripts, joined)
+		}
+		return scripts, false, nil
+	}
+	if !shellInterpreters[cmd] {
+		return nil, false, nil
+	}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			break
+		}
+		if strings.HasPrefix(a, "--command=") {
+			sc := strings.TrimPrefix(a, "--command=")
+			if strings.Contains(sc, "$") {
+				return nil, true, fmt.Errorf("blocked by host permission policy (variable expansion in %s --command disallowed)", cmd)
+			}
+			scripts = append(scripts, sc)
+			continue
+		}
+		if a == "-c" || a == "--command" || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a[1:], 'c')) {
+			if i+1 < len(args) {
+				sc := args[i+1]
+				i++
+				if strings.Contains(sc, "$") {
+					return nil, true, fmt.Errorf("blocked by host permission policy (variable expansion in %s -c disallowed)", cmd)
+				}
+				scripts = append(scripts, sc)
+			}
+		}
+	}
+	return scripts, false, nil
+}
+
+func checkSegmentSafety(words []string) error {
+	if len(words) == 0 {
+		return nil
+	}
+	idx, viaXargs, err := unwrapSegmentCommand(words)
+	if err != nil {
+		return err
 	}
 	if idx >= len(words) {
 		return nil
@@ -476,6 +563,13 @@ func checkCommandPolicyWithAllow(command string, allowPatterns, denyPatterns []s
 }
 
 func checkCommandPolicyStrict(command string, allowPatterns []string, enforceAllow bool, denyPatterns []string) error {
+	return checkCommandPolicyStrictDepth(command, allowPatterns, enforceAllow, denyPatterns, 0)
+}
+
+func checkCommandPolicyStrictDepth(command string, allowPatterns []string, enforceAllow bool, denyPatterns []string, depth int) error {
+	if depth > 4 {
+		return fmt.Errorf("blocked by host permission policy (nested shell command depth exceeded)")
+	}
 	rawLow := strings.ToLower(strings.TrimSpace(command))
 	if strings.Contains(rawLow, ":(){") {
 		return fmt.Errorf("blocked by host permission policy (fork bomb pattern)")
@@ -484,12 +578,27 @@ func checkCommandPolicyStrict(command string, allowPatterns []string, enforceAll
 		return err
 	}
 	segs := splitShellSegments(command)
+	hasPipe := strings.Contains(strings.ReplaceAll(command, "||", ""), "|")
 	var normParts []string
-	for _, seg := range segs {
+	var nestedScripts []string
+	for si, seg := range segs {
 		if err := checkSegmentSafety(seg); err != nil {
 			return err
 		}
 		normParts = append(normParts, strings.ToLower(strings.Join(seg, " ")))
+		if idx, _, err := unwrapSegmentCommand(seg); err == nil && idx < len(seg) {
+			unwrapped := seg[idx:]
+			normParts = append(normParts, strings.ToLower(strings.Join(unwrapped, " ")))
+			cmd := strings.ToLower(filepath.Base(unwrapped[0]))
+			scripts, _, serr := extractShellCScripts(cmd, unwrapped[1:])
+			if serr != nil {
+				return serr
+			}
+			if si > 0 && hasPipe && shellInterpreters[cmd] && len(scripts) == 0 {
+				return fmt.Errorf("blocked by host permission policy (piping into shell interpreter %q disallowed)", cmd)
+			}
+			nestedScripts = append(nestedScripts, scripts...)
+		}
 	}
 	norm := strings.Join(normParts, " ; ")
 	for _, pat := range denyPatterns {
@@ -520,29 +629,46 @@ func checkCommandPolicyStrict(command string, allowPatterns []string, enforceAll
 			}
 		}
 	}
+	for _, sc := range nestedScripts {
+		if err := checkCommandPolicyStrictDepth(sc, allowPatterns, enforceAllow, denyPatterns, depth+1); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 // validateExtraEnv blocks caller-supplied environment overrides that hijack
-// shell startup, dynamic linkers, or binary lookup.
+// shell startup, dynamic linkers, toolchains, git hooks/fsmonitor, or binary
+// lookup. Under enforceAllow, only a strict safe allowlist is permitted (M-02).
 var validEnvKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+var safeEnforceAllowEnv = map[string]bool{
+	"GNOROOT":               true,
+	"GNOPROVE_LOCAL":        true,
+	"GNOPROVE_TIMEOUT":      true,
+	"GNOPROVE_EXPERIMENTAL": true,
+	"NO_COLOR":              true,
+	"TERM":                  true,
+	"TZ":                    true,
+	"LC_ALL":                true,
+	"LANG":                  true,
+}
 
 func validateExtraEnv(env map[string]string, enforceAllow bool) error {
 	blocked := map[string]bool{
-		"HOME":                  true,
-		"BASH_ENV":              true,
-		"ENV":                   true,
-		"PROMPT_COMMAND":        true,
-		"LD_PRELOAD":            true,
-		"LD_LIBRARY_PATH":       true,
-		"DYLD_INSERT_LIBRARIES": true,
-		"DYLD_LIBRARY_PATH":     true,
-		"DYLD_FRAMEWORK_PATH":   true,
-		"IFS":                   true,
-		"CDPATH":                true,
-		"SHELLOPTS":             true,
-		"BASHOPTS":              true,
-		"ZDOTDIR":               true,
+		"HOME": true, "TMPDIR": true, "SHELL": true,
+		"BASH_ENV": true, "ENV": true, "PROMPT_COMMAND": true, "PS4": true,
+		"IFS": true, "CDPATH": true, "SHELLOPTS": true, "BASHOPTS": true, "ZDOTDIR": true,
+		"EDITOR": true, "VISUAL": true, "PAGER": true, "MANPAGER": true, "BROWSER": true,
+		"LESSOPEN": true, "LESSCLOSE": true, "AWKPATH": true,
+		"SUDO_ASKPASS": true, "SSH_ASKPASS": true,
+		"CC": true, "CXX": true, "FC": true, "AR": true, "LD": true, "AS": true, "RANLIB": true,
+		"GOFLAGS": true, "GOENV": true, "GOCACHEPROG": true, "GOTOOLCHAIN": true, "GOROOT_FINAL": true, "GOPATH": true,
+		"JAVA_TOOL_OPTIONS": true, "_JAVA_OPTIONS": true, "JDK_JAVA_OPTIONS": true,
+		"MAVEN_OPTS": true, "GRADLE_OPTS": true,
+	}
+	blockedPrefixes := []string{
+		"BASH_FUNC_", "LD_", "DYLD_", "GIT_", "CGO_", "PYTHON", "NODE_", "RUBY", "PERL", "XDG_",
 	}
 	for k, v := range env {
 		if !validEnvKeyRe.MatchString(k) {
@@ -552,11 +678,19 @@ func validateExtraEnv(env map[string]string, enforceAllow bool) error {
 			return fmt.Errorf("blocked by host permission policy (NUL byte in env value for %q)", k)
 		}
 		up := strings.ToUpper(k)
-		if blocked[up] || strings.HasPrefix(up, "BASH_FUNC_") {
+		if enforceAllow {
+			if !safeEnforceAllowEnv[up] {
+				return fmt.Errorf("blocked by host permission policy (env override %q not in enforce-allow allowlist)", k)
+			}
+			continue
+		}
+		if blocked[up] {
 			return fmt.Errorf("blocked by host permission policy (disallowed env override %q)", k)
 		}
-		if enforceAllow && up == "PATH" {
-			return fmt.Errorf("blocked by host permission policy (PATH override disallowed under enforce-allow)")
+		for _, pref := range blockedPrefixes {
+			if strings.HasPrefix(up, pref) {
+				return fmt.Errorf("blocked by host permission policy (disallowed env override %q)", k)
+			}
 		}
 	}
 	return nil
@@ -639,8 +773,49 @@ func validateVerifyExtraArgsInRepo(repoDir string, extra []string) error {
 	return nil
 }
 
-// resolvePathInRepo resolves symlinks on the deepest existing ancestor of
-// absTarget and confirms the resolved path remains inside realRepo.
+// resolveSymlinksAllowDangling resolves every symlink component along absPath,
+// including dangling file or directory symlinks (e.g. `repo/link_dang/a.spec.gno`
+// where `link_dang -> /outside/newdir` does not exist yet), up to maxHops hops.
+func resolveSymlinksAllowDangling(absPath string, maxHops int) (string, error) {
+	if maxHops <= 0 {
+		return "", fmt.Errorf("too many symlink levels resolving %q", absPath)
+	}
+	cur := filepath.Clean(absPath)
+	var tail []string
+	for {
+		info, err := os.Lstat(cur)
+		if err == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				linkTarget, rerr := os.Readlink(cur)
+				if rerr != nil {
+					return "", rerr
+				}
+				if !filepath.IsAbs(linkTarget) {
+					linkTarget = filepath.Join(filepath.Dir(cur), linkTarget)
+				}
+				next := filepath.Clean(filepath.Join(append([]string{linkTarget}, tail...)...))
+				return resolveSymlinksAllowDangling(next, maxHops-1)
+			}
+			resolvedCur, eerr := filepath.EvalSymlinks(cur)
+			if eerr != nil {
+				return "", eerr
+			}
+			return filepath.Clean(filepath.Join(append([]string{resolvedCur}, tail...)...)), nil
+		}
+		if !os.IsNotExist(err) {
+			return "", err
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return filepath.Clean(filepath.Join(append([]string{cur}, tail...)...)), nil
+		}
+		tail = append([]string{filepath.Base(cur)}, tail...)
+		cur = parent
+	}
+}
+
+// resolvePathInRepo resolves symlinks (including dangling directory/file
+// symlinks) along absTarget and confirms the resolved path remains inside realRepo.
 func resolvePathInRepo(repoDir, p string) (absTarget, realTarget string, err error) {
 	if strings.ContainsRune(p, 0) {
 		return "", "", fmt.Errorf("NUL byte in path")
@@ -661,38 +836,79 @@ func resolvePathInRepo(repoDir, p string) (absTarget, realTarget string, err err
 	if err != nil {
 		return "", "", err
 	}
-	// Walk upward to the deepest existing ancestor so symlinks anywhere in the
-	// parent chain (even when leaf directories do not exist yet) are resolved.
-	cur := absTarget
-	var tail []string
-	for {
-		if _, lerr := os.Lstat(cur); lerr == nil {
-			break
-		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			break
-		}
-		tail = append([]string{filepath.Base(cur)}, tail...)
-		cur = parent
-	}
-	resolvedAncestor, err := filepath.EvalSymlinks(cur)
+	realTarget, err = resolveSymlinksAllowDangling(absTarget, 40)
 	if err != nil {
-		// If cur itself is a dangling symlink, EvalSymlinks fails with ENOENT;
-		// resolve its parent instead so symlink containment is still checked.
-		parent := filepath.Dir(cur)
-		rp, perr := filepath.EvalSymlinks(parent)
-		if perr != nil {
-			return "", "", err
-		}
-		resolvedAncestor = filepath.Join(rp, filepath.Base(cur))
+		return "", "", err
 	}
-	realTarget = filepath.Join(append([]string{resolvedAncestor}, tail...)...)
 	rel, err := filepath.Rel(realRepo, realTarget)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return "", "", fmt.Errorf("path escapes repository root: %q", p)
 	}
 	return absTarget, realTarget, nil
+}
+
+// validateZ3Dir prevents arbitrary host binary execution via `z3_dir`: callers
+// may not point gnoprove at an arbitrary directory containing an attacker `z3`
+// executable; only a path matching the server's own trusted Z3/GNOPROVE_Z3 env
+// is permitted (M-01).
+func validateZ3Dir(z3dir string) error {
+	z := strings.TrimSpace(z3dir)
+	if z == "" {
+		return nil
+	}
+	if strings.ContainsRune(z, 0) {
+		return fmt.Errorf("invalid z3_dir: NUL byte")
+	}
+	absZ, err := filepath.Abs(z)
+	if err != nil {
+		return fmt.Errorf("disallowed z3_dir: %v", err)
+	}
+	realZ, err := resolveSymlinksAllowDangling(absZ, 40)
+	if err != nil {
+		return fmt.Errorf("disallowed z3_dir: %v", err)
+	}
+	for _, envName := range []string{"Z3", "GNOPROVE_Z3"} {
+		trusted := strings.TrimSpace(os.Getenv(envName))
+		if trusted == "" {
+			continue
+		}
+		absT, err := filepath.Abs(trusted)
+		if err != nil {
+			continue
+		}
+		realT, err := resolveSymlinksAllowDangling(absT, 40)
+		if err == nil && realZ == realT {
+			return nil
+		}
+	}
+	return fmt.Errorf("disallowed z3_dir %q: cannot execute untrusted host z3 binary (configure Z3 on the MCP server instead)", z3dir)
+}
+
+// validateGnoRoot allows gnoroot only when it stays inside repoDir or matches
+// the server's trusted GNOROOT environment variable (M-04).
+func validateGnoRoot(repoDir, gr string) error {
+	g := strings.TrimSpace(gr)
+	if g == "" {
+		return nil
+	}
+	if strings.ContainsRune(g, 0) {
+		return fmt.Errorf("invalid gnoroot: NUL byte")
+	}
+	if err := checkConfinedPath(repoDir, g); err == nil {
+		return nil
+	}
+	if trusted := strings.TrimSpace(os.Getenv("GNOROOT")); trusted != "" {
+		absG, err1 := filepath.Abs(g)
+		absT, err2 := filepath.Abs(trusted)
+		if err1 == nil && err2 == nil {
+			realG, r1 := resolveSymlinksAllowDangling(absG, 40)
+			realT, r2 := resolveSymlinksAllowDangling(absT, 40)
+			if r1 == nil && r2 == nil && realG == realT {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("disallowed gnoroot %q: must be inside repository root or match server GNOROOT", gr)
 }
 
 func checkConfinedPath(repoDir, p string) error {
@@ -1002,6 +1218,33 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if strings.HasPrefix(strings.TrimSpace(args.Input), "-") {
 			return errResult("invalid input path: cannot start with '-'")
 		}
+		if strings.TrimSpace(args.Input) != "" {
+			if err := checkConfinedPath(repoDir, strings.TrimSpace(args.Input)); err != nil {
+				return errResult("disallowed input path: " + err.Error())
+			}
+		}
+		if strings.TrimSpace(args.Config) != "" {
+			if err := checkConfinedPath(repoDir, strings.TrimSpace(args.Config)); err != nil {
+				return errResult("disallowed config path: " + err.Error())
+			}
+		}
+		if strings.TrimSpace(args.Spec) != "" {
+			for _, sp := range strings.Split(args.Spec, ",") {
+				sp = strings.TrimSpace(sp)
+				if sp == "" {
+					continue
+				}
+				if err := checkConfinedPath(repoDir, sp); err != nil {
+					return errResult("disallowed spec path: " + err.Error())
+				}
+			}
+		}
+		if err := validateGnoRoot(repoDir, args.GnoRoot); err != nil {
+			return errResult(err.Error())
+		}
+		if err := validateZ3Dir(args.Z3Dir); err != nil {
+			return errResult(err.Error())
+		}
 		if err := validateVerifyExtraArgsInRepo(repoDir, args.ExtraArgs); err != nil {
 			return errResult(err.Error())
 		}
@@ -1091,6 +1334,9 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		}
 		if strings.HasPrefix(strings.TrimSpace(args.Input), "-") {
 			return errResult("invalid input path: cannot start with '-'")
+		}
+		if err := checkConfinedPath(repoDir, strings.TrimSpace(args.Input)); err != nil {
+			return errResult("disallowed input path: " + err.Error())
 		}
 		flags := []string{"-init-spec"}
 		if strings.TrimSpace(args.Out) != "" {

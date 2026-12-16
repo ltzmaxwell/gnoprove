@@ -346,3 +346,126 @@ func TestBlindR9_MCPSecurityHardening(t *testing.T) {
 		t.Errorf("F-09: validateVerifyExtraArgsInRepo rejected safe args: %v", err)
 	}
 }
+
+func TestBlindR10_Part6_MCPSecurityHardening(t *testing.T) {
+	repo := t.TempDir()
+	outside := t.TempDir()
+
+	// M-01: z3_dir rejects arbitrary host directories (prevents untrusted z3 binary execution).
+	t.Setenv("Z3", "")
+	t.Setenv("GNOPROVE_Z3", "")
+	fakeZ3 := filepath.Join(outside, "fakez3")
+	if err := os.MkdirAll(fakeZ3, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateZ3Dir(fakeZ3); err == nil {
+		t.Errorf("M-01: validateZ3Dir accepted untrusted host directory %q", fakeZ3)
+	}
+	inFile := filepath.Join(repo, "ok.gno")
+	if err := os.WriteFile(inFile, []byte("package ok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := dispatchTool("gnoprove_verify", json.RawMessage(`{"input":"ok.gno","z3_dir":`+jsonString(fakeZ3)+`}`), repo)
+	if !res.IsError || !strings.Contains(res.Content[0].Text, "disallowed z3_dir") {
+		t.Errorf("M-01: gnoprove_verify did not reject untrusted z3_dir: %+v", res)
+	}
+	t.Setenv("Z3", fakeZ3)
+	if err := validateZ3Dir(fakeZ3); err != nil {
+		t.Errorf("M-01: validateZ3Dir rejected server-trusted Z3 env dir: %v", err)
+	}
+
+	// M-02: validateExtraEnv blocks execution-triggering env vars (strict allowlist under enforceAllow).
+	badEnvKeys := []string{
+		"GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0",
+		"GIT_SSH_COMMAND", "GIT_EXTERNAL_DIFF", "GOFLAGS", "GOENV",
+		"CC", "CXX", "CGO_CFLAGS", "PYTHONSTARTUP", "NODE_OPTIONS",
+		"RUBYOPT", "PERL5OPT", "JAVA_TOOL_OPTIONS", "EDITOR", "SHELL",
+	}
+	for _, k := range badEnvKeys {
+		if err := validateExtraEnv(map[string]string{k: "evil"}, true); err == nil {
+			t.Errorf("M-02: validateExtraEnv(enforceAllow=true) allowed %q", k)
+		}
+		if err := validateExtraEnv(map[string]string{k: "evil"}, false); err == nil {
+			t.Errorf("M-02: validateExtraEnv(enforceAllow=false) allowed %q", k)
+		}
+	}
+	if err := validateExtraEnv(map[string]string{"CUSTOM_UNKNOWN_VAR": "1"}, true); err == nil {
+		t.Errorf("M-02: validateExtraEnv(enforceAllow=true) allowed non-allowlisted key")
+	}
+	if err := validateExtraEnv(map[string]string{"GNOROOT": "/tmp/gno", "NO_COLOR": "1"}, true); err != nil {
+		t.Errorf("M-02: validateExtraEnv(enforceAllow=true) rejected safe allowlisted keys: %v", err)
+	}
+
+	// M-03: shell policy parser blocks subshell/negation/brace/keyword prefixes and nested shell var expansion.
+	deny := append(loadDenyPatterns(), "curl")
+	m03Bypasses := []string{
+		`! rm -f -r /tmp/rmtarget`,
+		`(dd bs=1 if=/dev/zero count=0)`,
+		`{ rm -rf /tmp/rmtarget; }`,
+		`! git -C /tmp/repo push -f origin main`,
+		`if true; then rm -rf /tmp/rmtarget; fi`,
+		`builtin eval "rm -rf /tmp/rmtarget"`,
+		`a=cu; b=rl; bash -c "$a$b http://127.0.0.1:1"`,
+		`a=cu; b=rl; sh -ec "$a$b http://127.0.0.1:1"`,
+		`bash -c 'curl http://127.0.0.1:1'`,
+		`sh -c '! rm -f -r /tmp/rmtarget'`,
+		`a=rm; eval "$a -rf /tmp/rmtarget"`,
+		`echo "curl http://127.0.0.1:1" | sh`,
+		`echo "rm -rf /" | bash -s`,
+	}
+	for _, cmd := range m03Bypasses {
+		if err := checkCommandPolicyStrict(cmd, nil, false, deny); err == nil {
+			t.Errorf("M-03: checkCommandPolicyStrict failed to block %q", cmd)
+		}
+	}
+	if err := checkCommandPolicyStrict(`bash -c 'echo ok'`, nil, false, deny); err != nil {
+		t.Errorf("M-03: unexpectedly blocked benign bash -c 'echo ok': %v", err)
+	}
+
+	// M-04: confine top-level paths in gnoprove_verify/gnoprove_init_spec and block dangling dir symlinks.
+	outsideFile := filepath.Join(outside, "secret.gno")
+	if err := os.WriteFile(outsideFile, []byte("package secret\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := dispatchTool("gnoprove_init_spec", json.RawMessage(`{"input":`+jsonString(outsideFile)+`}`), repo); !res.IsError || !strings.Contains(res.Content[0].Text, "escapes repository root") {
+		t.Errorf("M-04: gnoprove_init_spec accepted outside input: %+v", res)
+	}
+	if res := dispatchTool("gnoprove_verify", json.RawMessage(`{"input":`+jsonString(outsideFile)+`}`), repo); !res.IsError || !strings.Contains(res.Content[0].Text, "escapes repository root") {
+		t.Errorf("M-04: gnoprove_verify accepted outside input: %+v", res)
+	}
+	if res := dispatchTool("gnoprove_verify", json.RawMessage(`{"input":"ok.gno","spec":`+jsonString(outsideFile)+`}`), repo); !res.IsError || !strings.Contains(res.Content[0].Text, "escapes repository root") {
+		t.Errorf("M-04: gnoprove_verify accepted outside top-level spec: %+v", res)
+	}
+	if res := dispatchTool("gnoprove_verify", json.RawMessage(`{"config":`+jsonString(filepath.Join(outside, "gnoprove.toml"))+`}`), repo); !res.IsError || !strings.Contains(res.Content[0].Text, "escapes repository root") {
+		t.Errorf("M-04: gnoprove_verify accepted outside config: %+v", res)
+	}
+	t.Setenv("GNOROOT", "")
+	if res := dispatchTool("gnoprove_verify", json.RawMessage(`{"input":"ok.gno","gnoroot":`+jsonString(outside)+`}`), repo); !res.IsError || !strings.Contains(res.Content[0].Text, "disallowed gnoroot") {
+		t.Errorf("M-04: gnoprove_verify accepted untrusted outside gnoroot: %+v", res)
+	}
+
+	// Dangling directory symlink `repo/link_dang -> outside/newdir` must NOT escape repoDir.
+	dangLink := filepath.Join(repo, "link_dang")
+	if err := os.Symlink(filepath.Join(outside, "newdir"), dangLink); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateInitSpecOut(repo, filepath.Join("link_dang", "a.spec.gno")); err == nil {
+		t.Errorf("M-04: validateInitSpecOut accepted path through dangling directory symlink")
+	}
+	if err := checkConfinedPath(repo, filepath.Join("link_dang", "a.spec.gno")); err == nil {
+		t.Errorf("M-04: checkConfinedPath accepted path through dangling directory symlink")
+	}
+	// Dangling directory symlink pointing INSIDE repo must still be allowed.
+	insideDang := filepath.Join(repo, "link_in")
+	if err := os.Symlink(filepath.Join(repo, "sub_future"), insideDang); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateInitSpecOut(repo, filepath.Join("link_in", "a.spec.gno")); err != nil {
+		t.Errorf("M-04: validateInitSpecOut rejected dangling symlink staying inside repo: %v", err)
+	}
+}
+
+func jsonString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
