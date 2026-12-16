@@ -219,6 +219,18 @@ func selfCheck(vpr string) []string {
 	if got := badLabelledOld(vpr); len(got) > 0 {
 		out = append(out, "invalid labelled old[L]: "+strings.Join(got, ", "))
 	}
+	if got := oldInRequires(vpr); len(got) > 0 {
+		out = append(out, "uses old(...) in a precondition, pure function, or predicate: "+strings.Join(got, ", "))
+	}
+	if got := resultInRequires(vpr); len(got) > 0 {
+		out = append(out, "uses result/out-parameter in a precondition: "+strings.Join(got, ", "))
+	}
+	if got := badFoldUnfold(vpr); len(got) > 0 {
+		out = append(out, "invalid fold/unfold target (must be a declared predicate application): "+strings.Join(got, ", "))
+	}
+	if got := clauseOrderErrors(vpr); len(got) > 0 {
+		out = append(out, "requires clause appears after ensures (invalid Viper clause order): "+strings.Join(got, ", "))
+	}
 	if got := pureFuncPrecondCycle(vpr); len(got) > 0 {
 		out = append(out, "pure function recurses via its precondition: "+strings.Join(got, ", "))
 	}
@@ -287,8 +299,10 @@ func unbalancedParens(vpr string) []string {
 var (
 	reMethodOnly  = regexp.MustCompile(`(?m)^\s*method\s+([A-Za-z_$][\w$]*)\(`)
 	reFuncOnly    = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?function\s+([A-Za-z_$][\w$]*)\(`)
+	rePredOnly    = regexp.MustCompile(`(?m)^\s*predicate\s+([A-Za-z_$][\w$]*)\(`)
 	reAccCall     = regexp.MustCompile(`\bacc\(\s*([A-Za-z_$][\w$]*)\s*\(`)
 	reOldLabelUse = regexp.MustCompile(`\bold\[\s*([A-Za-z_$][\w$]*)\s*\]`)
+	reOldCallUse  = regexp.MustCompile(`\bold\s*\(`)
 )
 
 // methodCallsInExpr catches calls to Viper `method` declarations inside
@@ -429,6 +443,218 @@ func badLabelledOld(vpr string) []string {
 						out = append(out, msg)
 					}
 				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// oldInRequires catches `old(...)` in any `method` `requires` clause or
+// anywhere inside a Viper `function` or `predicate` declaration.
+func oldInRequires(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
+	seen := map[string]bool{}
+	var out []string
+	for i, m := range heads {
+		kind := src[m[2]:m[3]]
+		decl := src[m[4]:m[5]]
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		chunk := src[m[0]:end]
+		if kind == "function" || kind == "predicate" {
+			if reOldCallUse.MatchString(chunk) && !seen[decl] {
+				seen[decl] = true
+				out = append(out, decl)
+			}
+			continue
+		}
+		if kind != "method" {
+			continue
+		}
+		headPart, _, _ := splitViperDeclBody(chunk)
+		inReq := false
+		for _, line := range strings.Split(headPart, "\n") {
+			tr := strings.TrimSpace(line)
+			switch {
+			case clauseStarts(tr, "requires"):
+				inReq = true
+			case clauseStarts(tr, "ensures"), clauseStarts(tr, "decreases"):
+				inReq = false
+			}
+			if inReq && reOldCallUse.MatchString(tr) && !seen[decl] {
+				seen[decl] = true
+				out = append(out, decl)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// resultInRequires catches `result` in a Viper `function`'s `requires` clauses
+// and return parameter names in a Viper `method`'s `requires` clauses.
+func resultInRequires(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
+	seen := map[string]bool{}
+	var out []string
+	for i, m := range heads {
+		kind := src[m[2]:m[3]]
+		if kind != "method" && kind != "function" {
+			continue
+		}
+		decl := src[m[4]:m[5]]
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		chunk := src[m[0]:end]
+		headPart, _, _ := splitViperDeclBody(chunk)
+		forbidden := map[string]bool{}
+		if kind == "function" {
+			forbidden["result"] = true
+		} else if sm := reSigParams.FindStringSubmatch(headPart); sm != nil && sm[3] != "" {
+			for _, p := range reParamName.FindAllStringSubmatch(sm[3], -1) {
+				forbidden[p[1]] = true
+			}
+		}
+		if len(forbidden) == 0 {
+			continue
+		}
+		var reqBuf strings.Builder
+		inReq := false
+		for _, line := range strings.Split(headPart, "\n") {
+			tr := strings.TrimSpace(line)
+			switch {
+			case clauseStarts(tr, "requires"):
+				inReq = true
+			case clauseStarts(tr, "ensures"), clauseStarts(tr, "decreases"):
+				inReq = false
+			}
+			if inReq {
+				reqBuf.WriteString(tr)
+				reqBuf.WriteByte(' ')
+			}
+		}
+		reqText := reqBuf.String()
+		if reqText == "" {
+			continue
+		}
+		// Skip names shadowed by quantifier/let binders in the requires text.
+		shadowed := map[string]bool{}
+		for _, qm := range reQuantBinder.FindAllStringSubmatch(reqText, -1) {
+			for _, part := range splitViperList(qm[1]) {
+				if bn, _, ok := strings.Cut(part, ":"); ok {
+					shadowed[strings.TrimSpace(bn)] = true
+				}
+			}
+		}
+		for _, lm := range reLetBinder.FindAllStringSubmatch(reqText, -1) {
+			shadowed[strings.TrimSpace(lm[1])] = true
+		}
+		checkSet := map[string]bool{}
+		for name := range forbidden {
+			if !shadowed[name] {
+				checkSet[name] = true
+			}
+		}
+		if len(checkSet) > 0 && exprMentionsAny(reqText, checkSet) && !seen[decl] {
+			seen[decl] = true
+			out = append(out, decl)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// badFoldUnfold catches `fold <x>` or `unfold <x>` statements in method bodies
+// whose target is not a declared predicate application (`P(...)` or `acc(P(...)[, p])`).
+func badFoldUnfold(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	preds := map[string]bool{}
+	for _, m := range rePredOnly.FindAllStringSubmatch(src, -1) {
+		preds[m[1]] = true
+	}
+	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
+	seen := map[string]bool{}
+	var out []string
+	for i, m := range heads {
+		if src[m[2]:m[3]] != "method" {
+			continue
+		}
+		decl := src[m[4]:m[5]]
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		_, bodyPart, hasBody := splitViperDeclBody(src[m[0]:end])
+		if !hasBody {
+			continue
+		}
+		for _, line := range strings.Split(bodyPart, "\n") {
+			tr := strings.TrimSpace(line)
+			var target string
+			if rest, ok := cutSpecKW(tr, "fold"); ok {
+				target = rest
+			} else if rest, ok := cutSpecKW(tr, "unfold"); ok {
+				target = rest
+			} else {
+				continue
+			}
+			c := stripOuterViperParens(target)
+			if strings.HasPrefix(c, "acc(") && parenClose(c, 3) == len(c)-1 {
+				parts := splitClauseAt(strings.TrimSpace(c[4:len(c)-1]), ",")
+				if len(parts) >= 1 && len(parts) <= 2 {
+					c = strings.TrimSpace(parts[0])
+				} else {
+					c = ""
+				}
+			}
+			cm := callHeadRe.FindStringSubmatch(c)
+			valid := cm != nil && parenClose(c, len(cm[0])-1) == len(c)-1 && preds[cm[1]]
+			if !valid {
+				msg := decl + ": " + tr
+				if !seen[msg] {
+					seen[msg] = true
+					out = append(out, msg)
+				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// clauseOrderErrors catches Viper contracts where a `requires` clause appears
+// after an `ensures` clause (which Viper's parser rejects).
+func clauseOrderErrors(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
+	seen := map[string]bool{}
+	var out []string
+	for i, m := range heads {
+		kind := src[m[2]:m[3]]
+		if kind != "method" && kind != "function" {
+			continue
+		}
+		decl := src[m[4]:m[5]]
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		headPart, _, _ := splitViperDeclBody(src[m[0]:end])
+		sawEnsures := false
+		for _, line := range strings.Split(headPart, "\n") {
+			tr := strings.TrimSpace(line)
+			if clauseStarts(tr, "ensures") {
+				sawEnsures = true
+			} else if sawEnsures && clauseStarts(tr, "requires") && !seen[decl] {
+				seen[decl] = true
+				out = append(out, decl)
 			}
 		}
 	}

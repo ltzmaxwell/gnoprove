@@ -27,10 +27,29 @@ func (t *translator) fnvalueArgLocs(name string, call *gnolang.CallExpr) ([]stri
 		return nil, nil
 	}
 	args := t.callArgs[call]
+	unboxed := t.argExprs[call]
 	var out []string
 	var caps []capRef
 	for i := 0; i < sig.Params().Len() && i+1 < len(args); i++ {
-		out = t.reachOf(out, args[i+1], sig.Params().At(i).Type(), nil, &caps, false)
+		typ := sig.Params().At(i).Type()
+		expr := args[i+1]
+		if _, isIface := nonNil(typ).(*types.Interface); isIface && i < len(call.Args) {
+			at := t.ti.at(call.Args[i].GetSpan())
+			if at != nil && !types.IsInterface(nonNil(at)) {
+				if i+1 < len(unboxed) {
+					expr = unboxed[i+1]
+				}
+				typ = at
+			} else if t.ifaceRefuses(typ) {
+				if i+1 < len(unboxed) {
+					expr = unboxed[i+1]
+				}
+				if at != nil {
+					typ = at
+				}
+			}
+		}
+		out = t.reachOf(out, expr, typ, nil, &caps, false)
 	}
 	return slices.DeleteFunc(out, func(l string) bool { return l == "" }), caps
 }

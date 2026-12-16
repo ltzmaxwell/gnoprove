@@ -953,12 +953,12 @@ func (t *translator) noteGlobalPathsNamedIn(clauses []string, fd *gnolang.FuncDe
 	}
 	for _, clause := range clauses {
 		rest := strings.TrimSpace(clause)
-		if _, raw := strings.CutPrefix(rest, "raw "); raw {
+		if _, raw := cutSpecKW(rest, "raw"); raw {
 			continue
 		}
 		expr := ""
-		for _, kw := range []string{"requires ", "ensures ", "preserves ", "decreases "} {
-			if e, ok := strings.CutPrefix(rest, kw); ok {
+		for _, kw := range []string{"requires", "ensures", "preserves", "decreases"} {
+			if e, ok := cutSpecKW(rest, kw); ok {
 				expr = e
 				break
 			}

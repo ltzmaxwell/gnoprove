@@ -490,7 +490,7 @@ func (t *translator) ghostPredicate(src string) string {
 		return fmt.Sprintf("predicate %s(%s)", ident(name), params)
 	}
 	sc.inPred = true
-	out, err := t.specExpr(body, sc, nil)
+	out, err := t.specBoolExpr(body, sc, nil)
 	if err != "" {
 		delete(t.declared, name)
 		t.refusedGhosts[name] = true
@@ -532,7 +532,12 @@ func (t *translator) ghostFunction(src string) string {
 		t.refusedGhosts[name] = true
 		return t.ghostError(src, "unknown result type "+strings.TrimSpace(lines[0]))
 	}
+	_, resultIsParam := sc.names["result"]
 	sc = sc.with("result", resultType)
+	sc.inPure = true
+	if !resultIsParam {
+		sc.markResultVar("result")
+	}
 	t.ghostResult[name] = resultType
 
 	var clauses []string
@@ -625,7 +630,7 @@ func (t *translator) ghostFunction(src string) string {
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "function %s(%s): %s\n", ident(name), params, t.viperOf(resultType))
-	for _, c := range clauses {
+	for _, c := range orderContract(clauses) {
 		fmt.Fprintf(&b, "  %s\n", c)
 	}
 	if body == "" {
@@ -892,6 +897,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 					return t.ghostError(src, fmt.Sprintf("assume func parameter name %q collides with return name %q; rename the parameter", rname, rname))
 				}
 				sc = sc.with(rname, rt)
+				sc.markResultVar(rname)
 			case pure:
 				// A Viper function's value really is `result`.
 				if _, collision := sc.names["result"]; collision {
@@ -899,6 +905,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 				}
 				rname = "result"
 				sc = sc.with("result", rt)
+				sc.markResultVar("result")
 			default:
 				// `result` is Viper's own keyword for a function's value, so
 				// a method cannot declare it: the author still writes it.
@@ -908,6 +915,8 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 				rname = "res0"
 				sc.resultAlias = rname
 				sc = sc.with("result", rt)
+				sc.markResultVar("result")
+				sc.markResultVar("res0")
 			}
 			outs = append(outs, fmt.Sprintf("%s: %s", rname, t.viperOf(rt)))
 			t.resultTypes[name] = append(t.resultTypes[name], t.viperOf(rt))
@@ -923,6 +932,9 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 
 	var clauses []string
 	sc.inAssume = true
+	if pure {
+		sc.inPure = true
+	}
 	if strings.Contains(bare, ".") || strings.Contains(recvType, ".") || (fnObj != nil && fnObj.Pkg() != nil && !t.isLocalPkg(fnObj.Pkg())) {
 		sc.externalAssume = true
 	}
@@ -1635,15 +1647,18 @@ func reachesHeap(typ types.Type, seen map[types.Type]bool) bool {
 }
 
 // appendSpecClause appends the Viper clause(s) emitted by specClause,
-// splitting multi-line `preserves` output so orderContract keeps every
-// requires before every ensures.
+// splitting multi-line output (such as `preserves` with spaces or tabs, or
+// `cb is Contract`) so orderContract keeps every requires before every ensures.
 func appendSpecClause(clauses []string, raw, out string) []string {
-	if strings.HasPrefix(raw, "preserves ") {
+	if strings.Contains(out, "\n") {
 		for _, part := range strings.Split(out, "\n") {
 			if p := strings.TrimSpace(part); p != "" {
 				clauses = append(clauses, p)
 			}
 		}
+		return clauses
+	}
+	if strings.TrimSpace(out) == "" {
 		return clauses
 	}
 	return append(clauses, out)

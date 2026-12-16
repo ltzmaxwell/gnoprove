@@ -54,8 +54,24 @@ type specScope struct {
 	// True when the `assume func` targets an imported package's function/method:
 	// its clauses must never capture globals or package vars of the importing package.
 	externalAssume bool
+	// True while translating a `requires` or `preserves` clause (forbids old/result).
+	inRequires bool
+	// True while translating a pure function (forbids old).
+	inPure bool
+	// Return value names forbidden in preconditions (`requires` / `preserves`).
+	resultVars map[string]bool
 	// Quantifier variables: never a body local, even in a ghost statement.
 	bound map[string]bool
+}
+
+func (sc *specScope) markResultVar(name string) {
+	if name == "" {
+		return
+	}
+	if sc.resultVars == nil {
+		sc.resultVars = map[string]bool{}
+	}
+	sc.resultVars[name] = true
 }
 
 // scopeFor builds the scope of a function's contract from go/types, so a
@@ -69,18 +85,25 @@ func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
 	if sig == nil {
 		return sc
 	}
+	paramOrRecv := map[string]bool{}
 	if recv := sig.Recv(); recv != nil && recv.Name() != "" {
 		sc.names[recv.Name()] = recv.Type()
+		paramOrRecv[recv.Name()] = true
 	}
-	add := func(tup *types.Tuple) {
+	add := func(tup *types.Tuple, isParam bool) {
 		for i := 0; i < tup.Len(); i++ {
 			if v := tup.At(i); v.Name() != "" {
 				sc.names[v.Name()] = v.Type()
+				if isParam {
+					paramOrRecv[v.Name()] = true
+				} else if !paramOrRecv[v.Name()] {
+					sc.markResultVar(v.Name())
+				}
 			}
 		}
 	}
-	add(sig.Params())
-	add(sig.Results())
+	add(sig.Params(), true)
+	add(sig.Results(), false)
 	sc.renamed = map[string]string{}
 	rename := func(goName string, gno gnolang.Name) {
 		if goName != "" && goName != string(gno) {
@@ -105,8 +128,15 @@ func (t *translator) scopeFor(fd *gnolang.FuncDecl) *specScope {
 	// `acc(res0.set)` -- needs its type and not just the name.
 	for i := 0; i < sig.Results().Len(); i++ {
 		if v := sig.Results().At(i); v.Name() == "" {
-			sc.names[fmt.Sprintf("res%d", i)] = v.Type()
+			rn := fmt.Sprintf("res%d", i)
+			sc.names[rn] = v.Type()
+			if !paramOrRecv[rn] {
+				sc.markResultVar(rn)
+			}
 		}
+	}
+	if sig.Results().Len() == 1 && !paramOrRecv["result"] {
+		sc.markResultVar("result")
 	}
 	return sc
 }
@@ -269,7 +299,16 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 				return kw + " " + selfMark + strings.TrimSpace(rest)
 			}
 		}
-		out, err := t.specExpr(strings.TrimSpace(rest), sc, fd)
+		clauseSC := *sc
+		if kw == "requires" || kw == "preserves" {
+			clauseSC.inRequires = true
+		}
+		var out, err string
+		if kw == "decreases" {
+			out, err = t.specExpr(strings.TrimSpace(rest), &clauseSC, fd)
+		} else {
+			out, err = t.specBoolExpr(strings.TrimSpace(rest), &clauseSC, fd)
+		}
 		if err != "" {
 			// A ghost declaration has no enclosing function to blame.
 			if fd == nil {
@@ -383,12 +422,63 @@ func (t *translator) specExpr(src string, sc *specScope, fd *gnolang.FuncDecl) (
 	return t.slotEnvs(out), s.err
 }
 
+// specBoolExpr parses a Gno assertion/boolean specification clause and rejects
+// top-level non-boolean expressions (e.g. `requires 1`).
+func (t *translator) specBoolExpr(src string, sc *specScope, fd *gnolang.FuncDecl) (string, string) {
+	s := &specTrans{t: t, sc: sc, fd: fd, wantBool: true}
+	out := s.text(strings.TrimSpace(src))
+	return t.slotEnvs(out), s.err
+}
+
 // specStmt is specExpr for a ghost STATEMENT, which is about the body's
 // state rather than about the parameters as they were passed.
 func (t *translator) specStmt(src string, sc *specScope, fd *gnolang.FuncDecl) (string, string) {
 	s := &specTrans{t: t, sc: sc, fd: fd, inBody: true}
 	out := s.text(strings.TrimSpace(src))
 	return t.slotEnvs(out), s.err
+}
+
+// specBoolStmt is specStmt for boolean/assertion ghost statements
+// (invariant, assert, assume, inhale, exhale).
+func (t *translator) specBoolStmt(src string, sc *specScope, fd *gnolang.FuncDecl) (string, string) {
+	s := &specTrans{t: t, sc: sc, fd: fd, inBody: true, wantBool: true}
+	out := s.text(strings.TrimSpace(src))
+	return t.slotEnvs(out), s.err
+}
+
+// validPredApp reports whether translated Viper expression vpr is syntactically
+// a predicate application (`P(args)` or `acc(P(args)[, perm])`) and does not
+// name a known pure function, method, or Viper builtin.
+func (t *translator) validPredApp(vpr string) bool {
+	c := strings.TrimSpace(vpr)
+	for strings.HasPrefix(c, "(") && parenClose(c, 0) == len(c)-1 {
+		c = strings.TrimSpace(c[1 : len(c)-1])
+	}
+	if strings.HasPrefix(c, "acc(") && parenClose(c, 3) == len(c)-1 {
+		inner := strings.TrimSpace(c[4 : len(c)-1])
+		parts := splitClauseAt(inner, ",")
+		if len(parts) < 1 || len(parts) > 2 {
+			return false
+		}
+		c = strings.TrimSpace(parts[0])
+	}
+	m := callHeadRe.FindStringSubmatch(c)
+	if m == nil || parenClose(c, len(m[0])-1) != len(c)-1 {
+		return false
+	}
+	name := m[1]
+	if viperBuiltin[name] || name == "acc" || name == "old" || name == "perm" || name == "unfolding" {
+		return false
+	}
+	if t != nil {
+		if t.pure[name] || t.pureDecls[name] {
+			return false
+		}
+		if _, isGhostFn := t.ghostResult[name]; isGhostFn {
+			return false
+		}
+	}
+	return true
 }
 
 // text translates a specification expression, which Go's parser cannot read
@@ -406,7 +496,14 @@ func (s *specTrans) text(src string) string {
 	// good. Not Go syntax, so it is peeled off like the quantifiers.
 	if rest, ok := strings.CutPrefix(src, "unfolding "); ok {
 		if at := indexTopLevel(rest, " in "); at >= 0 {
-			pred := s.text(strings.TrimSpace(rest[:at]))
+			predTrans := &specTrans{t: s.t, sc: s.sc, fd: s.fd, inBody: s.inBody, inTrigger: s.inTrigger}
+			pred := predTrans.text(strings.TrimSpace(rest[:at]))
+			if predTrans.err != "" {
+				return s.fail("%s", predTrans.err)
+			}
+			if !s.t.validPredApp(pred) {
+				return s.fail("unfolding target must be a predicate application, got `%s`", strings.TrimSpace(rest[:at]))
+			}
 			body := s.text(strings.TrimSpace(rest[at+4:]))
 			return fmt.Sprintf("(unfolding %s in %s)", pred, body)
 		}
@@ -417,6 +514,11 @@ func (s *specTrans) text(src string) string {
 	}
 	// A failed v.(T) panics on the VM, so the clause holds only with its tests.
 	text, def := s.sub(e)
+	if s.wantBool && s.err == "" {
+		if sv := s.knownSort(e); sv != "" && sv != "Bool" {
+			return s.fail("type mismatch in specification: clause expects Bool, got %s", sv)
+		}
+	}
 	if def != "" && !s.inTrigger {
 		return fmt.Sprintf("(%s && (%s))", def, text)
 	}
@@ -600,6 +702,7 @@ func (s *specTrans) quantifier(q quantified) string {
 		}
 		parts = append(parts, "{"+strings.Join(terms, ", ")+"}")
 	}
+	inner.wantBool = true
 	out := inner.text(body)
 	if inner.err != "" && s.err == "" {
 		s.err = inner.err
@@ -690,6 +793,9 @@ func (sc *specScope) with(name string, typ types.Type) *specScope {
 		inPred:         sc.inPred,
 		inAssume:       sc.inAssume,
 		externalAssume: sc.externalAssume,
+		inRequires:     sc.inRequires,
+		inPure:         sc.inPure,
+		resultVars:     sc.resultVars,
 	}
 	for k, v := range sc.names {
 		next.names[k] = v
@@ -756,7 +862,9 @@ type specTrans struct {
 	// about the parameters as passed. Only the former follows the rename
 	// a body gets for a parameter it assigns.
 	inBody bool
-	err    string
+	// Top-level assertion/clause must be boolean (or permission/predicate).
+	wantBool bool
+	err      string
 	// The type tests the clause's assertions v.(T) owe, collected as the
 	// operands are read; text puts them in front, && and || guard them.
 	defs []string

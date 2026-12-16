@@ -1023,9 +1023,18 @@ func (t *translator) ghostStmtInner(clause string, fd *gnolang.FuncDecl) (string
 		if kw == "decreases" && (trimmed == "*" || trimmed == "_") {
 			return "decreases " + trimmed, false
 		}
-		out, err := t.specStmt(trimmed, t.ghostScope(fd), fd)
+		var out, err string
+		if kw == "decreases" || kw == "fold" || kw == "unfold" {
+			out, err = t.specStmt(trimmed, t.ghostScope(fd), fd)
+		} else {
+			out, err = t.specBoolStmt(trimmed, t.ghostScope(fd), fd)
+		}
 		if err != "" {
 			t.errorf(fd.GetSpan(), "in `%s`: %s", clause, err)
+			return "", false
+		}
+		if (kw == "fold" || kw == "unfold") && !t.validPredApp(out) {
+			t.errorf(fd.GetSpan(), "in `%s`: %s target must be a predicate application, got `%s`", clause, kw, trimmed)
 			return "", false
 		}
 		t.ghostPremise(kw, trimmed, fd)

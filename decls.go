@@ -1739,15 +1739,7 @@ func (t *translator) abstractDecl(fd *gnolang.FuncDecl) {
 	before := len(t.errs)
 	for _, clause := range author {
 		if out := t.specClause(clause, scope, fd); out != "" {
-			if strings.HasPrefix(clause, "preserves ") {
-				for _, part := range strings.Split(out, "\n") {
-					if p := strings.TrimSpace(part); p != "" {
-						contract = append(contract, p)
-					}
-				}
-			} else {
-				contract = append(contract, out)
-			}
+			contract = appendSpecClause(contract, clause, out)
 		}
 	}
 	// The body's translation already refused a bad clause; say it once.
@@ -2288,6 +2280,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		}
 		delete(t.topParam, t.declName(fd))
 		scope := t.scopeFor(fd)
+		scope.inPure = true
 		if len(fd.Type.Results) == 1 {
 			// Named or not, a pure function's result is `result` in the
 			// emitted Viper. An unnamed one is `res0` everywhere else in
@@ -2303,18 +2296,22 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				gnoResultName(scope)
 			} else {
 				scope.names["result"] = t.resultGoType(fd)
+				scope.markResultVar("result")
 			}
 			scope.names[scope.resultName] = t.resultGoType(fd)
+			scope.markResultVar(scope.resultName)
 		}
 		contract := make([]string, 0, len(rawAuthor))
 		for _, clause := range rawAuthor {
 			// A pure function hands back no permission, so an ensures that
 			// mentions acc has nowhere to put it.
-			if strings.HasPrefix(clause, "ensures") && strings.Contains(clause, "acc(") {
+			if _, isEns := cutSpecKW(clause, "ensures"); isEns && strings.Contains(clause, "acc(") {
 				t.errorf(fd.GetSpan(), "a pure function cannot return permission: drop `%s`", clause)
 				continue
 			}
-			contract = append(contract, t.specClause(clause, scope, fd))
+			if out := t.specClause(clause, scope, fd); out != "" {
+				contract = appendSpecClause(contract, clause, out)
+			}
 		}
 		t.pureFunc(fd, params, nil, contract)
 		return
@@ -2982,6 +2979,8 @@ func (t *translator) aliasResult(fd *gnolang.FuncDecl, sc *specScope) {
 	}
 	sc.names["result"] = t.resultGoType(fd)
 	sc.resultAlias = t.resultName(fd, 0)
+	sc.markResultVar("result")
+	sc.markResultVar(sc.resultAlias)
 }
 
 // localConst is the value go/types gave the i-th name of a local const
@@ -3773,8 +3772,10 @@ var accTermRe = regexp.MustCompile(`\bacc\(\s*(Tree\(\s*)?\*?([A-Za-z_]\w*)(?:\.
 func authorNeed(author []string, name string, elem types.Type) *inferPtr {
 	q := &inferPtr{fields: map[string]bool{}, trees: map[string]bool{}}
 	for _, c := range author {
-		if !strings.HasPrefix(c, "requires ") && !strings.HasPrefix(c, "preserves ") {
-			continue
+		if _, isReq := cutSpecKW(c, "requires"); !isReq {
+			if _, isPres := cutSpecKW(c, "preserves"); !isPres {
+				continue
+			}
 		}
 		for _, m := range accTermRe.FindAllStringSubmatch(c, -1) {
 			if m[2] != name {
@@ -3963,9 +3964,9 @@ func (t *translator) permissionPremises(fd *gnolang.FuncDecl, contract []string,
 	}
 	var terms []term
 	for _, c := range norm[len(inferred):] {
-		rest, ok := strings.CutPrefix(c, "requires ")
+		rest, ok := cutSpecKW(c, "requires")
 		if !ok {
-			rest, ok = strings.CutPrefix(c, "preserves ")
+			rest, ok = cutSpecKW(c, "preserves")
 		}
 		if !ok {
 			continue
