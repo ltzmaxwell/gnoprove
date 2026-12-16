@@ -376,7 +376,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		}
 		// A realm value is ephemeral, so the VM refuses a closure that
 		// carries one out of the frame ("cannot persist realm value").
-		if t.litEsc[x] != "" && isRealmValueType(nameTypeIn(t, x, r)) {
+		if t.litEsc[x] != "" && (isRealmValueType(nameTypeIn(t, x, r)) || t.realmTainted[r]) {
 			t.errorf(x.GetSpan(), "unsupported: storing the realm value %s in the closure capture: realm values are ephemeral (\"cannot persist realm value\")", r)
 			return "0"
 		}

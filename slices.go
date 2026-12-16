@@ -1089,6 +1089,15 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 		t.errorf(call.GetSpan(), "copy needs a destination and a source")
 		return "0"
 	}
+	if v := t.realmValueIn(call.Args[1]); v != nil {
+		if root := t.localRootName(call.Args[0]); root != "" {
+			t.markRealmTainted(root)
+		}
+		if t.persists(call.Args[0]) {
+			t.errorf(call.GetSpan(), "unsupported: copying the realm value %s into %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(call.Args[0]))
+			return "0"
+		}
+	}
 	if (t.pure["chain_Coins_AmountOf"] || t.pure["validCoins"]) && t.ti != nil && isChainCoins(t.ti.at(call.Args[0].GetSpan())) {
 		t.errorf(call.GetSpan(), "mutating an element of chain.Coins via copy is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
 		return "0"
@@ -1232,7 +1241,7 @@ func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent s
 		*pre = append(*pre,
 			fmt.Sprintf("%svar %s: Ref", indent, tmp),
 			fmt.Sprintf("%s%s := %s(%s, %s)", indent, tmp, name, dst, src))
-		*pre = append(*pre, t.appendStamp(tmp, indent)...)
+		*pre = append(*pre, t.appendAllStamp(tmp, dst, src, indent)...)
 		if t.needsNilSlice {
 			t.nilSliceHelper()
 			*pre = append(*pre, fmt.Sprintf("%sinhale isNilSlice(%s) == (isNilSlice(%s) && %s.slice_len == 0)", indent, tmp, dst, src))

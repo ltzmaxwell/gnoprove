@@ -565,9 +565,126 @@ func (t *translator) ownValueVar(n *gnolang.NameExpr) bool {
 	return t.typeRealm(typ) == t.ownPath()
 }
 
+// typeCanHoldRealm reports whether a value of typ could contain an ephemeral
+// Gno realm value (directly, boxed in an interface, inside a composite/pointer,
+// or captured by a closure).
+func typeCanHoldRealm(typ types.Type, seen map[types.Type]bool) bool {
+	if typ == nil {
+		return false
+	}
+	if isRealmValueType(typ) {
+		return true
+	}
+	if seen[typ] {
+		return false
+	}
+	seen[typ] = true
+	switch u := typ.Underlying().(type) {
+	case *types.Basic:
+		return false
+	case *types.Interface:
+		return true
+	case *types.Signature:
+		return true
+	case *types.Pointer:
+		return typeCanHoldRealm(u.Elem(), seen)
+	case *types.Slice:
+		return typeCanHoldRealm(u.Elem(), seen)
+	case *types.Array:
+		return typeCanHoldRealm(u.Elem(), seen)
+	case *types.Map:
+		return typeCanHoldRealm(u.Key(), seen) || typeCanHoldRealm(u.Elem(), seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if typeCanHoldRealm(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+		return false
+	case *types.Tuple:
+		for i := 0; i < u.Len(); i++ {
+			if typeCanHoldRealm(u.At(i).Type(), seen) {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
+// callResultMayHoldRealm reports the realm-tainted expression flowing into
+// result index idx (or the sole result when idx < 0) of call, or nil.
+func (t *translator) callResultMayHoldRealm(call *gnolang.CallExpr, idx int) gnolang.Expr {
+	if t.ti == nil {
+		return nil
+	}
+	resTyp := t.ti.at(call.GetSpan())
+	if tup, ok := resTyp.(*types.Tuple); ok {
+		if idx < 0 || idx >= tup.Len() {
+			return nil
+		}
+		resTyp = tup.At(idx).Type()
+	} else if idx > 0 {
+		return nil
+	}
+	if isRealmValueType(resTyp) {
+		return call
+	}
+	if !typeCanHoldRealm(resTyp, map[types.Type]bool{}) {
+		return nil
+	}
+	// If any argument (or receiver) carries a realm value, the callee can
+	// return it in any result slot whose type can hold a realm value.
+	if sel, ok := call.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) {
+		if v := t.realmValueIn(sel.X); v != nil {
+			return v
+		}
+	}
+	for _, a := range call.Args {
+		if v := t.realmValueIn(a); v != nil {
+			return v
+		}
+	}
+	return nil
+}
+
+// localRootName returns the local variable name at the root of an lvalue
+// (x, x.f, x[i]), or "" if l is not rooted at a local variable.
+func (t *translator) localRootName(l gnolang.Expr) string {
+	switch x := l.(type) {
+	case *gnolang.NameExpr:
+		if x.Name != "_" && !t.persists(l) {
+			return string(x.Name)
+		}
+	case *gnolang.SelectorExpr:
+		if !t.ti.isPackage(x.X.GetSpan()) {
+			return t.localRootName(x.X)
+		}
+	case *gnolang.IndexExpr:
+		return t.localRootName(x.X)
+	case *gnolang.StarExpr:
+		return t.localRootName(x.X)
+	}
+	return ""
+}
+
+// markRealmTainted marks a local variable name as holding a realm value.
+func (t *translator) markRealmTainted(name string) {
+	if name == "" || name == "_" {
+		return
+	}
+	if t.realmTainted == nil {
+		t.realmTainted = map[string]bool{}
+	}
+	t.realmTainted[name] = true
+}
+
 // realmValueIn names the realm-typed expression rhs would store, looking
-// through the composite literal or address a struct value is built from.
+// through composites, addresses, projections, conversions, and helper calls.
 func (t *translator) realmValueIn(e gnolang.Expr) gnolang.Expr {
+	if e == nil {
+		return nil
+	}
 	switch x := e.(type) {
 	case *gnolang.CompositeLitExpr:
 		for i := range x.Elts {
@@ -579,31 +696,58 @@ func (t *translator) realmValueIn(e gnolang.Expr) gnolang.Expr {
 		return t.realmValueIn(x.Value)
 	case *gnolang.RefExpr:
 		return t.realmValueIn(x.X)
+	case *gnolang.StarExpr:
+		if t.ti == nil || typeCanHoldRealm(t.ti.at(x.GetSpan()), map[types.Type]bool{}) {
+			if v := t.realmValueIn(x.X); v != nil {
+				return v
+			}
+		}
+	case *gnolang.SelectorExpr:
+		if t.ti != nil && !t.ti.isPackage(x.X.GetSpan()) && typeCanHoldRealm(t.ti.at(x.GetSpan()), map[types.Type]bool{}) {
+			if v := t.realmValueIn(x.X); v != nil {
+				return v
+			}
+		}
+	case *gnolang.IndexExpr:
+		if t.ti == nil || typeCanHoldRealm(t.ti.at(x.GetSpan()), map[types.Type]bool{}) {
+			if v := t.realmValueIn(x.X); v != nil {
+				return v
+			}
+		}
+	case *gnolang.SliceExpr:
+		if t.ti == nil || typeCanHoldRealm(t.ti.at(x.GetSpan()), map[types.Type]bool{}) {
+			if v := t.realmValueIn(x.X); v != nil {
+				return v
+			}
+		}
+	case *gnolang.TypeAssertExpr:
+		if t.ti == nil || typeCanHoldRealm(t.ti.at(x.GetSpan()), map[types.Type]bool{}) {
+			if v := t.realmValueIn(x.X); v != nil {
+				return v
+			}
+		}
 	case *gnolang.CallExpr:
 		// append writes its values into the slice, which outlives the
 		// frame when the slice is package state.
 		if nm, ok := x.Func.(*gnolang.NameExpr); ok && nm.Name == "append" &&
 			t.ti.pkg.Scope().Lookup(string(nm.Name)) == nil && !t.ti.isLocalVar(nm.GetSpan()) {
-			for i := 1; i < len(x.Args); i++ {
+			for i := 0; i < len(x.Args); i++ {
 				if v := t.realmValueIn(x.Args[i]); v != nil {
 					return v
 				}
 			}
 		}
-		// Interface/any conversion: any(cur) wraps a realm value!
-		if len(x.Args) == 1 && t.ti != nil {
-			if typ := t.ti.at(x.GetSpan()); typ != nil && types.IsInterface(nonNil(typ)) {
-				if v := t.realmValueIn(x.Args[0]); v != nil {
-					return v
-				}
-			}
+		// Conversions and helper calls whose return type can hold a realm value
+		// propagate realm taint from any realm-tainted argument or receiver.
+		if v := t.callResultMayHoldRealm(x, -1); v != nil {
+			return v
 		}
 	case *gnolang.NameExpr:
 		if t.realmTainted[string(x.Name)] {
 			return x
 		}
 	}
-	if isRealmValueType(t.ti.at(e.GetSpan())) {
+	if t.ti != nil && isRealmValueType(t.ti.at(e.GetSpan())) {
 		return e
 	}
 	return nil
@@ -617,10 +761,7 @@ func (t *translator) noteRealmTaint(lhsName string, rhs gnolang.Expr) {
 		return
 	}
 	if t.realmValueIn(rhs) != nil {
-		if t.realmTainted == nil {
-			t.realmTainted = map[string]bool{}
-		}
-		t.realmTainted[lhsName] = true
+		t.markRealmTainted(lhsName)
 	}
 }
 
@@ -628,13 +769,42 @@ func (t *translator) noteRealmTaint(lhsName string, rhs gnolang.Expr) {
 // the VM panics "cannot persist realm value", so the model must not go on
 // and prove facts about a transaction the VM never completes.
 func (t *translator) refusePersistStore(x *gnolang.AssignStmt) bool {
-	if len(x.Lhs) != len(x.Rhs) {
-		return false
-	}
 	bad := false
+	if len(x.Lhs) != len(x.Rhs) {
+		if len(x.Rhs) != 1 || len(x.Lhs) < 2 {
+			return false
+		}
+		rhs := x.Rhs[0]
+		for i, l := range x.Lhs {
+			var v gnolang.Expr
+			switch r := rhs.(type) {
+			case *gnolang.CallExpr:
+				v = t.callResultMayHoldRealm(r, i)
+			case *gnolang.TypeAssertExpr:
+				if i == 0 && (t.ti == nil || typeCanHoldRealm(t.ti.at(l.GetSpan()), map[types.Type]bool{})) {
+					v = t.realmValueIn(r.X)
+				}
+			case *gnolang.IndexExpr:
+				if i == 0 && (t.ti == nil || typeCanHoldRealm(t.ti.at(l.GetSpan()), map[types.Type]bool{})) {
+					v = t.realmValueIn(r.X)
+				}
+			}
+			if v == nil {
+				continue
+			}
+			if root := t.localRootName(l); root != "" {
+				t.markRealmTainted(root)
+			}
+			if t.persists(l) {
+				t.errorf(rhs.GetSpan(), "unsupported: storing the realm value %s in %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(l))
+				bad = true
+			}
+		}
+		return bad
+	}
 	for i, l := range x.Lhs {
-		if ne, ok := l.(*gnolang.NameExpr); ok && !t.persists(l) {
-			t.noteRealmTaint(string(ne.Name), x.Rhs[i])
+		if root := t.localRootName(l); root != "" {
+			t.noteRealmTaint(root, x.Rhs[i])
 		}
 		if !t.persists(l) {
 			continue
@@ -645,6 +815,163 @@ func (t *translator) refusePersistStore(x *gnolang.AssignStmt) bool {
 		}
 	}
 	return bad
+}
+
+// refusePersistCallArgs refuses passing a realm-tainted value into a non-realm
+// parameter of a call that may persist it into package state (e.g. save(cur)
+// where func save(r any) { saved = r } or otherRealm.Store(cross(cur), cur)).
+func (t *translator) refusePersistCallArgs(call *gnolang.CallExpr) bool {
+	if t.ti == nil || len(call.Args) == 0 {
+		return false
+	}
+	if nm, ok := call.Func.(*gnolang.NameExpr); ok {
+		switch nm.Name {
+		case "cross", "append", "copy", "len", "cap", "delete", "print", "println", "panic", "istypednil", "revive", "new", "make":
+			return false
+		}
+	}
+	sig, ok := nonNilRaw(t.ti.at(call.Func.GetSpan())).Underlying().(*types.Signature)
+	if !ok || sig.Params().Len() == 0 {
+		return false
+	}
+	// Find any realm-tainted argument bound to a non-realm parameter.
+	var badArg gnolang.Expr
+	for i, arg := range call.Args {
+		v := t.realmValueIn(arg)
+		if v == nil {
+			continue
+		}
+		pi := i
+		if sig.Variadic() && pi >= sig.Params().Len()-1 {
+			pi = sig.Params().Len() - 1
+		}
+		if pi >= sig.Params().Len() {
+			continue
+		}
+		pt := sig.Params().At(pi).Type()
+		if sig.Variadic() && pi == sig.Params().Len()-1 && !call.Varg {
+			if sl, ok := pt.Underlying().(*types.Slice); ok {
+				pt = sl.Elem()
+			}
+		}
+		if isRealmValueType(pt) {
+			continue
+		}
+		badArg = v
+		break
+	}
+	if badArg == nil {
+		return false
+	}
+	// /p/ and stdlib receiver-less functions have no mutable package state;
+	// their return values are tracked by callResultMayHoldRealm instead.
+	if _, _, isLib := t.libFresh(call); isLib {
+		// Only risky if another argument points directly to package state.
+		for _, a := range call.Args {
+			if ref, ok := a.(*gnolang.RefExpr); ok && t.persists(ref.X) {
+				t.errorf(call.GetSpan(), "unsupported: passing the realm value %s to %s alongside package storage: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(badArg), exprSrc(call.Func))
+				return true
+			}
+		}
+		return false
+	}
+	// A local package function that writes no persisting location and makes
+	// no non-lib call (e.g. a pure identity/wrapper) cannot persist the arg;
+	// its return value is tracked by callResultMayHoldRealm.
+	if fd := t.localCalleeDecl(call); fd != nil && !t.fnMayPersist(fd, map[*gnolang.FuncDecl]bool{}) {
+		return false
+	}
+	t.errorf(call.GetSpan(), "unsupported: passing the realm value %s to %s, which may store it in package state: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(badArg), exprSrc(call.Func))
+	return true
+}
+
+// localCalleeDecl resolves a static call to a FuncDecl in this package, or nil.
+func (t *translator) localCalleeDecl(call *gnolang.CallExpr) *gnolang.FuncDecl {
+	if t.ptFuncs == nil {
+		return nil
+	}
+	if nm, ok := call.Func.(*gnolang.NameExpr); ok && !t.ti.isLocalVar(nm.GetSpan()) && !t.ti.isGlobal(nm.GetSpan()) {
+		return t.ptFuncs[ident(string(nm.Name))]
+	}
+	return nil
+}
+
+// fnMayPersist reports whether fd's body writes to package state or calls any
+// function that may do so.
+func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, seen map[*gnolang.FuncDecl]bool) bool {
+	if fd == nil || fd.Body == nil {
+		return true
+	}
+	if seen[fd] {
+		return false
+	}
+	seen[fd] = true
+	ti := t.ti
+	if t.ptTi != nil {
+		if ft := t.ptTi[t.declName(fd)]; ft != nil {
+			ti = ft
+		}
+	}
+	may := false
+	t.eachNode(gnolang.Body(fd.Body), func(_ []gnolang.Node, n gnolang.Node) {
+		if may {
+			return
+		}
+		switch x := n.(type) {
+		case *gnolang.AssignStmt:
+			for _, l := range x.Lhs {
+				if exprHitsGlobal(ti, l) {
+					may = true
+					return
+				}
+			}
+		case *gnolang.CallExpr:
+			if nm, ok := x.Func.(*gnolang.NameExpr); ok {
+				switch nm.Name {
+				case "append", "len", "cap", "new", "make", "print", "println", "panic":
+					return
+				case "copy":
+					if len(x.Args) > 0 && exprHitsGlobal(ti, x.Args[0]) {
+						may = true
+					}
+					return
+				default:
+					if sub := t.ptFuncs[ident(string(nm.Name))]; sub != nil && (ti == nil || !ti.isLocalVar(nm.GetSpan()) && !ti.isGlobal(nm.GetSpan())) {
+						if t.fnMayPersist(sub, seen) {
+							may = true
+						}
+						return
+					}
+				}
+			}
+			if _, _, isLib := t.libFresh(x); !isLib {
+				may = true
+			}
+		}
+	})
+	return may
+}
+
+// exprHitsGlobal reports whether lvalue e is rooted at a package-level global
+// (or imported package variable) independent of the caller's t.locals map.
+func exprHitsGlobal(ti *typeIndex, l gnolang.Expr) bool {
+	if ti == nil {
+		return false
+	}
+	switch x := l.(type) {
+	case *gnolang.NameExpr:
+		return x.Name != "_" && ti.isGlobal(x.GetSpan())
+	case *gnolang.SelectorExpr:
+		if ti.isPackage(x.X.GetSpan()) {
+			return true
+		}
+		return exprHitsGlobal(ti, x.X)
+	case *gnolang.IndexExpr:
+		return exprHitsGlobal(ti, x.X)
+	case *gnolang.StarExpr:
+		return exprHitsGlobal(ti, x.X)
+	}
+	return false
 }
 
 // declaredRealm is the realm a struct or array type is declared in, by the
@@ -918,20 +1245,25 @@ func (t *translator) sliceWriteCheck(dstExpr gnolang.Expr, dst, cond, indent str
 		out = append(out, fmt.Sprintf("%sinhale rlm(%s) == %s // an own package var", indent, dst, t.ctxExpr()))
 	}
 	verb := "assert"
-	if t.stampMode() == "p" {
+	if t.stampMode() == "p" && !t.nopanicOn() {
 		verb = "assume"
 	}
 	// The check names the slice, never a field of it: reading .slice_arr
 	// would need a permission the check itself must not require.
+	if t.nopanicOn() {
+		return append(out, fmt.Sprintf("%s%s (%s) ==> rlm(%s) == %s // nopanic: realm write; %s",
+			indent, verb, cond, dst, t.ctxExpr(), writeCheckMsg))
+	}
 	return append(out, fmt.Sprintf("%s%s (%s) ==> rlm(%s) == %s // write check: %s",
 		indent, verb, cond, dst, t.ctxExpr(), writeCheckMsg))
 }
 
 // libFresh: call is a receiver-less stdlib or /p/ function, run under the
-// caller's ctx (§2 rows 6-7); libStamps skips a result a parameter may alias.
-func (t *translator) libFresh(call *gnolang.CallExpr) (*types.Signature, bool) {
+// caller's ctx (§2 rows 6-7); libStamps skips any result that could alias a
+// parameter or a frozen /p/ package global.
+func (t *translator) libFresh(call *gnolang.CallExpr) (*types.Func, *types.Signature, bool) {
 	if t.stampMode() == "" || t.ti == nil {
-		return nil, false
+		return nil, nil, false
 	}
 	// A method runs under its receiver's realm (borrow rule #2) and may
 	// return what the receiver holds: never stamped.
@@ -939,25 +1271,29 @@ func (t *translator) libFresh(call *gnolang.CallExpr) (*types.Signature, bool) {
 	switch fn := call.Func.(type) {
 	case *gnolang.SelectorExpr:
 		if !t.ti.isPackage(fn.X.GetSpan()) {
-			return nil, false
+			return nil, nil, false
 		}
 		f = t.ti.externFuncAt(fn.GetSpan(), string(fn.Sel))
 	case *gnolang.NameExpr:
 		f = t.ti.externFuncAt(fn.GetSpan(), string(fn.Name))
 	}
 	if f == nil || f.Pkg() == nil || t.isLocalPkg(f.Pkg()) || isRealmPath(f.Pkg().Path()) {
-		return nil, false
+		return nil, nil, false
 	}
 	sig, ok := f.Type().(*types.Signature)
 	if !ok {
-		return nil, false
+		return nil, nil, false
 	}
-	return sig, true
+	return f, sig, true
 }
 
-// libStamps stamps each fresh pointer, slice or map result of a library call.
+// libStamps stamps each provably fresh pointer or map result of a library call.
+// A /p/ or stdlib function can return a non-fresh pointer/map either by
+// deriving it from a parameter (directly, via struct/slice/map/array/pointer/
+// interface/func, or via pointer conversion) or by returning a frozen package
+// global from the callee package or any of its transitive imports.
 func (t *translator) libStamps(call *gnolang.CallExpr, targets []string, indent string) []string {
-	sig, ok := t.libFresh(call)
+	f, sig, ok := t.libFresh(call)
 	if !ok || noStamps {
 		return nil
 	}
@@ -978,40 +1314,127 @@ func (t *translator) libStamps(call *gnolang.CallExpr, targets []string, indent 
 		default:
 			continue
 		}
-		if t.types[targets[i]] != "Ref" || sharesType(rt, params) {
+		if t.types[targets[i]] != "Ref" || sharesType(rt, params) || pkgGlobalsCanReach(t.ti, f.Pkg(), rt) {
 			continue
 		}
-		out = append(out, fmt.Sprintf("%sinhale rlm(%s) == %s // a library allocation", indent, targets[i], t.ctxExpr()))
+		out = append(out, fmt.Sprintf("%sinhale %s != null ==> rlm(%s) == %s // a library allocation", indent, targets[i], targets[i], t.ctxExpr()))
 	}
 	return out
 }
 
-// sharesType: some parameter has type rt, or a pointer, slice or map of it,
-// or rt is a pointer to a parameter's type: the result may alias it.
+// sharesType reports whether any parameter could hold or yield a value of type
+// rt (a pointer or map): directly, through nested structs/arrays/slices/maps/
+// pointers, through an interface or function parameter, by taking the address
+// of an element inside a pointer/slice parameter, or via type conversion.
 func sharesType(rt types.Type, params []types.Type) bool {
 	for _, p := range params {
-		if types.Identical(p, rt) {
-			return true
-		}
-		switch u := p.Underlying().(type) {
-		case *types.Pointer:
-			if types.Identical(u.Elem(), rt) {
-				return true
-			}
-		case *types.Slice:
-			if types.Identical(u.Elem(), rt) {
-				return true
-			}
-		case *types.Map:
-			if types.Identical(u.Elem(), rt) {
-				return true
-			}
-		}
-		if pr, ok := rt.Underlying().(*types.Pointer); ok && types.Identical(pr.Elem(), p) {
+		if canReachType(p, rt, false, map[typeReachKey]bool{}) {
 			return true
 		}
 	}
 	return false
+}
+
+type typeReachKey struct {
+	typ  types.Type
+	addr bool
+}
+
+func canReachType(src, target types.Type, addressable bool, seen map[typeReachKey]bool) bool {
+	if src == nil || target == nil {
+		return false
+	}
+	if types.Identical(src, target) || types.Identical(src.Underlying(), target.Underlying()) || types.ConvertibleTo(src, target) {
+		return true
+	}
+	if addressable {
+		if pr, ok := target.Underlying().(*types.Pointer); ok {
+			elem := pr.Elem()
+			if types.Identical(src, elem) || types.Identical(src.Underlying(), elem.Underlying()) || types.ConvertibleTo(types.NewPointer(src), target) {
+				return true
+			}
+		}
+	}
+	key := typeReachKey{typ: src, addr: addressable}
+	if seen[key] {
+		return false
+	}
+	seen[key] = true
+	switch u := src.Underlying().(type) {
+	case *types.Interface, *types.Signature:
+		// An interface value can hold any concrete pointer/struct/map (and be
+		// unwrapped by type assertion); a function value can close over one.
+		return true
+	case *types.Pointer:
+		return canReachType(u.Elem(), target, true, seen)
+	case *types.Slice:
+		return canReachType(u.Elem(), target, true, seen)
+	case *types.Array:
+		return canReachType(u.Elem(), target, addressable, seen)
+	case *types.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if canReachType(u.Field(i).Type(), target, addressable, seen) {
+				return true
+			}
+		}
+	case *types.Map:
+		return canReachType(u.Key(), target, false, seen) || canReachType(u.Elem(), target, false, seen)
+	}
+	return false
+}
+
+// pkgGlobalsCanReach reports whether pkg or any package transitively imported
+// by pkg has a package-level variable (or opaque/native code) from which a
+// frozen value of type rt could be returned. Fails closed if source was not
+// loaded for any package in the import graph.
+func pkgGlobalsCanReach(ti *typeIndex, pkg *types.Package, rt types.Type) bool {
+	if ti == nil || pkg == nil {
+		return true
+	}
+	visited := map[*types.Package]bool{}
+	var walk func(p *types.Package) bool
+	walk = func(p *types.Package) bool {
+		if p == nil || p.Path() == gnoBuiltinsPkg {
+			return false
+		}
+		if visited[p] {
+			return false
+		}
+		visited[p] = true
+		files := ti.impAST[p.Path()]
+		if len(files) == 0 {
+			// Package was stubbed or missing; fail closed because its
+			// unexported globals are unknown.
+			return true
+		}
+		// Any bodyless native function in the import graph may read hidden
+		// VM state and return a non-fresh pointer/map.
+		for _, f := range files {
+			for _, d := range f.Decls {
+				if fd, ok := d.(*ast.FuncDecl); ok && fd.Body == nil {
+					return true
+				}
+			}
+		}
+		scope := p.Scope()
+		for _, name := range scope.Names() {
+			if name == "_" {
+				continue
+			}
+			if v, ok := scope.Lookup(name).(*types.Var); ok {
+				if canReachType(v.Type(), rt, true, map[typeReachKey]bool{}) {
+					return true
+				}
+			}
+		}
+		for _, imp := range p.Imports() {
+			if walk(imp) {
+				return true
+			}
+		}
+		return false
+	}
+	return walk(pkg)
 }
 
 // appendStamp: append's result array is the checked one or fresh under
@@ -1021,6 +1444,18 @@ func (t *translator) appendStamp(r, indent string) []string {
 		return nil
 	}
 	return []string{fmt.Sprintf("%sinhale rlm(%s) == %s", indent, r, t.ctxExpr())}
+}
+
+// appendAllStamp models append(dst, src...): when src is non-empty, either dst
+// passed sliceWriteCheck or append allocated under ctx, so rlm(r) == ctx; when
+// src is empty, GnoVM returns dst's original backing array untouched, so
+// rlm(r) == rlm(dst) and a foreign slice cannot be laundered to ctx.
+func (t *translator) appendAllStamp(r, dst, src, indent string) []string {
+	if t.stampMode() == "" {
+		return nil
+	}
+	return []string{fmt.Sprintf("%sinhale (%s.slice_len > 0 ==> rlm(%s) == %s) && (%s.slice_len == 0 ==> rlm(%s) == rlm(%s))",
+		indent, src, r, t.ctxExpr(), src, r, dst)}
 }
 
 // stampIdents: the file being translated has a known path, so the names

@@ -35,6 +35,9 @@ func (t *translator) callTarget(call *gnolang.CallExpr, pre *[]string, indent st
 	if ok && t.refuseDynamicFuncArgs(call, name) {
 		return "", nil, false
 	}
+	if ok && t.refusePersistCallArgs(call) {
+		return "", nil, false
+	}
 	return name, args, ok
 }
 
