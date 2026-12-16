@@ -1170,8 +1170,10 @@ func (t *translator) lendEnv(call *gnolang.CallExpr, name string, args []string,
 		n, ok = t.lends, true
 		t.envCall[call] = n
 		skip := map[string]bool{}
-		for _, a := range args {
-			skip[a] = true
+		for i, a := range args {
+			if t.calleeConsumesClosureEnv(name, call, i) {
+				skip[a] = true
+			}
 		}
 		if t.lendSkip == nil {
 			t.lendSkip = map[int]map[string]bool{}
@@ -1241,6 +1243,46 @@ func (t *translator) takeEnvBack(call *gnolang.CallExpr, pre *[]string, indent s
 	}
 }
 
+// calleeConsumesClosureEnv reports whether callee `name` requires
+// `ClosureEnv(param_i)` for its i-th rendered Viper argument, so the caller
+// must keep that closure folded (not exhale it in lendEnv) to satisfy the
+// callee's precondition. Any other argument (such as an uncontracted `func()`
+// parameter of `contract Runner(fn func())` or a stub) is NOT consumed by the
+// callee, so lendEnv must exhale and re-inhale its ClosureEnv across the call.
+func (t *translator) calleeConsumesClosureEnv(name string, call *gnolang.CallExpr, i int) bool {
+	if i == 0 && strings.HasSuffix(name, "_call") {
+		return true
+	}
+	if pm := t.paramContract[name]; len(pm) > 0 {
+		argIdx := i
+		if call != nil {
+			if sel, ok := call.Func.(*gnolang.SelectorExpr); ok && !t.ti.isPackage(sel.X.GetSpan()) && t.ti.methodOf(sel.GetSpan(), string(sel.Sel)) != nil {
+				argIdx = i - 1
+			}
+		}
+		if argIdx >= 0 && pm[argIdx] != "" {
+			return true
+		}
+	}
+	if decl := t.extern[name]; decl != "" && strings.Contains(decl, "ClosureEnv(") {
+		head := strings.SplitN(decl, "\n", 2)[0]
+		if open := strings.IndexByte(head, '('); open >= 0 {
+			if cl := closeParen(head, open+1); cl > open {
+				ps := splitViperList(head[open+1 : cl-1])
+				if i >= 0 && i < len(ps) {
+					if pname, _, ok := strings.Cut(ps[i], ":"); ok {
+						pname = strings.TrimSpace(pname)
+						if pname != "" && strings.Contains(decl, "ClosureEnv("+pname+")") {
+							return true
+						}
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
 // expandLends gives every closure the body made to each stub call and takes
 // it back unknown. Per closure and path: folded first if open (it holds the
 // capture but not the predicate), skipped if not held at all.
@@ -1299,6 +1341,10 @@ func (t *translator) expandLends(body string) string {
 			}
 			var cs []string
 			for _, c := range lend.cells {
+				if strings.HasPrefix(c.loc, quantPrefix) || strings.Count(c.loc, ".") > 1 {
+					cs = append(cs, "")
+					continue
+				}
 				h := t.fresh("Perm")
 				cs = append(cs, h)
 				out = append(out, fmt.Sprintf("%svar %s: Perm", indent, h), fmt.Sprintf("%s%s := perm(%s)", indent, h, c.loc),
@@ -1310,11 +1356,22 @@ func (t *translator) expandLends(body string) string {
 		case strings.HasPrefix(trimmed, "@@back "):
 			n := atoiOr(strings.TrimPrefix(trimmed, "@@back "))
 			lend := t.lentAt(n)
+			var complexCells []string
 			for i, c := range lend.cells {
-				out = append(out, fmt.Sprintf("%sinhale acc(%s, %s)", indent, c.loc, cellHeld[strings.TrimPrefix(trimmed, "@@back ")][i]))
+				h := cellHeld[strings.TrimPrefix(trimmed, "@@back ")][i]
+				if h == "" {
+					complexCells = append(complexCells, c.loc)
+					continue
+				}
+				out = append(out, fmt.Sprintf("%sinhale acc(%s, %s)", indent, c.loc, h))
 				for _, f := range t.arrayLenFacts(c.loc, c.typ) {
 					out = append(out, fmt.Sprintf("%sif (perm(%s) > none) { inhale %s }", indent, c.loc, f))
 				}
+			}
+			if len(complexCells) > 0 {
+				var cpre []string
+				t.havocLocList(complexCells, nil, &cpre, indent, "an escaped receiver or address left the frame: a re-entry may write it")
+				out = append(out, cpre...)
 			}
 			for i, h := range held[strings.TrimPrefix(trimmed, "@@back ")] {
 				sh := lend.shared(shared)

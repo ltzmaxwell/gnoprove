@@ -31,9 +31,6 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 		return
 	}
 	onlyLits := t.stampMode() == "p"
-	if onlyLits && len(t.invariants) == 0 {
-		return
-	}
 	fname := gnoDisplayName(fd)
 	body := gnolang.Body(fd.Body)
 	gnolang.Transcribe(&gnolang.BlockStmt{Body: body}, func(ns []gnolang.Node, ftype gnolang.TransField, idx int,
@@ -48,19 +45,49 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 				t.litEsc[x] = t.litHeld(x) // an own callee kept it, and handed it out
 			}
 		case *gnolang.RefExpr:
-			if !onlyLits {
-				if nm, ok := x.X.(*gnolang.NameExpr); ok && !t.ti.isGlobal(nm.GetSpan()) {
-					t.refEsc[x] = t.valueFlow(ns, ftype, idx, body, fname, true, 0)
+			rootName := refRootName(x.X)
+			if rootName != nil && !t.ti.isGlobal(rootName.GetSpan()) {
+				why := t.valueFlow(ns, ftype, idx, body, fname, true, 0)
+				if onlyLits && strings.HasPrefix(why, "returned by ") {
+					why = ""
+				}
+				if why != "" {
+					t.refEsc[x] = why
 				}
 			}
 		case *gnolang.SelectorExpr:
 			// a method value carries its receiver: &x for a pointer method on a local
-			if !onlyLits && ftype != gnolang.TRANS_CALL_FUNC && !t.ti.isPackage(x.X.GetSpan()) && t.ti.methodOf(x.GetSpan(), string(x.Sel)) != nil {
-				t.mvEsc[x] = t.valueFlow(ns, ftype, idx, body, fname, false, 0)
+			if ftype != gnolang.TRANS_CALL_FUNC && !t.ti.isPackage(x.X.GetSpan()) && t.ti.methodOf(x.GetSpan(), string(x.Sel)) != nil {
+				why := t.valueFlow(ns, ftype, idx, body, fname, false, 0)
+				if onlyLits && strings.HasPrefix(why, "returned by ") {
+					why = ""
+				}
+				if why != "" {
+					t.mvEsc[x] = why
+				}
 			}
 		}
 		return n, gnolang.TRANS_CONTINUE
 	})
+}
+
+// refRootName returns the root local *NameExpr under a RefExpr target (such as
+// x in &x, b in &b.f, or s in &s[i]), or nil if none.
+func refRootName(e gnolang.Expr) *gnolang.NameExpr {
+	for {
+		switch x := e.(type) {
+		case *gnolang.NameExpr:
+			return x
+		case *gnolang.SelectorExpr:
+			e = x.X
+		case *gnolang.IndexExpr:
+			e = x.X
+		case *gnolang.RefExpr:
+			e = x.X
+		default:
+			return nil
+		}
+	}
 }
 
 // litHeld is how the literal x left the realm by the points-to flow, though
@@ -328,20 +355,20 @@ func (t *translator) litEscaped(x *gnolang.FuncLitExpr, obj string, reads []stri
 	}
 }
 
-// refEscaped notes &x leaving the frame: x's slot is forgotten at every
-// re-entry point. loc is the cell's location.
+// refEscaped notes &x (or &b.f) leaving the frame: x's slot is forgotten at
+// every re-entry point. loc is the cell's location.
 func (t *translator) refEscaped(x *gnolang.RefExpr, locs []string) {
 	why := t.refEsc[x]
-	nm, ok := x.X.(*gnolang.NameExpr)
-	if why == "" || !ok {
+	nm := refRootName(x.X)
+	if why == "" || nm == nil {
 		return
 	}
 	for _, l := range locs {
 		if !slices.ContainsFunc(t.escCells, func(c escCell) bool { return c.loc == l }) {
-			t.escCells = append(t.escCells, escCell{loc: l, gno: string(nm.Name), why: why, typ: t.ti.at(nm.GetSpan())})
+			t.escCells = append(t.escCells, escCell{loc: l, gno: string(nm.Name), why: why, typ: t.ti.at(x.X.GetSpan())})
 		}
 	}
-	t.noteExposed(fmt.Sprintf("%s (its address, taken at %s:%d, %s)", nm.Name, t.ti.self, x.GetSpan().Pos.Line, why))
+	t.noteExposed(fmt.Sprintf("%s (its address, taken at %s:%d, %s)", exprSrc(x.X), t.ti.self, x.GetSpan().Pos.Line, why))
 }
 
 // envEscapes: the closure obj left the frame, or holds a cell whose address did.
@@ -400,9 +427,12 @@ func (t *translator) lentAt(n int) lent {
 }
 
 // reentryCall: the call is a re-entry point, or reaches one in this package.
+// Any contracted callback call (`C_call`) invokes an arbitrary caller-supplied
+// or slot-bound function value, so it can invoke closures, method values, or
+// pointers exposed from the current frame.
 func (t *translator) reentryCall(name string, call *gnolang.CallExpr) bool {
 	return t.dynamic[name] || t.reenterCalls[call] || t.passesOwnFunc(call) || t.callsIntoFor(name, call) != "" ||
-		t.reContract[strings.TrimSuffix(name, "_call")] && strings.HasSuffix(name, "_call") || t.reentReach[name] ||
+		strings.HasSuffix(name, "_call") || t.reentReach[name] ||
 		t.opaqueCall(name)
 }
 
@@ -475,33 +505,110 @@ func (t *translator) frameMayEscape() bool {
 }
 
 // methodValueEscaped notes a method value leaving the frame: its receiver's
-// slot (a local's cell or box) or, through a pointer local, the object's fields.
+// slot (a local's cell or box) or, through a pointer/slice/map/nested receiver,
+// every reachable heap field so re-entry calls forget what the method may write.
 func (t *translator) methodValueEscaped(x *gnolang.SelectorExpr) {
 	why := t.mvEsc[x]
-	nm, ok := x.X.(*gnolang.NameExpr)
-	if why == "" || !ok || t.ti.isGlobal(nm.GetSpan()) {
+	if why == "" {
 		return
 	}
-	locs := t.cellLocs(string(nm.Name))
-	if len(locs) == 0 {
-		if p, ok := nonNil(t.ti.at(nm.GetSpan())).Underlying().(*types.Pointer); ok {
-			key := t.typeNameOf(p.Elem())
-			if _, known := t.fields[key]; known {
+	recv := x.X
+	if ref, ok := recv.(*gnolang.RefExpr); ok {
+		recv = ref.X
+	}
+	root := refRootName(recv)
+	if root == nil || t.ti.isGlobal(root.GetSpan()) {
+		return
+	}
+	var locs []string
+	addLoc := func(l string) {
+		if l != "" && !slices.Contains(locs, l) {
+			locs = append(locs, l)
+		}
+	}
+	var walkRecv func(base string, typ types.Type, depth int, seen map[string]bool)
+	walkRecv = func(base string, typ types.Type, depth int, seen map[string]bool) {
+		if base == "" || typ == nil || depth > 4 {
+			return
+		}
+		u := types.Unalias(nonNil(typ))
+		switch uu := u.Underlying().(type) {
+		case *types.Pointer:
+			if _, ok := uu.Elem().Underlying().(*types.Struct); ok {
+				key := t.structKeyOf(uu.Elem())
 				owner := t.heapOwner(key)
-				var scratch []string
-				base := t.expr(nm, &scratch, "")
-				for _, f := range t.fields[key] {
-					locs = append(locs, base+"."+owner+"_"+f.name)
+				if owner == "" || seen[owner] {
+					return
 				}
+				seen[owner] = true
+				defer delete(seen, owner)
+				for _, f := range t.fields[owner] {
+					loc := base + "." + owner + "_" + f.name
+					addLoc(loc)
+					if f.goTyp != nil {
+						walkRecv(loc, f.goTyp, depth+1, seen)
+					}
+				}
+				return
+			}
+			if vt := t.viperOf(uu.Elem()); vt != "" {
+				loc := base + "." + ptrField(vt)
+				addLoc(loc)
+				walkRecv(loc, uu.Elem(), depth+1, seen)
+			}
+		case *types.Struct:
+			// Addressed struct local (boxedStruct): fields live on its cell.
+			key := t.structKeyOf(u)
+			owner := t.heapOwner(key)
+			if owner == "" || seen[owner] {
+				return
+			}
+			seen[owner] = true
+			defer delete(seen, owner)
+			for _, f := range t.fields[owner] {
+				loc := base + "." + owner + "_" + f.name
+				addLoc(loc)
+				if f.goTyp != nil {
+					walkRecv(loc, f.goTyp, depth+1, seen)
+				}
+			}
+		case *types.Slice:
+			if q := t.sliceArgElem(base, u, true); q != "" {
+				addLoc(q)
+			}
+		case *types.Map:
+			if mf := t.mapField(u); mf != "" {
+				addLoc(base + "." + mf)
 			}
 		}
 	}
+	if nm, ok := recv.(*gnolang.NameExpr); ok {
+		for _, l := range t.cellLocs(string(nm.Name)) {
+			addLoc(l)
+		}
+		recvTyp := t.ti.at(nm.GetSpan())
+		if t.boxedStruct[string(nm.Name)] != "" {
+			base := t.cellName(string(nm.Name))
+			if loc, ok := t.boxCell[string(nm.Name)]; ok {
+				base = loc
+			}
+			walkRecv(base, recvTyp, 0, map[string]bool{})
+		} else {
+			var scratch []string
+			base := t.expr(nm, &scratch, "")
+			walkRecv(base, recvTyp, 0, map[string]bool{})
+		}
+	} else {
+		var scratch []string
+		base := t.expr(recv, &scratch, "")
+		walkRecv(base, t.ti.at(recv.GetSpan()), 0, map[string]bool{})
+	}
 	for _, l := range locs {
 		if !slices.ContainsFunc(t.escCells, func(c escCell) bool { return c.loc == l }) {
-			t.escCells = append(t.escCells, escCell{loc: l, gno: string(nm.Name), why: why})
+			t.escCells = append(t.escCells, escCell{loc: l, gno: string(root.Name), why: why})
 		}
 	}
-	t.noteExposed(fmt.Sprintf("%s (the receiver of the method value %s.%s at %s:%d, %s)", nm.Name, nm.Name, x.Sel, t.ti.self, x.GetSpan().Pos.Line, why))
+	t.noteExposed(fmt.Sprintf("%s (the receiver of the method value %s.%s at %s:%d, %s)", root.Name, exprSrc(x.X), x.Sel, t.ti.self, x.GetSpan().Pos.Line, why))
 }
 
 // envFieldType is the declared type of a, when a is one capture of a closure

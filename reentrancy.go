@@ -941,16 +941,17 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 		}
 		sort.Strings(locs)
 	}
-	if rkeys := t.reentrantHavoc[reentryKeysKey]; len(rkeys) > 0 && t.litDepth == 0 {
+	if rkeys := t.reentrantHavoc[reentryKeysKey]; len(rkeys) > 0 {
 		rkSet := map[string]bool{}
 		for _, k := range rkeys {
 			rkSet[k] = true
 		}
 		// Non-private locals (e.g. `a := &A{x: 1}; held = a; sort.Sort(d)`)
 		// hold freshly allocated permissions absent from the method's requires,
-		// so reentrantState's contract scan does not see them. Havoc any field
-		// on a non-private local struct pointer whose field key (or same-shape
-		// field key) is reachable by an exported entry and not immutable.
+		// so reentrantState's contract scan does not see them. Walk every
+		// non-private local (including addressed cells and closure-allocated
+		// locals) recursively through struct pointers, primitive pointers,
+		// slices, and maps to havoc any reachable non-immutable heap location.
 		shapeKeyReachable := func(st *types.Struct, fieldName string) bool {
 			if st == nil {
 				return false
@@ -962,6 +963,82 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 				}
 			}
 			return false
+		}
+		addLoc := func(loc string) {
+			if loc != "" && !t.immutableStructField(loc) && !slices.Contains(locs, loc) {
+				locs = append(locs, loc)
+			}
+		}
+		var walkLocalHeap func(expr string, typ types.Type, depth int, seen map[string]bool)
+		walkLocalHeap = func(expr string, typ types.Type, depth int, seen map[string]bool) {
+			if typ == nil || depth > 4 {
+				return
+			}
+			u := types.Unalias(nonNil(typ))
+			switch uu := u.Underlying().(type) {
+			case *types.Pointer:
+				if st, ok := uu.Elem().Underlying().(*types.Struct); ok {
+					owner := t.heapOwner(t.structKeyOf(uu.Elem()))
+					if owner == "" || seen[owner] {
+						return
+					}
+					seen[owner] = true
+					defer delete(seen, owner)
+					for _, f := range t.fields[owner] {
+						fk := owner + "_" + f.name
+						loc := expr + "." + fk
+						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) {
+							addLoc(loc)
+						}
+						if f.goTyp != nil {
+							walkLocalHeap(loc, f.goTyp, depth+1, seen)
+						}
+					}
+					return
+				}
+				if vt := t.viperOf(uu.Elem()); vt != "" {
+					pf := ptrField(vt)
+					loc := expr + "." + pf
+					if rkSet["field "+pf] {
+						addLoc(loc)
+					}
+					if _, isPtr := uu.Elem().Underlying().(*types.Pointer); isPtr {
+						walkLocalHeap(loc, uu.Elem(), depth+1, seen)
+					} else if isSliceType(uu.Elem()) || isMapType(uu.Elem()) {
+						walkLocalHeap(loc, uu.Elem(), depth+1, seen)
+					}
+				}
+			case *types.Slice:
+				if ef := t.sliceElem(u); ef != "" && rkSet["field "+ef] {
+					if q := t.sliceArgElem(expr, u, true); q != "" {
+						// Guard nested slice bases (e.g. `w.Wrap_s` or `s_c.ptr_Ref`)
+						// so the else-arm exhale is well-formed when the parent is null
+						// or unframed.
+						if strings.Contains(expr, ".") {
+							parts := strings.Split(expr, ".")
+							var conds []string
+							cur := parts[0]
+							if cur != "globals()" {
+								conds = append(conds, cur+" != null")
+							}
+							for i := 1; i < len(parts); i++ {
+								next := cur + "." + parts[i]
+								conds = append(conds, "perm("+next+") > none")
+								cur = next
+							}
+							inner := strings.TrimPrefix(q, quantPrefix)
+							q = quantPrefix + "(" + strings.Join(conds, " && ") + " ==> " + inner + ")"
+						}
+						if !slices.Contains(locs, q) {
+							locs = append(locs, q)
+						}
+					}
+				}
+			case *types.Map:
+				if mf := t.mapField(u); mf != "" && rkSet["field "+mf] {
+					addLoc(expr + "." + mf)
+				}
+			}
 		}
 		for _, n := range slices.Sorted(maps.Keys(t.localGo)) {
 			if objs := t.localObj[n]; len(objs) > 0 {
@@ -976,6 +1053,29 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					continue
 				}
 			}
+			if key, ok := t.boxedStruct[n]; ok {
+				base := t.cellName(n)
+				if loc, ok := t.boxCell[n]; ok {
+					base = loc
+				}
+				if st := t.structType[key]; st != nil && (t.locals[base] || strings.Contains(base, ".")) {
+					walkLocalHeap(base, types.NewPointer(st), 0, map[string]bool{})
+				}
+				continue
+			}
+			if pf, ok := t.boxed[n]; ok {
+				cell := t.cellName(n)
+				if t.locals[cell] {
+					cellLoc := cell + "." + pf
+					if rkSet["field "+pf] {
+						addLoc(cellLoc)
+					}
+					for _, typ := range t.localGo[n] {
+						walkLocalHeap(cellLoc, typ, 0, map[string]bool{})
+					}
+				}
+				continue
+			}
 			v := ident(n)
 			if r, ok := t.rename[n]; ok {
 				v = r
@@ -984,29 +1084,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 				continue
 			}
 			for _, typ := range t.localGo[n] {
-				ptr, ok := types.Unalias(nonNil(typ)).(*types.Pointer)
-				if !ok {
-					continue
-				}
-				st, ok := ptr.Elem().Underlying().(*types.Struct)
-				if !ok {
-					continue
-				}
-				owner := t.heapOwner(t.structKeyOf(ptr.Elem()))
-				if owner == "" {
-					continue
-				}
-				for _, f := range t.fields[owner] {
-					fk := owner + "_" + f.name
-					if !rkSet["field "+fk] && !shapeKeyReachable(st, f.name) {
-						continue
-					}
-					loc := v + "." + fk
-					if t.immutableStructField(loc) || slices.Contains(locs, loc) {
-						continue
-					}
-					locs = append(locs, loc)
-				}
+				walkLocalHeap(v, typ, 0, map[string]bool{})
 			}
 		}
 	}
@@ -1227,13 +1305,29 @@ func (t *translator) freezeQuant(pre *[]string, indent, term string) (snap, ex, 
 	n := t.freshNamed("opqh", "Int")
 	c := t.freshNamed("opqh", "Int")
 	g = t.freshNamed("opqg", "Bool")
+	baseGuard := base + " != null"
+	if strings.Contains(base, ".") {
+		parts := strings.Split(base, ".")
+		var conds []string
+		cur := parts[0]
+		if cur != "globals()" {
+			conds = append(conds, cur+" != null")
+		}
+		for i := 1; i < len(parts); i++ {
+			next := cur + "." + parts[i]
+			conds = append(conds, "perm("+next+") > none")
+			conds = append(conds, next+" != null")
+			cur = next
+		}
+		baseGuard = strings.Join(conds, " && ")
+	}
 	*pre = append(*pre,
 		indent+"var "+a+": Ref",
 		indent+"var "+o+": Int",
 		indent+"var "+n+": Int",
 		indent+"var "+c+": Int",
 		indent+"var "+g+": Bool",
-		indent+"if ("+base+" != null) {",
+		indent+"if ("+baseGuard+") {",
 		indent+"  if (perm("+base+".slice_arr) > none && perm("+base+".slice_off) > none && perm("+base+".slice_len) > none && perm("+base+".slice_cap) > none) {",
 		indent+"    "+g+" := true",
 		indent+"    "+a+" := "+base+".slice_arr",

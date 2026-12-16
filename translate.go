@@ -2391,8 +2391,23 @@ func (t *translator) addressOf(x *gnolang.RefExpr, pre *[]string, indent string)
 		return "null"
 	}
 	if addr, ok := t.locationOf(x.X, pre, indent); ok {
-		if nm, isName := x.X.(*gnolang.NameExpr); isName && t.refEsc[x] != "" {
-			t.refEscaped(x, t.cellLocs(string(nm.Name)))
+		if t.refEsc[x] != "" {
+			if nm, isName := x.X.(*gnolang.NameExpr); isName {
+				t.refEscaped(x, t.cellLocs(string(nm.Name)))
+			} else if sel, isSel := x.X.(*gnolang.SelectorExpr); isSel {
+				var locs []string
+				if cell := t.cellOf(sel); cell != "" {
+					locs = append(locs, addr+"."+cell)
+				} else if key := t.refStructOf(sel); key != "" {
+					owner := t.heapOwner(key)
+					for _, f := range t.fields[owner] {
+						locs = append(locs, addr+"."+owner+"_"+f.name)
+					}
+				}
+				if len(locs) > 0 {
+					t.refEscaped(x, locs)
+				}
+			}
 		}
 		// &o.f: a field's cell is o's storage, so it carries o's stamp (the VM
 		// checks a pointer to a field against its base object)
