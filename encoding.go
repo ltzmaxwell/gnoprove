@@ -1367,17 +1367,58 @@ func (t *translator) sizedValue(v string, typ types.Type) []string {
 				out = append(out, fmt.Sprintf("perm(%s) > none ==> in%s(%s)", loc, w, loc))
 			}
 		})
+		if st, ok := nonNilRaw(ptr.Elem()).Underlying().(*types.Struct); ok {
+			for _, f := range t.fields[owner] {
+				if f.cell != "" || f.viper == "Ref" {
+					continue
+				}
+				for i := 0; i < st.NumFields(); i++ {
+					if st.Field(i).Name() == f.name && isStructValue(st.Field(i).Type()) {
+						loc := fmt.Sprintf("%s.%s_%s", v, owner, f.name)
+						for _, sub := range t.sizedStructValue(loc, st.Field(i).Type(), 1) {
+							out = append(out, fmt.Sprintf("perm(%s) > none ==> %s", loc, sub))
+						}
+					}
+				}
+			}
+		}
 		return out
 	}
 	if isStructValue(typ) {
-		owner := t.ownerOfType(typ, adtName(""))
-		var out []string
-		t.eachSizedField(owner, typ, func(f structField, w string) {
-			out = append(out, fmt.Sprintf("in%s(%s.%s)", w, v, destructor(owner, f.name)))
-		})
-		return out
+		return t.sizedStructValue(v, typ, 0)
 	}
 	return nil
+}
+
+// sizedStructValue recursively collects in<W>(...) range facts for every sized
+// integer field inside a value struct and any nested value-struct fields.
+func (t *translator) sizedStructValue(v string, typ types.Type, depth int) []string {
+	if typ == nil || depth > 6 || !isStructValue(typ) {
+		return nil
+	}
+	owner := t.ownerOfType(typ, adtName(""))
+	st, ok := nonNilRaw(typ).Underlying().(*types.Struct)
+	if owner == "" || !ok {
+		return nil
+	}
+	var out []string
+	for _, f := range t.fields[owner] {
+		for i := 0; i < st.NumFields(); i++ {
+			if st.Field(i).Name() != f.name {
+				continue
+			}
+			ft := st.Field(i).Type()
+			sub := fmt.Sprintf("%s.%s", v, destructor(owner, f.name))
+			if f.viper == "Int" {
+				if w := intWidth(ft); w != "" {
+					out = append(out, fmt.Sprintf("in%s(%s)", w, sub))
+				}
+			} else if f.viper != "Ref" && isStructValue(ft) {
+				out = append(out, t.sizedStructValue(sub, ft, depth+1)...)
+			}
+		}
+	}
+	return out
 }
 
 // eachSizedField calls fn on each declared field of owner whose type is sized.

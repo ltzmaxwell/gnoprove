@@ -434,7 +434,14 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: strings.Join(scc, "/") + " (well-founded base case)", start: start, assert: len(out) - 1})
 	}
-	return strings.Join(out, "\n"), probes
+	text := strings.Join(out, "\n")
+	for _, w := range intWidths {
+		if strings.Contains(text, "in"+w+"(") && !strings.Contains(text, "function in"+w+"(") {
+			lo, hi := widthBounds(w)
+			text += fmt.Sprintf("\nfunction in%s(a: Int): Bool { %s <= a && a <= %s }\n", w, lo, hi)
+		}
+	}
+	return text, probes
 }
 
 const (
@@ -1051,18 +1058,23 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 			out = append(out, fmt.Sprintf("%sunfold acc(%s)", indent, callText))
 		}
 		// Substitute Q's formals with call arguments and recurse unless a
-		// branching predicate has already hit vacMaxBranchDepth. When a method
-		// body explicitly unfolds a constant-int-indexed branching predicate
-		// deeper than vacMaxBranchDepth (e.g. BrSneaky(2)->BrSneaky(1)->BrSneaky(0)),
-		// follow only the first child spine (linear O(d), never exponential).
+		// branching predicate has already hit vacMaxBranchDepth. When Q's
+		// arguments are pure scalar constants (ints, bools, strings -- never
+		// heap/pointer tree refs like AVL Mem(node)), unfold beyond
+		// vacMaxBranchDepth (bounded by budget and visit limit) so unsatisfiable
+		// branching predicates are caught on any branch, not only the first spine.
 		branching := predIsBranching(qPred, preds)
-		singleSpine := branching && branchDepth >= vacMaxBranchDepth &&
-			extraDepth[qName] > vacMaxBranchDepth && !spineFollowed[qName] &&
-			visits[qName] < min(extraDepth[qName], 16) && allConstIntArgs(args)
-		if !branching || branchDepth < vacMaxBranchDepth || singleSpine {
-			if singleSpine {
-				spineFollowed[qName] = true
-			}
+		constLim := extraDepth[qName]
+		if constLim < 3 {
+			constLim = 3
+		}
+		if constLim > 16 {
+			constLim = 16
+		}
+		constDeep := branching && branchDepth >= vacMaxBranchDepth &&
+			visits[qName] < constLim && allConstScalarArgs(args)
+		_ = spineFollowed
+		if !branching || branchDepth < vacMaxBranchDepth || constDeep {
 			nextBranch := branchDepth
 			if branching {
 				nextBranch++
@@ -1078,29 +1090,49 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 	return out
 }
 
-// allConstIntArgs reports whether every Viper argument expression consists
-// purely of integer arithmetic over numeric literals (no heap/variable refs).
-func allConstIntArgs(args []string) bool {
+// allConstScalarArgs reports whether every Viper argument expression is a
+// constant scalar (integer arithmetic, boolean literal/expression, or constant
+// string/byte sequence literal — no heap/variable/Ref terms).
+func allConstScalarArgs(args []string) bool {
 	if len(args) == 0 {
 		return false
+	}
+	isWord := func(b byte) bool {
+		return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 	}
 	for _, a := range args {
 		s := strings.TrimSpace(a)
 		if s == "" {
 			return false
 		}
-		hasDigit := false
-		for i := 0; i < len(s); i++ {
+		hasAtom := false
+		for i := 0; i < len(s); {
 			c := s[i]
 			switch {
 			case c >= '0' && c <= '9':
-				hasDigit = true
-			case c == ' ' || c == '\t' || c == '(' || c == ')' || c == '+' || c == '-' || c == '*' || c == '/':
+				hasAtom = true
+				i++
+			case c == ' ' || c == '\t' || c == '(' || c == ')' || c == '+' || c == '-' || c == '*' || c == '/' ||
+				c == '!' || c == '&' || c == '|' || c == '=' || c == '<' || c == '>' || c == ',':
+				i++
+			case c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'):
+				j := i + 1
+				for j < len(s) && isWord(s[j]) {
+					j++
+				}
+				w := s[i:j]
+				switch {
+				case w == "true" || w == "false" || w == "strEmpty" || w == "Seq" || strings.HasPrefix(w, "strLit_"):
+					hasAtom = true
+				default:
+					return false
+				}
+				i = j
 			default:
 				return false
 			}
 		}
-		if !hasDigit {
+		if !hasAtom {
 			return false
 		}
 	}
@@ -1108,12 +1140,13 @@ func allConstIntArgs(args []string) bool {
 }
 
 // methodPredUnfoldCounts counts explicit `unfold [acc(]P(...)[)]` statements
-// per Viper method body so vacuity probes can match explicit deep unfold chains.
+// in methods AND `unfolding [acc(]P(...)[)] in` expressions in pure functions
+// so vacuity probes can match explicit deep unfold chains.
 func methodPredUnfoldCounts(vpr string, preds map[string]bodiedPred) map[string]map[string]int {
 	if len(preds) == 0 {
 		return nil
 	}
-	reUnf := regexp.MustCompile(`\bunfold\s+(?:acc\s*\(\s*)?([A-Za-z_$][\w$]*)\s*\(`)
+	reUnf := regexp.MustCompile(`\bunfold(?:ing)?\s+(?:acc\s*\(\s*)?([A-Za-z_$][\w$]*)\s*\(`)
 	out := map[string]map[string]int{}
 	cur := ""
 	depth := 0
@@ -1123,8 +1156,24 @@ func methodPredUnfoldCounts(vpr string, preds map[string]bodiedPred) map[string]
 		if !inBody {
 			if strings.HasPrefix(line, "method ") {
 				cur = probeMethodName(line)
-			} else if cur != "" && line == "{" {
+			} else if strings.HasPrefix(line, "function ") {
+				cur = probeMethodName("method " + strings.TrimPrefix(line, "function "))
+			} else if cur != "" && strings.TrimSpace(line) == "{" {
 				inBody, depth = true, 1
+			} else if cur != "" && strings.HasPrefix(strings.TrimSpace(line), "{") {
+				inBody, depth = true, 0
+				clean := stripComment(line, &inComment)
+				for _, m := range reUnf.FindAllStringSubmatch(clean, -1) {
+					if _, ok := preds[m[1]]; ok {
+						if out[cur] == nil {
+							out[cur] = map[string]int{}
+						}
+						out[cur][m[1]]++
+					}
+				}
+				if scanBraces(clean, &depth) {
+					inBody, cur = false, ""
+				}
 			} else if startsDeclaration(line) && line != "" {
 				cur = ""
 			}
@@ -2108,7 +2157,14 @@ func bodyProbe(vpr string) (string, []probe) {
 			})
 		}
 	}
-	return strings.Join(out, "\n"), probes
+	text := strings.Join(out, "\n")
+	for _, w := range intWidths {
+		if strings.Contains(text, "in"+w+"(") && !strings.Contains(text, "function in"+w+"(") {
+			lo, hi := widthBounds(w)
+			text += fmt.Sprintf("\nfunction in%s(a: Int): Bool { %s <= a && a <= %s }\n", w, lo, hi)
+		}
+	}
+	return text, probes
 }
 
 // bodilessCallbackMethods returns the names of bodiless Viper methods ending
@@ -2536,18 +2592,28 @@ func npifProbeWithFacts(vpr string, conds map[string]string, globals []string, e
 		}
 		out = append(out, line)
 	}
-	return strings.Join(out, "\n"), probes
+	text := strings.Join(out, "\n")
+	for _, w := range intWidths {
+		if strings.Contains(text, "in"+w+"(") && !strings.Contains(text, "function in"+w+"(") {
+			lo, hi := widthBounds(w)
+			text += fmt.Sprintf("\nfunction in%s(a: Int): Bool { %s <= a && a <= %s }\n", w, lo, hi)
+		}
+	}
+	return text, probes
 }
 
-var npifFactRe = regexp.MustCompile(`^\s*inhale (in[A-Z]\w*)\((.*)\)\s*$`)
+var npifFactRe = regexp.MustCompile(`^\s*inhale (?:perm\([^)]+\) > none ==> )?(in[A-Z]\w*)\((.*)\)\s*$`)
 
 var npifGlobRe = regexp.MustCompile(`^glob_[\w$]*\(\)$`)
 
 // npifEntryFacts are the type-range inhales hoisted to the cut: F's on terms C
-// reads, F's parameter bounds unconditionally (since C may pass a parameter to
-// a pure function), and every global's in the file. A field's is guarded by
-// perm, as the entry inhales are.
+// reads, F's parameter bounds unconditionally (including nested value-struct
+// fields like `o.Outer_v_In.Inner_v_U`, since C may pass a parameter to a pure
+// function), and every global's in the file. Only terms touching a declared
+// Viper heap field are guarded by `perm(...) > none`; pure ADT destructors need
+// no permission guard.
 func npifEntryFacts(vpr string, conds map[string]string) map[string][]string {
+	heapFields := declaredViperHeapFields(vpr)
 	inhales, bodies := map[string][]string{}, map[string]string{}
 	methodParams := map[string]map[string]bool{}
 	var globals []string
@@ -2584,14 +2650,18 @@ func npifEntryFacts(vpr string, conds map[string]string) map[string][]string {
 		for _, f := range append(inhales[name], globals...) {
 			pred, term, _ := strings.Cut(f, "\x00")
 			re := regexp.MustCompile(`(^|[^\w$.])` + regexp.QuoteMeta(term) + `($|[^\w$(])`)
-			isParam := methodParams[name][term]
+			root := term
+			if dot := strings.IndexByte(root, '.'); dot > 0 {
+				root = root[:dot]
+			}
+			isParam := methodParams[name][term] || methodParams[name][root]
 			if seen[f] || !(isParam || re.MatchString(bodies[name]) || npifGlobRe.MatchString(term)) {
 				continue
 			}
 			seen[f] = true
 			fact := pred + "(" + term + ")"
-			if strings.Contains(term, ".") {
-				fact = "perm(" + term + ") > none ==> " + fact
+			if guard := viperChainPermGuard(term, heapFields); guard != "" {
+				fact = "(" + guard + ") ==> " + fact
 			}
 			out[name] = append(out[name], "  inhale "+fact)
 		}
