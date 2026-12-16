@@ -601,9 +601,60 @@ func (s *specTrans) hasField(typ types.Type, name string) bool {
 	return false
 }
 
+// exprHasResource reports whether e contains a Viper permission/resource
+// assertion (acc/owns/reads/predicate call outside unfolding/perm), which
+// Viper rejects inside pure boolean operators (||, !, ==, !=, ==> LHS, ite cond).
+func (s *specTrans) exprHasResource(e ast.Expr) bool {
+	if e == nil {
+		return false
+	}
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return s.exprHasResource(x.X)
+	case *ast.UnaryExpr:
+		return s.exprHasResource(x.X)
+	case *ast.BinaryExpr:
+		return s.exprHasResource(x.X) || s.exprHasResource(x.Y)
+	case *ast.CallExpr:
+		if id, ok := x.Fun.(*ast.Ident); ok {
+			switch id.Name {
+			case "perm":
+				return false
+			case "unfolding":
+				if len(x.Args) == 2 {
+					return s.exprHasResource(x.Args[1])
+				}
+				return false
+			case "acc", "owns", "reads", "ownsAll", "readsAll", "validTree", "readTree", "ClosureEnv":
+				return true
+			case "implies":
+				if len(x.Args) == 2 {
+					return s.exprHasResource(x.Args[0]) || s.exprHasResource(x.Args[1])
+				}
+			case "ite":
+				if len(x.Args) == 3 {
+					return s.exprHasResource(x.Args[0]) || s.exprHasResource(x.Args[1]) || s.exprHasResource(x.Args[2])
+				}
+			case "old":
+				if len(x.Args) == 1 {
+					return s.exprHasResource(x.Args[0])
+				}
+			default:
+				if s.t.preds[id.Name] || s.t.preds[ident(id.Name)] {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func (s *specTrans) unary(x *ast.UnaryExpr) string {
 	switch x.Op.String() {
 	case "!":
+		if s.exprHasResource(x.X) {
+			return s.fail("permission or predicate assertion is not allowed inside unary !")
+		}
 		out := s.expr(x.X)
 		if sv := s.knownSort(x.X); sv != "" && sv != "Bool" {
 			return s.fail("type mismatch in specification: unary ! expects Bool, got %s", sv)
@@ -659,6 +710,9 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 	op := x.Op.String()
 	// Short-circuit: the right side's tests are owed only where it is read.
 	if op == "&&" || op == "||" {
+		if op == "||" && (s.exprHasResource(x.X) || s.exprHasResource(x.Y)) {
+			return s.fail("permission or predicate assertion is not allowed inside || (use ==> or ite instead)")
+		}
 		left, dl := s.sub(x.X)
 		right, dr := s.sub(x.Y)
 		if ls := s.knownSort(x.X); ls != "" && ls != "Bool" {
@@ -678,6 +732,9 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 			}
 		}
 		return fmt.Sprintf("%s %s %s", left, op, right)
+	}
+	if (op == "==" || op == "!=") && (s.exprHasResource(x.X) || s.exprHasResource(x.Y)) {
+		return s.fail("permission or predicate assertion is not allowed inside %s", op)
 	}
 	left, right := s.expr(x.X), s.expr(x.Y)
 	lt, rt := s.typeOfSpec(x.X), s.typeOfSpec(x.Y)
@@ -2267,6 +2324,9 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 	}
 	switch {
 	case name == "implies" && len(args) == 2:
+		if s.exprHasResource(args[0]) {
+			return s.fail("permission or predicate assertion is not allowed on the left side of ==>")
+		}
 		a, da := s.sub(args[0])
 		b, db := s.sub(args[1])
 		if ls := s.knownSort(args[0]); ls != "" && ls != "Bool" {
@@ -2335,6 +2395,9 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		}
 		return fmt.Sprintf("old(%s)", a)
 	case name == "ite" && len(args) == 3:
+		if s.exprHasResource(args[0]) {
+			return s.fail("permission or predicate assertion is not allowed as the condition of ite")
+		}
 		c, dc := s.sub(args[0])
 		a, da := s.sub(args[1])
 		b, db := s.sub(args[2])

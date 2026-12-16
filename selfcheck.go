@@ -243,6 +243,9 @@ func selfCheck(vpr string) []string {
 	if got := badTriggerTernary(vpr); len(got) > 0 {
 		out = append(out, "quantifier trigger contains a conditional (? :), which Viper rejects: "+strings.Join(got, ", "))
 	}
+	if got := badResourceInOr(vpr); len(got) > 0 {
+		out = append(out, "permission or predicate assertion inside || (Viper requires pure Bool): "+strings.Join(got, ", "))
+	}
 	if got := undeclaredFields(vpr); len(got) > 0 {
 		out = append(out, "reads fields the file never declares: "+strings.Join(got, ", "))
 	}
@@ -1291,20 +1294,54 @@ func undeclaredLocals(vpr string) []string {
 			end = heads[i+1][0]
 		}
 		body := src[m[0]:end]
-		declared := map[string]bool{"result": true}
+		declared := map[string]bool{}
+		if kind == "function" {
+			declared["result"] = true
+		}
 		// Collect signature parameters and returns (all header lines before
 		// requires/ensures/decreases/`{`), body `var x: T` declarations, and
 		// `label L` declarations as method-wide. Quantifier (`forall`/`exists`)
 		// and `let` binders are scoped strictly to their enclosing expression.
 		var sigHdr strings.Builder
-		for _, ln := range strings.Split(body, "\n") {
-			tr := strings.TrimSpace(ln)
-			if strings.HasPrefix(tr, "requires ") || strings.HasPrefix(tr, "ensures ") ||
-				strings.HasPrefix(tr, "decreases") || strings.HasPrefix(tr, "{") {
-				break
+		bodyStart := len(body)
+		{
+			inHdr := true
+			off := 0
+			for _, ln := range strings.SplitAfter(body, "\n") {
+				tr := strings.TrimSpace(ln)
+				if inHdr {
+					if strings.HasPrefix(tr, "requires ") || strings.HasPrefix(tr, "ensures ") ||
+						strings.HasPrefix(tr, "decreases") || strings.HasPrefix(tr, "{") {
+						inHdr = false
+					} else if strings.HasPrefix(tr, "axiom ") || strings.HasPrefix(tr, "}") ||
+						strings.HasPrefix(tr, "field ") || strings.HasPrefix(tr, "domain ") ||
+						strings.HasPrefix(tr, "adt ") {
+						break // bodiless declaration (e.g. domain function)
+					} else if idx := strings.Index(ln, "{"); idx >= 0 {
+						sigHdr.WriteString(ln[:idx])
+						bodyStart = off + idx + 1
+						break
+					} else {
+						sigHdr.WriteString(ln)
+					}
+				}
+				if !inHdr {
+					if strings.HasPrefix(tr, "{") {
+						bodyStart = off + strings.Index(ln, "{") + 1
+						break
+					}
+					if tr != "" && !strings.HasPrefix(tr, "requires ") && !strings.HasPrefix(tr, "ensures ") &&
+						!strings.HasPrefix(tr, "decreases") && !strings.HasPrefix(tr, "invariant ") {
+						// Indented continuation of a contract clause or bodiless decl followed by axiom/}.
+						if strings.HasPrefix(tr, "axiom ") || strings.HasPrefix(tr, "}") ||
+							strings.HasPrefix(tr, "field ") || strings.HasPrefix(tr, "domain ") ||
+							strings.HasPrefix(tr, "adt ") {
+							break
+						}
+					}
+				}
+				off += len(ln)
 			}
-			sigHdr.WriteString(ln)
-			sigHdr.WriteByte('\n')
 		}
 		for _, d := range reParamDecl.FindAllStringSubmatch(sigHdr.String(), -1) {
 			declared[d[1]] = true
@@ -1336,8 +1373,44 @@ func undeclaredLocals(vpr string) []string {
 		}
 		for _, loc := range reContract.FindAllStringIndex(body, -1) {
 			line := body[loc[0]:loc[1]]
-			for _, u := range scopedContractNames(line, global) {
+			for _, u := range scopedContractNames(line, global, kind == "function") {
 				report(u)
+			}
+		}
+		// Scan all expression tokens inside method, function, and predicate
+		// bodies (RHS of :=, assert/assume/exhale/inhale, conditions, call
+		// args, and predicate/function bodies) for bare undeclared identifiers.
+		if bodyStart < len(body) {
+			// Bound scan strictly to the declaration's own `{ ... }` block so
+			// trailing domain axioms / fields / ADTs are never scanned as locals.
+			bodyEnd := len(body)
+			depth := 1
+			for k := bodyStart; k < len(body); k++ {
+				if body[k] == '{' {
+					depth++
+				} else if body[k] == '}' {
+					depth--
+					if depth == 0 {
+						bodyEnd = k
+						break
+					}
+				}
+			}
+			inner := body[bodyStart:bodyEnd]
+			curOff := bodyStart
+			for _, ln := range strings.SplitAfter(inner, "\n") {
+				tr := strings.TrimSpace(ln)
+				if tr == "" || strings.HasPrefix(tr, "var ") || strings.HasPrefix(tr, "label ") ||
+					strings.HasPrefix(tr, "goto ") || strings.HasPrefix(tr, "requires ") ||
+					strings.HasPrefix(tr, "ensures ") || strings.HasPrefix(tr, "invariant ") ||
+					strings.HasPrefix(tr, "decreases") {
+					curOff += len(ln)
+					continue
+				}
+				for _, u := range scopedBodyNames(ln, curOff, scopes, global, kind == "function") {
+					report(u)
+				}
+				curOff += len(ln)
 			}
 		}
 	}
@@ -1353,14 +1426,14 @@ var (
 
 // scopedContractNames lists bare free names a contract line reads outside any
 // enclosing quantifier (`forall`/`exists`) or `let` binder scope.
-func scopedContractNames(line string, global map[string]bool) []string {
+func scopedContractNames(line string, global map[string]bool, allowResult bool) []string {
 	scopes := findViperScopedBinders(line)
 	var out []string
 	for _, m := range reSpecWord.FindAllStringIndex(line, -1) {
 		w := line[m[0]:m[1]]
 		before := strings.TrimRight(line[:m[0]], " \t")
 		after := strings.TrimLeft(line[m[1]:], " \t")
-		if viperBuiltin[w] || global[w] || strings.HasSuffix(before, ".") || strings.HasPrefix(after, "(") ||
+		if (viperBuiltin[w] && (w != "result" || allowResult)) || global[w] || strings.HasSuffix(before, ".") || strings.HasPrefix(after, "(") ||
 			(m[0] > 0 && line[m[0]-1] >= '0' && line[m[0]-1] <= '9') {
 			continue
 		}
@@ -1372,11 +1445,64 @@ func scopedContractNames(line string, global map[string]bool) []string {
 	return out
 }
 
+// scopedBodyNames lists bare free identifiers in one body line (starting at
+// baseOff within the enclosing declaration), respecting enclosing quantifier/
+// let scopes, type annotations (`: T`), label brackets (`old[L]`), `new(...)`
+// field lists, selectors, and call heads.
+func scopedBodyNames(line string, baseOff int, scopes []viperBoundScope, global map[string]bool, allowResult bool) []string {
+	// Blank out `new(...)` argument lists since they name Viper fields, not locals.
+	if strings.Contains(line, "new(") {
+		var b strings.Builder
+		for i := 0; i < len(line); {
+			if strings.HasPrefix(line[i:], "new(") && (i == 0 || !isWordByte(line[i-1])) {
+				if end, ok := closeParenOK(line, i+4); ok {
+					b.WriteString(strings.Repeat(" ", end-i))
+					i = end
+					continue
+				}
+			}
+			b.WriteByte(line[i])
+			i++
+		}
+		line = b.String()
+	}
+	var out []string
+	for _, m := range reSpecWord.FindAllStringIndex(line, -1) {
+		w := line[m[0]:m[1]]
+		before := strings.TrimRight(line[:m[0]], " \t")
+		after := strings.TrimLeft(line[m[1]:], " \t")
+		if (viperBuiltin[w] && (w != "result" || allowResult)) || global[w] ||
+			strings.HasSuffix(before, ".") || strings.HasPrefix(after, "(") ||
+			(m[0] > 0 && line[m[0]-1] >= '0' && line[m[0]-1] <= '9') {
+			continue
+		}
+		// Skip type names in `: T` or `[T]` type annotations (e.g. `forall i: Int`,
+		// `Seq[Foo_v]`) and label names in `old[L](...)`.
+		if strings.HasSuffix(before, ":") && !strings.HasSuffix(before, "::") {
+			continue
+		}
+		if strings.HasSuffix(before, "[") && strings.HasPrefix(after, "]") {
+			if prev := strings.TrimRight(strings.TrimSuffix(before, "["), " \t"); strings.HasSuffix(prev, "old") || strings.HasSuffix(prev, "Seq") || strings.HasSuffix(prev, "Set") || strings.HasSuffix(prev, "Multiset") || strings.HasSuffix(prev, "Map") {
+				continue
+			}
+		}
+		// Skip binder declaration names (`forall x: T`, `exists x: T`, `let x ==`).
+		if strings.HasPrefix(after, ":") && !strings.HasPrefix(after, "::") && !strings.HasPrefix(after, ":=") {
+			continue
+		}
+		if isScopedBoundAt(scopes, w, baseOff+m[0]) {
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
 var reUntypedDecl = regexp.MustCompile(`(?m)^\s*var\s+([A-Za-z_$][\w$]*):\s*$`)
 
 // badTriggerTernary catches Viper quantifier triggers `{ ... }` after `::`
 // containing a conditional ternary `? :` expression, which Silicon rejects as
-// an invalid trigger.
+// an invalid trigger. Scans all consecutive trigger groups `{ t1 } { t2 }`.
 func badTriggerTernary(vpr string) []string {
 	src := reComment.ReplaceAllString(vpr, "")
 	var out []string
@@ -1386,34 +1512,167 @@ func badTriggerTernary(vpr string) []string {
 			continue
 		}
 		p := i + 2
-		for p < len(src) && (src[p] == ' ' || src[p] == '\t' || src[p] == '\n' || src[p] == '\r') {
-			p++
-		}
-		if p >= len(src) || src[p] != '{' {
-			continue
-		}
-		depth := 1
-		q := p + 1
-		for q < len(src) && depth > 0 {
-			switch src[q] {
-			case '{':
-				depth++
-			case '}':
-				depth--
+		for {
+			for p < len(src) && (src[p] == ' ' || src[p] == '\t' || src[p] == '\n' || src[p] == '\r') {
+				p++
 			}
-			q++
-		}
-		if depth != 0 {
-			continue
-		}
-		trig := strings.TrimSpace(src[p+1 : q-1])
-		if strings.Contains(trig, "?") && !seen[trig] {
-			seen[trig] = true
-			out = append(out, trig)
+			if p >= len(src) || src[p] != '{' {
+				break
+			}
+			depth := 1
+			q := p + 1
+			for q < len(src) && depth > 0 {
+				switch src[q] {
+				case '{':
+					depth++
+				case '}':
+					depth--
+				}
+				q++
+			}
+			if depth != 0 {
+				break
+			}
+			trig := strings.TrimSpace(src[p+1 : q-1])
+			if strings.Contains(trig, "?") && !seen[trig] {
+				seen[trig] = true
+				out = append(out, trig)
+			}
+			p = q
 		}
 	}
 	sort.Strings(out)
 	return out
+}
+
+// badResourceInOr reports contract/predicate expressions where a predicate
+// invocation or acc(...) appears directly inside a boolean `||` disjunction
+// (outside unfolding/perm), which Viper rejects with incompatible type `<predicate>`.
+func badResourceInOr(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	preds := map[string]bool{}
+	for _, m := range rePredOnly.FindAllStringSubmatch(src, -1) {
+		preds[m[1]] = true
+	}
+	hasDirectResource := func(expr string) string {
+		// Strip `unfolding <pred> in` headers and `perm(...)` calls so pure
+		// expressions using them are not flagged.
+		cleaned := stripPureResourceWrappers(expr)
+		for _, m := range reCall.FindAllStringSubmatchIndex(cleaned, -1) {
+			if m[2] > 0 && (cleaned[m[2]-1] == '.' || isWordByte(cleaned[m[2]-1])) {
+				continue
+			}
+			name := cleaned[m[2]:m[3]]
+			if name == "acc" || preds[name] {
+				return name
+			}
+		}
+		return ""
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, ln := range strings.Split(src, "\n") {
+		if !strings.Contains(ln, "||") {
+			continue
+		}
+		tr := strings.TrimSpace(ln)
+		if strings.HasPrefix(tr, "//") {
+			continue
+		}
+		// Find every `||` occurrence and inspect its immediately adjacent
+		// disjunction operands (splitting at outer `==>` / `&&` / parens).
+		for _, part := range splitOrOperands(tr) {
+			if hit := hasDirectResource(part); hit != "" && !seen[hit] {
+				seen[hit] = true
+				out = append(out, hit)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func stripPureResourceWrappers(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if strings.HasPrefix(s[i:], "perm(") && (i == 0 || !isWordByte(s[i-1])) {
+			if end, ok := closeParenOK(s, i+5); ok {
+				i = end
+				continue
+			}
+		}
+		if strings.HasPrefix(s[i:], "unfolding ") && (i == 0 || !isWordByte(s[i-1])) {
+			if inIdx := strings.Index(s[i:], " in "); inIdx >= 0 {
+				i += inIdx + 4
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}
+
+// splitOrOperands returns operand slices of every `||` disjunction in s
+// (even nested inside parens or on the LHS of `==>`), excluding pure clauses
+// that have no `||`.
+func splitOrOperands(s string) []string {
+	var out []string
+	var walk func(seg string)
+	walk = func(seg string) {
+		seg = strings.TrimSpace(seg)
+		if !strings.Contains(seg, "||") {
+			return
+		}
+		// Split on top-level `==>` first (`||` binds tighter than `==>`).
+		if parts := splitTopOp(seg, "==>"); len(parts) > 1 {
+			for _, p := range parts {
+				walk(p)
+			}
+			return
+		}
+		if parts := splitTopOp(seg, "||"); len(parts) > 1 {
+			for _, p := range parts {
+				out = append(out, strings.TrimSpace(p))
+			}
+			return
+		}
+		// Recurse into parenthesized subexpressions.
+		for i := 0; i < len(seg); i++ {
+			if seg[i] == '(' {
+				if end, ok := closeParenOK(seg, i+1); ok {
+					walk(seg[i+1 : end-1])
+					i = end - 1
+				}
+			}
+		}
+	}
+	walk(s)
+	return out
+}
+
+func splitTopOp(s, op string) []string {
+	var parts []string
+	depth := 0
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth > 0 {
+				depth--
+			}
+		default:
+			if depth == 0 && strings.HasPrefix(s[i:], op) {
+				parts = append(parts, s[start:i])
+				i += len(op) - 1
+				start = i + 1
+			}
+		}
+	}
+	parts = append(parts, s[start:])
+	return parts
 }
 
 // untypedDecls names a `var x:` with nothing after the colon: a name whose

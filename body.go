@@ -1387,9 +1387,10 @@ func (t *translator) unscoped(e *gnolang.NameExpr) bool {
 // as statements to inline there; anything else is a call whose arguments Go
 // evaluates now, so they are already in temporaries.
 type deferral struct {
-	body gnolang.Body // defer func(){ ... }()
-	line string       // or a rendered call
-	span gnolang.Span
+	body   gnolang.Body      // defer func(){ ... }()
+	rename map[string]string // t.rename snapshot at the defer site (e.g. type-switch bindings)
+	line   string            // or a rendered call
+	span   gnolang.Span
 	// An opaque deferred call forgets again at the exit, when every local
 	// the function declares exists (T229).
 	opaqueCall   *gnolang.CallExpr

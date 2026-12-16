@@ -501,6 +501,7 @@ func (t *translator) ghostPredicate(src string) string {
 		return fmt.Sprintf("predicate %s(%s)", ident(name), params)
 	}
 	sc.inPred = true
+	sc.noResult = fmt.Sprintf("predicate %s has no return value, so result cannot be used here", name)
 	out, err := t.specBoolExpr(body, sc, nil)
 	if err != "" {
 		delete(t.declared, name)

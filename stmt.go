@@ -1424,7 +1424,7 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 				return ""
 			}
 		}
-		if x.Op == gnolang.ASSIGN && (usesName(x.Key) || usesName(x.Value)) {
+		if x.Op == gnolang.ASSIGN && (hasRangeTarget(x.Key) || hasRangeTarget(x.Value)) {
 			t.errorf(x.GetSpan(), "ranging over a map with = is unsupported: the key and value would be loop-local copies")
 			return ""
 		}
@@ -1559,9 +1559,9 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	if index == "" {
 		// An unnamed key is still nameable in a specification, so the first
 		// one in a function keeps the documented name and later ones are
-		// numbered rather than colliding with it.
+		// numbered rather than colliding with it or any user-declared name.
 		index = "i_range"
-		for n := 2; t.locals[index]; n++ {
+		for n := 2; t.locals[index] || funcDeclaresName(fd, index); n++ {
 			index = fmt.Sprintf("i_range%d", n)
 		}
 	} else if t.locals[index] {
@@ -1805,6 +1805,76 @@ func usesName(e gnolang.Expr) bool {
 	return ok && n != nil && n.Name != "_"
 }
 
+// hasRangeTarget reports whether a range LHS expression assigns to any
+// non-blank target (variable, field selector, index, or dereference).
+func hasRangeTarget(e gnolang.Expr) bool {
+	if e == nil {
+		return false
+	}
+	if n, ok := e.(*gnolang.NameExpr); ok && n.Name == "_" {
+		return false
+	}
+	return true
+}
+
+// funcDeclaresName reports whether fd declares any parameter, result, local,
+// or type-switch variable with Gno name target, so synthetic loop counters
+// (`i_range`) never collide with user bindings.
+func funcDeclaresName(fd *gnolang.FuncDecl, target string) bool {
+	if fd == nil {
+		return false
+	}
+	for _, f := range fd.Type.Params {
+		if string(f.Name) == target {
+			return true
+		}
+	}
+	for _, f := range fd.Type.Results {
+		if string(f.Name) == target {
+			return true
+		}
+	}
+	if fd.Recv.Name != "" && string(fd.Recv.Name) == target {
+		return true
+	}
+	found := false
+	gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if found || stage != gnolang.TRANS_ENTER {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		switch x := n.(type) {
+		case *gnolang.SwitchStmt:
+			if x.IsTypeSwitch && string(x.VarName) == target {
+				found = true
+			}
+		case *gnolang.ValueDecl:
+			for _, nm := range x.NameExprs {
+				if string(nm.Name) == target {
+					found = true
+				}
+			}
+		case *gnolang.AssignStmt:
+			if x.Op == gnolang.DEFINE {
+				for _, l := range x.Lhs {
+					if nm, ok := l.(*gnolang.NameExpr); ok && string(nm.Name) == target {
+						found = true
+					}
+				}
+			}
+		case *gnolang.RangeStmt:
+			if x.Op == gnolang.DEFINE {
+				for _, e := range []gnolang.Expr{x.Key, x.Value} {
+					if nm, ok := e.(*gnolang.NameExpr); ok && string(nm.Name) == target {
+						found = true
+					}
+				}
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return found
+}
+
 // forCondLenSlice returns the slice expression `s` when cond has the shape
 // `i < len(s)` (or `i <= len(s)-1`), so indexed slice loops can auto-carry
 // slice framing on value-only invariants just like range loops.
@@ -1905,6 +1975,14 @@ func (t *translator) rangeMap(x *gnolang.RangeStmt, indent string, fd *gnolang.F
 		return ""
 	}
 	m := t.expr(x.X, &pre, indent)
+	// Go evaluates the range subject once at loop entry; snapshot non-local
+	// map expressions (e.g. `c.N.M`) so an indirect rebind in the body cannot
+	// redirect the map reference mid-loop.
+	if !isIdent(m) {
+		mSnap := t.fresh("Ref")
+		pre = append(pre, fmt.Sprintf("%svar %s: Ref", indent, mSnap), fmt.Sprintf("%s%s := %s", indent, mSnap, m))
+		m = mSnap
+	}
 	t.clearRefAliasesWrittenIn(x.Body, x.Key, x.Value)
 	beforeA, beforeG, beforeBox := cloneStrMap(t.refAlias), cloneSetMap(t.refAliasGlobal), cloneStrMap(t.boxAlias)
 	mt := typ.Underlying().(*types.Map)
@@ -2451,7 +2529,7 @@ func (t *translator) deferStmt(x *gnolang.DeferStmt, b *strings.Builder, indent 
 			t.errorf(x.GetSpan(), "defer of a function literal with result parameters is unsupported: lift it into a named function")
 			return
 		}
-		t.defers = append(t.defers, deferral{body: lit.Body, span: x.GetSpan()})
+		t.defers = append(t.defers, deferral{body: lit.Body, rename: cloneStrMap(t.rename), span: x.GetSpan()})
 		t.deferFlags = append(t.deferFlags, flag)
 		fmt.Fprintf(b, "%s%s := true\n", indent, flag)
 		return
@@ -2624,10 +2702,15 @@ func (t *translator) runDefers(fd *gnolang.FuncDecl, indent string) string {
 			label := fmt.Sprintf("defer_end_%d", i)
 			t.deferEnd = label
 			savedLoops := t.loops
+			savedRename := t.rename
 			t.loops = nil
+			if d.rename != nil {
+				t.rename = cloneStrMap(d.rename)
+			}
 			t.inDeferredBody++
 			text := t.block(d.body, content, fd, d.span.End.Line)
 			t.inDeferredBody--
+			t.rename = savedRename
 			t.loops = savedLoops
 			t.deferEnd = ""
 			b.WriteString(text)
