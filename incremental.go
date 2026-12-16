@@ -373,7 +373,7 @@ func runBackendIncremental(vprPath, vpr, z3dir string, extra ...string) siliconR
 			len(cached), len(spans), len(uncached), strings.Join(uncached, ", "))
 		stripped := stripMethodBodies(vpr, spans, cached)
 		incPath := strings.TrimSuffix(vprPath, ".vpr") + ".inc.vpr"
-		if err := os.WriteFile(incPath, []byte(stripped), 0o644); err != nil {
+		if err := writeVpr(incPath, []byte(stripped)); err != nil {
 			return backendRun(vprPath, z3dir, extra...)
 		}
 		defer os.Remove(incPath)
@@ -461,7 +461,7 @@ func runBackendIsolated(vprPath, vpr, z3dir string, extra ...string) siliconResu
 		}
 		singleVpr := stripMethodBodies(vpr, spans, strip)
 		singlePath := strings.TrimSuffix(vprPath, ".vpr") + ".iso_" + sanitizeIdent(sp.Name) + ".vpr"
-		if err := os.WriteFile(singlePath, []byte(singleVpr), 0o644); err != nil {
+		if err := writeVpr(singlePath, []byte(singleVpr)); err != nil {
 			return backendRun(vprPath, z3dir, extra...)
 		}
 
@@ -701,7 +701,7 @@ func runBackendFiltered(vprPath, vpr, z3dir string, filter map[string]bool, extr
 	fmt.Fprintf(cacheOut, "FILTERED (-func %s): verifying %d of %d methods (%s) — partial check, full package not proved\n",
 		funcFilterFlag, len(kept), total, strings.Join(kept, ", "))
 	filtPath := strings.TrimSuffix(vprPath, ".vpr") + ".func.vpr"
-	if err := os.WriteFile(filtPath, []byte(filtered), 0o644); err != nil {
+	if err := writeVpr(filtPath, []byte(filtered)); err != nil {
 		return backendRun(vprPath, z3dir, extra...)
 	}
 	defer os.Remove(filtPath)
@@ -748,7 +748,7 @@ func runBackendProfiled(vprPath, vpr, z3dir string, filter map[string]bool, extr
 		}
 		singleVpr := stripMethodBodies(vpr, spans, strip)
 		singlePath := strings.TrimSuffix(vprPath, ".vpr") + ".prof_" + sanitizeIdent(sp.Name) + ".vpr"
-		if err := os.WriteFile(singlePath, []byte(singleVpr), 0o644); err != nil {
+		if err := writeVpr(singlePath, []byte(singleVpr)); err != nil {
 			return backendRun(vprPath, z3dir, extra...)
 		}
 		start := time.Now()

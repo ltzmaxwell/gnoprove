@@ -1803,16 +1803,10 @@ func (t *translator) nopanicRawScan(files []*gnolang.FileNode, srcs [][]string) 
 			}
 			// The annotation block immediately above a function is its
 			// contract: those lines belong to it too.
-			for ln := sp.Pos.Line - 1; ln >= 1; ln-- {
-				if owner[ln] != nil {
-					break
+			for _, at := range annotationLines(srcs[i], sp.Pos.Line) {
+				if owner[at+1] == nil {
+					owner[at+1] = fd
 				}
-				trim := strings.TrimSpace(srcs[i][ln-1])
-				if trim == "" || strings.HasPrefix(trim, "// @") {
-					owner[ln] = fd
-					continue
-				}
-				break
 			}
 		}
 		for ln, text := range srcs[i] {
@@ -1917,8 +1911,9 @@ func (t *translator) nopanicSmokeVerified(target, z3dir, vpr string) bool {
 	}
 	path := strings.TrimSuffix(target, ".vpr") + ".smoke.vpr"
 	text := vpr + "\nmethod __nopanic_smoke() {\n  assert false\n}\n"
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		return false
+	if err := writeVpr(path, []byte(text)); err != nil {
+		fmt.Fprintf(os.Stderr, "gnoprove: %v\n", err)
+		return true // unchecked, so claim nothing
 	}
 	defer os.Remove(path)
 	return backendVerified(backendRun(path, z3dir))

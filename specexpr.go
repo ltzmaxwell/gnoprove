@@ -364,6 +364,7 @@ func soleResult(f *types.Func) types.Type {
 }
 
 func (s *specTrans) selector(x *ast.SelectorExpr) string {
+	x = throughStar(x)
 	// The clause has no file position of its own; blame the declaration it
 	// sits on, so a colliding sibling struct refuses instead of emitting a
 	// field nothing declares.
@@ -973,6 +974,12 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	}
 	args := make([]string, len(x.Args))
 	for i, a := range x.Args {
+		if star, ok := a.(*ast.StarExpr); ok && fn.Name == "acc" {
+			if typ := s.typeOfSpec(a); typ != nil && isStructValue(typ) {
+				args[i] = s.expr(star.X) // a place, not a value: access expands its fields
+				continue
+			}
+		}
 		args[i] = s.expr(a)
 	}
 	// any(e): a value stored in an interface, the same bridge the translator
@@ -1489,8 +1496,8 @@ func (s *specTrans) structFieldsAccess(arg *ast.StarExpr, baseText string, elem 
 	return strings.Join(terms, " && ")
 }
 
-// deref reads *p. A pointer to a struct IS its fields, so the star is the
-// identity; a pointer to anything else names the one-cell object.
+// deref reads *p: a struct is the value built from its fields, as the code's
+// *p is, and anything else is the content of its one cell.
 func (s *specTrans) deref(x *ast.StarExpr) string {
 	base := s.typeOfSpec(x.X)
 	text := s.expr(x.X)
@@ -1499,13 +1506,44 @@ func (s *specTrans) deref(x *ast.StarExpr) string {
 		return s.fail("`%s` is not a pointer", exprText(x.X))
 	}
 	if isStructValue(ptr.Elem()) {
-		return text
+		return s.structAt(x, text, ptr.Elem())
 	}
 	field := ptrField(s.t.viperOf(ptr.Elem()))
 	if field == "" {
 		return s.fail("cannot dereference `%s` in a specification", exprText(x.X))
 	}
 	return text + "." + field
+}
+
+// structAt is the struct p points at, as a value. The bare reference would make
+// `*p == old(*p)` compare p with itself, which no write can break.
+func (s *specTrans) structAt(x *ast.StarExpr, ref string, elem types.Type) string {
+	name := exprText(x)
+	if m := s.t.objModelAt(types.NewPointer(elem)); m != nil && m.opaque {
+		return s.fail("`%s` is not supported as a value: %s is opaque here; name its fields", name, elem)
+	}
+	if !types.Comparable(elem) {
+		return s.fail("`%s` is not supported as a value: it holds a slice, map or function, whose content == does not see; name its fields", name)
+	}
+	v, ok := s.t.derefToValue(ref, elem)
+	if !ok {
+		return s.fail("`%s` is not supported as a value: %s has no value encoding here; name its fields", name, elem)
+	}
+	key := s.t.structKeyOf(elem)
+	for _, f := range s.t.fields[key] {
+		if s.t.refStruct[key+"_"+f.name] != "" || s.t.refStruct[structNameOfGo(elem)+"_"+f.name] != "" {
+			return s.fail("`%s` is not supported as a value: its field %s is held as an object; name its fields", name, f.name)
+		}
+	}
+	return v
+}
+
+// throughStar reads (*p).f as p.f: both name the field's location.
+func throughStar(x *ast.SelectorExpr) *ast.SelectorExpr {
+	if star, ok := ast.Unparen(x.X).(*ast.StarExpr); ok {
+		return &ast.SelectorExpr{X: star.X, Sel: x.Sel}
+	}
+	return x
 }
 
 func nonNilType(typ types.Type) types.Type {

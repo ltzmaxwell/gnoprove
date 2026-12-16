@@ -272,16 +272,8 @@ func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) ([]string
 		idx  int
 	}
 	var raw []rawLine
-	for i := line - 2; i >= 0; i-- {
-		text := strings.TrimSpace(lines[i])
-		if text == "" || strings.HasPrefix(text, "// // @") || strings.HasPrefix(text, "// //@") {
-			continue
-		}
-		rest, ok := strings.CutPrefix(text, "// @")
-		if !ok {
-			break
-		}
-		clause := strings.TrimSpace(rest)
+	for _, i := range annotationLines(lines, line) {
+		clause := specClauseText(lines[i])
 		if _, ok := parseUse(clause); ok {
 			continue
 		}

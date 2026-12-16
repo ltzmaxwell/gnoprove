@@ -502,18 +502,18 @@ predicate ClosureEnv(fval: Ref) {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l10(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l10(sk, i) } opqP_opq_l10(sk, i) >= none }
-  function opqP_opq_l16(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l16(sk, i) } opqP_opq_l16(sk, i) >= none }
-  function opqP_opq_l22(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l22(sk, i) } opqP_opq_l22(sk, i) >= none }
-  function opqP_opq_l28(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l28(sk, i) } opqP_opq_l28(sk, i) >= none }
-  function opqP_opq_l34(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l34(sk, i) } opqP_opq_l34(sk, i) >= none }
-  function opqP_opq_l40(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l40(sk, i) } opqP_opq_l40(sk, i) >= none }
+  function opqP_opq_l11(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l11(sk, i) } opqP_opq_l11(sk, i) >= none }
+  function opqP_opq_l17(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l17(sk, i) } opqP_opq_l17(sk, i) >= none }
+  function opqP_opq_l23(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l23(sk, i) } opqP_opq_l23(sk, i) >= none }
+  function opqP_opq_l29(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l29(sk, i) } opqP_opq_l29(sk, i) >= none }
+  function opqP_opq_l35(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l35(sk, i) } opqP_opq_l35(sk, i) >= none }
+  function opqP_opq_l41(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l41(sk, i) } opqP_opq_l41(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -581,17 +581,20 @@ function glob_trueLiteral(): Ref
 method slot_reentry()
 
 method ParseBoolLiteral(data: Ref) returns (res0: Bool, res1: Ref)
+  requires acc(data.slice_arr) && acc(data.slice_off) && acc(data.slice_len) && acc(data.slice_cap) && (forall q42: Int :: { aloc(data.slice_arr, q42) } data.slice_off <= q42 && q42 < data.slice_off + data.slice_cap ==> acc(aloc(data.slice_arr, q42).elem_Int))
+  requires data.slice_len >= 0 && data.slice_off >= 0 && data.slice_len <= data.slice_cap
+  ensures (res1 != null ==> !(res0))
 {
-  var tmp41: Bool
-  var tmp42: Bool
-  tmp41 := bytes_Equal(data, glob_trueLiteral())
-  if (true == tmp41) {
+  var tmp43: Bool
+  var tmp44: Bool
+  tmp43 := bytes_Equal(data, glob_trueLiteral())
+  if (true == tmp43) {
     res0 := true
     res1 := null
     goto ret_end
   } else {
-  tmp42 := bytes_Equal(data, glob_falseLiteral())
-  if (true == tmp42) {
+  tmp44 := bytes_Equal(data, glob_falseLiteral())
+  if (true == tmp44) {
     res0 := false
     res1 := null
     goto ret_end
@@ -604,6 +607,8 @@ method ParseBoolLiteral(data: Ref) returns (res0: Bool, res1: Ref)
   label ret_end
 }
 
-// ParseStringLiteral: not translated, so it promises nothing
+// ParseStringLiteral: not translated: its contract below is ASSUMED, not checked
 method ParseStringLiteral(data: Ref)
   returns (res0: Seq[Int], res1: Ref)
+  requires acc(data.slice_arr) && acc(data.slice_off) && acc(data.slice_len) && acc(data.slice_cap) && (forall q45: Int :: { aloc(data.slice_arr, q45) } data.slice_off <= q45 && q45 < data.slice_off + data.slice_cap ==> acc(aloc(data.slice_arr, q45).elem_Int))
+  ensures (res1 != null ==> res0 == Seq[Int]())

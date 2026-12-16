@@ -396,7 +396,7 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 			fmt.Println(line)
 		}
 		target := realmVpr(p, outDir)
-		check(os.WriteFile(target, []byte(vpr), 0o644))
+		check(writeVpr(target, []byte(vpr)))
 		fmt.Printf("%s -> %s (%d lines)\n", p, target, strings.Count(vpr, "\n"))
 		vr := newVerdictRecord(t, funcFilterFlag, safety, gateMode, false)
 		vacGate := 0
@@ -408,7 +408,7 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 			// nopanic if must not discharge an always-panicking body (T269).
 			probeText, probes := vacuityProbe(vpr, t.pureEmitted())
 			probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
-			check(os.WriteFile(probePath, []byte(probeText), 0o644))
+			check(writeVpr(probePath, []byte(probeText)))
 			if cRC := reportVacuity(backendOutput(probePath, z3), probes, preKind, nil); cRC != 0 {
 				vacGate = max(vacGate, cRC)
 				vr.ContractsProbe = probeVacuous
@@ -417,7 +417,7 @@ func runRealmsMode(dir, outDir, z3 string, verify, vacuity, partial, safety, gat
 			npifVac, npifN, npifWhy := npifVacuity(t, target, z3, vpr)
 			bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
 			if bRC := reportBodyVacuity(t, bodyVacuity(vpr, func(text string) string {
-				check(os.WriteFile(bodyPath, []byte(text), 0o644))
+				check(writeVpr(bodyPath, []byte(text)))
 				return backendOutput(bodyPath, z3)
 			})); bRC != 0 {
 				vacGate = max(vacGate, bRC)

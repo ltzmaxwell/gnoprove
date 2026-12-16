@@ -346,11 +346,12 @@ method zeros(n: Int) returns (res: Ref)
 
 method firstTwo(s: Ref) returns (res: Int)
   requires acc(s.slice_arr, 1/2) && acc(s.slice_off, 1/2) && acc(s.slice_len, 1/2) && acc(s.slice_cap, 1/2)
+  requires s.slice_len >= 0 && s.slice_off >= 0 && s.slice_len <= s.slice_cap
   requires s.slice_len >= 2
   requires forall k: Int :: 0 <= k && k < s.slice_len ==> acc(aloc(s.slice_arr, s.slice_off + k).elem_Int)
   requires -9223372036854775808 <= viewInt(s)[0] + viewInt(s)[1] && viewInt(s)[0] + viewInt(s)[1] <= 9223372036854775807
-  requires s.slice_len >= 0 && s.slice_off >= 0 && s.slice_len <= s.slice_cap
   ensures acc(s.slice_arr, 1/2) && acc(s.slice_off, 1/2) && acc(s.slice_len, 1/2) && acc(s.slice_cap, 1/2)
+  ensures s.slice_len >= 0 && s.slice_off >= 0 && s.slice_len <= s.slice_cap
   ensures  forall k: Int :: 0 <= k && k < s.slice_len ==> acc(aloc(s.slice_arr, s.slice_off + k).elem_Int)
   ensures  s.slice_len >= 2 && |viewInt(s)| >= 2
   ensures  res == viewInt(s)[0] + viewInt(s)[1]

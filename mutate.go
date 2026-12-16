@@ -628,7 +628,7 @@ func verifyMutantPackage(workPaths []string, workDir, focusFunc string, opts mut
 	}
 
 	vp := filepath.Join(workDir, "check.vpr")
-	if err := os.WriteFile(vp, []byte(checkVpr), 0o644); err != nil {
+	if err := writeVpr(vp, []byte(checkVpr)); err != nil {
 		return "REFUSED", err.Error()
 	}
 
@@ -644,7 +644,7 @@ func verifyMutantPackage(workPaths []string, workDir, focusFunc string, opts mut
 		vacText, vacProbes := vacuityProbe(vpr, tr.pureEmitted())
 		if len(vacProbes) > 0 {
 			vacPath := filepath.Join(workDir, "vac.vpr")
-			if err := os.WriteFile(vacPath, []byte(vacText), 0o644); err == nil {
+			if err := writeVpr(vacPath, []byte(vacText)); err == nil {
 				vr := backendRun(vacPath, opts.Z3Dir)
 				if vr.timedOut {
 					return "TIMEOUT", "vacuity probe timed out"

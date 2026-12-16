@@ -335,6 +335,8 @@ method Payout() returns (res0: Int)
   var held1: Perm
   var held2: Perm
   var held3: Perm
+  var held4: Perm
+  var held5: Perm
   inhale inI64(globals().glob_total)
   v := globals().glob_total
   globals().glob_busy := true
@@ -347,11 +349,17 @@ method Payout() returns (res0: Int)
   exhale acc((tmp0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fl5_X2ECtr() : tmp0).Ctr_n, held1) // a call with no contract can change this
   inhale acc((tmp0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fl5_X2ECtr() : tmp0).Ctr_n, held1)
   held2 := perm(globals().glob_busy)
-  exhale acc(globals().glob_busy, held2) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_busy, held2) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_busy, held2)
   held3 := perm(globals().glob_total)
-  exhale acc(globals().glob_total, held3) // opaque call: only private locals keep their facts
+  exhale acc(globals().glob_total, held3) // a call through an interface can re-enter and change this
   inhale acc(globals().glob_total, held3)
+  held4 := perm(globals().glob_busy)
+  exhale acc(globals().glob_busy, held4) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_busy, held4)
+  held5 := perm(globals().glob_total)
+  exhale acc(globals().glob_total, held5) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_total, held5)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
