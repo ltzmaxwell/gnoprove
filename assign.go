@@ -290,6 +290,41 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				updates = append(updates, strings.Join(writes, "\n")+"\n")
 				continue
 			}
+			// *p, err = f() on a struct pointer: catch the returned struct value
+			// in a staging temp and write it field by field into *p, matching the
+			// single-value *p = v path.
+			if star, ok := l.(*gnolang.StarExpr); ok {
+				if t.refuseSiblingUse(t.ti.at(star.X.GetSpan()), star.GetSpan(), true) {
+					return ""
+				}
+				if key := t.pointeeStruct(star.X); key != "" {
+					if x.Op != gnolang.DEFINE {
+						t.noteGlobalWriteTo(l)
+					}
+					ptrExpr := t.expr(star.X, &pre, indent)
+					ptrTmp := t.fresh("Ref")
+					t.declare(&b, indent, ptrTmp, "Ref")
+					if pt := t.ti.at(star.X.GetSpan()); pt != nil {
+						t.noteLocal(ptrTmp, pt, nil)
+					}
+					stagingTmps = append(stagingTmps, ptrTmp)
+					pre = append(pre, fmt.Sprintf("%s%s := %s", indent, ptrTmp, ptrExpr))
+					t.nopanicNilGuard(star.X, ptrTmp, &pre, indent)
+					tmp := t.fresh(typ)
+					t.declare(&b, indent, tmp, typ)
+					if gt := t.ti.at(l.GetSpan()); gt != nil {
+						t.noteLocal(tmp, gt, nil)
+					}
+					stagingTmps = append(stagingTmps, tmp)
+					targets = append(targets, tmp)
+					writes, ok := t.storeFields(x, "writing through a pointer to "+key, ptrTmp, key, tmp, indent)
+					if !ok {
+						return ""
+					}
+					updates = append(updates, strings.Join(writes, "\n")+"\n")
+					continue
+				}
+			}
 			// An addressed local gets its cell here too, as the one-value
 			// path does; its target below is then the cell's field.
 			if n, ok := l.(*gnolang.NameExpr); ok && x.Op == gnolang.DEFINE {

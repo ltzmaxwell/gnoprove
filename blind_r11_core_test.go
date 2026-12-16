@@ -411,4 +411,43 @@ func Get() int { return g }
 			t.Fatalf("selfCheck failed on multi-init with same local name: %v\n%s", faults, vpr)
 		}
 	})
+
+	t.Run("R11_10_multival_struct_ptr_deref_writes_fields", func(t *testing.T) {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "mv_star.gno")
+		src := `package mvstar
+
+type S struct { x int; y int }
+
+// @ ensures result0.x == 7 && result0.y == 9 && result1 == true
+func makeS() (S, bool) {
+	return S{x: 7, y: 9}, true
+}
+
+// @ requires s != nil && owns(s.x) && owns(s.y)
+// @ ensures  owns(s.x) && owns(s.y) && s.x == 7 && s.y == 9 && result == true
+func Fill(s *S) bool {
+	var ok bool
+	*s, ok = makeS()
+	return ok
+}
+`
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		vpr, tr, err := translatePackage([]string{p}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tr.refusals()) > 0 {
+			t.Fatalf("unexpected refusals: %v", tr.refusals())
+		}
+		if faults := selfCheck(vpr); len(faults) > 0 {
+			t.Fatalf("selfCheck failed: %v\n%s", faults, vpr)
+		}
+		fillBody := extractVprMethod(t, vpr, "Fill")
+		if !strings.Contains(fillBody, ".S_x :=") || !strings.Contains(fillBody, ".S_y :=") {
+			t.Fatalf("Fill must write struct fields through *s, got:\n%s", fillBody)
+		}
+	})
 }
