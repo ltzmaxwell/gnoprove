@@ -696,11 +696,16 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	if certBoolFlag(want.Prover.Args, "check-overflow") {
 		checkOverflow = true
 	}
-	if certBoolFlag(want.Prover.Args, "auto-fold") {
+	if certBoolFlag(want.Prover.Args, "auto-fold") || certBoolFlag(want.Prover.Args, "audit") {
 		autoFold = true
 	}
 	if certBoolFlag(want.Prover.Args, "auto-frame") {
 		autoFrame = true
+	}
+	if want.Prover.Name != "gnoprove" || strings.TrimSpace(want.Prover.Version) == "" || strings.TrimSpace(want.Prover.Commit) == "" {
+		fmt.Printf("PROVER DIFFERS: certificate records invalid prover metadata (%q %q %q)\n",
+			want.Prover.Name, want.Prover.Version, want.Prover.Commit)
+		return 1
 	}
 	wantStrictAI := certBoolFlag(want.Prover.Args, "strict-ai") || certBoolFlag(want.Prover.Args, "audit")
 	if want.Schema != certSchema && wantStrictAI {
@@ -724,17 +729,37 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	}
 	// The record that governs this run: the engine's own entry when the
 	// certificate has one, else its single Backend (always Silicon in v2).
+	if want.Schema == certSchema && backend == "silicon" && want.Backends != nil {
+		if eb, ok := want.Backends["silicon"]; ok {
+			if want.Backend.Image != eb.Image {
+				fmt.Printf("IMAGE DIFFERS: certificate backend.image (%q) disagrees with backends.silicon.image (%q)\n",
+					want.Backend.Image, eb.Image)
+				return 1
+			}
+			if want.Backend.Z3 != eb.Z3 {
+				fmt.Printf("Z3 DIFFERS: certificate backend.z3 (%q) disagrees with backends.silicon.z3 (%q)\n",
+					want.Backend.Z3, eb.Z3)
+				return 1
+			}
+		}
+	}
 	rec := certBackendFor(want, backend)
 	if rec.Image == "" {
 		rec = want.Backend
 	}
-	if backend == "carbon" && certBackendFor(want, "carbon").Image == "" {
+	carbonCrossCheck := backend == "carbon" && certBackendFor(want, "carbon").Image == ""
+	if carbonCrossCheck {
 		// Carbon is the second checker: running it against a Silicon record
 		// before any Carbon entry exists is a cross-check, not an image move.
 		rec = certBackend{}
 	}
-	if rec.Image != "" {
-		if err := recheckImage(rec.Image, backendImage(), anyImage); err != nil {
+	if !carbonCrossCheck {
+		if rec.Image == "" {
+			if !anyImage {
+				fmt.Println("IMAGE DIFFERS: certificate records no backend image; pass -recheck-any-image to compare anyway")
+				return 1
+			}
+		} else if err := recheckImage(rec.Image, backendImage(), anyImage); err != nil {
 			fmt.Println(err)
 			return 1
 		}
@@ -766,28 +791,21 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	got := emitCert(backend, input, target, z3dir, want.Package.Path,
 		wantExcerpt, wantSafety, paths, t, vpr, want.Prover.Args)
 
-	if backend == "carbon" {
-		// One .vpr, two engines: Carbon's verdict must agree with the
-		// Silicon record the certificate carries.
-		if diffs := compareResults(want.Result, got.Result, skip); len(diffs) > 0 {
-			fmt.Printf("BACKENDS DISAGREE from %s (silicon record vs carbon run):\n", certPath)
-			fmt.Printf("  silicon: %s -- %s\n", want.Result.Verdict, want.Result.Summary)
-			fmt.Printf("  carbon:  %s -- %s\n", got.Result.Verdict, got.Result.Summary)
-			for _, d := range diffs {
-				fmt.Println("  " + d)
-			}
-			return 1
-		}
-		fmt.Printf("backends agree (silicon record vs carbon): %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
-		return certExitCode(got.Result.Verdict)
-	}
-
 	diffs := compareResults(want.Result, got.Result, skip)
+	if !anyImage && !carbonCrossCheck && rec.Z3 != got.Backend.Z3 {
+		diffs = append(diffs, fmt.Sprintf("backend.z3: %q -> %q", rec.Z3, got.Backend.Z3))
+	}
 	if want.Package.Scope != got.Package.Scope {
 		diffs = append(diffs, fmt.Sprintf("package.scope: %q -> %q", want.Package.Scope, got.Package.Scope))
 	}
-	if srcPkg := declaredPkgPath(paths); srcPkg != "" && want.Package.Path != srcPkg {
+	srcPkg := declaredPkgPath(paths)
+	if srcPkg == "" {
+		_, srcPkg = excerptOf(paths)
+	}
+	if srcPkg != "" && want.Package.Path != srcPkg {
 		diffs = append(diffs, fmt.Sprintf("package.path: %q -> %q", want.Package.Path, srcPkg))
+	} else if srcPkg == "" && !wantExcerpt && !strings.HasPrefix(want.Package.Path, "(unnamed source at ") {
+		diffs = append(diffs, fmt.Sprintf("package.path: %q claimed for package scope with no PKGPATH or gnomod.toml", want.Package.Path))
 	}
 	// Enforce v2 completeness and prevent field-deletion / v1-downgrade tampering.
 	if want.Schema == certSchema {
@@ -816,26 +834,51 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 			diffs = append(diffs, fmt.Sprintf("model: %v -> %v", want.Result.Model, got.Result.Model))
 		}
 	} else {
-		// Legacy v1 compatibility without permitting forgery of unchecked premises,
-		// missing requires, or false "nothing assumed" summaries.
+		// Legacy v1 compatibility without permitting forgery of premises (either
+		// untested or oracle-tested), missing requires, or forged summaries.
 		for _, p := range got.Result.Premises {
 			if !slices.Contains(want.Result.Premises, p) {
 				diffs = append(diffs, fmt.Sprintf("premises (v1 missing unchecked premise): %q", p))
 			}
 		}
+		for _, p := range got.Result.PremisesTested {
+			if !slices.Contains(want.Result.Premises, p) {
+				diffs = append(diffs, fmt.Sprintf("premises (v1 missing tested premise): %q", p))
+			}
+		}
 		if want.Result.Requires == nil && len(got.Result.Requires) > 0 {
 			diffs = append(diffs, fmt.Sprintf("requires (v1 omitted): %v", got.Result.Requires))
 		}
-		if strings.Contains(want.Result.Summary, "nothing assumed") && len(got.Result.Premises)+len(got.Result.PremisesTested) > 0 {
-			diffs = append(diffs, fmt.Sprintf("summary (v1 claims nothing assumed): %q", want.Result.Summary))
+		lowSum := strings.ToLower(want.Result.Summary)
+		if len(got.Result.Premises)+len(got.Result.PremisesTested) > 0 &&
+			(strings.Contains(lowSum, "nothing assumed") || strings.Contains(lowSum, "zero premise") || strings.Contains(lowSum, "0 premise") || !strings.Contains(lowSum, "premise")) {
+			diffs = append(diffs, fmt.Sprintf("summary (v1 misrepresents premises): %q", want.Result.Summary))
+		}
+		if strings.Contains(lowSum, "all functions terminate") {
+			for _, m := range got.Result.Measures {
+				if strings.Contains(m, "NO TERMINATION PROOF") {
+					diffs = append(diffs, fmt.Sprintf("summary (v1 claims termination): %q", want.Result.Summary))
+					break
+				}
+			}
 		}
 	}
 	if len(diffs) > 0 {
-		fmt.Printf("RESULT DIFFERS from %s:\n", certPath)
+		if backend == "carbon" {
+			fmt.Printf("BACKENDS DISAGREE from %s (silicon record vs carbon run):\n", certPath)
+			fmt.Printf("  silicon: %s -- %s\n", want.Result.Verdict, want.Result.Summary)
+			fmt.Printf("  carbon:  %s -- %s\n", got.Result.Verdict, got.Result.Summary)
+		} else {
+			fmt.Printf("RESULT DIFFERS from %s:\n", certPath)
+		}
 		for _, d := range diffs {
 			fmt.Println("  " + d)
 		}
 		return 1
+	}
+	if backend == "carbon" {
+		fmt.Printf("backends agree (silicon record vs carbon): %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
+		return certExitCode(got.Result.Verdict)
 	}
 	fmt.Printf("reproduced: %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
 	return certExitCode(got.Result.Verdict)

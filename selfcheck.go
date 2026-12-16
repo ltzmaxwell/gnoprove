@@ -121,8 +121,9 @@ func undeclaredFields(vpr string) []string {
 
 var reSigStart = regexp.MustCompile(`(?:method|function|predicate)\s+(\w+)\(`)
 
-// closeParen returns the index just past the ')' matching the '(' at open-1.
-func closeParen(src string, i int) int {
+// closeParenOK returns the index just past the ')' matching the '(' at i-1,
+// and whether a matching ')' was found before EOF.
+func closeParenOK(src string, i int) (int, bool) {
 	depth := 1
 	for ; i < len(src) && depth > 0; i++ {
 		switch src[i] {
@@ -132,7 +133,13 @@ func closeParen(src string, i int) int {
 			depth--
 		}
 	}
-	return i
+	return i, depth == 0
+}
+
+// closeParen returns the index just past the ')' matching the '(' at open-1.
+func closeParen(src string, i int) int {
+	end, _ := closeParenOK(src, i)
+	return end
 }
 
 // topLevelArgs counts comma-separated items, respecting nesting.
@@ -163,7 +170,10 @@ func arityMismatches(vpr string) []string {
 	src := reComment.ReplaceAllString(vpr, "")
 	want := map[string]int{}
 	for _, m := range reSigStart.FindAllStringSubmatchIndex(src, -1) {
-		end := closeParen(src, m[1])
+		end, ok := closeParenOK(src, m[1])
+		if !ok || end <= m[1] {
+			continue
+		}
 		want[src[m[2]:m[3]]] = topLevelArgs(src[m[1] : end-1])
 	}
 	var out []string
@@ -176,7 +186,10 @@ func arityMismatches(vpr string) []string {
 		if !known || viperBuiltin[name] {
 			continue
 		}
-		end := closeParen(src, m[1])
+		end, ok := closeParenOK(src, m[1])
+		if !ok || end <= m[1] {
+			continue
+		}
 		if got := topLevelArgs(src[m[1] : end-1]); got != n {
 			out = append(out, name)
 		}
@@ -191,8 +204,23 @@ func arityMismatches(vpr string) []string {
 // ours and not the program's.
 func selfCheck(vpr string) []string {
 	var out []string
+	if got := unbalancedParens(vpr); len(got) > 0 {
+		out = append(out, "has unclosed parameter/call parentheses, which Viper cannot parse: "+strings.Join(got, ", "))
+	}
 	if got := undeclaredCalls(vpr); len(got) > 0 {
 		out = append(out, "calls what the file never declares: "+strings.Join(got, ", "))
+	}
+	if got := methodCallsInExpr(vpr); len(got) > 0 {
+		out = append(out, "calls a Viper method in a contract/expression (only functions/predicates allowed): "+strings.Join(got, ", "))
+	}
+	if got := nonPredicateAcc(vpr); len(got) > 0 {
+		out = append(out, "uses acc(...) on a non-predicate: "+strings.Join(got, ", "))
+	}
+	if got := badLabelledOld(vpr); len(got) > 0 {
+		out = append(out, "invalid labelled old[L]: "+strings.Join(got, ", "))
+	}
+	if got := pureFuncPrecondCycle(vpr); len(got) > 0 {
+		out = append(out, "pure function recurses via its precondition: "+strings.Join(got, ", "))
 	}
 	if got := undeclaredFields(vpr); len(got) > 0 {
 		out = append(out, "reads fields the file never declares: "+strings.Join(got, ", "))
@@ -230,6 +258,253 @@ func selfCheck(vpr string) []string {
 	return out
 }
 
+// unbalancedParens reports any method/function/predicate header whose '(' is
+// never closed (or only closes after the next declaration starts).
+func unbalancedParens(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	sigs := reSigStart.FindAllStringSubmatchIndex(src, -1)
+	seen := map[string]bool{}
+	var out []string
+	for i, m := range sigs {
+		limit := len(src)
+		if i+1 < len(sigs) {
+			limit = sigs[i+1][0]
+		}
+		end, ok := closeParenOK(src, m[1])
+		name := src[m[2]:m[3]]
+		if (!ok || end > limit) && !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+var (
+	reMethodOnly  = regexp.MustCompile(`(?m)^\s*method\s+(\w+)\(`)
+	reFuncOnly    = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?function\s+(\w+)\(`)
+	reAccCall     = regexp.MustCompile(`\bacc\(\s*([A-Za-z_]\w*)\s*\(`)
+	reOldLabelUse = regexp.MustCompile(`\bold\[\s*([A-Za-z_]\w*)\s*\]`)
+)
+
+// methodCallsInExpr catches calls to Viper `method` declarations inside
+// contracts (`requires`/`ensures`/`invariant`) or inside `function`/`predicate`
+// bodies, where Viper only allows `function` or `predicate` calls.
+func methodCallsInExpr(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	methods := map[string]bool{}
+	for _, m := range reMethodOnly.FindAllStringSubmatch(src, -1) {
+		methods[m[1]] = true
+	}
+	if len(methods) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	scan := func(where, text string) {
+		for _, m := range reCall.FindAllStringSubmatchIndex(text, -1) {
+			if m[2] > 0 && (text[m[2]-1] == '.' || isWordByte(text[m[2]-1])) {
+				continue
+			}
+			callee := text[m[2]:m[3]]
+			if methods[callee] && !seen[where+":"+callee] {
+				seen[where+":"+callee] = true
+				out = append(out, where+" calls method "+callee)
+			}
+		}
+	}
+	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
+	for i, m := range heads {
+		kind := src[m[2]:m[3]]
+		decl := src[m[4]:m[5]]
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		chunk := src[m[0]:end]
+		if kind == "function" || kind == "predicate" {
+			// Skip signature head up to closing ')'.
+			if open := strings.IndexByte(chunk, '('); open >= 0 {
+				if closeAt, ok := closeParenOK(chunk, open+1); ok && closeAt < len(chunk) {
+					scan(decl, chunk[closeAt:])
+				}
+			}
+			continue
+		}
+		if kind == "method" {
+			for _, line := range reContract.FindAllString(chunk, -1) {
+				scan(decl, line)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// nonPredicateAcc catches `acc(Name(...))` where Name is a Viper function or
+// method rather than a predicate (ignoring field reads like
+// `acc(aloc(a, k).elem_Int)` or `acc(globals().glob_x)` where a `.` follows).
+func nonPredicateAcc(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	nonPred := map[string]bool{}
+	for _, m := range reMethodOnly.FindAllStringSubmatch(src, -1) {
+		nonPred[m[1]] = true
+	}
+	for _, m := range reFuncOnly.FindAllStringSubmatch(src, -1) {
+		nonPred[m[1]] = true
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range reAccCall.FindAllStringSubmatchIndex(src, -1) {
+		name := src[m[2]:m[3]]
+		if !nonPred[name] || seen[name] {
+			continue
+		}
+		// m[1] is right after the '(' of Name(. Skip if followed by '.' (field access).
+		end, ok := closeParenOK(src, m[1])
+		if ok {
+			p := end
+			for p < len(src) && (src[p] == ' ' || src[p] == '\t') {
+				p++
+			}
+			if p < len(src) && src[p] == '.' {
+				continue
+			}
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// badLabelledOld catches `old[L]` used in a contract (`requires`/`ensures`)
+// or referencing a label `L` not declared inside the same method.
+func badLabelledOld(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
+	seen := map[string]bool{}
+	var out []string
+	for i, m := range heads {
+		kind := src[m[2]:m[3]]
+		if kind != "method" && kind != "function" && kind != "predicate" {
+			continue
+		}
+		decl := src[m[4]:m[5]]
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		chunk := src[m[0]:end]
+		brace := strings.IndexByte(chunk, '{')
+		headPart := chunk
+		bodyPart := ""
+		if brace >= 0 {
+			headPart = chunk[:brace]
+			bodyPart = chunk[brace:]
+		}
+		// Labelled old[L] is forbidden in method/function contracts (requires/ensures).
+		for _, om := range reOldLabelUse.FindAllStringSubmatch(headPart, -1) {
+			msg := decl + " uses old[" + om[1] + "] in contract"
+			if !seen[msg] {
+				seen[msg] = true
+				out = append(out, msg)
+			}
+		}
+		if bodyPart != "" {
+			labels := map[string]bool{}
+			for _, lm := range reLabelDecl.FindAllStringSubmatch(bodyPart, -1) {
+				labels[lm[1]] = true
+			}
+			for _, om := range reOldLabelUse.FindAllStringSubmatch(bodyPart, -1) {
+				if !labels[om[1]] {
+					msg := decl + " uses undeclared label " + om[1]
+					if !seen[msg] {
+						seen[msg] = true
+						out = append(out, msg)
+					}
+				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// pureFuncPrecondCycle catches Viper `function` declarations that recurse
+// (directly or mutually) through their own `requires` precondition, which
+// Silicon always rejects with a consistency error.
+func pureFuncPrecondCycle(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	heads := reBodyHead.FindAllStringSubmatchIndex(src, -1)
+	funcs := map[string]bool{}
+	reqCalls := map[string][]string{}
+	allCalls := map[string][]string{}
+	for i, m := range heads {
+		if src[m[2]:m[3]] != "function" {
+			continue
+		}
+		name := src[m[4]:m[5]]
+		funcs[name] = true
+		end := len(src)
+		if i+1 < len(heads) {
+			end = heads[i+1][0]
+		}
+		chunk := src[m[0]:end]
+		headPart, bodyPart, _ := splitViperDeclBody(chunk)
+		open := strings.IndexByte(headPart, '(')
+		clausePart := ""
+		if open >= 0 {
+			if cl, ok := closeParenOK(headPart, open+1); ok && cl < len(headPart) {
+				clausePart = headPart[cl:]
+			}
+		}
+		inReq := false
+		for _, line := range strings.Split(clausePart, "\n") {
+			tr := strings.TrimSpace(line)
+			switch {
+			case clauseStarts(tr, "requires"):
+				inReq = true
+			case clauseStarts(tr, "ensures"), clauseStarts(tr, "decreases"):
+				inReq = false
+			}
+			if inReq {
+				for _, cm := range reCall.FindAllStringSubmatch(tr, -1) {
+					reqCalls[name] = append(reqCalls[name], cm[1])
+				}
+			}
+		}
+		for _, cm := range reCall.FindAllStringSubmatch(clausePart+"\n"+bodyPart, -1) {
+			allCalls[name] = append(allCalls[name], cm[1])
+		}
+	}
+	var out []string
+	for fn := range funcs {
+		// BFS starting from fn's precondition calls to see if fn is reachable.
+		visited := map[string]bool{}
+		queue := append([]string(nil), reqCalls[fn]...)
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			if !funcs[cur] {
+				continue
+			}
+			if cur == fn {
+				out = append(out, fn)
+				break
+			}
+			if visited[cur] {
+				continue
+			}
+			visited[cur] = true
+			queue = append(queue, allCalls[cur]...)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 var (
 	reKwDecl    = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field|axiom|label)\s+(\w+)`)
 	reKwLocal   = regexp.MustCompile(`(?m)^\s*var\s+(\w+)\s*:`)
@@ -263,7 +538,11 @@ func keywordDecls(vpr string) []string {
 		opens = append(opens, m[1])
 	}
 	for _, open := range opens {
-		for _, p := range splitTopLevel(src[open : closeParen(src, open)-1]) {
+		end, ok := closeParenOK(src, open)
+		if !ok || end <= open {
+			continue
+		}
+		for _, p := range splitTopLevel(src[open : end-1]) {
 			if m := reKwParam.FindStringSubmatch(p); m != nil {
 				add(m[1])
 			}
@@ -283,7 +562,11 @@ func unnamedParams(vpr string) []string {
 	var out []string
 	for _, m := range reSigStart.FindAllStringSubmatchIndex(src, -1) {
 		name := src[m[2]:m[3]]
-		params := src[m[1] : closeParen(src, m[1])-1]
+		end, ok := closeParenOK(src, m[1])
+		if !ok || end <= m[1] {
+			continue
+		}
+		params := src[m[1] : end-1]
 		if strings.TrimSpace(params) == "" || seen[name] {
 			continue
 		}
@@ -309,7 +592,10 @@ func resultArity(vpr string) []string {
 	src := reComment.ReplaceAllString(vpr, "")
 	want := map[string]int{}
 	for _, m := range reSigStart.FindAllStringSubmatchIndex(src, -1) {
-		end := closeParen(src, m[1])
+		end, ok := closeParenOK(src, m[1])
+		if !ok || end > len(src) {
+			continue
+		}
 		rest := src[end:]
 		if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
 			rest = rest[:nl]
@@ -325,7 +611,11 @@ func resultArity(vpr string) []string {
 		if open >= len(src) || src[open] != '(' {
 			continue
 		}
-		want[src[m[2]:m[3]]] = topLevelArgs(src[open+1 : closeParen(src, open+1)-1])
+		rend, rok := closeParenOK(src, open+1)
+		if !rok || rend <= open+1 {
+			continue
+		}
+		want[src[m[2]:m[3]]] = topLevelArgs(src[open+1 : rend-1])
 	}
 	seen := map[string]bool{}
 	var out []string
@@ -362,7 +652,10 @@ func undeclaredResults(vpr string) []string {
 			end = heads[i+1][0]
 		}
 		// The contract is between the signature's ')' and the body's '{'.
-		from := closeParen(src, m[1])
+		from, ok := closeParenOK(src, m[1])
+		if !ok || from > end {
+			continue
+		}
 		decl := src[m[4]:m[5]]
 		kind := src[m[2]:m[3]]
 		body := strings.IndexByte(src[from:end], '{')
@@ -376,7 +669,10 @@ func undeclaredResults(vpr string) []string {
 				open++
 			}
 			if open < len(src) && src[open] == '(' {
-				shut := closeParen(src, open+1)
+				shut, sok := closeParenOK(src, open+1)
+				if !sok || shut > from+body {
+					continue
+				}
 				contract = src[shut : from+body]
 				head = src[open:shut]
 			}
@@ -637,6 +933,9 @@ func undeclaredLocals(vpr string) []string {
 		for _, d := range reBinder.FindAllStringSubmatch(body, -1) {
 			declared[d[1]+d[2]] = true
 		}
+		for _, lm := range reLabelDecl.FindAllStringSubmatch(body, -1) {
+			declared[lm[1]] = true
+		}
 		var used []string
 		for _, u := range reBaseUse.FindAllStringSubmatch(body, -1) {
 			used = append(used, u[1])
@@ -663,7 +962,7 @@ func undeclaredLocals(vpr string) []string {
 
 var (
 	reContract = regexp.MustCompile(`(?m)^\s*(?:requires|ensures|invariant)\b.*$`)
-	reAnyDecl  = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field|label)\s+(\w+)`)
+	reAnyDecl  = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field)\s+(\w+)`)
 	reSpecWord = regexp.MustCompile(`[A-Za-z_$][\w$]*`)
 )
 

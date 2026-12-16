@@ -9,7 +9,9 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -100,7 +102,7 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 			for _, sp := range gd.Specs {
 				switch s := sp.(type) {
 				case *ast.ValueSpec:
-					if gd.Tok == token.VAR {
+					if gd.Tok == token.VAR || gd.Tok == token.CONST {
 						for _, nm := range s.Names {
 							pkgVars[nm.Name] = true
 						}
@@ -164,32 +166,75 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 				}
 			}
 
+			// Build named-return -> canonical result name mapping so exported
+			// `assume func` clauses never leave named returns dangling (which
+			// could silently capture a downstream package's globals).
+			retRename := map[string]string{}
+			nRes := 0
+			if fd.Type.Results != nil {
+				for _, fl := range fd.Type.Results.List {
+					if len(fl.Names) == 0 {
+						nRes++
+					} else {
+						nRes += len(fl.Names)
+					}
+				}
+				idx := 0
+				for _, fl := range fd.Type.Results.List {
+					if len(fl.Names) == 0 {
+						idx++
+						continue
+					}
+					for _, nm := range fl.Names {
+						if nm.Name != "" && nm.Name != "_" {
+							if nRes == 1 {
+								retRename[nm.Name] = "result"
+							} else {
+								retRename[nm.Name] = fmt.Sprintf("result%d", idx)
+							}
+						}
+						idx++
+					}
+				}
+			}
+			if nRes == 1 {
+				retRename["res0"] = "result"
+			} else if nRes > 1 {
+				for i := 0; i < nRes; i++ {
+					retRename[fmt.Sprintf("res%d", i)] = fmt.Sprintf("result%d", i)
+				}
+			}
+
 			var reqs, enss []string
 			droppedReq := false
 			for _, cl := range clauses {
 				cl = strings.TrimSpace(cl)
 				if body, ok := cutSpecKW(cl, "requires"); ok {
-					if body == "" || mentionsPkgPrivate(body, pkgVars, paramNames) {
+					rewritten, ok := rewriteExportedClause(body, false, nRes, retRename, paramNames, pkgVars)
+					if !ok {
 						droppedReq = true
 						continue
 					}
-					reqs = append(reqs, body)
+					reqs = append(reqs, rewritten)
 					continue
 				}
 				if body, ok := cutSpecKW(cl, "ensures"); ok {
-					if body == "" || mentionsPkgPrivate(body, pkgVars, paramNames) {
+					rewritten, ok := rewriteExportedClause(body, true, nRes, retRename, paramNames, pkgVars)
+					if !ok {
 						continue
 					}
-					enss = append(enss, body)
+					enss = append(enss, rewritten)
 					continue
 				}
 				if body, ok := cutSpecKW(cl, "preserves"); ok {
-					if body == "" || mentionsPkgPrivate(body, pkgVars, paramNames) {
+					reqR, okReq := rewriteExportedClause(body, false, nRes, retRename, paramNames, pkgVars)
+					ensR, okEns := rewriteExportedClause(body, true, nRes, retRename, paramNames, pkgVars)
+					if !okReq || !okEns {
 						droppedReq = true
 						continue
 					}
-					reqs = append(reqs, body)
-					enss = append(enss, body)
+					reqs = append(reqs, reqR)
+					enss = append(enss, ensR)
 					continue
 				}
 			}
@@ -221,16 +266,145 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 	return b.String(), nil
 }
 
-func mentionsPkgPrivate(clause string, pkgVars, paramNames map[string]bool) bool {
-	for v := range pkgVars {
-		if paramNames[v] {
+// rewriteExportedClause rewrites named returns (and res0/resN) in an exported
+// contract clause to canonical `assume func` result names (`result` / `resultN`)
+// and rejects any clause referencing package-private vars/consts or unbound
+// identifiers that could silently capture a downstream package's globals.
+func rewriteExportedClause(clause string, isEns bool, nRes int, retRename map[string]string, paramNames, pkgVars map[string]bool) (string, bool) {
+	clause = strings.TrimSpace(clause)
+	if clause == "" {
+		return "", false
+	}
+	// Collect quantifier-bound variable names (`forall x T ::`, `exists x T ::`).
+	qBound := map[string]bool{}
+	for _, m := range reExportQuant.FindAllStringSubmatch(clause, -1) {
+		qBound[m[1]] = true
+	}
+	shipped := shippedModuleNames()
+
+	var out strings.Builder
+	isIdentStart := func(b byte) bool {
+		return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+	}
+	isIdentCont := func(b byte) bool {
+		return isIdentStart(b) || (b >= '0' && b <= '9')
+	}
+	for i := 0; i < len(clause); {
+		c := clause[i]
+		// Copy string/rune/raw literals verbatim.
+		if c == '"' || c == '\'' || c == '`' {
+			quote := c
+			out.WriteByte(c)
+			i++
+			for i < len(clause) {
+				ch := clause[i]
+				out.WriteByte(ch)
+				i++
+				if quote != '`' && ch == '\\' && i < len(clause) {
+					out.WriteByte(clause[i])
+					i++
+					continue
+				}
+				if ch == quote {
+					break
+				}
+			}
 			continue
 		}
-		if reWord(v).MatchString(clause) {
-			return true
+		if !isIdentStart(c) {
+			out.WriteByte(c)
+			i++
+			continue
 		}
+		j := i + 1
+		for j < len(clause) && isIdentCont(clause[j]) {
+			j++
+		}
+		w := clause[i:j]
+		// Check whether preceded by '.' (selector field/method name: keep verbatim).
+		prevDot := false
+		for p := i - 1; p >= 0; p-- {
+			if clause[p] == ' ' || clause[p] == '\t' {
+				continue
+			}
+			prevDot = clause[p] == '.'
+			break
+		}
+		// Check whether followed by '(' (call head).
+		nextParen := false
+		for p := j; p < len(clause); p++ {
+			if clause[p] == ' ' || clause[p] == '\t' {
+				continue
+			}
+			nextParen = clause[p] == '('
+			break
+		}
+		if prevDot {
+			out.WriteString(w)
+			i = j
+			continue
+		}
+		if nextParen {
+			if exportAllowedCall[w] || shipped[w] != "" {
+				out.WriteString(w)
+				i = j
+				continue
+			}
+			// A private package function or local ghost predicate is not in
+			// scope in downstream packages, so drop the clause safely.
+			return "", false
+		}
+		// Free identifier: check parameters, quantifier binders, return names,
+		// and built-in spec words.
+		if paramNames[w] || qBound[w] || exportAllowedIdent[w] {
+			out.WriteString(w)
+			i = j
+			continue
+		}
+		if isEns {
+			if repl, ok := retRename[w]; ok {
+				out.WriteString(repl)
+				i = j
+				continue
+			}
+			if w == "result" && nRes == 1 {
+				out.WriteString(w)
+				i = j
+				continue
+			}
+			if strings.HasPrefix(w, "result") && len(w) > len("result") {
+				if idx, err := strconv.Atoi(w[len("result"):]); err == nil && idx >= 0 && idx < nRes {
+					out.WriteString(w)
+					i = j
+					continue
+				}
+			}
+		}
+		// Any package var/const or unknown identifier cannot be resolved in
+		// downstream callers without risking silent global capture.
+		_ = pkgVars
+		return "", false
 	}
-	return false
+	return out.String(), true
+}
+
+var reExportQuant = regexp.MustCompile(`\b(?:forall|exists)\s+([A-Za-z_]\w*)\b`)
+
+var exportAllowedIdent = map[string]bool{
+	"true": true, "false": true, "nil": true,
+	"wildcard": true, "none": true, "write": true,
+	"forall": true, "exists": true, "unfolding": true, "in": true, "is": true,
+	"int": true, "int8": true, "int16": true, "int32": true, "int64": true,
+	"uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true,
+	"byte": true, "rune": true, "string": true, "bool": true, "address": true, "any": true, "error": true,
+}
+
+var exportAllowedCall = map[string]bool{
+	"old": true, "len": true, "cap": true, "acc": true,
+	"owns": true, "ownsAll": true, "ownsMap": true, "owned": true,
+	"int": true, "int8": true, "int16": true, "int32": true, "int64": true,
+	"uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true,
+	"byte": true, "rune": true, "string": true, "bool": true, "address": true,
 }
 
 // formatExportedAssumeSig formats a FuncDecl signature as an `assume func`

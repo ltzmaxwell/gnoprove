@@ -38,9 +38,24 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 	var probes []probe
 	start := 0
 
-	// emit the probe body for the method named, remembering where it landed
-	body := func(name string) {
-		out = append(out, "{", "  assert false", "}")
+	bodiedPreds := bodiedPredicateDecls(vpr)
+	predByName := map[string]bodiedPred{}
+	for _, pd := range bodiedPreds {
+		predByName[pd.name] = pd
+	}
+
+	// emit the probe body for the method named, unfolding any required bodied
+	// predicates first (so unsatisfiable concrete instantiations like Lie(0)
+	// or implication-wrapped nested predicates like P() -> (true ==> Q(1))
+	// are caught) and remembering where `assert false` landed.
+	body := func(name string, reqLines []string) {
+		out = append(out, "{")
+		if len(predByName) > 0 && len(reqLines) > 0 {
+			for _, u := range reqPredUnfolds(reqLines, predByName) {
+				out = append(out, u)
+			}
+		}
+		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: name, start: start, assert: len(out) - 1})
 	}
 
@@ -69,7 +84,7 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 			start = len(out)
 			out = append(out, reqLines...)
 			out = append(out, decLines...)
-			body(name)
+			body(name, reqLines)
 		} else {
 			// Assumed contract with ensures: keep the bodiless declaration intact
 			// so M$assume can call it and check that requires && ensures is
@@ -103,7 +118,7 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 				start = len(out)
 				out = append(out, reqLines...)
 				out = append(out, decLines...)
-				body(name)
+				body(name, reqLines)
 				sigLine, reqLines, ensLines, decLines, clauseKind = "", nil, nil, nil, ""
 				state, depth = inBody, 1
 			case clauseStarts(line, "returns"):
@@ -167,7 +182,7 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		start = len(out) + 1
 		out = append(out, "method "+am.name+"__vprobe_pre"+paramsRaw)
 		out = append(out, am.requires...)
-		body(am.name)
+		body(am.name, am.requires)
 
 		start = len(out) + 1
 		out = append(out, "method "+am.name+"__vprobe_assume"+paramsRaw)
@@ -223,7 +238,7 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		start = len(out) + 1
 		out = append(out, "method "+d.name+"$pure"+d.params)
 		out = append(out, d.requires...)
-		body(d.name)
+		body(d.name, d.requires)
 		if d.hasEns && d.retType != "" && d.validParams {
 			start = len(out) + 1
 			out = append(out, "method "+d.name+"__vprobe_pure_ens"+d.params)
@@ -244,15 +259,11 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		}
 	}
 	// Probes for bodied predicates: an unsatisfiable predicate like
-	// `predicate Impossible() { false }` or a multi-level chain
-	// `predicate P() { Q(1) }; predicate Q(x) { x == 0 }` is opaque to callers
-	// until unfolded, so unfold acc(P(args)) and any unconditional nested
-	// bodied predicate calls (depth-bounded, cycle-safe) before assert false.
-	bodiedPreds := bodiedPredicateDecls(vpr)
-	predByName := map[string]bodiedPred{}
-	for _, pd := range bodiedPreds {
-		predByName[pd.name] = pd
-	}
+	// `predicate Impossible() { false }`, a multi-level chain `P() -> Q(1)`,
+	// or an implication-wrapped chain `P() { true ==> Q(1) }` is opaque to
+	// callers until unfolded, so unfold acc(P(args)) and recursively unfold
+	// nested bodied predicate calls (including inside `cond ==> Q(...)` and
+	// ternaries `cond ? A : B`, cycle-safe via visited) before assert false.
 	for _, pd := range bodiedPreds {
 		start = len(out) + 1
 		out = append(out, "method "+pd.name+"__vprobe_pred"+pd.params)
@@ -261,20 +272,109 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		out = append(out, "{")
 		out = append(out, "  unfold acc("+predCall+")")
 		visited := map[string]bool{pd.name: true}
-		out = append(out, nestedPredUnfolds(pd.body, predByName, visited, 8)...)
+		out = append(out, nestedPredUnfolds(pd.body, predByName, visited, "  ")...)
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: pd.name + " (predicate)", start: start, assert: len(out) - 1})
 	}
 	return strings.Join(out, "\n"), probes
 }
 
-// nestedPredUnfolds collects `unfold acc(Q(args), perm)` statements for every
-// unconditional top-level conjunct predicate call in a bodied predicate's body,
-// recursing into Q's body (with formal parameter substitution) so depth-2+
-// unsatisfiable predicate chains (P -> Q -> false) are caught by -vacuity
-// without touching conditional or recursive predicate branches (e.g. Mem(n)).
-func nestedPredUnfolds(body string, preds map[string]bodiedPred, visited map[string]bool, depth int) []string {
-	if depth <= 0 || strings.TrimSpace(body) == "" {
+// reqPredUnfolds extracts top-level `requires` expressions and produces unfold
+// statements for any bodied predicate instances they grant.
+func reqPredUnfolds(reqLines []string, preds map[string]bodiedPred) []string {
+	var exprs []string
+	var cur strings.Builder
+	flush := func() {
+		if s := strings.TrimSpace(cur.String()); s != "" {
+			exprs = append(exprs, s)
+		}
+		cur.Reset()
+	}
+	for _, line := range reqLines {
+		t := strings.TrimSpace(line)
+		if idx := strings.Index(t, "//"); idx >= 0 {
+			t = strings.TrimSpace(t[:idx])
+		}
+		if t == "" {
+			continue
+		}
+		if rest, ok := cutSpecKW(t, "requires"); ok {
+			flush()
+			cur.WriteString(rest)
+		} else {
+			cur.WriteByte(' ')
+			cur.WriteString(t)
+		}
+	}
+	flush()
+	var out []string
+	for _, e := range exprs {
+		out = append(out, nestedPredUnfolds(e, preds, map[string]bool{}, "  ")...)
+	}
+	return out
+}
+
+// splitTopTernary splits `cond ? thenBr : elseBr` at the top-level `?` and matching `:`.
+func splitTopTernary(s string) (cond, thenBr, elseBr string, ok bool) {
+	depth := 0
+	qPos := -1
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case '?':
+			if depth == 0 && qPos < 0 {
+				qPos = i
+			}
+		}
+	}
+	if qPos < 0 {
+		return "", "", "", false
+	}
+	// Find matching ':' at depth 0, balancing nested ternaries.
+	depth, qDepth := 0, 0
+	cPos := -1
+	for i := qPos + 1; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case '?':
+			if depth == 0 {
+				qDepth++
+			}
+		case ':':
+			if depth == 0 {
+				// Skip `::` quantifier separator.
+				if i+1 < len(s) && s[i+1] == ':' {
+					i++
+					continue
+				}
+				if qDepth == 0 {
+					cPos = i
+					goto found
+				}
+				qDepth--
+			}
+		}
+	}
+found:
+	if cPos < 0 {
+		return "", "", "", false
+	}
+	return strings.TrimSpace(s[:qPos]), strings.TrimSpace(s[qPos+1 : cPos]), strings.TrimSpace(s[cPos+1:]), true
+}
+
+// nestedPredUnfolds collects `unfold acc(Q(args), perm)` statements (guarded
+// by `if (cond) { ... }` when inside an implication `cond ==> rhs` or ternary
+// `cond ? a : b`) for bodied predicate calls in body, recursing into Q's body
+// with formal parameter substitution. Cycle tracking via visited guarantees
+// termination without an arbitrary depth cutoff.
+func nestedPredUnfolds(body string, preds map[string]bodiedPred, visited map[string]bool, indent string) []string {
+	if strings.TrimSpace(body) == "" {
 		return nil
 	}
 	var out []string
@@ -286,11 +386,41 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visited map[str
 		if c == "" {
 			continue
 		}
-		// Never unfold inside implications, conditionals, quantifiers, or disjunctions.
-		if len(splitClauseAt(c, "==>")) > 1 || len(splitClauseAt(c, "||")) > 1 || len(splitClauseAt(c, "?")) > 1 {
+		if strings.HasPrefix(c, "forall ") || strings.HasPrefix(c, "exists ") || strings.HasPrefix(c, "let ") {
 			continue
 		}
-		if strings.HasPrefix(c, "forall ") || strings.HasPrefix(c, "exists ") {
+		if len(splitClauseAt(c, "||")) > 1 {
+			continue
+		}
+		// Conditional implication `cond ==> rhs`: emit `if (cond) { <unfolds> }`.
+		if imp := splitClauseAt(c, "==>"); len(imp) > 1 {
+			cond := strings.TrimSpace(imp[0])
+			rhs := strings.TrimSpace(strings.Join(imp[1:], " ==> "))
+			if cond != "" && !strings.HasPrefix(cond, "forall ") && !strings.HasPrefix(cond, "exists ") {
+				inner := nestedPredUnfolds(rhs, preds, visited, indent+"  ")
+				if len(inner) > 0 {
+					out = append(out, indent+"if ("+cond+") {")
+					out = append(out, inner...)
+					out = append(out, indent+"}")
+				}
+			}
+			continue
+		}
+		// Ternary `cond ? thenBr : elseBr`: emit `if (cond) { ... } else { ... }`.
+		if cond, thenBr, elseBr, ok := splitTopTernary(c); ok {
+			if cond != "" && !strings.HasPrefix(cond, "forall ") && !strings.HasPrefix(cond, "exists ") {
+				tIn := nestedPredUnfolds(thenBr, preds, visited, indent+"  ")
+				eIn := nestedPredUnfolds(elseBr, preds, visited, indent+"  ")
+				if len(tIn) > 0 || len(eIn) > 0 {
+					out = append(out, indent+"if ("+cond+") {")
+					out = append(out, tIn...)
+					if len(eIn) > 0 {
+						out = append(out, indent+"} else {")
+						out = append(out, eIn...)
+					}
+					out = append(out, indent+"}")
+				}
+			}
 			continue
 		}
 		// Match either `acc(Q(args))`, `acc(Q(args), perm)`, or bare `Q(args)`.
@@ -323,14 +453,14 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visited map[str
 			continue
 		}
 		if permText != "" {
-			out = append(out, fmt.Sprintf("  unfold acc(%s, %s)", callText, permText))
+			out = append(out, fmt.Sprintf("%sunfold acc(%s, %s)", indent, callText, permText))
 		} else {
-			out = append(out, fmt.Sprintf("  unfold acc(%s)", callText))
+			out = append(out, fmt.Sprintf("%sunfold acc(%s)", indent, callText))
 		}
 		// Substitute Q's formals with call arguments and recurse.
 		subBody := substViperVars(qPred.body, qPred.paramNames, args)
 		visited[qName] = true
-		out = append(out, nestedPredUnfolds(subBody, preds, visited, depth-1)...)
+		out = append(out, nestedPredUnfolds(subBody, preds, visited, indent)...)
 		delete(visited, qName)
 	}
 	return out
@@ -908,20 +1038,66 @@ func startsDeclaration(line string) bool {
 // which makes the end unreachable on purpose, and flagging that would bury
 // the real finds under every function that validates its arguments.
 func bodyProbe(vpr string) (string, []probe) {
+	// Identify bodiless callback contract methods (`*_call`) that carry an
+	// ensures clause so we can also probe call-site reachability right after
+	// each callback invocation (catches existentially satisfiable but
+	// call-site-unsatisfiable callback contracts like `ensures x != 0` called
+	// with `cb(0)`).
+	cbMethods := bodilessCallbackMethods(vpr)
+
 	var out []string
 	var probes []probe
 	start, name, depth, inBody := 0, "", 0, false
 	inComment := false
 
-	for _, line := range strings.Split(vpr, "\n") {
+	type cbProbeSpec struct {
+		methodName string
+		sigLine    string
+		reqLines   []string
+		decLines   []string
+		bodyLines  []string
+		cbName     string
+		callIdx    int // index in bodyLines right after which `assert false` is inserted
+	}
+	var cbProbes []cbProbeSpec
+	var curSig string
+	var curReqs, curDecs, curBody []string
+	curClause := ""
+	inContract := false
+
+	lines := strings.Split(vpr, "\n")
+	for _, line := range lines {
 		if !inBody {
 			if strings.HasPrefix(line, "method ") {
 				name, start = probeMethodName(line), len(out)+1
+				curSig, curReqs, curDecs, curBody, curClause, inContract = line, nil, nil, nil, "", true
+			} else if inContract {
+				switch {
+				case line == "{":
+					inBody, depth = true, 1
+					inContract = false
+				case clauseStarts(line, "returns"):
+					curSig += " " + strings.TrimSpace(line)
+				case clauseStarts(line, "requires"):
+					curReqs = append(curReqs, line)
+					curClause = "requires"
+				case clauseStarts(line, "decreases"):
+					curDecs = append(curDecs, line)
+					curClause = "decreases"
+				case clauseStarts(line, "ensures"):
+					curClause = "ensures"
+				case !startsDeclaration(line):
+					switch curClause {
+					case "requires":
+						curReqs = append(curReqs, line)
+					case "decreases":
+						curDecs = append(curDecs, line)
+					}
+				default:
+					name, inContract = "", false
+				}
 			} else if line != "" && !strings.HasPrefix(line, "//") && startsDeclaration(line) {
 				name = "" // a new declaration: the method before it had no body
-			}
-			if line == "{" && name != "" {
-				inBody, depth = true, 1
 			}
 			out = append(out, line)
 			continue
@@ -932,12 +1108,104 @@ func bodyProbe(vpr string) (string, []probe) {
 			out = append(out, "  assert false")
 			probes = append(probes, probe{name: name, start: start, assert: len(out)})
 			out = append(out, line)
+			if len(cbMethods) > 0 {
+				for idx, bl := range curBody {
+					if cb := calledCallbackOnLine(bl, cbMethods); cb != "" {
+						cbProbes = append(cbProbes, cbProbeSpec{
+							methodName: name,
+							sigLine:    curSig,
+							reqLines:   append([]string(nil), curReqs...),
+							decLines:   append([]string(nil), curDecs...),
+							bodyLines:  append([]string(nil), curBody...),
+							cbName:     cb,
+							callIdx:    idx,
+						})
+					}
+				}
+			}
 			inBody, name = false, ""
 			continue
 		}
+		curBody = append(curBody, line)
 		out = append(out, line)
 	}
+	for k, sp := range cbProbes {
+		probeMethod := strings.Replace(sp.sigLine, "method "+sp.methodName+"(", fmt.Sprintf("method %s__vprobe_cb_%d(", sp.methodName, k), 1)
+		if probeMethod == sp.sigLine {
+			continue
+		}
+		pStart := len(out) + 1
+		out = append(out, probeMethod)
+		out = append(out, sp.reqLines...)
+		out = append(out, sp.decLines...)
+		out = append(out, "{")
+		assertLine := 0
+		for idx, bl := range sp.bodyLines {
+			out = append(out, bl)
+			if idx == sp.callIdx {
+				indent := bl[:len(bl)-len(strings.TrimLeft(bl, " \t"))]
+				out = append(out, indent+"assert false")
+				assertLine = len(out)
+			}
+		}
+		out = append(out, "}")
+		if assertLine > 0 {
+			probes = append(probes, probe{
+				name:   fmt.Sprintf("%s (after callback %s)", sp.methodName, sp.cbName),
+				start:  pStart,
+				assert: assertLine,
+			})
+		}
+	}
 	return strings.Join(out, "\n"), probes
+}
+
+// bodilessCallbackMethods returns the names of bodiless Viper methods ending
+// in `_call` that carry at least one `ensures` clause (callback contracts).
+func bodilessCallbackMethods(vpr string) map[string]bool {
+	out := map[string]bool{}
+	lines := strings.Split(vpr, "\n")
+	inMethod := ""
+	hasEns := false
+	for _, line := range lines {
+		if strings.HasPrefix(line, "method ") {
+			if inMethod != "" && hasEns && strings.HasSuffix(inMethod, "_call") {
+				out[inMethod] = true
+			}
+			inMethod = probeMethodName(line)
+			hasEns = false
+			continue
+		}
+		if inMethod == "" {
+			continue
+		}
+		if line == "{" {
+			inMethod, hasEns = "", false
+			continue
+		}
+		if clauseStarts(line, "ensures") {
+			hasEns = true
+		} else if line != "" && !strings.HasPrefix(line, "//") && startsDeclaration(line) {
+			if hasEns && strings.HasSuffix(inMethod, "_call") {
+				out[inMethod] = true
+			}
+			inMethod, hasEns = "", false
+		}
+	}
+	if inMethod != "" && hasEns && strings.HasSuffix(inMethod, "_call") {
+		out[inMethod] = true
+	}
+	return out
+}
+
+var reCallbackStmt = regexp.MustCompile(`^\s*(?:[A-Za-z_][\w, ]*:=\s*)?([A-Za-z_]\w*_call)\(`)
+
+func calledCallbackOnLine(line string, cbMethods map[string]bool) string {
+	m := reCallbackStmt.FindStringSubmatch(line)
+	if m != nil && cbMethods[m[1]] {
+		return m[1]
+	}
+	return ""
 }
 
 // panicking names the methods whose end is unreachable by design, so
@@ -1159,7 +1427,17 @@ func vacuityVerdict(output string, probes []probe, skip map[string]bool) (vacuou
 	// crash or any other whole-file failure leaves every probe silent, and
 	// calling that a result would be the exact mistake this check exists
 	// to catch -- reading a proof that never ran as a proof that passed.
-	for _, marker := range []string{"Parse error", "Interaction with prover", "exception was thrown"} {
+	for _, marker := range []string{
+		"Parse error",
+		"Type error",
+		"Consistency error",
+		"Interaction with prover",
+		"exception was thrown",
+		"specified location is not",
+		"expected function or predicate",
+		"found incompatible type",
+		"No matching identifier",
+	} {
 		if strings.Contains(output, marker) {
 			return nil, nil, "the probe did not run through, so nothing can be read from it"
 		}

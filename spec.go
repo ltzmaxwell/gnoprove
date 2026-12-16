@@ -51,6 +51,9 @@ type specScope struct {
 	// True while translating an `assume func` contract (whose slice return
 	// values have no method-entry inhale for callers).
 	inAssume bool
+	// True when the `assume func` targets an imported package's function/method:
+	// its clauses must never capture globals or package vars of the importing package.
+	externalAssume bool
 	// Quantifier variables: never a body local, even in a ghost statement.
 	bound map[string]bool
 }
@@ -684,8 +687,9 @@ func (sc *specScope) with(name string, typ types.Type) *specScope {
 		resultAlias: sc.resultAlias,
 		noResult:    sc.noResult,
 		renamed:     sc.renamed,
-		inPred:      sc.inPred,
-		inAssume:    sc.inAssume,
+		inPred:         sc.inPred,
+		inAssume:       sc.inAssume,
+		externalAssume: sc.externalAssume,
 	}
 	for k, v := range sc.names {
 		next.names[k] = v
@@ -854,9 +858,9 @@ func (t *translator) annotationsAbove(line int) []string {
 			}
 			continue
 		}
-		// A margin-level invariant is realm- or type-scoped, already read by
-		// realmInvariants; an indented one is a loop's, and stays below.
-		if strings.HasPrefix(clause, "invariant ") &&
+		// A margin-level invariant or rule is package-/type-scoped, already read
+		// by realmInvariants/packageRules; an indented invariant is a loop's.
+		if (strings.HasPrefix(clause, "invariant ") || strings.HasPrefix(clause, "rule ")) &&
 			!strings.HasPrefix(t.lines[i], " ") && !strings.HasPrefix(t.lines[i], "\t") {
 			continue
 		}

@@ -28,6 +28,7 @@ type translator struct {
 	userSpecFiles   []string             // exact -speclib .spec file paths resolved by the loader
 	userSpecModules map[string]bool      // module names loaded from user -speclib (not shipped embedded speclib/)
 	shippedPremises map[string]bool      // premises originating from shipped embedded speclib/ modules
+	shippedPreds    map[string]bool      // predicates declared by shipped embedded speclib/ modules
 	userRawViper    []string             // non-shipped raw Viper blocks/clauses/statements emitted
 	userAssumedDecl []string             // non-shipped assume func / assume pure func / bodiless pure func with ensures
 	ghostPure       []string             // bodied ghost `pure func` Viper names (probed by vacuity)

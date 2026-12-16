@@ -914,6 +914,9 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 
 	var clauses []string
 	sc.inAssume = true
+	if strings.Contains(bare, ".") || strings.Contains(recvType, ".") || (fnObj != nil && fnObj.Pkg() != nil && !t.isLocalPkg(fnObj.Pkg())) {
+		sc.externalAssume = true
+	}
 	if len(lines) == 2 {
 		for _, line := range strings.Split(lines[1], "\n") {
 			if line = strings.TrimSpace(line); line != "" {

@@ -144,6 +144,15 @@ func checkStrictAI(paths []string, t *translator, partial bool) []strictViolatio
 			if t.shippedPremises[pr] {
 				continue
 			}
+			if strings.Contains(pr, "assumed at genesis") {
+				out = append(out, strictViolation{
+					File:    primary,
+					Rule:    "no_genesis_assume",
+					Message: fmt.Sprintf("unverified genesis invariant assumption in proof premises: %s", pr),
+					Hint:    "Establish the invariant predicate in init() (e.g. via `// @ fold ...`) instead of assuming a user predicate at genesis.",
+				})
+				continue
+			}
 			if strings.HasSuffix(pr, "(raw assume)") || strings.HasSuffix(pr, "(raw inhale)") ||
 				strings.HasSuffix(pr, "(raw axiom)") || strings.HasSuffix(pr, "(raw domain)") ||
 				strings.HasSuffix(pr, "(raw assignment)") || strings.HasSuffix(pr, "(raw goto)") ||

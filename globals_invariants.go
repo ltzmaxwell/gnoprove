@@ -333,9 +333,6 @@ func measuresOf(vpr string) []string {
 			}
 			continue
 		}
-		if isFunc {
-			bodies[name] = bodyText
-		}
 		verdict := ""
 		// Extract decreases from contract clauses after the signature's closing `)`.
 		clauseArea := headText
@@ -343,6 +340,12 @@ func measuresOf(vpr string) []string {
 			if cl := matchParen(headText[open:]); cl >= 0 {
 				clauseArea = headText[open+cl+1:]
 			}
+		}
+		if isFunc {
+			// Scan both contract clauses (requires/ensures) and bodyText so
+			// pure functions recursing via requires/ensures are never reported
+			// as non-recursive.
+			bodies[name] = clauseArea + "\n" + bodyText
 		}
 		for _, line := range strings.Split(clauseArea, "\n") {
 			r, ok := cutSpecKW(strings.TrimSpace(line), "decreases")
@@ -1216,11 +1219,32 @@ func (t *translator) noteTypeInv(typ, binder, clause string, line int) {
 		refuse("%s is not a struct type this package declares", typ)
 		return
 	}
-	selecting := map[string]bool{}
-	for _, m := range selRe.FindAllStringSubmatch(clause, -1) {
-		if fieldNamed(st, m[2]) != nil {
-			selecting[m[1]] = true
+	// Parse clause into a Go AST (descending into quantifiers and unfolding)
+	// so parenthesized or dereferenced receiver forms like `(b).X`, `((b)).X`,
+	// or `(b).a.b` cannot bypass validation.
+	unwrapRecv := func(e ast.Expr) ast.Expr {
+		for {
+			switch u := e.(type) {
+			case *ast.ParenExpr:
+				e = u.X
+			case *ast.StarExpr:
+				e = u.X
+			default:
+				return e
+			}
 		}
+	}
+	selecting := map[string]bool{}
+	if parseErr := walkSpecExprAST(clause, func(n ast.Node) bool {
+		if x, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := unwrapRecv(x.X).(*ast.Ident); ok && fieldNamed(st, x.Sel.Name) != nil {
+				selecting[id.Name] = true
+			}
+		}
+		return true
+	}); parseErr != nil {
+		refuse("cannot parse type invariant expression: %v", parseErr)
+		return
 	}
 	if binder == "" {
 		if len(selecting) != 1 {
@@ -1239,23 +1263,134 @@ func (t *translator) noteTypeInv(typ, binder, clause string, line int) {
 		refuse("it reads no field of %s through %s", typ, binder)
 		return
 	}
-	for _, m := range selRe.FindAllStringSubmatch(clause, -1) {
-		if m[1] == binder && fieldNamed(st, m[2]) != nil && fieldNamed(st, m[2]).Exported() {
-			refuse("it reads the exported field %s, which code outside the package may write at any time", m[2])
-			return
+	var badMsg string
+	callFuns2 := map[ast.Expr]bool{}
+	_ = walkSpecExprAST(clause, func(n ast.Node) bool {
+		if badMsg != "" {
+			return false
 		}
-	}
-	nested := regexp.MustCompile(`(^|[^.\w])` + regexp.QuoteMeta(binder) + `\.([A-Za-z_]\w*)\.([A-Za-z_]\w*)(\()?`)
-	for _, m := range nested.FindAllStringSubmatch(clause, -1) {
-		// A method of a basic-typed field (r.owner.IsValid()) is a function
-		// of the field's value and reads no further location.
-		if f := fieldNamed(st, m[2]); m[4] != "" && f != nil && isBasicValue(f.Type()) {
-			continue
+		if call, ok := n.(*ast.CallExpr); ok {
+			callFuns2[call.Fun] = true
+			return true
 		}
-		refuse("it reads %s.%s.%s, a field of a field, and only the T's own fields are granted", binder, m[2], m[3])
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		base := unwrapRecv(sel.X)
+		if id, ok := base.(*ast.Ident); ok && id.Name == binder {
+			if f := fieldNamed(st, sel.Sel.Name); f != nil && f.Exported() {
+				badMsg = fmt.Sprintf("it reads the exported field %s, which code outside the package may write at any time", sel.Sel.Name)
+				return false
+			}
+		}
+		if inner, ok := base.(*ast.SelectorExpr); ok {
+			if id, ok := unwrapRecv(inner.X).(*ast.Ident); ok && id.Name == binder {
+				// A method of a basic-typed field (r.owner.IsValid()) is a function
+				// of the field's value and reads no further location.
+				if f := fieldNamed(st, inner.Sel.Name); callFuns2[sel] && f != nil && isBasicValue(f.Type()) {
+					return true
+				}
+				badMsg = fmt.Sprintf("it reads %s.%s.%s, a field of a field, and only the T's own fields are granted", binder, inner.Sel.Name, sel.Sel.Name)
+				return false
+			}
+		}
+		return true
+	})
+	if badMsg != "" {
+		refuse("%s", badMsg)
 		return
 	}
 	t.tinv.invs = append(t.tinv.invs, typeInv{typ: typ, binder: binder, clause: clause, line: line})
+}
+
+// walkSpecExprAST parses a Gno specification clause (peeling quantifiers and
+// `unfolding ... in ...`, and descending into synthetic nested quant/unfolding
+// string bodies) and visits every Go AST node inside it.
+func walkSpecExprAST(clause string, fn func(ast.Node) bool) error {
+	src := strings.TrimSpace(clause)
+	if src == "" {
+		return nil
+	}
+	if q, ok := splitQuantifier(src); ok {
+		body := strings.TrimSpace(q.body)
+		for strings.HasPrefix(body, "{") {
+			if cl := matchBrace(body); cl > 0 {
+				trig := strings.TrimSpace(body[1:cl])
+				if err := walkSpecExprAST(trig, fn); err != nil {
+					return err
+				}
+				body = strings.TrimSpace(body[cl+1:])
+				continue
+			}
+			break
+		}
+		return walkSpecExprAST(body, fn)
+	}
+	if rest, ok := strings.CutPrefix(src, "unfolding "); ok {
+		if at := indexTopLevel(rest, " in "); at >= 0 {
+			if err := walkSpecExprAST(strings.TrimSpace(rest[:at]), fn); err != nil {
+				return err
+			}
+			return walkSpecExprAST(strings.TrimSpace(rest[at+4:]), fn)
+		}
+	}
+	expr, err := parser.ParseExpr(implications(nestedUnfolding(nestedQuantifier(labelledOld(src)))))
+	if err != nil {
+		return err
+	}
+	var walkErr error
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if walkErr != nil {
+			return false
+		}
+		if call, ok := n.(*ast.CallExpr); ok {
+			if id, ok := call.Fun.(*ast.Ident); ok && (id.Name == "quant" || id.Name == "unfolding") {
+				for _, a := range call.Args {
+					if lit, ok := a.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						if unq, uerr := strconv.Unquote(lit.Value); uerr == nil {
+							if id.Name == "quant" {
+								// quant("forall", "k", "T", body) — only descend into body (last arg)
+								if a == call.Args[len(call.Args)-1] {
+									if err := walkSpecExprAST(unq, fn); err != nil {
+										walkErr = err
+										return false
+									}
+								}
+							} else {
+								if err := walkSpecExprAST(unq, fn); err != nil {
+									walkErr = err
+									return false
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		return fn(n)
+	})
+	return walkErr
+}
+
+// matchBrace returns the index of the '}' matching the '{' at s[0], or -1.
+func matchBrace(s string) int {
+	if len(s) == 0 || s[0] != '{' {
+		return -1
+	}
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // invariantTrees are the package-level trees a package invariant names.

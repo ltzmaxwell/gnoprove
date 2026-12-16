@@ -710,6 +710,14 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			t.noteGhostExempt(out)
 			t.tinv.treePred = t.tinv.treePred || strings.Contains("\n"+out, "\npredicate Tree(")
 			t.notePreds(out)
+			if t.specModule != "" && shippedModule(t.specModule) {
+				for _, pm := range rePredSig.FindAllStringSubmatch(out, -1) {
+					if t.shippedPreds == nil {
+						t.shippedPreds = map[string]bool{}
+					}
+					t.shippedPreds[pm[1]] = true
+				}
+			}
 			if strings.TrimSpace(out) != "" {
 				t.out.WriteString("\n" + out + "\n")
 			}

@@ -315,6 +315,7 @@ func main() {
 	emitSpecMode = *emitSpecOut != ""
 	reportMDMode = *reportMD != ""
 	reproMode = *repro || *reproRun
+	sarifMode = *sarif
 	if *recheck != "" {
 		if flag.NArg() != 1 {
 			fmt.Fprintln(os.Stderr, "usage: gnoprove -recheck cert.json [-spec file.spec.gno] [-partial] [-z3 dir] [-backend silicon|carbon] [-image ref@sha256:...] [-image-carbon ref] [-recheck-any-image] file.gno")

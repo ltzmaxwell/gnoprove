@@ -121,33 +121,37 @@ func (s *specTrans) ident(x *ast.Ident) string {
 	}
 	// A package-level variable the package assigns to lives in a field,
 	// and the contract has to name the same location the body writes.
-	if _, written := s.t.globals[x.Name]; written {
-		return s.t.globalSlot(x.Name)
-	}
-	if s.sc.pkg != nil {
-		if obj := s.sc.pkg.Scope().Lookup(x.Name); obj != nil {
-			// One nothing assigns is the bodiless function the body calls.
-			if v, isVar := obj.(*types.Var); isVar {
-				return s.t.constGlobal(x.Name, v.Type())
-			}
-			// A package-level constant has no Viper declaration -- the code
-			// translator inlines its value -- so a specification naming one
-			// has to inline it too, or it reads as an undeclared variable.
-			if c, isConst := obj.(*types.Const); isConst {
-				if inexactVal(c.Val()) || s.t.ti != nil && s.t.ti.badConst[c] {
-					return s.fail("%s", inexactConstMsg)
+	// An external `assume func` contract belongs to an imported package and
+	// must never capture globals or package declarations of the importing package.
+	if !s.sc.externalAssume {
+		if _, written := s.t.globals[x.Name]; written {
+			return s.t.globalSlot(x.Name)
+		}
+		if s.sc.pkg != nil {
+			if obj := s.sc.pkg.Scope().Lookup(x.Name); obj != nil {
+				// One nothing assigns is the bodiless function the body calls.
+				if v, isVar := obj.(*types.Var); isVar {
+					return s.t.constGlobal(x.Name, v.Type())
 				}
-				if lit := constantText(c.Val()); lit != "" {
-					if c.Val().Kind() == constant.String {
-						s.t.nameString(c.Val().ExactString())
-						// The body names a long constant by its strLit_
-						// helper; so does the contract, or == compares bytes.
-						return s.t.specStringConst(c.Val().ExactString())
+				// A package-level constant has no Viper declaration -- the code
+				// translator inlines its value -- so a specification naming one
+				// has to inline it too, or it reads as an undeclared variable.
+				if c, isConst := obj.(*types.Const); isConst {
+					if inexactVal(c.Val()) || s.t.ti != nil && s.t.ti.badConst[c] {
+						return s.fail("%s", inexactConstMsg)
 					}
-					return lit
+					if lit := constantText(c.Val()); lit != "" {
+						if c.Val().Kind() == constant.String {
+							s.t.nameString(c.Val().ExactString())
+							// The body names a long constant by its strLit_
+							// helper; so does the contract, or == compares bytes.
+							return s.t.specStringConst(c.Val().ExactString())
+						}
+						return lit
+					}
 				}
+				return ident(x.Name)
 			}
-			return ident(x.Name)
 		}
 	}
 	if x.Name == "result" && s.sc.noResult != "" {
@@ -171,6 +175,8 @@ func (s *specTrans) literal(x *ast.BasicLit) string {
 		if r, _, _, err := strconv.UnquoteChar(strings.Trim(x.Value, "'"), 0); err == nil {
 			return strconv.Itoa(int(r))
 		}
+	case "IMAG":
+		return s.fail("imaginary literal %s is unsupported in specifications", x.Value)
 	}
 	// Viper reads decimal only, so 0xC2, 1_000, and uint64/big literals have to be spelled out.
 	clean := strings.ReplaceAll(x.Value, "_", "")
@@ -1067,6 +1073,9 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 			if why := s.t.pureOwnedBy(name, fn); why != "" {
 				return s.fail("`%s` %s, so a specification cannot call it", exprText(x.Fun), why)
 			}
+			if (s.t.isLocalPkg(fn.Pkg()) || s.t.declared[name] || s.bodyCallsSel(sel.Sel.Name)) && !s.t.pure[name] && !s.t.preds[name] {
+				return s.fail("`%s` has no pure contract, so a specification cannot call it", exprText(x.Fun))
+			}
 		}
 		args := []string{base}
 		for _, a := range x.Args {
@@ -1288,6 +1297,16 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	if s.t.refusedGhosts[fn.Name] {
 		return s.fail("`%s` is a ghost declaration that could not be translated", fn.Name)
 	}
+	if s.sc != nil && s.sc.pkg != nil {
+		if obj := s.sc.pkg.Scope().Lookup(fn.Name); obj != nil {
+			if _, isFunc := obj.(*types.Func); isFunc {
+				vn := ident(fn.Name)
+				if !s.t.pure[vn] && !s.t.preds[vn] && !s.t.ghostNames[fn.Name] && !s.t.pkgGhostNames[fn.Name] {
+					return s.fail("`%s` is not a pure function, so a specification cannot call it", fn.Name)
+				}
+			}
+		}
+	}
 	s.t.noteSpecCall(ident(fn.Name))
 	return fmt.Sprintf("%s(%s)", ident(fn.Name), strings.Join(args, ", "))
 }
@@ -1454,7 +1473,21 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 	case *ast.SelectorExpr:
 		return s.accessSelector(arg, args[0], perm, true)
 	case *ast.CallExpr:
-		// acc(P(x)): permission to a ghost predicate.
+		// acc(P(x)): permission to a ghost predicate (or glob_X() field).
+		if !strings.HasPrefix(args[0], "globals().glob_") {
+			head := args[0]
+			if i := strings.IndexByte(head, '('); i > 0 {
+				head = strings.TrimSpace(head[:i])
+			} else {
+				return s.fail("acc(%s) requires a predicate or heap location", types.ExprString(arg))
+			}
+			if s.t.pure[head] {
+				return s.fail("acc(%s) requires a predicate, not pure function %s", types.ExprString(arg), head)
+			}
+			if !s.sc.inPred && !s.sc.inAssume && !s.t.preds[head] {
+				return s.fail("acc(%s) requires a declared predicate, not %s", types.ExprString(arg), head)
+			}
+		}
 	case *ast.IndexExpr:
 		// acc(s[i]): permission to one element of a slice.
 		loc := s.element(arg)
@@ -1926,6 +1959,9 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		}
 		return fmt.Sprintf("(unfolding %s in %s)", p, b)
 	case name == "oldAt" && len(args) == 2:
+		if !s.inBody {
+			return s.fail("old[L](e) is only allowed inside a function body, not in a contract clause")
+		}
 		lit, ok := args[0].(*ast.BasicLit)
 		if !ok {
 			return s.fail("old[L](e) needs a label name")
@@ -1959,6 +1995,27 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 	return ""
 }
 
+// bodyCallsSel reports whether the enclosing function's body calls a method
+// named sel (so a method stub will be emitted for it even if not yet declared).
+func (s *specTrans) bodyCallsSel(sel string) bool {
+	if s.fd == nil || len(s.fd.Body) == 0 {
+		return false
+	}
+	found := false
+	s.t.eachNode(gnolang.Body(s.fd.Body), func(_ []gnolang.Node, n gnolang.Node) {
+		if found {
+			return
+		}
+		if ce, ok := n.(*gnolang.CallExpr); ok {
+			if se, ok := ce.Func.(*gnolang.SelectorExpr); ok && string(se.Sel) == sel {
+				found = true
+			}
+		}
+	})
+	return found
+}
+
+// orTrue returns "true" when def is empty.
 func orTrue(def string) string {
 	if def == "" {
 		return "true"

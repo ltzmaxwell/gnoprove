@@ -582,7 +582,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/opq/fpr1.gno":                              1,  // an opaque call may write through its lib_C1 argument, a self-referring type
 		"testdata/opq/tp_loop.gno":                           2,
 		"testdata/opq/tp_range.gno":                          1,
-		"testdata/opq/tp_deep.gno":                           15, // R2: OnMint, OnTransfer and friends forget a deep field with no parent exhaled
+		"testdata/opq/tp_deep.gno":                           14, // non-pure method calls in ensures + RegisterExtension function value
 	}
 	for _, gno := range gnoFiles(t) {
 		_, tr, err := cachedTranslate("", gno)

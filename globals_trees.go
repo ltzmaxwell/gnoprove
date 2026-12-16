@@ -1080,8 +1080,16 @@ func (t *translator) genesisClauses(fd *gnolang.FuncDecl, scope *specScope, cont
 				// Tested when the module's oracle runs its zero value (`// zero value: P`).
 				if pm := reGenesisPred.FindStringSubmatch(v); pm != nil && strings.Contains(oracleSrc, "// zero value: "+pm[1]+"\n") {
 					t.oracleChecked = append(t.oracleChecked, p)
-				} else if !slices.Contains(t.premises, p) {
-					t.premises = append(t.premises, p)
+				} else {
+					if !slices.Contains(t.premises, p) {
+						t.premises = append(t.premises, p)
+					}
+					if pm := reGenesisPred.FindStringSubmatch(v); pm != nil && t.shippedPreds[pm[1]] {
+						if t.shippedPremises == nil {
+							t.shippedPremises = map[string]bool{}
+						}
+						t.shippedPremises[p] = true
+					}
 				}
 				continue
 			}
@@ -1098,6 +1106,12 @@ func (t *translator) genesisClauses(fd *gnolang.FuncDecl, scope *specScope, cont
 			p := fmt.Sprintf("%s: invariant conjunct %s assumed at genesis (nothing establishes it)", t.pkg, resugar(c))
 			if !slices.Contains(t.premises, p) {
 				t.premises = append(t.premises, p)
+			}
+			if pm := reGenesisPred.FindStringSubmatch(v); pm != nil && t.shippedPreds[pm[1]] {
+				if t.shippedPremises == nil {
+					t.shippedPremises = map[string]bool{}
+				}
+				t.shippedPremises[p] = true
 			}
 		}
 	}
