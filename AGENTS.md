@@ -264,6 +264,12 @@ Measure before and after; revert anything that only moves the cause.
   once you have seen the first finish.
 - **One prover at a time.** Silicon takes up to 6GB of this machine's
   7.75GB. Two is not twice as fast, it is two sets of wrong numbers.
+- **One full test run at a time, and a sweep keeps no translator.** Each
+  holds its file's syntax trees and type index; caching one per corpus file
+  took a run past 20GB, and two runs took a 24GB laptop down. Sweeps share
+  strings (`testcache_test.go`), and a run past 5GB ends itself
+  (`GNOPROVE_TEST_MEM_GB`; 0 turns that off). Before a full run, look for
+  another: `pgrep -fl gnoprove.test`.
 - **A document that names a commit is written after that commit is final.**
   Amending moves the SHA and orphans the reference.
 

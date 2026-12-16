@@ -25,8 +25,8 @@ func TestTypeBoundSuperset(t *testing.T) {
 	}
 	checked := 0
 	for _, r := range runs {
-		_, tr, err := cachedTranslate(r[0], r[1])
-		if err != nil || tr.pt == nil || tr.tb == nil {
+		tr, res := sweepTranslate(r[0], r[1])
+		if res.err != nil || tr.pt == nil || tr.tb == nil {
 			continue
 		}
 		checked++

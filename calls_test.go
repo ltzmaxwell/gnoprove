@@ -81,16 +81,16 @@ func TestProbesAreWellFormed(t *testing.T) {
 	}
 	for _, gno := range gnoFiles(t) {
 		t.Run(short(gno), func(t *testing.T) {
-			vpr, tr, err := cachedTranslate("", gno)
-			if err != nil {
-				t.Fatalf("translate: %v", err)
+			res := cachedTranslate("", gno)
+			if res.err != nil {
+				t.Fatalf("translate: %v", res.err)
 			}
 			for _, p := range []struct {
 				name string
 				text string
 			}{
-				{"vacuity", mustProbe(vacuityProbe(vpr, tr.pureEmitted()))},
-				{"body", mustProbe(bodyProbe(vpr))},
+				{"vacuity", mustProbe(vacuityProbe(res.vpr, res.pure))},
+				{"body", mustProbe(bodyProbe(res.vpr))},
 			} {
 				// Empty would make this test pass by proving nothing,
 				// which is the fault the probes themselves look for.

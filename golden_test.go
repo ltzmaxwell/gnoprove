@@ -25,10 +25,11 @@ func TestGolden(t *testing.T) {
 	}
 	for _, gno := range gnoFiles(t) {
 		t.Run(short(gno), func(t *testing.T) {
-			got, _, err := cachedTranslate("", gno)
-			if err != nil {
-				t.Fatalf("translate: %v", err)
+			res := cachedTranslate("", gno)
+			if res.err != nil {
+				t.Fatalf("translate: %v", res.err)
 			}
+			got := res.vpr
 			golden := strings.TrimSuffix(gno, ".gno") + ".vpr"
 			if *update {
 				if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
@@ -586,13 +587,13 @@ func TestRefusalsAreStable(t *testing.T) {
 		"testdata/opq/tp_deep.gno":                           15, // R2: OnMint, OnTransfer and friends forget a deep field with no parent exhaled
 	}
 	for _, gno := range gnoFiles(t) {
-		_, tr, err := cachedTranslate("", gno)
-		if err != nil {
-			t.Fatalf("%s: %v", gno, err)
+		res := cachedTranslate("", gno)
+		if res.err != nil {
+			t.Fatalf("%s: %v", gno, res.err)
 		}
-		if got, want := len(tr.refusals()), expected[filepath.ToSlash(gno)]; got != want {
+		if got, want := len(res.refusals), expected[filepath.ToSlash(gno)]; got != want {
 			t.Errorf("%s: %d refusals, expected %d:\n  %s",
-				gno, got, want, strings.Join(tr.refusals(), "\n  "))
+				gno, got, want, strings.Join(res.refusals, "\n  "))
 		}
 	}
 }
