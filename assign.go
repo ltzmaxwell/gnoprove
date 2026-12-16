@@ -568,7 +568,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			}
 		}
 
-		if t.refuseSliceGlobalElem(x.Lhs[i]) {
+		if t.refuseSliceGlobalElem(x.Lhs[i]) || t.refuseChainCoinsMutation(x.Lhs[i]) {
 			return ""
 		}
 		if x.Op == gnolang.DEFINE {
@@ -749,7 +749,7 @@ func (t *translator) hasUserCall(e gnolang.Expr) bool {
 // incDecInPlace is `l++` / `l--` on a target with no location of its own,
 // as the assignment `l += 1` writes it; ok is false for any other target.
 func (t *translator) incDecInPlace(x *gnolang.IncDecStmt, indent string) (string, bool) {
-	if t.refusePromoted(x.X) || t.refuseSliceGlobalElem(x.X) {
+	if t.refusePromoted(x.X) || t.refuseSliceGlobalElem(x.X) || t.refuseChainCoinsMutation(x.X) {
 		return "", true
 	}
 	if !t.inPlaceTarget(x.X) {
@@ -791,22 +791,55 @@ func isChainCoins(typ types.Type) bool {
 	return ok && n.Obj().Name() == "Coins" && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "chain"
 }
 
-// refuseChainCoinsMutation refuses writes into elements of a chain.Coins slice
-// when chain/banker or chain/origsend models AmountOf/validCoins as pure
-// functions over the slice reference (which ignore in-place element writes).
+// isChainCoin reports whether typ is chain.Coin.
+func isChainCoin(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	n, ok := types.Unalias(typ).(*types.Named)
+	return ok && n.Obj().Name() == "Coin" && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "chain"
+}
+
+// isChainCoinsOrCoinSlice reports whether typ is chain.Coins or a slice whose
+// element type is chain.Coin (which may share backing storage with chain.Coins).
+func isChainCoinsOrCoinSlice(typ types.Type) bool {
+	if isChainCoins(typ) {
+		return true
+	}
+	if typ == nil {
+		return false
+	}
+	if sl, ok := types.Unalias(typ).Underlying().(*types.Slice); ok {
+		return isChainCoin(sl.Elem())
+	}
+	return false
+}
+
+// chainCoinsPureActive reports whether chain/banker or chain/origsend models
+// AmountOf/validCoins as pure functions over a chain.Coins slice Ref.
+func (t *translator) chainCoinsPureActive() bool {
+	return t.pure["chain_Coins_AmountOf"] || t.declared["validCoins"] || t.pure["validCoins"]
+}
+
+// refuseChainCoinsMutation refuses writes into elements of a chain.Coins (or
+// []chain.Coin) slice when chain/banker or chain/origsend models
+// AmountOf/validCoins as pure functions over the slice reference (which ignore
+// in-place element writes).
 func (t *translator) refuseChainCoinsMutation(l gnolang.Expr) bool {
-	if !t.pure["chain_Coins_AmountOf"] && !t.declared["validCoins"] && !t.pure["validCoins"] {
+	if !t.chainCoinsPureActive() {
 		return false
 	}
 	for e := l; e != nil; {
 		switch x := e.(type) {
 		case *gnolang.IndexExpr:
-			if t.ti != nil && isChainCoins(t.ti.at(x.X.GetSpan())) {
+			if t.ti != nil && isChainCoinsOrCoinSlice(t.ti.at(x.X.GetSpan())) {
 				t.errorf(l.GetSpan(), "mutating an element of chain.Coins is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
 				return true
 			}
 			e = x.X
 		case *gnolang.SelectorExpr:
+			e = x.X
+		case *gnolang.StarExpr:
 			e = x.X
 		default:
 			return false
@@ -936,7 +969,7 @@ func (t *translator) parallelAssign(x *gnolang.AssignStmt, indent string) string
 	var pre []string
 
 	for _, l := range x.Lhs {
-		if t.refuseCallbackAssign(l) {
+		if t.refuseCallbackAssign(l) || t.refuseChainCoinsMutation(l) {
 			return ""
 		}
 	}

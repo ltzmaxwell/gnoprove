@@ -584,11 +584,21 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			}
 		}
 	}
+	if len(keys) > 0 {
+		ks := make([]string, 0, len(keys))
+		for k := range keys {
+			ks = append(ks, k)
+		}
+		sort.Strings(ks)
+		out[reentryKeysKey] = ks
+	}
 	for name, gs := range latchedGuards {
 		out[latchKey(name)] = gs
 	}
 	return out, guardErrs
 }
+
+const reentryKeysKey = "\x00rkeys"
 
 func latchKey(method string) string { return "\x00latch " + method }
 
@@ -687,6 +697,9 @@ func (t *translator) scanStructFieldWrites(files []*gnolang.FileNode, tis []*typ
 	if t.writtenFields == nil {
 		t.writtenFields = map[string]bool{}
 	}
+	if t.writtenShapes == nil {
+		t.writtenShapes = map[string]bool{}
+	}
 	for i, fn := range files {
 		if i >= len(tis) || tis[i] == nil || tis[i].pkg == nil {
 			continue
@@ -701,12 +714,16 @@ func (t *translator) scanStructFieldWrites(files []*gnolang.FileNode, tis []*typ
 			if p, ok := typ.Underlying().(*types.Pointer); ok {
 				typ = p.Elem()
 			}
-			named, ok := types.Unalias(typ).(*types.Named)
-			if !ok || named.Obj().Pkg() != ti.pkg {
+			st, ok := typ.Underlying().(*types.Struct)
+			if !ok {
 				return
 			}
-			st, ok := named.Underlying().(*types.Struct)
-			if !ok {
+			shape := identityTypeString(st)
+			for j := 0; j < st.NumFields(); j++ {
+				t.writtenShapes[shape+"\x00"+st.Field(j).Name()] = true
+			}
+			named, ok := types.Unalias(typ).(*types.Named)
+			if !ok || named.Obj().Pkg() != ti.pkg {
 				return
 			}
 			key := t.heapOwner(t.structKeyOf(named))
@@ -725,6 +742,9 @@ func (t *translator) scanStructFieldWrites(files []*gnolang.FileNode, tis []*typ
 				if base := ti.at(sel.X.GetSpan()); base != nil {
 					if p, ok := base.Underlying().(*types.Pointer); ok {
 						base = p.Elem()
+					}
+					if st, ok := base.Underlying().(*types.Struct); ok {
+						t.writtenShapes[identityTypeString(st)+"\x00"+string(sel.Sel)] = true
 					}
 					if named, ok := types.Unalias(base).(*types.Named); ok && named.Obj().Pkg() == ti.pkg {
 						if key := t.heapOwner(t.structKeyOf(named)); key != "" {
@@ -802,12 +822,17 @@ func (t *translator) immutableStructField(loc string) bool {
 		if !ok {
 			continue
 		}
-		if _, ok := obj.Type().Underlying().(*types.Struct); !ok {
+		st, ok := obj.Type().Underlying().(*types.Struct)
+		if !ok {
 			continue
 		}
+		shape := identityTypeString(st)
 		for _, f := range fs {
 			if k+"_"+f.name != seg {
 				continue
+			}
+			if t.writtenShapes[shape+"\x00"+f.name] {
+				return false
 			}
 			if token.IsExported(f.name) || f.goTyp == nil {
 				return false
@@ -915,6 +940,75 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 			}
 		}
 		sort.Strings(locs)
+	}
+	if rkeys := t.reentrantHavoc[reentryKeysKey]; len(rkeys) > 0 && t.litDepth == 0 {
+		rkSet := map[string]bool{}
+		for _, k := range rkeys {
+			rkSet[k] = true
+		}
+		// Non-private locals (e.g. `a := &A{x: 1}; held = a; sort.Sort(d)`)
+		// hold freshly allocated permissions absent from the method's requires,
+		// so reentrantState's contract scan does not see them. Havoc any field
+		// on a non-private local struct pointer whose field key (or same-shape
+		// field key) is reachable by an exported entry and not immutable.
+		shapeKeyReachable := func(st *types.Struct, fieldName string) bool {
+			if st == nil {
+				return false
+			}
+			sh := identityTypeString(st)
+			for owner, sf := range t.fieldShapes {
+				if sf.shape == sh && rkSet["field "+owner+"_"+fieldName] {
+					return true
+				}
+			}
+			return false
+		}
+		for _, n := range slices.Sorted(maps.Keys(t.localGo)) {
+			if objs := t.localObj[n]; len(objs) > 0 {
+				allPriv := true
+				for _, o := range objs {
+					if !t.private[o] {
+						allPriv = false
+						break
+					}
+				}
+				if allPriv {
+					continue
+				}
+			}
+			v := ident(n)
+			if r, ok := t.rename[n]; ok {
+				v = r
+			}
+			if !t.locals[v] || t.types[v] != "Ref" {
+				continue
+			}
+			for _, typ := range t.localGo[n] {
+				ptr, ok := types.Unalias(nonNil(typ)).(*types.Pointer)
+				if !ok {
+					continue
+				}
+				st, ok := ptr.Elem().Underlying().(*types.Struct)
+				if !ok {
+					continue
+				}
+				owner := t.heapOwner(t.structKeyOf(ptr.Elem()))
+				if owner == "" {
+					continue
+				}
+				for _, f := range t.fields[owner] {
+					fk := owner + "_" + f.name
+					if !rkSet["field "+fk] && !shapeKeyReachable(st, f.name) {
+						continue
+					}
+					loc := v + "." + fk
+					if t.immutableStructField(loc) || slices.Contains(locs, loc) {
+						continue
+					}
+					locs = append(locs, loc)
+				}
+			}
+		}
 	}
 	// What the invariant grants is given back by invAfter's inhale of it;
 	// taking it back here as well would hold it twice, a contradiction.
@@ -2408,6 +2502,30 @@ func (t *translator) reenteringContracts() map[string]bool {
 	out := map[string]bool{}
 	for c := range t.litReenter {
 		out[c] = true
+	}
+	// Any callback contract accepted by an exported or escaping function, or
+	// stored in an exported global/struct slot, can be supplied by external
+	// code that re-enters through any exported entry point of this package
+	// whenever the package has package-level state or invariants (which
+	// exported entries reach without needing caller-supplied pointer perms).
+	if len(t.globals) > 0 || len(t.invariants) > 0 {
+		for fn, params := range t.paramContract {
+			if t.isEntry(fn) || t.escapes[fn] {
+				for _, c := range params {
+					out[c] = true
+				}
+			}
+		}
+		for g, c := range t.slotGlobals {
+			if token.IsExported(g) {
+				out[c] = true
+			}
+		}
+		for sf, c := range t.slotFields {
+			if _, field, ok := strings.Cut(sf, "_"); ok && token.IsExported(field) {
+				out[c] = true
+			}
+		}
 	}
 	// reach: methods reaching a re-entering call, through own calls and
 	// calls through contracts already found re-entering; to a fixed point,

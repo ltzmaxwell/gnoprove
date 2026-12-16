@@ -295,6 +295,7 @@ type translator struct {
 	globalShare     map[string]bool        // a reference global some store may alias with another (not fresh-only)
 	globalAddressed map[string]bool        // a package global whose address (&g) is taken somewhere in the package
 	writtenFields map[string]bool          // struct Viper field key (`S_f`) written or addressed after allocation
+	writtenShapes map[string]bool          // struct shape (`identityTypeString\x00field`) written or addressed after allocation
 	globalUse   map[string]map[string]bool // method -> globals it touches directly
 	globalWrite map[string]map[string]bool // method -> globals it writes directly
 	globalCalls map[string]map[string]bool // method -> package functions it calls

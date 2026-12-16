@@ -132,17 +132,25 @@ func (t *translator) foreignArgLocs(call *gnolang.CallExpr, foreign bool) ([]str
 	for j := 0; j < params.Len() && i < len(args); j++ {
 		typ := params.At(j).Type()
 		expr := args[i]
-		// A boxed argument (any or a local interface) holds the argument's
-		// concrete value: what a write through it reaches is that concrete
-		// type, not the box, so use the unboxed expression and the argument's
-		// static type. A foreign named interface is opaque (its concrete type
-		// lives in that package): do not unbox, reach nothing.
-		if _, isIface := nonNil(typ).(*types.Interface); isIface && t.ifaceRefuses(typ) {
-			if ae := t.argExprs[call]; i < len(ae) {
-				expr = ae[i]
-			}
-			if at := t.ti.at(call.Args[j].GetSpan()); at != nil {
+		// A boxed argument (any, a local interface, or a foreign interface like
+		// sort.Interface whose contract mutates its argument) holds the argument's
+		// concrete value: what a write through it reaches is that concrete type,
+		// not the ternary box expression, so use the unboxed expression and the
+		// argument's static type whenever the argument is concrete.
+		if _, isIface := nonNil(typ).(*types.Interface); isIface {
+			at := t.ti.at(call.Args[j].GetSpan())
+			if at != nil && !types.IsInterface(nonNil(at)) {
+				if ae := t.argExprs[call]; i < len(ae) {
+					expr = ae[i]
+				}
 				typ = at
+			} else if t.ifaceRefuses(typ) {
+				if ae := t.argExprs[call]; i < len(ae) {
+					expr = ae[i]
+				}
+				if at != nil {
+					typ = at
+				}
 			}
 		}
 		if sig.Variadic() && j == params.Len()-1 {
@@ -590,7 +598,11 @@ func (t *translator) ifaceCandidateReach(out []string, expr string, cand types.T
 			t.refuseReach(cand) // **T is not a case the walk bounds
 			return out
 		}
-		return t.reachOf(out, expr, cand, path, caps, union)
+		target := expr
+		if _, retagged := t.retagBox(cand); retagged {
+			target = fmt.Sprintf("gnoUnretag(%s)", expr)
+		}
+		return t.reachOf(out, target, cand, path, caps, union)
 	case *types.Struct:
 		adt := t.adtFor(cand)
 		if adt == "" {
@@ -601,7 +613,11 @@ func (t *translator) ifaceCandidateReach(out []string, expr string, cand types.T
 		t.boxDomain(name, adt)
 		return t.structValueReach(out, "unbox_"+name+"("+expr+")", cand, path, caps, union)
 	case *types.Slice, *types.Map:
-		return t.reachOf(out, expr, cand, path, caps, union)
+		target := expr
+		if _, retagged := t.retagBox(cand); retagged {
+			target = fmt.Sprintf("gnoUnretag(%s)", expr)
+		}
+		return t.reachOf(out, target, cand, path, caps, union)
 	case *types.Signature:
 		return out // function values are the escape model's (C45)
 	case *types.Basic:
@@ -748,7 +764,11 @@ func (t *translator) ifaceCandidateElemReach(expr string, cand types.Type, path 
 		t.boxDomain(name, adt)
 		return t.elemReach("unbox_"+name+"("+expr+")", cand, path)
 	case *types.Slice, *types.Map:
-		return t.elemReach(expr, cand, path)
+		target := expr
+		if _, retagged := t.retagBox(cand); retagged {
+			target = fmt.Sprintf("gnoUnretag(%s)", expr)
+		}
+		return t.elemReach(target, cand, path)
 	case *types.Signature:
 		return ""
 	case *types.Basic:

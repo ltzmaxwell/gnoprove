@@ -89,6 +89,9 @@ func (t *translator) index(x *gnolang.IndexExpr, pre *[]string, indent string) s
 		t.errorf(x.GetSpan(), "indexing %s is unsupported", describeIndexed(t.ti.at(x.X.GetSpan())))
 		return "0"
 	}
+	if t.safety {
+		*pre = append(*pre, fmt.Sprintf("%sassert 0 <= %s && %s < %s.slice_len // safety: index", indent, idx, idx, base))
+	}
 	return fmt.Sprintf("aloc(%s.slice_arr, %s.slice_off + %s).%s", base, base, idx, field)
 }
 
@@ -149,7 +152,13 @@ func (t *translator) reslice(x *gnolang.SliceExpr, pre *[]string, indent string)
 	// Viper's own subsequence. Sending it down the header path read the
 	// sequence as if it had an array and an offset.
 	if isStr {
+		if t.safety {
+			*pre = append(*pre, fmt.Sprintf("%sassert 0 <= %s && %s <= %s && %s <= |%s| // safety: index", indent, low, low, high, high, base))
+		}
 		return fmt.Sprintf("%s[%s..%s]", base, low, high)
+	}
+	if t.safety {
+		*pre = append(*pre, fmt.Sprintf("%sassert 0 <= %s && %s <= %s && %s <= %s.slice_cap // safety: index", indent, low, low, high, high, base))
 	}
 	tmp := t.fresh("Ref")
 	*pre = append(*pre,
@@ -1098,7 +1107,7 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 			return "0"
 		}
 	}
-	if (t.pure["chain_Coins_AmountOf"] || t.pure["validCoins"]) && t.ti != nil && isChainCoins(t.ti.at(call.Args[0].GetSpan())) {
+	if t.chainCoinsPureActive() && t.ti != nil && isChainCoinsOrCoinSlice(t.ti.at(call.Args[0].GetSpan())) {
 		t.errorf(call.GetSpan(), "mutating an element of chain.Coins via copy is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
 		return "0"
 	}
@@ -1214,12 +1223,91 @@ func (t *translator) globalSliceWF(dstExpr gnolang.Expr, dst, indent string) []s
 	return []string{fmt.Sprintf("%sinhale %s.slice_off >= 0 && 0 <= %s.slice_len && %s.slice_len <= %s.slice_cap", indent, dst, dst, dst, dst)}
 }
 
+// isUnaliasedAppendCoinsLocal reports whether arg is a local chain.Coins
+// variable declared inside t.curFD that is only initialized from nil/make(..., 0, ...),
+// self-updated via `x = append(x, ...)`, or returned — never aliased, resliced,
+// or passed to pure AmountOf/validCoins before append.
+func (t *translator) isUnaliasedAppendCoinsLocal(arg gnolang.Expr) bool {
+	nm, ok := arg.(*gnolang.NameExpr)
+	if !ok || t.curFD == nil || t.curFD.Body == nil || t.ti == nil {
+		return false
+	}
+	name := string(nm.Name)
+	if !t.locals[name] || t.ti.isGlobal(nm.GetSpan()) {
+		return false
+	}
+	if t.curFD.IsMethod && string(t.curFD.Recv.Name) == name {
+		return false
+	}
+	for _, p := range t.curFD.Type.Params {
+		if string(p.Name) == name {
+			return false
+		}
+	}
+	safe := true
+	gnolang.Transcribe(&gnolang.BlockStmt{Body: t.curFD.Body}, func(ns []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if !safe || stage != gnolang.TRANS_ENTER {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		id, ok := n.(*gnolang.NameExpr)
+		if !ok || string(id.Name) != name {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		if len(ns) == 0 {
+			safe = false
+			return n, gnolang.TRANS_CONTINUE
+		}
+		parent := ns[len(ns)-1]
+		switch p := parent.(type) {
+		case *gnolang.ValueDecl:
+			if len(p.Values) == 0 {
+				return n, gnolang.TRANS_CONTINUE
+			}
+		case *gnolang.ReturnStmt:
+			return n, gnolang.TRANS_CONTINUE
+		case *gnolang.AssignStmt:
+			if len(p.Lhs) == 1 && len(p.Rhs) == 1 && p.Lhs[0] == id {
+				switch r := p.Rhs[0].(type) {
+				case *gnolang.NameExpr:
+					if r.Name == "nil" {
+						return n, gnolang.TRANS_CONTINUE
+					}
+				case *gnolang.CallExpr:
+					if fn, ok := r.Func.(*gnolang.NameExpr); ok && (fn.Name == "make" || fn.Name == "append") {
+						return n, gnolang.TRANS_CONTINUE
+					}
+				}
+			}
+		case *gnolang.CallExpr:
+			if fn, ok := p.Func.(*gnolang.NameExpr); ok && fn.Name == "append" && len(p.Args) >= 1 && p.Args[0] == id {
+				if len(ns) >= 2 {
+					if as, ok := ns[len(ns)-2].(*gnolang.AssignStmt); ok && len(as.Lhs) == 1 && len(as.Rhs) == 1 && as.Rhs[0] == p {
+						if lhs, ok := as.Lhs[0].(*gnolang.NameExpr); ok && string(lhs.Name) == name {
+							return n, gnolang.TRANS_CONTINUE
+						}
+					}
+				}
+			}
+			if fn, ok := p.Func.(*gnolang.NameExpr); ok && (fn.Name == "len" || fn.Name == "cap") {
+				return n, gnolang.TRANS_CONTINUE
+			}
+		}
+		safe = false
+		return n, gnolang.TRANS_CONTINUE
+	})
+	return safe
+}
+
 // appendSlice translates append(s, x). Gno's append either writes into the
 // slice's spare capacity or moves the elements to fresh storage, and which
 // one it did is observable only through another slice over the same backing
 // array. The helper consumes the whole range up to the capacity, so no such
 // slice can exist and the two cases cannot be told apart.
 func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent string) string {
+	if t.chainCoinsPureActive() && t.ti != nil && len(call.Args) >= 1 && isChainCoinsOrCoinSlice(t.ti.at(call.Args[0].GetSpan())) && !t.isUnaliasedAppendCoinsLocal(call.Args[0]) {
+		t.errorf(call.GetSpan(), "appending to an aliased or existing chain.Coins slice is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
+		return "0"
+	}
 	defer t.snapOperands(call.Args, pre, indent)()
 	if call.Varg {
 		if len(call.Args) != 2 {

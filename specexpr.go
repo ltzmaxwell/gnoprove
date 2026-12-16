@@ -599,9 +599,9 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 		}
 		if lt != nil && rt != nil && !lNil && !rNil && !isUntypedNil(lt) && !isUntypedNil(rt) {
 			li, ri := types.IsInterface(nonNil(lt)), types.IsInterface(nonNil(rt))
-			if li && !ri && s.t.viperOf(rt) != "Ref" {
+			if li && !ri {
 				right = s.t.box(right, rt)
-			} else if ri && !li && s.t.viperOf(lt) != "Ref" {
+			} else if ri && !li {
 				left = s.t.box(left, lt)
 			}
 			if (li || ri) && (s.t.specWrap || (!li && s.t.eqModeled(lt)) || (!ri && s.t.eqModeled(rt))) {

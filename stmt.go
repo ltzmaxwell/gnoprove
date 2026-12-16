@@ -760,6 +760,12 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 						}
 						if cell := t.resultCell(fd, i); cell != "" {
 							fmt.Fprintf(&b, "%s%s := %s\n", indent, cell, t.resultName(fd, i))
+						} else if key, cell := t.resultStructCell(fd, i); key != "" {
+							writes, ok := t.storeFields(x, "returning into addressed named struct result "+key, cell, key, t.resultName(fd, i), indent)
+							if !ok {
+								return ""
+							}
+							writeAll(&b, writes)
 						}
 					}
 					t.flushReturnGhosts(&b, indent)

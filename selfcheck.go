@@ -222,6 +222,9 @@ func selfCheck(vpr string) []string {
 	if got := pureFuncPrecondCycle(vpr); len(got) > 0 {
 		out = append(out, "pure function recurses via its precondition: "+strings.Join(got, ", "))
 	}
+	if got := badTriggerTernary(vpr); len(got) > 0 {
+		out = append(out, "quantifier trigger contains a conditional (? :), which Viper rejects: "+strings.Join(got, ", "))
+	}
 	if got := undeclaredFields(vpr); len(got) > 0 {
 		out = append(out, "reads fields the file never declares: "+strings.Join(got, ", "))
 	}
@@ -985,6 +988,48 @@ func contractNames(line string, global map[string]bool) []string {
 }
 
 var reUntypedDecl = regexp.MustCompile(`(?m)^\s*var\s+(\w+):\s*$`)
+
+// badTriggerTernary catches Viper quantifier triggers `{ ... }` after `::`
+// containing a conditional ternary `? :` expression, which Silicon rejects as
+// an invalid trigger.
+func badTriggerTernary(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	var out []string
+	seen := map[string]bool{}
+	for i := 0; i+1 < len(src); i++ {
+		if src[i] != ':' || src[i+1] != ':' {
+			continue
+		}
+		p := i + 2
+		for p < len(src) && (src[p] == ' ' || src[p] == '\t' || src[p] == '\n' || src[p] == '\r') {
+			p++
+		}
+		if p >= len(src) || src[p] != '{' {
+			continue
+		}
+		depth := 1
+		q := p + 1
+		for q < len(src) && depth > 0 {
+			switch src[q] {
+			case '{':
+				depth++
+			case '}':
+				depth--
+			}
+			q++
+		}
+		if depth != 0 {
+			continue
+		}
+		trig := strings.TrimSpace(src[p+1 : q-1])
+		if strings.Contains(trig, "?") && !seen[trig] {
+			seen[trig] = true
+			out = append(out, trig)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
 
 // untypedDecls names a `var x:` with nothing after the colon: a name whose
 // type the translator never learned, which costs the whole file.
