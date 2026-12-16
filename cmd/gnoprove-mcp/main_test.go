@@ -257,3 +257,92 @@ func TestBlindR8_MCPSecurityHardening(t *testing.T) {
 		t.Errorf("unexpected readFileTail result: len=%d, tail=%q", len(tail), string(tail))
 	}
 }
+
+func TestBlindR9_MCPSecurityHardening(t *testing.T) {
+	// F-06: env keys must strictly match ^[A-Za-z_][A-Za-z0-9_]*$ (rejects '=' smuggling, whitespace, control chars).
+	for _, k := range []string{
+		"PATH=/usr/bin:/bin",
+		"BASH_ENV=/tmp/evil",
+		"FOO BAR",
+		"1INVALID",
+		"A\nB",
+		"A=B",
+		"",
+	} {
+		if err := validateExtraEnv(map[string]string{k: "val"}, true); err == nil {
+			t.Errorf("F-06: validateExtraEnv allowed malformed/smuggled key %q", k)
+		}
+	}
+	if err := validateExtraEnv(map[string]string{"FOO": "a\x00b"}, false); err == nil {
+		t.Errorf("F-06: validateExtraEnv allowed NUL byte in env value")
+	}
+
+	// F-07: backslash-newline continuation, ANSI-C $'...' / $"..." quoting, unterminated quotes, and env -S.
+	allow := []string{"echo"}
+	deny := []string{"printf"}
+	f07Cases := []struct {
+		cmd          string
+		enforceAllow bool
+	}{
+		{"echo $\\\n(printf sub_ok)", true},
+		{"echo $'\\'' ; printf ansi_ok ; echo $'\\''", true},
+		{`echo $"hello"`, true},
+		{"pri\\\nntf deny_bypass_newline", false},
+		{"echo a\nprintf b", false},
+		{"echo a\rprintf b", false},
+		{"echo 'unterminated", false},
+		{"env -S 'printf hi'", false},
+		{"env --split-string='printf hi'", false},
+		{"env -iS 'printf hi'", false},
+	}
+	for _, tc := range f07Cases {
+		if err := checkCommandPolicyStrict(tc.cmd, allow, tc.enforceAllow, deny); err == nil {
+			t.Errorf("F-07: checkCommandPolicyStrict failed to block %q (enforceAllow=%v)", tc.cmd, tc.enforceAllow)
+		}
+	}
+
+	// F-08: validateInitSpecOut rejects symlinked directory escape and dangling symlinks.
+	repo := t.TempDir()
+	outside := t.TempDir()
+	escapeLink := filepath.Join(repo, "escape_dir")
+	if err := os.Symlink(outside, escapeLink); err != nil {
+		t.Fatal(err)
+	}
+	dangling := filepath.Join(repo, "dangling.spec.gno")
+	if err := os.Symlink(filepath.Join(outside, "arbitrary.txt"), dangling); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateInitSpecOut(repo, filepath.Join("escape_dir", "out.spec.gno")); err == nil {
+		t.Errorf("F-08: validateInitSpecOut allowed write through symlinked dir outside repo")
+	}
+	if err := validateInitSpecOut(repo, filepath.Join("escape_dir", "newsub", "out.spec.gno")); err == nil {
+		t.Errorf("F-08: validateInitSpecOut allowed nested write through symlinked dir outside repo")
+	}
+	if err := validateInitSpecOut(repo, "dangling.spec.gno"); err == nil {
+		t.Errorf("F-08: validateInitSpecOut allowed write through dangling symlink")
+	}
+	if err := validateInitSpecOut(repo, filepath.Join("sub", "fresh.spec.gno")); err != nil {
+		t.Errorf("F-08: validateInitSpecOut rejected valid nested new file inside repo: %v", err)
+	}
+
+	// F-09: extra_args rejects disabling security flags, -gate, -z3, and path traversal in -spec/-speclib.
+	for _, bad := range [][]string{
+		{"-strict-ai=false"},
+		{"-vacuity=false"},
+		{"-verify=0"},
+		{"-audit=false"},
+		{"-check-overflow=false"},
+		{"-gate"},
+		{"-z3", "/tmp/custom_z3"},
+		{"-spec", "../outside.spec.gno"},
+		{"-speclib", "/etc"},
+		{"-spec", "escape_dir/x.spec.gno"},
+	} {
+		if err := validateVerifyExtraArgsInRepo(repo, bad); err == nil {
+			t.Errorf("F-09: validateVerifyExtraArgsInRepo allowed %v", bad)
+		}
+	}
+	if err := validateVerifyExtraArgsInRepo(repo, []string{"-strict-ai=true", "-vacuity=true", "-spec", "ok.spec.gno"}); err != nil {
+		t.Errorf("F-09: validateVerifyExtraArgsInRepo rejected safe args: %v", err)
+	}
+}

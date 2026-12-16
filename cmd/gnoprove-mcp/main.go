@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -244,10 +245,15 @@ func isRootOrHomeTarget(arg string) bool {
 }
 
 // checkShellMeta rejects shell obfuscation/execution constructs that bypass
-// static command policy analysis: command/process substitution (`$(...)`,
-// backticks, `<(...)`, `>(...)`), and under enforceAllow also redirections
-// (`>`, `<`) and parameter expansions (`$VAR`, `${VAR}`).
+// static command policy analysis: newlines/CRs (prevents backslash-newline
+// line-continuation splits like `$\n(...)` or `pri\\\nntf`), ANSI-C/locale
+// quoting (`$'...'`, `$"..."`), command/process substitution (`$(...)`,
+// backticks, `<(...)`, `>(...)`), unterminated quotes, and under enforceAllow
+// also redirections (`>`, `<`) and parameter expansions (`$VAR`, `${VAR}`).
 func checkShellMeta(command string, enforceAllow bool) error {
+	if strings.ContainsAny(command, "\n\r\x00") {
+		return fmt.Errorf("blocked by host permission policy (multiline/control characters disallowed in shell command)")
+	}
 	inSingle, inDouble := false, false
 	for i := 0; i < len(command); i++ {
 		c := command[i]
@@ -274,6 +280,9 @@ func checkShellMeta(command string, enforceAllow bool) error {
 		}
 		if c == '$' && i+1 < len(command) {
 			next := command[i+1]
+			if !inDouble && (next == '\'' || next == '"') {
+				return fmt.Errorf("blocked by host permission policy (ANSI-C/locale quoting $'/$\" disallowed)")
+			}
 			if next == '(' {
 				return fmt.Errorf("blocked by host permission policy (command substitution $())")
 			}
@@ -290,6 +299,9 @@ func checkShellMeta(command string, enforceAllow bool) error {
 			}
 		}
 	}
+	if inSingle || inDouble {
+		return fmt.Errorf("blocked by host permission policy (unterminated shell quote)")
+	}
 	return nil
 }
 
@@ -297,7 +309,7 @@ func checkShellMeta(command string, enforceAllow bool) error {
 func wrapperConsumesArg(wrapper, flag string) bool {
 	switch wrapper {
 	case "env":
-		return flag == "-u" || flag == "--unset" || flag == "-C" || flag == "--chdir" || flag == "-S" || flag == "--split-string"
+		return flag == "-u" || flag == "--unset" || flag == "-C" || flag == "--chdir"
 	case "xargs":
 		return flag == "-I" || flag == "-L" || flag == "-n" || flag == "-P" || flag == "-s" || flag == "-E" || flag == "-d" || flag == "-a" || flag == "-J"
 	case "nice":
@@ -341,6 +353,9 @@ func checkSegmentSafety(words []string) error {
 					break
 				}
 				if strings.HasPrefix(fw, "-") && len(fw) > 1 {
+					if base == "env" && (fw == "-S" || strings.HasPrefix(fw, "-S") || fw == "--split-string" || strings.HasPrefix(fw, "--split-string=") || (!strings.HasPrefix(fw, "--") && strings.Contains(fw, "S"))) {
+						return fmt.Errorf("blocked by host permission policy (env -S/--split-string disallowed)")
+					}
 					idx++
 					if wrapperConsumesArg(base, fw) && idx < len(words) {
 						idx++
@@ -510,6 +525,8 @@ func checkCommandPolicyStrict(command string, allowPatterns []string, enforceAll
 
 // validateExtraEnv blocks caller-supplied environment overrides that hijack
 // shell startup, dynamic linkers, or binary lookup.
+var validEnvKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
 func validateExtraEnv(env map[string]string, enforceAllow bool) error {
 	blocked := map[string]bool{
 		"HOME":                  true,
@@ -527,8 +544,14 @@ func validateExtraEnv(env map[string]string, enforceAllow bool) error {
 		"BASHOPTS":              true,
 		"ZDOTDIR":               true,
 	}
-	for k := range env {
-		up := strings.ToUpper(strings.TrimSpace(k))
+	for k, v := range env {
+		if !validEnvKeyRe.MatchString(k) {
+			return fmt.Errorf("blocked by host permission policy (invalid env key %q)", k)
+		}
+		if strings.ContainsRune(v, 0) {
+			return fmt.Errorf("blocked by host permission policy (NUL byte in env value for %q)", k)
+		}
+		up := strings.ToUpper(k)
 		if blocked[up] || strings.HasPrefix(up, "BASH_FUNC_") {
 			return fmt.Errorf("blocked by host permission policy (disallowed env override %q)", k)
 		}
@@ -540,72 +563,176 @@ func validateExtraEnv(env map[string]string, enforceAllow bool) error {
 }
 
 // validateVerifyExtraArgs restricts gnoprove_verify's extra_args to safe
-// verification/diagnostic flags so mode-switching or file-writing flags
-// (`-init`, `-init-spec`, `-o`, `-cert`, `-report-md`, `-repro-run`, etc.)
-// cannot be smuggled through extra_args.
+// verification/diagnostic flags so mode-switching, file-writing, binary-running
+// (`-z3`), gate-weakening (`-gate`), or security-disabling (`-strict-ai=false`,
+// `-vacuity=false`, `-verify=false`, `-audit=false`) flags cannot be smuggled.
 func validateVerifyExtraArgs(extra []string) error {
+	return validateVerifyExtraArgsInRepo("", extra)
+}
+
+func validateVerifyExtraArgsInRepo(repoDir string, extra []string) error {
 	boolFlags := map[string]bool{
-		"-verify": true, "-vacuity": true, "-gate": true, "-strict-ai": true,
+		"-verify": true, "-vacuity": true, "-strict-ai": true,
 		"-audit": true, "-check-overflow": true, "-output-json": true, "-sarif": true,
 		"-auto-fold": true, "-auto-frame": true, "-warm": true, "-incremental": true,
 		"-isolate-methods": true, "-no-cache": true, "-counterexample": true,
 		"-safety": true, "-partial": true, "-v": true, "-quiet": true, "-explain": true,
 		"-measures": true, "-premises": true, "-repro": true,
 	}
+	securityBoolFlags := map[string]bool{
+		"-verify": true, "-vacuity": true, "-strict-ai": true,
+		"-audit": true, "-check-overflow": true,
+	}
 	valFlags := map[string]bool{
 		"-func": true, "-backend": true, "-timeout": true, "-speclib": true,
-		"-z3": true, "-spec": true, "-realms": true,
+		"-spec": true, "-realms": true,
+	}
+	pathValFlags := map[string]bool{
+		"-spec": true, "-speclib": true, "-realms": true,
 	}
 	for i := 0; i < len(extra); i++ {
 		arg := strings.TrimSpace(extra[i])
 		if arg == "" {
 			continue
 		}
-		flagName, _, hasEq := strings.Cut(arg, "=")
+		flagName, eqVal, hasEq := strings.Cut(arg, "=")
 		if strings.HasPrefix(flagName, "--") {
 			flagName = flagName[1:]
 		}
 		if boolFlags[flagName] {
+			if hasEq && securityBoolFlags[flagName] {
+				low := strings.ToLower(strings.TrimSpace(eqVal))
+				if low != "true" && low != "1" && low != "t" {
+					return fmt.Errorf("disallowed flag value in extra_args: %q (cannot disable security flag %s)", arg, flagName)
+				}
+			}
 			continue
 		}
 		if valFlags[flagName] {
+			val := eqVal
 			if !hasEq {
 				if i+1 >= len(extra) {
 					return fmt.Errorf("extra_args flag %q missing value", arg)
 				}
 				i++
+				val = extra[i]
+			}
+			if pathValFlags[flagName] {
+				parts := []string{val}
+				if flagName == "-spec" {
+					parts = strings.Split(val, ",")
+				}
+				for _, p := range parts {
+					p = strings.TrimSpace(p)
+					if p == "" {
+						continue
+					}
+					if err := checkConfinedPath(repoDir, p); err != nil {
+						return fmt.Errorf("disallowed path for %s in extra_args: %v", flagName, err)
+					}
+				}
 			}
 			continue
 		}
-		return fmt.Errorf("disallowed flag in extra_args: %q (mode-switching and file-writing flags are not permitted)", arg)
+		return fmt.Errorf("disallowed flag in extra_args: %q (mode-switching, file-writing, and gate-weakening flags are not permitted)", arg)
 	}
 	return nil
 }
 
+// resolvePathInRepo resolves symlinks on the deepest existing ancestor of
+// absTarget and confirms the resolved path remains inside realRepo.
+func resolvePathInRepo(repoDir, p string) (absTarget, realTarget string, err error) {
+	if strings.ContainsRune(p, 0) {
+		return "", "", fmt.Errorf("NUL byte in path")
+	}
+	absRepo, err := filepath.Abs(repoDir)
+	if err != nil {
+		return "", "", err
+	}
+	realRepo, err := filepath.EvalSymlinks(absRepo)
+	if err != nil {
+		return "", "", err
+	}
+	target := p
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(absRepo, target)
+	}
+	absTarget, err = filepath.Abs(target)
+	if err != nil {
+		return "", "", err
+	}
+	// Walk upward to the deepest existing ancestor so symlinks anywhere in the
+	// parent chain (even when leaf directories do not exist yet) are resolved.
+	cur := absTarget
+	var tail []string
+	for {
+		if _, lerr := os.Lstat(cur); lerr == nil {
+			break
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		tail = append([]string{filepath.Base(cur)}, tail...)
+		cur = parent
+	}
+	resolvedAncestor, err := filepath.EvalSymlinks(cur)
+	if err != nil {
+		// If cur itself is a dangling symlink, EvalSymlinks fails with ENOENT;
+		// resolve its parent instead so symlink containment is still checked.
+		parent := filepath.Dir(cur)
+		rp, perr := filepath.EvalSymlinks(parent)
+		if perr != nil {
+			return "", "", err
+		}
+		resolvedAncestor = filepath.Join(rp, filepath.Base(cur))
+	}
+	realTarget = filepath.Join(append([]string{resolvedAncestor}, tail...)...)
+	rel, err := filepath.Rel(realRepo, realTarget)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", "", fmt.Errorf("path escapes repository root: %q", p)
+	}
+	return absTarget, realTarget, nil
+}
+
+func checkConfinedPath(repoDir, p string) error {
+	clean := filepath.Clean(p)
+	if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("path traversal disallowed: %q", p)
+	}
+	if repoDir == "" {
+		if filepath.IsAbs(p) {
+			return fmt.Errorf("absolute path disallowed: %q", p)
+		}
+		return nil
+	}
+	_, _, err := resolvePathInRepo(repoDir, p)
+	return err
+}
+
 // validateInitSpecOut constrains gnoprove_init_spec's out path to a new
-// `.spec.gno` file inside repoDir, preventing path traversal or silent overwrites.
+// `.spec.gno` file inside repoDir (after symlink resolution), preventing
+// directory/dangling-symlink escapes or overwrites.
 func validateInitSpecOut(repoDir, out string) error {
 	if !strings.HasSuffix(out, ".spec.gno") {
 		return fmt.Errorf("gnoprove_init_spec out path must end in .spec.gno: %q", out)
 	}
-	absRepo, err := filepath.Abs(repoDir)
+	absTarget, realTarget, err := resolvePathInRepo(repoDir, out)
 	if err != nil {
+		return fmt.Errorf("gnoprove_init_spec out %v", err)
+	}
+	if !strings.HasSuffix(realTarget, ".spec.gno") {
+		return fmt.Errorf("gnoprove_init_spec resolved out path must end in .spec.gno: %q", out)
+	}
+	if _, err := os.Lstat(absTarget); err == nil {
+		return fmt.Errorf("gnoprove_init_spec refuses to overwrite existing file or symlink: %q", out)
+	} else if !os.IsNotExist(err) {
 		return err
 	}
-	target := out
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(absRepo, target)
-	}
-	absTarget, err := filepath.Abs(target)
-	if err != nil {
+	if _, err := os.Lstat(realTarget); err == nil {
+		return fmt.Errorf("gnoprove_init_spec refuses to overwrite existing file or symlink: %q", out)
+	} else if !os.IsNotExist(err) {
 		return err
-	}
-	rel, err := filepath.Rel(absRepo, absTarget)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("gnoprove_init_spec out path escapes repository root: %q", out)
-	}
-	if _, err := os.Stat(absTarget); err == nil {
-		return fmt.Errorf("gnoprove_init_spec refuses to overwrite existing file: %q", out)
 	}
 	return nil
 }
@@ -875,7 +1002,7 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if strings.HasPrefix(strings.TrimSpace(args.Input), "-") {
 			return errResult("invalid input path: cannot start with '-'")
 		}
-		if err := validateVerifyExtraArgs(args.ExtraArgs); err != nil {
+		if err := validateVerifyExtraArgsInRepo(repoDir, args.ExtraArgs); err != nil {
 			return errResult(err.Error())
 		}
 		timeout := 600 * time.Second
@@ -889,7 +1016,10 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if out, code, err := execCmd(repoDir, nil, 120*time.Second, "go", "build", "-o", binPath, "."); err != nil || code != 0 {
 			return errResult(fmt.Sprintf("go build failed (exit %d): %s", code, out))
 		}
+		// Place extra_args BEFORE structured flags so structured security flags
+		// (`-verify`, `-vacuity`, `-strict-ai`, `-check-overflow`) always win.
 		var flags []string
+		flags = append(flags, args.ExtraArgs...)
 		if args.Config != "" {
 			flags = append(flags, "-config", args.Config)
 		}
@@ -934,7 +1064,6 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if args.Z3Dir != "" {
 			flags = append(flags, "-z3", args.Z3Dir)
 		}
-		flags = append(flags, args.ExtraArgs...)
 		if args.Config == "" {
 			flags = append(flags, "--", args.Input)
 		}
