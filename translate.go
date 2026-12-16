@@ -2399,19 +2399,20 @@ func (t *translator) addressOf(x *gnolang.RefExpr, pre *[]string, indent string)
 	if addr, ok := t.locationOf(x.X, pre, indent); ok {
 		if t.refEsc[x] != "" {
 			if nm, isName := x.X.(*gnolang.NameExpr); isName {
-				t.refEscaped(x, t.cellLocs(string(nm.Name)))
+				t.refEscapedTyped(x, t.cellLocsTyped(string(nm.Name), t.ti.at(x.X.GetSpan())))
 			} else if sel, isSel := x.X.(*gnolang.SelectorExpr); isSel {
-				var locs []string
+				var locs []escLoc
 				if cell := t.cellOf(sel); cell != "" {
-					locs = append(locs, addr+"."+cell)
+					locs = append(locs, escLoc{loc: addr + "." + cell, typ: t.ti.at(x.X.GetSpan())})
 				} else if key := t.refStructOf(sel); key != "" {
 					owner := t.heapOwner(key)
+					t.heapFieldsFor(owner, t.structType[key], noSpan)
 					for _, f := range t.fields[owner] {
-						locs = append(locs, addr+"."+owner+"_"+f.name)
+						locs = append(locs, escLoc{loc: addr + "." + owner + "_" + f.name, typ: f.goTyp})
 					}
 				}
 				if len(locs) > 0 {
-					t.refEscaped(x, locs)
+					t.refEscapedTyped(x, locs)
 				}
 			}
 		}

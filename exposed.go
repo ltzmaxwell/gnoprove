@@ -355,17 +355,31 @@ func (t *translator) litEscaped(x *gnolang.FuncLitExpr, obj string, reads []stri
 	}
 }
 
+type escLoc struct {
+	loc string
+	typ types.Type
+}
+
 // refEscaped notes &x (or &b.f) leaving the frame: x's slot is forgotten at
 // every re-entry point. loc is the cell's location.
 func (t *translator) refEscaped(x *gnolang.RefExpr, locs []string) {
+	typed := make([]escLoc, 0, len(locs))
+	typ := t.ti.at(x.X.GetSpan())
+	for _, l := range locs {
+		typed = append(typed, escLoc{loc: l, typ: typ})
+	}
+	t.refEscapedTyped(x, typed)
+}
+
+func (t *translator) refEscapedTyped(x *gnolang.RefExpr, locs []escLoc) {
 	why := t.refEsc[x]
 	nm := refRootName(x.X)
 	if why == "" || nm == nil {
 		return
 	}
-	for _, l := range locs {
-		if !slices.ContainsFunc(t.escCells, func(c escCell) bool { return c.loc == l }) {
-			t.escCells = append(t.escCells, escCell{loc: l, gno: string(nm.Name), why: why, typ: t.ti.at(x.X.GetSpan())})
+	for _, el := range locs {
+		if !slices.ContainsFunc(t.escCells, func(c escCell) bool { return c.loc == el.loc }) {
+			t.escCells = append(t.escCells, escCell{loc: el.loc, gno: string(nm.Name), why: why, typ: el.typ})
 		}
 	}
 	t.noteExposed(fmt.Sprintf("%s (its address, taken at %s:%d, %s)", exprSrc(x.X), t.ti.self, x.GetSpan().Pos.Line, why))
@@ -439,13 +453,22 @@ func (t *translator) reentryCall(name string, call *gnolang.CallExpr) bool {
 // cellLocs are the locations of the local name's slot when it lives in a
 // cell or a box: what a holder of its address, or of a closure, can write.
 func (t *translator) cellLocs(name string) []string {
+	typed := t.cellLocsTyped(name, nil)
+	out := make([]string, 0, len(typed))
+	for _, el := range typed {
+		out = append(out, el.loc)
+	}
+	return out
+}
+
+func (t *translator) cellLocsTyped(name string, wholeTyp types.Type) []escLoc {
 	if r, ok := t.rename[name]; ok && strings.Contains(r, ".") {
 		if _, boxed := t.boxedStruct[name]; !boxed {
-			return []string{r} // a capture of the enclosing literal: its cell
+			return []escLoc{{loc: r, typ: wholeTyp}} // a capture of the enclosing literal: its cell
 		}
 	}
 	if cell, ok := t.boxed[name]; ok {
-		return []string{t.cellName(name) + "." + cell}
+		return []escLoc{{loc: t.cellName(name) + "." + cell, typ: wholeTyp}}
 	}
 	if key, ok := t.boxedStruct[name]; ok {
 		base := t.cellName(name)
@@ -454,9 +477,9 @@ func (t *translator) cellLocs(name string) []string {
 		}
 		owner := t.heapOwner(key)
 		t.heapFieldsFor(owner, t.structType[key], noSpan)
-		var out []string
+		var out []escLoc
 		for _, f := range t.fields[key] {
-			out = append(out, base+"."+owner+"_"+f.name)
+			out = append(out, escLoc{loc: base + "." + owner + "_" + f.name, typ: f.goTyp})
 		}
 		return out
 	}

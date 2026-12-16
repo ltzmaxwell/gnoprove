@@ -127,10 +127,10 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 					if aliasName != canon {
 						// Local import alias (e.g. `errors "gno.land/p/demo/evil/other"`):
 						// resolve to canonical contract if present, and NEVER let the local
-						// alias hijack a contract/declaration owned by another package.
+						// alias hijack a contracted declaration owned by another package.
 						if t.declared[canon] && !t.noContract[canon] {
 							name = canon
-						} else if t.declared[aliasName] {
+						} else if t.declared[aliasName] && !t.noContract[aliasName] {
 							name = canon
 						}
 					} else if t.declared[canon] && !t.noContract[canon] {

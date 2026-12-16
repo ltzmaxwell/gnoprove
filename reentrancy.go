@@ -988,6 +988,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 						fk := owner + "_" + f.name
 						loc := expr + "." + fk
 						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) {
+							t.heapFieldsFor(owner, st, noSpan)
 							addLoc(loc)
 						}
 						if f.goTyp != nil {
