@@ -696,7 +696,8 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   ranges over the keys held on entry; over any other tree (avl/ledger)
   the element is `bal(t, k)`, with no guard, and the body must name it; over a
   slice it is `view(s)[k]` guarded by `0 <= k && k < len(view(s))` (and `old(x)`
-  is `old(view(s))[k]`); over an array `a[k]` guarded by `0 <= k && k < N`.
+  is `old(view(s))[k]`), which reads the elements and grants nothing, so the
+  contract says `readsAll(s)` or `ownsAll(s)` before it; over an array `a[k]` guarded by `0 <= k && k < N`.
   `where W` joins the guard (alone it is `W ==>`). A body that is itself a
   `for each` makes one quantifier over both keys, triggered on both terms:
   `for each i, x in s: for each j, y in s where i < j: x != y` says the

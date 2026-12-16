@@ -518,24 +518,15 @@ func (s *specTrans) quantifier(q quantified) string {
 			return s.fail("%s over %s has no term that can trigger it; write one as {term}", kind, strings.Join(names, ", "))
 		}
 	}
+	// No permission is added for the elements a for each reads: a share beside
+	// the author's ownsAll sums past whole, so only an empty slice would do.
 	var parts []string
-	var elemPerms []string
-	seen := map[string]bool{}
 	for _, trig := range triggers {
 		var terms []string
 		trigTrans := &specTrans{t: s.t, sc: inner.sc, fd: s.fd, inTrigger: true, inBody: s.inBody}
 		for _, term := range splitArgs(trig) {
 			text := trigTrans.text(term)
 			terms = append(terms, text)
-			// A for each over a slice reads view(coll)[key], which needs the
-			// element permission view's own requires names. The clause grants it
-			// here, or the quantifier is not well-formed.
-			if m := sliceViewRe.FindStringSubmatch(text); m != nil && slices.Contains(names, m[3]) && !seen[m[2]] {
-				seen[m[2]] = true
-				k := s.t.bound()
-				elemPerms = append(elemPerms, fmt.Sprintf("(forall %s: Int :: { aloc(%s.slice_arr, %s) } %s.slice_off <= %s && %s < %s.slice_off + %s.slice_len ==> acc(aloc(%s.slice_arr, %s).elem_%s, 1/4))",
-					k, m[2], k, m[2], k, k, m[2], m[2], m[2], k, m[1]))
-			}
 		}
 		if trigTrans.err != "" && s.err == "" {
 			s.err = trigTrans.err
@@ -550,17 +541,8 @@ func (s *specTrans) quantifier(q quantified) string {
 	if len(parts) > 0 {
 		trigger = strings.Join(parts, " ") + " "
 	}
-	res := fmt.Sprintf("(%s %s :: %s%s)", q.kind, strings.Join(vars, ", "), trigger, out)
-	if len(elemPerms) > 0 {
-		res = strings.Join(elemPerms, " && ") + " && " + res
-	}
-	return res
+	return fmt.Sprintf("(%s %s :: %s%s)", q.kind, strings.Join(vars, ", "), trigger, out)
 }
-
-// sliceViewRe reads the desugared trigger of a for each over a slice:
-// view<T>(coll)[key]. The element permission view<T> requires is granted by
-// the clause itself, so quantifier emits it beside the value quantifier.
-var sliceViewRe = regexp.MustCompile(`^view(Int|Bool|Str|Ref)\(([A-Za-z_][A-Za-z0-9_.]*)\)\[([A-Za-z_][A-Za-z0-9_]*)\]$`)
 
 // splitTriggers peels any {...} groups from the front of a quantifier body.
 func splitTriggers(body string) ([]string, string) {
