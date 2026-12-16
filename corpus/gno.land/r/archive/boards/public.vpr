@@ -328,23 +328,23 @@ method avl_NewTree() returns (res0: Ref)
 method avl_Tree_Get(t: Ref, key: Seq[Int]) returns (res0: Ref)
   requires acc(Tree(t), 1/4)
   ensures acc(Tree(t), 1/4)
-  ensures res0 == treeStored(t, key)
+  ensures (res0 == treeStored(t, key))
 
 // Set takes no nil: a nil stored would be held (Has) yet read back as absent.
 method avl_Tree_Set_g(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(Tree(t))
   requires value != null
   ensures acc(Tree(t))
-  ensures treeStored(t, key) == old(value)
-  ensures (forall k: Seq[Int] :: {treeStored(t, k)} (k != key ==> treeStored(t, k) == old(treeStored(t, k))))
+  ensures (treeStored(t, key) == old(value))
+  ensures (forall k: Seq[Int] :: {treeStored(t, k)} (k != key ==> (treeStored(t, k) == old(treeStored(t, k)))))
   ensures res0 == (old(treeStored(t, key)) != null)
 
 method avl_Tree_Remove(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(Tree(t))
   ensures acc(Tree(t))
   ensures treeStored(t, key) == null
-  ensures (forall k: Seq[Int] :: {treeStored(t, k)} (k != key ==> treeStored(t, k) == old(treeStored(t, k))))
-  ensures result0 == old(treeStored(t, key)) && result1 == (old(treeStored(t, key)) != null)
+  ensures (forall k: Seq[Int] :: {treeStored(t, k)} (k != key ==> (treeStored(t, k) == old(treeStored(t, k)))))
+  ensures (result0 == old(treeStored(t, key))) && result1 == (old(treeStored(t, key)) != null)
 
 method avl_Tree_Has(t: Ref, key: Seq[Int]) returns (res0: Bool)
   requires acc(Tree(t), 1/4)

@@ -320,24 +320,24 @@ method bptree_NewBPTree32() returns (res0: Ref)
 
 function bptree_BPTree_Get(t: Ref, key: Seq[Int]): Ref
   requires acc(BTree(t), wildcard)
-  ensures result == bstored(t, key)
+  ensures (result == bstored(t, key))
 
 method bptree_BPTree_Set_g(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(BTree(t))
   requires value != null
   ensures acc(BTree(t))
-  ensures bstored(t, key) == value && bkeyOf(t, value) == key
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
-  ensures (forall v: Ref :: {bkeyOf(t, v)} (v != value ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
+  ensures (bstored(t, key) == value) && bkeyOf(t, value) == key
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
+  ensures (forall v: Ref :: {bkeyOf(t, v)} (!((v == value)) ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
   ensures res0 == (old(bstored(t, key)) != null)
 
 method bptree_BPTree_Remove(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(BTree(t))
   ensures acc(BTree(t))
   ensures bstored(t, key) == null
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
   ensures (forall v: Ref :: {bkeyOf(t, v)} bkeyOf(t, v) == old(bkeyOf(t, v)))
-  ensures result0 == old(bstored(t, key)) && result1 == (old(bstored(t, key)) != null)
+  ensures (result0 == old(bstored(t, key))) && result1 == (old(bstored(t, key)) != null)
 
 function bptree_BPTree_Has(t: Ref, key: Seq[Int]): Bool
   requires acc(BTree(t), wildcard)

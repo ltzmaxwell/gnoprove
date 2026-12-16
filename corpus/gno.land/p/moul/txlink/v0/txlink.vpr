@@ -496,24 +496,24 @@ function strLit_8a59123d05a2bb9b(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
+  function opqP_opq_l31(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l31(sk, i) } opqP_opq_l31(sk, i) >= none }
   function opqP_opq_l37(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l37(sk, i) } opqP_opq_l37(sk, i) >= none }
-  function opqP_opq_l43(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l43(sk, i) } opqP_opq_l43(sk, i) >= none }
-  function opqP_opq_l53(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l53(sk, i) } opqP_opq_l53(sk, i) >= none }
+  function opqP_opq_l47(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l47(sk, i) } opqP_opq_l47(sk, i) >= none }
+  function opqP_opq_l69(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l69(sk, i) } opqP_opq_l69(sk, i) >= none }
   function opqP_opq_l75(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l75(sk, i) } opqP_opq_l75(sk, i) >= none }
-  function opqP_opq_l81(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l81(sk, i) } opqP_opq_l81(sk, i) >= none }
-  function opqP_opq_l97(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l97(sk, i) } opqP_opq_l97(sk, i) >= none }
-  function opqP_opq_l106(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l106(sk, i) } opqP_opq_l106(sk, i) >= none }
-  function opqP_opq_l130(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l130(sk, i) } opqP_opq_l130(sk, i) >= none }
-  function opqP_opq_l143(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l143(sk, i) } opqP_opq_l143(sk, i) >= none }
+  function opqP_opq_l91(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l91(sk, i) } opqP_opq_l91(sk, i) >= none }
+  function opqP_opq_l100(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l100(sk, i) } opqP_opq_l100(sk, i) >= none }
+  function opqP_opq_l124(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l124(sk, i) } opqP_opq_l124(sk, i) >= none }
+  function opqP_opq_l137(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l137(sk, i) } opqP_opq_l137(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -591,92 +591,123 @@ method TxBuilder_URL(b: Ref) returns (res0: Seq[Int])
   ensures (b != null && b.TxBuilder_fn == Seq[Int]() ==> res0 == Seq[Int]())
 {
   var args: Ref
-  var tmp58: Ref
-  var tmp59: Ref
-  var tmp60: Seq[Int]
-  var tmp61: Ref
-  var tmp62: Ref
+  var tmp52: Ref
+  var tmp53: Ref
+  var tmp54: Seq[Int]
+  var tmp55: Ref
+  var tmp56: Ref
+  var held57: Perm
+  var held58: Perm
+  var held59: Perm
+  var held60: Perm
+  var held61: Perm
+  var held62: Perm
   var held63: Perm
-  var held64: Perm
-  var held65: Perm
-  var held66: Perm
-  var held67: Perm
-  var held68: Perm
-  var held69: Perm
+  var opqh64: Ref
+  var opqh65: Int
+  var opqh66: Int
+  var opqh67: Int
+  var opqg68: Bool
+  var opqs69: Ref
   var opqh70: Ref
   var opqh71: Int
   var opqh72: Int
   var opqh73: Int
   var opqg74: Bool
   var opqs75: Ref
-  var opqh76: Ref
-  var opqh77: Int
-  var opqh78: Int
-  var opqh79: Int
-  var opqg80: Bool
-  var opqs81: Ref
+  var held76: Perm
+  var held77: Perm
+  var held78: Perm
+  var held79: Perm
+  var held80: Perm
+  var held81: Perm
   var held82: Perm
   var held83: Perm
   var held84: Perm
-  var held85: Perm
-  var held86: Perm
-  var held87: Perm
-  var held88: Perm
-  var held89: Perm
-  var held90: Perm
   if (((b == null) || (b.TxBuilder_fn == Seq[Int]()))) {
     res0 := Seq[Int]()
     goto ret_end
   }
   args := b.TxBuilder_args
   if ((b.TxBuilder_send != Seq[Int]())) {
-    tmp58 := appendStr(args, strLit_355da916b291a4e3())
-    inhale !isNilSlice(tmp58)
-    tmp59 := appendStr(tmp58, b.TxBuilder_send)
-    inhale !isNilSlice(tmp59)
-    args := tmp59
+    tmp52 := appendStr(args, strLit_355da916b291a4e3())
+    inhale !isNilSlice(tmp52)
+    tmp53 := appendStr(tmp52, b.TxBuilder_send)
+    inhale !isNilSlice(tmp53)
+    args := tmp53
   }
-  tmp60 := Realm_Call(b.TxBuilder_realm_XXX, b.TxBuilder_fn, args)
+  tmp54 := Realm_Call(b.TxBuilder_realm_XXX, b.TxBuilder_fn, args)
   if (perm(b.TxBuilder_args) > none) {
-    tmp61 := b.TxBuilder_args
+    tmp55 := b.TxBuilder_args
   } else {
-    tmp61 := null
+    tmp55 := null
   }
   if (perm(b.TxBuilder_args) > none) {
-    tmp62 := b.TxBuilder_args
+    tmp56 := b.TxBuilder_args
   } else {
-    tmp62 := null
+    tmp56 := null
   }
   slot_reentry()
-  held63 := perm(b.TxBuilder_args)
-  exhale acc(b.TxBuilder_args, held63) // a call through an interface can re-enter and change this
-  inhale acc(b.TxBuilder_args, held63)
-  held64 := perm(tmp62.slice_arr)
-  exhale acc(tmp62.slice_arr, held64) // a call through an interface can re-enter and change this
-  inhale acc(tmp62.slice_arr, held64)
-  held65 := perm(tmp62.slice_cap)
-  exhale acc(tmp62.slice_cap, held65) // a call through an interface can re-enter and change this
-  inhale acc(tmp62.slice_cap, held65)
-  held66 := perm(tmp62.slice_len)
-  exhale acc(tmp62.slice_len, held66) // a call through an interface can re-enter and change this
-  inhale acc(tmp62.slice_len, held66)
-  held67 := perm(tmp62.slice_off)
-  exhale acc(tmp62.slice_off, held67) // a call through an interface can re-enter and change this
-  inhale acc(tmp62.slice_off, held67)
-  held68 := perm(b.TxBuilder_fn)
-  exhale acc(b.TxBuilder_fn, held68) // a call through an interface can re-enter and change this
-  inhale acc(b.TxBuilder_fn, held68)
-  held69 := perm(b.TxBuilder_send)
-  exhale acc(b.TxBuilder_send, held69) // a call through an interface can re-enter and change this
-  inhale acc(b.TxBuilder_send, held69)
-  inhale tmp62.slice_off >= 0 && 0 <= tmp62.slice_len && tmp62.slice_len <= tmp62.slice_cap
+  held57 := perm(b.TxBuilder_args)
+  exhale acc(b.TxBuilder_args, held57) // a call through an interface can re-enter and change this
+  inhale acc(b.TxBuilder_args, held57)
+  held58 := perm(tmp56.slice_arr)
+  exhale acc(tmp56.slice_arr, held58) // a call through an interface can re-enter and change this
+  inhale acc(tmp56.slice_arr, held58)
+  held59 := perm(tmp56.slice_cap)
+  exhale acc(tmp56.slice_cap, held59) // a call through an interface can re-enter and change this
+  inhale acc(tmp56.slice_cap, held59)
+  held60 := perm(tmp56.slice_len)
+  exhale acc(tmp56.slice_len, held60) // a call through an interface can re-enter and change this
+  inhale acc(tmp56.slice_len, held60)
+  held61 := perm(tmp56.slice_off)
+  exhale acc(tmp56.slice_off, held61) // a call through an interface can re-enter and change this
+  inhale acc(tmp56.slice_off, held61)
+  held62 := perm(b.TxBuilder_fn)
+  exhale acc(b.TxBuilder_fn, held62) // a call through an interface can re-enter and change this
+  inhale acc(b.TxBuilder_fn, held62)
+  held63 := perm(b.TxBuilder_send)
+  exhale acc(b.TxBuilder_send, held63) // a call through an interface can re-enter and change this
+  inhale acc(b.TxBuilder_send, held63)
+  inhale tmp56.slice_off >= 0 && 0 <= tmp56.slice_len && tmp56.slice_len <= tmp56.slice_cap
   if (args != null) {
     if (perm(args.slice_arr) > none && perm(args.slice_off) > none && perm(args.slice_len) > none && perm(args.slice_cap) > none) {
+      opqg68 := true
+      opqh64 := args.slice_arr
+      opqh65 := args.slice_off
+      opqh66 := args.slice_len
+      opqh67 := args.slice_cap
+    } else {
+      opqg68 := false
+      opqh64 := null
+      opqh65 := 0
+      opqh66 := 0
+      opqh67 := 0
+    }
+  } else {
+    opqg68 := false
+    opqh64 := null
+    opqh65 := 0
+    opqh66 := 0
+    opqh67 := 0
+  }
+  opqs69 := new()
+  if (opqg68) {
+    inhale (args != null ==> (forall hq13: Int :: { aloc(opqh64, hq13) } opqh65 <= hq13 && hq13 < opqh65 + opqh67 ==> opqP_opq_l69(opqs69, hq13) == perm(aloc(opqh64, hq13).elem_Str)))
+    label opq_l69 // opaque call: only private locals keep their facts
+    exhale (args != null ==> (forall hq13: Int :: { aloc(opqh64, hq13) } opqh65 <= hq13 && hq13 < opqh65 + opqh67 ==> acc(aloc(opqh64, hq13).elem_Str, opqP_opq_l69(opqs69, hq13)))) // opaque call: only private locals keep their facts
+    inhale (args != null ==> (forall hq13: Int :: { aloc(opqh64, hq13) } opqh65 <= hq13 && hq13 < opqh65 + opqh67 ==> acc(aloc(opqh64, hq13).elem_Str, opqP_opq_l69(opqs69, hq13))))
+  } else {
+    exhale (args != null ==> (forall hq13: Int :: { aloc(args.slice_arr, hq13) } args.slice_off <= hq13 && hq13 < args.slice_off + args.slice_cap ==> acc(aloc(args.slice_arr, hq13).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (args != null ==> (forall hq13: Int :: { aloc(args.slice_arr, hq13) } args.slice_off <= hq13 && hq13 < args.slice_off + args.slice_cap ==> acc(aloc(args.slice_arr, hq13).elem_Str)))
+  }
+  if (tmp55 != null) {
+    if (perm(tmp55.slice_arr) > none && perm(tmp55.slice_off) > none && perm(tmp55.slice_len) > none && perm(tmp55.slice_cap) > none) {
       opqg74 := true
-      opqh70 := args.slice_arr
-      opqh71 := args.slice_off
-      opqh72 := args.slice_len
-      opqh73 := args.slice_cap
+      opqh70 := tmp55.slice_arr
+      opqh71 := tmp55.slice_off
+      opqh72 := tmp55.slice_len
+      opqh73 := tmp55.slice_cap
     } else {
       opqg74 := false
       opqh70 := null
@@ -693,76 +724,45 @@ method TxBuilder_URL(b: Ref) returns (res0: Seq[Int])
   }
   opqs75 := new()
   if (opqg74) {
-    inhale (args != null ==> (forall hq13: Int :: { aloc(opqh70, hq13) } opqh71 <= hq13 && hq13 < opqh71 + opqh73 ==> opqP_opq_l75(opqs75, hq13) == perm(aloc(opqh70, hq13).elem_Str)))
+    inhale (tmp55 != null ==> (forall hq15: Int :: { aloc(opqh70, hq15) } opqh71 <= hq15 && hq15 < opqh71 + opqh73 ==> opqP_opq_l75(opqs75, hq15) == perm(aloc(opqh70, hq15).elem_Str)))
     label opq_l75 // opaque call: only private locals keep their facts
-    exhale (args != null ==> (forall hq13: Int :: { aloc(opqh70, hq13) } opqh71 <= hq13 && hq13 < opqh71 + opqh73 ==> acc(aloc(opqh70, hq13).elem_Str, opqP_opq_l75(opqs75, hq13)))) // opaque call: only private locals keep their facts
-    inhale (args != null ==> (forall hq13: Int :: { aloc(opqh70, hq13) } opqh71 <= hq13 && hq13 < opqh71 + opqh73 ==> acc(aloc(opqh70, hq13).elem_Str, opqP_opq_l75(opqs75, hq13))))
+    exhale (tmp55 != null ==> (forall hq15: Int :: { aloc(opqh70, hq15) } opqh71 <= hq15 && hq15 < opqh71 + opqh73 ==> acc(aloc(opqh70, hq15).elem_Str, opqP_opq_l75(opqs75, hq15)))) // opaque call: only private locals keep their facts
+    inhale (tmp55 != null ==> (forall hq15: Int :: { aloc(opqh70, hq15) } opqh71 <= hq15 && hq15 < opqh71 + opqh73 ==> acc(aloc(opqh70, hq15).elem_Str, opqP_opq_l75(opqs75, hq15))))
   } else {
-    exhale (args != null ==> (forall hq13: Int :: { aloc(args.slice_arr, hq13) } args.slice_off <= hq13 && hq13 < args.slice_off + args.slice_cap ==> acc(aloc(args.slice_arr, hq13).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (args != null ==> (forall hq13: Int :: { aloc(args.slice_arr, hq13) } args.slice_off <= hq13 && hq13 < args.slice_off + args.slice_cap ==> acc(aloc(args.slice_arr, hq13).elem_Str)))
+    exhale (tmp55 != null ==> (forall hq15: Int :: { aloc(tmp55.slice_arr, hq15) } tmp55.slice_off <= hq15 && hq15 < tmp55.slice_off + tmp55.slice_cap ==> acc(aloc(tmp55.slice_arr, hq15).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (tmp55 != null ==> (forall hq15: Int :: { aloc(tmp55.slice_arr, hq15) } tmp55.slice_off <= hq15 && hq15 < tmp55.slice_off + tmp55.slice_cap ==> acc(aloc(tmp55.slice_arr, hq15).elem_Str)))
   }
-  if (tmp61 != null) {
-    if (perm(tmp61.slice_arr) > none && perm(tmp61.slice_off) > none && perm(tmp61.slice_len) > none && perm(tmp61.slice_cap) > none) {
-      opqg80 := true
-      opqh76 := tmp61.slice_arr
-      opqh77 := tmp61.slice_off
-      opqh78 := tmp61.slice_len
-      opqh79 := tmp61.slice_cap
-    } else {
-      opqg80 := false
-      opqh76 := null
-      opqh77 := 0
-      opqh78 := 0
-      opqh79 := 0
-    }
-  } else {
-    opqg80 := false
-    opqh76 := null
-    opqh77 := 0
-    opqh78 := 0
-    opqh79 := 0
-  }
-  opqs81 := new()
-  if (opqg80) {
-    inhale (tmp61 != null ==> (forall hq15: Int :: { aloc(opqh76, hq15) } opqh77 <= hq15 && hq15 < opqh77 + opqh79 ==> opqP_opq_l81(opqs81, hq15) == perm(aloc(opqh76, hq15).elem_Str)))
-    label opq_l81 // opaque call: only private locals keep their facts
-    exhale (tmp61 != null ==> (forall hq15: Int :: { aloc(opqh76, hq15) } opqh77 <= hq15 && hq15 < opqh77 + opqh79 ==> acc(aloc(opqh76, hq15).elem_Str, opqP_opq_l81(opqs81, hq15)))) // opaque call: only private locals keep their facts
-    inhale (tmp61 != null ==> (forall hq15: Int :: { aloc(opqh76, hq15) } opqh77 <= hq15 && hq15 < opqh77 + opqh79 ==> acc(aloc(opqh76, hq15).elem_Str, opqP_opq_l81(opqs81, hq15))))
-  } else {
-    exhale (tmp61 != null ==> (forall hq15: Int :: { aloc(tmp61.slice_arr, hq15) } tmp61.slice_off <= hq15 && hq15 < tmp61.slice_off + tmp61.slice_cap ==> acc(aloc(tmp61.slice_arr, hq15).elem_Str))) // opaque call: only private locals keep their facts
-    inhale (tmp61 != null ==> (forall hq15: Int :: { aloc(tmp61.slice_arr, hq15) } tmp61.slice_off <= hq15 && hq15 < tmp61.slice_off + tmp61.slice_cap ==> acc(aloc(tmp61.slice_arr, hq15).elem_Str)))
-  }
-  held82 := perm(b.TxBuilder_fn)
-  exhale acc(b.TxBuilder_fn, held82) // opaque call: only private locals keep their facts
-  inhale acc(b.TxBuilder_fn, held82)
-  held83 := perm(b.TxBuilder_args)
-  exhale acc(b.TxBuilder_args, held83) // opaque call: only private locals keep their facts
-  inhale acc(b.TxBuilder_args, held83)
-  held84 := perm(b.TxBuilder_send)
-  exhale acc(b.TxBuilder_send, held84) // opaque call: only private locals keep their facts
-  inhale acc(b.TxBuilder_send, held84)
-  held85 := perm(b.TxBuilder_realm_XXX)
-  exhale acc(b.TxBuilder_realm_XXX, held85) // opaque call: only private locals keep their facts
-  inhale acc(b.TxBuilder_realm_XXX, held85)
-  held86 := perm(b.TxBuilder_args)
-  exhale acc(b.TxBuilder_args, held86) // opaque call: only private locals keep their facts
-  inhale acc(b.TxBuilder_args, held86)
-  held87 := perm(tmp62.slice_arr)
-  exhale acc(tmp62.slice_arr, held87) // opaque call: only private locals keep their facts
-  inhale acc(tmp62.slice_arr, held87)
-  held88 := perm(tmp62.slice_cap)
-  exhale acc(tmp62.slice_cap, held88) // opaque call: only private locals keep their facts
-  inhale acc(tmp62.slice_cap, held88)
-  held89 := perm(tmp62.slice_len)
-  exhale acc(tmp62.slice_len, held89) // opaque call: only private locals keep their facts
-  inhale acc(tmp62.slice_len, held89)
-  held90 := perm(tmp62.slice_off)
-  exhale acc(tmp62.slice_off, held90) // opaque call: only private locals keep their facts
-  inhale acc(tmp62.slice_off, held90)
+  held76 := perm(b.TxBuilder_fn)
+  exhale acc(b.TxBuilder_fn, held76) // opaque call: only private locals keep their facts
+  inhale acc(b.TxBuilder_fn, held76)
+  held77 := perm(b.TxBuilder_args)
+  exhale acc(b.TxBuilder_args, held77) // opaque call: only private locals keep their facts
+  inhale acc(b.TxBuilder_args, held77)
+  held78 := perm(b.TxBuilder_send)
+  exhale acc(b.TxBuilder_send, held78) // opaque call: only private locals keep their facts
+  inhale acc(b.TxBuilder_send, held78)
+  held79 := perm(b.TxBuilder_realm_XXX)
+  exhale acc(b.TxBuilder_realm_XXX, held79) // opaque call: only private locals keep their facts
+  inhale acc(b.TxBuilder_realm_XXX, held79)
+  held80 := perm(b.TxBuilder_args)
+  exhale acc(b.TxBuilder_args, held80) // opaque call: only private locals keep their facts
+  inhale acc(b.TxBuilder_args, held80)
+  held81 := perm(tmp56.slice_arr)
+  exhale acc(tmp56.slice_arr, held81) // opaque call: only private locals keep their facts
+  inhale acc(tmp56.slice_arr, held81)
+  held82 := perm(tmp56.slice_cap)
+  exhale acc(tmp56.slice_cap, held82) // opaque call: only private locals keep their facts
+  inhale acc(tmp56.slice_cap, held82)
+  held83 := perm(tmp56.slice_len)
+  exhale acc(tmp56.slice_len, held83) // opaque call: only private locals keep their facts
+  inhale acc(tmp56.slice_len, held83)
+  held84 := perm(tmp56.slice_off)
+  exhale acc(tmp56.slice_off, held84) // opaque call: only private locals keep their facts
+  inhale acc(tmp56.slice_off, held84)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  res0 := tmp60
+  res0 := tmp54
   label ret_end
 }
 
@@ -770,42 +770,42 @@ method Call(fn: Seq[Int], args: Ref) returns (res0: Seq[Int])
   requires gnoRem(args.slice_len, 2) == 0
   requires args.slice_len >= 0 && args.slice_off >= 0 && args.slice_len <= args.slice_cap
 {
-  var tmp91: Seq[Int]
-  var opqh92: Ref
-  var opqh93: Int
-  var opqh94: Int
-  var opqh95: Int
-  var opqg96: Bool
-  var opqs97: Ref
-  tmp91 := Realm_Call(Seq[Int](), fn, args)
+  var tmp85: Seq[Int]
+  var opqh86: Ref
+  var opqh87: Int
+  var opqh88: Int
+  var opqh89: Int
+  var opqg90: Bool
+  var opqs91: Ref
+  tmp85 := Realm_Call(Seq[Int](), fn, args)
   slot_reentry()
   if (args != null) {
     if (perm(args.slice_arr) > none && perm(args.slice_off) > none && perm(args.slice_len) > none && perm(args.slice_cap) > none) {
-      opqg96 := true
-      opqh92 := args.slice_arr
-      opqh93 := args.slice_off
-      opqh94 := args.slice_len
-      opqh95 := args.slice_cap
+      opqg90 := true
+      opqh86 := args.slice_arr
+      opqh87 := args.slice_off
+      opqh88 := args.slice_len
+      opqh89 := args.slice_cap
     } else {
-      opqg96 := false
-      opqh92 := null
-      opqh93 := 0
-      opqh94 := 0
-      opqh95 := 0
+      opqg90 := false
+      opqh86 := null
+      opqh87 := 0
+      opqh88 := 0
+      opqh89 := 0
     }
   } else {
-    opqg96 := false
-    opqh92 := null
-    opqh93 := 0
-    opqh94 := 0
-    opqh95 := 0
+    opqg90 := false
+    opqh86 := null
+    opqh87 := 0
+    opqh88 := 0
+    opqh89 := 0
   }
-  opqs97 := new()
-  if (opqg96) {
-    inhale (args != null ==> (forall hq17: Int :: { aloc(opqh92, hq17) } opqh93 <= hq17 && hq17 < opqh93 + opqh95 ==> opqP_opq_l97(opqs97, hq17) == perm(aloc(opqh92, hq17).elem_Str)))
-    label opq_l97 // opaque call: only private locals keep their facts
-    exhale (args != null ==> (forall hq17: Int :: { aloc(opqh92, hq17) } opqh93 <= hq17 && hq17 < opqh93 + opqh95 ==> acc(aloc(opqh92, hq17).elem_Str, opqP_opq_l97(opqs97, hq17)))) // opaque call: only private locals keep their facts
-    inhale (args != null ==> (forall hq17: Int :: { aloc(opqh92, hq17) } opqh93 <= hq17 && hq17 < opqh93 + opqh95 ==> acc(aloc(opqh92, hq17).elem_Str, opqP_opq_l97(opqs97, hq17))))
+  opqs91 := new()
+  if (opqg90) {
+    inhale (args != null ==> (forall hq17: Int :: { aloc(opqh86, hq17) } opqh87 <= hq17 && hq17 < opqh87 + opqh89 ==> opqP_opq_l91(opqs91, hq17) == perm(aloc(opqh86, hq17).elem_Str)))
+    label opq_l91 // opaque call: only private locals keep their facts
+    exhale (args != null ==> (forall hq17: Int :: { aloc(opqh86, hq17) } opqh87 <= hq17 && hq17 < opqh87 + opqh89 ==> acc(aloc(opqh86, hq17).elem_Str, opqP_opq_l91(opqs91, hq17)))) // opaque call: only private locals keep their facts
+    inhale (args != null ==> (forall hq17: Int :: { aloc(opqh86, hq17) } opqh87 <= hq17 && hq17 < opqh87 + opqh89 ==> acc(aloc(opqh86, hq17).elem_Str, opqP_opq_l91(opqs91, hq17))))
   } else {
     exhale (args != null ==> (forall hq17: Int :: { aloc(args.slice_arr, hq17) } args.slice_off <= hq17 && hq17 < args.slice_off + args.slice_cap ==> acc(aloc(args.slice_arr, hq17).elem_Str))) // opaque call: only private locals keep their facts
     inhale (args != null ==> (forall hq17: Int :: { aloc(args.slice_arr, hq17) } args.slice_off <= hq17 && hq17 < args.slice_off + args.slice_cap ==> acc(aloc(args.slice_arr, hq17).elem_Str)))
@@ -813,27 +813,27 @@ method Call(fn: Seq[Int], args: Ref) returns (res0: Seq[Int])
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  res0 := tmp91
+  res0 := tmp85
 }
 
 method Realm_prefix(r: Seq[Int]) returns (res0: Seq[Int])
 {
-  var tmp98: runtime_Realm_v
-  var tmp99: Seq[Int]
+  var tmp92: runtime_Realm_v
+  var tmp93: Seq[Int]
   var curPath: Seq[Int]
   var rlm: Seq[Int]
   if ((r == Seq[Int]())) {
-    tmp98 := unsafe_CurrentRealm()
+    tmp92 := unsafe_CurrentRealm()
     slot_reentry()
     label opq_w3
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-    tmp99 := runtime_Realm_PkgPath(tmp98)
+    tmp93 := runtime_Realm_PkgPath(tmp92)
     slot_reentry()
     label opq_w4
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-    curPath := tmp99
+    curPath := tmp93
     res0 := strings_TrimPrefix(curPath, glob_chainDomain())
     goto ret_end
   }

@@ -276,6 +276,7 @@ domain Arr {
 }
 
 // Sized integers: the VM wraps on overflow, and so does this model.
+function inI32(a: Int): Bool { -2147483648 <= a && a <= 2147483647 }
 function inI64(a: Int): Bool { -9223372036854775808 <= a && a <= 9223372036854775807 }
 function wrapI64(a: Int): Int
   ensures inI64(result)
@@ -1406,6 +1407,10 @@ method Event_Render(e: Event_v, admin: Bool) returns (res0: Seq[Int])
   var tmp280: Int
   var tmp281: Ref
   var tmp282: Seq[Int]
+  inhale inI64(e.Event_v_startTime.time_Time_v_sec)
+  inhale inI32(e.Event_v_startTime.time_Time_v_nsec)
+  inhale inI64(e.Event_v_endTime.time_Time_v_sec)
+  inhale inI32(e.Event_v_endTime.time_Time_v_nsec)
   buf_c := new(bytes_Buffer_buf, bytes_Buffer_off, bytes_Buffer_lastRead)
   inhale typeOf(buf_c) == 1
   tmp245 := new(slice_arr, slice_off, slice_len, slice_cap)

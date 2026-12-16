@@ -985,8 +985,9 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 		}
 	}
 	stateObjs := map[types.Object]bool{}
-	var fromP func(e ast.Expr) bool
-	fromP = func(e ast.Expr) bool {
+	var fromPSlot func(e ast.Expr, slot int) bool
+	fromP := func(e ast.Expr) bool { return fromPSlot(e, 0) }
+	fromPSlot = func(e ast.Expr, slot int) bool {
 		for {
 			p, ok := e.(*ast.ParenExpr)
 			if !ok {
@@ -1019,7 +1020,7 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
 				if fn, ok := info.Uses[sel.Sel].(*types.Func); ok && fn.Pkg() != nil {
 					p := fn.Pkg().Path()
-					if !isRealmPath(p) && strings.Contains(p, "/p/") && funcReturnsPStateAST(impAST, fn, map[string]bool{}) {
+					if !isRealmPath(p) && strings.Contains(p, "/p/") && funcReturnsPStateSlotAST(impAST, fn, slot, map[string]bool{}) {
 						return true
 					}
 				}
@@ -1054,8 +1055,9 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 							}
 						}
 					} else if len(x.Rhs) == 1 && len(x.Lhs) > 0 {
-						for _, l := range x.Lhs {
-							if markPState(info, stateObjs, l, x.Rhs[0], fromP) {
+						for i, l := range x.Lhs {
+							idx := i
+							if markPState(info, stateObjs, l, x.Rhs[0], func(e ast.Expr) bool { return fromPSlot(e, idx) }) {
 								changed = true
 							}
 						}
@@ -1064,6 +1066,13 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 					if len(x.Names) == len(x.Values) {
 						for i, id := range x.Names {
 							if markPState(info, stateObjs, id, x.Values[i], fromP) {
+								changed = true
+							}
+						}
+					} else if len(x.Values) == 1 && len(x.Names) > 1 {
+						for i, id := range x.Names {
+							idx := i
+							if markPState(info, stateObjs, id, x.Values[0], func(e ast.Expr) bool { return fromPSlot(e, idx) }) {
 								changed = true
 							}
 						}

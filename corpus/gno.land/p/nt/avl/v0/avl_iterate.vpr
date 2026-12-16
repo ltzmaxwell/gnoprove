@@ -329,6 +329,11 @@ predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> acc(fval.lit1_env_cb, 1/2) && ClosureEnv(fval.lit1_env_cb))
 }
 
+// ---- declared outside this package ----
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
+
 method Node_Key(node: Ref) returns (res0: Seq[Int])
   requires acc(node.Node_key, 1/2)
   ensures acc(node.Node_key, 1/2) && res0 == node.Node_key
@@ -340,7 +345,7 @@ method Node_Key(node: Ref) returns (res0: Seq[Int])
 
 method Node_Value(node: Ref) returns (res0: Ref)
   requires acc(node.Node_value, 1/2)
-  ensures acc(node.Node_value, 1/2) && res0 == node.Node_value
+  ensures acc(node.Node_value, 1/2) && (res0 == node.Node_value)
 {
   inhale perm(node.Node_height) > none ==> inI8(node.Node_height)
   inhale perm(node.Node_size) > none ==> inI64(node.Node_size)
@@ -384,6 +389,7 @@ method lit1(fval: Ref, n: Ref) returns (res0: Bool)
   tmp2 := Node_Value(n)
   tmp4 := fval.lit1_env_cb
   tmp3 := IterCb_call(tmp4, tmp1, tmp2)
+  slot_reentry()
   res0 := tmp3
   label ret_end
   fold ClosureEnv(fval)

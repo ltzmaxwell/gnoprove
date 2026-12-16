@@ -257,7 +257,7 @@ func (t *translator) exprFromPState(e gnolang.Expr) bool {
 	case *gnolang.CallExpr:
 		if fn := t.calleeFunc(x); fn != nil && fn.Pkg() != nil {
 			p := fn.Pkg().Path()
-			if !isRealmPath(p) && strings.Contains(p, "/p/") && funcReturnsPStateAST(t.ti.impAST, fn, map[string]bool{}) {
+			if !isRealmPath(p) && strings.Contains(p, "/p/") && funcReturnsPStateSlotAST(t.ti.impAST, fn, 0, map[string]bool{}) {
 				return true
 			}
 		}
@@ -276,16 +276,23 @@ func (t *translator) exprFromPState(e gnolang.Expr) bool {
 }
 
 // funcReturnsPStateAST reports whether /p/ function fn may return a reference
-// into frozen /p/ package state (directly reading a /p/ var, calling another
-// function that does, or returning an unknown/un-fresh expression). Fresh
-// constructors (`return &T{...}` with no package vars or calls) return false.
+// into frozen /p/ package state in any return position.
 func funcReturnsPStateAST(impAST map[string][]*ast.File, fn *types.Func, seen map[string]bool) bool {
+	return funcReturnsPStateSlotAST(impAST, fn, -1, seen)
+}
+
+// funcReturnsPStateSlotAST reports whether /p/ function fn may return a
+// reference into frozen /p/ package state in return position slot (or any
+// return position when slot < 0). Fresh constructors that only touch package
+// sentinel vars on an error return slot (e.g. `return nil, ErrExists` vs
+// `return freshObj, nil`) do not taint slot 0.
+func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slot int, seen map[string]bool) bool {
 	if fn == nil || fn.Pkg() == nil {
 		return false
 	}
-	key := fn.Pkg().Path() + "::" + fn.FullName()
+	key := fmt.Sprintf("%s::%s|%d", fn.Pkg().Path(), fn.FullName(), slot)
 	if seen[key] {
-		return true
+		return false
 	}
 	seen[key] = true
 	files := impAST[fn.Pkg().Path()]
@@ -307,9 +314,43 @@ func funcReturnsPStateAST(impAST map[string][]*ast.File, fn *types.Func, seen ma
 	sh := fieldListNames(root.Recv, root.Type.Params, root.Type.Results)
 	activeVars := subtractMap(vars, sh)
 	aliases := map[string]bool{}
-	exprReachesPState := func(e ast.Expr) bool {
+	var exprReachesPStateSlot func(e ast.Expr, callSlot int) bool
+	exprReachesPStateSlot = func(e ast.Expr, callSlot int) bool {
 		if e == nil {
 			return false
+		}
+		if call, ok := e.(*ast.CallExpr); ok && callSlot >= 0 {
+			if id, ok := call.Fun.(*ast.Ident); ok {
+				if sub := fn.Pkg().Scope().Lookup(id.Name); sub != nil {
+					if sf, ok := sub.(*types.Func); ok {
+						if funcReturnsPStateSlotAST(impAST, sf, callSlot, seen) {
+							return true
+						}
+						for _, a := range call.Args {
+							if exprReachesPStateSlot(a, 0) {
+								return true
+							}
+						}
+						return false
+					}
+				}
+			} else if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+				if id, ok := sel.X.(*ast.Ident); ok {
+					if imp := impMap[id.Name]; imp != nil && strings.Contains(imp.Path(), "/p/") {
+						if sf, ok := imp.Scope().Lookup(sel.Sel.Name).(*types.Func); ok {
+							if funcReturnsPStateSlotAST(impAST, sf, callSlot, seen) {
+								return true
+							}
+							for _, a := range call.Args {
+								if exprReachesPStateSlot(a, 0) {
+									return true
+								}
+							}
+							return false
+						}
+					}
+				}
+			}
 		}
 		hit := false
 		ast.Inspect(e, func(n ast.Node) bool {
@@ -329,7 +370,7 @@ func funcReturnsPStateAST(impAST map[string][]*ast.File, fn *types.Func, seen ma
 						return true
 					}
 					if sub := fn.Pkg().Scope().Lookup(id.Name); sub != nil {
-						if sf, ok := sub.(*types.Func); ok && funcReturnsPStateAST(impAST, sf, seen) {
+						if sf, ok := sub.(*types.Func); ok && funcReturnsPStateSlotAST(impAST, sf, 0, seen) {
 							hit = true
 							return false
 						}
@@ -338,7 +379,7 @@ func funcReturnsPStateAST(impAST map[string][]*ast.File, fn *types.Func, seen ma
 					if id, ok := sel.X.(*ast.Ident); ok {
 						if imp := impMap[id.Name]; imp != nil && strings.Contains(imp.Path(), "/p/") {
 							if sf, ok := imp.Scope().Lookup(sel.Sel.Name).(*types.Func); ok {
-								if funcReturnsPStateAST(impAST, sf, seen) {
+								if funcReturnsPStateSlotAST(impAST, sf, 0, seen) {
 									hit = true
 									return false
 								}
@@ -363,6 +404,7 @@ func funcReturnsPStateAST(impAST map[string][]*ast.File, fn *types.Func, seen ma
 		})
 		return hit
 	}
+	exprReachesPState := func(e ast.Expr) bool { return exprReachesPStateSlot(e, -1) }
 	// Fixed-point propagate local variables that receive a /p/ package variable
 	// or a reference returned by another /p/ getter. Package vars merely read in
 	// guards or `panic(Err...)` do not taint fresh constructor return values.
@@ -371,17 +413,19 @@ func funcReturnsPStateAST(impAST map[string][]*ast.File, fn *types.Func, seen ma
 		ast.Inspect(root.Body, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.AssignStmt:
-				anyTaint := false
-				for _, r := range x.Rhs {
-					if exprReachesPState(r) {
-						anyTaint = true
-						break
-					}
-				}
-				if anyTaint {
+				if len(x.Rhs) == len(x.Lhs) {
 					for i, l := range x.Lhs {
-						tainted := len(x.Rhs) != len(x.Lhs) || exprReachesPState(x.Rhs[i])
-						if !tainted {
+						if !exprReachesPStateSlot(x.Rhs[i], 0) {
+							continue
+						}
+						if nm := rootIdent(l); nm != "" && nm != "_" && !aliases[nm] {
+							aliases[nm] = true
+							changed = true
+						}
+					}
+				} else if len(x.Rhs) == 1 && len(x.Lhs) > 1 {
+					for i, l := range x.Lhs {
+						if !exprReachesPStateSlot(x.Rhs[0], i) {
 							continue
 						}
 						if nm := rootIdent(l); nm != "" && nm != "_" && !aliases[nm] {
@@ -395,7 +439,7 @@ func funcReturnsPStateAST(impAST map[string][]*ast.File, fn *types.Func, seen ma
 					if nm == nil || nm.Name == "_" || aliases[nm.Name] {
 						continue
 					}
-					if i < len(x.Values) && exprReachesPState(x.Values[i]) {
+					if i < len(x.Values) && exprReachesPStateSlot(x.Values[i], 0) {
 						aliases[nm.Name] = true
 						changed = true
 					}
@@ -404,7 +448,18 @@ func funcReturnsPStateAST(impAST map[string][]*ast.File, fn *types.Func, seen ma
 			return true
 		})
 	}
-	namedResults := fieldListNames(root.Type.Results)
+	var namedResultList []string
+	if root.Type.Results != nil {
+		for _, f := range root.Type.Results.List {
+			if len(f.Names) == 0 {
+				namedResultList = append(namedResultList, "")
+				continue
+			}
+			for _, n := range f.Names {
+				namedResultList = append(namedResultList, n.Name)
+			}
+		}
+	}
 	mayReturn := false
 	ast.Inspect(root.Body, func(n ast.Node) bool {
 		if mayReturn || n == nil {
@@ -418,10 +473,28 @@ func funcReturnsPStateAST(impAST map[string][]*ast.File, fn *types.Func, seen ma
 			return true
 		}
 		if len(ret.Results) == 0 {
-			for nr := range namedResults {
-				if aliases[nr] {
+			if slot >= 0 {
+				if slot < len(namedResultList) && namedResultList[slot] != "" && aliases[namedResultList[slot]] {
+					mayReturn = true
+				}
+				return false
+			}
+			for _, nr := range namedResultList {
+				if nr != "" && aliases[nr] {
 					mayReturn = true
 					return false
+				}
+			}
+			return false
+		}
+		if slot >= 0 {
+			if slot < len(ret.Results) {
+				if exprReachesPStateSlot(ret.Results[slot], 0) {
+					mayReturn = true
+				}
+			} else if len(ret.Results) == 1 {
+				if exprReachesPStateSlot(ret.Results[0], slot) {
+					mayReturn = true
 				}
 			}
 			return false

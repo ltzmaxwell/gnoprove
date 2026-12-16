@@ -1171,6 +1171,24 @@ function strLit_8113fe7ea2b16969(): Seq[Int]
   ensures result[4] == 110
   ensures result[5] == 116
 
+// Interface == on a dynamic type the file may not see (T296): Ref equality
+// is reflexive, the VM's == is not for a float inside, so it is left open.
+domain IfaceEqU {
+  function ifaceEqU(l: Ref, r: Ref): Bool
+  // a pointer or typed-nil tag: == is identity, never a NaN
+  function ptrKind(tag: Int): Bool
+  axiom ifaceEqUType {
+    forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
+  }
+  axiom ptrTags { ptrKind(1) && ptrKind(2) && ptrKind(3) && ptrKind(4) && ptrKind(5) && ptrKind(6) && ptrKind(7) && ptrKind(8) && ptrKind(9) }
+}
+
+function refEqTag(tag: Int): Bool
+{ (tag <= 0 && tag != -5 && tag != -6) || ptrKind(tag) }
+
+function ifaceRefEq(l: Ref, r: Ref): Bool
+{ refEqTag(typeOf(l)) || refEqTag(typeOf(r)) ? l == r : ifaceEqU(l, r) }
+
 // a 23-byte string constant
 function strLit_34174fca35dba5c8(): Seq[Int]
   ensures |result| == 23
@@ -2354,8 +2372,8 @@ method SetRequiredAccountAmount(cur: Ref, amount: Int)
 // SetPermissions: not translated: its contract below is ASSUMED, not checked
 method SetPermissions(cur: Ref, boardID: Int, p: Ref)
   requires p != null
-  ensures (boardID == 0 ==> globals().glob_gPerms == p)
-  ensures (boardID != 0 ==> globals().glob_gPerms == old(globals().glob_gPerms))
+  ensures (boardID == 0 ==> ifaceRefEq(globals().glob_gPerms, p))
+  ensures (boardID != 0 ==> (globals().glob_gPerms == old(globals().glob_gPerms)))
 
 // SetRealmNotice: not translated: its contract below is ASSUMED, not checked
 method SetRealmNotice(cur: Ref, message: Seq[Int])

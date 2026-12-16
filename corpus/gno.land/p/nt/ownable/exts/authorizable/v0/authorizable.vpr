@@ -315,24 +315,24 @@ method bptree_NewBPTree32() returns (res0: Ref)
 
 function bptree_BPTree_Get(t: Ref, key: Seq[Int]): Ref
   requires acc(BTree(t), wildcard)
-  ensures result == bstored(t, key)
+  ensures (result == bstored(t, key))
 
 method bptree_BPTree_Set_g(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(BTree(t))
   requires value != null
   ensures acc(BTree(t))
-  ensures bstored(t, key) == value && bkeyOf(t, value) == key
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
-  ensures (forall v: Ref :: {bkeyOf(t, v)} (v != value ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
+  ensures (bstored(t, key) == value) && bkeyOf(t, value) == key
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
+  ensures (forall v: Ref :: {bkeyOf(t, v)} (!((v == value)) ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
   ensures res0 == (old(bstored(t, key)) != null)
 
 method bptree_BPTree_Remove(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(BTree(t))
   ensures acc(BTree(t))
   ensures bstored(t, key) == null
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
   ensures (forall v: Ref :: {bkeyOf(t, v)} bkeyOf(t, v) == old(bkeyOf(t, v)))
-  ensures result0 == old(bstored(t, key)) && result1 == (old(bstored(t, key)) != null)
+  ensures (result0 == old(bstored(t, key))) && result1 == (old(bstored(t, key)) != null)
 
 function bptree_BPTree_Has(t: Ref, key: Seq[Int]): Bool
   requires acc(BTree(t), wildcard)
@@ -664,7 +664,6 @@ method Authorizable_DeleteFromAuthList(a: Ref, a0: Int, rlm: Ref, addr: Seq[Int]
   var held20: Perm
   var held21: Perm
   var held22: Perm
-  var held23: Perm
   inhale inI64(a0)
   tmp10 := gno0p9_realm_IsCurrent(rlm)
   if ((!tmp10)) {
@@ -686,35 +685,30 @@ method Authorizable_DeleteFromAuthList(a: Ref, a0: Int, rlm: Ref, addr: Seq[Int]
   held14 := perm(BTree(a.Authorizable_authorized))
   exhale acc(BTree(a.Authorizable_authorized), held14) // a call through an interface can re-enter and change this
   held15 := perm(a.Authorizable_authorized)
-  held16 := perm(tmp13.bptree_BPTree_fanout)
-  held17 := (held15 > none ? perm(a.Authorizable_authorized.bptree_BPTree_fanout) : none)
-  if (held15 > none) {
-    exhale acc(a.Authorizable_authorized.bptree_BPTree_fanout, held17) // a call through an interface can re-enter and change this
-  }
-  exhale acc(tmp13.bptree_BPTree_fanout, held16) // a call through an interface can re-enter and change this
   exhale acc(a.Authorizable_authorized, held15) // a call through an interface can re-enter and change this
   inhale acc(a.Authorizable_authorized, held15)
+  held16 := perm(tmp13.bptree_BPTree_fanout)
+  exhale acc(tmp13.bptree_BPTree_fanout, held16) // a call through an interface can re-enter and change this
   inhale acc(tmp13.bptree_BPTree_fanout, held16)
-  if (held15 > none) { inhale acc(a.Authorizable_authorized.bptree_BPTree_fanout, held17) }
   if (held14 > none) { inhale acc(BTree(a.Authorizable_authorized), held14) }
-  held18 := perm(BTree(a.Authorizable_authorized))
-  exhale acc(BTree(a.Authorizable_authorized), held18) // opaque call: only private locals keep their facts
-  if (held18 > none) { inhale acc(BTree(a.Authorizable_authorized), held18) }
-  held19 := perm(a.Authorizable_Ownable)
-  exhale acc(a.Authorizable_Ownable, held19) // opaque call: only private locals keep their facts
-  inhale acc(a.Authorizable_Ownable, held19)
-  held20 := perm(a.Authorizable_authorized)
-  exhale acc(a.Authorizable_authorized, held20) // opaque call: only private locals keep their facts
-  inhale acc(a.Authorizable_authorized, held20)
-  held21 := perm(tmp13.bptree_BPTree_root)
-  exhale acc(tmp13.bptree_BPTree_root, held21) // opaque call: only private locals keep their facts
-  inhale acc(tmp13.bptree_BPTree_root, held21)
-  held22 := perm(tmp13.bptree_BPTree_size)
-  exhale acc(tmp13.bptree_BPTree_size, held22) // opaque call: only private locals keep their facts
-  inhale acc(tmp13.bptree_BPTree_size, held22)
-  held23 := perm(tmp13.bptree_BPTree_fanout)
-  exhale acc(tmp13.bptree_BPTree_fanout, held23) // opaque call: only private locals keep their facts
-  inhale acc(tmp13.bptree_BPTree_fanout, held23)
+  held17 := perm(BTree(a.Authorizable_authorized))
+  exhale acc(BTree(a.Authorizable_authorized), held17) // opaque call: only private locals keep their facts
+  if (held17 > none) { inhale acc(BTree(a.Authorizable_authorized), held17) }
+  held18 := perm(a.Authorizable_Ownable)
+  exhale acc(a.Authorizable_Ownable, held18) // opaque call: only private locals keep their facts
+  inhale acc(a.Authorizable_Ownable, held18)
+  held19 := perm(a.Authorizable_authorized)
+  exhale acc(a.Authorizable_authorized, held19) // opaque call: only private locals keep their facts
+  inhale acc(a.Authorizable_authorized, held19)
+  held20 := perm(tmp13.bptree_BPTree_root)
+  exhale acc(tmp13.bptree_BPTree_root, held20) // opaque call: only private locals keep their facts
+  inhale acc(tmp13.bptree_BPTree_root, held20)
+  held21 := perm(tmp13.bptree_BPTree_size)
+  exhale acc(tmp13.bptree_BPTree_size, held21) // opaque call: only private locals keep their facts
+  inhale acc(tmp13.bptree_BPTree_size, held21)
+  held22 := perm(tmp13.bptree_BPTree_fanout)
+  exhale acc(tmp13.bptree_BPTree_fanout, held22) // opaque call: only private locals keep their facts
+  inhale acc(tmp13.bptree_BPTree_fanout, held22)
   label opq_w1
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w1](perm(BTree(opq_q0))))
@@ -733,22 +727,22 @@ method Authorizable_deleteFromAuthList(a: Ref, addr: Seq[Int]) returns (res0: Re
   ensures acc(a.Authorizable_authorized) && acc(BTree(a.Authorizable_authorized)) && acc(a.Authorizable_authorized.bptree_BPTree_fanout)
   ensures (res0 == null) == (bstored(a.Authorizable_authorized, gno0p9_address_String(addr)) == null)
 {
-  var tmp24: Ref
-  var tmp26: Ref
-  var removed: Bool
+  var tmp23: Ref
   var tmp25: Ref
-  var tmp27: Seq[Int]
+  var removed: Bool
+  var tmp24: Ref
+  var tmp26: Seq[Int]
   var str: Seq[Int]
-  tmp24 := a.Authorizable_authorized
-  if ((!bptree_BPTree_Has(tmp24, gno0p9_address_String(addr)))) {
+  tmp23 := a.Authorizable_authorized
+  if ((!bptree_BPTree_Has(tmp23, gno0p9_address_String(addr)))) {
     res0 := glob_ErrNotInAuthList()
     goto ret_end
   }
-  tmp25 := a.Authorizable_authorized
-  tmp26, removed := bptree_BPTree_Remove(tmp25, gno0p9_address_String(addr))
+  tmp24 := a.Authorizable_authorized
+  tmp25, removed := bptree_BPTree_Remove(tmp24, gno0p9_address_String(addr))
   if ((!removed)) {
-    tmp27 := ufmt_Sprintf_2(strLit_3026a0003886600d(), boxStr(gno0p9_address_String(addr)))
-    str := tmp27
+    tmp26 := ufmt_Sprintf_2(strLit_3026a0003886600d(), boxStr(gno0p9_address_String(addr)))
+    str := tmp26
     assume false // panic
   }
   res0 := null
@@ -760,16 +754,16 @@ method Authorizable_OnAuthList(a: Ref, a0: Int, rlm: Ref) returns (res0: Ref)
   ensures acc(a.Authorizable_authorized, 1/4) && acc(BTree(a.Authorizable_authorized), 1/2)
   ensures (res0 == null) == (bstored(a.Authorizable_authorized, gno0p9_address_String(gno0p9_realm_Address(rlm))) != null)
 {
-  var tmp28: Bool
-  var tmp29: Ref
+  var tmp27: Bool
+  var tmp28: Ref
   inhale inI64(a0)
-  tmp28 := gno0p9_realm_IsCurrent(rlm)
-  if ((!tmp28)) {
+  tmp27 := gno0p9_realm_IsCurrent(rlm)
+  if ((!tmp27)) {
     res0 := glob_ErrNotInAuthList()
     goto ret_end
   }
-  tmp29 := Authorizable_onAuthList(a, gno0p9_realm_Address(rlm))
-  res0 := tmp29
+  tmp28 := Authorizable_onAuthList(a, gno0p9_realm_Address(rlm))
+  res0 := tmp28
   label ret_end
 }
 
@@ -778,16 +772,16 @@ method Authorizable_PreviousOnAuthList(a: Ref, a0: Int, rlm: Ref) returns (res0:
   ensures acc(a.Authorizable_authorized, 1/4) && acc(BTree(a.Authorizable_authorized), 1/2)
   ensures (res0 == null) == (bstored(a.Authorizable_authorized, gno0p9_address_String(gno0p9_realm_Address(gno0p9_realm_Previous(rlm)))) != null)
 {
-  var tmp30: Bool
-  var tmp31: Ref
+  var tmp29: Bool
+  var tmp30: Ref
   inhale inI64(a0)
-  tmp30 := gno0p9_realm_IsCurrent(rlm)
-  if ((!tmp30)) {
+  tmp29 := gno0p9_realm_IsCurrent(rlm)
+  if ((!tmp29)) {
     res0 := glob_ErrNotInAuthList()
     goto ret_end
   }
-  tmp31 := Authorizable_onAuthList(a, gno0p9_realm_Address(gno0p9_realm_Previous(rlm)))
-  res0 := tmp31
+  tmp30 := Authorizable_onAuthList(a, gno0p9_realm_Address(gno0p9_realm_Previous(rlm)))
+  res0 := tmp30
   label ret_end
 }
 
@@ -796,9 +790,9 @@ method Authorizable_onAuthList(a: Ref, caller: Seq[Int]) returns (res0: Ref)
   ensures acc(a.Authorizable_authorized, 1/4) && acc(BTree(a.Authorizable_authorized), 1/2)
   ensures (res0 == null) == (bstored(a.Authorizable_authorized, gno0p9_address_String(caller)) != null)
 {
-  var tmp32: Ref
-  tmp32 := a.Authorizable_authorized
-  if ((!bptree_BPTree_Has(tmp32, gno0p9_address_String(caller)))) {
+  var tmp31: Ref
+  tmp31 := a.Authorizable_authorized
+  if ((!bptree_BPTree_Has(tmp31, gno0p9_address_String(caller)))) {
     res0 := glob_ErrNotInAuthList()
     goto ret_end
   }
@@ -812,49 +806,49 @@ method Authorizable_AssertOnAuthList(a: Authorizable_v, a0: Int, rlm: Ref)
   ensures bstored(a.Authorizable_v_authorized, gno0p9_address_String(gno0p9_realm_Address(rlm))) != null
 {
   var a_c: Ref
+  var tmp32: Ref
   var tmp33: Ref
-  var tmp34: Ref
+  var held34: Perm
   var held35: Perm
   var held36: Perm
   var held37: Perm
   var held38: Perm
   var held39: Perm
   var held40: Perm
-  var held41: Perm
   var err: Ref
   inhale inI64(a0)
   a_c := new(Authorizable_Ownable, Authorizable_authorized)
   inhale typeOf(a_c) == 1
   a_c.Authorizable_Ownable := a.Authorizable_v_Ownable
   a_c.Authorizable_authorized := a.Authorizable_v_authorized
-  tmp33 := Authorizable_OnAuthList(a_c, 0, rlm)
+  tmp32 := Authorizable_OnAuthList(a_c, 0, rlm)
   if (perm(a_c.Authorizable_authorized) > none) {
-    tmp34 := a_c.Authorizable_authorized
+    tmp33 := a_c.Authorizable_authorized
   } else {
-    tmp34 := null
+    tmp33 := null
   }
   slot_reentry()
+  held34 := perm(BTree(a.Authorizable_v_authorized))
+  exhale acc(BTree(a.Authorizable_v_authorized), held34) // a call through an interface can re-enter and change this
+  if (held34 > none) { inhale acc(BTree(a.Authorizable_v_authorized), held34) }
   held35 := perm(BTree(a.Authorizable_v_authorized))
-  exhale acc(BTree(a.Authorizable_v_authorized), held35) // a call through an interface can re-enter and change this
+  exhale acc(BTree(a.Authorizable_v_authorized), held35) // opaque call: only private locals keep their facts
   if (held35 > none) { inhale acc(BTree(a.Authorizable_v_authorized), held35) }
-  held36 := perm(BTree(a.Authorizable_v_authorized))
-  exhale acc(BTree(a.Authorizable_v_authorized), held36) // opaque call: only private locals keep their facts
-  if (held36 > none) { inhale acc(BTree(a.Authorizable_v_authorized), held36) }
-  held37 := perm(a_c.Authorizable_Ownable)
-  exhale acc(a_c.Authorizable_Ownable, held37) // opaque call: only private locals keep their facts
-  inhale acc(a_c.Authorizable_Ownable, held37)
-  held38 := perm(a_c.Authorizable_authorized)
-  exhale acc(a_c.Authorizable_authorized, held38) // opaque call: only private locals keep their facts
-  inhale acc(a_c.Authorizable_authorized, held38)
-  held39 := perm(tmp34.bptree_BPTree_root)
-  exhale acc(tmp34.bptree_BPTree_root, held39) // opaque call: only private locals keep their facts
-  inhale acc(tmp34.bptree_BPTree_root, held39)
-  held40 := perm(tmp34.bptree_BPTree_size)
-  exhale acc(tmp34.bptree_BPTree_size, held40) // opaque call: only private locals keep their facts
-  inhale acc(tmp34.bptree_BPTree_size, held40)
-  held41 := perm(tmp34.bptree_BPTree_fanout)
-  exhale acc(tmp34.bptree_BPTree_fanout, held41) // opaque call: only private locals keep their facts
-  inhale acc(tmp34.bptree_BPTree_fanout, held41)
+  held36 := perm(a_c.Authorizable_Ownable)
+  exhale acc(a_c.Authorizable_Ownable, held36) // opaque call: only private locals keep their facts
+  inhale acc(a_c.Authorizable_Ownable, held36)
+  held37 := perm(a_c.Authorizable_authorized)
+  exhale acc(a_c.Authorizable_authorized, held37) // opaque call: only private locals keep their facts
+  inhale acc(a_c.Authorizable_authorized, held37)
+  held38 := perm(tmp33.bptree_BPTree_root)
+  exhale acc(tmp33.bptree_BPTree_root, held38) // opaque call: only private locals keep their facts
+  inhale acc(tmp33.bptree_BPTree_root, held38)
+  held39 := perm(tmp33.bptree_BPTree_size)
+  exhale acc(tmp33.bptree_BPTree_size, held39) // opaque call: only private locals keep their facts
+  inhale acc(tmp33.bptree_BPTree_size, held39)
+  held40 := perm(tmp33.bptree_BPTree_fanout)
+  exhale acc(tmp33.bptree_BPTree_fanout, held40) // opaque call: only private locals keep their facts
+  inhale acc(tmp33.bptree_BPTree_fanout, held40)
   label opq_w4
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w4](perm(BTree(opq_q0))))
@@ -864,7 +858,7 @@ method Authorizable_AssertOnAuthList(a: Authorizable_v, a0: Int, rlm: Ref)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  err := tmp33
+  err := tmp32
   if ((err != null)) {
     assume false // panic
   }
@@ -876,49 +870,49 @@ method Authorizable_AssertPreviousOnAuthList(a: Authorizable_v, a0: Int, rlm: Re
   ensures bstored(a.Authorizable_v_authorized, gno0p9_address_String(gno0p9_realm_Address(gno0p9_realm_Previous(rlm)))) != null
 {
   var a_c: Ref
+  var tmp41: Ref
   var tmp42: Ref
-  var tmp43: Ref
+  var held43: Perm
   var held44: Perm
   var held45: Perm
   var held46: Perm
   var held47: Perm
   var held48: Perm
   var held49: Perm
-  var held50: Perm
   var err: Ref
   inhale inI64(a0)
   a_c := new(Authorizable_Ownable, Authorizable_authorized)
   inhale typeOf(a_c) == 1
   a_c.Authorizable_Ownable := a.Authorizable_v_Ownable
   a_c.Authorizable_authorized := a.Authorizable_v_authorized
-  tmp42 := Authorizable_PreviousOnAuthList(a_c, 0, rlm)
+  tmp41 := Authorizable_PreviousOnAuthList(a_c, 0, rlm)
   if (perm(a_c.Authorizable_authorized) > none) {
-    tmp43 := a_c.Authorizable_authorized
+    tmp42 := a_c.Authorizable_authorized
   } else {
-    tmp43 := null
+    tmp42 := null
   }
   slot_reentry()
+  held43 := perm(BTree(a.Authorizable_v_authorized))
+  exhale acc(BTree(a.Authorizable_v_authorized), held43) // a call through an interface can re-enter and change this
+  if (held43 > none) { inhale acc(BTree(a.Authorizable_v_authorized), held43) }
   held44 := perm(BTree(a.Authorizable_v_authorized))
-  exhale acc(BTree(a.Authorizable_v_authorized), held44) // a call through an interface can re-enter and change this
+  exhale acc(BTree(a.Authorizable_v_authorized), held44) // opaque call: only private locals keep their facts
   if (held44 > none) { inhale acc(BTree(a.Authorizable_v_authorized), held44) }
-  held45 := perm(BTree(a.Authorizable_v_authorized))
-  exhale acc(BTree(a.Authorizable_v_authorized), held45) // opaque call: only private locals keep their facts
-  if (held45 > none) { inhale acc(BTree(a.Authorizable_v_authorized), held45) }
-  held46 := perm(a_c.Authorizable_Ownable)
-  exhale acc(a_c.Authorizable_Ownable, held46) // opaque call: only private locals keep their facts
-  inhale acc(a_c.Authorizable_Ownable, held46)
-  held47 := perm(a_c.Authorizable_authorized)
-  exhale acc(a_c.Authorizable_authorized, held47) // opaque call: only private locals keep their facts
-  inhale acc(a_c.Authorizable_authorized, held47)
-  held48 := perm(tmp43.bptree_BPTree_root)
-  exhale acc(tmp43.bptree_BPTree_root, held48) // opaque call: only private locals keep their facts
-  inhale acc(tmp43.bptree_BPTree_root, held48)
-  held49 := perm(tmp43.bptree_BPTree_size)
-  exhale acc(tmp43.bptree_BPTree_size, held49) // opaque call: only private locals keep their facts
-  inhale acc(tmp43.bptree_BPTree_size, held49)
-  held50 := perm(tmp43.bptree_BPTree_fanout)
-  exhale acc(tmp43.bptree_BPTree_fanout, held50) // opaque call: only private locals keep their facts
-  inhale acc(tmp43.bptree_BPTree_fanout, held50)
+  held45 := perm(a_c.Authorizable_Ownable)
+  exhale acc(a_c.Authorizable_Ownable, held45) // opaque call: only private locals keep their facts
+  inhale acc(a_c.Authorizable_Ownable, held45)
+  held46 := perm(a_c.Authorizable_authorized)
+  exhale acc(a_c.Authorizable_authorized, held46) // opaque call: only private locals keep their facts
+  inhale acc(a_c.Authorizable_authorized, held46)
+  held47 := perm(tmp42.bptree_BPTree_root)
+  exhale acc(tmp42.bptree_BPTree_root, held47) // opaque call: only private locals keep their facts
+  inhale acc(tmp42.bptree_BPTree_root, held47)
+  held48 := perm(tmp42.bptree_BPTree_size)
+  exhale acc(tmp42.bptree_BPTree_size, held48) // opaque call: only private locals keep their facts
+  inhale acc(tmp42.bptree_BPTree_size, held48)
+  held49 := perm(tmp42.bptree_BPTree_fanout)
+  exhale acc(tmp42.bptree_BPTree_fanout, held49) // opaque call: only private locals keep their facts
+  inhale acc(tmp42.bptree_BPTree_fanout, held49)
   label opq_w7
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w7](perm(BTree(opq_q0))))
@@ -928,7 +922,7 @@ method Authorizable_AssertPreviousOnAuthList(a: Authorizable_v, a0: Int, rlm: Re
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  err := tmp42
+  err := tmp41
   if ((err != null)) {
     assume false // panic
   }

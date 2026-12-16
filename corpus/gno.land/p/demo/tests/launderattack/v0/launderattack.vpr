@@ -525,7 +525,6 @@ method TamperViaMethod(o: Ref, s: Seq[Int])
   var held1: Perm
   var held2: Perm
   var held3: Perm
-  var held4: Perm
   launderpkg_Object_Set_g(o, s)
   slot_reentry()
   held0 := perm(o.Tamper_Field)
@@ -535,14 +534,11 @@ method TamperViaMethod(o: Ref, s: Seq[Int])
   exhale acc(o.Tamper_Field, held1) // a call through an interface can re-enter and change this
   inhale acc(o.Tamper_Field, held1)
   held2 := perm(o.Tamper_Field)
-  exhale acc(o.Tamper_Field, held2) // a call through an interface can re-enter and change this
+  exhale acc(o.Tamper_Field, held2) // opaque call: only private locals keep their facts
   inhale acc(o.Tamper_Field, held2)
   held3 := perm(o.Tamper_Field)
   exhale acc(o.Tamper_Field, held3) // opaque call: only private locals keep their facts
   inhale acc(o.Tamper_Field, held3)
-  held4 := perm(o.Tamper_Field)
-  exhale acc(o.Tamper_Field, held4) // opaque call: only private locals keep their facts
-  inhale acc(o.Tamper_Field, held4)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

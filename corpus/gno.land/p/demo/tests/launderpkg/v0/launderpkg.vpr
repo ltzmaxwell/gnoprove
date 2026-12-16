@@ -374,28 +374,20 @@ method Object_UseMutator(o: Ref, target: Ref, m: Ref)
   var held1: Perm
   var held2: Perm
   var held3: Perm
-  var held4: Perm
-  var held5: Perm
   Mutator_Run(m, target)
   slot_reentry()
   held0 := perm(target.Bare_Field)
   exhale acc(target.Bare_Field, held0) // a call through an interface can re-enter and change this
   inhale acc(target.Bare_Field, held0)
   held1 := perm(o.Bare_Field)
-  exhale acc(o.Bare_Field, held1) // a call through an interface can re-enter and change this
+  exhale acc(o.Bare_Field, held1) // opaque call: only private locals keep their facts
   inhale acc(o.Bare_Field, held1)
   held2 := perm(target.Bare_Field)
-  exhale acc(target.Bare_Field, held2) // a call through an interface can re-enter and change this
+  exhale acc(target.Bare_Field, held2) // opaque call: only private locals keep their facts
   inhale acc(target.Bare_Field, held2)
-  held3 := perm(o.Bare_Field)
-  exhale acc(o.Bare_Field, held3) // opaque call: only private locals keep their facts
-  inhale acc(o.Bare_Field, held3)
-  held4 := perm(target.Bare_Field)
-  exhale acc(target.Bare_Field, held4) // opaque call: only private locals keep their facts
-  inhale acc(target.Bare_Field, held4)
-  held5 := perm(target.Bare_Field)
-  exhale acc(target.Bare_Field, held5) // opaque call: only private locals keep their facts
-  inhale acc(target.Bare_Field, held5)
+  held3 := perm(target.Bare_Field)
+  exhale acc(target.Bare_Field, held3) // opaque call: only private locals keep their facts
+  inhale acc(target.Bare_Field, held3)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -404,28 +396,46 @@ method Object_UseMutator(o: Ref, target: Ref, m: Ref)
 method Object_UseSliceMutator(o: Ref, target: Ref, m: Ref)
   requires acc(target.Bare_Field)
 {
-  var tmp6: Ref
+  var tmp4: Ref
+  var held6: Perm
+  var held7: Perm
   var held8: Perm
   var held9: Perm
+  tmp4 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp4.slice_off := 0
+  tmp4.slice_len := 1
+  tmp4.slice_cap := 1
+  inhale 0 <= tmp4.slice_len && tmp4.slice_len <= tmp4.slice_cap
+  inhale forall q5: Int :: { aloc(tmp4.slice_arr, q5) } 0 <= q5 && q5 < 1 ==> acc(aloc(tmp4.slice_arr, q5).elem_Ref)
+  aloc(tmp4.slice_arr, 0).elem_Ref := target
+  SliceMutator_Run(m, tmp4)
+  slot_reentry()
+  held6 := perm(target.Bare_Field)
+  exhale acc(target.Bare_Field, held6) // a call through an interface can re-enter and change this
+  inhale acc(target.Bare_Field, held6)
+  held7 := perm(o.Bare_Field)
+  exhale acc(o.Bare_Field, held7) // opaque call: only private locals keep their facts
+  inhale acc(o.Bare_Field, held7)
+  held8 := perm(target.Bare_Field)
+  exhale acc(target.Bare_Field, held8) // opaque call: only private locals keep their facts
+  inhale acc(target.Bare_Field, held8)
+  held9 := perm(target.Bare_Field)
+  exhale acc(target.Bare_Field, held9) // opaque call: only private locals keep their facts
+  inhale acc(target.Bare_Field, held9)
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+}
+
+method Object_UseAnyMutator(o: Ref, target: Ref, m: Ref)
+  requires acc(target.Bare_Field)
+{
   var held10: Perm
   var held11: Perm
   var held12: Perm
   var held13: Perm
-  tmp6 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp6.slice_off := 0
-  tmp6.slice_len := 1
-  tmp6.slice_cap := 1
-  inhale 0 <= tmp6.slice_len && tmp6.slice_len <= tmp6.slice_cap
-  inhale forall q7: Int :: { aloc(tmp6.slice_arr, q7) } 0 <= q7 && q7 < 1 ==> acc(aloc(tmp6.slice_arr, q7).elem_Ref)
-  aloc(tmp6.slice_arr, 0).elem_Ref := target
-  SliceMutator_Run(m, tmp6)
+  AnyMutator_Run(m, (target == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Flaunderpkg_X2EImmutable() : gnoRetag(target, 2)))
   slot_reentry()
-  held8 := perm(target.Bare_Field)
-  exhale acc(target.Bare_Field, held8) // a call through an interface can re-enter and change this
-  inhale acc(target.Bare_Field, held8)
-  held9 := perm(o.Bare_Field)
-  exhale acc(o.Bare_Field, held9) // a call through an interface can re-enter and change this
-  inhale acc(o.Bare_Field, held9)
   held10 := perm(target.Bare_Field)
   exhale acc(target.Bare_Field, held10) // a call through an interface can re-enter and change this
   inhale acc(target.Bare_Field, held10)
@@ -438,40 +448,6 @@ method Object_UseSliceMutator(o: Ref, target: Ref, m: Ref)
   held13 := perm(target.Bare_Field)
   exhale acc(target.Bare_Field, held13) // opaque call: only private locals keep their facts
   inhale acc(target.Bare_Field, held13)
-  label opq_w2
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-}
-
-method Object_UseAnyMutator(o: Ref, target: Ref, m: Ref)
-  requires acc(target.Bare_Field)
-{
-  var held14: Perm
-  var held15: Perm
-  var held16: Perm
-  var held17: Perm
-  var held18: Perm
-  var held19: Perm
-  AnyMutator_Run(m, (target == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Flaunderpkg_X2EImmutable() : gnoRetag(target, 2)))
-  slot_reentry()
-  held14 := perm(target.Bare_Field)
-  exhale acc(target.Bare_Field, held14) // a call through an interface can re-enter and change this
-  inhale acc(target.Bare_Field, held14)
-  held15 := perm(o.Bare_Field)
-  exhale acc(o.Bare_Field, held15) // a call through an interface can re-enter and change this
-  inhale acc(o.Bare_Field, held15)
-  held16 := perm(target.Bare_Field)
-  exhale acc(target.Bare_Field, held16) // a call through an interface can re-enter and change this
-  inhale acc(target.Bare_Field, held16)
-  held17 := perm(o.Bare_Field)
-  exhale acc(o.Bare_Field, held17) // opaque call: only private locals keep their facts
-  inhale acc(o.Bare_Field, held17)
-  held18 := perm(target.Bare_Field)
-  exhale acc(target.Bare_Field, held18) // opaque call: only private locals keep their facts
-  inhale acc(target.Bare_Field, held18)
-  held19 := perm(target.Bare_Field)
-  exhale acc(target.Bare_Field, held19) // opaque call: only private locals keep their facts
-  inhale acc(target.Bare_Field, held19)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
@@ -490,7 +466,16 @@ method Immutable_Apply(i: Ref, fn: Ref)
   ensures  ClosureEnv(fn)
   ensures acc(i.Bare_Field)
 {
+  var held14: Perm
+  var held15: Perm
   Veto_call(fn, i)
+  slot_reentry()
+  held14 := perm(i.Bare_Field)
+  exhale acc(i.Bare_Field, held14) // a call through an interface can re-enter and change this
+  inhale acc(i.Bare_Field, held14)
+  held15 := perm(i.Bare_Field)
+  exhale acc(i.Bare_Field, held15) // a call through an interface can re-enter and change this
+  inhale acc(i.Bare_Field, held15)
 }
 
 method Immutable_BumpToPwn(i: Ref)
@@ -507,15 +492,24 @@ method Immutable_DeferApply(i: Ref, fn: Ref)
   ensures acc(i.Bare_Field)
 {
   var opq_d1: Bool
-  var tmp20: Ref
-  var tmp21: Ref
+  var tmp16: Ref
+  var tmp17: Ref
+  var held18: Perm
+  var held19: Perm
   opq_d1 := false
-  tmp20 := fn
-  tmp21 := i
+  tmp16 := fn
+  tmp17 := i
   opq_d1 := true
   // deferred from line 178
   if (opq_d1) {
-    Veto_call(tmp20, tmp21)
+    Veto_call(tmp16, tmp17)
+    slot_reentry()
+    held18 := perm(i.Bare_Field)
+    exhale acc(i.Bare_Field, held18) // a call through an interface can re-enter and change this
+    inhale acc(i.Bare_Field, held18)
+    held19 := perm(i.Bare_Field)
+    exhale acc(i.Bare_Field, held19) // a call through an interface can re-enter and change this
+    inhale acc(i.Bare_Field, held19)
   }
 }
 
@@ -524,7 +518,16 @@ method Immutable_PanicAfterApply(i: Ref, fn: Ref)
   requires acc(i.Bare_Field)
   ensures  ClosureEnv(fn)
 {
+  var held20: Perm
+  var held21: Perm
   Veto_call(fn, i)
+  slot_reentry()
+  held20 := perm(i.Bare_Field)
+  exhale acc(i.Bare_Field, held20) // a call through an interface can re-enter and change this
+  inhale acc(i.Bare_Field, held20)
+  held21 := perm(i.Bare_Field)
+  exhale acc(i.Bare_Field, held21) // a call through an interface can re-enter and change this
+  inhale acc(i.Bare_Field, held21)
   assume false // panic
 }
 

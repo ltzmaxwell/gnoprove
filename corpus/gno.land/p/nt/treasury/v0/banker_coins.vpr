@@ -889,6 +889,13 @@ domain NilSlice {
   axiom nilSliceNull { isNilSlice(null) }
 }
 
+// A forget's held amounts, snapshotted per execution: the axiom makes
+// each one a non-negative permission, as a held one is.
+domain OpqP {
+  function opqP_opq_l29(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l29(sk, i) } opqP_opq_l29(sk, i) >= none }
+}
+
 // ---- declared outside this package ----
 // ErrSpoofedRealm, a package-level variable: any value of its type
 function glob_ErrSpoofedRealm(): Ref
@@ -1009,14 +1016,20 @@ method NewCoinsPayment(coins: Ref, toAddress: Seq[Int]) returns (res0: Ref)
 {
   var tmp21: Ref
   var tmp23: Ref
+  var opqh24: Ref
+  var opqh25: Int
+  var opqh26: Int
+  var opqh27: Int
+  var opqg28: Bool
+  var opqs29: Ref
   var cz: Ref
-  var tmp24: Ref
-  var tmp25: Int
+  var tmp30: Ref
+  var tmp31: Int
   var i_range: Int
-  var tmp26: Perm
-  var tmp27: Perm
-  var tmp28: Perm
-  var tmp29: Perm
+  var tmp32: Perm
+  var tmp33: Perm
+  var tmp34: Perm
+  var tmp35: Perm
   var c: chain_Coin_v
   tmp21 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp21.slice_off := 0
@@ -1028,27 +1041,58 @@ method NewCoinsPayment(coins: Ref, toAddress: Seq[Int]) returns (res0: Ref)
   inhale validCoins(tmp21) // valid by the literal's denoms and amounts
   tmp23 := chain_Coins_Add(tmp21, coins)
   slot_reentry()
+  if (coins != null) {
+    if (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none) {
+      opqg28 := true
+      opqh24 := coins.slice_arr
+      opqh25 := coins.slice_off
+      opqh26 := coins.slice_len
+      opqh27 := coins.slice_cap
+    } else {
+      opqg28 := false
+      opqh24 := null
+      opqh25 := 0
+      opqh26 := 0
+      opqh27 := 0
+    }
+  } else {
+    opqg28 := false
+    opqh24 := null
+    opqh25 := 0
+    opqh26 := 0
+    opqh27 := 0
+  }
+  opqs29 := new()
+  if (opqg28) {
+    inhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh24, hq0) } opqh25 <= hq0 && hq0 < opqh25 + opqh27 ==> opqP_opq_l29(opqs29, hq0) == perm(aloc(opqh24, hq0).elem_chain_Coin_v))))
+    label opq_l29 // a call through an interface can re-enter and change this
+    exhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh24, hq0) } opqh25 <= hq0 && hq0 < opqh25 + opqh27 ==> acc(aloc(opqh24, hq0).elem_chain_Coin_v, opqP_opq_l29(opqs29, hq0))))) // a call through an interface can re-enter and change this
+    inhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh24, hq0) } opqh25 <= hq0 && hq0 < opqh25 + opqh27 ==> acc(aloc(opqh24, hq0).elem_chain_Coin_v, opqP_opq_l29(opqs29, hq0)))))
+  } else {
+    exhale (coins != null ==> (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none ==> (forall hq0: Int :: { aloc(coins.slice_arr, hq0) } coins.slice_off <= hq0 && hq0 < coins.slice_off + coins.slice_cap ==> acc(aloc(coins.slice_arr, hq0).elem_chain_Coin_v)))) // a call through an interface can re-enter and change this
+    inhale (coins != null ==> (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none ==> (forall hq0: Int :: { aloc(coins.slice_arr, hq0) } coins.slice_off <= hq0 && hq0 < coins.slice_off + coins.slice_cap ==> acc(aloc(coins.slice_arr, hq0).elem_chain_Coin_v))))
+  }
   cz := tmp23
-  tmp24 := cz
-  tmp25 := tmp24.slice_len
-  inhale 0 <= tmp25 && tmp25 <= 9223372036854775807
+  tmp30 := cz
+  tmp31 := tmp30.slice_len
+  inhale 0 <= tmp31 && tmp31 <= 9223372036854775807
   i_range := 0
-  tmp26 := perm(tmp24.slice_arr)
-  tmp27 := perm(tmp24.slice_off)
-  tmp28 := perm(tmp24.slice_len)
-  tmp29 := perm(tmp24.slice_cap)
-  while (i_range < tmp25)
-    invariant tmp26 >= none && acc(tmp24.slice_arr, tmp26)
-    invariant tmp27 >= none && acc(tmp24.slice_off, tmp27)
-    invariant tmp28 >= none && acc(tmp24.slice_len, tmp28)
-    invariant tmp29 >= none && acc(tmp24.slice_cap, tmp29)
-    invariant tmp24.slice_off >= 0 && 0 <= tmp24.slice_len && tmp24.slice_len <= tmp24.slice_cap
-    invariant forall q30: Int :: { aloc(tmp24.slice_arr, q30) } tmp24.slice_off <= q30 && q30 < tmp24.slice_off + tmp24.slice_cap ==> acc(aloc(tmp24.slice_arr, q30).elem_chain_Coin_v, tmp26)
-    invariant tmp25 == tmp24.slice_len
+  tmp32 := perm(tmp30.slice_arr)
+  tmp33 := perm(tmp30.slice_off)
+  tmp34 := perm(tmp30.slice_len)
+  tmp35 := perm(tmp30.slice_cap)
+  while (i_range < tmp31)
+    invariant tmp32 >= none && acc(tmp30.slice_arr, tmp32)
+    invariant tmp33 >= none && acc(tmp30.slice_off, tmp33)
+    invariant tmp34 >= none && acc(tmp30.slice_len, tmp34)
+    invariant tmp35 >= none && acc(tmp30.slice_cap, tmp35)
+    invariant tmp30.slice_off >= 0 && 0 <= tmp30.slice_len && tmp30.slice_len <= tmp30.slice_cap
+    invariant forall q36: Int :: { aloc(tmp30.slice_arr, q36) } tmp30.slice_off <= q36 && q36 < tmp30.slice_off + tmp30.slice_cap ==> acc(aloc(tmp30.slice_arr, q36).elem_chain_Coin_v, tmp32)
+    invariant tmp31 == tmp30.slice_len
     invariant 0 <= i_range
   {
-    c := aloc(tmp24.slice_arr, tmp24.slice_off + i_range).elem_chain_Coin_v
-    inhale 0 <= tmp25 && tmp25 <= 9223372036854775807
+    c := aloc(tmp30.slice_arr, tmp30.slice_off + i_range).elem_chain_Coin_v
+    inhale 0 <= tmp31 && tmp31 <= 9223372036854775807
     if ((!chain_Coin_IsPositive(c))) {
       assume false // panic
     }

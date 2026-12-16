@@ -349,6 +349,8 @@ method Inner_loop(in_g: Ref, count: Int, cb: Ref)
   var opq_via: Bool
   var i: Int
   var tmp4: Bool
+  var held5: Perm
+  var held6: Perm
   inhale perm(in_g.Inner_N) > none ==> inI64(in_g.Inner_N)
   inhale inI64(count)
   opq_via := false
@@ -356,28 +358,44 @@ method Inner_loop(in_g: Ref, count: Int, cb: Ref)
   while ((i < count))
   {
     tmp4 := Stop_call(cb, i)
+    slot_reentry()
     if (tmp4) {
       opq_via := true
       goto ret_end
     }
     i := wrapI64(i + 1)
   }
+  held5 := perm(in_g.Inner_N)
+  exhale acc(in_g.Inner_N, held5) // opaque call in a loop: only private locals keep their facts
+  inhale acc(in_g.Inner_N, held5)
+  label opq_w2
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+  opq_via := false
   label ret_end
+  if (opq_via) {
+    held6 := perm(in_g.Inner_N)
+    exhale acc(in_g.Inner_N, held6) // opaque call in a loop: only private locals keep their facts
+    inhale acc(in_g.Inner_N, held6)
+    label opq_w3
+    exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+    inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
+  }
 }
 
 method MakeCounter(start: Int) returns (res0: Ref)
   ensures res0 != null
 {
   var c_c: Ref
-  var tmp5: Ref
+  var tmp7: Ref
   inhale inI64(start)
   c_c := new(ptr_Int)
   c_c.ptr_Int := start
-  tmp5 := new(lit2_env_c)
-  inhale closureTag(tmp5) == 2
-  tmp5.lit2_env_c := c_c
-  fold ClosureEnv(tmp5)
-  res0 := tmp5
+  tmp7 := new(lit2_env_c)
+  inhale closureTag(tmp7) == 2
+  tmp7.lit2_env_c := c_c
+  fold ClosureEnv(tmp7)
+  res0 := tmp7
 }
 
 // a function literal, checked against Stop
@@ -389,6 +407,7 @@ method lit1(fval: Ref, i: Int) returns (res0: Bool)
   unfold ClosureEnv(fval)
   inhale inI64(i)
   tmp0 := Stop_call(fval.lit1_env_fn, i)
+  slot_reentry()
   fval.lit1_env_stopped.ptr_Bool := tmp0
   res0 := fval.lit1_env_stopped.ptr_Bool
   label ret_end
