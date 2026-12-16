@@ -123,7 +123,8 @@ func sliceShadow(r []byte) []byte {
 // @ ensures len(res0) == 4 && res0[0] == 9
 func four() ([4]int, int) { return [4]int{9, 9, 9, 9}, 3 }
 
-// `a, x := four()` with a in scope assigns into a's buffer: s sees it.
+// `a, x := four()` with a held by s: the VM makes a new a, so this Go claim is
+// false there. Refused.
 // @ ensures res == 9 && a0 == 9
 func redefineAlias() (res int, a0 int) {
 	var a [4]int
@@ -141,7 +142,7 @@ type P struct{ n int }
 // @ ensures res0.n == 9
 func pp() (P, int) { return P{n: 9}, 9 }
 
-// The same for an addressed struct: q sees the new value.
+// The same for an addressed struct: q keeps the old value, 1.
 // @ ensures res == 9
 func redefineBox() (res int) {
 	st := P{n: 1}

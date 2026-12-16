@@ -828,6 +828,9 @@ func (t *translator) methodValue(v *gnolang.SelectorExpr, m *types.Func, contrac
 	case !rPtr && xPtr && !isStructValue(recvT):
 		return refuse("its value receiver is read through a pointer whose cell this cannot read")
 	}
+	if !rPtr && t.writesReceiver(m) {
+		return refuse("it changes its value receiver, and the Gno VM keeps that change for the next call (use a pointer receiver or a local copy)")
+	}
 	self, ok := t.selfClauses(contract, recvT, v)
 	if !ok || !t.addFit(contract, name, v) {
 		return "0"

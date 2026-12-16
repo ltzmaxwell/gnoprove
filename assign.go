@@ -777,6 +777,9 @@ func (t *translator) parallelAssign(x *gnolang.AssignStmt, indent string) string
 
 	snap := make([]string, len(x.Rhs))
 	for i := range x.Rhs {
+		if t.refuseLateRead(x.Rhs[i], x.Rhs[i+1:]) {
+			return ""
+		}
 		if n, ok := x.Lhs[i].(*gnolang.NameExpr); ok && n.Name == "_" {
 			t.expr(x.Rhs[i], &pre, indent) // still evaluated, for its calls
 			writeAll(&b, pre)

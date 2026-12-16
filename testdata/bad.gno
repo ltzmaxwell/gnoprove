@@ -1252,7 +1252,7 @@ func badGlobal() {
 // @ ensures len(res0) == 4 && res0[0] == 9
 func badFour() ([4]int, int) { return [4]int{9, 9, 9, 9}, 3 }
 
-// `a, x := badFour()` assigns into a: s does not keep the 1.
+// `a, x := badFour()` with a held by s: the VM makes a new a. Refused.
 // @ ensures res == 1
 func redefineAliasWrong() (res int) {
 	var a [4]int
@@ -1269,7 +1269,7 @@ type badP struct{ n int }
 // @ ensures res0.n == 9
 func badPP() (badP, int) { return badP{n: 9}, 9 }
 
-// `st, y := badPP()` writes the box q points at.
+// `st, y := badPP()` with st held by q: the VM makes a new st. Refused.
 // @ ensures res == 1
 func redefineBoxWrong() (res int) {
 	st := badP{n: 1}
