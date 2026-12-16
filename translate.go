@@ -259,6 +259,12 @@ type translator struct {
 	sibling      map[string]bool            // stubs of functions a sibling file declares
 	assumedSib   map[string]bool            // same-package functions given an assume contract: may write any global
 	sibFuncs     bool                       // untranslated code is reachable indirectly: a literal, a method, an exported function, or a function used as a value
+
+	// Who else writes this package's state (outsiders.go).
+	outside     outsideWriters
+	heldOutside map[string]bool   // the package's types an importer can hold
+	litDoors    map[string]string // lifted literal that left the package -> where it is written
+
 	noContract   map[string]bool            // stubs of contract-less functions another package declares
 	contractNeed map[string][]string        // contract -> globals a body fitted to it holds
 	callInv      []string                   // nil until the first dynamic call asks
