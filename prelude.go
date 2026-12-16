@@ -903,7 +903,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		}
 		hasCur := false
 		for _, p := range x.Type.Params {
-			if string(p.Name) == "cur" {
+			if string(p.Name) == "cur" && isRealmType(t.ti.at(p.Type.GetSpan())) {
 				hasCur = true
 				break
 			}

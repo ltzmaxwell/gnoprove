@@ -756,9 +756,9 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	}
 	t.findCallbackParams(files, srcs, tis)
 	t.checkSlots(files, srcs, tis)
+	t.globalMut = t.computeGlobalMutations(files, tis)
 	t.findTreeWrites(files, srcs, tis)
 	t.refuseExportedGlobalInvariants()
-	t.globalMut = t.computeGlobalMutations(files, tis)
 	// The nopanic set is package-wide and read before any body: a call is
 	// only allowed to a function that carries the clause itself.
 	for _, fn := range files {
@@ -2552,7 +2552,8 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 		// and a non-crossing entry has no `cur` parameter, refuse if that entry
 		// writes or mutates any global the rule mentions (no silent bypass).
 		mname := t.declName(fd)
-		_, hasCur := scope.names["cur"]
+		curTyp, hasCur := scope.names["cur"]
+		hasCur = hasCur && isRealmType(curTyp)
 		ruleScope := scope
 		if crossing && !hasCur && firstParamViper != "" {
 			cp := *scope

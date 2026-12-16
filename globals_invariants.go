@@ -2452,15 +2452,23 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 		}
 	}
 
-	// 2. Package invariants: check exported package globals read via called functions/predicates.
+	// 2. Package invariants and type invariants: check transitive reads of
+	// exported package globals, and for type invariants also check transitive
+	// reads of addressed/aliased globals or globals mutated by exported entries
+	// that do not owe that type invariant.
+	var allGlobals []string
 	var expGlobals []string
 	for _, name := range t.ti.pkg.Scope().Names() {
-		if _, isVar := t.ti.pkg.Scope().Lookup(name).(*types.Var); isVar && token.IsExported(name) {
-			expGlobals = append(expGlobals, name)
+		if _, isVar := t.ti.pkg.Scope().Lookup(name).(*types.Var); isVar {
+			allGlobals = append(allGlobals, name)
+			if token.IsExported(name) {
+				expGlobals = append(expGlobals, name)
+			}
 		}
 	}
+	sort.Strings(allGlobals)
+	sort.Strings(expGlobals)
 	if len(expGlobals) > 0 {
-		sort.Strings(expGlobals)
 		for _, inv := range t.invariants {
 			callees := reachable(clauseCallees(inv, nil))
 			reported := false
@@ -2475,6 +2483,63 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 						t.errs = append(t.errs, fmt.Sprintf("0: unsupported: the invariant `%s`, because it transitively reads the exported package variable %s (via %s), which code outside the package may write at any time",
 							inv, g, callee))
 						reported = true
+						break
+					}
+				}
+			}
+		}
+	}
+	if len(allGlobals) > 0 && len(t.tinv.invs) > 0 {
+		for _, inv := range t.tinv.invs {
+			var scope map[string]types.Type
+			if obj := t.ti.pkg.Scope().Lookup(inv.typ); obj != nil {
+				if tn, ok := obj.(*types.TypeName); ok {
+					scope = map[string]types.Type{inv.binder: types.NewPointer(tn.Type())}
+				}
+			}
+			// Exported entries that do NOT owe inv.typ.
+			exportedNoInv := map[string]string{}
+			invSet := map[string]bool{inv.typ: true}
+			for _, fd := range t.tinv.fdOf {
+				if fd != nil && t.isEntry(t.declName(fd)) {
+					if len(t.invSlots(fd, invSet)) == 0 {
+						exportedNoInv[t.declName(fd)] = gnoDisplayName(fd)
+					}
+				}
+			}
+			callees := reachable(clauseCallees(inv.clause, scope))
+			reported := false
+			for _, callee := range callees {
+				if reported {
+					break
+				}
+				body := fnBodies[callee]
+				for _, g := range allGlobals {
+					gf := globalField(g)
+					if !containsIdentSuffix(body, "globals()."+gf) && !strings.Contains(body, gf+"(") {
+						continue
+					}
+					if token.IsExported(g) {
+						t.errs = append(t.errs, fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads the exported package variable %s (via %s), which code outside the package may write at any time",
+							inv.line, inv.typ, inv.binder, inv.clause, g, callee))
+						reported = true
+						break
+					}
+					if t.globalAddressed[g] || t.globalCell[g] != "" || !t.unaliasedGlobal(g) {
+						t.errs = append(t.errs, fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads the addressed or aliased package variable %s (via %s), which may be written indirectly while owing nothing on a %s",
+							inv.line, inv.typ, inv.binder, inv.clause, g, callee, inv.typ))
+						reported = true
+						break
+					}
+					for _, m := range slices.Sorted(maps.Keys(exportedNoInv)) {
+						if t.globalWrit[m][g] || t.globalWrite[m][g] || t.globalMut[m][g] || t.globalWrit[m][treeKey(g)] {
+							t.errs = append(t.errs, fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads %s (via %s), which %s writes while owing nothing on a %s",
+								inv.line, inv.typ, inv.binder, inv.clause, g, callee, exportedNoInv[m], inv.typ))
+							reported = true
+							break
+						}
+					}
+					if reported {
 						break
 					}
 				}
@@ -2901,6 +2966,33 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 			mut[g] = true
 		}
 	}
+	var isMutType func(typ types.Type, seen map[types.Type]bool) bool
+	isMutType = func(typ types.Type, seen map[types.Type]bool) bool {
+		if typ == nil {
+			return false
+		}
+		typ = types.Unalias(typ)
+		if seen[typ] {
+			return false
+		}
+		seen[typ] = true
+		switch u := typ.Underlying().(type) {
+		case *types.Pointer, *types.Slice, *types.Map, *types.Interface, *types.Chan:
+			return true
+		case *types.Array:
+			return isMutType(u.Elem(), seen)
+		case *types.Struct:
+			if hasPointerMethods(typ) || isAvlTree(typ) || isBPTree(typ) {
+				return true
+			}
+			for i := 0; i < u.NumFields(); i++ {
+				if isMutType(u.Field(i).Type(), seen) {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	isMutableGlobalType := func(g string) bool {
 		if t.ti == nil || t.ti.pkg == nil {
 			return true
@@ -2909,19 +3001,33 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 		if !ok {
 			return true
 		}
-		switch u := v.Type().Underlying().(type) {
-		case *types.Pointer, *types.Slice, *types.Map, *types.Interface, *types.Chan:
-			return true
-		case *types.Struct:
-			_ = u
-			return hasPointerMethods(v.Type()) || isAvlTree(v.Type()) || isBPTree(v.Type())
+		return isMutType(v.Type(), map[types.Type]bool{})
+	}
+	lhsRootLocal := func(e gnolang.Expr) string {
+		for e != nil {
+			switch x := e.(type) {
+			case *gnolang.NameExpr:
+				if t.ti != nil && t.ti.isGlobal(x.GetSpan()) {
+					return ""
+				}
+				return string(x.Name)
+			case *gnolang.SelectorExpr:
+				e = x.X
+			case *gnolang.IndexExpr:
+				e = x.X
+			case *gnolang.StarExpr:
+				e = x.X
+			default:
+				return ""
+			}
 		}
-		return false
+		return ""
 	}
 	blk := &gnolang.BlockStmt{Body: stmts}
 	// Phase 1: iterate local alias propagation to a fixed point so assignments
 	// that appear later in a loop body (e.g. `if p != nil { p.owner = x }; p = cfg`)
-	// propagate back to earlier iterations.
+	// or indirect stores into local structs/slices/arrays/maps/pointers
+	// (`w.c = cfg; p := w.c; p.owner = ...`) propagate cleanly.
 	for changed := true; changed; {
 		changed = false
 		gnolang.Transcribe(blk, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
@@ -2932,22 +3038,24 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 			switch s := n.(type) {
 			case *gnolang.AssignStmt:
 				for i, lhs := range s.Lhs {
-					if ne, ok := lhs.(*gnolang.NameExpr); ok && len(s.Rhs) > 0 {
+					if target := lhsRootLocal(lhs); target != "" && len(s.Rhs) > 0 {
 						rhsIdx := i
 						if len(s.Rhs) == 1 {
 							rhsIdx = 0
 						}
 						if rhsIdx < len(s.Rhs) {
-							if addAlias(string(ne.Name), t.rootGlobalExpr(s.Rhs[rhsIdx], aliases)) {
+							if addAlias(target, t.rootGlobalExpr(s.Rhs[rhsIdx], aliases)) {
 								changed = true
 							}
 						}
 					}
 				}
 			case *gnolang.RangeStmt:
-				if ne, ok := s.Value.(*gnolang.NameExpr); ok {
-					if addAlias(string(ne.Name), t.rootGlobalExpr(s.X, aliases)) {
-						changed = true
+				for _, lhs := range []gnolang.Expr{s.Key, s.Value} {
+					if target := lhsRootLocal(lhs); target != "" {
+						if addAlias(target, t.rootGlobalExpr(s.X, aliases)) {
+							changed = true
+						}
 					}
 				}
 			case *gnolang.ValueDecl:
@@ -3131,6 +3239,26 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 				}
 				aliases := map[string]map[string]bool{}
 				blk := &gnolang.BlockStmt{Body: fd.Body}
+				lhsRootLocal := func(e gnolang.Expr) string {
+					for e != nil {
+						switch x := e.(type) {
+						case *gnolang.NameExpr:
+							if t.ti != nil && t.ti.isGlobal(x.GetSpan()) {
+								return ""
+							}
+							return string(x.Name)
+						case *gnolang.SelectorExpr:
+							e = x.X
+						case *gnolang.IndexExpr:
+							e = x.X
+						case *gnolang.StarExpr:
+							e = x.X
+						default:
+							return ""
+						}
+					}
+					return ""
+				}
 				for aChanged := true; aChanged; {
 					aChanged = false
 					gnolang.Transcribe(blk, func(_ []gnolang.Node, _ gnolang.TransField, _ int,
@@ -3144,8 +3272,8 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 						switch s := n.(type) {
 						case *gnolang.AssignStmt:
 							for idx, lhs := range s.Lhs {
-								ne, ok := lhs.(*gnolang.NameExpr)
-								if !ok || len(s.Rhs) == 0 {
+								target := lhsRootLocal(lhs)
+								if target == "" || target == "_" || len(s.Rhs) == 0 {
 									continue
 								}
 								rhsIdx := idx
@@ -3154,12 +3282,12 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 								}
 								if rhsIdx < len(s.Rhs) {
 									if gs := t.rootGlobalExpr(s.Rhs[rhsIdx], aliases); len(gs) > 0 {
-										if aliases[string(ne.Name)] == nil {
-											aliases[string(ne.Name)] = map[string]bool{}
+										if aliases[target] == nil {
+											aliases[target] = map[string]bool{}
 										}
 										for _, g := range gs {
-											if !aliases[string(ne.Name)][g] {
-												aliases[string(ne.Name)][g] = true
+											if !aliases[target][g] {
+												aliases[target][g] = true
 												aChanged = true
 											}
 										}
@@ -3167,15 +3295,17 @@ func (t *translator) computeGlobalMutations(files []*gnolang.FileNode, tis []*ty
 								}
 							}
 						case *gnolang.RangeStmt:
-							if ne, ok := s.Value.(*gnolang.NameExpr); ok {
-								if gs := t.rootGlobalExpr(s.X, aliases); len(gs) > 0 {
-									if aliases[string(ne.Name)] == nil {
-										aliases[string(ne.Name)] = map[string]bool{}
-									}
-									for _, g := range gs {
-										if !aliases[string(ne.Name)][g] {
-											aliases[string(ne.Name)][g] = true
-											aChanged = true
+							for _, lhs := range []gnolang.Expr{s.Key, s.Value} {
+								if target := lhsRootLocal(lhs); target != "" && target != "_" {
+									if gs := t.rootGlobalExpr(s.X, aliases); len(gs) > 0 {
+										if aliases[target] == nil {
+											aliases[target] = map[string]bool{}
+										}
+										for _, g := range gs {
+											if !aliases[target][g] {
+												aliases[target][g] = true
+												aChanged = true
+											}
 										}
 									}
 								}

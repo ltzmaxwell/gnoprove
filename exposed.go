@@ -127,6 +127,9 @@ func (t *translator) valueFlow(ns []gnolang.Node, ftype gnolang.TransField, idx 
 			if ptr && t.ownCalleeMayEscapePtr(p) {
 				return "handed to " + callText(p.Func)
 			}
+			if !ptr && t.ownCalleeMayEscapeFunc(p, idx) {
+				return "handed to " + callText(p.Func)
+			}
 			return "" // its contract carries what it is handed
 		}
 		// a library function may store it in an object a holder reaches
@@ -270,6 +273,145 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 		return escapes
 	}
 	return checkFD(findDecl(call))
+}
+
+// ownCalleeMayEscapeFunc reports whether passing a closure/function value as
+// argument argIdx to own static call may cause it to outlive the call (stored
+// into a package global, struct field, slice/array/map, returned, captured by
+// another closure, or forwarded to any call that does not solely invoke it).
+func (t *translator) ownCalleeMayEscapeFunc(call *gnolang.CallExpr, argIdx int) bool {
+	if call == nil || t.ti == nil || len(t.pkgFiles) == 0 {
+		return true
+	}
+	findDecl := func(c *gnolang.CallExpr) *gnolang.FuncDecl {
+		switch fn := c.Func.(type) {
+		case *gnolang.NameExpr:
+			for _, f := range t.pkgFiles {
+				for _, d := range f.Decls {
+					if fd, ok := d.(*gnolang.FuncDecl); ok && !fd.IsMethod && fd.Name == fn.Name {
+						return fd
+					}
+				}
+			}
+		case *gnolang.SelectorExpr:
+			callee := t.methodCallee(fn)
+			for _, f := range t.pkgFiles {
+				for _, d := range f.Decls {
+					if fd, ok := d.(*gnolang.FuncDecl); ok && fd.IsMethod && t.declName(fd) == callee {
+						return fd
+					}
+				}
+			}
+		}
+		return nil
+	}
+	paramNameAt := func(fd *gnolang.FuncDecl, idx int) string {
+		if fd == nil || idx < 0 || idx >= len(fd.Type.Params) {
+			return ""
+		}
+		return string(fd.Type.Params[idx].Name)
+	}
+	visited := map[string]bool{}
+	var check func(fd *gnolang.FuncDecl, idx int) bool
+	check = func(fd *gnolang.FuncDecl, idx int) bool {
+		if fd == nil || len(fd.Body) == 0 {
+			return true
+		}
+		key := fmt.Sprintf("%s#%d", t.declName(fd), idx)
+		if visited[key] {
+			return false
+		}
+		visited[key] = true
+		pname := paramNameAt(fd, idx)
+		if pname == "" || pname == "_" {
+			return false
+		}
+		aliases := map[string]bool{pname: true}
+		blk := &gnolang.BlockStmt{Body: fd.Body}
+		// Fixed-point propagate local aliases of the function parameter.
+		for changed := true; changed; {
+			changed = false
+			gnolang.Transcribe(blk, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+				if stage != gnolang.TRANS_ENTER {
+					return n, gnolang.TRANS_CONTINUE
+				}
+				switch x := n.(type) {
+				case *gnolang.AssignStmt:
+					for i, l := range x.Lhs {
+						if nm, ok := l.(*gnolang.NameExpr); ok && !t.pkgVarNames[nm.Name] && i < len(x.Rhs) {
+							if rnm, ok := x.Rhs[i].(*gnolang.NameExpr); ok && aliases[string(rnm.Name)] && !aliases[string(nm.Name)] {
+								aliases[string(nm.Name)] = true
+								changed = true
+							}
+						}
+					}
+				case *gnolang.ValueDecl:
+					for i, nm := range x.NameExprs {
+						if i < len(x.Values) {
+							if rnm, ok := x.Values[i].(*gnolang.NameExpr); ok && aliases[string(rnm.Name)] && !aliases[string(nm.Name)] {
+								aliases[string(nm.Name)] = true
+								changed = true
+							}
+						}
+					}
+				}
+				return n, gnolang.TRANS_CONTINUE
+			})
+		}
+		escapes := false
+		gnolang.Transcribe(blk, func(ns []gnolang.Node, ftype gnolang.TransField, aidx int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER || escapes {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			nm, ok := n.(*gnolang.NameExpr)
+			if !ok || !aliases[string(nm.Name)] || len(ns) == 0 {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			parent := ns[len(ns)-1]
+			switch p := parent.(type) {
+			case *gnolang.CallExpr:
+				if ftype == gnolang.TRANS_CALL_FUNC {
+					return n, gnolang.TRANS_CONTINUE // direct call `f(...)` does not escape
+				}
+				if sub := findDecl(p); sub != nil {
+					if check(sub, aidx) {
+						escapes = true
+					}
+				} else {
+					escapes = true
+				}
+			case *gnolang.BinaryExpr:
+				// `f == nil` / `f != nil` does not escape.
+				if p.Op == gnolang.EQL || p.Op == gnolang.NEQ {
+					return n, gnolang.TRANS_CONTINUE
+				}
+				escapes = true
+			case *gnolang.AssignStmt:
+				if ftype == gnolang.TRANS_ASSIGN_LHS {
+					return n, gnolang.TRANS_CONTINUE
+				}
+				// Reassignment to a non-global local alias was propagated above;
+				// anything else (global, field, index, deref) escapes.
+				if ftype == gnolang.TRANS_ASSIGN_RHS && len(p.Lhs) == len(p.Rhs) && aidx < len(p.Lhs) {
+					if lnm, ok := p.Lhs[aidx].(*gnolang.NameExpr); ok && !t.pkgVarNames[lnm.Name] {
+						return n, gnolang.TRANS_CONTINUE
+					}
+				}
+				escapes = true
+			case *gnolang.ValueDecl:
+				if ftype == gnolang.TRANS_VAR_VALUE && len(p.NameExprs) == len(p.Values) && aidx < len(p.NameExprs) {
+					return n, gnolang.TRANS_CONTINUE
+				}
+				escapes = true
+			default:
+				// ReturnStmt, CompositeLitExpr, FuncLitExpr capture, etc. all escape.
+				escapes = true
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+		return escapes
+	}
+	return check(findDecl(call), argIdx)
 }
 
 // ownStaticCallee: call goes to a function or method this package declares,

@@ -361,7 +361,7 @@ func accLocation(term string) string {
 func (t *translator) reachableFromOutside(methods map[string]reentrantFn) map[string]bool {
 	out := map[string]bool{}
 	for name, f := range methods {
-		if !t.isEntry(name) {
+		if !t.isEntry(name) && !t.escapes[name] {
 			continue
 		}
 		// A refused entry still runs on chain: what it may touch comes from
@@ -864,8 +864,20 @@ func (t *translator) externallyAddressableStruct(name string) bool {
 			}
 			return false
 		case *types.Named:
-			if u.Obj() != nil && u.Obj().Exported() {
-				return exposes(u.Underlying(), seen)
+			// Once an unexported named type is exposed (e.g. returned by an
+			// exported function `GetMid() midUnexported`), external code holds
+			// a value of it and can still reach any exported field or exported
+			// method on it.
+			if exposes(u.Underlying(), seen) {
+				return true
+			}
+			for _, ms := range []*types.MethodSet{types.NewMethodSet(u), types.NewMethodSet(types.NewPointer(u))} {
+				for i := 0; i < ms.Len(); i++ {
+					m := ms.At(i).Obj()
+					if m.Exported() && exposes(m.Type(), seen) {
+						return true
+					}
+				}
 			}
 			return false
 		}
@@ -1156,20 +1168,41 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 			case *types.Pointer:
 				if st, ok := uu.Elem().Underlying().(*types.Struct); ok {
 					owner := t.heapOwner(t.structKeyOf(uu.Elem()))
-					if owner == "" || seen[owner] {
+					if owner == "" {
+						return
+					}
+					if seen[owner] {
+						// Self-referential struct (e.g. `node.next *node`): havoc every
+						// mutable field of this owner type-wide so arbitrary depths
+						// (`a.next.V`, `a.next.next.V`, ...) cannot keep stale facts.
+						for _, f := range t.fields[owner] {
+							fk := owner + "_" + f.name
+							if !t.immutableStructField("x."+fk) &&
+								(rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name)) {
+								t.heapFieldsFor(owner, st, noSpan)
+								if t.widePending == nil {
+									t.widePending = map[string]bool{}
+								}
+								t.widePending[fk] = true
+							}
+						}
 						return
 					}
 					seen[owner] = true
 					defer delete(seen, owner)
-					for _, f := range t.fields[owner] {
+					for idx, f := range t.fields[owner] {
 						fk := owner + "_" + f.name
 						loc := expr + "." + fk
 						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name) {
 							t.heapFieldsFor(owner, st, noSpan)
 							addLoc(loc)
 						}
-						if f.goTyp != nil {
-							walkLocalHeap(loc, f.goTyp, depth+1, seen)
+						ftyp := f.goTyp
+						if idx < st.NumFields() && st.Field(idx).Type() != nil {
+							ftyp = st.Field(idx).Type()
+						}
+						if ftyp != nil {
+							walkLocalHeap(loc, ftyp, depth+1, seen)
 						}
 					}
 					return
@@ -1185,6 +1218,50 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					} else if isSliceType(uu.Elem()) || isMapType(uu.Elem()) {
 						walkLocalHeap(loc, uu.Elem(), depth+1, seen)
 					}
+				}
+			case *types.Struct:
+				// Value struct (ADT `Owner_v`): project each reference-carrying
+				// field through its ADT destructor and recurse into reachable heap.
+				key := ""
+				if vt := t.types[expr]; strings.HasSuffix(vt, "_v") {
+					key = strings.TrimSuffix(vt, "_v")
+				}
+				if key == "" {
+					if dot := strings.LastIndex(expr, "."); dot >= 0 {
+						if vt := t.types[expr[dot+1:]]; strings.HasSuffix(vt, "_v") {
+							key = strings.TrimSuffix(vt, "_v")
+						}
+					}
+				}
+				if key == "" {
+					if adt := t.adtFor(u); strings.HasSuffix(adt, "_v") {
+						key = strings.TrimSuffix(adt, "_v")
+					}
+				}
+				if key == "" {
+					return
+				}
+				for i := 0; i < uu.NumFields(); i++ {
+					fld := uu.Field(i)
+					if !isRefCarrying(fld.Type()) {
+						continue
+					}
+					proj := expr + "." + destructor(key, fld.Name())
+					walkLocalHeap(proj, fld.Type(), depth+1, seen)
+				}
+			case *types.Array:
+				// Fixed-size array (`Seq[T]`): recurse into elements when they carry
+				// references (e.g. `[1]*Box`, `[2]Wrap`).
+				if !isRefCarrying(uu.Elem()) {
+					return
+				}
+				n := uu.Len()
+				if n <= 16 {
+					for i := int64(0); i < n; i++ {
+						walkLocalHeap(fmt.Sprintf("%s[%d]", expr, i), uu.Elem(), depth+1, seen)
+					}
+				} else {
+					t.errorf(t.havocSpan, "re-entry across a local array of %d reference-carrying elements is unsupported", n)
 				}
 			case *types.Slice:
 				if ef := t.sliceElem(u); ef != "" {
@@ -1256,10 +1333,13 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 			if r, ok := t.rename[n]; ok {
 				v = r
 			}
-			if !t.locals[v] || t.types[v] != "Ref" {
+			if !t.locals[v] {
 				continue
 			}
 			for _, typ := range t.localGo[n] {
+				if !isRefCarrying(typ) {
+					continue
+				}
 				walkLocalHeap(v, typ, 0, map[string]bool{})
 			}
 		}
@@ -1269,6 +1349,14 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 	why := "a call through an interface can re-enter and change this"
 	if t.assumedSib[orig] {
 		why = "an assumed same-package call may write any global"
+	}
+	if !opaque && len(t.widePending) > 0 {
+		if t.loopQuant > 0 {
+			t.widePending = nil
+			t.errorf(t.havocSpan, "an opaque call inside a loop with a quantified invariant: this is unsupported")
+		} else {
+			t.emitWideForget(pre, indent, why)
+		}
 	}
 	t.havocLocList(locs, covered, pre, indent, why)
 }
@@ -1407,7 +1495,7 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 		}
 		_ = quantIn
 	}()
-	if nestedLocs(locs) {
+	if nestedLocs(locs) || hasADTOrIndexLoc(locs) {
 		t.havocNested(locs, arrLen, covered, pre, indent, why)
 		return
 	}
@@ -1748,6 +1836,62 @@ func nestedLocs(locs []string) bool {
 // read while all are held, the deepest is given up first, and each is
 // taken back outermost first, so x.f.g is the field of x.f's new value.
 // One whose parent is not held is not even read: x.f could not be.
+func hasADTOrIndexLoc(locs []string) bool {
+	for _, l := range locs {
+		if strings.Contains(l, "[") || strings.Contains(l, "_v_") {
+			return true
+		}
+	}
+	return false
+}
+
+// locSafetyGuard builds well-formedness guards for a nested/ADT/indexed heap
+// location (e.g. `o.outerVal_in.Wrap_v_B.Box_V`, `w.Wrap_v_B.Box_V`, or
+// `arr[0].Box_V`): ensures intermediate heap fields have perm > none, Seq indices
+// are in bounds, and the final receiver is non-null.
+func locSafetyGuard(loc string) string {
+	dot := strings.LastIndex(loc, ".")
+	if dot <= 0 {
+		return ""
+	}
+	recv := loc[:dot]
+	if recv == "globals()" || isIdent(recv) {
+		return ""
+	}
+	var conds []string
+	var cur strings.Builder
+	parts := strings.Split(recv, ".")
+	for idx, seg := range parts {
+		if idx > 0 {
+			cur.WriteByte('.')
+		}
+		if br := strings.IndexByte(seg, '['); br >= 0 && strings.HasSuffix(seg, "]") {
+			base := cur.String() + seg[:br]
+			idxStr := seg[br+1 : len(seg)-1]
+			if idx > 0 && !strings.Contains(seg[:br], "_v_") {
+				conds = append(conds, "perm("+base+") > none")
+			}
+			conds = append(conds, "0 <= "+idxStr+" && "+idxStr+" < |"+base+"|")
+			cur.WriteString(seg)
+			continue
+		}
+		cur.WriteString(seg)
+		if idx == 0 {
+			if seg != "globals()" && !strings.HasSuffix(seg, "()") {
+				// Root local might be null only if it is a Ref; if followed by an
+				// ADT destructor (`w.Wrap_v_B`), `w` is an ADT (not Ref), so skip `!= null`.
+				if idx+1 < len(parts) && !strings.Contains(parts[idx+1], "_v_") {
+					conds = append(conds, seg+" != null")
+				}
+			}
+		} else if !strings.Contains(seg, "_v_") {
+			conds = append(conds, "perm("+cur.String()+") > none")
+		}
+	}
+	conds = append(conds, recv+" != null")
+	return strings.Join(conds, " && ")
+}
+
 func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered map[string]bool, pre *[]string, indent, why string) {
 	held := make([]string, len(locs))
 	guard := make([]string, len(locs))
@@ -1759,6 +1903,15 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 			if strings.HasPrefix(loc, locs[j]+".") || strings.HasPrefix(loc, locs[j]+"[") {
 				guard[i] = held[j] + " > none"
 				break
+			}
+		}
+		if strings.Contains(loc, "[") || strings.Contains(loc, "_v_") {
+			if sg := locSafetyGuard(loc); sg != "" {
+				if guard[i] == "" {
+					guard[i] = sg
+				} else {
+					guard[i] = guard[i] + " && " + sg
+				}
 			}
 		}
 		read := "perm(" + loc + ")"
