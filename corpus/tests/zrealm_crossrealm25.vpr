@@ -330,6 +330,7 @@ method main(cur: Ref)
   var s: Ref
   var tmp1: Int
   var tmp2: Ref
+  var held5: Perm
   var held3: Perm
   var held4: Perm
   inhale frameOf(cur) == top
@@ -345,6 +346,9 @@ method main(cur: Ref)
   inhale framePrev(tmp1) == cur // cross: tmp2's previous realm is r
   inhale rlm(s.Struct_A) == rlm(s)
   crossrealm_b_SetObject(tmp2, (s.Struct_A == null ? nilBox__pint() : s.Struct_A))
+  held5 := perm(s.Struct_A.ptr_Int)
+  exhale acc(s.Struct_A.ptr_Int, held5) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(s.Struct_A.ptr_Int, held5)
   slot_reentry()
   held3 := perm(s.Struct_A.ptr_Int)
   exhale acc(s.Struct_A.ptr_Int, held3) // a call with no contract can change this

@@ -478,6 +478,8 @@ domain BoxNamed_int64 {
   function boxN_int64(v: Int): Ref
   axiom { forall v: Int :: {boxN_int64(v)} unboxInt(boxN_int64(v)) == v && typeOf(boxN_int64(v)) == -10 }
 }
+// *avl_Tree, declared outside this file: its heap fields
+field avl_Tree_node: Ref
 // a nil *struct avl_Tree held by an interface: not nil, tagged apart from a live one
 domain NilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Favl_X2Fv0_X2ETree {
   function nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Favl_X2Fv0_X2ETree(): Ref
@@ -528,17 +530,17 @@ method Set_IterateByOffset(s: Ref, offset: Int, count: Int, cb: Ref)
   ensures acc(s.Set_tree, 1/2) && s.Set_tree == old(s.Set_tree)
 {
   var tmp4: Ref
-  var tmp9: Ref
-  var tmp10: Bool
+  var tmp10: Ref
+  var tmp11: Bool
   inhale inI64(offset)
   inhale inI64(count)
   tmp4 := s.Set_tree
-  tmp9 := new(lit1_env_cb)
-  inhale closureTag(tmp9) == 1
-  tmp9.lit1_env_cb := cb
-  fold ClosureEnv(tmp9)
-  tmp10 := avl_Tree_IterateByOffset(tmp4, offset, count, tmp9)
-  unfold ClosureEnv(tmp9)
+  tmp10 := new(lit1_env_cb)
+  inhale closureTag(tmp10) == 1
+  tmp10.lit1_env_cb := cb
+  fold ClosureEnv(tmp10)
+  tmp11 := avl_Tree_IterateByOffset(tmp4, offset, count, tmp10)
+  unfold ClosureEnv(tmp10)
 }
 
 method Set_ReverseIterateByOffset(s: Ref, offset: Int, count: Int, cb: Ref)
@@ -547,18 +549,18 @@ method Set_ReverseIterateByOffset(s: Ref, offset: Int, count: Int, cb: Ref)
   ensures  ClosureEnv(cb)
   ensures acc(s.Set_tree, 1/2) && s.Set_tree == old(s.Set_tree)
 {
-  var tmp11: Ref
-  var tmp16: Ref
-  var tmp17: Bool
+  var tmp12: Ref
+  var tmp18: Ref
+  var tmp19: Bool
   inhale inI64(offset)
   inhale inI64(count)
-  tmp11 := s.Set_tree
-  tmp16 := new(lit2_env_cb)
-  inhale closureTag(tmp16) == 2
-  tmp16.lit2_env_cb := cb
-  fold ClosureEnv(tmp16)
-  tmp17 := avl_Tree_ReverseIterateByOffset(tmp11, offset, count, tmp16)
-  unfold ClosureEnv(tmp16)
+  tmp12 := s.Set_tree
+  tmp18 := new(lit2_env_cb)
+  inhale closureTag(tmp18) == 2
+  tmp18.lit2_env_cb := cb
+  fold ClosureEnv(tmp18)
+  tmp19 := avl_Tree_ReverseIterateByOffset(tmp12, offset, count, tmp18)
+  unfold ClosureEnv(tmp18)
 }
 
 method Set_Tree(s: Ref) returns (res0: Ref)
@@ -579,27 +581,31 @@ method lit1(fval: Ref, ctx5: Ref, ctx6: Int, ctx7: Int, key: Seq[Int], value: Re
   ensures (typeOf(value) == -10 && (bal(ctx5, key) == unboxInt(value)))
 {
   var tmp8: Bool
+  var tmp9: Ref
   unfold ClosureEnv(fval)
-  tmp8 := AddrVisitor_call(fval.lit1_env_cb, key)
+  tmp9 := fval.lit1_env_cb
+  tmp8 := AddrVisitor_call(tmp9, key)
   res0 := tmp8
   label ret_end
   fold ClosureEnv(fval)
 }
 
 // a function literal, checked against LedgerReverseIterCbOffset
-method lit2(fval: Ref, ctx12: Ref, ctx13: Int, ctx14: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
+method lit2(fval: Ref, ctx13: Ref, ctx14: Int, ctx15: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval) && closureTag(fval) == 2
-  requires acc(Tree(ctx12), wildcard)
-  requires (typeOf(value) == -10 && (bal(ctx12, key) == unboxInt(value)))
-  requires (ctx13 < 0 ? 0 : ctx13) <= keyCount(ctx12) - 1 - keyRank(ctx12, key) && keyCount(ctx12) - 1 - keyRank(ctx12, key) < (ctx13 < 0 ? 0 : ctx13) + ctx14
+  requires acc(Tree(ctx13), wildcard)
+  requires (typeOf(value) == -10 && (bal(ctx13, key) == unboxInt(value)))
+  requires (ctx14 < 0 ? 0 : ctx14) <= keyCount(ctx13) - 1 - keyRank(ctx13, key) && keyCount(ctx13) - 1 - keyRank(ctx13, key) < (ctx14 < 0 ? 0 : ctx14) + ctx15
   ensures  ClosureEnv(fval)
-  ensures acc(Tree(ctx12), wildcard)
-  ensures (typeOf(value) == -10 && (bal(ctx12, key) == unboxInt(value)))
+  ensures acc(Tree(ctx13), wildcard)
+  ensures (typeOf(value) == -10 && (bal(ctx13, key) == unboxInt(value)))
 {
-  var tmp15: Bool
+  var tmp16: Bool
+  var tmp17: Ref
   unfold ClosureEnv(fval)
-  tmp15 := AddrVisitor_call(fval.lit2_env_cb, key)
-  res0 := tmp15
+  tmp17 := fval.lit2_env_cb
+  tmp16 := AddrVisitor_call(tmp17, key)
+  res0 := tmp16
   label ret_end
   fold ClosureEnv(fval)
 }

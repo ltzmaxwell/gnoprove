@@ -338,6 +338,7 @@ method init(cur: Ref)
   var s: Ref
   var tmp1: Int
   var tmp2: Ref
+  var held8: Perm
   var tmp3: Ref
   var held4: Perm
   var held5: Perm
@@ -356,6 +357,9 @@ method init(cur: Ref)
   inhale framePrev(tmp1) == cur // cross: tmp2's previous realm is r
   inhale rlm(s.Struct_A) == rlm(s)
   crossrealm_b_SetObject(tmp2, (s.Struct_A == null ? nilBox__pint() : s.Struct_A))
+  held8 := perm(s.Struct_A.ptr_Int)
+  exhale acc(s.Struct_A.ptr_Int, held8) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(s.Struct_A.ptr_Int, held8)
   if (perm(globals().glob_s_g_g) > none) {
     tmp3 := globals().glob_s_g_g
   } else {

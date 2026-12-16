@@ -438,13 +438,15 @@ method Do7c() returns (res0: Int)
   var p: Ref
   var l: Ref
   var tmp12: Ref
-  var tmp19: Perm
+  var tmp20: Perm
+  var held21: Perm
   var tmp13: Ref
   var held14: Perm
   var held15: Perm
   var held16: Perm
   var held17: Perm
   var held18: Perm
+  var held19: Perm
   tmp10 := new(Inner_n)
   inhale typeOf(tmp10) == 1
   tmp10.Inner_n := 0
@@ -455,10 +457,13 @@ method Do7c() returns (res0: Int)
   l := p.Node_child
   tmp12 := closure(3)
   fold ClosureEnv(tmp12)
-  tmp19 := perm(p.Node_child)
-  exhale acc(p.Node_child, tmp19) // p's address left the frame: a re-entry may write it
+  tmp20 := perm(p.Node_child)
+  exhale acc(p.Node_child, tmp20) // p's address left the frame: a re-entry may write it
   fnlib_Run(tmp12)
-  inhale acc(p.Node_child, tmp19)
+  inhale acc(p.Node_child, tmp20)
+  held21 := perm(p.Node_child.Inner_n)
+  exhale acc(p.Node_child.Inner_n, held21) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(p.Node_child.Inner_n, held21)
   if (perm(p.Node_child) > none) {
     tmp13 := p.Node_child
   } else {
@@ -466,20 +471,25 @@ method Do7c() returns (res0: Int)
   }
   slot_reentry()
   held14 := perm(l.Inner_n)
+  held15 := perm(p.Node_child)
+  held16 := (held15 > none ? perm(p.Node_child.Inner_n) : none)
+  if (held15 > none) {
+    exhale acc(p.Node_child.Inner_n, held16) // a call through an interface can re-enter and change this
+  }
+  exhale acc(p.Node_child, held15) // a call through an interface can re-enter and change this
   exhale acc(l.Inner_n, held14) // a call through an interface can re-enter and change this
   inhale acc(l.Inner_n, held14)
-  held15 := perm(p.Node_child)
-  exhale acc(p.Node_child, held15) // a call through an interface can re-enter and change this
   inhale acc(p.Node_child, held15)
-  held16 := perm(l.Inner_n)
-  exhale acc(l.Inner_n, held16) // opaque call: only private locals keep their facts
-  inhale acc(l.Inner_n, held16)
-  held17 := perm(p.Node_child)
-  exhale acc(p.Node_child, held17) // opaque call: only private locals keep their facts
-  inhale acc(p.Node_child, held17)
-  held18 := perm(tmp13.Inner_n)
-  exhale acc(tmp13.Inner_n, held18) // opaque call: only private locals keep their facts
-  inhale acc(tmp13.Inner_n, held18)
+  if (held15 > none) { inhale acc(p.Node_child.Inner_n, held16) }
+  held17 := perm(l.Inner_n)
+  exhale acc(l.Inner_n, held17) // opaque call: only private locals keep their facts
+  inhale acc(l.Inner_n, held17)
+  held18 := perm(p.Node_child)
+  exhale acc(p.Node_child, held18) // opaque call: only private locals keep their facts
+  inhale acc(p.Node_child, held18)
+  held19 := perm(tmp13.Inner_n)
+  exhale acc(tmp13.Inner_n, held19) // opaque call: only private locals keep their facts
+  inhale acc(tmp13.Inner_n, held19)
   label opq_w3
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))

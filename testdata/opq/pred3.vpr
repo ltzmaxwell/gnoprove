@@ -331,13 +331,15 @@ method F(h: Ref) returns (res: Int)
   var held5: Perm
   var held6: Perm
   var held7: Perm
-  var tmp8: Ref
-  var held9: Perm
+  var held8: Perm
+  var tmp9: Ref
   var held10: Perm
   var held11: Perm
   var held12: Perm
   var held13: Perm
   var held14: Perm
+  var held15: Perm
+  var held16: Perm
   p := h.lib_H_P
   inhale inI64(p.lib_T_X)
   v := p.lib_T_X
@@ -354,23 +356,28 @@ method F(h: Ref) returns (res: Int)
   exhale acc(p.lib_T_X, held1) // a call with no contract can change this
   inhale acc(p.lib_T_X, held1)
   held2 := perm(h.lib_H_P)
+  held3 := perm(tmp0.lib_T_X)
+  held4 := (held2 > none ? perm(h.lib_H_P.lib_T_X) : none)
+  held5 := perm(p.lib_T_X)
+  exhale acc(p.lib_T_X, held5) // a call through an interface can re-enter and change this
+  if (held2 > none) {
+    exhale acc(h.lib_H_P.lib_T_X, held4) // a call through an interface can re-enter and change this
+  }
+  exhale acc(tmp0.lib_T_X, held3) // a call through an interface can re-enter and change this
   exhale acc(h.lib_H_P, held2) // a call through an interface can re-enter and change this
   inhale acc(h.lib_H_P, held2)
-  held3 := perm(tmp0.lib_T_X)
-  exhale acc(tmp0.lib_T_X, held3) // a call through an interface can re-enter and change this
   inhale acc(tmp0.lib_T_X, held3)
-  held4 := perm(p.lib_T_X)
-  exhale acc(p.lib_T_X, held4) // a call through an interface can re-enter and change this
-  inhale acc(p.lib_T_X, held4)
-  held5 := perm(p.lib_T_X)
-  exhale acc(p.lib_T_X, held5) // opaque call: only private locals keep their facts
+  if (held2 > none) { inhale acc(h.lib_H_P.lib_T_X, held4) }
   inhale acc(p.lib_T_X, held5)
-  held6 := perm(h.lib_H_P)
-  exhale acc(h.lib_H_P, held6) // opaque call: only private locals keep their facts
-  inhale acc(h.lib_H_P, held6)
-  held7 := perm(tmp0.lib_T_X)
-  exhale acc(tmp0.lib_T_X, held7) // opaque call: only private locals keep their facts
-  inhale acc(tmp0.lib_T_X, held7)
+  held6 := perm(p.lib_T_X)
+  exhale acc(p.lib_T_X, held6) // opaque call: only private locals keep their facts
+  inhale acc(p.lib_T_X, held6)
+  held7 := perm(h.lib_H_P)
+  exhale acc(h.lib_H_P, held7) // opaque call: only private locals keep their facts
+  inhale acc(h.lib_H_P, held7)
+  held8 := perm(tmp0.lib_T_X)
+  exhale acc(tmp0.lib_T_X, held8) // opaque call: only private locals keep their facts
+  inhale acc(tmp0.lib_T_X, held8)
   label opq_w1
   exhale forall opq_q0: Ref :: { P(opq_q0) } acc(P(opq_q0), perm(P(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { P(opq_q0) } acc(P(opq_q0), old[opq_w1](perm(P(opq_q0))))
@@ -382,29 +389,34 @@ method F(h: Ref) returns (res: Int)
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
   lib_Fire()
   if (perm(h.lib_H_P) > none) {
-    tmp8 := h.lib_H_P
+    tmp9 := h.lib_H_P
   } else {
-    tmp8 := null
+    tmp9 := null
   }
   slot_reentry()
-  held9 := perm(h.lib_H_P)
-  exhale acc(h.lib_H_P, held9) // a call through an interface can re-enter and change this
-  inhale acc(h.lib_H_P, held9)
-  held10 := perm(tmp8.lib_T_X)
-  exhale acc(tmp8.lib_T_X, held10) // a call through an interface can re-enter and change this
-  inhale acc(tmp8.lib_T_X, held10)
-  held11 := perm(p.lib_T_X)
-  exhale acc(p.lib_T_X, held11) // a call through an interface can re-enter and change this
-  inhale acc(p.lib_T_X, held11)
-  held12 := perm(p.lib_T_X)
-  exhale acc(p.lib_T_X, held12) // opaque call: only private locals keep their facts
-  inhale acc(p.lib_T_X, held12)
-  held13 := perm(h.lib_H_P)
-  exhale acc(h.lib_H_P, held13) // opaque call: only private locals keep their facts
-  inhale acc(h.lib_H_P, held13)
-  held14 := perm(tmp8.lib_T_X)
-  exhale acc(tmp8.lib_T_X, held14) // opaque call: only private locals keep their facts
-  inhale acc(tmp8.lib_T_X, held14)
+  held10 := perm(h.lib_H_P)
+  held11 := perm(tmp9.lib_T_X)
+  held12 := (held10 > none ? perm(h.lib_H_P.lib_T_X) : none)
+  held13 := perm(p.lib_T_X)
+  exhale acc(p.lib_T_X, held13) // a call through an interface can re-enter and change this
+  if (held10 > none) {
+    exhale acc(h.lib_H_P.lib_T_X, held12) // a call through an interface can re-enter and change this
+  }
+  exhale acc(tmp9.lib_T_X, held11) // a call through an interface can re-enter and change this
+  exhale acc(h.lib_H_P, held10) // a call through an interface can re-enter and change this
+  inhale acc(h.lib_H_P, held10)
+  inhale acc(tmp9.lib_T_X, held11)
+  if (held10 > none) { inhale acc(h.lib_H_P.lib_T_X, held12) }
+  inhale acc(p.lib_T_X, held13)
+  held14 := perm(p.lib_T_X)
+  exhale acc(p.lib_T_X, held14) // opaque call: only private locals keep their facts
+  inhale acc(p.lib_T_X, held14)
+  held15 := perm(h.lib_H_P)
+  exhale acc(h.lib_H_P, held15) // opaque call: only private locals keep their facts
+  inhale acc(h.lib_H_P, held15)
+  held16 := perm(tmp9.lib_T_X)
+  exhale acc(tmp9.lib_T_X, held16) // opaque call: only private locals keep their facts
+  inhale acc(tmp9.lib_T_X, held16)
   label opq_w4
   exhale forall opq_q0: Ref :: { P(opq_q0) } acc(P(opq_q0), perm(P(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { P(opq_q0) } acc(P(opq_q0), old[opq_w4](perm(P(opq_q0))))

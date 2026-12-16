@@ -888,6 +888,7 @@ domain IfaceEqU {
   axiom ifaceEqUType {
     forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
   }
+  axiom ptrTags { ptrKind(2) && ptrKind(4) }
 }
 
 function refEqTag(tag: Int): Bool
@@ -1645,6 +1646,16 @@ method errors_Is(a0: Ref, a1: Ref)
 // *diff_Edit, declared outside this file: its heap fields
 field diff_Edit_Type: Int
 field diff_Edit_Char: Int
+// a nil =func()() held by an interface: not nil, tagged apart from a live one
+domain NilBox_func_X28_X29_X28_X29 {
+  function nilBox_func_X28_X29_X28_X29(): Ref
+  axiom { nilBox_func_X28_X29_X28_X29() != null && typeOf(nilBox_func_X28_X29_X28_X29()) == 2 }
+}
+// a nil =func(gnobuiltins/gno0p9.realm,)() held by an interface: not nil, tagged apart from a live one
+domain NilBox_func_X28gnobuiltins_X2Fgno0p9_X2Erealm_X2C_X29_X28_X29 {
+  function nilBox_func_X28gnobuiltins_X2Fgno0p9_X2Erealm_X2C_X29_X28_X29(): Ref
+  axiom { nilBox_func_X28gnobuiltins_X2Fgno0p9_X2Erealm_X2C_X29_X28_X29() != null && typeOf(nilBox_func_X28gnobuiltins_X2Fgno0p9_X2Erealm_X2C_X29_X28_X29()) == 4 }
+}
 // ufmt_Sprintf_2, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_2(a0: Seq[Int], a1: Ref)
   returns (r0: Seq[Int])

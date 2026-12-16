@@ -99,7 +99,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/gnoland/blog/v0/blog.gno":                            3,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/comment.gno":              5,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/exts/hub/v0/thread.gno":               6,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/p/gnoland/boards/exts/permissions/v0/permissions.gno":  44,   // opaque + non-pure method calls in specs (R9-3 F-11B)
+		"corpus/gno.land/p/gnoland/boards/exts/permissions/v0/permissions.gno":  46,   // opaque + non-pure method calls + R11 closure/escape checks
 		"corpus/gno.land/p/gnoland/boards/v0/post_storage.gno":                  9,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/v0/reply.gno":                         11,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/gnoland/boards/v0/storage.gno":                       17,   // opaque args + assumed ensures below param field (R2-2)

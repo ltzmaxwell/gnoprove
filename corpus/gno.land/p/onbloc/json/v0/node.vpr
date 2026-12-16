@@ -686,6 +686,24 @@ method appendStr(s: Ref, x: Seq[Int]) returns (r: Ref)
              acc(aloc(r.slice_arr, k).elem_Str)
   ensures  viewStr(r) == old(viewStr(s)) ++ Seq(x)
 
+// Interface == on a dynamic type the file may not see (T296): Ref equality
+// is reflexive, the VM's == is not for a float inside, so it is left open.
+domain IfaceEqU {
+  function ifaceEqU(l: Ref, r: Ref): Bool
+  // a pointer or typed-nil tag: == is identity, never a NaN
+  function ptrKind(tag: Int): Bool
+  axiom ifaceEqUType {
+    forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
+  }
+  axiom ptrTags { ptrKind(1) && ptrKind(3) && ptrKind(4) && ptrKind(6) }
+}
+
+function refEqTag(tag: Int): Bool
+{ (tag <= 0 && tag != -5 && tag != -6) || ptrKind(tag) }
+
+function ifaceRefEq(l: Ref, r: Ref): Bool
+{ refEqTag(typeOf(l)) || refEqTag(typeOf(r)) ? l == r : ifaceEqU(l, r) }
+
 // a 21-byte string constant
 function strLit_d8733f12f5af4916(): Seq[Int]
   ensures |result| == 21
@@ -870,8 +888,8 @@ method mapDelete_Str_Ref(m: Ref, k: Seq[Int])
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l251(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l251(sk, i) } opqP_opq_l251(sk, i) >= none }
+  function opqP_opq_l257(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l257(sk, i) } opqP_opq_l257(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1193,9 +1211,9 @@ method Node_GetIndex(n: Ref, idx: Int) returns (res0: Ref, res1: Ref)
   ensures (res1 == null && idx >= 0 ==> res0 == (strconv_Itoa(idx) in domain(n.Node_next.map_Str_Ref) ? n.Node_next.map_Str_Ref[strconv_Itoa(idx)] : null))
 {
   var idx_l: Int
-  var tmp381: Bool
-  var tmp382: Int
-  var tmp383: Ref
+  var tmp389: Bool
+  var tmp390: Int
+  var tmp391: Ref
   var child: Ref
   var ok: Bool
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
@@ -1206,17 +1224,17 @@ method Node_GetIndex(n: Ref, idx: Int) returns (res0: Ref, res1: Ref)
     res1 := glob_errNilNode()
     goto ret_end
   }
-  tmp381 := Node_IsArray(n)
-  if ((!tmp381)) {
+  tmp389 := Node_IsArray(n)
+  if ((!tmp389)) {
     res0 := null
     res1 := glob_errNotArrayNode()
     goto ret_end
   }
-  tmp382 := Node_Size(n)
-  if ((idx_l > tmp382)) {
+  tmp390 := Node_Size(n)
+  if ((idx_l > tmp390)) {
     res0 := null
-    tmp383 := errors_New(strLit_c83d480ca088b38d())
-    res1 := tmp383
+    tmp391 := errors_New(strLit_c83d480ca088b38d())
+    res1 := tmp391
     goto ret_end
   }
   if ((idx_l < 0)) {
@@ -1241,27 +1259,27 @@ method NullNode(key: Seq[Int]) returns (res0: Ref)
   ensures res0.Node_value == null && res0.Node_modified
 {
   var key_c: Ref
-  var tmp450: Ref
-  var tmp451: Ref
+  var tmp460: Ref
+  var tmp461: Ref
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp450 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp450) == 1
-  tmp450.Node_prev := null
-  tmp450.Node_next := null
-  tmp450.Node_key := key_c
-  tmp451 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp451.slice_off := 0
-  tmp451.slice_len := 0
-  tmp451.slice_cap := 0
-  inhale isNilSlice(tmp451)
-  tmp450.Node_data := tmp451
-  tmp450.Node_value := null
-  tmp450.Node_nodeType := 7
-  tmp450.Node_index := null
-  tmp450.Node_borders := Seq(0, 0)
-  tmp450.Node_modified := true
-  res0 := tmp450
+  tmp460 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp460) == 1
+  tmp460.Node_prev := null
+  tmp460.Node_next := null
+  tmp460.Node_key := key_c
+  tmp461 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp461.slice_off := 0
+  tmp461.slice_len := 0
+  tmp461.slice_cap := 0
+  inhale isNilSlice(tmp461)
+  tmp460.Node_data := tmp461
+  tmp460.Node_value := null
+  tmp460.Node_nodeType := 7
+  tmp460.Node_index := null
+  tmp460.Node_borders := Seq(0, 0)
+  tmp460.Node_modified := true
+  res0 := tmp460
 }
 
 method NumberNode(key: Seq[Int], value: Flt) returns (res0: Ref)
@@ -1270,27 +1288,27 @@ method NumberNode(key: Seq[Int], value: Flt) returns (res0: Ref)
   ensures res0.Node_value == boxFlt(value) && res0.Node_modified
 {
   var key_c: Ref
-  var tmp452: Ref
-  var tmp453: Ref
+  var tmp462: Ref
+  var tmp463: Ref
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp452 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp452) == 1
-  tmp452.Node_prev := null
-  tmp452.Node_next := null
-  tmp452.Node_key := key_c
-  tmp453 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp453.slice_off := 0
-  tmp453.slice_len := 0
-  tmp453.slice_cap := 0
-  inhale isNilSlice(tmp453)
-  tmp452.Node_data := tmp453
-  tmp452.Node_value := boxFlt(value)
-  tmp452.Node_nodeType := 2
-  tmp452.Node_index := null
-  tmp452.Node_borders := Seq(0, 0)
-  tmp452.Node_modified := true
-  res0 := tmp452
+  tmp462 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp462) == 1
+  tmp462.Node_prev := null
+  tmp462.Node_next := null
+  tmp462.Node_key := key_c
+  tmp463 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp463.slice_off := 0
+  tmp463.slice_len := 0
+  tmp463.slice_cap := 0
+  inhale isNilSlice(tmp463)
+  tmp462.Node_data := tmp463
+  tmp462.Node_value := boxFlt(value)
+  tmp462.Node_nodeType := 2
+  tmp462.Node_index := null
+  tmp462.Node_borders := Seq(0, 0)
+  tmp462.Node_modified := true
+  res0 := tmp462
 }
 
 method StringNode(key: Seq[Int], value: Seq[Int]) returns (res0: Ref)
@@ -1299,27 +1317,27 @@ method StringNode(key: Seq[Int], value: Seq[Int]) returns (res0: Ref)
   ensures res0.Node_value == boxStr(value) && res0.Node_modified
 {
   var key_c: Ref
-  var tmp454: Ref
-  var tmp455: Ref
+  var tmp464: Ref
+  var tmp465: Ref
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp454 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp454) == 1
-  tmp454.Node_prev := null
-  tmp454.Node_next := null
-  tmp454.Node_key := key_c
-  tmp455 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp455.slice_off := 0
-  tmp455.slice_len := 0
-  tmp455.slice_cap := 0
-  inhale isNilSlice(tmp455)
-  tmp454.Node_data := tmp455
-  tmp454.Node_value := boxStr(value)
-  tmp454.Node_nodeType := 1
-  tmp454.Node_index := null
-  tmp454.Node_borders := Seq(0, 0)
-  tmp454.Node_modified := true
-  res0 := tmp454
+  tmp464 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp464) == 1
+  tmp464.Node_prev := null
+  tmp464.Node_next := null
+  tmp464.Node_key := key_c
+  tmp465 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp465.slice_off := 0
+  tmp465.slice_len := 0
+  tmp465.slice_cap := 0
+  inhale isNilSlice(tmp465)
+  tmp464.Node_data := tmp465
+  tmp464.Node_value := boxStr(value)
+  tmp464.Node_nodeType := 1
+  tmp464.Node_index := null
+  tmp464.Node_borders := Seq(0, 0)
+  tmp464.Node_modified := true
+  res0 := tmp464
 }
 
 method BoolNode(key: Seq[Int], value: Bool) returns (res0: Ref)
@@ -1328,27 +1346,27 @@ method BoolNode(key: Seq[Int], value: Bool) returns (res0: Ref)
   ensures res0.Node_value == boxBool(value) && res0.Node_modified
 {
   var key_c: Ref
-  var tmp456: Ref
-  var tmp457: Ref
+  var tmp466: Ref
+  var tmp467: Ref
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp456 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp456) == 1
-  tmp456.Node_prev := null
-  tmp456.Node_next := null
-  tmp456.Node_key := key_c
-  tmp457 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp457.slice_off := 0
-  tmp457.slice_len := 0
-  tmp457.slice_cap := 0
-  inhale isNilSlice(tmp457)
-  tmp456.Node_data := tmp457
-  tmp456.Node_value := boxBool(value)
-  tmp456.Node_nodeType := 6
-  tmp456.Node_index := null
-  tmp456.Node_borders := Seq(0, 0)
-  tmp456.Node_modified := true
-  res0 := tmp456
+  tmp466 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp466) == 1
+  tmp466.Node_prev := null
+  tmp466.Node_next := null
+  tmp466.Node_key := key_c
+  tmp467 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp467.slice_off := 0
+  tmp467.slice_len := 0
+  tmp467.slice_cap := 0
+  inhale isNilSlice(tmp467)
+  tmp466.Node_data := tmp467
+  tmp466.Node_value := boxBool(value)
+  tmp466.Node_nodeType := 6
+  tmp466.Node_index := null
+  tmp466.Node_borders := Seq(0, 0)
+  tmp466.Node_modified := true
+  res0 := tmp466
 }
 
 method ArrayNode(key: Seq[Int], value: Ref) returns (res0: Ref)
@@ -1358,71 +1376,71 @@ method ArrayNode(key: Seq[Int], value: Ref) returns (res0: Ref)
   ensures |res0.Node_next.map_Str_Ref| == value.slice_len
 {
   var key_c: Ref
-  var tmp458: Ref
-  var tmp459: Ref
+  var tmp468: Ref
+  var tmp469: Ref
   var curr: Ref
-  var tmp460: Ref
-  var tmp461: Ref
-  var tmp462: Int
+  var tmp470: Ref
+  var tmp471: Ref
+  var tmp472: Int
   var i: Int
-  var tmp463: Perm
-  var tmp464: Perm
-  var tmp465: Perm
-  var tmp466: Perm
+  var tmp473: Perm
+  var tmp474: Perm
+  var tmp475: Perm
+  var tmp476: Perm
   var v: Ref
   var idx_c: Ref
-  var tmp468: Ref
-  var tmp469: Seq[Int]
+  var tmp478: Ref
+  var tmp479: Seq[Int]
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp458 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp458) == 1
-  tmp458.Node_prev := null
-  tmp458.Node_next := null
-  tmp458.Node_key := key_c
-  tmp459 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp459.slice_off := 0
-  tmp459.slice_len := 0
-  tmp459.slice_cap := 0
-  inhale isNilSlice(tmp459)
-  tmp458.Node_data := tmp459
-  tmp458.Node_value := null
-  tmp458.Node_nodeType := 5
-  tmp458.Node_index := null
-  tmp458.Node_borders := Seq(0, 0)
-  tmp458.Node_modified := true
-  curr := tmp458
+  tmp468 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp468) == 1
+  tmp468.Node_prev := null
+  tmp468.Node_next := null
+  tmp468.Node_key := key_c
+  tmp469 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp469.slice_off := 0
+  tmp469.slice_len := 0
+  tmp469.slice_cap := 0
+  inhale isNilSlice(tmp469)
+  tmp468.Node_data := tmp469
+  tmp468.Node_value := null
+  tmp468.Node_nodeType := 5
+  tmp468.Node_index := null
+  tmp468.Node_borders := Seq(0, 0)
+  tmp468.Node_modified := true
+  curr := tmp468
   inhale 0 <= value.slice_len && value.slice_len <= 9223372036854775807
-  tmp460 := new(map_Str_Ref)
-  tmp460.map_Str_Ref := Map[Seq[Int], Ref]()
-  curr.Node_next := tmp460
+  tmp470 := new(map_Str_Ref)
+  tmp470.map_Str_Ref := Map[Seq[Int], Ref]()
+  curr.Node_next := tmp470
   if (!isNilSlice(value)) {
     curr.Node_value := (isNilSlice(value) ? nilBox__X5B_X5D_pgno_X2Eland_X2Fp_X2Ftranslated_X2Fjson_X2ENode() : value)
-    tmp461 := value
-    tmp462 := tmp461.slice_len
-    inhale 0 <= tmp462 && tmp462 <= 9223372036854775807
+    tmp471 := value
+    tmp472 := tmp471.slice_len
+    inhale 0 <= tmp472 && tmp472 <= 9223372036854775807
     i := 0
-    tmp463 := perm(tmp461.slice_arr)
-    tmp464 := perm(tmp461.slice_off)
-    tmp465 := perm(tmp461.slice_len)
-    tmp466 := perm(tmp461.slice_cap)
-    while (i < tmp462)
-      invariant tmp463 >= none && acc(tmp461.slice_arr, tmp463)
-      invariant tmp464 >= none && acc(tmp461.slice_off, tmp464)
-      invariant tmp465 >= none && acc(tmp461.slice_len, tmp465)
-      invariant tmp466 >= none && acc(tmp461.slice_cap, tmp466)
-      invariant tmp461.slice_off >= 0 && 0 <= tmp461.slice_len && tmp461.slice_len <= tmp461.slice_cap
-      invariant forall q467: Int :: { aloc(tmp461.slice_arr, q467) } tmp461.slice_off <= q467 && q467 < tmp461.slice_off + tmp461.slice_cap ==> acc(aloc(tmp461.slice_arr, q467).elem_Ref, tmp463)
-      invariant tmp462 == tmp461.slice_len
+    tmp473 := perm(tmp471.slice_arr)
+    tmp474 := perm(tmp471.slice_off)
+    tmp475 := perm(tmp471.slice_len)
+    tmp476 := perm(tmp471.slice_cap)
+    while (i < tmp472)
+      invariant tmp473 >= none && acc(tmp471.slice_arr, tmp473)
+      invariant tmp474 >= none && acc(tmp471.slice_off, tmp474)
+      invariant tmp475 >= none && acc(tmp471.slice_len, tmp475)
+      invariant tmp476 >= none && acc(tmp471.slice_cap, tmp476)
+      invariant tmp471.slice_off >= 0 && 0 <= tmp471.slice_len && tmp471.slice_len <= tmp471.slice_cap
+      invariant forall q477: Int :: { aloc(tmp471.slice_arr, q477) } tmp471.slice_off <= q477 && q477 < tmp471.slice_off + tmp471.slice_cap ==> acc(aloc(tmp471.slice_arr, q477).elem_Ref, tmp473)
+      invariant tmp472 == tmp471.slice_len
       invariant 0 <= i
     {
-      v := aloc(tmp461.slice_arr, tmp461.slice_off + i).elem_Ref
-      inhale 0 <= tmp462 && tmp462 <= 9223372036854775807
+      v := aloc(tmp471.slice_arr, tmp471.slice_off + i).elem_Ref
+      inhale 0 <= tmp472 && tmp472 <= 9223372036854775807
       idx_c := new(ptr_Int)
       idx_c.ptr_Int := i
-      tmp468 := curr.Node_next
-      tmp469 := strconv_Itoa(i)
-      tmp468.map_Str_Ref := tmp468.map_Str_Ref[tmp469 := v]
+      tmp478 := curr.Node_next
+      tmp479 := strconv_Itoa(i)
+      tmp478.map_Str_Ref := tmp478.map_Str_Ref[tmp479 := v]
       v.Node_prev := curr
       v.Node_index := idx_c
       i := i + 1
@@ -1437,54 +1455,54 @@ method ObjectNode(key: Seq[Int], value: Ref) returns (res0: Ref)
   ensures |res0.Node_next.map_Str_Ref| == |value.map_Str_Ref|
 {
   var key_c: Ref
-  var tmp470: Ref
-  var tmp471: Ref
+  var tmp480: Ref
+  var tmp481: Ref
   var curr: Ref
-  var tmp472: Seq[Seq[Int]]
-  var tmp473: Int
+  var tmp482: Seq[Seq[Int]]
+  var tmp483: Int
   var key_s: Seq[Int]
   var val: Ref
   var vkey_c: Ref
-  var tmp474: Ref
+  var tmp484: Ref
   key_c := new(ptr_Str)
   key_c.ptr_Str := key
-  tmp470 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
-  inhale typeOf(tmp470) == 1
-  tmp470.Node_prev := null
-  tmp470.Node_next := value
-  tmp470.Node_key := key_c
-  tmp471 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp471.slice_off := 0
-  tmp471.slice_len := 0
-  tmp471.slice_cap := 0
-  inhale isNilSlice(tmp471)
-  tmp470.Node_data := tmp471
-  tmp470.Node_value := null
-  tmp470.Node_nodeType := 4
-  tmp470.Node_index := null
-  tmp470.Node_borders := Seq(0, 0)
-  tmp470.Node_modified := true
-  curr := tmp470
+  tmp480 := new(Node_prev, Node_next, Node_key, Node_data, Node_value, Node_nodeType, Node_index, Node_borders, Node_modified)
+  inhale typeOf(tmp480) == 1
+  tmp480.Node_prev := null
+  tmp480.Node_next := value
+  tmp480.Node_key := key_c
+  tmp481 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp481.slice_off := 0
+  tmp481.slice_len := 0
+  tmp481.slice_cap := 0
+  inhale isNilSlice(tmp481)
+  tmp480.Node_data := tmp481
+  tmp480.Node_value := null
+  tmp480.Node_nodeType := 4
+  tmp480.Node_index := null
+  tmp480.Node_borders := Seq(0, 0)
+  tmp480.Node_modified := true
+  curr := tmp480
   if ((value != null)) {
     curr.Node_value := (value == null ? nilBox_map_X5Bstring_X5D_pgno_X2Eland_X2Fp_X2Ftranslated_X2Fjson_X2ENode() : value)
-    tmp472 := enum(value.map_Str_Ref)
-    tmp473 := 0
-    while (tmp473 < |tmp472|)
-      invariant 0 <= tmp473
-      invariant tmp472 == enum(value.map_Str_Ref)
+    tmp482 := enum(value.map_Str_Ref)
+    tmp483 := 0
+    while (tmp483 < |tmp482|)
+      invariant 0 <= tmp483
+      invariant tmp482 == enum(value.map_Str_Ref)
     {
-      key_s := tmp472[tmp473]
+      key_s := tmp482[tmp483]
       val := value.map_Str_Ref[key_s]
       vkey_c := new(ptr_Str)
       vkey_c.ptr_Str := key_s
       val.Node_prev := curr
       val.Node_key := vkey_c
-      tmp473 := tmp473 + 1
+      tmp483 := tmp483 + 1
     }
   } else {
-    tmp474 := new(map_Str_Ref)
-    tmp474.map_Str_Ref := Map[Seq[Int], Ref]()
-    curr.Node_next := tmp474
+    tmp484 := new(map_Str_Ref)
+    tmp484.map_Str_Ref := Map[Seq[Int], Ref]()
+    curr.Node_next := tmp484
   }
   res0 := curr
 }
@@ -1562,24 +1580,24 @@ method Node_source(n: Ref) returns (res0: Ref)
   requires acc(n.Node_data, 1/2) && acc(n.Node_data.slice_arr, 1/2) && acc(n.Node_data.slice_off, 1/2) && acc(n.Node_data.slice_len, 1/2) && acc(n.Node_data.slice_cap, 1/2) && n.Node_data.slice_off >= 0 && 0 <= n.Node_data.slice_len && n.Node_data.slice_len <= n.Node_data.slice_cap && acc(n.Node_borders, 1/2) && acc(n.Node_modified, 1/2)
   ensures acc(n.Node_data, 1/2) && acc(n.Node_data.slice_arr, 1/2) && acc(n.Node_data.slice_off, 1/2) && acc(n.Node_data.slice_len, 1/2) && acc(n.Node_data.slice_cap, 1/2) && n.Node_data.slice_off >= 0 && 0 <= n.Node_data.slice_len && n.Node_data.slice_len <= n.Node_data.slice_cap && acc(n.Node_borders, 1/2) && acc(n.Node_modified, 1/2)
 {
-  var tmp475: Bool
-  var tmp476: Ref
+  var tmp485: Bool
+  var tmp486: Ref
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
   if ((n == null)) {
     res0 := null
     goto ret_end
   }
-  tmp475 := Node_ready(n)
-  if (((tmp475 && (!n.Node_modified)) && !isNilSlice(n.Node_data))) {
+  tmp485 := Node_ready(n)
+  if (((tmp485 && (!n.Node_modified)) && !isNilSlice(n.Node_data))) {
     inhale inI64(n.Node_borders[0])
     inhale inI64(n.Node_borders[1])
-    tmp476 := new(slice_arr, slice_off, slice_len, slice_cap)
-    tmp476.slice_arr := n.Node_data.slice_arr
-    tmp476.slice_off := n.Node_data.slice_off + n.Node_borders[0]
-    tmp476.slice_len := n.Node_borders[1] - n.Node_borders[0]
-    tmp476.slice_cap := n.Node_data.slice_cap - n.Node_borders[0]
-    inhale isNilSlice(tmp476) == isNilSlice(n.Node_data)
-    res0 := tmp476
+    tmp486 := new(slice_arr, slice_off, slice_len, slice_cap)
+    tmp486.slice_arr := n.Node_data.slice_arr
+    tmp486.slice_off := n.Node_data.slice_off + n.Node_borders[0]
+    tmp486.slice_len := n.Node_borders[1] - n.Node_borders[0]
+    tmp486.slice_cap := n.Node_data.slice_cap - n.Node_borders[0]
+    inhale isNilSlice(tmp486) == isNilSlice(n.Node_data)
+    res0 := tmp486
     goto ret_end
   }
   res0 := null
@@ -1608,15 +1626,15 @@ method Node_GetNull(n: Ref) returns (res0: Ref, res1: Ref)
   ensures res0 == null
   ensures (res1 == null ==> n != null && n.Node_nodeType == 7)
 {
-  var tmp477: Bool
+  var tmp487: Bool
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
   if ((n == null)) {
     res0 := null
     res1 := glob_errNilNode()
     goto ret_end
   }
-  tmp477 := Node_IsNull(n)
-  if ((!tmp477)) {
+  tmp487 := Node_IsNull(n)
+  if ((!tmp487)) {
     res0 := null
     res1 := glob_errNotNullNode()
     goto ret_end
@@ -1647,19 +1665,19 @@ method Node_Path(n: Ref) returns (res0: Seq[Int])
   ensures (n != null && n.Node_prev == null ==> res0 == Seq(36))
 {
   var sb_c: Ref
-  var tmp1413: Ref
-  var tmp1414: Int
-  var tmp1415: Ref
-  var tmp1416: Seq[Int]
-  var tmp1417: Int
-  var tmp1418: Ref
-  var tmp1419: Seq[Int]
-  var tmp1420: Int
-  var tmp1421: Ref
-  var tmp1422: Int
-  var tmp1423: Int
-  var tmp1424: Ref
-  var tmp1425: Seq[Int]
+  var tmp1445: Ref
+  var tmp1446: Int
+  var tmp1447: Ref
+  var tmp1448: Seq[Int]
+  var tmp1449: Int
+  var tmp1450: Ref
+  var tmp1451: Seq[Int]
+  var tmp1452: Int
+  var tmp1453: Ref
+  var tmp1454: Int
+  var tmp1455: Int
+  var tmp1456: Ref
+  var tmp1457: Seq[Int]
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
   if ((n == null)) {
     res0 := Seq[Int]()
@@ -1668,27 +1686,27 @@ method Node_Path(n: Ref) returns (res0: Seq[Int])
   sb_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(sb_c) == 6
   sb_c.strings_Builder_addr := null
-  tmp1413 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp1413.slice_off := 0
-  tmp1413.slice_len := 0
-  tmp1413.slice_cap := 0
-  inhale isNilSlice(tmp1413)
-  sb_c.strings_Builder_buf := tmp1413
+  tmp1445 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp1445.slice_off := 0
+  tmp1445.slice_len := 0
+  tmp1445.slice_cap := 0
+  inhale isNilSlice(tmp1445)
+  sb_c.strings_Builder_buf := tmp1445
   if ((n.Node_prev == null)) {
-    tmp1414, tmp1415 := strings_Builder_WriteString(sb_c, Seq(36))
+    tmp1446, tmp1447 := strings_Builder_WriteString(sb_c, Seq(36))
   } else {
-    tmp1416 := Node_Path(n.Node_prev)
-    tmp1417, tmp1418 := strings_Builder_WriteString(sb_c, tmp1416)
+    tmp1448 := Node_Path(n.Node_prev)
+    tmp1449, tmp1450 := strings_Builder_WriteString(sb_c, tmp1448)
     if ((n.Node_key != null)) {
-      tmp1419 := Node_Key(n)
-      tmp1420, tmp1421 := strings_Builder_WriteString(sb_c, ((Seq(91, 39) ++ tmp1419) ++ Seq(39, 93)))
+      tmp1451 := Node_Key(n)
+      tmp1452, tmp1453 := strings_Builder_WriteString(sb_c, ((Seq(91, 39) ++ tmp1451) ++ Seq(39, 93)))
     } else {
-      tmp1422 := Node_Index(n)
-      tmp1423, tmp1424 := strings_Builder_WriteString(sb_c, ((Seq(91) ++ strconv_Itoa(tmp1422)) ++ Seq(93)))
+      tmp1454 := Node_Index(n)
+      tmp1455, tmp1456 := strings_Builder_WriteString(sb_c, ((Seq(91) ++ strconv_Itoa(tmp1454)) ++ Seq(93)))
     }
   }
-  tmp1425 := strings_Builder_String(sb_c)
-  res0 := tmp1425
+  tmp1457 := strings_Builder_String(sb_c)
+  res0 := tmp1457
   label ret_end
 }
 
@@ -1696,14 +1714,14 @@ method Node_isContainer(n: Ref) returns (res0: Bool)
   requires acc(n.Node_nodeType, 1/2)
   ensures acc(n.Node_nodeType, 1/2)
 {
-  var tmp1426: Bool
-  var tmp1427: Bool
+  var tmp1458: Bool
+  var tmp1459: Bool
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
-  tmp1426 := Node_IsArray(n)
-  if (!(tmp1426)) {
-    tmp1427 := Node_IsObject(n)
+  tmp1458 := Node_IsArray(n)
+  if (!(tmp1458)) {
+    tmp1459 := Node_IsObject(n)
   }
-  res0 := (tmp1426 || tmp1427)
+  res0 := (tmp1458 || tmp1459)
 }
 
 method Node_dropIndex(n: Ref, idx: Int)
@@ -1714,9 +1732,9 @@ method Node_dropIndex(n: Ref, idx: Int)
   var prv_c: Ref
   var curr: Ref
   var ok: Bool
-  var tmp1565: Ref
-  var tmp1566: Seq[Int]
-  var tmp1567: Ref
+  var tmp1601: Ref
+  var tmp1602: Seq[Int]
+  var tmp1603: Ref
   inhale perm(n.Node_nodeType) > none ==> inI64(n.Node_nodeType)
   inhale inI64(idx)
   i := wrapI64((idx + 1))
@@ -1729,13 +1747,13 @@ method Node_dropIndex(n: Ref, idx: Int)
     curr := (ok ? n.Node_next.map_Str_Ref[strconv_Itoa(i)] : null)
     if (ok) {
       curr.Node_index := prv_c
-      tmp1565 := n.Node_next
+      tmp1601 := n.Node_next
       inhale inI64(prv_c.ptr_Int)
-      tmp1566 := strconv_Itoa(prv_c.ptr_Int)
-      tmp1565.map_Str_Ref := tmp1565.map_Str_Ref[tmp1566 := curr]
+      tmp1602 := strconv_Itoa(prv_c.ptr_Int)
+      tmp1601.map_Str_Ref := tmp1601.map_Str_Ref[tmp1602 := curr]
     }
-    tmp1567 := n.Node_next
-    mapDelete_Str_Ref(tmp1567, strconv_Itoa(i))
+    tmp1603 := n.Node_next
+    mapDelete_Str_Ref(tmp1603, strconv_Itoa(i))
     i := wrapI64(i + 1)
   }
 }
@@ -1811,7 +1829,7 @@ method Node_Value(n: Ref)
   requires acc(n.Node_borders, 1/2) && acc(n.Node_data, 1/2) && acc(n.Node_data.slice_arr, 1/2) && acc(n.Node_data.slice_off, 1/2) && acc(n.Node_data.slice_len, 1/2) && acc(n.Node_data.slice_cap, 1/2) && n.Node_data.slice_off >= 0 && 0 <= n.Node_data.slice_len && n.Node_data.slice_len <= n.Node_data.slice_cap && acc(n.Node_modified, 1/2)
   requires acc(n.Node_value)
   ensures acc(n.Node_value)
-  ensures (err == null ==> value == n.Node_value)
+  ensures (err == null ==> (typeOf(value) == -6 && typeOf(n.Node_value) == -6 ? fEq(unboxFlt(value), unboxFlt(n.Node_value)) : (typeOf(value) == -5 && typeOf(n.Node_value) == -5 ? fEq(unboxFlt(value), unboxFlt(n.Node_value)) : ifaceRefEq(value, n.Node_value))))
 
 // Node_Delete: not translated: its contract below is ASSUMED, not checked
 method Node_Delete(n: Ref)

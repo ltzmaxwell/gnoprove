@@ -319,6 +319,7 @@ method F(a: Ref, q: Ref) returns (res0: Int)
   var held8: Perm
   var held9: Perm
   var held10: Perm
+  var held11: Perm
   if (perm(a.alib_A_F) > none) {
     tmp0 := a.alib_A_F
   } else {
@@ -341,23 +342,28 @@ method F(a: Ref, q: Ref) returns (res0: Int)
   exhale acc(q.alib_N_G, held4) // a call with no contract can change this
   inhale acc(q.alib_N_G, held4)
   held5 := perm(a.alib_A_F)
+  held6 := perm(tmp1.alib_N_G)
+  held7 := perm(q.alib_N_G)
+  held8 := (held5 > none ? perm(a.alib_A_F.alib_N_G) : none)
+  if (held5 > none) {
+    exhale acc(a.alib_A_F.alib_N_G, held8) // a call through an interface can re-enter and change this
+  }
+  exhale acc(q.alib_N_G, held7) // a call through an interface can re-enter and change this
+  exhale acc(tmp1.alib_N_G, held6) // a call through an interface can re-enter and change this
   exhale acc(a.alib_A_F, held5) // a call through an interface can re-enter and change this
   inhale acc(a.alib_A_F, held5)
-  held6 := perm(tmp1.alib_N_G)
-  exhale acc(tmp1.alib_N_G, held6) // a call through an interface can re-enter and change this
   inhale acc(tmp1.alib_N_G, held6)
-  held7 := perm(q.alib_N_G)
-  exhale acc(q.alib_N_G, held7) // a call through an interface can re-enter and change this
   inhale acc(q.alib_N_G, held7)
-  held8 := perm(q.alib_N_G)
-  exhale acc(q.alib_N_G, held8) // opaque call: only private locals keep their facts
-  inhale acc(q.alib_N_G, held8)
-  held9 := perm(a.alib_A_F)
-  exhale acc(a.alib_A_F, held9) // opaque call: only private locals keep their facts
-  inhale acc(a.alib_A_F, held9)
-  held10 := perm(tmp1.alib_N_G)
-  exhale acc(tmp1.alib_N_G, held10) // opaque call: only private locals keep their facts
-  inhale acc(tmp1.alib_N_G, held10)
+  if (held5 > none) { inhale acc(a.alib_A_F.alib_N_G, held8) }
+  held9 := perm(q.alib_N_G)
+  exhale acc(q.alib_N_G, held9) // opaque call: only private locals keep their facts
+  inhale acc(q.alib_N_G, held9)
+  held10 := perm(a.alib_A_F)
+  exhale acc(a.alib_A_F, held10) // opaque call: only private locals keep their facts
+  inhale acc(a.alib_A_F, held10)
+  held11 := perm(tmp1.alib_N_G)
+  exhale acc(tmp1.alib_N_G, held11) // opaque call: only private locals keep their facts
+  inhale acc(tmp1.alib_N_G, held11)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

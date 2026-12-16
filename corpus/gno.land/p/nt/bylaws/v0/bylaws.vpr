@@ -569,10 +569,10 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l29(sk, i) } opqP_opq_l29(sk, i) >= none }
   function opqP_opq_l36(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l36(sk, i) } opqP_opq_l36(sk, i) >= none }
-  function opqP_opq_l56(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l56(sk, i) } opqP_opq_l56(sk, i) >= none }
-  function opqP_opq_l66(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l66(sk, i) } opqP_opq_l66(sk, i) >= none }
+  function opqP_opq_l58(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l58(sk, i) } opqP_opq_l58(sk, i) >= none }
+  function opqP_opq_l68(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l68(sk, i) } opqP_opq_l68(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -728,6 +728,8 @@ method Bylaws_List(b: Ref, prefix: Seq[Int]) returns (res0: Ref)
   var tmp14: Ref
   var tmp18: Ref
   var tmp19: Bool
+  var tmp42: Bool
+  var tmp43: Bool
   var tmp20: Ref
   var tmp21: Ref
   var held22: Perm
@@ -763,7 +765,21 @@ method Bylaws_List(b: Ref, prefix: Seq[Int]) returns (res0: Ref)
   inhale closureTag(tmp18) == 1
   tmp18.lit1_env_paths := paths_c
   fold ClosureEnv(tmp18)
+  tmp42 := perm(ClosureEnv(tmp18)) == none && perm(tmp18.lit1_env_paths) >= 1/2
+  if (tmp42) {
+    fold ClosureEnv(tmp18)
+  }
+  tmp43 := perm(ClosureEnv(tmp18)) > none
+  if (tmp43) {
+    exhale ClosureEnv(tmp18)
+  }
   tmp19 := Bylaws_Iterate(b, prefix, tmp18)
+  if (tmp43) {
+    inhale ClosureEnv(tmp18)
+  }
+  if (tmp42) {
+    unfold ClosureEnv(tmp18)
+  }
   if (perm(paths_c.ptr_Ref) > none) {
     tmp20 := paths_c.ptr_Ref
   } else {
@@ -878,7 +894,7 @@ method IsValidPath(path: Seq[Int]) returns (res0: Bool)
   var segStart: Int
   var i: Int
   var seg: Seq[Int]
-  var tmp67: Bool
+  var tmp69: Bool
   opq_via := false
   inhale |path| <= 9223372036854775807
   if (((path == Seq[Int]()) || (|path| > 200))) {
@@ -902,8 +918,8 @@ method IsValidPath(path: Seq[Int]) returns (res0: Bool)
       segStart := wrapI64((i + 1))
       goto cont1
     }
-    tmp67 := isPathChar(path[i])
-    if ((!tmp67)) {
+    tmp69 := isPathChar(path[i])
+    if ((!tmp69)) {
       opq_via := true
       res0 := false
       goto ret_end
