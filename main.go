@@ -318,9 +318,10 @@ func main() {
 	sarifMode = *sarif
 	if *recheck != "" {
 		if flag.NArg() != 1 {
-			fmt.Fprintln(os.Stderr, "usage: gnoprove -recheck cert.json [-spec file.spec.gno] [-partial] [-z3 dir] [-backend silicon|carbon] [-image ref@sha256:...] [-image-carbon ref] [-recheck-any-image] file.gno")
+			fmt.Fprintln(os.Stderr, "usage: gnoprove -recheck cert.json [-spec file.spec.gno] [-pkgpath path] [-partial] [-z3 dir] [-backend silicon|carbon] [-image ref@sha256:...] [-image-carbon ref] [-recheck-any-image] file.gno")
 			os.Exit(2)
 		}
+		recheckPkgPath = strings.TrimSpace(*pkgPath)
 		rc := recheckCert(*recheck, flag.Arg(0), *z3, *partial, *anyImage)
 		printCacheSummary()
 		os.Exit(rc)

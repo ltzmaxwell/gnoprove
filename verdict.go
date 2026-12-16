@@ -86,12 +86,13 @@ var flagStability = map[string]string{
 }
 
 var (
-	configMode    bool
-	emitSpecMode  bool
-	reportMDMode  bool
-	reproMode     bool
-	sarifMode     bool
-	typestatsMode bool
+	configMode          bool
+	emitSpecMode        bool
+	reportMDMode        bool
+	reproMode           bool
+	sarifMode           bool
+	typestatsMode       bool
+	recheckExperimental bool
 )
 
 // isExperimentalRun reports whether any experimental verification mode or
@@ -103,6 +104,7 @@ var (
 func isExperimentalRun() bool {
 	if incrementalMode || isolateMode || profileMode ||
 		warmMode || localSolver || configMode || emitSpecMode || reportMDMode || reproMode || sarifMode || typestatsMode ||
+		recheckExperimental ||
 		strings.TrimSpace(leanManifestFlag) != "" ||
 		autoFrame || noStamps ||
 		os.Getenv("GNOPROVE_EXPERIMENTAL") == "1" {
