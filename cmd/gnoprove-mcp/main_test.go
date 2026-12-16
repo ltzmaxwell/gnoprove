@@ -609,6 +609,107 @@ func TestBlindR11_MCPSecurityHardening(t *testing.T) {
 	}
 }
 
+func TestBlindR12_MCPSecurityHardening(t *testing.T) {
+	base := t.TempDir()
+	repo := filepath.Join(base, "repo")
+	outside := filepath.Join(base, "outside")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "demo.gno"), []byte("package demo\nfunc F() int { return 1 }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "ok.spec.gno"), []byte("package demo\nfunc F() int\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outsideSecret := filepath.Join(outside, "secret.spec.gno")
+	if err := os.WriteFile(outsideSecret, []byte("SECRET_MARKER\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// MCP-1: comma-separated spec list in gnoprove.toml must validate every part.
+	commaCfg := filepath.Join(repo, "comma.toml")
+	cfgBody := "[[target]]\nname = \"t1\"\npath = \"demo.gno\"\nverify = false\nspec = " + jsonString("ok.spec.gno,"+outsideSecret) + "\n"
+	if err := os.WriteFile(commaCfg, []byte(cfgBody), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateConfigFileInRepo(repo, commaCfg); err == nil {
+		t.Errorf("MCP-1: validateConfigFileInRepo accepted comma-separated outside spec path")
+	}
+	if res := dispatchTool("gnoprove_verify", json.RawMessage(`{"config":"comma.toml"}`), repo); !res.IsError {
+		t.Errorf("MCP-1: gnoprove_verify accepted comma-separated outside spec path: %+v", res)
+	}
+
+	deny := []string{"forbidden_demo"}
+	allow := []string{"pwd"}
+
+	// MCP-2: inParamBrace desync (`${x:-{}`) must not bypass deny rules or inline env sanitization.
+	for _, cmd := range []string{
+		`echo ${x:-{}; for\bidden_demo`,
+		`echo ${x:-{}; export PATH=/tmp/evil`,
+		`echo "${x:-{}" ; for\bidden_demo`,
+		`echo ${x:-unclosed`,
+		`echo ${x:-\}}; for\bidden_demo`,
+	} {
+		if err := checkCommandPolicyStrict(cmd, nil, false, deny); err == nil {
+			t.Errorf("MCP-2: checkCommandPolicyStrict allowed param-brace bypass %q", cmd)
+		}
+	}
+
+	// MCP-3: exec -a, combined bash -co/-eo/+eo, source/., and env -iu/-iC bypasses.
+	for _, cmd := range []string{
+		`exec -a benign bash -c 'for\bidden_demo'`,
+		`exec -ca benign bash -c 'for\bidden_demo'`,
+		`bash -co posix 'for\bidden_demo'`,
+		`bash -eo posix -c 'for\bidden_demo'`,
+		`bash +eo posix -c 'for\bidden_demo'`,
+		`source /tmp/evil.sh`,
+		`. /tmp/evil.sh`,
+		`env -iu DUMMY /bin/bash -c 'for\bidden_demo'`,
+		`env -iC /tmp /bin/bash -c 'for\bidden_demo'`,
+	} {
+		if err := checkCommandPolicyStrict(cmd, nil, false, deny); err == nil {
+			t.Errorf("MCP-3: checkCommandPolicyStrict allowed wrapper/shell bypass %q", cmd)
+		}
+	}
+
+	// MCP-4a: cwd must be confined to repoDir under enforceAllow=1 for run_host_cmd and start_job.
+	t.Setenv("GNOPROVE_MCP_ENFORCE_ALLOW", "1")
+	t.Setenv("HOME", base)
+	if err := os.MkdirAll(filepath.Join(base, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, ".claude", "settings.json"),
+		[]byte(`{"permissions":{"allow":["Bash(pwd:*)"],"deny":["Bash(forbidden_demo:*)"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_ = allow
+	if res := dispatchTool("run_host_cmd", json.RawMessage(`{"command":"pwd","cwd":`+jsonString(outside)+`}`), repo); !res.IsError {
+		t.Errorf("MCP-4a: run_host_cmd accepted outside cwd under ENFORCE_ALLOW=1: %+v", res)
+	}
+	if res := dispatchTool("start_job", json.RawMessage(`{"command":"pwd","cwd":`+jsonString(outside)+`}`), repo); !res.IsError {
+		t.Errorf("MCP-4a: start_job accepted outside cwd under ENFORCE_ALLOW=1: %+v", res)
+	}
+
+	// MCP-4b: default-mode validateExtraEnv must block Z3, GNOPROVE_Z3, DOCKER_*, GOROOT (while keeping GNOROOT allowed).
+	for _, k := range []string{"Z3", "GNOPROVE_Z3", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "GOROOT"} {
+		if err := validateExtraEnv(map[string]string{k: "/tmp/evil"}, false); err == nil {
+			t.Errorf("MCP-4b: validateExtraEnv allowed dangerous env %q in default mode", k)
+		}
+	}
+	if err := validateExtraEnv(map[string]string{"GNOROOT": "/tmp/gno"}, false); err != nil {
+		t.Errorf("MCP-4b: validateExtraEnv broke benign GNOROOT: %v", err)
+	}
+
+	// MCP-5: direct repro_run=true in gnoprove_verify must be rejected consistently with toml config.
+	if res := dispatchTool("gnoprove_verify", json.RawMessage(`{"input":"demo.gno","verify":false,"repro_run":true}`), repo); !res.IsError {
+		t.Errorf("MCP-5: gnoprove_verify accepted direct repro_run=true: %+v", res)
+	}
+}
+
 func jsonString(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)

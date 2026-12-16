@@ -251,7 +251,12 @@ func splitShellSegmentsDetailed(command string) []shellSegment {
 		}
 		if inParamBrace > 0 {
 			tok.WriteByte(c)
-			if c == '{' {
+			if c == '\\' && i+1 < len(command) {
+				i++
+				tok.WriteByte(command[i])
+			} else if c == '$' && i+1 < len(command) && command[i+1] == '{' {
+				i++
+				tok.WriteByte('{')
 				inParamBrace++
 			} else if c == '}' {
 				inParamBrace--
@@ -354,11 +359,34 @@ func checkShellMeta(command string, enforceAllow bool) error {
 		return fmt.Errorf("blocked by host permission policy (multiline/control characters disallowed in shell command)")
 	}
 	inSingle, inDouble := false, false
+	inParamBrace := 0
 	for i := 0; i < len(command); i++ {
 		c := command[i]
 		if inSingle {
 			if c == '\'' {
 				inSingle = false
+			}
+			continue
+		}
+		if inParamBrace > 0 {
+			if c == '\\' || c == '\'' || c == '"' || c == '`' {
+				return fmt.Errorf("blocked by host permission policy (obfuscated quote/escape inside ${...} parameter expansion)")
+			}
+			if c == '$' && i+1 < len(command) {
+				if command[i+1] == '(' {
+					return fmt.Errorf("blocked by host permission policy (command substitution $())")
+				}
+				if command[i+1] == '{' {
+					i++
+					inParamBrace++
+					continue
+				}
+			}
+			if c == '{' {
+				return fmt.Errorf("blocked by host permission policy (literal '{' inside ${...} parameter expansion disallowed)")
+			}
+			if c == '}' {
+				inParamBrace--
 			}
 			continue
 		}
@@ -388,6 +416,11 @@ func checkShellMeta(command string, enforceAllow bool) error {
 			if enforceAllow && (next == '{' || (next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z') || next == '_' || (next >= '0' && next <= '9') || next == '@' || next == '*') {
 				return fmt.Errorf("blocked by host permission policy (shell variable expansion under enforce-allow)")
 			}
+			if next == '{' {
+				i++
+				inParamBrace = 1
+				continue
+			}
 		}
 		if !inDouble {
 			if (c == '<' || c == '>') && i+1 < len(command) && command[i+1] == '(' {
@@ -401,22 +434,66 @@ func checkShellMeta(command string, enforceAllow bool) error {
 	if inSingle || inDouble {
 		return fmt.Errorf("blocked by host permission policy (unterminated shell quote)")
 	}
+	if inParamBrace > 0 {
+		return fmt.Errorf("blocked by host permission policy (unterminated ${...} parameter expansion)")
+	}
 	return nil
 }
 
-// wrapperConsumesArg reports whether flag f of wrapper w consumes the next word.
+// wrapperConsumesArg reports whether flag f of wrapper w consumes the next word,
+// including combined short option clusters whose final flag takes an argument
+// (e.g. `env -iu VAR`, `env -iC DIR`, `exec -ca argv0`).
 func wrapperConsumesArg(wrapper, flag string) bool {
+	if !strings.HasPrefix(flag, "-") || len(flag) < 2 {
+		return false
+	}
+	if strings.HasPrefix(flag, "--") {
+		if strings.Contains(flag, "=") {
+			return false
+		}
+		switch wrapper {
+		case "env":
+			return flag == "--unset" || flag == "--chdir"
+		case "xargs":
+			return flag == "--replace" || flag == "--max-lines" || flag == "--max-args" ||
+				flag == "--max-procs" || flag == "--max-chars" || flag == "--eof" ||
+				flag == "--delimiter" || flag == "--arg-file"
+		case "nice":
+			return flag == "--adjustment"
+		case "timeout":
+			return flag == "--kill-after" || flag == "--signal"
+		case "stdbuf":
+			return flag == "--input" || flag == "--output" || flag == "--error"
+		}
+		return false
+	}
+	// Short flag or combined short cluster (`-iu`, `-ca`, `-k`, ...): if a
+	// flag letter taking an argument appears BEFORE the end of the cluster
+	// (e.g. `-uFOO` or `-aNAME`), the remainder of the same token is its
+	// operand; if it is the LAST letter (e.g. `-u`, `-iu`, `-a`, `-ca`), the
+	// next word is consumed.
+	var argChars string
 	switch wrapper {
 	case "env":
-		return flag == "-u" || flag == "--unset" || flag == "-C" || flag == "--chdir"
+		argChars = "uC"
+	case "exec":
+		argChars = "a"
 	case "xargs":
-		return flag == "-I" || flag == "-L" || flag == "-n" || flag == "-P" || flag == "-s" || flag == "-E" || flag == "-d" || flag == "-a" || flag == "-J"
+		argChars = "ILnPsEdaJ"
 	case "nice":
-		return flag == "-n" || flag == "--adjustment"
+		argChars = "n"
 	case "timeout":
-		return flag == "-k" || flag == "--kill-after" || flag == "-s" || flag == "--signal"
+		argChars = "ks"
 	case "stdbuf":
-		return flag == "-i" || flag == "-o" || flag == "-e"
+		argChars = "ioe"
+	default:
+		return false
+	}
+	cluster := flag[1:]
+	for i := 0; i < len(cluster); i++ {
+		if strings.IndexByte(argChars, cluster[i]) >= 0 {
+			return i == len(cluster)-1
+		}
 	}
 	return false
 }
@@ -529,12 +606,15 @@ func unwrapSegmentCommand(words []string) (idx int, viaXargs bool, err error) {
 // flags (such as `-e`, `+e`, `-o errexit`, `--`) placed between `-c` and the
 // command_string operand per POSIX/bash/zsh option parsing.
 func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar bool, err error) {
-	if cmd == "eval" || cmd == "source" || cmd == "." {
+	if cmd == "source" || cmd == "." {
+		return nil, false, fmt.Errorf("blocked by host permission policy (%s disallowed; sourced files cannot be statically inspected)", cmd)
+	}
+	if cmd == "eval" {
 		joined := strings.Join(args, " ")
 		if strings.Contains(joined, "$") {
 			return nil, true, fmt.Errorf("blocked by host permission policy (variable expansion in %s disallowed)", cmd)
 		}
-		if cmd == "eval" && strings.TrimSpace(joined) != "" {
+		if strings.TrimSpace(joined) != "" {
 			scripts = append(scripts, joined)
 		}
 		return scripts, false, nil
@@ -563,15 +643,27 @@ func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar b
 			scripts = append(scripts, sc)
 			continue
 		}
-		if a == "-c" || a == "--command" || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a[1:], 'c')) {
+		if a == "--command" {
 			hasC = true
 			continue
 		}
-		if a == "-o" || a == "+o" || a == "-O" || a == "+O" {
-			i++ // consumes option name argument
+		if len(a) > 1 && (a[0] == '-' || a[0] == '+') && !strings.HasPrefix(a, "--") {
+			// Combined short flag clusters like `-co`, `-eo`, `+eo`, `-ceO`:
+			// `-c` sets hasC and every `o`/`O` flag consumes one following
+			// option-name operand per POSIX/bash option parsing.
+			optArgs := 0
+			for _, ch := range a[1:] {
+				if a[0] == '-' && ch == 'c' {
+					hasC = true
+				}
+				if ch == 'o' || ch == 'O' {
+					optArgs++
+				}
+			}
+			i += optArgs
 			continue
 		}
-		if len(a) > 1 && (a[0] == '-' || a[0] == '+') {
+		if len(a) > 1 && strings.HasPrefix(a, "--") {
 			continue
 		}
 		firstPosIdx = i
@@ -812,12 +904,13 @@ func validateExtraEnv(env map[string]string, enforceAllow bool) error {
 		"LESSOPEN": true, "LESSCLOSE": true, "AWKPATH": true,
 		"SUDO_ASKPASS": true, "SSH_ASKPASS": true,
 		"CC": true, "CXX": true, "FC": true, "AR": true, "LD": true, "AS": true, "RANLIB": true,
-		"GOFLAGS": true, "GOENV": true, "GOCACHEPROG": true, "GOTOOLCHAIN": true, "GOROOT_FINAL": true, "GOPATH": true,
+		"GOFLAGS": true, "GOENV": true, "GOCACHEPROG": true, "GOTOOLCHAIN": true, "GOROOT": true, "GOROOT_FINAL": true, "GOPATH": true,
+		"Z3": true, "GNOPROVE_Z3": true, "DOCKER_HOST": true, "DOCKER_CONTEXT": true, "DOCKER_CONFIG": true,
 		"JAVA_TOOL_OPTIONS": true, "_JAVA_OPTIONS": true, "JDK_JAVA_OPTIONS": true,
 		"MAVEN_OPTS": true, "GRADLE_OPTS": true,
 	}
 	blockedPrefixes := []string{
-		"BASH_FUNC_", "LD_", "DYLD_", "GIT_", "CGO_", "PYTHON", "NODE_", "RUBY", "PERL", "XDG_",
+		"BASH_FUNC_", "LD_", "DYLD_", "GIT_", "CGO_", "PYTHON", "NODE_", "RUBY", "PERL", "XDG_", "DOCKER_",
 	}
 	for k, v := range env {
 		if !validEnvKeyRe.MatchString(k) {
@@ -1318,8 +1411,14 @@ func validateConfigFileInRepo(repoDir, realConfigPath string) error {
 				return fmt.Errorf("config line %d: spec: %v", lineNum, perr)
 			}
 			for _, sp := range specs {
-				if err := checkCfgPath("spec", sp); err != nil {
-					return err
+				for _, part := range strings.Split(sp, ",") {
+					part = strings.TrimSpace(part)
+					if part == "" {
+						return fmt.Errorf("config line %d: empty path in spec list %q", lineNum, sp)
+					}
+					if err := checkCfgPath("spec", part); err != nil {
+						return err
+					}
 				}
 			}
 		case "export_spec":
@@ -1876,7 +1975,7 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 			flags = append(flags, "-auto-frame")
 		}
 		if args.ReproRun {
-			flags = append(flags, "-repro-run")
+			return errResult("repro_run = true is disallowed via MCP")
 		} else if args.Repro {
 			flags = append(flags, "-repro")
 		}
@@ -1965,9 +2064,15 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if err := validateExtraEnv(args.Env, enforceAllow); err != nil {
 			return errResult(err.Error())
 		}
-		cwd := args.Cwd
+		cwd := strings.TrimSpace(args.Cwd)
 		if cwd == "" {
 			cwd = repoDir
+		} else if enforceAllow {
+			_, realCwd, rerr := resolvePathInRepo(repoDir, cwd)
+			if rerr != nil {
+				return errResult("disallowed cwd: " + rerr.Error())
+			}
+			cwd = realCwd
 		}
 		timeout := 300 * time.Second
 		if args.TimeoutSec > 0 {
@@ -1997,9 +2102,15 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if err := validateExtraEnv(args.Env, enforceAllow); err != nil {
 			return errResult(err.Error())
 		}
-		cwd := args.Cwd
+		cwd := strings.TrimSpace(args.Cwd)
 		if cwd == "" {
 			cwd = repoDir
+		} else if enforceAllow {
+			_, realCwd, rerr := resolvePathInRepo(repoDir, cwd)
+			if rerr != nil {
+				return errResult("disallowed cwd: " + rerr.Error())
+			}
+			cwd = realCwd
 		}
 		id := fmt.Sprintf("job-%d", time.Now().UnixNano())
 		logPath := filepath.Join(os.TempDir(), "gnoprove-"+id+".log")
