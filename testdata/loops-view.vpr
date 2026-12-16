@@ -291,9 +291,10 @@ method addToEach(a: Ref, n: Int)
   requires forall k: Int :: 0 <= k && k < a.slice_len ==> acc(aloc(a.slice_arr, a.slice_off + k).elem_Int)
   requires a.slice_len >= 0 && a.slice_off >= 0 && a.slice_len <= a.slice_cap
   ensures  acc(a.slice_arr, 1/2) && acc(a.slice_off, 1/2) && acc(a.slice_len, 1/2) && acc(a.slice_cap, 1/2)
+  ensures a.slice_len >= 0 && a.slice_off >= 0 && a.slice_len <= a.slice_cap
   ensures  forall k: Int :: 0 <= k && k < a.slice_len ==> acc(aloc(a.slice_arr, a.slice_off + k).elem_Int)
   ensures |viewInt(a)| == |old(viewInt(a))|
-  ensures (forall q0: Int :: { aloc(a.slice_arr, q0) } a.slice_off <= q0 && q0 < a.slice_off + a.slice_len ==> acc(aloc(a.slice_arr, q0).elem_Int, 1/4)) && (forall k: Int :: {viewInt(a)[k]} (0 <= k && k < |viewInt(a)| ==> viewInt(a)[k] == old(viewInt(a))[k] + n))
+  ensures (forall k: Int :: {viewInt(a)[k]} (0 <= k && k < |viewInt(a)| ==> viewInt(a)[k] == old(viewInt(a))[k] + n))
 {
   var a_l: Ref
   var i: Int
@@ -305,15 +306,15 @@ method addToEach(a: Ref, n: Int)
     invariant 0 <= i && i <= a.slice_len
     invariant forall k: Int :: 0 <= k && k < a.slice_len ==> acc(aloc(a.slice_arr, a.slice_off + k).elem_Int)
     invariant |viewInt(a_l)| == |old(viewInt(a_l))|
-    invariant (forall q1: Int :: { aloc(a_l.slice_arr, q1) } a_l.slice_off <= q1 && q1 < a_l.slice_off + a_l.slice_len ==> acc(aloc(a_l.slice_arr, q1).elem_Int, 1/4)) && (forall k: Int :: {viewInt(a_l)[k]} (0 <= k && k < i ==> viewInt(a_l)[k] == old(viewInt(a_l))[k] + n))
-    invariant (forall q2: Int :: { aloc(a_l.slice_arr, q2) } a_l.slice_off <= q2 && q2 < a_l.slice_off + a_l.slice_len ==> acc(aloc(a_l.slice_arr, q2).elem_Int, 1/4)) && (forall k: Int :: {viewInt(a_l)[k]} (i <= k && k < |viewInt(a_l)| ==> viewInt(a_l)[k] == old(viewInt(a_l))[k]))
+    invariant (forall k: Int :: {viewInt(a_l)[k]} (0 <= k && k < i ==> viewInt(a_l)[k] == old(viewInt(a_l))[k] + n))
+    invariant (forall k: Int :: {viewInt(a_l)[k]} (i <= k && k < |viewInt(a_l)| ==> viewInt(a_l)[k] == old(viewInt(a_l))[k]))
   {
     inhale 0 <= a_l.slice_len && a_l.slice_len <= 9223372036854775807
     assert viewInt(a_l)[i] == old(viewInt(a_l))[i]
     inhale inI64(aloc(a_l.slice_arr, a_l.slice_off + i).elem_Int)
     aloc(a_l.slice_arr, a_l.slice_off + i).elem_Int := wrapI64((aloc(a_l.slice_arr, a_l.slice_off + i).elem_Int + n))
     assert viewInt(a_l)[i] == old(viewInt(a_l))[i] + n
-    assert (forall q3: Int :: { aloc(a_l.slice_arr, q3) } a_l.slice_off <= q3 && q3 < a_l.slice_off + a_l.slice_len ==> acc(aloc(a_l.slice_arr, q3).elem_Int, 1/4)) && (forall k: Int :: {viewInt(a_l)[k]} (0 <= k && k < i ==> viewInt(a_l)[k] == old(viewInt(a_l))[k] + n))
+    assert (forall k: Int :: {viewInt(a_l)[k]} (0 <= k && k < i ==> viewInt(a_l)[k] == old(viewInt(a_l))[k] + n))
     i := wrapI64(i + 1)
   }
 }
