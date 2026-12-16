@@ -501,17 +501,23 @@ func (t *translator) bankerCallAssert(name string, args []string, call *gnolang.
 		}
 	case "banker_Banker_IssueCoin", "banker_Banker_RemoveCoin":
 		if len(args) == 4 {
-			t.issueDenomFact(call.Args[1], args, pre, indent)
+			if len(call.Args) >= 2 {
+				t.issueDenomFact(call.Args[1], args, pre, indent)
+			}
 			*pre = append(*pre, fmt.Sprintf("%sassert validIssueDenom(bpkgpath(%s), %s) // banker: invalid denom", indent, args[0], args[2]))
 		}
 	case "banker_Banker_GetCoin":
 		if len(args) == 3 {
-			t.literalDenomFact(call.Args[1], args[2], pre, indent)
+			if len(call.Args) >= 2 {
+				t.literalDenomFact(call.Args[1], args[2], pre, indent)
+			}
 			*pre = append(*pre, fmt.Sprintf("%sassert validDenom(%s) // banker: invalid denom", indent, args[2]))
 		}
 	case "banker_Banker_TotalCoin":
 		if len(args) == 2 {
-			t.literalDenomFact(call.Args[0], args[1], pre, indent)
+			if len(call.Args) >= 1 {
+				t.literalDenomFact(call.Args[0], args[1], pre, indent)
+			}
 			*pre = append(*pre, fmt.Sprintf("%sassert validDenom(%s) // banker: invalid denom", indent, args[1]))
 		}
 	}

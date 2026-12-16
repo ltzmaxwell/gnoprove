@@ -2644,20 +2644,20 @@ func (t *translator) literal(x *gnolang.BasicLitExpr) string {
 	case strings.HasPrefix(v, `"`), strings.HasPrefix(v, "`"):
 		return t.stringConst(x.GetSpan(), v)
 	case strings.HasPrefix(v, "'"):
-		r, _, _, err := strconv.UnquoteChar(strings.Trim(v, "'"), 0)
-		if err != nil {
+		r, ok := unquoteRuneLit(v)
+		if !ok {
 			t.errorf(x.GetSpan(), "unsupported rune literal %s", v)
 			return "0"
 		}
 		return strconv.Itoa(int(r))
-	case strings.ContainsAny(v, ".eE") && !strings.HasPrefix(v, "0x") && t.viperTypeAt(x) == "Int":
-		// `1e9` where Go reads an integer: the integer, not a float literal.
+	case isFloatLitText(v) && t.viperTypeAt(x) == "Int":
+		// `1e9` or `0x1p2` where Go reads an integer: the integer, not a float literal.
 		if c := constant.ToInt(t.constantAt(x.GetSpan())); c != nil && c.Kind() == constant.Int {
 			return c.ExactString()
 		}
 		t.errorf(x.GetSpan(), "the integer literal %s has no exact value here", v)
 		return "0"
-	case strings.ContainsAny(v, ".eE") && !strings.HasPrefix(v, "0x"),
+	case isFloatLitText(v),
 		t.viperTypeAt(x) == "Flt":
 		// Named by its value at its final type: two spellings of one value
 		// share a name, and a float32 literal is rounded (A154, A157).
@@ -2669,14 +2669,42 @@ func (t *translator) literal(x *gnolang.BasicLitExpr) string {
 	default:
 		// Viper reads decimal only, so 0xC2, 0o17, 0b101 and 1_000 have to
 		// be spelled out. Go's own parser decides what they mean.
-		if n, err := strconv.ParseInt(strings.ReplaceAll(v, "_", ""), 0, 64); err == nil {
+		clean := strings.ReplaceAll(v, "_", "")
+		if n, err := strconv.ParseInt(clean, 0, 64); err == nil {
 			return strconv.FormatInt(n, 10)
 		}
-		if n, err := strconv.ParseUint(strings.ReplaceAll(v, "_", ""), 0, 64); err == nil {
+		if n, err := strconv.ParseUint(clean, 0, 64); err == nil {
 			return strconv.FormatUint(n, 10)
 		}
-		return v
+		if c := constant.ToInt(t.constantAt(x.GetSpan())); c != nil && c.Kind() == constant.Int {
+			return c.ExactString()
+		}
+		t.errorf(x.GetSpan(), "unsupported literal %s", v)
+		return "0"
 	}
+}
+
+// isFloatLitText reports whether a numeric literal text is written with a
+// floating-point decimal/exponent (decimal `.`/`e`/`E` or hex `0x` with `.`/`p`/`P`).
+func isFloatLitText(v string) bool {
+	if strings.HasPrefix(v, "0x") || strings.HasPrefix(v, "0X") {
+		return strings.ContainsAny(v, ".pP")
+	}
+	return strings.ContainsAny(v, ".eE")
+}
+
+// unquoteRuneLit decodes a Go/Gno rune literal such as `'a'`, `'\''`, `'\n'`.
+// Unlike strings.Trim(v, "'"), it strips only the outer single quotes so `'\''`
+// decodes to '\'' (39) rather than failing on a bare backslash.
+func unquoteRuneLit(v string) (rune, bool) {
+	if len(v) < 2 || v[0] != '\'' || v[len(v)-1] != '\'' {
+		return 0, false
+	}
+	r, _, tail, err := strconv.UnquoteChar(v[1:len(v)-1], '\'')
+	if err != nil || tail != "" {
+		return 0, false
+	}
+	return r, true
 }
 
 // constantLiteral renders a compile-time constant as a Viper literal, which
@@ -3198,6 +3226,37 @@ func (t *translator) floatDynTypes(a, b types.Type) []types.Type {
 	return out
 }
 
+// hasLocalModeled reports whether the current package actually references any
+// concrete type with non-structural Gno equality (a float, or a struct/array
+// containing a float or blank `_` field) that implements both a and b. Unlike
+// modeledSet(), it does not count synthetic fallback float32/float64 entries
+// when the package uses neither floats nor blank-field structs, so generic
+// container specs (e.g. avl value == old(valueAt(...))) retain Ref identity
+// while packages boxing floats or blank-field structs expand via ifaceEq.
+func (t *translator) hasLocalModeled(a, b types.Type) bool {
+	if t.ti == nil {
+		return false
+	}
+	ia, _ := a.Underlying().(*types.Interface)
+	ib, _ := b.Underlying().(*types.Interface)
+	if ia == nil || ib == nil {
+		return false
+	}
+	for _, raw := range t.ti.bySpan {
+		c := types.Unalias(raw)
+		if c == nil || types.IsInterface(c) || !types.Comparable(c) {
+			continue
+		}
+		if bt, ok := c.(*types.Basic); ok && bt.Info()&types.IsUntyped != 0 {
+			c = types.Default(bt)
+		}
+		if eqShaped(c) && types.Implements(c, ia) && types.Implements(c, ib) {
+			return true
+		}
+	}
+	return false
+}
+
 // dynUnbox is the tag box gives a value of typ and the function reading the
 // value back, or "" for a shape box does not lift.
 func (t *translator) dynUnbox(typ types.Type) (int, string) {
@@ -3226,6 +3285,14 @@ func (t *translator) dynUnbox(typ types.Type) (int, string) {
 // a shape fEq cannot encode is refused in every mode (A155). An interface
 // tag or case goes through ifaceEq, the concrete side boxed (A159).
 func (t *translator) switchEq(tag, ct types.Type, subject, c string, span gnolang.Span) string {
+	if isSliceType(tag) && isUntypedNil(ct) {
+		t.nilSliceHelper()
+		return fmt.Sprintf("isNilSlice(%s)", subject)
+	}
+	if isUntypedNil(tag) && isSliceType(ct) {
+		t.nilSliceHelper()
+		return fmt.Sprintf("isNilSlice(%s)", c)
+	}
 	if tag != nil && ct != nil && !isUntypedNil(ct) {
 		switch ti, ci := types.IsInterface(tag), types.IsInterface(ct); {
 		case ti && !ci:

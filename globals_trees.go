@@ -1239,20 +1239,19 @@ func (t *translator) emitMultiInitGenesis(files []*gnolang.FileNode) {
 	for _, gh := range genesisHead {
 		fmt.Fprintf(t.out, "  inhale %s\n", gh)
 	}
-	reRetEnd := regexp.MustCompile(`\bret_end\b`)
 	for idx, rec := range t.multiInits {
 		params, bodyLines, ok := extractInitMethodBody(rec.vpr)
 		if !ok {
 			t.errorf(rec.fd.GetSpan(), "unsupported in init: could not compose multi-init body for %s", rec.name)
 			return
 		}
+		suffix := fmt.Sprintf("_init_%d", idx+1)
+		rParams, rBody := alphaRenameInitBlock(params, bodyLines, suffix)
 		fmt.Fprintf(t.out, "  // %s\n  {\n", rec.name)
-		for _, p := range params {
+		for _, p := range rParams {
 			fmt.Fprintf(t.out, "    var %s\n", p)
 		}
-		retLabel := fmt.Sprintf("ret_end_init_%d", idx+1)
-		for _, bl := range bodyLines {
-			bl = reRetEnd.ReplaceAllString(bl, retLabel)
+		for _, bl := range rBody {
 			fmt.Fprintf(t.out, "  %s\n", bl)
 		}
 		t.out.WriteString("  }\n")
@@ -1263,6 +1262,83 @@ func (t *translator) emitMultiInitGenesis(files []*gnolang.FileNode) {
 	t.out.WriteString("}\n")
 	t.emitted = append(t.emitted, "init_genesis")
 	t.gnoNames["init_genesis"] = "init (genesis)"
+}
+
+// alphaRenameInitBlock suffixes every local variable, parameter, and label
+// declared inside one composed init() body so multiple init() functions using
+// the same local names (e.g. `x := 1` in two init()s) never collide inside
+// Viper's method-wide namespace in init_genesis.
+func alphaRenameInitBlock(params, bodyLines []string, suffix string) ([]string, []string) {
+	renames := map[string]string{"ret_end": "ret_end" + suffix}
+	for _, p := range params {
+		if name, _, ok := strings.Cut(p, ":"); ok {
+			n := strings.TrimSpace(name)
+			if n != "" {
+				renames[n] = n + suffix
+			}
+		}
+	}
+	reVar := regexp.MustCompile(`^\s*var\s+([A-Za-z_$][\w$]*)\s*:`)
+	reLbl := regexp.MustCompile(`^\s*label\s+([A-Za-z_$][\w$]*)\b`)
+	for _, bl := range bodyLines {
+		if m := reVar.FindStringSubmatch(bl); m != nil {
+			renames[m[1]] = m[1] + suffix
+		} else if m := reLbl.FindStringSubmatch(bl); m != nil {
+			renames[m[1]] = m[1] + suffix
+		}
+	}
+	renameLine := func(line string) string {
+		code := line
+		comment := ""
+		if ci := strings.Index(line, "//"); ci >= 0 {
+			code, comment = line[:ci], line[ci:]
+		}
+		var b strings.Builder
+		isWord := func(c byte) bool {
+			return c == '_' || c == '$' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		}
+		for i := 0; i < len(code); {
+			if isWord(code[i]) && (code[i] < '0' || code[i] > '9') {
+				j := i + 1
+				for j < len(code) && isWord(code[j]) {
+					j++
+				}
+				w := code[i:j]
+				prevDot := i > 0 && code[i-1] == '.'
+				nextParen := j < len(code) && code[j] == '('
+				if !prevDot && !nextParen {
+					if repl, ok := renames[w]; ok {
+						b.WriteString(repl)
+						i = j
+						continue
+					}
+				}
+				b.WriteString(w)
+				i = j
+				continue
+			}
+			b.WriteByte(code[i])
+			i++
+		}
+		b.WriteString(comment)
+		return b.String()
+	}
+	outParams := make([]string, len(params))
+	for i, p := range params {
+		if name, rest, ok := strings.Cut(p, ":"); ok {
+			n := strings.TrimSpace(name)
+			if repl, hit := renames[n]; hit {
+				outParams[i] = repl + ":" + rest
+				continue
+			}
+		}
+		outParams[i] = p
+	}
+	outBody := make([]string, len(bodyLines))
+	for i, bl := range bodyLines {
+		outBody[i] = renameLine(bl)
+	}
+	return outParams, outBody
 }
 
 // extractInitMethodBody extracts the parameter declarations ("name: Type") and

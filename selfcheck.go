@@ -240,6 +240,9 @@ func selfCheck(vpr string) []string {
 	if got := undeclaredFields(vpr); len(got) > 0 {
 		out = append(out, "reads fields the file never declares: "+strings.Join(got, ", "))
 	}
+	if got := badAssignTargets(vpr); len(got) > 0 {
+		out = append(out, "assigns to a non-location (indexed expression or ADT destructor), which Viper cannot parse: "+strings.Join(got, ", "))
+	}
 	if got := arityMismatches(vpr); len(got) > 0 {
 		out = append(out, "calls with the wrong number of arguments: "+strings.Join(got, ", "))
 	}
@@ -1266,6 +1269,62 @@ func untypedDecls(vpr string) []string {
 		if !seen[m[1]] {
 			seen[m[1]] = true
 			out = append(out, m[1])
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// badAssignTargets catches illegal Viper assignment targets such as sequence
+// indexing (`a[0] := ...`) or ADT destructor fields (`s.S_v_x := ...`) that
+// are not declared heap `field`s.
+func badAssignTargets(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	heapFields := map[string]bool{}
+	for _, m := range reField.FindAllStringSubmatch(src, -1) {
+		heapFields[m[1]] = true
+	}
+	adtDtors := map[string]bool{}
+	for _, m := range reDtor.FindAllStringSubmatch(src, -1) {
+		for _, d := range reNamed.FindAllStringSubmatch(m[1], -1) {
+			if !heapFields[d[1]] {
+				adtDtors[d[1]] = true
+			}
+		}
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, line := range strings.Split(src, "\n") {
+		tr := strings.TrimSpace(line)
+		idx := strings.Index(tr, ":=")
+		if idx <= 0 {
+			continue
+		}
+		lhs := strings.TrimSpace(tr[:idx])
+		if lhs == "" || strings.HasPrefix(lhs, "var ") || strings.HasPrefix(lhs, "//") {
+			continue
+		}
+		for _, part := range strings.Split(lhs, ",") {
+			p := strings.TrimSpace(part)
+			if p == "" {
+				continue
+			}
+			// Sequence/map bracket index on LHS (e.g. `a[0] := ...`) is illegal Viper.
+			if strings.HasSuffix(p, "]") {
+				if !seen[p] {
+					seen[p] = true
+					out = append(out, p)
+				}
+				continue
+			}
+			// ADT destructor on LHS (e.g. `s.S_v_x := ...`) is illegal Viper.
+			if dot := strings.LastIndexByte(p, '.'); dot >= 0 {
+				f := strings.TrimSpace(p[dot+1:])
+				if adtDtors[f] && !seen[p] {
+					seen[p] = true
+					out = append(out, p)
+				}
+			}
 		}
 	}
 	sort.Strings(out)

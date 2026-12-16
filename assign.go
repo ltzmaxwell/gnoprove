@@ -60,8 +60,11 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			}
 			value, test := t.typeAssert(assert, &pre, indent)
 			writeAll(&b, pre)
-			target := t.slot(&b, indent, x.Lhs[0], vtype, x.Op == gnolang.DEFINE)
-			okName := t.slot(&b, indent, x.Lhs[1], "Bool", x.Op == gnolang.DEFINE)
+			target, ok1 := t.slot(&b, indent, x.Lhs[0], vtype, x.Op == gnolang.DEFINE)
+			okName, ok2 := t.slot(&b, indent, x.Lhs[1], "Bool", x.Op == gnolang.DEFINE)
+			if !ok1 || !ok2 {
+				return ""
+			}
 			// Go assigns left-to-right (target before okName). When both targets
 			// may alias (e.g. `b, b = x.(bool)` or field/index targets), stage
 			// test into a fresh Bool so okName wins after target is written.
@@ -137,8 +140,11 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 						}
 					}
 					writeAll(&b, pre)
-					target := t.slot(&b, indent, x.Lhs[0], t.viperOf(elem), x.Op == gnolang.DEFINE)
-					okName := t.slot(&b, indent, x.Lhs[1], "Bool", x.Op == gnolang.DEFINE)
+					target, ok1 := t.slot(&b, indent, x.Lhs[0], t.viperOf(elem), x.Op == gnolang.DEFINE)
+					okName, ok2 := t.slot(&b, indent, x.Lhs[1], "Bool", x.Op == gnolang.DEFINE)
+					if !ok1 || !ok2 {
+						return ""
+					}
 					if target == okName || strings.Contains(target, ".") || strings.Contains(okName, ".") {
 						okTmp := t.fresh("Bool")
 						fmt.Fprintf(&b, "%svar %s: Bool\n", indent, okTmp)
@@ -170,6 +176,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		if !ok {
 			return ""
 		}
+		t.bankerCallAssert(name, args, call, &pre, indent)
 		targets := make([]string, 0, len(x.Lhs))
 		var updates []string
 		var stagingTmps []string
@@ -288,8 +295,11 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 			if n, ok := l.(*gnolang.NameExpr); ok && x.Op == gnolang.DEFINE {
 				t.allocCell(&b, indent, string(n.Name), n.GetSpan())
 			}
-			if t.refuseSliceGlobalElem(l) {
+			if x.Op != gnolang.DEFINE && t.refuseNonLocationTarget(l, "a multi-value call assignment") {
 				return ""
+			}
+			if x.Op != gnolang.DEFINE {
+				t.noteGlobalWriteTo(l)
 			}
 			target, ok := t.assignTarget(l, &pre, indent)
 			if !ok {
@@ -303,6 +313,12 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				lhsGo = t.ti.at(l.GetSpan())
 				if tup, ok := t.ti.at(call.GetSpan()).(*types.Tuple); ok && li < tup.Len() {
 					retGo = tup.At(li).Type()
+				}
+			}
+			if lhsGo != nil && types.IsInterface(nonNil(lhsGo)) && retGo != nil {
+				if _, isFn := nonNil(retGo).Underlying().(*types.Signature); isFn {
+					t.errorf(l.GetSpan(), "a function value boxed into an interface is unsupported")
+					return ""
 				}
 			}
 			needsBox := lhsGo != nil && types.IsInterface(nonNil(lhsGo)) &&
@@ -785,6 +801,48 @@ func (t *translator) refuseCallbackAssign(l gnolang.Expr) bool {
 	return false
 }
 
+// refuseNonLocationTarget refuses assignment targets that cannot be written
+// with a single Viper `target := rhs` (slot contracts needing a fit check,
+// ADT struct-value fields, Seq array elements, map entries, promoted fields,
+// heap-held struct fields, package-level struct values, addressed struct cells,
+// or struct pointer dereferences).
+func (t *translator) refuseNonLocationTarget(l gnolang.Expr, kind string) bool {
+	if c, what, ok := t.fnPlace(l); ok && c != "" {
+		t.errorf(l.GetSpan(), "assigning %s (%s) in %s is unsupported: the slot contract cannot be fit-checked here", what, c, kind)
+		return true
+	}
+	if t.refusePromoted(l) || t.refuseSliceGlobalElem(l) {
+		return true
+	}
+	if t.inPlaceTarget(l) {
+		t.errorf(l.GetSpan(), "assigning to a struct-value field, array element, or map entry in %s is unsupported", kind)
+		return true
+	}
+	if key := t.globalStructKey(l); key != "" {
+		t.errorf(l.GetSpan(), "assigning a package-level struct value in %s is unsupported", kind)
+		return true
+	}
+	if n, ok := l.(*gnolang.NameExpr); ok && t.boxedStruct[string(n.Name)] != "" {
+		t.errorf(l.GetSpan(), "assigning an addressed struct local %s in %s is unsupported", n.Name, kind)
+		return true
+	}
+	if sel, ok := l.(*gnolang.SelectorExpr); ok {
+		if _, heap := t.heapArrayOf(sel); heap {
+			t.errorf(l.GetSpan(), "assigning a sliced array field in %s is unsupported", kind)
+			return true
+		}
+		if t.refStructOf(sel) != "" {
+			t.errorf(l.GetSpan(), "assigning a heap-held struct field in %s is unsupported", kind)
+			return true
+		}
+	}
+	if star, ok := l.(*gnolang.StarExpr); ok && t.pointeeStruct(star.X) != "" {
+		t.errorf(l.GetSpan(), "writing through a struct pointer in %s is unsupported", kind)
+		return true
+	}
+	return false
+}
+
 // isChainCoins reports whether typ is chain.Coins.
 func isChainCoins(typ types.Type) bool {
 	if typ == nil {
@@ -1239,6 +1297,10 @@ func (t *translator) boxTo(lt types.Type, rhs gnolang.Expr, value string) string
 	rt := t.ti.at(rhs.GetSpan())
 	value = t.adaptType(rhs.GetSpan(), lt, rt, value)
 	if lt == nil || rt == nil || !types.IsInterface(lt) || types.IsInterface(rt) {
+		return value
+	}
+	if _, isFn := nonNil(rt).Underlying().(*types.Signature); isFn {
+		t.errorf(rhs.GetSpan(), "a function value boxed into an interface is unsupported")
 		return value
 	}
 	if t.isNilRef(rt) {

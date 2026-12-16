@@ -175,9 +175,10 @@ func (s *specTrans) literal(x *ast.BasicLit) string {
 		// 1.5 in a specification is 1.5 in the body.
 		return s.t.floatConst(x.Value)
 	case "CHAR":
-		if r, _, _, err := strconv.UnquoteChar(strings.Trim(x.Value, "'"), 0); err == nil {
+		if r, ok := unquoteRuneLit(x.Value); ok {
 			return strconv.Itoa(int(r))
 		}
+		return s.fail("unsupported rune literal %s in specification", x.Value)
 	case "IMAG":
 		return s.fail("imaginary literal %s is unsupported in specifications", x.Value)
 	}
@@ -192,7 +193,7 @@ func (s *specTrans) literal(x *ast.BasicLit) string {
 	if bi, ok := new(big.Int).SetString(clean, 0); ok {
 		return bi.String()
 	}
-	return x.Value
+	return s.fail("unsupported literal %s in specification", x.Value)
 }
 
 // typeOfSpec gives the Go type of a spec expression, which is what decides
@@ -675,7 +676,7 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 			} else if ri && !li {
 				left = s.t.box(left, lt)
 			}
-			if (li || ri) && (s.t.specWrap || (!li && s.t.eqModeled(lt)) || (!ri && s.t.eqModeled(rt))) {
+			if (li || ri) && (s.t.specWrap || (!li && s.t.eqModeled(lt)) || (!ri && s.t.eqModeled(rt)) || (li && ri && s.t.hasLocalModeled(lt, rt))) {
 				var sp gnolang.Span
 				if s.fd != nil {
 					sp = s.fd.GetSpan()
@@ -1286,14 +1287,18 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		return s.length(x.Args[0], args[0])
 	case "cap":
 		// a slice's capacity is its header's: what its elements are held up to
-		if typ := s.typeOfSpec(x.Args[0]); len(args) == 1 && typ != nil && !isSequence(x.Args[0]) && isSliceType(typ) {
-			return args[0] + ".slice_cap"
+		if len(args) == 1 {
+			if typ := s.typeOfSpec(x.Args[0]); typ != nil && !isSequence(x.Args[0]) && isSliceType(typ) {
+				return args[0] + ".slice_cap"
+			}
 		}
 		return s.fail("cap takes one slice")
 	case "has":
 		// has(t, key) on a tree is avl/objects' own function, not this one.
-		if typ := s.typeOfSpec(x.Args[0]); len(args) == 2 && typ != nil && isAvlTree(typ) {
-			break
+		if len(args) == 2 {
+			if typ := s.typeOfSpec(x.Args[0]); typ != nil && isAvlTree(typ) {
+				break
+			}
 		}
 		// A map read gives the zero value for a key that is not there, so
 		// "the value is zero" and "the key is missing" are not the same

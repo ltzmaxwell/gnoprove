@@ -689,6 +689,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 			if call, ok := x.Results[0].(*gnolang.CallExpr); ok {
 				name, args, ok := t.callTarget(call, &pre, indent)
 				if ok {
+					t.bankerCallAssert(name, args, call, &pre, indent)
 					var sig *types.Signature
 					if t.ti != nil {
 						sig = t.ti.signatureAt(call.Func.GetSpan(), calleeName(call.Func))
@@ -1713,8 +1714,14 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 		if w[0] == nil || w[0].(gnolang.Expr) == nil {
 			continue
 		}
+		targetExpr := w[0].(gnolang.Expr)
+		if t.refuseNonLocationTarget(targetExpr, "a range assignment") {
+			t.loopQuant--
+			return ""
+		}
+		t.noteGlobalWriteTo(targetExpr)
 		var wpre []string
-		lhs, ok := t.assignTarget(w[0].(gnolang.Expr), &wpre, indent+"  ")
+		lhs, ok := t.assignTarget(targetExpr, &wpre, indent+"  ")
 		if !ok {
 			t.loopQuant--
 			return ""
@@ -1725,6 +1732,10 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 	// the loop variable is a copy, as it is in Go
 	if x.Value != nil && !assignForm {
 		if name, ok := x.Value.(*gnolang.NameExpr); ok && name.Name != "_" {
+			if t.refuseCallbackAssign(name) {
+				t.loopQuant--
+				return ""
+			}
 			vtype := "Int"
 			var elemGo types.Type
 			if arr, ok := typ.Underlying().(*types.Array); ok {
@@ -1911,15 +1922,69 @@ func (t *translator) rangeMap(x *gnolang.RangeStmt, indent string, fd *gnolang.F
 	fmt.Fprintf(&b, "%s{\n", indent)
 
 	// The key and the value are copies, as they are in Go.
+	assignForm := x.Op == gnolang.ASSIGN
+	if assignForm {
+		for _, e := range []gnolang.Expr{x.Key, x.Value} {
+			if e == nil {
+				continue
+			}
+			if n, ok := e.(*gnolang.NameExpr); ok && n.Name == "_" {
+				continue
+			}
+			if t.refuseNonLocationTarget(e, "a map range assignment") {
+				t.loopQuant--
+				return ""
+			}
+		}
+	}
 	key := ""
-	if name, ok := x.Key.(*gnolang.NameExpr); ok && name.Name != "_" {
-		key = ident(string(name.Name))
-		t.locals[key], t.types[key] = true, ktype
-		fmt.Fprintf(&b, "%s  var %s: %s\n%s  %s := %s[%s]\n", indent, key, ktype, indent, key, keys, i)
-		t.boxCopy(&b, indent+"  ", string(name.Name), key)
+	if x.Key != nil {
+		if name, ok := x.Key.(*gnolang.NameExpr); ok && name.Name == "_" {
+			// blank key
+		} else if assignForm {
+			t.noteGlobalWriteTo(x.Key)
+			var wpre []string
+			lhs, ok := t.assignTarget(x.Key, &wpre, indent+"  ")
+			if !ok {
+				t.loopQuant--
+				return ""
+			}
+			writeAll(&b, wpre)
+			fmt.Fprintf(&b, "%s  %s := %s[%s]\n", indent, lhs, keys, i)
+			key = fmt.Sprintf("%s[%s]", keys, i)
+		} else if name, ok := x.Key.(*gnolang.NameExpr); ok {
+			if t.refuseCallbackAssign(name) {
+				t.loopQuant--
+				return ""
+			}
+			key = ident(string(name.Name))
+			t.locals[key], t.types[key] = true, ktype
+			fmt.Fprintf(&b, "%s  var %s: %s\n%s  %s := %s[%s]\n", indent, key, ktype, indent, key, keys, i)
+			t.boxCopy(&b, indent+"  ", string(name.Name), key)
+		}
 	}
 	if x.Value != nil {
-		if name, ok := x.Value.(*gnolang.NameExpr); ok && name.Name != "_" {
+		if name, ok := x.Value.(*gnolang.NameExpr); ok && name.Name == "_" {
+			// blank value
+		} else if assignForm {
+			at := key
+			if at == "" {
+				at = fmt.Sprintf("%s[%s]", keys, i)
+			}
+			t.noteGlobalWriteTo(x.Value)
+			var wpre []string
+			lhs, ok := t.assignTarget(x.Value, &wpre, indent+"  ")
+			if !ok {
+				t.loopQuant--
+				return ""
+			}
+			writeAll(&b, wpre)
+			fmt.Fprintf(&b, "%s  %s := %s.%s[%s]\n", indent, lhs, m, field, at)
+		} else if name, ok := x.Value.(*gnolang.NameExpr); ok {
+			if t.refuseCallbackAssign(name) {
+				t.loopQuant--
+				return ""
+			}
 			at := key
 			if at == "" {
 				at = fmt.Sprintf("%s[%s]", keys, i)
@@ -2429,6 +2494,11 @@ func (t *translator) deferStmt(x *gnolang.DeferStmt, b *strings.Builder, indent 
 	}
 	// A function value run at the exit may still reach what a closure holds.
 	var lend, back []string
+	if (name == "coinsort_SortByBalance" || name == "coinsort_SortBy") && (t.declared["validCoins"] || t.pure["validCoins"]) {
+		t.errorf(x.Call.GetSpan(), "in-place sorting of chain.Coins via coinsort is unsupported while chain/banker models validCoins as pure over the slice")
+		return
+	}
+	t.bankerCallAssert(name, args, &x.Call, &lend, "")
 	t.lendEnv(&x.Call, name, args, &lend, "")
 	t.invBefore(name, &x.Call, args, &lend, "")
 	t.takeEnvBack(&x.Call, &back, "")

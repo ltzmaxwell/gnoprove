@@ -1801,13 +1801,14 @@ func isUntypedNil(t types.Type) bool {
 	return ok && b.Kind() == types.UntypedNil
 }
 
-// isNilRef is a pointer, map, or slice: a Ref whose nil, put in an interface,
-// is a typed nil the VM sees as != nil, so it boxes as a nilBox.
+// isNilRef is a pointer, map, slice, or func: a Ref whose nil, put in an
+// interface, is a typed nil the VM sees as != nil, so it boxes as a nilBox.
 func (t *translator) isNilRef(ty types.Type) bool {
 	u := types.Unalias(nonNil(ty)).Underlying()
 	_, isMap := u.(*types.Map)
 	_, isSlice := u.(*types.Slice)
-	return isPointer(ty) || isMap || isSlice
+	_, isFunc := u.(*types.Signature)
+	return isPointer(ty) || isMap || isSlice || isFunc
 }
 
 // isPointer reports whether t is a pointer type.
@@ -1979,19 +1980,26 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 		}
 		return p != nil && p != pkg && holdsMethods(info.TypeOf(e), pkg, callable(p), map[types.Type]bool{})
 	}
-	toIface := func(e ast.Expr, want types.Type) {
-		if want == nil || !types.IsInterface(want) || !holdsFunc(info.TypeOf(e), pkg, map[types.Type]bool{}) {
+	toIfaceType := func(e ast.Expr, et, want types.Type) {
+		if want == nil || !types.IsInterface(want) || et == nil {
+			return
+		}
+		_, bare := et.Underlying().(*types.Signature)
+		if !bare && !holdsFunc(et, pkg, map[types.Type]bool{}) {
 			return
 		}
 		if _, seen := out[everyPkg]; !seen {
 			out[everyPkg] = site(e, "a function value made an interface")
 		}
-		// Refused only for a bare function: a struct holding one keeps its tag.
-		_, bare := info.TypeOf(e).Underlying().(*types.Signature)
+		// Refused only for a bare function (including named local func types):
+		// a struct holding one keeps its tag.
 		if bare && filepath.Base(fset.Position(e.Pos()).Filename) == self {
 			p, q := fset.Position(e.Pos()), fset.Position(e.End())
 			ifaceAt[[4]int{p.Line, p.Column, q.Line, q.Column}] = true
 		}
+	}
+	toIface := func(e ast.Expr, want types.Type) {
+		toIfaceType(e, info.TypeOf(e), want)
 	}
 	// calleePkg is the package a call goes into, or nil for a conversion.
 	calleePkg := func(c *ast.CallExpr) (*types.Package, *types.Signature) {
@@ -2075,6 +2083,16 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 					toIface(a, want)
 				}
 			case *ast.AssignStmt:
+				if len(x.Rhs) == 1 && len(x.Lhs) > 1 {
+					if tup, ok := info.TypeOf(x.Rhs[0]).(*types.Tuple); ok {
+						for i, l := range x.Lhs {
+							if i < tup.Len() {
+								toIfaceType(x.Rhs[0], tup.At(i).Type(), info.TypeOf(l))
+							}
+						}
+					}
+					return true
+				}
 				for i, l := range x.Lhs {
 					if i >= len(x.Rhs) {
 						break
@@ -2118,6 +2136,12 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 					for i, r := range x.Results {
 						toIface(r, sig.Results().At(i).Type())
 					}
+				} else if sig != nil && len(x.Results) == 1 && sig.Results().Len() > 1 {
+					if tup, ok := info.TypeOf(x.Results[0]).(*types.Tuple); ok {
+						for i := 0; i < sig.Results().Len() && i < tup.Len(); i++ {
+							toIfaceType(x.Results[0], tup.At(i).Type(), sig.Results().At(i).Type())
+						}
+					}
 				}
 			case *ast.CompositeLit:
 				t := info.TypeOf(x)
@@ -2125,7 +2149,7 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 					return true
 				}
 				owner := foreignOf(t)
-				for _, el := range x.Elts {
+				for idx, el := range x.Elts {
 					v := el
 					var want types.Type
 					if kv, ok := el.(*ast.KeyValueExpr); ok {
@@ -2139,6 +2163,8 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 								}
 							}
 						}
+					} else if st, ok := t.Underlying().(*types.Struct); ok && idx < st.NumFields() {
+						want = st.Field(idx).Type()
 					}
 					switch u := t.Underlying().(type) {
 					case *types.Slice:

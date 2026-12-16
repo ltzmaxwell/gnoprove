@@ -4114,6 +4114,16 @@ func (t *translator) scanNeedsNilSlice(files []*gnolang.FileNode, srcs [][]strin
 							needs = true
 						}
 					}
+				case *gnolang.SwitchStmt:
+					if !x.IsTypeSwitch && x.X != nil && isSliceType(ti.at(x.X.GetSpan())) {
+						for _, cl := range x.Clauses {
+							for _, ce := range cl.Cases {
+								if isUntypedNil(ti.at(ce.GetSpan())) {
+									needs = true
+								}
+							}
+						}
+					}
 				case *gnolang.AssignStmt:
 					if len(x.Rhs) == 1 && len(x.Lhs) > 1 {
 						if tup, ok := ti.at(x.Rhs[0].GetSpan()).(*types.Tuple); ok {

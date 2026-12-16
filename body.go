@@ -1372,22 +1372,43 @@ type deferral struct {
 
 // slot names where one result of a two-result assignment goes. Viper has
 // no blank, so `_` gets a local nobody reads.
-func (t *translator) slot(b *strings.Builder, indent string, lhs gnolang.Expr, typ string, define bool) string {
+func (t *translator) slot(b *strings.Builder, indent string, lhs gnolang.Expr, typ string, define bool) (string, bool) {
 	if n, ok := lhs.(*gnolang.NameExpr); ok && n.Name == "_" {
 		name := t.fresh(typ)
 		t.declare(b, indent, name, typ)
-		return name
+		return name, true
+	}
+	if t.refuseChainCoinsMutation(lhs) || t.refuseCallbackAssign(lhs) {
+		return "", false
+	}
+	if !define && t.refuseNonLocationTarget(lhs, "a comma-ok assignment") {
+		return "", false
 	}
 	if n, ok := lhs.(*gnolang.NameExpr); ok && define {
+		if t.boxedStruct[string(n.Name)] != "" {
+			t.errorf(lhs.GetSpan(), "assigning an addressed struct local %s in a comma-ok assignment is unsupported", n.Name)
+			return "", false
+		}
 		t.avoidGhostLocal(string(n.Name))
+		t.allocCell(b, indent, string(n.Name), n.GetSpan())
 	}
 	var pre []string
-	name := t.expr(lhs, &pre, indent)
+	var name string
+	if !define {
+		t.noteGlobalWriteTo(lhs)
+		var ok bool
+		name, ok = t.assignTarget(lhs, &pre, indent)
+		if !ok {
+			return "", false
+		}
+	} else {
+		name = t.expr(lhs, &pre, indent)
+	}
 	writeAll(b, pre)
-	if define {
+	if define && !strings.Contains(name, ".") {
 		t.declare(b, indent, name, typ)
 	}
-	return name
+	return name, true
 }
 
 // avoidGhostLocal mangles a local whose Gno name is also a Viper declaration
