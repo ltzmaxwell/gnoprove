@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // checkGnoCommitPin verifies that the git checkout at root matches the pinned
@@ -45,6 +46,12 @@ func TestMain(m *testing.M) {
 			}
 		}
 	}
+	limit, err := memCap(os.Getenv("GNOPROVE_TEST_MEM_GB"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	guardMemory(limit, 250*time.Millisecond, overMemory)
 	os.Exit(m.Run())
 }
 
