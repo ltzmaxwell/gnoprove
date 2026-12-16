@@ -195,6 +195,8 @@ type translator struct {
 	boxAlias        map[string]string     // pointer local -> the addressed struct whose box it names
 	refAlias        map[string]string          // p := &s of a struct global -> the variable's location
 	refAliasGlobal  map[string]map[string]bool // pointer local -> globals it may alias, for write inference
+	globalAlias     map[string]bool            // local variable that may alias package-level storage (ptr/slice/map/iface)
+	persistRefAlias map[string]bool            // local variable that may alias package-level or parameter/call storage
 	ownSitePrefixes map[string]bool       // allocation-site prefixes of this package's files
 	locals          map[string]bool       // names already declared in this function
 	out             *strings.Builder
@@ -591,6 +593,8 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		boxAlias:        map[string]string{},
 		refAlias:        map[string]string{},
 		refAliasGlobal:  map[string]map[string]bool{},
+		globalAlias:     map[string]bool{},
+		persistRefAlias: map[string]bool{},
 		ownSitePrefixes: map[string]bool{},
 		ranges:          map[string]bool{},
 	}

@@ -34,7 +34,7 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 	if t.stampMode() != "r" || t.pt == nil || t.ti == nil {
 		return
 	}
-	if lib, _ := t.libCallSite(call); !lib || t.launderContracted(name) {
+	if lib, _ := t.libCallSite(call); !lib {
 		return
 	}
 	sel, ok := call.Func.(*gnolang.SelectorExpr)
@@ -66,34 +66,38 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 		objs := t.launderObjects(sel.X)
 		if (t.viperTypeAt(sel.X) == "Ref" || isSliceType(recvTyp)) &&
 			!t.launderBorrows(f, objs) && mayBeForeign(objs) && t.writesThrough(f, -1) {
-			t.launderCheck(args[0], isSliceType(recvTyp), callee, "receiver", pre, indent)
+			t.launderCheck(args[0], false, callee, "receiver", pre, indent)
 		}
 	}
+	unboxed := t.argExprs[call]
 	for i, a := range call.Args {
 		if argBase+i >= len(args) {
 			break
 		}
 		typ := t.ti.at(a.GetSpan())
-		if !writableArgType(typ) || !mayBeForeign(t.launderObjects(a)) {
+		if isRealmValueType(typ) {
 			continue
 		}
-		// A struct value (time.Time), a basic value, a string or an
-		// interface holding a value has no Ref for rlm to test.
-		if _, isIface := types.Unalias(typ).Underlying().(*types.Interface); isIface {
+		_, isIface := nonNilRaw(typ).Underlying().(*types.Interface)
+		if (!writableArgType(typ) && !isIface) || !mayBeForeign(t.launderObjects(a)) {
 			continue
 		}
 		if !isSliceType(typ) && t.viperTypeAt(a) != "Ref" {
 			continue
 		}
+		argExpr := args[argBase+i]
+		if i < len(unboxed) && unboxed[i] != "" {
+			argExpr = unboxed[i]
+		}
 		if t.writesThrough(f, i) {
-			t.launderCheck(args[argBase+i], isSliceType(typ), callee, launderArgName(a, i), pre, indent)
+			t.launderCheck(argExpr, false, callee, launderArgName(a, i), pre, indent)
 			continue
 		}
 		// A returned closure that writes through the argument runs later,
 		// under this call's realm (borrow rule #3), so the creating call
 		// owes the same stamp check a direct write owes (T121).
 		if t.closureWritesThrough(f, i) {
-			t.launderClosureCheck(args[argBase+i], callee, launderArgName(a, i), pre, indent)
+			t.launderClosureCheck(argExpr, callee, launderArgName(a, i), pre, indent)
 		}
 	}
 }
@@ -278,7 +282,12 @@ func (t *translator) launderObjects(e gnolang.Expr) []string {
 		return t.launderObjects(x.X)
 	case *gnolang.RefExpr:
 		return t.launderObjects(x.X)
+	case *gnolang.TypeAssertExpr:
+		return t.launderObjects(x.X)
 	case *gnolang.CallExpr:
+		if t.ti != nil && t.ti.denotesType(x.Func.GetSpan()) && len(x.Args) == 1 {
+			return t.launderObjects(x.Args[0])
+		}
 		site := fmt.Sprintf("%s:%d:%d", strings.ReplaceAll(t.ti.self, ".", "_"), x.GetSpan().Pos.Line, x.GetSpan().Pos.Column)
 		return sortedKeys(t.pt.pts["call:"+site+":0"])
 	}
@@ -389,14 +398,11 @@ func (t *translator) scanClosureWritesThrough(f *types.Func, param int, seen map
 				}
 				name = fd.Recv.List[0].Names[0].Name
 			} else {
-				if fd.Recv != nil || param >= len(fd.Type.Params.List) {
+				var ok bool
+				name, ok = launderParamName(fd.Type.Params, param)
+				if !ok {
 					continue
 				}
-				p := fd.Type.Params.List[param]
-				if len(p.Names) == 0 {
-					continue
-				}
-				name = p.Names[0].Name
 			}
 			return t.launderClosureReturn(file, fd.Body, name, f.Pkg().Path(), seen, depth)
 		}
@@ -510,19 +516,44 @@ func (t *translator) scanWritesThrough(f *types.Func, param int, seen map[string
 				}
 				name = fd.Recv.List[0].Names[0].Name
 			} else {
-				if fd.Recv != nil || param >= len(fd.Type.Params.List) {
+				var ok bool
+				name, ok = launderParamName(fd.Type.Params, param)
+				if !ok {
 					continue
 				}
-				p := fd.Type.Params.List[param]
-				if len(p.Names) == 0 {
-					continue
-				}
-				name = p.Names[0].Name
 			}
 			return t.launderBodyWrites(file, fd.Body, name, f.Pkg().Path(), seen, depth)
 		}
 	}
 	return true // no body found: it may write
+}
+
+// launderParamName returns the name of the idx-th positional parameter in fl,
+// expanding grouped declarations like `a, b *Box`.
+func launderParamName(fl *ast.FieldList, idx int) (string, bool) {
+	if fl == nil || idx < 0 {
+		return "", false
+	}
+	pos := 0
+	for _, f := range fl.List {
+		if len(f.Names) == 0 {
+			if pos == idx {
+				return "", false
+			}
+			pos++
+			continue
+		}
+		for _, nm := range f.Names {
+			if pos == idx {
+				if nm.Name == "" || nm.Name == "_" {
+					return "", false
+				}
+				return nm.Name, true
+			}
+			pos++
+		}
+	}
+	return "", false
 }
 
 // launderDeclMatches: the Gno declaration is the method or function the
@@ -563,9 +594,95 @@ func launderTypeName(e ast.Expr) string {
 	return ""
 }
 
-// launderBodyWrites walks body looking for a write through name, an escape
+// launderBodyWrites walks body looking for a write through name (or any local
+// alias derived from name via :=, =, var, type assertion, or range), an escape
 // that lets someone else write it, or a call it cannot follow.
 func (t *translator) launderBodyWrites(file *ast.File, body *ast.BlockStmt, name, pkg string, seen map[string]bool, depth int) bool {
+	// Collect local variable declarations and propagate local aliases of name
+	// so `var p = b; p.X = 99` and `b := v.(*Box); b.X = 99` are caught cleanly
+	// without flagging read-only scalar copies like `x := b.X; return x`.
+	localDecls := map[string]bool{name: true}
+	ast.Inspect(body, func(n ast.Node) bool {
+		if _, isLit := n.(*ast.FuncLit); isLit {
+			return false
+		}
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			if x.Tok == token.DEFINE {
+				for _, l := range x.Lhs {
+					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
+						localDecls[id.Name] = true
+					}
+				}
+			}
+		case *ast.ValueSpec:
+			for _, id := range x.Names {
+				if id.Name != "_" {
+					localDecls[id.Name] = true
+				}
+			}
+		case *ast.RangeStmt:
+			if x.Tok == token.DEFINE {
+				if id, ok := x.Key.(*ast.Ident); ok && id.Name != "_" {
+					localDecls[id.Name] = true
+				}
+				if id, ok := x.Value.(*ast.Ident); ok && id.Name != "_" {
+					localDecls[id.Name] = true
+				}
+			}
+		}
+		return true
+	})
+
+	aliases := map[string]bool{name: true}
+	changed := true
+	for changed {
+		changed = false
+		ast.Inspect(body, func(n ast.Node) bool {
+			if _, isLit := n.(*ast.FuncLit); isLit {
+				return false
+			}
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				for i, r := range x.Rhs {
+					if !launderRootedAny(r, aliases) {
+						continue
+					}
+					if i < len(x.Lhs) {
+						if id, ok := x.Lhs[i].(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
+							aliases[id.Name] = true
+							changed = true
+						}
+					} else if len(x.Rhs) == 1 {
+						// Comma-ok type assertion `b, ok := v.(*Box)` or map lookup.
+						if id, ok := x.Lhs[0].(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
+							aliases[id.Name] = true
+							changed = true
+						}
+					}
+				}
+			case *ast.ValueSpec:
+				for i, r := range x.Values {
+					if i < len(x.Names) && launderRootedAny(r, aliases) {
+						id := x.Names[i]
+						if id.Name != "_" && !aliases[id.Name] {
+							aliases[id.Name] = true
+							changed = true
+						}
+					}
+				}
+			case *ast.RangeStmt:
+				if launderRootedAny(x.X, aliases) {
+					if id, ok := x.Value.(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
+						aliases[id.Name] = true
+						changed = true
+					}
+				}
+			}
+			return true
+		})
+	}
+
 	writes := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if writes || n == nil {
@@ -574,31 +691,50 @@ func (t *translator) launderBodyWrites(file *ast.File, body *ast.BlockStmt, name
 		switch x := n.(type) {
 		case *ast.AssignStmt:
 			for _, l := range x.Lhs {
-				if launderRooted(l, name) {
-					writes = true
-					return false
+				if launderRootedAny(l, aliases) {
+					// Reassigning a bare local alias variable itself (`p = nil`)
+					// is not a write through the object; writing a field/index/deref
+					// (`p.X = 1`, `p[0] = 1`, `*p = 1`) is.
+					if _, bare := l.(*ast.Ident); !bare {
+						writes = true
+						return false
+					}
 				}
 			}
 			for _, r := range x.Rhs {
-				if launderExact(r, name) && launderEscape(x.Lhs) {
-					writes = true // stored away: someone may write it
-					return false
+				if launderAliasOfAny(r, aliases) {
+					for _, l := range x.Lhs {
+						switch lv := l.(type) {
+						case *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
+							writes = true // stored away: someone may write it
+							return false
+						case *ast.Ident:
+							if lv.Name != "_" && !localDecls[lv.Name] {
+								writes = true // stored into a package variable
+								return false
+							}
+						}
+					}
 				}
 			}
 		case *ast.IncDecStmt:
-			if launderRooted(x.X, name) {
-				writes = true
+			if launderRootedAny(x.X, aliases) {
+				if _, bare := x.X.(*ast.Ident); !bare {
+					writes = true
+				}
 			}
 		case *ast.SendStmt:
-			if launderRooted(x.Value, name) {
+			if launderRootedAny(x.Value, aliases) {
 				writes = true
 			}
 		case *ast.FuncLit:
 			return false // a closure body runs later, not during this call (T121)
 		case *ast.CallExpr:
-			if t.launderCallWrites(file, x, name, pkg, seen, depth) {
-				writes = true
-				return false
+			for a := range aliases {
+				if t.launderCallWrites(file, x, a, pkg, seen, depth) {
+					writes = true
+					return false
+				}
 			}
 		}
 		return true
@@ -677,10 +813,11 @@ func (t *translator) launderScanDecl(file *ast.File, fd *ast.FuncDecl, pkg strin
 		}
 		name = fd.Recv.List[0].Names[0].Name
 	} else {
-		if idx < 0 || idx >= len(fd.Type.Params.List) || len(fd.Type.Params.List[idx].Names) == 0 {
+		var ok bool
+		name, ok = launderParamName(fd.Type.Params, idx)
+		if !ok {
 			return true
 		}
-		name = fd.Type.Params.List[idx].Names[0].Name
 	}
 	return t.launderBodyWrites(file, fd.Body, name, pkg, seen, depth+1)
 }
@@ -720,19 +857,8 @@ func launderArgIndex(args []ast.Expr, name string) int {
 	return -1
 }
 
-// launderExact: e is the variable itself (a paren copy of it at most).
-func launderExact(e ast.Expr, name string) bool {
-	switch x := e.(type) {
-	case *ast.Ident:
-		return x.Name == name
-	case *ast.ParenExpr:
-		return launderExact(x.X, name)
-	}
-	return false
-}
-
 // launderRooted: e reads the object the variable names (through fields,
-// elements, dereference or a reslice).
+// elements, dereference, reslice, address-of, type assertion, or conversion).
 func launderRooted(e ast.Expr, name string) bool {
 	switch x := e.(type) {
 	case *ast.Ident:
@@ -747,17 +873,54 @@ func launderRooted(e ast.Expr, name string) bool {
 		return launderRooted(x.X, name)
 	case *ast.ParenExpr:
 		return launderRooted(x.X, name)
+	case *ast.TypeAssertExpr:
+		return launderRooted(x.X, name)
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			return launderRooted(x.X, name)
+		}
+	case *ast.CallExpr:
+		if len(x.Args) == 1 {
+			if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "len" || id.Name == "cap") {
+				return false
+			}
+			return launderRooted(x.Args[0], name)
+		}
 	}
 	return false
 }
 
-// launderEscape: an assignment target that stores the value away from the
-// parameter: a field, an element, a dereference or a local copy.
-func launderEscape(lhs []ast.Expr) bool {
-	for _, l := range lhs {
-		switch l.(type) {
-		case *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr, *ast.Ident:
+func launderRootedAny(e ast.Expr, names map[string]bool) bool {
+	for n := range names {
+		if launderRooted(e, n) {
 			return true
+		}
+	}
+	return false
+}
+
+// launderAliasOfAny reports whether e directly aliases a mutable reference in
+// names (itself, type-asserted, resliced, address-taken, or converted).
+func launderAliasOfAny(e ast.Expr, names map[string]bool) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return names[x.Name]
+	case *ast.ParenExpr:
+		return launderAliasOfAny(x.X, names)
+	case *ast.TypeAssertExpr:
+		return launderAliasOfAny(x.X, names)
+	case *ast.SliceExpr:
+		return launderAliasOfAny(x.X, names)
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			return launderRootedAny(x.X, names)
+		}
+	case *ast.CallExpr:
+		if len(x.Args) == 1 {
+			if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "len" || id.Name == "cap") {
+				return false
+			}
+			return launderAliasOfAny(x.Args[0], names)
 		}
 	}
 	return false

@@ -2116,6 +2116,8 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	t.locals = map[string]bool{}
 	t.refAlias = map[string]string{}
 	t.refAliasGlobal = map[string]map[string]bool{}
+	t.globalAlias = map[string]bool{}
+	t.persistRefAlias = map[string]bool{}
 	// A callback contract is bound to one function's parameter, not to the
 	// package: another function's cb is a different cb.
 	t.callbackOf = map[string]string{}

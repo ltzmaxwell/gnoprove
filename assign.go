@@ -76,6 +76,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				fmt.Fprintf(&b, "%s%s := (%s ? %s : %s)\n", indent, target, okName, value, zero)
 			}
 			t.noteRefAlias(x.Lhs[0], nil)
+			t.noteGlobalAlias(x.Lhs[0], x.Rhs[0])
 			t.noteRefAlias(x.Lhs[1], nil)
 			return b.String()
 		}
@@ -151,6 +152,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 							indent, target, okName, base, field, key, zero)
 					}
 					t.noteRefAlias(x.Lhs[0], nil)
+					t.noteGlobalAlias(x.Lhs[0], x.Rhs[0])
 					t.noteRefAlias(x.Lhs[1], nil)
 					return b.String()
 				}
@@ -378,6 +380,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		}
 		for _, l := range x.Lhs {
 			t.noteRefAlias(l, nil)
+			t.noteGlobalAlias(l, x.Rhs[0])
 		}
 		return b.String()
 	}

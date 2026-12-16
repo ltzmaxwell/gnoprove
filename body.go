@@ -814,6 +814,7 @@ func (t *translator) noteBoxAlias(lhs, rhs gnolang.Expr) {
 // noteRefAlias remembers p := &s of a struct-valued package variable: p is
 // the variable's location, and a field write through p needs its permissions.
 func (t *translator) noteRefAlias(lhs, rhs gnolang.Expr) {
+	t.noteGlobalAlias(lhs, rhs)
 	n, ok := lhs.(*gnolang.NameExpr)
 	if !ok || n.Name == "_" {
 		return

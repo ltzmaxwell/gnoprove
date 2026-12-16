@@ -1102,7 +1102,7 @@ func (t *translator) copySlice(call *gnolang.CallExpr, pre *[]string, indent str
 		if root := t.localRootName(call.Args[0]); root != "" {
 			t.markRealmTainted(root)
 		}
-		if t.persists(call.Args[0]) {
+		if t.persists(call.Args[0]) || t.persistsRef(call.Args[0]) {
 			t.errorf(call.GetSpan(), "unsupported: copying the realm value %s into %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(call.Args[0]))
 			return "0"
 		}
@@ -1304,6 +1304,14 @@ func (t *translator) isUnaliasedAppendCoinsLocal(arg gnolang.Expr) bool {
 // array. The helper consumes the whole range up to the capacity, so no such
 // slice can exist and the two cases cannot be told apart.
 func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent string) string {
+	if len(call.Args) >= 2 && (t.persists(call.Args[0]) || t.persistsRef(call.Args[0])) {
+		for _, elem := range call.Args[1:] {
+			if v := t.realmValueIn(elem); v != nil {
+				t.errorf(call.GetSpan(), "unsupported: appending the realm value %s into %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(call.Args[0]))
+				return "0"
+			}
+		}
+	}
 	if t.chainCoinsPureActive() && t.ti != nil && len(call.Args) >= 1 && isChainCoinsOrCoinSlice(t.ti.at(call.Args[0].GetSpan())) && !t.isUnaliasedAppendCoinsLocal(call.Args[0]) {
 		t.errorf(call.GetSpan(), "appending to an aliased or existing chain.Coins slice is unsupported while chain/banker or chain/origsend models AmountOf/validCoins as pure over the slice")
 		return "0"

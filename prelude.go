@@ -522,7 +522,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	}
 	saveLitOuter := t.litOuter
 	t.litOuter = outer
-	saveRefAlias, saveRefAliasGlobal := t.refAlias, t.refAliasGlobal
+	saveRefAlias, saveRefAliasGlobal, saveGlobalAlias, savePersistRefAlias := t.refAlias, t.refAliasGlobal, t.globalAlias, t.persistRefAlias
 	saveBoxed, saveBoxedStruct, saveCellAllocObj := t.boxed, t.boxedStruct, t.cellAllocObj
 	saveBoxCell, saveBoxAlias := t.boxCell, t.boxAlias
 	saveBoxedArr, saveArrCell, saveArrWhy := t.boxedArr, t.arrCell, t.arrWhy
@@ -561,6 +561,14 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.boxAlias = map[string]string{}
 	t.refAlias = map[string]string{}
 	t.refAliasGlobal = map[string]map[string]bool{}
+	t.globalAlias = map[string]bool{}
+	for capName := range saveGlobalAlias {
+		t.globalAlias[capName] = true
+	}
+	t.persistRefAlias = map[string]bool{}
+	for capName := range savePersistRefAlias {
+		t.persistRefAlias[capName] = true
+	}
 	for r, key := range boxedKeys {
 		t.boxedStruct[r] = key
 		t.boxCell[r] = boxedCells[r]
@@ -997,7 +1005,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.rename, t.locals = saveRename, saveLocals
 	t.litOuter = saveLitOuter
 	t.top, t.topEntry = saveTop, saveTopEntry
-	t.refAlias, t.refAliasGlobal = saveRefAlias, saveRefAliasGlobal
+	t.refAlias, t.refAliasGlobal, t.globalAlias, t.persistRefAlias = saveRefAlias, saveRefAliasGlobal, saveGlobalAlias, savePersistRefAlias
 	t.boxed, t.boxedStruct, t.cellAllocObj = saveBoxed, saveBoxedStruct, saveCellAllocObj
 	t.boxCell, t.boxAlias = saveBoxCell, saveBoxAlias
 	t.boxedArr, t.arrCell, t.arrWhy = saveBoxedArr, saveArrCell, saveArrWhy

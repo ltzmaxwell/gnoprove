@@ -287,21 +287,233 @@ func isRealmValueType(typ types.Type) bool {
 	return obj != nil && obj.Name() == "realm" && obj.Pkg() != nil && obj.Pkg().Path() == gnoBuiltinsPkg
 }
 
-// persists reports whether a write to l lands in state that outlives the
-// frame: a package-level variable, or a field, element or pointee of one.
-func (t *translator) persists(l gnolang.Expr) bool {
-	switch x := l.(type) {
-	case *gnolang.NameExpr:
-		return x.Name != "_" && !t.locals[string(x.Name)] && t.ti.isGlobal(x.GetSpan())
-	case *gnolang.SelectorExpr:
-		if t.ti.isPackage(x.X.GetSpan()) {
+// isParamName reports whether name is a parameter or receiver of the function
+// currently being translated.
+func (t *translator) isParamName(name string) bool {
+	if t.curFD == nil || name == "" || name == "_" {
+		return false
+	}
+	if t.curFD.IsMethod && string(t.curFD.Recv.Name) == name {
+		return true
+	}
+	for _, p := range t.curFD.Type.Params {
+		if string(p.Name) == name {
 			return true
 		}
-		return t.persists(x.X)
+	}
+	return false
+}
+
+// noteGlobalAlias records when a local receives a reference/pointer/slice/map
+// aliasing package-level state or caller/external storage.
+func (t *translator) noteGlobalAlias(lhs, rhs gnolang.Expr) {
+	if lhs == nil || rhs == nil {
+		return
+	}
+	n, ok := lhs.(*gnolang.NameExpr)
+	if !ok || n.Name == "_" {
+		return
+	}
+	if _, isRef := rhs.(*gnolang.RefExpr); !isRef && t.ti != nil {
+		ty := t.ti.at(lhs.GetSpan())
+		if ty == nil {
+			ty = t.ti.at(rhs.GetSpan())
+		}
+		if ty != nil && !reachesHeap(ty, map[types.Type]bool{}) {
+			return
+		}
+	}
+	if t.exprAliasesGlobal(rhs) {
+		if t.globalAlias == nil {
+			t.globalAlias = map[string]bool{}
+		}
+		t.globalAlias[string(n.Name)] = true
+	}
+	if t.persistsRef(rhs) {
+		if t.persistRefAlias == nil {
+			t.persistRefAlias = map[string]bool{}
+		}
+		t.persistRefAlias[string(n.Name)] = true
+	}
+}
+
+// exprAliasesGlobal reports whether expression e directly denotes or aliases
+// package-level storage (directly, via local alias, or via points-to).
+func (t *translator) exprAliasesGlobal(e gnolang.Expr) bool {
+	if e == nil {
+		return false
+	}
+	switch x := e.(type) {
+	case *gnolang.NameExpr:
+		if x.Name == "_" {
+			return false
+		}
+		name := string(x.Name)
+		if !t.locals[name] && t.ti != nil && t.ti.isGlobal(x.GetSpan()) {
+			return true
+		}
+		if t.refAlias[name] != "" || len(t.refAliasGlobal[name]) > 0 || t.globalAlias[name] {
+			return true
+		}
+		if t.pt != nil && t.inMethod != "" {
+			for _, cell := range []string{"fn:" + t.inMethod + ":" + name, "fx:" + t.inMethod + ":" + name} {
+				for o := range t.pt.pts[cell] {
+					if strings.HasPrefix(o, "gv:") || strings.HasPrefix(o, "ref:var:") {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	case *gnolang.RefExpr:
+		return t.exprAliasesGlobal(x.X)
+	case *gnolang.SelectorExpr:
+		if t.ti != nil && t.ti.isPackage(x.X.GetSpan()) {
+			return true
+		}
+		return t.exprAliasesGlobal(x.X)
 	case *gnolang.IndexExpr:
-		return t.persists(x.X)
+		return t.exprAliasesGlobal(x.X)
+	case *gnolang.SliceExpr:
+		return t.exprAliasesGlobal(x.X)
 	case *gnolang.StarExpr:
-		return t.persists(x.X)
+		return t.exprAliasesGlobal(x.X)
+	case *gnolang.TypeAssertExpr:
+		return t.exprAliasesGlobal(x.X)
+	case *gnolang.CallExpr:
+		if t.ti != nil && t.ti.denotesType(x.Func.GetSpan()) && len(x.Args) == 1 {
+			return t.exprAliasesGlobal(x.Args[0])
+		}
+		if nm, ok := x.Func.(*gnolang.NameExpr); ok && nm.Name == "append" && len(x.Args) > 0 {
+			return t.exprAliasesGlobal(x.Args[0])
+		}
+		if len(t.fnRetGlobals) > 0 {
+			var callee string
+			switch fn := x.Func.(type) {
+			case *gnolang.NameExpr:
+				callee = ident(string(fn.Name))
+			case *gnolang.SelectorExpr:
+				callee = t.methodCallee(fn)
+			}
+			if len(t.fnRetGlobals[callee]) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hitsPkgGlobal reports whether assigning to lvalue l mutates package-level
+// storage (either directly on a global or through a reference aliasing one).
+func (t *translator) hitsPkgGlobal(l gnolang.Expr) bool {
+	switch x := l.(type) {
+	case *gnolang.NameExpr:
+		return x.Name != "_" && !t.locals[string(x.Name)] && t.ti != nil && t.ti.isGlobal(x.GetSpan())
+	case *gnolang.SelectorExpr:
+		if t.ti != nil && t.ti.isPackage(x.X.GetSpan()) {
+			return true
+		}
+		if t.ti != nil && isStructValue(t.ti.at(x.X.GetSpan())) {
+			return t.hitsPkgGlobal(x.X)
+		}
+		return t.exprAliasesGlobal(x.X)
+	case *gnolang.IndexExpr:
+		if t.ti != nil && isArrayType(t.ti.at(x.X.GetSpan())) {
+			return t.hitsPkgGlobal(x.X)
+		}
+		return t.exprAliasesGlobal(x.X)
+	case *gnolang.StarExpr:
+		return t.exprAliasesGlobal(x.X)
+	case *gnolang.SliceExpr:
+		return t.exprAliasesGlobal(x.X)
+	}
+	return false
+}
+
+// persistsRef reports whether reference expression e may denote storage that
+// outlives the current frame (package state, caller/parameter storage, or a
+// non-allocating call result).
+func (t *translator) persistsRef(e gnolang.Expr) bool {
+	if e == nil {
+		return false
+	}
+	if t.exprAliasesGlobal(e) {
+		return true
+	}
+	switch x := e.(type) {
+	case *gnolang.NameExpr:
+		if x.Name == "_" {
+			return false
+		}
+		name := string(x.Name)
+		if t.persistRefAlias[name] || t.isParamName(name) {
+			return true
+		}
+		if t.pt != nil && t.inMethod != "" {
+			for _, cell := range []string{"fn:" + t.inMethod + ":" + name, "fx:" + t.inMethod + ":" + name} {
+				for o := range t.pt.pts[cell] {
+					if strings.HasPrefix(o, "gv:") || strings.HasPrefix(o, "ref:var:") || o == extObj {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	case *gnolang.SelectorExpr:
+		if t.ti != nil && t.ti.isPackage(x.X.GetSpan()) {
+			return true
+		}
+		return t.persistsRef(x.X)
+	case *gnolang.IndexExpr:
+		return t.persistsRef(x.X)
+	case *gnolang.SliceExpr:
+		return t.persistsRef(x.X)
+	case *gnolang.StarExpr:
+		return t.persistsRef(x.X)
+	case *gnolang.RefExpr:
+		return t.persistsRef(x.X)
+	case *gnolang.TypeAssertExpr:
+		return t.persistsRef(x.X)
+	case *gnolang.CallExpr:
+		if t.ti != nil && t.ti.denotesType(x.Func.GetSpan()) && len(x.Args) == 1 {
+			return t.persistsRef(x.Args[0])
+		}
+		if nm, ok := x.Func.(*gnolang.NameExpr); ok {
+			switch nm.Name {
+			case "new", "make":
+				return false
+			case "append":
+				if len(x.Args) > 0 {
+					return t.persistsRef(x.Args[0])
+				}
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// persists reports whether a write to l lands in state that outlives the
+// frame: a package-level variable, a field/element/pointee of one, or a write
+// through an alias/parameter/call-returned reference that may reach package state.
+func (t *translator) persists(l gnolang.Expr) bool {
+	if t.hitsPkgGlobal(l) {
+		return true
+	}
+	switch x := l.(type) {
+	case *gnolang.SelectorExpr:
+		if t.ti != nil && isStructValue(t.ti.at(x.X.GetSpan())) {
+			return t.persists(x.X)
+		}
+		return t.persistsRef(x.X)
+	case *gnolang.IndexExpr:
+		if t.ti != nil && isArrayType(t.ti.at(x.X.GetSpan())) {
+			return t.persists(x.X)
+		}
+		return t.persistsRef(x.X)
+	case *gnolang.StarExpr:
+		return t.persistsRef(x.X)
 	}
 	return false
 }
@@ -1335,22 +1547,35 @@ func (t *translator) refusePersistCallArgs(call *gnolang.CallExpr) bool {
 	if badArg == nil {
 		return false
 	}
+	// Helper: does any argument carry a mutable reference to persisting storage?
+	hasPersistRefArg := false
+	for _, a := range call.Args {
+		if a == badArg {
+			continue
+		}
+		at := t.ti.at(a.GetSpan())
+		if isRealmValueType(at) {
+			continue
+		}
+		_, isRef := a.(*gnolang.RefExpr)
+		if (isRef || (at != nil && reachesHeap(at, map[types.Type]bool{}))) && t.persistsRef(a) {
+			hasPersistRefArg = true
+			break
+		}
+	}
 	// /p/ and stdlib receiver-less functions have no mutable package state;
 	// their return values are tracked by callResultMayHoldRealm instead.
 	if t.isStatelessLibCall(t.ti, call) {
-		// Only risky if another argument points directly to package state.
-		for _, a := range call.Args {
-			if ref, ok := a.(*gnolang.RefExpr); ok && t.persists(ref.X) {
-				t.errorf(call.GetSpan(), "unsupported: passing the realm value %s to %s alongside package storage: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(badArg), exprSrc(call.Func))
-				return true
-			}
+		if hasPersistRefArg {
+			t.errorf(call.GetSpan(), "unsupported: passing the realm value %s to %s alongside package storage: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(badArg), exprSrc(call.Func))
+			return true
 		}
 		return false
 	}
 	// A local package function that writes no persisting location and makes
 	// no non-lib call (e.g. a pure identity/wrapper) cannot persist the arg;
 	// its return value is tracked by callResultMayHoldRealm.
-	if fd := t.localCalleeDecl(call); fd != nil && !t.fnMayPersist(fd, map[*gnolang.FuncDecl]bool{}) {
+	if fd := t.localCalleeDecl(call); fd != nil && !t.fnMayPersist(fd, hasPersistRefArg, map[*gnolang.FuncDecl]bool{}) {
 		return false
 	}
 	t.errorf(call.GetSpan(), "unsupported: passing the realm value %s to %s, which may store it in package state: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(badArg), exprSrc(call.Func))
@@ -1368,9 +1593,10 @@ func (t *translator) localCalleeDecl(call *gnolang.CallExpr) *gnolang.FuncDecl {
 	return nil
 }
 
-// fnMayPersist reports whether fd's body writes to package state or calls any
+// fnMayPersist reports whether fd's body writes to package state (or, when
+// writeThroughRef is true, writes through any pointer/slice/map) or calls any
 // function that may do so.
-func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, seen map[*gnolang.FuncDecl]bool) bool {
+func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, writeThroughRef bool, seen map[*gnolang.FuncDecl]bool) bool {
 	if fd == nil || fd.Body == nil {
 		return true
 	}
@@ -1396,20 +1622,39 @@ func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, seen map[*gnolang.FuncDe
 					may = true
 					return
 				}
+				if writeThroughRef && exprWritesThroughRef(l) {
+					may = true
+					return
+				}
+			}
+		case *gnolang.IncDecStmt:
+			if exprHitsGlobal(ti, x.X) || (writeThroughRef && exprWritesThroughRef(x.X)) {
+				may = true
+				return
 			}
 		case *gnolang.CallExpr:
 			if nm, ok := x.Func.(*gnolang.NameExpr); ok {
 				switch nm.Name {
-				case "append", "len", "cap", "new", "make", "print", "println", "panic":
+				case "len", "cap", "new", "make", "print", "println", "panic":
+					return
+				case "append":
+					if writeThroughRef || (len(x.Args) > 0 && exprHitsGlobal(ti, x.Args[0])) {
+						may = true
+					}
 					return
 				case "copy":
-					if len(x.Args) > 0 && exprHitsGlobal(ti, x.Args[0]) {
+					if writeThroughRef || (len(x.Args) > 0 && exprHitsGlobal(ti, x.Args[0])) {
+						may = true
+					}
+					return
+				case "delete":
+					if writeThroughRef || (len(x.Args) > 0 && exprHitsGlobal(ti, x.Args[0])) {
 						may = true
 					}
 					return
 				default:
 					if sub := t.ptFuncs[ident(string(nm.Name))]; sub != nil && (ti == nil || !ti.isLocalVar(nm.GetSpan()) && !ti.isGlobal(nm.GetSpan())) {
-						if t.fnMayPersist(sub, seen) {
+						if t.fnMayPersist(sub, writeThroughRef, seen) {
 							may = true
 						}
 						return
@@ -1422,6 +1667,16 @@ func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, seen map[*gnolang.FuncDe
 		}
 	})
 	return may
+}
+
+// exprWritesThroughRef reports whether lvalue l writes through a field,
+// element, or pointer dereference.
+func exprWritesThroughRef(l gnolang.Expr) bool {
+	switch l.(type) {
+	case *gnolang.SelectorExpr, *gnolang.IndexExpr, *gnolang.StarExpr:
+		return true
+	}
+	return false
 }
 
 // exprHitsGlobal reports whether lvalue e is rooted at a package-level global
@@ -1614,12 +1869,12 @@ func (t *translator) refTarget(e gnolang.Expr, elem types.Type) writeTarget {
 
 // writeChecks emits the check for each object an assignment writes.
 func (t *translator) writeChecks(lhs []gnolang.Expr, indent string) string {
-	if t.stampMode() == "p" && t.nopanicOn() {
-		// A write to a /p package's own package-level variable meets no
-		// realm stamp the model can name, and the VM panics on it (W9).
+	if t.stampMode() == "p" && t.nopanicOn() && (t.curFD == nil || t.curFD.Name != "init") {
+		// A /p/ package is immutable post-init: any write to a package-level
+		// variable, its fields/elements, or an alias to one panics in the VM.
 		for _, l := range lhs {
-			if n, ok := l.(*gnolang.NameExpr); ok && !t.locals[string(n.Name)] && t.ti != nil && t.ti.isGlobal(l.GetSpan()) {
-				t.nopanicRefuse(l.GetSpan(), "write to package-level variable "+string(n.Name))
+			if t.hitsPkgGlobal(l) {
+				t.nopanicRefuse(l.GetSpan(), "write to package-level variable "+exprSrc(l))
 				return ""
 			}
 		}
