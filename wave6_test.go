@@ -98,6 +98,7 @@ func EmptyLen() int {
 // TestWave6ImmutableStructFieldReentrancy verifies that an unexported,
 // never-written, never-addressed pointer field of a local struct is not
 // havocked across a re-entering call, while a written field IS still havocked.
+// The type is unexported: an outsider could replace an exported one whole.
 func TestWave6ImmutableStructFieldReentrancy(t *testing.T) {
 	src := `package p
 
@@ -105,20 +106,20 @@ type Hook interface {
 	Ping()
 }
 
-type Holder struct {
+type holder struct {
 	fixed *int
 	mut   int
 }
 
 // @ requires h != nil && reads(h.fixed, 1/2) && h.fixed != nil && acc(h.mut)
 // @ ensures  reads(h.fixed, 1/2) && h.fixed != nil && acc(h.mut)
-func (h *Holder) Call(k Hook) {
+func (h *holder) Call(k Hook) {
 	k.Ping()
 }
 
 // @ requires h != nil && acc(h.mut)
 // @ ensures  acc(h.mut)
-func (h *Holder) Bump() {
+func (h *holder) Bump() {
 	h.mut = h.mut + 1
 }
 `
@@ -126,9 +127,9 @@ func (h *Holder) Bump() {
 	if len(errs) > 0 {
 		t.Fatalf("unexpected translator errors: %v", errs)
 	}
-	idx := strings.Index(vpr, "method Holder_Call(")
+	idx := strings.Index(vpr, "method holder_Call(")
 	if idx < 0 {
-		t.Fatalf("missing Holder_Call in:\n%s", vpr)
+		t.Fatalf("missing holder_Call in:\n%s", vpr)
 	}
 	end := strings.Index(vpr[idx+1:], "\nmethod ")
 	body := vpr[idx:]
@@ -141,10 +142,10 @@ func (h *Holder) Bump() {
 		if !strings.Contains(line, reentryComment) {
 			continue
 		}
-		if strings.Contains(line, "h.Holder_fixed") {
+		if strings.Contains(line, "h.holder_fixed") {
 			fixedReentered = true
 		}
-		if strings.Contains(line, "h.Holder_mut") {
+		if strings.Contains(line, "h.holder_mut") {
 			mutReentered = true
 		}
 	}

@@ -567,7 +567,11 @@ func (t *translator) guardHolds(guard string, methods map[string]reentrantFn, ou
 	}
 	for name, f := range methods {
 		gno := t.gnoNames[name]
-		if !t.isEntry(name) {
+		if at := t.litDoors[name]; at != "" {
+			gno = at
+		} else if t.outside.calls[name] != "" {
+			gno = t.outside.calls[name]
+		} else if !t.isEntry(name) {
 			continue
 		}
 		if want.MatchString(strings.Join(f.pre, " ")) {
@@ -582,6 +586,9 @@ func (t *translator) guardHolds(guard string, methods map[string]reentrantFn, ou
 	}
 	for loc := range protected {
 		l.protects = append(l.protects, loc)
+		if who := t.outsideWriterOf(loc); who != "" {
+			l.offenders = append(l.offenders, who+" writes "+loc)
+		}
 	}
 	// Open: an outside location some key of which no latched function holds.
 	for loc := range outside {
@@ -1801,6 +1808,10 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 		}
 		if writer != "" {
 			refuse("it reads %s, which %s writes while owing nothing on a %s", read, writer, inv.typ)
+			continue
+		}
+		if read, who := t.outsideBreaker(inv.clause, inv.typ, inv.binder); read != "" {
+			refuse("%s writes %s and is not checked in this run: give the package's directory instead of one file", who, read)
 			continue
 		}
 		kept = append(kept, inv)

@@ -358,6 +358,12 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	tag := t.litCount
 	name := fmt.Sprintf("lit%d", tag)
 	t.litTagCon[tag] = contract
+	if t.litEsc[x] != "" {
+		if t.litDoors == nil {
+			t.litDoors = map[string]string{}
+		}
+		t.litDoors[name] = fmt.Sprintf("the function literal at %s:%d", t.ti.self, x.GetSpan().Pos.Line)
+	}
 	// Each capture becomes a field of the closure object, so the body reads
 	// it through f rather than from a scope Viper does not have.
 	captured := make([]string, 0, len(reads))

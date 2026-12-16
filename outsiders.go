@@ -1,0 +1,398 @@
+package main
+
+// Who else can change this package's state. The entries under proof are
+// checked one by one; what is listed here runs too and is not among them.
+
+import (
+	"fmt"
+	"go/ast"
+	"go/types"
+	"maps"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// outsideWriters is what code outside this run's entries writes: the files of
+// the package not given, and the literals its variables start with. Each map
+// goes from what is written to who writes it.
+type outsideWriters struct {
+	globals map[string]string // a package variable, or what it holds
+	fields  map[string]string // "T.f", a field of the package's own type T
+	calls   map[string]string // a function of this run that is no entry itself
+}
+
+// findOutsideWriters fills t.outside. A sibling's init is left out, as ours
+// is: it has run before anyone can call in. Its literals are not.
+func (t *translator) findOutsideWriters(tis []*typeIndex) {
+	t.outside = outsideWriters{map[string]string{}, map[string]string{}, map[string]string{}}
+	here := map[string]bool{".gnobuiltins.gno": true}
+	for _, ti := range tis {
+		if ti != nil {
+			here[ti.self] = true
+		}
+	}
+	i := slices.IndexFunc(tis, func(ti *typeIndex) bool { return ti != nil && ti.pkg != nil && ti.goInfo != nil })
+	if i < 0 {
+		return
+	}
+	saved := t.ti
+	defer func() { t.ti = saved }()
+	ti := tis[i]
+	t.ti = ti
+	base := func(f *ast.File) string { return filepath.Base(ti.goFset.Position(f.Pos()).Filename) }
+	pkgName := ""
+	for _, f := range ti.goFiles {
+		if base(f) == ti.self {
+			pkgName = f.Name.Name
+		}
+	}
+	mine := map[string]bool{}
+	for _, f := range ti.goFiles {
+		if here[base(f)] {
+			for _, n := range topNames(f) {
+				mine[n] = true
+			}
+		}
+	}
+	for _, f := range ti.goFiles {
+		if f.Name.Name != pkgName || base(f) == ".gnobuiltins.gno" {
+			continue
+		}
+		file := base(f)
+		// A second copy of what is under proof shares the folder, not the package.
+		if !here[file] && slices.ContainsFunc(topNames(f), func(n string) bool { return mine[n] }) {
+			continue
+		}
+		for _, d := range f.Decls {
+			switch x := d.(type) {
+			case *ast.FuncDecl:
+				if here[file] || x.Body == nil {
+					continue
+				}
+				if x.Recv == nil && x.Name.Name == "init" {
+					t.outsideLits(x.Body, file)
+					continue
+				}
+				t.noteOutside(x.Body, goFuncName(x)+" in "+file)
+			case *ast.GenDecl:
+				t.outsideLits(x, file)
+			}
+		}
+	}
+}
+
+// outsideCallWrites adds what the functions outside code calls write for it:
+// a helper of this run is proved, but owes nothing an entry does.
+func (t *translator) outsideCallWrites() {
+	for _, c := range slices.Sorted(maps.Keys(t.outside.calls)) {
+		if t.isEntry(c) {
+			delete(t.outside.calls, c)
+			continue
+		}
+		for g := range t.globalWrit[c] {
+			if t.outside.globals[g] == "" {
+				t.outside.globals[g] = t.outside.calls[c] + " through " + t.displayOf(c)
+			}
+		}
+	}
+}
+
+// outsideLits notes every literal under n but one called on the spot.
+func (t *translator) outsideLits(n ast.Node, file string) {
+	inPlace := map[ast.Expr]bool{}
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CallExpr:
+			inPlace[ast.Unparen(x.Fun)] = true
+		case *ast.FuncLit:
+			if inPlace[x] {
+				return true
+			}
+			t.noteOutside(x.Body, fmt.Sprintf("the function literal at %s:%d", file, t.ti.goFset.Position(x.Pos()).Line))
+			return false
+		}
+		return true
+	})
+}
+
+// noteOutside records what body writes and which of our functions it calls.
+func (t *translator) noteOutside(body ast.Node, who string) {
+	info, pkg := t.ti.goInfo, t.ti.pkg
+	global := func(e ast.Expr) string {
+		for {
+			switch x := e.(type) {
+			case *ast.ParenExpr:
+				e = x.X
+			case *ast.IndexExpr:
+				e = x.X
+			case *ast.SliceExpr:
+				e = x.X
+			case *ast.StarExpr:
+				e = x.X
+			case *ast.SelectorExpr:
+				e = x.X
+			case *ast.Ident:
+				if v, ok := info.Uses[x].(*types.Var); ok && pkg.Scope().Lookup(v.Name()) == v {
+					return v.Name()
+				}
+				return ""
+			default:
+				return ""
+			}
+		}
+	}
+	own := func(typ types.Type) (*types.Named, *types.Struct) {
+		if typ == nil {
+			return nil, nil
+		}
+		if p, ok := typ.Underlying().(*types.Pointer); ok {
+			typ = p.Elem()
+		}
+		named, ok := types.Unalias(typ).(*types.Named)
+		if !ok || named.Obj().Pkg() != pkg {
+			return nil, nil
+		}
+		st, _ := named.Underlying().(*types.Struct)
+		return named, st
+	}
+	note := func(m map[string]string, k string) {
+		if k != "" && m[k] == "" {
+			m[k] = who
+		}
+	}
+	write := func(e ast.Expr) {
+		note(t.outside.globals, global(e))
+		if sel, ok := ast.Unparen(e).(*ast.SelectorExpr); ok {
+			if named, st := own(info.TypeOf(sel.X)); st != nil {
+				note(t.outside.fields, named.Obj().Name()+"."+sel.Sel.Name)
+			}
+		}
+		if named, st := own(info.TypeOf(e)); st != nil && !isPointerType(info.TypeOf(e)) {
+			for i := 0; i < st.NumFields(); i++ {
+				note(t.outside.fields, named.Obj().Name()+"."+st.Field(i).Name())
+			}
+		}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		for _, w := range writeSites(n, info) {
+			write(w)
+		}
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		// What a callee not known to only read is handed, it may write.
+		readOnly := false
+		switch fn := ast.Unparen(call.Fun).(type) {
+		case *ast.Ident:
+			switch o := info.Uses[fn].(type) {
+			case *types.Func:
+				note(t.outside.calls, ident(fn.Name))
+			case *types.Builtin:
+				readOnly = o.Name() != "delete" && o.Name() != "copy"
+			case *types.TypeName:
+				readOnly = true
+			}
+		case *ast.SelectorExpr:
+			s := info.Selections[fn]
+			if s == nil || s.Kind() != types.MethodVal {
+				break
+			}
+			name := methodName(t.typeNameOf(s.Recv()), fn.Sel.Name)
+			if s.Obj().Pkg() == pkg {
+				note(t.outside.calls, name)
+			} else if readOnly = t.readShare[name]; !readOnly && sharesState(info.TypeOf(fn.X)) {
+				note(t.outside.globals, global(fn.X))
+			}
+		}
+		if !readOnly {
+			for _, a := range call.Args {
+				if sharesState(info.TypeOf(a)) {
+					note(t.outside.globals, global(a))
+				}
+			}
+		}
+		return true
+	})
+}
+
+// sharesState: a copy of a value of typ still reaches what the original does.
+func sharesState(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	switch typ.Underlying().(type) {
+	case *types.Pointer, *types.Map, *types.Slice:
+		return true
+	}
+	return false
+}
+
+func isPointerType(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	_, ok := typ.Underlying().(*types.Pointer)
+	return ok
+}
+
+// topNames is every name f declares at the top level, init and _ aside.
+func topNames(f *ast.File) []string {
+	var out []string
+	for _, d := range f.Decls {
+		switch x := d.(type) {
+		case *ast.FuncDecl:
+			if n := goFuncName(x); n != "init" && n != "_" {
+				out = append(out, n)
+			}
+		case *ast.GenDecl:
+			for _, s := range x.Specs {
+				switch s := s.(type) {
+				case *ast.TypeSpec:
+					out = append(out, s.Name.Name)
+				case *ast.ValueSpec:
+					for _, n := range s.Names {
+						if n.Name != "_" {
+							out = append(out, n.Name)
+						}
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// goFuncName is fd's name as gnoDisplayName spells it.
+func goFuncName(fd *ast.FuncDecl) string {
+	if fd.Recv == nil || len(fd.Recv.List) == 0 {
+		return fd.Name.Name
+	}
+	return "(" + types.ExprString(fd.Recv.List[0].Type) + ")." + fd.Name.Name
+}
+
+// outsideWriterOf names who, outside this run, writes the location loc.
+func (t *translator) outsideWriterOf(loc string) string {
+	for _, g := range slices.Sorted(maps.Keys(t.outside.globals)) {
+		if reWord(globalField(g)).MatchString(loc) {
+			return t.outside.globals[g]
+		}
+	}
+	for _, f := range slices.Sorted(maps.Keys(t.outside.fields)) {
+		if strings.HasSuffix(loc, "."+strings.Replace(f, ".", "_", 1)) {
+			return t.outside.fields[f]
+		}
+	}
+	return ""
+}
+
+// outsideBreaker names a writer, outside this run, of what an invariant's
+// clause reads: that code owes the invariant nothing here. typ and binder are
+// a type invariant's, "" for the package's own.
+func (t *translator) outsideBreaker(clause, typ, binder string) (read, who string) {
+	names, _ := bareNames(clause)
+	for _, n := range slices.Sorted(maps.Keys(names)) {
+		if n != binder && t.outside.globals[n] != "" {
+			return n, t.outside.globals[n]
+		}
+	}
+	for _, f := range slices.Sorted(maps.Keys(t.outside.fields)) {
+		of, field, _ := strings.Cut(f, ".")
+		if (typ == "" || of == typ) && regexp.MustCompile(`\.`+regexp.QuoteMeta(field)+`\b`).MatchString(clause) {
+			return f, t.outside.fields[f]
+		}
+	}
+	return "", ""
+}
+
+// refuseOutsideInvariants refuses a package invariant over state that code
+// outside this run writes: every entry would assume what nothing here checks.
+func (t *translator) refuseOutsideInvariants() {
+	for _, inv := range t.invariants {
+		if read, who := t.outsideBreaker(inv, "", ""); read != "" {
+			t.errs = append(t.errs, fmt.Sprintf("0: unsupported: the invariant `%s`, because %s writes %s and is not checked in this run: give the package's directory instead of one file", inv, who, read))
+		}
+	}
+}
+
+// outsidersHold: code outside the package may own an object of its type name.
+// The VM lets an object's owner replace it whole (`*b = *New(9)`), unexported
+// fields included, so only a type no outsider can reach keeps its fields.
+func (t *translator) outsidersHold(name string) bool {
+	if t.ti == nil || t.ti.pkg == nil {
+		return true
+	}
+	if t.heldOutside == nil {
+		t.heldOutside = reachableTypes(t.ti.pkg)
+	}
+	return t.heldOutside[name]
+}
+
+// reachableTypes is every type of pkg an importer can get a value of: through
+// an exported name's type, exported fields and methods, and by-value parts.
+func reachableTypes(pkg *types.Package) map[string]bool {
+	out := map[string]bool{}
+	seen := map[types.Type]bool{}
+	var walk func(types.Type)
+	walk = func(typ types.Type) {
+		if typ == nil || seen[typ] {
+			return
+		}
+		seen[typ] = true
+		switch x := typ.(type) {
+		case *types.Alias:
+			walk(types.Unalias(x))
+		case *types.Named:
+			if x.Obj().Pkg() != pkg {
+				return
+			}
+			out[x.Obj().Name()] = true
+			for i := 0; i < x.NumMethods(); i++ {
+				if x.Method(i).Exported() {
+					walk(x.Method(i).Type())
+				}
+			}
+			walk(x.Underlying())
+		case *types.Pointer:
+			walk(x.Elem())
+		case *types.Slice:
+			walk(x.Elem())
+		case *types.Array:
+			walk(x.Elem())
+		case *types.Map:
+			walk(x.Key())
+			walk(x.Elem())
+		case *types.Signature:
+			walk(x.Params())
+			walk(x.Results())
+		case *types.Tuple:
+			for i := 0; i < x.Len(); i++ {
+				walk(x.At(i).Type())
+			}
+		case *types.Interface:
+			for i := 0; i < x.NumMethods(); i++ {
+				walk(x.Method(i).Type())
+			}
+		case *types.Struct:
+			for i := 0; i < x.NumFields(); i++ {
+				f := x.Field(i)
+				switch f.Type().Underlying().(type) {
+				case *types.Struct, *types.Array:
+					walk(f.Type()) // copied with the whole
+				default:
+					if f.Exported() {
+						walk(f.Type())
+					}
+				}
+			}
+		}
+	}
+	for _, n := range pkg.Scope().Names() {
+		if o := pkg.Scope().Lookup(n); o.Exported() {
+			walk(o.Type())
+		}
+	}
+	return out
+}

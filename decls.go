@@ -743,7 +743,10 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	}
 	t.findCallbackParams(files, srcs, tis)
 	t.checkSlots(files, srcs, tis)
+	t.findOutsideWriters(tis)
 	t.findTreeWrites(files, srcs, tis)
+	t.outsideCallWrites()
+	t.refuseOutsideInvariants()
 	// The nopanic set is package-wide and read before any body: a call is
 	// only allowed to a function that carries the clause itself.
 	for _, fn := range files {
