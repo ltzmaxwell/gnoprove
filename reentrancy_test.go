@@ -15,8 +15,7 @@ import (
 // the model forgets whatever an exported function could reach.
 func TestHavocOnlyOnDynamicDispatch(t *testing.T) {
 	quiet := []string{
-		"corpus/gno.land/p/nt/grc20/v0/ledger.gno",            // calls avl: static, acyclic
-		"corpus/gno.land/p/moul/once/v0/once.gno",             // a callback with no footprint
+		"corpus/gno.land/p/nt/grc20/v0/ledger.gno", // calls avl: static, acyclic
 		"examples/checkpoint_votes.gno",
 	}
 	for _, src := range quiet {
@@ -37,6 +36,14 @@ func TestHavocOnlyOnDynamicDispatch(t *testing.T) {
 				t.Errorf("%s: no avl call left to pin", src)
 			}
 		}
+	}
+	// An external callback closure (even in a package with zero globals) may
+	// capture the receiver and re-enter (*Once).Do or overwrite *o = once.Once{},
+	// so fn() must havoc o.Once_done (R12 C-05); the defer still proves o.done.
+	if onceVpr, onceTr, err := translatePackage([]string{"corpus/gno.land/p/moul/once/v0/once.gno"}, false); err != nil {
+		t.Fatalf("once.gno: %v", err)
+	} else if got := onceTr.dynamicHavocs(onceVpr); len(got) != 1 || !strings.Contains(got[0], "Once_done") {
+		t.Errorf("once.gno: want reentrancy havoc on Once_done at callback fn(), got %v", got)
 	}
 	// T228: a contract-less call is opaque: re-entry, then the forget (F1)
 	opq, _, err := translatePackage([]string{"testdata/opq/a01.gno"}, false)

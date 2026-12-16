@@ -97,7 +97,11 @@ func EmptyLen() int {
 
 // TestWave6ImmutableStructFieldReentrancy verifies that an unexported,
 // never-written, never-addressed pointer field of a local struct is not
-// havocked across a re-entering call, while a written field IS still havocked.
+// TestWave6ImmutableStructFieldReentrancy verifies that an unexported, never-
+// written, never-addressed field of an unexported, externally unaddressable
+// struct is NOT havocked across a re-entering call, while a written field (and
+// any field of an exported struct, which callers can zero via `*h = p.Holder{}`)
+// IS havocked.
 func TestWave6ImmutableStructFieldReentrancy(t *testing.T) {
 	src := `package p
 
@@ -105,21 +109,25 @@ type Hook interface {
 	Ping()
 }
 
-type Holder struct {
+type inner struct {
 	fixed *int
 	mut   int
 }
 
-// @ requires h != nil && reads(h.fixed, 1/2) && h.fixed != nil && acc(h.mut)
-// @ ensures  reads(h.fixed, 1/2) && h.fixed != nil && acc(h.mut)
+type Holder struct {
+	st *inner
+}
+
+// @ requires h != nil && reads(h.st, 1/2) && h.st != nil && reads(h.st.fixed, 1/2) && h.st.fixed != nil && acc(h.st.mut)
+// @ ensures  reads(h.st, 1/2) && h.st != nil && reads(h.st.fixed, 1/2) && h.st.fixed != nil && acc(h.st.mut)
 func (h *Holder) Call(k Hook) {
 	k.Ping()
 }
 
-// @ requires h != nil && acc(h.mut)
-// @ ensures  acc(h.mut)
+// @ requires h != nil && reads(h.st, 1/2) && h.st != nil && acc(h.st.mut)
+// @ ensures  reads(h.st, 1/2) && acc(h.st.mut)
 func (h *Holder) Bump() {
-	h.mut = h.mut + 1
+	h.st.mut = h.st.mut + 1
 }
 `
 	vpr, errs := translateSrc(t, src)
@@ -136,23 +144,29 @@ func (h *Holder) Bump() {
 		body = vpr[idx : idx+1+end]
 	}
 	const reentryComment = "// a call through an interface can re-enter and change this"
-	var fixedReentered, mutReentered bool
+	var fixedReentered, mutReentered, holderStReentered bool
 	for _, line := range strings.Split(body, "\n") {
 		if !strings.Contains(line, reentryComment) {
 			continue
 		}
-		if strings.Contains(line, "h.Holder_fixed") {
+		if strings.Contains(line, ".inner_fixed,") || strings.Contains(line, ".inner_fixed)") {
 			fixedReentered = true
 		}
-		if strings.Contains(line, "h.Holder_mut") {
+		if strings.Contains(line, ".inner_mut") {
 			mutReentered = true
+		}
+		if strings.Contains(line, "h.Holder_st") {
+			holderStReentered = true
 		}
 	}
 	if fixedReentered {
-		t.Fatalf("immutable unexported field h.fixed must not be havocked on re-entry:\n%s", body)
+		t.Fatalf("immutable unexported field of unaddressable inner struct must not be havocked on re-entry:\n%s", body)
 	}
 	if !mutReentered {
-		t.Fatalf("written field h.mut must still be havocked on re-entry:\n%s", body)
+		t.Fatalf("written field inner.mut must still be havocked on re-entry:\n%s", body)
+	}
+	if !holderStReentered {
+		t.Fatalf("field of exported struct Holder must be havocked on re-entry (*h = p.Holder{}):\n%s", body)
 	}
 }
 

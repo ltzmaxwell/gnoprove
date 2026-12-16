@@ -551,11 +551,18 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			if kept[name][loc] || t.immutableSliceHeader(loc) || t.immutableStructField(loc) {
 				continue
 			}
+			hit := false
 			for _, k := range locKeys(loc, preds, map[string]bool{}) {
 				if keys[k] {
-					reach = append(reach, emitHeld(h, loc))
+					hit = true
 					break
 				}
+			}
+			if !hit && t.externallyWritableStructLoc(loc) {
+				hit = true
+			}
+			if hit {
+				reach = append(reach, emitHeld(h, loc))
 			}
 		}
 		// what left the realm with a /p/ or unnamed type: any holder writes it
@@ -792,11 +799,175 @@ func (t *translator) scanStructFieldWrites(files []*gnolang.FileNode, tis []*typ
 	}
 }
 
+// externallyAddressableStruct reports whether external callers can obtain a
+// typed pointer `*name` (or construct `pkg.Name{}`) and overwrite the whole
+// struct via `*b = pkg.Name{}` or `*b1 = *b2`, mutating even unexported fields.
+func (t *translator) externallyAddressableStruct(name string) bool {
+	if name == "" || token.IsExported(name) {
+		return true
+	}
+	if t.ti == nil || t.ti.pkg == nil {
+		return true
+	}
+	target, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName)
+	if !ok {
+		return true
+	}
+	var exposes func(typ types.Type, seen map[types.Type]bool) bool
+	exposes = func(typ types.Type, seen map[types.Type]bool) bool {
+		if typ == nil {
+			return false
+		}
+		typ = types.Unalias(typ)
+		if seen[typ] {
+			return false
+		}
+		seen[typ] = true
+		switch u := typ.(type) {
+		case *types.Pointer:
+			if n, ok := types.Unalias(u.Elem()).(*types.Named); ok && n.Obj() == target {
+				return true
+			}
+			return exposes(u.Elem(), seen)
+		case *types.Slice:
+			return exposes(u.Elem(), seen)
+		case *types.Array:
+			return exposes(u.Elem(), seen)
+		case *types.Chan:
+			return exposes(u.Elem(), seen)
+		case *types.Map:
+			return exposes(u.Key(), seen) || exposes(u.Elem(), seen)
+		case *types.Signature:
+			for i := 0; i < u.Params().Len(); i++ {
+				if exposes(u.Params().At(i).Type(), seen) {
+					return true
+				}
+			}
+			for i := 0; i < u.Results().Len(); i++ {
+				if exposes(u.Results().At(i).Type(), seen) {
+					return true
+				}
+			}
+			return false
+		case *types.Struct:
+			for i := 0; i < u.NumFields(); i++ {
+				if f := u.Field(i); f.Exported() && exposes(f.Type(), seen) {
+					return true
+				}
+			}
+			return false
+		case *types.Interface:
+			for i := 0; i < u.NumMethods(); i++ {
+				if m := u.Method(i); m.Exported() && exposes(m.Type(), seen) {
+					return true
+				}
+			}
+			return false
+		case *types.Named:
+			if u.Obj() != nil && u.Obj().Exported() {
+				return exposes(u.Underlying(), seen)
+			}
+			return false
+		}
+		return false
+	}
+	scope := t.ti.pkg.Scope()
+	for _, sym := range scope.Names() {
+		if !token.IsExported(sym) {
+			continue
+		}
+		obj := scope.Lookup(sym)
+		switch o := obj.(type) {
+		case *types.Var:
+			if exposes(o.Type(), map[types.Type]bool{}) {
+				return true
+			}
+		case *types.Func:
+			if exposes(o.Type(), map[types.Type]bool{}) {
+				return true
+			}
+		case *types.TypeName:
+			if o.IsAlias() {
+				if n, ok := types.Unalias(o.Type()).(*types.Named); ok && n.Obj() == target {
+					return true
+				}
+			}
+			if exposes(o.Type(), map[types.Type]bool{}) {
+				return true
+			}
+			for _, ms := range []*types.MethodSet{types.NewMethodSet(o.Type()), types.NewMethodSet(types.NewPointer(o.Type()))} {
+				for i := 0; i < ms.Len(); i++ {
+					m := ms.At(i).Obj()
+					if m.Exported() && exposes(m.Type(), map[types.Type]bool{}) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+// externallyWritableStructField reports whether external code can mutate
+// fieldName on a heap object of struct type elemTyp without calling an
+// exported method of this package (either because the field is exported, the
+// struct is anonymous/imported, or the struct can be whole-overwritten externally).
+func (t *translator) externallyWritableStructField(elemTyp types.Type, fieldName string) bool {
+	if token.IsExported(fieldName) || elemTyp == nil {
+		return true
+	}
+	u := types.Unalias(elemTyp)
+	n, ok := u.(*types.Named)
+	if !ok {
+		return true // anonymous struct: constructible externally
+	}
+	if n.Obj() == nil || !t.isLocalPkg(n.Obj().Pkg()) {
+		return true // imported struct: external package can write its fields
+	}
+	return t.externallyAddressableStruct(n.Obj().Name())
+}
+
+// externallyWritableStructLoc reports whether a Viper field location `x.Owner_f`
+// names a field of a struct that external code can overwrite directly.
+func (t *translator) externallyWritableStructLoc(loc string) bool {
+	if strings.Contains(loc, "(") && !strings.HasPrefix(loc, "globals()") {
+		return false
+	}
+	dot := strings.LastIndex(loc, ".")
+	if dot < 0 {
+		return false
+	}
+	seg := loc[dot+1:]
+	if strings.HasPrefix(seg, "glob_") || strings.HasPrefix(seg, "ptr_") ||
+		strings.HasPrefix(seg, "elem_") || strings.HasPrefix(seg, "map_") ||
+		strings.HasPrefix(seg, "slice_") {
+		return false
+	}
+	for k, fs := range t.fields {
+		for _, f := range fs {
+			if k+"_"+f.name != seg {
+				continue
+			}
+			if token.IsExported(f.name) {
+				return true
+			}
+			if t.ti != nil && t.ti.pkg != nil {
+				if obj, ok := t.ti.pkg.Scope().Lookup(k).(*types.TypeName); ok {
+					return t.externallyAddressableStruct(obj.Name())
+				}
+			}
+			return true
+		}
+	}
+	return false
+}
+
 // immutableStructField reports whether loc is an unexported, never-written,
-// never-addressed scalar/pointer field of a struct declared in this package.
-// Because no other package can access an unexported field and no statement in
-// this fully translated package writes or addresses it after construction,
-// re-entry cannot change its value.
+// never-addressed scalar/pointer field of an unexported, externally
+// unaddressable struct declared in this package. Because no other package can
+// access an unexported field or obtain a typed pointer to overwrite the struct
+// whole (`*b = T{}` / `*b1 = *b2`), and no statement in this fully translated
+// package writes or addresses it after construction, re-entry cannot change it.
 func (t *translator) immutableStructField(loc string) bool {
 	if t.pkgRefused || len(t.errs) > 0 || t.sibFuncs || t.ti == nil || t.ti.pkg == nil || t.writtenFields == nil {
 		return false
@@ -830,6 +1001,9 @@ func (t *translator) immutableStructField(loc string) bool {
 		for _, f := range fs {
 			if k+"_"+f.name != seg {
 				continue
+			}
+			if t.externallyAddressableStruct(k) {
+				return false
 			}
 			if t.writtenShapes[shape+"\x00"+f.name] {
 				return false
@@ -941,17 +1115,20 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 		}
 		sort.Strings(locs)
 	}
-	if rkeys := t.reentrantHavoc[reentryKeysKey]; len(rkeys) > 0 {
+	{
 		rkSet := map[string]bool{}
-		for _, k := range rkeys {
+		for _, k := range t.reentrantHavoc[reentryKeysKey] {
 			rkSet[k] = true
 		}
-		// Non-private locals (e.g. `a := &A{x: 1}; held = a; sort.Sort(d)`)
-		// hold freshly allocated permissions absent from the method's requires,
-		// so reentrantState's contract scan does not see them. Walk every
-		// non-private local (including addressed cells and closure-allocated
-		// locals) recursively through struct pointers, primitive pointers,
-		// slices, and maps to havoc any reachable non-immutable heap location.
+		// Non-private locals (e.g. `a := &A{x: 1}; held = a; sort.Sort(d)` or
+		// `b := &Box{secret: 42}; Exported = b; cb()`) hold freshly allocated
+		// permissions absent from the method's requires, so reentrantState's
+		// contract scan does not see them. Walk every non-private local
+		// (including addressed cells and closure-allocated locals) recursively
+		// through struct pointers, primitive pointers, slices, and maps to
+		// havoc any reachable non-immutable heap location -- including direct
+		// external writes (`*b = pkg.Box{}`, `b.Val = ...`, `*p = ...`,
+		// `s[i] = ...`, `m[k] = ...`) even when rkSet has no entry for them.
 		shapeKeyReachable := func(st *types.Struct, fieldName string) bool {
 			if st == nil {
 				return false
@@ -987,7 +1164,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					for _, f := range t.fields[owner] {
 						fk := owner + "_" + f.name
 						loc := expr + "." + fk
-						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) {
+						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name) {
 							t.heapFieldsFor(owner, st, noSpan)
 							addLoc(loc)
 						}
@@ -1000,7 +1177,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 				if vt := t.viperOf(uu.Elem()); vt != "" {
 					pf := ptrField(vt)
 					loc := expr + "." + pf
-					if rkSet["field "+pf] {
+					if pf != "" {
 						addLoc(loc)
 					}
 					if _, isPtr := uu.Elem().Underlying().(*types.Pointer); isPtr {
@@ -1010,7 +1187,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					}
 				}
 			case *types.Slice:
-				if ef := t.sliceElem(u); ef != "" && rkSet["field "+ef] {
+				if ef := t.sliceElem(u); ef != "" {
 					if q := t.sliceArgElem(expr, u, true); q != "" {
 						// Guard nested slice bases (e.g. `w.Wrap_s` or `s_c.ptr_Ref`)
 						// so the else-arm exhale is well-formed when the parent is null
@@ -1036,7 +1213,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					}
 				}
 			case *types.Map:
-				if mf := t.mapField(u); mf != "" && rkSet["field "+mf] {
+				if mf := t.mapField(u); mf != "" {
 					addLoc(expr + "." + mf)
 				}
 			}
@@ -1068,9 +1245,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 				cell := t.cellName(n)
 				if t.locals[cell] {
 					cellLoc := cell + "." + pf
-					if rkSet["field "+pf] {
-						addLoc(cellLoc)
-					}
+					addLoc(cellLoc)
 					for _, typ := range t.localGo[n] {
 						walkLocalHeap(cellLoc, typ, 0, map[string]bool{})
 					}
@@ -2600,26 +2775,24 @@ func (t *translator) reenteringContracts() map[string]bool {
 	}
 	// Any callback contract accepted by an exported or escaping function, or
 	// stored in an exported global/struct slot, can be supplied by external
-	// code that re-enters through any exported entry point of this package
-	// whenever the package has package-level state or invariants (which
-	// exported entries reach without needing caller-supplied pointer perms).
-	if len(t.globals) > 0 || len(t.invariants) > 0 {
-		for fn, params := range t.paramContract {
-			if t.isEntry(fn) || t.escapes[fn] {
-				for _, c := range params {
-					out[c] = true
-				}
-			}
-		}
-		for g, c := range t.slotGlobals {
-			if token.IsExported(g) {
+	// code that re-enters through exported entries or directly mutates
+	// caller-visible heap state (exported fields, exported structs, pointers,
+	// slices, maps) even in packages with zero globals or invariants.
+	for fn, params := range t.paramContract {
+		if t.isEntry(fn) || t.escapes[fn] {
+			for _, c := range params {
 				out[c] = true
 			}
 		}
-		for sf, c := range t.slotFields {
-			if _, field, ok := strings.Cut(sf, "_"); ok && token.IsExported(field) {
-				out[c] = true
-			}
+	}
+	for g, c := range t.slotGlobals {
+		if token.IsExported(g) {
+			out[c] = true
+		}
+	}
+	for sf, c := range t.slotFields {
+		if _, field, ok := strings.Cut(sf, "_"); ok && token.IsExported(field) {
+			out[c] = true
 		}
 	}
 	// reach: methods reaching a re-entering call, through own calls and

@@ -239,7 +239,7 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 			case *gnolang.FuncLitExpr:
 				escapes = true
 			case *gnolang.ReturnStmt:
-				if len(x.Results) > 0 {
+				if len(x.Results) > 0 || len(fd.Type.Results) > 0 {
 					escapes = true
 				}
 			case *gnolang.AssignStmt:

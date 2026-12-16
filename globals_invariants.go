@@ -2251,7 +2251,7 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 			continue
 		}
 		names, _ := bareNames(inv.clause)
-		writer, read, exportedVar := "", "", ""
+		writer, read, exportedVar, aliasedVar := "", "", "", ""
 		for _, n := range slices.Sorted(maps.Keys(names)) {
 			if _, isVar := t.ti.pkg.Scope().Lookup(n).(*types.Var); !isVar || n == inv.binder {
 				continue
@@ -2260,8 +2260,12 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 				exportedVar = n
 				break
 			}
+			if t.globalAddressed[n] || t.globalCell[n] != "" || !t.unaliasedGlobal(n) {
+				aliasedVar = n
+				break
+			}
 			for _, m := range slices.Sorted(maps.Keys(exportedDecl)) {
-				if t.globalWrit[m][n] || t.globalWrit[m][treeKey(n)] {
+				if t.globalWrit[m][n] || t.globalWrite[m][n] || t.globalMut[m][n] || t.globalWrit[m][treeKey(n)] {
 					writer, read = exportedDecl[m], n
 					break
 				}
@@ -2272,6 +2276,10 @@ func (t *translator) refuseUnownedInvariants(files []*gnolang.FileNode, tis []*t
 		}
 		if exportedVar != "" {
 			refuse("it reads the exported package variable %s, which code outside the package may write at any time", exportedVar)
+			continue
+		}
+		if aliasedVar != "" {
+			refuse("it reads the addressed or aliased package variable %s, which may be written indirectly while owing nothing on a %s", aliasedVar, inv.typ)
 			continue
 		}
 		if writer != "" {
@@ -2496,12 +2504,49 @@ func (t *translator) refuseExportedGlobalInvariants() {
 }
 
 // pkgVarConstInit returns the Viper literal for package variable g when g is
-// never written by any init() and has either no initializer (zero value) or a
-// compile-time literal initializer. Returns "" otherwise.
+// unexported, never addressed/aliased, never written anywhere in the package
+// (including init(), var initializer helpers, or package-level closures), and
+// has either no initializer (zero value) or a compile-time literal initializer.
+// Returns "" otherwise.
 func (t *translator) pkgVarConstInit(name string, files []*gnolang.FileNode) string {
-	for _, initMethod := range t.initNames {
-		if t.globalWrit[initMethod][name] || t.globalWrite[initMethod][name] || t.globalMut[initMethod][name] {
+	if token.IsExported(name) || t.globalAddressed[name] || t.globalCell[name] != "" || !t.unaliasedGlobal(name) {
+		return ""
+	}
+	for _, ws := range t.globalWrit {
+		if ws[name] {
 			return ""
+		}
+	}
+	for _, ws := range t.globalWrite {
+		if ws[name] {
+			return ""
+		}
+	}
+	for _, ws := range t.globalMut {
+		if ws[name] {
+			return ""
+		}
+	}
+	for _, fn := range files {
+		for _, d := range fn.Decls {
+			vd, ok := d.(*gnolang.ValueDecl)
+			if !ok || vd.Const {
+				continue
+			}
+			hasClosure := false
+			for _, val := range vd.Values {
+				gnolang.Transcribe(val, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+					if stage == gnolang.TRANS_ENTER {
+						if _, ok := n.(*gnolang.FuncLitExpr); ok {
+							hasClosure = true
+						}
+					}
+					return n, gnolang.TRANS_CONTINUE
+				})
+			}
+			if hasClosure {
+				return ""
+			}
 		}
 	}
 	for _, fn := range files {
@@ -2628,7 +2673,9 @@ func (t *translator) emitExportedTypeInvZeroChecks(files []*gnolang.FileNode) st
 					continue
 				}
 				seenGlob[n] = true
-				if _, isField := t.globals[n]; isField {
+				if cell := t.globalCell[n]; cell != "" {
+					reqs = append(reqs, fmt.Sprintf("  requires acc(%s, 1/2) && %s != null && acc(%s.%s, 1/2)", globalLoc(n), globalLoc(n), globalLoc(n), cell))
+				} else if _, isField := t.globals[n]; isField {
 					reqs = append(reqs, fmt.Sprintf("  requires acc(%s, 1/2)", globalLoc(n)))
 					if initVal := t.pkgVarConstInit(n, files); initVal != "" {
 						reqs = append(reqs, fmt.Sprintf("  requires %s == %s", globalLoc(n), initVal))
