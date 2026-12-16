@@ -309,8 +309,19 @@ func splitShellSegmentsDetailed(command string) []shellSegment {
 				continue
 			}
 			flushSeg()
-		case ';', '\n', '|', '(', ')', '{', '}':
+		case ';', '\n', '|', '(', ')':
 			flushSeg()
+		case '{', '}':
+			// Only standalone shell group braces (`{ cmd; }`) delimit segments;
+			// `{}` placeholders or embedded brace expansions (`s{u..u}do`) stay
+			// intact in tok so they cannot split a command word across segments.
+			nextSep := i+1 >= len(command) || command[i+1] == ' ' || command[i+1] == '\t' ||
+				command[i+1] == '\n' || command[i+1] == ';' || command[i+1] == '&' || command[i+1] == '|'
+			if tok.Len() == 0 && !tokQuoted && nextSep {
+				flushSeg()
+			} else {
+				tok.WriteByte(c)
+			}
 		default:
 			tok.WriteByte(c)
 		}
@@ -413,8 +424,11 @@ func checkShellMeta(command string, enforceAllow bool) error {
 			if next == '(' {
 				return fmt.Errorf("blocked by host permission policy (command substitution $())")
 			}
-			if enforceAllow && (next == '{' || (next >= 'A' && next <= 'Z') || (next >= 'a' && next <= 'z') || next == '_' || (next >= '0' && next <= '9') || next == '@' || next == '*') {
+			if enforceAllow && next != ' ' && next != '\t' {
 				return fmt.Errorf("blocked by host permission policy (shell variable expansion under enforce-allow)")
+			}
+			if next == '[' {
+				return fmt.Errorf("blocked by host permission policy (deprecated arithmetic expansion $[...] disallowed)")
 			}
 			if next == '{' {
 				i++
@@ -423,6 +437,19 @@ func checkShellMeta(command string, enforceAllow bool) error {
 			}
 		}
 		if !inDouble {
+			if c == '{' || c == '}' {
+				// Allow standalone `{}` (e.g. `xargs -I {}`) and standalone
+				// shell group braces (`{ cmd; }`), but block bash/zsh brace
+				// expansion (`s{u..u}do`, `{a,b}`, `{1..5}`).
+				prevSep := i == 0 || command[i-1] == ' ' || command[i-1] == '\t' || command[i-1] == ';' || command[i-1] == '&' || command[i-1] == '|'
+				nextSep := i+1 >= len(command) || command[i+1] == ' ' || command[i+1] == '\t' || command[i+1] == ';' || command[i+1] == '&' || command[i+1] == '|'
+				isEmptyPairOpen := c == '{' && prevSep && i+1 < len(command) && command[i+1] == '}' && (i+2 >= len(command) || command[i+2] == ' ' || command[i+2] == '\t' || command[i+2] == ';' || command[i+2] == '&' || command[i+2] == '|')
+				isEmptyPairClose := c == '}' && i > 0 && command[i-1] == '{' && nextSep && (i-1 == 0 || command[i-2] == ' ' || command[i-2] == '\t' || command[i-2] == ';' || command[i-2] == '&' || command[i-2] == '|')
+				isGroupBrace := prevSep && nextSep
+				if !isGroupBrace && !isEmptyPairOpen && !isEmptyPairClose {
+					return fmt.Errorf("blocked by host permission policy (shell brace expansion disallowed)")
+				}
+			}
 			if (c == '<' || c == '>') && i+1 < len(command) && command[i+1] == '(' {
 				return fmt.Errorf("blocked by host permission policy (process substitution)")
 			}
@@ -440,62 +467,124 @@ func checkShellMeta(command string, enforceAllow bool) error {
 	return nil
 }
 
-// wrapperConsumesArg reports whether flag f of wrapper w consumes the next word,
-// including combined short option clusters whose final flag takes an argument
-// (e.g. `env -iu VAR`, `env -iC DIR`, `exec -ca argv0`).
-func wrapperConsumesArg(wrapper, flag string) bool {
+// parseWrapperFlag validates flag f of wrapper w and reports whether it
+// consumes the next word as its operand. Unknown flags fail closed so
+// OS-specific options (like BSD `env -P` or `xargs -R`/`-S`) can never desync
+// command-word unwrapping.
+func parseWrapperFlag(wrapper, flag string) (consumesArg bool, err error) {
 	if !strings.HasPrefix(flag, "-") || len(flag) < 2 {
-		return false
+		return false, nil
 	}
 	if strings.HasPrefix(flag, "--") {
-		if strings.Contains(flag, "=") {
-			return false
-		}
+		name, _, hasEq := strings.Cut(flag, "=")
 		switch wrapper {
 		case "env":
-			return flag == "--unset" || flag == "--chdir"
+			switch name {
+			case "--split-string":
+				return false, fmt.Errorf("blocked by host permission policy (env -S/--split-string disallowed)")
+			case "--ignore-environment", "--null", "--debug":
+				if hasEq {
+					return false, fmt.Errorf("blocked by host permission policy (unexpected value for %s %q)", wrapper, flag)
+				}
+				return false, nil
+			case "--unset", "--chdir":
+				return !hasEq, nil
+			}
 		case "xargs":
-			return flag == "--replace" || flag == "--max-lines" || flag == "--max-args" ||
-				flag == "--max-procs" || flag == "--max-chars" || flag == "--eof" ||
-				flag == "--delimiter" || flag == "--arg-file"
+			switch name {
+			case "--null", "--open-tty", "--interactive", "--no-run-if-empty", "--verbose", "--exit":
+				if hasEq {
+					return false, fmt.Errorf("blocked by host permission policy (unexpected value for %s %q)", wrapper, flag)
+				}
+				return false, nil
+			case "--replace", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--eof", "--delimiter", "--arg-file":
+				return !hasEq, nil
+			}
 		case "nice":
-			return flag == "--adjustment"
+			if name == "--adjustment" {
+				return !hasEq, nil
+			}
 		case "timeout":
-			return flag == "--kill-after" || flag == "--signal"
+			switch name {
+			case "--preserve-status", "--foreground", "--verbose":
+				if hasEq {
+					return false, fmt.Errorf("blocked by host permission policy (unexpected value for %s %q)", wrapper, flag)
+				}
+				return false, nil
+			case "--kill-after", "--signal":
+				return !hasEq, nil
+			}
 		case "stdbuf":
-			return flag == "--input" || flag == "--output" || flag == "--error"
+			switch name {
+			case "--input", "--output", "--error":
+				return !hasEq, nil
+			}
 		}
-		return false
+		return false, fmt.Errorf("blocked by host permission policy (unrecognized %s flag %q)", wrapper, flag)
 	}
-	// Short flag or combined short cluster (`-iu`, `-ca`, `-k`, ...): if a
-	// flag letter taking an argument appears BEFORE the end of the cluster
-	// (e.g. `-uFOO` or `-aNAME`), the remainder of the same token is its
-	// operand; if it is the LAST letter (e.g. `-u`, `-iu`, `-a`, `-ca`), the
-	// next word is consumed.
-	var argChars string
+
+	// Short flag or combined short cluster (`-iu`, `-ca`, `-k`, `-R`, ...).
+	// `nice -10 cmd` is a legacy numeric priority flag.
+	cluster := flag[1:]
+	if wrapper == "nice" {
+		allDigits := true
+		for i := 0; i < len(cluster); i++ {
+			if cluster[i] < '0' || cluster[i] > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			return false, nil
+		}
+	}
+
+	var noArgChars, argChars string
 	switch wrapper {
 	case "env":
+		noArgChars = "i0v"
 		argChars = "uC"
 	case "exec":
+		noArgChars = "cl"
 		argChars = "a"
+	case "command":
+		noArgChars = "pvV"
 	case "xargs":
-		argChars = "ILnPsEdaJ"
+		noArgChars = "0oprtx"
+		argChars = "ILnPsEdaJRS"
 	case "nice":
 		argChars = "n"
 	case "timeout":
+		noArgChars = "v"
 		argChars = "ks"
 	case "stdbuf":
 		argChars = "ioe"
+	case "time":
+		noArgChars = "pl"
+	case "nohup":
+		// nohup takes no flags
 	default:
-		return false
+		return false, fmt.Errorf("blocked by host permission policy (unrecognized %s flag %q)", wrapper, flag)
 	}
-	cluster := flag[1:]
 	for i := 0; i < len(cluster); i++ {
-		if strings.IndexByte(argChars, cluster[i]) >= 0 {
-			return i == len(cluster)-1
+		ch := cluster[i]
+		if wrapper == "env" && ch == 'S' {
+			return false, fmt.Errorf("blocked by host permission policy (env -S/--split-string disallowed)")
 		}
+		if wrapper == "env" && ch == 'P' {
+			return false, fmt.Errorf("blocked by host permission policy (env -P overrides PATH and is disallowed)")
+		}
+		if strings.IndexByte(argChars, ch) >= 0 {
+			// If ch is at the end of the cluster, the next word is consumed;
+			// otherwise the remainder of this token is its operand.
+			return i == len(cluster)-1, nil
+		}
+		if strings.IndexByte(noArgChars, ch) >= 0 {
+			continue
+		}
+		return false, fmt.Errorf("blocked by host permission policy (unrecognized %s flag %q)", wrapper, flag)
 	}
-	return false
+	return false, nil
 }
 
 var shellPrefixKeywords = map[string]bool{
@@ -514,7 +603,7 @@ func hasGlobOrExpandMeta(w string) bool {
 	if w == "[" || w == "[[" {
 		return false
 	}
-	return strings.ContainsAny(w, "*?[]") || strings.HasPrefix(w, "~")
+	return strings.ContainsAny(w, "*?[]{}") || strings.HasPrefix(w, "~")
 }
 
 func checkInlineEnvAssignment(w string) error {
@@ -531,6 +620,17 @@ func checkInlineEnvAssignment(w string) error {
 		return nil
 	}
 	return validateExtraEnv(map[string]string{k: v}, false)
+}
+
+func checkEnvVarNameAllowed(name string) error {
+	name = strings.TrimSuffix(name, "+")
+	if bi := strings.IndexByte(name, '['); bi >= 0 {
+		name = name[:bi]
+	}
+	if !validEnvKeyRe.MatchString(name) {
+		return nil
+	}
+	return validateExtraEnv(map[string]string{name: "1"}, false)
 }
 
 // unwrapSegmentCommand strips leading shell control keywords (`!`, `if`, `then`,
@@ -570,12 +670,18 @@ func unwrapSegmentCommand(words []string) (idx int, viaXargs bool, err error) {
 					idx++
 					break
 				}
+				if base == "env" && fw == "-" {
+					// POSIX `env -` is an alias for `env -i`.
+					idx++
+					continue
+				}
 				if strings.HasPrefix(fw, "-") && len(fw) > 1 {
-					if base == "env" && (fw == "-S" || strings.HasPrefix(fw, "-S") || fw == "--split-string" || strings.HasPrefix(fw, "--split-string=") || (!strings.HasPrefix(fw, "--") && strings.Contains(fw, "S"))) {
-						return 0, false, fmt.Errorf("blocked by host permission policy (env -S/--split-string disallowed)")
+					consumes, ferr := parseWrapperFlag(base, fw)
+					if ferr != nil {
+						return 0, false, ferr
 					}
 					idx++
-					if wrapperConsumesArg(base, fw) && idx < len(words) {
+					if consumes && idx < len(words) {
 						idx++
 					}
 					continue
@@ -603,8 +709,9 @@ func unwrapSegmentCommand(words []string) (idx int, viaXargs bool, err error) {
 
 // extractShellCScripts extracts any inline script passed to `eval`, `source`/`.`,
 // or `<shell> -c <script>` / `--command=<script>`, faithfully skipping option
-// flags (such as `-e`, `+e`, `-o errexit`, `--`) placed between `-c` and the
-// command_string operand per POSIX/bash/zsh option parsing.
+// flags (such as `-e`, `+e`, `-o errexit`, `--`, `-`) placed between `-c` and
+// the command_string operand per POSIX/bash/zsh option parsing, failing closed
+// on unrecognized flags.
 func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar bool, err error) {
 	if cmd == "source" || cmd == "." {
 		return nil, false, fmt.Errorf("blocked by host permission policy (%s disallowed; sourced files cannot be statically inspected)", cmd)
@@ -623,10 +730,18 @@ func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar b
 		return nil, false, nil
 	}
 	hasC := false
+	hasS := false
 	firstPosIdx := -1
+	const knownShellShort = "abcefhiklmnoprstuvxBCEHOPTabcefhiklmnoOprstuvx"
+	knownShellLong := map[string]bool{
+		"--posix": true, "--noprofile": true, "--norc": true,
+		"--login": true, "--restricted": true, "--verbose": true,
+		"--noediting": true,
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if a == "--" {
+		if a == "--" || a == "-" {
+			// POSIX/bash/zsh: both `--` and bare `-` terminate option processing.
 			if i+1 < len(args) {
 				firstPosIdx = i + 1
 			}
@@ -653,8 +768,14 @@ func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar b
 			// option-name operand per POSIX/bash option parsing.
 			optArgs := 0
 			for _, ch := range a[1:] {
+				if strings.IndexRune(knownShellShort, ch) < 0 {
+					return nil, false, fmt.Errorf("blocked by host permission policy (unrecognized %s flag %q)", cmd, a)
+				}
 				if a[0] == '-' && ch == 'c' {
 					hasC = true
+				}
+				if a[0] == '-' && ch == 's' {
+					hasS = true
 				}
 				if ch == 'o' || ch == 'O' {
 					optArgs++
@@ -664,6 +785,9 @@ func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar b
 			continue
 		}
 		if len(a) > 1 && strings.HasPrefix(a, "--") {
+			if !knownShellLong[a] {
+				return nil, false, fmt.Errorf("blocked by host permission policy (unrecognized %s flag %q)", cmd, a)
+			}
 			continue
 		}
 		firstPosIdx = i
@@ -678,6 +802,8 @@ func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar b
 			return nil, true, fmt.Errorf("blocked by host permission policy (variable expansion in %s -c disallowed)", cmd)
 		}
 		scripts = append(scripts, sc)
+	} else if hasS {
+		return nil, false, fmt.Errorf("blocked by host permission policy (%s -s reads uninspected commands from stdin)", cmd)
 	}
 	return scripts, false, nil
 }
@@ -702,15 +828,74 @@ func checkSegmentSafety(words []string) error {
 	cmd := strings.ToLower(filepath.Base(words[idx]))
 	args := words[idx+1:]
 	switch {
-	case cmd == "export" || cmd == "declare" || cmd == "typeset" || cmd == "local" || cmd == "readonly":
+	case cmd == "export" || cmd == "declare" || cmd == "typeset" || cmd == "local" || cmd == "readonly" || cmd == "unset":
 		for _, a := range args {
-			if strings.HasPrefix(a, "-") {
+			if strings.HasPrefix(a, "-") || strings.HasPrefix(a, "+") {
 				continue
 			}
 			if strings.Contains(a, "=") {
 				if err := checkInlineEnvAssignment(a); err != nil {
 					return err
 				}
+			} else if err := checkEnvVarNameAllowed(a); err != nil {
+				return err
+			}
+		}
+	case cmd == "printf":
+		for i := 0; i < len(args); i++ {
+			a := args[i]
+			if a == "--" {
+				break
+			}
+			if a == "-v" && i+1 < len(args) {
+				if err := checkEnvVarNameAllowed(args[i+1]); err != nil {
+					return err
+				}
+				i++
+			} else if strings.HasPrefix(a, "-v") && len(a) > 2 {
+				if err := checkEnvVarNameAllowed(a[2:]); err != nil {
+					return err
+				}
+			}
+		}
+	case cmd == "read" || cmd == "mapfile" || cmd == "readarray":
+		for i := 0; i < len(args); i++ {
+			a := args[i]
+			if a == "--" {
+				for _, v := range args[i+1:] {
+					if err := checkEnvVarNameAllowed(v); err != nil {
+						return err
+					}
+				}
+				break
+			}
+			if strings.HasPrefix(a, "-") && len(a) > 1 {
+				if cmd == "read" && (a == "-a" || a == "-u" || a == "-d" || a == "-n" || a == "-N" || a == "-p" || a == "-t" || a == "-i") && i+1 < len(args) {
+					if a == "-a" {
+						if err := checkEnvVarNameAllowed(args[i+1]); err != nil {
+							return err
+						}
+					}
+					i++
+				} else if (cmd == "mapfile" || cmd == "readarray") && (a == "-d" || a == "-n" || a == "-O" || a == "-s" || a == "-u" || a == "-C" || a == "-c") && i+1 < len(args) {
+					i++
+				}
+				continue
+			}
+			if err := checkEnvVarNameAllowed(a); err != nil {
+				return err
+			}
+		}
+	case cmd == "alias":
+		for _, a := range args {
+			if strings.Contains(a, "=") {
+				return fmt.Errorf("blocked by host permission policy (defining shell aliases disallowed)")
+			}
+		}
+	case cmd == "enable":
+		for _, a := range args {
+			if a == "-f" || strings.HasPrefix(a, "-f") {
+				return fmt.Errorf("blocked by host permission policy (enable -f dynamic builtin loading disallowed)")
 			}
 		}
 	case cmd == "sudo" || cmd == "su" || cmd == "doas":
@@ -821,6 +1006,7 @@ func checkCommandPolicyStrictDepth(command string, allowPatterns []string, enfor
 	hasPipe := strings.Contains(strings.ReplaceAll(command, "||", ""), "|")
 	var normParts []string
 	var nestedScripts []string
+	priorStdinRedir := false
 	for si, dseg := range detailedSegs {
 		seg := dseg.words
 		if err := checkSegmentSafety(seg); err != nil {
@@ -835,10 +1021,13 @@ func checkCommandPolicyStrictDepth(command string, allowPatterns []string, enfor
 			if serr != nil {
 				return serr
 			}
-			if shellInterpreters[cmd] && len(scripts) == 0 && ((si > 0 && hasPipe) || dseg.hasStdinRedir) {
-				return fmt.Errorf("blocked by host permission policy (piping or redirecting into shell interpreter %q disallowed)", cmd)
+			if shellInterpreters[cmd] && len(scripts) == 0 && ((si > 0 && hasPipe) || dseg.hasStdinRedir || priorStdinRedir || len(unwrapped) == 1) {
+				return fmt.Errorf("blocked by host permission policy (piping, redirecting, or reading stdin into shell interpreter %q disallowed)", cmd)
 			}
 			nestedScripts = append(nestedScripts, scripts...)
+		}
+		if dseg.hasStdinRedir {
+			priorStdinRedir = true
 		}
 	}
 	norm := strings.Join(normParts, " ; ")
@@ -905,12 +1094,17 @@ func validateExtraEnv(env map[string]string, enforceAllow bool) error {
 		"SUDO_ASKPASS": true, "SSH_ASKPASS": true,
 		"CC": true, "CXX": true, "FC": true, "AR": true, "LD": true, "AS": true, "RANLIB": true,
 		"GOFLAGS": true, "GOENV": true, "GOCACHEPROG": true, "GOTOOLCHAIN": true, "GOROOT": true, "GOROOT_FINAL": true, "GOPATH": true,
-		"Z3": true, "GNOPROVE_Z3": true, "DOCKER_HOST": true, "DOCKER_CONTEXT": true, "DOCKER_CONFIG": true,
-		"JAVA_TOOL_OPTIONS": true, "_JAVA_OPTIONS": true, "JDK_JAVA_OPTIONS": true,
+		"Z3": true, "GNOBIN": true, "DOCKER_HOST": true, "DOCKER_CONTEXT": true, "DOCKER_CONFIG": true,
+		"JAVA_TOOL_OPTIONS": true, "_JAVA_OPTIONS": true, "JDK_JAVA_OPTIONS": true, "CLASSPATH": true,
 		"MAVEN_OPTS": true, "GRADLE_OPTS": true,
 	}
 	blockedPrefixes := []string{
-		"BASH_FUNC_", "LD_", "DYLD_", "GIT_", "CGO_", "PYTHON", "NODE_", "RUBY", "PERL", "XDG_", "DOCKER_",
+		"BASH_FUNC_", "LD_", "DYLD_", "GIT_", "CGO_", "PYTHON", "NODE_", "RUBY", "PERL", "XDG_", "DOCKER_", "JAVA_", "JDK_",
+	}
+	allowedGnoproveEnv := map[string]bool{
+		"GNOPROVE_LOCAL":        true,
+		"GNOPROVE_TIMEOUT":      true,
+		"GNOPROVE_EXPERIMENTAL": true,
 	}
 	for k, v := range env {
 		if !validEnvKeyRe.MatchString(k) {
@@ -925,6 +1119,9 @@ func validateExtraEnv(env map[string]string, enforceAllow bool) error {
 				return fmt.Errorf("blocked by host permission policy (env override %q not in enforce-allow allowlist)", k)
 			}
 			continue
+		}
+		if strings.HasPrefix(up, "GNOPROVE_") && !allowedGnoproveEnv[up] {
+			return fmt.Errorf("blocked by host permission policy (disallowed env override %q)", k)
 		}
 		if blocked[up] {
 			return fmt.Errorf("blocked by host permission policy (disallowed env override %q)", k)

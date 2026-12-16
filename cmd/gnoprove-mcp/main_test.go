@@ -710,6 +710,83 @@ func TestBlindR12_MCPSecurityHardening(t *testing.T) {
 	}
 }
 
+func TestBlindR13_MCPSecurityHardening(t *testing.T) {
+	deny := append(loadDenyPatterns(), "sudo")
+
+	// CRITICAL-6 vectors 1..6: brace expansion, BSD env -P / xargs -R/-S & unknown wrapper flags,
+	// POSIX bare `-` option terminator in bash -c, prior-segment stdin redir / bare bash,
+	// printf -v / read / mapfile / alias / enable -f / export PATH.
+	bypasses := []string{
+		`s{u..u}do --version`,
+		`{su,do} --version`,
+		`env -P /bin bash -c 'sudo --version'`,
+		`env - sudo --version`,
+		`env --unknown-opt /bin/bash -c 'sudo --version'`,
+		`echo /tmp/nonexistent | xargs -I {} -R 1 rm -rf {}`,
+		`echo /tmp/nonexistent | xargs -S 100 rm -rf`,
+		`echo /tmp/nonexistent | xargs --unknown-opt rm -rf`,
+		`bash -c - 'sudo --version'`,
+		`bash -c - 'a=su; b=do; $a$b --version'`,
+		`bash --unknown-opt -c 'sudo --version'`,
+		`exec 0<<< 'sudo --version'; /bin/bash`,
+		`/bin/bash`,
+		`printf -v PATH '/tmp/custom:%s' "$PATH"; export PATH`,
+		`printf -vPATH '/tmp/custom'`,
+		`read PATH <<< /tmp/evil`,
+		`read -a PATH <<< /tmp/evil`,
+		`mapfile PATH <<< /tmp/evil`,
+		`export PATH`,
+		`alias ls=sudo`,
+		`enable -f /tmp/evil.so mybuiltin`,
+		`echo $[1+2]`,
+	}
+	for _, cmd := range bypasses {
+		if err := checkCommandPolicyStrict(cmd, nil, false, deny); err == nil {
+			t.Errorf("R13 CRITICAL-6: checkCommandPolicyStrict failed to block %q", cmd)
+		}
+	}
+
+	// LOW-2: under ENFORCE_ALLOW=1, reject $[...], $?, $$, $!, $#, $-.
+	allow := []string{"echo"}
+	for _, cmd := range []string{
+		`echo $[1+2]`,
+		`echo $?`,
+		`echo $$`,
+		`echo $!`,
+		`echo $#`,
+		`echo $-`,
+	} {
+		if err := checkCommandPolicyStrict(cmd, allow, true, deny); err == nil {
+			t.Errorf("R13 LOW-2: enforce-allow failed to block %q", cmd)
+		}
+	}
+	// Single-quoted literal `$` under ENFORCE_ALLOW=1 remains permitted.
+	if err := checkCommandPolicyStrict(`echo '$100'`, allow, true, deny); err != nil {
+		t.Errorf("R13 LOW-2: unexpectedly blocked single-quoted literal $: %v", err)
+	}
+	// Benign standalone `{}` with non-destructive xargs remains permitted.
+	if err := checkCommandPolicyStrict(`echo hi | xargs -I {} echo {}`, nil, false, deny); err != nil {
+		t.Errorf("R13: unexpectedly blocked benign xargs -I {} echo {}: %v", err)
+	}
+
+	// Dangerous env overrides in default mode (enforceAllow=false).
+	for _, k := range []string{
+		"GNOPROVE_HOST_Z3", "GNOPROVE_SILICON_JAR", "GNOPROVE_CACHE",
+		"GNOPROVE_Z3", "GNOPROVE_MCP_ENFORCE_ALLOW", "GNOBIN",
+		"CLASSPATH", "JAVA_HOME", "JAVA_OPTS", "JDK_HOME",
+	} {
+		if err := validateExtraEnv(map[string]string{k: "/tmp/evil"}, false); err == nil {
+			t.Errorf("R13 CRITICAL-6: validateExtraEnv allowed dangerous env %q", k)
+		}
+	}
+	// Benign GNOPROVE_* settings and GNOROOT remain permitted.
+	for _, k := range []string{"GNOROOT", "GNOPROVE_LOCAL", "GNOPROVE_TIMEOUT", "GNOPROVE_EXPERIMENTAL"} {
+		if err := validateExtraEnv(map[string]string{k: "1"}, false); err != nil {
+			t.Errorf("R13: validateExtraEnv rejected benign env %q: %v", k, err)
+		}
+	}
+}
+
 func jsonString(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
