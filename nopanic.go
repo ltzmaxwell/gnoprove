@@ -1803,16 +1803,10 @@ func (t *translator) nopanicRawScan(files []*gnolang.FileNode, srcs [][]string) 
 			}
 			// The annotation block immediately above a function is its
 			// contract: those lines belong to it too.
-			for ln := sp.Pos.Line - 1; ln >= 1; ln-- {
-				if owner[ln] != nil {
-					break
+			for _, at := range annotationLines(srcs[i], sp.Pos.Line) {
+				if owner[at+1] == nil {
+					owner[at+1] = fd
 				}
-				trim := strings.TrimSpace(srcs[i][ln-1])
-				if trim == "" || strings.HasPrefix(trim, "// @") {
-					owner[ln] = fd
-					continue
-				}
-				break
 			}
 		}
 		for ln, text := range srcs[i] {

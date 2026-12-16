@@ -37,7 +37,7 @@ func (c *Container) Touch() *Container {
 
 // TestCommentStillEndsSpec: skipping blank lines must not skip a real
 // comment; it still ends the annotation block, so the spec above it is not
-// attributed to the func below it.
+// attributed to the func below it -- and, read by nothing, it is refused.
 func TestCommentStillEndsSpec(t *testing.T) {
 	got, refused := translateSrc(t, `package p
 
@@ -51,8 +51,8 @@ func (c *Container) Touch() *Container {
 	return c
 }
 `)
-	if len(refused) > 0 {
-		t.Fatalf("refused: %v", refused)
+	if len(refused) != 1 || !strings.Contains(refused[0], "5: the contract line `requires owns(c.A)` is attached to nothing") {
+		t.Fatalf("the detached clause is not refused: %v", refused)
 	}
 	if strings.Contains(got, "requires acc(c.Container_A)") {
 		t.Errorf("spec leaked past a comment into Touch:\n%s", got)
