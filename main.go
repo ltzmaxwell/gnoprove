@@ -316,6 +316,10 @@ func main() {
 			fmt.Fprintln(os.Stderr, "usage: gnoprove -recheck cert.json [-spec file.spec.gno] [-partial] [-z3 dir] [-backend silicon|carbon] [-image ref@sha256:...] [-image-carbon ref] [-recheck-any-image] file.gno")
 			os.Exit(2)
 		}
+		// A re-check that replays this machine's cache checks nothing.
+		if !explicitFlags["no-cache"] {
+			noCache = true
+		}
 		rc := recheckCert(*recheck, flag.Arg(0), *z3, *partial, *anyImage)
 		printCacheSummary()
 		os.Exit(rc)
@@ -705,7 +709,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		}
 		return rep, vr.exitCode()
 	}
-	if err := os.WriteFile(target, []byte(vpr), 0o644); err != nil {
+	if err := writeVpr(target, []byte(vpr)); err != nil {
 		if !opts.structured {
 			fmt.Fprintf(os.Stderr, "gnoprove: %v\n", err)
 		}
@@ -767,7 +771,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		}
 		probeText, probes := vacuityProbe(probeVpr, t.pureEmitted())
 		probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
-		check(os.WriteFile(probePath, []byte(probeText), 0o644))
+		check(writeVpr(probePath, []byte(probeText)))
 		if cRC := reportVacuity(backendOutput(probePath, opts.z3dir), probes, preKind, nil); cRC != 0 {
 			worst = max(worst, cRC)
 			vr.ContractsProbe = probeVacuous
@@ -777,7 +781,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		npifReport = func() int { return reportNopanicIf(t, npifVac, npifN, npifWhy) }
 		bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
 		body = bodyVacuity(probeVpr, func(text string) string {
-			check(os.WriteFile(bodyPath, []byte(text), 0o644))
+			check(writeVpr(bodyPath, []byte(text)))
 			return backendOutput(bodyPath, opts.z3dir)
 		})
 		if !opts.verify {
@@ -1067,6 +1071,15 @@ func hasArg(args []string, flag string) bool {
 	return false
 }
 
+// writeVpr writes generated Viper, refusing to follow a link: a checked repo
+// could plant x.vpr as a link to any file the user can write.
+func writeVpr(path string, data []byte) error {
+	if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 && filepath.Dir(path) != "/dev" {
+		return fmt.Errorf("%s is a link; remove it, or name another output with -o", path)
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
 // backendRun runs the selected backend over one file and hands back
 // everything it said. The verifier stays a black box; we only generate for
 // it and read its answers.
@@ -1076,8 +1089,6 @@ func backendRun(vprPath, z3dir string, extra ...string) siliconResult {
 	if backend == "silicon" && !hasArg(extra, "--exhaleMode") {
 		extra = append([]string{"--exhaleMode", "1"}, extra...)
 	}
-	dir, err := filepath.Abs(filepath.Dir(vprPath))
-	check(err)
 	vpr, err := os.ReadFile(vprPath)
 	check(err)
 	in, cacheable := verdictKeyFor(backend, backendImage(), vpr, z3dir, extra)
@@ -1094,6 +1105,14 @@ func backendRun(vprPath, z3dir string, extra ...string) siliconResult {
 			os.Exit(3)
 		}
 	}
+
+	// The prover gets a private copy of the very bytes the cache key hashes:
+	// a link beside the input names another file inside the container.
+	dir, err := os.MkdirTemp("", "gnoprove-run")
+	check(err)
+	defer os.RemoveAll(dir)
+	vprPath = filepath.Join(dir, filepath.Base(vprPath))
+	check(os.WriteFile(vprPath, vpr, 0o644))
 
 	var r siliconResult
 	if localSolver && backend == "silicon" {
