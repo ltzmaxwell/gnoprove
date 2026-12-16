@@ -17,9 +17,6 @@ import (
 // ---------- calls ----------
 
 func (t *translator) hoistCall(call *gnolang.CallExpr, pre *[]string, indent string) string {
-	t.checkCurCall(call)
-	t.checkFrozen(call)
-	t.checkPunCut(call)
 	if fn, ok := call.Func.(*gnolang.NameExpr); ok && !t.declared[string(fn.Name)] {
 		switch string(fn.Name) {
 		case "println", "print":

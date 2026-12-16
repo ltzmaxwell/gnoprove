@@ -9,6 +9,7 @@ package main
 // the callee takes precedence: a contracted method is never scanned.
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -118,7 +119,7 @@ func (t *translator) frozenWriter(fn *types.Func) bool {
 			vars[name] = true
 		}
 	}
-	return bodyWrites(root.Body, vars, funcs, methods, map[*ast.FuncDecl]bool{root: true})
+	return bodyWrites(root, vars, funcs, methods, map[*ast.FuncDecl]bool{root: true})
 }
 
 // receiverFrozen reports whether a call writes /p/ state through its receiver:
@@ -134,24 +135,52 @@ func (t *translator) receiverFrozen(call *gnolang.CallExpr, fn *types.Func) bool
 }
 
 // receiverFromPState: the receiver is a /p/ package variable, or a local
-// holding one (typeIndex.stateAt records those).
+// holding one (typeIndex.stateAt records those), including method expressions
+// (*p.T).M(p.Global) and field/index/deref chains rooted at /p/ state.
 func (t *translator) receiverFromPState(call *gnolang.CallExpr) bool {
 	sel, ok := call.Func.(*gnolang.SelectorExpr)
 	if !ok {
 		return false
 	}
-	switch x := sel.X.(type) {
+	recv := sel.X
+	if t.ti.denotesType(sel.X.GetSpan()) {
+		if len(call.Args) == 0 {
+			return false
+		}
+		recv = call.Args[0]
+	}
+	return t.exprFromPState(recv)
+}
+
+func (t *translator) exprFromPState(e gnolang.Expr) bool {
+	if e == nil || t.ti == nil {
+		return false
+	}
+	switch x := e.(type) {
 	case *gnolang.NameExpr:
 		return t.ti.stateAt[[2]int{x.GetSpan().Pos.Line, x.GetSpan().Pos.Column}]
 	case *gnolang.SelectorExpr:
-		return t.ti.pPkgAt[[2]int{x.GetSpan().Pos.Line, x.GetSpan().Pos.Column}] &&
-			isPointer(t.ti.at(x.GetSpan()))
+		if t.ti.pPkgAt[[2]int{x.GetSpan().Pos.Line, x.GetSpan().Pos.Column}] {
+			return true
+		}
+		return t.exprFromPState(x.X)
+	case *gnolang.IndexExpr:
+		return t.exprFromPState(x.X)
+	case *gnolang.StarExpr:
+		return t.exprFromPState(x.X)
+	case *gnolang.RefExpr:
+		return t.exprFromPState(x.X)
+	case *gnolang.SliceExpr:
+		return t.exprFromPState(x.X)
+	case *gnolang.TypeAssertExpr:
+		return t.exprFromPState(x.X)
 	}
 	return false
 }
 
-// methodWritesRecv: the method's own body assigns a field, an element, or the
-// pointee of its receiver.
+// methodWritesRecv: the method's body (directly, via local aliases, inside a
+// closure, or through helper functions/methods of the same package) assigns a
+// field, an element, or the pointee of its receiver.
 func (t *translator) methodWritesRecv(fn *types.Func) bool {
 	files := t.ti.impAST[fn.Pkg().Path()]
 	funcs, methods := astFuncs(files)
@@ -159,38 +188,195 @@ func (t *translator) methodWritesRecv(fn *types.Func) bool {
 	if root == nil || root.Body == nil || root.Recv == nil {
 		return false
 	}
-	recv := map[string]bool{}
-	for _, f := range root.Recv.List {
-		for _, n := range f.Names {
-			recv[n.Name] = true
+	return funcWritesParam(root, -1, funcs, methods, map[string]bool{})
+}
+
+func funcWritesParam(fd *ast.FuncDecl, paramIdx int, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl, seen map[string]bool) bool {
+	if fd == nil || fd.Body == nil {
+		return false
+	}
+	key := fmt.Sprintf("%s.%s|%d", astRecvName(fd.Recv), fd.Name.Name, paramIdx)
+	if seen[key] {
+		return false
+	}
+	seen[key] = true
+	var rootName string
+	if paramIdx < 0 {
+		if fd.Recv == nil || len(fd.Recv.List) == 0 || len(fd.Recv.List[0].Names) == 0 {
+			return false
+		}
+		rootName = fd.Recv.List[0].Names[0].Name
+	} else {
+		var ok bool
+		rootName, ok = launderParamName(fd.Type.Params, paramIdx)
+		if !ok {
+			return false
 		}
 	}
+	if rootName == "" || rootName == "_" {
+		return false
+	}
+	aliases := collectFrozenAliases(fd.Body, map[string]bool{rootName: true})
+	return blockWritesThrough(fd.Body, nil, aliases, funcs, methods, seen)
+}
+
+// collectFrozenAliases computes local variables assigned from roots (directly
+// or through field/index/deref/address-of/slice/type-assert), including across
+// closure bodies.
+func collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string]bool {
+	aliases := map[string]bool{}
+	for k := range roots {
+		aliases[k] = true
+	}
+	changed := true
+	for changed {
+		changed = false
+		ast.Inspect(body, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				for i, r := range x.Rhs {
+					if !rootedAt(r, aliases, true) {
+						continue
+					}
+					if i < len(x.Lhs) {
+						if id, ok := x.Lhs[i].(*ast.Ident); ok && id.Name != "_" && !aliases[id.Name] {
+							aliases[id.Name] = true
+							changed = true
+						}
+					} else if len(x.Rhs) == 1 && len(x.Lhs) > 0 {
+						if id, ok := x.Lhs[0].(*ast.Ident); ok && id.Name != "_" && !aliases[id.Name] {
+							aliases[id.Name] = true
+							changed = true
+						}
+					}
+				}
+			case *ast.ValueSpec:
+				for i, r := range x.Values {
+					if i < len(x.Names) && rootedAt(r, aliases, true) {
+						id := x.Names[i]
+						if id.Name != "_" && !aliases[id.Name] {
+							aliases[id.Name] = true
+							changed = true
+						}
+					}
+				}
+			case *ast.RangeStmt:
+				if rootedAt(x.X, aliases, true) {
+					if id, ok := x.Value.(*ast.Ident); ok && id.Name != "_" && !aliases[id.Name] {
+						aliases[id.Name] = true
+						changed = true
+					}
+				}
+			}
+			return true
+		})
+	}
+	return aliases
+}
+
+// blockWritesThrough reports whether body writes directly to any name in
+// directVars (bare or through field/index/deref) or writes through any name in
+// aliases (field/index/deref, builtins delete/copy/append, or via calls to
+// same-package helpers and methods), descending into closures.
+func blockWritesThrough(body *ast.BlockStmt, directVars, aliases map[string]bool, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl, seen map[string]bool) bool {
+	if body == nil {
+		return false
+	}
+	writesExpr := func(e ast.Expr) bool {
+		if len(directVars) > 0 && rootedAt(e, directVars, true) {
+			return true
+		}
+		return rootedAt(e, aliases, false)
+	}
+	reaches := func(e ast.Expr) bool {
+		return (len(directVars) > 0 && rootedAt(e, directVars, true)) || rootedAt(e, aliases, true)
+	}
 	found := false
-	ast.Inspect(root.Body, func(n ast.Node) bool {
-		if found {
+	ast.Inspect(body, func(n ast.Node) bool {
+		if found || n == nil {
 			return false
 		}
 		switch x := n.(type) {
 		case *ast.FuncLit:
+			// Descend into closures, subtracting any parameter names that
+			// shadow tracked variables or aliases.
+			sh := fieldListNames(x.Type.Params, x.Type.Results)
+			dv := subtractMap(directVars, sh)
+			al := subtractMap(aliases, sh)
+			if len(dv) > 0 || len(al) > 0 {
+				if blockWritesThrough(x.Body, dv, al, funcs, methods, seen) {
+					found = true
+				}
+			}
 			return false
 		case *ast.AssignStmt:
 			for _, l := range x.Lhs {
-				if rootedAt(l, recv, false) {
+				if writesExpr(l) {
 					found = true
 					return false
 				}
 			}
 		case *ast.IncDecStmt:
-			if rootedAt(x.X, recv, false) {
+			if writesExpr(x.X) {
 				found = true
 				return false
 			}
 		case *ast.RangeStmt:
 			if x.Tok == token.ASSIGN {
 				for _, e := range []ast.Expr{x.Key, x.Value} {
-					if e != nil && rootedAt(e, recv, false) {
+					if e != nil && writesExpr(e) {
 						found = true
 						return false
+					}
+				}
+			}
+		case *ast.CallExpr:
+			if id, ok := x.Fun.(*ast.Ident); ok {
+				switch id.Name {
+				case "len", "cap":
+					return true
+				case "delete", "copy":
+					if len(x.Args) > 0 && reaches(x.Args[0]) {
+						found = true
+						return false
+					}
+					return true
+				case "append":
+					for _, a := range x.Args {
+						if reaches(a) {
+							found = true
+							return false
+						}
+					}
+					return true
+				}
+				if callee := funcs[id.Name]; callee != nil {
+					for i, a := range x.Args {
+						if reaches(a) && funcWritesParam(callee, i, funcs, methods, seen) {
+							found = true
+							return false
+						}
+					}
+				}
+			} else if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+				ms := methods[sel.Sel.Name]
+				if reaches(sel.X) {
+					for _, m := range ms {
+						if funcWritesParam(m, -1, funcs, methods, seen) {
+							found = true
+							return false
+						}
+					}
+				}
+				for i, a := range x.Args {
+					if !reaches(a) {
+						continue
+					}
+					for _, m := range ms {
+						if funcWritesParam(m, i, funcs, methods, seen) {
+							found = true
+							return false
+						}
 					}
 				}
 			}
@@ -198,6 +384,36 @@ func (t *translator) methodWritesRecv(fn *types.Func) bool {
 		return true
 	})
 	return found
+}
+
+func fieldListNames(fls ...*ast.FieldList) map[string]bool {
+	out := map[string]bool{}
+	for _, fl := range fls {
+		if fl == nil {
+			continue
+		}
+		for _, f := range fl.List {
+			for _, n := range f.Names {
+				if n.Name != "" && n.Name != "_" {
+					out[n.Name] = true
+				}
+			}
+		}
+	}
+	return out
+}
+
+func subtractMap(src, drop map[string]bool) map[string]bool {
+	if len(src) == 0 {
+		return nil
+	}
+	out := map[string]bool{}
+	for k := range src {
+		if !drop[k] {
+			out[k] = true
+		}
+	}
+	return out
 }
 
 // astFuncs indexes one package's declarations: top-level functions by name,
@@ -260,45 +476,31 @@ func astRecvName(recv *ast.FieldList) string {
 	}
 }
 
-// bodyWrites walks one body without entering function literals (they write
-// only if someone calls them, which is another site), and follows calls into
-// the package's own functions and methods.
-func bodyWrites(body *ast.BlockStmt, vars map[string]bool, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool {
+// bodyWrites walks fd's body (including closures, local aliases of package
+// variables, and calls into the package's own functions and methods).
+func bodyWrites(fd *ast.FuncDecl, vars map[string]bool, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl, seen map[*ast.FuncDecl]bool) bool {
+	if fd == nil || fd.Body == nil {
+		return false
+	}
+	sh := fieldListNames(fd.Recv, fd.Type.Params, fd.Type.Results)
+	activeVars := subtractMap(vars, sh)
+	aliases := collectFrozenAliases(fd.Body, activeVars)
+	if blockWritesThrough(fd.Body, activeVars, aliases, funcs, methods, map[string]bool{}) {
+		return true
+	}
 	found := false
-	ast.Inspect(body, func(n ast.Node) bool {
-		if found {
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if found || n == nil {
 			return false
 		}
-		switch x := n.(type) {
-		case *ast.FuncLit:
-			return false
-		case *ast.AssignStmt:
-			for _, l := range x.Lhs {
-				if writesPkgVar(l, vars) {
-					found = true
-					return false
-				}
-			}
-		case *ast.IncDecStmt:
-			if writesPkgVar(x.X, vars) {
-				found = true
-				return false
-			}
-		case *ast.RangeStmt:
-			if x.Tok == token.ASSIGN {
-				for _, e := range []ast.Expr{x.Key, x.Value} {
-					if e != nil && writesPkgVar(e, vars) {
+		if x, ok := n.(*ast.CallExpr); ok {
+			for _, callee := range calleeDecls(x, funcs, methods) {
+				if callee != nil && !seen[callee] {
+					seen[callee] = true
+					if callee.Body != nil && bodyWrites(callee, vars, funcs, methods, seen) {
 						found = true
 						return false
 					}
-				}
-			}
-		case *ast.CallExpr:
-			if fd := calleeDecl(x, funcs, methods); fd != nil && !seen[fd] {
-				seen[fd] = true
-				if fd.Body != nil && bodyWrites(fd.Body, vars, funcs, methods, seen) {
-					found = true
-					return false
 				}
 			}
 		}
@@ -327,21 +529,29 @@ func rootedAt(e ast.Expr, names map[string]bool, bare bool) bool {
 		return rootedAt(x.X, names, true)
 	case *ast.IndexListExpr:
 		return rootedAt(x.X, names, true)
+	case *ast.SliceExpr:
+		return rootedAt(x.X, names, true)
+	case *ast.TypeAssertExpr:
+		return rootedAt(x.X, names, true)
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			return rootedAt(x.X, names, true)
+		}
 	case *ast.ParenExpr:
 		return rootedAt(x.X, names, bare)
 	}
 	return false
 }
 
-// calleeDecl is the package-local function or method a call reaches.
-func calleeDecl(call *ast.CallExpr, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl) *ast.FuncDecl {
+// calleeDecls returns all package-local functions or methods a call may reach.
+func calleeDecls(call *ast.CallExpr, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl) []*ast.FuncDecl {
 	switch fn := call.Fun.(type) {
 	case *ast.Ident:
-		return funcs[fn.Name]
-	case *ast.SelectorExpr:
-		if ms := methods[fn.Sel.Name]; len(ms) == 1 {
-			return ms[0]
+		if fd := funcs[fn.Name]; fd != nil {
+			return []*ast.FuncDecl{fd}
 		}
+	case *ast.SelectorExpr:
+		return methods[fn.Sel.Name]
 	}
 	return nil
 }

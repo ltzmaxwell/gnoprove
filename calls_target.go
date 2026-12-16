@@ -14,6 +14,13 @@ import (
 // plain call with the receiver passed first, which is how the receiver is
 // already translated in declarations.
 func (t *translator) callTarget(call *gnolang.CallExpr, pre *[]string, indent string) (string, []string, bool) {
+	// Every call emission path (expression, statement, defer, multi-value
+	// assign, forwarded return, multi-arg inner call) enters through
+	// callTarget, so realm crossing, frozen /p/, and type-pun checks run
+	// uniformly across every call shape.
+	t.checkCurCall(call)
+	t.checkFrozen(call)
+	t.checkPunCut(call)
 	// A caller that emits the call line itself (multi-value assign, return
 	// forwarding) gets the nopanic callee check here, right before that line.
 	own := t.npifAtCall

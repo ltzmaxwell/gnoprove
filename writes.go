@@ -38,12 +38,10 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 		return
 	}
 	sel, ok := call.Func.(*gnolang.SelectorExpr)
-	if !ok || t.ti.denotesType(sel.X.GetSpan()) {
-		return // a function value or a method expression: not this shape
+	if !ok {
+		return // a function value: not this shape
 	}
-	if inner, _ := t.multiArg(call); inner != nil {
-		return // f(g()): the args are g's results, not call.Args
-	}
+	isMethodExpr := t.ti.denotesType(sel.X.GetSpan())
 	var f *types.Func
 	if t.ti.isPackage(sel.X.GetSpan()) {
 		f = t.ti.externFuncAt(sel.GetSpan(), string(sel.Sel))
@@ -58,48 +56,249 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 		return
 	}
 	callee := callText(call.Func)
-
-	// The receiver is a writable argument only when its method does not
-	// borrow it (row 6: a stdlib method, or a /p/ method on an own literal).
-	if sig.Recv() != nil && argBase > 0 && writableRecv(sig.Recv().Type()) {
-		recvTyp := t.ti.at(sel.X.GetSpan())
-		objs := t.launderObjects(sel.X)
-		if (t.viperTypeAt(sel.X) == "Ref" || isSliceType(recvTyp)) &&
-			!t.launderBorrows(f, objs) && mayBeForeign(objs) && t.writesThrough(f, -1) {
-			t.launderCheck(args[0], false, callee, "receiver", pre, indent)
-		}
-	}
 	unboxed := t.argExprs[call]
-	for i, a := range call.Args {
-		if argBase+i >= len(args) {
-			break
+
+	type callArgItem struct {
+		expr     gnolang.Expr
+		typ      types.Type
+		viperArg string
+		objs     []string
+		label    string
+		isRecv   bool
+		paramIdx int // -1 for receiver, >=0 for parameter
+	}
+	var items []callArgItem
+
+	// Regular method call receiver (borrow rule #5 applies when receiver is
+	// foreign; method expressions do NOT borrow in GnoVM).
+	if sig.Recv() != nil && !isMethodExpr && argBase > 0 {
+		items = append(items, callArgItem{
+			expr:     sel.X,
+			typ:      t.ti.at(sel.X.GetSpan()),
+			viperArg: args[0],
+			objs:     t.launderObjects(sel.X),
+			label:    "receiver",
+			isRecv:   true,
+			paramIdx: -1,
+		})
+	}
+
+	// Arguments (either forwarded from a multi-return inner call or direct).
+	if inner, isig := t.multiArg(call); inner != nil {
+		for i := 0; i < isig.Results().Len() && argBase+i < len(args); i++ {
+			isRecv := isMethodExpr && sig.Recv() != nil && i == 0
+			pidx := i
+			label := fmt.Sprintf("argument %d", i)
+			if isMethodExpr && sig.Recv() != nil {
+				if isRecv {
+					pidx = -1
+					label = "receiver"
+				} else {
+					pidx = i - 1
+				}
+			}
+			items = append(items, callArgItem{
+				typ:      isig.Results().At(i).Type(),
+				viperArg: args[argBase+i],
+				objs:     t.launderCallResultObjects(inner, i),
+				label:    label,
+				isRecv:   isRecv,
+				paramIdx: pidx,
+			})
 		}
-		typ := t.ti.at(a.GetSpan())
-		if isRealmValueType(typ) {
-			continue
-		}
-		_, isIface := nonNilRaw(typ).Underlying().(*types.Interface)
-		if (!writableArgType(typ) && !isIface) || !mayBeForeign(t.launderObjects(a)) {
-			continue
-		}
-		if !isSliceType(typ) && t.viperTypeAt(a) != "Ref" {
-			continue
-		}
-		argExpr := args[argBase+i]
-		if i < len(unboxed) && unboxed[i] != "" {
-			argExpr = unboxed[i]
-		}
-		if t.writesThrough(f, i) {
-			t.launderCheck(argExpr, false, callee, launderArgName(a, i), pre, indent)
-			continue
-		}
-		// A returned closure that writes through the argument runs later,
-		// under this call's realm (borrow rule #3), so the creating call
-		// owes the same stamp check a direct write owes (T121).
-		if t.closureWritesThrough(f, i) {
-			t.launderClosureCheck(argExpr, callee, launderArgName(a, i), pre, indent)
+	} else {
+		for i, a := range call.Args {
+			if argBase+i >= len(args) {
+				break
+			}
+			argExpr := args[argBase+i]
+			if i < len(unboxed) && unboxed[i] != "" {
+				argExpr = unboxed[i]
+			}
+			isRecv := isMethodExpr && sig.Recv() != nil && i == 0
+			pidx := i
+			label := launderArgName(a, i)
+			if isMethodExpr && sig.Recv() != nil {
+				if isRecv {
+					pidx = -1
+					label = "receiver"
+				} else {
+					pidx = i - 1
+				}
+			}
+			items = append(items, callArgItem{
+				expr:     a,
+				typ:      t.ti.at(a.GetSpan()),
+				viperArg: argExpr,
+				objs:     t.launderObjects(a),
+				label:    label,
+				isRecv:   isRecv,
+				paramIdx: pidx,
+			})
 		}
 	}
+
+	for _, it := range items {
+		if it.typ == nil || isRealmValueType(it.typ) || (t.frameMode() && isRuntimeRealmType(it.typ)) {
+			continue
+		}
+		pidx := it.paramIdx
+		if pidx >= 0 && sig.Variadic() && sig.Params().Len() > 0 && pidx >= sig.Params().Len()-1 {
+			pidx = sig.Params().Len() - 1
+		}
+		if it.isRecv {
+			if !writableRecv(sig.Recv().Type()) {
+				continue
+			}
+			// Method expressions (*p.T).M(other.B, ...) run under the caller's
+			// realm in GnoVM (no receiver borrow); only dot-receiver calls borrow.
+			if !isMethodExpr && t.launderBorrows(f, it.objs) {
+				continue
+			}
+			if t.writesThrough(f, -1) {
+				t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, false, false, pre, indent, 0)
+			} else if t.closureWritesThrough(f, -1) {
+				t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, true, false, pre, indent, 0)
+			}
+			continue
+		}
+		wt := t.writesThrough(f, pidx)
+		cwt := !wt && t.closureWritesThrough(f, pidx)
+		if !wt && !cwt {
+			continue
+		}
+		t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, cwt, false, pre, indent, 0)
+	}
+}
+
+// launderCheckValue emits the write-laundering stamp check for a Ref-held
+// argument (pointer, slice, map, interface), or recursively for writable fields
+// inside a struct value or elements inside an array value.
+func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []string, expr gnolang.Expr, callee, what string, isClosure, guardNull bool, pre *[]string, indent string, depth int) {
+	if typ == nil || depth > 6 {
+		return
+	}
+	u := nonNilRaw(typ).Underlying()
+	_, isIface := u.(*types.Interface)
+	if writableArgType(typ) || isIface {
+		if !mayBeForeign(objs) {
+			return
+		}
+		vtype := ""
+		if expr != nil {
+			vtype = t.viperTypeAt(expr)
+		} else {
+			vtype = t.viperOf(typ)
+		}
+		if !isSliceType(typ) && vtype != "Ref" {
+			return
+		}
+		if isClosure {
+			t.launderClosureCheckOpt(argExpr, guardNull, callee, what, pre, indent)
+		} else {
+			t.launderCheckOpt(argExpr, false, guardNull, callee, what, pre, indent)
+		}
+		return
+	}
+	if st, isStruct := u.(*types.Struct); isStruct {
+		if isRealmValueType(typ) || (t.frameMode() && isRuntimeRealmType(typ)) || !structHasWritable(typ, 0) {
+			return
+		}
+		key := t.structKeyOf(typ)
+		if key == "" || t.adtFor(typ) == "" {
+			return
+		}
+		sfs := t.fields[key]
+		if len(sfs) != st.NumFields() {
+			return
+		}
+		for i := 0; i < st.NumFields(); i++ {
+			sf := sfs[i]
+			if sf.cell != "" {
+				continue // addressed field cell holds a heap Ref, not the field value directly
+			}
+			gf := st.Field(i)
+			fobjs := t.launderFieldObjects(objs, gf.Name())
+			if len(fobjs) == 0 {
+				continue
+			}
+			subExpr := fmt.Sprintf("%s.%s", argExpr, destructor(key, sf.name))
+			t.launderCheckValue(subExpr, gf.Type(), fobjs, nil, callee, what+"."+gf.Name(), isClosure, true, pre, indent, depth+1)
+		}
+		return
+	}
+	if arr, isArr := u.(*types.Array); isArr {
+		elemObjs := t.launderFieldObjects(objs, "[*]")
+		if !mayBeForeign(elemObjs) {
+			return
+		}
+		_, elemIface := nonNilRaw(arr.Elem()).Underlying().(*types.Interface)
+		if (writableArgType(arr.Elem()) || elemIface) && t.viperOf(typ) == "Seq[Ref]" {
+			k := t.bound()
+			verb := "assert"
+			if t.stampMode() == "p" {
+				verb = "assume"
+			}
+			check := fmt.Sprintf("(forall %s: Int :: 0 <= %s && %s < |%s| ==> (%s[%s] != null ==> rlm(%s[%s]) == %s))",
+				k, k, k, argExpr, argExpr, k, argExpr, k, t.ctxExpr())
+			msg := fmt.Sprintf("write check: a /p/ call may write an element of %s: the VM rejects a write to another realm's object", what)
+			*pre = append(*pre, fmt.Sprintf("%s%s %s // %s", indent, verb, check, msg))
+			t.launderWrites = append(t.launderWrites, callee+": "+what)
+		}
+	}
+}
+
+func structHasWritable(typ types.Type, depth int) bool {
+	if typ == nil || depth > 6 {
+		return false
+	}
+	u := nonNilRaw(typ).Underlying()
+	if writableArgType(typ) {
+		return true
+	}
+	if _, ok := u.(*types.Interface); ok {
+		return true
+	}
+	if st, ok := u.(*types.Struct); ok {
+		for i := 0; i < st.NumFields(); i++ {
+			if structHasWritable(st.Field(i).Type(), depth+1) {
+				return true
+			}
+		}
+	}
+	if arr, ok := u.(*types.Array); ok {
+		return structHasWritable(arr.Elem(), depth+1)
+	}
+	return false
+}
+
+func (t *translator) launderFieldObjects(objs []string, field string) []string {
+	if t.pt == nil {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	add := func(o string) {
+		if !seen[o] {
+			seen[o] = true
+			out = append(out, o)
+		}
+	}
+	for _, o := range objs {
+		if o == extObj {
+			add(extObj)
+			continue
+		}
+		for _, sub := range sortedKeys(t.pt.pts[o+"."+field]) {
+			add(sub)
+		}
+		if field != "[*]" {
+			for _, sub := range sortedKeys(t.pt.pts[o+".[*]"]) {
+				add(sub)
+			}
+		}
+	}
+	return out
 }
 
 // launderContracted: a spec module states what this callee writes.
@@ -136,8 +335,15 @@ func stdPkgModeled(path string) bool {
 // launderCheck is the assertion: the callee may write through arg, and the
 // VM rejects a write to another realm's object.
 func (t *translator) launderCheck(arg string, slice bool, callee, what string, pre *[]string, indent string) {
+	t.launderCheckOpt(arg, slice, false, callee, what, pre, indent)
+}
+
+func (t *translator) launderCheckOpt(arg string, slice, guardNull bool, callee, what string, pre *[]string, indent string) {
 	obj := arg
 	check := fmt.Sprintf("rlm(%s) == %s", obj, t.ctxExpr())
+	if guardNull {
+		check = fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", obj, obj, t.ctxExpr())
+	}
 	if slice {
 		obj += ".slice_arr"
 		// Reading the backing array needs permission to it: a frame that
@@ -160,12 +366,20 @@ func (t *translator) launderCheck(arg string, slice bool, callee, what string, p
 // field of it: reading a slice's backing array would need a permission the
 // check itself must not require.
 func (t *translator) launderClosureCheck(arg, callee, what string, pre *[]string, indent string) {
+	t.launderClosureCheckOpt(arg, false, callee, what, pre, indent)
+}
+
+func (t *translator) launderClosureCheckOpt(arg string, guardNull bool, callee, what string, pre *[]string, indent string) {
 	verb := "assert"
 	if t.stampMode() == "p" {
 		verb = "assume"
 	}
+	check := fmt.Sprintf("rlm(%s) == %s", arg, t.ctxExpr())
+	if guardNull {
+		check = fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", arg, arg, t.ctxExpr())
+	}
 	msg := fmt.Sprintf("write check: the closure returned by %s may write its argument %s with this realm's authority: the VM rejects a write to another realm's object", callee, what)
-	*pre = append(*pre, fmt.Sprintf("%s%s rlm(%s) == %s // %s", indent, verb, arg, t.ctxExpr(), msg))
+	*pre = append(*pre, fmt.Sprintf("%s%s %s // %s", indent, verb, check, msg))
 	t.launderWrites = append(t.launderWrites, callee+" returns a closure: "+what)
 }
 
@@ -284,14 +498,43 @@ func (t *translator) launderObjects(e gnolang.Expr) []string {
 		return t.launderObjects(x.X)
 	case *gnolang.TypeAssertExpr:
 		return t.launderObjects(x.X)
+	case *gnolang.CompositeLitExpr:
+		site := fmt.Sprintf("%s:%d:%d", strings.ReplaceAll(t.ti.self, ".", "_"), x.GetSpan().Pos.Line, x.GetSpan().Pos.Column)
+		out := []string{site}
+		if _, ok := t.pt.objs[site+"@x"]; ok {
+			out = append(out, site+"@x")
+		}
+		return out
 	case *gnolang.CallExpr:
 		if t.ti != nil && t.ti.denotesType(x.Func.GetSpan()) && len(x.Args) == 1 {
 			return t.launderObjects(x.Args[0])
 		}
-		site := fmt.Sprintf("%s:%d:%d", strings.ReplaceAll(t.ti.self, ".", "_"), x.GetSpan().Pos.Line, x.GetSpan().Pos.Column)
-		return sortedKeys(t.pt.pts["call:"+site+":0"])
+		return t.launderCallResultObjects(x, 0)
 	}
 	return nil
+}
+
+// launderCallResultObjects returns the points-to objects of call's idx-th
+// result cell, checking both normal and lifted (@x) contexts.
+func (t *translator) launderCallResultObjects(call *gnolang.CallExpr, idx int) []string {
+	if t.pt == nil || t.ti == nil || call == nil {
+		return nil
+	}
+	site := fmt.Sprintf("%s:%d:%d", strings.ReplaceAll(t.ti.self, ".", "_"), call.GetSpan().Pos.Line, call.GetSpan().Pos.Column)
+	var out []string
+	seen := map[string]bool{}
+	for _, k := range []string{
+		fmt.Sprintf("call:%s:%d", site, idx),
+		fmt.Sprintf("call:%s@x:%d", site, idx),
+	} {
+		for _, o := range sortedKeys(t.pt.pts[k]) {
+			if !seen[o] {
+				seen[o] = true
+				out = append(out, o)
+			}
+		}
+	}
+	return out
 }
 
 // launderCell is the local or package cell of a name, named as pointsto.go
@@ -327,7 +570,7 @@ func (t *translator) writesThrough(f *types.Func, param int) bool {
 	if sig, ok := f.Type().(*types.Signature); ok && sig.Recv() == nil && stdPkgModeled(f.Pkg().Path()) {
 		return false
 	}
-	key := f.Pkg().Path() + "|" + f.Name() + "|" + fmt.Sprint(param)
+	key := f.FullName() + "|" + fmt.Sprint(param)
 	if t.launderCache == nil {
 		t.launderCache = map[string]bool{}
 	}
@@ -347,7 +590,7 @@ func (t *translator) closureWritesThrough(f *types.Func, param int) bool {
 	if f == nil || f.Pkg() == nil {
 		return true
 	}
-	key := f.Pkg().Path() + "|" + f.Name() + "|" + fmt.Sprint(param)
+	key := f.FullName() + "|" + fmt.Sprint(param)
 	if t.closureCache == nil {
 		t.closureCache = map[string]bool{}
 	}
@@ -359,21 +602,17 @@ func (t *translator) closureWritesThrough(f *types.Func, param int) bool {
 	return v
 }
 
-func (t *translator) scanClosureWritesThrough(f *types.Func, param int, seen map[string]bool, depth int) bool {
-	if depth > 8 {
-		return true
+// launderASTs parses and caches all non-test .gno files of pkg.
+func (t *translator) launderASTs(pkg string) []*ast.File {
+	if t.launderAST == nil {
+		t.launderAST = map[string][]*ast.File{}
 	}
-	key := f.Pkg().Path() + "|" + f.Name() + "|" + fmt.Sprint(param)
-	if seen[key] {
-		return false
+	if files, ok := t.launderAST[pkg]; ok {
+		return files
 	}
-	seen[key] = true
-	sigs := t.launderSources(f.Pkg().Path())
-	if len(sigs) == 0 {
-		return true
-	}
-	sig, _ := f.Type().(*types.Signature)
-	for _, path := range sigs {
+	paths := t.launderSources(pkg)
+	var files []*ast.File
+	for _, path := range paths {
 		src, err := os.ReadFile(path)
 		if err != nil {
 			continue
@@ -383,6 +622,27 @@ func (t *translator) scanClosureWritesThrough(f *types.Func, param int, seen map
 		if err != nil {
 			continue
 		}
+		files = append(files, file)
+	}
+	t.launderAST[pkg] = files
+	return files
+}
+
+func (t *translator) scanClosureWritesThrough(f *types.Func, param int, seen map[string]bool, depth int) bool {
+	if depth > 8 {
+		return true
+	}
+	key := f.FullName() + "|" + fmt.Sprint(param)
+	if seen[key] {
+		return false
+	}
+	seen[key] = true
+	pkgFiles := t.launderASTs(f.Pkg().Path())
+	if len(pkgFiles) == 0 {
+		return true
+	}
+	sig, _ := f.Type().(*types.Signature)
+	for _, file := range pkgFiles {
 		for _, d := range file.Decls {
 			fd, ok := d.(*ast.FuncDecl)
 			if !ok || fd.Name.Name != f.Name() || fd.Body == nil {
@@ -404,55 +664,95 @@ func (t *translator) scanClosureWritesThrough(f *types.Func, param int, seen map
 					continue
 				}
 			}
-			return t.launderClosureReturn(file, fd.Body, name, f.Pkg().Path(), seen, depth)
+			return t.launderClosureReturn(pkgFiles, fd.Body, fd.Type, name, f.Pkg().Path(), seen, depth)
 		}
 	}
 	return true // no body found: it may return a writing closure
 }
 
 // launderClosureReturn walks a function body looking for a returned closure
-// literal (or a local function value holding one) whose body writes through
-// name.
-func (t *translator) launderClosureReturn(file *ast.File, body *ast.BlockStmt, name, pkg string, seen map[string]bool, depth int) bool {
+// literal (or a local function value / named return holding one, or a helper
+// call returning one) whose body writes through name or any local alias of it.
+func (t *translator) launderClosureReturn(files []*ast.File, body *ast.BlockStmt, ft *ast.FuncType, name, pkg string, seen map[string]bool, depth int) bool {
+	_, aliases := launderCollectAliases(body, ft, name)
+	namedRets := []string{}
+	if ft != nil && ft.Results != nil {
+		for _, f := range ft.Results.List {
+			for _, id := range f.Names {
+				if id.Name != "" && id.Name != "_" {
+					namedRets = append(namedRets, id.Name)
+				}
+			}
+		}
+	}
 	fv := map[string]bool{}
+	changed := true
+	for changed {
+		changed = false
+		ast.Inspect(body, func(n ast.Node) bool {
+			if n == nil {
+				return false
+			}
+			switch x := n.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.AssignStmt:
+				if len(x.Lhs) != len(x.Rhs) {
+					return true
+				}
+				for i, r := range x.Rhs {
+					if t.launderClosureValue(r, aliases, files, pkg, seen, depth, fv) {
+						if id, ok := x.Lhs[i].(*ast.Ident); ok && id.Name != "_" && !fv[id.Name] {
+							fv[id.Name] = true
+							changed = true
+						}
+					}
+				}
+			case *ast.GenDecl:
+				if x.Tok != token.VAR {
+					return true
+				}
+				for _, s := range x.Specs {
+					vs, ok := s.(*ast.ValueSpec)
+					if !ok {
+						continue
+					}
+					for i, v := range vs.Values {
+						if i >= len(vs.Names) {
+							break
+						}
+						if t.launderClosureValue(v, aliases, files, pkg, seen, depth, fv) {
+							if vs.Names[i].Name != "_" && !fv[vs.Names[i].Name] {
+								fv[vs.Names[i].Name] = true
+								changed = true
+							}
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if found || n == nil {
 			return false
 		}
 		switch x := n.(type) {
-		case *ast.AssignStmt:
-			if len(x.Lhs) != len(x.Rhs) {
-				return true
-			}
-			for i, r := range x.Rhs {
-				if t.launderClosureValue(r, name, file, pkg, seen, depth, fv) {
-					if id, ok := x.Lhs[i].(*ast.Ident); ok && id.Name != "_" {
-						fv[id.Name] = true
-					}
-				}
-			}
-		case *ast.GenDecl:
-			if x.Tok != token.VAR {
-				return true
-			}
-			for _, s := range x.Specs {
-				vs, ok := s.(*ast.ValueSpec)
-				if !ok {
-					continue
-				}
-				for i, v := range vs.Values {
-					if i >= len(vs.Names) {
-						break
-					}
-					if t.launderClosureValue(v, name, file, pkg, seen, depth, fv) {
-						fv[vs.Names[i].Name] = true
-					}
-				}
-			}
+		case *ast.FuncLit:
+			return false
 		case *ast.ReturnStmt:
+			if len(x.Results) == 0 {
+				for _, nr := range namedRets {
+					if fv[nr] {
+						found = true
+						return false
+					}
+				}
+				return true
+			}
 			for _, r := range x.Results {
-				if t.launderClosureValue(r, name, file, pkg, seen, depth, fv) {
+				if t.launderClosureValue(r, aliases, files, pkg, seen, depth, fv) {
 					found = true
 					return false
 				}
@@ -463,44 +763,129 @@ func (t *translator) launderClosureReturn(file *ast.File, body *ast.BlockStmt, n
 	return found
 }
 
-// launderClosureValue: e is a closure literal writing name, or a local
-// function value already known to hold one.
-func (t *translator) launderClosureValue(e ast.Expr, name string, file *ast.File, pkg string, seen map[string]bool, depth int, fv map[string]bool) bool {
+// launderClosureValue: e is a closure literal writing any name in aliases, a
+// local function value already known to hold one, a composite literal wrapping
+// one, or a helper call returning one.
+func (t *translator) launderClosureValue(e ast.Expr, aliases map[string]bool, files []*ast.File, pkg string, seen map[string]bool, depth int, fv map[string]bool) bool {
+	if e == nil || depth > 8 {
+		return false
+	}
 	switch x := e.(type) {
 	case *ast.FuncLit:
-		return t.launderBodyWrites(file, x.Body, name, pkg, seen, depth+1)
+		for a := range aliases {
+			if t.launderBodyWrites(files, x.Body, x.Type, a, pkg, seen, depth+1) {
+				return true
+			}
+		}
+		return false
 	case *ast.Ident:
 		return fv[x.Name]
 	case *ast.ParenExpr:
-		return t.launderClosureValue(x.X, name, file, pkg, seen, depth, fv)
+		return t.launderClosureValue(x.X, aliases, files, pkg, seen, depth, fv)
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			return t.launderClosureValue(x.X, aliases, files, pkg, seen, depth, fv)
+		}
+	case *ast.CompositeLit:
+		for _, elt := range x.Elts {
+			v := elt
+			if kv, ok := elt.(*ast.KeyValueExpr); ok {
+				v = kv.Value
+			}
+			if t.launderClosureValue(v, aliases, files, pkg, seen, depth, fv) {
+				return true
+			}
+		}
+	case *ast.CallExpr:
+		if id, ok := x.Fun.(*ast.Ident); ok {
+			callee := launderOwnFunc(files, id.Name)
+			if callee == nil {
+				for _, a := range x.Args {
+					if launderRootedAny(a, aliases) {
+						return true
+					}
+				}
+				return false
+			}
+			for i, a := range x.Args {
+				if launderRootedAny(a, aliases) {
+					if t.launderScanClosureDecl(files, callee, pkg, i, seen, depth) {
+						return true
+					}
+				}
+			}
+			return false
+		}
+		if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+			ms := launderOwnMethods(files, sel.Sel.Name)
+			if launderRootedAny(sel.X, aliases) {
+				if len(ms) == 0 {
+					return true
+				}
+				for _, m := range ms {
+					if t.launderScanClosureDecl(files, m, pkg, -1, seen, depth) {
+						return true
+					}
+				}
+			}
+			for i, a := range x.Args {
+				if !launderRootedAny(a, aliases) {
+					continue
+				}
+				if len(ms) == 0 {
+					return true
+				}
+				for _, m := range ms {
+					if t.launderScanClosureDecl(files, m, pkg, i, seen, depth) {
+						return true
+					}
+				}
+			}
+		}
 	}
 	return false
+}
+
+func (t *translator) launderScanClosureDecl(files []*ast.File, fd *ast.FuncDecl, pkg string, idx int, seen map[string]bool, depth int) bool {
+	if fd == nil || fd.Body == nil || depth > 8 {
+		return true
+	}
+	key := fmt.Sprintf("cl|%s|%s.%s|%d", pkg, astRecvName(fd.Recv), fd.Name.Name, idx)
+	if seen[key] {
+		return false
+	}
+	seen[key] = true
+	var name string
+	if idx < 0 {
+		if fd.Recv == nil || len(fd.Recv.List) == 0 || len(fd.Recv.List[0].Names) == 0 {
+			return true
+		}
+		name = fd.Recv.List[0].Names[0].Name
+	} else {
+		var ok bool
+		name, ok = launderParamName(fd.Type.Params, idx)
+		if !ok {
+			return true
+		}
+	}
+	return t.launderClosureReturn(files, fd.Body, fd.Type, name, pkg, seen, depth+1)
 }
 
 func (t *translator) scanWritesThrough(f *types.Func, param int, seen map[string]bool, depth int) bool {
 	if depth > 8 {
 		return true
 	}
-	key := f.Pkg().Path() + "|" + f.Name() + "|" + fmt.Sprint(param)
+	key := f.FullName() + "|" + fmt.Sprint(param)
 	if seen[key] {
 		return false // a cycle writes no more than its members
 	}
 	seen[key] = true
-	sigs := t.launderSources(f.Pkg().Path())
-	if len(sigs) == 0 {
+	pkgFiles := t.launderASTs(f.Pkg().Path())
+	if len(pkgFiles) == 0 {
 		return true
 	}
 	sig, _ := f.Type().(*types.Signature)
-	for _, path := range sigs {
-		src, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		fset := token.NewFileSet()
-		file, err := parser.ParseFile(fset, path, src, 0)
-		if err != nil {
-			continue
-		}
+	for _, file := range pkgFiles {
 		for _, d := range file.Decls {
 			fd, ok := d.(*ast.FuncDecl)
 			if !ok || fd.Name.Name != f.Name() || fd.Body == nil {
@@ -522,29 +907,30 @@ func (t *translator) scanWritesThrough(f *types.Func, param int, seen map[string
 					continue
 				}
 			}
-			return t.launderBodyWrites(file, fd.Body, name, f.Pkg().Path(), seen, depth)
+			return t.launderBodyWrites(pkgFiles, fd.Body, fd.Type, name, f.Pkg().Path(), seen, depth)
 		}
 	}
 	return true // no body found: it may write
 }
 
 // launderParamName returns the name of the idx-th positional parameter in fl,
-// expanding grouped declarations like `a, b *Box`.
+// expanding grouped declarations like `a, b *Box` and variadic `xs ...*Box`.
 func launderParamName(fl *ast.FieldList, idx int) (string, bool) {
 	if fl == nil || idx < 0 {
 		return "", false
 	}
 	pos := 0
 	for _, f := range fl.List {
+		_, isVariadic := f.Type.(*ast.Ellipsis)
 		if len(f.Names) == 0 {
-			if pos == idx {
+			if pos == idx || (isVariadic && idx >= pos) {
 				return "", false
 			}
 			pos++
 			continue
 		}
 		for _, nm := range f.Names {
-			if pos == idx {
+			if pos == idx || (isVariadic && idx >= pos) {
 				if nm.Name == "" || nm.Name == "_" {
 					return "", false
 				}
@@ -594,14 +980,25 @@ func launderTypeName(e ast.Expr) string {
 	return ""
 }
 
-// launderBodyWrites walks body looking for a write through name (or any local
-// alias derived from name via :=, =, var, type assertion, or range), an escape
-// that lets someone else write it, or a call it cannot follow.
-func (t *translator) launderBodyWrites(file *ast.File, body *ast.BlockStmt, name, pkg string, seen map[string]bool, depth int) bool {
-	// Collect local variable declarations and propagate local aliases of name
-	// so `var p = b; p.X = 99` and `b := v.(*Box); b.X = 99` are caught cleanly
-	// without flagging read-only scalar copies like `x := b.X; return x`.
+// launderCollectAliases collects local variable declarations (including
+// function parameters and named results from ft) and propagates local aliases
+// derived from name via :=, =, var, type assertion, or range.
+func launderCollectAliases(body *ast.BlockStmt, ft *ast.FuncType, name string) (map[string]bool, map[string]bool) {
 	localDecls := map[string]bool{name: true}
+	if ft != nil {
+		for _, fl := range []*ast.FieldList{ft.Params, ft.Results} {
+			if fl == nil {
+				continue
+			}
+			for _, f := range fl.List {
+				for _, id := range f.Names {
+					if id.Name != "" && id.Name != "_" {
+						localDecls[id.Name] = true
+					}
+				}
+			}
+		}
+	}
 	ast.Inspect(body, func(n ast.Node) bool {
 		if _, isLit := n.(*ast.FuncLit); isLit {
 			return false
@@ -653,7 +1050,7 @@ func (t *translator) launderBodyWrites(file *ast.File, body *ast.BlockStmt, name
 							aliases[id.Name] = true
 							changed = true
 						}
-					} else if len(x.Rhs) == 1 {
+					} else if len(x.Rhs) == 1 && len(x.Lhs) > 0 {
 						// Comma-ok type assertion `b, ok := v.(*Box)` or map lookup.
 						if id, ok := x.Lhs[0].(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
 							aliases[id.Name] = true
@@ -682,6 +1079,77 @@ func (t *translator) launderBodyWrites(file *ast.File, body *ast.BlockStmt, name
 			return true
 		})
 	}
+	return localDecls, aliases
+}
+
+// launderBodyWrites walks body looking for a write through name (or any local
+// alias derived from name via :=, =, var, type assertion, or range), a local
+// closure writing through name that is invoked or escaped during this call,
+// an escape that lets someone else write it, or a call it cannot follow.
+func (t *translator) launderBodyWrites(files []*ast.File, body *ast.BlockStmt, ft *ast.FuncType, name, pkg string, seen map[string]bool, depth int) bool {
+	if body == nil || depth > 8 {
+		return depth > 8
+	}
+	localDecls, aliases := launderCollectAliases(body, ft, name)
+
+	// Track local variables holding closures that write through any alias, so
+	// `fn := func() { b.V = 99 }; fn()` (or `defer fn()`, `run(fn)`) counts as
+	// an immediate write, while an uncalled returned closure stays handled by
+	// closureWritesThrough (T121).
+	writingClosures := map[string]bool{}
+	var isWritingClosure func(ast.Expr) bool
+	isWritingClosure = func(e ast.Expr) bool {
+		switch x := e.(type) {
+		case *ast.FuncLit:
+			for a := range aliases {
+				if t.launderBodyWrites(files, x.Body, x.Type, a, pkg, seen, depth+1) {
+					return true
+				}
+			}
+			return false
+		case *ast.Ident:
+			return writingClosures[x.Name]
+		case *ast.ParenExpr:
+			return isWritingClosure(x.X)
+		}
+		return false
+	}
+	clChanged := true
+	for clChanged {
+		clChanged = false
+		ast.Inspect(body, func(n ast.Node) bool {
+			if n == nil {
+				return false
+			}
+			if _, isLit := n.(*ast.FuncLit); isLit {
+				return false
+			}
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				if len(x.Lhs) == len(x.Rhs) {
+					for i, r := range x.Rhs {
+						if isWritingClosure(r) {
+							if id, ok := x.Lhs[i].(*ast.Ident); ok && id.Name != "_" && !writingClosures[id.Name] {
+								writingClosures[id.Name] = true
+								clChanged = true
+							}
+						}
+					}
+				}
+			case *ast.ValueSpec:
+				for i, r := range x.Values {
+					if i < len(x.Names) && isWritingClosure(r) {
+						id := x.Names[i]
+						if id.Name != "_" && !writingClosures[id.Name] {
+							writingClosures[id.Name] = true
+							clChanged = true
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
 
 	writes := false
 	ast.Inspect(body, func(n ast.Node) bool {
@@ -702,7 +1170,7 @@ func (t *translator) launderBodyWrites(file *ast.File, body *ast.BlockStmt, name
 				}
 			}
 			for _, r := range x.Rhs {
-				if launderAliasOfAny(r, aliases) {
+				if launderAliasOfAny(r, aliases) || isWritingClosure(r) {
 					for _, l := range x.Lhs {
 						switch lv := l.(type) {
 						case *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
@@ -723,15 +1191,38 @@ func (t *translator) launderBodyWrites(file *ast.File, body *ast.BlockStmt, name
 					writes = true
 				}
 			}
+		case *ast.RangeStmt:
+			if x.Tok == token.ASSIGN {
+				for _, e := range []ast.Expr{x.Key, x.Value} {
+					if e != nil && launderRootedAny(e, aliases) {
+						if _, bare := e.(*ast.Ident); !bare {
+							writes = true
+							return false
+						}
+					}
+				}
+			}
 		case *ast.SendStmt:
-			if launderRootedAny(x.Value, aliases) {
+			if launderRootedAny(x.Value, aliases) || isWritingClosure(x.Value) {
 				writes = true
 			}
 		case *ast.FuncLit:
-			return false // a closure body runs later, not during this call (T121)
+			return false // uncalled closure literal: handled via writingClosures or closureWritesThrough (T121)
 		case *ast.CallExpr:
+			// Invoking a local closure variable (fn(), defer fn()) or passing a
+			// writing closure to any callee may execute its write during this call.
+			if isWritingClosure(x.Fun) {
+				writes = true
+				return false
+			}
+			for _, a := range x.Args {
+				if isWritingClosure(a) {
+					writes = true
+					return false
+				}
+			}
 			for a := range aliases {
-				if t.launderCallWrites(file, x, a, pkg, seen, depth) {
+				if t.launderCallWrites(files, x, a, pkg, seen, depth) {
 					writes = true
 					return false
 				}
@@ -744,9 +1235,9 @@ func (t *translator) launderBodyWrites(file *ast.File, body *ast.BlockStmt, name
 
 // launderCallWrites: a call that writes through name, directly (builtins) or
 // in a callee reached with name as an argument or receiver.
-func (t *translator) launderCallWrites(file *ast.File, x *ast.CallExpr, name, pkg string, seen map[string]bool, depth int) bool {
+func (t *translator) launderCallWrites(files []*ast.File, x *ast.CallExpr, name, pkg string, seen map[string]bool, depth int) bool {
 	if lit, ok := x.Fun.(*ast.FuncLit); ok {
-		return t.launderBodyWrites(file, lit.Body, name, pkg, seen, depth+1)
+		return t.launderBodyWrites(files, lit.Body, lit.Type, name, pkg, seen, depth+1)
 	}
 	if id, ok := x.Fun.(*ast.Ident); ok {
 		switch id.Name {
@@ -764,7 +1255,7 @@ func (t *translator) launderCallWrites(file *ast.File, x *ast.CallExpr, name, pk
 			}
 			return false
 		}
-		callee := launderOwnFunc(file, id.Name)
+		callee := launderOwnFunc(files, id.Name)
 		if callee == nil {
 			for _, a := range x.Args {
 				if launderRooted(a, name) {
@@ -773,19 +1264,29 @@ func (t *translator) launderCallWrites(file *ast.File, x *ast.CallExpr, name, pk
 			}
 			return false
 		}
-		idx := launderArgIndex(x.Args, name)
-		if idx < 0 {
-			return false
+		for i, a := range x.Args {
+			if launderRooted(a, name) {
+				if t.launderScanDecl(files, callee, pkg, i, seen, depth) {
+					return true
+				}
+			}
 		}
-		return t.launderScanDecl(file, callee, pkg, idx, seen, depth)
+		return false
 	}
 	if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
 		if launderRooted(sel.X, name) {
-			// A method on name: follow it when it is declared here.
-			if m := launderOwnMethod(file, sel.Sel.Name); m != nil {
-				return t.launderScanDecl(file, m, pkg, 0, seen, depth)
+			// A method on name: check EVERY method of that name declared in
+			// pkg so an unrelated no-op method cannot shadow a writing one.
+			ms := launderOwnMethods(files, sel.Sel.Name)
+			if len(ms) == 0 {
+				return true
 			}
-			return true
+			for _, m := range ms {
+				if t.launderScanDecl(files, m, pkg, -1, seen, depth) {
+					return true
+				}
+			}
+			return false
 		}
 	}
 	for _, a := range x.Args {
@@ -796,19 +1297,19 @@ func (t *translator) launderCallWrites(file *ast.File, x *ast.CallExpr, name, pk
 	return false
 }
 
-// launderScanDecl scans an AST declaration's parameter at idx.
-func (t *translator) launderScanDecl(file *ast.File, fd *ast.FuncDecl, pkg string, idx int, seen map[string]bool, depth int) bool {
-	if fd.Body == nil {
+// launderScanDecl scans an AST declaration's receiver (idx < 0) or parameter at idx.
+func (t *translator) launderScanDecl(files []*ast.File, fd *ast.FuncDecl, pkg string, idx int, seen map[string]bool, depth int) bool {
+	if fd == nil || fd.Body == nil {
 		return true
 	}
-	key := pkg + "|" + fd.Name.Name + "|" + fmt.Sprint(idx)
+	key := fmt.Sprintf("%s|%s.%s|%d", pkg, astRecvName(fd.Recv), fd.Name.Name, idx)
 	if seen[key] || depth > 8 {
 		return true
 	}
 	seen[key] = true
 	var name string
-	if fd.Recv != nil {
-		if idx != 0 || len(fd.Recv.List) == 0 || len(fd.Recv.List[0].Names) == 0 {
+	if fd.Recv != nil && idx < 0 {
+		if len(fd.Recv.List) == 0 || len(fd.Recv.List[0].Names) == 0 {
 			return true
 		}
 		name = fd.Recv.List[0].Names[0].Name
@@ -819,42 +1320,38 @@ func (t *translator) launderScanDecl(file *ast.File, fd *ast.FuncDecl, pkg strin
 			return true
 		}
 	}
-	return t.launderBodyWrites(file, fd.Body, name, pkg, seen, depth+1)
+	return t.launderBodyWrites(files, fd.Body, fd.Type, name, pkg, seen, depth+1)
 }
 
-// launderOwnFunc finds a package-level function by name in file.
-func launderOwnFunc(file *ast.File, name string) *ast.FuncDecl {
-	if file == nil {
-		return nil
-	}
-	for _, d := range file.Decls {
-		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == name {
-			return fd
+// launderOwnFunc finds a package-level function by name across all files of pkg.
+func launderOwnFunc(files []*ast.File, name string) *ast.FuncDecl {
+	for _, file := range files {
+		if file == nil {
+			continue
+		}
+		for _, d := range file.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == name {
+				return fd
+			}
 		}
 	}
 	return nil
 }
 
-// launderOwnMethod finds a method by name (any receiver) in file.
-func launderOwnMethod(file *ast.File, name string) *ast.FuncDecl {
-	if file == nil {
-		return nil
-	}
-	for _, d := range file.Decls {
-		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv != nil && fd.Name.Name == name {
-			return fd
+// launderOwnMethods finds EVERY method by name across all files of pkg.
+func launderOwnMethods(files []*ast.File, name string) []*ast.FuncDecl {
+	var out []*ast.FuncDecl
+	for _, file := range files {
+		if file == nil {
+			continue
+		}
+		for _, d := range file.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv != nil && fd.Name.Name == name {
+				out = append(out, fd)
+			}
 		}
 	}
-	return nil
-}
-
-func launderArgIndex(args []ast.Expr, name string) int {
-	for i, a := range args {
-		if launderRooted(a, name) {
-			return i
-		}
-	}
-	return -1
+	return out
 }
 
 // launderRooted: e reads the object the variable names (through fields,

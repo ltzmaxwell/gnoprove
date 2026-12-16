@@ -36,7 +36,23 @@ func (t *translator) checkCurCall(call *gnolang.CallExpr) {
 	if known && (realm == "" || realm == own) {
 		return // the same realm's crossing function: row 3's plain call
 	}
-	if !isCrossCallExpr(call.Args[0]) && isRealmType(t.ti.at(call.Args[0].GetSpan())) {
+	curIdx := 0
+	if sel, ok := call.Func.(*gnolang.SelectorExpr); ok && t.ti.denotesType(sel.X.GetSpan()) {
+		curIdx = 1 // method expression: Args[0] is the receiver, Args[1] is cur
+	}
+	isBadCur := false
+	if inner, isig := t.multiArg(call); inner != nil {
+		// Multi-return forwarding f(g()): g() cannot be cross(...), so any
+		// realm value forwarded in the cur position is a cur-call.
+		if curIdx < isig.Results().Len() && isRealmType(isig.Results().At(curIdx).Type()) {
+			isBadCur = true
+		}
+	} else if curIdx < len(call.Args) {
+		if !isCrossCallExpr(call.Args[curIdx]) && isRealmType(t.ti.at(call.Args[curIdx].GetSpan())) {
+			isBadCur = true
+		}
+	}
+	if isBadCur {
 		where := realm
 		if !known || where == "" {
 			where = "an unknown realm"
@@ -89,7 +105,11 @@ func (t *translator) curCallee(call *gnolang.CallExpr) (*types.Signature, string
 		}
 		sig, _ = m.Type().(*types.Signature)
 		if sig != nil && sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) {
-			realm, known := t.ifaceRealm(x.X)
+			recvExpr := x.X
+			if t.ti.denotesType(x.X.GetSpan()) && len(call.Args) > 0 {
+				recvExpr = call.Args[0]
+			}
+			realm, known := t.ifaceRealm(recvExpr)
 			return sig, realm, known
 		}
 		realm, known := t.pkgRealm(m.Pkg())
