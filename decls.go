@@ -1824,6 +1824,14 @@ func (t *translator) pureFunc(fd *gnolang.FuncDecl, params, results, contract []
 		t.errorf(fd.GetSpan(), "a pure function returns exactly one value")
 		return
 	}
+	if t.ti != nil {
+		if w := intWidth(t.ti.at(fd.Type.Results[0].Type.GetSpan())); w != "" {
+			if t.pureRetWidth == nil {
+				t.pureRetWidth = map[string]string{}
+			}
+			t.pureRetWidth[name] = w
+		}
+	}
 	if len(fd.Body) != 1 {
 		t.errorf(fd.GetSpan(), "a pure function is a single return statement")
 		return

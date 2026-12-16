@@ -453,6 +453,7 @@ type translator struct {
 	assumePkgPath  map[string]string       // Viper name -> canonical import path required by module binding
 	composeModPath map[string]string       // module name -> COMPOSE-IMPORT path
 	ghostParams    map[string][]types.Type // ghost/pure callable name -> parameter Go types
+	pureRetWidth   map[string]string       // Viper pure function name -> Go int width ("U64", "I8", ...)
 	// The loops currently being translated, innermost last: an opaque call
 	// inside one makes every enclosing loop forget again after it (T235r2 D).
 	loops   []*loopCtx

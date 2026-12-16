@@ -551,6 +551,12 @@ func (t *translator) ghostFunction(src string) string {
 		sc.markResultVar("result")
 	}
 	t.ghostResult[name] = resultType
+	if w := intWidth(resultType); w != "" {
+		if t.pureRetWidth == nil {
+			t.pureRetWidth = map[string]string{}
+		}
+		t.pureRetWidth[ident(name)] = w
+	}
 	if t.ghostParams == nil {
 		t.ghostParams = map[string][]types.Type{}
 	}
@@ -969,6 +975,12 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 				rname = "result"
 				sc = sc.with("result", rt)
 				sc.markResultVar("result")
+				if w := intWidth(rt); w != "" {
+					if t.pureRetWidth == nil {
+						t.pureRetWidth = map[string]string{}
+					}
+					t.pureRetWidth[name] = w
+				}
 			default:
 				// `result` is Viper's own keyword for a function's value, so
 				// a method cannot declare it: the author still writes it.

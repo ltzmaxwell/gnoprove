@@ -45,6 +45,12 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		predByName[pd.name] = pd
 	}
 
+	// Method body unfold counts: if a method body explicitly unfolds a
+	// recursive predicate N times (e.g. `unfold Sneaky(6)`..`unfold Sneaky(0)`),
+	// lift that method's vacuity probe depth so deep contradictions cannot hide
+	// behind the default cap while keeping unrelated methods (like AVL) fast.
+	bodyUnfolds := methodPredUnfoldCounts(vpr, predByName)
+
 	// emit the probe body for the method named, unfolding any required bodied
 	// predicates first (so unsatisfiable concrete instantiations like Lie(0)
 	// or implication-wrapped nested predicates like P() -> (true ==> Q(1))
@@ -52,7 +58,7 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 	body := func(name string, reqLines []string) {
 		out = append(out, "{")
 		if len(predByName) > 0 && len(reqLines) > 0 {
-			for _, u := range reqPredUnfolds(reqLines, predByName) {
+			for _, u := range reqPredUnfoldsWithDepth(reqLines, predByName, bodyUnfolds[name]) {
 				out = append(out, u)
 			}
 		}
@@ -356,9 +362,77 @@ func vacuityProbe(vpr string, pure []string) (string, []probe) {
 		if predIsBranching(pd, predByName) {
 			initBranch = 1
 		}
-		out = append(out, nestedPredUnfolds(pd.body, predByName, visits, seenCalls, &budget, &vwCounter, initBranch, "  ", "")...)
+		out = append(out, nestedPredUnfolds(pd.body, predByName, visits, seenCalls, &budget, &vwCounter, initBranch, "  ", "", nil)...)
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: pd.name + " (predicate)", start: start, assert: len(out) - 1})
+	}
+	// Well-founded base-case probes for recursive predicate SCCs (G-06):
+	// in Viper's iso-recursive separation logic, no recursive predicate (or
+	// mutually-recursive cycle) can ever be finitely folded if replacing all
+	// recursive calls within its SCC by `false` makes every member unsatisfiable.
+	// This catches `Lie(N)` and `Br(N)` for ANY depth N in O(1) unfolds while
+	// passing legitimate recursive predicates with a base case (e.g. AVL `Mem`).
+	for sccIdx, scc := range recursivePredSCCs(bodiedPreds, predByName) {
+		sccSet := map[string]bool{}
+		for _, pn := range scc {
+			sccSet[pn] = true
+		}
+		nonSCCPreds := map[string]bodiedPred{}
+		for k, v := range predByName {
+			if !sccSet[k] {
+				nonSCCPreds[k] = v
+			}
+		}
+		if len(scc) == 1 {
+			pd := predByName[scc[0]]
+			baseBody := replaceSCCPredCallsWithFalse(pd.body, sccSet)
+			start = len(out) + 1
+			out = append(out, "method "+pd.name+"__vprobe_wf"+pd.params)
+			out = append(out, "  requires "+baseBody)
+			out = append(out, "{")
+			if len(nonSCCPreds) > 0 {
+				budget := vacUnfoldBudget
+				vwCounter := 0
+				out = append(out, nestedPredUnfolds(baseBody, nonSCCPreds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "  ", "", nil)...)
+			}
+			out = append(out, "  assert false", "}")
+			probes = append(probes, probe{name: pd.name + " (well-founded base case)", start: start, assert: len(out) - 1})
+			continue
+		}
+		// Mutually-recursive SCC: well-founded iff at least one member has a
+		// satisfiable base case. Branch on a free choice variable across members.
+		probeName := fmt.Sprintf("vp_scc_%d__vprobe_wf", sccIdx)
+		start = len(out) + 1
+		out = append(out, fmt.Sprintf("method %s(vp_scc_choice: Int)", probeName))
+		out = append(out, "{")
+		for idx, pn := range scc {
+			pd := predByName[pn]
+			cond := fmt.Sprintf("if (vp_scc_choice == %d) {", idx)
+			if idx > 0 {
+				cond = fmt.Sprintf("} else if (vp_scc_choice == %d) {", idx)
+			}
+			out = append(out, "  "+cond)
+			var freshNames []string
+			paramDecls := parseParamNameTypes(pd.params)
+			for pi, pt := range paramDecls {
+				fn := fmt.Sprintf("vp_scc_%d_%d_%s", idx, pi, pt[0])
+				freshNames = append(freshNames, fn)
+				out = append(out, fmt.Sprintf("    var %s: %s", fn, pt[1]))
+			}
+			baseBody := replaceSCCPredCallsWithFalse(pd.body, sccSet)
+			if len(freshNames) == len(pd.paramNames) && len(freshNames) > 0 {
+				baseBody = substViperVars(baseBody, pd.paramNames, freshNames)
+			}
+			out = append(out, "    inhale "+baseBody)
+			if len(nonSCCPreds) > 0 {
+				budget := vacUnfoldBudget
+				vwCounter := 0
+				out = append(out, nestedPredUnfolds(baseBody, nonSCCPreds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "    ", "", nil)...)
+			}
+		}
+		out = append(out, "  } else {", "    assume false", "  }")
+		out = append(out, "  assert false", "}")
+		probes = append(probes, probe{name: strings.Join(scc, "/") + " (well-founded base case)", start: start, assert: len(out) - 1})
 	}
 	return strings.Join(out, "\n"), probes
 }
@@ -401,6 +475,10 @@ func normPredCallKey(name string, args []string) string {
 }
 
 func clausePredUnfolds(lines []string, kw string, preds map[string]bodiedPred) []string {
+	return clausePredUnfoldsWithDepth(lines, kw, preds, nil)
+}
+
+func clausePredUnfoldsWithDepth(lines []string, kw string, preds map[string]bodiedPred, extraDepth map[string]int) []string {
 	var exprs []string
 	var cur strings.Builder
 	flush := func() {
@@ -428,9 +506,20 @@ func clausePredUnfolds(lines []string, kw string, preds map[string]bodiedPred) [
 	flush()
 	var out []string
 	budget := vacUnfoldBudget
+	for _, d := range extraDepth {
+		if d > vacMaxLinearDepth {
+			if d > 64 {
+				d = 64
+			}
+			budget += d
+		}
+	}
+	if budget > 128 {
+		budget = 128
+	}
 	vwCounter := 0
 	for _, e := range exprs {
-		out = append(out, nestedPredUnfolds(e, preds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "  ", "")...)
+		out = append(out, nestedPredUnfolds(e, preds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "  ", "", extraDepth)...)
 	}
 	return out
 }
@@ -438,7 +527,11 @@ func clausePredUnfolds(lines []string, kw string, preds map[string]bodiedPred) [
 // reqPredUnfolds extracts top-level `requires` expressions and produces unfold
 // statements for any bodied predicate instances they grant.
 func reqPredUnfolds(reqLines []string, preds map[string]bodiedPred) []string {
-	return clausePredUnfolds(reqLines, "requires", preds)
+	return clausePredUnfoldsWithDepth(reqLines, "requires", preds, nil)
+}
+
+func reqPredUnfoldsWithDepth(reqLines []string, preds map[string]bodiedPred, extraDepth map[string]int) []string {
+	return clausePredUnfoldsWithDepth(reqLines, "requires", preds, extraDepth)
 }
 
 // ensPredUnfolds extracts top-level `ensures` expressions and produces unfold
@@ -698,7 +791,7 @@ func extractQuantWitness(name, typ, cond string, boundSet map[string]bool) (stri
 // (and an existential fallback in the `else` branch so permission is consumed
 // for at most one index per path). Returns nil when rhs contains no bodied
 // predicate calls (e.g., slice/array `accAll` quantifiers).
-func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, branchDepth int, indent, outerPerm string) []string {
+func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, branchDepth int, indent, outerPerm string, extraDepth map[string]int) []string {
 	rest := strings.TrimSpace(strings.TrimPrefix(c, "forall "))
 	sep := strings.Index(rest, "::")
 	if sep < 0 {
@@ -781,7 +874,7 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 			innerIndent = exIndent
 		}
 		exRhs := substViperVars(rhs, binderNames, wVars)
-		exInner := nestedPredUnfolds(exRhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, innerIndent, outerPerm)
+		exInner := nestedPredUnfolds(exRhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, innerIndent, outerPerm, extraDepth)
 		if len(exInner) == 0 {
 			return nil
 		}
@@ -810,7 +903,7 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 		if cond != "" {
 			innerIndent = indent + "  "
 		}
-		inner := nestedPredUnfolds(subRhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, innerIndent, outerPerm)
+		inner := nestedPredUnfolds(subRhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, innerIndent, outerPerm, extraDepth)
 		if len(inner) == 0 {
 			return nil
 		}
@@ -837,8 +930,9 @@ func unfoldQuantifiedPred(c string, preds map[string]bodiedPred, visits map[stri
 // for bodied predicate calls in body, recursing into Q's body up to a bounded
 // per-predicate depth so recursive predicates like `R(1) -> R(0) -> false` are
 // caught (V-01, V-02) while guaranteeing termination and bounded probe size.
-func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, branchDepth int, indent, outerPerm string) []string {
-	if strings.TrimSpace(body) == "" || *budget <= 0 {
+func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[string]int, seenCalls map[string]bool, budget *int, vwCounter *int, branchDepth int, indent, outerPerm string, extraDepth map[string]int) []string {
+	body = stripOuterViperParens(body)
+	if body == "" || *budget <= 0 {
 		return nil
 	}
 	// Run guarded/quantified sibling conjuncts before bare unconditional unfolds
@@ -860,6 +954,7 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 	ordered := append(guardedConjs, directConjs...)
 
 	var out []string
+	spineFollowed := map[string]bool{}
 	for _, c := range ordered {
 		if *budget <= 0 {
 			break
@@ -868,7 +963,7 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 			continue
 		}
 		if strings.HasPrefix(c, "forall ") {
-			out = append(out, unfoldQuantifiedPred(c, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent, outerPerm)...)
+			out = append(out, unfoldQuantifiedPred(c, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent, outerPerm, extraDepth)...)
 			continue
 		}
 		if len(splitClauseAt(c, "||")) > 1 {
@@ -879,7 +974,7 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 			cond := strings.TrimSpace(imp[0])
 			rhs := strings.TrimSpace(strings.Join(imp[1:], " ==> "))
 			if cond != "" && !strings.HasPrefix(cond, "forall ") && !strings.HasPrefix(cond, "exists ") && !isImpureViperCond(cond) {
-				inner := nestedPredUnfolds(rhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm)
+				inner := nestedPredUnfolds(rhs, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm, extraDepth)
 				if len(inner) > 0 {
 					out = append(out, indent+"if ("+cond+") {")
 					out = append(out, inner...)
@@ -891,8 +986,8 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 		// Ternary `cond ? thenBr : elseBr`: emit `if (cond) { ... } else { ... }`.
 		if cond, thenBr, elseBr, ok := splitTopTernary(c); ok {
 			if cond != "" && !strings.HasPrefix(cond, "forall ") && !strings.HasPrefix(cond, "exists ") && !isImpureViperCond(cond) {
-				tIn := nestedPredUnfolds(thenBr, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm)
-				eIn := nestedPredUnfolds(elseBr, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm)
+				tIn := nestedPredUnfolds(thenBr, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm, extraDepth)
+				eIn := nestedPredUnfolds(elseBr, preds, visits, seenCalls, budget, vwCounter, branchDepth, indent+"  ", outerPerm, extraDepth)
 				if len(tIn) > 0 || len(eIn) > 0 {
 					out = append(out, indent+"if ("+cond+") {")
 					out = append(out, tIn...)
@@ -926,7 +1021,17 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 		}
 		qName := m[1]
 		qPred, ok := preds[qName]
-		if !ok || visits[qName] >= vacMaxLinearDepth {
+		if !ok {
+			continue
+		}
+		maxLin := vacMaxLinearDepth
+		if d := extraDepth[qName]; d > maxLin {
+			if d > 64 {
+				d = 64
+			}
+			maxLin = d
+		}
+		if visits[qName] >= maxLin {
 			continue
 		}
 		argsRaw := strings.TrimSpace(callText[len(m[0]) : len(callText)-1])
@@ -946,9 +1051,18 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 			out = append(out, fmt.Sprintf("%sunfold acc(%s)", indent, callText))
 		}
 		// Substitute Q's formals with call arguments and recurse unless a
-		// branching predicate has already hit vacMaxBranchDepth.
+		// branching predicate has already hit vacMaxBranchDepth. When a method
+		// body explicitly unfolds a constant-int-indexed branching predicate
+		// deeper than vacMaxBranchDepth (e.g. BrSneaky(2)->BrSneaky(1)->BrSneaky(0)),
+		// follow only the first child spine (linear O(d), never exponential).
 		branching := predIsBranching(qPred, preds)
-		if !branching || branchDepth < vacMaxBranchDepth {
+		singleSpine := branching && branchDepth >= vacMaxBranchDepth &&
+			extraDepth[qName] > vacMaxBranchDepth && !spineFollowed[qName] &&
+			visits[qName] < min(extraDepth[qName], 16) && allConstIntArgs(args)
+		if !branching || branchDepth < vacMaxBranchDepth || singleSpine {
+			if singleSpine {
+				spineFollowed[qName] = true
+			}
 			nextBranch := branchDepth
 			if branching {
 				nextBranch++
@@ -956,10 +1070,239 @@ func nestedPredUnfolds(body string, preds map[string]bodiedPred, visits map[stri
 			subBody := substViperVars(qPred.body, qPred.paramNames, args)
 			visits[qName]++
 			seenCalls[callKey] = true
-			out = append(out, nestedPredUnfolds(subBody, preds, visits, seenCalls, budget, vwCounter, nextBranch, indent, effPerm)...)
+			out = append(out, nestedPredUnfolds(subBody, preds, visits, seenCalls, budget, vwCounter, nextBranch, indent, effPerm, extraDepth)...)
 			delete(seenCalls, callKey)
 			visits[qName]--
 		}
+	}
+	return out
+}
+
+// allConstIntArgs reports whether every Viper argument expression consists
+// purely of integer arithmetic over numeric literals (no heap/variable refs).
+func allConstIntArgs(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	for _, a := range args {
+		s := strings.TrimSpace(a)
+		if s == "" {
+			return false
+		}
+		hasDigit := false
+		for i := 0; i < len(s); i++ {
+			c := s[i]
+			switch {
+			case c >= '0' && c <= '9':
+				hasDigit = true
+			case c == ' ' || c == '\t' || c == '(' || c == ')' || c == '+' || c == '-' || c == '*' || c == '/':
+			default:
+				return false
+			}
+		}
+		if !hasDigit {
+			return false
+		}
+	}
+	return true
+}
+
+// methodPredUnfoldCounts counts explicit `unfold [acc(]P(...)[)]` statements
+// per Viper method body so vacuity probes can match explicit deep unfold chains.
+func methodPredUnfoldCounts(vpr string, preds map[string]bodiedPred) map[string]map[string]int {
+	if len(preds) == 0 {
+		return nil
+	}
+	reUnf := regexp.MustCompile(`\bunfold\s+(?:acc\s*\(\s*)?([A-Za-z_$][\w$]*)\s*\(`)
+	out := map[string]map[string]int{}
+	cur := ""
+	depth := 0
+	inBody := false
+	inComment := false
+	for _, line := range strings.Split(vpr, "\n") {
+		if !inBody {
+			if strings.HasPrefix(line, "method ") {
+				cur = probeMethodName(line)
+			} else if cur != "" && line == "{" {
+				inBody, depth = true, 1
+			} else if startsDeclaration(line) && line != "" {
+				cur = ""
+			}
+			continue
+		}
+		clean := stripComment(line, &inComment)
+		for _, m := range reUnf.FindAllStringSubmatch(clean, -1) {
+			if _, ok := preds[m[1]]; ok {
+				if out[cur] == nil {
+					out[cur] = map[string]int{}
+				}
+				out[cur][m[1]]++
+			}
+		}
+		if scanBraces(clean, &depth) {
+			inBody, cur = false, ""
+		}
+	}
+	return out
+}
+
+// recursivePredSCCs computes all recursive strongly connected components
+// (cycles of length >= 1) among bodiedPreds using Tarjan's algorithm.
+func recursivePredSCCs(bodied []bodiedPred, predByName map[string]bodiedPred) [][]string {
+	if len(bodied) == 0 {
+		return nil
+	}
+	adj := map[string][]string{}
+	for _, pd := range bodied {
+		seen := map[string]bool{}
+		for _, m := range reCall.FindAllStringSubmatchIndex(pd.body, -1) {
+			if m[2] > 0 && (pd.body[m[2]-1] == '.' || isWordByte(pd.body[m[2]-1])) {
+				continue
+			}
+			target := pd.body[m[2]:m[3]]
+			if _, ok := predByName[target]; ok && !seen[target] {
+				seen[target] = true
+				adj[pd.name] = append(adj[pd.name], target)
+			}
+		}
+		sort.Strings(adj[pd.name])
+	}
+	var names []string
+	for _, pd := range bodied {
+		names = append(names, pd.name)
+	}
+	sort.Strings(names)
+
+	index := 0
+	idxMap := map[string]int{}
+	low := map[string]int{}
+	onStack := map[string]bool{}
+	var stack []string
+	var sccs [][]string
+	var strongConnect func(v string)
+	strongConnect = func(v string) {
+		index++
+		idxMap[v] = index
+		low[v] = index
+		stack = append(stack, v)
+		onStack[v] = true
+		for _, w := range adj[v] {
+			if idxMap[w] == 0 {
+				strongConnect(w)
+				if low[w] < low[v] {
+					low[v] = low[w]
+				}
+			} else if onStack[w] && idxMap[w] < low[v] {
+				low[v] = idxMap[w]
+			}
+		}
+		if low[v] == idxMap[v] {
+			var comp []string
+			for {
+				w := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				onStack[w] = false
+				comp = append(comp, w)
+				if w == v {
+					break
+				}
+			}
+			sort.Strings(comp)
+			isRec := len(comp) > 1
+			if !isRec && len(comp) == 1 {
+				for _, w := range adj[comp[0]] {
+					if w == comp[0] {
+						isRec = true
+						break
+					}
+				}
+			}
+			if isRec {
+				sccs = append(sccs, comp)
+			}
+		}
+	}
+	for _, n := range names {
+		if idxMap[n] == 0 {
+			strongConnect(n)
+		}
+	}
+	sort.Slice(sccs, func(i, j int) bool { return sccs[i][0] < sccs[j][0] })
+	return sccs
+}
+
+// replaceSCCPredCallsWithFalse rewrites positive predicate applications to any
+// predicate in sccSet (`acc(Q(...)[, perm])` or bare `Q(...)`, not preceded by
+// `unfolding`) into `false` so the remaining formula characterizes the
+// predicate's non-recursive base case.
+func replaceSCCPredCallsWithFalse(body string, sccSet map[string]bool) string {
+	var b strings.Builder
+	for i := 0; i < len(body); {
+		// Check `acc(Q(...)[, perm])`
+		if strings.HasPrefix(body[i:], "acc(") && (i == 0 || !isWordByte(body[i-1])) {
+			end := parenClose(body, i+3)
+			if end > i+3 {
+				prefix := strings.TrimRight(body[:i], " \t(")
+				isUnfolding := strings.HasSuffix(prefix, "unfolding") &&
+					(len(prefix) == len("unfolding") || !isWordByte(prefix[len(prefix)-len("unfolding")-1]))
+				if !isUnfolding {
+					inner := strings.TrimSpace(body[i+4 : end])
+					if m := callHeadRe.FindStringSubmatch(inner); m != nil && sccSet[m[1]] {
+						b.WriteString("false")
+						i = end + 1
+						continue
+					}
+				}
+			}
+		}
+		// Check bare `Q(...)`
+		if isWordByte(body[i]) && (i == 0 || (!isWordByte(body[i-1]) && body[i-1] != '.')) {
+			j := i
+			for j < len(body) && isWordByte(body[j]) {
+				j++
+			}
+			word := body[i:j]
+			if sccSet[word] {
+				k := j
+				for k < len(body) && (body[k] == ' ' || body[k] == '\t') {
+					k++
+				}
+				if k < len(body) && body[k] == '(' {
+					end := parenClose(body, k)
+					prefix := strings.TrimRight(body[:i], " \t(")
+					isUnfolding := strings.HasSuffix(prefix, "unfolding") &&
+						(len(prefix) == len("unfolding") || !isWordByte(prefix[len(prefix)-len("unfolding")-1]))
+					if end > k && !isUnfolding {
+						b.WriteString("false")
+						i = end + 1
+						continue
+					}
+				}
+			}
+			b.WriteString(word)
+			i = j
+			continue
+		}
+		b.WriteByte(body[i])
+		i++
+	}
+	return b.String()
+}
+
+func parseParamNameTypes(params string) [][2]string {
+	s := strings.TrimSpace(params)
+	s = strings.TrimPrefix(s, "(")
+	s = strings.TrimSuffix(s, ")")
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	var out [][2]string
+	for _, p := range splitViperList(s) {
+		n, ty, ok := strings.Cut(p, ":")
+		if !ok {
+			continue
+		}
+		out = append(out, [2]string{strings.TrimSpace(n), strings.TrimSpace(ty)})
 	}
 	return out
 }
@@ -2110,6 +2453,10 @@ func (p probe) rejected(failed map[int]bool) bool {
 // body is cut at its npc_entry snapshot, so its entry inhales stay, and
 // `assert !npc_entry` ends it; other methods are dropped. A verified probe is vacuous.
 func npifProbe(vpr string, conds map[string]string, globals []string) (string, []probe) {
+	return npifProbeWithFacts(vpr, conds, globals, nil)
+}
+
+func npifProbeWithFacts(vpr string, conds map[string]string, globals []string, extraFacts map[string][]string) (string, []probe) {
 	var out []string
 	var probes []probe
 	const (
@@ -2147,6 +2494,7 @@ func npifProbe(vpr string, conds map[string]string, globals []string) (string, [
 			if strings.HasPrefix(line, snap) {
 				out = append(out, line)
 				out = append(out, facts[name]...)
+				out = append(out, extraFacts[name]...)
 				out = append(out, globals...)
 				out = append(out, "  assert !"+npcVar)
 				probes = append(probes, probe{name: name, start: start, assert: len(out)})
@@ -2196,16 +2544,25 @@ var npifFactRe = regexp.MustCompile(`^\s*inhale (in[A-Z]\w*)\((.*)\)\s*$`)
 var npifGlobRe = regexp.MustCompile(`^glob_[\w$]*\(\)$`)
 
 // npifEntryFacts are the type-range inhales hoisted to the cut: F's on terms C
-// reads, and every global's in the file, since C may read one through a pure
-// call. A field's is guarded by perm, as the entry inhales are.
+// reads, F's parameter bounds unconditionally (since C may pass a parameter to
+// a pure function), and every global's in the file. A field's is guarded by
+// perm, as the entry inhales are.
 func npifEntryFacts(vpr string, conds map[string]string) map[string][]string {
 	inhales, bodies := map[string][]string{}, map[string]string{}
+	methodParams := map[string]map[string]bool{}
 	var globals []string
 	cur, fn := "", ""
 	for _, line := range strings.Split(vpr, "\n") {
 		switch {
 		case strings.HasPrefix(line, "method "):
 			cur, fn = probeMethodName(line), ""
+			if _, pnames, _, ok := parseViperMethodSig(line); ok {
+				pm := map[string]bool{}
+				for _, pn := range pnames {
+					pm[pn] = true
+				}
+				methodParams[cur] = pm
+			}
 		case strings.HasPrefix(line, "function npif_"):
 			cur, fn = "", strings.TrimPrefix(probeMethodName("method "+strings.TrimPrefix(line, "function ")), "npif_")
 		case startsDeclaration(line) && line != "":
@@ -2227,7 +2584,8 @@ func npifEntryFacts(vpr string, conds map[string]string) map[string][]string {
 		for _, f := range append(inhales[name], globals...) {
 			pred, term, _ := strings.Cut(f, "\x00")
 			re := regexp.MustCompile(`(^|[^\w$.])` + regexp.QuoteMeta(term) + `($|[^\w$(])`)
-			if seen[f] || !(re.MatchString(bodies[name]) || npifGlobRe.MatchString(term)) {
+			isParam := methodParams[name][term]
+			if seen[f] || !(isParam || re.MatchString(bodies[name]) || npifGlobRe.MatchString(term)) {
 				continue
 			}
 			seen[f] = true
@@ -2239,6 +2597,326 @@ func npifEntryFacts(vpr string, conds map[string]string) map[string][]string {
 		}
 	}
 	return out
+}
+
+// npifSizedFacts synthesizes sized-integer range inhales for `nopanic if`
+// vacuity probes (G-07):
+//  1. Every sized-integer struct field path framed by `acc(path.Field, ...)` in
+//     the method's `requires` (e.g. `p.Outer_inner.Inner_u`), guarded by the
+//     full permission chain so nested pointers are always well-formed.
+//  2. Every call `fn(args)` inside `npif_<Method>` to a pure function returning
+//     a sized integer type (e.g. `getU(p)` returning `uint64`), guarded by
+//     `fn`'s own substituted preconditions (with `acc(...)` rewritten to
+//     `perm(...) > none`).
+func (t *translator) npifSizedFacts(vpr string, conds map[string]string) map[string][]string {
+	if len(conds) == 0 {
+		return nil
+	}
+	heapFields := declaredViperHeapFields(vpr)
+	fieldWidths := t.sizedHeapFieldWidths(vpr)
+	pureReqs := parseViperPureReqs(vpr)
+
+	methodReqs := map[string][]string{}
+	npifBodies := map[string]string{}
+	curMethod, curNpif := "", ""
+	inReq := false
+	for _, line := range strings.Split(vpr, "\n") {
+		switch {
+		case strings.HasPrefix(line, "method "):
+			curMethod, curNpif, inReq = probeMethodName(line), "", false
+		case strings.HasPrefix(line, "function npif_"):
+			curMethod, inReq = "", false
+			curNpif = strings.TrimPrefix(probeMethodName("method "+strings.TrimPrefix(line, "function ")), "npif_")
+		case line == "{" && curMethod != "":
+			curMethod, inReq = "", false
+		case startsDeclaration(line) && line != "":
+			curMethod, curNpif, inReq = "", "", false
+		case curMethod != "":
+			if clauseStarts(line, "requires") {
+				inReq = true
+				methodReqs[curMethod] = append(methodReqs[curMethod], strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "requires")))
+			} else if clauseStarts(line, "ensures") || clauseStarts(line, "decreases") || clauseStarts(line, "returns") {
+				inReq = false
+			} else if inReq {
+				methodReqs[curMethod] = append(methodReqs[curMethod], strings.TrimSpace(line))
+			}
+		case curNpif != "" && !clauseStarts(line, "requires"):
+			npifBodies[curNpif] += line + "\n"
+		}
+	}
+
+	out := map[string][]string{}
+	for name := range conds {
+		seen := map[string]bool{}
+		addFact := func(s string) {
+			if s != "" && !seen[s] {
+				seen[s] = true
+				out[name] = append(out[name], "  inhale "+s)
+			}
+		}
+		// 1. Sized struct fields framed in `requires`.
+		if len(fieldWidths) > 0 {
+			reqText := strings.Join(methodReqs[name], " ")
+			for _, loc := range extractAccFieldPaths(reqText) {
+				dot := strings.LastIndexByte(loc, '.')
+				if dot <= 0 {
+					continue
+				}
+				fname := strings.TrimSpace(loc[dot+1:])
+				w := fieldWidths[fname]
+				if w == "" {
+					continue
+				}
+				guard := viperChainPermGuard(loc, heapFields)
+				if guard != "" {
+					addFact(fmt.Sprintf("(%s) ==> in%s(%s)", guard, w, loc))
+				}
+			}
+		}
+		// 2. Pure functions returning a sized integer called in npif_<name>.
+		if len(t.pureRetWidth) > 0 && npifBodies[name] != "" {
+			bodyStr := npifBodies[name]
+			for _, cm := range reCall.FindAllStringSubmatchIndex(bodyStr, -1) {
+				if cm[2] > 0 && (bodyStr[cm[2]-1] == '.' || isWordByte(bodyStr[cm[2]-1])) {
+					continue
+				}
+				fn := bodyStr[cm[2]:cm[3]]
+				w := t.pureRetWidth[fn]
+				if w == "" {
+					continue
+				}
+				end := parenClose(bodyStr, cm[1]-1)
+				if end <= cm[1]-1 {
+					continue
+				}
+				callExpr := bodyStr[cm[2] : end+1]
+				argsRaw := strings.TrimSpace(bodyStr[cm[1]:end])
+				args := splitViperList(argsRaw)
+				if argsRaw == "" {
+					args = nil
+				}
+				pr, hasPr := pureReqs[fn]
+				if hasPr && len(pr.params) == len(args) && len(pr.reqs) > 0 {
+					var guards []string
+					for _, rq := range pr.reqs {
+						sub := substViperVars(rq, pr.params, args)
+						g := accToPermGuard(sub, heapFields)
+						if g != "" {
+							guards = append(guards, "("+g+")")
+						}
+					}
+					if len(guards) > 0 {
+						addFact(fmt.Sprintf("(%s) ==> in%s(%s)", strings.Join(guards, " && "), w, callExpr))
+					} else {
+						addFact(fmt.Sprintf("in%s(%s)", w, callExpr))
+					}
+				} else if !hasPr || len(pr.reqs) == 0 {
+					addFact(fmt.Sprintf("in%s(%s)", w, callExpr))
+				}
+			}
+		}
+	}
+	return out
+}
+
+func declaredViperHeapFields(vpr string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range reField.FindAllStringSubmatch(vpr, -1) {
+		out[m[1]] = true
+	}
+	return out
+}
+
+// sizedHeapFieldWidths maps declared Viper `field <F>: Int` names to their Go
+// sized-integer width ("U64", "I8", ...) using the translator's struct table.
+func (t *translator) sizedHeapFieldWidths(vpr string) map[string]string {
+	intFields := map[string]bool{}
+	reIntField := regexp.MustCompile(`(?m)^\s*field\s+([\w$]+)\s*:\s*Int\b`)
+	for _, m := range reIntField.FindAllStringSubmatch(vpr, -1) {
+		intFields[m[1]] = true
+	}
+	if len(intFields) == 0 {
+		return nil
+	}
+	out := map[string]string{}
+	recordStruct := func(prefix string, typ types.Type) {
+		if typ == nil || prefix == "" {
+			return
+		}
+		st, ok := nonNilRaw(typ).Underlying().(*types.Struct)
+		if !ok {
+			return
+		}
+		for i := 0; i < st.NumFields(); i++ {
+			f := st.Field(i)
+			vf := prefix + "_" + f.Name()
+			if intFields[vf] {
+				if w := intWidth(f.Type()); w != "" {
+					out[vf] = w
+				}
+			}
+		}
+	}
+	for key, typ := range t.structType {
+		recordStruct(key, typ)
+	}
+	if t.ti != nil && t.ti.pkg != nil {
+		for _, name := range t.ti.pkg.Scope().Names() {
+			if tn, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName); ok {
+				recordStruct(t.qualName(tn), tn.Type())
+				recordStruct(name, tn.Type())
+			}
+		}
+	}
+	return out
+}
+
+type viperPureReq struct {
+	params []string
+	reqs   []string
+}
+
+func parseViperPureReqs(vpr string) map[string]viperPureReq {
+	out := map[string]viperPureReq{}
+	src := reComment.ReplaceAllString(vpr, "")
+	lines := strings.Split(src, "\n")
+	reFn := regexp.MustCompile(`^function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)`)
+	for i := 0; i < len(lines); i++ {
+		m := reFn.FindStringSubmatch(lines[i])
+		if m == nil {
+			continue
+		}
+		name := m[1]
+		var pnames []string
+		for _, pt := range parseParamNameTypes("(" + m[2] + ")") {
+			pnames = append(pnames, pt[0])
+		}
+		var reqs []string
+		inReq := false
+		for j := i + 1; j < len(lines); j++ {
+			ln := lines[j]
+			tr := strings.TrimSpace(ln)
+			if tr == "" {
+				continue
+			}
+			if strings.HasPrefix(tr, "{") {
+				break
+			}
+			if len(ln) > 0 && ln[0] != ' ' && ln[0] != '\t' {
+				break
+			}
+			if strings.HasPrefix(tr, "requires ") {
+				inReq = true
+				reqs = append(reqs, strings.TrimSpace(strings.TrimPrefix(tr, "requires ")))
+			} else if strings.HasPrefix(tr, "ensures ") || strings.HasPrefix(tr, "decreases") {
+				inReq = false
+			} else if inReq && len(reqs) > 0 {
+				reqs[len(reqs)-1] += " " + tr
+			}
+		}
+		out[name] = viperPureReq{params: pnames, reqs: reqs}
+	}
+	return out
+}
+
+// extractAccFieldPaths returns field-location arguments (containing `.`) from
+// `acc(loc[, perm])` occurrences in text.
+func extractAccFieldPaths(text string) []string {
+	var out []string
+	for i := 0; i < len(text); {
+		idx := strings.Index(text[i:], "acc(")
+		if idx < 0 {
+			break
+		}
+		pos := i + idx
+		if pos > 0 && isWordByte(text[pos-1]) {
+			i = pos + 4
+			continue
+		}
+		end := parenClose(text, pos+3)
+		if end <= pos+3 {
+			i = pos + 4
+			continue
+		}
+		inner := strings.TrimSpace(text[pos+4 : end])
+		parts := splitClauseAt(inner, ",")
+		if len(parts) >= 1 {
+			loc := strings.TrimSpace(parts[0])
+			if strings.Contains(loc, ".") && !strings.ContainsAny(loc, " \t") {
+				out = append(out, loc)
+			}
+		}
+		i = end + 1
+	}
+	return out
+}
+
+// viperChainPermGuard builds `perm(p.f1) > none && perm(p.f1.f2) > none` for a
+// field chain `p.f1.f2` so dereferencing every declared heap field along the
+// path is guaranteed well-formed in Viper.
+func viperChainPermGuard(loc string, heapFields map[string]bool) string {
+	var segs []string
+	start := 0
+	depth := 0
+	for i := 0; i < len(loc); i++ {
+		switch loc[i] {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case '.':
+			if depth == 0 {
+				segs = append(segs, loc[start:i])
+				start = i + 1
+			}
+		}
+	}
+	segs = append(segs, loc[start:])
+	if len(segs) < 2 {
+		return ""
+	}
+	var checks []string
+	prefix := segs[0]
+	for i := 1; i < len(segs); i++ {
+		prefix = prefix + "." + segs[i]
+		if heapFields[segs[i]] {
+			checks = append(checks, fmt.Sprintf("perm(%s) > none", prefix))
+		}
+	}
+	return strings.Join(checks, " && ")
+}
+
+// accToPermGuard rewrites `acc(target[, perm])` inside a pure function's
+// substituted precondition into well-formed `perm(target) > none` checks.
+func accToPermGuard(expr string, heapFields map[string]bool) string {
+	var b strings.Builder
+	for i := 0; i < len(expr); {
+		if strings.HasPrefix(expr[i:], "acc(") && (i == 0 || !isWordByte(expr[i-1])) {
+			end := parenClose(expr, i+3)
+			if end > i+3 {
+				prefix := strings.TrimRight(expr[:i], " \t(")
+				isUnf := strings.HasSuffix(prefix, "unfolding") &&
+					(len(prefix) == len("unfolding") || !isWordByte(prefix[len(prefix)-len("unfolding")-1]))
+				if !isUnf {
+					inner := strings.TrimSpace(expr[i+4 : end])
+					parts := splitClauseAt(inner, ",")
+					if len(parts) >= 1 {
+						target := strings.TrimSpace(parts[0])
+						if cg := viperChainPermGuard(target, heapFields); cg != "" {
+							b.WriteString("(" + cg + ")")
+						} else {
+							b.WriteString("perm(" + target + ") > none")
+						}
+						i = end + 1
+						continue
+					}
+				}
+			}
+		}
+		b.WriteByte(expr[i])
+		i++
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // npifGlobalFacts is the range of every sized-int package variable, from its
@@ -2270,7 +2948,7 @@ func (t *translator) npifGlobalFacts(vpr string) []string {
 // npifVacuity runs the npif probe and marks each vacuous F on t, returning
 // the Viper names it marked; a non-empty why says the run cannot be read.
 func npifVacuity(t *translator, target, z3dir, vpr string) (vacuous []string, n int, why string) {
-	text, probes := npifProbe(vpr, t.nopanicCond, t.npifGlobalFacts(vpr))
+	text, probes := npifProbeWithFacts(vpr, t.nopanicCond, t.npifGlobalFacts(vpr), t.npifSizedFacts(vpr, t.nopanicCond))
 	// a global's width may be one the file never used, so the prelude lacks it
 	for _, w := range intWidths {
 		if strings.Contains(text, "in"+w+"(") && !strings.Contains(text, "function in"+w+"(") {
