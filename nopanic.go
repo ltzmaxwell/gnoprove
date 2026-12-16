@@ -1911,8 +1911,9 @@ func (t *translator) nopanicSmokeVerified(target, z3dir, vpr string) bool {
 	}
 	path := strings.TrimSuffix(target, ".vpr") + ".smoke.vpr"
 	text := vpr + "\nmethod __nopanic_smoke() {\n  assert false\n}\n"
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		return false
+	if err := writeVpr(path, []byte(text)); err != nil {
+		fmt.Fprintf(os.Stderr, "gnoprove: %v\n", err)
+		return true // unchecked, so claim nothing
 	}
 	defer os.Remove(path)
 	return backendVerified(backendRun(path, z3dir))

@@ -1044,7 +1044,7 @@ func npifVacuity(t *translator, target, z3dir, vpr string) (vacuous []string, n 
 		return nil, 0, ""
 	}
 	path := strings.TrimSuffix(target, ".vpr") + ".npif.vpr"
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+	if err := writeVpr(path, []byte(text)); err != nil {
 		return nil, len(probes), err.Error()
 	}
 	vac, unread, why := vacuityVerdict(backendOutput(path, z3dir), probes, nil)
