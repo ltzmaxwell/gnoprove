@@ -96,3 +96,16 @@ func TestWrappedFileClause(t *testing.T) {
 		t.Errorf("the invariant's second line is lost: %v", refused)
 	}
 }
+
+// TestForEachGrantsNothing: a for each over a slice adds no share of its
+// elements, which beside ownsAll only an empty slice could satisfy.
+func TestForEachGrantsNothing(t *testing.T) {
+	got, refused := translateSrc(t, "package p\n\n// @ requires ownsAll(xs)\n// @ requires for each i, x in xs: x >= 0\n// @ ensures ownsAll(xs) && result >= 0\nfunc F(xs []int) int { return 0 }\n")
+	if len(refused) > 0 {
+		t.Fatal(refused)
+	}
+	m := got[strings.Index(got, "method F("):]
+	if n := strings.Count(m[:strings.Index(m, "ensures")], ".elem_Int"); n != 1 {
+		t.Errorf("the elements are granted %d times in the requires, want once:\n%s", n, m)
+	}
+}

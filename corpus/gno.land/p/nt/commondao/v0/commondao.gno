@@ -190,7 +190,9 @@ func (dao CommonDAO) Council() *addrset.ReadonlySet {
 // propagate the error (failing the proposal) instead of panicking, which
 // would revert the transaction and leave the proposal stuck.
 // @ requires reads(dao.council, wildcard) && owns(ASet(dao.council))
+// @ requires readsAll(add) && readsAll(remove)
 // @ ensures  reads(dao.council, wildcard) && owns(ASet(dao.council))
+// @ ensures  readsAll(add) && readsAll(remove)
 // @ ensures  for each k, x in add where result == nil: amember(dao.council, x)
 // @ ensures  for each k, x in remove where result == nil: !amember(dao.council, x)
 func (dao *CommonDAO) UpdateCouncil(add, remove []address) error {

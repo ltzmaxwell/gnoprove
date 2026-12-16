@@ -2397,7 +2397,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// A slice header's bounds can only be stated once something grants the
 	// permission to read them, so an unannotated function gets no such facts.
 	if len(author) > 0 {
-		contract = append(contract, sliceFacts...)
+		contract = placeSliceFacts(contract, sliceFacts)
 	}
 	// -safety asks what holds with NO annotation, so the author's contract
 	// is dropped rather than assumed. A function needing permission then
@@ -2783,6 +2783,42 @@ func (t *translator) aliasResult(fd *gnolang.FuncDecl, sc *specScope) {
 	}
 	sc.names["result"] = t.resultGoType(fd)
 	sc.resultAlias = t.resultName(fd, 0)
+}
+
+var viewArgRe = regexp.MustCompile(`\bview(?:Int|Bool|Str|Ref)\(([A-Za-z_]\w*)\)`)
+
+// placeSliceFacts adds each slice parameter's bounds to the contract: last, or
+// straight after the clause that grants its header when a later clause reads
+// the contents, which is not well-formed until len <= cap is known.
+func placeSliceFacts(contract, facts []string) []string {
+	for _, fact := range facts {
+		name, _, _ := strings.Cut(strings.TrimPrefix(fact, "requires "), ".")
+		placed := false
+		for _, kw := range []string{"requires ", "ensures "} {
+			grant := -1
+			for i, c := range contract {
+				if !strings.HasPrefix(strings.TrimSpace(c), kw) {
+					continue
+				}
+				if grant < 0 {
+					if strings.Contains(c, "acc("+name+".slice_len") && strings.Contains(c, "acc("+name+".slice_cap") {
+						grant = i
+					}
+					continue
+				}
+				if !slices.ContainsFunc(viewArgRe.FindAllStringSubmatch(c, -1), func(m []string) bool { return m[1] == name }) {
+					continue
+				}
+				contract = slices.Insert(slices.Clone(contract), grant+1, kw+strings.TrimPrefix(fact, "requires "))
+				placed = placed || kw == "requires "
+				break
+			}
+		}
+		if !placed {
+			contract = append(contract, fact)
+		}
+	}
+	return contract
 }
 
 // localConst is the value go/types gave the i-th name of a local const
