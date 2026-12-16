@@ -55,7 +55,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		t.Skip("skipping refusal fixture sweep in -short mode")
 	}
 	expected := map[string]int{
-		"testdata/bad.gno":          8,
+		"testdata/bad.gno":          10, // multi-value := over a held array or struct refused
 		"testdata/foreignwrite.gno": 0, // a_Set writes through its pointer arg; the call is a stub, not a refusal
 
 		"corpus/gno.land/p/onbloc/uint256/v0/uint256_cmp.gno":                   1,    // a pure function that is not one return
@@ -434,7 +434,12 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_sub_derive_reject.gno":                             2,    // recover() and println opaque arg (P0-2)
 		"examples/checkpoint_votes.gno":                                         0,    // T228: opaque-call forget refusals
 		"testdata/badlatchalias.gno":                                            0,    // T228: opaque-call forget refusals
-		"testdata/boxedlocal.gno":                                               1,    // T228: opaque-call forget refusals
+		"testdata/opq/latch6.gno": 1, // the latch is written from outside the file, so it is not upheld
+		"testdata/opq/latchsib10/a.gno": 1, // the latch is written from outside the file, so it is not upheld
+		"testdata/opq/latchsib3/a.gno": 1, // the latch is written from outside the file, so it is not upheld
+		"testdata/opq/latchsib5/a.gno": 1, // the latch is written from outside the file, so it is not upheld
+		"testdata/opq/sib1/a.gno": 1, // the latch is written from outside the file, so it is not upheld
+		"testdata/boxedlocal.gno":                                               3,    // opaque-call forget; multi-value := over a held array or struct
 		"testdata/crosslit_bad.gno":                                             2,    // T228: opaque-call forget refusals
 		"testdata/fitnamed.gno":                                                 0,    // T228: opaque-call forget refusals
 		"testdata/guarded.gno":                                                  0,    // T228: opaque-call forget refusals
