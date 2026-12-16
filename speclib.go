@@ -415,20 +415,50 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 		}
 		// Verify import-path binding for composed specs (C-04): a spec exported
 		// from `gno.land/p/demo/safe/util` must only bind when the consumer
-		// actually imports that exact path (and no colliding `util` package).
+		// actually imports that exact path (non-blank) and no other import
+		// collides by package name OR local AST import alias.
 		if wantImport, wantPkg := composeSpecBinding(modSrc); wantImport != "" && src != nil && src.ti != nil && src.ti.pkg != nil {
+			if src.composeModPath == nil {
+				src.composeModPath = map[string]string{}
+			}
+			src.composeModPath[module] = wantImport
 			matched := false
 			var conflict string
+			var conflictHow string
+			if len(src.pkgFiles) > 0 {
+				for _, pf := range src.pkgFiles {
+					for _, d := range pf.Decls {
+						imp, ok := d.(*gnolang.ImportDecl)
+						if !ok {
+							continue
+						}
+						impPath := strings.Trim(imp.PkgPath, "\"")
+						localAlias := string(imp.Name)
+						if localAlias == "_" {
+							continue // blank import cannot satisfy or bind a composed contract
+						}
+						if impPath == wantImport {
+							matched = true
+						}
+						if wantPkg != "" && localAlias != "" && localAlias != "." && localAlias == wantPkg && impPath != wantImport {
+							conflict = impPath
+							conflictHow = "aliased as"
+						}
+					}
+				}
+			}
 			for _, imp := range src.ti.pkg.Imports() {
-				if imp.Path() == wantImport {
+				if len(src.pkgFiles) == 0 && imp.Path() == wantImport {
 					matched = true
-				} else if wantPkg != "" && imp.Name() == wantPkg {
+				}
+				if wantPkg != "" && imp.Path() != wantImport && imp.Name() == wantPkg {
 					conflict = imp.Path()
+					conflictHow = "sharing name"
 				}
 			}
 			if conflict != "" {
-				errs = append(errs, fmt.Errorf("`use %q`: composed specification is bound to %q, which conflicts with imported package %q sharing name %q",
-					module, wantImport, conflict, wantPkg))
+				errs = append(errs, fmt.Errorf("`use %q`: composed specification is bound to %q, which conflicts with imported package %q %s %q",
+					module, wantImport, conflict, conflictHow, wantPkg))
 				seen[name], seen[module] = true, true
 				return
 			}
@@ -464,6 +494,44 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 		visit(name, nil)
 	}
 	return decls, errs
+}
+
+// shippedStdPkgPath maps a short package name used inside shipped `std/*` or
+// `chain/*` modules to its canonical Gno standard-library import path.
+func shippedStdPkgPath(pkgName string) string {
+	switch pkgName {
+	case "errors", "strings", "strconv", "bytes", "time", "html", "regexp", "sort", "math", "chain":
+		return pkgName
+	case "bits":
+		return "math/bits"
+	case "banker":
+		return "chain/banker"
+	case "runtime":
+		return "chain/runtime"
+	case "unsafe":
+		return "chain/runtime/unsafe"
+	case "params":
+		return "chain/params"
+	case "markdown":
+		return "chain/markdown"
+	}
+	return ""
+}
+
+// moduleExpectedPkgPath returns the canonical import path that an assumed
+// declaration for pkgName inside the currently active spec module must bind to,
+// or "" when no canonical path constraint applies.
+func (t *translator) moduleExpectedPkgPath(pkgName string) string {
+	if t.specModule == "" {
+		return ""
+	}
+	if p := t.composeModPath[t.specModule]; p != "" {
+		return p
+	}
+	if !t.userSpecModules[t.specModule] {
+		return shippedStdPkgPath(pkgName)
+	}
+	return ""
 }
 
 // composeSpecBinding extracts `// COMPOSE-IMPORT: <path>` and

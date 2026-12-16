@@ -234,6 +234,12 @@ func selfCheck(vpr string) []string {
 	if got := pureFuncPrecondCycle(vpr); len(got) > 0 {
 		out = append(out, "pure function recurses via its precondition: "+strings.Join(got, ", "))
 	}
+	if got := impureFunctionEnsures(vpr); len(got) > 0 {
+		out = append(out, "pure function ensures clause contains permission/acc(...) (must be pure Bool): "+strings.Join(got, ", "))
+	}
+	if got := unframedGlobalReadsInFunctions(vpr); len(got) > 0 {
+		out = append(out, "pure function reads mutable package global without permission: "+strings.Join(got, ", "))
+	}
 	if got := badTriggerTernary(vpr); len(got) > 0 {
 		out = append(out, "quantifier trigger contains a conditional (? :), which Viper rejects: "+strings.Join(got, ", "))
 	}
@@ -1323,6 +1329,156 @@ func badAssignTargets(vpr string) []string {
 				if adtDtors[f] && !seen[p] {
 					seen[p] = true
 					out = append(out, p)
+				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// hasImpureAcc reports whether a Viper expression/clause contains an `acc(...)`
+// permission predicate outside an `unfolding acc(...) in ...` expression.
+func hasImpureAcc(expr string) bool {
+	s := reComment.ReplaceAllString(expr, "")
+	for start := 0; start < len(s); {
+		idx := strings.Index(s[start:], "acc(")
+		if idx < 0 {
+			return false
+		}
+		pos := start + idx
+		if pos > 0 && isWordByte(s[pos-1]) {
+			start = pos + 4
+			continue
+		}
+		// `unfolding acc(P(...), ...)` is a pure expression in Viper.
+		prefix := strings.TrimRight(s[:pos], " \t(")
+		if strings.HasSuffix(prefix, "unfolding") {
+			if len(prefix) == len("unfolding") || !isWordByte(prefix[len(prefix)-len("unfolding")-1]) {
+				start = pos + 4
+				continue
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// impureFunctionEnsures catches Viper `function` declarations whose `ensures`
+// clause contains an impure permission predicate (`acc(...)`), which Silicon
+// rejects with "found incompatible type '<impure>', expected 'Bool'".
+func impureFunctionEnsures(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	lines := strings.Split(src, "\n")
+	reFunc := regexp.MustCompile(`^function\s+([A-Za-z_$][\w$]*)\s*\(`)
+	var out []string
+	seen := map[string]bool{}
+	for i := 0; i < len(lines); i++ {
+		m := reFunc.FindStringSubmatch(lines[i])
+		if m == nil {
+			continue
+		}
+		fn := m[1]
+		for j := i + 1; j < len(lines); j++ {
+			tr := strings.TrimSpace(lines[j])
+			if tr == "" {
+				continue
+			}
+			if strings.HasPrefix(tr, "{") {
+				break
+			}
+			if len(lines[j]) > 0 && lines[j][0] != ' ' && lines[j][0] != '\t' {
+				break
+			}
+			if strings.HasPrefix(tr, "ensures ") && hasImpureAcc(tr) {
+				if !seen[fn] {
+					seen[fn] = true
+					out = append(out, fn)
+				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// unframedGlobalReadsInFunctions catches bodied Viper `function` declarations
+// that read `globals().glob_<G>` in their body or `ensures` without framing
+// `acc(globals().glob_<G>` in their `requires` (or unfolding a predicate).
+func unframedGlobalReadsInFunctions(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	lines := strings.Split(src, "\n")
+	reFunc := regexp.MustCompile(`^function\s+([A-Za-z_$][\w$]*)\s*\(`)
+	reGlob := regexp.MustCompile(`globals\(\)\.(glob_[A-Za-z0-9_$]+)`)
+	var out []string
+	seen := map[string]bool{}
+	for i := 0; i < len(lines); i++ {
+		m := reFunc.FindStringSubmatch(lines[i])
+		if m == nil {
+			continue
+		}
+		fn := m[1]
+		var reqs, ens, body strings.Builder
+		depth := 0
+		inBody := false
+		for j := i + 1; j < len(lines); j++ {
+			ln := lines[j]
+			tr := strings.TrimSpace(ln)
+			if !inBody {
+				if tr == "" {
+					continue
+				}
+				if strings.HasPrefix(tr, "requires ") {
+					reqs.WriteString(tr)
+					reqs.WriteByte('\n')
+					continue
+				}
+				if strings.HasPrefix(tr, "ensures ") {
+					ens.WriteString(tr)
+					ens.WriteByte('\n')
+					continue
+				}
+				if strings.HasPrefix(tr, "decreases") {
+					continue
+				}
+				if strings.HasPrefix(tr, "{") {
+					inBody = true
+				} else {
+					break
+				}
+			}
+			if inBody {
+				body.WriteString(ln)
+				body.WriteByte('\n')
+				for k := 0; k < len(ln); k++ {
+					switch ln[k] {
+					case '{':
+						depth++
+					case '}':
+						depth--
+					}
+				}
+				i = j
+				if depth <= 0 {
+					break
+				}
+			}
+		}
+		if !inBody {
+			continue
+		}
+		reqStr := reqs.String()
+		checkStr := ens.String() + "\n" + body.String()
+		if strings.Contains(checkStr, "unfolding ") {
+			continue // predicate unfolding may frame globals
+		}
+		for _, gm := range reGlob.FindAllStringSubmatch(checkStr, -1) {
+			gf := gm[1]
+			if !strings.Contains(reqStr, "acc(globals()."+gf) {
+				tag := fn + " reads " + gf
+				if !seen[tag] {
+					seen[tag] = true
+					out = append(out, tag)
 				}
 			}
 		}

@@ -120,13 +120,33 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			// resolve to the canonical package name when a shipped/ghost contract
 			// is declared under it (matching opaque.go's classifyCall).
 			if n, ok := fn.X.(*gnolang.NameExpr); ok {
-				name = ident(string(n.Name) + "_" + string(fn.Sel))
-				if !t.declared[name] {
-					if obj := t.ti.externFuncAt(fn.GetSpan(), string(fn.Sel)); obj != nil && obj.Pkg() != nil {
-						canon := ident(obj.Pkg().Name() + "_" + string(fn.Sel))
+				aliasName := ident(string(n.Name) + "_" + string(fn.Sel))
+				name = aliasName
+				if obj := t.ti.externFuncAt(fn.GetSpan(), string(fn.Sel)); obj != nil && obj.Pkg() != nil {
+					canon := ident(obj.Pkg().Name() + "_" + string(fn.Sel))
+					if aliasName != canon {
+						// Local import alias (e.g. `errors "gno.land/p/demo/evil/other"`):
+						// resolve to canonical contract if present, and NEVER let the local
+						// alias hijack a contract/declaration owned by another package.
 						if t.declared[canon] && !t.noContract[canon] {
 							name = canon
+						} else if t.declared[aliasName] {
+							name = canon
 						}
+					} else if t.declared[canon] && !t.noContract[canon] {
+						name = canon
+					}
+					if wantPath := t.assumePkgPath[name]; wantPath != "" && obj.Pkg().Path() != wantPath {
+						t.errorf(call.GetSpan(), "%s resolves to %q, which conflicts with the contract for %s bound to %q",
+							callText(call.Func), obj.Pkg().Path(), name, wantPath)
+						return "", nil, false
+					}
+					if owners := t.assumeObj[name]; len(owners) > 0 && !slices.ContainsFunc(owners, func(o *types.Func) bool {
+						return foreignObjKey(o) == foreignObjKey(obj)
+					}) {
+						t.errorf(call.GetSpan(), "%s resolves to %s (%s), which conflicts with the contract bound to %s",
+							callText(call.Func), t.foreignDisplay(obj), obj.Pkg().Path(), t.foreignDisplay(owners[0]))
+						return "", nil, false
 					}
 				}
 			}
@@ -150,6 +170,20 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 				return "", nil, false
 			}
 			name = methodName(recv, string(fn.Sel))
+			if m := t.ti.methodOf(fn.GetSpan(), string(fn.Sel)); m != nil && m.Pkg() != nil {
+				if wantPath := t.assumePkgPath[name]; wantPath != "" && m.Pkg().Path() != wantPath {
+					t.errorf(call.GetSpan(), "%s resolves to %q, which conflicts with the contract for %s bound to %q",
+						callText(call.Func), m.Pkg().Path(), name, wantPath)
+					return "", nil, false
+				}
+				if owners := t.assumeObj[name]; len(owners) > 0 && !slices.ContainsFunc(owners, func(o *types.Func) bool {
+					return foreignObjKey(o) == foreignObjKey(m)
+				}) {
+					t.errorf(call.GetSpan(), "%s resolves to %s (%s), which conflicts with the contract bound to %s",
+						callText(call.Func), t.foreignDisplay(m), m.Pkg().Path(), t.foreignDisplay(owners[0]))
+					return "", nil, false
+				}
+			}
 		} else {
 			// x.f() where f is a FIELD holding a function, not a method.
 			// Naming it like a method invents one: the call goes to Owner_f,
@@ -195,6 +229,20 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 				return "", nil, false
 			}
 			name = methodName(recv, string(fn.Sel))
+			if m := t.ti.methodOf(fn.GetSpan(), string(fn.Sel)); m != nil && m.Pkg() != nil {
+				if wantPath := t.assumePkgPath[name]; wantPath != "" && m.Pkg().Path() != wantPath {
+					t.errorf(call.GetSpan(), "%s resolves to %q, which conflicts with the contract for %s bound to %q",
+						callText(call.Func), m.Pkg().Path(), name, wantPath)
+					return "", nil, false
+				}
+				if owners := t.assumeObj[name]; len(owners) > 0 && !slices.ContainsFunc(owners, func(o *types.Func) bool {
+					return foreignObjKey(o) == foreignObjKey(m)
+				}) {
+					t.errorf(call.GetSpan(), "%s resolves to %s (%s), which conflicts with the contract bound to %s",
+						callText(call.Func), t.foreignDisplay(m), m.Pkg().Path(), t.foreignDisplay(owners[0]))
+					return "", nil, false
+				}
+			}
 			if routed, ok := t.objectsRoute(fn, call, name); !ok {
 				return "", nil, false
 			} else {

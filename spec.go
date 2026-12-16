@@ -422,6 +422,18 @@ func (t *translator) specExpr(src string, sc *specScope, fd *gnolang.FuncDecl) (
 	return t.slotEnvs(out), s.err
 }
 
+// specExprWithType parses a Gno expression, returns its Viper form, inferred
+// Go type (or nil if indeterminate), and any translation error.
+func (t *translator) specExprWithType(src string, sc *specScope, fd *gnolang.FuncDecl) (string, types.Type, string) {
+	s := &specTrans{t: t, sc: sc, fd: fd}
+	trimmed := strings.TrimSpace(src)
+	out := s.text(trimmed)
+	if s.err != "" {
+		return t.slotEnvs(out), nil, s.err
+	}
+	return t.slotEnvs(out), s.inferTopType(trimmed), ""
+}
+
 // specBoolExpr parses a Gno assertion/boolean specification clause and rejects
 // top-level non-boolean expressions (e.g. `requires 1`).
 func (t *translator) specBoolExpr(src string, sc *specScope, fd *gnolang.FuncDecl) (string, string) {

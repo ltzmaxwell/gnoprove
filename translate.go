@@ -447,9 +447,12 @@ type translator struct {
 	// T235r2: a named struct type some file selects a field on is not sealed;
 	// a Viper name two foreign functions share is refused; a ghost contract
 	// binds to the Go object it was written for.
-	fieldSel  map[string]bool
-	collide   map[string]string
-	assumeObj map[string][]*types.Func
+	fieldSel       map[string]bool
+	collide        map[string]string
+	assumeObj      map[string][]*types.Func
+	assumePkgPath  map[string]string       // Viper name -> canonical import path required by module binding
+	composeModPath map[string]string       // module name -> COMPOSE-IMPORT path
+	ghostParams    map[string][]types.Type // ghost/pure callable name -> parameter Go types
 	// The loops currently being translated, innermost last: an opaque call
 	// inside one makes every enclosing loop forget again after it (T235r2 D).
 	loops   []*loopCtx

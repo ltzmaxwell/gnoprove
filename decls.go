@@ -791,6 +791,16 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 			if _, pure := splitPure(t.annotationsAbove(fd.GetSpan().Pos.Line)); pure {
 				name := t.declName(fd)
 				t.pureDecls[name] = true
+				if t.ghostParams == nil {
+					t.ghostParams = map[string][]types.Type{}
+				}
+				if !fd.IsMethod && fd.Type.Params != nil && t.ti != nil {
+					var ptypes []types.Type
+					for _, p := range fd.Type.Params {
+						ptypes = append(ptypes, t.ti.at(p.Type.GetSpan()))
+					}
+					t.ghostParams[string(fd.Name)] = ptypes
+				}
 				if t.frameMode() {
 					t.pure[name] = true
 					delete(t.topParam, name) // a pure function never takes the ghost top
@@ -965,6 +975,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 	}
 	all := declarations + generated.String() + methods
 	all = t.unifyShapeFields(splitPredicateDecls(t.fillPredForgers(all)))
+	t.refuseTransitiveExportedInvReads(all)
 	return strings.Replace(all, intPreludeMark, intPrelude(all), 1)
 }
 
@@ -1839,6 +1850,28 @@ func (t *translator) pureFunc(fd *gnolang.FuncDecl, params, results, contract []
 		return
 	}
 	ordered := orderContract(t.addTreeFieldReads(contract))
+	var reqLines []string
+	for _, c := range ordered {
+		if strings.HasPrefix(c, "requires ") {
+			reqLines = append(reqLines, c)
+		}
+		if strings.HasPrefix(c, "ensures ") && hasImpureAcc(c) {
+			t.errorf(fd.GetSpan(), "pure function %s: ensures clause cannot contain permission/acc(...) (Viper functions must have pure postconditions)", name)
+			return
+		}
+	}
+	if !strings.Contains(body, "unfolding ") {
+		reqJoined := strings.Join(reqLines, "\n")
+		reGlob := regexp.MustCompile(`globals\(\)\.(glob_[A-Za-z0-9_$]+)`)
+		for _, gm := range reGlob.FindAllStringSubmatch(body, -1) {
+			gf := gm[1]
+			if !strings.Contains(reqJoined, "acc(globals()."+gf) {
+				gname := strings.TrimPrefix(gf, "glob_")
+				t.errorf(fd.GetSpan(), "pure function %s reads mutable package variable %s without permission (add `requires reads(%s, 1/2)`)", name, gname, gname)
+				return
+			}
+		}
+	}
 	fmt.Fprintf(t.out, "\nfunction %s(%s): %s\n", name, strings.Join(params, ", "),
 		t.viperType(fd.Type.Results[0].Type))
 	for _, c := range ordered {

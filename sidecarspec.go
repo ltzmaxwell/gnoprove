@@ -140,7 +140,7 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 					for _, f := range st.Fields.List {
 						lno := fset.Position(f.Pos()).Line
 						var slots []string
-						clauses, idxs := collectRawSpecAbove(lines, lno, false)
+						clauses, idxs := collectRawSpecAbove(lines, lno, false, true)
 						for ci, cl := range clauses {
 							if strings.HasPrefix(cl, "slot ") {
 								slots = append(slots, cl)
@@ -166,7 +166,7 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 					}
 					lno := fset.Position(vs.Pos()).Line
 					var slots []string
-					clauses, idxs := collectRawSpecAbove(lines, lno, false)
+					clauses, idxs := collectRawSpecAbove(lines, lno, false, true)
 					for ci, cl := range clauses {
 						if strings.HasPrefix(cl, "slot ") {
 							slots = append(slots, cl)
@@ -194,7 +194,7 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 			continue
 		}
 		line := fset.Position(fd.Pos()).Line
-		clauses, idxs := collectRawSpecAbove(lines, line, true)
+		clauses, idxs := collectRawSpecAbove(lines, line, true, true)
 		if len(clauses) > 0 {
 			ps.funcs[key] = append(ps.funcs[key], clauses...)
 			ps.funcSigs[key] = extractSidecarSig(fd)
@@ -213,7 +213,7 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 				switch n.(type) {
 				case *ast.ForStmt, *ast.RangeStmt:
 					lno := fset.Position(n.Pos()).Line
-					lclauses, lidxs := collectRawSpecAbove(lines, lno, false)
+					lclauses, lidxs := collectRawSpecAbove(lines, lno, false, true)
 					loopSpecs = append(loopSpecs, lclauses)
 					for _, g := range lidxs {
 						for _, ln := range g {
@@ -270,10 +270,12 @@ func astFuncDeclKey(fd *ast.FuncDecl) string {
 // collectRawSpecAbove collects the contiguous `// @` lines above 1-based line,
 // joining continuation lines identically to translator.annotationsAbove, and
 // returns both the joined clauses and the 0-based line indices belonging to
-// each clause. When skipMarginInv is true, margin-level `// @ invariant ...`
-// lines (package invariants) are skipped; inside a loop stub body skipMarginInv
-// is false.
-func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) ([]string, [][]int) {
+// each clause. When skipMarginInv is true, margin-level `// @ invariant` and
+// `// @ rule` lines are skipped. When allowCommented is true (sidecar
+// `.spec.gno` scaffolding), commented-out `// // @` template lines are skipped;
+// for inline `.gno` sources allowCommented MUST be false to match
+// translator.annotationsAbove identically.
+func collectRawSpecAbove(lines []string, line int, skipMarginInv, allowCommented bool) ([]string, [][]int) {
 	if line < 2 || line-2 >= len(lines) {
 		return nil, nil
 	}
@@ -284,7 +286,10 @@ func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) ([]string
 	var raw []rawLine
 	for i := line - 2; i >= 0; i-- {
 		text := strings.TrimSpace(lines[i])
-		if text == "" || strings.HasPrefix(text, "// // @") || strings.HasPrefix(text, "// //@") {
+		if text == "" {
+			continue
+		}
+		if allowCommented && (strings.HasPrefix(text, "// // @") || strings.HasPrefix(text, "// //@")) {
 			continue
 		}
 		rest, ok := strings.CutPrefix(text, "// @")
@@ -295,7 +300,7 @@ func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) ([]string
 		if _, ok := parseUse(clause); ok {
 			continue
 		}
-		if skipMarginInv && strings.HasPrefix(clause, "invariant ") &&
+		if skipMarginInv && (strings.HasPrefix(clause, "invariant ") || strings.HasPrefix(clause, "rule ")) &&
 			!strings.HasPrefix(lines[i], " ") && !strings.HasPrefix(lines[i], "\t") {
 			continue
 		}

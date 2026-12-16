@@ -196,6 +196,78 @@ func (s *specTrans) literal(x *ast.BasicLit) string {
 	return s.fail("unsupported literal %s in specification", x.Value)
 }
 
+// inferTopType returns the inferred Go type of a top-level specification
+// expression src, or nil when indeterminate.
+func (s *specTrans) inferTopType(src string) types.Type {
+	src = strings.TrimSpace(src)
+	if src == "" {
+		return nil
+	}
+	if _, ok := splitQuantifier(src); ok {
+		return types.Typ[types.Bool]
+	}
+	if rest, ok := strings.CutPrefix(src, "unfolding "); ok {
+		if at := indexTopLevel(rest, " in "); at >= 0 {
+			return s.inferTopType(rest[at+4:])
+		}
+	}
+	expr, err := parser.ParseExpr(implications(nestedUnfolding(nestedQuantifier(labelledOld(src)))))
+	if err != nil {
+		return nil
+	}
+	return s.typeOfSpec(expr)
+}
+
+// specTypesCompatible reports whether a specification expression of Go type got
+// can legally be used where Go type want is expected in Viper.
+func specTypesCompatible(t *translator, got, want types.Type) bool {
+	if got == nil || want == nil {
+		return true
+	}
+	if want == funcPlaceholder || types.IsInterface(nonNilRaw(want)) {
+		return true
+	}
+	gotV := t.viperOf(got)
+	wantV := t.viperOf(want)
+	if gotV == "" || wantV == "" || gotV == wantV {
+		return true
+	}
+	if got == types.Typ[types.UntypedNil] {
+		return wantV == "Ref" || strings.HasPrefix(wantV, "Seq[") || strings.HasPrefix(wantV, "Map[")
+	}
+	if b, ok := got.(*types.Basic); ok && (b.Info()&types.IsUntyped != 0) {
+		switch b.Kind() {
+		case types.UntypedInt, types.UntypedRune:
+			return wantV == "Int" || wantV == "Flt"
+		case types.UntypedFloat:
+			return wantV == "Flt"
+		case types.UntypedString:
+			return wantV == "Seq[Int]"
+		case types.UntypedBool:
+			return wantV == "Bool"
+		}
+	}
+	if (isSliceType(got) || isMapType(got)) && wantV == "Ref" {
+		return true
+	}
+	// Value-held structs that this encoding stores as a Ref (avl.Tree,
+	// bptree.Tree, addrset.Set, opaque object models, runtime.Realm, empty
+	// struct) are passed as Ref to ghost predicates/functions expecting *T/Ref.
+	if isStructValue(got) && wantV == "Ref" {
+		if isAvlTree(got) || isBPTree(got) || t.objModelAt(got) != nil ||
+			isEmptyStruct(got) || isRealmValueType(got) || (t.frameMode() && isRuntimeRealmType(got)) {
+			return true
+		}
+		// Any named struct whose pointer is used with a predicate/function
+		// expecting *ThatStruct (e.g. `ASet(s)` where `s` is `addrset.Set`
+		// and `ASet` takes `*addrset.Set`).
+		if wp, ok := nonNilRaw(want).(*types.Pointer); ok && types.Identical(nonNilRaw(got), nonNilRaw(wp.Elem())) {
+			return true
+		}
+	}
+	return false
+}
+
 // typeOfSpec gives the Go type of a spec expression, which is what decides
 // whether a field is a heap location or an ADT destructor.
 func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
@@ -1393,6 +1465,14 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 				if !s.t.pure[vn] && !s.t.pureDecls[vn] && !s.t.preds[vn] && !s.t.ghostNames[fn.Name] && !s.t.pkgGhostNames[fn.Name] {
 					return s.fail("`%s` is not a pure function, so a specification cannot call it", fn.Name)
 				}
+			}
+		}
+	}
+	if ptypes := s.t.ghostParams[fn.Name]; len(ptypes) == len(x.Args) {
+		for i, arg := range x.Args {
+			if argT := s.typeOfSpec(arg); argT != nil && ptypes[i] != nil && !specTypesCompatible(s.t, argT, ptypes[i]) {
+				return s.fail("argument %d of %s has type %s, expected %s",
+					i+1, fn.Name, s.t.viperOf(argT), s.t.viperOf(ptypes[i]))
 			}
 		}
 	}

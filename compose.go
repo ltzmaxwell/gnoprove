@@ -116,7 +116,7 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 			if fd, ok := d.(*ast.FuncDecl); ok && fd.Name != nil && fd.Recv == nil {
 				line := fset.Position(fd.Pos()).Line
 				rawLines := strings.Split(string(raw), "\n")
-				cls, _ := collectRawSpecAbove(rawLines, line, true)
+				cls, _ := collectRawSpecAbove(rawLines, line, true, false)
 				for _, c := range cls {
 					if strings.TrimSpace(c) == "pure" {
 						localGhosts[fd.Name.Name] = true
@@ -162,7 +162,9 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 
 	// Determine the upstream package's canonical import path so downstream
 	// packages importing a different package with the same short name cannot
-	// bind to this composed spec (C-04).
+	// bind to this composed spec (C-04). When no canonical Gno import path is
+	// declared, emit a non-empty local synthetic binding so C-04 cannot be
+	// silently bypassed by unrelated packages sharing the short name.
 	pkgPath := declaredPkgPath(gnoPaths)
 	if pkgPath == "" {
 		if abs, aerr := filepath.Abs(targetPath); aerr == nil {
@@ -172,16 +174,18 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 			}
 			if idx := strings.Index(sl, "/gno.land/"); idx >= 0 {
 				pkgPath = sl[idx+1:]
+			} else {
+				pkgPath = "(local:" + sl + ")"
 			}
+		} else {
+			pkgPath = "(local:" + pkgName + ")"
 		}
 	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "// Composed specification exported from verified package %s (%s).\n", pkgName, filepath.Base(targetPath))
-	if pkgPath != "" {
-		fmt.Fprintf(&b, "// COMPOSE-IMPORT: %s\n", pkgPath)
-		fmt.Fprintf(&b, "// COMPOSE-PKGNAME: %s\n", pkgName)
-	}
+	fmt.Fprintf(&b, "// COMPOSE-IMPORT: %s\n", pkgPath)
+	fmt.Fprintf(&b, "// COMPOSE-PKGNAME: %s\n", pkgName)
 	b.WriteString("// Every contract below was machine-verified before export.\n\n")
 
 	emitted := 0
@@ -198,9 +202,9 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 					continue
 				}
 			}
-			// Collect inline + sidecar clauses.
+			// Collect inline + sidecar clauses (inline scan matches translator.annotationsAbove).
 			line := fset.Position(fd.Pos()).Line
-			clauses, _ := collectRawSpecAbove(pf.lines, line, true)
+			clauses, _ := collectRawSpecAbove(pf.lines, line, true, false)
 			key := astFuncDeclKey(fd)
 			if sc, ok := sidecarFuncs[key]; ok {
 				clauses = append(clauses, sc...)
