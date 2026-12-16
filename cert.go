@@ -857,6 +857,11 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 			strings.TrimPrefix(want.Schema, "gnoprove/cert/"), strings.Join(skip, ", "), reason)
 	}
 
+	// -recheck independently falsifies a certificate; it must never replay
+	// unauthenticated verdicts from $GNOPROVE_CACHE.
+	defer func(prevNoCache bool) { noCache = prevNoCache }(noCache)
+	noCache = true
+
 	// Honour -spec, -speclib, and semantic/experimental verification flags
 	// recorded in the certificate; reject missing, mismatched, or disallowed flags.
 	defer func(prevSpec, prevLib string, prevOverflow, prevFold, prevFrame, prevNoStamps, prevExp bool) {
@@ -1327,7 +1332,7 @@ func compareResults(want, got certResult, skip []string) []string {
 		if len(want.Counterexamples) > 0 {
 			out = append(out, fmt.Sprintf("counterexamples: %d -> 0", len(want.Counterexamples)))
 		}
-	} else if len(want.Counterexamples) > 0 && len(got.Counterexamples) > 0 && !reflect.DeepEqual(want.Counterexamples, got.Counterexamples) {
+	} else if (len(want.Counterexamples) > 0 || len(got.Counterexamples) > 0) && !reflect.DeepEqual(want.Counterexamples, got.Counterexamples) {
 		out = append(out, fmt.Sprintf("counterexamples: %v -> %v", want.Counterexamples, got.Counterexamples))
 	}
 	return out
@@ -1536,9 +1541,12 @@ func dockerDigest(ref string) string {
 }
 
 // recheckImage refuses a re-run on another backend than the one recorded,
-// unless the caller asked for exactly that.
+// unless the caller asked for exactly that. Both the digest and the full
+// image reference (registry/repo/tag) must match so a certificate cannot
+// spoof its registry/tag metadata (e.g. for on-chain -callargs) while
+// reusing a real digest.
 func recheckImage(recorded, running string, anyImage bool) error {
-	if anyImage || (hasDigest(recorded) && digestOf(recorded) == digestOf(running)) {
+	if anyImage || (hasDigest(recorded) && recorded == running) {
 		return nil
 	}
 	return fmt.Errorf("IMAGE DIFFERS: certificate names %s, this run would use %s; pass -image or -image-carbon %s, or -recheck-any-image to compare anyway", recorded, running, recorded)

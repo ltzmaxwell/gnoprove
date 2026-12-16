@@ -476,7 +476,7 @@ func main() {
 		if sidecarSpecFlag != "" {
 			sidecars = strings.Split(sidecarSpecFlag, ",")
 		}
-		specText, serr := emitVerifiedSpec(flag.Arg(0), sidecars)
+		specText, serr := emitVerifiedSpecWithPremises(flag.Arg(0), sidecars, reportUntestedPremises(rep))
 		if serr != nil {
 			fatal("emit-spec: %v", serr)
 		}

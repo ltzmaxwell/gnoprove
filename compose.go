@@ -28,6 +28,17 @@ import (
 //     omitted (with a comment) so callers never receive out-of-scope or
 //     unframed terms; parameter/receiver/result clauses are preserved verbatim.
 func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) {
+	return emitVerifiedSpecWithPremises(targetPath, sidecarPaths, nil)
+}
+
+func reportUntestedPremises(rep jsonReport) []string {
+	if rep.Premises == nil {
+		return nil
+	}
+	return rep.Premises.Untested
+}
+
+func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, premises []string) (string, error) {
 	info, err := os.Stat(targetPath)
 	if err != nil {
 		return "", fmt.Errorf("emit-spec stat %s: %w", targetPath, err)
@@ -278,23 +289,7 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 			}
 
 			var reqs, enss []string
-			// If a type invariant exists on struct T, upstream verification
-			// granted unguarded `acc(p.f)` on every pointer parameter/receiver *T,
-			// implicitly requiring `p != nil`. Export that obligation so callers
-			// cannot pass nil and still claim the verified postcondition (C-03).
-			addTypeInvNonNil := func(pname string, expr ast.Expr) {
-				st, ok := expr.(*ast.StarExpr)
-				if !ok {
-					return
-				}
-				id, ok := st.X.(*ast.Ident)
-				if !ok || !typeInvTypes[id.Name] {
-					return
-				}
-				if repl := paramRename[pname]; repl != "" {
-					pname = repl
-				}
-				req := pname + " != nil"
+			addReqUnique := func(req string) {
 				for _, existing := range reqs {
 					if existing == req {
 						return
@@ -302,19 +297,57 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 				}
 				reqs = append(reqs, req)
 			}
+			// Track pointer receiver/parameters so we export BOTH non-nil
+			// (`p != nil`) and pairwise separation (`a != b`) obligations
+			// assumed by upstream verification (via type invariants, inferred
+			// ownership, or permission linearity).
+			type composePtrParam struct {
+				name       string // exported name (after paramRename)
+				rawName    string // original AST parameter name
+				elemType   string // normalized pointee type spelling
+				hasTypeInv bool
+			}
+			var ptrParams []composePtrParam
+			recordPtrParam := func(rawName string, expr ast.Expr) {
+				st, ok := expr.(*ast.StarExpr)
+				if !ok {
+					return
+				}
+				et := astExprTypeKey(st.X)
+				if et == "" {
+					return
+				}
+				pname := rawName
+				if repl := paramRename[pname]; repl != "" {
+					pname = repl
+				}
+				hasInv := false
+				if id, ok := st.X.(*ast.Ident); ok && typeInvTypes[id.Name] {
+					hasInv = true
+				}
+				ptrParams = append(ptrParams, composePtrParam{
+					name:       pname,
+					rawName:    rawName,
+					elemType:   et,
+					hasTypeInv: hasInv,
+				})
+				if hasInv {
+					addReqUnique(pname + " != nil")
+				}
+			}
 			if fd.Recv != nil && len(fd.Recv.List) > 0 {
 				fl := fd.Recv.List[0]
 				rname := "r"
 				if len(fl.Names) > 0 && fl.Names[0].Name != "" && fl.Names[0].Name != "_" {
 					rname = fl.Names[0].Name
 				}
-				addTypeInvNonNil(rname, fl.Type)
+				recordPtrParam(rname, fl.Type)
 			}
 			if fd.Type.Params != nil {
 				argIdx := 0
 				for _, fl := range fd.Type.Params.List {
 					if len(fl.Names) == 0 {
-						addTypeInvNonNil(fmt.Sprintf("a%d", argIdx), fl.Type)
+						recordPtrParam(fmt.Sprintf("a%d", argIdx), fl.Type)
 						argIdx++
 						continue
 					}
@@ -323,13 +356,83 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 						if pname == "" || pname == "_" {
 							pname = fmt.Sprintf("a%d", argIdx)
 						}
-						addTypeInvNonNil(pname, fl.Type)
+						recordPtrParam(pname, fl.Type)
 						argIdx++
 					}
 				}
 			}
 
+			// Pairwise separation (`a != b`) for type-invariant pointer params
+			// of the same struct type, and for inferred pointer ownership where
+			// upstream writes through one param and accesses another of the same type.
+			ptrReads, ptrWrites, ptrNilChecked := composeBodyPtrAccess(fd.Body, ptrParams)
+			for i := 0; i < len(ptrParams); i++ {
+				pi := ptrParams[i]
+				if !pi.hasTypeInv && (ptrReads[pi.rawName] || ptrWrites[pi.rawName]) && !ptrNilChecked[pi.rawName] {
+					addReqUnique(pi.name + " != nil")
+				}
+			}
+			for i := 0; i < len(ptrParams); i++ {
+				pi := ptrParams[i]
+				for j := i + 1; j < len(ptrParams); j++ {
+					pj := ptrParams[j]
+					if pi.elemType != pj.elemType {
+						continue
+					}
+					bothTypeInv := pi.hasTypeInv && pj.hasTypeInv
+					conflictAccess := (ptrWrites[pi.rawName] && (ptrReads[pj.rawName] || ptrWrites[pj.rawName])) ||
+						(ptrWrites[pj.rawName] && (ptrReads[pi.rawName] || ptrWrites[pi.rawName]))
+					if bothTypeInv || conflictAccess {
+						addReqUnique(pi.name + " != " + pj.name)
+					}
+				}
+			}
+
 			droppedReq := false
+			// Apply verified upstream separation & inferred-ownership premises
+			// directly when available so no implicit linearity assumption is lost.
+			fnDisp := composeFuncDisplayName(fd)
+			touchesPkgVar := composeBodyMentionsAny(fd.Body, pkgVars, paramNames)
+			for _, prem := range premises {
+				if m := reComposeSepPair.FindStringSubmatch(prem); m != nil && m[3] == fnDisp {
+					a, b := m[1], m[2]
+					if r := paramRename[a]; r != "" {
+						a = r
+					}
+					if r := paramRename[b]; r != "" {
+						b = r
+					}
+					addReqUnique(a + " != " + b)
+					continue
+				}
+				if m := reComposeInferredOwn.FindStringSubmatch(prem); m != nil && m[2] == fnDisp {
+					cl := m[1]
+					if !strings.Contains(cl, "==>") {
+						for _, pp := range ptrParams {
+							if strings.Contains(cl, "acc("+pp.rawName+".") || strings.Contains(cl, "acc("+pp.rawName+")") {
+								addReqUnique(pp.name + " != nil")
+							}
+						}
+					}
+					continue
+				}
+				if strings.HasPrefix(prem, "separation: ") && strings.Contains(prem, " assumed disjoint from package state") && strings.HasSuffix(prem, " of "+fnDisp) {
+					if touchesPkgVar {
+						droppedReq = true
+					}
+				}
+			}
+			// Even without runtime premises, a function with pointer parameters
+			// that dereferences/writes them AND touches package state relies on
+			// pointer/global disjointness that downstream callers cannot verify.
+			if touchesPkgVar {
+				for _, pp := range ptrParams {
+					if pp.hasTypeInv || ptrReads[pp.rawName] || ptrWrites[pp.rawName] {
+						droppedReq = true
+						break
+					}
+				}
+			}
 			for _, cl := range clauses {
 				cl = strings.TrimSpace(cl)
 				if body, ok := cutSpecKW(cl, "requires"); ok {
@@ -400,10 +503,147 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 }
 
 var (
-	reComposeTypeInv   = regexp.MustCompile(`^\s*invariant\s+([A-Za-z_]\w*)(?:\s*\([^)]*\))?\s*:`)
-	reComposeUse       = regexp.MustCompile(`^\s*use\s+"([^"]+)"`)
-	reComposeGhostDecl = regexp.MustCompile(`(?m)^\s*(?:assume\s+)?(?:pure\s+func|predicate|contract|function)\s+(?:\([^)]*\)\s*)?([A-Za-z_$][\w$]*)`)
+	reComposeTypeInv     = regexp.MustCompile(`^\s*invariant\s+([A-Za-z_]\w*)(?:\s*\([^)]*\))?\s*:`)
+	reComposeUse         = regexp.MustCompile(`^\s*use\s+"([^"]+)"`)
+	reComposeGhostDecl   = regexp.MustCompile(`(?m)^\s*(?:assume\s+)?(?:pure\s+func|predicate|contract|function)\s+(?:\([^)]*\)\s*)?([A-Za-z_$][\w$]*)`)
+	reComposeSepPair     = regexp.MustCompile(`^separation:\s+([A-Za-z_]\w*)\s+!=\s+([A-Za-z_]\w*)\s+assumed by\s+([^\s(]+)`)
+	reComposeInferredOwn = regexp.MustCompile(`^inferred ownership:\s+(.+)\s+for\s+([^\s(]+)$`)
 )
+
+func astExprTypeKey(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Name
+	case *ast.SelectorExpr:
+		if id, ok := x.X.(*ast.Ident); ok {
+			return id.Name + "." + x.Sel.Name
+		}
+	case *ast.StarExpr:
+		if inner := astExprTypeKey(x.X); inner != "" {
+			return "*" + inner
+		}
+	case *ast.ParenExpr:
+		return astExprTypeKey(x.X)
+	}
+	return ""
+}
+
+func composeFuncDisplayName(fd *ast.FuncDecl) string {
+	if fd == nil || fd.Name == nil {
+		return ""
+	}
+	if fd.Recv != nil && len(fd.Recv.List) > 0 {
+		rt := astExprTypeKey(fd.Recv.List[0].Type)
+		if rt != "" {
+			return "(" + rt + ")." + fd.Name.Name
+		}
+	}
+	return fd.Name.Name
+}
+
+func composeBodyPtrAccess[T interface{ ~struct{ name, rawName, elemType string; hasTypeInv bool } }](body *ast.BlockStmt, ptrs []T) (reads, writes, nilChecked map[string]bool) {
+	reads = map[string]bool{}
+	writes = map[string]bool{}
+	nilChecked = map[string]bool{}
+	if body == nil || len(ptrs) == 0 {
+		return reads, writes, nilChecked
+	}
+	tracked := map[string]bool{}
+	for _, p := range ptrs {
+		tracked[struct {
+			name, rawName, elemType string
+			hasTypeInv              bool
+		}(p).rawName] = true
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		if n == nil {
+			return false
+		}
+		switch x := n.(type) {
+		case *ast.BinaryExpr:
+			if x.Op == token.EQL || x.Op == token.NEQ {
+				if id, ok := x.X.(*ast.Ident); ok && tracked[id.Name] {
+					if r, ok := x.Y.(*ast.Ident); ok && r.Name == "nil" {
+						nilChecked[id.Name] = true
+					}
+				}
+				if id, ok := x.Y.(*ast.Ident); ok && tracked[id.Name] {
+					if l, ok := x.X.(*ast.Ident); ok && l.Name == "nil" {
+						nilChecked[id.Name] = true
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			for _, l := range x.Lhs {
+				if _, bare := l.(*ast.Ident); !bare {
+					if r := rootIdent(l); tracked[r] {
+						writes[r] = true
+					}
+				}
+			}
+		case *ast.IncDecStmt:
+			if _, bare := x.X.(*ast.Ident); !bare {
+				if r := rootIdent(x.X); tracked[r] {
+					writes[r] = true
+				}
+			}
+		case *ast.SelectorExpr:
+			if r := rootIdent(x.X); tracked[r] {
+				reads[r] = true
+			}
+		case *ast.StarExpr:
+			if r := rootIdent(x.X); tracked[r] {
+				reads[r] = true
+			}
+		case *ast.CallExpr:
+			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+				if r := rootIdent(sel.X); tracked[r] {
+					reads[r] = true
+					writes[r] = true
+				}
+			}
+			for _, a := range x.Args {
+				if r := rootIdent(a); tracked[r] {
+					reads[r] = true
+					writes[r] = true
+				}
+			}
+		}
+		return true
+	})
+	return reads, writes, nilChecked
+}
+
+func composeBodyMentionsAny(body *ast.BlockStmt, pkgVars, shadowed map[string]bool) bool {
+	if body == nil || len(pkgVars) == 0 {
+		return false
+	}
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		if found || n == nil {
+			return false
+		}
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			ast.Inspect(sel.X, func(inner ast.Node) bool {
+				if found || inner == nil {
+					return false
+				}
+				if id, ok := inner.(*ast.Ident); ok && pkgVars[id.Name] && !shadowed[id.Name] {
+					found = true
+					return false
+				}
+				return true
+			})
+			return false
+		}
+		if id, ok := n.(*ast.Ident); ok && pkgVars[id.Name] && !shadowed[id.Name] {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
 
 func collectComposeFileMeta(src string, localGhosts, usedShipped, typeInvTypes map[string]bool) {
 	lines := strings.Split(src, "\n")

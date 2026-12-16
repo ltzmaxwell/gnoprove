@@ -659,7 +659,7 @@ func runConfig(configPath string, cliOverrides targetOptions, z3dir, gnoBin stri
 					fmt.Fprintf(stderr, "gnoprove: export_spec for %s requires full verification (-verify -vacuity, without safety or partial)\n", rt.Name)
 					rc = 1
 					passedTarget[rt.Name] = false
-				} else if specText, serr := emitVerifiedSpec(rt.Path, rt.Specs); serr != nil {
+				} else if specText, serr := emitVerifiedSpecWithPremises(rt.Path, rt.Specs, reportUntestedPremises(rep)); serr != nil {
 					fmt.Fprintf(stderr, "gnoprove: export_spec for %s: %v\n", rt.Name, serr)
 					rc = 1
 					passedTarget[rt.Name] = false
