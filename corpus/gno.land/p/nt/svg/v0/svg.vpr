@@ -1255,6 +1255,13 @@ method ufmt_Sprintf_3(a0: Seq[Int], a1: Ref, a2: Ref)
 // ufmt_Sprintf_4, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_4(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref)
   returns (r0: Seq[Int])
+// a pointer in an interface, under the pointer type it was boxed as: the box
+// carries that type, and gnoUnretag gives back the very object (C7-5)
+domain GnoRetag {
+  function gnoRetag(r: Ref, g: Int): Ref
+  function gnoUnretag(b: Ref): Ref
+  axiom { forall r: Ref, g: Int :: { gnoRetag(r, g) } r != null ==> gnoRetag(r, g) != null && typeOf(gnoRetag(r, g)) == g && gnoUnretag(gnoRetag(r, g)) == r }
+}
 // ufmt_Sprintf_6, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_6(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref, a4: Ref, a5: Ref)
   returns (r0: Seq[Int])
@@ -2302,7 +2309,7 @@ method NewCircle(cx: Int, cy: Int, r: Int, fill: Seq[Int]) returns (res0: Ref)
   inhale inI64(cy)
   inhale inI64(r)
   tmp474 := new(Circle_CX, Circle_CY, Circle_R, Circle_Fill, Circle_Attr)
-  inhale typeOf(tmp474) == 12
+  inhale typeOf(tmp474) == 14
   tmp474.Circle_CX := cx
   tmp474.Circle_CY := cy
   tmp474.Circle_R := r
@@ -2357,7 +2364,7 @@ method NewEllipse(cx: Int, cy: Int, fill: Seq[Int]) returns (res0: Ref)
   inhale inI64(cx)
   inhale inI64(cy)
   tmp482 := new(Ellipse_CX, Ellipse_CY, Ellipse_RX, Ellipse_RY, Ellipse_Fill, Ellipse_Attr)
-  inhale typeOf(tmp482) == 13
+  inhale typeOf(tmp482) == 15
   tmp482.Ellipse_CX := cx
   tmp482.Ellipse_CY := cy
   tmp482.Ellipse_RX := 0
@@ -2424,7 +2431,7 @@ method NewRectangle(x: Int, y: Int, width: Int, height: Int, fill: Seq[Int]) ret
   inhale inI64(width)
   inhale inI64(height)
   tmp492 := new(Rectangle_X, Rectangle_Y, Rectangle_Width, Rectangle_Height, Rectangle_RX, Rectangle_RY, Rectangle_Fill, Rectangle_Attr)
-  inhale typeOf(tmp492) == 14
+  inhale typeOf(tmp492) == 16
   tmp492.Rectangle_X := x
   tmp492.Rectangle_Y := y
   tmp492.Rectangle_Width := width
@@ -2469,7 +2476,7 @@ method NewPath(d: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
 {
   var tmp497: Ref
   tmp497 := new(Path_D, Path_Fill, Path_Attr)
-  inhale typeOf(tmp497) == 15
+  inhale typeOf(tmp497) == 17
   tmp497.Path_D := d
   tmp497.Path_Fill := fill
   tmp497.Path_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
@@ -2503,7 +2510,7 @@ method NewPolygon(points: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
 {
   var tmp502: Ref
   tmp502 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
-  inhale typeOf(tmp502) == 16
+  inhale typeOf(tmp502) == 12
   tmp502.Polygon_Points := points
   tmp502.Polygon_Fill := fill
   tmp502.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
@@ -2537,7 +2544,7 @@ method NewPolyline(points: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
 {
   var tmp507: Ref
   tmp507 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
-  inhale typeOf(tmp507) == 17
+  inhale typeOf(tmp507) == 13
   tmp507.Polygon_Points := points
   tmp507.Polygon_Fill := fill
   tmp507.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())

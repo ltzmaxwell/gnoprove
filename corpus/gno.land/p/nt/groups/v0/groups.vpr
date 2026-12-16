@@ -455,17 +455,17 @@ field bptree_BPTree_size: Int
 field bptree_BPTree_fanout: Int
 // *addrset_Set, declared outside this file: its heap fields
 field addrset_Set_tree: avl_Tree_v
+// a nil *struct Role held by an interface: not nil, tagged apart from a live one
+domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole {
+  function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole(): Ref
+  axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole()) == 3 }
+}
 // ErrEmptyName, a package-level error: errors.New never returns nil
 function glob_ErrEmptyName(): Ref
   ensures result != null
 // ErrRoleExists, a package-level error: errors.New never returns nil
 function glob_ErrRoleExists(): Ref
   ensures result != null
-// a nil *struct Role held by an interface: not nil, tagged apart from a live one
-domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole {
-  function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole(): Ref
-  axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole()) == 3 }
-}
 // addrset_Set_Readonly, declared in package addrset: no contract, so it promises nothing
 method addrset_Set_Readonly(a0: Ref)
   returns (r0: Ref)
@@ -598,7 +598,7 @@ method Group_Size(g: Ref) returns (res0: Int)
 method Group_AddRole(g: Ref, name: Seq[Int]) returns (res0: Ref, res1: Ref)
   requires acc(g.Group_roles, 1/2) && acc(BTree(g.Group_roles))
   ensures acc(g.Group_roles, 1/2) && acc(BTree(g.Group_roles))
-  ensures (res1 == null ==> bstored(g.Group_roles, name) == res0 && !(old(bstored(g.Group_roles, name) != null)))
+  ensures (res1 == null ==> bstored(g.Group_roles, name) == (res0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgroups_X2ERole() : res0) && !(old(bstored(g.Group_roles, name) != null)))
 {
   var tmp5: Ref
   var r: Ref

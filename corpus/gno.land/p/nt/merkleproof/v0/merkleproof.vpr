@@ -428,14 +428,14 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l129(sk, i) } opqP_opq_l129(sk, i) >= none }
   function opqP_opq_l135(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l135(sk, i) } opqP_opq_l135(sk, i) >= none }
-  function opqP_opq_l147(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l147(sk, i) } opqP_opq_l147(sk, i) >= none }
-  function opqP_opq_l197(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l197(sk, i) } opqP_opq_l197(sk, i) >= none }
-  function opqP_opq_l203(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l203(sk, i) } opqP_opq_l203(sk, i) >= none }
-  function opqP_opq_l209(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l209(sk, i) } opqP_opq_l209(sk, i) >= none }
+  function opqP_opq_l148(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l148(sk, i) } opqP_opq_l148(sk, i) >= none }
+  function opqP_opq_l200(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l200(sk, i) } opqP_opq_l200(sk, i) >= none }
+  function opqP_opq_l206(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l206(sk, i) } opqP_opq_l206(sk, i) >= none }
+  function opqP_opq_l212(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l212(sk, i) } opqP_opq_l212(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -642,14 +642,14 @@ method Tree_Leaf(t: Ref, index: Int) returns (res0: Ref, res1: Ref)
   ensures (res1 != null ==> isNilSlice(res0))
   ensures (res1 == null ==> res0.slice_len == 32)
 {
-  var tmp210: Bool
-  var tmp211: Int
+  var tmp213: Bool
+  var tmp214: Int
   inhale inI64(index)
-  tmp210 := (index < 0)
-  if (!(tmp210)) {
-    tmp211 := Tree_Len(t)
+  tmp213 := (index < 0)
+  if (!(tmp213)) {
+    tmp214 := Tree_Len(t)
   }
-  if ((tmp210 || (index >= tmp211))) {
+  if ((tmp213 || (index >= tmp214))) {
     res0 := null
     res1 := glob_ErrIndexOutOfRange()
     goto ret_end
@@ -666,49 +666,49 @@ method Tree_Proof(t: Ref, index: Int) returns (res0: Ref, res1: Ref)
   ensures res1 == null
 {
   var index_l: Int
-  var tmp212: Bool
-  var tmp213: Int
-  var tmp214: Ref
+  var tmp215: Bool
+  var tmp216: Int
+  var tmp217: Ref
   var proof: Ref
   var d: Int
-  var tmp216: Perm
-  var tmp217: Perm
-  var tmp218: Perm
   var tmp219: Perm
+  var tmp220: Perm
+  var tmp221: Perm
+  var tmp222: Perm
   var level: Ref
   var sibling: Int
-  var tmp221: Ref
+  var tmp224: Ref
   inhale inI64(index)
   index_l := index
-  tmp212 := (index_l < 0)
-  if (!(tmp212)) {
-    tmp213 := Tree_Len(t)
+  tmp215 := (index_l < 0)
+  if (!(tmp215)) {
+    tmp216 := Tree_Len(t)
   }
-  if ((tmp212 || (index_l >= tmp213))) {
+  if ((tmp215 || (index_l >= tmp216))) {
     res0 := null
     res1 := glob_ErrIndexOutOfRange()
     goto ret_end
   }
-  tmp214 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp214.slice_off := 0
-  tmp214.slice_len := 0
-  tmp214.slice_cap := 0
-  inhale 0 <= tmp214.slice_len && tmp214.slice_len <= tmp214.slice_cap
-  inhale forall q215: Int :: { aloc(tmp214.slice_arr, q215) } 0 <= q215 && q215 < 0 ==> acc(aloc(tmp214.slice_arr, q215).elem_Ref)
-  inhale !isNilSlice(tmp214)
-  proof := tmp214
+  tmp217 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp217.slice_off := 0
+  tmp217.slice_len := 0
+  tmp217.slice_cap := 0
+  inhale 0 <= tmp217.slice_len && tmp217.slice_len <= tmp217.slice_cap
+  inhale forall q218: Int :: { aloc(tmp217.slice_arr, q218) } 0 <= q218 && q218 < 0 ==> acc(aloc(tmp217.slice_arr, q218).elem_Ref)
+  inhale !isNilSlice(tmp217)
+  proof := tmp217
   d := 0
-  tmp216 := perm(proof.slice_arr)
-  tmp217 := perm(proof.slice_off)
-  tmp218 := perm(proof.slice_len)
-  tmp219 := perm(proof.slice_cap)
+  tmp219 := perm(proof.slice_arr)
+  tmp220 := perm(proof.slice_off)
+  tmp221 := perm(proof.slice_len)
+  tmp222 := perm(proof.slice_cap)
   while ((d < wrapI64((t.Tree_levels.slice_len - 1))))
-    invariant tmp216 >= none && acc(proof.slice_arr, tmp216)
-    invariant tmp217 >= none && acc(proof.slice_off, tmp217)
-    invariant tmp218 >= none && acc(proof.slice_len, tmp218)
-    invariant tmp219 >= none && acc(proof.slice_cap, tmp219)
+    invariant tmp219 >= none && acc(proof.slice_arr, tmp219)
+    invariant tmp220 >= none && acc(proof.slice_off, tmp220)
+    invariant tmp221 >= none && acc(proof.slice_len, tmp221)
+    invariant tmp222 >= none && acc(proof.slice_cap, tmp222)
     invariant proof.slice_off >= 0 && 0 <= proof.slice_len && proof.slice_len <= proof.slice_cap
-    invariant forall q220: Int :: { aloc(proof.slice_arr, q220) } proof.slice_off <= q220 && q220 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, q220).elem_Ref, tmp216)
+    invariant forall q223: Int :: { aloc(proof.slice_arr, q223) } proof.slice_off <= q223 && q223 < proof.slice_off + proof.slice_cap ==> acc(aloc(proof.slice_arr, q223).elem_Ref, tmp219)
     invariant 0 <= d
   {
     inhale 0 <= t.Tree_levels.slice_len && t.Tree_levels.slice_len <= 9223372036854775807
@@ -716,9 +716,9 @@ method Tree_Proof(t: Ref, index: Int) returns (res0: Ref, res1: Ref)
     sibling := bXor(index_l, 1)
     inhale 0 <= level.slice_len && level.slice_len <= 9223372036854775807
     if ((sibling < level.slice_len)) {
-      tmp221 := appendRef(proof, aloc(level.slice_arr, level.slice_off + sibling).elem_Ref)
-      inhale !isNilSlice(tmp221)
-      proof := tmp221
+      tmp224 := appendRef(proof, aloc(level.slice_arr, level.slice_off + sibling).elem_Ref)
+      inhale !isNilSlice(tmp224)
+      proof := tmp224
     }
     index_l := (2 == -1 ? wrapI64(-(index_l)) : gnoQuo(index_l, 2))
     d := wrapI64(d + 1)

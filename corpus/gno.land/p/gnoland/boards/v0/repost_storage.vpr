@@ -846,68 +846,76 @@ method repostStorage_Remove(s: Ref, boardID: Int) returns (res0: Bool)
   requires acc(s.anon1638a7c9762ef01b_reposts, 1/4) && acc(BTree(s.anon1638a7c9762ef01b_reposts), 1/2)
   ensures acc(s.anon1638a7c9762ef01b_reposts, 1/4) && acc(BTree(s.anon1638a7c9762ef01b_reposts), 1/2)
 {
-  var tmp120: Ref
+  var tmp123: Ref
   var removed: Bool
-  var tmp109: Ref
-  var tmp110: Seq[Int]
   var tmp111: Ref
-  var held112: Perm
-  var held113: Perm
+  var tmp112: Seq[Int]
+  var tmp113: Ref
   var held114: Perm
   var held115: Perm
   var held116: Perm
   var held117: Perm
   var held118: Perm
   var held119: Perm
+  var held120: Perm
   var held121: Perm
   var held122: Perm
+  var held124: Perm
+  var held125: Perm
+  var held126: Perm
   inhale inU64(boardID)
-  tmp109 := s.anon1638a7c9762ef01b_reposts
-  tmp110 := ID_Key(boardID)
+  tmp111 := s.anon1638a7c9762ef01b_reposts
+  tmp112 := ID_Key(boardID)
   if (perm(s.anon1638a7c9762ef01b_reposts) > none) {
-    tmp111 := s.anon1638a7c9762ef01b_reposts
+    tmp113 := s.anon1638a7c9762ef01b_reposts
   } else {
-    tmp111 := null
+    tmp113 := null
   }
   slot_reentry()
-  held112 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
-  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held112) // a call through an interface can re-enter and change this
-  held113 := perm(s.anon1638a7c9762ef01b_reposts)
-  exhale acc(s.anon1638a7c9762ef01b_reposts, held113) // a call through an interface can re-enter and change this
-  inhale acc(s.anon1638a7c9762ef01b_reposts, held113)
-  if (held112 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held112) }
   held114 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
-  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held114) // opaque call: only private locals keep their facts
-  if (held114 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held114) }
+  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held114) // a call through an interface can re-enter and change this
   held115 := perm(s.anon1638a7c9762ef01b_reposts)
-  exhale acc(s.anon1638a7c9762ef01b_reposts, held115) // opaque call: only private locals keep their facts
+  exhale acc(s.anon1638a7c9762ef01b_reposts, held115) // a call through an interface can re-enter and change this
   inhale acc(s.anon1638a7c9762ef01b_reposts, held115)
   held116 := perm(s.anon1638a7c9762ef01b_reposts)
-  exhale acc(s.anon1638a7c9762ef01b_reposts, held116) // opaque call: only private locals keep their facts
+  exhale acc(s.anon1638a7c9762ef01b_reposts, held116) // a call through an interface can re-enter and change this
   inhale acc(s.anon1638a7c9762ef01b_reposts, held116)
-  held117 := perm(tmp111.bptree_BPTree_root)
-  exhale acc(tmp111.bptree_BPTree_root, held117) // opaque call: only private locals keep their facts
-  inhale acc(tmp111.bptree_BPTree_root, held117)
-  held118 := perm(tmp111.bptree_BPTree_size)
-  exhale acc(tmp111.bptree_BPTree_size, held118) // opaque call: only private locals keep their facts
-  inhale acc(tmp111.bptree_BPTree_size, held118)
-  held119 := perm(tmp111.bptree_BPTree_fanout)
-  exhale acc(tmp111.bptree_BPTree_fanout, held119) // opaque call: only private locals keep their facts
-  inhale acc(tmp111.bptree_BPTree_fanout, held119)
+  if (held114 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held114) }
+  held117 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
+  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held117) // opaque call: only private locals keep their facts
+  if (held117 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held117) }
+  held118 := perm(s.anon1638a7c9762ef01b_reposts)
+  exhale acc(s.anon1638a7c9762ef01b_reposts, held118) // opaque call: only private locals keep their facts
+  inhale acc(s.anon1638a7c9762ef01b_reposts, held118)
+  held119 := perm(s.anon1638a7c9762ef01b_reposts)
+  exhale acc(s.anon1638a7c9762ef01b_reposts, held119) // opaque call: only private locals keep their facts
+  inhale acc(s.anon1638a7c9762ef01b_reposts, held119)
+  held120 := perm(tmp113.bptree_BPTree_root)
+  exhale acc(tmp113.bptree_BPTree_root, held120) // opaque call: only private locals keep their facts
+  inhale acc(tmp113.bptree_BPTree_root, held120)
+  held121 := perm(tmp113.bptree_BPTree_size)
+  exhale acc(tmp113.bptree_BPTree_size, held121) // opaque call: only private locals keep their facts
+  inhale acc(tmp113.bptree_BPTree_size, held121)
+  held122 := perm(tmp113.bptree_BPTree_fanout)
+  exhale acc(tmp113.bptree_BPTree_fanout, held122) // opaque call: only private locals keep their facts
+  inhale acc(tmp113.bptree_BPTree_fanout, held122)
   label opq_w3
   exhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), perm(BTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { BTree(opq_q0) } acc(BTree(opq_q0), old[opq_w3](perm(BTree(opq_q0))))
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  tmp120, removed := bptree_BPTree_Remove(tmp109, tmp110)
+  tmp123, removed := bptree_BPTree_Remove(tmp111, tmp112)
   slot_reentry()
-  held121 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
-  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held121) // a call through an interface can re-enter and change this
-  held122 := perm(s.anon1638a7c9762ef01b_reposts)
-  exhale acc(s.anon1638a7c9762ef01b_reposts, held122) // a call through an interface can re-enter and change this
-  inhale acc(s.anon1638a7c9762ef01b_reposts, held122)
-  if (held121 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held121) }
+  held124 := perm(BTree(s.anon1638a7c9762ef01b_reposts))
+  exhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held124) // a call through an interface can re-enter and change this
+  held125 := perm(s.anon1638a7c9762ef01b_reposts)
+  exhale acc(s.anon1638a7c9762ef01b_reposts, held125) // a call through an interface can re-enter and change this
+  inhale acc(s.anon1638a7c9762ef01b_reposts, held125)
+  held126 := perm(s.anon1638a7c9762ef01b_reposts)
+  exhale acc(s.anon1638a7c9762ef01b_reposts, held126) // a call through an interface can re-enter and change this
+  inhale acc(s.anon1638a7c9762ef01b_reposts, held126)
+  if (held124 > none) { inhale acc(BTree(s.anon1638a7c9762ef01b_reposts), held124) }
   res0 := removed
 }
 

@@ -910,10 +910,10 @@ domain NilSlice {
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l166(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l166(sk, i) } opqP_opq_l166(sk, i) >= none }
-  function opqP_opq_l294(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l294(sk, i) } opqP_opq_l294(sk, i) >= none }
+  function opqP_opq_l169(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l169(sk, i) } opqP_opq_l169(sk, i) >= none }
+  function opqP_opq_l300(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l300(sk, i) } opqP_opq_l300(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1041,9 +1041,9 @@ method Instance_RemoveFeed(i: Ref, id: Seq[Int])
   requires acc(i.Instance_feeds) && acc(MapTree(i.Instance_feeds))
   ensures acc(i.Instance_feeds) && acc(MapTree(i.Instance_feeds)) && stored(i.Instance_feeds, id) == null
 {
-  var tmp297: Ref
-  var tmp298: Bool
-  tmp297, tmp298 := avl_Tree_Remove_Instance(i.Instance_feeds, id)
+  var tmp303: Ref
+  var tmp304: Bool
+  tmp303, tmp304 := avl_Tree_Remove_Instance(i.Instance_feeds, id)
 }
 
 method Instance_getFeed(i: Ref, id: Seq[Int]) returns (res0: Ref, res1: Ref)
@@ -1052,26 +1052,26 @@ method Instance_getFeed(i: Ref, id: Seq[Int]) returns (res0: Ref, res1: Ref)
   ensures (res1 != null ==> res0 == null)
   ensures (res0 == null ==> res1 != null)
 {
-  var tmp346: Ref
+  var tmp357: Ref
   var untypedFeed: Ref
-  var tmp347: Ref
+  var tmp358: Ref
   var feed: Ref
   var ok: Bool
-  var tmp348: Ref
-  tmp346 := avl_Tree_Get_Instance(i.Instance_feeds, id)
-  untypedFeed := tmp346
+  var tmp359: Ref
+  tmp357 := avl_Tree_Get_Instance(i.Instance_feeds, id)
+  untypedFeed := tmp357
   if ((untypedFeed == null)) {
     res0 := null
-    tmp347 := errors_New((strLit_b18725ef16483487() ++ id))
-    res1 := tmp347
+    tmp358 := errors_New((strLit_b18725ef16483487() ++ id))
+    res1 := tmp358
     goto ret_end
   }
   ok := (untypedFeed != null && implIface(typeOf(untypedFeed), 6))
   feed := (ok ? untypedFeed : null)
   if ((!ok)) {
     res0 := null
-    tmp348 := errors_New(strLit_ffc361e094f7328c())
-    res1 := tmp348
+    tmp359 := errors_New(strLit_ffc361e094f7328c())
+    res1 := tmp359
     goto ret_end
   }
   res0 := feed
@@ -1084,30 +1084,30 @@ method Instance_getFeedWithWhitelist(i: Ref, id: Seq[Int]) returns (res0: FeedWi
   ensures acc(i.Instance_feeds) && acc(MapTree(i.Instance_feeds))
   ensures (res1 != null ==> res0.FeedWithWhitelist_v_Feed == null && res0.FeedWithWhitelist_v_Whitelist == null)
 {
-  var tmp349: Ref
+  var tmp360: Ref
   var untypedFeedWithWhitelist: Ref
-  var tmp350: FeedWithWhitelist_v
-  var tmp351: Ref
+  var tmp361: FeedWithWhitelist_v
+  var tmp362: Ref
   var feedWithWhitelist: FeedWithWhitelist_v
   var ok: Bool
-  var tmp352: FeedWithWhitelist_v
-  var tmp353: Ref
-  tmp349 := avl_Tree_Get_Instance(i.Instance_feeds, id)
-  untypedFeedWithWhitelist := tmp349
+  var tmp363: FeedWithWhitelist_v
+  var tmp364: Ref
+  tmp360 := avl_Tree_Get_Instance(i.Instance_feeds, id)
+  untypedFeedWithWhitelist := tmp360
   if ((untypedFeedWithWhitelist == null)) {
-    tmp350 := FeedWithWhitelist_v_mk(null, null)
-    res0 := tmp350
-    tmp351 := errors_New((strLit_b18725ef16483487() ++ id))
-    res1 := tmp351
+    tmp361 := FeedWithWhitelist_v_mk(null, null)
+    res0 := tmp361
+    tmp362 := errors_New((strLit_b18725ef16483487() ++ id))
+    res1 := tmp362
     goto ret_end
   }
   ok := typeOf(untypedFeedWithWhitelist) == 3
   feedWithWhitelist := (ok ? unbox_FeedWithWhitelist(untypedFeedWithWhitelist) : FeedWithWhitelist_v_mk(null, null))
   if ((!ok)) {
-    tmp352 := FeedWithWhitelist_v_mk(null, null)
-    res0 := tmp352
-    tmp353 := errors_New(strLit_c065c391ce25e56f())
-    res1 := tmp353
+    tmp363 := FeedWithWhitelist_v_mk(null, null)
+    res0 := tmp363
+    tmp364 := errors_New(strLit_c065c391ce25e56f())
+    res1 := tmp364
     goto ret_end
   }
   res0 := feedWithWhitelist
@@ -1125,34 +1125,27 @@ method Instance_GetFeedValue(i: Ref, id: Seq[Int]) returns (res0: feed_Value_v, 
   var value: feed_Value_v
   var valueType: Seq[Int]
   var consumable: Bool
-  var tmp354: Ref
-  var tmp355: Ref
-  var tmp356: Ref
-  var tmp357: Ref
-  var tmp358: Ref
-  var tmp359: Ref
-  var tmp360: Ref
-  var tmp361: Ref
-  var tmp362: Ref
-  var tmp363: Ref
-  var tmp364: Ref
   var tmp365: Ref
   var tmp366: Ref
   var tmp367: Ref
-  var held368: Perm
-  var held369: Perm
-  var held370: Perm
-  var held371: Perm
-  var held372: Perm
-  var held373: Perm
-  var held374: Perm
-  var held375: Perm
-  var held376: Perm
-  var held377: Perm
-  var held378: Perm
+  var tmp368: Ref
+  var tmp369: Ref
+  var tmp370: Ref
+  var tmp371: Ref
+  var tmp372: Ref
+  var tmp373: Ref
+  var tmp374: Ref
+  var tmp375: Ref
+  var tmp376: Ref
+  var tmp377: Ref
+  var tmp378: Ref
   var held379: Perm
   var held380: Perm
   var held381: Perm
+  var held382: Perm
+  var held383: Perm
+  var held384: Perm
+  var held385: Perm
   var held386: Perm
   var held387: Perm
   var held388: Perm
@@ -1160,14 +1153,21 @@ method Instance_GetFeedValue(i: Ref, id: Seq[Int]) returns (res0: feed_Value_v, 
   var held390: Perm
   var held391: Perm
   var held392: Perm
-  var held393: Perm
-  var held394: Perm
-  var held395: Perm
-  var held396: Perm
   var held397: Perm
   var held398: Perm
   var held399: Perm
   var held400: Perm
+  var held401: Perm
+  var held402: Perm
+  var held403: Perm
+  var held404: Perm
+  var held405: Perm
+  var held406: Perm
+  var held407: Perm
+  var held408: Perm
+  var held409: Perm
+  var held410: Perm
+  var held411: Perm
   foundFeed, err := Instance_getFeed(i, id)
   if ((err != null)) {
     res0 := feed_Value_v_mk(Seq[Int](), time_Time_v_mk(0, 0, null))
@@ -1177,176 +1177,176 @@ method Instance_GetFeedValue(i: Ref, id: Seq[Int]) returns (res0: feed_Value_v, 
     goto ret_end
   }
   if (perm(foundFeed.FeedWithWhitelist_Feed) > none) {
-    tmp354 := foundFeed.FeedWithWhitelist_Feed
-  } else {
-    tmp354 := null
-  }
-  if (perm(foundFeed.FeedWithWhitelist_Whitelist) > none) {
-    tmp355 := foundFeed.FeedWithWhitelist_Whitelist
-  } else {
-    tmp355 := null
-  }
-  if (perm(tmp355.FeedWithWhitelist_Feed) > none) {
-    tmp356 := tmp355.FeedWithWhitelist_Feed
-  } else {
-    tmp356 := null
-  }
-  if (perm(tmp355.FeedWithWhitelist_Whitelist) > none) {
-    tmp357 := tmp355.FeedWithWhitelist_Whitelist
-  } else {
-    tmp357 := null
-  }
-  if (perm(foundFeed.FeedWithWhitelist_Feed) > none) {
-    tmp358 := foundFeed.FeedWithWhitelist_Feed
-  } else {
-    tmp358 := null
-  }
-  if (perm(foundFeed.FeedWithWhitelist_Whitelist) > none) {
-    tmp359 := foundFeed.FeedWithWhitelist_Whitelist
-  } else {
-    tmp359 := null
-  }
-  if (perm(tmp359.FeedWithWhitelist_Feed) > none) {
-    tmp360 := tmp359.FeedWithWhitelist_Feed
-  } else {
-    tmp360 := null
-  }
-  if (perm(tmp359.FeedWithWhitelist_Whitelist) > none) {
-    tmp361 := tmp359.FeedWithWhitelist_Whitelist
-  } else {
-    tmp361 := null
-  }
-  if (perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed) > none) {
-    tmp362 := unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed
-  } else {
-    tmp362 := null
-  }
-  if (perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist) > none) {
-    tmp363 := unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist
-  } else {
-    tmp363 := null
-  }
-  if (perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed) > none) {
-    tmp364 := unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed
-  } else {
-    tmp364 := null
-  }
-  if (perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist) > none) {
-    tmp365 := unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist
+    tmp365 := foundFeed.FeedWithWhitelist_Feed
   } else {
     tmp365 := null
   }
-  value, valueType, consumable := Feed_Value(foundFeed)
   if (perm(foundFeed.FeedWithWhitelist_Whitelist) > none) {
     tmp366 := foundFeed.FeedWithWhitelist_Whitelist
   } else {
     tmp366 := null
   }
-  if (perm(foundFeed.FeedWithWhitelist_Whitelist) > none) {
-    tmp367 := foundFeed.FeedWithWhitelist_Whitelist
+  if (perm(tmp366.FeedWithWhitelist_Feed) > none) {
+    tmp367 := tmp366.FeedWithWhitelist_Feed
   } else {
     tmp367 := null
   }
+  if (perm(tmp366.FeedWithWhitelist_Whitelist) > none) {
+    tmp368 := tmp366.FeedWithWhitelist_Whitelist
+  } else {
+    tmp368 := null
+  }
+  if (perm(foundFeed.FeedWithWhitelist_Feed) > none) {
+    tmp369 := foundFeed.FeedWithWhitelist_Feed
+  } else {
+    tmp369 := null
+  }
+  if (perm(foundFeed.FeedWithWhitelist_Whitelist) > none) {
+    tmp370 := foundFeed.FeedWithWhitelist_Whitelist
+  } else {
+    tmp370 := null
+  }
+  if (perm(tmp370.FeedWithWhitelist_Feed) > none) {
+    tmp371 := tmp370.FeedWithWhitelist_Feed
+  } else {
+    tmp371 := null
+  }
+  if (perm(tmp370.FeedWithWhitelist_Whitelist) > none) {
+    tmp372 := tmp370.FeedWithWhitelist_Whitelist
+  } else {
+    tmp372 := null
+  }
+  if (perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed) > none) {
+    tmp373 := unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed
+  } else {
+    tmp373 := null
+  }
+  if (perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist) > none) {
+    tmp374 := unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist
+  } else {
+    tmp374 := null
+  }
+  if (perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed) > none) {
+    tmp375 := unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed
+  } else {
+    tmp375 := null
+  }
+  if (perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist) > none) {
+    tmp376 := unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist
+  } else {
+    tmp376 := null
+  }
+  value, valueType, consumable := Feed_Value(foundFeed)
+  if (perm(foundFeed.FeedWithWhitelist_Whitelist) > none) {
+    tmp377 := foundFeed.FeedWithWhitelist_Whitelist
+  } else {
+    tmp377 := null
+  }
+  if (perm(foundFeed.FeedWithWhitelist_Whitelist) > none) {
+    tmp378 := foundFeed.FeedWithWhitelist_Whitelist
+  } else {
+    tmp378 := null
+  }
   slot_reentry()
-  held368 := perm(foundFeed.FeedWithWhitelist_Feed)
-  exhale acc(foundFeed.FeedWithWhitelist_Feed, held368) // a call with no contract can change this
-  inhale acc(foundFeed.FeedWithWhitelist_Feed, held368)
-  held369 := perm(foundFeed.FeedWithWhitelist_Whitelist)
-  exhale acc(foundFeed.FeedWithWhitelist_Whitelist, held369) // a call with no contract can change this
-  inhale acc(foundFeed.FeedWithWhitelist_Whitelist, held369)
-  held370 := perm(tmp355.FeedWithWhitelist_Feed)
-  exhale acc(tmp355.FeedWithWhitelist_Feed, held370) // a call with no contract can change this
-  inhale acc(tmp355.FeedWithWhitelist_Feed, held370)
-  held371 := perm(tmp355.FeedWithWhitelist_Whitelist)
-  exhale acc(tmp355.FeedWithWhitelist_Whitelist, held371) // a call with no contract can change this
-  inhale acc(tmp355.FeedWithWhitelist_Whitelist, held371)
-  held372 := perm(foundFeed.FeedWithWhitelist_Feed)
-  exhale acc(foundFeed.FeedWithWhitelist_Feed, held372) // a call with no contract can change this
-  inhale acc(foundFeed.FeedWithWhitelist_Feed, held372)
-  held373 := perm(foundFeed.FeedWithWhitelist_Whitelist)
-  exhale acc(foundFeed.FeedWithWhitelist_Whitelist, held373) // a call with no contract can change this
-  inhale acc(foundFeed.FeedWithWhitelist_Whitelist, held373)
-  held374 := perm(tmp359.FeedWithWhitelist_Feed)
-  exhale acc(tmp359.FeedWithWhitelist_Feed, held374) // a call with no contract can change this
-  inhale acc(tmp359.FeedWithWhitelist_Feed, held374)
-  held375 := perm(tmp359.FeedWithWhitelist_Whitelist)
-  exhale acc(tmp359.FeedWithWhitelist_Whitelist, held375) // a call with no contract can change this
-  inhale acc(tmp359.FeedWithWhitelist_Whitelist, held375)
-  held376 := perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed)
-  exhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held376) // a call with no contract can change this
-  inhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held376)
-  held377 := perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist)
-  exhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held377) // a call with no contract can change this
-  inhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held377)
-  held378 := perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed)
-  exhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed, held378) // a call with no contract can change this
-  inhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed, held378)
-  held379 := perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist)
-  exhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist, held379) // a call with no contract can change this
-  inhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist, held379)
-  held380 := perm(MapTree(i.Instance_feeds))
-  exhale acc(MapTree(i.Instance_feeds), held380) // a call through an interface can re-enter and change this
-  held381 := perm(i.Instance_feeds)
-  exhale acc(i.Instance_feeds, held381) // a call through an interface can re-enter and change this
-  inhale acc(i.Instance_feeds, held381)
-  if (held380 > none) { inhale acc(MapTree(i.Instance_feeds), held380) }
-  label opq_f382
+  held379 := perm(foundFeed.FeedWithWhitelist_Feed)
+  exhale acc(foundFeed.FeedWithWhitelist_Feed, held379) // a call with no contract can change this
+  inhale acc(foundFeed.FeedWithWhitelist_Feed, held379)
+  held380 := perm(foundFeed.FeedWithWhitelist_Whitelist)
+  exhale acc(foundFeed.FeedWithWhitelist_Whitelist, held380) // a call with no contract can change this
+  inhale acc(foundFeed.FeedWithWhitelist_Whitelist, held380)
+  held381 := perm(tmp366.FeedWithWhitelist_Feed)
+  exhale acc(tmp366.FeedWithWhitelist_Feed, held381) // a call with no contract can change this
+  inhale acc(tmp366.FeedWithWhitelist_Feed, held381)
+  held382 := perm(tmp366.FeedWithWhitelist_Whitelist)
+  exhale acc(tmp366.FeedWithWhitelist_Whitelist, held382) // a call with no contract can change this
+  inhale acc(tmp366.FeedWithWhitelist_Whitelist, held382)
+  held383 := perm(foundFeed.FeedWithWhitelist_Feed)
+  exhale acc(foundFeed.FeedWithWhitelist_Feed, held383) // a call with no contract can change this
+  inhale acc(foundFeed.FeedWithWhitelist_Feed, held383)
+  held384 := perm(foundFeed.FeedWithWhitelist_Whitelist)
+  exhale acc(foundFeed.FeedWithWhitelist_Whitelist, held384) // a call with no contract can change this
+  inhale acc(foundFeed.FeedWithWhitelist_Whitelist, held384)
+  held385 := perm(tmp370.FeedWithWhitelist_Feed)
+  exhale acc(tmp370.FeedWithWhitelist_Feed, held385) // a call with no contract can change this
+  inhale acc(tmp370.FeedWithWhitelist_Feed, held385)
+  held386 := perm(tmp370.FeedWithWhitelist_Whitelist)
+  exhale acc(tmp370.FeedWithWhitelist_Whitelist, held386) // a call with no contract can change this
+  inhale acc(tmp370.FeedWithWhitelist_Whitelist, held386)
+  held387 := perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed)
+  exhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held387) // a call with no contract can change this
+  inhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held387)
+  held388 := perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held388) // a call with no contract can change this
+  inhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held388)
+  held389 := perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed)
+  exhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed, held389) // a call with no contract can change this
+  inhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed, held389)
+  held390 := perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist, held390) // a call with no contract can change this
+  inhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist, held390)
+  held391 := perm(MapTree(i.Instance_feeds))
+  exhale acc(MapTree(i.Instance_feeds), held391) // a call through an interface can re-enter and change this
+  held392 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held392) // a call through an interface can re-enter and change this
+  inhale acc(i.Instance_feeds, held392)
+  if (held391 > none) { inhale acc(MapTree(i.Instance_feeds), held391) }
+  label opq_f393
   exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f382](perm(hr0.FeedWithWhitelist_Feed)))
-  label opq_f383
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f393](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f394
   exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f383](perm(hr0.FeedWithWhitelist_Whitelist)))
-  label opq_f384
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f394](perm(hr0.FeedWithWhitelist_Whitelist)))
+  label opq_f395
   exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, perm(hr0.FeedWithWhitelist_Feed)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f384](perm(hr0.FeedWithWhitelist_Feed)))
-  label opq_f385
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Feed } acc(hr0.FeedWithWhitelist_Feed, old[opq_f395](perm(hr0.FeedWithWhitelist_Feed)))
+  label opq_f396
   exhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, perm(hr0.FeedWithWhitelist_Whitelist)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f385](perm(hr0.FeedWithWhitelist_Whitelist)))
-  held386 := perm(MapTree(i.Instance_feeds))
-  exhale acc(MapTree(i.Instance_feeds), held386) // opaque call: only private locals keep their facts
-  if (held386 > none) { inhale acc(MapTree(i.Instance_feeds), held386) }
-  held387 := perm(i.Instance_feeds)
-  exhale acc(i.Instance_feeds, held387) // opaque call: only private locals keep their facts
-  inhale acc(i.Instance_feeds, held387)
-  held388 := perm(i.Instance_whitelist)
-  exhale acc(i.Instance_whitelist, held388) // opaque call: only private locals keep their facts
-  inhale acc(i.Instance_whitelist, held388)
-  held389 := perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed)
-  exhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held389) // opaque call: only private locals keep their facts
-  inhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held389)
-  held390 := perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist)
-  exhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held390) // opaque call: only private locals keep their facts
-  inhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held390)
-  held391 := perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed)
-  exhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed, held391) // opaque call: only private locals keep their facts
-  inhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed, held391)
-  held392 := perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist)
-  exhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist, held392) // opaque call: only private locals keep their facts
-  inhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist, held392)
-  held393 := perm(foundFeed.FeedWithWhitelist_Feed)
-  exhale acc(foundFeed.FeedWithWhitelist_Feed, held393) // opaque call: only private locals keep their facts
-  inhale acc(foundFeed.FeedWithWhitelist_Feed, held393)
-  held394 := perm(foundFeed.FeedWithWhitelist_Whitelist)
-  exhale acc(foundFeed.FeedWithWhitelist_Whitelist, held394) // opaque call: only private locals keep their facts
-  inhale acc(foundFeed.FeedWithWhitelist_Whitelist, held394)
-  held395 := perm(tmp366.FeedWithWhitelist_Feed)
-  exhale acc(tmp366.FeedWithWhitelist_Feed, held395) // opaque call: only private locals keep their facts
-  inhale acc(tmp366.FeedWithWhitelist_Feed, held395)
-  held396 := perm(tmp366.FeedWithWhitelist_Whitelist)
-  exhale acc(tmp366.FeedWithWhitelist_Whitelist, held396) // opaque call: only private locals keep their facts
-  inhale acc(tmp366.FeedWithWhitelist_Whitelist, held396)
-  held397 := perm(foundFeed.FeedWithWhitelist_Feed)
-  exhale acc(foundFeed.FeedWithWhitelist_Feed, held397) // opaque call: only private locals keep their facts
-  inhale acc(foundFeed.FeedWithWhitelist_Feed, held397)
-  held398 := perm(foundFeed.FeedWithWhitelist_Whitelist)
-  exhale acc(foundFeed.FeedWithWhitelist_Whitelist, held398) // opaque call: only private locals keep their facts
-  inhale acc(foundFeed.FeedWithWhitelist_Whitelist, held398)
-  held399 := perm(tmp367.FeedWithWhitelist_Feed)
-  exhale acc(tmp367.FeedWithWhitelist_Feed, held399) // opaque call: only private locals keep their facts
-  inhale acc(tmp367.FeedWithWhitelist_Feed, held399)
-  held400 := perm(tmp367.FeedWithWhitelist_Whitelist)
-  exhale acc(tmp367.FeedWithWhitelist_Whitelist, held400) // opaque call: only private locals keep their facts
-  inhale acc(tmp367.FeedWithWhitelist_Whitelist, held400)
+  inhale forall hr0: Ref :: { hr0.FeedWithWhitelist_Whitelist } acc(hr0.FeedWithWhitelist_Whitelist, old[opq_f396](perm(hr0.FeedWithWhitelist_Whitelist)))
+  held397 := perm(MapTree(i.Instance_feeds))
+  exhale acc(MapTree(i.Instance_feeds), held397) // opaque call: only private locals keep their facts
+  if (held397 > none) { inhale acc(MapTree(i.Instance_feeds), held397) }
+  held398 := perm(i.Instance_feeds)
+  exhale acc(i.Instance_feeds, held398) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_feeds, held398)
+  held399 := perm(i.Instance_whitelist)
+  exhale acc(i.Instance_whitelist, held399) // opaque call: only private locals keep their facts
+  inhale acc(i.Instance_whitelist, held399)
+  held400 := perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed)
+  exhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held400) // opaque call: only private locals keep their facts
+  inhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Feed, held400)
+  held401 := perm(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held401) // opaque call: only private locals keep their facts
+  inhale acc(unbox_FeedWithWhitelist(foundFeed).FeedWithWhitelist_v_Whitelist.FeedWithWhitelist_Whitelist, held401)
+  held402 := perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed)
+  exhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed, held402) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Feed, held402)
+  held403 := perm(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist)
+  exhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist, held403) // opaque call: only private locals keep their facts
+  inhale acc(unbox_anon244f7d57fec79798(foundFeed).anon244f7d57fec79798_v_Whitelist.FeedWithWhitelist_Whitelist, held403)
+  held404 := perm(foundFeed.FeedWithWhitelist_Feed)
+  exhale acc(foundFeed.FeedWithWhitelist_Feed, held404) // opaque call: only private locals keep their facts
+  inhale acc(foundFeed.FeedWithWhitelist_Feed, held404)
+  held405 := perm(foundFeed.FeedWithWhitelist_Whitelist)
+  exhale acc(foundFeed.FeedWithWhitelist_Whitelist, held405) // opaque call: only private locals keep their facts
+  inhale acc(foundFeed.FeedWithWhitelist_Whitelist, held405)
+  held406 := perm(tmp377.FeedWithWhitelist_Feed)
+  exhale acc(tmp377.FeedWithWhitelist_Feed, held406) // opaque call: only private locals keep their facts
+  inhale acc(tmp377.FeedWithWhitelist_Feed, held406)
+  held407 := perm(tmp377.FeedWithWhitelist_Whitelist)
+  exhale acc(tmp377.FeedWithWhitelist_Whitelist, held407) // opaque call: only private locals keep their facts
+  inhale acc(tmp377.FeedWithWhitelist_Whitelist, held407)
+  held408 := perm(foundFeed.FeedWithWhitelist_Feed)
+  exhale acc(foundFeed.FeedWithWhitelist_Feed, held408) // opaque call: only private locals keep their facts
+  inhale acc(foundFeed.FeedWithWhitelist_Feed, held408)
+  held409 := perm(foundFeed.FeedWithWhitelist_Whitelist)
+  exhale acc(foundFeed.FeedWithWhitelist_Whitelist, held409) // opaque call: only private locals keep their facts
+  inhale acc(foundFeed.FeedWithWhitelist_Whitelist, held409)
+  held410 := perm(tmp378.FeedWithWhitelist_Feed)
+  exhale acc(tmp378.FeedWithWhitelist_Feed, held410) // opaque call: only private locals keep their facts
+  inhale acc(tmp378.FeedWithWhitelist_Feed, held410)
+  held411 := perm(tmp378.FeedWithWhitelist_Whitelist)
+  exhale acc(tmp378.FeedWithWhitelist_Whitelist, held411) // opaque call: only private locals keep their facts
+  inhale acc(tmp378.FeedWithWhitelist_Whitelist, held411)
   label opq_w1
   exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w1](perm(MapTree(opq_q0))))

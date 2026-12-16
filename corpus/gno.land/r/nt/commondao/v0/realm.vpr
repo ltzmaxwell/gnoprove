@@ -943,7 +943,7 @@ method getDAO(daoID: Int)
   requires (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> (bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)) != null))))
   requires (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} (bstored(globals().glob_daos, k) != null ==> bkeyOf(globals().glob_daos, bstored(globals().glob_daos, k)) == k))
   ensures acc(BTree(globals().glob_daos)) && acc(globals().glob_daos.bptree_BPTree_fanout)
-  ensures (res0 != null ==> bstored(globals().glob_daos, bkeyOf(globals().glob_daos, res0)) == res0)
+  ensures (res0 != null ==> bstored(globals().glob_daos, bkeyOf(globals().glob_daos, res0)) == (res0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() : res0))
   ensures (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} bstored(globals().glob_daos, k) == old(bstored(globals().glob_daos, k)))
   ensures (forall v: Ref :: {bkeyOf(globals().glob_daos, v)} bkeyOf(globals().glob_daos, v) == old(bkeyOf(globals().glob_daos, v)))
 
@@ -954,7 +954,7 @@ method mustGetDAO(daoID: Int)
   requires (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} ((bstored(globals().glob_daos, k) != null ==> (typeOf(bstored(globals().glob_daos, k)) == 2 || bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO())) && ((bstored(globals().glob_daos, k) != null ==> (bstored(globals().glob_daos, k) == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() ? null : bstored(globals().glob_daos, k)) != null))))
   requires (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} (bstored(globals().glob_daos, k) != null ==> bkeyOf(globals().glob_daos, bstored(globals().glob_daos, k)) == k))
   ensures acc(BTree(globals().glob_daos)) && acc(globals().glob_daos.bptree_BPTree_fanout)
-  ensures res0 != null && bstored(globals().glob_daos, bkeyOf(globals().glob_daos, res0)) == res0
+  ensures res0 != null && bstored(globals().glob_daos, bkeyOf(globals().glob_daos, res0)) == (res0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fcommondao_X2Fv0_X2ECommonDAO() : res0)
   ensures (forall k: Seq[Int] :: {bstored(globals().glob_daos, k)} bstored(globals().glob_daos, k) == old(bstored(globals().glob_daos, k)))
   ensures (forall v: Ref :: {bkeyOf(globals().glob_daos, v)} bkeyOf(globals().glob_daos, v) == old(bkeyOf(globals().glob_daos, v)))
 

@@ -1093,27 +1093,27 @@ method MembersByTier_SetMember(mbt: MembersByTier_v, tier: Seq[Int], addr: Seq[I
   var held65: Perm
   var held66: Perm
   var held67: Perm
-  var tmp68: Ref
-  var tmp69: Bool
-  var held70: Perm
+  var held68: Perm
+  var tmp69: Ref
+  var tmp70: Bool
   var held71: Perm
   var held72: Perm
   var held73: Perm
   var held74: Perm
+  var held75: Perm
+  var held76: Perm
   var ok: Bool
-  var tmp75: Ref
-  var tmp76: Ref
-  var held77: Perm
-  var held78: Perm
+  var tmp77: Ref
+  var tmp78: Ref
   var held79: Perm
   var held80: Perm
   var held81: Perm
-  var ms: Ref
-  var mst: Ref
-  var tmp82: Bool
+  var held82: Perm
   var held83: Perm
   var held84: Perm
-  var held85: Perm
+  var ms: Ref
+  var mst: Ref
+  var tmp85: Bool
   var held86: Perm
   var held87: Perm
   var held88: Perm
@@ -1139,173 +1139,189 @@ method MembersByTier_SetMember(mbt: MembersByTier_v, tier: Seq[Int], addr: Seq[I
   var held108: Perm
   var held109: Perm
   var held110: Perm
+  var held111: Perm
+  var held112: Perm
+  var held113: Perm
+  var held114: Perm
   inhale perm(member.Member_InvitationPoints) > none ==> inI64(member.Member_InvitationPoints)
   mbt_c := new(MembersByTier_BPTree)
   inhale typeOf(mbt_c) == 3
   mbt_c.MembersByTier_BPTree := mbt.MembersByTier_v_BPTree
   tmp62, t := MembersByTier_GetMember(MembersByTier_v_mk(mbt_c.MembersByTier_BPTree), addr)
   slot_reentry()
-  held63 := perm(mbt_c.MembersByTier_BPTree)
-  exhale acc(mbt_c.MembersByTier_BPTree, held63) // opaque call: only private locals keep their facts
-  inhale acc(mbt_c.MembersByTier_BPTree, held63)
-  held64 := perm(member.Member_InvitationPoints)
-  exhale acc(member.Member_InvitationPoints, held64) // opaque call: only private locals keep their facts
-  inhale acc(member.Member_InvitationPoints, held64)
-  held65 := perm(res0.ErrMemberAlreadyExists_Tier)
-  exhale acc(res0.ErrMemberAlreadyExists_Tier, held65) // opaque call: only private locals keep their facts
-  inhale acc(res0.ErrMemberAlreadyExists_Tier, held65)
-  held66 := perm(globals().glob_members)
-  exhale acc(globals().glob_members, held66) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_members, held66)
-  held67 := perm(globals().glob_tiers)
-  exhale acc(globals().glob_tiers, held67) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_tiers, held67)
+  held63 := perm(member.Member_InvitationPoints)
+  exhale acc(member.Member_InvitationPoints, held63) // a call through an interface can re-enter and change this
+  inhale acc(member.Member_InvitationPoints, held63)
+  held64 := perm(mbt_c.MembersByTier_BPTree)
+  exhale acc(mbt_c.MembersByTier_BPTree, held64) // opaque call: only private locals keep their facts
+  inhale acc(mbt_c.MembersByTier_BPTree, held64)
+  held65 := perm(member.Member_InvitationPoints)
+  exhale acc(member.Member_InvitationPoints, held65) // opaque call: only private locals keep their facts
+  inhale acc(member.Member_InvitationPoints, held65)
+  held66 := perm(res0.ErrMemberAlreadyExists_Tier)
+  exhale acc(res0.ErrMemberAlreadyExists_Tier, held66) // opaque call: only private locals keep their facts
+  inhale acc(res0.ErrMemberAlreadyExists_Tier, held66)
+  held67 := perm(globals().glob_members)
+  exhale acc(globals().glob_members, held67) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_members, held67)
+  held68 := perm(globals().glob_tiers)
+  exhale acc(globals().glob_tiers, held68) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_tiers, held68)
   label opq_w5
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
   if ((t != Seq[Int]())) {
-    tmp68 := new(ErrMemberAlreadyExists_Tier)
-    inhale typeOf(tmp68) == 14
-    tmp68.ErrMemberAlreadyExists_Tier := t
-    res0 := (tmp68 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fmemberstore_X2EErrMemberAlreadyExists() : tmp68)
+    tmp69 := new(ErrMemberAlreadyExists_Tier)
+    inhale typeOf(tmp69) == 14
+    tmp69.ErrMemberAlreadyExists_Tier := t
+    res0 := (tmp69 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fmemberstore_X2EErrMemberAlreadyExists() : tmp69)
     goto ret_end
   }
-  tmp69 := bptree_BPTree_Has(mbt_c.MembersByTier_BPTree, tier)
+  tmp70 := bptree_BPTree_Has(mbt_c.MembersByTier_BPTree, tier)
   slot_reentry()
-  held70 := perm(mbt_c.MembersByTier_BPTree)
-  exhale acc(mbt_c.MembersByTier_BPTree, held70) // opaque call: only private locals keep their facts
-  inhale acc(mbt_c.MembersByTier_BPTree, held70)
   held71 := perm(member.Member_InvitationPoints)
-  exhale acc(member.Member_InvitationPoints, held71) // opaque call: only private locals keep their facts
+  exhale acc(member.Member_InvitationPoints, held71) // a call through an interface can re-enter and change this
   inhale acc(member.Member_InvitationPoints, held71)
-  held72 := perm(res0.ErrMemberAlreadyExists_Tier)
-  exhale acc(res0.ErrMemberAlreadyExists_Tier, held72) // opaque call: only private locals keep their facts
-  inhale acc(res0.ErrMemberAlreadyExists_Tier, held72)
-  held73 := perm(globals().glob_members)
-  exhale acc(globals().glob_members, held73) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_members, held73)
-  held74 := perm(globals().glob_tiers)
-  exhale acc(globals().glob_tiers, held74) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_tiers, held74)
+  held72 := perm(mbt_c.MembersByTier_BPTree)
+  exhale acc(mbt_c.MembersByTier_BPTree, held72) // opaque call: only private locals keep their facts
+  inhale acc(mbt_c.MembersByTier_BPTree, held72)
+  held73 := perm(member.Member_InvitationPoints)
+  exhale acc(member.Member_InvitationPoints, held73) // opaque call: only private locals keep their facts
+  inhale acc(member.Member_InvitationPoints, held73)
+  held74 := perm(res0.ErrMemberAlreadyExists_Tier)
+  exhale acc(res0.ErrMemberAlreadyExists_Tier, held74) // opaque call: only private locals keep their facts
+  inhale acc(res0.ErrMemberAlreadyExists_Tier, held74)
+  held75 := perm(globals().glob_members)
+  exhale acc(globals().glob_members, held75) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_members, held75)
+  held76 := perm(globals().glob_tiers)
+  exhale acc(globals().glob_tiers, held76) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_tiers, held76)
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  ok := tmp69
+  ok := tmp70
   if ((!ok)) {
-    tmp75 := errors_New((strLit_85734645c3ceb586() ++ tier))
-    res0 := tmp75
+    tmp77 := errors_New((strLit_85734645c3ceb586() ++ tier))
+    res0 := tmp77
     goto ret_end
   }
-  tmp76 := bptree_BPTree_Get(mbt_c.MembersByTier_BPTree, tier)
+  tmp78 := bptree_BPTree_Get(mbt_c.MembersByTier_BPTree, tier)
   slot_reentry()
-  held77 := perm(mbt_c.MembersByTier_BPTree)
-  exhale acc(mbt_c.MembersByTier_BPTree, held77) // opaque call: only private locals keep their facts
-  inhale acc(mbt_c.MembersByTier_BPTree, held77)
-  held78 := perm(member.Member_InvitationPoints)
-  exhale acc(member.Member_InvitationPoints, held78) // opaque call: only private locals keep their facts
-  inhale acc(member.Member_InvitationPoints, held78)
-  held79 := perm(res0.ErrMemberAlreadyExists_Tier)
-  exhale acc(res0.ErrMemberAlreadyExists_Tier, held79) // opaque call: only private locals keep their facts
-  inhale acc(res0.ErrMemberAlreadyExists_Tier, held79)
-  held80 := perm(globals().glob_members)
-  exhale acc(globals().glob_members, held80) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_members, held80)
-  held81 := perm(globals().glob_tiers)
-  exhale acc(globals().glob_tiers, held81) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_tiers, held81)
+  held79 := perm(member.Member_InvitationPoints)
+  exhale acc(member.Member_InvitationPoints, held79) // a call through an interface can re-enter and change this
+  inhale acc(member.Member_InvitationPoints, held79)
+  held80 := perm(mbt_c.MembersByTier_BPTree)
+  exhale acc(mbt_c.MembersByTier_BPTree, held80) // opaque call: only private locals keep their facts
+  inhale acc(mbt_c.MembersByTier_BPTree, held80)
+  held81 := perm(member.Member_InvitationPoints)
+  exhale acc(member.Member_InvitationPoints, held81) // opaque call: only private locals keep their facts
+  inhale acc(member.Member_InvitationPoints, held81)
+  held82 := perm(res0.ErrMemberAlreadyExists_Tier)
+  exhale acc(res0.ErrMemberAlreadyExists_Tier, held82) // opaque call: only private locals keep their facts
+  inhale acc(res0.ErrMemberAlreadyExists_Tier, held82)
+  held83 := perm(globals().glob_members)
+  exhale acc(globals().glob_members, held83) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_members, held83)
+  held84 := perm(globals().glob_tiers)
+  exhale acc(globals().glob_tiers, held84) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_tiers, held84)
   label opq_w7
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w7](perm(ClosureEnv(opq_q0))))
-  ms := tmp76
+  ms := tmp78
   assume typeOf(ms) == 5 // the members tree holds only *bptree.BPTree tiers (SetTier is its one writer)
   assert (typeOf(ms) == 5 || ms == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fbptree_X2Fv0_X2EBPTree())
   mst := (ms == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fbptree_X2Fv0_X2EBPTree() ? null : ms)
-  tmp82 := bptree_BPTree_Set_g(mst, addr, (member == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fmemberstore_X2EMember() : member))
+  tmp85 := bptree_BPTree_Set_g(mst, addr, (member == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fmemberstore_X2EMember() : member))
   slot_reentry()
-  held83 := perm(member.Member_InvitationPoints)
-  exhale acc(member.Member_InvitationPoints, held83) // a call with no contract can change this
-  inhale acc(member.Member_InvitationPoints, held83)
-  held84 := perm(mbt_c.MembersByTier_BPTree)
-  exhale acc(mbt_c.MembersByTier_BPTree, held84) // opaque call: only private locals keep their facts
-  inhale acc(mbt_c.MembersByTier_BPTree, held84)
-  held85 := perm(member.Member_InvitationPoints)
-  exhale acc(member.Member_InvitationPoints, held85) // opaque call: only private locals keep their facts
-  inhale acc(member.Member_InvitationPoints, held85)
-  held86 := perm(ms.ptr_Bool)
-  exhale acc(ms.ptr_Bool, held86) // opaque call: only private locals keep their facts
-  inhale acc(ms.ptr_Bool, held86)
-  held87 := perm(ms.ptr_Flt)
-  exhale acc(ms.ptr_Flt, held87) // opaque call: only private locals keep their facts
-  inhale acc(ms.ptr_Flt, held87)
-  held88 := perm(ms.ptr_Ref)
-  exhale acc(ms.ptr_Ref, held88) // opaque call: only private locals keep their facts
-  inhale acc(ms.ptr_Ref, held88)
-  held89 := perm(ms.ErrMemberAlreadyExists_Tier)
-  exhale acc(ms.ErrMemberAlreadyExists_Tier, held89) // opaque call: only private locals keep their facts
-  inhale acc(ms.ErrMemberAlreadyExists_Tier, held89)
-  held90 := perm(ms.Member_InvitationPoints)
-  exhale acc(ms.Member_InvitationPoints, held90) // opaque call: only private locals keep their facts
-  inhale acc(ms.Member_InvitationPoints, held90)
-  held91 := perm(ms.MembersByTier_BPTree)
-  exhale acc(ms.MembersByTier_BPTree, held91) // opaque call: only private locals keep their facts
-  inhale acc(ms.MembersByTier_BPTree, held91)
-  held92 := perm(ms.Tier_BasePower)
-  exhale acc(ms.Tier_BasePower, held92) // opaque call: only private locals keep their facts
-  inhale acc(ms.Tier_BasePower, held92)
-  held93 := perm(ms.Tier_InvitationPoints)
-  exhale acc(ms.Tier_InvitationPoints, held93) // opaque call: only private locals keep their facts
-  inhale acc(ms.Tier_InvitationPoints, held93)
-  held94 := perm(ms.Tier_MaxSize)
-  exhale acc(ms.Tier_MaxSize, held94) // opaque call: only private locals keep their facts
-  inhale acc(ms.Tier_MaxSize, held94)
-  held95 := perm(ms.Tier_MinSize)
-  exhale acc(ms.Tier_MinSize, held95) // opaque call: only private locals keep their facts
-  inhale acc(ms.Tier_MinSize, held95)
-  held96 := perm(ms.Tier_PowerHandler)
-  exhale acc(ms.Tier_PowerHandler, held96) // opaque call: only private locals keep their facts
-  inhale acc(ms.Tier_PowerHandler, held96)
-  held97 := perm(ms.MembersByTier_BPTree)
-  exhale acc(ms.MembersByTier_BPTree, held97) // opaque call: only private locals keep their facts
-  inhale acc(ms.MembersByTier_BPTree, held97)
-  held98 := perm(ms.ptr_Str)
-  exhale acc(ms.ptr_Str, held98) // opaque call: only private locals keep their facts
-  inhale acc(ms.ptr_Str, held98)
-  held99 := perm(ms.ptr_Int)
-  exhale acc(ms.ptr_Int, held99) // opaque call: only private locals keep their facts
-  inhale acc(ms.ptr_Int, held99)
-  held100 := perm(ms.MembersByTier_BPTree)
-  exhale acc(ms.MembersByTier_BPTree, held100) // opaque call: only private locals keep their facts
-  inhale acc(ms.MembersByTier_BPTree, held100)
-  held101 := perm(ms.Tier_BasePower)
-  exhale acc(ms.Tier_BasePower, held101) // opaque call: only private locals keep their facts
-  inhale acc(ms.Tier_BasePower, held101)
-  held102 := perm(ms.Tier_InvitationPoints)
-  exhale acc(ms.Tier_InvitationPoints, held102) // opaque call: only private locals keep their facts
-  inhale acc(ms.Tier_InvitationPoints, held102)
-  held103 := perm(ms.Tier_MaxSize)
-  exhale acc(ms.Tier_MaxSize, held103) // opaque call: only private locals keep their facts
-  inhale acc(ms.Tier_MaxSize, held103)
-  held104 := perm(ms.Tier_MinSize)
-  exhale acc(ms.Tier_MinSize, held104) // opaque call: only private locals keep their facts
-  inhale acc(ms.Tier_MinSize, held104)
-  held105 := perm(ms.Tier_PowerHandler)
-  exhale acc(ms.Tier_PowerHandler, held105) // opaque call: only private locals keep their facts
-  inhale acc(ms.Tier_PowerHandler, held105)
-  held106 := perm(ms.Member_InvitationPoints)
-  exhale acc(ms.Member_InvitationPoints, held106) // opaque call: only private locals keep their facts
-  inhale acc(ms.Member_InvitationPoints, held106)
-  held107 := perm(ms.ErrMemberAlreadyExists_Tier)
-  exhale acc(ms.ErrMemberAlreadyExists_Tier, held107) // opaque call: only private locals keep their facts
-  inhale acc(ms.ErrMemberAlreadyExists_Tier, held107)
-  held108 := perm(res0.ErrMemberAlreadyExists_Tier)
-  exhale acc(res0.ErrMemberAlreadyExists_Tier, held108) // opaque call: only private locals keep their facts
-  inhale acc(res0.ErrMemberAlreadyExists_Tier, held108)
-  held109 := perm(globals().glob_members)
-  exhale acc(globals().glob_members, held109) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_members, held109)
-  held110 := perm(globals().glob_tiers)
-  exhale acc(globals().glob_tiers, held110) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_tiers, held110)
+  held86 := perm(member.Member_InvitationPoints)
+  exhale acc(member.Member_InvitationPoints, held86) // a call with no contract can change this
+  inhale acc(member.Member_InvitationPoints, held86)
+  held87 := perm(member.Member_InvitationPoints)
+  exhale acc(member.Member_InvitationPoints, held87) // a call through an interface can re-enter and change this
+  inhale acc(member.Member_InvitationPoints, held87)
+  held88 := perm(mbt_c.MembersByTier_BPTree)
+  exhale acc(mbt_c.MembersByTier_BPTree, held88) // opaque call: only private locals keep their facts
+  inhale acc(mbt_c.MembersByTier_BPTree, held88)
+  held89 := perm(member.Member_InvitationPoints)
+  exhale acc(member.Member_InvitationPoints, held89) // opaque call: only private locals keep their facts
+  inhale acc(member.Member_InvitationPoints, held89)
+  held90 := perm(ms.ptr_Bool)
+  exhale acc(ms.ptr_Bool, held90) // opaque call: only private locals keep their facts
+  inhale acc(ms.ptr_Bool, held90)
+  held91 := perm(ms.ptr_Flt)
+  exhale acc(ms.ptr_Flt, held91) // opaque call: only private locals keep their facts
+  inhale acc(ms.ptr_Flt, held91)
+  held92 := perm(ms.ptr_Ref)
+  exhale acc(ms.ptr_Ref, held92) // opaque call: only private locals keep their facts
+  inhale acc(ms.ptr_Ref, held92)
+  held93 := perm(ms.ErrMemberAlreadyExists_Tier)
+  exhale acc(ms.ErrMemberAlreadyExists_Tier, held93) // opaque call: only private locals keep their facts
+  inhale acc(ms.ErrMemberAlreadyExists_Tier, held93)
+  held94 := perm(ms.Member_InvitationPoints)
+  exhale acc(ms.Member_InvitationPoints, held94) // opaque call: only private locals keep their facts
+  inhale acc(ms.Member_InvitationPoints, held94)
+  held95 := perm(ms.MembersByTier_BPTree)
+  exhale acc(ms.MembersByTier_BPTree, held95) // opaque call: only private locals keep their facts
+  inhale acc(ms.MembersByTier_BPTree, held95)
+  held96 := perm(ms.Tier_BasePower)
+  exhale acc(ms.Tier_BasePower, held96) // opaque call: only private locals keep their facts
+  inhale acc(ms.Tier_BasePower, held96)
+  held97 := perm(ms.Tier_InvitationPoints)
+  exhale acc(ms.Tier_InvitationPoints, held97) // opaque call: only private locals keep their facts
+  inhale acc(ms.Tier_InvitationPoints, held97)
+  held98 := perm(ms.Tier_MaxSize)
+  exhale acc(ms.Tier_MaxSize, held98) // opaque call: only private locals keep their facts
+  inhale acc(ms.Tier_MaxSize, held98)
+  held99 := perm(ms.Tier_MinSize)
+  exhale acc(ms.Tier_MinSize, held99) // opaque call: only private locals keep their facts
+  inhale acc(ms.Tier_MinSize, held99)
+  held100 := perm(ms.Tier_PowerHandler)
+  exhale acc(ms.Tier_PowerHandler, held100) // opaque call: only private locals keep their facts
+  inhale acc(ms.Tier_PowerHandler, held100)
+  held101 := perm(ms.MembersByTier_BPTree)
+  exhale acc(ms.MembersByTier_BPTree, held101) // opaque call: only private locals keep their facts
+  inhale acc(ms.MembersByTier_BPTree, held101)
+  held102 := perm(ms.ptr_Str)
+  exhale acc(ms.ptr_Str, held102) // opaque call: only private locals keep their facts
+  inhale acc(ms.ptr_Str, held102)
+  held103 := perm(ms.ptr_Int)
+  exhale acc(ms.ptr_Int, held103) // opaque call: only private locals keep their facts
+  inhale acc(ms.ptr_Int, held103)
+  held104 := perm(ms.MembersByTier_BPTree)
+  exhale acc(ms.MembersByTier_BPTree, held104) // opaque call: only private locals keep their facts
+  inhale acc(ms.MembersByTier_BPTree, held104)
+  held105 := perm(ms.Tier_BasePower)
+  exhale acc(ms.Tier_BasePower, held105) // opaque call: only private locals keep their facts
+  inhale acc(ms.Tier_BasePower, held105)
+  held106 := perm(ms.Tier_InvitationPoints)
+  exhale acc(ms.Tier_InvitationPoints, held106) // opaque call: only private locals keep their facts
+  inhale acc(ms.Tier_InvitationPoints, held106)
+  held107 := perm(ms.Tier_MaxSize)
+  exhale acc(ms.Tier_MaxSize, held107) // opaque call: only private locals keep their facts
+  inhale acc(ms.Tier_MaxSize, held107)
+  held108 := perm(ms.Tier_MinSize)
+  exhale acc(ms.Tier_MinSize, held108) // opaque call: only private locals keep their facts
+  inhale acc(ms.Tier_MinSize, held108)
+  held109 := perm(ms.Tier_PowerHandler)
+  exhale acc(ms.Tier_PowerHandler, held109) // opaque call: only private locals keep their facts
+  inhale acc(ms.Tier_PowerHandler, held109)
+  held110 := perm(ms.Member_InvitationPoints)
+  exhale acc(ms.Member_InvitationPoints, held110) // opaque call: only private locals keep their facts
+  inhale acc(ms.Member_InvitationPoints, held110)
+  held111 := perm(ms.ErrMemberAlreadyExists_Tier)
+  exhale acc(ms.ErrMemberAlreadyExists_Tier, held111) // opaque call: only private locals keep their facts
+  inhale acc(ms.ErrMemberAlreadyExists_Tier, held111)
+  held112 := perm(res0.ErrMemberAlreadyExists_Tier)
+  exhale acc(res0.ErrMemberAlreadyExists_Tier, held112) // opaque call: only private locals keep their facts
+  inhale acc(res0.ErrMemberAlreadyExists_Tier, held112)
+  held113 := perm(globals().glob_members)
+  exhale acc(globals().glob_members, held113) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_members, held113)
+  held114 := perm(globals().glob_tiers)
+  exhale acc(globals().glob_tiers, held114) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_tiers, held114)
   label opq_w8
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
@@ -1318,18 +1334,19 @@ method MembersByTier_GetMember(mbt: MembersByTier_v, addr: Seq[Int]) returns (m:
   var m_c: Ref
   var t_c: Ref
   var mbt_c: Ref
-  var tmp111: Ref
-  var tmp145: Ref
-  var tmp146: Bool
-  var tmp154: Bool
-  var tmp155: Bool
-  var tmp147: Ref
-  var held148: Perm
-  var held149: Perm
-  var held150: Perm
-  var held151: Perm
+  var tmp115: Ref
+  var tmp149: Ref
+  var tmp150: Bool
+  var tmp159: Bool
+  var tmp160: Bool
+  var tmp151: Ref
   var held152: Perm
   var held153: Perm
+  var held154: Perm
+  var held155: Perm
+  var held156: Perm
+  var held157: Perm
+  var held158: Perm
   m_c := new(ptr_Ref)
   m_c.ptr_Ref := null
   t_c := new(ptr_Str)
@@ -1337,58 +1354,61 @@ method MembersByTier_GetMember(mbt: MembersByTier_v, addr: Seq[Int]) returns (m:
   mbt_c := new(MembersByTier_BPTree)
   inhale typeOf(mbt_c) == 3
   mbt_c.MembersByTier_BPTree := mbt.MembersByTier_v_BPTree
-  tmp111 := mbt_c.MembersByTier_BPTree
-  tmp145 := new(lit2_env_addr, lit2_env_m, lit2_env_t)
-  inhale closureTag(tmp145) == 2
-  tmp145.lit2_env_addr := addr
-  tmp145.lit2_env_m := m_c
-  tmp145.lit2_env_t := t_c
-  fold ClosureEnv(tmp145)
-  tmp154 := perm(ClosureEnv(tmp145)) == none && perm(tmp145.lit2_env_addr) >= 1/2
-  if (tmp154) {
-    fold ClosureEnv(tmp145)
+  tmp115 := mbt_c.MembersByTier_BPTree
+  tmp149 := new(lit2_env_addr, lit2_env_m, lit2_env_t)
+  inhale closureTag(tmp149) == 2
+  tmp149.lit2_env_addr := addr
+  tmp149.lit2_env_m := m_c
+  tmp149.lit2_env_t := t_c
+  fold ClosureEnv(tmp149)
+  tmp159 := perm(ClosureEnv(tmp149)) == none && perm(tmp149.lit2_env_addr) >= 1/2
+  if (tmp159) {
+    fold ClosureEnv(tmp149)
   }
-  tmp155 := perm(ClosureEnv(tmp145)) > none
-  if (tmp155) {
-    exhale ClosureEnv(tmp145)
+  tmp160 := perm(ClosureEnv(tmp149)) > none
+  if (tmp160) {
+    exhale ClosureEnv(tmp149)
   }
-  tmp146 := bptree_BPTree_Iterate(tmp111, Seq[Int](), Seq[Int](), tmp145)
-  if (tmp155) {
-    inhale ClosureEnv(tmp145)
+  tmp150 := bptree_BPTree_Iterate(tmp115, Seq[Int](), Seq[Int](), tmp149)
+  if (tmp160) {
+    inhale ClosureEnv(tmp149)
   }
-  if (tmp154) {
-    unfold ClosureEnv(tmp145)
+  if (tmp159) {
+    unfold ClosureEnv(tmp149)
   }
   if (perm(m_c.ptr_Ref) > none) {
-    tmp147 := m_c.ptr_Ref
+    tmp151 := m_c.ptr_Ref
   } else {
-    tmp147 := null
+    tmp151 := null
   }
   slot_reentry()
-  held148 := perm(mbt_c.MembersByTier_BPTree)
-  exhale acc(mbt_c.MembersByTier_BPTree, held148) // opaque call: only private locals keep their facts
-  inhale acc(mbt_c.MembersByTier_BPTree, held148)
-  held149 := perm(t_c.ptr_Str)
-  exhale acc(t_c.ptr_Str, held149) // opaque call: only private locals keep their facts
-  inhale acc(t_c.ptr_Str, held149)
-  held150 := perm(globals().glob_members)
-  exhale acc(globals().glob_members, held150) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_members, held150)
-  held151 := perm(globals().glob_tiers)
-  exhale acc(globals().glob_tiers, held151) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_tiers, held151)
-  held152 := perm(m_c.ptr_Ref)
-  exhale acc(m_c.ptr_Ref, held152) // opaque call: only private locals keep their facts
-  inhale acc(m_c.ptr_Ref, held152)
-  held153 := perm(tmp147.Member_InvitationPoints)
-  exhale acc(tmp147.Member_InvitationPoints, held153) // opaque call: only private locals keep their facts
-  inhale acc(tmp147.Member_InvitationPoints, held153)
+  held152 := perm(m.Member_InvitationPoints)
+  exhale acc(m.Member_InvitationPoints, held152) // a call through an interface can re-enter and change this
+  inhale acc(m.Member_InvitationPoints, held152)
+  held153 := perm(mbt_c.MembersByTier_BPTree)
+  exhale acc(mbt_c.MembersByTier_BPTree, held153) // opaque call: only private locals keep their facts
+  inhale acc(mbt_c.MembersByTier_BPTree, held153)
+  held154 := perm(t_c.ptr_Str)
+  exhale acc(t_c.ptr_Str, held154) // opaque call: only private locals keep their facts
+  inhale acc(t_c.ptr_Str, held154)
+  held155 := perm(globals().glob_members)
+  exhale acc(globals().glob_members, held155) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_members, held155)
+  held156 := perm(globals().glob_tiers)
+  exhale acc(globals().glob_tiers, held156) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_tiers, held156)
+  held157 := perm(m_c.ptr_Ref)
+  exhale acc(m_c.ptr_Ref, held157) // opaque call: only private locals keep their facts
+  inhale acc(m_c.ptr_Ref, held157)
+  held158 := perm(tmp151.Member_InvitationPoints)
+  exhale acc(tmp151.Member_InvitationPoints, held158) // opaque call: only private locals keep their facts
+  inhale acc(tmp151.Member_InvitationPoints, held158)
   label opq_w9
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp145)
-  if (perm(ClosureEnv(tmp145)) > none) {
-    unfold ClosureEnv(tmp145)
+  unfold ClosureEnv(tmp149)
+  if (perm(ClosureEnv(tmp149)) > none) {
+    unfold ClosureEnv(tmp149)
   }
   m := m_c.ptr_Ref
   t := t_c.ptr_Str
@@ -1398,60 +1418,60 @@ method MembersByTier_RemoveMember(mbt: MembersByTier_v, addr: Seq[Int]) returns 
 {
   var t_c: Ref
   var mbt_c: Ref
-  var tmp156: Ref
-  var tmp187: Ref
-  var tmp188: Bool
+  var tmp161: Ref
+  var tmp192: Ref
   var tmp193: Bool
-  var tmp194: Bool
-  var held189: Perm
-  var held190: Perm
-  var held191: Perm
-  var held192: Perm
+  var tmp198: Bool
+  var tmp199: Bool
+  var held194: Perm
+  var held195: Perm
+  var held196: Perm
+  var held197: Perm
   t_c := new(ptr_Str)
   t_c.ptr_Str := Seq[Int]()
   mbt_c := new(MembersByTier_BPTree)
   inhale typeOf(mbt_c) == 3
   mbt_c.MembersByTier_BPTree := mbt.MembersByTier_v_BPTree
-  tmp156 := mbt_c.MembersByTier_BPTree
-  tmp187 := new(lit3_env_addr, lit3_env_t)
-  inhale closureTag(tmp187) == 3
-  tmp187.lit3_env_addr := addr
-  tmp187.lit3_env_t := t_c
-  fold ClosureEnv(tmp187)
-  tmp193 := perm(ClosureEnv(tmp187)) == none && perm(tmp187.lit3_env_addr) >= 1/2
-  if (tmp193) {
-    fold ClosureEnv(tmp187)
+  tmp161 := mbt_c.MembersByTier_BPTree
+  tmp192 := new(lit3_env_addr, lit3_env_t)
+  inhale closureTag(tmp192) == 3
+  tmp192.lit3_env_addr := addr
+  tmp192.lit3_env_t := t_c
+  fold ClosureEnv(tmp192)
+  tmp198 := perm(ClosureEnv(tmp192)) == none && perm(tmp192.lit3_env_addr) >= 1/2
+  if (tmp198) {
+    fold ClosureEnv(tmp192)
   }
-  tmp194 := perm(ClosureEnv(tmp187)) > none
-  if (tmp194) {
-    exhale ClosureEnv(tmp187)
+  tmp199 := perm(ClosureEnv(tmp192)) > none
+  if (tmp199) {
+    exhale ClosureEnv(tmp192)
   }
-  tmp188 := bptree_BPTree_Iterate(tmp156, Seq[Int](), Seq[Int](), tmp187)
-  if (tmp194) {
-    inhale ClosureEnv(tmp187)
+  tmp193 := bptree_BPTree_Iterate(tmp161, Seq[Int](), Seq[Int](), tmp192)
+  if (tmp199) {
+    inhale ClosureEnv(tmp192)
   }
-  if (tmp193) {
-    unfold ClosureEnv(tmp187)
+  if (tmp198) {
+    unfold ClosureEnv(tmp192)
   }
   slot_reentry()
-  held189 := perm(mbt_c.MembersByTier_BPTree)
-  exhale acc(mbt_c.MembersByTier_BPTree, held189) // opaque call: only private locals keep their facts
-  inhale acc(mbt_c.MembersByTier_BPTree, held189)
-  held190 := perm(t_c.ptr_Str)
-  exhale acc(t_c.ptr_Str, held190) // opaque call: only private locals keep their facts
-  inhale acc(t_c.ptr_Str, held190)
-  held191 := perm(globals().glob_members)
-  exhale acc(globals().glob_members, held191) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_members, held191)
-  held192 := perm(globals().glob_tiers)
-  exhale acc(globals().glob_tiers, held192) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_tiers, held192)
+  held194 := perm(mbt_c.MembersByTier_BPTree)
+  exhale acc(mbt_c.MembersByTier_BPTree, held194) // opaque call: only private locals keep their facts
+  inhale acc(mbt_c.MembersByTier_BPTree, held194)
+  held195 := perm(t_c.ptr_Str)
+  exhale acc(t_c.ptr_Str, held195) // opaque call: only private locals keep their facts
+  inhale acc(t_c.ptr_Str, held195)
+  held196 := perm(globals().glob_members)
+  exhale acc(globals().glob_members, held196) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_members, held196)
+  held197 := perm(globals().glob_tiers)
+  exhale acc(globals().glob_tiers, held197) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_tiers, held197)
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  unfold ClosureEnv(tmp187)
-  if (perm(ClosureEnv(tmp187)) > none) {
-    unfold ClosureEnv(tmp187)
+  unfold ClosureEnv(tmp192)
+  if (perm(ClosureEnv(tmp192)) > none) {
+    unfold ClosureEnv(tmp192)
   }
   t := t_c.ptr_Str
 }
@@ -1459,31 +1479,31 @@ method MembersByTier_RemoveMember(mbt: MembersByTier_v, addr: Seq[Int]) returns 
 method TiersByName_GetTier(tbn: TiersByName_v, tn: Seq[Int]) returns (res0: Tier_v, res1: Bool)
 {
   var tbn_c: Ref
-  var tmp195: Ref
-  var held196: Perm
-  var held197: Perm
-  var held198: Perm
+  var tmp200: Ref
+  var held201: Perm
+  var held202: Perm
+  var held203: Perm
   var val: Ref
   var t: Tier_v
   var ok: Bool
   tbn_c := new(MembersByTier_BPTree)
   inhale typeOf(tbn_c) == 17
   tbn_c.MembersByTier_BPTree := tbn.TiersByName_v_BPTree
-  tmp195 := bptree_BPTree_Get(tbn_c.MembersByTier_BPTree, tn)
+  tmp200 := bptree_BPTree_Get(tbn_c.MembersByTier_BPTree, tn)
   slot_reentry()
-  held196 := perm(tbn_c.MembersByTier_BPTree)
-  exhale acc(tbn_c.MembersByTier_BPTree, held196) // opaque call: only private locals keep their facts
-  inhale acc(tbn_c.MembersByTier_BPTree, held196)
-  held197 := perm(globals().glob_members)
-  exhale acc(globals().glob_members, held197) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_members, held197)
-  held198 := perm(globals().glob_tiers)
-  exhale acc(globals().glob_tiers, held198) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_tiers, held198)
+  held201 := perm(tbn_c.MembersByTier_BPTree)
+  exhale acc(tbn_c.MembersByTier_BPTree, held201) // opaque call: only private locals keep their facts
+  inhale acc(tbn_c.MembersByTier_BPTree, held201)
+  held202 := perm(globals().glob_members)
+  exhale acc(globals().glob_members, held202) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_members, held202)
+  held203 := perm(globals().glob_tiers)
+  exhale acc(globals().glob_tiers, held203) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_tiers, held203)
   label opq_w11
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w11](perm(ClosureEnv(opq_q0))))
-  val := tmp195
+  val := tmp200
   if ((val == null)) {
     res0 := Tier_v_mk(fZero(), 0, null, null, null)
     res1 := false
@@ -1517,15 +1537,11 @@ method lit2(fval: Ref, tn: Seq[Int], msv: Ref) returns (res0: Bool)
 {
   var mst: Ref
   var ok: Bool
-  var tmp112: Ref
-  var tmp113: Seq[Int]
-  var tmp143: Bool
-  var tmp144: Bool
-  var tmp114: Ref
-  var held115: Perm
-  var held116: Perm
-  var held117: Perm
-  var held118: Perm
+  var tmp116: Ref
+  var tmp117: Seq[Int]
+  var tmp147: Bool
+  var tmp148: Bool
+  var tmp118: Ref
   var held119: Perm
   var held120: Perm
   var held121: Perm
@@ -1550,6 +1566,10 @@ method lit2(fval: Ref, tn: Seq[Int], msv: Ref) returns (res0: Bool)
   var held140: Perm
   var held141: Perm
   var held142: Perm
+  var held143: Perm
+  var held144: Perm
+  var held145: Perm
+  var held146: Perm
   var mv: Ref
   var mm: Ref
   unfold ClosureEnv(fval)
@@ -1558,116 +1578,116 @@ method lit2(fval: Ref, tn: Seq[Int], msv: Ref) returns (res0: Bool)
   if ((!ok)) {
     assume false // panic
   }
-  tmp113 := fval.lit2_env_addr
-  tmp143 := perm(ClosureEnv(fval)) == none && perm(fval.lit2_env_addr) >= 1/2
-  if (tmp143) {
+  tmp117 := fval.lit2_env_addr
+  tmp147 := perm(ClosureEnv(fval)) == none && perm(fval.lit2_env_addr) >= 1/2
+  if (tmp147) {
     fold ClosureEnv(fval)
   }
-  tmp144 := perm(ClosureEnv(fval)) > none
-  if (tmp144) {
+  tmp148 := perm(ClosureEnv(fval)) > none
+  if (tmp148) {
     exhale ClosureEnv(fval)
   }
-  tmp112 := bptree_BPTree_Get(mst, tmp113)
-  if (tmp144) {
+  tmp116 := bptree_BPTree_Get(mst, tmp117)
+  if (tmp148) {
     inhale ClosureEnv(fval)
   }
-  if (tmp143) {
+  if (tmp147) {
     unfold ClosureEnv(fval)
   }
   if (perm(fval.lit2_env_m.ptr_Ref) > none) {
-    tmp114 := fval.lit2_env_m.ptr_Ref
+    tmp118 := fval.lit2_env_m.ptr_Ref
   } else {
-    tmp114 := null
+    tmp118 := null
   }
   slot_reentry()
-  held115 := perm(fval.lit2_env_addr)
-  exhale acc(fval.lit2_env_addr, held115) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_addr, held115)
-  held116 := perm(msv.ptr_Bool)
-  exhale acc(msv.ptr_Bool, held116) // opaque call: only private locals keep their facts
-  inhale acc(msv.ptr_Bool, held116)
-  held117 := perm(msv.ptr_Flt)
-  exhale acc(msv.ptr_Flt, held117) // opaque call: only private locals keep their facts
-  inhale acc(msv.ptr_Flt, held117)
-  held118 := perm(msv.ptr_Ref)
-  exhale acc(msv.ptr_Ref, held118) // opaque call: only private locals keep their facts
-  inhale acc(msv.ptr_Ref, held118)
-  held119 := perm(msv.ErrMemberAlreadyExists_Tier)
-  exhale acc(msv.ErrMemberAlreadyExists_Tier, held119) // opaque call: only private locals keep their facts
-  inhale acc(msv.ErrMemberAlreadyExists_Tier, held119)
-  held120 := perm(msv.Member_InvitationPoints)
-  exhale acc(msv.Member_InvitationPoints, held120) // opaque call: only private locals keep their facts
-  inhale acc(msv.Member_InvitationPoints, held120)
-  held121 := perm(msv.MembersByTier_BPTree)
-  exhale acc(msv.MembersByTier_BPTree, held121) // opaque call: only private locals keep their facts
-  inhale acc(msv.MembersByTier_BPTree, held121)
-  held122 := perm(msv.Tier_BasePower)
-  exhale acc(msv.Tier_BasePower, held122) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_BasePower, held122)
-  held123 := perm(msv.Tier_InvitationPoints)
-  exhale acc(msv.Tier_InvitationPoints, held123) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_InvitationPoints, held123)
-  held124 := perm(msv.Tier_MaxSize)
-  exhale acc(msv.Tier_MaxSize, held124) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_MaxSize, held124)
-  held125 := perm(msv.Tier_MinSize)
-  exhale acc(msv.Tier_MinSize, held125) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_MinSize, held125)
-  held126 := perm(msv.Tier_PowerHandler)
-  exhale acc(msv.Tier_PowerHandler, held126) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_PowerHandler, held126)
-  held127 := perm(msv.MembersByTier_BPTree)
-  exhale acc(msv.MembersByTier_BPTree, held127) // opaque call: only private locals keep their facts
-  inhale acc(msv.MembersByTier_BPTree, held127)
-  held128 := perm(msv.ptr_Str)
-  exhale acc(msv.ptr_Str, held128) // opaque call: only private locals keep their facts
-  inhale acc(msv.ptr_Str, held128)
-  held129 := perm(msv.ptr_Int)
-  exhale acc(msv.ptr_Int, held129) // opaque call: only private locals keep their facts
-  inhale acc(msv.ptr_Int, held129)
-  held130 := perm(msv.MembersByTier_BPTree)
-  exhale acc(msv.MembersByTier_BPTree, held130) // opaque call: only private locals keep their facts
-  inhale acc(msv.MembersByTier_BPTree, held130)
-  held131 := perm(msv.Tier_BasePower)
-  exhale acc(msv.Tier_BasePower, held131) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_BasePower, held131)
-  held132 := perm(msv.Tier_InvitationPoints)
-  exhale acc(msv.Tier_InvitationPoints, held132) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_InvitationPoints, held132)
-  held133 := perm(msv.Tier_MaxSize)
-  exhale acc(msv.Tier_MaxSize, held133) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_MaxSize, held133)
-  held134 := perm(msv.Tier_MinSize)
-  exhale acc(msv.Tier_MinSize, held134) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_MinSize, held134)
-  held135 := perm(msv.Tier_PowerHandler)
-  exhale acc(msv.Tier_PowerHandler, held135) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_PowerHandler, held135)
-  held136 := perm(msv.Member_InvitationPoints)
-  exhale acc(msv.Member_InvitationPoints, held136) // opaque call: only private locals keep their facts
-  inhale acc(msv.Member_InvitationPoints, held136)
-  held137 := perm(msv.ErrMemberAlreadyExists_Tier)
-  exhale acc(msv.ErrMemberAlreadyExists_Tier, held137) // opaque call: only private locals keep their facts
-  inhale acc(msv.ErrMemberAlreadyExists_Tier, held137)
-  held138 := perm(fval.lit2_env_t.ptr_Str)
-  exhale acc(fval.lit2_env_t.ptr_Str, held138) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_t.ptr_Str, held138)
-  held139 := perm(globals().glob_members)
-  exhale acc(globals().glob_members, held139) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_members, held139)
-  held140 := perm(globals().glob_tiers)
-  exhale acc(globals().glob_tiers, held140) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_tiers, held140)
-  held141 := perm(fval.lit2_env_m.ptr_Ref)
-  exhale acc(fval.lit2_env_m.ptr_Ref, held141) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_m.ptr_Ref, held141)
-  held142 := perm(tmp114.Member_InvitationPoints)
-  exhale acc(tmp114.Member_InvitationPoints, held142) // opaque call: only private locals keep their facts
-  inhale acc(tmp114.Member_InvitationPoints, held142)
+  held119 := perm(fval.lit2_env_addr)
+  exhale acc(fval.lit2_env_addr, held119) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_addr, held119)
+  held120 := perm(msv.ptr_Bool)
+  exhale acc(msv.ptr_Bool, held120) // opaque call: only private locals keep their facts
+  inhale acc(msv.ptr_Bool, held120)
+  held121 := perm(msv.ptr_Flt)
+  exhale acc(msv.ptr_Flt, held121) // opaque call: only private locals keep their facts
+  inhale acc(msv.ptr_Flt, held121)
+  held122 := perm(msv.ptr_Ref)
+  exhale acc(msv.ptr_Ref, held122) // opaque call: only private locals keep their facts
+  inhale acc(msv.ptr_Ref, held122)
+  held123 := perm(msv.ErrMemberAlreadyExists_Tier)
+  exhale acc(msv.ErrMemberAlreadyExists_Tier, held123) // opaque call: only private locals keep their facts
+  inhale acc(msv.ErrMemberAlreadyExists_Tier, held123)
+  held124 := perm(msv.Member_InvitationPoints)
+  exhale acc(msv.Member_InvitationPoints, held124) // opaque call: only private locals keep their facts
+  inhale acc(msv.Member_InvitationPoints, held124)
+  held125 := perm(msv.MembersByTier_BPTree)
+  exhale acc(msv.MembersByTier_BPTree, held125) // opaque call: only private locals keep their facts
+  inhale acc(msv.MembersByTier_BPTree, held125)
+  held126 := perm(msv.Tier_BasePower)
+  exhale acc(msv.Tier_BasePower, held126) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_BasePower, held126)
+  held127 := perm(msv.Tier_InvitationPoints)
+  exhale acc(msv.Tier_InvitationPoints, held127) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_InvitationPoints, held127)
+  held128 := perm(msv.Tier_MaxSize)
+  exhale acc(msv.Tier_MaxSize, held128) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_MaxSize, held128)
+  held129 := perm(msv.Tier_MinSize)
+  exhale acc(msv.Tier_MinSize, held129) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_MinSize, held129)
+  held130 := perm(msv.Tier_PowerHandler)
+  exhale acc(msv.Tier_PowerHandler, held130) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_PowerHandler, held130)
+  held131 := perm(msv.MembersByTier_BPTree)
+  exhale acc(msv.MembersByTier_BPTree, held131) // opaque call: only private locals keep their facts
+  inhale acc(msv.MembersByTier_BPTree, held131)
+  held132 := perm(msv.ptr_Str)
+  exhale acc(msv.ptr_Str, held132) // opaque call: only private locals keep their facts
+  inhale acc(msv.ptr_Str, held132)
+  held133 := perm(msv.ptr_Int)
+  exhale acc(msv.ptr_Int, held133) // opaque call: only private locals keep their facts
+  inhale acc(msv.ptr_Int, held133)
+  held134 := perm(msv.MembersByTier_BPTree)
+  exhale acc(msv.MembersByTier_BPTree, held134) // opaque call: only private locals keep their facts
+  inhale acc(msv.MembersByTier_BPTree, held134)
+  held135 := perm(msv.Tier_BasePower)
+  exhale acc(msv.Tier_BasePower, held135) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_BasePower, held135)
+  held136 := perm(msv.Tier_InvitationPoints)
+  exhale acc(msv.Tier_InvitationPoints, held136) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_InvitationPoints, held136)
+  held137 := perm(msv.Tier_MaxSize)
+  exhale acc(msv.Tier_MaxSize, held137) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_MaxSize, held137)
+  held138 := perm(msv.Tier_MinSize)
+  exhale acc(msv.Tier_MinSize, held138) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_MinSize, held138)
+  held139 := perm(msv.Tier_PowerHandler)
+  exhale acc(msv.Tier_PowerHandler, held139) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_PowerHandler, held139)
+  held140 := perm(msv.Member_InvitationPoints)
+  exhale acc(msv.Member_InvitationPoints, held140) // opaque call: only private locals keep their facts
+  inhale acc(msv.Member_InvitationPoints, held140)
+  held141 := perm(msv.ErrMemberAlreadyExists_Tier)
+  exhale acc(msv.ErrMemberAlreadyExists_Tier, held141) // opaque call: only private locals keep their facts
+  inhale acc(msv.ErrMemberAlreadyExists_Tier, held141)
+  held142 := perm(fval.lit2_env_t.ptr_Str)
+  exhale acc(fval.lit2_env_t.ptr_Str, held142) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_t.ptr_Str, held142)
+  held143 := perm(globals().glob_members)
+  exhale acc(globals().glob_members, held143) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_members, held143)
+  held144 := perm(globals().glob_tiers)
+  exhale acc(globals().glob_tiers, held144) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_tiers, held144)
+  held145 := perm(fval.lit2_env_m.ptr_Ref)
+  exhale acc(fval.lit2_env_m.ptr_Ref, held145) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_m.ptr_Ref, held145)
+  held146 := perm(tmp118.Member_InvitationPoints)
+  exhale acc(tmp118.Member_InvitationPoints, held146) // opaque call: only private locals keep their facts
+  inhale acc(tmp118.Member_InvitationPoints, held146)
   label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  mv := tmp112
+  mv := tmp116
   if ((mv == null)) {
     res0 := false
     goto ret_end
@@ -1691,16 +1711,11 @@ method lit3(fval: Ref, tn: Seq[Int], msv: Ref) returns (res0: Bool)
 {
   var mst: Ref
   var ok: Bool
-  var tmp157: Ref
+  var tmp162: Ref
   var removed: Bool
-  var tmp158: Seq[Int]
-  var tmp185: Bool
-  var tmp186: Bool
-  var held159: Perm
-  var held160: Perm
-  var held161: Perm
-  var held162: Perm
-  var held163: Perm
+  var tmp163: Seq[Int]
+  var tmp190: Bool
+  var tmp191: Bool
   var held164: Perm
   var held165: Perm
   var held166: Perm
@@ -1722,107 +1737,112 @@ method lit3(fval: Ref, tn: Seq[Int], msv: Ref) returns (res0: Bool)
   var held182: Perm
   var held183: Perm
   var held184: Perm
+  var held185: Perm
+  var held186: Perm
+  var held187: Perm
+  var held188: Perm
+  var held189: Perm
   unfold ClosureEnv(fval)
   ok := (typeOf(msv) == 5 || msv == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fbptree_X2Fv0_X2EBPTree())
   mst := (ok ? (msv == nilBox__pgno_X2Eland_X2Fp_X2Fnt_X2Fbptree_X2Fv0_X2EBPTree() ? null : msv) : null)
   if ((!ok)) {
     assume false // panic
   }
-  tmp158 := fval.lit3_env_addr
-  tmp185 := perm(ClosureEnv(fval)) == none && perm(fval.lit3_env_addr) >= 1/2
-  if (tmp185) {
+  tmp163 := fval.lit3_env_addr
+  tmp190 := perm(ClosureEnv(fval)) == none && perm(fval.lit3_env_addr) >= 1/2
+  if (tmp190) {
     fold ClosureEnv(fval)
   }
-  tmp186 := perm(ClosureEnv(fval)) > none
-  if (tmp186) {
+  tmp191 := perm(ClosureEnv(fval)) > none
+  if (tmp191) {
     exhale ClosureEnv(fval)
   }
-  tmp157, removed := bptree_BPTree_Remove(mst, tmp158)
-  if (tmp186) {
+  tmp162, removed := bptree_BPTree_Remove(mst, tmp163)
+  if (tmp191) {
     inhale ClosureEnv(fval)
   }
-  if (tmp185) {
+  if (tmp190) {
     unfold ClosureEnv(fval)
   }
   slot_reentry()
-  held159 := perm(fval.lit3_env_addr)
-  exhale acc(fval.lit3_env_addr, held159) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit3_env_addr, held159)
-  held160 := perm(msv.ptr_Bool)
-  exhale acc(msv.ptr_Bool, held160) // opaque call: only private locals keep their facts
-  inhale acc(msv.ptr_Bool, held160)
-  held161 := perm(msv.ptr_Flt)
-  exhale acc(msv.ptr_Flt, held161) // opaque call: only private locals keep their facts
-  inhale acc(msv.ptr_Flt, held161)
-  held162 := perm(msv.ptr_Ref)
-  exhale acc(msv.ptr_Ref, held162) // opaque call: only private locals keep their facts
-  inhale acc(msv.ptr_Ref, held162)
-  held163 := perm(msv.ErrMemberAlreadyExists_Tier)
-  exhale acc(msv.ErrMemberAlreadyExists_Tier, held163) // opaque call: only private locals keep their facts
-  inhale acc(msv.ErrMemberAlreadyExists_Tier, held163)
-  held164 := perm(msv.Member_InvitationPoints)
-  exhale acc(msv.Member_InvitationPoints, held164) // opaque call: only private locals keep their facts
-  inhale acc(msv.Member_InvitationPoints, held164)
-  held165 := perm(msv.MembersByTier_BPTree)
-  exhale acc(msv.MembersByTier_BPTree, held165) // opaque call: only private locals keep their facts
-  inhale acc(msv.MembersByTier_BPTree, held165)
-  held166 := perm(msv.Tier_BasePower)
-  exhale acc(msv.Tier_BasePower, held166) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_BasePower, held166)
-  held167 := perm(msv.Tier_InvitationPoints)
-  exhale acc(msv.Tier_InvitationPoints, held167) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_InvitationPoints, held167)
-  held168 := perm(msv.Tier_MaxSize)
-  exhale acc(msv.Tier_MaxSize, held168) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_MaxSize, held168)
-  held169 := perm(msv.Tier_MinSize)
-  exhale acc(msv.Tier_MinSize, held169) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_MinSize, held169)
-  held170 := perm(msv.Tier_PowerHandler)
-  exhale acc(msv.Tier_PowerHandler, held170) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_PowerHandler, held170)
-  held171 := perm(msv.MembersByTier_BPTree)
-  exhale acc(msv.MembersByTier_BPTree, held171) // opaque call: only private locals keep their facts
-  inhale acc(msv.MembersByTier_BPTree, held171)
-  held172 := perm(msv.ptr_Str)
-  exhale acc(msv.ptr_Str, held172) // opaque call: only private locals keep their facts
-  inhale acc(msv.ptr_Str, held172)
-  held173 := perm(msv.ptr_Int)
-  exhale acc(msv.ptr_Int, held173) // opaque call: only private locals keep their facts
-  inhale acc(msv.ptr_Int, held173)
-  held174 := perm(msv.MembersByTier_BPTree)
-  exhale acc(msv.MembersByTier_BPTree, held174) // opaque call: only private locals keep their facts
-  inhale acc(msv.MembersByTier_BPTree, held174)
-  held175 := perm(msv.Tier_BasePower)
-  exhale acc(msv.Tier_BasePower, held175) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_BasePower, held175)
-  held176 := perm(msv.Tier_InvitationPoints)
-  exhale acc(msv.Tier_InvitationPoints, held176) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_InvitationPoints, held176)
-  held177 := perm(msv.Tier_MaxSize)
-  exhale acc(msv.Tier_MaxSize, held177) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_MaxSize, held177)
-  held178 := perm(msv.Tier_MinSize)
-  exhale acc(msv.Tier_MinSize, held178) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_MinSize, held178)
-  held179 := perm(msv.Tier_PowerHandler)
-  exhale acc(msv.Tier_PowerHandler, held179) // opaque call: only private locals keep their facts
-  inhale acc(msv.Tier_PowerHandler, held179)
-  held180 := perm(msv.Member_InvitationPoints)
-  exhale acc(msv.Member_InvitationPoints, held180) // opaque call: only private locals keep their facts
-  inhale acc(msv.Member_InvitationPoints, held180)
-  held181 := perm(msv.ErrMemberAlreadyExists_Tier)
-  exhale acc(msv.ErrMemberAlreadyExists_Tier, held181) // opaque call: only private locals keep their facts
-  inhale acc(msv.ErrMemberAlreadyExists_Tier, held181)
-  held182 := perm(fval.lit3_env_t.ptr_Str)
-  exhale acc(fval.lit3_env_t.ptr_Str, held182) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit3_env_t.ptr_Str, held182)
-  held183 := perm(globals().glob_members)
-  exhale acc(globals().glob_members, held183) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_members, held183)
-  held184 := perm(globals().glob_tiers)
-  exhale acc(globals().glob_tiers, held184) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_tiers, held184)
+  held164 := perm(fval.lit3_env_addr)
+  exhale acc(fval.lit3_env_addr, held164) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit3_env_addr, held164)
+  held165 := perm(msv.ptr_Bool)
+  exhale acc(msv.ptr_Bool, held165) // opaque call: only private locals keep their facts
+  inhale acc(msv.ptr_Bool, held165)
+  held166 := perm(msv.ptr_Flt)
+  exhale acc(msv.ptr_Flt, held166) // opaque call: only private locals keep their facts
+  inhale acc(msv.ptr_Flt, held166)
+  held167 := perm(msv.ptr_Ref)
+  exhale acc(msv.ptr_Ref, held167) // opaque call: only private locals keep their facts
+  inhale acc(msv.ptr_Ref, held167)
+  held168 := perm(msv.ErrMemberAlreadyExists_Tier)
+  exhale acc(msv.ErrMemberAlreadyExists_Tier, held168) // opaque call: only private locals keep their facts
+  inhale acc(msv.ErrMemberAlreadyExists_Tier, held168)
+  held169 := perm(msv.Member_InvitationPoints)
+  exhale acc(msv.Member_InvitationPoints, held169) // opaque call: only private locals keep their facts
+  inhale acc(msv.Member_InvitationPoints, held169)
+  held170 := perm(msv.MembersByTier_BPTree)
+  exhale acc(msv.MembersByTier_BPTree, held170) // opaque call: only private locals keep their facts
+  inhale acc(msv.MembersByTier_BPTree, held170)
+  held171 := perm(msv.Tier_BasePower)
+  exhale acc(msv.Tier_BasePower, held171) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_BasePower, held171)
+  held172 := perm(msv.Tier_InvitationPoints)
+  exhale acc(msv.Tier_InvitationPoints, held172) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_InvitationPoints, held172)
+  held173 := perm(msv.Tier_MaxSize)
+  exhale acc(msv.Tier_MaxSize, held173) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_MaxSize, held173)
+  held174 := perm(msv.Tier_MinSize)
+  exhale acc(msv.Tier_MinSize, held174) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_MinSize, held174)
+  held175 := perm(msv.Tier_PowerHandler)
+  exhale acc(msv.Tier_PowerHandler, held175) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_PowerHandler, held175)
+  held176 := perm(msv.MembersByTier_BPTree)
+  exhale acc(msv.MembersByTier_BPTree, held176) // opaque call: only private locals keep their facts
+  inhale acc(msv.MembersByTier_BPTree, held176)
+  held177 := perm(msv.ptr_Str)
+  exhale acc(msv.ptr_Str, held177) // opaque call: only private locals keep their facts
+  inhale acc(msv.ptr_Str, held177)
+  held178 := perm(msv.ptr_Int)
+  exhale acc(msv.ptr_Int, held178) // opaque call: only private locals keep their facts
+  inhale acc(msv.ptr_Int, held178)
+  held179 := perm(msv.MembersByTier_BPTree)
+  exhale acc(msv.MembersByTier_BPTree, held179) // opaque call: only private locals keep their facts
+  inhale acc(msv.MembersByTier_BPTree, held179)
+  held180 := perm(msv.Tier_BasePower)
+  exhale acc(msv.Tier_BasePower, held180) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_BasePower, held180)
+  held181 := perm(msv.Tier_InvitationPoints)
+  exhale acc(msv.Tier_InvitationPoints, held181) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_InvitationPoints, held181)
+  held182 := perm(msv.Tier_MaxSize)
+  exhale acc(msv.Tier_MaxSize, held182) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_MaxSize, held182)
+  held183 := perm(msv.Tier_MinSize)
+  exhale acc(msv.Tier_MinSize, held183) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_MinSize, held183)
+  held184 := perm(msv.Tier_PowerHandler)
+  exhale acc(msv.Tier_PowerHandler, held184) // opaque call: only private locals keep their facts
+  inhale acc(msv.Tier_PowerHandler, held184)
+  held185 := perm(msv.Member_InvitationPoints)
+  exhale acc(msv.Member_InvitationPoints, held185) // opaque call: only private locals keep their facts
+  inhale acc(msv.Member_InvitationPoints, held185)
+  held186 := perm(msv.ErrMemberAlreadyExists_Tier)
+  exhale acc(msv.ErrMemberAlreadyExists_Tier, held186) // opaque call: only private locals keep their facts
+  inhale acc(msv.ErrMemberAlreadyExists_Tier, held186)
+  held187 := perm(fval.lit3_env_t.ptr_Str)
+  exhale acc(fval.lit3_env_t.ptr_Str, held187) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit3_env_t.ptr_Str, held187)
+  held188 := perm(globals().glob_members)
+  exhale acc(globals().glob_members, held188) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_members, held188)
+  held189 := perm(globals().glob_tiers)
+  exhale acc(globals().glob_tiers, held189) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_tiers, held189)
   label opq_w13
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w13](perm(ClosureEnv(opq_q0))))

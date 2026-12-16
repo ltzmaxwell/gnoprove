@@ -294,11 +294,6 @@ adt fooer_v {
   fooer_v_mk()
 }
 
-// anonf758c218db94b81f, an anonymous struct, keyed by its fields
-adt anonf758c218db94b81f_v {
-  anonf758c218db94b81f_v_mk(anonf758c218db94b81f_v_fooer: Ref)
-}
-
 // Struct, declared in another package
 adt Struct_v {
   Struct_v_mk(Struct_v_A: Int)
@@ -322,6 +317,11 @@ adt tests_TestRealmObject2_v {
 // S, declared in another package
 adt S_v {
   S_v_mk(S_v_v: Ref)
+}
+
+// anonf758c218db94b81f, an anonymous struct, keyed by its fields
+adt anonf758c218db94b81f_v {
+  anonf758c218db94b81f_v_mk(anonf758c218db94b81f_v_fooer: Ref)
 }
 
 // A Gno map is a reference, so its contents sit in an object.
@@ -365,29 +365,6 @@ domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Econtainer {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Econtainer(): Ref
   axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Econtainer() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fcrossrealm_X2Econtainer()) == 3 }
 }
-// *anonf758c218db94b81f, declared outside this file: its heap fields
-field anonf758c218db94b81f_fooer: Ref
-// container by value, seen as an interface: an injective bridge
-domain Box_container {
-  function box_container(v: container_v): Ref
-  function unbox_container(r: Ref): container_v
-  axiom { forall v: container_v :: {box_container(v)} unbox_container(box_container(v)) == v }
-  axiom { forall v: container_v :: {box_container(v)} typeOf(box_container(v)) == 4 }
-}
-// fooer by value, seen as an interface: an injective bridge
-domain Box_fooer {
-  function box_fooer(v: fooer_v): Ref
-  function unbox_fooer(r: Ref): fooer_v
-  axiom { forall v: fooer_v :: {box_fooer(v)} unbox_fooer(box_fooer(v)) == v }
-  axiom { forall v: fooer_v :: {box_fooer(v)} typeOf(box_fooer(v)) == 5 }
-}
-// anonf758c218db94b81f by value, seen as an interface: an injective bridge
-domain Box_anonf758c218db94b81f {
-  function box_anonf758c218db94b81f(v: anonf758c218db94b81f_v): Ref
-  function unbox_anonf758c218db94b81f(r: Ref): anonf758c218db94b81f_v
-  axiom { forall v: anonf758c218db94b81f_v :: {box_anonf758c218db94b81f(v)} unbox_anonf758c218db94b81f(box_anonf758c218db94b81f(v)) == v }
-  axiom { forall v: anonf758c218db94b81f_v :: {box_anonf758c218db94b81f(v)} typeOf(box_anonf758c218db94b81f(v)) == 6 }
-}
 // m, a package-level variable: any value of its type
 function glob_m(): Ref
 // ourS, a package-level variable: any value of its type
@@ -413,6 +390,29 @@ field glob_v: Ref
 method slot_reentry()
 // crossrealm_CallFooerFooCur, declared in package crossrealm: no contract, so it promises nothing
 method crossrealm_CallFooerFooCur(a0: Ref)
+// *anonf758c218db94b81f, declared outside this file: its heap fields
+field anonf758c218db94b81f_fooer: Ref
+// container by value, seen as an interface: an injective bridge
+domain Box_container {
+  function box_container(v: container_v): Ref
+  function unbox_container(r: Ref): container_v
+  axiom { forall v: container_v :: {box_container(v)} unbox_container(box_container(v)) == v }
+  axiom { forall v: container_v :: {box_container(v)} typeOf(box_container(v)) == 4 }
+}
+// fooer by value, seen as an interface: an injective bridge
+domain Box_fooer {
+  function box_fooer(v: fooer_v): Ref
+  function unbox_fooer(r: Ref): fooer_v
+  axiom { forall v: fooer_v :: {box_fooer(v)} unbox_fooer(box_fooer(v)) == v }
+  axiom { forall v: fooer_v :: {box_fooer(v)} typeOf(box_fooer(v)) == 5 }
+}
+// anonf758c218db94b81f by value, seen as an interface: an injective bridge
+domain Box_anonf758c218db94b81f {
+  function box_anonf758c218db94b81f(v: anonf758c218db94b81f_v): Ref
+  function unbox_anonf758c218db94b81f(r: Ref): anonf758c218db94b81f_v
+  axiom { forall v: anonf758c218db94b81f_v :: {box_anonf758c218db94b81f(v)} unbox_anonf758c218db94b81f(box_anonf758c218db94b81f(v)) == v }
+  axiom { forall v: anonf758c218db94b81f_v :: {box_anonf758c218db94b81f(v)} typeOf(box_anonf758c218db94b81f(v)) == 6 }
+}
 
 method container_Foo(recv: container_v, cur: Ref)
 {

@@ -3384,8 +3384,8 @@ method UserData_updateName(u: Ref, newName: Seq[Int], ignoreCanonical: Bool) ret
   requires (forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==> (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData())) && ((bstored(globals().glob_addressStore, a) != null ==> bstored(globals().glob_nameStore, (bstored(globals().glob_addressStore, a) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) == bstored(globals().glob_addressStore, a)))))
   requires (forall cn: Seq[Int] :: {bstored(globals().glob_canonicalStore, cn)} ((bstored(globals().glob_canonicalStore, cn) != null ==> typeOf(bstored(globals().glob_canonicalStore, cn)) == -3) && ((bstored(globals().glob_canonicalStore, cn) != null ==> bstored(globals().glob_nameStore, unboxStr(bstored(globals().glob_canonicalStore, cn))) != null))))
   requires (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (bstored(globals().glob_nameStore, n) != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, bstored(globals().glob_nameStore, n))) == bstored(globals().glob_nameStore, n)))
-  requires (u != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == u)
-  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != u ==> acc(u.UserData_username) && acc(u.UserData_deleted))
+  requires (u != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u))
+  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u) ==> acc(u.UserData_username) && acc(u.UserData_deleted))
   ensures acc(globals().glob_addressStore, 1/2) && acc(globals().glob_canonicalStore, 1/2) && acc(globals().glob_controllers, 1/2) && acc(globals().glob_nameStore, 1/2)
   ensures acc(BTree(globals().glob_nameStore)) && acc(BTree(globals().glob_addressStore)) && acc(BTree(globals().glob_canonicalStore)) && acc(ASet(globals().glob_controllers))
   ensures acc(globals().glob_nameStore.bptree_BPTree_fanout) && acc(globals().glob_addressStore.bptree_BPTree_fanout) && acc(globals().glob_canonicalStore.bptree_BPTree_fanout)
@@ -3397,7 +3397,7 @@ method UserData_updateName(u: Ref, newName: Seq[Int], ignoreCanonical: Bool) ret
   ensures (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (bstored(globals().glob_nameStore, n) != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, bstored(globals().glob_nameStore, n))) == bstored(globals().glob_nameStore, n)))
   ensures (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (old(bstored(globals().glob_nameStore, n)) != null ==> bstored(globals().glob_nameStore, n) == old(bstored(globals().glob_nameStore, n))))
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} (old(bstored(globals().glob_addressStore, a)) != null ==> bstored(globals().glob_addressStore, a) == old(bstored(globals().glob_addressStore, a))))
-  ensures (res0 == null ==> u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == u && bstored(globals().glob_nameStore, newName) == u && u.UserData_username == newName)
+  ensures (res0 == null ==> u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u) && bstored(globals().glob_nameStore, newName) == (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u) && u.UserData_username == newName)
 {
   var tmp331: Bool
   var tmp332: Ref
@@ -3589,7 +3589,7 @@ method UserData_updateName(u: Ref, newName: Seq[Int], ignoreCanonical: Bool) ret
       goto ret_end
     }
   }
-  assert bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == u
+  assert bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u)
   u.UserData_username := newName
   tmp366 := bptree_BPTree_Set_g(globals().glob_nameStore, newName, (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u))
   tmp367 := bptree_BPTree_Set_g(globals().glob_canonicalStore, canonical, boxStr(newName))
@@ -3608,8 +3608,8 @@ method UserData_delete(u: Ref) returns (res0: Ref)
   requires (forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==> (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData())) && ((bstored(globals().glob_addressStore, a) != null ==> bstored(globals().glob_nameStore, (bstored(globals().glob_addressStore, a) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) == bstored(globals().glob_addressStore, a)))))
   requires (forall cn: Seq[Int] :: {bstored(globals().glob_canonicalStore, cn)} ((bstored(globals().glob_canonicalStore, cn) != null ==> typeOf(bstored(globals().glob_canonicalStore, cn)) == -3) && ((bstored(globals().glob_canonicalStore, cn) != null ==> bstored(globals().glob_nameStore, unboxStr(bstored(globals().glob_canonicalStore, cn))) != null))))
   requires (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (bstored(globals().glob_nameStore, n) != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, bstored(globals().glob_nameStore, n))) == bstored(globals().glob_nameStore, n)))
-  requires (u != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == u)
-  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != u ==> acc(u.UserData_username) && acc(u.UserData_deleted))
+  requires (u != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u))
+  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u) ==> acc(u.UserData_username) && acc(u.UserData_deleted))
   ensures acc(globals().glob_addressStore, 1/2) && acc(globals().glob_canonicalStore, 1/2) && acc(globals().glob_controllers, 1/2) && acc(globals().glob_nameStore, 1/2)
   ensures acc(BTree(globals().glob_nameStore)) && acc(BTree(globals().glob_addressStore)) && acc(BTree(globals().glob_canonicalStore)) && acc(ASet(globals().glob_controllers))
   ensures acc(globals().glob_nameStore.bptree_BPTree_fanout) && acc(globals().glob_addressStore.bptree_BPTree_fanout) && acc(globals().glob_canonicalStore.bptree_BPTree_fanout)
@@ -3887,7 +3887,7 @@ method ResolveAddress(addr: Seq[Int]) returns (res0: Ref)
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} ((bstored(globals().glob_addressStore, a) != null ==> (typeOf(bstored(globals().glob_addressStore, a)) == 2 || bstored(globals().glob_addressStore, a) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData())) && ((bstored(globals().glob_addressStore, a) != null ==> bstored(globals().glob_nameStore, (bstored(globals().glob_addressStore, a) == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() ? null : bstored(globals().glob_addressStore, a)).UserData_username) == bstored(globals().glob_addressStore, a)))))
   ensures (forall cn: Seq[Int] :: {bstored(globals().glob_canonicalStore, cn)} ((bstored(globals().glob_canonicalStore, cn) != null ==> typeOf(bstored(globals().glob_canonicalStore, cn)) == -3) && ((bstored(globals().glob_canonicalStore, cn) != null ==> bstored(globals().glob_nameStore, unboxStr(bstored(globals().glob_canonicalStore, cn))) != null))))
   ensures (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (bstored(globals().glob_nameStore, n) != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, bstored(globals().glob_nameStore, n))) == bstored(globals().glob_nameStore, n)))
-  ensures (res0 != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, res0)) == res0)
+  ensures (res0 != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, res0)) == (res0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : res0))
 {
   var tmp706: Ref
   var raw: Ref
@@ -4306,8 +4306,8 @@ method addToWhitelist(newCaller: Seq[Int]) returns (res0: Ref)
 // UserData_IsDeleted: not translated: its contract below is ASSUMED, not checked
 method UserData_IsDeleted(u: Ref)
   returns (res0: Bool)
-  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != u ==> acc(u.UserData_deleted, 1/2))
-  ensures (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != u ==> acc(u.UserData_deleted, 1/2))
+  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u) ==> acc(u.UserData_deleted, 1/2))
+  ensures (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u) ==> acc(u.UserData_deleted, 1/2))
   ensures res0 == (u == null || u.UserData_deleted)
   ensures (forall k: Seq[Int] :: {bstored(globals().glob_nameStore, k)} bstored(globals().glob_nameStore, k) == old(bstored(globals().glob_nameStore, k)))
   ensures (forall k: Seq[Int] :: {bstored(globals().glob_addressStore, k)} bstored(globals().glob_addressStore, k) == old(bstored(globals().glob_addressStore, k)))
@@ -4317,8 +4317,8 @@ method UserData_IsDeleted(u: Ref)
 // UserData_UpdateName: not translated: its contract below is ASSUMED, not checked
 method UserData_UpdateName(u: Ref, a0: Int, rlm: Ref, newName: Seq[Int])
   returns (res0: Ref)
-  requires (u != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == u)
-  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != u ==> acc(u.UserData_username) && acc(u.UserData_deleted))
+  requires (u != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u))
+  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u) ==> acc(u.UserData_username) && acc(u.UserData_deleted))
   ensures (res0 == null ==> old(amember(globals().glob_controllers, gno0p9_realm_Address(rlm))))
   ensures (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (old(bstored(globals().glob_nameStore, n)) != null ==> bstored(globals().glob_nameStore, n) == old(bstored(globals().glob_nameStore, n))))
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} (old(bstored(globals().glob_addressStore, a)) != null ==> bstored(globals().glob_addressStore, a) == old(bstored(globals().glob_addressStore, a))))
@@ -4326,8 +4326,8 @@ method UserData_UpdateName(u: Ref, a0: Int, rlm: Ref, newName: Seq[Int])
 // UserData_UpdateNameIgnoreCanonical: not translated: its contract below is ASSUMED, not checked
 method UserData_UpdateNameIgnoreCanonical(u: Ref, a0: Int, rlm: Ref, newName: Seq[Int])
   returns (res0: Ref)
-  requires (u != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == u)
-  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != u ==> acc(u.UserData_username) && acc(u.UserData_deleted))
+  requires (u != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u))
+  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u) ==> acc(u.UserData_username) && acc(u.UserData_deleted))
   ensures (res0 == null ==> old(amember(globals().glob_controllers, gno0p9_realm_Address(rlm))))
   ensures (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (old(bstored(globals().glob_nameStore, n)) != null ==> bstored(globals().glob_nameStore, n) == old(bstored(globals().glob_nameStore, n))))
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} (old(bstored(globals().glob_addressStore, a)) != null ==> bstored(globals().glob_addressStore, a) == old(bstored(globals().glob_addressStore, a))))
@@ -4335,8 +4335,8 @@ method UserData_UpdateNameIgnoreCanonical(u: Ref, a0: Int, rlm: Ref, newName: Se
 // UserData_Delete: not translated: its contract below is ASSUMED, not checked
 method UserData_Delete(u: Ref, a0: Int, rlm: Ref)
   returns (res0: Ref)
-  requires (u != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == u)
-  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != u ==> acc(u.UserData_username) && acc(u.UserData_deleted))
+  requires (u != null ==> bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) == (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u))
+  requires (u != null && bstored(globals().glob_addressStore, bkeyOf(globals().glob_addressStore, u)) != (u == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fusers_X2EUserData() : u) ==> acc(u.UserData_username) && acc(u.UserData_deleted))
   ensures (res0 == null ==> old(amember(globals().glob_controllers, gno0p9_realm_Address(rlm))))
   ensures (forall n: Seq[Int] :: {bstored(globals().glob_nameStore, n)} (old(bstored(globals().glob_nameStore, n)) != null ==> bstored(globals().glob_nameStore, n) == old(bstored(globals().glob_nameStore, n))))
   ensures (forall a: Seq[Int] :: {bstored(globals().glob_addressStore, a)} (old(bstored(globals().glob_addressStore, a)) != null ==> bstored(globals().glob_addressStore, a) == old(bstored(globals().glob_addressStore, a))))

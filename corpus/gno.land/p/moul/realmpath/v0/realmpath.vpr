@@ -459,12 +459,15 @@ method Parse(rawPath: Seq[Int]) returns (res0: Ref)
   var queryValues: Ref
   var tmp3: Ref
   var tmp4: Ref
-  var held10: Perm
-  var held11: Perm
-  var held12: Perm
+  var held5: Perm
+  var held6: Perm
+  var held7: Perm
   var held13: Perm
   var held14: Perm
-  var tmp15: Ref
+  var held15: Perm
+  var held16: Perm
+  var held17: Perm
+  var tmp18: Ref
   path, query := splitPathAndQuery(rawPath)
   queryValues, tmp3 := url_ParseQuery(query)
   if (perm(res0.Request_Query) > none) {
@@ -473,45 +476,54 @@ method Parse(rawPath: Seq[Int]) returns (res0: Ref)
     tmp4 := null
   }
   slot_reentry()
-  label opq_f5
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f5](perm(hr0.elem_Str)))
-  label opq_f6
-  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f6](perm(hr0.slice_arr)))
-  label opq_f7
-  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f7](perm(hr0.slice_cap)))
+  held5 := perm(res0.Request_Path)
+  exhale acc(res0.Request_Path, held5) // a call through an interface can re-enter and change this
+  inhale acc(res0.Request_Path, held5)
+  held6 := perm(res0.Request_Query)
+  exhale acc(res0.Request_Query, held6) // a call through an interface can re-enter and change this
+  inhale acc(res0.Request_Query, held6)
+  held7 := perm(res0.Request_Realm)
+  exhale acc(res0.Request_Realm, held7) // a call through an interface can re-enter and change this
+  inhale acc(res0.Request_Realm, held7)
   label opq_f8
-  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f8](perm(hr0.slice_len)))
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f8](perm(hr0.elem_Str)))
   label opq_f9
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f9](perm(hr0.slice_arr)))
+  label opq_f10
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f10](perm(hr0.slice_cap)))
+  label opq_f11
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f11](perm(hr0.slice_len)))
+  label opq_f12
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f9](perm(hr0.slice_off)))
-  held10 := perm(queryValues.map_Str_Ref)
-  exhale acc(queryValues.map_Str_Ref, held10) // opaque call: only private locals keep their facts
-  inhale acc(queryValues.map_Str_Ref, held10)
-  held11 := perm(res0.Request_Path)
-  exhale acc(res0.Request_Path, held11) // opaque call: only private locals keep their facts
-  inhale acc(res0.Request_Path, held11)
-  held12 := perm(res0.Request_Query)
-  exhale acc(res0.Request_Query, held12) // opaque call: only private locals keep their facts
-  inhale acc(res0.Request_Query, held12)
-  held13 := perm(tmp4.map_Str_Ref)
-  exhale acc(tmp4.map_Str_Ref, held13) // opaque call: only private locals keep their facts
-  inhale acc(tmp4.map_Str_Ref, held13)
-  held14 := perm(res0.Request_Realm)
-  exhale acc(res0.Request_Realm, held14) // opaque call: only private locals keep their facts
-  inhale acc(res0.Request_Realm, held14)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f12](perm(hr0.slice_off)))
+  held13 := perm(queryValues.map_Str_Ref)
+  exhale acc(queryValues.map_Str_Ref, held13) // opaque call: only private locals keep their facts
+  inhale acc(queryValues.map_Str_Ref, held13)
+  held14 := perm(res0.Request_Path)
+  exhale acc(res0.Request_Path, held14) // opaque call: only private locals keep their facts
+  inhale acc(res0.Request_Path, held14)
+  held15 := perm(res0.Request_Query)
+  exhale acc(res0.Request_Query, held15) // opaque call: only private locals keep their facts
+  inhale acc(res0.Request_Query, held15)
+  held16 := perm(tmp4.map_Str_Ref)
+  exhale acc(tmp4.map_Str_Ref, held16) // opaque call: only private locals keep their facts
+  inhale acc(tmp4.map_Str_Ref, held16)
+  held17 := perm(res0.Request_Realm)
+  exhale acc(res0.Request_Realm, held17) // opaque call: only private locals keep their facts
+  inhale acc(res0.Request_Realm, held17)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  tmp15 := new(Request_Path, Request_Query, Request_Realm)
-  inhale typeOf(tmp15) == 1
-  tmp15.Request_Path := path
-  tmp15.Request_Query := queryValues
-  tmp15.Request_Realm := Seq[Int]()
-  res0 := tmp15
+  tmp18 := new(Request_Path, Request_Query, Request_Realm)
+  inhale typeOf(tmp18) == 1
+  tmp18.Request_Path := path
+  tmp18.Request_Query := queryValues
+  tmp18.Request_Realm := Seq[Int]()
+  res0 := tmp18
 }
 
 method Request_PathParts(r: Ref) returns (res0: Ref)
@@ -519,9 +531,9 @@ method Request_PathParts(r: Ref) returns (res0: Ref)
   ensures acc(r.Request_Path, 1/2)
   ensures r.Request_Path == old(r.Request_Path)
 {
-  var tmp16: Ref
-  tmp16 := strings_Split(strings_Trim(r.Request_Path, Seq(47)), Seq(47))
-  res0 := tmp16
+  var tmp19: Ref
+  tmp19 := strings_Split(strings_Trim(r.Request_Path, Seq(47)), Seq(47))
+  res0 := tmp19
 }
 
 method Request_String(r: Ref) returns (res0: Seq[Int])
@@ -529,202 +541,202 @@ method Request_String(r: Ref) returns (res0: Seq[Int])
   ensures acc(r.Request_Path, 1/2) && acc(r.Request_Query, 1/2) && acc(r.Request_Query.map_Str_Ref, 1/2) && acc(r.Request_Realm)
   ensures r.Request_Realm != Seq[Int]()
 {
-  var tmp18: runtime_Realm_v
-  var tmp19: Ref
-  var held20: Perm
-  var held21: Perm
-  var held22: Perm
+  var tmp21: runtime_Realm_v
+  var tmp22: Ref
   var held23: Perm
-  var held29: Perm
-  var held30: Perm
-  var held31: Perm
+  var held24: Perm
+  var held25: Perm
+  var held26: Perm
   var held32: Perm
-  var tmp33: Seq[Int]
-  var tmp34: Ref
+  var held33: Perm
+  var held34: Perm
   var held35: Perm
-  var held36: Perm
-  var held37: Perm
+  var tmp36: Seq[Int]
+  var tmp37: Ref
   var held38: Perm
-  var held44: Perm
-  var held45: Perm
-  var held46: Perm
+  var held39: Perm
+  var held40: Perm
+  var held41: Perm
   var held47: Perm
+  var held48: Perm
+  var held49: Perm
+  var held50: Perm
   var relativePkgPath: Seq[Int]
-  var tmp48: Seq[Int]
-  var tmp49: Ref
-  var tmp50: Seq[Int]
-  var reconstructedPath: Seq[Int]
   var tmp51: Seq[Int]
   var tmp52: Ref
-  var held53: Perm
-  var held54: Perm
-  var held55: Perm
+  var tmp53: Seq[Int]
+  var reconstructedPath: Seq[Int]
+  var tmp54: Seq[Int]
+  var tmp55: Ref
   var held56: Perm
   var held57: Perm
-  var held63: Perm
-  var held64: Perm
-  var held65: Perm
+  var held58: Perm
+  var held59: Perm
+  var held60: Perm
   var held66: Perm
+  var held67: Perm
+  var held68: Perm
+  var held69: Perm
   var queryString: Seq[Int]
   if ((r.Request_Realm == Seq[Int]())) {
-    tmp18 := unsafe_CurrentRealm()
+    tmp21 := unsafe_CurrentRealm()
     if (perm(r.Request_Query) > none) {
-      tmp19 := r.Request_Query
+      tmp22 := r.Request_Query
     } else {
-      tmp19 := null
+      tmp22 := null
     }
     slot_reentry()
-    held20 := perm(r.Request_Path)
-    exhale acc(r.Request_Path, held20) // a call through an interface can re-enter and change this
-    inhale acc(r.Request_Path, held20)
-    held21 := perm(r.Request_Query)
-    exhale acc(r.Request_Query, held21) // a call through an interface can re-enter and change this
-    inhale acc(r.Request_Query, held21)
-    held22 := perm(tmp19.map_Str_Ref)
-    exhale acc(tmp19.map_Str_Ref, held22) // a call through an interface can re-enter and change this
-    inhale acc(tmp19.map_Str_Ref, held22)
-    held23 := perm(r.Request_Realm)
-    exhale acc(r.Request_Realm, held23) // a call through an interface can re-enter and change this
-    inhale acc(r.Request_Realm, held23)
-    label opq_f24
-    exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f24](perm(hr0.elem_Str)))
-    label opq_f25
-    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f25](perm(hr0.slice_arr)))
-    label opq_f26
-    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f26](perm(hr0.slice_cap)))
+    held23 := perm(r.Request_Path)
+    exhale acc(r.Request_Path, held23) // a call through an interface can re-enter and change this
+    inhale acc(r.Request_Path, held23)
+    held24 := perm(r.Request_Query)
+    exhale acc(r.Request_Query, held24) // a call through an interface can re-enter and change this
+    inhale acc(r.Request_Query, held24)
+    held25 := perm(tmp22.map_Str_Ref)
+    exhale acc(tmp22.map_Str_Ref, held25) // a call through an interface can re-enter and change this
+    inhale acc(tmp22.map_Str_Ref, held25)
+    held26 := perm(r.Request_Realm)
+    exhale acc(r.Request_Realm, held26) // a call through an interface can re-enter and change this
+    inhale acc(r.Request_Realm, held26)
     label opq_f27
-    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f27](perm(hr0.slice_len)))
+    exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f27](perm(hr0.elem_Str)))
     label opq_f28
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f28](perm(hr0.slice_arr)))
+    label opq_f29
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f29](perm(hr0.slice_cap)))
+    label opq_f30
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f30](perm(hr0.slice_len)))
+    label opq_f31
     exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f28](perm(hr0.slice_off)))
-    held29 := perm(r.Request_Path)
-    exhale acc(r.Request_Path, held29) // opaque call: only private locals keep their facts
-    inhale acc(r.Request_Path, held29)
-    held30 := perm(r.Request_Query)
-    exhale acc(r.Request_Query, held30) // opaque call: only private locals keep their facts
-    inhale acc(r.Request_Query, held30)
-    held31 := perm(tmp19.map_Str_Ref)
-    exhale acc(tmp19.map_Str_Ref, held31) // opaque call: only private locals keep their facts
-    inhale acc(tmp19.map_Str_Ref, held31)
-    held32 := perm(r.Request_Realm)
-    exhale acc(r.Request_Realm, held32) // opaque call: only private locals keep their facts
-    inhale acc(r.Request_Realm, held32)
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f31](perm(hr0.slice_off)))
+    held32 := perm(r.Request_Path)
+    exhale acc(r.Request_Path, held32) // opaque call: only private locals keep their facts
+    inhale acc(r.Request_Path, held32)
+    held33 := perm(r.Request_Query)
+    exhale acc(r.Request_Query, held33) // opaque call: only private locals keep their facts
+    inhale acc(r.Request_Query, held33)
+    held34 := perm(tmp22.map_Str_Ref)
+    exhale acc(tmp22.map_Str_Ref, held34) // opaque call: only private locals keep their facts
+    inhale acc(tmp22.map_Str_Ref, held34)
+    held35 := perm(r.Request_Realm)
+    exhale acc(r.Request_Realm, held35) // opaque call: only private locals keep their facts
+    inhale acc(r.Request_Realm, held35)
     label opq_w2
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-    tmp33 := runtime_Realm_PkgPath(tmp18)
+    tmp36 := runtime_Realm_PkgPath(tmp21)
     if (perm(r.Request_Query) > none) {
-      tmp34 := r.Request_Query
+      tmp37 := r.Request_Query
     } else {
-      tmp34 := null
+      tmp37 := null
     }
     slot_reentry()
-    held35 := perm(r.Request_Path)
-    exhale acc(r.Request_Path, held35) // a call through an interface can re-enter and change this
-    inhale acc(r.Request_Path, held35)
-    held36 := perm(r.Request_Query)
-    exhale acc(r.Request_Query, held36) // a call through an interface can re-enter and change this
-    inhale acc(r.Request_Query, held36)
-    held37 := perm(tmp34.map_Str_Ref)
-    exhale acc(tmp34.map_Str_Ref, held37) // a call through an interface can re-enter and change this
-    inhale acc(tmp34.map_Str_Ref, held37)
-    held38 := perm(r.Request_Realm)
-    exhale acc(r.Request_Realm, held38) // a call through an interface can re-enter and change this
-    inhale acc(r.Request_Realm, held38)
-    label opq_f39
-    exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f39](perm(hr0.elem_Str)))
-    label opq_f40
-    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f40](perm(hr0.slice_arr)))
-    label opq_f41
-    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f41](perm(hr0.slice_cap)))
+    held38 := perm(r.Request_Path)
+    exhale acc(r.Request_Path, held38) // a call through an interface can re-enter and change this
+    inhale acc(r.Request_Path, held38)
+    held39 := perm(r.Request_Query)
+    exhale acc(r.Request_Query, held39) // a call through an interface can re-enter and change this
+    inhale acc(r.Request_Query, held39)
+    held40 := perm(tmp37.map_Str_Ref)
+    exhale acc(tmp37.map_Str_Ref, held40) // a call through an interface can re-enter and change this
+    inhale acc(tmp37.map_Str_Ref, held40)
+    held41 := perm(r.Request_Realm)
+    exhale acc(r.Request_Realm, held41) // a call through an interface can re-enter and change this
+    inhale acc(r.Request_Realm, held41)
     label opq_f42
-    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f42](perm(hr0.slice_len)))
+    exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f42](perm(hr0.elem_Str)))
     label opq_f43
+    exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f43](perm(hr0.slice_arr)))
+    label opq_f44
+    exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f44](perm(hr0.slice_cap)))
+    label opq_f45
+    exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f45](perm(hr0.slice_len)))
+    label opq_f46
     exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f43](perm(hr0.slice_off)))
-    held44 := perm(r.Request_Path)
-    exhale acc(r.Request_Path, held44) // opaque call: only private locals keep their facts
-    inhale acc(r.Request_Path, held44)
-    held45 := perm(r.Request_Query)
-    exhale acc(r.Request_Query, held45) // opaque call: only private locals keep their facts
-    inhale acc(r.Request_Query, held45)
-    held46 := perm(tmp34.map_Str_Ref)
-    exhale acc(tmp34.map_Str_Ref, held46) // opaque call: only private locals keep their facts
-    inhale acc(tmp34.map_Str_Ref, held46)
-    held47 := perm(r.Request_Realm)
-    exhale acc(r.Request_Realm, held47) // opaque call: only private locals keep their facts
-    inhale acc(r.Request_Realm, held47)
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f46](perm(hr0.slice_off)))
+    held47 := perm(r.Request_Path)
+    exhale acc(r.Request_Path, held47) // opaque call: only private locals keep their facts
+    inhale acc(r.Request_Path, held47)
+    held48 := perm(r.Request_Query)
+    exhale acc(r.Request_Query, held48) // opaque call: only private locals keep their facts
+    inhale acc(r.Request_Query, held48)
+    held49 := perm(tmp37.map_Str_Ref)
+    exhale acc(tmp37.map_Str_Ref, held49) // opaque call: only private locals keep their facts
+    inhale acc(tmp37.map_Str_Ref, held49)
+    held50 := perm(r.Request_Realm)
+    exhale acc(r.Request_Realm, held50) // opaque call: only private locals keep their facts
+    inhale acc(r.Request_Realm, held50)
     label opq_w3
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-    r.Request_Realm := tmp33
+    r.Request_Realm := tmp36
   }
   relativePkgPath := strings_TrimPrefix(r.Request_Realm, glob_chainDomain())
-  tmp48 := (relativePkgPath ++ Seq(58))
-  tmp49 := Request_PathParts(r)
-  tmp50 := strings_Join(tmp49, Seq(47))
-  reconstructedPath := (tmp48 ++ tmp50)
-  tmp51 := url_Values_Encode(r.Request_Query)
+  tmp51 := (relativePkgPath ++ Seq(58))
+  tmp52 := Request_PathParts(r)
+  tmp53 := strings_Join(tmp52, Seq(47))
+  reconstructedPath := (tmp51 ++ tmp53)
+  tmp54 := url_Values_Encode(r.Request_Query)
   if (perm(r.Request_Query) > none) {
-    tmp52 := r.Request_Query
+    tmp55 := r.Request_Query
   } else {
-    tmp52 := null
+    tmp55 := null
   }
   slot_reentry()
-  held53 := perm(r.Request_Query.map_Str_Ref)
-  exhale acc(r.Request_Query.map_Str_Ref, held53) // a call with no contract can change this
-  inhale acc(r.Request_Query.map_Str_Ref, held53)
-  held54 := perm(r.Request_Path)
-  exhale acc(r.Request_Path, held54) // a call through an interface can re-enter and change this
-  inhale acc(r.Request_Path, held54)
-  held55 := perm(r.Request_Query)
-  exhale acc(r.Request_Query, held55) // a call through an interface can re-enter and change this
-  inhale acc(r.Request_Query, held55)
-  held56 := perm(tmp52.map_Str_Ref)
-  exhale acc(tmp52.map_Str_Ref, held56) // a call through an interface can re-enter and change this
-  inhale acc(tmp52.map_Str_Ref, held56)
-  held57 := perm(r.Request_Realm)
-  exhale acc(r.Request_Realm, held57) // a call through an interface can re-enter and change this
-  inhale acc(r.Request_Realm, held57)
-  label opq_f58
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f58](perm(hr0.elem_Str)))
-  label opq_f59
-  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f59](perm(hr0.slice_arr)))
-  label opq_f60
-  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f60](perm(hr0.slice_cap)))
+  held56 := perm(r.Request_Query.map_Str_Ref)
+  exhale acc(r.Request_Query.map_Str_Ref, held56) // a call with no contract can change this
+  inhale acc(r.Request_Query.map_Str_Ref, held56)
+  held57 := perm(r.Request_Path)
+  exhale acc(r.Request_Path, held57) // a call through an interface can re-enter and change this
+  inhale acc(r.Request_Path, held57)
+  held58 := perm(r.Request_Query)
+  exhale acc(r.Request_Query, held58) // a call through an interface can re-enter and change this
+  inhale acc(r.Request_Query, held58)
+  held59 := perm(tmp55.map_Str_Ref)
+  exhale acc(tmp55.map_Str_Ref, held59) // a call through an interface can re-enter and change this
+  inhale acc(tmp55.map_Str_Ref, held59)
+  held60 := perm(r.Request_Realm)
+  exhale acc(r.Request_Realm, held60) // a call through an interface can re-enter and change this
+  inhale acc(r.Request_Realm, held60)
   label opq_f61
-  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f61](perm(hr0.slice_len)))
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f61](perm(hr0.elem_Str)))
   label opq_f62
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f62](perm(hr0.slice_arr)))
+  label opq_f63
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f63](perm(hr0.slice_cap)))
+  label opq_f64
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f64](perm(hr0.slice_len)))
+  label opq_f65
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f62](perm(hr0.slice_off)))
-  held63 := perm(r.Request_Path)
-  exhale acc(r.Request_Path, held63) // opaque call: only private locals keep their facts
-  inhale acc(r.Request_Path, held63)
-  held64 := perm(r.Request_Query)
-  exhale acc(r.Request_Query, held64) // opaque call: only private locals keep their facts
-  inhale acc(r.Request_Query, held64)
-  held65 := perm(tmp52.map_Str_Ref)
-  exhale acc(tmp52.map_Str_Ref, held65) // opaque call: only private locals keep their facts
-  inhale acc(tmp52.map_Str_Ref, held65)
-  held66 := perm(r.Request_Realm)
-  exhale acc(r.Request_Realm, held66) // opaque call: only private locals keep their facts
-  inhale acc(r.Request_Realm, held66)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f65](perm(hr0.slice_off)))
+  held66 := perm(r.Request_Path)
+  exhale acc(r.Request_Path, held66) // opaque call: only private locals keep their facts
+  inhale acc(r.Request_Path, held66)
+  held67 := perm(r.Request_Query)
+  exhale acc(r.Request_Query, held67) // opaque call: only private locals keep their facts
+  inhale acc(r.Request_Query, held67)
+  held68 := perm(tmp55.map_Str_Ref)
+  exhale acc(tmp55.map_Str_Ref, held68) // opaque call: only private locals keep their facts
+  inhale acc(tmp55.map_Str_Ref, held68)
+  held69 := perm(r.Request_Realm)
+  exhale acc(r.Request_Realm, held69) // opaque call: only private locals keep their facts
+  inhale acc(r.Request_Realm, held69)
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  queryString := tmp51
+  queryString := tmp54
   if ((queryString != Seq[Int]())) {
     res0 := ((reconstructedPath ++ Seq(63)) ++ queryString)
     goto ret_end

@@ -575,30 +575,6 @@ method Pager_ParseQuery(p: Ref, rawURL: Seq[Int]) returns (res0: Int, res1: Int,
 {
   var u: Ref
   var err: Ref
-  var held793: Perm
-  var held794: Perm
-  var held795: Perm
-  var held796: Perm
-  var held797: Perm
-  var held798: Perm
-  var held799: Perm
-  var held800: Perm
-  var held801: Perm
-  var held802: Perm
-  var held803: Perm
-  var held804: Perm
-  var held805: Perm
-  var held806: Perm
-  var held807: Perm
-  var held808: Perm
-  var held809: Perm
-  var held810: Perm
-  var held811: Perm
-  var tmp812: Ref
-  var tmp813: Ref
-  var held814: Perm
-  var held815: Perm
-  var held816: Perm
   var held817: Perm
   var held818: Perm
   var held819: Perm
@@ -618,22 +594,24 @@ method Pager_ParseQuery(p: Ref, rawURL: Seq[Int]) returns (res0: Int, res1: Int,
   var held833: Perm
   var held834: Perm
   var held835: Perm
-  var held836: Perm
-  var held837: Perm
+  var tmp836: Ref
+  var tmp837: Ref
   var held838: Perm
   var held839: Perm
   var held840: Perm
   var held841: Perm
   var held842: Perm
   var held843: Perm
-  var query: Ref
-  var pageNumber: Int
-  var pageSize: Int
-  var tmp844: Seq[Int]
+  var held844: Perm
   var held845: Perm
   var held846: Perm
   var held847: Perm
   var held848: Perm
+  var held849: Perm
+  var held850: Perm
+  var held851: Perm
+  var held852: Perm
+  var held853: Perm
   var held854: Perm
   var held855: Perm
   var held856: Perm
@@ -648,15 +626,17 @@ method Pager_ParseQuery(p: Ref, rawURL: Seq[Int]) returns (res0: Int, res1: Int,
   var held865: Perm
   var held866: Perm
   var held867: Perm
-  var held868: Perm
+  var query: Ref
+  var pageNumber: Int
+  var pageSize: Int
+  var tmp868: Seq[Int]
   var held869: Perm
   var held870: Perm
-  var pageStr: Seq[Int]
-  var tmp871: Seq[Int]
+  var held871: Perm
   var held872: Perm
-  var held873: Perm
-  var held874: Perm
-  var held875: Perm
+  var held878: Perm
+  var held879: Perm
+  var held880: Perm
   var held881: Perm
   var held882: Perm
   var held883: Perm
@@ -671,70 +651,90 @@ method Pager_ParseQuery(p: Ref, rawURL: Seq[Int]) returns (res0: Int, res1: Int,
   var held892: Perm
   var held893: Perm
   var held894: Perm
-  var held895: Perm
+  var pageStr: Seq[Int]
+  var tmp895: Seq[Int]
   var held896: Perm
   var held897: Perm
+  var held898: Perm
+  var held899: Perm
+  var held905: Perm
+  var held906: Perm
+  var held907: Perm
+  var held908: Perm
+  var held909: Perm
+  var held910: Perm
+  var held911: Perm
+  var held912: Perm
+  var held913: Perm
+  var held914: Perm
+  var held915: Perm
+  var held916: Perm
+  var held917: Perm
+  var held918: Perm
+  var held919: Perm
+  var held920: Perm
+  var held921: Perm
   var sizeStr: Seq[Int]
   inhale perm(p.Pager_DefaultPageSize) > none ==> inI64(p.Pager_DefaultPageSize)
   u, err := url_Parse(rawURL)
   slot_reentry()
-  held793 := perm(p.Pager_DefaultPageSize)
-  exhale acc(p.Pager_DefaultPageSize, held793) // a call through an interface can re-enter and change this
-  inhale acc(p.Pager_DefaultPageSize, held793)
-  held794 := perm(p.Pager_PageQueryParam)
-  exhale acc(p.Pager_PageQueryParam, held794) // a call through an interface can re-enter and change this
-  inhale acc(p.Pager_PageQueryParam, held794)
-  held795 := perm(p.Pager_SizeQueryParam)
-  exhale acc(p.Pager_SizeQueryParam, held795) // a call through an interface can re-enter and change this
-  inhale acc(p.Pager_SizeQueryParam, held795)
-  held796 := perm(p.Pager_Tree)
-  exhale acc(p.Pager_Tree, held796) // opaque call: only private locals keep their facts
-  inhale acc(p.Pager_Tree, held796)
-  held797 := perm(p.Pager_PageQueryParam)
-  exhale acc(p.Pager_PageQueryParam, held797) // opaque call: only private locals keep their facts
-  inhale acc(p.Pager_PageQueryParam, held797)
-  held798 := perm(p.Pager_SizeQueryParam)
-  exhale acc(p.Pager_SizeQueryParam, held798) // opaque call: only private locals keep their facts
-  inhale acc(p.Pager_SizeQueryParam, held798)
-  held799 := perm(p.Pager_DefaultPageSize)
-  exhale acc(p.Pager_DefaultPageSize, held799) // opaque call: only private locals keep their facts
-  inhale acc(p.Pager_DefaultPageSize, held799)
-  held800 := perm(p.Pager_Reversed)
-  exhale acc(p.Pager_Reversed, held800) // opaque call: only private locals keep their facts
-  inhale acc(p.Pager_Reversed, held800)
-  held801 := perm(u.url_URL_Scheme)
-  exhale acc(u.url_URL_Scheme, held801) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_Scheme, held801)
-  held802 := perm(u.url_URL_Opaque)
-  exhale acc(u.url_URL_Opaque, held802) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_Opaque, held802)
-  held803 := perm(u.url_URL_User)
-  exhale acc(u.url_URL_User, held803) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_User, held803)
-  held804 := perm(u.url_URL_Host)
-  exhale acc(u.url_URL_Host, held804) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_Host, held804)
-  held805 := perm(u.url_URL_Path)
-  exhale acc(u.url_URL_Path, held805) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_Path, held805)
-  held806 := perm(u.url_URL_RawPath)
-  exhale acc(u.url_URL_RawPath, held806) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_RawPath, held806)
-  held807 := perm(u.url_URL_OmitHost)
-  exhale acc(u.url_URL_OmitHost, held807) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_OmitHost, held807)
-  held808 := perm(u.url_URL_ForceQuery)
-  exhale acc(u.url_URL_ForceQuery, held808) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_ForceQuery, held808)
-  held809 := perm(u.url_URL_RawQuery)
-  exhale acc(u.url_URL_RawQuery, held809) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_RawQuery, held809)
-  held810 := perm(u.url_URL_Fragment)
-  exhale acc(u.url_URL_Fragment, held810) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_Fragment, held810)
-  held811 := perm(u.url_URL_RawFragment)
-  exhale acc(u.url_URL_RawFragment, held811) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_RawFragment, held811)
+  held817 := perm(p.Pager_DefaultPageSize)
+  exhale acc(p.Pager_DefaultPageSize, held817) // a call through an interface can re-enter and change this
+  inhale acc(p.Pager_DefaultPageSize, held817)
+  held818 := perm(p.Pager_PageQueryParam)
+  exhale acc(p.Pager_PageQueryParam, held818) // a call through an interface can re-enter and change this
+  inhale acc(p.Pager_PageQueryParam, held818)
+  held819 := perm(p.Pager_SizeQueryParam)
+  exhale acc(p.Pager_SizeQueryParam, held819) // a call through an interface can re-enter and change this
+  inhale acc(p.Pager_SizeQueryParam, held819)
+  held820 := perm(p.Pager_Tree)
+  exhale acc(p.Pager_Tree, held820) // opaque call: only private locals keep their facts
+  inhale acc(p.Pager_Tree, held820)
+  held821 := perm(p.Pager_PageQueryParam)
+  exhale acc(p.Pager_PageQueryParam, held821) // opaque call: only private locals keep their facts
+  inhale acc(p.Pager_PageQueryParam, held821)
+  held822 := perm(p.Pager_SizeQueryParam)
+  exhale acc(p.Pager_SizeQueryParam, held822) // opaque call: only private locals keep their facts
+  inhale acc(p.Pager_SizeQueryParam, held822)
+  held823 := perm(p.Pager_DefaultPageSize)
+  exhale acc(p.Pager_DefaultPageSize, held823) // opaque call: only private locals keep their facts
+  inhale acc(p.Pager_DefaultPageSize, held823)
+  held824 := perm(p.Pager_Reversed)
+  exhale acc(p.Pager_Reversed, held824) // opaque call: only private locals keep their facts
+  inhale acc(p.Pager_Reversed, held824)
+  held825 := perm(u.url_URL_Scheme)
+  exhale acc(u.url_URL_Scheme, held825) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Scheme, held825)
+  held826 := perm(u.url_URL_Opaque)
+  exhale acc(u.url_URL_Opaque, held826) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Opaque, held826)
+  held827 := perm(u.url_URL_User)
+  exhale acc(u.url_URL_User, held827) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_User, held827)
+  held828 := perm(u.url_URL_Host)
+  exhale acc(u.url_URL_Host, held828) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Host, held828)
+  held829 := perm(u.url_URL_Path)
+  exhale acc(u.url_URL_Path, held829) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Path, held829)
+  held830 := perm(u.url_URL_RawPath)
+  exhale acc(u.url_URL_RawPath, held830) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawPath, held830)
+  held831 := perm(u.url_URL_OmitHost)
+  exhale acc(u.url_URL_OmitHost, held831) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_OmitHost, held831)
+  held832 := perm(u.url_URL_ForceQuery)
+  exhale acc(u.url_URL_ForceQuery, held832) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_ForceQuery, held832)
+  held833 := perm(u.url_URL_RawQuery)
+  exhale acc(u.url_URL_RawQuery, held833) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawQuery, held833)
+  held834 := perm(u.url_URL_Fragment)
+  exhale acc(u.url_URL_Fragment, held834) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Fragment, held834)
+  held835 := perm(u.url_URL_RawFragment)
+  exhale acc(u.url_URL_RawFragment, held835) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawFragment, held835)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -746,194 +746,194 @@ method Pager_ParseQuery(p: Ref, rawURL: Seq[Int]) returns (res0: Int, res1: Int,
     goto ret_end
   }
   if (perm(u.url_URL_User) > none) {
-    tmp813 := u.url_URL_User
+    tmp837 := u.url_URL_User
   } else {
-    tmp813 := null
+    tmp837 := null
   }
-  tmp812 := url_URL_Query(u)
+  tmp836 := url_URL_Query(u)
   slot_reentry()
-  held814 := perm(u.url_URL_Scheme)
-  exhale acc(u.url_URL_Scheme, held814) // a call with no contract can change this
-  inhale acc(u.url_URL_Scheme, held814)
-  held815 := perm(u.url_URL_Opaque)
-  exhale acc(u.url_URL_Opaque, held815) // a call with no contract can change this
-  inhale acc(u.url_URL_Opaque, held815)
-  held816 := perm(u.url_URL_User)
-  exhale acc(u.url_URL_User, held816) // a call with no contract can change this
-  inhale acc(u.url_URL_User, held816)
-  held817 := perm(u.url_URL_Host)
-  exhale acc(u.url_URL_Host, held817) // a call with no contract can change this
-  inhale acc(u.url_URL_Host, held817)
-  held818 := perm(u.url_URL_Path)
-  exhale acc(u.url_URL_Path, held818) // a call with no contract can change this
-  inhale acc(u.url_URL_Path, held818)
-  held819 := perm(u.url_URL_RawPath)
-  exhale acc(u.url_URL_RawPath, held819) // a call with no contract can change this
-  inhale acc(u.url_URL_RawPath, held819)
-  held820 := perm(u.url_URL_OmitHost)
-  exhale acc(u.url_URL_OmitHost, held820) // a call with no contract can change this
-  inhale acc(u.url_URL_OmitHost, held820)
-  held821 := perm(u.url_URL_ForceQuery)
-  exhale acc(u.url_URL_ForceQuery, held821) // a call with no contract can change this
-  inhale acc(u.url_URL_ForceQuery, held821)
-  held822 := perm(u.url_URL_RawQuery)
-  exhale acc(u.url_URL_RawQuery, held822) // a call with no contract can change this
-  inhale acc(u.url_URL_RawQuery, held822)
-  held823 := perm(u.url_URL_Fragment)
-  exhale acc(u.url_URL_Fragment, held823) // a call with no contract can change this
-  inhale acc(u.url_URL_Fragment, held823)
-  held824 := perm(u.url_URL_RawFragment)
-  exhale acc(u.url_URL_RawFragment, held824) // a call with no contract can change this
-  inhale acc(u.url_URL_RawFragment, held824)
-  held825 := perm(p.Pager_DefaultPageSize)
-  exhale acc(p.Pager_DefaultPageSize, held825) // a call through an interface can re-enter and change this
-  inhale acc(p.Pager_DefaultPageSize, held825)
-  held826 := perm(p.Pager_PageQueryParam)
-  exhale acc(p.Pager_PageQueryParam, held826) // a call through an interface can re-enter and change this
-  inhale acc(p.Pager_PageQueryParam, held826)
-  held827 := perm(p.Pager_SizeQueryParam)
-  exhale acc(p.Pager_SizeQueryParam, held827) // a call through an interface can re-enter and change this
-  inhale acc(p.Pager_SizeQueryParam, held827)
-  held828 := perm(p.Pager_Tree)
-  exhale acc(p.Pager_Tree, held828) // opaque call: only private locals keep their facts
-  inhale acc(p.Pager_Tree, held828)
-  held829 := perm(p.Pager_PageQueryParam)
-  exhale acc(p.Pager_PageQueryParam, held829) // opaque call: only private locals keep their facts
-  inhale acc(p.Pager_PageQueryParam, held829)
-  held830 := perm(p.Pager_SizeQueryParam)
-  exhale acc(p.Pager_SizeQueryParam, held830) // opaque call: only private locals keep their facts
-  inhale acc(p.Pager_SizeQueryParam, held830)
-  held831 := perm(p.Pager_DefaultPageSize)
-  exhale acc(p.Pager_DefaultPageSize, held831) // opaque call: only private locals keep their facts
-  inhale acc(p.Pager_DefaultPageSize, held831)
-  held832 := perm(p.Pager_Reversed)
-  exhale acc(p.Pager_Reversed, held832) // opaque call: only private locals keep their facts
-  inhale acc(p.Pager_Reversed, held832)
-  held833 := perm(u.url_URL_Scheme)
-  exhale acc(u.url_URL_Scheme, held833) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_Scheme, held833)
-  held834 := perm(u.url_URL_Opaque)
-  exhale acc(u.url_URL_Opaque, held834) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_Opaque, held834)
-  held835 := perm(u.url_URL_User)
-  exhale acc(u.url_URL_User, held835) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_User, held835)
-  held836 := perm(u.url_URL_Host)
-  exhale acc(u.url_URL_Host, held836) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_Host, held836)
-  held837 := perm(u.url_URL_Path)
-  exhale acc(u.url_URL_Path, held837) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_Path, held837)
-  held838 := perm(u.url_URL_RawPath)
-  exhale acc(u.url_URL_RawPath, held838) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_RawPath, held838)
-  held839 := perm(u.url_URL_OmitHost)
-  exhale acc(u.url_URL_OmitHost, held839) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_OmitHost, held839)
-  held840 := perm(u.url_URL_ForceQuery)
-  exhale acc(u.url_URL_ForceQuery, held840) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_ForceQuery, held840)
-  held841 := perm(u.url_URL_RawQuery)
-  exhale acc(u.url_URL_RawQuery, held841) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_RawQuery, held841)
-  held842 := perm(u.url_URL_Fragment)
-  exhale acc(u.url_URL_Fragment, held842) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_Fragment, held842)
-  held843 := perm(u.url_URL_RawFragment)
-  exhale acc(u.url_URL_RawFragment, held843) // opaque call: only private locals keep their facts
-  inhale acc(u.url_URL_RawFragment, held843)
+  held838 := perm(u.url_URL_Scheme)
+  exhale acc(u.url_URL_Scheme, held838) // a call with no contract can change this
+  inhale acc(u.url_URL_Scheme, held838)
+  held839 := perm(u.url_URL_Opaque)
+  exhale acc(u.url_URL_Opaque, held839) // a call with no contract can change this
+  inhale acc(u.url_URL_Opaque, held839)
+  held840 := perm(u.url_URL_User)
+  exhale acc(u.url_URL_User, held840) // a call with no contract can change this
+  inhale acc(u.url_URL_User, held840)
+  held841 := perm(u.url_URL_Host)
+  exhale acc(u.url_URL_Host, held841) // a call with no contract can change this
+  inhale acc(u.url_URL_Host, held841)
+  held842 := perm(u.url_URL_Path)
+  exhale acc(u.url_URL_Path, held842) // a call with no contract can change this
+  inhale acc(u.url_URL_Path, held842)
+  held843 := perm(u.url_URL_RawPath)
+  exhale acc(u.url_URL_RawPath, held843) // a call with no contract can change this
+  inhale acc(u.url_URL_RawPath, held843)
+  held844 := perm(u.url_URL_OmitHost)
+  exhale acc(u.url_URL_OmitHost, held844) // a call with no contract can change this
+  inhale acc(u.url_URL_OmitHost, held844)
+  held845 := perm(u.url_URL_ForceQuery)
+  exhale acc(u.url_URL_ForceQuery, held845) // a call with no contract can change this
+  inhale acc(u.url_URL_ForceQuery, held845)
+  held846 := perm(u.url_URL_RawQuery)
+  exhale acc(u.url_URL_RawQuery, held846) // a call with no contract can change this
+  inhale acc(u.url_URL_RawQuery, held846)
+  held847 := perm(u.url_URL_Fragment)
+  exhale acc(u.url_URL_Fragment, held847) // a call with no contract can change this
+  inhale acc(u.url_URL_Fragment, held847)
+  held848 := perm(u.url_URL_RawFragment)
+  exhale acc(u.url_URL_RawFragment, held848) // a call with no contract can change this
+  inhale acc(u.url_URL_RawFragment, held848)
+  held849 := perm(p.Pager_DefaultPageSize)
+  exhale acc(p.Pager_DefaultPageSize, held849) // a call through an interface can re-enter and change this
+  inhale acc(p.Pager_DefaultPageSize, held849)
+  held850 := perm(p.Pager_PageQueryParam)
+  exhale acc(p.Pager_PageQueryParam, held850) // a call through an interface can re-enter and change this
+  inhale acc(p.Pager_PageQueryParam, held850)
+  held851 := perm(p.Pager_SizeQueryParam)
+  exhale acc(p.Pager_SizeQueryParam, held851) // a call through an interface can re-enter and change this
+  inhale acc(p.Pager_SizeQueryParam, held851)
+  held852 := perm(p.Pager_Tree)
+  exhale acc(p.Pager_Tree, held852) // opaque call: only private locals keep their facts
+  inhale acc(p.Pager_Tree, held852)
+  held853 := perm(p.Pager_PageQueryParam)
+  exhale acc(p.Pager_PageQueryParam, held853) // opaque call: only private locals keep their facts
+  inhale acc(p.Pager_PageQueryParam, held853)
+  held854 := perm(p.Pager_SizeQueryParam)
+  exhale acc(p.Pager_SizeQueryParam, held854) // opaque call: only private locals keep their facts
+  inhale acc(p.Pager_SizeQueryParam, held854)
+  held855 := perm(p.Pager_DefaultPageSize)
+  exhale acc(p.Pager_DefaultPageSize, held855) // opaque call: only private locals keep their facts
+  inhale acc(p.Pager_DefaultPageSize, held855)
+  held856 := perm(p.Pager_Reversed)
+  exhale acc(p.Pager_Reversed, held856) // opaque call: only private locals keep their facts
+  inhale acc(p.Pager_Reversed, held856)
+  held857 := perm(u.url_URL_Scheme)
+  exhale acc(u.url_URL_Scheme, held857) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Scheme, held857)
+  held858 := perm(u.url_URL_Opaque)
+  exhale acc(u.url_URL_Opaque, held858) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Opaque, held858)
+  held859 := perm(u.url_URL_User)
+  exhale acc(u.url_URL_User, held859) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_User, held859)
+  held860 := perm(u.url_URL_Host)
+  exhale acc(u.url_URL_Host, held860) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Host, held860)
+  held861 := perm(u.url_URL_Path)
+  exhale acc(u.url_URL_Path, held861) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Path, held861)
+  held862 := perm(u.url_URL_RawPath)
+  exhale acc(u.url_URL_RawPath, held862) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawPath, held862)
+  held863 := perm(u.url_URL_OmitHost)
+  exhale acc(u.url_URL_OmitHost, held863) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_OmitHost, held863)
+  held864 := perm(u.url_URL_ForceQuery)
+  exhale acc(u.url_URL_ForceQuery, held864) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_ForceQuery, held864)
+  held865 := perm(u.url_URL_RawQuery)
+  exhale acc(u.url_URL_RawQuery, held865) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawQuery, held865)
+  held866 := perm(u.url_URL_Fragment)
+  exhale acc(u.url_URL_Fragment, held866) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_Fragment, held866)
+  held867 := perm(u.url_URL_RawFragment)
+  exhale acc(u.url_URL_RawFragment, held867) // opaque call: only private locals keep their facts
+  inhale acc(u.url_URL_RawFragment, held867)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
-  query := tmp812
+  query := tmp836
   pageNumber := 1
   inhale inI64(p.Pager_DefaultPageSize)
   pageSize := p.Pager_DefaultPageSize
   if ((p.Pager_PageQueryParam != Seq[Int]())) {
-    tmp844 := url_Values_Get(query, p.Pager_PageQueryParam)
+    tmp868 := url_Values_Get(query, p.Pager_PageQueryParam)
     slot_reentry()
-    held845 := perm(query.map_Str_Ref)
-    exhale acc(query.map_Str_Ref, held845) // a call with no contract can change this
-    inhale acc(query.map_Str_Ref, held845)
-    held846 := perm(p.Pager_DefaultPageSize)
-    exhale acc(p.Pager_DefaultPageSize, held846) // a call through an interface can re-enter and change this
-    inhale acc(p.Pager_DefaultPageSize, held846)
-    held847 := perm(p.Pager_PageQueryParam)
-    exhale acc(p.Pager_PageQueryParam, held847) // a call through an interface can re-enter and change this
-    inhale acc(p.Pager_PageQueryParam, held847)
-    held848 := perm(p.Pager_SizeQueryParam)
-    exhale acc(p.Pager_SizeQueryParam, held848) // a call through an interface can re-enter and change this
-    inhale acc(p.Pager_SizeQueryParam, held848)
-    label opq_f849
+    held869 := perm(query.map_Str_Ref)
+    exhale acc(query.map_Str_Ref, held869) // a call with no contract can change this
+    inhale acc(query.map_Str_Ref, held869)
+    held870 := perm(p.Pager_DefaultPageSize)
+    exhale acc(p.Pager_DefaultPageSize, held870) // a call through an interface can re-enter and change this
+    inhale acc(p.Pager_DefaultPageSize, held870)
+    held871 := perm(p.Pager_PageQueryParam)
+    exhale acc(p.Pager_PageQueryParam, held871) // a call through an interface can re-enter and change this
+    inhale acc(p.Pager_PageQueryParam, held871)
+    held872 := perm(p.Pager_SizeQueryParam)
+    exhale acc(p.Pager_SizeQueryParam, held872) // a call through an interface can re-enter and change this
+    inhale acc(p.Pager_SizeQueryParam, held872)
+    label opq_f873
     exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f849](perm(hr0.elem_Str)))
-    label opq_f850
+    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f873](perm(hr0.elem_Str)))
+    label opq_f874
     exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f850](perm(hr0.slice_arr)))
-    label opq_f851
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f874](perm(hr0.slice_arr)))
+    label opq_f875
     exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f851](perm(hr0.slice_cap)))
-    label opq_f852
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f875](perm(hr0.slice_cap)))
+    label opq_f876
     exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f852](perm(hr0.slice_len)))
-    label opq_f853
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f876](perm(hr0.slice_len)))
+    label opq_f877
     exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f853](perm(hr0.slice_off)))
-    held854 := perm(p.Pager_Tree)
-    exhale acc(p.Pager_Tree, held854) // opaque call: only private locals keep their facts
-    inhale acc(p.Pager_Tree, held854)
-    held855 := perm(p.Pager_PageQueryParam)
-    exhale acc(p.Pager_PageQueryParam, held855) // opaque call: only private locals keep their facts
-    inhale acc(p.Pager_PageQueryParam, held855)
-    held856 := perm(p.Pager_SizeQueryParam)
-    exhale acc(p.Pager_SizeQueryParam, held856) // opaque call: only private locals keep their facts
-    inhale acc(p.Pager_SizeQueryParam, held856)
-    held857 := perm(p.Pager_DefaultPageSize)
-    exhale acc(p.Pager_DefaultPageSize, held857) // opaque call: only private locals keep their facts
-    inhale acc(p.Pager_DefaultPageSize, held857)
-    held858 := perm(p.Pager_Reversed)
-    exhale acc(p.Pager_Reversed, held858) // opaque call: only private locals keep their facts
-    inhale acc(p.Pager_Reversed, held858)
-    held859 := perm(query.map_Str_Ref)
-    exhale acc(query.map_Str_Ref, held859) // opaque call: only private locals keep their facts
-    inhale acc(query.map_Str_Ref, held859)
-    held860 := perm(u.url_URL_Scheme)
-    exhale acc(u.url_URL_Scheme, held860) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_Scheme, held860)
-    held861 := perm(u.url_URL_Opaque)
-    exhale acc(u.url_URL_Opaque, held861) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_Opaque, held861)
-    held862 := perm(u.url_URL_User)
-    exhale acc(u.url_URL_User, held862) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_User, held862)
-    held863 := perm(u.url_URL_Host)
-    exhale acc(u.url_URL_Host, held863) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_Host, held863)
-    held864 := perm(u.url_URL_Path)
-    exhale acc(u.url_URL_Path, held864) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_Path, held864)
-    held865 := perm(u.url_URL_RawPath)
-    exhale acc(u.url_URL_RawPath, held865) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_RawPath, held865)
-    held866 := perm(u.url_URL_OmitHost)
-    exhale acc(u.url_URL_OmitHost, held866) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_OmitHost, held866)
-    held867 := perm(u.url_URL_ForceQuery)
-    exhale acc(u.url_URL_ForceQuery, held867) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_ForceQuery, held867)
-    held868 := perm(u.url_URL_RawQuery)
-    exhale acc(u.url_URL_RawQuery, held868) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_RawQuery, held868)
-    held869 := perm(u.url_URL_Fragment)
-    exhale acc(u.url_URL_Fragment, held869) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_Fragment, held869)
-    held870 := perm(u.url_URL_RawFragment)
-    exhale acc(u.url_URL_RawFragment, held870) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_RawFragment, held870)
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f877](perm(hr0.slice_off)))
+    held878 := perm(p.Pager_Tree)
+    exhale acc(p.Pager_Tree, held878) // opaque call: only private locals keep their facts
+    inhale acc(p.Pager_Tree, held878)
+    held879 := perm(p.Pager_PageQueryParam)
+    exhale acc(p.Pager_PageQueryParam, held879) // opaque call: only private locals keep their facts
+    inhale acc(p.Pager_PageQueryParam, held879)
+    held880 := perm(p.Pager_SizeQueryParam)
+    exhale acc(p.Pager_SizeQueryParam, held880) // opaque call: only private locals keep their facts
+    inhale acc(p.Pager_SizeQueryParam, held880)
+    held881 := perm(p.Pager_DefaultPageSize)
+    exhale acc(p.Pager_DefaultPageSize, held881) // opaque call: only private locals keep their facts
+    inhale acc(p.Pager_DefaultPageSize, held881)
+    held882 := perm(p.Pager_Reversed)
+    exhale acc(p.Pager_Reversed, held882) // opaque call: only private locals keep their facts
+    inhale acc(p.Pager_Reversed, held882)
+    held883 := perm(query.map_Str_Ref)
+    exhale acc(query.map_Str_Ref, held883) // opaque call: only private locals keep their facts
+    inhale acc(query.map_Str_Ref, held883)
+    held884 := perm(u.url_URL_Scheme)
+    exhale acc(u.url_URL_Scheme, held884) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Scheme, held884)
+    held885 := perm(u.url_URL_Opaque)
+    exhale acc(u.url_URL_Opaque, held885) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Opaque, held885)
+    held886 := perm(u.url_URL_User)
+    exhale acc(u.url_URL_User, held886) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_User, held886)
+    held887 := perm(u.url_URL_Host)
+    exhale acc(u.url_URL_Host, held887) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Host, held887)
+    held888 := perm(u.url_URL_Path)
+    exhale acc(u.url_URL_Path, held888) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Path, held888)
+    held889 := perm(u.url_URL_RawPath)
+    exhale acc(u.url_URL_RawPath, held889) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawPath, held889)
+    held890 := perm(u.url_URL_OmitHost)
+    exhale acc(u.url_URL_OmitHost, held890) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_OmitHost, held890)
+    held891 := perm(u.url_URL_ForceQuery)
+    exhale acc(u.url_URL_ForceQuery, held891) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_ForceQuery, held891)
+    held892 := perm(u.url_URL_RawQuery)
+    exhale acc(u.url_URL_RawQuery, held892) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawQuery, held892)
+    held893 := perm(u.url_URL_Fragment)
+    exhale acc(u.url_URL_Fragment, held893) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Fragment, held893)
+    held894 := perm(u.url_URL_RawFragment)
+    exhale acc(u.url_URL_RawFragment, held894) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawFragment, held894)
     label opq_w3
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-    pageStr := tmp844
+    pageStr := tmp868
     if ((pageStr != Seq[Int]())) {
       pageNumber, err := strconv_Atoi(pageStr)
       if (((err != null) || (pageNumber < 1))) {
@@ -942,90 +942,90 @@ method Pager_ParseQuery(p: Ref, rawURL: Seq[Int]) returns (res0: Int, res1: Int,
     }
   }
   if ((p.Pager_SizeQueryParam != Seq[Int]())) {
-    tmp871 := url_Values_Get(query, p.Pager_SizeQueryParam)
+    tmp895 := url_Values_Get(query, p.Pager_SizeQueryParam)
     slot_reentry()
-    held872 := perm(query.map_Str_Ref)
-    exhale acc(query.map_Str_Ref, held872) // a call with no contract can change this
-    inhale acc(query.map_Str_Ref, held872)
-    held873 := perm(p.Pager_DefaultPageSize)
-    exhale acc(p.Pager_DefaultPageSize, held873) // a call through an interface can re-enter and change this
-    inhale acc(p.Pager_DefaultPageSize, held873)
-    held874 := perm(p.Pager_PageQueryParam)
-    exhale acc(p.Pager_PageQueryParam, held874) // a call through an interface can re-enter and change this
-    inhale acc(p.Pager_PageQueryParam, held874)
-    held875 := perm(p.Pager_SizeQueryParam)
-    exhale acc(p.Pager_SizeQueryParam, held875) // a call through an interface can re-enter and change this
-    inhale acc(p.Pager_SizeQueryParam, held875)
-    label opq_f876
+    held896 := perm(query.map_Str_Ref)
+    exhale acc(query.map_Str_Ref, held896) // a call with no contract can change this
+    inhale acc(query.map_Str_Ref, held896)
+    held897 := perm(p.Pager_DefaultPageSize)
+    exhale acc(p.Pager_DefaultPageSize, held897) // a call through an interface can re-enter and change this
+    inhale acc(p.Pager_DefaultPageSize, held897)
+    held898 := perm(p.Pager_PageQueryParam)
+    exhale acc(p.Pager_PageQueryParam, held898) // a call through an interface can re-enter and change this
+    inhale acc(p.Pager_PageQueryParam, held898)
+    held899 := perm(p.Pager_SizeQueryParam)
+    exhale acc(p.Pager_SizeQueryParam, held899) // a call through an interface can re-enter and change this
+    inhale acc(p.Pager_SizeQueryParam, held899)
+    label opq_f900
     exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f876](perm(hr0.elem_Str)))
-    label opq_f877
+    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f900](perm(hr0.elem_Str)))
+    label opq_f901
     exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f877](perm(hr0.slice_arr)))
-    label opq_f878
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f901](perm(hr0.slice_arr)))
+    label opq_f902
     exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f878](perm(hr0.slice_cap)))
-    label opq_f879
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f902](perm(hr0.slice_cap)))
+    label opq_f903
     exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f879](perm(hr0.slice_len)))
-    label opq_f880
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f903](perm(hr0.slice_len)))
+    label opq_f904
     exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f880](perm(hr0.slice_off)))
-    held881 := perm(p.Pager_Tree)
-    exhale acc(p.Pager_Tree, held881) // opaque call: only private locals keep their facts
-    inhale acc(p.Pager_Tree, held881)
-    held882 := perm(p.Pager_PageQueryParam)
-    exhale acc(p.Pager_PageQueryParam, held882) // opaque call: only private locals keep their facts
-    inhale acc(p.Pager_PageQueryParam, held882)
-    held883 := perm(p.Pager_SizeQueryParam)
-    exhale acc(p.Pager_SizeQueryParam, held883) // opaque call: only private locals keep their facts
-    inhale acc(p.Pager_SizeQueryParam, held883)
-    held884 := perm(p.Pager_DefaultPageSize)
-    exhale acc(p.Pager_DefaultPageSize, held884) // opaque call: only private locals keep their facts
-    inhale acc(p.Pager_DefaultPageSize, held884)
-    held885 := perm(p.Pager_Reversed)
-    exhale acc(p.Pager_Reversed, held885) // opaque call: only private locals keep their facts
-    inhale acc(p.Pager_Reversed, held885)
-    held886 := perm(query.map_Str_Ref)
-    exhale acc(query.map_Str_Ref, held886) // opaque call: only private locals keep their facts
-    inhale acc(query.map_Str_Ref, held886)
-    held887 := perm(u.url_URL_Scheme)
-    exhale acc(u.url_URL_Scheme, held887) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_Scheme, held887)
-    held888 := perm(u.url_URL_Opaque)
-    exhale acc(u.url_URL_Opaque, held888) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_Opaque, held888)
-    held889 := perm(u.url_URL_User)
-    exhale acc(u.url_URL_User, held889) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_User, held889)
-    held890 := perm(u.url_URL_Host)
-    exhale acc(u.url_URL_Host, held890) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_Host, held890)
-    held891 := perm(u.url_URL_Path)
-    exhale acc(u.url_URL_Path, held891) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_Path, held891)
-    held892 := perm(u.url_URL_RawPath)
-    exhale acc(u.url_URL_RawPath, held892) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_RawPath, held892)
-    held893 := perm(u.url_URL_OmitHost)
-    exhale acc(u.url_URL_OmitHost, held893) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_OmitHost, held893)
-    held894 := perm(u.url_URL_ForceQuery)
-    exhale acc(u.url_URL_ForceQuery, held894) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_ForceQuery, held894)
-    held895 := perm(u.url_URL_RawQuery)
-    exhale acc(u.url_URL_RawQuery, held895) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_RawQuery, held895)
-    held896 := perm(u.url_URL_Fragment)
-    exhale acc(u.url_URL_Fragment, held896) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_Fragment, held896)
-    held897 := perm(u.url_URL_RawFragment)
-    exhale acc(u.url_URL_RawFragment, held897) // opaque call: only private locals keep their facts
-    inhale acc(u.url_URL_RawFragment, held897)
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f904](perm(hr0.slice_off)))
+    held905 := perm(p.Pager_Tree)
+    exhale acc(p.Pager_Tree, held905) // opaque call: only private locals keep their facts
+    inhale acc(p.Pager_Tree, held905)
+    held906 := perm(p.Pager_PageQueryParam)
+    exhale acc(p.Pager_PageQueryParam, held906) // opaque call: only private locals keep their facts
+    inhale acc(p.Pager_PageQueryParam, held906)
+    held907 := perm(p.Pager_SizeQueryParam)
+    exhale acc(p.Pager_SizeQueryParam, held907) // opaque call: only private locals keep their facts
+    inhale acc(p.Pager_SizeQueryParam, held907)
+    held908 := perm(p.Pager_DefaultPageSize)
+    exhale acc(p.Pager_DefaultPageSize, held908) // opaque call: only private locals keep their facts
+    inhale acc(p.Pager_DefaultPageSize, held908)
+    held909 := perm(p.Pager_Reversed)
+    exhale acc(p.Pager_Reversed, held909) // opaque call: only private locals keep their facts
+    inhale acc(p.Pager_Reversed, held909)
+    held910 := perm(query.map_Str_Ref)
+    exhale acc(query.map_Str_Ref, held910) // opaque call: only private locals keep their facts
+    inhale acc(query.map_Str_Ref, held910)
+    held911 := perm(u.url_URL_Scheme)
+    exhale acc(u.url_URL_Scheme, held911) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Scheme, held911)
+    held912 := perm(u.url_URL_Opaque)
+    exhale acc(u.url_URL_Opaque, held912) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Opaque, held912)
+    held913 := perm(u.url_URL_User)
+    exhale acc(u.url_URL_User, held913) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_User, held913)
+    held914 := perm(u.url_URL_Host)
+    exhale acc(u.url_URL_Host, held914) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Host, held914)
+    held915 := perm(u.url_URL_Path)
+    exhale acc(u.url_URL_Path, held915) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Path, held915)
+    held916 := perm(u.url_URL_RawPath)
+    exhale acc(u.url_URL_RawPath, held916) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawPath, held916)
+    held917 := perm(u.url_URL_OmitHost)
+    exhale acc(u.url_URL_OmitHost, held917) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_OmitHost, held917)
+    held918 := perm(u.url_URL_ForceQuery)
+    exhale acc(u.url_URL_ForceQuery, held918) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_ForceQuery, held918)
+    held919 := perm(u.url_URL_RawQuery)
+    exhale acc(u.url_URL_RawQuery, held919) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawQuery, held919)
+    held920 := perm(u.url_URL_Fragment)
+    exhale acc(u.url_URL_Fragment, held920) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_Fragment, held920)
+    held921 := perm(u.url_URL_RawFragment)
+    exhale acc(u.url_URL_RawFragment, held921) // opaque call: only private locals keep their facts
+    inhale acc(u.url_URL_RawFragment, held921)
     label opq_w4
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-    sizeStr := tmp871
+    sizeStr := tmp895
     if ((sizeStr != Seq[Int]())) {
       pageSize, err := strconv_Atoi(sizeStr)
       if (((err != null) || (pageSize < 1))) {

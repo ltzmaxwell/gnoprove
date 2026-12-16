@@ -309,23 +309,19 @@ predicate Tree(t: Ref)
 // balance is non-negative); oracle/avl checks both on the VM. The pair fact is
 // on sum: Viper refuses bal naming itself in its own ensures.
 function bal(t: Ref, key: Seq[Int]): Int
-  
   ensures result >= 0
   ensures result <= sum(t)
 
 function sum(t: Ref): Int
-  
   ensures result >= 0
   ensures (forall a: Seq[Int], b: Seq[Int] :: {bal(t, a), bal(t, b)} (a != b ==> bal(t, a) + bal(t, b) <= result))
 
 // The number of keys and a key's rank (0 is the smallest). Definitional,
 // pinned by the contracts; the oracle runs them on the VM.
 function keyCount(t: Ref): Int
-  
   ensures result >= 0
 
 function keyRank(t: Ref, key: Seq[Int]): Int
-  
   ensures result >= 0
 
 // What a walk hands its callback at each step: a key of the tree as it was
@@ -336,9 +332,7 @@ method LedgerIterCb_call(fval: Ref, t: Ref, start: Seq[Int], end: Seq[Int], key:
   requires ClosureEnv(fval)
   requires (typeOf(value) == -10 && (bal(t, key) == unboxInt(value)))
   requires (start == Seq[Int]() || !strLt(key, start)) && (end == Seq[Int]() || strLt(key, end))
-
   ensures  ClosureEnv(fval)
-
   ensures (typeOf(value) == -10 && (bal(t, key) == unboxInt(value)))
 
 // a call through any function value bound to LedgerIterCbOffset
@@ -346,9 +340,7 @@ method LedgerIterCbOffset_call(fval: Ref, t: Ref, offset: Int, count: Int, key: 
   requires ClosureEnv(fval)
   requires (typeOf(value) == -10 && (bal(t, key) == unboxInt(value)))
   requires (offset < 0 ? 0 : offset) <= keyRank(t, key) && keyRank(t, key) < (offset < 0 ? 0 : offset) + count
-
   ensures  ClosureEnv(fval)
-
   ensures (typeOf(value) == -10 && (bal(t, key) == unboxInt(value)))
 
 // p/nt/avl's descending walk keeps both bounds, so this one is inclusive.
@@ -357,9 +349,7 @@ method LedgerReverseIterCb_call(fval: Ref, t: Ref, start: Seq[Int], end: Seq[Int
   requires ClosureEnv(fval)
   requires (typeOf(value) == -10 && (bal(t, key) == unboxInt(value)))
   requires (start == Seq[Int]() || !strLt(key, start)) && (end == Seq[Int]() || !strLt(end, key))
-
   ensures  ClosureEnv(fval)
-
   ensures (typeOf(value) == -10 && (bal(t, key) == unboxInt(value)))
 
 // a call through any function value bound to LedgerReverseIterCbOffset
@@ -367,9 +357,7 @@ method LedgerReverseIterCbOffset_call(fval: Ref, t: Ref, offset: Int, count: Int
   requires ClosureEnv(fval)
   requires (typeOf(value) == -10 && (bal(t, key) == unboxInt(value)))
   requires (offset < 0 ? 0 : offset) <= keyCount(t) - 1 - keyRank(t, key) && keyCount(t) - 1 - keyRank(t, key) < (offset < 0 ? 0 : offset) + count
-
   ensures  ClosureEnv(fval)
-
   ensures (typeOf(value) == -10 && (bal(t, key) == unboxInt(value)))
 
 // Everything below is ASSUMED, not checked: it is what a proof using this
@@ -378,72 +366,56 @@ method LedgerReverseIterCbOffset_call(fval: Ref, t: Ref, offset: Int, count: Int
 // A new tree is the caller's and empty.
 method avl_NewTree() returns (res0: Ref)
   ensures res0 != null
-
   ensures sum(res0) == 0 && keyCount(res0) == 0
   ensures (forall k: Seq[Int] :: {bal(res0, k)} bal(res0, k) == 0)
 
 method gno__X2Eland__p__nt__avl__v0_Tree_Get(t: Ref, key: Seq[Int]) returns (res0: Ref)
   ensures (res0 == null ==> bal(t, key) == 0)
   ensures (res0 != null ==> res0 == boxN_int64(bal(t, key)))
-  
 
 method gno__X2Eland__p__nt__avl__v0_Tree_Set_g(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires (typeOf(value) == -10 && (unboxInt(value) >= 0))
-
   ensures (old(typeOf(value) == -10) && (bal(t, key) == old(unboxInt(value))))
   ensures (forall k: Seq[Int] :: {bal(t, k)} (k != key ==> bal(t, k) == old(bal(t, k))))
   ensures (old(typeOf(value) == -10) && (sum(t) == old(sum(t)) - old(bal(t, key)) + old(unboxInt(value))))
-  
 
 method gno__X2Eland__p__nt__avl__v0_Tree_Remove(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   ensures bal(t, key) == 0
   ensures (forall k: Seq[Int] :: {bal(t, k)} (k != key ==> bal(t, k) == old(bal(t, k))))
   ensures sum(t) == old(sum(t)) - old(bal(t, key))
-  
 
 // The read methods take a read share and give it back; they promise nothing
 // about their result (Has of a stored zero is true, so bal cannot pin it).
 method gno__X2Eland__p__nt__avl__v0_Tree_Has(t: Ref, key: Seq[Int]) returns (res0: Bool)
-  
 
 method gno__X2Eland__p__nt__avl__v0_Tree_Size(t: Ref) returns (res0: Int)
-  
 
 method gno__X2Eland__p__nt__avl__v0_Tree_GetByIndex(t: Ref, index: Int) returns (result0: Seq[Int], result1: Ref)
-  
 
 // The walks. The tree is unchanged (the callback may not write it).
 method gno__X2Eland__p__nt__avl__v0_Tree_Iterate(t: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) returns (res0: Bool)
   requires ClosureEnv(cb)
   ensures  ClosureEnv(cb)
-
   ensures keyCount(t) == old(keyCount(t))
   ensures (forall k: Seq[Int] :: {bal(t, k)} bal(t, k) == old(bal(t, k)))
-  
 
 method gno__X2Eland__p__nt__avl__v0_Tree_ReverseIterate(t: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) returns (res0: Bool)
   requires ClosureEnv(cb)
   ensures  ClosureEnv(cb)
-
   ensures keyCount(t) == old(keyCount(t))
   ensures (forall k: Seq[Int] :: {bal(t, k)} bal(t, k) == old(bal(t, k)))
-  
 
 method gno__X2Eland__p__nt__avl__v0_Tree_IterateByOffset(t: Ref, offset: Int, count: Int, cb: Ref) returns (res0: Bool)
   requires ClosureEnv(cb)
   ensures  ClosureEnv(cb)
-
   ensures keyCount(t) == old(keyCount(t))
   ensures (forall k: Seq[Int] :: {bal(t, k)} bal(t, k) == old(bal(t, k)))
-  
 
 method gno__X2Eland__p__nt__avl__v0_Tree_ReverseIterateByOffset(t: Ref, offset: Int, count: Int, cb: Ref) returns (res0: Bool)
   requires ClosureEnv(cb)
   ensures  ClosureEnv(cb)
-
   ensures keyCount(t) == old(keyCount(t))
   ensures (forall k: Seq[Int] :: {bal(t, k)} bal(t, k) == old(bal(t, k)))
-  
 
 // gno__X2Eland__p__nt__avl__v0_Tree, declared in another package
 adt gno__X2Eland__p__nt__avl__v0_Tree_v {

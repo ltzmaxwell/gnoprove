@@ -824,33 +824,40 @@ method slot_reentry()
 field anon3b5f8db2659cda0e_buf: Ref
 // *anon5e9884839cce3903, declared outside this file: its heap fields
 field anon5e9884839cce3903_msg: Seq[Int]
+// a pointer in an interface, under the pointer type it was boxed as: the box
+// carries that type, and gnoUnretag gives back the very object (C7-5)
+domain GnoRetag {
+  function gnoRetag(r: Ref, g: Int): Ref
+  function gnoUnretag(b: Ref): Ref
+  axiom { forall r: Ref, g: Int :: { gnoRetag(r, g) } r != null ==> gnoRetag(r, g) != null && typeOf(gnoRetag(r, g)) == g && gnoUnretag(gnoRetag(r, g)) == r }
+}
 // errMsg by value, seen as an interface: an injective bridge
 domain Box_errMsg {
   function box_errMsg(v: errMsg_v): Ref
   function unbox_errMsg(r: Ref): errMsg_v
   axiom { forall v: errMsg_v :: {box_errMsg(v)} unbox_errMsg(box_errMsg(v)) == v }
-  axiom { forall v: errMsg_v :: {box_errMsg(v)} typeOf(box_errMsg(v)) == 2 }
+  axiom { forall v: errMsg_v :: {box_errMsg(v)} typeOf(box_errMsg(v)) == 4 }
 }
 // printer by value, seen as an interface: an injective bridge
 domain Box_printer {
   function box_printer(v: printer_v): Ref
   function unbox_printer(r: Ref): printer_v
   axiom { forall v: printer_v :: {box_printer(v)} unbox_printer(box_printer(v)) == v }
-  axiom { forall v: printer_v :: {box_printer(v)} typeOf(box_printer(v)) == 3 }
+  axiom { forall v: printer_v :: {box_printer(v)} typeOf(box_printer(v)) == 5 }
 }
 // anon3b5f8db2659cda0e by value, seen as an interface: an injective bridge
 domain Box_anon3b5f8db2659cda0e {
   function box_anon3b5f8db2659cda0e(v: anon3b5f8db2659cda0e_v): Ref
   function unbox_anon3b5f8db2659cda0e(r: Ref): anon3b5f8db2659cda0e_v
   axiom { forall v: anon3b5f8db2659cda0e_v :: {box_anon3b5f8db2659cda0e(v)} unbox_anon3b5f8db2659cda0e(box_anon3b5f8db2659cda0e(v)) == v }
-  axiom { forall v: anon3b5f8db2659cda0e_v :: {box_anon3b5f8db2659cda0e(v)} typeOf(box_anon3b5f8db2659cda0e(v)) == 4 }
+  axiom { forall v: anon3b5f8db2659cda0e_v :: {box_anon3b5f8db2659cda0e(v)} typeOf(box_anon3b5f8db2659cda0e(v)) == 6 }
 }
 // anon5e9884839cce3903 by value, seen as an interface: an injective bridge
 domain Box_anon5e9884839cce3903 {
   function box_anon5e9884839cce3903(v: anon5e9884839cce3903_v): Ref
   function unbox_anon5e9884839cce3903(r: Ref): anon5e9884839cce3903_v
   axiom { forall v: anon5e9884839cce3903_v :: {box_anon5e9884839cce3903(v)} unbox_anon5e9884839cce3903(box_anon5e9884839cce3903(v)) == v }
-  axiom { forall v: anon5e9884839cce3903_v :: {box_anon5e9884839cce3903(v)} typeOf(box_anon5e9884839cce3903(v)) == 5 }
+  axiom { forall v: anon5e9884839cce3903_v :: {box_anon5e9884839cce3903(v)} typeOf(box_anon5e9884839cce3903(v)) == 7 }
 }
 // error_Error, declared in a sibling file: no contract, so it promises nothing
 method error_Error(a0: Ref)
@@ -865,19 +872,12 @@ method strconv_FormatFloat(a0: Flt, a1: Int, a2: Int, a3: Int)
 // a nil =[]byte held by an interface: not nil, tagged apart from a live one
 domain NilBox__X5B_X5Dbyte {
   function nilBox__X5B_X5Dbyte(): Ref
-  axiom { nilBox__X5B_X5Dbyte() != null && typeOf(nilBox__X5B_X5Dbyte()) == 8 }
-}
-// a pointer in an interface, under the pointer type it was boxed as: the box
-// carries that type, and gnoUnretag gives back the very object (C7-5)
-domain GnoRetag {
-  function gnoRetag(r: Ref, g: Int): Ref
-  function gnoUnretag(b: Ref): Ref
-  axiom { forall r: Ref, g: Int :: { gnoRetag(r, g) } r != null ==> gnoRetag(r, g) != null && typeOf(gnoRetag(r, g)) == g && gnoUnretag(gnoRetag(r, g)) == r }
+  axiom { nilBox__X5B_X5Dbyte() != null && typeOf(nilBox__X5B_X5Dbyte()) == 9 }
 }
 // a nil =[]rune held by an interface: not nil, tagged apart from a live one
 domain NilBox__X5B_X5Drune {
   function nilBox__X5B_X5Drune(): Ref
-  axiom { nilBox__X5B_X5Drune() != null && typeOf(nilBox__X5B_X5Drune()) == 10 }
+  axiom { nilBox__X5B_X5Drune() != null && typeOf(nilBox__X5B_X5Drune()) == 11 }
 }
 // strconv_AppendFloat, declared in package strconv: no contract, so it promises nothing
 method strconv_AppendFloat(a0: Ref, a1: Flt, a2: Int, a3: Int, a4: Int)
@@ -894,12 +894,12 @@ field strings_Builder_buf: Ref
 // a nil *struct strings_Builder held by an interface: not nil, tagged apart from a live one
 domain NilBox__pstrings_X2EBuilder {
   function nilBox__pstrings_X2EBuilder(): Ref
-  axiom { nilBox__pstrings_X2EBuilder() != null && typeOf(nilBox__pstrings_X2EBuilder()) == 12 }
+  axiom { nilBox__pstrings_X2EBuilder() != null && typeOf(nilBox__pstrings_X2EBuilder()) == 13 }
 }
 // a nil *struct errMsg held by an interface: not nil, tagged apart from a live one
 domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg {
   function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg(): Ref
-  axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg()) == 14 }
+  axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg()) == 15 }
 }
 
 field ptr_Flt: Flt
@@ -3020,7 +3020,7 @@ method writeType(p: Ref, arg: Ref)
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
   } else {
-  if ((typeOf(arg) == 7 || arg == nilBox__X5B_X5Dbyte())) {
+  if ((typeOf(arg) == 2 || arg == nilBox__X5B_X5Dbyte())) {
     buffer_writeString(p.printer_buf.ptr_Ref, strLit_ddeef4436a05117f())
     slot_reentry()
     label opq_f2855
@@ -3102,7 +3102,7 @@ method writeType(p: Ref, arg: Ref)
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
   } else {
-  if ((typeOf(arg) == 9 || arg == nilBox__X5B_X5Drune())) {
+  if ((typeOf(arg) == 10 || arg == nilBox__X5B_X5Drune())) {
     buffer_writeString(p.printer_buf.ptr_Ref, strLit_35b41cc6bb2b385d())
     slot_reentry()
     label opq_f2880
@@ -3456,7 +3456,7 @@ method Printf(format: Seq[Int], a: Ref) returns (n: Int, err: Ref)
   var held2989: Perm
   var tmp2990: Seq[Int]
   out_c := new(strings_Builder_addr, strings_Builder_buf)
-  inhale typeOf(out_c) == 11
+  inhale typeOf(out_c) == 12
   out_c.strings_Builder_addr := null
   tmp2971 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp2971.slice_off := 0
@@ -3777,7 +3777,7 @@ method Print(a: Ref) returns (n: Int, err: Ref)
   var held3070: Perm
   var tmp3071: Seq[Int]
   out_c := new(strings_Builder_addr, strings_Builder_buf)
-  inhale typeOf(out_c) == 11
+  inhale typeOf(out_c) == 12
   out_c.strings_Builder_addr := null
   tmp3052 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp3052.slice_off := 0
@@ -4098,7 +4098,7 @@ method Println(a: Ref) returns (n: Int, err: Ref)
   var held3151: Perm
   var tmp3152: Seq[Int]
   out_c := new(strings_Builder_addr, strings_Builder_buf)
-  inhale typeOf(out_c) == 11
+  inhale typeOf(out_c) == 12
   out_c.strings_Builder_addr := null
   tmp3133 := new(slice_arr, slice_off, slice_len, slice_cap)
   tmp3133.slice_off := 0
@@ -4468,7 +4468,7 @@ method Errorf(format: Seq[Int], args: Ref) returns (res0: Ref)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w38](perm(ClosureEnv(opq_q0))))
   tmp3282 := new(anon5e9884839cce3903_msg)
-  inhale typeOf(tmp3282) == 13
+  inhale typeOf(tmp3282) == 14
   tmp3282.anon5e9884839cce3903_msg := tmp3265
   res0 := (tmp3282 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fufmt_X2EerrMsg() : tmp3282)
 }

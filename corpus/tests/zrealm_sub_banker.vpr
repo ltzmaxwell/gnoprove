@@ -714,6 +714,9 @@ function strLit_28d111f7f357cc8f(): Seq[Int]
   ensures result[37] == 116
   ensures result[38] == 48
 
+// rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/demo/subrealm.
+function rlm(o: Ref): Int
+
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
@@ -817,8 +820,10 @@ method main(cur: Ref)
   assert tmp41 == bpkgaddr(sb) // banker: from must be the banker's realm
   banker_Banker_SendCoins(sb, tmp41, dest, tmp42)
   tmp44 := banker_NewReadonlyBanker()
+  assert rlm(banker_Banker_GetCoins(tmp44, frameRealmAddr(sub))) == 1 // write check: a /p/ call may write its argument receiver: the VM rejects a write to another realm's object
   tmp45 := chain_Coins_String(banker_Banker_GetCoins(tmp44, frameRealmAddr(sub)))
   tmp46 := banker_NewReadonlyBanker()
+  assert rlm(banker_Banker_GetCoins(tmp46, dest)) == 1 // write check: a /p/ call may write its argument receiver: the VM rejects a write to another realm's object
   tmp47 := chain_Coins_String(banker_Banker_GetCoins(tmp46, dest))
   tryNewBanker(3, sub, top1)
   slot_reentry()

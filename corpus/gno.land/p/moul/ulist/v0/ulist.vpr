@@ -364,8 +364,8 @@ field lit2_env_entries: Ref
 field lit3_env_entries: Ref
 predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> acc(fval.lit1_env_cb, 1/2) && acc(fval.lit1_env_wrapperReturned, 1/2) && acc(fval.lit1_env_wrapperReturned.ptr_Bool) && acc(fval.lit1_env_remaining, 1/2) && acc(fval.lit1_env_remaining.ptr_Int)) &&
-  (closureTag(fval) == 2 ==> acc(fval.lit2_env_entries, 1/2) && acc(fval.lit2_env_entries.ptr_Ref) && fval.lit2_env_entries.ptr_Ref != null && acc(fval.lit2_env_entries.ptr_Ref.slice_arr) && acc(fval.lit2_env_entries.ptr_Ref.slice_off) && acc(fval.lit2_env_entries.ptr_Ref.slice_len) && acc(fval.lit2_env_entries.ptr_Ref.slice_cap) && fval.lit2_env_entries.ptr_Ref.slice_off >= 0 && 0 <= fval.lit2_env_entries.ptr_Ref.slice_len && fval.lit2_env_entries.ptr_Ref.slice_len <= fval.lit2_env_entries.ptr_Ref.slice_cap && (forall q80: Int :: { aloc(fval.lit2_env_entries.ptr_Ref.slice_arr, q80) } fval.lit2_env_entries.ptr_Ref.slice_off <= q80 && q80 < fval.lit2_env_entries.ptr_Ref.slice_off + fval.lit2_env_entries.ptr_Ref.slice_cap ==> acc(aloc(fval.lit2_env_entries.ptr_Ref.slice_arr, q80).elem_Entry_v))) &&
-  (closureTag(fval) == 3 ==> acc(fval.lit3_env_entries, 1/2) && acc(fval.lit3_env_entries.ptr_Ref) && fval.lit3_env_entries.ptr_Ref != null && acc(fval.lit3_env_entries.ptr_Ref.slice_arr) && acc(fval.lit3_env_entries.ptr_Ref.slice_off) && acc(fval.lit3_env_entries.ptr_Ref.slice_len) && acc(fval.lit3_env_entries.ptr_Ref.slice_cap) && fval.lit3_env_entries.ptr_Ref.slice_off >= 0 && 0 <= fval.lit3_env_entries.ptr_Ref.slice_len && fval.lit3_env_entries.ptr_Ref.slice_len <= fval.lit3_env_entries.ptr_Ref.slice_cap && (forall q134: Int :: { aloc(fval.lit3_env_entries.ptr_Ref.slice_arr, q134) } fval.lit3_env_entries.ptr_Ref.slice_off <= q134 && q134 < fval.lit3_env_entries.ptr_Ref.slice_off + fval.lit3_env_entries.ptr_Ref.slice_cap ==> acc(aloc(fval.lit3_env_entries.ptr_Ref.slice_arr, q134).elem_Entry_v)))
+  (closureTag(fval) == 2 ==> acc(fval.lit2_env_entries, 1/2) && acc(fval.lit2_env_entries.ptr_Ref) && fval.lit2_env_entries.ptr_Ref != null && acc(fval.lit2_env_entries.ptr_Ref.slice_arr) && acc(fval.lit2_env_entries.ptr_Ref.slice_off) && acc(fval.lit2_env_entries.ptr_Ref.slice_len) && acc(fval.lit2_env_entries.ptr_Ref.slice_cap) && fval.lit2_env_entries.ptr_Ref.slice_off >= 0 && 0 <= fval.lit2_env_entries.ptr_Ref.slice_len && fval.lit2_env_entries.ptr_Ref.slice_len <= fval.lit2_env_entries.ptr_Ref.slice_cap && (forall q83: Int :: { aloc(fval.lit2_env_entries.ptr_Ref.slice_arr, q83) } fval.lit2_env_entries.ptr_Ref.slice_off <= q83 && q83 < fval.lit2_env_entries.ptr_Ref.slice_off + fval.lit2_env_entries.ptr_Ref.slice_cap ==> acc(aloc(fval.lit2_env_entries.ptr_Ref.slice_arr, q83).elem_Entry_v))) &&
+  (closureTag(fval) == 3 ==> acc(fval.lit3_env_entries, 1/2) && acc(fval.lit3_env_entries.ptr_Ref) && fval.lit3_env_entries.ptr_Ref != null && acc(fval.lit3_env_entries.ptr_Ref.slice_arr) && acc(fval.lit3_env_entries.ptr_Ref.slice_off) && acc(fval.lit3_env_entries.ptr_Ref.slice_len) && acc(fval.lit3_env_entries.ptr_Ref.slice_cap) && fval.lit3_env_entries.ptr_Ref.slice_off >= 0 && 0 <= fval.lit3_env_entries.ptr_Ref.slice_len && fval.lit3_env_entries.ptr_Ref.slice_len <= fval.lit3_env_entries.ptr_Ref.slice_cap && (forall q140: Int :: { aloc(fval.lit3_env_entries.ptr_Ref.slice_arr, q140) } fval.lit3_env_entries.ptr_Ref.slice_off <= q140 && q140 < fval.lit3_env_entries.ptr_Ref.slice_off + fval.lit3_env_entries.ptr_Ref.slice_cap ==> acc(aloc(fval.lit3_env_entries.ptr_Ref.slice_arr, q140).elem_Entry_v)))
 }
 
 // ---- Gno builtins, modelled ----
@@ -708,14 +708,14 @@ method List_findNode(l: Ref, index: Int, create: Bool) returns (res0: Ref)
   ensures acc(l.List_root) && acc(l.List_totalSize, 1/2)
 {
   var opq_via: Bool
-  var tmp74: Ref
+  var tmp77: Ref
   var node: Ref
   var bits: Int
   var n: Int
   var level: Int
   var bit: Bool
-  var tmp75: Ref
-  var tmp76: Ref
+  var tmp78: Ref
+  var tmp79: Ref
   inhale perm(l.List_totalSize) > none ==> inI64(l.List_totalSize)
   inhale perm(l.List_activeSize) > none ==> inI64(l.List_activeSize)
   inhale inI64(index)
@@ -733,12 +733,12 @@ method List_findNode(l: Ref, index: Int, create: Bool) returns (res0: Ref)
       res0 := null
       goto ret_end
     }
-    tmp74 := new(anon4b5a74eb8d518671_data, anon4b5a74eb8d518671_left, anon4b5a74eb8d518671_right)
-    inhale typeOf(tmp74) == 8
-    tmp74.anon4b5a74eb8d518671_data := null
-    tmp74.anon4b5a74eb8d518671_left := null
-    tmp74.anon4b5a74eb8d518671_right := null
-    l.List_root := tmp74
+    tmp77 := new(anon4b5a74eb8d518671_data, anon4b5a74eb8d518671_left, anon4b5a74eb8d518671_right)
+    inhale typeOf(tmp77) == 8
+    tmp77.anon4b5a74eb8d518671_data := null
+    tmp77.anon4b5a74eb8d518671_left := null
+    tmp77.anon4b5a74eb8d518671_right := null
+    l.List_root := tmp77
     res0 := l.List_root
     goto ret_end
   }
@@ -765,12 +765,12 @@ method List_findNode(l: Ref, index: Int, create: Bool) returns (res0: Ref)
           res0 := null
           goto ret_end
         }
-        tmp75 := new(anon4b5a74eb8d518671_data, anon4b5a74eb8d518671_left, anon4b5a74eb8d518671_right)
-        inhale typeOf(tmp75) == 8
-        tmp75.anon4b5a74eb8d518671_data := null
-        tmp75.anon4b5a74eb8d518671_left := null
-        tmp75.anon4b5a74eb8d518671_right := null
-        node.anon4b5a74eb8d518671_right := tmp75
+        tmp78 := new(anon4b5a74eb8d518671_data, anon4b5a74eb8d518671_left, anon4b5a74eb8d518671_right)
+        inhale typeOf(tmp78) == 8
+        tmp78.anon4b5a74eb8d518671_data := null
+        tmp78.anon4b5a74eb8d518671_left := null
+        tmp78.anon4b5a74eb8d518671_right := null
+        node.anon4b5a74eb8d518671_right := tmp78
       }
       node := node.anon4b5a74eb8d518671_right
     } else {
@@ -780,12 +780,12 @@ method List_findNode(l: Ref, index: Int, create: Bool) returns (res0: Ref)
           res0 := null
           goto ret_end
         }
-        tmp76 := new(anon4b5a74eb8d518671_data, anon4b5a74eb8d518671_left, anon4b5a74eb8d518671_right)
-        inhale typeOf(tmp76) == 8
-        tmp76.anon4b5a74eb8d518671_data := null
-        tmp76.anon4b5a74eb8d518671_left := null
-        tmp76.anon4b5a74eb8d518671_right := null
-        node.anon4b5a74eb8d518671_left := tmp76
+        tmp79 := new(anon4b5a74eb8d518671_data, anon4b5a74eb8d518671_left, anon4b5a74eb8d518671_right)
+        inhale typeOf(tmp79) == 8
+        tmp79.anon4b5a74eb8d518671_data := null
+        tmp79.anon4b5a74eb8d518671_left := null
+        tmp79.anon4b5a74eb8d518671_right := null
+        node.anon4b5a74eb8d518671_left := tmp79
       }
       node := node.anon4b5a74eb8d518671_left
     }
@@ -801,12 +801,12 @@ method List_MustDelete(l: Ref, indices: Ref)
   requires indices.slice_len >= 0 && indices.slice_off >= 0 && indices.slice_len <= indices.slice_cap
   ensures acc(l.List_root) && acc(l.List_totalSize, 1/2) && acc(l.List_activeSize)
 {
-  var tmp77: Ref
+  var tmp80: Ref
   var err: Ref
   inhale perm(l.List_totalSize) > none ==> inI64(l.List_totalSize)
   inhale perm(l.List_activeSize) > none ==> inI64(l.List_activeSize)
-  tmp77 := List_Delete(l, indices)
-  err := tmp77
+  tmp80 := List_Delete(l, indices)
+  err := tmp80
   if ((err != null)) {
     assume false // panic
   }
@@ -817,7 +817,7 @@ method List_MustGet(l: Ref, index: Int) returns (res0: Ref)
   requires l != null && index >= 0 && index < l.List_totalSize
   ensures acc(l.List_root) && acc(l.List_totalSize, 1/2)
 {
-  var tmp78: Ref
+  var tmp81: Ref
   var value: Ref
   inhale perm(l.List_totalSize) > none ==> inI64(l.List_totalSize)
   inhale perm(l.List_activeSize) > none ==> inI64(l.List_activeSize)
@@ -825,8 +825,8 @@ method List_MustGet(l: Ref, index: Int) returns (res0: Ref)
   if ((((l == null) || (index < 0)) || (index >= l.List_totalSize))) {
     assume false // panic
   }
-  tmp78 := List_Get(l, index)
-  value := tmp78
+  tmp81 := List_Get(l, index)
+  value := tmp81
   if ((value == null)) {
     assume false // panic
   }
@@ -838,13 +838,13 @@ method List_MustSet(l: Ref, index: Int, value: Ref)
   requires l != null && index >= 0 && index < l.List_totalSize
   ensures acc(l.List_root) && acc(l.List_totalSize) && acc(l.List_activeSize)
 {
-  var tmp79: Ref
+  var tmp82: Ref
   var err: Ref
   inhale perm(l.List_totalSize) > none ==> inI64(l.List_totalSize)
   inhale perm(l.List_activeSize) > none ==> inI64(l.List_activeSize)
   inhale inI64(index)
-  tmp79 := List_Set_g(l, index, value)
-  err := tmp79
+  tmp82 := List_Set_g(l, index, value)
+  err := tmp82
   if ((err != null)) {
     assume false // panic
   }
