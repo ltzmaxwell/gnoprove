@@ -211,7 +211,11 @@ func (t *translator) receiverFrozen(call *gnolang.CallExpr, fn *types.Func) bool
 		return false
 	}
 	_, isValStruct := types.Unalias(recvTyp).Underlying().(*types.Struct)
-	return t.methodWritesRecv(fn, !isPtr && isValStruct)
+	var valStructTyp types.Type
+	if !isPtr && isValStruct {
+		valStructTyp = recvTyp
+	}
+	return t.methodWritesRecv(fn, valStructTyp)
 }
 
 // receiverFromPState: the receiver is a /p/ package variable, a local holding
@@ -511,26 +515,33 @@ func funcReturnsPStateSlotAST(impAST map[string][]*ast.File, fn *types.Func, slo
 }
 
 // methodWritesRecv: the method's body (directly, via local aliases, inside a
-// closure, or through helper functions/methods of the same package) assigns a
-// field, an element, or the pointee of its receiver. When valStructRecv is
-// true, direct 1-hop writes to fields of the copied struct (`h.V = 1`) are
-// ignored while writes through pointer/slice/map fields (`*h.P = 1`, `h.P.V = 1`,
-// `h.S[0] = 1`, `p := h.P; *p = 1`) still count.
-func (t *translator) methodWritesRecv(fn *types.Func, valStructRecv bool) bool {
+// closure, or through helper functions/methods of the same or imported package)
+// assigns a field, an element, or the pointee of its receiver. When
+// valStructTyp is non-nil, direct non-pointer-promoted 1-hop writes to fields
+// of the copied struct (`h.V = 1`) are ignored while writes through pointer/
+// slice/map fields or pointer-embedded promoted fields (`e.V = 99` on
+// `struct { *Inner }`, `*h.P = 1`, `h.P.V = 1`, `h.S[0] = 1`, `p := h.P; *p = 1`)
+// still count.
+func (t *translator) methodWritesRecv(fn *types.Func, valStructTyp types.Type) bool {
 	files := t.ti.impAST[fn.Pkg().Path()]
 	funcs, methods := astFuncs(files)
 	root := findFunc(fn, funcs, methods)
 	if root == nil || root.Body == nil || root.Recv == nil {
 		return false
 	}
-	return funcWritesParam(root, -1, valStructRecv, funcs, methods, map[string]bool{})
+	impMap := pkgImportMap(files, fn.Pkg())
+	return t.funcWritesParam(fn.Pkg(), root, -1, valStructTyp, funcs, methods, impMap, map[string]bool{})
 }
 
-func funcWritesParam(fd *ast.FuncDecl, paramIdx int, valStructRecv bool, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl, seen map[string]bool) bool {
+func (t *translator) funcWritesParam(pkg *types.Package, fd *ast.FuncDecl, paramIdx int, valStructTyp types.Type, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl, impMap map[string]*types.Package, seen map[string]bool) bool {
 	if fd == nil || fd.Body == nil {
 		return false
 	}
-	key := fmt.Sprintf("%s.%s|%d|%v", astRecvName(fd.Recv), fd.Name.Name, paramIdx, valStructRecv)
+	pkgPath := ""
+	if pkg != nil {
+		pkgPath = pkg.Path()
+	}
+	key := fmt.Sprintf("%s|%s.%s|%d|%v", pkgPath, astRecvName(fd.Recv), fd.Name.Name, paramIdx, valStructTyp != nil)
 	if seen[key] {
 		return false
 	}
@@ -552,16 +563,28 @@ func funcWritesParam(fd *ast.FuncDecl, paramIdx int, valStructRecv bool, funcs m
 		return false
 	}
 	aliases := collectFrozenAliases(fd.Body, map[string]bool{rootName: true})
-	var skipValStruct map[string]bool
-	if valStructRecv {
-		skipValStruct = map[string]bool{rootName: true}
+	var skipValStruct map[string]types.Type
+	if valStructTyp != nil {
+		skipValStruct = map[string]types.Type{rootName: valStructTyp}
 	}
-	return blockWritesThrough(fd.Body, nil, aliases, skipValStruct, funcs, methods, seen)
+	return t.blockWritesThrough(pkg, fd.Body, nil, aliases, skipValStruct, funcs, methods, impMap, seen)
+}
+
+func (t *translator) funcLitWritesParam(pkg *types.Package, fl *ast.FuncLit, paramIdx int, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl, impMap map[string]*types.Package, seen map[string]bool) bool {
+	if fl == nil || fl.Body == nil || fl.Type == nil {
+		return false
+	}
+	pname, ok := launderParamName(fl.Type.Params, paramIdx)
+	if !ok || pname == "" || pname == "_" {
+		return false
+	}
+	aliases := collectFrozenAliases(fl.Body, map[string]bool{pname: true})
+	return t.blockWritesThrough(pkg, fl.Body, nil, aliases, nil, funcs, methods, impMap, seen)
 }
 
 // collectFrozenAliases computes local variables assigned from roots (directly
-// or through field/index/deref/address-of/slice/type-assert), including across
-// closure bodies.
+// or through field/index/deref/address-of/slice/type-assert/composite/call),
+// including across closure bodies.
 func collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string]bool {
 	aliases := map[string]bool{}
 	for k := range roots {
@@ -573,26 +596,37 @@ func collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string
 		ast.Inspect(body, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.AssignStmt:
-				for i, r := range x.Rhs {
-					if !rootedAt(r, aliases, true) {
-						continue
-					}
-					if i < len(x.Lhs) {
+				if len(x.Lhs) == len(x.Rhs) {
+					for i, r := range x.Rhs {
+						if !rootedAt(r, aliases, true) {
+							continue
+						}
 						if id, ok := x.Lhs[i].(*ast.Ident); ok && id.Name != "_" && !aliases[id.Name] {
 							aliases[id.Name] = true
 							changed = true
 						}
-					} else if len(x.Rhs) == 1 && len(x.Lhs) > 0 {
-						if id, ok := x.Lhs[0].(*ast.Ident); ok && id.Name != "_" && !aliases[id.Name] {
+					}
+				} else if len(x.Rhs) == 1 && rootedAt(x.Rhs[0], aliases, true) {
+					for _, l := range x.Lhs {
+						if id, ok := l.(*ast.Ident); ok && id.Name != "_" && !aliases[id.Name] {
 							aliases[id.Name] = true
 							changed = true
 						}
 					}
 				}
 			case *ast.ValueSpec:
-				for i, r := range x.Values {
-					if i < len(x.Names) && rootedAt(r, aliases, true) {
-						id := x.Names[i]
+				if len(x.Names) == len(x.Values) {
+					for i, r := range x.Values {
+						if rootedAt(r, aliases, true) {
+							id := x.Names[i]
+							if id.Name != "_" && !aliases[id.Name] {
+								aliases[id.Name] = true
+								changed = true
+							}
+						}
+					}
+				} else if len(x.Values) == 1 && rootedAt(x.Values[0], aliases, true) {
+					for _, id := range x.Names {
 						if id.Name != "_" && !aliases[id.Name] {
 							aliases[id.Name] = true
 							changed = true
@@ -601,9 +635,11 @@ func collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string
 				}
 			case *ast.RangeStmt:
 				if rootedAt(x.X, aliases, true) {
-					if id, ok := x.Value.(*ast.Ident); ok && id.Name != "_" && !aliases[id.Name] {
-						aliases[id.Name] = true
-						changed = true
+					for _, tgt := range []ast.Expr{x.Key, x.Value} {
+						if id, ok := tgt.(*ast.Ident); ok && id.Name != "_" && !aliases[id.Name] {
+							aliases[id.Name] = true
+							changed = true
+						}
 					}
 				}
 			}
@@ -613,11 +649,25 @@ func collectFrozenAliases(body *ast.BlockStmt, roots map[string]bool) map[string
 	return aliases
 }
 
+func unwrapFuncLit(e ast.Expr) *ast.FuncLit {
+	for e != nil {
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+		case *ast.FuncLit:
+			return x
+		default:
+			return nil
+		}
+	}
+	return nil
+}
+
 // blockWritesThrough reports whether body writes directly to any name in
 // directVars (bare or through field/index/deref) or writes through any name in
-// aliases (field/index/deref, builtins delete/copy/clear/append, or via calls to
-// same-package helpers and methods), descending into closures.
-func blockWritesThrough(body *ast.BlockStmt, directVars, aliases, skipValStruct map[string]bool, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl, seen map[string]bool) bool {
+// aliases (field/index/deref, builtins delete/copy/clear/append, IIFEs/closures,
+// or via calls to same-package/imported helpers and methods), descending into closures.
+func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt, directVars, aliases map[string]bool, skipValStruct map[string]types.Type, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl, impMap map[string]*types.Package, seen map[string]bool) bool {
 	if body == nil {
 		return false
 	}
@@ -627,8 +677,12 @@ func blockWritesThrough(body *ast.BlockStmt, directVars, aliases, skipValStruct 
 		}
 		if len(skipValStruct) > 0 {
 			if sel, ok := e.(*ast.SelectorExpr); ok {
-				if id, ok := sel.X.(*ast.Ident); ok && skipValStruct[id.Name] {
-					return false // 1-hop field write on copied value-struct receiver
+				if id, ok := sel.X.(*ast.Ident); ok {
+					if rt := skipValStruct[id.Name]; rt != nil {
+						if obj, _, indirect := types.LookupFieldOrMethod(rt, false, pkg, sel.Sel.Name); obj != nil && !indirect {
+							return false // direct (non-pointer-promoted) field write on copied value-struct receiver
+						}
+					}
 				}
 			}
 		}
@@ -637,6 +691,16 @@ func blockWritesThrough(body *ast.BlockStmt, directVars, aliases, skipValStruct 
 	reaches := func(e ast.Expr) bool {
 		return (len(directVars) > 0 && rootedAt(e, directVars, true)) || rootedAt(e, aliases, true)
 	}
+	// Collect function literals defined inside body so indirect invocations
+	// (local closure variable, struct-held closure, etc.) passing a tracked arg
+	// are checked against the literal's parameter writes.
+	var bodyLits []*ast.FuncLit
+	ast.Inspect(body, func(n ast.Node) bool {
+		if fl, ok := n.(*ast.FuncLit); ok {
+			bodyLits = append(bodyLits, fl)
+		}
+		return true
+	})
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if found || n == nil {
@@ -649,9 +713,9 @@ func blockWritesThrough(body *ast.BlockStmt, directVars, aliases, skipValStruct 
 			sh := fieldListNames(x.Type.Params, x.Type.Results)
 			dv := subtractMap(directVars, sh)
 			al := subtractMap(aliases, sh)
-			sk := subtractMap(skipValStruct, sh)
+			sk := subtractTypeMap(skipValStruct, sh)
 			if len(dv) > 0 || len(al) > 0 {
-				if blockWritesThrough(x.Body, dv, al, sk, funcs, methods, seen) {
+				if t.blockWritesThrough(pkg, x.Body, dv, al, sk, funcs, methods, impMap, seen) {
 					found = true
 				}
 			}
@@ -678,38 +742,67 @@ func blockWritesThrough(body *ast.BlockStmt, directVars, aliases, skipValStruct 
 				}
 			}
 		case *ast.CallExpr:
+			if fl := unwrapFuncLit(x.Fun); fl != nil {
+				for i, a := range x.Args {
+					if reaches(a) && t.funcLitWritesParam(pkg, fl, i, funcs, methods, impMap, seen) {
+						found = true
+						return false
+					}
+				}
+				return true
+			}
 			if id, ok := x.Fun.(*ast.Ident); ok {
 				switch id.Name {
 				case "len", "cap":
 					return true
-				case "delete", "copy", "clear":
+				case "delete", "copy", "clear", "append":
 					if len(x.Args) > 0 && reaches(x.Args[0]) {
 						found = true
 						return false
 					}
 					return true
-				case "append":
-					for _, a := range x.Args {
-						if reaches(a) {
+				}
+				if callee := funcs[id.Name]; callee != nil {
+					for i, a := range x.Args {
+						if reaches(a) && t.funcWritesParam(pkg, callee, i, nil, funcs, methods, impMap, seen) {
 							found = true
 							return false
 						}
 					}
 					return true
 				}
-				if callee := funcs[id.Name]; callee != nil {
-					for i, a := range x.Args {
-						if reaches(a) && funcWritesParam(callee, i, false, funcs, methods, seen) {
+				// Indirect call through local closure variable (`fn(b)`).
+				for i, a := range x.Args {
+					if !reaches(a) {
+						continue
+					}
+					for _, fl := range bodyLits {
+						if t.funcLitWritesParam(pkg, fl, i, funcs, methods, impMap, seen) {
 							found = true
 							return false
 						}
 					}
 				}
 			} else if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+				if id, ok := sel.X.(*ast.Ident); ok && impMap[id.Name] != nil && t.ti != nil {
+					imp := impMap[id.Name]
+					impFiles := t.ti.impAST[imp.Path()]
+					impFuncs, impMethods := astFuncs(impFiles)
+					impImpMap := pkgImportMap(impFiles, imp)
+					if impDecl := impFuncs[sel.Sel.Name]; impDecl != nil {
+						for i, a := range x.Args {
+							if reaches(a) && t.funcWritesParam(imp, impDecl, i, nil, impFuncs, impMethods, impImpMap, seen) {
+								found = true
+								return false
+							}
+						}
+					}
+					return true
+				}
 				ms := methods[sel.Sel.Name]
 				if reaches(sel.X) {
 					for _, m := range ms {
-						if funcWritesParam(m, -1, false, funcs, methods, seen) {
+						if t.funcWritesParam(pkg, m, -1, nil, funcs, methods, impMap, seen) {
 							found = true
 							return false
 						}
@@ -720,7 +813,25 @@ func blockWritesThrough(body *ast.BlockStmt, directVars, aliases, skipValStruct 
 						continue
 					}
 					for _, m := range ms {
-						if funcWritesParam(m, i, false, funcs, methods, seen) {
+						if t.funcWritesParam(pkg, m, i, nil, funcs, methods, impMap, seen) {
+							found = true
+							return false
+						}
+					}
+					for _, fl := range bodyLits {
+						if t.funcLitWritesParam(pkg, fl, i, funcs, methods, impMap, seen) {
+							found = true
+							return false
+						}
+					}
+				}
+			} else if len(bodyLits) > 0 {
+				for i, a := range x.Args {
+					if !reaches(a) {
+						continue
+					}
+					for _, fl := range bodyLits {
+						if t.funcLitWritesParam(pkg, fl, i, funcs, methods, impMap, seen) {
 							found = true
 							return false
 						}
@@ -731,6 +842,19 @@ func blockWritesThrough(body *ast.BlockStmt, directVars, aliases, skipValStruct 
 		return true
 	})
 	return found
+}
+
+func subtractTypeMap(src map[string]types.Type, drop map[string]bool) map[string]types.Type {
+	if len(src) == 0 {
+		return nil
+	}
+	out := map[string]types.Type{}
+	for k, v := range src {
+		if !drop[k] {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func fieldListNames(fls ...*ast.FieldList) map[string]bool {
@@ -824,27 +948,129 @@ func astRecvName(recv *ast.FieldList) string {
 }
 
 // bodyWritesCross walks fd's body (including closures, local aliases of
-// package variables, same-package calls, and cross-/p/ calls into imported
-// /p/ packages that write their own frozen state).
+// package variables or imported /p/ globals, direct cross-/p/ writes,
+// same-package calls, and cross-/p/ calls into imported /p/ packages that
+// write their own frozen state).
 func (t *translator) bodyWritesCross(fd *ast.FuncDecl, pkg *types.Package, vars map[string]bool, funcs map[string]*ast.FuncDecl, methods map[string][]*ast.FuncDecl, impMap map[string]*types.Package, seen map[*ast.FuncDecl]bool, seenPkgFn map[string]bool) bool {
 	if fd == nil || fd.Body == nil {
 		return false
 	}
 	sh := fieldListNames(fd.Recv, fd.Type.Params, fd.Type.Results)
 	activeVars := subtractMap(vars, sh)
-	aliases := collectFrozenAliases(fd.Body, activeVars)
-	if blockWritesThrough(fd.Body, activeVars, aliases, nil, funcs, methods, map[string]bool{}) {
+	isImportedPState := func(e ast.Expr) bool {
+		imp := t.importedPStateOfExpr(e, impMap, sh)
+		return imp != nil && !isRealmPath(imp.Path()) && strings.Contains(imp.Path(), "/p/")
+	}
+	// Seed aliases with local variables initialized/assigned from either local
+	// package vars OR imported /p/ package globals (e.g. `p := pb.GlobalB`).
+	seedAliases := map[string]bool{}
+	for k := range activeVars {
+		seedAliases[k] = true
+	}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			if len(x.Lhs) == len(x.Rhs) {
+				for i, r := range x.Rhs {
+					if isImportedPState(r) {
+						if id, ok := x.Lhs[i].(*ast.Ident); ok && id.Name != "_" {
+							seedAliases[id.Name] = true
+						}
+					}
+				}
+			} else if len(x.Rhs) == 1 && isImportedPState(x.Rhs[0]) {
+				for _, l := range x.Lhs {
+					if id, ok := l.(*ast.Ident); ok && id.Name != "_" {
+						seedAliases[id.Name] = true
+					}
+				}
+			}
+		case *ast.ValueSpec:
+			if len(x.Names) == len(x.Values) {
+				for i, r := range x.Values {
+					if isImportedPState(r) && x.Names[i].Name != "_" {
+						seedAliases[x.Names[i].Name] = true
+					}
+				}
+			} else if len(x.Values) == 1 && isImportedPState(x.Values[0]) {
+				for _, id := range x.Names {
+					if id.Name != "_" {
+						seedAliases[id.Name] = true
+					}
+				}
+			}
+		case *ast.RangeStmt:
+			if isImportedPState(x.X) {
+				for _, tgt := range []ast.Expr{x.Key, x.Value} {
+					if id, ok := tgt.(*ast.Ident); ok && id.Name != "_" {
+						seedAliases[id.Name] = true
+					}
+				}
+			}
+		}
+		return true
+	})
+	aliases := collectFrozenAliases(fd.Body, seedAliases)
+	if t.blockWritesThrough(pkg, fd.Body, activeVars, aliases, nil, funcs, methods, impMap, map[string]bool{}) {
 		return true
 	}
 	found := false
 	reachesLocal := func(e ast.Expr) bool {
-		return writesPkgVar(e, activeVars) || writesPkgVar(e, aliases) || exprContainsAny(e, activeVars, aliases)
+		return isImportedPState(e) || writesPkgVar(e, activeVars) || writesPkgVar(e, aliases) || exprContainsAny(e, activeVars, aliases)
 	}
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
 		if found || n == nil {
 			return false
 		}
-		if x, ok := n.(*ast.CallExpr); ok {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for _, l := range x.Lhs {
+				if isImportedPState(l) {
+					found = true
+					return false
+				}
+			}
+		case *ast.IncDecStmt:
+			if isImportedPState(x.X) {
+				found = true
+				return false
+			}
+		case *ast.RangeStmt:
+			if x.Tok == token.ASSIGN {
+				for _, e := range []ast.Expr{x.Key, x.Value} {
+					if e != nil && isImportedPState(e) {
+						found = true
+						return false
+					}
+				}
+			}
+		case *ast.CallExpr:
+			// Direct builtins or same-package/IIFE calls passed imported /p/ state directly (e.g. delete(pb.GlobalMap, k), helper(pb.GlobalB)).
+			if fl := unwrapFuncLit(x.Fun); fl != nil {
+				for i, a := range x.Args {
+					if isImportedPState(a) && t.funcLitWritesParam(pkg, fl, i, funcs, methods, impMap, map[string]bool{}) {
+						found = true
+						return false
+					}
+				}
+			} else if id, ok := x.Fun.(*ast.Ident); ok {
+				switch id.Name {
+				case "delete", "copy", "clear", "append":
+					if len(x.Args) > 0 && isImportedPState(x.Args[0]) {
+						found = true
+						return false
+					}
+				default:
+					if callee := funcs[id.Name]; callee != nil {
+						for i, a := range x.Args {
+							if isImportedPState(a) && t.funcWritesParam(pkg, callee, i, nil, funcs, methods, impMap, map[string]bool{}) {
+								found = true
+								return false
+							}
+						}
+					}
+				}
+			}
 			// Cross-/p/ function call (e.g. plib2.Touch() or plib2.Mutate(GlobalBox))
 			// or method on imported /p/ state or a local /p/ var of an imported /p/ type.
 			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
@@ -858,9 +1084,10 @@ func (t *translator) bodyWritesCross(fd *ast.FuncDecl, pkg *types.Package, vars 
 						}
 						impFiles := t.ti.impAST[imp.Path()]
 						impFuncs, impMethods := astFuncs(impFiles)
+						impImpMap := pkgImportMap(impFiles, imp)
 						if impDecl := impFuncs[sel.Sel.Name]; impDecl != nil {
 							for i, a := range x.Args {
-								if reachesLocal(a) && funcWritesParam(impDecl, i, false, impFuncs, impMethods, map[string]bool{}) {
+								if reachesLocal(a) && t.funcWritesParam(imp, impDecl, i, nil, impFuncs, impMethods, impImpMap, map[string]bool{}) {
 									found = true
 									return false
 								}
@@ -870,8 +1097,9 @@ func (t *translator) bodyWritesCross(fd *ast.FuncDecl, pkg *types.Package, vars 
 				} else if imp := t.importedPStateOfExpr(sel.X, impMap, sh); imp != nil && !isRealmPath(imp.Path()) && strings.Contains(imp.Path(), "/p/") {
 					impFiles := t.ti.impAST[imp.Path()]
 					impFuncs, impMethods := astFuncs(impFiles)
+					impImpMap := pkgImportMap(impFiles, imp)
 					for _, m := range impMethods[sel.Sel.Name] {
-						if funcWritesParam(m, -1, false, impFuncs, impMethods, map[string]bool{}) {
+						if t.funcWritesParam(imp, m, -1, nil, impFuncs, impMethods, impImpMap, map[string]bool{}) {
 							found = true
 							return false
 						}
@@ -883,8 +1111,9 @@ func (t *translator) bodyWritesCross(fd *ast.FuncDecl, pkg *types.Package, vars 
 						}
 						impFiles := t.ti.impAST[imp.Path()]
 						impFuncs, impMethods := astFuncs(impFiles)
+						impImpMap := pkgImportMap(impFiles, imp)
 						for _, m := range impMethods[sel.Sel.Name] {
-							if funcWritesParam(m, -1, false, impFuncs, impMethods, map[string]bool{}) {
+							if t.funcWritesParam(imp, m, -1, nil, impFuncs, impMethods, impImpMap, map[string]bool{}) {
 								found = true
 								return false
 							}
@@ -968,6 +1197,18 @@ func (t *translator) importedPStateOfExpr(e ast.Expr, impMap map[string]*types.P
 			e = x.X
 		case *ast.UnaryExpr:
 			e = x.X
+		case *ast.CompositeLit:
+			for _, elt := range x.Elts {
+				if imp := t.importedPStateOfExpr(elt, impMap, shadowed); imp != nil {
+					return imp
+				}
+			}
+			return nil
+		case *ast.KeyValueExpr:
+			if imp := t.importedPStateOfExpr(x.Value, impMap, shadowed); imp != nil {
+				return imp
+			}
+			return t.importedPStateOfExpr(x.Key, impMap, shadowed)
 		default:
 			return nil
 		}
@@ -981,8 +1222,8 @@ func writesPkgVar(e ast.Expr, vars map[string]bool) bool {
 	return rootedAt(e, vars, true)
 }
 
-// rootedAt reports whether e is a name in names, or a field, element, or
-// pointee of one; bare says whether the name itself counts.
+// rootedAt reports whether e is a name in names, or a field, element,
+// pointee, composite, or call rooted at one; bare says whether the name itself counts.
 func rootedAt(e ast.Expr, names map[string]bool, bare bool) bool {
 	switch x := e.(type) {
 	case *ast.Ident:
@@ -1005,6 +1246,26 @@ func rootedAt(e ast.Expr, names map[string]bool, bare bool) bool {
 		}
 	case *ast.ParenExpr:
 		return rootedAt(x.X, names, bare)
+	case *ast.CompositeLit:
+		for _, elt := range x.Elts {
+			if rootedAt(elt, names, true) {
+				return true
+			}
+		}
+	case *ast.KeyValueExpr:
+		return rootedAt(x.Key, names, true) || rootedAt(x.Value, names, true)
+	case *ast.CallExpr:
+		if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "len" || id.Name == "cap") {
+			return false
+		}
+		if rootedAt(x.Fun, names, true) {
+			return true
+		}
+		for _, a := range x.Args {
+			if rootedAt(a, names, true) {
+				return true
+			}
+		}
 	}
 	return false
 }

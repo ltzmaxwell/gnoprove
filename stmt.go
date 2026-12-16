@@ -1399,6 +1399,9 @@ func (t *translator) rangeStmt(x *gnolang.RangeStmt, indent string, fd *gnolang.
 		t.errorf(x.GetSpan(), "ranging over an array pointer is unsupported")
 		return ""
 	}
+	if t.refusePersistRange(x) {
+		return ""
+	}
 	// The range value is a copy of the element, which must not share it.
 	if v, ok := x.Value.(*gnolang.NameExpr); ok && v.Name != "_" {
 		var elem types.Type

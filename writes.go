@@ -138,6 +138,32 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 		}
 	}
 
+	// When a dot-receiver /p/ method call borrows a potentially foreign
+	// receiver, the callee runs under the receiver's realm (rlm(recv)), not
+	// the caller's ctx. Any non-receiver argument the callee writes through
+	// must therefore belong to that borrowed realm (even if the argument is
+	// owned by the caller — writing a caller-owned object inside a borrowed
+	// foreign receiver method panics in GnoVM).
+	var borrowedRecv *callArgItem
+	var borrowedRealm string
+	for idx := range items {
+		it := &items[idx]
+		if it.isRecv && !isMethodExpr && writableRecv(sig.Recv().Type()) && t.launderBorrows(f, it.objs) {
+			borrowedRecv = it
+			rvt := ""
+			if it.expr != nil {
+				rvt = t.viperTypeAt(it.expr)
+			} else {
+				rvt = t.viperOf(it.typ)
+			}
+			if rvt == "Ref" {
+				t.declareRlm()
+				borrowedRealm = fmt.Sprintf("(%s != null ? rlm(%s) : %s)", it.viperArg, it.viperArg, t.ctxExpr())
+			}
+			break
+		}
+	}
+
 	for _, it := range items {
 		if it.typ == nil || isRealmValueType(it.typ) || (t.frameMode() && isRuntimeRealmType(it.typ)) {
 			continue
@@ -156,9 +182,9 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 				continue
 			}
 			if t.writesThrough(f, -1) {
-				t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, false, false, pre, indent, 0)
+				t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, "", false, false, false, pre, indent, 0)
 			} else if t.closureWritesThrough(f, -1) {
-				t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, true, false, pre, indent, 0)
+				t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, "", false, true, false, pre, indent, 0)
 			}
 			continue
 		}
@@ -167,21 +193,29 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 		if !wt && !cwt {
 			continue
 		}
-		t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, cwt, false, pre, indent, 0)
+		if borrowedRecv != nil {
+			if borrowedRealm == "" {
+				t.errorf(call.GetSpan(), "unsupported: /p/ method %s on a potentially foreign value receiver writes through argument %s", callee, it.label)
+				continue
+			}
+			t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, borrowedRealm, true, cwt, false, pre, indent, 0)
+			continue
+		}
+		t.launderCheckValue(it.viperArg, it.typ, it.objs, it.expr, callee, it.label, "", false, cwt, false, pre, indent, 0)
 	}
 }
 
 // launderCheckValue emits the write-laundering stamp check for a Ref-held
 // argument (pointer, slice, map, interface), or recursively for writable fields
 // inside a struct value or elements inside an array value.
-func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []string, expr gnolang.Expr, callee, what string, isClosure, guardNull bool, pre *[]string, indent string, depth int) {
+func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []string, expr gnolang.Expr, callee, what, expectedRealm string, forceCheck, isClosure, guardNull bool, pre *[]string, indent string, depth int) {
 	if typ == nil || depth > 6 {
 		return
 	}
 	u := nonNilRaw(typ).Underlying()
 	_, isIface := u.(*types.Interface)
 	if writableArgType(typ) || isIface {
-		if !mayBeForeign(objs) {
+		if !forceCheck && !mayBeForeign(objs) {
 			return
 		}
 		vtype := ""
@@ -194,9 +228,9 @@ func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []st
 			return
 		}
 		if isClosure {
-			t.launderClosureCheckOpt(argExpr, guardNull, callee, what, pre, indent)
+			t.launderClosureCheckRealm(argExpr, expectedRealm, guardNull, callee, what, pre, indent)
 		} else {
-			t.launderCheckOpt(argExpr, false, guardNull, callee, what, pre, indent)
+			t.launderCheckRealm(argExpr, expectedRealm, false, guardNull, callee, what, pre, indent)
 		}
 		return
 	}
@@ -219,11 +253,11 @@ func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []st
 			}
 			gf := st.Field(i)
 			fobjs := t.launderFieldObjects(objs, gf.Name())
-			if len(fobjs) == 0 {
+			if !forceCheck && len(fobjs) == 0 {
 				continue
 			}
 			subExpr := fmt.Sprintf("%s.%s", argExpr, destructor(key, sf.name))
-			t.launderCheckValue(subExpr, gf.Type(), fobjs, nil, callee, what+"."+gf.Name(), isClosure, true, pre, indent, depth+1)
+			t.launderCheckValue(subExpr, gf.Type(), fobjs, nil, callee, what+"."+gf.Name(), expectedRealm, forceCheck, isClosure, true, pre, indent, depth+1)
 		}
 		return
 	}
@@ -234,8 +268,13 @@ func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []st
 		}
 		_, elemIface := nonNilRaw(arr.Elem()).Underlying().(*types.Interface)
 		if (writableArgType(arr.Elem()) || elemIface) && t.viperOf(typ) == "Seq[Ref]" {
-			if !mayBeForeign(elemObjs) {
+			if !forceCheck && !mayBeForeign(elemObjs) {
 				return
+			}
+			t.declareRlm()
+			realmExpr := expectedRealm
+			if realmExpr == "" {
+				realmExpr = t.ctxExpr()
 			}
 			k := t.bound()
 			verb := "assert"
@@ -243,7 +282,7 @@ func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []st
 				verb = "assume"
 			}
 			check := fmt.Sprintf("(forall %s: Int :: 0 <= %s && %s < |%s| ==> (%s[%s] != null ==> rlm(%s[%s]) == %s))",
-				k, k, k, argExpr, argExpr, k, argExpr, k, t.ctxExpr())
+				k, k, k, argExpr, argExpr, k, argExpr, k, realmExpr)
 			msg := fmt.Sprintf("write check: a /p/ call may write an element of %s: the VM rejects a write to another realm's object", what)
 			*pre = append(*pre, fmt.Sprintf("%s%s %s // %s", indent, verb, check, msg))
 			t.launderWrites = append(t.launderWrites, callee+": "+what)
@@ -252,8 +291,9 @@ func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []st
 		// Nested arrays (`[M][N]*Box`) and arrays of structs holding writable
 		// fields (`[N]Wrap`): build quantified element predicates recursively.
 		if structHasWritable(arr.Elem(), 0) {
-			preds := t.launderArrPreds(argExpr, arr, elemObjs, depth+1)
+			preds := t.launderArrPreds(argExpr, arr, elemObjs, expectedRealm, forceCheck, depth+1)
 			if len(preds) > 0 {
+				t.declareRlm()
 				verb := "assert"
 				if t.stampMode() == "p" {
 					verb = "assume"
@@ -270,13 +310,13 @@ func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []st
 
 // launderArrPreds recursively builds quantified rlm(...) predicates for every
 // writable leaf inside an array of structs or multi-dimensional array.
-func (t *translator) launderArrPreds(arrExpr string, arr *types.Array, elemObjs []string, depth int) []string {
+func (t *translator) launderArrPreds(arrExpr string, arr *types.Array, elemObjs []string, expectedRealm string, forceCheck bool, depth int) []string {
 	if arr == nil || depth > 6 {
 		return nil
 	}
 	k := t.bound()
 	elemExpr := fmt.Sprintf("%s[%s]", arrExpr, k)
-	inner := t.launderElemPreds(elemExpr, arr.Elem(), elemObjs, depth+1)
+	inner := t.launderElemPreds(elemExpr, arr.Elem(), elemObjs, expectedRealm, forceCheck, depth+1)
 	if len(inner) == 0 {
 		return nil
 	}
@@ -287,7 +327,7 @@ func (t *translator) launderArrPreds(arrExpr string, arr *types.Array, elemObjs 
 	return out
 }
 
-func (t *translator) launderElemPreds(expr string, typ types.Type, objs []string, depth int) []string {
+func (t *translator) launderElemPreds(expr string, typ types.Type, objs []string, expectedRealm string, forceCheck bool, depth int) []string {
 	if typ == nil || depth > 6 {
 		return nil
 	}
@@ -297,10 +337,14 @@ func (t *translator) launderElemPreds(expr string, typ types.Type, objs []string
 		if isRealmValueType(typ) || (t.frameMode() && isRuntimeRealmType(typ)) {
 			return nil
 		}
-		if len(objs) > 0 && !mayBeForeign(objs) {
+		if !forceCheck && len(objs) > 0 && !mayBeForeign(objs) {
 			return nil
 		}
-		return []string{fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", expr, expr, t.ctxExpr())}
+		realmExpr := expectedRealm
+		if realmExpr == "" {
+			realmExpr = t.ctxExpr()
+		}
+		return []string{fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", expr, expr, realmExpr)}
 	}
 	if st, ok := u.(*types.Struct); ok {
 		if isRealmValueType(typ) || (t.frameMode() && isRuntimeRealmType(typ)) || !structHasWritable(typ, 0) {
@@ -322,11 +366,11 @@ func (t *translator) launderElemPreds(expr string, typ types.Type, objs []string
 			}
 			gf := st.Field(i)
 			fobjs := t.launderFieldObjects(objs, gf.Name())
-			if len(fobjs) == 0 && len(objs) > 0 && !mayBeForeign(objs) {
+			if !forceCheck && len(fobjs) == 0 && len(objs) > 0 && !mayBeForeign(objs) {
 				continue
 			}
 			subExpr := fmt.Sprintf("%s.%s", expr, destructor(key, sf.name))
-			out = append(out, t.launderElemPreds(subExpr, gf.Type(), fobjs, depth+1)...)
+			out = append(out, t.launderElemPreds(subExpr, gf.Type(), fobjs, expectedRealm, forceCheck, depth+1)...)
 		}
 		return out
 	}
@@ -335,7 +379,7 @@ func (t *translator) launderElemPreds(expr string, typ types.Type, objs []string
 		if len(subObjs) == 0 && mayBeForeign(objs) {
 			subObjs = []string{extObj}
 		}
-		return t.launderArrPreds(expr, arr, subObjs, depth+1)
+		return t.launderArrPreds(expr, arr, subObjs, expectedRealm, forceCheck, depth+1)
 	}
 	return nil
 }
@@ -431,16 +475,25 @@ func (t *translator) launderCheck(arg string, slice bool, callee, what string, p
 }
 
 func (t *translator) launderCheckOpt(arg string, slice, guardNull bool, callee, what string, pre *[]string, indent string) {
+	t.launderCheckRealm(arg, "", slice, guardNull, callee, what, pre, indent)
+}
+
+func (t *translator) launderCheckRealm(arg, expectedRealm string, slice, guardNull bool, callee, what string, pre *[]string, indent string) {
+	t.declareRlm()
+	realmExpr := expectedRealm
+	if realmExpr == "" {
+		realmExpr = t.ctxExpr()
+	}
 	obj := arg
-	check := fmt.Sprintf("rlm(%s) == %s", obj, t.ctxExpr())
+	check := fmt.Sprintf("rlm(%s) == %s", obj, realmExpr)
 	if guardNull {
-		check = fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", obj, obj, t.ctxExpr())
+		check = fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", obj, obj, realmExpr)
 	}
 	if slice {
 		obj += ".slice_arr"
 		// Reading the backing array needs permission to it: a frame that
 		// holds none cannot hand it to the callee, so the check is vacuous.
-		check = fmt.Sprintf("perm(%s) > none ==> rlm(%s) == %s", obj, obj, t.ctxExpr())
+		check = fmt.Sprintf("perm(%s) > none ==> rlm(%s) == %s", obj, obj, realmExpr)
 	}
 	verb := "assert"
 	if t.stampMode() == "p" {
@@ -462,13 +515,22 @@ func (t *translator) launderClosureCheck(arg, callee, what string, pre *[]string
 }
 
 func (t *translator) launderClosureCheckOpt(arg string, guardNull bool, callee, what string, pre *[]string, indent string) {
+	t.launderClosureCheckRealm(arg, "", guardNull, callee, what, pre, indent)
+}
+
+func (t *translator) launderClosureCheckRealm(arg, expectedRealm string, guardNull bool, callee, what string, pre *[]string, indent string) {
+	t.declareRlm()
+	realmExpr := expectedRealm
+	if realmExpr == "" {
+		realmExpr = t.ctxExpr()
+	}
 	verb := "assert"
 	if t.stampMode() == "p" {
 		verb = "assume"
 	}
-	check := fmt.Sprintf("rlm(%s) == %s", arg, t.ctxExpr())
+	check := fmt.Sprintf("rlm(%s) == %s", arg, realmExpr)
 	if guardNull {
-		check = fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", arg, arg, t.ctxExpr())
+		check = fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", arg, arg, realmExpr)
 	}
 	msg := fmt.Sprintf("write check: the closure returned by %s may write its argument %s with this realm's authority: the VM rejects a write to another realm's object", callee, what)
 	*pre = append(*pre, fmt.Sprintf("%s%s %s // %s", indent, verb, check, msg))
@@ -1053,8 +1115,13 @@ func launderDeclMatches(fd *ast.FuncDecl, sig *types.Signature) bool {
 			got = rt.Name
 		}
 		if got != "" && !strings.HasSuffix(want, got) {
-			bare := got[strings.LastIndex(got, ".")+1:]
-			if !strings.HasSuffix(want, bare) {
+			wantBare := strings.TrimPrefix(want, "*")
+			gotBare := strings.TrimPrefix(got, "*")
+			if i := strings.LastIndex(gotBare, "."); i >= 0 {
+				gotBare = gotBare[i+1:]
+			}
+			if (strings.HasPrefix(got, "*") != strings.HasPrefix(want, "*")) ||
+				(wantBare != gotBare && !strings.HasSuffix(wantBare, "."+gotBare)) {
 				return false
 			}
 		}
@@ -1133,27 +1200,38 @@ func launderCollectAliases(body *ast.BlockStmt, ft *ast.FuncType, name string) (
 			}
 			switch x := n.(type) {
 			case *ast.AssignStmt:
-				for i, r := range x.Rhs {
-					if !launderRootedAny(r, aliases) {
-						continue
-					}
-					if i < len(x.Lhs) {
+				if len(x.Lhs) == len(x.Rhs) {
+					for i, r := range x.Rhs {
+						if !launderRootedAny(r, aliases) {
+							continue
+						}
 						if id, ok := x.Lhs[i].(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
 							aliases[id.Name] = true
 							changed = true
 						}
-					} else if len(x.Rhs) == 1 && len(x.Lhs) > 0 {
-						// Comma-ok type assertion `b, ok := v.(*Box)` or map lookup.
-						if id, ok := x.Lhs[0].(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
+					}
+				} else if len(x.Rhs) == 1 && launderRootedAny(x.Rhs[0], aliases) {
+					// Multi-return (`_, p := pair(o)`), comma-ok type assertion, or map lookup.
+					for _, l := range x.Lhs {
+						if id, ok := l.(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
 							aliases[id.Name] = true
 							changed = true
 						}
 					}
 				}
 			case *ast.ValueSpec:
-				for i, r := range x.Values {
-					if i < len(x.Names) && launderRootedAny(r, aliases) {
-						id := x.Names[i]
+				if len(x.Names) == len(x.Values) {
+					for i, r := range x.Values {
+						if launderRootedAny(r, aliases) {
+							id := x.Names[i]
+							if id.Name != "_" && !aliases[id.Name] {
+								aliases[id.Name] = true
+								changed = true
+							}
+						}
+					}
+				} else if len(x.Values) == 1 && launderRootedAny(x.Values[0], aliases) {
+					for _, id := range x.Names {
 						if id.Name != "_" && !aliases[id.Name] {
 							aliases[id.Name] = true
 							changed = true
@@ -1162,9 +1240,11 @@ func launderCollectAliases(body *ast.BlockStmt, ft *ast.FuncType, name string) (
 				}
 			case *ast.RangeStmt:
 				if launderRootedAny(x.X, aliases) {
-					if id, ok := x.Value.(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
-						aliases[id.Name] = true
-						changed = true
+					for _, tgt := range []ast.Expr{x.Key, x.Value} {
+						if id, ok := tgt.(*ast.Ident); ok && id.Name != "_" && localDecls[id.Name] && !aliases[id.Name] {
+							aliases[id.Name] = true
+							changed = true
+						}
 					}
 				}
 			}
@@ -1225,6 +1305,44 @@ func (t *translator) launderBodyWrites(files []*ast.File, body *ast.BlockStmt, f
 			return writingClosures[x.Name]
 		case *ast.ParenExpr:
 			return isWritingClosure(x.X)
+		case *ast.SelectorExpr:
+			return isWritingClosure(x.X)
+		case *ast.IndexExpr:
+			return isWritingClosure(x.X)
+		case *ast.IndexListExpr:
+			return isWritingClosure(x.X)
+		case *ast.StarExpr:
+			return isWritingClosure(x.X)
+		case *ast.TypeAssertExpr:
+			return isWritingClosure(x.X)
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				return isWritingClosure(x.X)
+			}
+		case *ast.CompositeLit:
+			for _, elt := range x.Elts {
+				if isWritingClosure(elt) {
+					return true
+				}
+			}
+		case *ast.KeyValueExpr:
+			return isWritingClosure(x.Key) || isWritingClosure(x.Value)
+		case *ast.CallExpr:
+			if isWritingClosure(x.Fun) {
+				return true
+			}
+			for _, a := range x.Args {
+				if isWritingClosure(a) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	markWritingClosure := func(e ast.Expr) bool {
+		if nm := rootIdent(e); nm != "" && nm != "_" && !writingClosures[nm] {
+			writingClosures[nm] = true
+			return true
 		}
 		return false
 	}
@@ -1242,20 +1360,35 @@ func (t *translator) launderBodyWrites(files []*ast.File, body *ast.BlockStmt, f
 			case *ast.AssignStmt:
 				if len(x.Lhs) == len(x.Rhs) {
 					for i, r := range x.Rhs {
-						if isWritingClosure(r) {
-							if id, ok := x.Lhs[i].(*ast.Ident); ok && id.Name != "_" && !writingClosures[id.Name] {
-								writingClosures[id.Name] = true
-								clChanged = true
-							}
+						if isWritingClosure(r) && markWritingClosure(x.Lhs[i]) {
+							clChanged = true
+						}
+					}
+				} else if len(x.Rhs) == 1 && isWritingClosure(x.Rhs[0]) {
+					for _, l := range x.Lhs {
+						if markWritingClosure(l) {
+							clChanged = true
 						}
 					}
 				}
 			case *ast.ValueSpec:
-				for i, r := range x.Values {
-					if i < len(x.Names) && isWritingClosure(r) {
-						id := x.Names[i]
-						if id.Name != "_" && !writingClosures[id.Name] {
-							writingClosures[id.Name] = true
+				if len(x.Names) == len(x.Values) {
+					for i, r := range x.Values {
+						if isWritingClosure(r) && markWritingClosure(x.Names[i]) {
+							clChanged = true
+						}
+					}
+				} else if len(x.Values) == 1 && isWritingClosure(x.Values[0]) {
+					for _, id := range x.Names {
+						if markWritingClosure(id) {
+							clChanged = true
+						}
+					}
+				}
+			case *ast.RangeStmt:
+				if isWritingClosure(x.X) {
+					for _, tgt := range []ast.Expr{x.Key, x.Value} {
+						if tgt != nil && markWritingClosure(tgt) {
 							clChanged = true
 						}
 					}
@@ -1413,7 +1546,15 @@ func launderLocalRecvType(recvExpr ast.Expr, paramTypes map[string]ast.Expr, loc
 // launderCallWrites: a call that writes through name, directly (builtins) or
 // in a callee reached with name as an argument or receiver.
 func (t *translator) launderCallWrites(files []*ast.File, x *ast.CallExpr, name, pkg string, paramTypes map[string]ast.Expr, localConcrete map[string]bool, seen map[string]bool, depth int) bool {
-	if lit, ok := x.Fun.(*ast.FuncLit); ok {
+	fun := x.Fun
+	for {
+		p, ok := fun.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		fun = p.X
+	}
+	if lit, ok := fun.(*ast.FuncLit); ok {
 		shadowed := false
 		if lit.Type != nil && lit.Type.Params != nil {
 			for _, f := range lit.Type.Params.List {
@@ -1568,7 +1709,7 @@ func launderOwnMethods(files []*ast.File, name string) []*ast.FuncDecl {
 }
 
 // launderRooted: e reads the object the variable names (through fields,
-// elements, dereference, reslice, address-of, type assertion, or conversion).
+// elements, dereference, reslice, address-of, type assertion, composites, or calls).
 func launderRooted(e ast.Expr, name string) bool {
 	switch x := e.(type) {
 	case *ast.Ident:
@@ -1576,6 +1717,8 @@ func launderRooted(e ast.Expr, name string) bool {
 	case *ast.SelectorExpr:
 		return launderRooted(x.X, name)
 	case *ast.IndexExpr:
+		return launderRooted(x.X, name)
+	case *ast.IndexListExpr:
 		return launderRooted(x.X, name)
 	case *ast.StarExpr:
 		return launderRooted(x.X, name)
@@ -1589,12 +1732,25 @@ func launderRooted(e ast.Expr, name string) bool {
 		if x.Op == token.AND {
 			return launderRooted(x.X, name)
 		}
-	case *ast.CallExpr:
-		if len(x.Args) == 1 {
-			if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "len" || id.Name == "cap") {
-				return false
+	case *ast.CompositeLit:
+		for _, elt := range x.Elts {
+			if launderRooted(elt, name) {
+				return true
 			}
-			return launderRooted(x.Args[0], name)
+		}
+	case *ast.KeyValueExpr:
+		return launderRooted(x.Key, name) || launderRooted(x.Value, name)
+	case *ast.CallExpr:
+		if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "len" || id.Name == "cap") {
+			return false
+		}
+		if launderRooted(x.Fun, name) {
+			return true
+		}
+		for _, a := range x.Args {
+			if launderRooted(a, name) {
+				return true
+			}
 		}
 	}
 	return false
@@ -1610,7 +1766,7 @@ func launderRootedAny(e ast.Expr, names map[string]bool) bool {
 }
 
 // launderAliasOfAny reports whether e directly aliases a mutable reference in
-// names (itself, type-asserted, resliced, address-taken, or converted).
+// names (itself, type-asserted, resliced, address-taken, composite-wrapped, or converted).
 func launderAliasOfAny(e ast.Expr, names map[string]bool) bool {
 	switch x := e.(type) {
 	case *ast.Ident:
@@ -1625,12 +1781,22 @@ func launderAliasOfAny(e ast.Expr, names map[string]bool) bool {
 		if x.Op == token.AND {
 			return launderRootedAny(x.X, names)
 		}
-	case *ast.CallExpr:
-		if len(x.Args) == 1 {
-			if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "len" || id.Name == "cap") {
-				return false
+	case *ast.CompositeLit:
+		for _, elt := range x.Elts {
+			if launderAliasOfAny(elt, names) {
+				return true
 			}
-			return launderAliasOfAny(x.Args[0], names)
+		}
+	case *ast.KeyValueExpr:
+		return launderAliasOfAny(x.Key, names) || launderAliasOfAny(x.Value, names)
+	case *ast.CallExpr:
+		if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "len" || id.Name == "cap") {
+			return false
+		}
+		for _, a := range x.Args {
+			if launderAliasOfAny(a, names) {
+				return true
+			}
 		}
 	}
 	return false

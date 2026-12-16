@@ -8,7 +8,6 @@ import (
 	"bufio"
 	"fmt"
 	"go/ast"
-	"go/token"
 	"go/types"
 	"os"
 	"path/filepath"
@@ -863,19 +862,78 @@ func hasDirectRealmType(typ types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
+// interfaceAllowsRealm reports whether Gno's ephemeral `realm` type implements
+// interface u (empty interface `any`, or any non-empty interface whose methods
+// are all provided by `realm`, such as `interface{ PkgPath() string }` or
+// `interface{ String() string }`).
+func interfaceAllowsRealm(u *types.Interface) bool {
+	if u == nil {
+		return false
+	}
+	if u.NumMethods() == 0 {
+		return true
+	}
+	for i := 0; i < u.NumMethods(); i++ {
+		if !realmHasMethod(u.Method(i)) {
+			return false
+		}
+	}
+	return true
+}
+
+func realmHasMethod(m *types.Func) bool {
+	if m == nil {
+		return false
+	}
+	sig, ok := m.Type().(*types.Signature)
+	if !ok {
+		return false
+	}
+	isBasic := func(t types.Type, kind types.BasicKind) bool {
+		b, ok := types.Unalias(t).Underlying().(*types.Basic)
+		return ok && b.Kind() == kind
+	}
+	np, nr := sig.Params().Len(), sig.Results().Len()
+	switch m.Name() {
+	case "PkgPath", "Subpath", "String":
+		return np == 0 && nr == 1 && isBasic(sig.Results().At(0).Type(), types.String)
+	case "IsCode", "IsUser", "IsUserCall", "IsUserRun", "IsEphemeral", "IsCurrent":
+		return np == 0 && nr == 1 && isBasic(sig.Results().At(0).Type(), types.Bool)
+	case "Previous":
+		return np == 0 && nr == 1 && isRealmValueType(sig.Results().At(0).Type())
+	case "Sub":
+		return np == 1 && nr == 1 && isBasic(sig.Params().At(0).Type(), types.String) && isRealmValueType(sig.Results().At(0).Type())
+	case "Address":
+		if np != 0 || nr != 1 {
+			return false
+		}
+		rt := sig.Results().At(0).Type()
+		return isBasic(rt, types.String)
+	case "Coins":
+		return np == 0 && nr == 1
+	case "Send":
+		return np == 2 && nr == 1
+	}
+	return false
+}
+
 // typeCanDirectlyHoldRealm reports whether an external call returning typ
 // (having received a realm only in a realm-typed parameter) could directly
-// return that realm value: realm itself, empty interface (`any`), closure,
-// or a container/struct whose own package fields hold one — without descending
-// into foreign-package container internals (like grc20.PrivateLedger -> avl.Tree
-// -> avl.Node.value) or non-empty interfaces (`error`, `Fooer`) that `realm`
-// does not implement.
+// return that realm value: realm itself, an interface `realm` implements
+// (`any`, `interface{ PkgPath() string }`, etc.), closure, or a container/
+// struct whose own package fields hold one — without descending into
+// foreign-package struct container internals (like grc20.PrivateLedger ->
+// avl.Tree -> avl.Node.value) or non-empty interfaces (`error`, `Fooer`) that
+// `realm` does not implement.
 func typeCanDirectlyHoldRealm(typ types.Type, ownerPkg *types.Package, seen map[types.Type]bool) bool {
 	if typ == nil {
 		return false
 	}
 	if isRealmValueType(typ) {
 		return true
+	}
+	if iface, ok := typ.Underlying().(*types.Interface); ok {
+		return interfaceAllowsRealm(iface)
 	}
 	if seen[typ] {
 		return false
@@ -894,7 +952,7 @@ func typeCanDirectlyHoldRealm(typ types.Type, ownerPkg *types.Package, seen map[
 	case *types.Basic:
 		return false
 	case *types.Interface:
-		return u.NumMethods() == 0
+		return interfaceAllowsRealm(u)
 	case *types.Signature:
 		return true
 	case *types.Pointer:
@@ -1287,6 +1345,21 @@ func (t *translator) fnResultMayHoldRealm(fd *gnolang.FuncDecl, idx int, tainted
 						}
 					}
 				}
+			case *gnolang.RangeStmt:
+				if exprHasRealm(x.X) {
+					for _, tgt := range []gnolang.Expr{x.Key, x.Value} {
+						if tgt == nil {
+							continue
+						}
+						if ti != nil && !typeCanHoldRealm(ti.at(tgt.GetSpan()), map[types.Type]bool{}) {
+							continue
+						}
+						if name := lhsName(tgt); name != "" && !tainted[name] {
+							tainted[name] = true
+							changed = true
+						}
+					}
+				}
 			}
 		})
 	}
@@ -1526,6 +1599,48 @@ func (t *translator) refusePersistStore(x *gnolang.AssignStmt) bool {
 	return bad
 }
 
+// refusePersistRange refuses storing an ephemeral realm value from a range
+// expression into persisting package state (e.g. `for _, savedAny = range tmp`),
+// and propagates realm taint to local loop targets.
+func (t *translator) refusePersistRange(x *gnolang.RangeStmt) bool {
+	if x == nil || x.X == nil {
+		return false
+	}
+	v := t.realmValueIn(x.X)
+	if v == nil {
+		return false
+	}
+	bad := false
+	isMap := t.ti != nil && isMapType(t.ti.at(x.X.GetSpan()))
+	checkTarget := func(tgt gnolang.Expr, isKey bool) {
+		if tgt == nil {
+			return
+		}
+		if nm, ok := tgt.(*gnolang.NameExpr); ok && nm.Name == "_" {
+			return
+		}
+		if t.ti != nil {
+			tt := t.ti.at(tgt.GetSpan())
+			if isKey && !isMap {
+				return
+			}
+			if tt != nil && !typeCanHoldRealm(tt, map[types.Type]bool{}) {
+				return
+			}
+		}
+		if root := t.localRootName(tgt); root != "" {
+			t.markRealmTainted(root)
+		}
+		if t.persists(tgt) {
+			t.errorf(x.GetSpan(), "unsupported: storing the realm value %s in %s: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(v), exprSrc(tgt))
+			bad = true
+		}
+	}
+	checkTarget(x.Key, true)
+	checkTarget(x.Value, false)
+	return bad
+}
+
 // refusePersistCallArgs refuses passing a realm-tainted value into a non-realm
 // parameter of a call that may persist it into package state (e.g. save(cur)
 // where func save(r any) { saved = r } or otherRealm.Store(cross(cur), cur)).
@@ -1600,11 +1715,16 @@ func (t *translator) refusePersistCallArgs(call *gnolang.CallExpr) bool {
 	// A local package function that writes no persisting location and makes
 	// no non-lib call (e.g. a pure identity/wrapper) cannot persist the arg;
 	// its return value is tracked by callResultMayHoldRealm.
-	if fd := t.localCalleeDecl(call); fd != nil && !t.fnMayPersist(fd, hasPersistRefArg, map[*gnolang.FuncDecl]bool{}) {
+	if fd := t.localCalleeDecl(call); fd != nil && !t.fnMayPersist(fd, hasPersistRefArg, map[fnPersistKey]bool{}) {
 		return false
 	}
 	t.errorf(call.GetSpan(), "unsupported: passing the realm value %s to %s, which may store it in package state: realm values are ephemeral (\"cannot persist realm value\")", exprSrc(badArg), exprSrc(call.Func))
 	return true
+}
+
+type fnPersistKey struct {
+	fd       *gnolang.FuncDecl
+	writeRef bool
 }
 
 // localCalleeDecl resolves a static call to a FuncDecl in this package, or nil.
@@ -1618,23 +1738,161 @@ func (t *translator) localCalleeDecl(call *gnolang.CallExpr) *gnolang.FuncDecl {
 	return nil
 }
 
-// fnMayPersist reports whether fd's body writes to package state (or, when
+// fnMayPersist reports whether fd's body writes to package state (directly or
+// through a local pointer/slice/map/struct alias to package state — or, when
 // writeThroughRef is true, writes through any pointer/slice/map) or calls any
 // function that may do so.
-func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, writeThroughRef bool, seen map[*gnolang.FuncDecl]bool) bool {
+func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, writeThroughRef bool, seen map[fnPersistKey]bool) bool {
 	if fd == nil || fd.Body == nil {
 		return true
 	}
-	if seen[fd] {
+	key := fnPersistKey{fd: fd, writeRef: writeThroughRef}
+	if seen[key] {
 		return false
 	}
-	seen[fd] = true
+	seen[key] = true
 	ti := t.ti
 	if t.ptTi != nil {
 		if ft := t.ptTi[t.declName(fd)]; ft != nil {
 			ti = ft
 		}
 	}
+	// Collect local variables that may alias package state (e.g. `p := &savedBox`,
+	// `s := savedSlice`, `w := wrap{p: &savedBox}`, `for _, b := range savedBoxes`).
+	globalAliases := map[string]bool{}
+	var exprReachesGlobal func(e gnolang.Expr) bool
+	exprReachesGlobal = func(e gnolang.Expr) bool {
+		if e == nil {
+			return false
+		}
+		switch x := e.(type) {
+		case *gnolang.NameExpr:
+			if x.Name == "_" {
+				return false
+			}
+			return globalAliases[string(x.Name)] || (ti != nil && ti.isGlobal(x.GetSpan()))
+		case *gnolang.SelectorExpr:
+			if ti != nil && ti.isPackage(x.X.GetSpan()) {
+				return true
+			}
+			return exprReachesGlobal(x.X)
+		case *gnolang.IndexExpr:
+			return exprReachesGlobal(x.X)
+		case *gnolang.SliceExpr:
+			return exprReachesGlobal(x.X)
+		case *gnolang.StarExpr:
+			return exprReachesGlobal(x.X)
+		case *gnolang.RefExpr:
+			return exprReachesGlobal(x.X)
+		case *gnolang.TypeAssertExpr:
+			return exprReachesGlobal(x.X)
+		case *gnolang.CompositeLitExpr:
+			for i := range x.Elts {
+				if exprReachesGlobal(&x.Elts[i]) {
+					return true
+				}
+			}
+		case *gnolang.KeyValueExpr:
+			return exprReachesGlobal(x.Key) || exprReachesGlobal(x.Value)
+		case *gnolang.CallExpr:
+			if nm, ok := x.Func.(*gnolang.NameExpr); ok && (nm.Name == "len" || nm.Name == "cap") {
+				return false
+			}
+			if exprReachesGlobal(x.Func) {
+				return true
+			}
+			for _, a := range x.Args {
+				if exprReachesGlobal(a) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	lhsRoot := func(e gnolang.Expr) string {
+		for {
+			switch x := e.(type) {
+			case *gnolang.NameExpr:
+				if x.Name != "_" && (ti == nil || !ti.isGlobal(x.GetSpan())) {
+					return string(x.Name)
+				}
+				return ""
+			case *gnolang.SelectorExpr:
+				if ti != nil && ti.isPackage(x.X.GetSpan()) {
+					return ""
+				}
+				e = x.X
+			case *gnolang.IndexExpr:
+				e = x.X
+			case *gnolang.StarExpr:
+				e = x.X
+			default:
+				return ""
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		t.eachNode(gnolang.Body(fd.Body), func(_ []gnolang.Node, n gnolang.Node) {
+			switch x := n.(type) {
+			case *gnolang.AssignStmt:
+				if len(x.Lhs) == len(x.Rhs) {
+					for i, l := range x.Lhs {
+						if name := lhsRoot(l); name != "" && !globalAliases[name] && exprReachesGlobal(x.Rhs[i]) {
+							globalAliases[name] = true
+							changed = true
+						}
+					}
+				} else if len(x.Rhs) == 1 && exprReachesGlobal(x.Rhs[0]) {
+					for _, l := range x.Lhs {
+						if name := lhsRoot(l); name != "" && !globalAliases[name] {
+							globalAliases[name] = true
+							changed = true
+						}
+					}
+				}
+			case *gnolang.ValueDecl:
+				if len(x.NameExprs) == len(x.Values) {
+					for i := range x.NameExprs {
+						name := string(x.NameExprs[i].Name)
+						if name != "" && name != "_" && !globalAliases[name] && exprReachesGlobal(x.Values[i]) {
+							globalAliases[name] = true
+							changed = true
+						}
+					}
+				} else if len(x.Values) == 1 && exprReachesGlobal(x.Values[0]) {
+					for i := range x.NameExprs {
+						name := string(x.NameExprs[i].Name)
+						if name != "" && name != "_" && !globalAliases[name] {
+							globalAliases[name] = true
+							changed = true
+						}
+					}
+				}
+			case *gnolang.RangeStmt:
+				if exprReachesGlobal(x.X) {
+					for _, tgt := range []gnolang.Expr{x.Key, x.Value} {
+						if name := lhsRoot(tgt); name != "" && !globalAliases[name] {
+							globalAliases[name] = true
+							changed = true
+						}
+					}
+				}
+			}
+		})
+	}
+	hitsGlobal := func(l gnolang.Expr) bool {
+		if exprHitsGlobal(ti, l) {
+			return true
+		}
+		if exprWritesThroughRef(l) {
+			if name := lhsRoot(l); name != "" && globalAliases[name] {
+				return true
+			}
+		}
+		return false
+	}
+
 	may := false
 	t.eachNode(gnolang.Body(fd.Body), func(_ []gnolang.Node, n gnolang.Node) {
 		if may {
@@ -1643,7 +1901,7 @@ func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, writeThroughRef bool, se
 		switch x := n.(type) {
 		case *gnolang.AssignStmt:
 			for _, l := range x.Lhs {
-				if exprHitsGlobal(ti, l) {
+				if hitsGlobal(l) {
 					may = true
 					return
 				}
@@ -1652,8 +1910,20 @@ func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, writeThroughRef bool, se
 					return
 				}
 			}
+		case *gnolang.RangeStmt:
+			if x.Op == gnolang.ASSIGN {
+				for _, l := range []gnolang.Expr{x.Key, x.Value} {
+					if l == nil {
+						continue
+					}
+					if hitsGlobal(l) || (writeThroughRef && exprWritesThroughRef(l)) {
+						may = true
+						return
+					}
+				}
+			}
 		case *gnolang.IncDecStmt:
-			if exprHitsGlobal(ti, x.X) || (writeThroughRef && exprWritesThroughRef(x.X)) {
+			if hitsGlobal(x.X) || (writeThroughRef && exprWritesThroughRef(x.X)) {
 				may = true
 				return
 			}
@@ -1662,31 +1932,47 @@ func (t *translator) fnMayPersist(fd *gnolang.FuncDecl, writeThroughRef bool, se
 				switch nm.Name {
 				case "len", "cap", "new", "make", "print", "println", "panic":
 					return
-				case "append":
-					if writeThroughRef || (len(x.Args) > 0 && exprHitsGlobal(ti, x.Args[0])) {
-						may = true
-					}
-					return
-				case "copy":
-					if writeThroughRef || (len(x.Args) > 0 && exprHitsGlobal(ti, x.Args[0])) {
-						may = true
-					}
-					return
-				case "delete":
-					if writeThroughRef || (len(x.Args) > 0 && exprHitsGlobal(ti, x.Args[0])) {
+				case "append", "copy", "delete", "clear":
+					if writeThroughRef || (len(x.Args) > 0 && (hitsGlobal(x.Args[0]) || exprReachesGlobal(x.Args[0]))) {
 						may = true
 					}
 					return
 				default:
 					if sub := t.ptFuncs[ident(string(nm.Name))]; sub != nil && (ti == nil || !ti.isLocalVar(nm.GetSpan()) && !ti.isGlobal(nm.GetSpan())) {
-						if t.fnMayPersist(sub, writeThroughRef, seen) {
+						subWriteRef := writeThroughRef
+						if !subWriteRef {
+							for _, a := range x.Args {
+								if exprReachesGlobal(a) {
+									subWriteRef = true
+									break
+								}
+							}
+						}
+						if t.fnMayPersist(sub, subWriteRef, seen) {
 							may = true
 						}
 						return
 					}
 				}
 			}
-			if !t.isStatelessLibCall(ti, x) && !isRealmReceiverCall(ti, x) {
+			if t.isStatelessLibCall(ti, x) {
+				for _, a := range x.Args {
+					if !exprReachesGlobal(a) {
+						continue
+					}
+					_, isRef := a.(*gnolang.RefExpr)
+					at := types.Type(nil)
+					if ti != nil {
+						at = ti.at(a.GetSpan())
+					}
+					if isRef || (at != nil && reachesHeap(at, map[types.Type]bool{})) {
+						may = true
+						return
+					}
+				}
+				return
+			}
+			if !isRealmReceiverCall(ti, x) {
 				may = true
 			}
 		}
@@ -2393,12 +2679,27 @@ func (t *translator) foreignWriteCall(call *gnolang.CallExpr, args []string, pre
 	if len(exprs) != len(args) || len(params) != len(args) {
 		return
 	}
+	unboxed := t.argExprs[call]
+	hasDotRecv := sig.Recv() != nil && len(exprs) == len(call.Args)+1
 	for i, p := range params {
-		pr, ok := types.Unalias(nonNilRaw(p)).Underlying().(*types.Pointer)
-		if !ok {
-			continue
+		var elem *types.Named
+		argViper := args[i]
+		if pr, ok := types.Unalias(nonNilRaw(p)).Underlying().(*types.Pointer); ok {
+			elem = namedType(pr.Elem())
+		} else if _, isIface := types.Unalias(nonNilRaw(p)).Underlying().(*types.Interface); isIface {
+			if pr, ok := types.Unalias(nonNilRaw(t.ti.at(exprs[i].GetSpan()))).Underlying().(*types.Pointer); ok {
+				elem = namedType(pr.Elem())
+				argIdx := i
+				if hasDotRecv {
+					argIdx = i - 1
+				}
+				if argIdx >= 0 && argIdx < len(unboxed) && unboxed[argIdx] != "" {
+					argViper = unboxed[argIdx]
+				} else {
+					elem = nil
+				}
+			}
 		}
-		elem := namedType(pr.Elem())
 		if elem == nil || elem.Obj().Pkg() == nil || elem.Obj().Pkg().Path() != r {
 			continue
 		}
@@ -2407,22 +2708,66 @@ func (t *translator) foreignWriteCall(call *gnolang.CallExpr, args []string, pre
 		}
 		t.declareRlm()
 		*pre = append(*pre, fmt.Sprintf("%sassert rlm(%s) == %d // inferred: owned(%s) of %s, which this call may run",
-			indent, args[i], t.rlmTag(r), elem.Obj().Name(), fn.Name()))
+			indent, argViper, t.rlmTag(r), elem.Obj().Name(), fn.Name()))
 	}
 }
 
-// inlineInV: the argument is a value of R's own type held in V's storage (a
-// package variable, a local, or a field the address is taken of), never an
+// inlineInV: the argument is (or may alias) a value of R's own type held in
+// V's storage (a package variable, a local, a field/element the address is
+// taken of, or a local pointer/slice/helper alias to one), never purely an
 // object R allocated and returned as a pointer.
 func (t *translator) inlineInV(e gnolang.Expr, r string) bool {
+	if e == nil {
+		return false
+	}
 	if x, ok := e.(*gnolang.RefExpr); ok { // &x
 		return t.valueOfRealm(x.X, r)
 	}
-	return t.valueOfRealm(e, r)
+	if t.valueOfRealm(e, r) {
+		return true
+	}
+	if nm, ok := e.(*gnolang.NameExpr); ok && t.ti != nil && t.ti.pkg != nil {
+		for gname := range t.refAliasGlobal[string(nm.Name)] {
+			if v, ok := t.ti.pkg.Scope().Lookup(gname).(*types.Var); ok && isValueOfRealmType(v.Type(), r) {
+				return true
+			}
+		}
+	}
+	if t.pt != nil {
+		for _, o := range t.launderObjects(e) {
+			if o == extObj || o == "ext:fresh" {
+				continue
+			}
+			if strings.HasPrefix(o, "ref:var:") {
+				gname := strings.TrimPrefix(o, "ref:var:")
+				if t.ti != nil && t.ti.pkg != nil {
+					if v, ok := t.ti.pkg.Scope().Lookup(gname).(*types.Var); ok && isValueOfRealmType(v.Type(), r) {
+						return true
+					}
+				}
+				continue
+			}
+			if strings.HasPrefix(o, "ref:") || strings.HasPrefix(o, "fref:") {
+				return true
+			}
+			if ot := t.pt.objs[o].typ; ot != nil {
+				if isValueOfRealmType(ot, r) {
+					return true
+				}
+				if pr, ok := types.Unalias(ot).Underlying().(*types.Pointer); ok && isValueOfRealmType(pr.Elem(), r) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
-func (t *translator) valueOfRealm(e gnolang.Expr, r string) bool {
-	typ := nonNilRaw(t.ti.at(e.GetSpan()))
+func isValueOfRealmType(typ types.Type, r string) bool {
+	if typ == nil {
+		return false
+	}
+	typ = nonNilRaw(typ)
 	if _, isPtr := types.Unalias(typ).Underlying().(*types.Pointer); isPtr {
 		return false
 	}
@@ -2430,79 +2775,37 @@ func (t *translator) valueOfRealm(e gnolang.Expr, r string) bool {
 	return n != nil && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == r
 }
 
-// foreignWritesThrough: the callee's body assigns a field, element or
-// pointee of its parameter (or receiver) i, read from the import's parsed AST.
+func (t *translator) valueOfRealm(e gnolang.Expr, r string) bool {
+	if e == nil || t.ti == nil {
+		return false
+	}
+	return isValueOfRealmType(t.ti.at(e.GetSpan()), r)
+}
+
+// foreignWritesThrough: the callee's body (directly, via local aliases,
+// composites, closures/IIFEs, or helper/method/imported calls) assigns a
+// field, element or pointee of its parameter (or receiver) i, read from the
+// import's parsed AST.
 func (t *translator) foreignWritesThrough(fn *types.Func, i int) bool {
-	funcs, methods := astFuncs(t.ti.impAST[fn.Pkg().Path()])
+	if fn == nil || fn.Pkg() == nil || t.ti == nil {
+		return false
+	}
+	files := t.ti.impAST[fn.Pkg().Path()]
+	funcs, methods := astFuncs(files)
 	root := findFunc(fn, funcs, methods)
 	if root == nil || root.Body == nil {
 		return false
 	}
-	names := map[string]bool{}
-	add := func(fl *ast.FieldList) {
-		if fl == nil {
-			return
-		}
-		for _, f := range fl.List {
-			for _, n := range f.Names {
-				if n.Name != "_" {
-					names[n.Name] = true
-				}
-			}
-		}
-	}
+	paramIdx := i
 	if root.Recv != nil && len(root.Recv.List) > 0 {
 		if i == 0 {
-			add(root.Recv)
+			paramIdx = -1
 		} else {
-			i--
+			paramIdx = i - 1
 		}
 	}
-	if len(names) == 0 {
-		// the names of the i-th parameter, as go/types numbers them
-		if root.Type.Params == nil || i < 0 {
-			return false
-		}
-		var flat []*ast.Ident
-		for _, f := range root.Type.Params.List {
-			if len(f.Names) == 0 {
-				flat = append(flat, nil)
-				continue
-			}
-			flat = append(flat, f.Names...)
-		}
-		if i >= len(flat) || flat[i] == nil {
-			return false
-		}
-		names[flat[i].Name] = true
-	}
-	found := false
-	ast.Inspect(root.Body, func(n ast.Node) bool {
-		if found {
-			return false
-		}
-		switch x := n.(type) {
-		case *ast.FuncLit:
-			return false
-		case *ast.AssignStmt:
-			if x.Tok == token.DEFINE {
-				return true
-			}
-			for _, l := range x.Lhs {
-				if names[rootIdent(l)] {
-					found = true
-					return false
-				}
-			}
-		case *ast.IncDecStmt:
-			if names[rootIdent(x.X)] {
-				found = true
-				return false
-			}
-		}
-		return true
-	})
-	return found
+	impMap := pkgImportMap(files, fn.Pkg())
+	return t.funcWritesParam(fn.Pkg(), root, paramIdx, nil, funcs, methods, impMap, map[string]bool{})
 }
 
 // rootIdent is the variable an assignment's left side writes through.
