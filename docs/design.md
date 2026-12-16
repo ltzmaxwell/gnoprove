@@ -64,7 +64,7 @@
 
 ### Re-entrancy & opaque calls (`reentrancy.go`, `opaque.go`, `calls_reach.go`)
 - Viper's permissions are linear: a callee granted no permission provably cannot mutate the caller's heap. Because Gno forbids import cycles, static cross-package calls into read-only libraries cannot re-enter the caller.
-- Through an **interface**, **function value**, or **external realm**, re-entrancy *is* possible. At every dynamic call site, `gnoprove` exhales and re-inhales every permission reachable through exported entries (unless guarded by a verified `noreentry` latch or an unexported, unaddressed, init-only global with zero refused functions).
+- Through an **interface**, **function value**, or **external realm**, re-entrancy *is* possible. At every dynamic call site, `gnoprove` exhales and re-inhales every permission reachable through exported entries (unless guarded by a verified `noreentry` latch or an unexported, unaddressed, init-only global with zero refused functions). An exported entry, a function literal that leaves the package and, in a one-file run, the other files of the package all count as ways in (`outsiders.go`). An unwritten field is kept only where no outsider can own the object, since its owner may replace it whole.
 - At **contract-less (opaque) foreign calls**, `gnoprove` forgets all reachable heap state (pointers, slices, maps, structs; nested pointers and nested slices are forgotten type-wide with `perm()` to remain injective under aliasing) or refuses by name when reach cannot be bounded (e.g., recursive/self-referential types).
 
 ## 5. Soundness Principles & Roads Not Taken

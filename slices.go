@@ -1080,6 +1080,9 @@ func (t *translator) globalSliceWF(dstExpr gnolang.Expr, dst, indent string) []s
 // array. The helper consumes the whole range up to the capacity, so no such
 // slice can exist and the two cases cannot be told apart.
 func (t *translator) appendSlice(call *gnolang.CallExpr, pre *[]string, indent string) string {
+	if t.refuseLateReads(call.Args) {
+		return "0"
+	}
 	if call.Varg {
 		if len(call.Args) != 2 {
 			t.errorf(call.GetSpan(), "append with ... takes one slice")

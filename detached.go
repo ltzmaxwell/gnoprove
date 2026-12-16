@@ -1,0 +1,142 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// annotationLines is the one rule for which `// @` lines belong to the code at
+// line (1-based): their 0-based indices, nearest first. Plain comments between
+// them do not end the block, so a doc comment may sit below a contract; a
+// blank line above such a comment does.
+func annotationLines(lines []string, line int) []int {
+	var out []int
+	plain := false
+	for i := line - 2; i >= 0 && i < len(lines); i-- {
+		text := strings.TrimSpace(lines[i])
+		switch {
+		case text == "":
+			if plain {
+				return out
+			}
+		case strings.HasPrefix(text, "// @"):
+			out = append(out, i)
+		case strings.HasPrefix(text, "// // @"), strings.HasPrefix(text, "// //@"):
+			// a clause commented out
+		case strings.HasPrefix(text, "//"):
+			plain = true
+		default:
+			return out
+		}
+	}
+	return out
+}
+
+// blockSpecRe is a contract written in a /* */ comment nothing reads.
+var blockSpecRe = regexp.MustCompile(`^/\*\s+@\s*(requires|ensures|preserves|invariant|rule|nopanic|decreases|assert|assume|pure|use)\b`)
+
+// detachedSpecs names every contract line of a file that nothing reads: one
+// attached to no function, statement or slot, one after code on its line, or
+// one in a /* */ comment. Dropped, it would leave a proof of less than is read.
+func detachedSpecs(src string) []string {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "", src, parser.ParseComments)
+	if err != nil {
+		return nil // translation reports it
+	}
+	lines := strings.Split(src, "\n")
+	at := func(p token.Pos) int { return fset.PositionFor(p, false).Line }
+	claimed := map[int]bool{}
+	claim := func(line int, only string) {
+		for _, i := range annotationLines(lines, line) {
+			if only == "" || strings.HasPrefix(specClauseText(lines[i]), only) {
+				claimed[i] = true
+			}
+		}
+	}
+	block := func(list []ast.Stmt) {
+		for _, s := range list {
+			if _, ok := s.(*ast.CaseClause); ok {
+				continue // nothing reads the lines above a `case`
+			}
+			claim(at(s.Pos()), "")
+			if l, ok := s.(*ast.LabeledStmt); ok {
+				claim(at(l.Stmt.Pos()), "")
+			}
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncDecl:
+			claim(at(x.Pos()), "")
+			claim(at(x.Type.Func), "")
+		case *ast.BlockStmt:
+			block(x.List)
+			claim(at(x.Rbrace), "")
+		case *ast.CaseClause:
+			block(x.Body)
+		case *ast.ValueSpec, *ast.Field:
+			claim(at(n.Pos()), "slot ")
+		case *ast.GenDecl:
+			claim(at(x.Pos()), "slot ")
+		}
+		return true
+	})
+	var out []string
+	for _, g := range f.Comments {
+		for _, c := range g.List {
+			line := at(c.Pos())
+			if blockSpecRe.MatchString(c.Text) {
+				out = append(out, fmt.Sprintf("%d: this contract is in a `/* */` comment, which is not read: write it as `// @` lines", line))
+				continue
+			}
+			if !strings.HasPrefix(c.Text, "// @") || claimed[line-1] {
+				continue
+			}
+			clause, text := specClauseText(c.Text), lines[line-1]
+			// A mention (`// @alice`) is prose, unless it continues a clause.
+			own := strings.HasPrefix(strings.TrimSpace(text), "// @")
+			above := own && line >= 2 && strings.HasPrefix(strings.TrimSpace(lines[line-2]), "// @")
+			if !opensClause(clause) && !fileClause(clause) && !above {
+				continue
+			}
+			if !own {
+				out = append(out, fmt.Sprintf("%d: the contract line `%s` follows code on its line, where it is not read: put it on its own line above", line, clause))
+				continue
+			}
+			if _, use := parseUse(clause); use {
+				continue
+			}
+			if !strings.HasPrefix(text, " ") && !strings.HasPrefix(text, "\t") && fileClause(clause) {
+				continue
+			}
+			out = append(out, fmt.Sprintf("%d: the contract line `%s` is attached to nothing: put it directly above the function or statement it is about", line, clause))
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return leadingLine(out[i]) < leadingLine(out[j]) })
+	return out
+}
+
+func specClauseText(line string) string {
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "// @"))
+}
+
+// fileClause reports a clause read at the margin wherever it sits.
+func fileClause(clause string) bool {
+	for _, kw := range []string{"invariant ", "rule ", "noreentry "} {
+		if strings.HasPrefix(clause, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+func leadingLine(msg string) (n int) {
+	fmt.Sscanf(msg, "%d:", &n)
+	return n
+}

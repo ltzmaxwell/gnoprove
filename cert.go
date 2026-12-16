@@ -486,7 +486,7 @@ func runVacuityProbes(t *translator, target, z3dir, vpr string) certVacuity {
 
 	probeText, probes := vacuityProbe(vpr, t.pureEmitted())
 	probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
-	if err := os.WriteFile(probePath, []byte(probeText), 0o644); err != nil {
+	if err := writeVpr(probePath, []byte(probeText)); err != nil {
 		return certVacuity{Contracts: "INCONCLUSIVE", Bodies: "INCONCLUSIVE"}
 	}
 	vacuous, unread, why := vacuityVerdict(backendOutput(probePath, z3dir), probes, nil)
@@ -496,7 +496,7 @@ func runVacuityProbes(t *translator, target, z3dir, vpr string) certVacuity {
 
 	bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
 	br := bodyVacuity(vpr, func(text string) string {
-		if err := os.WriteFile(bodyPath, []byte(text), 0o644); err != nil {
+		if err := writeVpr(bodyPath, []byte(text)); err != nil {
 			return ""
 		}
 		return backendOutput(bodyPath, z3dir)

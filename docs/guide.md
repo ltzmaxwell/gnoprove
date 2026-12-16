@@ -111,8 +111,12 @@ is stored under that key in `$GNOPROVE_CACHE` (default
 are unchanged prints `cache: verdict replayed (<key>)` on stderr and returns
 the stored answer instead of re-proving. Timeouts, crashes, unreachable
 Docker, internal errors and empty output are never stored. The same cache
-serves `-verify`, `-cert`, `-recheck` and `-report -check`; the last two end
-with `cache: N hits, M runs`.
+serves `-verify`, `-cert` and `-report -check`. `-recheck` runs the prover
+again unless given `-no-cache=false`; it and `-report` end with
+`cache: N hits, M runs`.
+
+The generated `x.vpr` is never written through a link, and the prover reads a
+private copy of it, so a link planted in a checked repo changes nothing.
 
 gnoprove resolves imports from a **gno source tree**, not from the Go
 module: point `GNOROOT` at your checkout, or run it on files inside one and

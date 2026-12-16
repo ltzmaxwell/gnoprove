@@ -361,7 +361,7 @@ func accLocation(term string) string {
 func (t *translator) reachableFromOutside(methods map[string]reentrantFn) map[string]bool {
 	out := map[string]bool{}
 	for name, f := range methods {
-		if !t.isEntry(name) {
+		if !t.isEntry(name) && t.litDoors[name] == "" {
 			continue
 		}
 		// A refused entry still runs on chain: what it may touch comes from
@@ -377,6 +377,9 @@ func (t *translator) reachableFromOutside(methods map[string]reentrantFn) map[st
 		}
 		for _, h := range f.held {
 			loc := accLocation(h)
+			if t.litDoors[name] != "" && strings.HasPrefix(loc, "ClosureEnv(") {
+				continue // a literal's own captures: litEscaped lends those
+			}
 			if g, ok := strings.CutPrefix(loc, "globals().glob_"); ok && !strings.Contains(g, ".") && t.isInitOnlyGlobal(g) {
 				continue
 			}
@@ -392,7 +395,7 @@ func (t *translator) reachableFromOutside(methods map[string]reentrantFn) map[st
 // In Go/Gno init() runs once at deployment and cannot be re-entered, so no
 // re-entering call can overwrite globals().glob_<g>.
 func (t *translator) isInitOnlyGlobal(g string) bool {
-	if g == "" || (g[0] >= 'A' && g[0] <= 'Z') || t.pkgRefused || t.globalAddressed[g] || t.globalCell[g] != "" {
+	if g == "" || (g[0] >= 'A' && g[0] <= 'Z') || t.pkgRefused || t.globalAddressed[g] || t.globalCell[g] != "" || t.outside.globals[g] != "" {
 		return false
 	}
 	for m, ws := range t.globalWrit {
@@ -755,7 +758,8 @@ func (t *translator) scanStructFieldWrites(files []*gnolang.FileNode, tis []*typ
 // never-addressed scalar/pointer field of a struct declared in this package.
 // Because no other package can access an unexported field and no statement in
 // this fully translated package writes or addresses it after construction,
-// re-entry cannot change its value.
+// re-entry cannot change its value. An outsider who owns the object still can,
+// so it must be one only this package holds (see outsidersHold).
 func (t *translator) immutableStructField(loc string) bool {
 	if t.pkgRefused || len(t.errs) > 0 || t.sibFuncs || t.ti == nil || t.ti.pkg == nil || t.writtenFields == nil {
 		return false
@@ -791,6 +795,9 @@ func (t *translator) immutableStructField(loc string) bool {
 			if token.IsExported(f.name) || f.goTyp == nil {
 				return false
 			}
+			if t.outsidersHold(k) && !t.initOnlyObject(loc[:dot]) {
+				return false
+			}
 			switch f.goTyp.Underlying().(type) {
 			case *types.Struct, *types.Array:
 				return false
@@ -799,6 +806,18 @@ func (t *translator) immutableStructField(loc string) bool {
 		}
 	}
 	return false
+}
+
+// initOnlyObject: loc is a package variable only init sets, so its object was
+// built before any outsider could own one.
+func (t *translator) initOnlyObject(loc string) bool {
+	g, ok := strings.CutPrefix(loc, "globals().glob_")
+	if !ok {
+		if g, ok = strings.CutPrefix(loc, "glob_"); ok {
+			g, ok = strings.CutSuffix(g, "()")
+		}
+	}
+	return ok && !strings.ContainsAny(g, ".(") && t.isInitOnlyGlobal(g)
 }
 
 // sliceHeaderLoc: l is one of the four cells a slice header is read through.

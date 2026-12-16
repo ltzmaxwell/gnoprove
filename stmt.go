@@ -404,7 +404,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 
 	switch x := s.(type) {
 	case *gnolang.AssignStmt:
-		if t.refuseStarField(x.Lhs) {
+		if t.refuseStarField(x.Lhs) || t.refuseHeldRedefine(x) {
 			return ""
 		}
 		// A write target's operands are evaluated before the right-hand side:
@@ -671,6 +671,9 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 					return b.String()
 				}
 			}
+		}
+		if t.refuseLateReads(x.Results) {
+			break
 		}
 		for i, r := range x.Results {
 			value := t.expr(r, &pre, indent)
@@ -1874,6 +1877,13 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 	// and VarName is the binding.
 	subject := ""
 	if x.X != nil {
+		if !x.IsTypeSwitch {
+			for _, c := range x.Clauses {
+				if t.refuseLateRead(x.X, c.Cases) {
+					return ""
+				}
+			}
+		}
 		subject = t.expr(x.X, &pre, indent)
 		// The tag is read once, before any case expression's call (T241 R3).
 		// A tagless switch carries the synthetic tag `true`: no read to fix.

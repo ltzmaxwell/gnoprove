@@ -1047,10 +1047,11 @@ method Put(s: Ref, i: Int, v: Int)
   requires acc(s.slice_arr) && acc(s.slice_off) && acc(s.slice_len) && acc(s.slice_cap) && (forall q21: Int :: { aloc(s.slice_arr, q21) } s.slice_off <= q21 && q21 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, q21).elem_Int)) && 0 <= i && i < s.slice_len
   requires s.slice_len >= 0 && s.slice_off >= 0 && s.slice_len <= s.slice_cap
   ensures acc(s.slice_arr) && acc(s.slice_off) && acc(s.slice_len) && acc(s.slice_cap) && (forall q22: Int :: { aloc(s.slice_arr, q22) } s.slice_off <= q22 && q22 < s.slice_off + s.slice_cap ==> acc(aloc(s.slice_arr, q22).elem_Int)) && 0 <= i && i < s.slice_len
+  ensures s.slice_len >= 0 && s.slice_off >= 0 && s.slice_len <= s.slice_cap
   ensures s.slice_len <= s.slice_cap
   ensures aloc(s.slice_arr, s.slice_off + i).elem_Int == v
   ensures |viewInt(s)| == |old(viewInt(s))|
-  ensures (forall q23: Int :: { aloc(s.slice_arr, q23) } s.slice_off <= q23 && q23 < s.slice_off + s.slice_len ==> acc(aloc(s.slice_arr, q23).elem_Int, 1/4)) && (forall k: Int :: {viewInt(s)[k]} (0 <= k && k < |viewInt(s)| && k != i ==> viewInt(s)[k] == old(viewInt(s))[k]))
+  ensures (forall k: Int :: {viewInt(s)[k]} (0 <= k && k < |viewInt(s)| && k != i ==> viewInt(s)[k] == old(viewInt(s))[k]))
 {
   var s_l: Ref
   inhale inI64(i)

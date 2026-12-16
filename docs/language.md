@@ -696,7 +696,8 @@ sugar       = "owns" "(" loc {"," loc} ")" | "reads" "(" loc {"," loc} ["," perm
   ranges over the keys held on entry; over any other tree (avl/ledger)
   the element is `bal(t, k)`, with no guard, and the body must name it; over a
   slice it is `view(s)[k]` guarded by `0 <= k && k < len(view(s))` (and `old(x)`
-  is `old(view(s))[k]`); over an array `a[k]` guarded by `0 <= k && k < N`.
+  is `old(view(s))[k]`), which reads the elements and grants nothing, so the
+  contract says `readsAll(s)` or `ownsAll(s)` before it; over an array `a[k]` guarded by `0 <= k && k < N`.
   `where W` joins the guard (alone it is `W ==>`). A body that is itself a
   `for each` makes one quantifier over both keys, triggered on both terms:
   `for each i, x in s: for each j, y in s where i < j: x != y` says the
@@ -2709,6 +2710,10 @@ reason about.
 | `` `%s` is declared by the specification module %q, which this file does not use `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is not a pointer `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is not a struct `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` is not supported as a value: %s has no value encoding here; name its fields `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` is not supported as a value: %s is opaque here; name its fields `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `` `%s` is not supported as a value: it holds a slice, map or function, whose content == does not see; name its fields `` | use a map key and value type the ghost language carries |
+| `` `%s` is not supported as a value: its field %s is held as an object; name its fields `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` is promoted through an embedded field this cannot read out `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` `%s` names a contract, not a function: a specification cannot call it `` | supply a function literal, package function or method value that fits the contract |
 | `` `// @ slot %s` on %s is unsupported: %s has the shape %s `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
@@ -2716,6 +2721,7 @@ reason about.
 | `` `// @ slot %s` on %s is unsupported: its type has pointer methods, and one can store into the slot with no fit `` | keep the value behind an address; a copy would share what Go copies |
 | `` `// @ slot %s` on %s is unsupported: no contract named %s `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
 | `` `// @ slot %s` on the exported %s is unsupported: an exported slot can be stored into from another package, which owes no fit `` | bind the slot to a contract with `// @ slot C`, and store a value that fits it |
+| `` `:=` on %s is unsupported here: it is already declared and held by a pointer or function literal (line %d), and the Gno VM makes a new variable that they do not see (declare the new names with var and assign with =) `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `a call that may re-enter is unsupported in %s, which holds the tree %s of objects at half share: its caller would keep what the re-entry changed` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | ``a composite literal of `%s` in a specification: a key must name a field`` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `` a composite literal of `%s` in a specification: it has no field `%s` `` | rewrite the Gno so the construct is expressible; the message names the model's limit |
@@ -2845,6 +2851,7 @@ reason about.
 | `ranging over an array pointer is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `ranging with = into a target that is not a variable is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `ranging with = into the addressed struct %s is unsupported` | rewrite the Gno so the construct is expressible; the message names the model's limit |
+| `reading %s before the later %s is unsupported: the Gno VM copies a struct or array only once the whole list is read, so it sees what that call changes (copy it on its own line first)` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `recover() is unsupported in %s: a recovered panic returns through a path the model cuts` | rewrite the Gno so the construct is expressible; the message names the model's limit |
 | `requires over %s and %s is unsupported: a caller may pass the object %s holds, and the contract would then hold no state (grant the global's state or the parameter's, not both)` | supply a function literal, package function or method value that fits the contract |
 | `requires over %s and %s is unsupported: the package may make them the same object, and the contract would then hold no state (store only &T{...} or new(T) in pointer globals it grants together)` | supply a function literal, package function or method value that fits the contract |
