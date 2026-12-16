@@ -195,8 +195,9 @@ type translator struct {
 	boxAlias        map[string]string     // pointer local -> the addressed struct whose box it names
 	refAlias        map[string]string          // p := &s of a struct global -> the variable's location
 	refAliasGlobal  map[string]map[string]bool // pointer local -> globals it may alias, for write inference
-	globalAlias     map[string]bool            // local variable that may alias package-level storage (ptr/slice/map/iface)
-	persistRefAlias map[string]bool            // local variable that may alias package-level or parameter/call storage
+	globalAlias       map[string]bool            // local variable that may alias package-level storage (ptr/slice/map/iface)
+	persistRefAlias   map[string]bool            // local variable that may alias package-level or parameter/call storage
+	typeInvNonNilReqs []certRequire              // synthetic `p != nil` obligations from unguarded *T type invariants
 	ownSitePrefixes map[string]bool       // allocation-site prefixes of this package's files
 	locals          map[string]bool       // names already declared in this function
 	out             *strings.Builder

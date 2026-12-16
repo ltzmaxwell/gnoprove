@@ -1805,6 +1805,14 @@ func (t *translator) typeInvClauses(fd *gnolang.FuncDecl, scope *specScope) (pre
 			for i := range grants {
 				grants[i] = "(" + s.name + " != nil ==> " + grants[i] + ")"
 			}
+		} else if !t.nopanicOn() && s.ptr && !s.out && len(grants) > 0 && t.isEntryDecl(fd) {
+			// An unguarded `requires acc(p.f)` from a type invariant assumes
+			// `p != nil`: disclose it honestly on REQUIRES and certificates so
+			// callers and downstream composed specs never treat nil as covered.
+			cr := certRequire{Func: who, Clause: s.name + " != nil"}
+			if !slices.Contains(t.typeInvNonNilReqs, cr) {
+				t.typeInvNonNilReqs = append(t.typeInvNonNilReqs, cr)
+			}
 		}
 		if asym != "" {
 			t.errorf(fd.GetSpan(), "unsupported in %s: the invariant on %s, because %s", who, s.name, asym)
@@ -2479,23 +2487,48 @@ func (t *translator) emitExportedTypeInvZeroChecks(files []*gnolang.FileNode) st
 	return out.String()
 }
 
-// rootGlobalExpr peels field selectors, indexes, slices, dereferences, and
-// parentheses down to a NameExpr, returning its name and whether it resolves
-// to a package-level variable (either directly or via local alias map).
+// rootGlobalExpr walks selectors, indexes, slices, dereferences, composite
+// literals, type assertions, conversions, append, and calls returning globals,
+// returning every package-level variable reachable from e.
 func (t *translator) rootGlobalExpr(e gnolang.Expr, aliases map[string]map[string]bool) []string {
-	for e != nil {
-		switch x := e.(type) {
+	found := map[string]bool{}
+	var walk func(cur gnolang.Expr)
+	walk = func(cur gnolang.Expr) {
+		if cur == nil {
+			return
+		}
+		switch x := cur.(type) {
 		case *gnolang.SelectorExpr:
-			e = x.X
+			walk(x.X)
 		case *gnolang.IndexExpr:
-			e = x.X
+			walk(x.X)
 		case *gnolang.SliceExpr:
-			e = x.X
+			walk(x.X)
 		case *gnolang.StarExpr:
-			e = x.X
+			walk(x.X)
 		case *gnolang.RefExpr:
-			e = x.X
+			walk(x.X)
+		case *gnolang.TypeAssertExpr:
+			walk(x.X)
+		case *gnolang.CompositeLitExpr:
+			for i := range x.Elts {
+				walk(x.Elts[i].Key)
+				walk(x.Elts[i].Value)
+			}
+		case *gnolang.KeyValueExpr:
+			walk(x.Key)
+			walk(x.Value)
 		case *gnolang.CallExpr:
+			if t.ti != nil && t.ti.denotesType(x.Func.GetSpan()) && len(x.Args) == 1 {
+				walk(x.Args[0])
+				return
+			}
+			if nm, ok := x.Func.(*gnolang.NameExpr); ok && nm.Name == "append" {
+				for _, a := range x.Args {
+					walk(a)
+				}
+				return
+			}
 			if len(t.fnRetGlobals) > 0 {
 				var callee string
 				switch fn := x.Func.(type) {
@@ -2504,25 +2537,26 @@ func (t *translator) rootGlobalExpr(e gnolang.Expr, aliases map[string]map[strin
 				case *gnolang.SelectorExpr:
 					callee = t.methodCallee(fn)
 				}
-				if gs := t.fnRetGlobals[callee]; len(gs) > 0 {
-					return gs
+				for _, g := range t.fnRetGlobals[callee] {
+					found[g] = true
 				}
 			}
-			return nil
 		case *gnolang.NameExpr:
 			name := string(x.Name)
 			if t.ti != nil && t.ti.isGlobal(x.GetSpan()) && t.pkgVarNames[x.Name] {
-				return []string{name}
+				found[name] = true
+				return
 			}
-			if gs := aliases[name]; len(gs) > 0 {
-				return slices.Sorted(maps.Keys(gs))
+			for g := range aliases[name] {
+				found[g] = true
 			}
-			return nil
-		default:
-			return nil
 		}
 	}
-	return nil
+	walk(e)
+	if len(found) == 0 {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(found))
 }
 
 // stmtsMutateGlobals reports every package-level variable mutated within stmts
@@ -2585,14 +2619,30 @@ func (t *translator) stmtsMutateGlobals(stmts gnolang.Body, ownCallees *[]string
 			case *gnolang.AssignStmt:
 				for i, lhs := range s.Lhs {
 					mark(t.rootGlobalExpr(lhs, aliases))
-					if ne, ok := lhs.(*gnolang.NameExpr); ok && i < len(s.Rhs) {
-						addAlias(string(ne.Name), t.rootGlobalExpr(s.Rhs[i], aliases))
+					if ne, ok := lhs.(*gnolang.NameExpr); ok && len(s.Rhs) > 0 {
+						rhsIdx := i
+						if len(s.Rhs) == 1 {
+							rhsIdx = 0
+						}
+						if rhsIdx < len(s.Rhs) {
+							addAlias(string(ne.Name), t.rootGlobalExpr(s.Rhs[rhsIdx], aliases))
+						}
 					}
+				}
+			case *gnolang.RangeStmt:
+				if ne, ok := s.Value.(*gnolang.NameExpr); ok {
+					addAlias(string(ne.Name), t.rootGlobalExpr(s.X, aliases))
 				}
 			case *gnolang.ValueDecl:
 				for i, ne := range s.NameExprs {
-					if i < len(s.Values) {
-						addAlias(string(ne.Name), t.rootGlobalExpr(s.Values[i], aliases))
+					if len(s.Values) > 0 {
+						valIdx := i
+						if len(s.Values) == 1 {
+							valIdx = 0
+						}
+						if valIdx < len(s.Values) {
+							addAlias(string(ne.Name), t.rootGlobalExpr(s.Values[valIdx], aliases))
+						}
 					}
 				}
 			case *gnolang.IncDecStmt:

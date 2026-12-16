@@ -919,11 +919,11 @@ func rawText(clause string) string {
 var (
 	// Match Viper assumption keywords: assume, inhale, axiom, and top-level
 	// `domain Name` declarations (not Viper's built-in `domain(m)` map operator).
-	rawAssumeKwRe  = regexp.MustCompile(`\b(assume|inhale|axiom)\b|\b(domain)\s+[A-Za-z_]`)
-	rawGotoRe      = regexp.MustCompile(`\bgoto\b`)
-	rawControlRe   = regexp.MustCompile(`\b(if|else|while)\b`)
-	rawEnsuresRe   = regexp.MustCompile(`\bensures\b`)
-	rawDeclHeadRe  = regexp.MustCompile(`^\s*(function|method)\s+([A-Za-z_][A-Za-z0-9_]*)`)
+	rawAssumeKwRe = regexp.MustCompile(`\b(assume|inhale|axiom)\b|\b(domain)\s+[A-Za-z_$]`)
+	rawGotoRe     = regexp.MustCompile(`\bgoto\b`)
+	rawControlRe  = regexp.MustCompile(`\b(if|else|while)\b`)
+	rawEnsuresRe  = regexp.MustCompile(`\bensures\b`)
+	rawDeclHeadRe = regexp.MustCompile(`^\s*(?:unique\s+)?(function|method)\s+([A-Za-z_$][A-Za-z0-9_$]*)`)
 )
 
 // hasUnclosedBlockComment reports whether s opens a /* comment without closing
@@ -1063,7 +1063,7 @@ type rawBodilessDecl struct {
 // and string-stripped) Viper text.
 func rawBodilessEnsures(cleaned string) []rawBodilessDecl {
 	isWord := func(b byte) bool {
-		return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+		return b == '_' || b == '$' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 	}
 	topKws := []string{"function", "method", "predicate", "domain", "field", "define", "adt", "import", "axiom"}
 	var starts []int
@@ -2631,6 +2631,11 @@ func (t *translator) entryRequires(paths []string, vpr string) []certRequire {
 			if !slices.Contains(out, certRequire{Func: fn, Clause: c}) {
 				out = append(out, certRequire{Func: fn, Clause: c})
 			}
+		}
+	}
+	for _, cr := range t.typeInvNonNilReqs {
+		if entries[cr.Func] && !slices.Contains(out, cr) {
+			out = append(out, cr)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Func < out[j].Func })

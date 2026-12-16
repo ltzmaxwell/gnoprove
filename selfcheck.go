@@ -29,9 +29,9 @@ func init() {
 
 var (
 	reComment = regexp.MustCompile(`(?m)//.*$`)
-	reDecl    = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt)\s+(\w+)`)
-	reCtor    = regexp.MustCompile(`(\w+_v_mk)\s*\(`)
-	reCall    = regexp.MustCompile(`([A-Za-z_]\w*)\s*\(`)
+	reDecl    = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt)\s+([A-Za-z_$][\w$]*)`)
+	reCtor    = regexp.MustCompile(`([A-Za-z_$][\w$]*_v_mk)\s*\(`)
+	reCall    = regexp.MustCompile(`([A-Za-z_$][\w$]*)\s*\(`)
 )
 
 // undeclaredCalls names everything the file calls that it never declares.
@@ -66,7 +66,7 @@ func undeclaredCalls(vpr string) []string {
 }
 
 func isWordByte(b byte) bool {
-	return b == '_' || (b >= '0' && b <= '9') ||
+	return b == '_' || b == '$' || (b >= '0' && b <= '9') ||
 		(b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }
 
@@ -119,7 +119,7 @@ func undeclaredFields(vpr string) []string {
 	return out
 }
 
-var reSigStart = regexp.MustCompile(`(?:method|function|predicate)\s+(\w+)\(`)
+var reSigStart = regexp.MustCompile(`(?:method|function|predicate)\s+([A-Za-z_$][\w$]*)\(`)
 
 // closeParenOK returns the index just past the ')' matching the '(' at i-1,
 // and whether a matching ')' was found before EOF.
@@ -285,10 +285,10 @@ func unbalancedParens(vpr string) []string {
 }
 
 var (
-	reMethodOnly  = regexp.MustCompile(`(?m)^\s*method\s+(\w+)\(`)
-	reFuncOnly    = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?function\s+(\w+)\(`)
-	reAccCall     = regexp.MustCompile(`\bacc\(\s*([A-Za-z_]\w*)\s*\(`)
-	reOldLabelUse = regexp.MustCompile(`\bold\[\s*([A-Za-z_]\w*)\s*\]`)
+	reMethodOnly  = regexp.MustCompile(`(?m)^\s*method\s+([A-Za-z_$][\w$]*)\(`)
+	reFuncOnly    = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?function\s+([A-Za-z_$][\w$]*)\(`)
+	reAccCall     = regexp.MustCompile(`\bacc\(\s*([A-Za-z_$][\w$]*)\s*\(`)
+	reOldLabelUse = regexp.MustCompile(`\bold\[\s*([A-Za-z_$][\w$]*)\s*\]`)
 )
 
 // methodCallsInExpr catches calls to Viper `method` declarations inside
@@ -510,10 +510,10 @@ func pureFuncPrecondCycle(vpr string) []string {
 }
 
 var (
-	reKwDecl    = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field|axiom|label)\s+(\w+)`)
-	reKwLocal   = regexp.MustCompile(`(?m)^\s*var\s+(\w+)\s*:`)
+	reKwDecl    = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field|axiom|label)\s+([A-Za-z_$][\w$]*)`)
+	reKwLocal   = regexp.MustCompile(`(?m)^\s*var\s+([A-Za-z_$][\w$]*)\s*:`)
 	reKwReturns = regexp.MustCompile(`returns\s*\(`)
-	reKwParam   = regexp.MustCompile(`^\s*(\w+)\s*:`)
+	reKwParam   = regexp.MustCompile(`^\s*([A-Za-z_$][\w$]*)\s*:`)
 )
 
 // keywordDecls names every declaration -- method, function, predicate, adt,
@@ -556,7 +556,7 @@ func keywordDecls(vpr string) []string {
 	return out
 }
 
-var reNamedParam = regexp.MustCompile(`^\s*[A-Za-z_]\w*\s*:`)
+var reNamedParam = regexp.MustCompile(`^\s*[A-Za-z_$][\w$]*\s*:`)
 
 // unnamedParams names every method, function or predicate with a parameter
 // that has no name: a lifted `func(address) bool` emitted `lit4(f: Ref, : Ref)`.
@@ -586,7 +586,7 @@ func unnamedParams(vpr string) []string {
 	return out
 }
 
-var reBind = regexp.MustCompile(`(?m)^\s*([A-Za-z_][\w, ]*?)\s*:=\s*([A-Za-z_]\w*)\(`)
+var reBind = regexp.MustCompile(`(?m)^\s*([A-Za-z_$][\w$, ]*?)\s*:=\s*([A-Za-z_$][\w$]*)\(`)
 
 // resultArity is what a method binds when it is called: `a, b := f(x)` has
 // to match f's own `returns`. The argument side of this caught four wrong
@@ -638,7 +638,7 @@ func resultArity(vpr string) []string {
 }
 
 var (
-	reHead   = regexp.MustCompile(`(?m)^(method|function)\s+(\w+)\(`)
+	reHead   = regexp.MustCompile(`(?m)^(method|function)\s+([A-Za-z_$][\w$]*)\(`)
 	reResult = regexp.MustCompile(`\bres\d+\b`)
 )
 
@@ -853,8 +853,8 @@ func strayTemporaries(vpr string) []string {
 	return out
 }
 
-var reMultiBind = regexp.MustCompile(`(?m)^\s*([^\n:=]+?)\s*:=\s*([A-Za-z_]\w*)\(`)
-var reBareName = regexp.MustCompile(`^[A-Za-z_]\w*$`)
+var reMultiBind = regexp.MustCompile(`(?m)^\s*([^\n:=]+?)\s*:=\s*([A-Za-z_$][\w$]*)\(`)
+var reBareName = regexp.MustCompile(`^[A-Za-z_$][\w$]*$`)
 
 // nonLocalBindings names a call whose results are bound to something that
 // is not a local variable. Viper's method call takes local targets only, so
@@ -906,10 +906,10 @@ func splitTopLevel(s string) []string {
 }
 
 var (
-	reBodyHead = regexp.MustCompile(`(?m)^(?:unique\s+)?(method|function|predicate|adt|domain|field)\s+(\w+)`)
-	reBinder   = regexp.MustCompile(`\b([A-Za-z_]\w*):\s+[A-Za-z]|\blet\s+([A-Za-z_]\w*)\s*==`)
-	reBaseUse  = regexp.MustCompile(`(?:^|[^\w.$])([A-Za-z_]\w*)\.[A-Za-z_]`)
-	reTarget   = regexp.MustCompile(`(?m)^\s*([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*:=`)
+	reBodyHead = regexp.MustCompile(`(?m)^(?:unique\s+)?(method|function|predicate|adt|domain|field)\s+([A-Za-z_$][\w$]*)`)
+	reBinder   = regexp.MustCompile(`\b([A-Za-z_$][\w$]*):\s+[A-Za-z]|\blet\s+([A-Za-z_$][\w$]*)\s*==`)
+	reBaseUse  = regexp.MustCompile(`(?:^|[^\w.$])([A-Za-z_$][\w$]*)\.[A-Za-z_$]`)
+	reTarget   = regexp.MustCompile(`(?m)^\s*([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*:=`)
 )
 
 // undeclaredLocals names an identifier a method or function body reads a
@@ -966,7 +966,7 @@ func undeclaredLocals(vpr string) []string {
 
 var (
 	reContract = regexp.MustCompile(`(?m)^\s*(?:requires|ensures|invariant)\b.*$`)
-	reAnyDecl  = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field)\s+(\w+)`)
+	reAnyDecl  = regexp.MustCompile(`(?m)^\s*(?:unique\s+)?(?:method|function|predicate|adt|domain|field)\s+([A-Za-z_$][\w$]*)`)
 	reSpecWord = regexp.MustCompile(`[A-Za-z_$][\w$]*`)
 )
 
@@ -987,7 +987,7 @@ func contractNames(line string, global map[string]bool) []string {
 	return out
 }
 
-var reUntypedDecl = regexp.MustCompile(`(?m)^\s*var\s+(\w+):\s*$`)
+var reUntypedDecl = regexp.MustCompile(`(?m)^\s*var\s+([A-Za-z_$][\w$]*):\s*$`)
 
 // badTriggerTernary catches Viper quantifier triggers `{ ... }` after `::`
 // containing a conditional ternary `? :` expression, which Silicon rejects as

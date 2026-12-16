@@ -771,17 +771,36 @@ func assumedPureFunctionDecls(vpr string) []assumedPureFn {
 			continue
 		}
 		trimmedLine := strings.TrimSpace(line)
+		if r, okU := cutSpecKW(trimmedLine, "unique"); okU {
+			trimmedLine = r
+		}
 		restFn, ok := cutSpecKW(trimmedLine, "function")
 		if !ok || restFn == "" {
 			updateDepth(line)
 			continue
 		}
+		// Support multi-line function headers (`function f(x: Int)\n  : Int` or
+		// multi-line parameter lists).
 		open := strings.IndexByte(restFn, '(')
 		if open < 0 {
 			updateDepth(line)
 			continue
 		}
+		headEnd := i
 		closeAt := closeParen(restFn, open+1)
+		for closeAt <= open && headEnd+1 < len(lines) {
+			nextTrim := strings.TrimSpace(lines[headEnd+1])
+			if nextTrim == "" || strings.HasPrefix(nextTrim, "//") {
+				headEnd++
+				continue
+			}
+			if startsDeclaration(lines[headEnd+1]) || strings.HasPrefix(nextTrim, "{") {
+				break
+			}
+			restFn += " " + nextTrim
+			headEnd++
+			closeAt = closeParen(restFn, open+1)
+		}
 		if closeAt <= open {
 			updateDepth(line)
 			continue
@@ -792,11 +811,31 @@ func assumedPureFunctionDecls(vpr string) []assumedPureFn {
 			continue
 		}
 		after := strings.TrimSpace(restFn[closeAt:])
+		for after == "" && headEnd+1 < len(lines) {
+			nextTrim := strings.TrimSpace(lines[headEnd+1])
+			if nextTrim == "" || strings.HasPrefix(nextTrim, "//") {
+				headEnd++
+				continue
+			}
+			if strings.HasPrefix(nextTrim, ":") {
+				after = nextTrim
+				headEnd++
+			}
+			break
+		}
 		if !strings.HasPrefix(after, ":") {
 			updateDepth(line)
 			continue
 		}
 		retType := strings.TrimSpace(strings.TrimPrefix(after, ":"))
+		if retType == "" && headEnd+1 < len(lines) {
+			nextTrim := strings.TrimSpace(lines[headEnd+1])
+			if nextTrim != "" && !strings.HasPrefix(nextTrim, "{") && !startsTopViperKeyword(nextTrim) &&
+				!strings.HasPrefix(nextTrim, "requires") && !strings.HasPrefix(nextTrim, "ensures") && !strings.HasPrefix(nextTrim, "decreases") {
+				retType = nextTrim
+				headEnd++
+			}
+		}
 		if retType == "" || strings.Contains(retType, "{") {
 			updateDepth(line)
 			continue
@@ -815,7 +854,10 @@ func assumedPureFunctionDecls(vpr string) []assumedPureFn {
 			updateDepth(line)
 			continue
 		}
-		updateDepth(line)
+		for k := i; k <= headEnd; k++ {
+			updateDepth(lines[k])
+		}
+		i = headEnd
 		var reqs []string
 		hasEns, hasBody, keepReq := false, false, false
 		for j := i + 1; j < len(lines); j++ {
@@ -925,14 +967,35 @@ func pureFunctionDecls(vpr string, pure []string) []pureFn {
 			continue
 		}
 		trimmedLine := strings.TrimSpace(line)
+		if r, okU := cutSpecKW(trimmedLine, "unique"); okU {
+			trimmedLine = r
+		}
 		restFn, ok := cutSpecKW(trimmedLine, "function")
 		if !ok || restFn == "" {
 			updateDepth(line)
 			continue
 		}
 		open := strings.IndexByte(restFn, '(')
+		if open < 0 {
+			updateDepth(line)
+			continue
+		}
+		headEnd := i
 		closeAt := closeParen(restFn, open+1)
-		if open < 0 || closeAt <= open {
+		for closeAt <= open && headEnd+1 < len(lines) {
+			nextTrim := strings.TrimSpace(lines[headEnd+1])
+			if nextTrim == "" || strings.HasPrefix(nextTrim, "//") {
+				headEnd++
+				continue
+			}
+			if startsDeclaration(lines[headEnd+1]) || strings.HasPrefix(nextTrim, "{") {
+				break
+			}
+			restFn += " " + nextTrim
+			headEnd++
+			closeAt = closeParen(restFn, open+1)
+		}
+		if closeAt <= open {
 			updateDepth(line)
 			continue
 		}
@@ -941,15 +1004,38 @@ func pureFunctionDecls(vpr string, pure []string) []pureFn {
 			updateDepth(line)
 			continue
 		}
-		updateDepth(line)
 		after := strings.TrimSpace(restFn[closeAt:])
+		for after == "" && headEnd+1 < len(lines) {
+			nextTrim := strings.TrimSpace(lines[headEnd+1])
+			if nextTrim == "" || strings.HasPrefix(nextTrim, "//") {
+				headEnd++
+				continue
+			}
+			if strings.HasPrefix(nextTrim, ":") {
+				after = nextTrim
+				headEnd++
+			}
+			break
+		}
 		retType := ""
 		if strings.HasPrefix(after, ":") {
 			rt := strings.TrimSpace(strings.TrimPrefix(after, ":"))
+			if rt == "" && headEnd+1 < len(lines) {
+				nextTrim := strings.TrimSpace(lines[headEnd+1])
+				if nextTrim != "" && !strings.HasPrefix(nextTrim, "{") && !startsTopViperKeyword(nextTrim) &&
+					!strings.HasPrefix(nextTrim, "requires") && !strings.HasPrefix(nextTrim, "ensures") && !strings.HasPrefix(nextTrim, "decreases") {
+					rt = nextTrim
+					headEnd++
+				}
+			}
 			if rt != "" && !strings.Contains(rt, "{") {
 				retType = rt
 			}
 		}
+		for k := i; k <= headEnd; k++ {
+			updateDepth(lines[k])
+		}
+		i = headEnd
 		var paramNames []string
 		validParams := true
 		for _, p := range splitViperList(restFn[open+1 : closeAt-1]) {

@@ -413,6 +413,32 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 			}
 			src.userSpecModules[module] = true
 		}
+		// Verify import-path binding for composed specs (C-04): a spec exported
+		// from `gno.land/p/demo/safe/util` must only bind when the consumer
+		// actually imports that exact path (and no colliding `util` package).
+		if wantImport, wantPkg := composeSpecBinding(modSrc); wantImport != "" && src != nil && src.ti != nil && src.ti.pkg != nil {
+			matched := false
+			var conflict string
+			for _, imp := range src.ti.pkg.Imports() {
+				if imp.Path() == wantImport {
+					matched = true
+				} else if wantPkg != "" && imp.Name() == wantPkg {
+					conflict = imp.Path()
+				}
+			}
+			if conflict != "" {
+				errs = append(errs, fmt.Errorf("`use %q`: composed specification is bound to %q, which conflicts with imported package %q sharing name %q",
+					module, wantImport, conflict, wantPkg))
+				seen[name], seen[module] = true, true
+				return
+			}
+			if !matched {
+				errs = append(errs, fmt.Errorf("`use %q`: composed specification is bound to %q, which this package does not import",
+					module, wantImport))
+				seen[name], seen[module] = true, true
+				return
+			}
+		}
 		doc, uses, body := splitModule(modSrc)
 		for _, u := range uses {
 			visit(u, append(stack, name))
@@ -438,6 +464,23 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 		visit(name, nil)
 	}
 	return decls, errs
+}
+
+// composeSpecBinding extracts `// COMPOSE-IMPORT: <path>` and
+// `// COMPOSE-PKGNAME: <name>` directives from a composed specification header.
+func composeSpecBinding(modSrc string) (importPath, pkgName string) {
+	for _, line := range strings.Split(modSrc, "\n") {
+		tr := strings.TrimSpace(line)
+		if !strings.HasPrefix(tr, "//") && tr != "" {
+			break
+		}
+		if rest, ok := strings.CutPrefix(tr, "// COMPOSE-IMPORT:"); ok {
+			importPath = strings.TrimSpace(rest)
+		} else if rest, ok := strings.CutPrefix(tr, "// COMPOSE-PKGNAME:"); ok {
+			pkgName = strings.TrimSpace(rest)
+		}
+	}
+	return importPath, pkgName
 }
 
 // The oracles' own sources, one Gno package per module under oracle/:

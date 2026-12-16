@@ -888,14 +888,23 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 			rname := fmt.Sprintf("result%d", i)
 			switch {
 			case multi:
+				if _, collision := sc.names[rname]; collision {
+					return t.ghostError(src, fmt.Sprintf("assume func parameter name %q collides with return name %q; rename the parameter", rname, rname))
+				}
 				sc = sc.with(rname, rt)
 			case pure:
 				// A Viper function's value really is `result`.
+				if _, collision := sc.names["result"]; collision {
+					return t.ghostError(src, "assume pure func parameter name \"result\" collides with return value; rename the parameter")
+				}
 				rname = "result"
 				sc = sc.with("result", rt)
 			default:
 				// `result` is Viper's own keyword for a function's value, so
 				// a method cannot declare it: the author still writes it.
+				if _, collision := sc.names["result"]; collision {
+					return t.ghostError(src, "assume func parameter name \"result\" collides with return value; rename the parameter")
+				}
 				rname = "res0"
 				sc.resultAlias = rname
 				sc = sc.with("result", rt)

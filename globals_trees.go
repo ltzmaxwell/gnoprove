@@ -1077,8 +1077,8 @@ func (t *translator) genesisClauses(fd *gnolang.FuncDecl, scope *specScope, cont
 			}) {
 				head = append(head, v)
 				p := fmt.Sprintf("%s: invariant conjunct %s assumed at genesis, on the zero value init starts from", t.pkg, resugar(c))
-				// Tested when the module's oracle runs its zero value (`// zero value: P`).
-				if pm := reGenesisPred.FindStringSubmatch(v); pm != nil && strings.Contains(oracleSrc, "// zero value: "+pm[1]+"\n") {
+				// Tested when the shipped module's oracle runs its zero value (`// zero value: P`).
+				if pm := reGenesisPred.FindStringSubmatch(v); pm != nil && t.shippedPreds[pm[1]] && strings.Contains(oracleSrc, "// zero value: "+pm[1]+"\n") {
 					t.oracleChecked = append(t.oracleChecked, p)
 				} else {
 					if !slices.Contains(t.premises, p) {

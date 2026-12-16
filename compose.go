@@ -75,6 +75,9 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 	pkgName := ""
 	pkgVars := map[string]bool{}
 	localTypes := map[string]bool{}
+	localGhosts := map[string]bool{}
+	usedShipped := map[string]bool{}
+	typeInvTypes := map[string]bool{}
 	type parsedFile struct {
 		path  string
 		lines []string
@@ -87,6 +90,7 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 			return "", fmt.Errorf("emit-spec read %s: %w", p, err)
 		}
 		raw = normalizeSpecCommentPrefix(raw)
+		collectComposeFileMeta(string(raw), localGhosts, usedShipped, typeInvTypes)
 		af, err := parser.ParseFile(fset, p, raw, parser.ParseComments)
 		if err != nil {
 			return "", fmt.Errorf("emit-spec parse %s: %w", p, err)
@@ -94,7 +98,31 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 		if pkgName == "" && af.Name != nil {
 			pkgName = af.Name.Name
 		}
+		for _, imp := range af.Imports {
+			if imp.Path == nil {
+				continue
+			}
+			ip := strings.Trim(imp.Path.Value, `"`)
+			if ip == "" || strings.Contains(ip, ".") {
+				continue
+			}
+			base := ip
+			if idx := strings.LastIndex(ip, "/"); idx >= 0 {
+				base = ip[idx+1:]
+			}
+			usedShipped["std/"+base] = true
+		}
 		for _, d := range af.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Name != nil && fd.Recv == nil {
+				line := fset.Position(fd.Pos()).Line
+				rawLines := strings.Split(string(raw), "\n")
+				cls, _ := collectRawSpecAbove(rawLines, line, true)
+				for _, c := range cls {
+					if strings.TrimSpace(c) == "pure" {
+						localGhosts[fd.Name.Name] = true
+					}
+				}
+			}
 			gd, ok := d.(*ast.GenDecl)
 			if !ok {
 				continue
@@ -120,12 +148,40 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 			file:  af,
 		})
 	}
+	for _, sp := range sidecarPaths {
+		if strings.TrimSpace(sp) == "" {
+			continue
+		}
+		if raw, rerr := os.ReadFile(sp); rerr == nil {
+			collectComposeFileMeta(string(normalizeSpecCommentPrefix(raw)), localGhosts, usedShipped, typeInvTypes)
+		}
+	}
 	if pkgName == "" {
 		return "", fmt.Errorf("emit-spec: could not determine package name for %s", targetPath)
 	}
 
+	// Determine the upstream package's canonical import path so downstream
+	// packages importing a different package with the same short name cannot
+	// bind to this composed spec (C-04).
+	pkgPath := declaredPkgPath(gnoPaths)
+	if pkgPath == "" {
+		if abs, aerr := filepath.Abs(targetPath); aerr == nil {
+			sl := filepath.ToSlash(abs)
+			if !info.IsDir() {
+				sl = filepath.ToSlash(filepath.Dir(abs))
+			}
+			if idx := strings.Index(sl, "/gno.land/"); idx >= 0 {
+				pkgPath = sl[idx+1:]
+			}
+		}
+	}
+
 	var b strings.Builder
 	fmt.Fprintf(&b, "// Composed specification exported from verified package %s (%s).\n", pkgName, filepath.Base(targetPath))
+	if pkgPath != "" {
+		fmt.Fprintf(&b, "// COMPOSE-IMPORT: %s\n", pkgPath)
+		fmt.Fprintf(&b, "// COMPOSE-PKGNAME: %s\n", pkgName)
+	}
 	b.WriteString("// Every contract below was machine-verified before export.\n\n")
 
 	emitted := 0
@@ -149,7 +205,9 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 			if sc, ok := sidecarFuncs[key]; ok {
 				clauses = append(clauses, sc...)
 			}
-			// Also collect param/recv names so shadowing a pkgVar is kept.
+			// Collect param/recv names and rename any parameter that collides with
+			// `assume func`'s reserved result identifiers (`result`, `res0`, `result0`...)
+			// so downstream `ghostAssume` never rebinds a parameter to the return value (C-01).
 			paramNames := map[string]bool{}
 			if fd.Recv != nil {
 				for _, fl := range fd.Recv.List {
@@ -163,6 +221,16 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 					for _, nm := range fl.Names {
 						paramNames[nm.Name] = true
 					}
+				}
+			}
+			paramRename := map[string]string{}
+			for pn := range paramNames {
+				if isReservedResultName(pn) {
+					cand := "__p_" + pn
+					for paramNames[cand] {
+						cand += "_"
+					}
+					paramRename[pn] = cand
 				}
 			}
 
@@ -206,11 +274,62 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 			}
 
 			var reqs, enss []string
+			// If a type invariant exists on struct T, upstream verification
+			// granted unguarded `acc(p.f)` on every pointer parameter/receiver *T,
+			// implicitly requiring `p != nil`. Export that obligation so callers
+			// cannot pass nil and still claim the verified postcondition (C-03).
+			addTypeInvNonNil := func(pname string, expr ast.Expr) {
+				st, ok := expr.(*ast.StarExpr)
+				if !ok {
+					return
+				}
+				id, ok := st.X.(*ast.Ident)
+				if !ok || !typeInvTypes[id.Name] {
+					return
+				}
+				if repl := paramRename[pname]; repl != "" {
+					pname = repl
+				}
+				req := pname + " != nil"
+				for _, existing := range reqs {
+					if existing == req {
+						return
+					}
+				}
+				reqs = append(reqs, req)
+			}
+			if fd.Recv != nil && len(fd.Recv.List) > 0 {
+				fl := fd.Recv.List[0]
+				rname := "r"
+				if len(fl.Names) > 0 && fl.Names[0].Name != "" && fl.Names[0].Name != "_" {
+					rname = fl.Names[0].Name
+				}
+				addTypeInvNonNil(rname, fl.Type)
+			}
+			if fd.Type.Params != nil {
+				argIdx := 0
+				for _, fl := range fd.Type.Params.List {
+					if len(fl.Names) == 0 {
+						addTypeInvNonNil(fmt.Sprintf("a%d", argIdx), fl.Type)
+						argIdx++
+						continue
+					}
+					for _, nm := range fl.Names {
+						pname := nm.Name
+						if pname == "" || pname == "_" {
+							pname = fmt.Sprintf("a%d", argIdx)
+						}
+						addTypeInvNonNil(pname, fl.Type)
+						argIdx++
+					}
+				}
+			}
+
 			droppedReq := false
 			for _, cl := range clauses {
 				cl = strings.TrimSpace(cl)
 				if body, ok := cutSpecKW(cl, "requires"); ok {
-					rewritten, ok := rewriteExportedClause(body, false, nRes, retRename, paramNames, pkgVars)
+					rewritten, ok := rewriteExportedClause(body, false, nRes, retRename, paramRename, paramNames, pkgVars, localGhosts, usedShipped)
 					if !ok {
 						droppedReq = true
 						continue
@@ -219,7 +338,7 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 					continue
 				}
 				if body, ok := cutSpecKW(cl, "ensures"); ok {
-					rewritten, ok := rewriteExportedClause(body, true, nRes, retRename, paramNames, pkgVars)
+					rewritten, ok := rewriteExportedClause(body, true, nRes, retRename, paramRename, paramNames, pkgVars, localGhosts, usedShipped)
 					if !ok {
 						continue
 					}
@@ -227,8 +346,8 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 					continue
 				}
 				if body, ok := cutSpecKW(cl, "preserves"); ok {
-					reqR, okReq := rewriteExportedClause(body, false, nRes, retRename, paramNames, pkgVars)
-					ensR, okEns := rewriteExportedClause(body, true, nRes, retRename, paramNames, pkgVars)
+					reqR, okReq := rewriteExportedClause(body, false, nRes, retRename, paramRename, paramNames, pkgVars, localGhosts, usedShipped)
+					ensR, okEns := rewriteExportedClause(body, true, nRes, retRename, paramRename, paramNames, pkgVars, localGhosts, usedShipped)
 					if !okReq || !okEns {
 						droppedReq = true
 						continue
@@ -248,7 +367,7 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 				enss = []string{"true"}
 			}
 
-			sig := formatExportedAssumeSig(fset, pkgName, localTypes, fd)
+			sig := formatExportedAssumeSig(fset, pkgName, localTypes, paramRename, fd)
 			fmt.Fprintf(&b, "assume func %s\n", sig)
 			for _, r := range reqs {
 				fmt.Fprintf(&b, "  requires %s\n", r)
@@ -266,11 +385,88 @@ func emitVerifiedSpec(targetPath string, sidecarPaths []string) (string, error) 
 	return b.String(), nil
 }
 
+var (
+	reComposeTypeInv   = regexp.MustCompile(`^\s*invariant\s+([A-Za-z_]\w*)(?:\s*\([^)]*\))?\s*:`)
+	reComposeUse       = regexp.MustCompile(`^\s*use\s+"([^"]+)"`)
+	reComposeGhostDecl = regexp.MustCompile(`(?m)^\s*(?:assume\s+)?(?:pure\s+func|predicate|contract|function)\s+(?:\([^)]*\)\s*)?([A-Za-z_$][\w$]*)`)
+)
+
+func collectComposeFileMeta(src string, localGhosts, usedShipped, typeInvTypes map[string]bool) {
+	lines := strings.Split(src, "\n")
+	for _, line := range lines {
+		tr := strings.TrimSpace(line)
+		var body string
+		if strings.HasPrefix(tr, "// @") {
+			body = strings.TrimSpace(strings.TrimPrefix(tr, "// @"))
+		} else if strings.HasPrefix(tr, "//@") {
+			body = strings.TrimSpace(strings.TrimPrefix(tr, "//@"))
+		} else {
+			continue
+		}
+		if m := reComposeTypeInv.FindStringSubmatch(body); m != nil {
+			typeInvTypes[m[1]] = true
+		}
+		if m := reComposeUse.FindStringSubmatch(body); m != nil {
+			mod, _ := splitUse(m[1])
+			if mod != "" {
+				usedShipped[mod] = true
+			}
+		}
+	}
+	// Scan /*@ ... @*/ ghost blocks for locally declared pure funcs / predicates / contracts.
+	rest := src
+	for {
+		idx := strings.Index(rest, "/*@")
+		if idx < 0 {
+			break
+		}
+		rest = rest[idx+3:]
+		end := strings.Index(rest, "@*/")
+		var blk string
+		if end < 0 {
+			blk = rest
+			rest = ""
+		} else {
+			blk = rest[:end]
+			rest = rest[end+3:]
+		}
+		for _, m := range reComposeGhostDecl.FindAllStringSubmatch(blk, -1) {
+			localGhosts[m[1]] = true
+		}
+		for _, bl := range strings.Split(blk, "\n") {
+			if m := reComposeUse.FindStringSubmatch(strings.TrimSpace(bl)); m != nil {
+				mod, _ := splitUse(m[1])
+				if mod != "" {
+					usedShipped[mod] = true
+				}
+			}
+		}
+	}
+}
+
+func isReservedResultName(name string) bool {
+	if name == "result" {
+		return true
+	}
+	if strings.HasPrefix(name, "result") && len(name) > len("result") {
+		if _, err := strconv.Atoi(name[len("result"):]); err == nil {
+			return true
+		}
+	}
+	if strings.HasPrefix(name, "res") && len(name) > len("res") {
+		if _, err := strconv.Atoi(name[len("res"):]); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // rewriteExportedClause rewrites named returns (and res0/resN) in an exported
-// contract clause to canonical `assume func` result names (`result` / `resultN`)
-// and rejects any clause referencing package-private vars/consts or unbound
-// identifiers that could silently capture a downstream package's globals.
-func rewriteExportedClause(clause string, isEns bool, nRes int, retRename map[string]string, paramNames, pkgVars map[string]bool) (string, bool) {
+// contract clause to canonical `assume func` result names (`result` / `resultN`),
+// renames any parameters colliding with result names, and rejects any clause
+// referencing package-private vars/consts, local ghosts, unused shipped names,
+// or unbound identifiers.
+func rewriteExportedClause(clause string, isEns bool, nRes int, retRename, paramRename map[string]string, paramNames, pkgVars, localGhosts, usedShipped map[string]bool) (string, bool) {
 	clause = strings.TrimSpace(clause)
 	if clause == "" {
 		return "", false
@@ -345,18 +541,34 @@ func rewriteExportedClause(clause string, isEns bool, nRes int, retRename map[st
 			continue
 		}
 		if nextParen {
-			if exportAllowedCall[w] || shipped[w] != "" {
+			if exportAllowedCall[w] {
 				out.WriteString(w)
 				i = j
 				continue
 			}
-			// A private package function or local ghost predicate is not in
-			// scope in downstream packages, so drop the clause safely.
+			if !localGhosts[w] {
+				if mod := shipped[w]; mod != "" && usedShipped[mod] {
+					out.WriteString(w)
+					i = j
+					continue
+				}
+			}
+			// A private package function, local ghost (even if shadowing a
+			// shipped name), or unused shipped symbol is not safe to export.
 			return "", false
 		}
-		// Free identifier: check parameters, quantifier binders, return names,
-		// and built-in spec words.
-		if paramNames[w] || qBound[w] || exportAllowedIdent[w] {
+		// Free identifier: check parameters (applying paramRename for C-01),
+		// quantifier binders, return names, and built-in spec words.
+		if paramNames[w] {
+			if repl := paramRename[w]; repl != "" {
+				out.WriteString(repl)
+			} else {
+				out.WriteString(w)
+			}
+			i = j
+			continue
+		}
+		if qBound[w] || exportAllowedIdent[w] {
 			out.WriteString(w)
 			i = j
 			continue
@@ -410,13 +622,16 @@ var exportAllowedCall = map[string]bool{
 // formatExportedAssumeSig formats a FuncDecl signature as an `assume func`
 // header qualified with pkgName (e.g. `vault.Deposit(amt int64) int64` or
 // `(v *vault.Vault) Deposit(amt int64) int64`).
-func formatExportedAssumeSig(fset *token.FileSet, pkgName string, localTypes map[string]bool, fd *ast.FuncDecl) string {
+func formatExportedAssumeSig(fset *token.FileSet, pkgName string, localTypes map[string]bool, paramRename map[string]string, fd *ast.FuncDecl) string {
 	var b strings.Builder
 	if fd.Recv != nil && len(fd.Recv.List) > 0 {
 		fl := fd.Recv.List[0]
 		rname := "r"
 		if len(fl.Names) > 0 && fl.Names[0].Name != "" && fl.Names[0].Name != "_" {
 			rname = fl.Names[0].Name
+		}
+		if repl := paramRename[rname]; repl != "" {
+			rname = repl
 		}
 		fmt.Fprintf(&b, "(%s %s) %s", rname, qualifyTypeExpr(fset, pkgName, localTypes, fl.Type), fd.Name.Name)
 	} else {
@@ -444,6 +659,8 @@ func formatExportedAssumeSig(fset *token.FileSet, pkgName string, localTypes map
 				name := nm.Name
 				if name == "" || name == "_" {
 					name = fmt.Sprintf("a%d", argIdx)
+				} else if repl := paramRename[name]; repl != "" {
+					name = repl
 				}
 				fmt.Fprintf(&b, "%s %s", name, ty)
 				argIdx++
