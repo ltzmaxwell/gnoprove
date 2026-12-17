@@ -238,6 +238,129 @@ func isPointerType(typ types.Type) bool {
 	return ok
 }
 
+// takenTypes lists the types outside code hands values to the package in: what
+// its functions take, and what a call returns unless the callee is its own or a
+// library's, which keeps no state and so returns only what it was given.
+func takenTypes(ti *typeIndex, pkgName string) []types.Type {
+	seen := map[types.Type]bool{}
+	fields := func(l *ast.FieldList) {
+		if l != nil {
+			for _, f := range l.List {
+				if e, ok := f.Type.(*ast.Ellipsis); ok {
+					seen[ti.goInfo.TypeOf(e.Elt)] = true
+					continue
+				}
+				seen[ti.goInfo.TypeOf(f.Type)] = true
+			}
+		}
+	}
+	for _, f := range ti.goFiles {
+		if f.Name.Name != pkgName || filepath.Base(ti.goFset.Position(f.Pos()).Filename) == ".gnobuiltins.gno" {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.FuncDecl:
+				fields(x.Recv)
+				fields(x.Type.Params)
+			case *ast.FuncLit:
+				fields(x.Type.Params)
+			case *ast.CallExpr:
+				if !keepsNothing(x, ti) {
+					seen[ti.goInfo.TypeOf(x)] = true
+				}
+			}
+			return true
+		})
+	}
+	return slices.Collect(maps.Keys(seen))
+}
+
+// keepsNothing: call is a conversion, a builtin, or calls a function known by
+// name that is not a realm's. The package's own are read where they stand.
+func keepsNothing(call *ast.CallExpr, ti *typeIndex) bool {
+	fn := ast.Unparen(call.Fun)
+	if tv := ti.goInfo.Types[fn]; tv.IsType() || tv.IsBuiltin() {
+		return true
+	}
+	var o types.Object
+	switch x := fn.(type) {
+	case *ast.Ident:
+		o = ti.goInfo.Uses[x]
+	case *ast.SelectorExpr:
+		if s := ti.goInfo.Selections[x]; s != nil && types.IsInterface(s.Recv()) {
+			return false
+		}
+		o = ti.goInfo.Uses[x.Sel]
+	}
+	f, ok := o.(*types.Func)
+	return ok && (f.Pkg() == nil || f.Pkg() == ti.pkg || !strings.Contains(f.Pkg().Path(), "/r/"))
+}
+
+// addressTaken reports whether a value of one of these types can hold the
+// address of the exported variable v, or of a part of it. Outside
+// code cannot write through &pkg.X itself, the VM stops it: only a function
+// of this package given that address can, or a library it passes it to.
+func addressTaken(v *types.Var, takes []types.Type) bool {
+	var ptrs []types.Type
+	var part func(p types.Type)
+	part = func(p types.Type) {
+		ptrs = append(ptrs, types.NewPointer(p))
+		switch u := p.Underlying().(type) {
+		case *types.Struct:
+			for i := 0; i < u.NumFields(); i++ {
+				part(u.Field(i).Type())
+			}
+		case *types.Array:
+			ptrs = append(ptrs, types.NewSlice(u.Elem()))
+			part(u.Elem())
+		}
+	}
+	part(v.Type())
+	seen := map[types.Type]bool{}
+	var holds func(h types.Type) bool
+	holds = func(h types.Type) bool {
+		if h == nil || seen[h] {
+			return false
+		}
+		seen[h] = true
+		for _, p := range ptrs {
+			if types.Identical(h.Underlying(), p) { // the VM refuses a converted address
+				return true
+			}
+			if i, ok := h.Underlying().(*types.Interface); ok && types.Implements(p, i) {
+				return true
+			}
+		}
+		switch u := h.Underlying().(type) {
+		case *types.Pointer:
+			return holds(u.Elem())
+		case *types.Slice:
+			return holds(u.Elem())
+		case *types.Array:
+			return holds(u.Elem())
+		case *types.Map:
+			return holds(u.Key()) || holds(u.Elem())
+		case *types.Tuple:
+			for i := 0; i < u.Len(); i++ {
+				if holds(u.At(i).Type()) {
+					return true
+				}
+			}
+		case *types.Struct:
+			for i := 0; i < u.NumFields(); i++ {
+				// only this package fills its own unexported fields
+				f := u.Field(i)
+				if (f.Exported() || f.Pkg() != v.Pkg()) && holds(f.Type()) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return slices.ContainsFunc(takes, holds)
+}
+
 // topNames is every name f declares at the top level, init and _ aside.
 func topNames(f *ast.File) []string {
 	var out []string

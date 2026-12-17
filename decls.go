@@ -859,6 +859,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 				continue
 			}
 			before := len(t.errs)
+			t.refuseBadLen(fd, tis)
 			liftedBefore, emittedBefore := len(t.lifted), len(t.emitted)
 			body := &strings.Builder{}
 			outer := t.out

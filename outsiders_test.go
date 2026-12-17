@@ -134,3 +134,71 @@ func TestEntryForgetsClosureEnv(t *testing.T) {
 		t.Errorf("ClosureEnv(onPayout) is kept across the callback: %v", errs)
 	}
 }
+
+// TestExportedVarWrittenThroughItsAddress: outside code can hand &p.X to a
+// function of the package that writes through a pointer, so X is forgotten at a
+// call that may come back in; with no way in for that address, X is a constant.
+func TestExportedVarWrittenThroughItsAddress(t *testing.T) {
+	const head = "package p\n\nimport \"errors\"\n\nvar _ = errors.New\n\ntype Hook interface{ Ping() }\n\ntype num int\n\nfunc (n *num) Add() { *n++ }\n\n"
+	const run = "\n// @ ensures X == old(X)\nfunc Run(h Hook) { h.Ping() }\n"
+	for name, c := range map[string]struct {
+		decl string
+		want bool
+	}{
+		"pointer":         {"var X = 100\n\nfunc Zero(q *int) { *q = 7 }\n", true},
+		"named pointer":   {"type ptr *int\n\nvar X = 100\n\nfunc Zero(q ptr) { *q = 7 }\n", true},
+		"another type":    {"type other int\n\nvar X = 100\n\nfunc Zero(q *other) { *q = 7 }\n", false},
+		"any":             {"var X = 100\n\nfunc Zero(q any) { *(q.(*int)) = 7 }\n", true},
+		"variadic":        {"var X = 100\n\nfunc Zero(q ...*int) { *q[0] = 7 }\n", true},
+		"in a struct":     {"type Box struct{ P *int }\n\nvar X = 100\n\nfunc Zero(b Box) { *b.P = 7 }\n", true},
+		"returned":        {"type Get interface{ Int() *int }\n\nvar X = 100\n\nfunc Zero(g Get) { *g.Int() = 7 }\n", true},
+		"its own method":  {"var X num\n", true},
+		"literal":         {"var X = 100\n\nvar zero = func(q *int) { *q = 7 }\n", true},
+		"no way in":       {"var X = 100\n\nfunc Get(n int) int { return X + n }\n", false},
+		"other pointer":   {"var X = 100\n\nfunc Zero(q *string) { *q = \"\" }\n", false},
+		"error":           {"var X = errors.New(\"x\")\n\nfunc Fail(e error) error { return X }\n", false},
+		"a private field": {"type box struct{ held any }\n\nvar X = 100\n\nfunc (b *box) Get() any { return b.held }\n", false},
+		"unexported int":  {"var x = 100\n\nconst X = 1\n\nfunc Zero(q *int) { *q = 7 }\n", false},
+	} {
+		vpr, errs := translateSrc(t, head+c.decl+run)
+		if len(errs) > 0 {
+			t.Errorf("%s: refused: %v", name, errs)
+		}
+		if got := forgets(vpr, "globals().glob_X"); got != c.want {
+			t.Errorf("%s: X forgotten = %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// TestBadArrayLengthCostsItsFunctions: -partial calls a function verified when
+// nothing refused it, so a length go/types rounds is charged to its readers.
+func TestBadArrayLengthCostsItsFunctions(t *testing.T) {
+	src, err := os.ReadFile("testdata/c7/bigarr/bigarr.gno")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inPkg := string(src)
+	local := strings.Replace(inPkg, "var g [int(X-Y) + 1]int64", "var g [1]int64", 1)
+	for name, c := range map[string]struct {
+		src  string
+		want []string
+	}{
+		"in a package variable": {inPkg, nil},
+		"in one function":       {local, []string{"L"}},
+	} {
+		path := filepath.Join(t.TempDir(), "p.gno")
+		if err := os.WriteFile(path, []byte(c.src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, tr, err := translatePackage([]string{path}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tr.refusals()) == 0 {
+			t.Errorf("%s: nothing refused", name)
+		}
+		if strings.Join(tr.emitted, " ") != strings.Join(c.want, " ") {
+			t.Errorf("%s: proved functions = %v, want %v", name, tr.emitted, c.want)
+		}
+	}
+}

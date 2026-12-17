@@ -1095,7 +1095,9 @@ func (t *translator) findWrittenGlobals(files []*gnolang.FileNode, srcs [][]stri
 	for i, fn := range files {
 		t.lines, t.ti = srcs[i], tis[i]
 		for _, ln := range t.ti.badLenLines() {
-			t.errs = append(t.errs, fmt.Sprintf("%d: array length: %s", ln, inexactConstMsg))
+			if declAtLine(fn, ln) == nil {
+				t.errs = append(t.errs, fmt.Sprintf("%d: array length: %s", ln, inexactConstMsg))
+			}
 		}
 		mark := func(e gnolang.Expr) {
 			// a[i] = v on an array value rewrites the whole sequence, so
@@ -1304,6 +1306,12 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 			t.globalShare[v.Name()] = true
 			if isMapType(v.Type()) {
 				t.globalMap[v.Name()] = false // its object may be replaced there
+			}
+		}
+		takes := takenTypes(ti, pkgName)
+		for o := range named {
+			if v, ok := o.(*types.Var); ok && v.Exported() && ti.pkg.Scope().Lookup(v.Name()) == v && addressTaken(v, takes) {
+				t.noteGlobal(v.Name(), t.viperOf(v.Type()))
 			}
 		}
 		sibDecl := map[types.Object]bool{}
