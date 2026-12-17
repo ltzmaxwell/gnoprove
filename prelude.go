@@ -382,7 +382,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		}
 		// A realm value is ephemeral, so the VM refuses a closure that
 		// carries one out of the frame ("cannot persist realm value").
-		if t.litEsc[x] != "" && isRealmValueType(nameTypeIn(t, x, r)) {
+		if t.litEsc[x] != "" && (isRealmValueType(nameTypeIn(t, x, r)) || t.realmTainted[r]) {
 			t.errorf(x.GetSpan(), "unsupported: storing the realm value %s in the closure capture: realm values are ephemeral (\"cannot persist realm value\")", r)
 			return "0"
 		}
@@ -495,11 +495,13 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 			ownStamps = append(ownStamps, fmt.Sprintf("  inhale rlm(%s.%s) == %s // captured at creation: the realm's own object\n", envParam, captured[i], t.ctxExpr()))
 		}
 		// Capturing &pkgvar: the env field is that pointer, so the literal's
-		// contract states which package variable it aliases (T123).
-		if loc, ok := t.refAlias[r]; ok {
+		// contract states which package variable it aliases (T123). Wrap with
+		// `unfolding ClosureEnv(fval) in` so the field read is framed, and skip
+		// boxed captures whose cell value can change after closure creation.
+		if loc, ok := t.refAlias[r]; ok && cells[r] == "" {
 			aliasEqs = append(aliasEqs,
-				"requires "+envParam+"."+captured[i]+" == "+loc,
-				"ensures  "+envParam+"."+captured[i]+" == "+loc)
+				"requires (unfolding ClosureEnv("+envParam+") in "+envParam+"."+captured[i]+" == "+loc+")",
+				"ensures  (unfolding ClosureEnv("+envParam+") in "+envParam+"."+captured[i]+" == "+loc+")")
 		}
 	}
 
@@ -526,7 +528,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	}
 	saveLitOuter := t.litOuter
 	t.litOuter = outer
-	saveRefAlias := t.refAlias
+	saveRefAlias, saveRefAliasGlobal, saveGlobalAlias, savePersistRefAlias := t.refAlias, t.refAliasGlobal, t.globalAlias, t.persistRefAlias
 	saveBoxed, saveBoxedStruct, saveCellAllocObj := t.boxed, t.boxedStruct, t.cellAllocObj
 	saveBoxCell, saveBoxAlias := t.boxCell, t.boxAlias
 	saveBoxedArr, saveArrCell, saveArrWhy := t.boxedArr, t.arrCell, t.arrWhy
@@ -564,6 +566,15 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.boxCell = map[string]string{}
 	t.boxAlias = map[string]string{}
 	t.refAlias = map[string]string{}
+	t.refAliasGlobal = map[string]map[string]bool{}
+	t.globalAlias = map[string]bool{}
+	for capName := range saveGlobalAlias {
+		t.globalAlias[capName] = true
+	}
+	t.persistRefAlias = map[string]bool{}
+	for capName := range savePersistRefAlias {
+		t.persistRefAlias[capName] = true
+	}
 	for r, key := range boxedKeys {
 		t.boxedStruct[r] = key
 		t.boxCell[r] = boxedCells[r]
@@ -600,7 +611,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.recordLitTypes(x, fd, reads, caps)
 	declared := declaredIn(x)
 	t.escapeUnnamedResults(fd, declared)
-	crossing := contract == "" && t.tinv.objT == "" && crossingLit(x)
+	crossing := contract == "" && t.tinv.objT == "" && t.crossingLit(x)
 	// A crossing literal mints its own frame; any other takes the caller's
 	// frame id as a ghost parameter.
 	topName := t.topParamName()
@@ -763,8 +774,11 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	}
 	// A walk hands the callback a held object, so it holds that object's
 	// fields too. The carried term grants them to the caller; the lifted
-	// literal names only the tree, so they are restated on its value.
-	if len(ctx) > 0 && contract != "" && t.tinv.objT != "" {
+	// literal names only the tree, so they are restated on its value — UNLESS
+	// iterGlobal != "", in which case objectsTerm(loc, true, "") below already
+	// grants 1/2 of TreeOf_T(loc) and 1/2 of Mem_T(obj(loc, k)) for every key
+	// (avoiding 3/2 TreeOf_T and 2/1 Mem_T vacuous over-grants).
+	if len(ctx) > 0 && contract != "" && t.tinv.objT != "" && iterGlobal == "" {
 		if cp := t.contractParams[contract]; len(cp) > len(ctx) {
 			mem := t.memTerm(cp[len(cp)-1], "")
 			lit = append(lit, "requires "+mem, "ensures  "+mem)
@@ -772,10 +786,11 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	}
 	// The callback runs inside a walk over the package's own tree, so it
 	// holds the global and the invariant an exported helper on a held
-	// object names in its own contract.
+	// object names in its own contract. Use half share (1/2) so it sums with
+	// ObjectsIterCb's 1/2 to <= 1 rather than 3/2.
 	if len(ctx) > 0 && iterGlobal != "" && t.tinv.objT != "" {
 		loc := globalLoc(iterGlobal)
-		term := t.objectsTerm(loc, false, "")
+		term := t.objectsTerm(loc, true, "")
 		ic := t.litInvClauses()
 		if len(ic) >= 2 && strings.HasPrefix(ic[0], "requires acc(") {
 			// The slot's permission first, then the tree it holds, then
@@ -832,11 +847,17 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		body += fmt.Sprintf("  var %s: Bool\n  %s := false\n", f, f)
 	}
 	body += litBlock
-	if t.frameMode() && crossing {
-		t.locals[topName] = true
-		t.types[topName] = "Int"
-		body = fmt.Sprintf("  var %s: Int\n  inhale frameOf(%s) == %s\n", topName, firstParamViper, topName) + body
-		body += t.originCreditFacts(firstParamViper, holdsBankEntry(lit))
+	if crossing {
+		if t.pure["bpkgaddr"] {
+			t.declareFrameHelp("frameIsSub")
+			body = fmt.Sprintf("  inhale !frameIsSub(%s) // a crossing entry runs on its realm, not a synthesized sub-realm\n", firstParamViper) + body
+		}
+		if t.frameMode() {
+			t.locals[topName] = true
+			t.types[topName] = "Int"
+			body = fmt.Sprintf("  var %s: Int\n  inhale frameOf(%s) == %s\n", topName, firstParamViper, topName) + body
+			body += t.originCreditFacts(firstParamViper, holdsBankEntry(lit))
+		}
 	}
 	t.litPathMethod = saveLitPath
 	t.inIterCb, t.litIterGlobal = saveIter, saveIterGlobal
@@ -870,8 +891,91 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	lit = append(lit, t.calleePathLitClauses(name)...)
 	// The literal is its own entry method, so it carries the same global terms
 	// a named function's contract gains (T123): permission to every package
-	// variable its body reads or writes, with the same shares.
+	// variable its body reads or writes, with the same shares. Emit these before
+	// entry rules so postconditions calling pure helpers over globals are framed.
 	lit = append(lit, t.globalClauses(name)...)
+	// Any escaping closure (even one matching a callback contract `h is Hook`)
+	// may be stored and invoked later as an external entry point, so it must
+	// still obey package-level // @ rule checks.
+	if (t.litEsc[x] != "" || crossing) && len(t.entryRules) > 0 {
+		var litCallees []string
+		litMut := t.stmtsMutateGlobals(x.Body, &litCallees, nil)
+		for _, c := range litCallees {
+			for g := range t.globalMut[c] {
+				litMut[g] = true
+			}
+		}
+		for c := range t.globalCalls[name] {
+			for g := range t.globalMut[c] {
+				litMut[g] = true
+			}
+		}
+		hasCur := false
+		for _, p := range x.Type.Params {
+			if string(p.Name) == "cur" && isRealmType(t.ti.at(p.Type.GetSpan())) {
+				hasCur = true
+				break
+			}
+		}
+		if crossing && firstParamViper != "" {
+			hasCur = true
+		}
+		var pkgVars []string
+		for gv := range t.pkgVarNames {
+			pkgVars = append(pkgVars, string(gv))
+		}
+		slices.Sort(pkgVars)
+		who := t.gnoNames[t.inMethod]
+		if who == "" {
+			who = t.inMethod
+		}
+		for _, r := range t.entryRules {
+			mentioned := t.ruleMentionedGlobals(r.expr)
+			if reWord("cur").MatchString(r.expr) && !hasCur {
+				var written []string
+				for _, g := range pkgVars {
+					if mentioned[g] &&
+						(t.globalWrit[name][g] || t.globalWrite[name][g] || t.globalWrit[name][treeKey(g)] || litMut[g]) {
+						written = append(written, g)
+					}
+				}
+				if len(written) > 0 {
+					t.errorf(x.GetSpan(), "rule %s names cur, but escaping closure in %s writes %s",
+						r.name, who, strings.Join(written, ", "))
+				}
+				continue
+			}
+			sc := &specScope{names: map[string]types.Type{}, renamed: map[string]string{}, pkg: t.ti.pkg}
+			for _, p := range x.Type.Params {
+				if pname := string(p.Name); pname != "" && pname != "_" {
+					if pt := t.ti.at(p.Type.GetSpan()); pt != nil {
+						sc.names[pname] = pt
+					}
+				}
+			}
+			if crossing && firstParamViper != "" {
+				if _, ok := sc.names["cur"]; !ok {
+					sc.names["cur"] = t.ti.at(x.Type.Params[0].Type.GetSpan())
+					sc.renamed["cur"] = firstParamViper
+				}
+			}
+			for _, g := range pkgVars {
+				if !mentioned[g] || t.globals[g] == "" {
+					continue
+				}
+				loc := globalLoc(g)
+				if !holdsAccShare(lit, "requires", loc, "") && !holdsAccShare(lit, "requires", loc, "1/2") {
+					lit = append(lit, "requires acc("+loc+", 1/2)", "ensures  acc("+loc+", 1/2)")
+				}
+			}
+			out := t.specClause("ensures "+r.expr, sc, nil)
+			if strings.TrimSpace(out) == "" {
+				t.errorf(x.GetSpan(), "unsupported in escaping closure: rule %s (`%s`), because it does not translate there", r.name, r.expr)
+				continue
+			}
+			lit = append(lit, out)
+		}
+	}
 	if use, full := t.litLedgerUse(x.Body); use {
 		share := ", wildcard"
 		if full {
@@ -930,7 +1034,7 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	t.rename, t.locals = saveRename, saveLocals
 	t.litOuter = saveLitOuter
 	t.top, t.topEntry = saveTop, saveTopEntry
-	t.refAlias = saveRefAlias
+	t.refAlias, t.refAliasGlobal, t.globalAlias, t.persistRefAlias = saveRefAlias, saveRefAliasGlobal, saveGlobalAlias, savePersistRefAlias
 	t.boxed, t.boxedStruct, t.cellAllocObj = saveBoxed, saveBoxedStruct, saveCellAllocObj
 	t.boxCell, t.boxAlias = saveBoxCell, saveBoxAlias
 	t.boxedArr, t.arrCell, t.arrWhy = saveBoxedArr, saveArrCell, saveArrWhy
@@ -1172,7 +1276,27 @@ func recvName(fd *gnolang.FuncDecl) string {
 	if n := string(fd.Recv.Name); n != "" && n != "_" {
 		return ident(n)
 	}
-	return "recv"
+	used := map[string]bool{}
+	for _, f := range append(append(gnolang.FieldTypeExprs{}, fd.Type.Params...), fd.Type.Results...) {
+		if f.Name != "" && f.Name != "_" {
+			used[ident(string(f.Name))] = true
+		}
+	}
+	if fd.Body != nil {
+		gnolang.Transcribe(&gnolang.BlockStmt{Body: fd.Body}, func(_ []gnolang.Node, _ gnolang.TransField, _ int, n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage == gnolang.TRANS_ENTER {
+				if ne, ok := n.(*gnolang.NameExpr); ok && ne.Name != "" && ne.Name != "_" {
+					used[ident(string(ne.Name))] = true
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
+	cand := "recv"
+	for k := 2; used[cand]; k++ {
+		cand = fmt.Sprintf("recv_%d", k)
+	}
+	return cand
 }
 
 // intPreludeMark is where intPrelude goes once the rows the program uses are known.
@@ -1558,12 +1682,18 @@ func zeroForeignStruct(vd *gnolang.ValueDecl, ti *typeIndex) bool {
 	return isStruct
 }
 
-// crossingLit: x is `func(cur realm, ...)`, which Gno calls only across a
-// realm boundary (cross): every call of it is an entry, as a door back in is.
-func crossingLit(x *gnolang.FuncLitExpr) bool {
+// crossingLit reports whether x is a Gno 0.9 crossing function literal whose
+// first parameter has type `realm` (`func(cur realm, ...)`, `func(_ realm, ...)`,
+// or `func(r realm, ...)`): every call of it is an entry, as a door back in is.
+func (t *translator) crossingLit(x *gnolang.FuncLitExpr) bool {
 	ps := x.Type.Params
-	if len(ps) == 0 || ps[0].Name != "cur" {
+	if len(ps) == 0 || ps[0].Type == nil {
 		return false
+	}
+	if t.ti != nil {
+		if typ := t.ti.at(ps[0].Type.GetSpan()); typ != nil {
+			return isRealmType(typ)
+		}
 	}
 	n, ok := ps[0].Type.(*gnolang.NameExpr)
 	return ok && n.Name == "realm"

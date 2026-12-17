@@ -258,6 +258,7 @@ func (r *T) Get() int { return r.k }
 func TestTypeInvariantBasicFieldMethod(t *testing.T) {
 	src := `package p
 type Addr string
+// @ pure
 func (a Addr) Ok() bool { return a != "" }
 // @ invariant T(r): r.a == "" || r.a.Ok()
 type T struct{ a Addr }

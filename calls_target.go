@@ -14,6 +14,13 @@ import (
 // plain call with the receiver passed first, which is how the receiver is
 // already translated in declarations.
 func (t *translator) callTarget(call *gnolang.CallExpr, pre *[]string, indent string) (string, []string, bool) {
+	// Every call emission path (expression, statement, defer, multi-value
+	// assign, forwarded return, multi-arg inner call) enters through
+	// callTarget, so realm crossing, frozen /p/, and type-pun checks run
+	// uniformly across every call shape.
+	t.checkCurCall(call)
+	t.checkFrozen(call)
+	t.checkPunCut(call)
 	// A caller that emits the call line itself (multi-value assign, return
 	// forwarding) gets the nopanic callee check here, right before that line.
 	own := t.npifAtCall
@@ -35,6 +42,14 @@ func (t *translator) callTarget(call *gnolang.CallExpr, pre *[]string, indent st
 	if ok && t.refuseDynamicFuncArgs(call, name) {
 		return "", nil, false
 	}
+	if ok && t.refusePersistCallArgs(call) {
+		return "", nil, false
+	}
+	if ok {
+		if sel, isSel := call.Func.(*gnolang.SelectorExpr); isSel && t.mvEsc[sel] != "" {
+			t.methodValueEscaped(sel)
+		}
+	}
 	return name, args, ok
 }
 
@@ -43,6 +58,7 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 	var name string
 	var args []string
 	iterGlobal := ""
+	var methodExprValRecv types.Type // (*T).M(p) where M has value receiver T -> deref p with nil check
 
 	switch fn := call.Func.(type) {
 	case *gnolang.NameExpr:
@@ -109,23 +125,49 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			// resolve to the canonical package name when a shipped/ghost contract
 			// is declared under it (matching opaque.go's classifyCall).
 			if n, ok := fn.X.(*gnolang.NameExpr); ok {
-				name = ident(string(n.Name) + "_" + string(fn.Sel))
-				if !t.declared[name] {
-					if obj := t.ti.externFuncAt(fn.GetSpan(), string(fn.Sel)); obj != nil && obj.Pkg() != nil {
-						canon := ident(obj.Pkg().Name() + "_" + string(fn.Sel))
+				aliasName := ident(string(n.Name) + "_" + string(fn.Sel))
+				name = aliasName
+				if obj := t.ti.externFuncAt(fn.GetSpan(), string(fn.Sel)); obj != nil && obj.Pkg() != nil {
+					canon := ident(obj.Pkg().Name() + "_" + string(fn.Sel))
+					if aliasName != canon {
+						// Local import alias (e.g. `errors "gno.land/p/demo/evil/other"`):
+						// resolve to canonical contract if present, and NEVER let the local
+						// alias hijack a contracted declaration owned by another package.
 						if t.declared[canon] && !t.noContract[canon] {
 							name = canon
+						} else if t.declared[aliasName] && !t.noContract[aliasName] {
+							name = canon
 						}
+					} else if t.declared[canon] && !t.noContract[canon] {
+						name = canon
+					}
+					if wantPaths := t.assumePkgPath[name]; len(wantPaths) > 0 && !slices.Contains(wantPaths, obj.Pkg().Path()) {
+						t.errorf(call.GetSpan(), "%s resolves to %q, which conflicts with the contract for %s bound to %q",
+							callText(call.Func), obj.Pkg().Path(), name, strings.Join(wantPaths, " / "))
+						return "", nil, false
+					}
+					if owners := t.assumeObj[name]; len(owners) > 0 && !slices.ContainsFunc(owners, func(o *types.Func) bool {
+						return foreignObjKey(o) == foreignObjKey(obj)
+					}) {
+						t.errorf(call.GetSpan(), "%s resolves to %s (%s), which conflicts with the contract bound to %s",
+							callText(call.Func), t.foreignDisplay(obj), obj.Pkg().Path(), t.foreignDisplay(owners[0]))
+						return "", nil, false
 					}
 				}
 			}
 		} else if t.ti.denotesType(fn.X.GetSpan()) {
-			// A method expression, T.M(recv): the receiver is the first
-			// argument, not a base expression to evaluate.
-			recv := t.typeNameOf(t.ti.at(fn.X.GetSpan()))
+			// A method expression, T.M(recv) or (*T).M(recv): the receiver is
+			// the first argument, not a base expression to evaluate.
+			exprTyp := t.ti.at(fn.X.GetSpan())
+			recv := t.typeNameOf(exprTyp)
 			if m := t.ti.methodOf(fn.GetSpan(), string(fn.Sel)); m != nil {
 				if sig, ok := m.Type().(*types.Signature); ok && sig.Recv() != nil {
 					recv = t.typeNameOf(sig.Recv().Type())
+					// (*T).M(p) calling a value-receiver method (t T) M()
+					// dereferences p before the call (panics if p == nil).
+					if isPointer(exprTyp) && !isPointer(sig.Recv().Type()) {
+						methodExprValRecv = sig.Recv().Type()
+					}
 				}
 			}
 			if recv == "" {
@@ -133,6 +175,20 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 				return "", nil, false
 			}
 			name = methodName(recv, string(fn.Sel))
+			if m := t.ti.methodOf(fn.GetSpan(), string(fn.Sel)); m != nil && m.Pkg() != nil {
+				if wantPaths := t.assumePkgPath[name]; len(wantPaths) > 0 && !slices.Contains(wantPaths, m.Pkg().Path()) {
+					t.errorf(call.GetSpan(), "%s resolves to %q, which conflicts with the contract for %s bound to %q",
+						callText(call.Func), m.Pkg().Path(), name, strings.Join(wantPaths, " / "))
+					return "", nil, false
+				}
+				if owners := t.assumeObj[name]; len(owners) > 0 && !slices.ContainsFunc(owners, func(o *types.Func) bool {
+					return foreignObjKey(o) == foreignObjKey(m)
+				}) {
+					t.errorf(call.GetSpan(), "%s resolves to %s (%s), which conflicts with the contract bound to %s",
+						callText(call.Func), t.foreignDisplay(m), m.Pkg().Path(), t.foreignDisplay(owners[0]))
+					return "", nil, false
+				}
+			}
 		} else {
 			// x.f() where f is a FIELD holding a function, not a method.
 			// Naming it like a method invents one: the call goes to Owner_f,
@@ -144,11 +200,6 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 						var v string
 						name, v = t.slotCall(call, c, pre, indent)
 						args = append(args, v)
-						break
-					}
-					if c, bound := t.callbackOf[string(fn.Sel)]; bound {
-						args = append(args, t.expr(fn, pre, indent))
-						name = c + "_call"
 						break
 					}
 					if sig, ok := nonNil(t.ti.at(fn.GetSpan())).(*types.Signature); ok {
@@ -183,6 +234,20 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 				return "", nil, false
 			}
 			name = methodName(recv, string(fn.Sel))
+			if m := t.ti.methodOf(fn.GetSpan(), string(fn.Sel)); m != nil && m.Pkg() != nil {
+				if wantPaths := t.assumePkgPath[name]; len(wantPaths) > 0 && !slices.Contains(wantPaths, m.Pkg().Path()) {
+					t.errorf(call.GetSpan(), "%s resolves to %q, which conflicts with the contract for %s bound to %q",
+						callText(call.Func), m.Pkg().Path(), name, strings.Join(wantPaths, " / "))
+					return "", nil, false
+				}
+				if owners := t.assumeObj[name]; len(owners) > 0 && !slices.ContainsFunc(owners, func(o *types.Func) bool {
+					return foreignObjKey(o) == foreignObjKey(m)
+				}) {
+					t.errorf(call.GetSpan(), "%s resolves to %s (%s), which conflicts with the contract bound to %s",
+						callText(call.Func), t.foreignDisplay(m), m.Pkg().Path(), t.foreignDisplay(owners[0]))
+					return "", nil, false
+				}
+			}
 			if routed, ok := t.objectsRoute(fn, call, name); !ok {
 				return "", nil, false
 			} else {
@@ -261,10 +326,9 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 					if sig != nil && sig.Recv() != nil {
 						obj = t.objModelAt(sig.Recv().Type())
 					}
-					if sig != nil && sig.Recv() != nil && obj != nil && obj.opaque {
-						// The receiver's fields belong to the other package,
-						// so a value receiver stays the object's Ref: the
-						// call is an opaque stub, not a read of our fields.
+					if sig != nil && sig.Recv() != nil && (obj != nil && obj.opaque || t.assumedRefRecv[name]) {
+						// The receiver's fields belong to the other package (or the
+						// assumed contract declares a Ref receiver), so keep Ref.
 					} else if sig != nil && sig.Recv() != nil && isStructValue(sig.Recv().Type()) &&
 						!(t.frameMode() && isRuntimeRealmType(sig.Recv().Type())) {
 						// A chain/runtime.Realm value is the realm Ref in frame
@@ -368,6 +432,33 @@ func (t *translator) callTargetOnce(call *gnolang.CallExpr, pre *[]string, inden
 			}
 			args = append(args, t.callArg(a, t.paramContract[name][i], t.paramCtx[name][i], iterGlobal, pre, indent))
 			t.litCtxVals = nil
+		}
+	}
+	if methodExprValRecv != nil && argBase < len(args) {
+		var recvArg gnolang.Expr
+		if len(call.Args) > 0 {
+			recvArg = call.Args[0]
+		}
+		if t.nopanicOn() {
+			t.nopanicNilGuard(recvArg, args[argBase], pre, indent)
+		}
+		obj := t.objModelAt(methodExprValRecv)
+		if !(obj != nil && obj.opaque) && !t.assumedRefRecv[name] {
+			if isStructValue(methodExprValRecv) && !(t.frameMode() && isRuntimeRealmType(methodExprValRecv)) {
+				v, ok := t.derefToValue(args[argBase], methodExprValRecv)
+				if !ok {
+					t.errorf(call.GetSpan(), "method expression (*%s) calling value-receiver method needs the struct as a value, which this cannot build", t.typeNameOf(methodExprValRecv))
+					return "", nil, false
+				}
+				args[argBase] = v
+			} else if !types.IsInterface(methodExprValRecv) {
+				field := ptrField(t.viperOf(methodExprValRecv))
+				if field == "" {
+					t.errorf(call.GetSpan(), "method expression with value receiver %s reached through a pointer whose cell this cannot read", t.typeNameOf(methodExprValRecv))
+					return "", nil, false
+				}
+				args[argBase] += "." + field
+			}
 		}
 	}
 	t.ownedAtValueCall(call, args[argBase:], pre, indent)
@@ -952,6 +1043,12 @@ func (t *translator) boxArgs(call *gnolang.CallExpr, args []string) {
 		}
 		if types.IsInterface(want) {
 			args[offset+i] = t.box(args[offset+i], argType(i))
+		} else {
+			sp := call.GetSpan()
+			if i < len(call.Args) {
+				sp = call.Args[i].GetSpan()
+			}
+			args[offset+i] = t.adaptType(sp, want, argType(i), args[offset+i])
 		}
 	}
 }
@@ -982,11 +1079,21 @@ func (t *translator) box(value string, typ types.Type) string {
 		return value // the frame model's realm value is already a Ref
 	}
 	if !isStructValue(typ) {
+		if isUntypedNil(typ) {
+			return value
+		}
 		if op := t.basicBox(typ); op != "" {
 			return fmt.Sprintf("%s(%s)", op, value)
 		}
 		if op := t.arrIfaceBox(typ); op != "" {
 			return fmt.Sprintf("box_%s(%s)", op, value)
+		}
+		if op := t.generalArrBox(typ); op != "" {
+			return fmt.Sprintf("box_%s(%s)", op, value)
+		}
+		if vt := t.viperOf(typ); vt != "" && vt != "Ref" {
+			t.errorf(gnolang.Span{}, "boxing %s into an interface is unsupported", typ)
+			return "null"
 		}
 		return value
 	}
@@ -1010,6 +1117,10 @@ func (t *translator) boxPtr(value string, typ types.Type) string {
 	live := value
 	if g, ok := t.retagBox(typ); ok {
 		live = fmt.Sprintf("gnoRetag(%s, %d)", value, g)
+	}
+	if isSliceType(typ) {
+		t.nilSliceHelper()
+		return fmt.Sprintf("(isNilSlice(%s) ? %s : %s)", value, nb, live)
 	}
 	return fmt.Sprintf("(%s == null ? %s : %s)", value, nb, live)
 }
@@ -1089,13 +1200,20 @@ func (t *translator) basicBox(typ types.Type) string {
 	if d := t.extern["boxnamed "+name]; d != "" && !strings.HasPrefix(d, "// a "+key+" seen") {
 		name = "X" + strings.TrimPrefix(nilBoxName(nilBoxTypeString(typ)), "nilBox_")
 	}
+	tag := t.tagOf(key)
+	if vt != "Flt" && tag > 0 {
+		if t.refEqTags == nil {
+			t.refEqTags = map[int]bool{}
+		}
+		t.refEqTags[tag] = true
+	}
 	if k := "boxnamed " + name; t.extern[k] == "" {
 		t.extern[k] = fmt.Sprintf(`// a %s seen as an interface: injective, and tagged %s alone, not as its underlying type
 domain BoxNamed_%s {
   function boxN_%s(v: %s): Ref
   axiom { forall v: %s :: {boxN_%s(v)} %s(boxN_%s(v)) == v && typeOf(boxN_%s(v)) == %d }
 }
-`, key, key, name, name, vt, vt, name, unbox, name, name, t.tagOf(key))
+`, key, key, name, name, vt, vt, name, unbox, name, name, tag)
 		t.externOrder = append(t.externOrder, k)
 	}
 	return "boxN_" + name
@@ -1146,6 +1264,36 @@ domain Box_%s {
   axiom { forall r: Ref :: {unbox_%s(r)} typeOf(r) == %d ==> |unbox_%s(r)| == %d }
 }
 `, key, name, name, vt, name, vt, vt, name, name, name, name, t.tagOf(key), name, t.tagOf(key), name, arr.Len())
+		t.externOrder = append(t.externOrder, k)
+	}
+	return name
+}
+
+// generalArrBox declares an injective box/unbox bridge for non-float [N]T
+// arrays (N <= 64) stored in an interface so `var a any = [2]int{1, 2}`
+// produces a properly typed Ref rather than a bare Seq[Int].
+func (t *translator) generalArrBox(typ types.Type) string {
+	arr, ok := nonNil(typ).Underlying().(*types.Array)
+	if !ok || hasFloat(typ) || arr.Len() > 64 {
+		return ""
+	}
+	vt, key := t.viperOf(typ), t.tagKey(typ)
+	if !strings.HasPrefix(vt, "Seq[") || key == "" {
+		return ""
+	}
+	name := "arr_" + mangleType(key)
+	if d := t.extern["boxarr "+name]; d != "" && !strings.HasPrefix(d, "// a "+key+" by value") {
+		name = "arrX_" + strings.TrimPrefix(nilBoxName(nilBoxTypeString(typ)), "nilBox_")
+	}
+	if k := "boxarr " + name; t.extern[k] == "" {
+		t.extern[k] = fmt.Sprintf(`// a %s by value, seen as an interface: an injective bridge
+domain Box_%s {
+  function box_%s(v: %s): Ref
+  function unbox_%s(r: Ref): %s
+  axiom { forall v: %s :: {box_%s(v)} unbox_%s(box_%s(v)) == v && typeOf(box_%s(v)) == %d && box_%s(v) != null }
+  axiom { forall r: Ref :: {unbox_%s(r)} typeOf(r) == %d ==> |unbox_%s(r)| == %d }
+}
+`, key, name, name, vt, name, vt, vt, name, name, name, name, t.tagOf(key), name, name, t.tagOf(key), name, arr.Len())
 		t.externOrder = append(t.externOrder, k)
 	}
 	return name

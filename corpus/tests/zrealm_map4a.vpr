@@ -312,7 +312,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // mapDelete_Str_Int models Gno's delete(m, k) on map_Str_Int. A nil map is a no-op; otherwise k
@@ -346,10 +345,8 @@ method main(cur: Ref)
   var top1: Int
   inhale frameOf(cur) == top1
   inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 116, 101, 115, 116) // the crossing entry runs in its own realm
-  inhale rlm(globals().glob_m) == 1 // an own package var
   assert (globals().glob_m != null) ==> rlm(globals().glob_m) == 1 // write check: cannot directly modify readonly tainted object
   mapDelete_Str_Int(globals().glob_m, Seq(98))
-  inhale rlm(globals().glob_m) == 1 // an own package var
   assert rlm(globals().glob_m) == 1 // write check: cannot directly modify readonly tainted object
   globals().glob_m.map_Str_Int := globals().glob_m.map_Str_Int[Seq(98) := 2]
 }

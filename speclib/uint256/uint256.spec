@@ -64,58 +64,58 @@ assume pure func (z *uint256.Uint) Uint64() uint64
   requires acc(U256(z), wildcard)
   ensures  0 <= result && (u256(z) <= 18446744073709551615 ==> result == u256(z))
 
-// Mutating assignment and arithmetic (receiver z distinct from operands x, y).
+// Mutating assignment and arithmetic (guarded when z aliases x or y).
 assume func (z *uint256.Uint) Set(x *uint256.Uint) *uint256.Uint
   requires acc(U256(z)) && acc(U256(x), wildcard)
-  ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && u256(z) == old(u256(x)) && u256(x) == old(u256(x))
+  ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && u256(z) == old(u256(x)) && (z != x ==> u256(x) == old(u256(x)))
 
 assume func (z *uint256.Uint) AddOverflow(x *uint256.Uint, y *uint256.Uint) (*uint256.Uint, bool)
   requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
   ensures  result0 == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
-  ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+  ensures  (z != x ==> u256(x) == old(u256(x))) && (z != y ==> u256(y) == old(u256(y)))
   ensures  result1 == (old(u256(x)) + old(u256(y)) > 115792089237316195423570985008687907853269984665640564039457584007913129639935)
   ensures  !result1 ==> u256(z) == old(u256(x)) + old(u256(y))
 
 assume func (z *uint256.Uint) SubOverflow(x *uint256.Uint, y *uint256.Uint) (*uint256.Uint, bool)
   requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
   ensures  result0 == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
-  ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+  ensures  (z != x ==> u256(x) == old(u256(x))) && (z != y ==> u256(y) == old(u256(y)))
   ensures  result1 == (old(u256(x)) < old(u256(y)))
   ensures  !result1 ==> u256(z) == old(u256(x)) - old(u256(y))
 
 assume func (z *uint256.Uint) MulOverflow(x *uint256.Uint, y *uint256.Uint) (*uint256.Uint, bool)
   requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
   ensures  result0 == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
-  ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+  ensures  (z != x ==> u256(x) == old(u256(x))) && (z != y ==> u256(y) == old(u256(y)))
   ensures  result1 == (old(u256(x)) * old(u256(y)) > 115792089237316195423570985008687907853269984665640564039457584007913129639935)
   ensures  !result1 ==> u256(z) == old(u256(x)) * old(u256(y))
 
 assume func (z *uint256.Uint) Add(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
   requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
   ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
-  ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+  ensures  (z != x ==> u256(x) == old(u256(x))) && (z != y ==> u256(y) == old(u256(y)))
   ensures  old(u256(x)) + old(u256(y)) <= 115792089237316195423570985008687907853269984665640564039457584007913129639935 ==> u256(z) == old(u256(x)) + old(u256(y))
 
 assume func (z *uint256.Uint) Sub(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
   requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
   ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
-  ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+  ensures  (z != x ==> u256(x) == old(u256(x))) && (z != y ==> u256(y) == old(u256(y)))
   ensures  old(u256(x)) >= old(u256(y)) ==> u256(z) == old(u256(x)) - old(u256(y))
 
 assume func (z *uint256.Uint) Mul(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
   requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
   ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
-  ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+  ensures  (z != x ==> u256(x) == old(u256(x))) && (z != y ==> u256(y) == old(u256(y)))
   ensures  old(u256(x)) * old(u256(y)) <= 115792089237316195423570985008687907853269984665640564039457584007913129639935 ==> u256(z) == old(u256(x)) * old(u256(y))
 
 assume func (z *uint256.Uint) Div(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
   requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
   ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
-  ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+  ensures  (z != x ==> u256(x) == old(u256(x))) && (z != y ==> u256(y) == old(u256(y)))
   ensures  (old(u256(y)) == 0 ==> u256(z) == 0) && (old(u256(y)) > 0 ==> u256(z) == old(u256(x)) / old(u256(y)))
 
 assume func (z *uint256.Uint) Mod(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
   requires acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
   ensures  result == z && acc(U256(z)) && acc(U256(x), wildcard) && acc(U256(y), wildcard)
-  ensures  u256(x) == old(u256(x)) && u256(y) == old(u256(y))
+  ensures  (z != x ==> u256(x) == old(u256(x))) && (z != y ==> u256(y) == old(u256(y)))
   ensures  (old(u256(y)) == 0 ==> u256(z) == 0) && (old(u256(y)) > 0 ==> u256(z) == old(u256(x)) % old(u256(y)))

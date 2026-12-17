@@ -64,7 +64,7 @@ func TestSugarRows(t *testing.T) {
 	for _, r := range rows {
 		body := " {}\n"
 		emit := func(clause string) string {
-			out, refused := translateSrc(t, head+"// @ requires "+clause+"\nfunc "+r.sig+body)
+			out, refused := translateSrc(t, head+"// @ ensures "+clause+"\nfunc "+r.sig+body)
 			if len(refused) > 0 {
 				t.Fatalf("%s: refused: %v", clause, refused)
 			}

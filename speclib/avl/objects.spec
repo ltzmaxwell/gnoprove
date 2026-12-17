@@ -126,7 +126,7 @@ assume func (t *avl.Tree) Iterate(start string, end string, cb avl.IterCbFn) boo
   ensures  acc(TreeOf_T(t), 1/2)
   ensures  size(t) == old(size(t))
   ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
-  ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+  ensures  forall k string :: {obj(t, k)} has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))
 
 assume func (t *avl.Tree) ReverseIterate(start string, end string, cb avl.IterCbFn) bool
   requires acc(TreeOf_T(t), 1/2)
@@ -134,7 +134,7 @@ assume func (t *avl.Tree) ReverseIterate(start string, end string, cb avl.IterCb
   ensures  acc(TreeOf_T(t), 1/2)
   ensures  size(t) == old(size(t))
   ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
-  ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+  ensures  forall k string :: {obj(t, k)} has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))
 
 assume func (t *avl.Tree) IterateByOffset(offset int, count int, cb avl.IterCbFn) bool
   requires acc(TreeOf_T(t), 1/2)
@@ -142,7 +142,7 @@ assume func (t *avl.Tree) IterateByOffset(offset int, count int, cb avl.IterCbFn
   ensures  acc(TreeOf_T(t), 1/2)
   ensures  size(t) == old(size(t))
   ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
-  ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+  ensures  forall k string :: {obj(t, k)} has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))
 
 assume func (t *avl.Tree) ReverseIterateByOffset(offset int, count int, cb avl.IterCbFn) bool
   requires acc(TreeOf_T(t), 1/2)
@@ -150,4 +150,4 @@ assume func (t *avl.Tree) ReverseIterateByOffset(offset int, count int, cb avl.I
   ensures  acc(TreeOf_T(t), 1/2)
   ensures  size(t) == old(size(t))
   ensures  forall k string :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))
-  ensures  forall k string :: {obj(t, k)} has(t, k) ==> obj(t, k) != nil && keyOf(t, obj(t, k)) == k
+  ensures  forall k string :: {obj(t, k)} has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))

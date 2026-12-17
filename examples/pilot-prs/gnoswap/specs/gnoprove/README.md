@@ -18,11 +18,12 @@ contradiction/unreachability):
   - `RegisterRole` rejects empty/whitespace names and duplicates, binds the trimmed name to `addr`, preserves every other role, and never modifies ownable state.
   - `UpdateRoleAddress` rejects empty names, missing roles, and empty/invalid addresses, updates only the target role, and never modifies ownable state.
   - `RemoveRole` **never removes a reserved system role** (`admin`, `devops`, `community_pool`, `governance`, `gov_staker`, `xgns`, `pool`, `position`, `router`, `staker`, `emission`, `launchpad`, `protocol_fee`), deletes non-system roles on success, and never modifies ownable state.
-  - `IsAuthorized`, `GetRoleAddress`, and `GetAllRoleAddresses` agree with the stored role map.
+  - `IsAuthorized` and `GetRoleAddress` agree exactly with the stored role map; `GetAllRoleAddresses` currently proves non-nil map ownership and read framing only.
 
 ## What is NOT proved (trust boundary)
 
 - Standard `gnoprove` TCB limits apply (gas, persistence, termination without `decreases`, shipped stdlib `std/strings` premise tested on GnoVM, Viper/Silicon + Z3, pinned Docker image digest). See gnoprove's [Trust Statement](https://github.com/ltzmaxwell/gnoprove/blob/main/docs/trust.md) and [Security Policy](https://github.com/ltzmaxwell/gnoprove/blob/main/SECURITY.md).
+- `GetAllRoleAddresses` proves non-nil map ownership and read framing only — not element-by-element map equality with `rb.roles` (returning an empty map still verifies).
 - `Ownable2Step.IsOwner(address(""))` returns `true` after `DropOwnershipBy` (since `owner` is cleared to `""`); this spec matches the current implementation rather than forbidding zero-address callers.
 
 ## Run locally

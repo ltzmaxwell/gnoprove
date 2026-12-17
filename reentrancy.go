@@ -361,7 +361,7 @@ func accLocation(term string) string {
 func (t *translator) reachableFromOutside(methods map[string]reentrantFn) map[string]bool {
 	out := map[string]bool{}
 	for name, f := range methods {
-		if !t.isEntry(name) && t.litDoors[name] == "" {
+		if !t.isEntry(name) && t.litDoors[name] == "" && !t.escapes[name] {
 			continue
 		}
 		// A refused entry still runs on chain: what it may touch comes from
@@ -402,11 +402,20 @@ func (t *translator) isInitOnlyGlobal(g string) bool {
 		if !ws[g] {
 			continue
 		}
-		if m != "init" && !strings.HasPrefix(m, "init_") {
+		if !t.isInitMethodName(m) {
 			return false
 		}
 	}
 	return true
+}
+
+// isInitMethodName reports whether Viper method name m was emitted from a real
+// Go `func init()` declaration (never a user type/func named `init_*`).
+func (t *translator) isInitMethodName(m string) bool {
+	if t.initMethodSet != nil {
+		return t.initMethodSet[m]
+	}
+	return m == "init"
 }
 
 var rePredHead = regexp.MustCompile(`(?m)^predicate (\w+)\(`)
@@ -501,6 +510,7 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 	// reader and a false proof.
 	var guardErrs []string
 	kept := map[string]map[string]bool{} // method -> locations its latch protects
+	latchedGuards := map[string][]string{}
 	for _, l := range t.latchChecks(methods, outside, preds) {
 		if !l.upheld() {
 			guardErrs = append(guardErrs, fmt.Sprintf(
@@ -514,7 +524,13 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			for _, loc := range l.protects {
 				kept[name][loc] = true
 			}
+			if !slices.Contains(latchedGuards[name], l.guard) {
+				latchedGuards[name] = append(latchedGuards[name], l.guard)
+			}
 		}
+	}
+	for name := range latchedGuards {
+		sort.Strings(latchedGuards[name])
 	}
 
 	out := map[string][]string{}
@@ -538,11 +554,18 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			if kept[name][loc] || t.immutableSliceHeader(loc) || t.immutableStructField(loc) {
 				continue
 			}
+			hit := false
 			for _, k := range locKeys(loc, preds, map[string]bool{}) {
 				if keys[k] {
-					reach = append(reach, emitHeld(h, loc))
+					hit = true
 					break
 				}
+			}
+			if !hit && t.externallyWritableStructLoc(loc) {
+				hit = true
+			}
+			if hit {
+				reach = append(reach, emitHeld(h, loc))
 			}
 		}
 		// what left the realm with a /p/ or unnamed type: any holder writes it
@@ -571,8 +594,23 @@ func (t *translator) reentrantState(vpr string) (map[string][]string, []string) 
 			}
 		}
 	}
+	if len(keys) > 0 {
+		ks := make([]string, 0, len(keys))
+		for k := range keys {
+			ks = append(ks, k)
+		}
+		sort.Strings(ks)
+		out[reentryKeysKey] = ks
+	}
+	for name, gs := range latchedGuards {
+		out[latchKey(name)] = gs
+	}
 	return out, guardErrs
 }
+
+const reentryKeysKey = "\x00rkeys"
+
+func latchKey(method string) string { return "\x00latch " + method }
 
 func shareKey(method, loc string) string { return "\x00share " + method + " " + loc }
 
@@ -669,6 +707,9 @@ func (t *translator) scanStructFieldWrites(files []*gnolang.FileNode, tis []*typ
 	if t.writtenFields == nil {
 		t.writtenFields = map[string]bool{}
 	}
+	if t.writtenShapes == nil {
+		t.writtenShapes = map[string]bool{}
+	}
 	for i, fn := range files {
 		if i >= len(tis) || tis[i] == nil || tis[i].pkg == nil {
 			continue
@@ -683,12 +724,16 @@ func (t *translator) scanStructFieldWrites(files []*gnolang.FileNode, tis []*typ
 			if p, ok := typ.Underlying().(*types.Pointer); ok {
 				typ = p.Elem()
 			}
-			named, ok := types.Unalias(typ).(*types.Named)
-			if !ok || named.Obj().Pkg() != ti.pkg {
+			st, ok := typ.Underlying().(*types.Struct)
+			if !ok {
 				return
 			}
-			st, ok := named.Underlying().(*types.Struct)
-			if !ok {
+			shape := identityTypeString(st)
+			for j := 0; j < st.NumFields(); j++ {
+				t.writtenShapes[shape+"\x00"+st.Field(j).Name()] = true
+			}
+			named, ok := types.Unalias(typ).(*types.Named)
+			if !ok || named.Obj().Pkg() != ti.pkg {
 				return
 			}
 			key := t.heapOwner(t.structKeyOf(named))
@@ -707,6 +752,9 @@ func (t *translator) scanStructFieldWrites(files []*gnolang.FileNode, tis []*typ
 				if base := ti.at(sel.X.GetSpan()); base != nil {
 					if p, ok := base.Underlying().(*types.Pointer); ok {
 						base = p.Elem()
+					}
+					if st, ok := base.Underlying().(*types.Struct); ok {
+						t.writtenShapes[identityTypeString(st)+"\x00"+string(sel.Sel)] = true
 					}
 					if named, ok := types.Unalias(base).(*types.Named); ok && named.Obj().Pkg() == ti.pkg {
 						if key := t.heapOwner(t.structKeyOf(named)); key != "" {
@@ -754,12 +802,187 @@ func (t *translator) scanStructFieldWrites(files []*gnolang.FileNode, tis []*typ
 	}
 }
 
+// externallyAddressableStruct reports whether external callers can obtain a
+// typed pointer `*name` (or construct `pkg.Name{}`) and overwrite the whole
+// struct via `*b = pkg.Name{}` or `*b1 = *b2`, mutating even unexported fields.
+func (t *translator) externallyAddressableStruct(name string) bool {
+	if name == "" || token.IsExported(name) {
+		return true
+	}
+	if t.ti == nil || t.ti.pkg == nil {
+		return true
+	}
+	target, ok := t.ti.pkg.Scope().Lookup(name).(*types.TypeName)
+	if !ok {
+		return true
+	}
+	var exposes func(typ types.Type, seen map[types.Type]bool) bool
+	exposes = func(typ types.Type, seen map[types.Type]bool) bool {
+		if typ == nil {
+			return false
+		}
+		typ = types.Unalias(typ)
+		if seen[typ] {
+			return false
+		}
+		seen[typ] = true
+		switch u := typ.(type) {
+		case *types.Pointer:
+			if n, ok := types.Unalias(u.Elem()).(*types.Named); ok && n.Obj() == target {
+				return true
+			}
+			return exposes(u.Elem(), seen)
+		case *types.Slice:
+			return exposes(u.Elem(), seen)
+		case *types.Array:
+			return exposes(u.Elem(), seen)
+		case *types.Chan:
+			return exposes(u.Elem(), seen)
+		case *types.Map:
+			return exposes(u.Key(), seen) || exposes(u.Elem(), seen)
+		case *types.Signature:
+			for i := 0; i < u.Params().Len(); i++ {
+				if exposes(u.Params().At(i).Type(), seen) {
+					return true
+				}
+			}
+			for i := 0; i < u.Results().Len(); i++ {
+				if exposes(u.Results().At(i).Type(), seen) {
+					return true
+				}
+			}
+			return false
+		case *types.Struct:
+			for i := 0; i < u.NumFields(); i++ {
+				if f := u.Field(i); f.Exported() && exposes(f.Type(), seen) {
+					return true
+				}
+			}
+			return false
+		case *types.Interface:
+			for i := 0; i < u.NumMethods(); i++ {
+				if m := u.Method(i); m.Exported() && exposes(m.Type(), seen) {
+					return true
+				}
+			}
+			return false
+		case *types.Named:
+			// Once an unexported named type is exposed (e.g. returned by an
+			// exported function `GetMid() midUnexported`), external code holds
+			// a value of it and can still reach any exported field or exported
+			// method on it.
+			if exposes(u.Underlying(), seen) {
+				return true
+			}
+			for _, ms := range []*types.MethodSet{types.NewMethodSet(u), types.NewMethodSet(types.NewPointer(u))} {
+				for i := 0; i < ms.Len(); i++ {
+					m := ms.At(i).Obj()
+					if m.Exported() && exposes(m.Type(), seen) {
+						return true
+					}
+				}
+			}
+			return false
+		}
+		return false
+	}
+	scope := t.ti.pkg.Scope()
+	for _, sym := range scope.Names() {
+		if !token.IsExported(sym) {
+			continue
+		}
+		obj := scope.Lookup(sym)
+		switch o := obj.(type) {
+		case *types.Var:
+			if exposes(o.Type(), map[types.Type]bool{}) {
+				return true
+			}
+		case *types.Func:
+			if exposes(o.Type(), map[types.Type]bool{}) {
+				return true
+			}
+		case *types.TypeName:
+			if o.IsAlias() {
+				if n, ok := types.Unalias(o.Type()).(*types.Named); ok && n.Obj() == target {
+					return true
+				}
+			}
+			if exposes(o.Type(), map[types.Type]bool{}) {
+				return true
+			}
+			for _, ms := range []*types.MethodSet{types.NewMethodSet(o.Type()), types.NewMethodSet(types.NewPointer(o.Type()))} {
+				for i := 0; i < ms.Len(); i++ {
+					m := ms.At(i).Obj()
+					if m.Exported() && exposes(m.Type(), map[types.Type]bool{}) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+// externallyWritableStructField reports whether external code can mutate
+// fieldName on a heap object of struct type elemTyp without calling an
+// exported method of this package (either because the field is exported, the
+// struct is anonymous/imported, or the struct can be whole-overwritten externally).
+func (t *translator) externallyWritableStructField(elemTyp types.Type, fieldName string) bool {
+	if token.IsExported(fieldName) || elemTyp == nil {
+		return true
+	}
+	u := types.Unalias(elemTyp)
+	n, ok := u.(*types.Named)
+	if !ok {
+		return true // anonymous struct: constructible externally
+	}
+	if n.Obj() == nil || !t.isLocalPkg(n.Obj().Pkg()) {
+		return true // imported struct: external package can write its fields
+	}
+	return t.externallyAddressableStruct(n.Obj().Name())
+}
+
+// externallyWritableStructLoc reports whether a Viper field location `x.Owner_f`
+// names a field of a struct that external code can overwrite directly.
+func (t *translator) externallyWritableStructLoc(loc string) bool {
+	if strings.Contains(loc, "(") && !strings.HasPrefix(loc, "globals()") {
+		return false
+	}
+	dot := strings.LastIndex(loc, ".")
+	if dot < 0 {
+		return false
+	}
+	seg := loc[dot+1:]
+	if strings.HasPrefix(seg, "glob_") || strings.HasPrefix(seg, "ptr_") ||
+		strings.HasPrefix(seg, "elem_") || strings.HasPrefix(seg, "map_") ||
+		strings.HasPrefix(seg, "slice_") {
+		return false
+	}
+	for k, fs := range t.fields {
+		for _, f := range fs {
+			if k+"_"+f.name != seg {
+				continue
+			}
+			if token.IsExported(f.name) {
+				return true
+			}
+			if t.ti != nil && t.ti.pkg != nil {
+				if obj, ok := t.ti.pkg.Scope().Lookup(k).(*types.TypeName); ok {
+					return t.externallyAddressableStruct(obj.Name())
+				}
+			}
+			return true
+		}
+	}
+	return false
+}
+
 // immutableStructField reports whether loc is an unexported, never-written,
-// never-addressed scalar/pointer field of a struct declared in this package.
-// Because no other package can access an unexported field and no statement in
-// this fully translated package writes or addresses it after construction,
-// re-entry cannot change its value. An outsider who owns the object still can,
-// so it must be one only this package holds (see outsidersHold).
+// never-addressed scalar/pointer field of an unexported, externally
+// unaddressable struct declared in this package. No other package can access an
+// unexported field or overwrite the struct whole (`*b = T{}`), and nothing here
+// writes or addresses the field after construction. An outsider who owns the
+// object still can, so it must be one only this package holds (outsidersHold).
 func (t *translator) immutableStructField(loc string) bool {
 	if t.pkgRefused || len(t.errs) > 0 || t.sibFuncs || t.ti == nil || t.ti.pkg == nil || t.writtenFields == nil {
 		return false
@@ -785,12 +1008,20 @@ func (t *translator) immutableStructField(loc string) bool {
 		if !ok {
 			continue
 		}
-		if _, ok := obj.Type().Underlying().(*types.Struct); !ok {
+		st, ok := obj.Type().Underlying().(*types.Struct)
+		if !ok {
 			continue
 		}
+		shape := identityTypeString(st)
 		for _, f := range fs {
 			if k+"_"+f.name != seg {
 				continue
+			}
+			if t.externallyAddressableStruct(k) {
+				return false
+			}
+			if t.writtenShapes[shape+"\x00"+f.name] {
+				return false
 			}
 			if token.IsExported(f.name) || f.goTyp == nil {
 				return false
@@ -851,7 +1082,7 @@ func (t *translator) havocGlobals(pre *[]string, indent string) {
 // havocReachable is emitted after a dynamic call: the callee may have
 // re-entered through an exported function and changed anything that
 // function can reach, so the model stops knowing those values.
-func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]string, indent string, caps map[string]string) {
+func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]string, indent string, caps map[string]string, opaque bool) {
 	if !t.dynamic[callee] {
 		return
 	}
@@ -914,11 +1145,343 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 		}
 		sort.Strings(locs)
 	}
+	if !opaque {
+		rkSet := map[string]bool{}
+		for _, k := range t.reentrantHavoc[reentryKeysKey] {
+			rkSet[k] = true
+		}
+		// Non-private locals (e.g. `a := &A{x: 1}; held = a; sort.Sort(d)` or
+		// `b := &Box{secret: 42}; Exported = b; cb()`) hold freshly allocated
+		// permissions absent from the method's requires, so reentrantState's
+		// contract scan does not see them. Walk every non-private local
+		// (including addressed cells and closure-allocated locals) recursively
+		// through struct pointers, primitive pointers, slices, and maps to
+		// havoc any reachable non-immutable heap location -- including direct
+		// external writes (`*b = pkg.Box{}`, `b.Val = ...`, `*p = ...`,
+		// `s[i] = ...`, `m[k] = ...`) even when rkSet has no entry for them.
+		shapeKeyReachable := func(st *types.Struct, fieldName string) bool {
+			if st == nil {
+				return false
+			}
+			sh := identityTypeString(st)
+			for owner, sf := range t.fieldShapes {
+				if sf.shape == sh && rkSet["field "+owner+"_"+fieldName] {
+					return true
+				}
+			}
+			return false
+		}
+		addLoc := func(loc string) {
+			if loc != "" && !t.immutableStructField(loc) && !slices.Contains(locs, loc) {
+				locs = append(locs, loc)
+			}
+		}
+		addWide := func(fk string) {
+			if fk == "" || t.immutableStructField("x."+fk) {
+				return
+			}
+			if t.widePending == nil {
+				t.widePending = map[string]bool{}
+			}
+			t.widePending[fk] = true
+		}
+		var markWideType func(typ types.Type, wseen map[string]bool)
+		markWideType = func(typ types.Type, wseen map[string]bool) {
+			if typ == nil {
+				return
+			}
+			u := types.Unalias(typ)
+			switch uu := u.Underlying().(type) {
+			case *types.Pointer:
+				if st, ok := uu.Elem().Underlying().(*types.Struct); ok {
+					owner := t.heapOwner(t.structKeyOf(uu.Elem()))
+					if owner == "" || wseen[owner] {
+						return
+					}
+					wseen[owner] = true
+					for idx, f := range t.fields[owner] {
+						fk := owner + "_" + f.name
+						if !t.immutableStructField("x."+fk) &&
+							(rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name)) {
+							t.heapFieldsFor(owner, st, noSpan)
+							addWide(fk)
+						}
+						ftyp := f.goTyp
+						if idx < st.NumFields() && st.Field(idx).Type() != nil {
+							ftyp = st.Field(idx).Type()
+						}
+						markWideType(ftyp, wseen)
+					}
+					return
+				}
+				if vt := t.viperOf(uu.Elem()); vt != "" {
+					if pf := ptrField(vt); pf != "" && t.cellFields[pf] != "" {
+						addWide(pf)
+					}
+				}
+				markWideType(uu.Elem(), wseen)
+			case *types.Struct:
+				for i := 0; i < uu.NumFields(); i++ {
+					if isRefCarrying(uu.Field(i).Type()) {
+						markWideType(uu.Field(i).Type(), wseen)
+					}
+				}
+			case *types.Array:
+				if isRefCarrying(uu.Elem()) {
+					markWideType(uu.Elem(), wseen)
+				}
+			case *types.Slice:
+				if ef := t.sliceElem(u); ef != "" && t.elemFields[ef] != "" {
+					addWide(ef)
+				}
+				if isRefCarrying(uu.Elem()) {
+					markWideType(uu.Elem(), wseen)
+				}
+			case *types.Map:
+				if mf := t.mapField(u); mf != "" && t.mapFields[mf] != "" {
+					addWide(mf)
+				}
+				if isRefCarrying(uu.Elem()) {
+					markWideType(uu.Elem(), wseen)
+				}
+			case *types.Interface:
+				for _, owner := range slices.Sorted(maps.Keys(t.fields)) {
+					stTyp := t.structType[owner]
+					if !uu.Empty() && stTyp != nil &&
+						!types.Implements(stTyp, uu) && !types.Implements(types.NewPointer(stTyp), uu) {
+						continue
+					}
+					var st *types.Struct
+					if stTyp != nil {
+						st, _ = stTyp.Underlying().(*types.Struct)
+					}
+					for _, f := range t.fields[owner] {
+						fk := owner + "_" + f.name
+						if !t.immutableStructField("x."+fk) &&
+							(rkSet["field "+fk] || shapeKeyReachable(st, f.name) || (stTyp != nil && t.externallyWritableStructField(stTyp, f.name))) {
+							if st != nil {
+								t.heapFieldsFor(owner, st, noSpan)
+							}
+							addWide(fk)
+						}
+					}
+					if stTyp != nil {
+						markWideType(types.NewPointer(stTyp), wseen)
+					}
+				}
+				if uu.Empty() {
+					for _, mf := range t.mapOrder {
+						addWide(mf)
+					}
+					for _, cf := range t.cellOrder {
+						if strings.HasPrefix(cf, "ptr_") {
+							addWide(cf)
+						}
+					}
+					for _, ef := range t.elemOrder {
+						addWide(ef)
+					}
+				}
+			}
+		}
+		var walkLocalHeap func(expr string, typ types.Type, depth int, seen map[string]bool)
+		walkLocalHeap = func(expr string, typ types.Type, depth int, seen map[string]bool) {
+			if typ == nil {
+				return
+			}
+			if depth > 32 {
+				t.errorf(t.havocSpan, "re-entry across deeply nested local heap value (>32 levels) is unsupported")
+				return
+			}
+			u := types.Unalias(typ)
+			switch uu := u.Underlying().(type) {
+			case *types.Pointer:
+				if st, ok := uu.Elem().Underlying().(*types.Struct); ok {
+					owner := t.heapOwner(t.structKeyOf(uu.Elem()))
+					if owner == "" {
+						return
+					}
+					if seen[owner] {
+						// Self-referential struct (e.g. `node.next *node`): havoc every
+						// mutable field of this owner type-wide so arbitrary depths
+						// (`a.next.V`, `a.next.next.V`, ...) cannot keep stale facts.
+						markWideType(uu, map[string]bool{})
+						return
+					}
+					seen[owner] = true
+					defer delete(seen, owner)
+					for idx, f := range t.fields[owner] {
+						fk := owner + "_" + f.name
+						loc := expr + "." + fk
+						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name) {
+							t.heapFieldsFor(owner, st, noSpan)
+							addLoc(loc)
+						}
+						ftyp := f.goTyp
+						if idx < st.NumFields() && st.Field(idx).Type() != nil {
+							ftyp = st.Field(idx).Type()
+						}
+						if ftyp != nil {
+							walkLocalHeap(loc, ftyp, depth+1, seen)
+						}
+					}
+					return
+				}
+				if vt := t.viperOf(uu.Elem()); vt != "" {
+					pf := ptrField(vt)
+					loc := expr + "." + pf
+					if pf != "" {
+						addLoc(loc)
+					}
+					if _, isPtr := uu.Elem().Underlying().(*types.Pointer); isPtr {
+						walkLocalHeap(loc, uu.Elem(), depth+1, seen)
+					} else if isSliceType(uu.Elem()) || isMapType(uu.Elem()) {
+						walkLocalHeap(loc, uu.Elem(), depth+1, seen)
+					} else if _, isIf := uu.Elem().Underlying().(*types.Interface); isIf {
+						walkLocalHeap(loc, uu.Elem(), depth+1, seen)
+					}
+				}
+			case *types.Struct:
+				// Value struct (ADT `Owner_v`): project each reference-carrying
+				// field through its ADT destructor and recurse into reachable heap.
+				key := ""
+				if vt := t.types[expr]; strings.HasSuffix(vt, "_v") {
+					key = strings.TrimSuffix(vt, "_v")
+				}
+				if key == "" {
+					if dot := strings.LastIndex(expr, "."); dot >= 0 {
+						if vt := t.types[expr[dot+1:]]; strings.HasSuffix(vt, "_v") {
+							key = strings.TrimSuffix(vt, "_v")
+						}
+					}
+				}
+				if key == "" {
+					if adt := t.adtFor(u); strings.HasSuffix(adt, "_v") {
+						key = strings.TrimSuffix(adt, "_v")
+					}
+				}
+				if key == "" {
+					return
+				}
+				for i := 0; i < uu.NumFields(); i++ {
+					fld := uu.Field(i)
+					if !isRefCarrying(fld.Type()) {
+						continue
+					}
+					proj := expr + "." + destructor(key, fld.Name())
+					walkLocalHeap(proj, fld.Type(), depth+1, seen)
+				}
+			case *types.Array:
+				// Fixed-size array (`Seq[T]`): recurse into elements when they carry
+				// references (e.g. `[1]*Box`, `[2]Wrap`).
+				if !isRefCarrying(uu.Elem()) {
+					return
+				}
+				n := uu.Len()
+				if n <= 16 {
+					for i := int64(0); i < n; i++ {
+						walkLocalHeap(fmt.Sprintf("%s[%d]", expr, i), uu.Elem(), depth+1, seen)
+					}
+				} else {
+					t.errorf(t.havocSpan, "re-entry across a local array of %d reference-carrying elements is unsupported", n)
+				}
+			case *types.Slice:
+				if ef := t.sliceElem(u); ef != "" {
+					if q := t.sliceArgElem(expr, u, true); q != "" {
+						// Guard nested slice bases (e.g. `w.Wrap_s` or `s_c.ptr_Ref`)
+						// so the else-arm exhale is well-formed when the parent is null
+						// or unframed.
+						if strings.Contains(expr, ".") {
+							parts := splitTopDot(expr)
+							var conds []string
+							seenC := map[string]bool{}
+							guardLocExpr(expr, isHeapFieldAccess(expr), false, &conds, seenC)
+							if len(conds) > 0 && len(parts) > 0 {
+								inner := strings.TrimPrefix(q, quantPrefix)
+								q = quantPrefix + "(" + strings.Join(conds, " && ") + " ==> " + inner + ")"
+							}
+						}
+						if !slices.Contains(locs, q) {
+							locs = append(locs, q)
+						}
+					}
+				}
+				if isRefCarrying(uu.Elem()) {
+					markWideType(uu.Elem(), map[string]bool{})
+				}
+			case *types.Map:
+				if mf := t.mapField(u); mf != "" {
+					addLoc(expr + "." + mf)
+				}
+				if isRefCarrying(uu.Elem()) {
+					markWideType(uu.Elem(), map[string]bool{})
+				}
+			case *types.Interface:
+				markWideType(uu, map[string]bool{})
+			}
+		}
+		for _, n := range slices.Sorted(maps.Keys(t.localGo)) {
+			if objs := t.localObj[n]; len(objs) > 0 {
+				allPriv := true
+				for _, o := range objs {
+					if !t.private[o] {
+						allPriv = false
+						break
+					}
+				}
+				if allPriv {
+					continue
+				}
+			}
+			if key, ok := t.boxedStruct[n]; ok {
+				base := t.cellName(n)
+				if loc, ok := t.boxCell[n]; ok {
+					base = loc
+				}
+				if st := t.structType[key]; st != nil && (t.locals[base] || strings.Contains(base, ".")) {
+					walkLocalHeap(base, types.NewPointer(st), 0, map[string]bool{})
+				}
+				continue
+			}
+			if pf, ok := t.boxed[n]; ok {
+				cell := t.cellName(n)
+				if t.locals[cell] {
+					cellLoc := cell + "." + pf
+					addLoc(cellLoc)
+					for _, typ := range t.localGo[n] {
+						walkLocalHeap(cellLoc, typ, 0, map[string]bool{})
+					}
+				}
+				continue
+			}
+			v := ident(n)
+			if r, ok := t.rename[n]; ok {
+				v = r
+			}
+			if !t.locals[v] {
+				continue
+			}
+			for _, typ := range t.localGo[n] {
+				if !isRefCarrying(typ) {
+					continue
+				}
+				walkLocalHeap(v, typ, 0, map[string]bool{})
+			}
+		}
+	}
 	// What the invariant grants is given back by invAfter's inhale of it;
 	// taking it back here as well would hold it twice, a contradiction.
 	why := "a call through an interface can re-enter and change this"
 	if t.assumedSib[orig] {
 		why = "an assumed same-package call may write any global"
+	}
+	if !opaque && len(t.widePending) > 0 {
+		if t.loopQuant > 0 {
+			t.widePending = nil
+			t.errorf(t.havocSpan, "an opaque call inside a loop with a quantified invariant: this is unsupported")
+		} else {
+			t.emitWideForget(pre, indent, why)
+		}
 	}
 	t.havocLocList(locs, covered, pre, indent, why)
 }
@@ -1057,7 +1620,7 @@ func (t *translator) havocLocList(locs []string, covered map[string]bool, pre *[
 		}
 		_ = quantIn
 	}()
-	if nestedLocs(locs) {
+	if nestedLocs(locs) || hasADTOrIndexLoc(locs) {
 		t.havocNested(locs, arrLen, covered, pre, indent, why)
 		return
 	}
@@ -1131,13 +1694,29 @@ func (t *translator) freezeQuant(pre *[]string, indent, term string) (snap, ex, 
 	n := t.freshNamed("opqh", "Int")
 	c := t.freshNamed("opqh", "Int")
 	g = t.freshNamed("opqg", "Bool")
+	baseGuard := base + " != null"
+	if strings.Contains(base, ".") {
+		parts := strings.Split(base, ".")
+		var conds []string
+		cur := parts[0]
+		if cur != "globals()" {
+			conds = append(conds, cur+" != null")
+		}
+		for i := 1; i < len(parts); i++ {
+			next := cur + "." + parts[i]
+			conds = append(conds, "perm("+next+") > none")
+			conds = append(conds, next+" != null")
+			cur = next
+		}
+		baseGuard = strings.Join(conds, " && ")
+	}
 	*pre = append(*pre,
 		indent+"var "+a+": Ref",
 		indent+"var "+o+": Int",
 		indent+"var "+n+": Int",
 		indent+"var "+c+": Int",
 		indent+"var "+g+": Bool",
-		indent+"if ("+base+" != null) {",
+		indent+"if ("+baseGuard+") {",
 		indent+"  if (perm("+base+".slice_arr) > none && perm("+base+".slice_off) > none && perm("+base+".slice_len) > none && perm("+base+".slice_cap) > none) {",
 		indent+"    "+g+" := true",
 		indent+"    "+a+" := "+base+".slice_arr",
@@ -1382,6 +1961,231 @@ func nestedLocs(locs []string) bool {
 // read while all are held, the deepest is given up first, and each is
 // taken back outermost first, so x.f.g is the field of x.f's new value.
 // One whose parent is not held is not even read: x.f could not be.
+func hasADTOrIndexLoc(locs []string) bool {
+	for _, l := range locs {
+		if strings.Contains(l, "[") || strings.Contains(l, "_v_") {
+			return true
+		}
+	}
+	return false
+}
+
+// splitTopDot splits s on '.' at parenthesis/bracket depth 0.
+func splitTopDot(s string) []string {
+	var parts []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			if depth > 0 {
+				depth--
+			}
+		case '.':
+			if depth == 0 {
+				parts = append(parts, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	parts = append(parts, s[start:])
+	return parts
+}
+
+// splitTopComma splits s on ',' at parenthesis/bracket depth 0.
+func splitTopComma(s string) []string {
+	var parts []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				parts = append(parts, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	parts = append(parts, strings.TrimSpace(s[start:]))
+	return parts
+}
+
+// parseIndexedSeg splits `head[i][j]` into head and top-level index strings.
+func parseIndexedSeg(seg string) (string, []string) {
+	first := -1
+	pdepth := 0
+	for i := 0; i < len(seg); i++ {
+		switch seg[i] {
+		case '(':
+			pdepth++
+		case ')':
+			if pdepth > 0 {
+				pdepth--
+			}
+		case '[':
+			if pdepth == 0 {
+				first = i
+			}
+		}
+		if first >= 0 {
+			break
+		}
+	}
+	if first < 0 || !strings.HasSuffix(seg, "]") {
+		return seg, nil
+	}
+	head := seg[:first]
+	var idxs []string
+	i := first
+	for i < len(seg) && seg[i] == '[' {
+		depth := 0
+		end := -1
+		for j := i; j < len(seg); j++ {
+			switch seg[j] {
+			case '[', '(':
+				depth++
+			case ']', ')':
+				depth--
+				if depth == 0 && seg[j] == ']' {
+					end = j
+				}
+			}
+			if end >= 0 {
+				break
+			}
+		}
+		if end < 0 {
+			return seg, nil
+		}
+		idxs = append(idxs, seg[i+1:end])
+		i = end + 1
+	}
+	if i != len(seg) {
+		return seg, nil
+	}
+	return head, idxs
+}
+
+// isHeapFieldAccess reports whether expr's outermost depth-0 access is a heap field
+// (not an ADT `_v_` destructor and not an index).
+func isHeapFieldAccess(expr string) bool {
+	parts := splitTopDot(expr)
+	if len(parts) < 2 {
+		return false
+	}
+	last := parts[len(parts)-1]
+	return !strings.Contains(last, "_v_") && !strings.Contains(last, "[")
+}
+
+// guardLocExpr appends well-formedness guards for expr (intermediate perm > none,
+// Ref != null before heap-field deref, and Seq index bounds) to conds.
+func guardLocExpr(expr string, needPerm, needNonNull bool, conds *[]string, seen map[string]bool) {
+	add := func(c string) {
+		if c != "" && !seen[c] {
+			seen[c] = true
+			*conds = append(*conds, c)
+		}
+	}
+	parts := splitTopDot(expr)
+	var cur strings.Builder
+	for idx, seg := range parts {
+		if idx > 0 {
+			cur.WriteByte('.')
+		}
+		// Check for a top-level call head such as `unbox_T(inner)` or `aloc(a, i)`.
+		if idx == 0 && strings.HasSuffix(seg, ")") {
+			if lp := strings.IndexByte(seg, '('); lp > 0 {
+				inner := strings.TrimSpace(seg[lp+1 : len(seg)-1])
+				if inner != "" {
+					for _, arg := range splitTopComma(inner) {
+						if strings.ContainsAny(arg, ".[") {
+							guardLocExpr(arg, isHeapFieldAccess(arg), false, conds, seen)
+						}
+					}
+				}
+				cur.WriteString(seg)
+				if seg != "globals()" && !strings.HasPrefix(seg, "aloc(") && !strings.HasSuffix(seg, "()") {
+					if idx+1 < len(parts) {
+						nextHead, _ := parseIndexedSeg(parts[idx+1])
+						if !strings.Contains(nextHead, "_v_") {
+							add(seg + " != null")
+						}
+					}
+				}
+				continue
+			}
+		}
+		head, idxs := parseIndexedSeg(seg)
+		if len(idxs) > 0 {
+			base := cur.String() + head
+			if idx > 0 && !strings.Contains(head, "_v_") {
+				add("perm(" + base + ") > none")
+			}
+			for _, idxStr := range idxs {
+				add("0 <= " + idxStr + " && " + idxStr + " < |" + base + "|")
+				base = base + "[" + idxStr + "]"
+			}
+			cur.WriteString(seg)
+			if idx+1 < len(parts) {
+				nextHead, _ := parseIndexedSeg(parts[idx+1])
+				if !strings.Contains(nextHead, "_v_") {
+					add(cur.String() + " != null")
+				}
+			}
+			continue
+		}
+		cur.WriteString(seg)
+		if idx == 0 {
+			if seg != "globals()" && !strings.HasSuffix(seg, "()") {
+				if idx+1 < len(parts) {
+					nextHead, _ := parseIndexedSeg(parts[idx+1])
+					if !strings.Contains(nextHead, "_v_") {
+						add(seg + " != null")
+					}
+				}
+			}
+		} else {
+			if !strings.Contains(seg, "_v_") && (idx < len(parts)-1 || needPerm) {
+				add("perm(" + cur.String() + ") > none")
+			}
+			if idx+1 < len(parts) {
+				nextHead, _ := parseIndexedSeg(parts[idx+1])
+				if !strings.Contains(nextHead, "_v_") {
+					add(cur.String() + " != null")
+				}
+			}
+		}
+	}
+	if needNonNull {
+		add(expr + " != null")
+	}
+}
+
+// locSafetyGuard builds well-formedness guards for a nested/ADT/indexed heap
+// location (e.g. `o.outerVal_in.Wrap_v_B.Box_V`, `w.Wrap_v_B.Box_V`, or
+// `arr[0].Box_V`): ensures intermediate heap fields have perm > none, Seq indices
+// are in bounds, and the final receiver is non-null.
+func locSafetyGuard(loc string) string {
+	parts := splitTopDot(loc)
+	if len(parts) < 2 {
+		return ""
+	}
+	recv := strings.Join(parts[:len(parts)-1], ".")
+	if recv == "globals()" || isIdent(recv) {
+		return ""
+	}
+	var conds []string
+	seen := map[string]bool{}
+	guardLocExpr(recv, isHeapFieldAccess(recv), true, &conds, seen)
+	return strings.Join(conds, " && ")
+}
+
 func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered map[string]bool, pre *[]string, indent, why string) {
 	held := make([]string, len(locs))
 	guard := make([]string, len(locs))
@@ -1393,6 +2197,15 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 			if strings.HasPrefix(loc, locs[j]+".") || strings.HasPrefix(loc, locs[j]+"[") {
 				guard[i] = held[j] + " > none"
 				break
+			}
+		}
+		if strings.Contains(loc, "[") || strings.Contains(loc, "_v_") {
+			if sg := locSafetyGuard(loc); sg != "" {
+				if guard[i] == "" {
+					guard[i] = sg
+				} else {
+					guard[i] = guard[i] + " && " + sg
+				}
 			}
 		}
 		read := "perm(" + loc + ")"
@@ -1649,8 +2462,8 @@ func (t *translator) findInitEscapes(files []*gnolang.FileNode, srcs [][]string,
 					g := ""
 					switch x := n.(type) {
 					case *gnolang.FuncLitExpr:
-						if len(t.invariants) > 0 {
-							t.errorf(x.GetSpan(), "a function literal in a package-level variable initializer is unsupported under a package invariant: lift it into a named function or assign it in init()")
+						if len(t.invariants) > 0 || len(t.entryRules) > 0 || len(t.tinv.invs) > 0 {
+							t.errorf(x.GetSpan(), "a function literal in a package-level variable initializer is unsupported under a package invariant or rule: lift it into a named function or assign it in init()")
 							return n, gnolang.TRANS_SKIP
 						}
 					case *gnolang.NameExpr:
@@ -1669,7 +2482,7 @@ func (t *translator) findInitEscapes(files []*gnolang.FileNode, srcs [][]string,
 						return n, gnolang.TRANS_CONTINUE
 					}
 					for _, a := range ns {
-						if _, call := a.(*gnolang.CallExpr); call && len(t.invariants) > 0 {
+						if _, call := a.(*gnolang.CallExpr); call && (len(t.invariants) > 0 || len(t.entryRules) > 0 || len(t.tinv.invs) > 0) {
 							t.errorf(n.(gnolang.Expr).GetSpan(), "passing %s to a call in a package-level initializer is unsupported: "+
 								"the package invariant is not yet established, and the callee may call it", g)
 							return n, gnolang.TRANS_CONTINUE
@@ -1766,7 +2579,27 @@ func (t *translator) invBefore(name string, call *gnolang.CallExpr, args []strin
 		}
 		t.litCallees[c][name] = true
 	}
+	isCallbackContract := strings.HasSuffix(name, "_call") && t.contracts[strings.TrimSuffix(name, "_call")]
+	directReentry := t.dynamic[name] ||
+		(t.opaqueCall(name) && !t.isPrimitiveUfmtCall(name, call)) ||
+		t.reenterCalls[call] || t.passesOwnFunc(call) || t.callsIntoFor(name, call) != "" ||
+		(t.reContract[strings.TrimSuffix(name, "_call")] && strings.HasSuffix(name, "_call")) ||
+		isCallbackContract
+	emitLatchAssert := func() {
+		if !directReentry {
+			return
+		}
+		m := t.methodForGlobals()
+		calleeLatches := t.reentrantHavoc[latchKey(name)]
+		for _, g := range t.reentrantHavoc[latchKey(m)] {
+			if slices.Contains(calleeLatches, g) {
+				continue
+			}
+			*pre = append(*pre, fmt.Sprintf("%sassert %s // noreentry latch must be held across dynamic call", indent, globalLoc(g)))
+		}
+	}
 	if !t.reenters(name, call) {
+		emitLatchAssert()
 		return
 	}
 	t.dynCallers[t.inMethod] = true
@@ -1781,6 +2614,7 @@ func (t *translator) invBefore(name string, call *gnolang.CallExpr, args []strin
 		}
 		t.litDyn[len(t.litDyn)-1] = 1
 	}
+	emitLatchAssert()
 	for _, c := range t.invAtCall() {
 		*pre = append(*pre, fmt.Sprintf("%sassert %s // %s", indent, c, reentryOwes))
 	}
@@ -2385,6 +3219,28 @@ func (t *translator) reenteringContracts() map[string]bool {
 	out := map[string]bool{}
 	for c := range t.litReenter {
 		out[c] = true
+	}
+	// Any callback contract accepted by an exported or escaping function, or
+	// stored in an exported global/struct slot, can be supplied by external
+	// code that re-enters through exported entries or directly mutates
+	// caller-visible heap state (exported fields, exported structs, pointers,
+	// slices, maps) even in packages with zero globals or invariants.
+	for fn, params := range t.paramContract {
+		if t.isEntry(fn) || t.escapes[fn] {
+			for _, c := range params {
+				out[c] = true
+			}
+		}
+	}
+	for g, c := range t.slotGlobals {
+		if token.IsExported(g) {
+			out[c] = true
+		}
+	}
+	for sf, c := range t.slotFields {
+		if _, field, ok := strings.Cut(sf, "_"); ok && token.IsExported(field) {
+			out[c] = true
+		}
 	}
 	// reach: methods reaching a re-entering call, through own calls and
 	// calls through contracts already found re-entering; to a fixed point,

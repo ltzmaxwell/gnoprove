@@ -304,7 +304,8 @@ method appendInt(s: Ref, x: Int) returns (r: Ref)
   ensures  viewInt(r) == old(viewInt(s)) ++ Seq(x)
 
 method RuneParen(xs: Ref, zs: Ref, r: Int)
-  requires acc(xs.slice_arr) && acc(xs.slice_off) && acc(xs.slice_len) && acc(xs.slice_cap) && (forall q0: Int :: { aloc(xs.slice_arr, q0) } xs.slice_off <= q0 && q0 < xs.slice_off + xs.slice_cap ==> acc(aloc(xs.slice_arr, q0).elem_Int)) && acc(zs.slice_arr) && acc(zs.slice_off) && acc(zs.slice_len) && acc(zs.slice_cap) && (forall q1: Int :: { aloc(zs.slice_arr, q1) } zs.slice_off <= q1 && q1 < zs.slice_off + zs.slice_cap ==> acc(aloc(zs.slice_arr, q1).elem_Int)) && r == 40 || xs != zs
+  requires acc(zs.slice_arr) && acc(zs.slice_off) && acc(zs.slice_len) && acc(zs.slice_cap) && (forall q0: Int :: { aloc(zs.slice_arr, q0) } zs.slice_off <= q0 && q0 < zs.slice_off + zs.slice_cap ==> acc(aloc(zs.slice_arr, q0).elem_Int))
+  requires (r == 40 || xs != zs ==> acc(xs.slice_arr) && acc(xs.slice_off) && acc(xs.slice_len) && acc(xs.slice_cap) && (forall q1: Int :: { aloc(xs.slice_arr, q1) } xs.slice_off <= q1 && q1 < xs.slice_off + xs.slice_cap ==> acc(aloc(xs.slice_arr, q1).elem_Int)))
   requires xs.slice_len >= 0 && xs.slice_off >= 0 && xs.slice_len <= xs.slice_cap
   requires zs.slice_len >= 0 && zs.slice_off >= 0 && zs.slice_len <= zs.slice_cap
   ensures true
@@ -362,7 +363,8 @@ method RuneParen(xs: Ref, zs: Ref, r: Int)
 }
 
 method RuneArrow(xs: Ref, zs: Ref, r: Int)
-  requires (acc(xs.slice_arr) && acc(xs.slice_off) && acc(xs.slice_len) && acc(xs.slice_cap) && (forall q15: Int :: { aloc(xs.slice_arr, q15) } xs.slice_off <= q15 && q15 < xs.slice_off + xs.slice_cap ==> acc(aloc(xs.slice_arr, q15).elem_Int)) && acc(zs.slice_arr) && acc(zs.slice_off) && acc(zs.slice_len) && acc(zs.slice_cap) && (forall q16: Int :: { aloc(zs.slice_arr, q16) } zs.slice_off <= q16 && q16 < zs.slice_off + zs.slice_cap ==> acc(aloc(zs.slice_arr, q16).elem_Int)) && r == 40 ==> xs != zs)
+  requires acc(zs.slice_arr) && acc(zs.slice_off) && acc(zs.slice_len) && acc(zs.slice_cap) && (forall q15: Int :: { aloc(zs.slice_arr, q15) } zs.slice_off <= q15 && q15 < zs.slice_off + zs.slice_cap ==> acc(aloc(zs.slice_arr, q15).elem_Int))
+  requires (((r == 40 ==> xs != zs)) ==> acc(xs.slice_arr) && acc(xs.slice_off) && acc(xs.slice_len) && acc(xs.slice_cap) && (forall q16: Int :: { aloc(xs.slice_arr, q16) } xs.slice_off <= q16 && q16 < xs.slice_off + xs.slice_cap ==> acc(aloc(xs.slice_arr, q16).elem_Int)))
   requires xs.slice_len >= 0 && xs.slice_off >= 0 && xs.slice_len <= xs.slice_cap
   requires zs.slice_len >= 0 && zs.slice_off >= 0 && zs.slice_len <= zs.slice_cap
   ensures true

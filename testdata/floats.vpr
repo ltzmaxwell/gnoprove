@@ -291,6 +291,7 @@ predicate ClosureEnv(fval: Ref) {
 
 // the float literal 1.5
 function fLit_1_5(): Flt
+  ensures fEq(result, result)
 
 method label_g(p: Ref) returns (res0: Seq[Int])
   requires acc(p.P_name) && acc(p.P_w)
@@ -314,19 +315,21 @@ method sameOrNaN(p: Ref) returns (res0: Bool)
 }
 
 method pass(x: Flt) returns (res0: Flt)
-  ensures res0 == x
+  requires fEq(x, x)
+  ensures fEq(res0, x)
 {
   res0 := x
 }
 
 method add(a: Flt, b: Flt) returns (res0: Flt)
-  ensures res0 == fAdd(a, b)
+  requires fEq((fAdd(a, b)), (fAdd(a, b)))
+  ensures fEq(res0, fAdd(a, b))
 {
   res0 := fAdd(a, b)
 }
 
 method fixed() returns (res0: Flt)
-  ensures res0 == fLit_1_5()
+  ensures fEq(res0, fLit_1_5())
 {
   res0 := fLit_1_5()
 }

@@ -302,6 +302,15 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 method pair() returns (res0: Int, res1: Ref)
   ensures res0 == 7 && res1 == null
 {
@@ -319,14 +328,16 @@ method fill(out: Ref, i: Int)
   ensures 0 <= i && i < out.slice_len && aloc(out.slice_arr, out.slice_off + i).elem_Int == 7
 {
   var out_l: Ref
-  var tmp0: Int
+  var tmp0: Ref
   var tmp1: Int
-  var tmp2: Ref
+  var tmp2: Int
+  var tmp3: Ref
   inhale inI64(i)
   out_l := out
-  tmp0 := i
-  tmp1, tmp2 := pair()
-  aloc(out_l.slice_arr, out_l.slice_off + tmp0).elem_Int := tmp1
+  tmp0 := out_l
+  tmp1 := i
+  tmp2, tmp3 := pair()
+  aloc(tmp0.slice_arr, tmp0.slice_off + tmp1).elem_Int := tmp2
 }
 
 method second(xs: Ref, i: Int) returns (res0: Int)
@@ -349,17 +360,18 @@ method second(xs: Ref, i: Int) returns (res0: Int)
 method literal() returns (res0: Int)
   ensures res0 == 4
 {
-  var tmp3: Ref
+  var tmp4: Ref
   var xs: Ref
-  tmp3 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp3.slice_off := 0
-  tmp3.slice_len := 2
-  tmp3.slice_cap := 2
-  inhale 0 <= tmp3.slice_len && tmp3.slice_len <= tmp3.slice_cap
-  inhale forall q4: Int :: { aloc(tmp3.slice_arr, q4) } 0 <= q4 && q4 < 2 ==> acc(aloc(tmp3.slice_arr, q4).elem_Arr_Seq_Int)
-  aloc(tmp3.slice_arr, 0).elem_Arr_Seq_Int := Seq(1, 2)
-  aloc(tmp3.slice_arr, 1).elem_Arr_Seq_Int := Seq(3, 4)
-  xs := tmp3
+  tmp4 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp4.slice_off := 0
+  tmp4.slice_len := 2
+  tmp4.slice_cap := 2
+  inhale 0 <= tmp4.slice_len && tmp4.slice_len <= tmp4.slice_cap
+  inhale forall q5: Int :: { aloc(tmp4.slice_arr, q5) } 0 <= q5 && q5 < 2 ==> acc(aloc(tmp4.slice_arr, q5).elem_Arr_Seq_Int)
+  inhale !isNilSlice(tmp4)
+  aloc(tmp4.slice_arr, 0).elem_Arr_Seq_Int := Seq(1, 2)
+  aloc(tmp4.slice_arr, 1).elem_Arr_Seq_Int := Seq(3, 4)
+  xs := tmp4
   inhale |aloc(xs.slice_arr, xs.slice_off + 1).elem_Arr_Seq_Int| == 2
   inhale inI64(aloc(xs.slice_arr, xs.slice_off + 1).elem_Arr_Seq_Int[1])
   res0 := aloc(xs.slice_arr, xs.slice_off + 1).elem_Arr_Seq_Int[1]
@@ -373,26 +385,26 @@ method walk(xs: Ref) returns (res0: Seq[Int])
   ensures (forall k: Int :: (0 <= k && k < xs.slice_len ==> acc(aloc(xs.slice_arr, xs.slice_off + k).elem_Arr_Seq_Seq_Int)))
 {
   var out: Seq[Int]
-  var tmp5: Ref
-  var tmp6: Int
+  var tmp6: Ref
+  var tmp7: Int
   var i_range: Int
   var kv: Seq[Seq[Int]]
   out := Seq[Int]()
-  tmp5 := xs
-  tmp6 := tmp5.slice_len
-  inhale 0 <= tmp6 && tmp6 <= 9223372036854775807
+  tmp6 := xs
+  tmp7 := tmp6.slice_len
+  inhale 0 <= tmp7 && tmp7 <= 9223372036854775807
   i_range := 0
-  while (i_range < tmp6)
+  while (i_range < tmp7)
     invariant acc(xs.slice_arr) && acc(xs.slice_off) && acc(xs.slice_len) && acc(xs.slice_cap) && xs.slice_off >= 0 && 0 <= xs.slice_len && xs.slice_len <= xs.slice_cap
     invariant (forall k: Int :: (0 <= k && k < xs.slice_len ==> acc(aloc(xs.slice_arr, xs.slice_off + k).elem_Arr_Seq_Seq_Int)))
     invariant 0 <= i_range && i_range <= xs.slice_len
     invariant 0 <= i_range
-    invariant tmp5 == xs
-    invariant tmp6 == tmp5.slice_len
+    invariant tmp6 == xs
+    invariant tmp7 == tmp6.slice_len
   {
-    kv := aloc(tmp5.slice_arr, tmp5.slice_off + i_range).elem_Arr_Seq_Seq_Int
+    kv := aloc(tmp6.slice_arr, tmp6.slice_off + i_range).elem_Arr_Seq_Seq_Int
     inhale |kv| == 2
-    inhale 0 <= tmp6 && tmp6 <= 9223372036854775807
+    inhale 0 <= tmp7 && tmp7 <= 9223372036854775807
     out := (kv[0] ++ kv[1])
     i_range := i_range + 1
   }
@@ -403,13 +415,14 @@ method Gen_view(g: Ref) returns (res0: Ref)
   requires acc(g.Gen_rsl) && acc(g.Gen_rsl.slice_arr) && acc(g.Gen_rsl.slice_off) && acc(g.Gen_rsl.slice_len) && acc(g.Gen_rsl.slice_cap) && g.Gen_rsl.slice_off >= 0 && 0 <= g.Gen_rsl.slice_len && g.Gen_rsl.slice_len <= g.Gen_rsl.slice_cap
   ensures acc(g.Gen_rsl) && acc(g.Gen_rsl.slice_arr) && acc(g.Gen_rsl.slice_off) && acc(g.Gen_rsl.slice_len) && acc(g.Gen_rsl.slice_cap) && g.Gen_rsl.slice_off >= 0 && 0 <= g.Gen_rsl.slice_len && g.Gen_rsl.slice_len <= g.Gen_rsl.slice_cap
 {
-  var tmp7: Ref
-  tmp7 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp7.slice_arr := g.Gen_rsl.slice_arr
-  tmp7.slice_off := g.Gen_rsl.slice_off + 0
-  tmp7.slice_len := g.Gen_rsl.slice_len - 0
-  tmp7.slice_cap := g.Gen_rsl.slice_cap - 0
-  res0 := tmp7
+  var tmp8: Ref
+  tmp8 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp8.slice_arr := g.Gen_rsl.slice_arr
+  tmp8.slice_off := g.Gen_rsl.slice_off + 0
+  tmp8.slice_len := g.Gen_rsl.slice_len - 0
+  tmp8.slice_cap := g.Gen_rsl.slice_cap - 0
+  inhale isNilSlice(tmp8) == isNilSlice(g.Gen_rsl)
+  res0 := tmp8
 }
 
 method Mon_Done(m: Ref) returns (res0: Int)
@@ -428,15 +441,15 @@ method closeIt(m: Ref)
   ensures acc(m.Mon_n) && m.Mon_n == old(m.Mon_n) + 1
 {
   var opq_d1: Bool
-  var tmp12: Ref
-  var tmp13: Int
+  var tmp13: Ref
+  var tmp14: Int
   inhale perm(m.Mon_n) > none ==> inI64(m.Mon_n)
   opq_d1 := false
-  tmp12 := m
+  tmp13 := m
   opq_d1 := true
   // deferred from line 99
   if (opq_d1) {
-    tmp13 := Mon_Done(tmp12)
+    tmp14 := Mon_Done(tmp13)
   }
 }
 
@@ -451,6 +464,6 @@ method setPair(xs: Ref, i: Int)
 
 // Gen_Seed: not translated: its contract below is ASSUMED, not checked
 method Gen_Seed(g: Ref, seed: Seq[Int])
-  requires acc(g.Gen_rsl) && acc(g.Gen_rsl.slice_arr) && acc(g.Gen_rsl.slice_off) && acc(g.Gen_rsl.slice_len) && acc(g.Gen_rsl.slice_cap) && g.Gen_rsl.slice_off >= 0 && 0 <= g.Gen_rsl.slice_len && g.Gen_rsl.slice_len <= g.Gen_rsl.slice_cap && (forall q14: Int :: { aloc(g.Gen_rsl.slice_arr, q14) } g.Gen_rsl.slice_off <= q14 && q14 < g.Gen_rsl.slice_off + g.Gen_rsl.slice_cap ==> acc(aloc(g.Gen_rsl.slice_arr, q14).elem_Int)) && g.Gen_rsl.slice_len == 4
-  ensures acc(g.Gen_rsl) && acc(g.Gen_rsl.slice_arr) && acc(g.Gen_rsl.slice_off) && acc(g.Gen_rsl.slice_len) && acc(g.Gen_rsl.slice_cap) && g.Gen_rsl.slice_off >= 0 && 0 <= g.Gen_rsl.slice_len && g.Gen_rsl.slice_len <= g.Gen_rsl.slice_cap && (forall q15: Int :: { aloc(g.Gen_rsl.slice_arr, q15) } g.Gen_rsl.slice_off <= q15 && q15 < g.Gen_rsl.slice_off + g.Gen_rsl.slice_cap ==> acc(aloc(g.Gen_rsl.slice_arr, q15).elem_Int)) && g.Gen_rsl.slice_len == 4
+  requires acc(g.Gen_rsl) && acc(g.Gen_rsl.slice_arr) && acc(g.Gen_rsl.slice_off) && acc(g.Gen_rsl.slice_len) && acc(g.Gen_rsl.slice_cap) && g.Gen_rsl.slice_off >= 0 && 0 <= g.Gen_rsl.slice_len && g.Gen_rsl.slice_len <= g.Gen_rsl.slice_cap && (forall q15: Int :: { aloc(g.Gen_rsl.slice_arr, q15) } g.Gen_rsl.slice_off <= q15 && q15 < g.Gen_rsl.slice_off + g.Gen_rsl.slice_cap ==> acc(aloc(g.Gen_rsl.slice_arr, q15).elem_Int)) && g.Gen_rsl.slice_len == 4
+  ensures acc(g.Gen_rsl) && acc(g.Gen_rsl.slice_arr) && acc(g.Gen_rsl.slice_off) && acc(g.Gen_rsl.slice_len) && acc(g.Gen_rsl.slice_cap) && g.Gen_rsl.slice_off >= 0 && 0 <= g.Gen_rsl.slice_len && g.Gen_rsl.slice_len <= g.Gen_rsl.slice_cap && (forall q16: Int :: { aloc(g.Gen_rsl.slice_arr, q16) } g.Gen_rsl.slice_off <= q16 && q16 < g.Gen_rsl.slice_off + g.Gen_rsl.slice_cap ==> acc(aloc(g.Gen_rsl.slice_arr, q16).elem_Int)) && g.Gen_rsl.slice_len == 4
   ensures aloc(g.Gen_rsl.slice_arr, g.Gen_rsl.slice_off + 0).elem_Int == seed[0] && aloc(g.Gen_rsl.slice_arr, g.Gen_rsl.slice_off + 3).elem_Int == seed[3]

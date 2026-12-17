@@ -33,7 +33,14 @@ var userSpeclib string
 // composedSpeclib is a temporary directory populated by verified upstream
 // targets during multi-target compositional runs (gnoprove.toml depends_on /
 // export_spec), searched before userSpeclib and the shipped library.
-var composedSpeclib string
+// composedAllowed restricts which exported specs the current target may load
+// (only those exported by its declared depends_on targets); composedStrict
+// records which exports came from a strict_ai=true verified target.
+var (
+	composedSpeclib string
+	composedAllowed map[string]bool
+	composedStrict  map[string]bool
+)
 
 // specModule reads one module by the name a `use` clause writes.
 func specModule(name string) (string, error) {
@@ -43,7 +50,7 @@ func specModule(name string) (string, error) {
 
 // specModuleResolved reads one module by the name a `use` clause writes and
 // returns its text along with the host path read when resolved from userSpeclib
-// ("" for composed verified specs or shipped embedded modules).
+// ("" for strictly-verified composed specs or shipped embedded modules).
 func specModuleResolved(name string) (text, userPath string, err error) {
 	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "..") {
 		return "", "", fmt.Errorf("%q is not a specification module name", name)
@@ -51,6 +58,14 @@ func specModuleResolved(name string) (text, userPath string, err error) {
 	if composedSpeclib != "" {
 		p := filepath.Join(composedSpeclib, filepath.FromSlash(name)+".spec")
 		if b, err := os.ReadFile(p); err == nil {
+			if composedAllowed != nil && !composedAllowed[name] {
+				return "", "", fmt.Errorf("composed specification module %q is not in this target's depends_on list", name)
+			}
+			// Non-strict composed exports must never masquerade as shipped modules
+			// under -strict-ai: return p as userPath so inShippedSpeclib() is false.
+			if composedStrict != nil && !composedStrict[name] {
+				return string(b), p, nil
+			}
 			return string(b), "", nil
 		}
 	}
@@ -161,7 +176,7 @@ func ghostCallName(decl string) string {
 		}
 		body = rest
 	}
-	for _, kw := range []string{"assume pure func ", "assume func ", "pure func ", "predicate "} {
+	for _, kw := range []string{"assume pure func ", "assume func ", "pure func ", "predicate ", "contract "} {
 		rest, ok := strings.CutPrefix(body, kw)
 		if !ok {
 			continue
@@ -276,16 +291,23 @@ func splitUse(name string) (module, arg string) {
 // contract picks it up as one of its own lines.
 func (t *translator) specImports() []string {
 	var out []string
+	st := &lexState{}
 	for i, line := range t.lines {
+		if st.inRaw || st.inBlock {
+			advanceLex(st, line, 0)
+			continue
+		}
 		text := strings.TrimSpace(line)
 		rest, ok := strings.CutPrefix(text, "// @")
 		if !ok {
+			advanceLex(st, line, 0)
 			continue
 		}
 		if name, ok := parseUse(strings.TrimSpace(rest)); ok {
 			out = append(out, name)
 			t.used[i] = true
 		}
+		advanceLex(st, line, 0)
 	}
 	return out
 }
@@ -295,14 +317,21 @@ func (t *translator) specImports() []string {
 // not name it must not decide one way by being processed first.
 func packageUsesValueMap(srcs [][]string) bool {
 	for _, lines := range srcs {
+		st := &lexState{}
 		for _, line := range lines {
+			if st.inRaw || st.inBlock {
+				advanceLex(st, line, 0)
+				continue
+			}
 			rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// @")
 			if !ok {
+				advanceLex(st, line, 0)
 				continue
 			}
 			if name, ok := parseUse(strings.TrimSpace(rest)); ok && name == "avl/pkgmap" {
 				return true
 			}
+			advanceLex(st, line, 0)
 		}
 	}
 	return false
@@ -384,6 +413,62 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 			}
 			src.userSpecModules[module] = true
 		}
+		// Verify import-path binding for composed specs (C-04): a spec exported
+		// from `gno.land/p/demo/safe/util` must only bind when the consumer
+		// actually imports that exact path (non-blank) and no other import
+		// collides by package name OR local AST import alias.
+		if wantImport, wantPkg := composeSpecBinding(modSrc); wantImport != "" && src != nil && src.ti != nil && src.ti.pkg != nil {
+			if src.composeModPath == nil {
+				src.composeModPath = map[string]string{}
+			}
+			src.composeModPath[module] = wantImport
+			matched := false
+			var conflict string
+			var conflictHow string
+			if len(src.pkgFiles) > 0 {
+				for _, pf := range src.pkgFiles {
+					for _, d := range pf.Decls {
+						imp, ok := d.(*gnolang.ImportDecl)
+						if !ok {
+							continue
+						}
+						impPath := strings.Trim(imp.PkgPath, "\"")
+						localAlias := string(imp.Name)
+						if localAlias == "_" {
+							continue // blank import cannot satisfy or bind a composed contract
+						}
+						if impPath == wantImport {
+							matched = true
+						}
+						if wantPkg != "" && localAlias != "" && localAlias != "." && localAlias == wantPkg && impPath != wantImport {
+							conflict = impPath
+							conflictHow = "aliased as"
+						}
+					}
+				}
+			}
+			for _, imp := range src.ti.pkg.Imports() {
+				if len(src.pkgFiles) == 0 && imp.Path() == wantImport {
+					matched = true
+				}
+				if wantPkg != "" && imp.Path() != wantImport && imp.Name() == wantPkg {
+					conflict = imp.Path()
+					conflictHow = "sharing name"
+				}
+			}
+			if conflict != "" {
+				errs = append(errs, fmt.Errorf("`use %q`: composed specification is bound to %q, which conflicts with imported package %q %s %q",
+					module, wantImport, conflict, conflictHow, wantPkg))
+				seen[name], seen[module] = true, true
+				return
+			}
+			if !matched {
+				errs = append(errs, fmt.Errorf("`use %q`: composed specification is bound to %q, which this package does not import",
+					module, wantImport))
+				seen[name], seen[module] = true, true
+				return
+			}
+		}
 		doc, uses, body := splitModule(modSrc)
 		for _, u := range uses {
 			visit(u, append(stack, name))
@@ -409,6 +494,123 @@ func expandSpec(src *translator, names []string, seen map[string]bool, pkgHasVal
 		visit(name, nil)
 	}
 	return decls, errs
+}
+
+// shippedPkgPaths maps a short package name used inside a shipped `speclib/`
+// module to its canonical Gno import path(s). Every shipped module declaring
+// `assume [pure] func` over an external package MUST resolve here so a
+// malicious package sharing the short name (e.g. `gno.land/p/evil/bech32`)
+// can never hijack a shipped oracle-tested contract.
+func shippedPkgPaths(module, pkgName string) []string {
+	switch pkgName {
+	case "errors", "strings", "strconv", "bytes", "time", "html", "regexp", "sort", "math", "chain":
+		return []string{pkgName}
+	case "bits":
+		return []string{"math/bits"}
+	case "overflow":
+		return []string{"math/overflow"}
+	case "url":
+		return []string{"net/url"}
+	case "bech32":
+		return []string{"crypto/bech32"}
+	case "banker":
+		return []string{"chain/banker"}
+	case "runtime":
+		return []string{"chain/runtime"}
+	case "unsafe":
+		return []string{"chain/runtime/unsafe"}
+	case "params":
+		return []string{"chain/params"}
+	case "markdown":
+		return []string{"chain/markdown"}
+	case "addrset":
+		return []string{"gno.land/p/nt/addrset/v0", "gno.land/p/moul/addrset/v0"}
+	case "avl":
+		return []string{"gno.land/p/nt/avl/v0"}
+	case "blog":
+		return []string{"gno.land/p/gnoland/blog/v0"}
+	case "bptree":
+		return []string{"gno.land/p/nt/bptree/v0"}
+	case "cford32":
+		return []string{"gno.land/p/nt/cford32/v0"}
+	case "coinsort":
+		return []string{"gno.land/p/leon/coinsort/v0"}
+	case "commondao":
+		return []string{"gno.land/p/nt/commondao/v0"}
+	case "ctg":
+		return []string{"gno.land/p/leon/ctg/v0"}
+	case "dao":
+		return []string{"gno.land/r/gov/dao"}
+	case "fifo":
+		return []string{"gno.land/p/moul/fifo/v0"}
+	case "fqname":
+		return []string{"gno.land/p/nt/fqname/v0"}
+	case "grc20":
+		return []string{"gno.land/p/nt/grc20/v0"}
+	case "grc20reg":
+		return []string{"gno.land/r/nt/grc20reg/v0"}
+	case "grc721":
+		return []string{"gno.land/p/nt/grc721/v0"}
+	case "md":
+		if module == "md/mason" {
+			return []string{"gno.land/p/mason/md/v0"}
+		}
+		return []string{"gno.land/p/moul/md/v0"}
+	case "mdtable":
+		return []string{"gno.land/p/moul/mdtable/v0"}
+	case "mux":
+		return []string{"gno.land/p/nt/mux/v0"}
+	case "ownable":
+		return []string{"gno.land/p/nt/ownable/v0"}
+	case "realmpath":
+		return []string{"gno.land/p/moul/realmpath/v0"}
+	case "rotree":
+		return []string{"gno.land/p/nt/avl/rotree/v0"}
+	case "sanitize":
+		return []string{"gno.land/p/nt/markdown/sanitize/v0"}
+	case "seqid":
+		return []string{"gno.land/p/nt/seqid/v0"}
+	case "txlink":
+		return []string{"gno.land/p/moul/txlink/v0"}
+	case "uint256":
+		return []string{"gno.land/p/onbloc/uint256/v0"}
+	case "users":
+		return []string{"gno.land/r/sys/users"}
+	}
+	return nil
+}
+
+// moduleExpectedPkgPaths returns the canonical import path(s) that an assumed
+// declaration for pkgName inside the currently active spec module must bind to,
+// or nil when no canonical path constraint applies.
+func (t *translator) moduleExpectedPkgPaths(pkgName string) []string {
+	if t.specModule == "" {
+		return nil
+	}
+	if p := t.composeModPath[t.specModule]; p != "" {
+		return []string{p}
+	}
+	if !t.userSpecModules[t.specModule] {
+		return shippedPkgPaths(t.specModule, pkgName)
+	}
+	return nil
+}
+
+// composeSpecBinding extracts `// COMPOSE-IMPORT: <path>` and
+// `// COMPOSE-PKGNAME: <name>` directives from a composed specification header.
+func composeSpecBinding(modSrc string) (importPath, pkgName string) {
+	for _, line := range strings.Split(modSrc, "\n") {
+		tr := strings.TrimSpace(line)
+		if !strings.HasPrefix(tr, "//") && tr != "" {
+			break
+		}
+		if rest, ok := strings.CutPrefix(tr, "// COMPOSE-IMPORT:"); ok {
+			importPath = strings.TrimSpace(rest)
+		} else if rest, ok := strings.CutPrefix(tr, "// COMPOSE-PKGNAME:"); ok {
+			pkgName = strings.TrimSpace(rest)
+		}
+	}
+	return importPath, pkgName
 }
 
 // The oracles' own sources, one Gno package per module under oracle/:
@@ -653,6 +855,10 @@ func dropImpliedForSpec(uses, implied []string) []string {
 	for _, u := range uses {
 		if u == "avl/set" {
 			implied = slices.DeleteFunc(implied, func(x string) bool { return x == "avl/ledger" })
+			continue
+		}
+		if u == "chain/banker_slice" {
+			implied = slices.DeleteFunc(implied, func(x string) bool { return x == "chain/banker" })
 			continue
 		}
 		if !isGnoPkgPath(u) {

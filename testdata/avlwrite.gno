@@ -92,12 +92,12 @@ func maxInt8(a, b int8) int8 {
 // @ ensures  S(node.rightNode) == old(S(node.rightNode))
 // @ ensures  forall k string :: {inTree(node.leftNode, k)} inTree(node.leftNode, k) == old(inTree(node.leftNode, k))
 // @ ensures  forall k string :: {inTree(node.rightNode, k)} inTree(node.rightNode, k) == old(inTree(node.rightNode, k))
-// @ ensures  forall k string :: {valueAt(node.leftNode, k)} valueAt(node.leftNode, k) == old(valueAt(node.leftNode, k))
-// @ ensures  forall k string :: {valueAt(node.rightNode, k)} valueAt(node.rightNode, k) == old(valueAt(node.rightNode, k))
+// @ ensures  forall k string :: {valueAt(node.leftNode, k)} same(valueAt(node.leftNode, k), old(valueAt(node.leftNode, k)))
+// @ ensures  forall k string :: {valueAt(node.rightNode, k)} same(valueAt(node.rightNode, k), old(valueAt(node.rightNode, k)))
 // @ ensures  forall k string :: {inTreeStep(node.leftNode, k)} inTreeStep(node.leftNode, k) == old(inTreeStep(node.leftNode, k))
 // @ ensures  forall k string :: {inTreeStep(node.rightNode, k)} inTreeStep(node.rightNode, k) == old(inTreeStep(node.rightNode, k))
-// @ ensures  forall k string :: {valueAtStep(node.leftNode, k)} valueAtStep(node.leftNode, k) == old(valueAtStep(node.leftNode, k))
-// @ ensures  forall k string :: {valueAtStep(node.rightNode, k)} valueAtStep(node.rightNode, k) == old(valueAtStep(node.rightNode, k))
+// @ ensures  forall k string :: {valueAtStep(node.leftNode, k)} same(valueAtStep(node.leftNode, k), old(valueAtStep(node.leftNode, k)))
+// @ ensures  forall k string :: {valueAtStep(node.rightNode, k)} same(valueAtStep(node.rightNode, k), old(valueAtStep(node.rightNode, k)))
 // @ ensures  sorted(node.leftNode) == old(sorted(node.leftNode)) && sorted(node.rightNode) == old(sorted(node.rightNode))
 // @ ensures  minKey(node.leftNode) == old(minKey(node.leftNode)) && minKey(node.rightNode) == old(minKey(node.rightNode))
 // @ ensures  maxKey(node.leftNode) == old(maxKey(node.leftNode)) && maxKey(node.rightNode) == old(maxKey(node.rightNode))
@@ -114,12 +114,12 @@ func (node *Node) calcHeightAndSize() {
 	// @ fold owns(Mem(node.rightNode))
 	// @ assert forall k string :: {inTree(node.leftNode, k)} inTree(node.leftNode, k) == old(inTree(node.leftNode, k))
 	// @ assert forall k string :: {inTree(node.rightNode, k)} inTree(node.rightNode, k) == old(inTree(node.rightNode, k))
-	// @ assert forall k string :: {valueAt(node.leftNode, k)} valueAt(node.leftNode, k) == old(valueAt(node.leftNode, k))
-	// @ assert forall k string :: {valueAt(node.rightNode, k)} valueAt(node.rightNode, k) == old(valueAt(node.rightNode, k))
+	// @ assert forall k string :: {valueAt(node.leftNode, k)} same(valueAt(node.leftNode, k), old(valueAt(node.leftNode, k)))
+	// @ assert forall k string :: {valueAt(node.rightNode, k)} same(valueAt(node.rightNode, k), old(valueAt(node.rightNode, k)))
 	// @ assert forall k string :: {inTreeStep(node.leftNode, k)} inTreeStep(node.leftNode, k) == old(inTreeStep(node.leftNode, k))
 	// @ assert forall k string :: {inTreeStep(node.rightNode, k)} inTreeStep(node.rightNode, k) == old(inTreeStep(node.rightNode, k))
-	// @ assert forall k string :: {valueAtStep(node.leftNode, k)} valueAtStep(node.leftNode, k) == old(valueAtStep(node.leftNode, k))
-	// @ assert forall k string :: {valueAtStep(node.rightNode, k)} valueAtStep(node.rightNode, k) == old(valueAtStep(node.rightNode, k))
+	// @ assert forall k string :: {valueAtStep(node.leftNode, k)} same(valueAtStep(node.leftNode, k), old(valueAtStep(node.leftNode, k)))
+	// @ assert forall k string :: {valueAtStep(node.rightNode, k)} same(valueAtStep(node.rightNode, k), old(valueAtStep(node.rightNode, k)))
 }
 
 // The first function that restructures. The caller hands node open and its
@@ -153,7 +153,7 @@ func (node *Node) calcHeightAndSize() {
 // @ ensures  old(HS(node.leftNode) == H(node.rightNode) + 1 && BalS(node.leftNode) >= 0) ==> (-1 <= BalS(result) && BalS(result) <= 1)
 // @ ensures  sortedS(result)
 // @ ensures  forall k string :: {inTreeS(result, k)} inTreeS(result, k) == old(inTreeS(node.leftNode, k) || inTree(node.rightNode, k))
-// @ ensures  forall k string :: {valueAtS(result, k)} valueAtS(result, k) == old(ite(inTreeS(node.leftNode, k), valueAtS(node.leftNode, k), valueAt(node.rightNode, k)))
+// @ ensures  forall k string :: {valueAtS(result, k)} same(valueAtS(result, k), old(ite(inTreeS(node.leftNode, k), valueAtS(node.leftNode, k), valueAt(node.rightNode, k))))
 // @ ensures  minKeyS(result) == old(minKeyS(node.leftNode))
 // @ ensures  maxKeyS(result) == old(maxKey(node.rightNode))
 // @ ensures  old(noNilS(node.leftNode) && noNil(node.rightNode)) ==> noNilS(result)
@@ -222,7 +222,7 @@ func (node *Node) rotateRight() *Node {
 // @ ensures  old(HS(node.rightNode) == H(node.leftNode) + 1 && BalS(node.rightNode) <= 0) ==> (-1 <= BalS(result) && BalS(result) <= 1)
 // @ ensures  sortedS(result)
 // @ ensures  forall k string :: {inTreeS(result, k)} inTreeS(result, k) == old(inTree(node.leftNode, k) || inTreeS(node.rightNode, k))
-// @ ensures  forall k string :: {valueAtS(result, k)} valueAtS(result, k) == old(ite(inTree(node.leftNode, k), valueAt(node.leftNode, k), ite(inTreeS(node.rightNode, k), valueAtS(node.rightNode, k), nil)))
+// @ ensures  forall k string :: {valueAtS(result, k)} same(valueAtS(result, k), old(ite(inTree(node.leftNode, k), valueAt(node.leftNode, k), ite(inTreeS(node.rightNode, k), valueAtS(node.rightNode, k), nil))))
 // @ ensures  minKeyS(result) == old(minKey(node.leftNode))
 // @ ensures  maxKeyS(result) == old(maxKeyS(node.rightNode))
 // @ ensures  old(noNil(node.leftNode) && noNilS(node.rightNode)) ==> noNilS(result)
@@ -274,8 +274,8 @@ func (node *Node) rotateLeft() *Node {
 // @ ensures  unchanged(S(node.rightNode))
 // @ ensures  forall k string :: {inTree(node.leftNode, k)} inTree(node.leftNode, k) == old(inTree(node.leftNode, k))
 // @ ensures  forall k string :: {inTree(node.rightNode, k)} inTree(node.rightNode, k) == old(inTree(node.rightNode, k))
-// @ ensures  forall k string :: {valueAt(node.leftNode, k)} valueAt(node.leftNode, k) == old(valueAt(node.leftNode, k))
-// @ ensures  forall k string :: {valueAt(node.rightNode, k)} valueAt(node.rightNode, k) == old(valueAt(node.rightNode, k))
+// @ ensures  forall k string :: {valueAt(node.leftNode, k)} same(valueAt(node.leftNode, k), old(valueAt(node.leftNode, k)))
+// @ ensures  forall k string :: {valueAt(node.rightNode, k)} same(valueAt(node.rightNode, k), old(valueAt(node.rightNode, k)))
 // @ ensures  sorted(node.leftNode) == old(sorted(node.leftNode)) && sorted(node.rightNode) == old(sorted(node.rightNode))
 // @ ensures  minKey(node.leftNode) == old(minKey(node.leftNode)) && minKey(node.rightNode) == old(minKey(node.rightNode))
 // @ ensures  maxKey(node.leftNode) == old(maxKey(node.leftNode)) && maxKey(node.rightNode) == old(maxKey(node.rightNode))
@@ -305,14 +305,14 @@ func (node *Node) calcBalance() int {
 // @ ensures  old(-1 <= BalS(node) && BalS(node) <= 1) ==> H(newSelf) == old(HS(node))
 // @ ensures  H(newSelf) >= old(HS(node)) - 1
 // @ ensures  forall k string :: {inTree(newSelf, k)} inTree(newSelf, k) == old(inTreeS(node, k))
-// @ ensures  forall k string :: {valueAt(newSelf, k)} valueAt(newSelf, k) == old(valueAtS(node, k))
+// @ ensures  forall k string :: {valueAt(newSelf, k)} same(valueAt(newSelf, k), old(valueAtS(node, k)))
 // @ ensures  minKey(newSelf) == old(minKeyS(node))
 // @ ensures  maxKey(newSelf) == old(maxKeyS(node))
 // @ ensures  old(noNilS(node)) ==> noNil(newSelf)
 // @ decreases
 func (node *Node) balance() (newSelf *Node) {
 	// @ assert forall k string :: {inTreeS(node, k)} inTreeS(node, k) == (unfolding acc(MemS(node), wildcard) in (inTree(node.leftNode, k) || inTree(node.rightNode, k)))
-	// @ assert forall k string :: {valueAtS(node, k)} valueAtS(node, k) == (unfolding acc(MemS(node), wildcard) in ite(inTree(node.leftNode, k), valueAt(node.leftNode, k), valueAt(node.rightNode, k)))
+	// @ assert forall k string :: {valueAtS(node, k)} same(valueAtS(node, k), (unfolding acc(MemS(node), wildcard) in ite(inTree(node.leftNode, k), valueAt(node.leftNode, k), valueAt(node.rightNode, k))))
 	// @ unfold owns(MemS(node))
 	// @ label B0
 	// @ assert sorted(node.leftNode) && sorted(node.rightNode)
@@ -320,107 +320,107 @@ func (node *Node) balance() (newSelf *Node) {
 	// @ assert -2 <= H(node.leftNode) - H(node.rightNode) && H(node.leftNode) - H(node.rightNode) <= 2
 	balance := node.calcBalance()
 	// @ assert forall k string :: {inTree(node.leftNode, k)} inTree(node.leftNode, k) == old[B0](inTree(node.leftNode, k))
-	// @ assert forall k string :: {valueAt(node.leftNode, k)} valueAt(node.leftNode, k) == old[B0](valueAt(node.leftNode, k))
-	// @ assert forall k string :: {valueAt(node.rightNode, k)} valueAt(node.rightNode, k) == old[B0](valueAt(node.rightNode, k))
+	// @ assert forall k string :: {valueAt(node.leftNode, k)} same(valueAt(node.leftNode, k), old[B0](valueAt(node.leftNode, k)))
+	// @ assert forall k string :: {valueAt(node.rightNode, k)} same(valueAt(node.rightNode, k), old[B0](valueAt(node.rightNode, k)))
 	if balance > 1 {
 		// @ assert forall k string :: {inTree(node.leftNode.leftNode, k)} inTree(node.leftNode, k) == (unfolding acc(Mem(node.leftNode), wildcard) in (inTree(node.leftNode.leftNode, k) || inTree(node.leftNode.rightNode, k)))
-		// @ assert forall k string :: {inTree(node.leftNode.leftNode, k)} valueAt(node.leftNode, k) == (unfolding acc(Mem(node.leftNode), wildcard) in ite(inTree(node.leftNode.leftNode, k), valueAt(node.leftNode.leftNode, k), valueAt(node.leftNode.rightNode, k)))
+		// @ assert forall k string :: {inTree(node.leftNode.leftNode, k)} same(valueAt(node.leftNode, k), (unfolding acc(Mem(node.leftNode), wildcard) in ite(inTree(node.leftNode.leftNode, k), valueAt(node.leftNode.leftNode, k), valueAt(node.leftNode.rightNode, k))))
 		// @ unfold owns(Mem(node.leftNode))
 		// @ label BL1
 		// @ assert forall k string :: {inTree(node.leftNode.leftNode, k)} (inTree(node.leftNode.leftNode, k) || inTree(node.leftNode.rightNode, k)) == old[B0](inTree(node.leftNode, k))
 		// @ assert forall k string :: {inTree(node.leftNode.leftNode, k)} inTree(node.leftNode.leftNode, k) == old[BL1](inTree(node.leftNode.leftNode, k))
 		// @ assert forall k string :: {inTree(node.leftNode.rightNode, k)} inTree(node.leftNode.rightNode, k) == old[BL1](inTree(node.leftNode.rightNode, k))
-		// @ assert forall k string :: {valueAt(node.leftNode.leftNode, k)} valueAt(node.leftNode.leftNode, k) == old[BL1](valueAt(node.leftNode.leftNode, k))
-		// @ assert forall k string :: {valueAt(node.leftNode.rightNode, k)} valueAt(node.leftNode.rightNode, k) == old[BL1](valueAt(node.leftNode.rightNode, k))
+		// @ assert forall k string :: {valueAt(node.leftNode.leftNode, k)} same(valueAt(node.leftNode.leftNode, k), old[BL1](valueAt(node.leftNode.leftNode, k)))
+		// @ assert forall k string :: {valueAt(node.leftNode.rightNode, k)} same(valueAt(node.leftNode.rightNode, k), old[BL1](valueAt(node.leftNode.rightNode, k)))
 		if node.getLeftNode().calcBalance() >= 0 {
 			// Left Left Case
 			// @ fold owns(Mem(node.leftNode))
 			// @ assert forall k string :: {inTree(node.leftNode, k)} inTree(node.leftNode, k) == (unfolding acc(Mem(node.leftNode), wildcard) in (inTree(node.leftNode.leftNode, k) || inTree(node.leftNode.rightNode, k)))
-			// @ assert forall k string :: {valueAt(node.leftNode, k)} valueAt(node.leftNode, k) == (unfolding acc(Mem(node.leftNode), wildcard) in ite(inTree(node.leftNode.leftNode, k), valueAt(node.leftNode.leftNode, k), valueAt(node.leftNode.rightNode, k)))
+			// @ assert forall k string :: {valueAt(node.leftNode, k)} same(valueAt(node.leftNode, k), (unfolding acc(Mem(node.leftNode), wildcard) in ite(inTree(node.leftNode.leftNode, k), valueAt(node.leftNode.leftNode, k), valueAt(node.leftNode.rightNode, k))))
 			// @ assert forall k string :: {inTree(node.leftNode, k)} inTree(node.leftNode, k) == old[B0](inTree(node.leftNode, k))
-			// @ assert forall k string :: {valueAt(node.leftNode, k)} valueAt(node.leftNode, k) == old[B0](valueAt(node.leftNode, k))
+			// @ assert forall k string :: {valueAt(node.leftNode, k)} same(valueAt(node.leftNode, k), old[B0](valueAt(node.leftNode, k)))
 			// @ raw memToSkew(node.Node_leftNode)
 			// @ assert forall k string :: {inTreeS(node.leftNode, k)} inTreeS(node.leftNode, k) == old[B0](inTree(node.leftNode, k))
-			// @ assert forall k string :: {valueAtS(node.leftNode, k)} valueAtS(node.leftNode, k) == old[B0](valueAt(node.leftNode, k))
+			// @ assert forall k string :: {valueAtS(node.leftNode, k)} same(valueAtS(node.leftNode, k), old[B0](valueAt(node.leftNode, k)))
 			// @ after assert forall k string :: {inTreeS(newSelf, k)} inTreeS(newSelf, k) == old(inTreeS(node, k))
-			// @ after assert forall k string :: {valueAtS(newSelf, k)} valueAtS(newSelf, k) == old(valueAtS(node, k))
+			// @ after assert forall k string :: {valueAtS(newSelf, k)} same(valueAtS(newSelf, k), old(valueAtS(node, k)))
 			// @ after raw skewToMem(newSelf)
 			// @ after assert forall k string :: {inTree(newSelf, k)} inTree(newSelf, k) == old(inTreeS(node, k))
-			// @ after assert forall k string :: {valueAt(newSelf, k)} valueAt(newSelf, k) == old(valueAtS(node, k))
+			// @ after assert forall k string :: {valueAt(newSelf, k)} same(valueAt(newSelf, k), old(valueAtS(node, k)))
 			return node.rotateRight()
 		} else {
 			// Left Right Case
 			left := node.getLeftNode()
 			// @ raw memToSkew(left.Node_rightNode)
 			// @ assert forall k string :: {inTreeS(left.rightNode, k)} inTreeS(left.rightNode, k) == old[BL1](inTree(left.rightNode, k))
-			// @ assert forall k string :: {valueAtS(left.rightNode, k)} valueAtS(left.rightNode, k) == old[BL1](valueAt(left.rightNode, k))
+			// @ assert forall k string :: {valueAtS(left.rightNode, k)} same(valueAtS(left.rightNode, k), old[BL1](valueAt(left.rightNode, k)))
 			// @ assert forall k string :: {inTreeS(left.rightNode, k)} (inTree(left.leftNode, k) || inTreeS(left.rightNode, k)) == old[B0](inTree(left, k))
 			node.leftNode = left.rotateLeft()
 			// @ assert forall k string :: {inTreeS(node.leftNode, k)} inTreeS(node.leftNode, k) == old[B0](inTree(left, k))
-			// @ assert forall k string :: {valueAtS(node.leftNode, k)} valueAtS(node.leftNode, k) == old[B0](valueAt(left, k))
+			// @ assert forall k string :: {valueAtS(node.leftNode, k)} same(valueAtS(node.leftNode, k), old[B0](valueAt(left, k)))
 			// @ assert HS(node.leftNode) <= H(node.rightNode) + 2
 			// @ after assert forall k string :: {inTreeS(newSelf, k)} inTreeS(newSelf, k) == old(inTreeS(node, k))
-			// @ after assert forall k string :: {valueAtS(newSelf, k)} valueAtS(newSelf, k) == old(valueAtS(node, k))
+			// @ after assert forall k string :: {valueAtS(newSelf, k)} same(valueAtS(newSelf, k), old(valueAtS(node, k)))
 			// @ after raw skewToMem(newSelf)
 			// @ after assert forall k string :: {inTree(newSelf, k)} inTree(newSelf, k) == old(inTreeS(node, k))
-			// @ after assert forall k string :: {valueAt(newSelf, k)} valueAt(newSelf, k) == old(valueAtS(node, k))
+			// @ after assert forall k string :: {valueAt(newSelf, k)} same(valueAt(newSelf, k), old(valueAtS(node, k)))
 			return node.rotateRight()
 		}
 	}
 	if balance < -1 {
 		// @ assert forall k string :: {inTree(node.rightNode.leftNode, k)} inTree(node.rightNode, k) == (unfolding acc(Mem(node.rightNode), wildcard) in (inTree(node.rightNode.leftNode, k) || inTree(node.rightNode.rightNode, k)))
-		// @ assert forall k string :: {inTree(node.rightNode.leftNode, k)} valueAt(node.rightNode, k) == (unfolding acc(Mem(node.rightNode), wildcard) in ite(inTree(node.rightNode.leftNode, k), valueAt(node.rightNode.leftNode, k), valueAt(node.rightNode.rightNode, k)))
+		// @ assert forall k string :: {inTree(node.rightNode.leftNode, k)} same(valueAt(node.rightNode, k), (unfolding acc(Mem(node.rightNode), wildcard) in ite(inTree(node.rightNode.leftNode, k), valueAt(node.rightNode.leftNode, k), valueAt(node.rightNode.rightNode, k))))
 		// @ unfold owns(Mem(node.rightNode))
 		// @ label BR1
 		// @ assert forall k string :: {inTree(node.rightNode.leftNode, k)} (inTree(node.rightNode.leftNode, k) || inTree(node.rightNode.rightNode, k)) == old[B0](inTree(node.rightNode, k))
 		// @ assert forall k string :: {inTree(node.rightNode.leftNode, k)} inTree(node.rightNode.leftNode, k) == old[BR1](inTree(node.rightNode.leftNode, k))
 		// @ assert forall k string :: {inTree(node.rightNode.rightNode, k)} inTree(node.rightNode.rightNode, k) == old[BR1](inTree(node.rightNode.rightNode, k))
-		// @ assert forall k string :: {valueAt(node.rightNode.leftNode, k)} valueAt(node.rightNode.leftNode, k) == old[BR1](valueAt(node.rightNode.leftNode, k))
-		// @ assert forall k string :: {valueAt(node.rightNode.rightNode, k)} valueAt(node.rightNode.rightNode, k) == old[BR1](valueAt(node.rightNode.rightNode, k))
+		// @ assert forall k string :: {valueAt(node.rightNode.leftNode, k)} same(valueAt(node.rightNode.leftNode, k), old[BR1](valueAt(node.rightNode.leftNode, k)))
+		// @ assert forall k string :: {valueAt(node.rightNode.rightNode, k)} same(valueAt(node.rightNode.rightNode, k), old[BR1](valueAt(node.rightNode.rightNode, k)))
 		if node.getRightNode().calcBalance() <= 0 {
 			// Right Right Case
 			// @ fold owns(Mem(node.rightNode))
 			// @ assert forall k string :: {inTree(node.rightNode, k)} inTree(node.rightNode, k) == (unfolding acc(Mem(node.rightNode), wildcard) in (inTree(node.rightNode.leftNode, k) || inTree(node.rightNode.rightNode, k)))
-			// @ assert forall k string :: {valueAt(node.rightNode, k)} valueAt(node.rightNode, k) == (unfolding acc(Mem(node.rightNode), wildcard) in ite(inTree(node.rightNode.leftNode, k), valueAt(node.rightNode.leftNode, k), valueAt(node.rightNode.rightNode, k)))
+			// @ assert forall k string :: {valueAt(node.rightNode, k)} same(valueAt(node.rightNode, k), (unfolding acc(Mem(node.rightNode), wildcard) in ite(inTree(node.rightNode.leftNode, k), valueAt(node.rightNode.leftNode, k), valueAt(node.rightNode.rightNode, k))))
 			// @ assert forall k string :: {inTree(node.rightNode, k)} inTree(node.rightNode, k) == old[B0](inTree(node.rightNode, k))
-			// @ assert forall k string :: {valueAt(node.rightNode, k)} valueAt(node.rightNode, k) == old[B0](valueAt(node.rightNode, k))
+			// @ assert forall k string :: {valueAt(node.rightNode, k)} same(valueAt(node.rightNode, k), old[B0](valueAt(node.rightNode, k)))
 			// @ raw memToSkew(node.Node_rightNode)
 			// @ assert forall k string :: {inTreeS(node.rightNode, k)} inTreeS(node.rightNode, k) == old[B0](inTree(node.rightNode, k))
-			// @ assert forall k string :: {valueAtS(node.rightNode, k)} valueAtS(node.rightNode, k) == old[B0](valueAt(node.rightNode, k))
+			// @ assert forall k string :: {valueAtS(node.rightNode, k)} same(valueAtS(node.rightNode, k), old[B0](valueAt(node.rightNode, k)))
 			// @ after assert forall k string :: {inTreeS(newSelf, k)} inTreeS(newSelf, k) == old(inTreeS(node, k))
-			// @ after assert forall k string :: {valueAtS(newSelf, k)} valueAtS(newSelf, k) == old(valueAtS(node, k))
+			// @ after assert forall k string :: {valueAtS(newSelf, k)} same(valueAtS(newSelf, k), old(valueAtS(node, k)))
 			// @ after raw skewToMem(newSelf)
 			// @ after assert forall k string :: {inTree(newSelf, k)} inTree(newSelf, k) == old(inTreeS(node, k))
-			// @ after assert forall k string :: {valueAt(newSelf, k)} valueAt(newSelf, k) == old(valueAtS(node, k))
+			// @ after assert forall k string :: {valueAt(newSelf, k)} same(valueAt(newSelf, k), old(valueAtS(node, k)))
 			return node.rotateLeft()
 		} else {
 			// Right Left Case
 			right := node.getRightNode()
 			// @ raw memToSkew(right.Node_leftNode)
 			// @ assert forall k string :: {inTreeS(right.leftNode, k)} inTreeS(right.leftNode, k) == old[BR1](inTree(right.leftNode, k))
-			// @ assert forall k string :: {valueAtS(right.leftNode, k)} valueAtS(right.leftNode, k) == old[BR1](valueAt(right.leftNode, k))
+			// @ assert forall k string :: {valueAtS(right.leftNode, k)} same(valueAtS(right.leftNode, k), old[BR1](valueAt(right.leftNode, k)))
 			// @ assert forall k string :: {inTreeS(right.leftNode, k)} (inTreeS(right.leftNode, k) || inTree(right.rightNode, k)) == old[B0](inTree(right, k))
 			node.rightNode = right.rotateRight()
 			// @ assert forall k string :: {inTreeS(node.rightNode, k)} inTreeS(node.rightNode, k) == old[B0](inTree(right, k))
-			// @ assert forall k string :: {valueAtS(node.rightNode, k)} valueAtS(node.rightNode, k) == old[B0](valueAt(right, k))
+			// @ assert forall k string :: {valueAtS(node.rightNode, k)} same(valueAtS(node.rightNode, k), old[B0](valueAt(right, k)))
 			// @ assert HS(node.rightNode) <= H(node.leftNode) + 2
 			// @ after assert forall k string :: {inTreeS(newSelf, k)} inTreeS(newSelf, k) == old(inTreeS(node, k))
-			// @ after assert forall k string :: {valueAtS(newSelf, k)} valueAtS(newSelf, k) == old(valueAtS(node, k))
+			// @ after assert forall k string :: {valueAtS(newSelf, k)} same(valueAtS(newSelf, k), old(valueAtS(node, k)))
 			// @ after raw skewToMem(newSelf)
 			// @ after assert forall k string :: {inTree(newSelf, k)} inTree(newSelf, k) == old(inTreeS(node, k))
-			// @ after assert forall k string :: {valueAt(newSelf, k)} valueAt(newSelf, k) == old(valueAtS(node, k))
+			// @ after assert forall k string :: {valueAt(newSelf, k)} same(valueAt(newSelf, k), old(valueAtS(node, k)))
 			return node.rotateLeft()
 		}
 	}
 	// Nothing changed
 	// @ assert -1 <= H(node.leftNode) - H(node.rightNode) && H(node.leftNode) - H(node.rightNode) <= 1
 	// @ assert forall k string :: {inTree(node.leftNode, k)} (inTree(node.leftNode, k) || inTree(node.rightNode, k)) == old[B0](inTree(node.leftNode, k) || inTree(node.rightNode, k))
-	// @ assert forall k string :: {inTree(node.leftNode, k)} ite(inTree(node.leftNode, k), valueAt(node.leftNode, k), valueAt(node.rightNode, k)) == old[B0](ite(inTree(node.leftNode, k), valueAt(node.leftNode, k), valueAt(node.rightNode, k)))
+	// @ assert forall k string :: {inTree(node.leftNode, k)} same(ite(inTree(node.leftNode, k), valueAt(node.leftNode, k), valueAt(node.rightNode, k)), old[B0](ite(inTree(node.leftNode, k), valueAt(node.leftNode, k), valueAt(node.rightNode, k))))
 	// @ fold owns(Mem(node))
-	// @ assert forall k string :: {valueAt(node, k)} valueAt(node, k) == (unfolding acc(Mem(node), wildcard) in ite(inTree(node.leftNode, k), valueAt(node.leftNode, k), valueAt(node.rightNode, k)))
+	// @ assert forall k string :: {valueAt(node, k)} same(valueAt(node, k), (unfolding acc(Mem(node), wildcard) in ite(inTree(node.leftNode, k), valueAt(node.leftNode, k), valueAt(node.rightNode, k))))
 	// @ assert forall k string :: {inTree(node, k)} inTree(node, k) == (unfolding acc(Mem(node), wildcard) in (inTree(node.leftNode, k) || inTree(node.rightNode, k)))
 	// @ assert forall k string :: {inTree(node, k)} inTree(node, k) == old(inTreeS(node, k))
-	// @ assert forall k string :: {valueAt(node, k)} valueAt(node, k) == old(valueAtS(node, k))
+	// @ assert forall k string :: {valueAt(node, k)} same(valueAt(node, k), old(valueAtS(node, k)))
 	return node
 }
 
@@ -428,7 +428,7 @@ func (node *Node) balance() (newSelf *Node) {
 // is vacuous and the fold needs nothing from the caller.
 // @ ensures result != nil && owns(Mem(result)) && H(result) == 0 && S(result) == 1
 // @ ensures forall k string :: {inTree(result, k)} inTree(result, k) == (k == key)
-// @ ensures forall k string :: {valueAt(result, k)} valueAt(result, k) == ite(k == key, value, nil)
+// @ ensures forall k string :: {valueAt(result, k)} same(valueAt(result, k), ite(k == key, value, nil))
 // @ ensures sorted(result) && minKey(result) == key && maxKey(result) == key
 // @ ensures value != nil ==> noNil(result)
 // @ decreases
@@ -449,14 +449,14 @@ func rotateCaller() {
 	a := &Node{key: "a", value: any("va"), height: 0, size: 1}
 	b := NewNode("b", vb)
 	// @ assert inTree(b, "b")
-	// @ assert valueAt(b, "b") == vb
+	// @ assert same(valueAt(b, "b"), vb)
 	c := &Node{key: "c", value: any("vc"), height: 0, size: 1}
 	// @ fold owns(Mem(a))
 	// @ fold owns(Mem(c))
 	// @ assert !inTree(a, "b")
 	left := &Node{key: "b", height: 1, size: 2, leftNode: a, rightNode: b}
 	// @ fold owns(Mem(left))
-	// @ assert valueAt(left, "b") == vb
+	// @ assert same(valueAt(left, "b"), vb)
 	root := &Node{key: "c", height: 2, size: 3, leftNode: left, rightNode: c}
 	// @ assert sorted(left)
 	// @ assert maxKey(left) == "b"
@@ -468,7 +468,7 @@ func rotateCaller() {
 	// @ assert strLt(maxKeyS(left), root.key)
 	// @ label preCall
 	out := root.rotateRight()
-	// @ assert valueAtS(out, "b") == vb
+	// @ assert same(valueAtS(out, "b"), vb)
 	// @ unfold owns(MemS(out))
 	// @ assert sorted(out.leftNode)
 	// @ assert sorted(out.rightNode)
@@ -476,6 +476,6 @@ func rotateCaller() {
 	// @ assert minKey(out.rightNode) == out.key
 	// @ assert minKey(out.leftNode) == "a"
 	// @ assert maxKey(out.rightNode) == "c"
-	// @ assert ite(inTree(out.leftNode, "b"), valueAt(out.leftNode, "b"), valueAt(out.rightNode, "b")) == vb
+	// @ assert same(ite(inTree(out.leftNode, "b"), valueAt(out.leftNode, "b"), valueAt(out.rightNode, "b")), vb)
 	// @ fold owns(MemS(out))
 }

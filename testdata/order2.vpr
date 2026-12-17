@@ -783,9 +783,10 @@ method AppendBad() returns (res0: Int)
   var tmp62: Ref
   var p: Ref
   var tmp63: Ref
-  var tmp65: Ref
-  var tmp66: Int
-  var tmp67: Ref
+  var tmp65: Int
+  var tmp66: Ref
+  var tmp67: Int
+  var tmp68: Ref
   var s: Ref
   tmp62 := new(T_X)
   inhale typeOf(tmp62) == 1
@@ -798,10 +799,11 @@ method AppendBad() returns (res0: Int)
   inhale 0 <= tmp63.slice_len && tmp63.slice_len <= tmp63.slice_cap
   inhale forall q64: Int :: { aloc(tmp63.slice_arr, q64) } 0 <= q64 && q64 < 0 ==> acc(aloc(tmp63.slice_arr, q64).elem_Int)
   inhale inI64(p.T_X)
-  tmp65 := appendInt(tmp63, p.T_X)
-  tmp66 := ret7(p)
-  tmp67 := appendInt(tmp65, tmp66)
-  s := tmp67
+  tmp65 := p.T_X
+  tmp66 := appendInt(tmp63, tmp65)
+  tmp67 := ret7(p)
+  tmp68 := appendInt(tmp66, tmp67)
+  s := tmp68
   inhale inI64(aloc(s.slice_arr, s.slice_off + 0).elem_Int)
   inhale inI64(p.T_X)
   res0 := wrapI64((aloc(s.slice_arr, s.slice_off + 0).elem_Int - p.T_X))
@@ -810,28 +812,30 @@ method AppendBad() returns (res0: Int)
 method AppendOk() returns (res0: Int)
   ensures res0 == -(7)
 {
-  var tmp68: Ref
-  var p: Ref
   var tmp69: Ref
-  var tmp71: Ref
+  var p: Ref
+  var tmp70: Ref
   var tmp72: Int
   var tmp73: Ref
+  var tmp74: Int
+  var tmp75: Ref
   var s: Ref
-  tmp68 := new(T_X)
-  inhale typeOf(tmp68) == 1
-  tmp68.T_X := 0
-  p := tmp68
-  tmp69 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp69.slice_off := 0
-  tmp69.slice_len := 0
-  tmp69.slice_cap := 0
-  inhale 0 <= tmp69.slice_len && tmp69.slice_len <= tmp69.slice_cap
-  inhale forall q70: Int :: { aloc(tmp69.slice_arr, q70) } 0 <= q70 && q70 < 0 ==> acc(aloc(tmp69.slice_arr, q70).elem_Int)
+  tmp69 := new(T_X)
+  inhale typeOf(tmp69) == 1
+  tmp69.T_X := 0
+  p := tmp69
+  tmp70 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp70.slice_off := 0
+  tmp70.slice_len := 0
+  tmp70.slice_cap := 0
+  inhale 0 <= tmp70.slice_len && tmp70.slice_len <= tmp70.slice_cap
+  inhale forall q71: Int :: { aloc(tmp70.slice_arr, q71) } 0 <= q71 && q71 < 0 ==> acc(aloc(tmp70.slice_arr, q71).elem_Int)
   inhale inI64(p.T_X)
-  tmp71 := appendInt(tmp69, p.T_X)
-  tmp72 := ret7(p)
-  tmp73 := appendInt(tmp71, tmp72)
-  s := tmp73
+  tmp72 := p.T_X
+  tmp73 := appendInt(tmp70, tmp72)
+  tmp74 := ret7(p)
+  tmp75 := appendInt(tmp73, tmp74)
+  s := tmp75
   inhale inI64(aloc(s.slice_arr, s.slice_off + 0).elem_Int)
   inhale inI64(p.T_X)
   res0 := wrapI64((aloc(s.slice_arr, s.slice_off + 0).elem_Int - p.T_X))
@@ -840,68 +844,49 @@ method AppendOk() returns (res0: Int)
 method CallResBad() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp74: Ref
+  var tmp76: Ref
   var p: Ref
-  var tmp75: Ref
-  var tmp76: Int
-  var tmp77: Int
+  var tmp77: Ref
   var tmp78: Int
-  tmp74 := new(T_X)
-  inhale typeOf(tmp74) == 1
-  tmp74.T_X := 0
-  p := tmp74
-  tmp75 := id(p)
-  inhale inI64(tmp75.T_X)
-  tmp76 := tmp75.T_X
-  tmp77 := ret7(p)
-  tmp78 := fst(tmp76, tmp77)
+  var tmp79: Int
+  var tmp80: Int
+  tmp76 := new(T_X)
+  inhale typeOf(tmp76) == 1
+  tmp76.T_X := 0
+  p := tmp76
+  tmp77 := id(p)
+  inhale inI64(tmp77.T_X)
+  tmp78 := tmp77.T_X
+  tmp79 := ret7(p)
+  tmp80 := fst(tmp78, tmp79)
   inhale inI64(p.T_X)
-  res0 := wrapI64((tmp78 - p.T_X))
+  res0 := wrapI64((tmp80 - p.T_X))
 }
 
 method CallResOk() returns (res0: Int)
   ensures res0 == -(7)
 {
-  var tmp79: Ref
+  var tmp81: Ref
   var p: Ref
-  var tmp80: Ref
-  var tmp81: Int
-  var tmp82: Int
+  var tmp82: Ref
   var tmp83: Int
-  tmp79 := new(T_X)
-  inhale typeOf(tmp79) == 1
-  tmp79.T_X := 0
-  p := tmp79
-  tmp80 := id(p)
-  inhale inI64(tmp80.T_X)
-  tmp81 := tmp80.T_X
-  tmp82 := ret7(p)
-  tmp83 := fst(tmp81, tmp82)
+  var tmp84: Int
+  var tmp85: Int
+  tmp81 := new(T_X)
+  inhale typeOf(tmp81) == 1
+  tmp81.T_X := 0
+  p := tmp81
+  tmp82 := id(p)
+  inhale inI64(tmp82.T_X)
+  tmp83 := tmp82.T_X
+  tmp84 := ret7(p)
+  tmp85 := fst(tmp83, tmp84)
   inhale inI64(p.T_X)
-  res0 := wrapI64((tmp83 - p.T_X))
+  res0 := wrapI64((tmp85 - p.T_X))
 }
 
 method AndFBad() returns (res0: Int)
   ensures res0 == 7
-{
-  var tmp84: Ref
-  var p: Ref
-  var tmp85: Bool
-  var ok: Bool
-  tmp84 := new(T_X)
-  inhale typeOf(tmp84) == 1
-  tmp84.T_X := 0
-  p := tmp84
-  if (false) {
-    tmp85 := set_g(p)
-  }
-  ok := (false && tmp85)
-  inhale inI64(p.T_X)
-  res0 := p.T_X
-}
-
-method AndFOk() returns (res0: Int)
-  ensures res0 == 0
 {
   var tmp86: Ref
   var p: Ref
@@ -919,8 +904,8 @@ method AndFOk() returns (res0: Int)
   res0 := p.T_X
 }
 
-method OrTBad() returns (res0: Int)
-  ensures res0 == 7
+method AndFOk() returns (res0: Int)
+  ensures res0 == 0
 {
   var tmp88: Ref
   var p: Ref
@@ -930,16 +915,16 @@ method OrTBad() returns (res0: Int)
   inhale typeOf(tmp88) == 1
   tmp88.T_X := 0
   p := tmp88
-  if (!(true)) {
+  if (false) {
     tmp89 := set_g(p)
   }
-  ok := (true || tmp89)
+  ok := (false && tmp89)
   inhale inI64(p.T_X)
   res0 := p.T_X
 }
 
-method OrTOk() returns (res0: Int)
-  ensures res0 == 0
+method OrTBad() returns (res0: Int)
+  ensures res0 == 7
 {
   var tmp90: Ref
   var p: Ref
@@ -957,30 +942,27 @@ method OrTOk() returns (res0: Int)
   res0 := p.T_X
 }
 
-method IfAndBad() returns (res0: Int)
-  ensures res0 == 7
+method OrTOk() returns (res0: Int)
+  ensures res0 == 0
 {
   var tmp92: Ref
   var p: Ref
   var tmp93: Bool
+  var ok: Bool
   tmp92 := new(T_X)
   inhale typeOf(tmp92) == 1
   tmp92.T_X := 0
   p := tmp92
-  if (false) {
+  if (!(true)) {
     tmp93 := set_g(p)
   }
-  if ((false && tmp93)) {
-    res0 := -1
-    goto ret_end
-  }
+  ok := (true || tmp93)
   inhale inI64(p.T_X)
   res0 := p.T_X
-  label ret_end
 }
 
-method IfAndOk() returns (res0: Int)
-  ensures res0 == 0
+method IfAndBad() returns (res0: Int)
+  ensures res0 == 7
 {
   var tmp94: Ref
   var p: Ref
@@ -1001,6 +983,28 @@ method IfAndOk() returns (res0: Int)
   label ret_end
 }
 
+method IfAndOk() returns (res0: Int)
+  ensures res0 == 0
+{
+  var tmp96: Ref
+  var p: Ref
+  var tmp97: Bool
+  tmp96 := new(T_X)
+  inhale typeOf(tmp96) == 1
+  tmp96.T_X := 0
+  p := tmp96
+  if (false) {
+    tmp97 := set_g(p)
+  }
+  if ((false && tmp97)) {
+    res0 := -1
+    goto ret_end
+  }
+  inhale inI64(p.T_X)
+  res0 := p.T_X
+  label ret_end
+}
+
 method one(p: Ref) returns (res0: Ref)
   requires acc(p.T_X)
   ensures acc(p.T_X) && p.T_X == 1 && res0 == p
@@ -1013,23 +1017,23 @@ method one(p: Ref) returns (res0: Ref)
 method MapAssignBad() returns (res0: Int)
   ensures res0 == 0
 {
-  var tmp96: Ref
+  var tmp98: Ref
   var p: Ref
-  var tmp97: Ref
+  var tmp99: Ref
   var m: Ref
-  var tmp98: Int
-  var tmp99: Int
-  tmp96 := new(T_X)
-  inhale typeOf(tmp96) == 1
-  tmp96.T_X := 0
-  p := tmp96
-  tmp97 := new(map_Int_Int)
-  tmp97.map_Int_Int := Map[Int, Int]()
-  m := tmp97
+  var tmp100: Int
+  var tmp101: Int
+  tmp98 := new(T_X)
+  inhale typeOf(tmp98) == 1
+  tmp98.T_X := 0
+  p := tmp98
+  tmp99 := new(map_Int_Int)
+  tmp99.map_Int_Int := Map[Int, Int]()
+  m := tmp99
   inhale inI64(p.T_X)
-  tmp98 := p.T_X
-  tmp99 := ret7(p)
-  m.map_Int_Int := m.map_Int_Int[tmp98 := tmp99]
+  tmp100 := p.T_X
+  tmp101 := ret7(p)
+  m.map_Int_Int := m.map_Int_Int[tmp100 := tmp101]
   inhale inI64((0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0))
   res0 := (0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0)
 }
@@ -1037,23 +1041,23 @@ method MapAssignBad() returns (res0: Int)
 method MapAssignOk() returns (res0: Int)
   ensures res0 == 7
 {
-  var tmp100: Ref
+  var tmp102: Ref
   var p: Ref
-  var tmp101: Ref
+  var tmp103: Ref
   var m: Ref
-  var tmp102: Int
-  var tmp103: Int
-  tmp100 := new(T_X)
-  inhale typeOf(tmp100) == 1
-  tmp100.T_X := 0
-  p := tmp100
-  tmp101 := new(map_Int_Int)
-  tmp101.map_Int_Int := Map[Int, Int]()
-  m := tmp101
+  var tmp104: Int
+  var tmp105: Int
+  tmp102 := new(T_X)
+  inhale typeOf(tmp102) == 1
+  tmp102.T_X := 0
+  p := tmp102
+  tmp103 := new(map_Int_Int)
+  tmp103.map_Int_Int := Map[Int, Int]()
+  m := tmp103
   inhale inI64(p.T_X)
-  tmp102 := p.T_X
-  tmp103 := ret7(p)
-  m.map_Int_Int := m.map_Int_Int[tmp102 := tmp103]
+  tmp104 := p.T_X
+  tmp105 := ret7(p)
+  m.map_Int_Int := m.map_Int_Int[tmp104 := tmp105]
   inhale inI64((0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0))
   res0 := (0 in domain(m.map_Int_Int) ? m.map_Int_Int[0] : 0)
 }
@@ -1061,20 +1065,20 @@ method MapAssignOk() returns (res0: Int)
 method FieldThroughCallBad() returns (res0: Int)
   ensures res0 == 7
 {
-  var tmp104: Ref
+  var tmp106: Ref
   var p: Ref
-  var tmp105: Ref
-  var tmp106: Int
-  var tmp107: Int
-  tmp104 := new(T_X)
-  inhale typeOf(tmp104) == 1
-  tmp104.T_X := 0
-  p := tmp104
-  tmp105 := one(p)
+  var tmp107: Ref
+  var tmp108: Int
+  var tmp109: Int
+  tmp106 := new(T_X)
+  inhale typeOf(tmp106) == 1
+  tmp106.T_X := 0
+  p := tmp106
+  tmp107 := one(p)
   inhale inI64(p.T_X)
-  tmp106 := p.T_X
-  tmp107 := ret7(p)
-  tmp105.T_X := wrapI64((tmp106 + tmp107))
+  tmp108 := p.T_X
+  tmp109 := ret7(p)
+  tmp107.T_X := wrapI64((tmp108 + tmp109))
   inhale inI64(p.T_X)
   res0 := p.T_X
 }
@@ -1082,20 +1086,20 @@ method FieldThroughCallBad() returns (res0: Int)
 method FieldThroughCallOk() returns (res0: Int)
   ensures res0 == 8
 {
-  var tmp108: Ref
+  var tmp110: Ref
   var p: Ref
-  var tmp109: Ref
-  var tmp110: Int
-  var tmp111: Int
-  tmp108 := new(T_X)
-  inhale typeOf(tmp108) == 1
-  tmp108.T_X := 0
-  p := tmp108
-  tmp109 := one(p)
+  var tmp111: Ref
+  var tmp112: Int
+  var tmp113: Int
+  tmp110 := new(T_X)
+  inhale typeOf(tmp110) == 1
+  tmp110.T_X := 0
+  p := tmp110
+  tmp111 := one(p)
   inhale inI64(p.T_X)
-  tmp110 := p.T_X
-  tmp111 := ret7(p)
-  tmp109.T_X := wrapI64((tmp110 + tmp111))
+  tmp112 := p.T_X
+  tmp113 := ret7(p)
+  tmp111.T_X := wrapI64((tmp112 + tmp113))
   inhale inI64(p.T_X)
   res0 := p.T_X
 }

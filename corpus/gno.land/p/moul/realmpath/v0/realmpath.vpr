@@ -353,8 +353,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -407,8 +407,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -522,24 +522,6 @@ method Request_PathParts(r: Ref) returns (res0: Ref)
   var tmp16: Ref
   tmp16 := strings_Split(strings_Trim(r.Request_Path, Seq(47)), Seq(47))
   res0 := tmp16
-}
-
-method Request_PathPart(r: Ref, index: Int) returns (res0: Seq[Int])
-  requires acc(r.Request_Path, 1/2)
-  ensures acc(r.Request_Path, 1/2)
-  ensures (index < 0 || index >= Request_PathParts(r).slice_len ==> res0 == Seq[Int]())
-{
-  var tmp17: Ref
-  var parts: Ref
-  inhale inI64(index)
-  tmp17 := Request_PathParts(r)
-  parts := tmp17
-  if (((index < 0) || (index >= parts.slice_len))) {
-    res0 := Seq[Int]()
-    goto ret_end
-  }
-  res0 := aloc(parts.slice_arr, parts.slice_off + index).elem_Str
-  label ret_end
 }
 
 method Request_String(r: Ref) returns (res0: Seq[Int])
@@ -764,3 +746,9 @@ method splitPathAndQuery(rawPath: Seq[Int]) returns (res0: Seq[Int], res1: Seq[I
   res1 := Seq[Int]()
   label ret_end
 }
+
+// Request_PathPart: not translated: its contract below is ASSUMED, not checked
+method Request_PathPart(r: Ref, index: Int)
+  returns (res0: Seq[Int])
+  requires acc(r.Request_Path, 1/2)
+  ensures acc(r.Request_Path, 1/2)

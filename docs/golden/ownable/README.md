@@ -101,7 +101,7 @@ about permissions.
 - "Who the real caller is across realms" is not shown here: realms are not
   modelled, so neither is the identity of `rlm.Previous().Address()`.
 - `TransferOwnership` and `DropOwnership` are not in the excerpt. Run
-  `GNOPROVE_CACHE=off ./gnoprove -partial -verify corpus/gno.land/p/nt/ownable/v0/ownable.gno`
+  `GNOPROVE_CACHE=off ./gnoprove -partial -verify -vacuity corpus/gno.land/p/nt/ownable/v0/ownable.gno`
   against that full corpus file, the prover fails both; first failing line for
   each (quoted from this run, exit 1):
   - `corpus/gno.land/p/nt/ownable/v0/ownable.gno: in Ownable_TransferOwnership: [0] Postcondition of Ownable_TransferOwnership might not hold. Assertion res0 == null ==> callerOf(rlm) == old(o.Ownable_owner) && (o.Ownable_owner == newOwner && gno0p9_address_IsValid(newOwner)) might not hold. (ownable.vpr@426.12--426.133)`
@@ -140,12 +140,12 @@ go build -o gnoprove .
 # prover (one backend run at a time)
 ./gnoprove -verify -vacuity docs/golden/ownable/ownable.gno
 # the full corpus file: TransferOwnership and DropOwnership fail (see above)
-GNOPROVE_CACHE=off ./gnoprove -partial -verify corpus/gno.land/p/nt/ownable/v0/ownable.gno
-./gnoprove -verify -counterexample docs/golden/ownable/broken_ownedby.gno
-./gnoprove -verify -counterexample docs/golden/ownable/broken_constructor.gno
-./gnoprove -verify -counterexample docs/golden/ownable/broken_nil_owner.gno
-./gnoprove -verify docs/golden/ownable/broken_always_panics.gno
-./gnoprove -verify docs/golden/ownable/broken_assert_panics.gno
+GNOPROVE_CACHE=off ./gnoprove -partial -verify -vacuity corpus/gno.land/p/nt/ownable/v0/ownable.gno
+./gnoprove -verify -vacuity -counterexample docs/golden/ownable/broken_ownedby.gno
+./gnoprove -verify -vacuity -counterexample docs/golden/ownable/broken_constructor.gno
+./gnoprove -verify -vacuity -counterexample docs/golden/ownable/broken_nil_owner.gno
+./gnoprove -verify -vacuity docs/golden/ownable/broken_always_panics.gno
+./gnoprove -verify -vacuity docs/golden/ownable/broken_assert_panics.gno
 ./gnoprove -cert docs/golden/ownable/certificate.json -pkgpath gno.land/p/nt/ownable/v0 -excerpt docs/golden/ownable/ownable.gno
 ./gnoprove -recheck docs/golden/ownable/certificate.json docs/golden/ownable/ownable.gno
 

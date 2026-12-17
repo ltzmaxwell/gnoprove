@@ -346,8 +346,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -400,8 +400,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -446,6 +446,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // viewHandler_v is the contents of a slice of Handler_v, as a sequence.
 function viewHandler_v(s: Ref): Seq[Handler_v]
@@ -497,22 +504,26 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l130(sk, i) } opqP_opq_l130(sk, i) >= none }
   function opqP_opq_l137(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l137(sk, i) } opqP_opq_l137(sk, i) >= none }
-  function opqP_opq_l160(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l160(sk, i) } opqP_opq_l160(sk, i) >= none }
-  function opqP_opq_l167(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l167(sk, i) } opqP_opq_l167(sk, i) >= none }
-  function opqP_opq_l192(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l192(sk, i) } opqP_opq_l192(sk, i) >= none }
-  function opqP_opq_l297(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l297(sk, i) } opqP_opq_l297(sk, i) >= none }
-  function opqP_opq_l322(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l322(sk, i) } opqP_opq_l322(sk, i) >= none }
-  function opqP_opq_l329(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l329(sk, i) } opqP_opq_l329(sk, i) >= none }
-  function opqP_opq_l352(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l352(sk, i) } opqP_opq_l352(sk, i) >= none }
-  function opqP_opq_l359(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l359(sk, i) } opqP_opq_l359(sk, i) >= none }
+  function opqP_opq_l161(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l161(sk, i) } opqP_opq_l161(sk, i) >= none }
+  function opqP_opq_l168(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l168(sk, i) } opqP_opq_l168(sk, i) >= none }
+  function opqP_opq_l194(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l194(sk, i) } opqP_opq_l194(sk, i) >= none }
+  function opqP_opq_l299(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l299(sk, i) } opqP_opq_l299(sk, i) >= none }
+  function opqP_opq_l324(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l324(sk, i) } opqP_opq_l324(sk, i) >= none }
+  function opqP_opq_l331(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l331(sk, i) } opqP_opq_l331(sk, i) >= none }
+  function opqP_opq_l355(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l355(sk, i) } opqP_opq_l355(sk, i) >= none }
+  function opqP_opq_l362(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l362(sk, i) } opqP_opq_l362(sk, i) >= none }
+  function opqP_opq_l404(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l404(sk, i) } opqP_opq_l404(sk, i) >= none }
+  function opqP_opq_l410(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l410(sk, i) } opqP_opq_l410(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -545,6 +556,9 @@ method fnvalue_Ref_Ref_r_Ref(fval: Ref, a0: Ref, a1: Ref)
 // error_Error, declared in a sibling file: no contract, so it promises nothing
 method error_Error(a0: Ref)
   returns (r0: Seq[Int])
+// *strings_Builder, declared outside this file: its heap fields
+field strings_Builder_addr: Ref
+field strings_Builder_buf: Ref
 // ResponseWriter_Write, declared in a sibling file: no contract, so it promises nothing
 method ResponseWriter_Write(a0: Ref, a1: Seq[Int])
 
@@ -560,6 +574,7 @@ method NewRouter() returns (res0: Ref)
   tmp4.slice_cap := 0
   inhale 0 <= tmp4.slice_len && tmp4.slice_len <= tmp4.slice_cap
   inhale forall q5: Int :: { aloc(tmp4.slice_arr, q5) } 0 <= q5 && q5 < 0 ==> acc(aloc(tmp4.slice_arr, q5).elem_Handler_v)
+  inhale !isNilSlice(tmp4)
   tmp6 := closure(1)
   fold ClosureEnv(tmp6)
   tmp7 := new(Router_routes, Router_NotFoundHandler)
@@ -570,40 +585,42 @@ method NewRouter() returns (res0: Ref)
 }
 
 method Router_HandleFunc(r: Ref, pattern: Seq[Int], fn: Ref)
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q368: Int :: { aloc(r.Router_routes.slice_arr, q368) } r.Router_routes.slice_off <= q368 && q368 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q368).elem_Handler_v))
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q369: Int :: { aloc(r.Router_routes.slice_arr, q369) } r.Router_routes.slice_off <= q369 && q369 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q369).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q372: Int :: { aloc(r.Router_routes.slice_arr, q372) } r.Router_routes.slice_off <= q372 && q372 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q372).elem_Handler_v))
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q373: Int :: { aloc(r.Router_routes.slice_arr, q373) } r.Router_routes.slice_off <= q373 && q373 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q373).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
 {
   var route: Handler_v
-  var tmp370: Ref
+  var tmp374: Ref
   route := Handler_v_mk(pattern, fn, null)
-  tmp370 := appendHandler_v(r.Router_routes, route)
-  r.Router_routes := tmp370
+  tmp374 := appendHandler_v(r.Router_routes, route)
+  inhale !isNilSlice(tmp374)
+  r.Router_routes := tmp374
 }
 
 method Router_HandleFuncRlm(r: Ref, pattern: Seq[Int], fn: Ref)
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q371: Int :: { aloc(r.Router_routes.slice_arr, q371) } r.Router_routes.slice_off <= q371 && q371 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q371).elem_Handler_v))
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q372: Int :: { aloc(r.Router_routes.slice_arr, q372) } r.Router_routes.slice_off <= q372 && q372 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q372).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q375: Int :: { aloc(r.Router_routes.slice_arr, q375) } r.Router_routes.slice_off <= q375 && q375 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q375).elem_Handler_v))
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q376: Int :: { aloc(r.Router_routes.slice_arr, q376) } r.Router_routes.slice_off <= q376 && q376 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q376).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
 {
   var route: Handler_v
-  var tmp373: Ref
+  var tmp377: Ref
   route := Handler_v_mk(pattern, null, fn)
-  tmp373 := appendHandler_v(r.Router_routes, route)
-  r.Router_routes := tmp373
+  tmp377 := appendHandler_v(r.Router_routes, route)
+  inhale !isNilSlice(tmp377)
+  r.Router_routes := tmp377
 }
 
 method Router_HandleErrFunc(r: Ref, pattern: Seq[Int], fn: Ref)
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q374: Int :: { aloc(r.Router_routes.slice_arr, q374) } r.Router_routes.slice_off <= q374 && q374 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q374).elem_Handler_v))
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q375: Int :: { aloc(r.Router_routes.slice_arr, q375) } r.Router_routes.slice_off <= q375 && q375 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q375).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q378: Int :: { aloc(r.Router_routes.slice_arr, q378) } r.Router_routes.slice_off <= q378 && q378 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q378).elem_Handler_v))
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q379: Int :: { aloc(r.Router_routes.slice_arr, q379) } r.Router_routes.slice_off <= q379 && q379 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q379).elem_Handler_v)) && r.Router_routes.slice_len == old(r.Router_routes.slice_len) + 1
 {
-  var tmp409: Ref
+  var tmp435: Ref
   var handler: Ref
-  tmp409 := new(lit2_env_fn)
-  inhale closureTag(tmp409) == 2
-  tmp409.lit2_env_fn := fn
-  fold ClosureEnv(tmp409)
-  handler := tmp409
+  tmp435 := new(lit2_env_fn)
+  inhale closureTag(tmp435) == 2
+  tmp435.lit2_env_fn := fn
+  fold ClosureEnv(tmp435)
+  handler := tmp435
   Router_HandleFunc(r, pattern, handler)
-  unfold ClosureEnv(tmp409)
+  unfold ClosureEnv(tmp435)
 }
 
 method Router_SetNotFoundHandler(r: Ref, handler: Ref)
@@ -616,160 +633,278 @@ method Router_SetNotFoundHandler(r: Ref, handler: Ref)
 // Router_Render: not translated: its contract below is ASSUMED, not checked
 method Router_Render(r: Ref, reqPath: Seq[Int])
   returns (res0: Seq[Int])
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q410: Int :: { aloc(r.Router_routes.slice_arr, q410) } r.Router_routes.slice_off <= q410 && q410 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q410).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q411: Int :: { aloc(r.Router_routes.slice_arr, q411) } r.Router_routes.slice_off <= q411 && q411 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q411).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q436: Int :: { aloc(r.Router_routes.slice_arr, q436) } r.Router_routes.slice_off <= q436 && q436 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q436).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q437: Int :: { aloc(r.Router_routes.slice_arr, q437) } r.Router_routes.slice_off <= q437 && q437 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q437).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
 
 // Router_RenderRlm: not translated: its contract below is ASSUMED, not checked
 method Router_RenderRlm(r: Ref, a0: Int, rlm: Ref, reqPath: Seq[Int])
   returns (res0: Seq[Int])
-  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q412: Int :: { aloc(r.Router_routes.slice_arr, q412) } r.Router_routes.slice_off <= q412 && q412 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q412).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
-  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q413: Int :: { aloc(r.Router_routes.slice_arr, q413) } r.Router_routes.slice_off <= q413 && q413 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q413).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  requires acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q438: Int :: { aloc(r.Router_routes.slice_arr, q438) } r.Router_routes.slice_off <= q438 && q438 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q438).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
+  ensures acc(r.Router_routes) && acc(r.Router_routes.slice_arr) && acc(r.Router_routes.slice_off) && acc(r.Router_routes.slice_len) && acc(r.Router_routes.slice_cap) && r.Router_routes.slice_off >= 0 && 0 <= r.Router_routes.slice_len && r.Router_routes.slice_len <= r.Router_routes.slice_cap && (forall q439: Int :: { aloc(r.Router_routes.slice_arr, q439) } r.Router_routes.slice_off <= q439 && q439 < r.Router_routes.slice_off + r.Router_routes.slice_cap ==> acc(aloc(r.Router_routes.slice_arr, q439).elem_Handler_v)) && acc(r.Router_NotFoundHandler, 1/2)
 
 // a function literal, lifted out of mux
 method lit2(fval: Ref, res: Ref, req: Ref)
   requires ClosureEnv(fval) && closureTag(fval) == 2
   ensures  ClosureEnv(fval)
 {
-  var tmp376: Ref
-  var tmp377: Ref
-  var tmp407: Bool
-  var tmp408: Bool
-  var tmp378: Ref
-  var tmp379: Ref
-  var held385: Perm
-  var held386: Perm
-  var held387: Perm
-  var held388: Perm
+  var tmp380: Ref
+  var tmp381: Ref
+  var tmp433: Bool
+  var tmp434: Bool
+  var tmp382: Ref
+  var tmp383: Ref
   var held389: Perm
   var held390: Perm
   var held391: Perm
-  var err: Ref
-  var tmp392: Seq[Int]
-  var tmp393: Ref
+  var held392: Perm
+  var held393: Perm
   var held394: Perm
-  var held400: Perm
-  var held401: Perm
-  var held402: Perm
-  var held403: Perm
-  var held404: Perm
-  var held405: Perm
-  var held406: Perm
+  var held395: Perm
+  var err: Ref
+  var tmp396: Seq[Int]
+  var opqh399: Ref
+  var opqh400: Int
+  var opqh401: Int
+  var opqh402: Int
+  var opqg403: Bool
+  var opqs404: Ref
+  var opqh405: Ref
+  var opqh406: Int
+  var opqh407: Int
+  var opqh408: Int
+  var opqg409: Bool
+  var opqs410: Ref
+  var held411: Perm
+  var held412: Perm
+  var held413: Perm
+  var held414: Perm
+  var held415: Perm
+  var held416: Perm
+  var held417: Perm
+  var held418: Perm
+  var tmp419: Ref
+  var held420: Perm
+  var held426: Perm
+  var held427: Perm
+  var held428: Perm
+  var held429: Perm
+  var held430: Perm
+  var held431: Perm
+  var held432: Perm
   unfold ClosureEnv(fval)
-  tmp377 := fval.lit2_env_fn
-  tmp407 := perm(ClosureEnv(fval)) == none && perm(fval.lit2_env_fn) >= 1/2
-  if (tmp407) {
+  tmp381 := fval.lit2_env_fn
+  tmp433 := perm(ClosureEnv(fval)) == none && perm(fval.lit2_env_fn) >= 1/2
+  if (tmp433) {
     fold ClosureEnv(fval)
   }
-  tmp408 := perm(ClosureEnv(fval)) > none
-  if (tmp408) {
+  tmp434 := perm(ClosureEnv(fval)) > none
+  if (tmp434) {
     exhale ClosureEnv(fval)
   }
-  tmp376 := fnvalue_Ref_Ref_r_Ref(tmp377, res, req)
-  if (tmp408) {
+  tmp380 := fnvalue_Ref_Ref_r_Ref(tmp381, res, req)
+  if (tmp434) {
     inhale ClosureEnv(fval)
   }
-  if (tmp407) {
+  if (tmp433) {
     unfold ClosureEnv(fval)
   }
   if (perm(req.Request_Query) > none) {
-    tmp378 := req.Request_Query
+    tmp382 := req.Request_Query
   } else {
-    tmp378 := null
+    tmp382 := null
   }
   slot_reentry()
   if (perm(req.Request_Query) > none) {
-    tmp379 := req.Request_Query
+    tmp383 := req.Request_Query
   } else {
-    tmp379 := null
+    tmp383 := null
   }
-  label opq_f380
-  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f380](perm(hr0.elem_Str)))
-  label opq_f381
-  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f381](perm(hr0.slice_arr)))
-  label opq_f382
-  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f382](perm(hr0.slice_cap)))
-  label opq_f383
-  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f383](perm(hr0.slice_len)))
   label opq_f384
+  exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f384](perm(hr0.elem_Str)))
+  label opq_f385
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f385](perm(hr0.slice_arr)))
+  label opq_f386
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f386](perm(hr0.slice_cap)))
+  label opq_f387
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f387](perm(hr0.slice_len)))
+  label opq_f388
   exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f384](perm(hr0.slice_off)))
-  held385 := perm(fval.lit2_env_fn)
-  exhale acc(fval.lit2_env_fn, held385) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_fn, held385)
-  held386 := perm(res.ResponseWriter_output)
-  exhale acc(res.ResponseWriter_output, held386) // opaque call: only private locals keep their facts
-  inhale acc(res.ResponseWriter_output, held386)
-  held387 := perm(req.Request_Path)
-  exhale acc(req.Request_Path, held387) // opaque call: only private locals keep their facts
-  inhale acc(req.Request_Path, held387)
-  held388 := perm(req.Request_RawPath)
-  exhale acc(req.Request_RawPath, held388) // opaque call: only private locals keep their facts
-  inhale acc(req.Request_RawPath, held388)
-  held389 := perm(req.Request_HandlerPath)
-  exhale acc(req.Request_HandlerPath, held389) // opaque call: only private locals keep their facts
-  inhale acc(req.Request_HandlerPath, held389)
-  held390 := perm(req.Request_Query)
-  exhale acc(req.Request_Query, held390) // opaque call: only private locals keep their facts
-  inhale acc(req.Request_Query, held390)
-  held391 := perm(tmp378.map_Str_Ref)
-  exhale acc(tmp378.map_Str_Ref, held391) // opaque call: only private locals keep their facts
-  inhale acc(tmp378.map_Str_Ref, held391)
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f388](perm(hr0.slice_off)))
+  held389 := perm(fval.lit2_env_fn)
+  exhale acc(fval.lit2_env_fn, held389) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_fn, held389)
+  held390 := perm(res.ResponseWriter_output)
+  exhale acc(res.ResponseWriter_output, held390) // opaque call: only private locals keep their facts
+  inhale acc(res.ResponseWriter_output, held390)
+  held391 := perm(req.Request_Path)
+  exhale acc(req.Request_Path, held391) // opaque call: only private locals keep their facts
+  inhale acc(req.Request_Path, held391)
+  held392 := perm(req.Request_RawPath)
+  exhale acc(req.Request_RawPath, held392) // opaque call: only private locals keep their facts
+  inhale acc(req.Request_RawPath, held392)
+  held393 := perm(req.Request_HandlerPath)
+  exhale acc(req.Request_HandlerPath, held393) // opaque call: only private locals keep their facts
+  inhale acc(req.Request_HandlerPath, held393)
+  held394 := perm(req.Request_Query)
+  exhale acc(req.Request_Query, held394) // opaque call: only private locals keep their facts
+  inhale acc(req.Request_Query, held394)
+  held395 := perm(tmp382.map_Str_Ref)
+  exhale acc(tmp382.map_Str_Ref, held395) // opaque call: only private locals keep their facts
+  inhale acc(tmp382.map_Str_Ref, held395)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  err := tmp376
+  err := tmp380
   if ((err != null)) {
-    tmp392 := error_Error(err)
-    ResponseWriter_Write(res, (strLit_5e2e9d5a6f7e69c3() ++ tmp392))
-    if (perm(req.Request_Query) > none) {
-      tmp393 := req.Request_Query
+    tmp396 := error_Error(err)
+    label opq_f397
+    exhale forall hr0: Ref :: { hr0.strings_Builder_addr } acc(hr0.strings_Builder_addr, perm(hr0.strings_Builder_addr)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.strings_Builder_addr } acc(hr0.strings_Builder_addr, old[opq_f397](perm(hr0.strings_Builder_addr)))
+    label opq_f398
+    exhale forall hr0: Ref :: { hr0.strings_Builder_buf } acc(hr0.strings_Builder_buf, perm(hr0.strings_Builder_buf)) // a call through an interface can re-enter and change this
+    inhale forall hr0: Ref :: { hr0.strings_Builder_buf } acc(hr0.strings_Builder_buf, old[opq_f398](perm(hr0.strings_Builder_buf)))
+    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output != null && perm(res.ResponseWriter_output.strings_Builder_v_addr) > none && res.ResponseWriter_output.strings_Builder_v_addr != null && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none && res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null) {
+      if (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none) {
+        opqg403 := true
+        opqh399 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr
+        opqh400 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off
+        opqh401 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len
+        opqh402 := res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap
+      } else {
+        opqg403 := false
+        opqh399 := null
+        opqh400 := 0
+        opqh401 := 0
+        opqh402 := 0
+      }
     } else {
-      tmp393 := null
+      opqg403 := false
+      opqh399 := null
+      opqh400 := 0
+      opqh401 := 0
+      opqh402 := 0
+    }
+    opqs404 := new()
+    if (opqg403) {
+      inhale (res != null && perm(res.ResponseWriter_output) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none ==> (opqh399 != null ==> ((forall hq144: Int :: { aloc(opqh399, hq144) } opqh400 <= hq144 && hq144 < opqh400 + opqh402 ==> opqP_opq_l404(opqs404, hq144) == perm(aloc(opqh399, hq144).elem_Int)))))
+      label opq_l404 // a call through an interface can re-enter and change this
+      exhale (res != null && perm(res.ResponseWriter_output) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none ==> (opqh399 != null ==> ((forall hq144: Int :: { aloc(opqh399, hq144) } opqh400 <= hq144 && hq144 < opqh400 + opqh402 ==> acc(aloc(opqh399, hq144).elem_Int, opqP_opq_l404(opqs404, hq144)))))) // a call through an interface can re-enter and change this
+      inhale (res != null && perm(res.ResponseWriter_output) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none ==> (opqh399 != null ==> ((forall hq144: Int :: { aloc(opqh399, hq144) } opqh400 <= hq144 && hq144 < opqh400 + opqh402 ==> acc(aloc(opqh399, hq144).elem_Int, opqP_opq_l404(opqs404, hq144))))))
+    } else {
+      exhale (res != null && perm(res.ResponseWriter_output) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none ==> (res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none ==> (forall hq144: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq144) } res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off <= hq144 && hq144 < res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq144).elem_Int))))) // a call through an interface can re-enter and change this
+      inhale (res != null && perm(res.ResponseWriter_output) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) > none ==> (res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap) > none ==> (forall hq144: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq144) } res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off <= hq144 && hq144 < res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf.slice_arr, hq144).elem_Int)))))
+    }
+    if (res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output != null && perm(res.ResponseWriter_output.strings_Builder_v_buf) > none && res.ResponseWriter_output.strings_Builder_v_buf != null) {
+      if (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none) {
+        opqg409 := true
+        opqh405 := res.ResponseWriter_output.strings_Builder_v_buf.slice_arr
+        opqh406 := res.ResponseWriter_output.strings_Builder_v_buf.slice_off
+        opqh407 := res.ResponseWriter_output.strings_Builder_v_buf.slice_len
+        opqh408 := res.ResponseWriter_output.strings_Builder_v_buf.slice_cap
+      } else {
+        opqg409 := false
+        opqh405 := null
+        opqh406 := 0
+        opqh407 := 0
+        opqh408 := 0
+      }
+    } else {
+      opqg409 := false
+      opqh405 := null
+      opqh406 := 0
+      opqh407 := 0
+      opqh408 := 0
+    }
+    opqs410 := new()
+    if (opqg409) {
+      inhale (res != null && perm(res.ResponseWriter_output) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf) > none ==> (opqh405 != null ==> ((forall hq145: Int :: { aloc(opqh405, hq145) } opqh406 <= hq145 && hq145 < opqh406 + opqh408 ==> opqP_opq_l410(opqs410, hq145) == perm(aloc(opqh405, hq145).elem_Int)))))
+      label opq_l410 // a call through an interface can re-enter and change this
+      exhale (res != null && perm(res.ResponseWriter_output) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf) > none ==> (opqh405 != null ==> ((forall hq145: Int :: { aloc(opqh405, hq145) } opqh406 <= hq145 && hq145 < opqh406 + opqh408 ==> acc(aloc(opqh405, hq145).elem_Int, opqP_opq_l410(opqs410, hq145)))))) // a call through an interface can re-enter and change this
+      inhale (res != null && perm(res.ResponseWriter_output) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf) > none ==> (opqh405 != null ==> ((forall hq145: Int :: { aloc(opqh405, hq145) } opqh406 <= hq145 && hq145 < opqh406 + opqh408 ==> acc(aloc(opqh405, hq145).elem_Int, opqP_opq_l410(opqs410, hq145))))))
+    } else {
+      exhale (res != null && perm(res.ResponseWriter_output) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf) > none ==> (res.ResponseWriter_output.strings_Builder_v_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none ==> (forall hq145: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq145) } res.ResponseWriter_output.strings_Builder_v_buf.slice_off <= hq145 && hq145 < res.ResponseWriter_output.strings_Builder_v_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq145).elem_Int))))) // a call through an interface can re-enter and change this
+      inhale (res != null && perm(res.ResponseWriter_output) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf) > none ==> (res.ResponseWriter_output.strings_Builder_v_buf != null ==> (perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_off) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_len) > none && perm(res.ResponseWriter_output.strings_Builder_v_buf.slice_cap) > none ==> (forall hq145: Int :: { aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq145) } res.ResponseWriter_output.strings_Builder_v_buf.slice_off <= hq145 && hq145 < res.ResponseWriter_output.strings_Builder_v_buf.slice_off + res.ResponseWriter_output.strings_Builder_v_buf.slice_cap ==> acc(aloc(res.ResponseWriter_output.strings_Builder_v_buf.slice_arr, hq145).elem_Int)))))
+    }
+    held411 := perm(req.Request_Path)
+    held412 := perm(req.Request_RawPath)
+    held413 := perm(req.Request_HandlerPath)
+    held414 := perm(req.Request_Query)
+    held415 := (held414 > none ? perm(req.Request_Query.map_Str_Ref) : none)
+    held416 := perm(res.ResponseWriter_output)
+    held417 := (held416 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr) : none)
+    held418 := (held416 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null ? perm(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf) : none)
+    if (held416 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) {
+      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held418) // a call through an interface can re-enter and change this
+    }
+    if (held416 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) {
+      exhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held417) // a call through an interface can re-enter and change this
+    }
+    exhale acc(res.ResponseWriter_output, held416) // a call through an interface can re-enter and change this
+    if (held414 > none) {
+      exhale acc(req.Request_Query.map_Str_Ref, held415) // a call through an interface can re-enter and change this
+    }
+    exhale acc(req.Request_Query, held414) // a call through an interface can re-enter and change this
+    exhale acc(req.Request_HandlerPath, held413) // a call through an interface can re-enter and change this
+    exhale acc(req.Request_RawPath, held412) // a call through an interface can re-enter and change this
+    exhale acc(req.Request_Path, held411) // a call through an interface can re-enter and change this
+    inhale acc(req.Request_Path, held411)
+    inhale acc(req.Request_RawPath, held412)
+    inhale acc(req.Request_HandlerPath, held413)
+    inhale acc(req.Request_Query, held414)
+    if (held414 > none) { inhale acc(req.Request_Query.map_Str_Ref, held415) }
+    inhale acc(res.ResponseWriter_output, held416)
+    if (held416 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_addr, held417) }
+    if (held416 > none && res != null && perm(res.ResponseWriter_output) > none && res.ResponseWriter_output.strings_Builder_v_addr != null) { inhale acc(res.ResponseWriter_output.strings_Builder_v_addr.strings_Builder_buf, held418) }
+    ResponseWriter_Write(res, (strLit_5e2e9d5a6f7e69c3() ++ tmp396))
+    if (perm(req.Request_Query) > none) {
+      tmp419 := req.Request_Query
+    } else {
+      tmp419 := null
     }
     slot_reentry()
-    held394 := perm(res.ResponseWriter_output)
-    exhale acc(res.ResponseWriter_output, held394) // a call with no contract can change this
-    inhale acc(res.ResponseWriter_output, held394)
-    label opq_f395
+    held420 := perm(res.ResponseWriter_output)
+    exhale acc(res.ResponseWriter_output, held420) // a call with no contract can change this
+    inhale acc(res.ResponseWriter_output, held420)
+    label opq_f421
     exhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, perm(hr0.elem_Str)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f395](perm(hr0.elem_Str)))
-    label opq_f396
+    inhale forall hr0: Ref :: { hr0.elem_Str } acc(hr0.elem_Str, old[opq_f421](perm(hr0.elem_Str)))
+    label opq_f422
     exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f396](perm(hr0.slice_arr)))
-    label opq_f397
+    inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f422](perm(hr0.slice_arr)))
+    label opq_f423
     exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f397](perm(hr0.slice_cap)))
-    label opq_f398
+    inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f423](perm(hr0.slice_cap)))
+    label opq_f424
     exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f398](perm(hr0.slice_len)))
-    label opq_f399
+    inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f424](perm(hr0.slice_len)))
+    label opq_f425
     exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
-    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f399](perm(hr0.slice_off)))
-    held400 := perm(fval.lit2_env_fn)
-    exhale acc(fval.lit2_env_fn, held400) // opaque call: only private locals keep their facts
-    inhale acc(fval.lit2_env_fn, held400)
-    held401 := perm(res.ResponseWriter_output)
-    exhale acc(res.ResponseWriter_output, held401) // opaque call: only private locals keep their facts
-    inhale acc(res.ResponseWriter_output, held401)
-    held402 := perm(req.Request_Path)
-    exhale acc(req.Request_Path, held402) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_Path, held402)
-    held403 := perm(req.Request_RawPath)
-    exhale acc(req.Request_RawPath, held403) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_RawPath, held403)
-    held404 := perm(req.Request_HandlerPath)
-    exhale acc(req.Request_HandlerPath, held404) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_HandlerPath, held404)
-    held405 := perm(req.Request_Query)
-    exhale acc(req.Request_Query, held405) // opaque call: only private locals keep their facts
-    inhale acc(req.Request_Query, held405)
-    held406 := perm(tmp393.map_Str_Ref)
-    exhale acc(tmp393.map_Str_Ref, held406) // opaque call: only private locals keep their facts
-    inhale acc(tmp393.map_Str_Ref, held406)
+    inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f425](perm(hr0.slice_off)))
+    held426 := perm(fval.lit2_env_fn)
+    exhale acc(fval.lit2_env_fn, held426) // opaque call: only private locals keep their facts
+    inhale acc(fval.lit2_env_fn, held426)
+    held427 := perm(res.ResponseWriter_output)
+    exhale acc(res.ResponseWriter_output, held427) // opaque call: only private locals keep their facts
+    inhale acc(res.ResponseWriter_output, held427)
+    held428 := perm(req.Request_Path)
+    exhale acc(req.Request_Path, held428) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_Path, held428)
+    held429 := perm(req.Request_RawPath)
+    exhale acc(req.Request_RawPath, held429) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_RawPath, held429)
+    held430 := perm(req.Request_HandlerPath)
+    exhale acc(req.Request_HandlerPath, held430) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_HandlerPath, held430)
+    held431 := perm(req.Request_Query)
+    exhale acc(req.Request_Query, held431) // opaque call: only private locals keep their facts
+    inhale acc(req.Request_Query, held431)
+    held432 := perm(tmp419.map_Str_Ref)
+    exhale acc(tmp419.map_Str_Ref, held432) // opaque call: only private locals keep their facts
+    inhale acc(tmp419.map_Str_Ref, held432)
     label opq_w2
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))

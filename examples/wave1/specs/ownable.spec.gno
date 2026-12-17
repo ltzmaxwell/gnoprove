@@ -14,6 +14,11 @@ func (o *Ownable) OwnedBy(addr address) bool
 // @ ensures   o != nil && addr == o.owner
 func (o *Ownable) AssertOwnedBy(addr address)
 
+// Note: TransferOwnership and DropOwnership prove authorization safety and
+// unchanged-on-error framing (never liveness that a valid call returns nil),
+// because rlm.IsCurrent() is modeled as an uninterpreted havoc stub in
+// non-realm p/ packages (speclib/std/realm.spec). A bricked implementation
+// that always returns ErrUnauthorized satisfies these safety-only contracts.
 // @ preserves o != nil ==> owns(o.owner)
 // @ ensures   result == nil ==> o != nil && callerOf(rlm) == old(o.owner) && o.owner == newOwner && newOwner.IsValid()
 // @ ensures   result != nil && o != nil ==> unchanged(o.owner)

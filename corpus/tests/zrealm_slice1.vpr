@@ -325,6 +325,13 @@ predicate ClosureEnv(fval: Ref) {
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/crossrealm.
 function rlm(o: Ref): Int
 
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
 // The frame model's relations and the shipped std/realm classification
 // (gnoprove-realms.md §2). framePrev, frameRealmPath and frameOf live here because the
 // axioms below quantify over them, and a Viper axiom may only name functions
@@ -342,7 +349,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // A forget's held amounts, snapshotted per execution: the axiom makes
@@ -355,6 +361,11 @@ domain OpqP {
 // ---- declared outside this package ----
 // crossrealm_b_SetObject, declared in package crossrealm_b: no contract, so it promises nothing
 method crossrealm_b_SetObject(a0: Ref, a1: Ref)
+// a nil =[]int held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5Dint {
+  function nilBox__X5B_X5Dint(): Ref
+  axiom { nilBox__X5B_X5Dint() != null && typeOf(nilBox__X5B_X5Dint()) == 2 }
+}
 // f, a package-level variable: any value of its type
 function glob_f(): Ref
 // *fooer, declared outside this file: its heap fields
@@ -394,6 +405,7 @@ method init(top: Int)
   inhale 0 <= tmp0.slice_len && tmp0.slice_len <= tmp0.slice_cap
   inhale forall q1: Int :: { aloc(tmp0.slice_arr, q1) } 0 <= q1 && q1 < 3 ==> acc(aloc(tmp0.slice_arr, q1).elem_Int)
   inhale rlm(tmp0) == 1
+  inhale !isNilSlice(tmp0)
   inhale typeOf(tmp0) == 1
   aloc(tmp0.slice_arr, 0).elem_Int := 1
   aloc(tmp0.slice_arr, 1).elem_Int := 2

@@ -325,6 +325,7 @@ method Payout() returns (res0: Int)
   globals().glob_busy := true
   tmp0 := closure(1)
   fold ClosureEnv(tmp0)
+  assert globals().glob_busy // noreentry latch must be held across dynamic call
   lib_Run(tmp0)
   slot_reentry()
   held1 := perm(globals().glob_busy)

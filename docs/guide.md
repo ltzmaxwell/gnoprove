@@ -93,8 +93,8 @@ Needs Docker (for the Viper toolchain) and, in practice, a recent Z3:
 
 ```sh
 go build -o gnoprove .
-./gnoprove -verify ./path/to/package          # a directory: the whole package
-./gnoprove -verify -z3 /path/to/z3/bin  pkg/  # strongly recommended
+./gnoprove -verify -vacuity ./path/to/package          # a directory: the whole package
+./gnoprove -verify -vacuity -z3 /path/to/z3/bin  pkg/  # strongly recommended
 ```
 
 The Viper image is pinned by digest (`ghcr.io/viperproject/gobra@sha256:866c80ba…`;

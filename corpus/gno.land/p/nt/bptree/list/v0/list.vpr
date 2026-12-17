@@ -328,10 +328,17 @@ predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> acc(fval.lit1_env_result_g, 1/2) && acc(fval.lit1_env_i, 1/2) && acc(fval.lit1_env_i.ptr_Int)) &&
   (closureTag(fval) == 2 ==> acc(fval.lit2_env_fn, 1/2) && acc(fval.lit2_env_index, 1/2) && acc(fval.lit2_env_index.ptr_Int)) &&
   (closureTag(fval) == 3 ==> acc(fval.lit3_env_newList, 1/2)) &&
-  (closureTag(fval) == 4 ==> acc(fval.lit4_env_keysToDelete, 1/2) && acc(fval.lit4_env_keysToDelete.ptr_Ref) && fval.lit4_env_keysToDelete.ptr_Ref != null && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_off) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_len) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_cap) && fval.lit4_env_keysToDelete.ptr_Ref.slice_off >= 0 && 0 <= fval.lit4_env_keysToDelete.ptr_Ref.slice_len && fval.lit4_env_keysToDelete.ptr_Ref.slice_len <= fval.lit4_env_keysToDelete.ptr_Ref.slice_cap && (forall q453: Int :: { aloc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr, q453) } fval.lit4_env_keysToDelete.ptr_Ref.slice_off <= q453 && q453 < fval.lit4_env_keysToDelete.ptr_Ref.slice_off + fval.lit4_env_keysToDelete.ptr_Ref.slice_cap ==> acc(aloc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr, q453).elem_Str)))
+  (closureTag(fval) == 4 ==> acc(fval.lit4_env_keysToDelete, 1/2) && acc(fval.lit4_env_keysToDelete.ptr_Ref) && fval.lit4_env_keysToDelete.ptr_Ref != null && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_off) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_len) && acc(fval.lit4_env_keysToDelete.ptr_Ref.slice_cap) && fval.lit4_env_keysToDelete.ptr_Ref.slice_off >= 0 && 0 <= fval.lit4_env_keysToDelete.ptr_Ref.slice_len && fval.lit4_env_keysToDelete.ptr_Ref.slice_len <= fval.lit4_env_keysToDelete.ptr_Ref.slice_cap && (forall q455: Int :: { aloc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr, q455) } fval.lit4_env_keysToDelete.ptr_Ref.slice_off <= q455 && q455 < fval.lit4_env_keysToDelete.ptr_Ref.slice_off + fval.lit4_env_keysToDelete.ptr_Ref.slice_cap ==> acc(aloc(fval.lit4_env_keysToDelete.ptr_Ref.slice_arr, q455).elem_Str)))
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // appendStr models Gno's append on a slice of Seq[Int]. It consumes the slice it is
 // given -- the header and the whole backing range up to the capacity -- and
@@ -354,10 +361,10 @@ method appendStr(s: Ref, x: Seq[Int]) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l463(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l463(sk, i) } opqP_opq_l463(sk, i) >= none }
-  function opqP_opq_l492(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l492(sk, i) } opqP_opq_l492(sk, i) >= none }
+  function opqP_opq_l465(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l465(sk, i) } opqP_opq_l465(sk, i) >= none }
+  function opqP_opq_l494(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l494(sk, i) } opqP_opq_l494(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -416,7 +423,7 @@ method rotree_Wrap(a0: Ref, a1: Ref)
 
 method List_Len(l: Ref) returns (res0: Int)
   requires acc(l.List_tree, 1/2)
-  ensures acc(l.List_tree, 1/2) && l.List_tree == old(l.List_tree)
+  ensures acc(l.List_tree, 1/2) && (l.List_tree == old(l.List_tree))
 {
   var tmp0: Int
   var held1: Perm
@@ -441,7 +448,7 @@ method List_Len(l: Ref) returns (res0: Int)
 
 method List_Get(l: Ref, index: Int) returns (res0: Ref, res1: Bool)
   requires acc(l.List_tree, 1/2)
-  ensures acc(l.List_tree, 1/2) && l.List_tree == old(l.List_tree)
+  ensures acc(l.List_tree, 1/2) && (l.List_tree == old(l.List_tree))
   ensures (!(res1) ==> res0 == null)
 {
   var tmp81: Bool
@@ -1091,8 +1098,8 @@ method List_Delete(l: Ref, index: Int) returns (res0: Ref, res1: Bool)
 
 method List_Slice(l: Ref, startIndex: Int, endIndex: Int) returns (res0: Ref)
   requires acc(l.List_tree, 1/2)
-  ensures acc(l.List_tree, 1/2) && l.List_tree == old(l.List_tree)
-  ensures res0 == null || res0.slice_len >= 0
+  ensures acc(l.List_tree, 1/2) && (l.List_tree == old(l.List_tree))
+  ensures isNilSlice(res0) || res0.slice_len >= 0
 {
   var startIndex_l: Int
   var endIndex_l: Int
@@ -1207,6 +1214,7 @@ method List_Slice(l: Ref, startIndex: Int, endIndex: Int) returns (res0: Ref)
   tmp365.slice_cap := count
   inhale 0 <= tmp365.slice_len && tmp365.slice_len <= tmp365.slice_cap
   inhale forall q366: Int :: { aloc(tmp365.slice_arr, q366) } 0 <= q366 && q366 < count ==> acc(aloc(tmp365.slice_arr, q366).elem_Ref)
+  inhale !isNilSlice(tmp365)
   result_g := tmp365
   i_c := new(ptr_Int)
   i_c.ptr_Int := 0
@@ -1295,7 +1303,7 @@ method List_Slice(l: Ref, startIndex: Int, endIndex: Int) returns (res0: Ref)
 
 method List_Clone(l: Ref) returns (res0: Ref)
   requires acc(l.List_tree, 1/2)
-  ensures acc(l.List_tree, 1/2) && l.List_tree == old(l.List_tree)
+  ensures acc(l.List_tree, 1/2) && (l.List_tree == old(l.List_tree))
   ensures res0 != null
 {
   var tmp399: Ref
@@ -1414,7 +1422,7 @@ method List_Set_g(l: Ref, index: Int, value: Ref)
 // List_ForEach: not translated: its contract below is ASSUMED, not checked
 method List_ForEach(l: Ref, fn: Ref)
   requires acc(l.List_tree, 1/2)
-  ensures acc(l.List_tree, 1/2) && l.List_tree == old(l.List_tree)
+  ensures acc(l.List_tree, 1/2) && (l.List_tree == old(l.List_tree))
 
 // List_DeleteRange: not translated: its contract below is ASSUMED, not checked
 method List_DeleteRange(l: Ref, startIndex: Int, endIndex: Int)
@@ -1427,7 +1435,7 @@ method List_DeleteRange(l: Ref, startIndex: Int, endIndex: Int)
 method List_Tree(l: Ref)
   returns (res0: Ref)
   requires acc(l.List_tree, 1/2)
-  ensures acc(l.List_tree, 1/2) && l.List_tree == old(l.List_tree)
+  ensures acc(l.List_tree, 1/2) && (l.List_tree == old(l.List_tree))
   ensures res0 != null
 
 // a function literal, lifted out of list
@@ -1469,6 +1477,7 @@ method lit3(fval: Ref, lit3_unused1: Seq[Int], value: Ref) returns (res0: Bool)
   tmp410.slice_cap := 1
   inhale 0 <= tmp410.slice_len && tmp410.slice_len <= tmp410.slice_cap
   inhale forall q411: Int :: { aloc(tmp410.slice_arr, q411) } 0 <= q411 && q411 < 1 ==> acc(aloc(tmp410.slice_arr, q411).elem_Ref)
+  inhale !isNilSlice(tmp410)
   aloc(tmp410.slice_arr, 0).elem_Ref := value
   tmp412 := fval.lit3_env_newList
   List_Append(tmp412, tmp410)

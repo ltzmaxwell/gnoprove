@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"go/ast"
 	"go/constant"
 	"go/types"
 	"hash/fnv"
@@ -28,6 +29,12 @@ type translator struct {
 	userSpecFiles   []string             // exact -speclib .spec file paths resolved by the loader
 	userSpecModules map[string]bool      // module names loaded from user -speclib (not shipped embedded speclib/)
 	shippedPremises map[string]bool      // premises originating from shipped embedded speclib/ modules
+	shippedPreds    map[string]bool      // predicates declared by shipped embedded speclib/ modules
+	userRawViper    []string             // non-shipped raw Viper blocks/clauses/statements emitted
+	userAssumedDecl []string             // non-shipped assume func / assume pure func / bodiless pure func with ensures
+	ghostPure       []string             // bodied ghost `pure func` Viper names (probed by vacuity)
+	vprMeasures     []string             // termination summary computed from emitted Viper
+	methodDecreases bool                 // true while translating a function body that carries a decreases clause
 	sidecarGhosts   []ghostBlock         // /*@ ... @*/ blocks attached via -spec
 	used            map[int]bool
 	structs         map[string]bool
@@ -103,6 +110,7 @@ type translator struct {
 	localObj        map[string][]types.Object        // local name -> its declared variables (A9)
 	rename          map[string]string                // parameter -> local copy, inside one function
 	tags            map[string]int                   // type name -> its dynamic-type tag
+	refEqTags       map[int]bool                     // positive tags for named non-float basic types (reflexive ==)
 	pkgPaths        map[string]map[string]bool       // package name -> the paths reachable under it
 	pkgPathsOf      *types.Package                   // the package pkgPaths was walked from
 	extern          map[string]string                // name -> stub for something declared elsewhere
@@ -118,6 +126,8 @@ type translator struct {
 	fnvalueReq      map[string]map[int][]string // function-value trampoline key -> literal tag -> frame terms to forward (T120)
 	strText         map[string]string           // strLit_ helper -> the string it states
 	strNamed        map[string]bool             // strings a contract names: their bytes are stated
+	vacFacts        map[string][]vacTypeFact    // per-method/pure-func Go-type range facts for entry vacuity probes
+	vacSeq          int                         // counter for unique vp_* locals in vacuity type facts
 	elemFields      map[string]string           // elem_T_v -> its declaration, emitted where used
 	elemOrder       []string
 	envFields       []string              // a closure's captured variables, as fields
@@ -173,6 +183,8 @@ type translator struct {
 	labelCount      int                   // names their labels apart
 	declared        map[string]bool       // method names already declared in this file
 	assumedLib      map[string]bool       // an `assume func` declares it: the call's contract is its effect
+	assumedRefRecv  map[string]bool       // an `assume func` whose receiver parameter is Ref
+	needsNilSlice   bool                  // package compares a slice to nil or boxes a slice into an interface
 	assumedVariadic map[string]bool       // a clause-less variadic `assume func`, by its unsuffixed name
 	assumedNoop     map[string]bool       // foreignObjKey of a shipped clause-less assume that changes nothing
 	results         map[string]int        // function -> how many results it returns
@@ -185,8 +197,11 @@ type translator struct {
 	arrCell         map[string]string     // where a captured boxed array's header lives, inside a literal
 	arrWhy          map[string]string     // array local -> why slicing it stays refused
 	boxAlias        map[string]string     // pointer local -> the addressed struct whose box it names
-	refAlias        map[string]string     // p := &s of a struct global -> the variable's location
-	refAliasGlobal  map[string]string     // pointer local -> the global's name, for write inference
+	refAlias        map[string]string          // p := &s of a struct global -> the variable's location
+	refAliasGlobal  map[string]map[string]bool // pointer local -> globals it may alias, for write inference
+	globalAlias       map[string]bool            // local variable that may alias package-level storage (ptr/slice/map/iface)
+	persistRefAlias   map[string]bool            // local variable that may alias package-level or parameter/call storage
+	typeInvNonNilReqs []certRequire              // synthetic `p != nil` obligations from unguarded *T type invariants
 	ownSitePrefixes map[string]bool       // allocation-site prefixes of this package's files
 	locals          map[string]bool       // names already declared in this function
 	out             *strings.Builder
@@ -206,8 +221,9 @@ type translator struct {
 	// T107c: the /p/ or stdlib calls whose writable argument the callee may
 	// write through, so the call asserts the object is this realm's.
 	launderWrites []string
-	launderCache  map[string]bool // writesThrough results, by callee and parameter
-	closureCache  map[string]bool // closureWritesThrough results, by callee and parameter
+	launderCache  map[string]bool        // writesThrough results, by callee and parameter
+	closureCache  map[string]bool        // closureWritesThrough results, by callee and parameter
+	launderAST    map[string][]*ast.File // parsed package ASTs cached for writes.go scans
 	// A call whose callee is decided at runtime -- a method on an
 	// interface a gno.land package declares. A static cross-package
 	// call cannot re-enter, because import cycles are forbidden; an
@@ -220,6 +236,12 @@ type translator struct {
 	// call inside it could reach by re-entering through an exported
 	// function. They are havoced at the call site.
 	reentrantHavoc    map[string][]string
+	mutatesArgs       map[string]bool            // assume func taking non-sealed interface -> havoc arg reach via foreignArgLocs
+	initMethodSet     map[string]bool            // exact Viper method names generated from Go `func init()` declarations
+	globalMut         map[string]map[string]bool // method -> package vars mutated via field/index/method writes
+	fnRetGlobals      map[string][]string        // own func/method -> package vars its return values may alias
+	pkgGhostBlocks    []string                   // all ghost declaration texts in the package (for rule dependency closure)
+	realmTainted      map[string]bool            // locals assigned a realm value (including boxed in any/composite)
 	litDepth          int      // > 0 while a function literal's body is translated
 	pendingShapes     []string // slice-header facts to inhale once invAfter gave the header back
 	inMethod          string
@@ -288,6 +310,7 @@ type translator struct {
 	globalShare     map[string]bool        // a reference global some store may alias with another (not fresh-only)
 	globalAddressed map[string]bool        // a package global whose address (&g) is taken somewhere in the package
 	writtenFields map[string]bool          // struct Viper field key (`S_f`) written or addressed after allocation
+	writtenShapes map[string]bool          // struct shape (`identityTypeString\x00field`) written or addressed after allocation
 	globalUse   map[string]map[string]bool // method -> globals it touches directly
 	globalWrite map[string]map[string]bool // method -> globals it writes directly
 	globalCalls map[string]map[string]bool // method -> package functions it calls
@@ -342,6 +365,7 @@ type translator struct {
 	opqLoopRet  bool
 	errBase     int
 	pure        map[string]bool // functions a specification may call
+	pureDecls   map[string]bool // same-package `// @ pure` FuncDecls discovered before body pass
 	tmp         int
 	opqPFns     []string // snapshot functions a quantified forget declares
 	// A quantified forget inside any loop crashes the prover, so the depth
@@ -368,10 +392,14 @@ type translator struct {
 	// guardConds are the lazy operands a right-hand side runs under:
 	// a panicking type assertion there is asserted only when they hold.
 	guardConds []string
-	// guardWrap is set while a guarded call's own lines are being emitted: its
-	// nested calls already sit under the same if, so they are not wrapped again.
-	guardWrap int
-	writeAt   gnolang.Expr
+	// guardDepth is the len(t.guardConds) already wrapped by the enclosing
+	// emitGuarded: nested &&/|| inside an argument adds new conditions beyond
+	// guardDepth and gets its own inner `if (...)` guard.
+	guardDepth int
+	// pureOverflow collects -check-overflow conditions while translating a
+	// // @ pure function body so a companion method verifies them.
+	pureOverflow []string
+	writeAt      gnolang.Expr
 	ranges    map[string]bool // the range lines readRange emitted, for forStmt
 
 	pkgVarNames map[gnolang.Name]bool // every package-level variable, assigned or not
@@ -429,9 +457,13 @@ type translator struct {
 	// T235r2: a named struct type some file selects a field on is not sealed;
 	// a Viper name two foreign functions share is refused; a ghost contract
 	// binds to the Go object it was written for.
-	fieldSel  map[string]bool
-	collide   map[string]string
-	assumeObj map[string][]*types.Func
+	fieldSel       map[string]bool
+	collide        map[string]string
+	assumeObj      map[string][]*types.Func
+	assumePkgPath  map[string][]string     // Viper name -> canonical import path(s) required by module binding
+	composeModPath map[string]string       // module name -> COMPOSE-IMPORT path
+	ghostParams    map[string][]types.Type // ghost/pure callable name -> parameter Go types
+	pureRetWidth   map[string]string       // Viper pure function name -> Go int width ("U64", "I8", ...)
 	// The loops currently being translated, innermost last: an opaque call
 	// inside one makes every enclosing loop forget again after it (T235r2 D).
 	loops   []*loopCtx
@@ -554,6 +586,7 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		realmContext:    map[string]bool{},
 		results:         map[string]int{},
 		pure:            map[string]bool{},
+		pureDecls:       map[string]bool{},
 		nopanic:         map[string]bool{},
 		nopanicObjs:     map[string]bool{},
 		nopanicAt:       map[int]bool{},
@@ -576,7 +609,9 @@ func newTranslator(src string, ti *typeIndex) *translator {
 		arrWhy:          map[string]string{},
 		boxAlias:        map[string]string{},
 		refAlias:        map[string]string{},
-		refAliasGlobal:  map[string]string{},
+		refAliasGlobal:  map[string]map[string]bool{},
+		globalAlias:     map[string]bool{},
+		persistRefAlias: map[string]bool{},
 		ownSitePrefixes: map[string]bool{},
 		ranges:          map[string]bool{},
 	}
@@ -610,19 +645,26 @@ var viperKeywords = func() map[string]bool {
 		domain axiom field label goto if elseif else while var returns requires
 		ensures invariant decreases inhale exhale assert assume fold unfold
 		package apply import define unique adt refute quasihavoc quasihavocall
-		elem ghost pure seq set multiset returning outline lemma copy backend`) {
+		elem ghost pure seq set multiset returning outline lemma copy backend
+		epsilon lhs asserting assuming derives without inhaling exhaling folding
+		packaging interpretation interpretations`) {
 		m[w] = true
 	}
 	return m
 }()
 
-// preludeNames are the domains the prelude declares (decls.go). Viper has one
-// namespace per file, so a Gno name equal to one is mangled like a keyword.
-// Its functions stay unmangled: a specification may call strLt.
+// preludeNames are the domains, domain functions, and axioms the prelude declares
+// (decls.go). Viper has one namespace per file, so a Gno identifier equal to
+// one (`aloc`, `alocInj`, `runesFit`, `fEq`, `Arr`, ...) is mangled like a keyword.
+// Top-level functions (like strLt) stay unmangled so specifications may name them.
 var preludeNames = func() map[string]bool {
 	names := map[string]bool{}
-	re := regexp.MustCompile(`(?m)^domain\s+([A-Za-z_$][\w$]*)`)
-	for _, m := range re.FindAllStringSubmatch(prelude, -1) {
+	reDom := regexp.MustCompile(`(?m)^domain\s+([A-Za-z_$][\w$]*)`)
+	for _, m := range reDom.FindAllStringSubmatch(prelude, -1) {
+		names[m[1]] = true
+	}
+	reDomFn := regexp.MustCompile(`(?m)^\s+(?:function|axiom)\s+([A-Za-z_$][\w$]*)`)
+	for _, m := range reDomFn.FindAllStringSubmatch(prelude, -1) {
 		names[m[1]] = true
 	}
 	return names
@@ -659,16 +701,55 @@ type branchFrame struct {
 // reHavocName is the spelling havocBound gives a forget binder (hq0, hk1).
 var reHavocName = regexp.MustCompile(`^h[a-z][0-9]+$`)
 
+// mangleNonASCII rewrites any non-ASCII rune in a Gno identifier into a valid
+// ASCII Viper identifier fragment using a bijective `gnoU_` escape:
+//   - any literal `gnoU_` in an identifier gets an extra `_` (`gnoU__`)
+//   - any non-ASCII rune r becomes `gnoU_<hex>_` (hex never starts with `_`)
+// Thus distinct Gno identifiers (e.g. `α` vs `u_3b1_` vs `gnoU_3b1_`) never
+// collide, while pure ASCII identifiers without `gnoU_` are unchanged.
+func mangleNonASCII(name string) string {
+	needsEscape := strings.Contains(name, "gnoU_")
+	if !needsEscape {
+		for i := 0; i < len(name); i++ {
+			if name[i] >= 0x80 {
+				needsEscape = true
+				break
+			}
+		}
+	}
+	if !needsEscape {
+		return name
+	}
+	escaped := strings.ReplaceAll(name, "gnoU_", "gnoU__")
+	var b strings.Builder
+	for _, r := range escaped {
+		if r < 0x80 {
+			b.WriteRune(r)
+		} else {
+			fmt.Fprintf(&b, "gnoU_%x_", r)
+		}
+	}
+	return b.String()
+}
+
+var stampHelperNames = map[string]bool{
+	"rlm": true, "pctx": true,
+	"frameCurrent": true, "frameOrigin": true, "frameRealmAddr": true,
+	"frameOf": true, "framePrev": true, "frameRealmPath": true,
+	"frameIsUserCall": true, "frameIsUserRun": true, "frameIsCode": true, "frameIsUser": true,
+}
+
 // ident keeps the Viper namespace one-to-one: a name in a renamed class, or
 // one already ending in _g, gets another suffix, so hq0_g and hq0 are distinct.
 // A $ is an escape no Gno name can spell, so applying ident again is safe.
 func ident(name string) string {
+	name = mangleNonASCII(name)
 	if strings.Contains(name, "$") {
 		return name
 	}
 	if viperKeywords[name] || preludeNames[name] || isHelperName(name) || name == envParam ||
 		reHavocName.MatchString(name) || strings.HasSuffix(name, "_g") ||
-		(stampIdents && (name == "rlm" || name == "pctx")) {
+		(stampIdents && stampHelperNames[name]) {
 		return name + "_g"
 	}
 	return name
@@ -1056,6 +1137,9 @@ func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent
 		if t.forcedSnap == nil {
 			t.forcedSnap = map[gnolang.Expr]bool{}
 		}
+		if t.holdSnap == nil {
+			t.holdSnap = map[gnolang.Expr]bool{}
+		}
 		v := t.expr(op, pre, indent)
 		if !isConstArg(v) {
 			tmp := t.fresh(typ)
@@ -1065,6 +1149,7 @@ func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent
 		}
 		t.snapped[op] = v
 		t.forcedSnap[op] = true
+		t.holdSnap[op] = true
 		if strings.HasPrefix(v, "tmp") && t.types[v] != "" {
 			t.noteRefTemp(v, t.ti.at(op.GetSpan()))
 		}
@@ -1074,6 +1159,7 @@ func (t *translator) forceSnapOperands(ops []gnolang.Expr, pre *[]string, indent
 		for _, op := range mine {
 			delete(t.snapped, op)
 			delete(t.forcedSnap, op)
+			delete(t.holdSnap, op)
 		}
 	}
 }
@@ -1083,17 +1169,19 @@ var (
 	ctorCall  = regexp.MustCompile(`^(\w+_v)_mk\(`)
 )
 
-// hoistGuarded emits a call hoisted out of the right operand of && or || under
-// that operand's guard: the VM runs it only when the left lets it. Its result
-// temporary is declared outside and is unconstrained when the guard fails.
-func (t *translator) hoistGuarded(call *gnolang.CallExpr, pre *[]string, indent string) string {
-	if t.guarded == 0 || pre == nil || t.guardWrap > 0 {
-		return t.hoistCall(call, pre, indent)
+// emitGuarded runs fn under the active && / || guard conditions when
+// t.guarded > 0, wrapping any statements fn appends to *pre inside
+// `if (guardConds) { ... }` while hoisting top-level var declarations out.
+func (t *translator) emitGuarded(pre *[]string, indent string, fn func() string) string {
+	if t.guarded == 0 || pre == nil || len(t.guardConds) <= t.guardDepth {
+		return fn()
 	}
 	n := len(*pre)
-	t.guardWrap++
-	v := t.hoistCall(call, pre, indent)
-	t.guardWrap--
+	prevDepth := t.guardDepth
+	t.guardDepth = len(t.guardConds)
+	cond := strings.Join(t.guardConds[prevDepth:], " && ")
+	v := fn()
+	t.guardDepth = prevDepth
 	added := append([]string(nil), (*pre)[n:]...)
 	if len(added) == 0 {
 		return v
@@ -1101,8 +1189,8 @@ func (t *translator) hoistGuarded(call *gnolang.CallExpr, pre *[]string, indent 
 	*pre = (*pre)[:n]
 	var decls, body []string
 	for _, line := range added {
-		// Only this call's own declarations move out; a helper's block-scoped
-		// declaration keeps its place inside the guard.
+		// Only this expression's own declarations move out; a helper's
+		// block-scoped declaration keeps its place inside the guard.
 		if strings.HasPrefix(line, indent+"var ") {
 			decls = append(decls, line)
 		} else {
@@ -1110,10 +1198,19 @@ func (t *translator) hoistGuarded(call *gnolang.CallExpr, pre *[]string, indent 
 		}
 	}
 	*pre = append(*pre, decls...)
-	*pre = append(*pre, fmt.Sprintf("%sif (%s) {", indent, strings.Join(t.guardConds, " && ")))
+	*pre = append(*pre, fmt.Sprintf("%sif (%s) {", indent, cond))
 	*pre = append(*pre, body...)
 	*pre = append(*pre, indent+"}")
 	return v
+}
+
+// hoistGuarded emits a call hoisted out of the right operand of && or || under
+// that operand's guard: the VM runs it only when the left lets it. Its result
+// temporary is declared outside and is unconstrained when the guard fails.
+func (t *translator) hoistGuarded(call *gnolang.CallExpr, pre *[]string, indent string) string {
+	return t.emitGuarded(pre, indent, func() string {
+		return t.hoistCall(call, pre, indent)
+	})
 }
 
 // snapValue copies v into a fresh temporary of Viper type typ, under the
@@ -1248,6 +1345,13 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		if (x.Name == "true" || x.Name == "false") && !t.locals[string(x.Name)] {
 			return string(x.Name)
 		}
+		if name := string(x.Name); x.GetSpan().Pos.Line > 0 && t.writeAt != gnolang.Expr(x) &&
+			!t.locals[name] && !t.locals[ident(name)] &&
+			t.globals[name] == "" && !t.declared[ident(name)] &&
+			t.ti != nil && t.ti.at(x.GetSpan()) == nil && t.ti.objectAt(x.GetSpan()) == nil {
+			t.errorf(x.GetSpan(), "undefined identifier %s", x.Name)
+			return "0"
+		}
 		return ident(string(x.Name))
 	case *gnolang.BasicLitExpr:
 		return t.literal(x)
@@ -1310,7 +1414,9 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		}
 		return base
 	case *gnolang.RefExpr:
-		return t.addressOf(x, pre, indent)
+		return t.emitGuarded(pre, indent, func() string {
+			return t.addressOf(x, pre, indent)
+		})
 	case *gnolang.FuncLitExpr:
 		// The literal is its own function: the caller's loops are not its own,
 		// so a return inside one must not mark them (T239 A).
@@ -1320,13 +1426,15 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		t.loops = savedLoops
 		return out
 	case *gnolang.CompositeLitExpr:
-		t.markSlotLit(x)
-		ops := make([]gnolang.Expr, 0, 2*len(x.Elts))
-		for _, kv := range x.Elts {
-			ops = append(ops, kv.Key, kv.Value)
-		}
-		defer t.snapOperands(ops, pre, indent)()
-		return t.compositeLit(x, pre, indent)
+		return t.emitGuarded(pre, indent, func() string {
+			t.markSlotLit(x)
+			ops := make([]gnolang.Expr, 0, 2*len(x.Elts))
+			for _, kv := range x.Elts {
+				ops = append(ops, kv.Key, kv.Value)
+			}
+			defer t.snapOperands(ops, pre, indent)()
+			return t.compositeLit(x, pre, indent)
+		})
 	case *gnolang.IndexExpr:
 		if t.writeAt != gnolang.Expr(x) && t.locUse != gnolang.Expr(x) {
 			defer t.snapOperands([]gnolang.Expr{x.X, x.Index}, pre, indent)()
@@ -1348,7 +1456,9 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 		}
 		return v
 	case *gnolang.SliceExpr:
-		return t.reslice(x, pre, indent)
+		return t.emitGuarded(pre, indent, func() string {
+			return t.reslice(x, pre, indent)
+		})
 	case *gnolang.BinaryExpr:
 		defer t.snapOperands([]gnolang.Expr{x.Left, x.Right}, pre, indent)()
 		left := t.expr(x.Left, pre, indent)
@@ -1370,6 +1480,22 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 			// Comparing an interface panics when the dynamic type is not
 			// comparable; T287c refuses the row (F4 row 19).
 			lt, rt := t.ti.at(x.Left.GetSpan()), t.ti.at(x.Right.GetSpan())
+			// A Go nil slice (`var s []T`, zero struct slice field, `[]T(nil)`)
+			// carries a zero header Ref for len/cap/append yet compares == nil.
+			if isSliceType(lt) && isUntypedNil(rt) {
+				t.nilSliceHelper()
+				if x.Op == gnolang.NEQ {
+					return fmt.Sprintf("!isNilSlice(%s)", left)
+				}
+				return fmt.Sprintf("isNilSlice(%s)", left)
+			}
+			if isUntypedNil(lt) && isSliceType(rt) {
+				t.nilSliceHelper()
+				if x.Op == gnolang.NEQ {
+					return fmt.Sprintf("!isNilSlice(%s)", right)
+				}
+				return fmt.Sprintf("isNilSlice(%s)", right)
+			}
 			if t.nopanicOn() && (hasIface(lt) || hasIface(rt)) && !t.nilIfaceCompare(x) {
 				t.nopanicRefuse(x.GetSpan(), "interface comparison")
 			}
@@ -1577,22 +1703,34 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 				t.lenRange(v, local, pre, indent)
 				return v
 			case "make":
-				return t.makeSlice(x, pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.makeSlice(x, pre, indent)
+				})
 			case "append":
-				return t.appendSlice(x, pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.appendSlice(x, pre, indent)
+				})
 			case "cap":
 				if t.isArrayExpr(x.Args[0]) {
 					return fmt.Sprintf("|%s|", t.expr(x.Args[0], pre, indent))
 				}
 				return fmt.Sprintf("%s.slice_cap", t.expr(x.Args[0], pre, indent))
 			case "copy":
-				return t.copySlice(x, pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.copySlice(x, pre, indent)
+				})
 			case "delete":
-				return t.deleteMap(x, pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.deleteMap(x, pre, indent)
+				})
 			case "new":
-				return t.newObject(x, pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.newObject(x, pre, indent)
+				})
 			case "min", "max":
-				return t.minMax(x, string(name.Name) == "min", pre, indent)
+				return t.emitGuarded(pre, indent, func() string {
+					return t.minMax(x, string(name.Name) == "min", pre, indent)
+				})
 			}
 		}
 		// A conversion BETWEEN integer types is the identity in Viper,
@@ -1800,6 +1938,156 @@ func (t *translator) addressedLocals(fd *gnolang.FuncDecl) (raw map[string]*gnol
 	t.cellShare, t.shared = litsCapturing(fd.Body), nil
 	raw = map[string]*gnolang.NameExpr{}
 	written := map[string]*gnolang.NameExpr{}
+	// Also box any outer variable read by a non-inlined function literal when
+	// the enclosing function mutates that variable at or after the literal's
+	// creation (or inside a loop / function with goto): Go closures capture by
+	// reference, so the closure must observe the later write via a shared cell.
+	earliestLit := map[string]int{}
+	litUse := map[string]*gnolang.NameExpr{}
+	hasGoto := false
+	gnolang.Transcribe(fd, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+		n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+		if stage != gnolang.TRANS_ENTER {
+			return n, gnolang.TRANS_CONTINUE
+		}
+		if br, ok := n.(*gnolang.BranchStmt); ok && br.Op == gnolang.GOTO {
+			hasGoto = true
+		}
+		if lit, ok := n.(*gnolang.FuncLitExpr); ok {
+			// Skip immediately-invoked `defer func() { ... }()`, which is
+			// inlined directly in the enclosing method rather than lifted.
+			inlinedDefer := false
+			if len(ns) >= 2 {
+				if _, isCall := ns[len(ns)-1].(*gnolang.CallExpr); isCall {
+					if _, isDef := ns[len(ns)-2].(*gnolang.DeferStmt); isDef {
+						inlinedDefer = true
+					}
+				}
+			}
+			if !inlinedDefer {
+				inLoop := false
+				for _, anc := range ns {
+					switch anc.(type) {
+					case *gnolang.ForStmt, *gnolang.RangeStmt:
+						inLoop = true
+					}
+				}
+				litLine := lit.GetSpan().Pos.Line
+				if inLoop {
+					litLine = 0
+				}
+				litLocal := map[string]bool{}
+				for _, f := range append(append(gnolang.FieldTypeExprs{}, lit.Type.Params...), lit.Type.Results...) {
+					if f.Name != "" && f.Name != "_" {
+						litLocal[string(f.Name)] = true
+					}
+				}
+				gnolang.Transcribe(lit, func(_ []gnolang.Node, ft gnolang.TransField, _ int,
+					cn gnolang.Node, st gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+					if st != gnolang.TRANS_ENTER {
+						return cn, gnolang.TRANS_CONTINUE
+					}
+					switch cx := cn.(type) {
+					case *gnolang.AssignStmt:
+						if cx.Op == gnolang.DEFINE {
+							for _, l := range cx.Lhs {
+								if ne, ok := l.(*gnolang.NameExpr); ok {
+									litLocal[string(ne.Name)] = true
+								}
+							}
+						}
+					case *gnolang.DeclStmt:
+						for _, d := range cx.Body {
+							if vd, ok := d.(*gnolang.ValueDecl); ok {
+								for i := range vd.NameExprs {
+									litLocal[string(vd.NameExprs[i].Name)] = true
+								}
+							}
+						}
+					case *gnolang.NameExpr:
+						name := string(cx.Name)
+						if name == "" || name == "_" || litLocal[name] || ft == gnolang.TRANS_COMPOSITE_KEY {
+							return cn, gnolang.TRANS_CONTINUE
+						}
+						if t.ti != nil && (t.ti.isGlobal(cx.GetSpan()) || t.ti.isPackage(cx.GetSpan()) || t.ti.isBuiltin(cx.GetSpan()) || t.ti.denotesType(cx.GetSpan())) {
+							return cn, gnolang.TRANS_CONTINUE
+						}
+						if prev, seen := earliestLit[name]; !seen || litLine < prev {
+							earliestLit[name] = litLine
+							litUse[name] = cx
+						}
+					}
+					return cn, gnolang.TRANS_CONTINUE
+				})
+			}
+		}
+		return n, gnolang.TRANS_CONTINUE
+	})
+	if len(earliestLit) > 0 {
+		rootName := func(e gnolang.Expr) string {
+			for e != nil {
+				switch x := e.(type) {
+				case *gnolang.NameExpr:
+					return string(x.Name)
+				case *gnolang.SelectorExpr:
+					if isStructValue(t.ti.at(x.X.GetSpan())) {
+						e = x.X
+						continue
+					}
+					return ""
+				case *gnolang.IndexExpr:
+					if isArrayType(t.ti.at(x.X.GetSpan())) {
+						e = x.X
+						continue
+					}
+					return ""
+				default:
+					return ""
+				}
+			}
+			return ""
+		}
+		noteOuterWrite := func(name string, line int) {
+			if name == "" || name == "_" {
+				return
+			}
+			litLine, captured := earliestLit[name]
+			if captured && (hasGoto || line >= litLine) {
+				keepLocals{t: t, into: written}.set(name, litUse[name])
+			}
+		}
+		gnolang.Transcribe(fd, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
+			n gnolang.Node, stage gnolang.TransStage) (gnolang.Node, gnolang.TransCtrl) {
+			if stage != gnolang.TRANS_ENTER {
+				return n, gnolang.TRANS_CONTINUE
+			}
+			if _, isLit := n.(*gnolang.FuncLitExpr); isLit {
+				return n, gnolang.TRANS_SKIP
+			}
+			switch x := n.(type) {
+			case *gnolang.AssignStmt:
+				if x.Op != gnolang.DEFINE {
+					for _, l := range x.Lhs {
+						noteOuterWrite(rootName(l), x.GetSpan().Pos.Line)
+					}
+				}
+			case *gnolang.IncDecStmt:
+				noteOuterWrite(rootName(x.X), x.GetSpan().Pos.Line)
+			case *gnolang.RangeStmt:
+				if x.Op == gnolang.ASSIGN {
+					noteOuterWrite(rootName(x.Key), x.GetSpan().Pos.Line)
+					noteOuterWrite(rootName(x.Value), x.GetSpan().Pos.Line)
+				}
+			case *gnolang.ReturnStmt:
+				if len(x.Results) > 0 {
+					for _, rf := range fd.Type.Results {
+						noteOuterWrite(string(rf.Name), x.GetSpan().Pos.Line)
+					}
+				}
+			}
+			return n, gnolang.TRANS_CONTINUE
+		})
+	}
 	// A package-level variable already has a location -- its field on
 	// the package's state object -- so nothing here may box one. Three
 	// branches reached this map and only one checked, which cost two
@@ -2107,6 +2395,9 @@ func (t *translator) foreignStructBase(e gnolang.Expr) bool {
 }
 
 func (t *translator) addressOf(x *gnolang.RefExpr, pre *[]string, indent string) string {
+	if t.refuseChainCoinsMutation(x.X) || t.refuseCallbackAssign(x.X) {
+		return "null"
+	}
 	if c, what, ok := t.fnPlace(x.X); ok && c != "" {
 		t.errorf(x.GetSpan(), "taking the address of %s is unsupported: it is a slot, and a store through the pointer would owe no fit", what)
 		return "null"
@@ -2126,8 +2417,24 @@ func (t *translator) addressOf(x *gnolang.RefExpr, pre *[]string, indent string)
 		return "null"
 	}
 	if addr, ok := t.locationOf(x.X, pre, indent); ok {
-		if nm, isName := x.X.(*gnolang.NameExpr); isName && t.refEsc[x] != "" {
-			t.refEscaped(x, t.cellLocs(string(nm.Name)))
+		if t.refEsc[x] != "" {
+			if nm, isName := x.X.(*gnolang.NameExpr); isName {
+				t.refEscapedTyped(x, t.cellLocsTyped(string(nm.Name), t.ti.at(x.X.GetSpan())))
+			} else if sel, isSel := x.X.(*gnolang.SelectorExpr); isSel {
+				var locs []escLoc
+				if cell := t.cellOf(sel); cell != "" {
+					locs = append(locs, escLoc{loc: addr + "." + cell, typ: t.ti.at(x.X.GetSpan())})
+				} else if key := t.refStructOf(sel); key != "" {
+					owner := t.heapOwner(key)
+					t.heapFieldsFor(owner, t.structType[key], noSpan)
+					for _, f := range t.fields[owner] {
+						locs = append(locs, escLoc{loc: addr + "." + owner + "_" + f.name, typ: f.goTyp})
+					}
+				}
+				if len(locs) > 0 {
+					t.refEscapedTyped(x, locs)
+				}
+			}
 		}
 		// &o.f: a field's cell is o's storage, so it carries o's stamp (the VM
 		// checks a pointer to a field against its base object)
@@ -2185,11 +2492,14 @@ func (t *translator) structLitAddr(lit *gnolang.CompositeLitExpr, span gnolang.S
 
 	ops := make([]gnolang.Expr, 0, len(lit.Elts))
 	for _, kv := range lit.Elts {
-		ops = append(ops, kv.Value)
+		if kv.Value != nil {
+			ops = append(ops, kv.Value)
+		}
 	}
 	if t.refuseLateReads(ops) {
 		return "null"
 	}
+	defer t.snapOperands(ops, pre, indent)()
 	values := t.literalValues(lit, name, fields, pre, indent)
 	tmp := t.fresh("Ref")
 	*pre = append(*pre, fmt.Sprintf("%svar %s: Ref", indent, tmp))
@@ -2244,7 +2554,7 @@ func (t *translator) floatConst(text string) string {
 	mangled := strings.NewReplacer(".", "_", "-", "neg", "+", "", "e", "e", "E", "e", "_", "").Replace(text)
 	name := "fLit_" + mangled
 	if t.helpers[name] == "" {
-		t.helpers[name] = fmt.Sprintf("\n// the float literal %s\nfunction %s(): Flt\n", text, name)
+		t.helpers[name] = fmt.Sprintf("\n// the float literal %s\nfunction %s(): Flt\n  ensures fEq(result, result)\n", text, name)
 		t.helperOrder = append(t.helperOrder, name)
 	}
 	return name + "()"
@@ -2295,10 +2605,20 @@ func (t *translator) minMax(call *gnolang.CallExpr, least bool, pre *[]string, i
 		t.errorf(call.GetSpan(), "min and max of floats are unsupported: floats are uninterpreted here, and on a NaN or a signed zero the result is not a comparison's pick")
 		return "fZero()"
 	}
+	defer t.snapOperands(call.Args, pre, indent)()
+	isStr := isStringy(t.ti.at(call.GetSpan())) || t.viperTypeAt(call) == "Seq[Int]"
 	out := t.expr(call.Args[0], pre, indent)
 	for _, a := range call.Args[1:] {
 		next := t.expr(a, pre, indent)
-		out = fmt.Sprintf("(%s %s %s ? %s : %s)", out, op, next, out, next)
+		if isStr {
+			if least {
+				out = fmt.Sprintf("(strLt(%s, %s) ? %s : %s)", out, next, out, next)
+			} else {
+				out = fmt.Sprintf("(strLt(%s, %s) ? %s : %s)", next, out, out, next)
+			}
+		} else {
+			out = fmt.Sprintf("(%s %s %s ? %s : %s)", out, op, next, out, next)
+		}
 	}
 	return out
 }
@@ -2369,20 +2689,20 @@ func (t *translator) literal(x *gnolang.BasicLitExpr) string {
 	case strings.HasPrefix(v, `"`), strings.HasPrefix(v, "`"):
 		return t.stringConst(x.GetSpan(), v)
 	case strings.HasPrefix(v, "'"):
-		r, _, _, err := strconv.UnquoteChar(strings.Trim(v, "'"), 0)
-		if err != nil {
+		r, ok := unquoteRuneLit(v)
+		if !ok {
 			t.errorf(x.GetSpan(), "unsupported rune literal %s", v)
 			return "0"
 		}
 		return strconv.Itoa(int(r))
-	case strings.ContainsAny(v, ".eE") && !strings.HasPrefix(v, "0x") && t.viperTypeAt(x) == "Int":
-		// `1e9` where Go reads an integer: the integer, not a float literal.
+	case isFloatLitText(v) && t.viperTypeAt(x) == "Int":
+		// `1e9` or `0x1p2` where Go reads an integer: the integer, not a float literal.
 		if c := constant.ToInt(t.constantAt(x.GetSpan())); c != nil && c.Kind() == constant.Int {
 			return c.ExactString()
 		}
 		t.errorf(x.GetSpan(), "the integer literal %s has no exact value here", v)
 		return "0"
-	case strings.ContainsAny(v, ".eE") && !strings.HasPrefix(v, "0x"),
+	case isFloatLitText(v),
 		t.viperTypeAt(x) == "Flt":
 		// Named by its value at its final type: two spellings of one value
 		// share a name, and a float32 literal is rounded (A154, A157).
@@ -2394,14 +2714,42 @@ func (t *translator) literal(x *gnolang.BasicLitExpr) string {
 	default:
 		// Viper reads decimal only, so 0xC2, 0o17, 0b101 and 1_000 have to
 		// be spelled out. Go's own parser decides what they mean.
-		if n, err := strconv.ParseInt(strings.ReplaceAll(v, "_", ""), 0, 64); err == nil {
+		clean := strings.ReplaceAll(v, "_", "")
+		if n, err := strconv.ParseInt(clean, 0, 64); err == nil {
 			return strconv.FormatInt(n, 10)
 		}
-		if n, err := strconv.ParseUint(strings.ReplaceAll(v, "_", ""), 0, 64); err == nil {
+		if n, err := strconv.ParseUint(clean, 0, 64); err == nil {
 			return strconv.FormatUint(n, 10)
 		}
-		return v
+		if c := constant.ToInt(t.constantAt(x.GetSpan())); c != nil && c.Kind() == constant.Int {
+			return c.ExactString()
+		}
+		t.errorf(x.GetSpan(), "unsupported literal %s", v)
+		return "0"
 	}
+}
+
+// isFloatLitText reports whether a numeric literal text is written with a
+// floating-point decimal/exponent (decimal `.`/`e`/`E` or hex `0x` with `.`/`p`/`P`).
+func isFloatLitText(v string) bool {
+	if strings.HasPrefix(v, "0x") || strings.HasPrefix(v, "0X") {
+		return strings.ContainsAny(v, ".pP")
+	}
+	return strings.ContainsAny(v, ".eE")
+}
+
+// unquoteRuneLit decodes a Go/Gno rune literal such as `'a'`, `'\''`, `'\n'`.
+// Unlike strings.Trim(v, "'"), it strips only the outer single quotes so `'\''`
+// decodes to '\'' (39) rather than failing on a bare backslash.
+func unquoteRuneLit(v string) (rune, bool) {
+	if len(v) < 2 || v[0] != '\'' || v[len(v)-1] != '\'' {
+		return 0, false
+	}
+	r, _, tail, err := strconv.UnquoteChar(v[1:len(v)-1], '\'')
+	if err != nil || tail != "" {
+		return 0, false
+	}
+	return r, true
 }
 
 // constantLiteral renders a compile-time constant as a Viper literal, which
@@ -2570,6 +2918,14 @@ func (t *translator) typeAssertOn(base string, typeExpr gnolang.Expr, span gnola
 			return t.unboxPtr(base, nb, ty), test
 		}
 	}
+	if ty != nil {
+		if op := t.arrIfaceBox(ty); op != "" {
+			return fmt.Sprintf("unbox_%s(%s)", op, base), test
+		}
+		if op := t.generalArrBox(ty); op != "" {
+			return fmt.Sprintf("unbox_%s(%s)", op, base), test
+		}
+	}
 
 	switch t.viperType(x.Type) {
 	case "Int":
@@ -2684,6 +3040,9 @@ func (t *translator) ifaceEq(lt, rt types.Type, l, r string, span gnolang.Span) 
 	if lt == nil || rt == nil || isUntypedNil(lt) || isUntypedNil(rt) {
 		return "", false
 	}
+	if isRealmType(lt) || isRuntimeRealmType(lt) || isRealmType(rt) || isRuntimeRealmType(rt) {
+		return "", false
+	}
 	li, ri := types.IsInterface(lt), types.IsInterface(rt)
 	var cands []types.Type
 	switch {
@@ -2752,7 +3111,7 @@ const ifaceEqHelper = "ifaceRefEq"
 func (t *translator) ifaceEqDecl() string {
 	var ptrs []string
 	for k, tag := range t.tags {
-		if strings.HasPrefix(k, "*") || strings.HasPrefix(k, "nil ") {
+		if strings.HasPrefix(k, "*") || strings.HasPrefix(k, "nil ") || t.refEqTags[tag] {
 			ptrs = append(ptrs, fmt.Sprintf("ptrKind(%d)", tag))
 		}
 	}
@@ -2943,6 +3302,14 @@ func (t *translator) dynUnbox(typ types.Type) (int, string) {
 // a shape fEq cannot encode is refused in every mode (A155). An interface
 // tag or case goes through ifaceEq, the concrete side boxed (A159).
 func (t *translator) switchEq(tag, ct types.Type, subject, c string, span gnolang.Span) string {
+	if isSliceType(tag) && isUntypedNil(ct) {
+		t.nilSliceHelper()
+		return fmt.Sprintf("isNilSlice(%s)", subject)
+	}
+	if isUntypedNil(tag) && isSliceType(ct) {
+		t.nilSliceHelper()
+		return fmt.Sprintf("isNilSlice(%s)", c)
+	}
 	if tag != nil && ct != nil && !isUntypedNil(ct) {
 		switch ti, ci := types.IsInterface(tag), types.IsInterface(ct); {
 		case ti && !ci:
@@ -3122,11 +3489,15 @@ func (t *translator) sharedGlobal(x *gnolang.NameExpr) bool {
 func (t *translator) intResult(x gnolang.Expr, op gnolang.Word, left, right, v string, pre *[]string, indent string) string {
 	typ := t.ti.at(x.GetSpan())
 	emitOverflow := func(cond string) {
-		if !checkOverflow || pre == nil || t.pure[t.inMethod] {
+		if !checkOverflow || pre == nil {
 			return
 		}
 		if len(t.guardConds) > 0 {
 			cond = "(" + strings.Join(t.guardConds, " && ") + ") ==> " + cond
+		}
+		if t.pure[t.inMethod] {
+			t.pureOverflow = append(t.pureOverflow, cond)
+			return
 		}
 		*pre = append(*pre, fmt.Sprintf("%sassert %s // overflow", indent, cond))
 	}

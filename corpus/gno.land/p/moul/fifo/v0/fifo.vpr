@@ -297,10 +297,58 @@ adt List_v {
   List_v_mk(List_v_head: Ref, List_v_tail: Ref, List_v_size: Int, List_v_maxSize: Int)
 }
 
+// anonde6e05fc1da38050, an anonymous struct, keyed by its fields
+adt anonde6e05fc1da38050_v {
+  anonde6e05fc1da38050_v_mk(anonde6e05fc1da38050_v_value: Ref, anonde6e05fc1da38050_v_next: Ref)
+}
+
 // What a function value captured, and who may open it.
 field lit1_env_current: Ref
 predicate ClosureEnv(fval: Ref) {
   (closureTag(fval) == 1 ==> acc(fval.lit1_env_current, 1/2) && acc(fval.lit1_env_current.ptr_Ref))
+}
+
+// ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
+// Interface == on a dynamic type the file may not see (T296): Ref equality
+// is reflexive, the VM's == is not for a float inside, so it is left open.
+domain IfaceEqU {
+  function ifaceEqU(l: Ref, r: Ref): Bool
+  // a pointer or typed-nil tag: == is identity, never a NaN
+  function ptrKind(tag: Int): Bool
+  axiom ifaceEqUType {
+    forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
+  }
+  axiom ptrTags { ptrKind(1) && ptrKind(2) }
+}
+
+function refEqTag(tag: Int): Bool
+{ (tag <= 0 && tag != -5 && tag != -6) || ptrKind(tag) }
+
+function ifaceRefEq(l: Ref, r: Ref): Bool
+{ refEqTag(typeOf(l)) || refEqTag(typeOf(r)) ? l == r : ifaceEqU(l, r) }
+
+// ---- declared outside this package ----
+// anonde6e05fc1da38050 by value, seen as an interface: an injective bridge
+domain Box_anonde6e05fc1da38050 {
+  function box_anonde6e05fc1da38050(v: anonde6e05fc1da38050_v): Ref
+  function unbox_anonde6e05fc1da38050(r: Ref): anonde6e05fc1da38050_v
+  axiom { forall v: anonde6e05fc1da38050_v :: {box_anonde6e05fc1da38050(v)} unbox_anonde6e05fc1da38050(box_anonde6e05fc1da38050(v)) == v }
+  axiom { forall v: anonde6e05fc1da38050_v :: {box_anonde6e05fc1da38050(v)} typeOf(box_anonde6e05fc1da38050(v)) == 3 }
+}
+// node by value, seen as an interface: an injective bridge
+domain Box_node {
+  function box_node(v: node_v): Ref
+  function unbox_node(r: Ref): node_v
+  axiom { forall v: node_v :: {box_node(v)} unbox_node(box_node(v)) == v }
+  axiom { forall v: node_v :: {box_node(v)} typeOf(box_node(v)) == 4 }
 }
 
 method New(maxSize: Int) returns (res0: Ref)
@@ -470,6 +518,7 @@ method List_Entries(l: Ref) returns (res0: Ref)
   tmp3.slice_cap := l.List_size
   inhale 0 <= tmp3.slice_len && tmp3.slice_len <= tmp3.slice_cap
   inhale forall q4: Int :: { aloc(tmp3.slice_arr, q4) } 0 <= q4 && q4 < l.List_size ==> acc(aloc(tmp3.slice_arr, q4).elem_Ref)
+  inhale !isNilSlice(tmp3)
   entries := tmp3
   current := l.List_head
   i := 0
@@ -505,7 +554,7 @@ method List_Latest(l: Ref) returns (res0: Ref)
   requires acc(l.List_tail, 1/2)
   ensures acc(l.List_tail, 1/2)
   ensures (l.List_tail == null ==> res0 == null)
-  ensures (l.List_tail != null ==> res0 == l.List_tail.node_value)
+  ensures (l.List_tail != null ==> (typeOf(res0) == -6 && typeOf(l.List_tail.node_value) == -6 ? fEq(unboxFlt(res0), unboxFlt(l.List_tail.node_value)) : (typeOf(res0) == -5 && typeOf(l.List_tail.node_value) == -5 ? fEq(unboxFlt(res0), unboxFlt(l.List_tail.node_value)) : (typeOf(res0) == 4 && typeOf(l.List_tail.node_value) == 4 ? ((typeOf(unbox_node(res0).node_v_value) == -6 && typeOf(unbox_node(l.List_tail.node_value).node_v_value) == -6 ? fEq(unboxFlt(unbox_node(res0).node_v_value), unboxFlt(unbox_node(l.List_tail.node_value).node_v_value)) : (typeOf(unbox_node(res0).node_v_value) == -5 && typeOf(unbox_node(l.List_tail.node_value).node_v_value) == -5 ? fEq(unboxFlt(unbox_node(res0).node_v_value), unboxFlt(unbox_node(l.List_tail.node_value).node_v_value)) : (typeOf(unbox_node(res0).node_v_value) == 3 && typeOf(unbox_node(l.List_tail.node_value).node_v_value) == 3 ? ((typeOf(unbox_anonde6e05fc1da38050(unbox_node(res0).node_v_value).anonde6e05fc1da38050_v_value) == -6 && typeOf(unbox_anonde6e05fc1da38050(unbox_node(l.List_tail.node_value).node_v_value).anonde6e05fc1da38050_v_value) == -6 ? fEq(unboxFlt(unbox_anonde6e05fc1da38050(unbox_node(res0).node_v_value).anonde6e05fc1da38050_v_value), unboxFlt(unbox_anonde6e05fc1da38050(unbox_node(l.List_tail.node_value).node_v_value).anonde6e05fc1da38050_v_value)) : (typeOf(unbox_anonde6e05fc1da38050(unbox_node(res0).node_v_value).anonde6e05fc1da38050_v_value) == -5 && typeOf(unbox_anonde6e05fc1da38050(unbox_node(l.List_tail.node_value).node_v_value).anonde6e05fc1da38050_v_value) == -5 ? fEq(unboxFlt(unbox_anonde6e05fc1da38050(unbox_node(res0).node_v_value).anonde6e05fc1da38050_v_value), unboxFlt(unbox_anonde6e05fc1da38050(unbox_node(l.List_tail.node_value).node_v_value).anonde6e05fc1da38050_v_value)) : ifaceRefEq(unbox_anonde6e05fc1da38050(unbox_node(res0).node_v_value).anonde6e05fc1da38050_v_value, unbox_anonde6e05fc1da38050(unbox_node(l.List_tail.node_value).node_v_value).anonde6e05fc1da38050_v_value))) && (unbox_anonde6e05fc1da38050(unbox_node(res0).node_v_value).anonde6e05fc1da38050_v_next == unbox_anonde6e05fc1da38050(unbox_node(l.List_tail.node_value).node_v_value).anonde6e05fc1da38050_v_next)) : ifaceRefEq(unbox_node(res0).node_v_value, unbox_node(l.List_tail.node_value).node_v_value)))) && (unbox_node(res0).node_v_next == unbox_node(l.List_tail.node_value).node_v_next)) : (typeOf(res0) == 3 && typeOf(l.List_tail.node_value) == 3 ? ((typeOf(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value) == -6 && typeOf(unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value) == -6 ? fEq(unboxFlt(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value), unboxFlt(unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value)) : (typeOf(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value) == -5 && typeOf(unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value) == -5 ? fEq(unboxFlt(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value), unboxFlt(unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value)) : (typeOf(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value) == 4 && typeOf(unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value) == 4 ? ((typeOf(unbox_node(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value).node_v_value) == -6 && typeOf(unbox_node(unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value).node_v_value) == -6 ? fEq(unboxFlt(unbox_node(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value).node_v_value), unboxFlt(unbox_node(unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value).node_v_value)) : (typeOf(unbox_node(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value).node_v_value) == -5 && typeOf(unbox_node(unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value).node_v_value) == -5 ? fEq(unboxFlt(unbox_node(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value).node_v_value), unboxFlt(unbox_node(unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value).node_v_value)) : ifaceRefEq(unbox_node(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value).node_v_value, unbox_node(unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value).node_v_value))) && (unbox_node(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value).node_v_next == unbox_node(unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value).node_v_next)) : ifaceRefEq(unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_value, unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_value)))) && (unbox_anonde6e05fc1da38050(res0).anonde6e05fc1da38050_v_next == unbox_anonde6e05fc1da38050(l.List_tail.node_value).anonde6e05fc1da38050_v_next)) : ifaceRefEq(res0, l.List_tail.node_value))))))
 {
   inhale perm(l.List_size) > none ==> inI64(l.List_size)
   inhale perm(l.List_maxSize) > none ==> inI64(l.List_maxSize)

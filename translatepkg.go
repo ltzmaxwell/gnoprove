@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
@@ -70,9 +71,12 @@ func translatePackageDo(paths []string, safety bool) (string, *translator, error
 		if err != nil {
 			return "", nil, err
 		}
-		fn, ok := gnolang.Go2Gno(fs, astFile, astFile.Comments).(*gnolang.FileNode)
-		if !ok {
-			return "", nil, fmt.Errorf("not a Gno file: %s", path)
+		if gerr := checkGenericsAST(fs, path, astFile); gerr != nil {
+			return "", nil, gerr
+		}
+		fn, err := go2gnoSafe(fs, path, astFile)
+		if err != nil {
+			return "", nil, err
 		}
 		files = append(files, fn)
 		names = append(names, filepath.Base(path))
@@ -139,6 +143,7 @@ func translatePackageDo(paths []string, safety bool) (string, *translator, error
 	t.nopanicCheckRaw(vpr)
 	t.nopanicCheckGhost(vpr)
 	t.nopanicCheckSpec()
+	t.vprMeasures = measuresOf(vpr)
 	t.errs = append(t.errs, guardErrs...)
 	return vpr, t, nil
 }
@@ -213,4 +218,43 @@ func joinFileClauses(lines []string) bool {
 		}
 	}
 	return changed
+}
+
+// checkGenericsAST rejects Go generic functions and types before Go2Gno strips
+// their type parameters and maps type parameter names to Ref.
+func checkGenericsAST(fset *token.FileSet, path string, f *ast.File) error {
+	for _, d := range f.Decls {
+		switch x := d.(type) {
+		case *ast.FuncDecl:
+			if x.Type != nil && x.Type.TypeParams != nil && len(x.Type.TypeParams.List) > 0 {
+				return fmt.Errorf("%s:%d: generic function %s is unsupported (Gno does not support type parameters)",
+					path, fset.Position(x.Pos()).Line, x.Name.Name)
+			}
+		case *ast.GenDecl:
+			for _, spec := range x.Specs {
+				if ts, ok := spec.(*ast.TypeSpec); ok && ts.TypeParams != nil && len(ts.TypeParams.List) > 0 {
+					return fmt.Errorf("%s:%d: generic type %s is unsupported (Gno does not support type parameters)",
+						path, fset.Position(ts.Pos()).Line, ts.Name.Name)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// go2gnoSafe wraps gnolang.Go2Gno in a recover so Go syntax that Gno rejects
+// via panic (chan, select, go, ~) surfaces as a normal error across CLI, -needs,
+// and -lsp instead of crashing the process.
+func go2gnoSafe(fset *token.FileSet, path string, f *ast.File) (fn *gnolang.FileNode, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			fn = nil
+			err = fmt.Errorf("%s: unsupported Gno syntax: %v", path, r)
+		}
+	}()
+	node, ok := gnolang.Go2Gno(fset, f, f.Comments).(*gnolang.FileNode)
+	if !ok {
+		return nil, fmt.Errorf("not a Gno file: %s", path)
+	}
+	return node, nil
 }

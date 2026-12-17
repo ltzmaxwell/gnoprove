@@ -38,7 +38,7 @@ func TestGRC20TellerContracts(cur realm, t *testing.T) {
 		t.Fatalf("negative decimals: %d", d)
 	}
 
-	// assume pure func (t *grc20.Token) TotalSupply() int64
+	// assume func (t *grc20.Token) TotalSupply() int64
 	//   ensures result >= 0
 	if ts := tok.TotalSupply(); ts < 0 {
 		t.Fatalf("negative supply: %d", ts)

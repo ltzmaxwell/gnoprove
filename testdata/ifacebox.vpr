@@ -327,9 +327,10 @@ method structLocal(c: Int) returns (v: boxErr_v, ok: Bool)
 {
   var err: Ref
   inhale inI64(c)
+  err := null
   err := box_boxErr(boxErr_v_mk(c))
   ok := typeOf(err) == 1
-  v := unbox_boxErr(err)
+  v := (ok ? unbox_boxErr(err) : boxErr_v_mk(0))
 }
 
 method scalarField(h: Ref, b: Int)
@@ -357,7 +358,7 @@ method declLocal(c: Int) returns (v: boxErr_v, ok: Bool)
   inhale inI64(c)
   e := box_boxErr(boxErr_v_mk(c))
   ok := typeOf(e) == 1
-  v := unbox_boxErr(e)
+  v := (ok ? unbox_boxErr(e) : boxErr_v_mk(0))
 }
 
 method convert(b: Int) returns (res0: Ref)

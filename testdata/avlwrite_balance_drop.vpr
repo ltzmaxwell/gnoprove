@@ -1028,12 +1028,12 @@ method Node_calcHeightAndSize(node: Ref)
   ensures S(node.Node_rightNode) == old(S(node.Node_rightNode))
   ensures (forall k: Seq[Int] :: {inTree(node.Node_leftNode, k)} inTree(node.Node_leftNode, k) == old(inTree(node.Node_leftNode, k)))
   ensures (forall k: Seq[Int] :: {inTree(node.Node_rightNode, k)} inTree(node.Node_rightNode, k) == old(inTree(node.Node_rightNode, k)))
-  ensures (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} valueAt(node.Node_leftNode, k) == old(valueAt(node.Node_leftNode, k)))
-  ensures (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} valueAt(node.Node_rightNode, k) == old(valueAt(node.Node_rightNode, k)))
+  ensures (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} (valueAt(node.Node_leftNode, k) == old(valueAt(node.Node_leftNode, k))))
+  ensures (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} (valueAt(node.Node_rightNode, k) == old(valueAt(node.Node_rightNode, k))))
   ensures (forall k: Seq[Int] :: {inTreeStep(node.Node_leftNode, k)} inTreeStep(node.Node_leftNode, k) == old(inTreeStep(node.Node_leftNode, k)))
   ensures (forall k: Seq[Int] :: {inTreeStep(node.Node_rightNode, k)} inTreeStep(node.Node_rightNode, k) == old(inTreeStep(node.Node_rightNode, k)))
-  ensures (forall k: Seq[Int] :: {valueAtStep(node.Node_leftNode, k)} valueAtStep(node.Node_leftNode, k) == old(valueAtStep(node.Node_leftNode, k)))
-  ensures (forall k: Seq[Int] :: {valueAtStep(node.Node_rightNode, k)} valueAtStep(node.Node_rightNode, k) == old(valueAtStep(node.Node_rightNode, k)))
+  ensures (forall k: Seq[Int] :: {valueAtStep(node.Node_leftNode, k)} (valueAtStep(node.Node_leftNode, k) == old(valueAtStep(node.Node_leftNode, k))))
+  ensures (forall k: Seq[Int] :: {valueAtStep(node.Node_rightNode, k)} (valueAtStep(node.Node_rightNode, k) == old(valueAtStep(node.Node_rightNode, k))))
   ensures sorted(node.Node_leftNode) == old(sorted(node.Node_leftNode)) && sorted(node.Node_rightNode) == old(sorted(node.Node_rightNode))
   ensures minKey(node.Node_leftNode) == old(minKey(node.Node_leftNode)) && minKey(node.Node_rightNode) == old(minKey(node.Node_rightNode))
   ensures maxKey(node.Node_leftNode) == old(maxKey(node.Node_leftNode)) && maxKey(node.Node_rightNode) == old(maxKey(node.Node_rightNode))
@@ -1060,12 +1060,12 @@ decreases
   fold acc(Mem(node.Node_rightNode))
   assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode, k)} inTree(node.Node_leftNode, k) == old(inTree(node.Node_leftNode, k)))
   assert (forall k: Seq[Int] :: {inTree(node.Node_rightNode, k)} inTree(node.Node_rightNode, k) == old(inTree(node.Node_rightNode, k)))
-  assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} valueAt(node.Node_leftNode, k) == old(valueAt(node.Node_leftNode, k)))
-  assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} valueAt(node.Node_rightNode, k) == old(valueAt(node.Node_rightNode, k)))
+  assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} (valueAt(node.Node_leftNode, k) == old(valueAt(node.Node_leftNode, k))))
+  assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} (valueAt(node.Node_rightNode, k) == old(valueAt(node.Node_rightNode, k))))
   assert (forall k: Seq[Int] :: {inTreeStep(node.Node_leftNode, k)} inTreeStep(node.Node_leftNode, k) == old(inTreeStep(node.Node_leftNode, k)))
   assert (forall k: Seq[Int] :: {inTreeStep(node.Node_rightNode, k)} inTreeStep(node.Node_rightNode, k) == old(inTreeStep(node.Node_rightNode, k)))
-  assert (forall k: Seq[Int] :: {valueAtStep(node.Node_leftNode, k)} valueAtStep(node.Node_leftNode, k) == old(valueAtStep(node.Node_leftNode, k)))
-  assert (forall k: Seq[Int] :: {valueAtStep(node.Node_rightNode, k)} valueAtStep(node.Node_rightNode, k) == old(valueAtStep(node.Node_rightNode, k)))
+  assert (forall k: Seq[Int] :: {valueAtStep(node.Node_leftNode, k)} (valueAtStep(node.Node_leftNode, k) == old(valueAtStep(node.Node_leftNode, k))))
+  assert (forall k: Seq[Int] :: {valueAtStep(node.Node_rightNode, k)} (valueAtStep(node.Node_rightNode, k) == old(valueAtStep(node.Node_rightNode, k))))
 }
 
 method Node_rotateRight(node: Ref) returns (res0: Ref)
@@ -1097,7 +1097,7 @@ method Node_rotateRight(node: Ref) returns (res0: Ref)
   ensures (old(HS(node.Node_leftNode) == H(node.Node_rightNode) + 1 && BalS(node.Node_leftNode) >= 0) ==> (-(1) <= BalS(res0) && BalS(res0) <= 1))
   ensures sortedS(res0)
   ensures (forall k: Seq[Int] :: {inTreeS(res0, k)} inTreeS(res0, k) == old(inTreeS(node.Node_leftNode, k) || inTree(node.Node_rightNode, k)))
-  ensures (forall k: Seq[Int] :: {valueAtS(res0, k)} valueAtS(res0, k) == old((inTreeS(node.Node_leftNode, k) ? valueAtS(node.Node_leftNode, k) : valueAt(node.Node_rightNode, k))))
+  ensures (forall k: Seq[Int] :: {valueAtS(res0, k)} (valueAtS(res0, k) == old((inTreeS(node.Node_leftNode, k) ? valueAtS(node.Node_leftNode, k) : valueAt(node.Node_rightNode, k)))))
   ensures minKeyS(res0) == old(minKeyS(node.Node_leftNode))
   ensures maxKeyS(res0) == old(maxKey(node.Node_rightNode))
   ensures (old(noNilS(node.Node_leftNode) && noNil(node.Node_rightNode)) ==> noNilS(res0))
@@ -1173,7 +1173,7 @@ method Node_rotateLeft(node: Ref) returns (res0: Ref)
   ensures (old(HS(node.Node_rightNode) == H(node.Node_leftNode) + 1 && BalS(node.Node_rightNode) <= 0) ==> (-(1) <= BalS(res0) && BalS(res0) <= 1))
   ensures sortedS(res0)
   ensures (forall k: Seq[Int] :: {inTreeS(res0, k)} inTreeS(res0, k) == old(inTree(node.Node_leftNode, k) || inTreeS(node.Node_rightNode, k)))
-  ensures (forall k: Seq[Int] :: {valueAtS(res0, k)} valueAtS(res0, k) == old((inTree(node.Node_leftNode, k) ? valueAt(node.Node_leftNode, k) : (inTreeS(node.Node_rightNode, k) ? valueAtS(node.Node_rightNode, k) : null))))
+  ensures (forall k: Seq[Int] :: {valueAtS(res0, k)} (valueAtS(res0, k) == old((inTree(node.Node_leftNode, k) ? valueAt(node.Node_leftNode, k) : (inTreeS(node.Node_rightNode, k) ? valueAtS(node.Node_rightNode, k) : null)))))
   ensures minKeyS(res0) == old(minKey(node.Node_leftNode))
   ensures maxKeyS(res0) == old(maxKeyS(node.Node_rightNode))
   ensures (old(noNil(node.Node_leftNode) && noNilS(node.Node_rightNode)) ==> noNilS(res0))
@@ -1233,8 +1233,8 @@ method Node_calcBalance(node: Ref) returns (res0: Int)
   ensures S(node.Node_rightNode) == old(S(node.Node_rightNode))
   ensures (forall k: Seq[Int] :: {inTree(node.Node_leftNode, k)} inTree(node.Node_leftNode, k) == old(inTree(node.Node_leftNode, k)))
   ensures (forall k: Seq[Int] :: {inTree(node.Node_rightNode, k)} inTree(node.Node_rightNode, k) == old(inTree(node.Node_rightNode, k)))
-  ensures (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} valueAt(node.Node_leftNode, k) == old(valueAt(node.Node_leftNode, k)))
-  ensures (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} valueAt(node.Node_rightNode, k) == old(valueAt(node.Node_rightNode, k)))
+  ensures (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} (valueAt(node.Node_leftNode, k) == old(valueAt(node.Node_leftNode, k))))
+  ensures (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} (valueAt(node.Node_rightNode, k) == old(valueAt(node.Node_rightNode, k))))
   ensures sorted(node.Node_leftNode) == old(sorted(node.Node_leftNode)) && sorted(node.Node_rightNode) == old(sorted(node.Node_rightNode))
   ensures minKey(node.Node_leftNode) == old(minKey(node.Node_leftNode)) && minKey(node.Node_rightNode) == old(minKey(node.Node_rightNode))
   ensures maxKey(node.Node_leftNode) == old(maxKey(node.Node_leftNode)) && maxKey(node.Node_rightNode) == old(maxKey(node.Node_rightNode))
@@ -1268,7 +1268,7 @@ method Node_balance(node: Ref) returns (newSelf: Ref)
   ensures (old(-(1) <= BalS(node) && BalS(node) <= 1) ==> H(newSelf) == old(HS(node)))
   ensures H(newSelf) >= old(HS(node)) - 1
   ensures (forall k: Seq[Int] :: {inTree(newSelf, k)} inTree(newSelf, k) == old(inTreeS(node, k)))
-  ensures (forall k: Seq[Int] :: {valueAt(newSelf, k)} valueAt(newSelf, k) == old(valueAtS(node, k)))
+  ensures (forall k: Seq[Int] :: {valueAt(newSelf, k)} (valueAt(newSelf, k) == old(valueAtS(node, k))))
   ensures minKey(newSelf) == old(minKeyS(node))
   ensures maxKey(newSelf) == old(maxKeyS(node))
   ensures (old(noNilS(node)) ==> noNil(newSelf))
@@ -1288,7 +1288,7 @@ decreases
   inhale perm(node.Node_height) > none ==> inI8(node.Node_height)
   inhale perm(node.Node_size) > none ==> inI64(node.Node_size)
   assert (forall k: Seq[Int] :: {inTreeS(node, k)} inTreeS(node, k) == ((unfolding acc(MemS(node), wildcard) in (inTree(node.Node_leftNode, k) || inTree(node.Node_rightNode, k)))))
-  assert (forall k: Seq[Int] :: {valueAtS(node, k)} valueAtS(node, k) == ((unfolding acc(MemS(node), wildcard) in (inTree(node.Node_leftNode, k) ? valueAt(node.Node_leftNode, k) : valueAt(node.Node_rightNode, k)))))
+  assert (forall k: Seq[Int] :: {valueAtS(node, k)} (valueAtS(node, k) == ((unfolding acc(MemS(node), wildcard) in (inTree(node.Node_leftNode, k) ? valueAt(node.Node_leftNode, k) : valueAt(node.Node_rightNode, k))))))
   unfold acc(MemS(node))
   label B0
   assert sorted(node.Node_leftNode) && sorted(node.Node_rightNode)
@@ -1297,113 +1297,113 @@ decreases
   tmp9 := Node_calcBalance(node)
   balance := tmp9
   assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode, k)} inTree(node.Node_leftNode, k) == old[B0](inTree(node.Node_leftNode, k)))
-  assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} valueAt(node.Node_leftNode, k) == old[B0](valueAt(node.Node_leftNode, k)))
-  assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} valueAt(node.Node_rightNode, k) == old[B0](valueAt(node.Node_rightNode, k)))
+  assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} (valueAt(node.Node_leftNode, k) == old[B0](valueAt(node.Node_leftNode, k))))
+  assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} (valueAt(node.Node_rightNode, k) == old[B0](valueAt(node.Node_rightNode, k))))
   if ((balance > 1)) {
     assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode.Node_leftNode, k)} inTree(node.Node_leftNode, k) == ((unfolding acc(Mem(node.Node_leftNode), wildcard) in (inTree(node.Node_leftNode.Node_leftNode, k) || inTree(node.Node_leftNode.Node_rightNode, k)))))
-    assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode.Node_leftNode, k)} valueAt(node.Node_leftNode, k) == ((unfolding acc(Mem(node.Node_leftNode), wildcard) in (inTree(node.Node_leftNode.Node_leftNode, k) ? valueAt(node.Node_leftNode.Node_leftNode, k) : valueAt(node.Node_leftNode.Node_rightNode, k)))))
+    assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode.Node_leftNode, k)} (valueAt(node.Node_leftNode, k) == ((unfolding acc(Mem(node.Node_leftNode), wildcard) in (inTree(node.Node_leftNode.Node_leftNode, k) ? valueAt(node.Node_leftNode.Node_leftNode, k) : valueAt(node.Node_leftNode.Node_rightNode, k))))))
     unfold acc(Mem(node.Node_leftNode))
     label BL1
     assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode.Node_leftNode, k)} (inTree(node.Node_leftNode.Node_leftNode, k) || inTree(node.Node_leftNode.Node_rightNode, k)) == old[B0](inTree(node.Node_leftNode, k)))
     assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode.Node_leftNode, k)} inTree(node.Node_leftNode.Node_leftNode, k) == old[BL1](inTree(node.Node_leftNode.Node_leftNode, k)))
     assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode.Node_rightNode, k)} inTree(node.Node_leftNode.Node_rightNode, k) == old[BL1](inTree(node.Node_leftNode.Node_rightNode, k)))
-    assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode.Node_leftNode, k)} valueAt(node.Node_leftNode.Node_leftNode, k) == old[BL1](valueAt(node.Node_leftNode.Node_leftNode, k)))
-    assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode.Node_rightNode, k)} valueAt(node.Node_leftNode.Node_rightNode, k) == old[BL1](valueAt(node.Node_leftNode.Node_rightNode, k)))
+    assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode.Node_leftNode, k)} (valueAt(node.Node_leftNode.Node_leftNode, k) == old[BL1](valueAt(node.Node_leftNode.Node_leftNode, k))))
+    assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode.Node_rightNode, k)} (valueAt(node.Node_leftNode.Node_rightNode, k) == old[BL1](valueAt(node.Node_leftNode.Node_rightNode, k))))
     tmp10 := Node_calcBalance(Node_getLeftNode(node))
     if ((tmp10 >= 0)) {
       fold acc(Mem(node.Node_leftNode))
       assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode, k)} inTree(node.Node_leftNode, k) == ((unfolding acc(Mem(node.Node_leftNode), wildcard) in (inTree(node.Node_leftNode.Node_leftNode, k) || inTree(node.Node_leftNode.Node_rightNode, k)))))
-      assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} valueAt(node.Node_leftNode, k) == ((unfolding acc(Mem(node.Node_leftNode), wildcard) in (inTree(node.Node_leftNode.Node_leftNode, k) ? valueAt(node.Node_leftNode.Node_leftNode, k) : valueAt(node.Node_leftNode.Node_rightNode, k)))))
+      assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} (valueAt(node.Node_leftNode, k) == ((unfolding acc(Mem(node.Node_leftNode), wildcard) in (inTree(node.Node_leftNode.Node_leftNode, k) ? valueAt(node.Node_leftNode.Node_leftNode, k) : valueAt(node.Node_leftNode.Node_rightNode, k))))))
       assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode, k)} inTree(node.Node_leftNode, k) == old[B0](inTree(node.Node_leftNode, k)))
-      assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} valueAt(node.Node_leftNode, k) == old[B0](valueAt(node.Node_leftNode, k)))
+      assert (forall k: Seq[Int] :: {valueAt(node.Node_leftNode, k)} (valueAt(node.Node_leftNode, k) == old[B0](valueAt(node.Node_leftNode, k))))
       memToSkew(node.Node_leftNode)
       assert (forall k: Seq[Int] :: {inTreeS(node.Node_leftNode, k)} inTreeS(node.Node_leftNode, k) == old[B0](inTree(node.Node_leftNode, k)))
-      assert (forall k: Seq[Int] :: {valueAtS(node.Node_leftNode, k)} valueAtS(node.Node_leftNode, k) == old[B0](valueAt(node.Node_leftNode, k)))
+      assert (forall k: Seq[Int] :: {valueAtS(node.Node_leftNode, k)} (valueAtS(node.Node_leftNode, k) == old[B0](valueAt(node.Node_leftNode, k))))
       tmp11 := Node_rotateRight(node)
       newSelf := tmp11
       assert (forall k: Seq[Int] :: {inTreeS(newSelf, k)} inTreeS(newSelf, k) == old(inTreeS(node, k)))
-      assert (forall k: Seq[Int] :: {valueAtS(newSelf, k)} valueAtS(newSelf, k) == old(valueAtS(node, k)))
+      assert (forall k: Seq[Int] :: {valueAtS(newSelf, k)} (valueAtS(newSelf, k) == old(valueAtS(node, k))))
       skewToMem(newSelf)
       assert (forall k: Seq[Int] :: {inTree(newSelf, k)} inTree(newSelf, k) == old(inTreeS(node, k)))
-      assert (forall k: Seq[Int] :: {valueAt(newSelf, k)} valueAt(newSelf, k) == old(valueAtS(node, k)))
+      assert (forall k: Seq[Int] :: {valueAt(newSelf, k)} (valueAt(newSelf, k) == old(valueAtS(node, k))))
       goto ret_end
     } else {
       left := Node_getLeftNode(node)
       memToSkew(left.Node_rightNode)
       assert (forall k: Seq[Int] :: {inTreeS(left.Node_rightNode, k)} inTreeS(left.Node_rightNode, k) == old[BL1](inTree(left.Node_rightNode, k)))
-      assert (forall k: Seq[Int] :: {valueAtS(left.Node_rightNode, k)} valueAtS(left.Node_rightNode, k) == old[BL1](valueAt(left.Node_rightNode, k)))
+      assert (forall k: Seq[Int] :: {valueAtS(left.Node_rightNode, k)} (valueAtS(left.Node_rightNode, k) == old[BL1](valueAt(left.Node_rightNode, k))))
       assert (forall k: Seq[Int] :: {inTreeS(left.Node_rightNode, k)} (inTree(left.Node_leftNode, k) || inTreeS(left.Node_rightNode, k)) == old[B0](inTree(left, k)))
       tmp12 := Node_rotateLeft(left)
       node.Node_leftNode := tmp12
       assert (forall k: Seq[Int] :: {inTreeS(node.Node_leftNode, k)} inTreeS(node.Node_leftNode, k) == old[B0](inTree(left, k)))
-      assert (forall k: Seq[Int] :: {valueAtS(node.Node_leftNode, k)} valueAtS(node.Node_leftNode, k) == old[B0](valueAt(left, k)))
+      assert (forall k: Seq[Int] :: {valueAtS(node.Node_leftNode, k)} (valueAtS(node.Node_leftNode, k) == old[B0](valueAt(left, k))))
       assert HS(node.Node_leftNode) <= H(node.Node_rightNode) + 2
       newSelf := node.Node_leftNode
       assert (forall k: Seq[Int] :: {inTreeS(newSelf, k)} inTreeS(newSelf, k) == old(inTreeS(node, k)))
-      assert (forall k: Seq[Int] :: {valueAtS(newSelf, k)} valueAtS(newSelf, k) == old(valueAtS(node, k)))
+      assert (forall k: Seq[Int] :: {valueAtS(newSelf, k)} (valueAtS(newSelf, k) == old(valueAtS(node, k))))
       skewToMem(newSelf)
       assert (forall k: Seq[Int] :: {inTree(newSelf, k)} inTree(newSelf, k) == old(inTreeS(node, k)))
-      assert (forall k: Seq[Int] :: {valueAt(newSelf, k)} valueAt(newSelf, k) == old(valueAtS(node, k)))
+      assert (forall k: Seq[Int] :: {valueAt(newSelf, k)} (valueAt(newSelf, k) == old(valueAtS(node, k))))
       goto ret_end
     }
   }
   if ((balance < -1)) {
     assert (forall k: Seq[Int] :: {inTree(node.Node_rightNode.Node_leftNode, k)} inTree(node.Node_rightNode, k) == ((unfolding acc(Mem(node.Node_rightNode), wildcard) in (inTree(node.Node_rightNode.Node_leftNode, k) || inTree(node.Node_rightNode.Node_rightNode, k)))))
-    assert (forall k: Seq[Int] :: {inTree(node.Node_rightNode.Node_leftNode, k)} valueAt(node.Node_rightNode, k) == ((unfolding acc(Mem(node.Node_rightNode), wildcard) in (inTree(node.Node_rightNode.Node_leftNode, k) ? valueAt(node.Node_rightNode.Node_leftNode, k) : valueAt(node.Node_rightNode.Node_rightNode, k)))))
+    assert (forall k: Seq[Int] :: {inTree(node.Node_rightNode.Node_leftNode, k)} (valueAt(node.Node_rightNode, k) == ((unfolding acc(Mem(node.Node_rightNode), wildcard) in (inTree(node.Node_rightNode.Node_leftNode, k) ? valueAt(node.Node_rightNode.Node_leftNode, k) : valueAt(node.Node_rightNode.Node_rightNode, k))))))
     unfold acc(Mem(node.Node_rightNode))
     label BR1
     assert (forall k: Seq[Int] :: {inTree(node.Node_rightNode.Node_leftNode, k)} (inTree(node.Node_rightNode.Node_leftNode, k) || inTree(node.Node_rightNode.Node_rightNode, k)) == old[B0](inTree(node.Node_rightNode, k)))
     assert (forall k: Seq[Int] :: {inTree(node.Node_rightNode.Node_leftNode, k)} inTree(node.Node_rightNode.Node_leftNode, k) == old[BR1](inTree(node.Node_rightNode.Node_leftNode, k)))
     assert (forall k: Seq[Int] :: {inTree(node.Node_rightNode.Node_rightNode, k)} inTree(node.Node_rightNode.Node_rightNode, k) == old[BR1](inTree(node.Node_rightNode.Node_rightNode, k)))
-    assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode.Node_leftNode, k)} valueAt(node.Node_rightNode.Node_leftNode, k) == old[BR1](valueAt(node.Node_rightNode.Node_leftNode, k)))
-    assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode.Node_rightNode, k)} valueAt(node.Node_rightNode.Node_rightNode, k) == old[BR1](valueAt(node.Node_rightNode.Node_rightNode, k)))
+    assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode.Node_leftNode, k)} (valueAt(node.Node_rightNode.Node_leftNode, k) == old[BR1](valueAt(node.Node_rightNode.Node_leftNode, k))))
+    assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode.Node_rightNode, k)} (valueAt(node.Node_rightNode.Node_rightNode, k) == old[BR1](valueAt(node.Node_rightNode.Node_rightNode, k))))
     tmp13 := Node_calcBalance(Node_getRightNode(node))
     if ((tmp13 <= 0)) {
       fold acc(Mem(node.Node_rightNode))
       assert (forall k: Seq[Int] :: {inTree(node.Node_rightNode, k)} inTree(node.Node_rightNode, k) == ((unfolding acc(Mem(node.Node_rightNode), wildcard) in (inTree(node.Node_rightNode.Node_leftNode, k) || inTree(node.Node_rightNode.Node_rightNode, k)))))
-      assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} valueAt(node.Node_rightNode, k) == ((unfolding acc(Mem(node.Node_rightNode), wildcard) in (inTree(node.Node_rightNode.Node_leftNode, k) ? valueAt(node.Node_rightNode.Node_leftNode, k) : valueAt(node.Node_rightNode.Node_rightNode, k)))))
+      assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} (valueAt(node.Node_rightNode, k) == ((unfolding acc(Mem(node.Node_rightNode), wildcard) in (inTree(node.Node_rightNode.Node_leftNode, k) ? valueAt(node.Node_rightNode.Node_leftNode, k) : valueAt(node.Node_rightNode.Node_rightNode, k))))))
       assert (forall k: Seq[Int] :: {inTree(node.Node_rightNode, k)} inTree(node.Node_rightNode, k) == old[B0](inTree(node.Node_rightNode, k)))
-      assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} valueAt(node.Node_rightNode, k) == old[B0](valueAt(node.Node_rightNode, k)))
+      assert (forall k: Seq[Int] :: {valueAt(node.Node_rightNode, k)} (valueAt(node.Node_rightNode, k) == old[B0](valueAt(node.Node_rightNode, k))))
       memToSkew(node.Node_rightNode)
       assert (forall k: Seq[Int] :: {inTreeS(node.Node_rightNode, k)} inTreeS(node.Node_rightNode, k) == old[B0](inTree(node.Node_rightNode, k)))
-      assert (forall k: Seq[Int] :: {valueAtS(node.Node_rightNode, k)} valueAtS(node.Node_rightNode, k) == old[B0](valueAt(node.Node_rightNode, k)))
+      assert (forall k: Seq[Int] :: {valueAtS(node.Node_rightNode, k)} (valueAtS(node.Node_rightNode, k) == old[B0](valueAt(node.Node_rightNode, k))))
       tmp14 := Node_rotateLeft(node)
       newSelf := tmp14
       assert (forall k: Seq[Int] :: {inTreeS(newSelf, k)} inTreeS(newSelf, k) == old(inTreeS(node, k)))
-      assert (forall k: Seq[Int] :: {valueAtS(newSelf, k)} valueAtS(newSelf, k) == old(valueAtS(node, k)))
+      assert (forall k: Seq[Int] :: {valueAtS(newSelf, k)} (valueAtS(newSelf, k) == old(valueAtS(node, k))))
       skewToMem(newSelf)
       assert (forall k: Seq[Int] :: {inTree(newSelf, k)} inTree(newSelf, k) == old(inTreeS(node, k)))
-      assert (forall k: Seq[Int] :: {valueAt(newSelf, k)} valueAt(newSelf, k) == old(valueAtS(node, k)))
+      assert (forall k: Seq[Int] :: {valueAt(newSelf, k)} (valueAt(newSelf, k) == old(valueAtS(node, k))))
       goto ret_end
     } else {
       right := Node_getRightNode(node)
       memToSkew(right.Node_leftNode)
       assert (forall k: Seq[Int] :: {inTreeS(right.Node_leftNode, k)} inTreeS(right.Node_leftNode, k) == old[BR1](inTree(right.Node_leftNode, k)))
-      assert (forall k: Seq[Int] :: {valueAtS(right.Node_leftNode, k)} valueAtS(right.Node_leftNode, k) == old[BR1](valueAt(right.Node_leftNode, k)))
+      assert (forall k: Seq[Int] :: {valueAtS(right.Node_leftNode, k)} (valueAtS(right.Node_leftNode, k) == old[BR1](valueAt(right.Node_leftNode, k))))
       assert (forall k: Seq[Int] :: {inTreeS(right.Node_leftNode, k)} (inTreeS(right.Node_leftNode, k) || inTree(right.Node_rightNode, k)) == old[B0](inTree(right, k)))
       tmp15 := Node_rotateRight(right)
       node.Node_rightNode := tmp15
       assert (forall k: Seq[Int] :: {inTreeS(node.Node_rightNode, k)} inTreeS(node.Node_rightNode, k) == old[B0](inTree(right, k)))
-      assert (forall k: Seq[Int] :: {valueAtS(node.Node_rightNode, k)} valueAtS(node.Node_rightNode, k) == old[B0](valueAt(right, k)))
+      assert (forall k: Seq[Int] :: {valueAtS(node.Node_rightNode, k)} (valueAtS(node.Node_rightNode, k) == old[B0](valueAt(right, k))))
       assert HS(node.Node_rightNode) <= H(node.Node_leftNode) + 2
       tmp16 := Node_rotateLeft(node)
       newSelf := tmp16
       assert (forall k: Seq[Int] :: {inTreeS(newSelf, k)} inTreeS(newSelf, k) == old(inTreeS(node, k)))
-      assert (forall k: Seq[Int] :: {valueAtS(newSelf, k)} valueAtS(newSelf, k) == old(valueAtS(node, k)))
+      assert (forall k: Seq[Int] :: {valueAtS(newSelf, k)} (valueAtS(newSelf, k) == old(valueAtS(node, k))))
       skewToMem(newSelf)
       assert (forall k: Seq[Int] :: {inTree(newSelf, k)} inTree(newSelf, k) == old(inTreeS(node, k)))
-      assert (forall k: Seq[Int] :: {valueAt(newSelf, k)} valueAt(newSelf, k) == old(valueAtS(node, k)))
+      assert (forall k: Seq[Int] :: {valueAt(newSelf, k)} (valueAt(newSelf, k) == old(valueAtS(node, k))))
       goto ret_end
     }
   }
   assert -(1) <= H(node.Node_leftNode) - H(node.Node_rightNode) && H(node.Node_leftNode) - H(node.Node_rightNode) <= 1
   assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode, k)} (inTree(node.Node_leftNode, k) || inTree(node.Node_rightNode, k)) == old[B0](inTree(node.Node_leftNode, k) || inTree(node.Node_rightNode, k)))
-  assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode, k)} (inTree(node.Node_leftNode, k) ? valueAt(node.Node_leftNode, k) : valueAt(node.Node_rightNode, k)) == old[B0]((inTree(node.Node_leftNode, k) ? valueAt(node.Node_leftNode, k) : valueAt(node.Node_rightNode, k))))
+  assert (forall k: Seq[Int] :: {inTree(node.Node_leftNode, k)} ((inTree(node.Node_leftNode, k) ? valueAt(node.Node_leftNode, k) : valueAt(node.Node_rightNode, k)) == old[B0]((inTree(node.Node_leftNode, k) ? valueAt(node.Node_leftNode, k) : valueAt(node.Node_rightNode, k)))))
   fold acc(Mem(node))
-  assert (forall k: Seq[Int] :: {valueAt(node, k)} valueAt(node, k) == ((unfolding acc(Mem(node), wildcard) in (inTree(node.Node_leftNode, k) ? valueAt(node.Node_leftNode, k) : valueAt(node.Node_rightNode, k)))))
+  assert (forall k: Seq[Int] :: {valueAt(node, k)} (valueAt(node, k) == ((unfolding acc(Mem(node), wildcard) in (inTree(node.Node_leftNode, k) ? valueAt(node.Node_leftNode, k) : valueAt(node.Node_rightNode, k))))))
   assert (forall k: Seq[Int] :: {inTree(node, k)} inTree(node, k) == ((unfolding acc(Mem(node), wildcard) in (inTree(node.Node_leftNode, k) || inTree(node.Node_rightNode, k)))))
   assert (forall k: Seq[Int] :: {inTree(node, k)} inTree(node, k) == old(inTreeS(node, k)))
-  assert (forall k: Seq[Int] :: {valueAt(node, k)} valueAt(node, k) == old(valueAtS(node, k)))
+  assert (forall k: Seq[Int] :: {valueAt(node, k)} (valueAt(node, k) == old(valueAtS(node, k))))
   newSelf := node
   label ret_end
 }
@@ -1411,7 +1411,7 @@ decreases
 method NewNode(key: Seq[Int], value: Ref) returns (res0: Ref)
   ensures res0 != null && acc(Mem(res0)) && H(res0) == 0 && S(res0) == 1
   ensures (forall k: Seq[Int] :: {inTree(res0, k)} inTree(res0, k) == (k == key))
-  ensures (forall k: Seq[Int] :: {valueAt(res0, k)} valueAt(res0, k) == (k == key ? value : null))
+  ensures (forall k: Seq[Int] :: {valueAt(res0, k)} (valueAt(res0, k) == (k == key ? value : null)))
   ensures sorted(res0) && minKey(res0) == key && maxKey(res0) == key
   ensures (value != null ==> noNil(res0))
 decreases
@@ -1458,7 +1458,7 @@ method rotateCaller()
   tmp19 := NewNode(Seq(98), vb)
   b := tmp19
   assert inTree(b, Seq(98))
-  assert valueAt(b, Seq(98)) == vb
+  assert (valueAt(b, Seq(98)) == vb)
   tmp20 := new(Node_key, Node_value, Node_height, Node_size, Node_leftNode, Node_rightNode)
   inhale typeOf(tmp20) == 1
   tmp20.Node_key := Seq(99)
@@ -1481,7 +1481,7 @@ method rotateCaller()
   tmp21.Node_rightNode := b
   left := tmp21
   fold acc(Mem(left))
-  assert valueAt(left, Seq(98)) == vb
+  assert (valueAt(left, Seq(98)) == vb)
   tmp22 := new(Node_key, Node_value, Node_height, Node_size, Node_leftNode, Node_rightNode)
   inhale typeOf(tmp22) == 1
   tmp22.Node_key := Seq(99)
@@ -1502,7 +1502,7 @@ method rotateCaller()
   label preCall
   tmp23 := Node_rotateRight(root)
   out := tmp23
-  assert valueAtS(out, Seq(98)) == vb
+  assert (valueAtS(out, Seq(98)) == vb)
   unfold acc(MemS(out))
   assert sorted(out.Node_leftNode)
   assert sorted(out.Node_rightNode)
@@ -1510,6 +1510,6 @@ method rotateCaller()
   assert minKey(out.Node_rightNode) == out.Node_key
   assert minKey(out.Node_leftNode) == Seq(97)
   assert maxKey(out.Node_rightNode) == Seq(99)
-  assert (inTree(out.Node_leftNode, Seq(98)) ? valueAt(out.Node_leftNode, Seq(98)) : valueAt(out.Node_rightNode, Seq(98))) == vb
+  assert ((inTree(out.Node_leftNode, Seq(98)) ? valueAt(out.Node_leftNode, Seq(98)) : valueAt(out.Node_rightNode, Seq(98))) == vb)
   fold acc(MemS(out))
 }

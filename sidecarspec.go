@@ -19,6 +19,8 @@ import (
 // zero edits and all diagnostics preserve original line numbers.
 var sidecarSpecFlag string
 
+const sidecarNopanicAttr = "gnoprove.sidecarNopanic"
+
 // sidecarInvariants returns all package-level invariants declared across
 // every comma-separated -spec file, using the same parser and `//@`
 // normalization as attachSidecarSpecs so genesis checking can never drift.
@@ -41,6 +43,11 @@ func sidecarInvariants() []string {
 	return out
 }
 
+type sidecarSig struct {
+	recv   string   // receiver name in sidecar stub, or "" if unnamed / not a method
+	params []string // positional parameter names in sidecar stub ("" for unnamed)
+}
+
 type parsedSidecar struct {
 	uses        []string
 	ghostBlocks []ghostBlock
@@ -48,6 +55,7 @@ type parsedSidecar struct {
 	rules       []entryRule
 	typeInvs    []struct{ typ, name, body string }
 	funcs       map[string][]string   // declName -> joined // @ clauses
+	funcSigs    map[string]sidecarSig // declName -> receiver/parameter names declared in sidecar stub
 	loops       map[string][][]string // declName -> per-loop // @ clauses in AST order
 	slotFields  map[string][]string   // TypeName_fieldName -> // @ slot C clauses
 	slotVars    map[string][]string   // varName -> // @ slot C clauses
@@ -69,6 +77,7 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 
 	ps := &parsedSidecar{
 		funcs:      map[string][]string{},
+		funcSigs:   map[string]sidecarSig{},
 		loops:      map[string][][]string{},
 		slotFields: map[string][]string{},
 		slotVars:   map[string][]string{},
@@ -188,6 +197,7 @@ func parseSidecarFile(path string) (*parsedSidecar, error) {
 		clauses, idxs := collectRawSpecAbove(lines, line, true)
 		if len(clauses) > 0 {
 			ps.funcs[key] = append(ps.funcs[key], clauses...)
+			ps.funcSigs[key] = extractSidecarSig(fd)
 			for _, g := range idxs {
 				for _, ln := range g {
 					claimed[ln] = true
@@ -260,9 +270,9 @@ func astFuncDeclKey(fd *ast.FuncDecl) string {
 // collectRawSpecAbove collects the contiguous `// @` lines above 1-based line,
 // joining continuation lines identically to translator.annotationsAbove, and
 // returns both the joined clauses and the 0-based line indices belonging to
-// each clause. When skipMarginInv is true, margin-level `// @ invariant ...`
-// lines (package invariants) are skipped; inside a loop stub body skipMarginInv
-// is false.
+// each clause. Which lines belong is annotationLines' rule, the translator's
+// own, so a clause is never exported that was not read. When skipMarginInv is
+// true, margin-level `// @ invariant` and `// @ rule` lines are skipped.
 func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) ([]string, [][]int) {
 	if line < 2 || line-2 >= len(lines) {
 		return nil, nil
@@ -275,10 +285,16 @@ func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) ([]string
 	for _, i := range annotationLines(lines, line) {
 		clause := specClauseText(lines[i])
 		if _, ok := parseUse(clause); ok {
+			for len(raw) > 0 && !opensClause(raw[0].text) {
+				raw = raw[1:]
+			}
 			continue
 		}
-		if skipMarginInv && strings.HasPrefix(clause, "invariant ") &&
+		if skipMarginInv && (strings.HasPrefix(clause, "invariant ") || strings.HasPrefix(clause, "rule ")) &&
 			!strings.HasPrefix(lines[i], " ") && !strings.HasPrefix(lines[i], "\t") {
+			for len(raw) > 0 && !opensClause(raw[0].text) {
+				raw = raw[1:]
+			}
 			continue
 		}
 		raw = append([]rawLine{{text: clause, idx: i}}, raw...)
@@ -297,6 +313,25 @@ func collectRawSpecAbove(lines []string, line int, skipMarginInv bool) ([]string
 	return out, idxs
 }
 
+func extractSidecarSig(fd *ast.FuncDecl) sidecarSig {
+	var s sidecarSig
+	if fd.Recv != nil && len(fd.Recv.List) > 0 && len(fd.Recv.List[0].Names) > 0 {
+		s.recv = fd.Recv.List[0].Names[0].Name
+	}
+	if fd.Type != nil && fd.Type.Params != nil {
+		for _, fl := range fd.Type.Params.List {
+			if len(fl.Names) == 0 {
+				s.params = append(s.params, "")
+			} else {
+				for _, nm := range fl.Names {
+					s.params = append(s.params, nm.Name)
+				}
+			}
+		}
+	}
+	return s
+}
+
 // attachSidecarSpecs parses any -spec files and attaches their package
 // invariants and per-function contracts to the translator without modifying
 // any target .gno source file.
@@ -308,10 +343,11 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 		t.sidecarAt = map[*string][]string{}
 	}
 	// Map canonical declName -> pointer to the declaration's source line,
-	// declName -> pointers to each loop's source line in AST order,
+	// declName -> FuncDecl, declName -> pointers to each loop's source line,
 	// TypeName_fieldName -> pointer to struct field line, and
 	// varName -> pointer to package-level var decl line.
 	declLines := map[string]*string{}
+	declFDs := map[string]*gnolang.FuncDecl{}
 	declLoops := map[string][]*string{}
 	fieldLines := map[string]*string{}
 	varLines := map[string]*string{}
@@ -346,6 +382,7 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 			if line >= 1 && line-1 < len(srcs[i]) {
 				declLines[key] = &srcs[i][line-1]
 			}
+			declFDs[key] = fd
 			var loops []*string
 			for _, st := range fd.Body {
 				gnolang.Transcribe(st, func(ns []gnolang.Node, ftype gnolang.TransField, index int,
@@ -398,6 +435,49 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 				t.errs = append(t.errs, fmt.Sprintf("-spec %s: function or method %q not found in target package", path, key))
 				continue
 			}
+			if fd := declFDs[key]; fd != nil {
+				if sig, hasSig := ps.funcSigs[key]; hasSig {
+					if errMsg := checkSidecarParamNames(path, key, sig, fd); errMsg != "" {
+						t.errs = append(t.errs, errMsg)
+						continue
+					}
+				}
+				// Apply nopanic / nopanic if attributes on fd so the pre-body
+				// nopanic collection in decls.go sees sidecar nopanic clauses.
+				// attachSidecarSpecs runs in both analysePasses and the main
+				// pass over the same AST, so only count duplicates within this
+				// pass (plus any inline // @ nopanic on fd itself).
+				nopanics := 0
+				info := nopanicIfInfo{}
+				if inline, _ := fd.GetAttribute(nopanicAttr).(bool); inline {
+					if _, fromSidecar := fd.GetAttribute(sidecarNopanicAttr).(bool); !fromSidecar {
+						nopanics = 1
+						info, _ = fd.GetAttribute(nopanicIfAttr).(nopanicIfInfo)
+					}
+				}
+				sawSidecar := false
+				for _, clause := range clauses {
+					cond, isIf := strings.CutPrefix(clause, "nopanic if")
+					if isIf && cond != "" && cond[0] != ' ' && cond[0] != '\t' && cond[0] != '(' {
+						isIf = false
+					}
+					if clause == "nopanic" || isIf {
+						sawSidecar = true
+						nopanics++
+						if nopanics > 1 {
+							info.dup = true
+						}
+						if isIf {
+							info.cond, info.isIf = strings.TrimSpace(cond), true
+						}
+					}
+				}
+				if sawSidecar {
+					fd.SetAttribute(nopanicAttr, true)
+					fd.SetAttribute(sidecarNopanicAttr, true)
+					fd.SetAttribute(nopanicIfAttr, info)
+				}
+			}
 			t.sidecarAt[ptr] = append(t.sidecarAt[ptr], clauses...)
 		}
 		for key, loopSpecs := range ps.loops {
@@ -433,4 +513,29 @@ func (t *translator) attachSidecarSpecs(files []*gnolang.FileNode, srcs [][]stri
 			t.sidecarAt[ptr] = append(t.sidecarAt[ptr], clauses...)
 		}
 	}
+}
+
+// checkSidecarParamNames rejects a sidecar stub whose receiver or parameter
+// names disagree with the target Gno declaration (preventing a mismatched
+// parameter name from silently resolving to a package global).
+func checkSidecarParamNames(path, key string, sig sidecarSig, fd *gnolang.FuncDecl) string {
+	if fd.IsMethod && sig.recv != "" && sig.recv != "_" {
+		wantRecv := string(fd.Recv.Name)
+		if wantRecv != sig.recv {
+			return fmt.Sprintf("-spec %s: receiver of %s is named %q in sidecar, but %q in source", path, key, sig.recv, wantRecv)
+		}
+	}
+	if len(sig.params) != len(fd.Type.Params) {
+		return fmt.Sprintf("-spec %s: %s has %d parameter(s) in sidecar, but %d in source", path, key, len(sig.params), len(fd.Type.Params))
+	}
+	for i, got := range sig.params {
+		if got == "" || got == "_" {
+			continue
+		}
+		want := string(fd.Type.Params[i].Name)
+		if want != got {
+			return fmt.Sprintf("-spec %s: parameter %d of %s is named %q in sidecar, but %q in source", path, i+1, key, got, want)
+		}
+	}
+	return ""
 }

@@ -306,20 +306,20 @@ the `-recheck` line is inside it too. Set `<z3dir>` to a directory holding
 
 ```sh
 ./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/crossrealm/crossrealm.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/crossrealm/broken_count_panic/crossrealm.gno  # must fail: Count, // nopanic: panic
-./gnoprove -verify -z3 <z3dir> docs/golden/crossrealm/broken_deposit_panic/crossrealm.gno  # must fail: Deposit, // nopanic: panic
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/crossrealm/broken_count_panic/crossrealm.gno  # must fail: Count, // nopanic: panic
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/crossrealm/broken_deposit_panic/crossrealm.gno  # must fail: Deposit, // nopanic: panic
 ./gnoprove -cert docs/golden/crossrealm/certificate.json \
     -pkgpath gno.land/r/gnoprove/golden/crossrealm -excerpt \
     -z3 <z3dir> docs/golden/crossrealm/crossrealm.gno
 ./gnoprove -recheck docs/golden/crossrealm/certificate.json \
     -z3 <z3dir> docs/golden/crossrealm/crossrealm.gno
-./gnoprove -realms docs/golden/crossrealm -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/a_alone -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/broken_write -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/broken_invariant -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/broken_no_check -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/broken_other_caller -verify -z3 <z3dir>
-./gnoprove -realms docs/golden/crossrealm/notproved_other_caller_in_pair_run -verify -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/a_alone -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/broken_write -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/broken_invariant -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/broken_no_check -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/broken_other_caller -verify -vacuity -z3 <z3dir>
+./gnoprove -realms docs/golden/crossrealm/notproved_other_caller_in_pair_run -verify -vacuity -z3 <z3dir>
 ```
 
 The VM evidence is Gno code under `vm/` (one module; a `gnowork.toml` sits

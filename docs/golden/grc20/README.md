@@ -211,31 +211,38 @@ opened. Four callback contracts are bound: `cb is LedgerIterCb(t, start, end)`,
 **What each exported function is proved to do if it returns.** All six have
 a behaviour contract.
 
-- `Transfer` -- if it returns nil, moves `amount`; if it returns an error,
-  changes no balance; and the frame (the claims above).
-- `Mint` -- if it returns nil: credits `addr`, raises the total by `amount`.
-- `Burn` -- if it returns nil: debits `addr`, lowers the total by `amount`.
-- `SpendAllowance` -- if it returns: the one allowance's arithmetic and the
-  frame; an error leaves that allowance unchanged.
-- `Approve` -- if it returns: sets the one allowance and the frame; an error
-  leaves that allowance unchanged.
-- `TransferFrom` -- if it returns nil: moves `amount` from `owner` to `to`,
-  spends exactly `amount` of `spender`'s allowance, and leaves every other
-  balance and allowance unchanged (the claims above). Its failed case is not
-  stated. The two `// @ assert` lines inside it show that, after the balance
-  check, `Transfer` cannot fail, so under those inputs the allowance is never
-  spent without the move; that is what covers atomicity, but a failed call's
-  state is otherwise unspecified.
+- `Transfer` -- exact validity and balance biconditional: succeeds iff
+  `from.IsValid() && to.IsValid() && from != to && amount >= 0` and
+  `old(balance(from)) >= amount`; if it returns nil, moves `amount`; if it
+  returns an error, changes no balance; and leaves every other account unchanged.
+- `Mint` -- exact validity and overflow biconditional: succeeds iff
+  `addr.IsValid() && amount >= 0 && amount <= MaxInt64 - old(totalSupply)`;
+  if it returns nil, credits `addr` and raises `totalSupply` by `amount`; if
+  it returns an error, leaves `addr` and `totalSupply` unchanged; and leaves
+  every other account unchanged.
+- `Burn` -- exact validity and balance biconditional: succeeds iff
+  `addr.IsValid() && amount >= 0 && old(balance(addr)) >= amount`; if it
+  returns nil, debits `addr` and lowers `totalSupply` by `amount`; if it
+  returns an error, leaves `addr` and `totalSupply` unchanged; and leaves
+  every other account unchanged.
+- `SpendAllowance` -- exact validity and allowance biconditional: succeeds iff
+  `owner.IsValid() && spender.IsValid() && amount >= 0 && old(allowance) >= amount`;
+  on nil, decrements that allowance by `amount`; on error, leaves it unchanged;
+  and leaves every other allowance unchanged.
+- `Approve` -- exact validity biconditional: succeeds iff
+  `owner.IsValid() && spender.IsValid() && amount >= 0`; on nil, sets that
+  allowance; on error, leaves it unchanged; and leaves every other allowance
+  unchanged.
+- `TransferFrom` -- exact validity, balance, and allowance biconditional:
+  succeeds iff `owner.IsValid() && spender.IsValid() && to.IsValid() && owner != to && amount >= 0`
+  with sufficient balance and allowance; on nil, moves `amount` from `owner`
+  to `to` and spends `amount` of `spender`'s allowance; on error, leaves both
+  balances and allowance unchanged (full error atomicity); and leaves every
+  other balance and allowance unchanged.
 
 **Nothing establishes the invariant.** No ledger is created in the excerpt, so
 the certificate's `requires` (the invariant) is assumed at entry; only
 preservation at exit is proved.
-
-**A failed Mint or Burn.** Their contracts constrain only the `result == nil`
-case, so nothing is proved about the state when they return an error. (The
-code returns before writing; the VM test below exercises one such path, but
-that is a test, not the proof.) Transfer's failed case *is* stated, so it is
-proved.
 
 **What the nopanic claims rest on.** The certificate's `nopanicPremises`
 list names, for each function, the library flags it relies on: `(*avl.Tree).Get`,
@@ -252,29 +259,22 @@ assumed pair fact, which `speclib/avl/ledger.spec` puts on `sum` and
 
 A nopanic claim says nothing about gas or about a ledger outside the invariant's scope (below).
 
-**The two always-error limits stay limits, not twins.** One change each (the
-final `return nil` becomes `return ErrInvalidAddress`) makes `Mint` and `Burn`
-never return nil, and the tool still accepts both, because their contracts
-constrain only the `result == nil` case:
+**Historical weaker-contract examples (`notproved_*_always_error.gno`).**
+`notproved_mint_always_error.gno` and `notproved_burn_always_error.gno` retain
+the earlier one-way contracts (which constrained only `result == nil`, without
+the converse `==> result == nil`), demonstrating why a spec without the
+converse lets an always-error implementation verify:
 
-    ./gnoprove -verify docs/golden/grc20/notproved_mint_always_error.gno
+    ./gnoprove -verify -vacuity docs/golden/grc20/notproved_mint_always_error.gno
     verified 10 functions
 
-    ./gnoprove -verify docs/golden/grc20/notproved_burn_always_error.gno
+    ./gnoprove -verify -vacuity docs/golden/grc20/notproved_burn_always_error.gno
     verified 10 functions
 
-They return an error, not a panic, so their `// @ nopanic` holds and says
-nothing about them; only a stronger contract on the error case could catch
-them. `gate.frag` carries a comment line for
-each and no gate entry. A Mint or Burn that never returns nil conforms to its
-contract, and so does one that moves the books and then reports an error.
-Transfer's contract is the one that fixes the result of a returning call:
-under valid inputs and a payable `from`, a call that returns must return nil,
-and the third twin below is rejected for returning an error.
-
-**Other accounts under Mint and Burn.** Their contracts say what happens to
-`addr` and to `totalSupply`, and nothing about any other balance, so "only
-`addr` changes" is not proved for them.
+`grc20.gno` now carries the full converse, address-validity, frame, and
+error-atomicity clauses on all six exported methods (`Transfer`, `Mint`,
+`Burn`, `SpendAllowance`, `TransferFrom`, and `Approve`), closing both
+always-error and off-by-one gaps.
 
 **The scope of the invariant.** The certificate prints it as "over each
 PrivateLedger an exported entry receives or returns; not over an object held
@@ -440,18 +440,18 @@ Set `<z3dir>` to a directory holding `z3` (the runs below used
 
 ```sh
 ./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/grc20.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_mint.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_reports_error.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_from_moves.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_from_spends.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_from_other_allowance.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_from_other_balance.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_transfer_from_frame.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/broken_panicking_transfer.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/notproved_mint_always_error.gno
-./gnoprove -verify -z3 <z3dir> docs/golden/grc20/notproved_burn_always_error.gno
-./gnoprove -verify -counterexample -z3 <z3dir> docs/golden/grc20/broken_transfer.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_mint.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_reports_error.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_from_moves.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_from_spends.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_from_other_allowance.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_from_other_balance.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_transfer_from_frame.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/broken_panicking_transfer.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/notproved_mint_always_error.gno
+./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/notproved_burn_always_error.gno
+./gnoprove -verify -vacuity -counterexample -z3 <z3dir> docs/golden/grc20/broken_transfer.gno
 ./gnoprove -no-cache -cert docs/golden/grc20/certificate.json -pkgpath gno.land/p/nt/grc20/v0 -excerpt -z3 <z3dir> docs/golden/grc20/grc20.gno
 ./gnoprove -recheck docs/golden/grc20/certificate.json -z3 <z3dir> docs/golden/grc20/grc20.gno
 ```

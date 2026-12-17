@@ -829,7 +829,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 		}
 	}
 	idx.escapedInto, idx.funcIface = escapesInto(gofs, gofset, info, checked, self, imp.callable)
-	idx.stateAt, idx.pPkgAt = pStateMarks(gofs, gofset, info, self)
+	idx.stateAt, idx.pPkgAt = pStateMarks(gofs, gofset, info, self, idx.impAST)
 	markInexactConsts(gofs, info, imp.badConst)
 	idx.inexact = inexactConstSpans(gofs, gofset, info, self, imp.badConst)
 	idx.badConst = imp.badConst
@@ -971,8 +971,9 @@ func buildLocalRenames(gofs []*ast.File, fset *token.FileSet, info *types.Info, 
 }
 
 // pStateMarks finds the identifiers whose value is /p/ package state: names
-// of /p/ packages, and locals assigned a pointer from one, plus their uses.
-func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self string) (map[[2]int]bool, map[[2]int]bool) {
+// of /p/ packages, and locals assigned a pointer/ref/value-with-ref from one
+// (including through /p/ getters), plus their uses.
+func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self string, impAST map[string][]*ast.File) (map[[2]int]bool, map[[2]int]bool) {
 	pPkgAt := map[[2]int]bool{}
 	for id, obj := range info.Uses {
 		pn, ok := obj.(*types.PkgName)
@@ -984,7 +985,9 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 		}
 	}
 	stateObjs := map[types.Object]bool{}
-	fromP := func(e ast.Expr) bool {
+	var fromPSlot func(e ast.Expr, slot int) bool
+	fromP := func(e ast.Expr) bool { return fromPSlot(e, 0) }
+	fromPSlot = func(e ast.Expr, slot int) bool {
 		for {
 			p, ok := e.(*ast.ParenExpr)
 			if !ok {
@@ -998,6 +1001,40 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 				if _, isPkg := info.Uses[id].(*types.PkgName); isPkg {
 					p := fset.Position(id.Pos())
 					return pPkgAt[[2]int{p.Line, p.Column}]
+				}
+			}
+			return fromP(x.X)
+		case *ast.IndexExpr:
+			return fromP(x.X)
+		case *ast.StarExpr:
+			return fromP(x.X)
+		case *ast.SliceExpr:
+			return fromP(x.X)
+		case *ast.TypeAssertExpr:
+			return fromP(x.X)
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				return fromP(x.X)
+			}
+		case *ast.CallExpr:
+			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+				if fn, ok := info.Uses[sel.Sel].(*types.Func); ok && fn.Pkg() != nil {
+					p := fn.Pkg().Path()
+					if !isRealmPath(p) && strings.Contains(p, "/p/") && funcReturnsPStateSlotAST(impAST, fn, slot, map[string]bool{}) {
+						return true
+					}
+				}
+				if id, ok := sel.X.(*ast.Ident); ok {
+					if _, isPkg := info.Uses[id].(*types.PkgName); !isPkg && fromP(sel.X) {
+						return true
+					}
+				} else if fromP(sel.X) {
+					return true
+				}
+			}
+			for _, a := range x.Args {
+				if fromP(a) {
+					return true
 				}
 			}
 		case *ast.Ident:
@@ -1017,11 +1054,25 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 								changed = true
 							}
 						}
+					} else if len(x.Rhs) == 1 && len(x.Lhs) > 0 {
+						for i, l := range x.Lhs {
+							idx := i
+							if markPState(info, stateObjs, l, x.Rhs[0], func(e ast.Expr) bool { return fromPSlot(e, idx) }) {
+								changed = true
+							}
+						}
 					}
 				case *ast.ValueSpec:
 					if len(x.Names) == len(x.Values) {
 						for i, id := range x.Names {
 							if markPState(info, stateObjs, id, x.Values[i], fromP) {
+								changed = true
+							}
+						}
+					} else if len(x.Values) == 1 && len(x.Names) > 1 {
+						for i, id := range x.Names {
+							idx := i
+							if markPState(info, stateObjs, id, x.Values[0], func(e ast.Expr) bool { return fromPSlot(e, idx) }) {
 								changed = true
 							}
 						}
@@ -1046,7 +1097,7 @@ func pStateMarks(gofs []*ast.File, fset *token.FileSet, info *types.Info, self s
 }
 
 // markPState records lhs as holding /p/ package state when rhs comes from it
-// and lhs is a pointer.
+// and lhs is a pointer or holds a mutable reference (slice, map, pointer field).
 func markPState(info *types.Info, stateObjs map[types.Object]bool, lhs, rhs ast.Expr, fromP func(ast.Expr) bool) bool {
 	id, ok := lhs.(*ast.Ident)
 	if !ok {
@@ -1059,7 +1110,7 @@ func markPState(info *types.Info, stateObjs map[types.Object]bool, lhs, rhs ast.
 	if obj == nil || stateObjs[obj] {
 		return false
 	}
-	if _, isPtr := obj.Type().(*types.Pointer); !isPtr {
+	if !typeHasMutableRef(obj.Type(), map[types.Type]bool{}) {
 		return false
 	}
 	if !fromP(rhs) {
@@ -1801,11 +1852,14 @@ func isUntypedNil(t types.Type) bool {
 	return ok && b.Kind() == types.UntypedNil
 }
 
-// isNilRef is a pointer, or in a nopanic package a map: a Ref whose nil, put
-// in an interface, is a typed nil the VM sees as != nil, so it boxes as a nilBox.
+// isNilRef is a pointer, map, slice, or func: a Ref whose nil, put in an
+// interface, is a typed nil the VM sees as != nil, so it boxes as a nilBox.
 func (t *translator) isNilRef(ty types.Type) bool {
-	_, isMap := types.Unalias(nonNil(ty)).Underlying().(*types.Map)
-	return isPointer(ty) || isMap && t.nopanicPkg()
+	u := types.Unalias(nonNil(ty)).Underlying()
+	_, isMap := u.(*types.Map)
+	_, isSlice := u.(*types.Slice)
+	_, isFunc := u.(*types.Signature)
+	return isPointer(ty) || isMap || isSlice || isFunc
 }
 
 // isPointer reports whether t is a pointer type.
@@ -1977,19 +2031,26 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 		}
 		return p != nil && p != pkg && holdsMethods(info.TypeOf(e), pkg, callable(p), map[types.Type]bool{})
 	}
-	toIface := func(e ast.Expr, want types.Type) {
-		if want == nil || !types.IsInterface(want) || !holdsFunc(info.TypeOf(e), pkg, map[types.Type]bool{}) {
+	toIfaceType := func(e ast.Expr, et, want types.Type) {
+		if want == nil || !types.IsInterface(want) || et == nil {
+			return
+		}
+		_, bare := et.Underlying().(*types.Signature)
+		if !bare && !holdsFunc(et, pkg, map[types.Type]bool{}) {
 			return
 		}
 		if _, seen := out[everyPkg]; !seen {
 			out[everyPkg] = site(e, "a function value made an interface")
 		}
-		// Refused only for a bare function: a struct holding one keeps its tag.
-		_, bare := info.TypeOf(e).Underlying().(*types.Signature)
+		// Refused only for a bare function (including named local func types):
+		// a struct holding one keeps its tag.
 		if bare && filepath.Base(fset.Position(e.Pos()).Filename) == self {
 			p, q := fset.Position(e.Pos()), fset.Position(e.End())
 			ifaceAt[[4]int{p.Line, p.Column, q.Line, q.Column}] = true
 		}
+	}
+	toIface := func(e ast.Expr, want types.Type) {
+		toIfaceType(e, info.TypeOf(e), want)
 	}
 	// calleePkg is the package a call goes into, or nil for a conversion.
 	calleePkg := func(c *ast.CallExpr) (*types.Package, *types.Signature) {
@@ -2073,6 +2134,16 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 					toIface(a, want)
 				}
 			case *ast.AssignStmt:
+				if len(x.Rhs) == 1 && len(x.Lhs) > 1 {
+					if tup, ok := info.TypeOf(x.Rhs[0]).(*types.Tuple); ok {
+						for i, l := range x.Lhs {
+							if i < tup.Len() {
+								toIfaceType(x.Rhs[0], tup.At(i).Type(), info.TypeOf(l))
+							}
+						}
+					}
+					return true
+				}
 				for i, l := range x.Lhs {
 					if i >= len(x.Rhs) {
 						break
@@ -2116,6 +2187,12 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 					for i, r := range x.Results {
 						toIface(r, sig.Results().At(i).Type())
 					}
+				} else if sig != nil && len(x.Results) == 1 && sig.Results().Len() > 1 {
+					if tup, ok := info.TypeOf(x.Results[0]).(*types.Tuple); ok {
+						for i := 0; i < sig.Results().Len() && i < tup.Len(); i++ {
+							toIfaceType(x.Results[0], tup.At(i).Type(), sig.Results().At(i).Type())
+						}
+					}
 				}
 			case *ast.CompositeLit:
 				t := info.TypeOf(x)
@@ -2123,7 +2200,7 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 					return true
 				}
 				owner := foreignOf(t)
-				for _, el := range x.Elts {
+				for idx, el := range x.Elts {
 					v := el
 					var want types.Type
 					if kv, ok := el.(*ast.KeyValueExpr); ok {
@@ -2137,6 +2214,8 @@ func escapesInto(gofs []*ast.File, fset *token.FileSet, info *types.Info, pkg *t
 								}
 							}
 						}
+					} else if st, ok := t.Underlying().(*types.Struct); ok && idx < st.NumFields() {
+						want = st.Field(idx).Type()
 					}
 					switch u := t.Underlying().(type) {
 					case *types.Slice:

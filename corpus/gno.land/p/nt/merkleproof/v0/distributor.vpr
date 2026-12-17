@@ -317,11 +317,11 @@ method bytes_Buffer_WriteByte(b: Ref, c: Int) returns (res0: Ref)
 method bytes_Buffer_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function bytes_Buffer_Len(b: Ref): Int
-  ensures result >= 0
+method bytes_Buffer_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
-function bytes_Buffer_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method bytes_Buffer_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method bytes_Buffer_Reset(b: Ref)
   ensures true
@@ -366,6 +366,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // copyInt models Gno's copy on slices of Int. The destination is held for
 // writing and the source for reading, so the two cannot overlap: an
@@ -585,6 +592,7 @@ method NewDistributor(root: Ref) returns (res0: Ref, res1: Ref)
   tmp0.slice_cap := 32
   inhale 0 <= tmp0.slice_len && tmp0.slice_len <= tmp0.slice_cap
   inhale forall q1: Int :: { aloc(tmp0.slice_arr, q1) } 0 <= q1 && q1 < 32 ==> acc(aloc(tmp0.slice_arr, q1).elem_Int)
+  inhale !isNilSlice(tmp0)
   cp := tmp0
   tmp2 := copyInt(cp, root)
   tmp3 := NewBitmap()
@@ -737,6 +745,7 @@ method Distributor_Root(d: Ref) returns (res0: Ref)
   tmp31.slice_cap := 32
   inhale 0 <= tmp31.slice_len && tmp31.slice_len <= tmp31.slice_cap
   inhale forall q32: Int :: { aloc(tmp31.slice_arr, q32) } 0 <= q32 && q32 < 32 ==> acc(aloc(tmp31.slice_arr, q32).elem_Int)
+  inhale !isNilSlice(tmp31)
   cp := tmp31
   tmp33 := copyInt(cp, d.Distributor_root)
   res0 := cp

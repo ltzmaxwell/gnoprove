@@ -282,6 +282,10 @@ func dirImplied(dir string) []string {
 }
 
 func report(root string, check bool, z3dir, errorLog string, sweep, safety bool) int {
+	if _, err := os.Stat(root); err != nil {
+		fmt.Fprintf(os.Stderr, "gnoprove -report: %v\n", err)
+		return 1
+	}
 	var files, parsed, clean int
 	emitted := map[string]int{}
 	var funcsTotal, funcsEmitted, funcsWellFormed, taintedFiles, taintedFuncs int
@@ -404,7 +408,7 @@ func report(root string, check bool, z3dir, errorLog string, sweep, safety bool)
 		// makes the proof about no execution at all?
 		if sweep && verdict == "well-formed (and verifies)" {
 			hasSpec := strings.Contains(string(src), "// @") || strings.Contains(string(src), "//@")
-			vac.probeFile(path, vpr, t.pureEmitted(), hasSpec, z3dir)
+			vac.probeFile(path, vpr, t.pureEmitted(), t.vacTypeFacts(), hasSpec, z3dir)
 		}
 
 		bad, loose := blamed(text, methodRanges(vpr))
@@ -546,10 +550,10 @@ type sweepTally struct {
 	dead, unread                []string
 }
 
-func (v *sweepTally) probeFile(path, vpr string, pure []string, checkContracts bool, z3dir string) {
+func (v *sweepTally) probeFile(path, vpr string, pure []string, facts *vacTypeFactSet, checkContracts bool, z3dir string) {
 	v.files++
 	if checkContracts {
-		probeText, probes := vacuityProbe(vpr, pure)
+		probeText, probes := vacuityProbeWithFacts(vpr, pure, facts)
 		if len(probes) > 0 {
 			cVac, cUnread, cWhy := vacuityVerdict(runBackend(probeText, z3dir), probes, nil)
 			if cWhy != "" {

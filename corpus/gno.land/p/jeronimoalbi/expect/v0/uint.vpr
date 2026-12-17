@@ -303,6 +303,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -390,8 +391,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -444,8 +445,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -789,9 +790,11 @@ method UintChecker_ToEqual(c: UintChecker_v, value: Int)
   tmp5 := unbox_testingT(c.UintChecker_v_ctx.Context_v_t).testingT_v_buf
   tmp3 := Context_T(c.UintChecker_v_ctx)
   slot_reentry()
-  held6 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held6) // a call with no contract can change this
-  inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held6)
+  held6 := (c.UintChecker_v_ctx.Context_v_t != null ? perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  if (c.UintChecker_v_ctx.Context_v_t != null) {
+    exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held6) // a call with no contract can change this
+  }
+  if (c.UintChecker_v_ctx.Context_v_t != null) { inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held6) }
   held7 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held7) // opaque call: only private locals keep their facts
   inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held7)
@@ -834,9 +837,11 @@ method UintChecker_ToEqual(c: UintChecker_v, value: Int)
   tmp32 := unbox_testingT(tmp13.Context_v_t).testingT_v_buf
   tmp30 := Context_CheckExpectation(tmp13, tmp14, tmp29)
   slot_reentry()
-  held33 := perm(tmp13.Context_v_t.testingT_buf)
-  exhale acc(tmp13.Context_v_t.testingT_buf, held33) // a call with no contract can change this
-  inhale acc(tmp13.Context_v_t.testingT_buf, held33)
+  held33 := (tmp13.Context_v_t != null ? perm(tmp13.Context_v_t.testingT_buf) : none)
+  if (tmp13.Context_v_t != null) {
+    exhale acc(tmp13.Context_v_t.testingT_buf, held33) // a call with no contract can change this
+  }
+  if (tmp13.Context_v_t != null) { inhale acc(tmp13.Context_v_t.testingT_buf, held33) }
   held34 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held34) // opaque call: only private locals keep their facts
   inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held34)
@@ -881,9 +886,11 @@ method UintChecker_ToBeGreaterThan(c: UintChecker_v, value: Int)
   tmp38 := unbox_testingT(c.UintChecker_v_ctx.Context_v_t).testingT_v_buf
   tmp36 := Context_T(c.UintChecker_v_ctx)
   slot_reentry()
-  held39 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held39) // a call with no contract can change this
-  inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held39)
+  held39 := (c.UintChecker_v_ctx.Context_v_t != null ? perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  if (c.UintChecker_v_ctx.Context_v_t != null) {
+    exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held39) // a call with no contract can change this
+  }
+  if (c.UintChecker_v_ctx.Context_v_t != null) { inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held39) }
   held40 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held40) // opaque call: only private locals keep their facts
   inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held40)
@@ -926,9 +933,11 @@ method UintChecker_ToBeGreaterThan(c: UintChecker_v, value: Int)
   tmp64 := unbox_testingT(tmp46.Context_v_t).testingT_v_buf
   tmp62 := Context_CheckExpectation(tmp46, tmp47, tmp61)
   slot_reentry()
-  held65 := perm(tmp46.Context_v_t.testingT_buf)
-  exhale acc(tmp46.Context_v_t.testingT_buf, held65) // a call with no contract can change this
-  inhale acc(tmp46.Context_v_t.testingT_buf, held65)
+  held65 := (tmp46.Context_v_t != null ? perm(tmp46.Context_v_t.testingT_buf) : none)
+  if (tmp46.Context_v_t != null) {
+    exhale acc(tmp46.Context_v_t.testingT_buf, held65) // a call with no contract can change this
+  }
+  if (tmp46.Context_v_t != null) { inhale acc(tmp46.Context_v_t.testingT_buf, held65) }
   held66 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held66) // opaque call: only private locals keep their facts
   inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held66)
@@ -973,9 +982,11 @@ method UintChecker_ToBeGreaterOrEqualThan(c: UintChecker_v, value: Int)
   tmp70 := unbox_testingT(c.UintChecker_v_ctx.Context_v_t).testingT_v_buf
   tmp68 := Context_T(c.UintChecker_v_ctx)
   slot_reentry()
-  held71 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held71) // a call with no contract can change this
-  inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held71)
+  held71 := (c.UintChecker_v_ctx.Context_v_t != null ? perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  if (c.UintChecker_v_ctx.Context_v_t != null) {
+    exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held71) // a call with no contract can change this
+  }
+  if (c.UintChecker_v_ctx.Context_v_t != null) { inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held71) }
   held72 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held72) // opaque call: only private locals keep their facts
   inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held72)
@@ -1018,9 +1029,11 @@ method UintChecker_ToBeGreaterOrEqualThan(c: UintChecker_v, value: Int)
   tmp96 := unbox_testingT(tmp78.Context_v_t).testingT_v_buf
   tmp94 := Context_CheckExpectation(tmp78, tmp79, tmp93)
   slot_reentry()
-  held97 := perm(tmp78.Context_v_t.testingT_buf)
-  exhale acc(tmp78.Context_v_t.testingT_buf, held97) // a call with no contract can change this
-  inhale acc(tmp78.Context_v_t.testingT_buf, held97)
+  held97 := (tmp78.Context_v_t != null ? perm(tmp78.Context_v_t.testingT_buf) : none)
+  if (tmp78.Context_v_t != null) {
+    exhale acc(tmp78.Context_v_t.testingT_buf, held97) // a call with no contract can change this
+  }
+  if (tmp78.Context_v_t != null) { inhale acc(tmp78.Context_v_t.testingT_buf, held97) }
   held98 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held98) // opaque call: only private locals keep their facts
   inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held98)
@@ -1065,9 +1078,11 @@ method UintChecker_ToBeLowerThan(c: UintChecker_v, value: Int)
   tmp102 := unbox_testingT(c.UintChecker_v_ctx.Context_v_t).testingT_v_buf
   tmp100 := Context_T(c.UintChecker_v_ctx)
   slot_reentry()
-  held103 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held103) // a call with no contract can change this
-  inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held103)
+  held103 := (c.UintChecker_v_ctx.Context_v_t != null ? perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  if (c.UintChecker_v_ctx.Context_v_t != null) {
+    exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held103) // a call with no contract can change this
+  }
+  if (c.UintChecker_v_ctx.Context_v_t != null) { inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held103) }
   held104 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held104) // opaque call: only private locals keep their facts
   inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held104)
@@ -1110,9 +1125,11 @@ method UintChecker_ToBeLowerThan(c: UintChecker_v, value: Int)
   tmp128 := unbox_testingT(tmp110.Context_v_t).testingT_v_buf
   tmp126 := Context_CheckExpectation(tmp110, tmp111, tmp125)
   slot_reentry()
-  held129 := perm(tmp110.Context_v_t.testingT_buf)
-  exhale acc(tmp110.Context_v_t.testingT_buf, held129) // a call with no contract can change this
-  inhale acc(tmp110.Context_v_t.testingT_buf, held129)
+  held129 := (tmp110.Context_v_t != null ? perm(tmp110.Context_v_t.testingT_buf) : none)
+  if (tmp110.Context_v_t != null) {
+    exhale acc(tmp110.Context_v_t.testingT_buf, held129) // a call with no contract can change this
+  }
+  if (tmp110.Context_v_t != null) { inhale acc(tmp110.Context_v_t.testingT_buf, held129) }
   held130 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held130) // opaque call: only private locals keep their facts
   inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held130)
@@ -1157,9 +1174,11 @@ method UintChecker_ToBeLowerOrEqualThan(c: UintChecker_v, value: Int)
   tmp134 := unbox_testingT(c.UintChecker_v_ctx.Context_v_t).testingT_v_buf
   tmp132 := Context_T(c.UintChecker_v_ctx)
   slot_reentry()
-  held135 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
-  exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held135) // a call with no contract can change this
-  inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held135)
+  held135 := (c.UintChecker_v_ctx.Context_v_t != null ? perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf) : none)
+  if (c.UintChecker_v_ctx.Context_v_t != null) {
+    exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held135) // a call with no contract can change this
+  }
+  if (c.UintChecker_v_ctx.Context_v_t != null) { inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held135) }
   held136 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held136) // opaque call: only private locals keep their facts
   inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held136)
@@ -1202,9 +1221,11 @@ method UintChecker_ToBeLowerOrEqualThan(c: UintChecker_v, value: Int)
   tmp160 := unbox_testingT(tmp142.Context_v_t).testingT_v_buf
   tmp158 := Context_CheckExpectation(tmp142, tmp143, tmp157)
   slot_reentry()
-  held161 := perm(tmp142.Context_v_t.testingT_buf)
-  exhale acc(tmp142.Context_v_t.testingT_buf, held161) // a call with no contract can change this
-  inhale acc(tmp142.Context_v_t.testingT_buf, held161)
+  held161 := (tmp142.Context_v_t != null ? perm(tmp142.Context_v_t.testingT_buf) : none)
+  if (tmp142.Context_v_t != null) {
+    exhale acc(tmp142.Context_v_t.testingT_buf, held161) // a call with no contract can change this
+  }
+  if (tmp142.Context_v_t != null) { inhale acc(tmp142.Context_v_t.testingT_buf, held161) }
   held162 := perm(c.UintChecker_v_ctx.Context_v_t.testingT_buf)
   exhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held162) // opaque call: only private locals keep their facts
   inhale acc(c.UintChecker_v_ctx.Context_v_t.testingT_buf, held162)
@@ -1319,9 +1340,11 @@ method lit1(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
     tmp18 := fval.lit1_env_c
   }
   slot_reentry()
-  held19 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held19) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held19)
+  held19 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  if (ctx.Context_v_t != null) {
+    exhale acc(ctx.Context_v_t.testingT_buf, held19) // a call with no contract can change this
+  }
+  if (ctx.Context_v_t != null) { inhale acc(ctx.Context_v_t.testingT_buf, held19) }
   held20 := perm(ctx.Context_v_t.testingT_buf)
   exhale acc(ctx.Context_v_t.testingT_buf, held20) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.testingT_buf, held20)
@@ -1392,9 +1415,11 @@ method lit2(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
     tmp53 := fval.lit2_env_c
   }
   slot_reentry()
-  held54 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held54) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held54)
+  held54 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  if (ctx.Context_v_t != null) {
+    exhale acc(ctx.Context_v_t.testingT_buf, held54) // a call with no contract can change this
+  }
+  if (ctx.Context_v_t != null) { inhale acc(ctx.Context_v_t.testingT_buf, held54) }
   held55 := perm(ctx.Context_v_t.testingT_buf)
   exhale acc(ctx.Context_v_t.testingT_buf, held55) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.testingT_buf, held55)
@@ -1458,9 +1483,11 @@ method lit3(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
     tmp85 := fval.lit3_env_c
   }
   slot_reentry()
-  held86 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held86) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held86)
+  held86 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  if (ctx.Context_v_t != null) {
+    exhale acc(ctx.Context_v_t.testingT_buf, held86) // a call with no contract can change this
+  }
+  if (ctx.Context_v_t != null) { inhale acc(ctx.Context_v_t.testingT_buf, held86) }
   held87 := perm(ctx.Context_v_t.testingT_buf)
   exhale acc(ctx.Context_v_t.testingT_buf, held87) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.testingT_buf, held87)
@@ -1524,9 +1551,11 @@ method lit4(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
     tmp117 := fval.lit4_env_c
   }
   slot_reentry()
-  held118 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held118) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held118)
+  held118 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  if (ctx.Context_v_t != null) {
+    exhale acc(ctx.Context_v_t.testingT_buf, held118) // a call with no contract can change this
+  }
+  if (ctx.Context_v_t != null) { inhale acc(ctx.Context_v_t.testingT_buf, held118) }
   held119 := perm(ctx.Context_v_t.testingT_buf)
   exhale acc(ctx.Context_v_t.testingT_buf, held119) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.testingT_buf, held119)
@@ -1590,9 +1619,11 @@ method lit5(fval: Ref, ctx: Context_v) returns (res0: Seq[Int])
     tmp149 := fval.lit5_env_c
   }
   slot_reentry()
-  held150 := perm(ctx.Context_v_t.testingT_buf)
-  exhale acc(ctx.Context_v_t.testingT_buf, held150) // a call with no contract can change this
-  inhale acc(ctx.Context_v_t.testingT_buf, held150)
+  held150 := (ctx.Context_v_t != null ? perm(ctx.Context_v_t.testingT_buf) : none)
+  if (ctx.Context_v_t != null) {
+    exhale acc(ctx.Context_v_t.testingT_buf, held150) // a call with no contract can change this
+  }
+  if (ctx.Context_v_t != null) { inhale acc(ctx.Context_v_t.testingT_buf, held150) }
   held151 := perm(ctx.Context_v_t.testingT_buf)
   exhale acc(ctx.Context_v_t.testingT_buf, held151) // opaque call: only private locals keep their facts
   inhale acc(ctx.Context_v_t.testingT_buf, held151)

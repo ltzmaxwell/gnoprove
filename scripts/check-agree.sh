@@ -27,6 +27,12 @@ for m in re.finditer(r'method (\w+)\([^)]*\)[^\n]*\n((?:  (?:requires|ensures)[^
             spec = mm.group(1)
             while spec.count('(') < spec.count(')'):
                 spec = spec[:-1]
+        else:
+            mm = re.search(r'fEq\(res0,\s*(.+)\)\s*$', c)
+            if mm:
+                spec = mm.group(1)
+                while spec.count('(') < spec.count(')'):
+                    spec = spec[:-1]
     for line in body.split("\n"):
         mm = re.match(r'\s*res0 := (.+?)\s*$', line)
         if mm:

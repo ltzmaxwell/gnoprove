@@ -13,7 +13,7 @@ GNOROOT=/path/to/gno GNOSWAP=/path/to/gnoswap go run scripts/audit_tiers.go -md
 - **Waves 1–7 (70 unmodified upstream `gnolang/gno` packages at `GNO_COMMIT`):**
   - **670 source `func`/method declarations** across the 70 target packages (`661` explicitly annotated in `examples/wave{1..7}/specs/*.spec.gno`, `9` unannotated helpers checked against package/type invariants and safety).
   - **698 Viper methods verified** (the 670 source functions plus 28 lifted closures and combined `init_genesis` methods emitted by the translator).
-  - Across the **661 annotated functions** (**952 `ensures` clauses**): **378 functional**, **202 framing/shape-only**, and **81 `ensures true`**.
+  - Across the **661 annotated functions** (**982 `ensures` clauses**): **386 functional**, **194 framing/shape-only**, and **81 `ensures true`**.
 - **GnoSwap Mainnet (`gnoswap-labs/gnoswap@bd08145`, 9 Viper+Z3 modules + 2 Lean 4 bit-level files):**
   - **168 source `func`/method declarations** in scope (`162` explicitly annotated in `examples/gnoswap/*.spec.gno`, `6` unannotated helpers/inits checked against realm invariants; `referral/v1.Render` excluded), translating to **170 Viper methods verified** (including lifted closures / combined `init_genesis`).
   - Across the **162 annotated functions** (**406 `ensures` clauses**): **150 functional**, **12 framing/shape-only**, and **0 `ensures true`**.
@@ -30,8 +30,8 @@ Each package's tier is then assigned mechanically from its function counts (no m
 
 | Tier | Mechanical Criterion | Waves 1–7 Count | GnoSwap Count |
 | --- | --- | ---: | ---: |
-| **Tier 1 — Functional** | ≥ 60% of annotated functions are functional, ≤ 15% are `ensures true`, AND ≥ 50% of total source functions are functional | **33** | **9** |
-| **Tier 2 — Mixed / Shape, Bounds & Framing** | Has functional and/or framing specs, but does not meet the Tier 1 functional threshold (or > 15% `ensures true`) | **25** | **0** |
+| **Tier 1 — Functional** | ≥ 60% of annotated functions are functional, ≤ 15% are `ensures true`, AND ≥ 50% of total source functions are functional | **34** | **9** |
+| **Tier 2 — Mixed / Shape, Bounds & Framing** | Has functional and/or framing specs, but does not meet the Tier 1 functional threshold (or > 15% `ensures true`) | **24** | **0** |
 | **Tier 3 — Smoke / `ensures true`** | ≥ 50% of annotated functions are `ensures true` (or 0 functional functions with at least one `ensures true`) | **12** | **0** |
 
 ## Honest Scope Notes on Flagship & Mixed Packages
@@ -54,14 +54,14 @@ Each package's tier is then assigned mechanically from its function counts (no m
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | wave1 | `p/nt/ownable/v0` | 6 | 6 | 6 | 0 | 0 | 14 | **Tier 1** |
 | wave1 | `p/nt/ownable2step/v0` | 8 | 8 | 8 | 0 | 0 | 16 | **Tier 1** |
-| wave1 | `p/nt/pausable/v0` | 5 | 5 | 5 | 0 | 0 | 12 | **Tier 1** |
-| wave1 | `p/nt/ownable/exts/authorizable/v0` | 10 | 10 | 3 | 7 | 0 | 15 | **Tier 2** |
+| wave1 | `p/nt/pausable/v0` | 5 | 5 | 5 | 0 | 0 | 14 | **Tier 1** |
+| wave1 | `p/nt/ownable/exts/authorizable/v0` | 10 | 10 | 10 | 0 | 0 | 34 | **Tier 1** |
 | wave1 | `p/nt/seqid/v0` | 6 | 4 | 4 | 0 | 0 | 8 | **Tier 1** |
 | wave1 | `p/moul/once/v0` | 10 | 10 | 10 | 0 | 0 | 14 | **Tier 1** |
 | wave1 | `p/moul/helplink/v0` | 7 | 7 | 6 | 1 | 0 | 11 | **Tier 1** |
 | wave1 | `r/demo/counter` | 2 | 2 | 1 | 1 | 0 | 2 | **Tier 2** |
 | wave1 | `r/gnoland/home` | 5 | 3 | 3 | 0 | 0 | 5 | **Tier 1** |
-| wave1 | `r/gnoland/wugnot` | 12 | 12 | 8 | 1 | 3 | 26 | **Tier 2** |
+| wave1 | `r/gnoland/wugnot` | 12 | 12 | 8 | 1 | 3 | 28 | **Tier 2** |
 | wave2 | `p/nt/checkpoint/v0/checkpoint.gno` | 9 | 9 | 4 | 5 | 0 | 14 | **Tier 2** |
 | wave2 | `p/nt/combinederr/v0` | 3 | 3 | 3 | 0 | 0 | 7 | **Tier 1** |
 | wave2 | `p/moul/txlink/v0` | 9 | 9 | 7 | 2 | 0 | 17 | **Tier 1** |
@@ -82,7 +82,7 @@ Each package's tier is then assigned mechanically from its function counts (no m
 | wave3 | `p/demo/gnorkle/storage/simple/v0` | 4 | 4 | 3 | 1 | 0 | 8 | **Tier 1** |
 | wave3 | `p/demo/gnorkle/ingesters/single/v0` | 3 | 3 | 2 | 1 | 0 | 5 | **Tier 1** |
 | wave3 | `p/demo/gnorkle/message/v0` | 3 | 3 | 0 | 3 | 0 | 3 | **Tier 2** |
-| wave4 | `p/demo/gnorkle/agent/v0` | 5 | 5 | 4 | 1 | 0 | 9 | **Tier 1** |
+| wave4 | `p/demo/gnorkle/agent/v0` | 5 | 5 | 5 | 0 | 0 | 16 | **Tier 1** |
 | wave4 | `r/gov/dao/loader/v0` | 1 | 1 | 0 | 0 | 1 | 1 | **Tier 3** |
 | wave4 | `p/sunspirit/md/v0` | 27 | 27 | 2 | 25 | 0 | 28 | **Tier 2** |
 | wave4 | `p/nt/testutils/v0` | 7 | 7 | 5 | 0 | 2 | 7 | **Tier 2** |
@@ -122,7 +122,7 @@ Each package's tier is then assigned mechanically from its function counts (no m
 | wave7 | `r/demo/closuretest` | 4 | 4 | 4 | 0 | 0 | 5 | **Tier 1** |
 | wave7 | `r/nt/grc20reg/v0` | 11 | 11 | 6 | 2 | 3 | 14 | **Tier 2** |
 | wave7 | `r/gnoland/coins` | 9 | 9 | 2 | 6 | 1 | 12 | **Tier 2** |
-| **Total** | **70 packages** | **670** | **661** | **378** | **202** | **81** | **952** | **33 T1 / 25 T2 / 12 T3** |
+| **Total** | **70 packages** | **670** | **661** | **386** | **194** | **81** | **982** | **34 T1 / 24 T2 / 12 T3** |
 
 ### GnoSwap Mainnet (Viper+Z3 Sidecars)
 

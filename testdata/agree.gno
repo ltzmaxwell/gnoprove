@@ -89,10 +89,13 @@ func throughPointer(b *Box, p *int) int {
 
 // A float is uninterpreted: both translators must reach for the same
 // domain function, or a specification would be about different arithmetic
-// from the code it constrains.
+// from the code it constrains. IEEE-754 equality is irreflexive on NaN, so
+// the postcondition holds when the result is non-NaN.
+// @ requires (a + b) == (a + b)
 // @ ensures res0 == a + b
 func fadd(a float64, b float64) float64 { return a + b }
 
+// @ requires (a * b) == (a * b)
 // @ ensures res0 == a * b
 func fmul(a float64, b float64) float64 { return a * b }
 

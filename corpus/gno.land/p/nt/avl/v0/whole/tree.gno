@@ -63,9 +63,9 @@ func (tree *Tree) Has(key string) (has bool) {
 // @ ensures  treeSorted(tree)
 // @ ensures  treeBalanced(tree) == old(treeBalanced(tree))
 // @ ensures  old(treeNoNil(tree)) ==> treeNoNil(tree)
-// @ ensures  result == old(treeValueAt(tree, key))
+// @ ensures  same(result, old(treeValueAt(tree, key)))
 // @ ensures  forall k string :: {treeInTree(tree, k)} treeInTree(tree, k) == old(treeInTree(tree, k))
-// @ ensures  forall k string :: {treeValueAt(tree, k)} treeValueAt(tree, k) == old(treeValueAt(tree, k))
+// @ ensures  forall k string :: {treeValueAt(tree, k)} same(treeValueAt(tree, k), old(treeValueAt(tree, k)))
 // @ decreases
 func (tree *Tree) Get(key string) any {
 	// @ unfold acc(TreeMem(tree), 1/2)
@@ -98,7 +98,7 @@ func (tree *Tree) GetByIndex(index int) (key string, value any) {
 // @ ensures  treeSorted(tree)
 // @ ensures  updated == old(treeInTree(tree, key))
 // @ ensures  forall k string :: {treeInTree(tree, k)} treeInTree(tree, k) == (k == key || old(treeInTree(tree, k)))
-// @ ensures  forall k string :: {treeValueAt(tree, k)} treeValueAt(tree, k) == ite(k == key, value, old(treeValueAt(tree, k)))
+// @ ensures  forall k string :: {treeValueAt(tree, k)} same(treeValueAt(tree, k), ite(k == key, value, old(treeValueAt(tree, k))))
 // @ ensures  value != nil && old(treeNoNil(tree)) ==> treeNoNil(tree)
 // @ ensures  treeSize(tree) == ite(updated, old(treeSize(tree)), old(treeSize(tree)) + 1)
 // @ ensures  treeHeight(tree) <= old(treeHeight(tree)) + 1
@@ -112,7 +112,7 @@ func (tree *Tree) Set(key string, value any) (updated bool) {
 	// @ fold owns(TreeMem(tree))
 	// @ assert treeSorted(tree)
 	// @ assert forall k string :: {treeInTree(tree, k)} treeInTree(tree, k) == (k == key || old(treeInTree(tree, k)))
-	// @ assert forall k string :: {treeValueAt(tree, k)} treeValueAt(tree, k) == ite(k == key, value, old(treeValueAt(tree, k)))
+	// @ assert forall k string :: {treeValueAt(tree, k)} same(treeValueAt(tree, k), ite(k == key, value, old(treeValueAt(tree, k))))
 	// @ assert value != nil && old(treeNoNil(tree)) ==> treeNoNil(tree)
 	return updated
 }
@@ -124,10 +124,10 @@ func (tree *Tree) Set(key string, value any) (updated bool) {
 // @ ensures  owns(TreeMem(tree))
 // @ ensures  treeSorted(tree)
 // @ ensures  removed == old(treeInTree(tree, key))
-// @ ensures  removed ==> value == old(treeValueAt(tree, key))
+// @ ensures  removed ==> same(value, old(treeValueAt(tree, key)))
 // @ ensures  !removed ==> value == nil
 // @ ensures  forall k string :: {treeInTree(tree, k)} treeInTree(tree, k) == (k != key && old(treeInTree(tree, k)))
-// @ ensures  forall k string :: {treeValueAt(tree, k)} treeValueAt(tree, k) == ite(k == key, nil, old(treeValueAt(tree, k)))
+// @ ensures  forall k string :: {treeValueAt(tree, k)} same(treeValueAt(tree, k), ite(k == key, nil, old(treeValueAt(tree, k))))
 // @ ensures  treeSize(tree) == ite(removed, old(treeSize(tree)) - 1, old(treeSize(tree)))
 // @ ensures  treeHeight(tree) <= old(treeHeight(tree))
 // @ ensures  old(treeNoNil(tree)) ==> treeNoNil(tree)
@@ -141,7 +141,7 @@ func (tree *Tree) Remove(key string) (value any, removed bool) {
 	// @ fold owns(TreeMem(tree))
 	// @ assert treeSorted(tree)
 	// @ assert forall k string :: {treeInTree(tree, k)} treeInTree(tree, k) == (k != key && old(treeInTree(tree, k)))
-	// @ assert forall k string :: {treeValueAt(tree, k)} treeValueAt(tree, k) == ite(k == key, nil, old(treeValueAt(tree, k)))
+	// @ assert forall k string :: {treeValueAt(tree, k)} same(treeValueAt(tree, k), ite(k == key, nil, old(treeValueAt(tree, k))))
 	// @ assert treeSize(tree) == ite(removed, old(treeSize(tree)) - 1, old(treeSize(tree)))
 	// @ assert treeHeight(tree) <= old(treeHeight(tree))
 	// @ assert old(treeNoNil(tree)) ==> treeNoNil(tree)

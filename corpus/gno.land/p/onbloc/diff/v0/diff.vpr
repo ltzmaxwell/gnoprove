@@ -346,8 +346,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -400,8 +400,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -422,13 +422,20 @@ field elem_Edit_v: Edit_v
 
 // What a function value captured, and who may open it.
 field lit1_env_currentChars: Ref
-field lit1_env_currentType: Int
+field lit1_env_currentType: Ref
 field lit1_env_result_g: Ref
 predicate ClosureEnv(fval: Ref) {
-  (closureTag(fval) == 1 ==> acc(fval.lit1_env_currentChars, 1/2) && acc(fval.lit1_env_currentChars.strings_Builder_addr) && acc(fval.lit1_env_currentChars.strings_Builder_buf) && acc(fval.lit1_env_currentType, 1/2) && acc(fval.lit1_env_result_g, 1/2) && acc(fval.lit1_env_result_g.strings_Builder_addr) && acc(fval.lit1_env_result_g.strings_Builder_buf))
+  (closureTag(fval) == 1 ==> acc(fval.lit1_env_currentChars, 1/2) && acc(fval.lit1_env_currentChars.strings_Builder_addr) && acc(fval.lit1_env_currentChars.strings_Builder_buf) && acc(fval.lit1_env_currentType, 1/2) && acc(fval.lit1_env_currentType.ptr_Int) && acc(fval.lit1_env_result_g, 1/2) && acc(fval.lit1_env_result_g.strings_Builder_addr) && acc(fval.lit1_env_result_g.strings_Builder_buf))
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // appendRef models Gno's append on a slice of Ref. It consumes the slice it is
 // given -- the header and the whole backing range up to the capacity -- and
@@ -508,10 +515,10 @@ method appendAllEdit_v(s: Ref, x: Ref) returns (r: Ref)
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l110(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l110(sk, i) } opqP_opq_l110(sk, i) >= none }
-  function opqP_opq_l120(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l120(sk, i) } opqP_opq_l120(sk, i) >= none }
+  function opqP_opq_l118(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l118(sk, i) } opqP_opq_l118(sk, i) >= none }
+  function opqP_opq_l129(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l129(sk, i) } opqP_opq_l129(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -529,7 +536,7 @@ method slot_reentry()
 method MyersDiff(old_g: Seq[Int], new_g: Seq[Int])
   returns (res0: Ref)
   requires |old_g| >= 0 && |new_g| >= 0
-  ensures res0 != null
+  ensures !isNilSlice(res0)
   ensures (|old_g| == 0 && |new_g| == 0 ==> res0.slice_len == 0)
 
 // Format: not translated: its contract below is ASSUMED, not checked

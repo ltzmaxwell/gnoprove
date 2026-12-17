@@ -445,8 +445,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -499,8 +499,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -686,6 +686,13 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // a 11-byte string constant
 function strLit_f0690fbb81197abb(): Seq[Int]
@@ -1248,6 +1255,13 @@ method ufmt_Sprintf_3(a0: Seq[Int], a1: Ref, a2: Ref)
 // ufmt_Sprintf_4, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_4(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref)
   returns (r0: Seq[Int])
+// a pointer in an interface, under the pointer type it was boxed as: the box
+// carries that type, and gnoUnretag gives back the very object (C7-5)
+domain GnoRetag {
+  function gnoRetag(r: Ref, g: Int): Ref
+  function gnoUnretag(b: Ref): Ref
+  axiom { forall r: Ref, g: Int :: { gnoRetag(r, g) } r != null ==> gnoRetag(r, g) != null && typeOf(gnoRetag(r, g)) == g && gnoUnretag(gnoRetag(r, g)) == r }
+}
 // ufmt_Sprintf_6, declared in package ufmt: no contract, so it promises nothing
 method ufmt_Sprintf_6(a0: Seq[Int], a1: Ref, a2: Ref, a3: Ref, a4: Ref, a5: Ref)
   returns (r0: Seq[Int])
@@ -1274,25 +1288,10 @@ method NewCanvas(width: Int, height: Int) returns (res0: Ref)
   tmp4.slice_off := 0
   tmp4.slice_len := 0
   tmp4.slice_cap := 0
+  inhale isNilSlice(tmp4)
   tmp3.Canvas_Elems := tmp4
   tmp3.Canvas_Style := null
   res0 := tmp3
-}
-
-method Canvas_AddStyle(c: Ref, key: Seq[Int], value: Seq[Int]) returns (res0: Ref)
-  requires c.Canvas_Style == null || acc(c.Canvas_Style)
-  ensures acc(c.Canvas_Style) && res0 == c
-{
-  var tmp5: Ref
-  var tmp6: Bool
-  inhale perm(c.Canvas_Width) > none ==> inI64(c.Canvas_Width)
-  inhale perm(c.Canvas_Height) > none ==> inI64(c.Canvas_Height)
-  if ((c.Canvas_Style == null)) {
-    tmp5 := avl_NewTree()
-    c.Canvas_Style := tmp5
-  }
-  tmp6 := avl_Tree_Set_g(c.Canvas_Style, key, boxStr(value))
-  res0 := c
 }
 
 method Canvas_WithViewBox(c: Ref, x: Int, y: Int, width: Int, height: Int) returns (res0: Ref)
@@ -2190,6 +2189,7 @@ method Canvas_Append(c: Ref, elem_g: Ref)
   inhale perm(c.Canvas_Width) > none ==> inI64(c.Canvas_Width)
   inhale perm(c.Canvas_Height) > none ==> inI64(c.Canvas_Height)
   tmp458 := appendAllRef(c.Canvas_Elems, elem_g)
+  inhale isNilSlice(tmp458) == (isNilSlice(c.Canvas_Elems) && elem_g.slice_len == 0)
   c.Canvas_Elems := tmp458
 }
 
@@ -2210,36 +2210,45 @@ method BaseAttrs_String(b: BaseAttrs_v) returns (res0: Seq[Int])
   elems.slice_off := 0
   elems.slice_len := 0
   elems.slice_cap := 0
+  inhale isNilSlice(elems)
   if ((b.BaseAttrs_v_ID != Seq[Int]())) {
     tmp459 := appendStr(elems, ((Seq(105, 100, 61, 34) ++ b.BaseAttrs_v_ID) ++ Seq(34)))
+    inhale !isNilSlice(tmp459)
     elems := tmp459
   }
   if ((b.BaseAttrs_v_Class != Seq[Int]())) {
     tmp460 := appendStr(elems, ((strLit_1eea07dd981355ec() ++ b.BaseAttrs_v_Class) ++ Seq(34)))
+    inhale !isNilSlice(tmp460)
     elems := tmp460
   }
   if ((b.BaseAttrs_v_Style != Seq[Int]())) {
     tmp461 := appendStr(elems, ((strLit_1bd638cab715f989() ++ b.BaseAttrs_v_Style) ++ Seq(34)))
+    inhale !isNilSlice(tmp461)
     elems := tmp461
   }
   if ((b.BaseAttrs_v_Stroke != Seq[Int]())) {
     tmp462 := appendStr(elems, ((strLit_d6b5d189a73dbfee() ++ b.BaseAttrs_v_Stroke) ++ Seq(34)))
+    inhale !isNilSlice(tmp462)
     elems := tmp462
   }
   if ((b.BaseAttrs_v_StrokeWidth != Seq[Int]())) {
     tmp463 := appendStr(elems, ((strLit_a1133a6798a91cfb() ++ b.BaseAttrs_v_StrokeWidth) ++ Seq(34)))
+    inhale !isNilSlice(tmp463)
     elems := tmp463
   }
   if ((b.BaseAttrs_v_Opacity != Seq[Int]())) {
     tmp464 := appendStr(elems, ((strLit_9e3d318ddc5d82d9() ++ b.BaseAttrs_v_Opacity) ++ Seq(34)))
+    inhale !isNilSlice(tmp464)
     elems := tmp464
   }
   if ((b.BaseAttrs_v_Transform != Seq[Int]())) {
     tmp465 := appendStr(elems, ((strLit_c3a84e209cd28790() ++ b.BaseAttrs_v_Transform) ++ Seq(34)))
+    inhale !isNilSlice(tmp465)
     elems := tmp465
   }
   if ((b.BaseAttrs_v_Visibility != Seq[Int]())) {
     tmp466 := appendStr(elems, ((strLit_a70438b0d054459e() ++ b.BaseAttrs_v_Visibility) ++ Seq(34)))
+    inhale !isNilSlice(tmp466)
     elems := tmp466
   }
   inhale 0 <= elems.slice_len && elems.slice_len <= 9223372036854775807
@@ -2284,7 +2293,7 @@ method NewCircle(cx: Int, cy: Int, r: Int, fill: Seq[Int]) returns (res0: Ref)
   inhale inI64(cy)
   inhale inI64(r)
   tmp474 := new(Circle_CX, Circle_CY, Circle_R, Circle_Fill, Circle_Attr)
-  inhale typeOf(tmp474) == 12
+  inhale typeOf(tmp474) == 14
   tmp474.Circle_CX := cx
   tmp474.Circle_CY := cy
   tmp474.Circle_R := r
@@ -2339,7 +2348,7 @@ method NewEllipse(cx: Int, cy: Int, fill: Seq[Int]) returns (res0: Ref)
   inhale inI64(cx)
   inhale inI64(cy)
   tmp482 := new(Ellipse_CX, Ellipse_CY, Ellipse_RX, Ellipse_RY, Ellipse_Fill, Ellipse_Attr)
-  inhale typeOf(tmp482) == 13
+  inhale typeOf(tmp482) == 15
   tmp482.Ellipse_CX := cx
   tmp482.Ellipse_CY := cy
   tmp482.Ellipse_RX := 0
@@ -2406,7 +2415,7 @@ method NewRectangle(x: Int, y: Int, width: Int, height: Int, fill: Seq[Int]) ret
   inhale inI64(width)
   inhale inI64(height)
   tmp492 := new(Rectangle_X, Rectangle_Y, Rectangle_Width, Rectangle_Height, Rectangle_RX, Rectangle_RY, Rectangle_Fill, Rectangle_Attr)
-  inhale typeOf(tmp492) == 14
+  inhale typeOf(tmp492) == 16
   tmp492.Rectangle_X := x
   tmp492.Rectangle_Y := y
   tmp492.Rectangle_Width := width
@@ -2451,7 +2460,7 @@ method NewPath(d: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
 {
   var tmp497: Ref
   tmp497 := new(Path_D, Path_Fill, Path_Attr)
-  inhale typeOf(tmp497) == 15
+  inhale typeOf(tmp497) == 17
   tmp497.Path_D := d
   tmp497.Path_Fill := fill
   tmp497.Path_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
@@ -2485,7 +2494,7 @@ method NewPolygon(points: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
 {
   var tmp502: Ref
   tmp502 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
-  inhale typeOf(tmp502) == 16
+  inhale typeOf(tmp502) == 12
   tmp502.Polygon_Points := points
   tmp502.Polygon_Fill := fill
   tmp502.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
@@ -2519,7 +2528,7 @@ method NewPolyline(points: Seq[Int], fill: Seq[Int]) returns (res0: Ref)
 {
   var tmp507: Ref
   tmp507 := new(Polygon_Points, Polygon_Fill, Polygon_Attr)
-  inhale typeOf(tmp507) == 17
+  inhale typeOf(tmp507) == 13
   tmp507.Polygon_Points := points
   tmp507.Polygon_Fill := fill
   tmp507.Polygon_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
@@ -2606,6 +2615,7 @@ method NewGroup(fill: Seq[Int]) returns (res0: Ref)
   tmp697.slice_off := 0
   tmp697.slice_len := 0
   tmp697.slice_cap := 0
+  inhale isNilSlice(tmp697)
   tmp696.Group_Elems := tmp697
   tmp696.Group_Fill := fill
   tmp696.Group_Attr := BaseAttrs_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int]())
@@ -2619,6 +2629,7 @@ method Group_Append(g: Ref, elem_g: Ref)
 {
   var tmp698: Ref
   tmp698 := appendAllRef(g.Group_Elems, elem_g)
+  inhale isNilSlice(tmp698) == (isNilSlice(g.Group_Elems) && elem_g.slice_len == 0)
   g.Group_Elems := tmp698
 }
 
@@ -2629,6 +2640,11 @@ method Group_WithClass(g: Ref, class: Seq[Int]) returns (res0: Ref)
   g.Group_Attr := BaseAttrs_v_mk(g.Group_Attr.BaseAttrs_v_ID, class, g.Group_Attr.BaseAttrs_v_Style, g.Group_Attr.BaseAttrs_v_Stroke, g.Group_Attr.BaseAttrs_v_StrokeWidth, g.Group_Attr.BaseAttrs_v_Opacity, g.Group_Attr.BaseAttrs_v_Transform, g.Group_Attr.BaseAttrs_v_Visibility)
   res0 := g
 }
+
+// Canvas_AddStyle: not translated: its contract below is ASSUMED, not checked
+method Canvas_AddStyle(c: Ref, key: Seq[Int], value: Seq[Int])
+  returns (res0: Ref)
+  ensures acc(c.Canvas_Style) && res0 == c
 
 // Canvas_String: not translated: its contract below is ASSUMED, not checked
 method Canvas_String(c: Canvas_v)

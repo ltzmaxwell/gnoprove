@@ -889,3 +889,24 @@ method PrivateLedger_Approve(led: Ref, owner: Seq[Int], spender: Seq[Int], amoun
   res0 := null
   label ret_end
 }
+
+// Exported struct PrivateLedger can be zero-constructed outside the package (&PrivateLedger{}),
+// so its zero value must satisfy every type invariant on PrivateLedger.
+method typeInvZero_PrivateLedger()
+{
+  var r: Ref
+  r := new(PrivateLedger_totalSupply, PrivateLedger_balances, PrivateLedger_allowances)
+  inhale typeOf(r) == 1
+  r.PrivateLedger_totalSupply := 0
+  var tmp37: Ref
+  tmp37 := avl_NewTree()
+  inhale typeOf(tmp37) == 2
+  r.PrivateLedger_balances := tmp37
+  var tmp38: Ref
+  tmp38 := avl_NewTree()
+  inhale typeOf(tmp38) == 2
+  r.PrivateLedger_allowances := tmp38
+  assert r.PrivateLedger_totalSupply == sum(r.PrivateLedger_balances)
+  assert (forall k: Seq[Int] :: {bal(r.PrivateLedger_balances, k)} bal(r.PrivateLedger_balances, k) <= r.PrivateLedger_totalSupply)
+  assert (forall k: Seq[Int] :: {bal(r.PrivateLedger_balances, k)} bal(r.PrivateLedger_balances, k) >= 0)
+}

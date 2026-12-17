@@ -577,12 +577,17 @@ method arrayOfPtrs() returns (res0: Int)
   a := Seq(p, null)
   w_SetArrayOfPtrs(a)
   slot_reentry()
-  held33 := perm(a[0].w_T_X)
-  exhale acc(a[0].w_T_X, held33) // a call with no contract can change this
-  inhale acc(a[0].w_T_X, held33)
-  held34 := perm(a[1].w_T_X)
-  exhale acc(a[1].w_T_X, held34) // a call with no contract can change this
-  inhale acc(a[1].w_T_X, held34)
+  held33 := (0 <= 0 && 0 < |a| && a[0] != null ? perm(a[0].w_T_X) : none)
+  held34 := (0 <= 1 && 1 < |a| && a[1] != null ? perm(a[1].w_T_X) : none)
+  if (0 <= 1 && 1 < |a| && a[1] != null) {
+    exhale acc(a[1].w_T_X, held34) // a call with no contract can change this
+  }
+  if (0 <= 0 && 0 < |a| && a[0] != null) {
+    exhale acc(a[0].w_T_X, held33) // a call with no contract can change this
+  }
+  inhale |a| == 2 // a call with no contract can change this
+  if (0 <= 0 && 0 < |a| && a[0] != null) { inhale acc(a[0].w_T_X, held33) }
+  if (0 <= 1 && 1 < |a| && a[1] != null) { inhale acc(a[1].w_T_X, held34) }
   held35 := perm(a[0].w_T_X)
   exhale acc(a[0].w_T_X, held35) // opaque call: only private locals keep their facts
   inhale acc(a[0].w_T_X, held35)

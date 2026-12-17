@@ -333,7 +333,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/crossrealm.
@@ -342,6 +341,11 @@ function rlm(o: Ref): Int
 // ---- declared outside this package ----
 // crossrealm_b_SetObject, declared in package crossrealm_b: no contract, so it promises nothing
 method crossrealm_b_SetObject(a0: Ref, a1: Ref)
+// a nil =func()() held by an interface: not nil, tagged apart from a live one
+domain NilBox_func_X28_X29_X28_X29 {
+  function nilBox_func_X28_X29_X28_X29(): Ref
+  axiom { nilBox_func_X28_X29_X28_X29() != null && typeOf(nilBox_func_X28_X29_X28_X29()) == 2 }
+}
 // f, a package-level variable: any value of its type
 function glob_f(): Ref
 // *fooer, declared outside this file: its heap fields

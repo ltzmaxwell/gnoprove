@@ -352,8 +352,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -406,8 +406,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -464,6 +464,13 @@ function strLit_dbafd92e2fe14b35(): Seq[Int]
   ensures result[6] == 101
   ensures result[7] == 115
   ensures result[8] == 99
+
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
 
 // a 21-byte string constant
 function strLit_82a8d47df540a7bc(): Seq[Int]
@@ -595,8 +602,8 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l389(sk, i) } opqP_opq_l389(sk, i) >= none }
   function opqP_opq_l395(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l395(sk, i) } opqP_opq_l395(sk, i) >= none }
-  function opqP_opq_l799(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l799(sk, i) } opqP_opq_l799(sk, i) >= none }
+  function opqP_opq_l800(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l800(sk, i) } opqP_opq_l800(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1078,6 +1085,7 @@ method Render(u: Ref, table: Ref, paramPrefix: Seq[Int]) returns (res0: Seq[Int]
   var tmp448: Ref
   var tmp449: Int
   var tmp450: Ref
+  var tmp451: Seq[Int]
   opq_via := false
   direction := Seq[Int]()
   currentHeading := Seq[Int]()
@@ -2065,6 +2073,7 @@ method Render(u: Ref, table: Ref, paramPrefix: Seq[Int]) returns (res0: Seq[Int]
   tmp283.slice_off := 0
   tmp283.slice_len := 0
   tmp283.slice_cap := 0
+  inhale isNilSlice(tmp283)
   sb_c.strings_Builder_buf := tmp283
   colIndex := -1
   tmp284 := table.Table_Headings
@@ -2107,7 +2116,7 @@ method Render(u: Ref, table: Ref, paramPrefix: Seq[Int]) returns (res0: Seq[Int]
       tmp292 := null
     }
     slot_reentry()
-    if (table.Table_Rows != null) {
+    if (table != null && perm(table.Table_Rows) > none && table.Table_Rows != null) {
       if (perm(table.Table_Rows.slice_arr) > none && perm(table.Table_Rows.slice_off) > none && perm(table.Table_Rows.slice_len) > none && perm(table.Table_Rows.slice_cap) > none) {
         opqg297 := true
         opqh293 := table.Table_Rows.slice_arr
@@ -2610,7 +2619,8 @@ method Render(u: Ref, table: Ref, paramPrefix: Seq[Int]) returns (res0: Seq[Int]
     tmp449, tmp450 := strings_Builder_WriteString(sb_c, Seq(10))
     i := i + 1
   }
-  res0 := strings_Builder_String(sb_c)
+  tmp451 := strings_Builder_String(sb_c)
+  res0 := tmp451
   label ret_end
 }
 

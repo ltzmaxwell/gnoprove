@@ -18,6 +18,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 )
 
 // A certificate is what a proof run leaves behind: enough for someone else
@@ -219,7 +220,7 @@ func notNilPremise(name string) string { return name + notNilSuffix }
 func splitPremises(premises, checked []string) (untested, tested []string) {
 	tested = append([]string{}, checked...)
 	untested = []string{}
-	byOracle := oracleClauses()[errorsNewClause]
+	byOracle := oracleClausesCached()[errorsNewClause]
 	for _, p := range premises {
 		// A ghost premise in a body translated twice (init) is one premise.
 		if slices.Contains(untested, p) || slices.Contains(tested, p) {
@@ -247,7 +248,13 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 		scope += " (safety-only)"
 	}
 	if pkgPath == "" {
-		pkgPath = "(unnamed source at " + filepath.ToSlash(input) + ")"
+		if dp := declaredPkgPath(paths); dp != "" {
+			pkgPath = dp
+		} else if _, ep := excerptOf(paths); ep != "" {
+			pkgPath = ep
+		} else {
+			pkgPath = "(unnamed source at " + filepath.ToSlash(input) + ")"
+		}
 	}
 
 	c := newCert(engine, z3dir, pkgPath, scope, paths, args)
@@ -286,6 +293,9 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 	// runSilicon's blocked rule: a successful verdict or a positioned line
 	// is a report; a timeout, crash or unattributed failure is not (N4).
 	blocked := !(verified || backendReported(proof)) || exceptionLine(proof) != "" || unattributedFailure(proof, vpr)
+	// Mark vacuous nopanic-if conditions before r.Nopanic and the body gate so
+	// t.nopanicVacuous is populated before r.Nopanic is computed (LOW-02).
+	npifVac, _, npifWhy := npifVacuity(t, target, z3dir, vpr)
 	r.Nopanic = t.nopanicNames(failedMethods(proof, vpr), blocked)
 	r.NopanicPremises = t.nopanicStubPremises(failedMethods(proof, vpr), blocked)
 	if len(r.Nopanic) > 0 && t.nopanicSmokeVerified(target, z3dir, vpr) {
@@ -298,9 +308,6 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 		// arguments -recheck uses.
 		c.Result.Counterexamples = counterexamples(backendOutput(target, z3dir, cxArgs...), vpr, cxScopeOf(cxPaths))
 	}
-	// Mark vacuous nopanic-if conditions before the body gate: a vacuous
-	// clause must not discharge an always-panicking body (T269 fix2).
-	npifVac, _, npifWhy := npifVacuity(t, target, z3dir, vpr)
 	c.Result.Vacuity = runVacuityProbes(t, target, z3dir, vpr)
 	// A `nopanic if C` whose C cannot hold is an empty promise: marked as a
 	// vacuous contract is, under its listed entry.
@@ -365,7 +372,57 @@ func specArgDigest(val string) string {
 	return "<local>@sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 
+// certBoolFlag reports whether a boolean CLI flag (e.g. -check-overflow,
+// -check-overflow=true, --strict-ai) was enabled in args, using last-occurrence
+// precedence matching Go's flag package.
+func certBoolFlag(args []string, target string) bool {
+	res := false
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		name, val, eq := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if name != target {
+			continue
+		}
+		if !eq {
+			res = true
+			continue
+		}
+		v := strings.ToLower(strings.TrimSpace(val))
+		res = v == "true" || v == "1" || v == "t" || v == "yes"
+	}
+	return res
+}
+
+// certConflictingBoolFlag reports whether a boolean flag appears more than once
+// in args with contradictory values (e.g. `-strict-ai=false` and `-strict-ai=true`).
+func certConflictingBoolFlag(args []string, target string) bool {
+	seen, prev := false, false
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		name, val, eq := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if name != target {
+			continue
+		}
+		cur := true
+		if eq {
+			v := strings.ToLower(strings.TrimSpace(val))
+			cur = v == "true" || v == "1" || v == "t" || v == "yes"
+		}
+		if seen && cur != prev {
+			return true
+		}
+		seen, prev = true, cur
+	}
+	return false
+}
+
 func certArgValue(args []string, target string) (string, bool) {
+	found := false
+	out := ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if !strings.HasPrefix(a, "-") {
@@ -376,14 +433,16 @@ func certArgValue(args []string, target string) (string, bool) {
 			continue
 		}
 		if eq {
-			return val, true
+			out, found = val, true
+			continue
 		}
-		if i+1 < len(args) {
-			return args[i+1], true
+		if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+			out, found = args[i+1], true
+			continue
 		}
-		return "true", true
+		out, found = "true", true
 	}
-	return "", false
+	return out, found
 }
 
 // claimArgs drops -z3 (backend.z3 names the solver) and replaces every other
@@ -468,7 +527,7 @@ func counterexamples(text, vpr string, sc *cxScope) []certCounterexample {
 	lines := strings.Split(text, "\n")
 	ranges := methodRanges(vpr)
 	for i, line := range lines {
-		if !strings.Contains(line, ".vpr@") || strings.Contains(line, "warning") {
+		if !strings.Contains(line, ".vpr@") || isViperWarningLine(line) {
 			continue
 		}
 		if w := sc.whereFor(line, lines[i+1:], ranges); w != "" {
@@ -484,7 +543,7 @@ func counterexamples(text, vpr string, sc *cxScope) []certCounterexample {
 func runVacuityProbes(t *translator, target, z3dir, vpr string) certVacuity {
 	v := certVacuity{Vacuous: []string{}, Unread: []string{}}
 
-	probeText, probes := vacuityProbe(vpr, t.pureEmitted())
+	probeText, probes := vacuityProbeWithFacts(vpr, t.pureEmitted(), t.vacTypeFacts())
 	probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 	if err := writeVpr(probePath, []byte(probeText)); err != nil {
 		return certVacuity{Contracts: "INCONCLUSIVE", Bodies: "INCONCLUSIVE"}
@@ -538,6 +597,249 @@ func verdictOf(c *cert, verified bool) (string, string) {
 	return verdictRecordFromCert(c, verified).certVerdict()
 }
 
+// recheckPkgPath holds an explicit `-pkgpath` passed to `-recheck` when
+// verifying an excerpt whose source has no PKGPATH, gnomod.toml, or verbatim
+// pairing.
+var recheckPkgPath string
+
+// validateCertProverArgs checks that every flag in prover.args is a known flag
+// that `-cert` can legitimately record (rejecting partial-filtering or unknown
+// flags like `-func=FakeOnly` or `-gate`, empty/whitespace-padded tokens,
+// flag-shaped values like `-timeout -func=...`, invalid flag values, and
+// conflicting duplicates).
+func validateCertProverArgs(args []string) error {
+	allowedBool := map[string]bool{
+		"verify": true, "vacuity": true, "strict-ai": true, "audit": true,
+		"excerpt": true, "safety": true, "check-overflow": true, "auto-fold": true,
+		"auto-frame": true, "partial": true, "no-cache": true, "no-stamps": true,
+		"incremental": true, "isolate-methods": true, "warm": true, "local": true,
+		"profile": true, "sarif": true, "repro": true, "repro-run": true,
+		"typestats": true, "v": true, "quiet": true, "explain": true,
+		"measures": true, "premises": true, "print-vpr": true,
+	}
+	allowedVal := map[string]bool{
+		"backend": true, "image": true, "image-carbon": true,
+		"spec": true, "speclib": true, "timeout": true,
+		"lean-manifest": true, "emit-lean-manifest": true, "lean-dir": true,
+		"emit-spec": true, "report-md": true,
+	}
+	seenVal := map[string]string{}
+	for i := 0; i < len(args); i++ {
+		raw := args[i]
+		if raw == "" || raw != strings.TrimSpace(raw) || strings.ContainsAny(raw, "\x00\n\r\t") {
+			return fmt.Errorf("ARGS DIFFER: empty or whitespace-padded token %q in prover.args", raw)
+		}
+		if !strings.HasPrefix(raw, "-") || raw == "-" || raw == "--" || strings.HasPrefix(raw, "---") {
+			return fmt.Errorf("ARGS DIFFER: unexpected non-flag token %q in prover.args", raw)
+		}
+		flagPart, eqVal, hasEq := strings.Cut(raw, "=")
+		name := strings.TrimLeft(flagPart, "-")
+		if name == "" {
+			return fmt.Errorf("ARGS DIFFER: malformed flag token %q in prover.args", raw)
+		}
+		if allowedBool[name] {
+			isFalse := false
+			if hasEq {
+				switch strings.ToLower(eqVal) {
+				case "true", "1", "t":
+				case "false", "0", "f":
+					isFalse = true
+				default:
+					return fmt.Errorf("ARGS DIFFER: invalid boolean value %q for -%s in prover.args", eqVal, name)
+				}
+			}
+			// A certificate run always runs both verification and vacuity;
+			// `-verify=false` / `-vacuity=false` cannot legitimately appear.
+			if isFalse && (name == "verify" || name == "vacuity" || name == "strict-ai" || name == "audit") {
+				return fmt.Errorf("ARGS DIFFER: disallowed false boolean %q in prover.args", raw)
+			}
+			if certConflictingBoolFlag(args, name) {
+				return fmt.Errorf("ARGS DIFFER: certificate records conflicting duplicate -%s flags in prover.args", name)
+			}
+			continue
+		}
+		if allowedVal[name] {
+			val := eqVal
+			if !hasEq {
+				if i+1 >= len(args) {
+					return fmt.Errorf("ARGS DIFFER: flag %q in prover.args missing value", raw)
+				}
+				i++
+				val = args[i]
+			}
+			if val == "" || val != strings.TrimSpace(val) || strings.ContainsAny(val, "\x00\n\r\t") {
+				return fmt.Errorf("ARGS DIFFER: invalid empty or whitespace-padded value %q for -%s in prover.args", val, name)
+			}
+			if strings.HasPrefix(val, "-") {
+				return fmt.Errorf("ARGS DIFFER: flag-shaped value %q for -%s in prover.args", val, name)
+			}
+			switch name {
+			case "backend":
+				if val != "silicon" && val != "carbon" {
+					return fmt.Errorf("ARGS DIFFER: unsupported -backend value %q in prover.args", val)
+				}
+			case "timeout":
+				d, err := time.ParseDuration(val)
+				if err != nil || d <= 0 {
+					return fmt.Errorf("ARGS DIFFER: invalid -timeout value %q in prover.args", val)
+				}
+			case "image", "image-carbon":
+				if !hasDigest(val) {
+					return fmt.Errorf("ARGS DIFFER: floating image %q for -%s in prover.args", val, name)
+				}
+			}
+			if prev, dup := seenVal[name]; dup && prev != val {
+				return fmt.Errorf("ARGS DIFFER: certificate records conflicting duplicate -%s flags in prover.args", name)
+			}
+			seenVal[name] = val
+			continue
+		}
+		return fmt.Errorf("ARGS DIFFER: disallowed or unreplayable flag %q in prover.args", raw)
+	}
+	return nil
+}
+
+// canonicalV1Summary returns the legacy v1 summary format corresponding to got
+// (combining untested and oracle-tested premises into a single count, matching
+// gnoprove/cert/v1 records like testdata/cert/v1.json).
+func canonicalV1Summary(got *cert) string {
+	v := verdictRecordFromCert(got, got.Result.Verdict != verdictFailed)
+	tail := fmt.Sprintf("; vacuity %s/%s", v.ContractsProbe, v.BodiesProbe)
+	if v.Excerpt && !v.SafetyOnly {
+		tail += "; an excerpt of " + v.PkgPath + ", not the package"
+	}
+	count := fmt.Sprintf("%d of %d functions proved", v.FunctionsChecked, v.FunctionsSeen)
+	switch {
+	case v.Backend == backendStatusFailed || v.Backend == backendStatusError || v.Backend == backendStatusRefused || v.Backend == backendStatusStrictAI || v.Backend == backendStatusSelfCheck:
+		return "the backend did not verify this file" + tail
+	case v.Backend == backendStatusNothing || v.FunctionsChecked == 0:
+		return "no function translated, so nothing is covered" + tail
+	case v.probesVacuous():
+		return count + ", but " + strings.Join(v.VacuousNames, ", ") +
+			" cannot be satisfied, so nothing proved under them means anything" + tail
+	case !v.ProbesRun || !v.probesPassed():
+		return count + ", vacuity could not be read" + tail
+	}
+	var costs []string
+	if v.SafetyOnly {
+		costs = append(costs, "safety-only mode: author contracts were not checked")
+	}
+	if n := v.AssumedCount; n > 0 {
+		costs = append(costs, fmt.Sprintf("%d contracts assumed, not checked", n))
+	}
+	if n := len(v.Premises) + len(v.PremisesTested); n > 0 {
+		costs = append(costs, fmt.Sprintf("%d %s assumed", n, plural(n, "premise")))
+	}
+	if n := v.ReentrancyCount; n > 0 {
+		word := "places where a dynamic call made the model forget state"
+		if n == 1 {
+			word = "place where a dynamic call made the model forget state"
+		}
+		costs = append(costs, fmt.Sprintf("%d %s", n, word))
+	}
+	if n := v.ReadsCount; n > 0 {
+		word := "reads assumed to be functions"
+		if n == 1 {
+			word = "read assumed to be a function"
+		}
+		costs = append(costs, fmt.Sprintf("%d %s", n, word))
+	}
+	if n := v.FunctionsDropped; n > 0 {
+		costs = append(costs, fmt.Sprintf("%d functions not covered", n))
+	}
+	if n := v.CallbacksCount; n > 0 {
+		costs = append(costs, fmt.Sprintf("%d callback contracts bound", n))
+	}
+	if n := v.RefusedCount; n > 0 {
+		costs = append(costs, fmt.Sprintf("%d constructs refused", n))
+	}
+	var unprovedRec int
+	for _, m := range v.Measures {
+		if strings.Contains(m, fnRecursive) || strings.Contains(m, decreasesWild) {
+			unprovedRec++
+		}
+	}
+	if unprovedRec > 0 {
+		costs = append(costs, fmt.Sprintf("%d unproved recursive/wildcard termination %s", unprovedRec, plural(unprovedRec, "claim")))
+	}
+	if len(costs) == 0 {
+		return count + ", nothing assumed" + tail
+	}
+	return count + " on " + strings.Join(costs, ", ") + tail
+}
+
+// certArgsHasExperimental reports whether prover.args records any flag
+// classified "experimental" in flagStability with a non-false/non-empty value.
+func certArgsHasExperimental(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		raw := strings.TrimSpace(args[i])
+		if !strings.HasPrefix(raw, "-") {
+			continue
+		}
+		flagPart, val, hasEq := strings.Cut(raw, "=")
+		name := strings.TrimLeft(flagPart, "-")
+		if flagStability[name] != "experimental" {
+			continue
+		}
+		if !hasEq {
+			// Bare boolean experimental flag `-no-stamps` or `-val <next>`.
+			if i+1 < len(args) && !strings.HasPrefix(strings.TrimSpace(args[i+1]), "-") {
+				v := strings.TrimSpace(args[i+1])
+				i++
+				if v != "" && v != "false" && v != "0" {
+					return true
+				}
+				continue
+			}
+			return true
+		}
+		v := strings.ToLower(strings.TrimSpace(val))
+		if v != "" && v != "false" && v != "0" {
+			return true
+		}
+	}
+	return false
+}
+
+// certSourcesMatch verifies that want.Package.Source matches got.Package.Source
+// (allowing relative-vs-absolute paths to the same source file while rejecting
+// forged basenames or unrelated paths like `/fake/audited/realm.gno`).
+func certSourcesMatch(wantSrc, gotSrc []string) bool {
+	if len(wantSrc) == 0 {
+		return true
+	}
+	if len(wantSrc) != len(gotSrc) {
+		return false
+	}
+	for i := range wantSrc {
+		w := filepath.ToSlash(filepath.Clean(wantSrc[i]))
+		g := filepath.ToSlash(filepath.Clean(gotSrc[i]))
+		if w == g {
+			continue
+		}
+		if filepath.Base(w) != filepath.Base(g) {
+			return false
+		}
+		aw, errW := filepath.Abs(wantSrc[i])
+		ag, errG := filepath.Abs(gotSrc[i])
+		if errW == nil && errG == nil {
+			awSlash := filepath.ToSlash(aw)
+			agSlash := filepath.ToSlash(ag)
+			if awSlash == agSlash {
+				continue
+			}
+			if !filepath.IsAbs(wantSrc[i]) && strings.HasSuffix(agSlash, "/"+strings.TrimPrefix(w, "./")) {
+				continue
+			}
+			if !filepath.IsAbs(gotSrc[i]) && strings.HasSuffix(awSlash, "/"+strings.TrimPrefix(g, "./")) {
+				continue
+			}
+		}
+		return false
+	}
+	return true
+}
+
 // recheckCert re-runs a certificate over source and reports every way the
 // answer differs. This is the whole trust model: the registry stores a
 // claim, and anyone with Docker can falsify it.
@@ -555,15 +857,27 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 			strings.TrimPrefix(want.Schema, "gnoprove/cert/"), strings.Join(skip, ", "), reason)
 	}
 
-	// Honour -spec, -speclib, and semantic verification flags recorded in the
-	// certificate; reject missing or mismatched -spec/-speclib before running.
-	defer func(prevSpec, prevLib string, prevOverflow, prevFold, prevFrame bool) {
+	// -recheck independently falsifies a certificate; it must never replay
+	// unauthenticated verdicts from $GNOPROVE_CACHE.
+	defer func(prevNoCache bool) { noCache = prevNoCache }(noCache)
+	noCache = true
+
+	// Honour -spec, -speclib, and semantic/experimental verification flags
+	// recorded in the certificate; reject missing, mismatched, or disallowed flags.
+	defer func(prevSpec, prevLib string, prevOverflow, prevFold, prevFrame, prevNoStamps, prevExp bool) {
 		sidecarSpecFlag = prevSpec
 		userSpeclib = prevLib
 		checkOverflow = prevOverflow
 		autoFold = prevFold
 		autoFrame = prevFrame
-	}(sidecarSpecFlag, userSpeclib, checkOverflow, autoFold, autoFrame)
+		noStamps = prevNoStamps
+		recheckExperimental = prevExp
+	}(sidecarSpecFlag, userSpeclib, checkOverflow, autoFold, autoFrame, noStamps, recheckExperimental)
+
+	if err := validateCertProverArgs(want.Prover.Args); err != nil {
+		fmt.Println(err)
+		return 1
+	}
 
 	wantSpec, hasWantSpec := certArgValue(want.Prover.Args, "spec")
 	gotSpec := strings.TrimSpace(sidecarSpecFlag)
@@ -620,6 +934,10 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		fmt.Printf("SPECLIB DIFFERS: certificate was produced without -speclib, but -speclib=%s was given\n", gotLib)
 		return 1
 	}
+	if want.Schema == certSchema && hasWantLib && !strings.HasPrefix(wantLib, "<local>@sha256:") && want.Package.SpeclibHash == "" {
+		fmt.Printf("SPECLIB DIFFERS: v2 certificate records -speclib=%s without speclibHash\n", wantLib)
+		return 1
+	}
 	if want.Package.SpeclibHash != "" {
 		curLib := strings.TrimSpace(userSpeclib)
 		if curLib == "" {
@@ -631,14 +949,47 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 			return 1
 		}
 	}
-	if v, ok := certArgValue(want.Prover.Args, "check-overflow"); ok && v == "true" {
+	if certBoolFlag(want.Prover.Args, "check-overflow") {
 		checkOverflow = true
 	}
-	if v, ok := certArgValue(want.Prover.Args, "auto-fold"); ok && v == "true" {
+	if certBoolFlag(want.Prover.Args, "auto-fold") || certBoolFlag(want.Prover.Args, "audit") {
 		autoFold = true
 	}
-	if v, ok := certArgValue(want.Prover.Args, "auto-frame"); ok && v == "true" {
+	if certBoolFlag(want.Prover.Args, "auto-frame") {
 		autoFrame = true
+	}
+	if certBoolFlag(want.Prover.Args, "no-stamps") {
+		noStamps = true
+	}
+	if certBoolFlag(want.Prover.Args, "partial") {
+		partial = true
+	}
+	if certArgsHasExperimental(want.Prover.Args) {
+		recheckExperimental = true
+	}
+	if err := validCertProverMeta(want.Prover, want.Schema); err != nil {
+		fmt.Printf("PROVER DIFFERS: %v\n", err)
+		return 1
+	}
+	wantStrictAI := certBoolFlag(want.Prover.Args, "strict-ai") || certBoolFlag(want.Prover.Args, "audit")
+	if wantStrictAI {
+		if certBoolFlag(want.Prover.Args, "safety") || certBoolFlag(want.Prover.Args, "partial") {
+			fmt.Println("PROVER DIFFERS: certificate claims -strict-ai/-audit alongside -safety or -partial")
+			return 1
+		}
+		if _, hasFunc := certArgValue(want.Prover.Args, "func"); hasFunc {
+			fmt.Println("PROVER DIFFERS: certificate claims -strict-ai/-audit alongside -func")
+			return 1
+		}
+	}
+	if want.Schema != certSchema && wantStrictAI {
+		fmt.Printf("SCHEMA DIFFERS: %s predates -strict-ai/-audit and cannot claim strict-ai\n", want.Schema)
+		return 1
+	}
+	if want.Schema != certSchema && (want.Backends != nil || want.Package.Coverage != "" || want.Package.SpeclibHash != "" ||
+		want.Result.PremisesTested != nil || want.Result.NopanicPremises != nil || want.Result.PremisesLean != nil) {
+		fmt.Printf("SCHEMA DIFFERS: %s certificate carries v2-only fields (possible v2->v1 downgrade tampering)\n", want.Schema)
+		return 1
 	}
 
 	paths, err := inputFiles(input)
@@ -656,21 +1007,104 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	if rec.Image == "" {
 		rec = want.Backend
 	}
-	if backend == "carbon" && certBackendFor(want, "carbon").Image == "" {
+	carbonCrossCheck := backend == "carbon" && certBackendFor(want, "carbon").Image == ""
+	if wantBackendArg, hasBackendArg := certArgValue(want.Prover.Args, "backend"); hasBackendArg {
+		if wantBackendArg != backend && !(carbonCrossCheck && wantBackendArg == "silicon") {
+			fmt.Printf("BACKENDS DIFFER: certificate prover.args records -backend=%s, this %s recheck did not use it\n", wantBackendArg, backend)
+			return 1
+		}
+	}
+	if wantTimeoutArg, hasTimeoutArg := certArgValue(want.Prover.Args, "timeout"); hasTimeoutArg && !anyImage && !carbonCrossCheck {
+		if d, err := time.ParseDuration(wantTimeoutArg); err != nil || d.String() != siliconLimit().String() {
+			fmt.Printf("TIMEOUT DIFFERS: certificate prover.args records -timeout=%s, this run uses %s\n", wantTimeoutArg, siliconLimit())
+			return 1
+		}
+	}
+	if wantImgArg, hasImgArg := certArgValue(want.Prover.Args, "image"); hasImgArg {
+		siliconRec := certBackendFor(want, "silicon")
+		if siliconRec.Image == "" {
+			siliconRec = want.Backend
+		}
+		if siliconRec.Image != "" && wantImgArg != siliconRec.Image {
+			fmt.Printf("IMAGE DIFFERS: certificate prover.args records -image=%s, disagreeing with backend.image %s\n", wantImgArg, siliconRec.Image)
+			return 1
+		}
+		if backend == "silicon" && !anyImage && !carbonCrossCheck && wantImgArg != backendImage() {
+			fmt.Printf("IMAGE DIFFERS: certificate prover.args records -image=%s, this run uses %s\n", wantImgArg, backendImage())
+			return 1
+		}
+	}
+	if wantCImgArg, hasCImgArg := certArgValue(want.Prover.Args, "image-carbon"); hasCImgArg {
+		carbonRec := certBackendFor(want, "carbon")
+		if carbonRec.Image != "" && wantCImgArg != carbonRec.Image {
+			fmt.Printf("IMAGE DIFFERS: certificate prover.args records -image-carbon=%s, disagreeing with backends.carbon.image %s\n", wantCImgArg, carbonRec.Image)
+			return 1
+		}
+		if backend == "carbon" && !anyImage && wantCImgArg != backendImage() {
+			fmt.Printf("IMAGE DIFFERS: certificate prover.args records -image-carbon=%s, this run uses %s\n", wantCImgArg, backendImage())
+			return 1
+		}
+	}
+	if want.Schema == certSchema && want.Backends != nil {
+		for bk := range want.Backends {
+			if bk != "silicon" && bk != "carbon" {
+				fmt.Printf("BACKENDS DIFFER: certificate claims unknown backend %q\n", bk)
+				return 1
+			}
+			if bk != backend && !(carbonCrossCheck && bk == "silicon") {
+				fmt.Printf("BACKENDS DIFFER: certificate claims backend %q which this %s recheck did not verify\n", bk, backend)
+				return 1
+			}
+		}
+		if backend == "silicon" {
+			if eb, ok := want.Backends["silicon"]; ok {
+				if want.Backend.Image != eb.Image {
+					fmt.Printf("IMAGE DIFFERS: certificate backend.image (%q) disagrees with backends.silicon.image (%q)\n",
+						want.Backend.Image, eb.Image)
+					return 1
+				}
+				if want.Backend.Z3 != eb.Z3 {
+					fmt.Printf("Z3 DIFFERS: certificate backend.z3 (%q) disagrees with backends.silicon.z3 (%q)\n",
+						want.Backend.Z3, eb.Z3)
+					return 1
+				}
+				if want.Backend.Timeout != eb.Timeout {
+					fmt.Printf("TIMEOUT DIFFERS: certificate backend.timeout (%q) disagrees with backends.silicon.timeout (%q)\n",
+						want.Backend.Timeout, eb.Timeout)
+					return 1
+				}
+			}
+		}
+	}
+	if carbonCrossCheck {
 		// Carbon is the second checker: running it against a Silicon record
 		// before any Carbon entry exists is a cross-check, not an image move.
 		rec = certBackend{}
 	}
-	if rec.Image != "" {
-		if err := recheckImage(rec.Image, backendImage(), anyImage); err != nil {
+	if !carbonCrossCheck {
+		if rec.Image == "" {
+			if !anyImage {
+				fmt.Println("IMAGE DIFFERS: certificate records no backend image; pass -recheck-any-image to compare anyway")
+				return 1
+			}
+		} else if err := recheckImage(rec.Image, backendImage(), anyImage); err != nil {
 			fmt.Println(err)
 			return 1
 		}
 	}
 
-	wantSafety := strings.Contains(want.Package.Scope, "safety-only")
+	wantSafety := certBoolFlag(want.Prover.Args, "safety") || (want.Schema != certSchema && strings.Contains(want.Package.Scope, "safety-only"))
+	wantExcerpt := certBoolFlag(want.Prover.Args, "excerpt") || (want.Schema != certSchema && strings.HasPrefix(want.Package.Scope, "excerpt"))
 	vpr, t, err := translatePackage(paths, wantSafety)
 	check(err)
+	if wantStrictAI {
+		if viols := checkStrictAI(paths, t, partial); len(viols) > 0 {
+			for _, v := range viols {
+				fmt.Println("STRICT-AI FAILED:", v.String())
+			}
+			return 1
+		}
+	}
 	if len(t.errs) > 0 && !partial {
 		fmt.Printf("TRANSLATION FAILED: %s\n", strings.Join(t.refusals(), "; "))
 		return 1
@@ -682,31 +1116,179 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	defer os.RemoveAll(dir)
 	target := filepath.Join(dir, "recheck.vpr")
 	check(os.WriteFile(target, []byte(vpr), 0o644))
+	prevCxPaths := cxPaths
+	if len(want.Result.Counterexamples) > 0 {
+		cxPaths = paths
+	}
 	got := emitCert(backend, input, target, z3dir, want.Package.Path,
-		strings.HasPrefix(want.Package.Scope, "excerpt"), wantSafety, paths, t, vpr, want.Prover.Args)
+		wantExcerpt, wantSafety, paths, t, vpr, want.Prover.Args)
+	cxPaths = prevCxPaths
 
-	if backend == "carbon" {
-		// One .vpr, two engines: Carbon's verdict must agree with the
-		// Silicon record the certificate carries.
-		if diffs := compareResults(want.Result, got.Result, skip); len(diffs) > 0 {
+	diffs := compareResults(want.Result, got.Result, skip)
+	if !anyImage && !carbonCrossCheck && rec.Z3 != got.Backend.Z3 {
+		diffs = append(diffs, fmt.Sprintf("backend.z3: %q -> %q", rec.Z3, got.Backend.Z3))
+	}
+	if !anyImage && !carbonCrossCheck && (rec.Timeout == "" || rec.Timeout != got.Backend.Timeout) {
+		diffs = append(diffs, fmt.Sprintf("backend.timeout: %q -> %q", rec.Timeout, got.Backend.Timeout))
+	}
+	if want.Package.Scope != got.Package.Scope {
+		diffs = append(diffs, fmt.Sprintf("package.scope: %q -> %q", want.Package.Scope, got.Package.Scope))
+	}
+	if len(want.Package.Source) == 0 || !certSourcesMatch(want.Package.Source, got.Package.Source) {
+		diffs = append(diffs, fmt.Sprintf("package.source: %v -> %v", want.Package.Source, got.Package.Source))
+	}
+	srcPkg := declaredPkgPath(paths)
+	if srcPkg == "" {
+		_, srcPkg = excerptOf(paths)
+	}
+	if srcPkg != "" && want.Package.Path != srcPkg {
+		diffs = append(diffs, fmt.Sprintf("package.path: %q -> %q", want.Package.Path, srcPkg))
+	} else if srcPkg == "" {
+		if inner, ok := strings.CutPrefix(want.Package.Path, "(unnamed source at "); ok && strings.HasSuffix(inner, ")") {
+			inner = strings.TrimSuffix(inner, ")")
+			if inner == "" || !certSourcesMatch([]string{inner}, []string{input}) {
+				diffs = append(diffs, fmt.Sprintf("package.path: %q does not match source %q", want.Package.Path, filepath.ToSlash(input)))
+			}
+		} else if !wantExcerpt || recheckPkgPath == "" || recheckPkgPath != want.Package.Path {
+			diffs = append(diffs, fmt.Sprintf("package.path: %q claimed with no PKGPATH, gnomod.toml, or verbatim-excerpt pairing", want.Package.Path))
+		}
+	}
+	// Enforce v2 completeness and prevent field-deletion / v1-downgrade tampering.
+	if want.Schema == certSchema {
+		if want.Result.Requires == nil && len(got.Result.Requires) > 0 {
+			diffs = append(diffs, fmt.Sprintf("requires: <omitted> -> %v", got.Result.Requires))
+		}
+		if want.Result.NopanicPremises == nil && len(got.Result.NopanicPremises) > 0 {
+			diffs = append(diffs, fmt.Sprintf("nopanicPremises: <omitted> -> %v", got.Result.NopanicPremises))
+		}
+		if want.Result.Inferred == nil && len(got.Result.Inferred) > 0 {
+			diffs = append(diffs, fmt.Sprintf("inferred: <omitted> -> %v", got.Result.Inferred))
+		}
+		if !reflect.DeepEqual(orEmpty(want.Result.PremisesLean), orEmpty(got.Result.PremisesLean)) {
+			diffs = append(diffs, fmt.Sprintf("premisesLean: %v -> %v", want.Result.PremisesLean, got.Result.PremisesLean))
+		}
+		if want.Result.Summary != got.Result.Summary {
+			diffs = append(diffs, fmt.Sprintf("summary: %q -> %q", want.Result.Summary, got.Result.Summary))
+		}
+		if !reflect.DeepEqual(want.Package.Files, got.Package.Files) {
+			diffs = append(diffs, fmt.Sprintf("package.files: %v -> %v", want.Package.Files, got.Package.Files))
+		}
+		if want.Package.Coverage != got.Package.Coverage {
+			diffs = append(diffs, fmt.Sprintf("package.coverage: %q -> %q", want.Package.Coverage, got.Package.Coverage))
+		}
+		if !reflect.DeepEqual(orEmpty(want.Result.Model), orEmpty(got.Result.Model)) {
+			diffs = append(diffs, fmt.Sprintf("model: %v -> %v", want.Result.Model, got.Result.Model))
+		}
+	} else {
+		// Legacy v1 compatibility without permitting forgery of files, model
+		// caveats, premises (untested or oracle-tested), inferred/nopanic
+		// premises, measures, or summaries (K-01).
+		if !reflect.DeepEqual(want.Package.Files, got.Package.Files) {
+			diffs = append(diffs, fmt.Sprintf("package.files (v1): %v -> %v", want.Package.Files, got.Package.Files))
+		}
+		for _, mc := range got.Result.Model {
+			if !slices.Contains(want.Result.Model, mc) {
+				diffs = append(diffs, fmt.Sprintf("model (v1 missing caveat): %q", mc))
+			}
+		}
+		const legacyV1InterfaceCaveat = "a call through an interface is assumed not to call back into this package"
+		for _, mc := range want.Result.Model {
+			if !slices.Contains(got.Result.Model, mc) && mc != legacyV1InterfaceCaveat {
+				diffs = append(diffs, fmt.Sprintf("model (v1 unexpected claim): %q", mc))
+			}
+		}
+		for _, p := range got.Result.Premises {
+			if !slices.Contains(want.Result.Premises, p) {
+				diffs = append(diffs, fmt.Sprintf("premises (v1 missing unchecked premise): %q", p))
+			}
+		}
+		for _, p := range got.Result.PremisesTested {
+			if !slices.Contains(want.Result.Premises, p) {
+				diffs = append(diffs, fmt.Sprintf("premises (v1 missing tested premise): %q", p))
+			}
+		}
+		for _, p := range want.Result.Premises {
+			if !slices.Contains(got.Result.Premises, p) && !slices.Contains(got.Result.PremisesTested, p) {
+				diffs = append(diffs, fmt.Sprintf("premises (v1 unexpected claim): %q", p))
+			}
+		}
+		if want.Result.Requires == nil && len(got.Result.Requires) > 0 {
+			diffs = append(diffs, fmt.Sprintf("requires (v1 omitted): %v", got.Result.Requires))
+		}
+		if want.Result.Inferred == nil && len(got.Result.Inferred) > 0 {
+			diffs = append(diffs, fmt.Sprintf("inferred (v1 omitted): %v", got.Result.Inferred))
+		}
+		if len(got.Result.NopanicPremises) > 0 {
+			diffs = append(diffs, fmt.Sprintf("nopanicPremises (v1 cannot represent): %v", got.Result.NopanicPremises))
+		}
+		v1Summary := canonicalV1Summary(got)
+		if want.Result.Summary != got.Result.Summary && want.Result.Summary != v1Summary {
+			diffs = append(diffs, fmt.Sprintf("summary (v1): %q -> %q", want.Result.Summary, v1Summary))
+		}
+		gotMeasureRHS := map[string]string{}
+		unprovedTermFns := map[string]bool{}
+		for _, m := range got.Result.Measures {
+			if fn, rhs, ok := strings.Cut(m, ":"); ok {
+				fn = strings.TrimSpace(fn)
+				gotMeasureRHS[fn] = strings.TrimSpace(rhs)
+				if strings.Contains(m, "NO TERMINATION PROOF") {
+					unprovedTermFns[fn] = true
+				}
+			}
+		}
+		seenUnproved := map[string]bool{}
+		for _, wm := range want.Result.Measures {
+			if strings.HasSuffix(wm, " bodiless functions (uninterpreted, nothing runs)") ||
+				strings.HasSuffix(wm, " bodiless function (uninterpreted, nothing runs)") {
+				if !slices.Contains(got.Result.Measures, wm) {
+					diffs = append(diffs, fmt.Sprintf("measures (v1 unexpected bodiless count): %q", wm))
+				}
+				continue
+			}
+			fn, rest, ok := strings.Cut(wm, ":")
+			if !ok {
+				diffs = append(diffs, fmt.Sprintf("measures (v1 malformed entry): %q", wm))
+				continue
+			}
+			fn = strings.TrimSpace(fn)
+			rest = strings.TrimSpace(rest)
+			wantRHS, known := gotMeasureRHS[fn]
+			if !known {
+				diffs = append(diffs, fmt.Sprintf("measures (v1 unknown function %s): %q", fn, wm))
+				continue
+			}
+			if unprovedTermFns[fn] {
+				if rest != wantRHS && rest != noProof && rest != fnRecursive && rest != decreasesWild {
+					diffs = append(diffs, fmt.Sprintf("measures (v1 claims termination or alters %s): %q", fn, wm))
+				} else {
+					seenUnproved[fn] = true
+				}
+			} else if rest != wantRHS && !validV1MeasureAlias(rest, wantRHS) {
+				diffs = append(diffs, fmt.Sprintf("measures (v1 forged measure for %s): %q -> %q", fn, rest, wantRHS))
+			}
+		}
+		for fn := range unprovedTermFns {
+			if !seenUnproved[fn] {
+				diffs = append(diffs, fmt.Sprintf("measures (v1 missing NO TERMINATION PROOF for %s)", fn))
+			}
+		}
+	}
+	if len(diffs) > 0 {
+		if backend == "carbon" {
 			fmt.Printf("BACKENDS DISAGREE from %s (silicon record vs carbon run):\n", certPath)
 			fmt.Printf("  silicon: %s -- %s\n", want.Result.Verdict, want.Result.Summary)
 			fmt.Printf("  carbon:  %s -- %s\n", got.Result.Verdict, got.Result.Summary)
-			for _, d := range diffs {
-				fmt.Println("  " + d)
-			}
-			return 1
+		} else {
+			fmt.Printf("RESULT DIFFERS from %s:\n", certPath)
 		}
-		fmt.Printf("backends agree (silicon record vs carbon): %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
-		return certExitCode(got.Result.Verdict)
-	}
-
-	if diffs := compareResults(want.Result, got.Result, skip); len(diffs) > 0 {
-		fmt.Printf("RESULT DIFFERS from %s:\n", certPath)
 		for _, d := range diffs {
 			fmt.Println("  " + d)
 		}
 		return 1
+	}
+	if backend == "carbon" {
+		fmt.Printf("backends agree (silicon record vs carbon): %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
+		return certExitCode(got.Result.Verdict)
 	}
 	fmt.Printf("reproduced: %s\n  %s\n", got.Result.Verdict, got.Result.Summary)
 	return certExitCode(got.Result.Verdict)
@@ -759,7 +1341,83 @@ func compareResults(want, got certResult, skip []string) []string {
 		out = append(out, fmt.Sprintf("vacuity: %s/%s -> %s/%s",
 			want.Vacuity.Contracts, want.Vacuity.Bodies, got.Vacuity.Contracts, got.Vacuity.Bodies))
 	}
+	if !reflect.DeepEqual(orEmpty(want.Vacuity.Vacuous), orEmpty(got.Vacuity.Vacuous)) {
+		out = append(out, fmt.Sprintf("vacuity.vacuous: %v -> %v", want.Vacuity.Vacuous, got.Vacuity.Vacuous))
+	}
+	if !reflect.DeepEqual(orEmpty(want.Vacuity.Unread), orEmpty(got.Vacuity.Unread)) {
+		out = append(out, fmt.Sprintf("vacuity.unread: %v -> %v", want.Vacuity.Unread, got.Vacuity.Unread))
+	}
+	if got.Verdict != "FAILED" {
+		if len(want.Counterexamples) > 0 {
+			out = append(out, fmt.Sprintf("counterexamples: %d -> 0", len(want.Counterexamples)))
+		}
+	} else if (len(want.Counterexamples) > 0 || len(got.Counterexamples) > 0) && !reflect.DeepEqual(want.Counterexamples, got.Counterexamples) {
+		out = append(out, fmt.Sprintf("counterexamples: %v -> %v", want.Counterexamples, got.Counterexamples))
+	}
 	return out
+}
+
+var (
+	reCertProverVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-(?:dev|rc\.[0-9]+|0\.[0-9]{14}-([0-9a-f]{12})))?(?:\+dirty)?$`)
+	reCertProverCommit  = regexp.MustCompile(`^[0-9a-f]{7,40}(?:[+-]dirty)?$`)
+)
+
+func validCertProverVersion(v string) bool {
+	return v == "(devel)" || reCertProverVersion.MatchString(v)
+}
+
+func validCertProverCommit(c string) bool {
+	return c == "unknown" || reCertProverCommit.MatchString(c)
+}
+
+var validCertProverArgNames = map[string]bool{
+	"audit": true, "auto-fold": true, "auto-frame": true, "backend": true,
+	"check-overflow": true, "excerpt": true, "func": true, "gate": true,
+	"image": true, "image-carbon": true, "incremental": true, "isolate-methods": true,
+	"local": true, "no-cache": true, "no-stamps": true, "partial": true,
+	"repro": true, "safety": true, "spec": true, "speclib": true,
+	"strict-ai": true, "timeout": true, "vacuity": true, "verify": true, "warm": true,
+}
+
+func validCertProverMeta(p certProver, schema string) error {
+	if p.Name != "gnoprove" || !validCertProverVersion(p.Version) || !validCertProverCommit(p.Commit) {
+		return fmt.Errorf("certificate records invalid prover metadata (%q %q %q)", p.Name, p.Version, p.Commit)
+	}
+	if m := reCertProverVersion.FindStringSubmatch(p.Version); len(m) > 1 && m[1] != "" {
+		bareCommit := strings.TrimSuffix(strings.TrimSuffix(p.Commit, "+dirty"), "-dirty")
+		if bareCommit != m[1] && !strings.HasPrefix(bareCommit, m[1]) {
+			return fmt.Errorf("certificate prover.version %q commit disagrees with prover.commit %q", p.Version, p.Commit)
+		}
+	}
+	seenArg := map[string]bool{}
+	for _, a := range p.Args {
+		if !strings.HasPrefix(a, "-") || a == "-" || a == "--" || strings.HasPrefix(a, "---") {
+			return fmt.Errorf("certificate prover.args contains invalid flag %q", a)
+		}
+		flagPart, _, hasEq := strings.Cut(a, "=")
+		name := strings.TrimLeft(flagPart, "-")
+		if !validCertProverArgNames[name] {
+			return fmt.Errorf("certificate prover.args contains unrecognized or non-claim flag %q", a)
+		}
+		if schema == certSchema {
+			if !hasEq {
+				return fmt.Errorf("certificate prover.args contains non-canonical flag %q (expected -%s=<value>)", a, name)
+			}
+			if seenArg[name] {
+				return fmt.Errorf("certificate prover.args repeats flag %q", name)
+			}
+		}
+		seenArg[name] = true
+	}
+	return nil
+}
+
+func validV1MeasureAlias(wantRHS, gotRHS string) bool {
+	canonical := map[string]bool{
+		oneStep: true,
+		fnFlat:  true,
+	}
+	return canonical[wantRHS] && canonical[gotRHS]
 }
 
 func orNone(s []certRequire) []certRequire {
@@ -774,6 +1432,37 @@ func orEmpty(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// declaredPkgPath extracts an explicit `// PKGPATH: ...` header from paths or
+// a `module = "..."` line from a sibling gnomod.toml, returning "" if none.
+func declaredPkgPath(paths []string) string {
+	for _, p := range paths {
+		if b, err := os.ReadFile(p); err == nil {
+			for _, line := range strings.Split(string(b), "\n") {
+				if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "// PKGPATH:"); ok {
+					if v := strings.TrimSpace(rest); v != "" {
+						return v
+					}
+				}
+			}
+		}
+	}
+	if len(paths) > 0 {
+		gm := filepath.Join(filepath.Dir(paths[0]), "gnomod.toml")
+		if b, err := os.ReadFile(gm); err == nil {
+			for _, line := range strings.Split(string(b), "\n") {
+				k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+				if ok && strings.TrimSpace(k) == "module" {
+					v = strings.Trim(strings.TrimSpace(v), `"'`)
+					if v != "" {
+						return v
+					}
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // hashFiles is the canonical hash of a package's source: every file in
@@ -913,9 +1602,12 @@ func dockerDigest(ref string) string {
 }
 
 // recheckImage refuses a re-run on another backend than the one recorded,
-// unless the caller asked for exactly that.
+// unless the caller asked for exactly that. Both the digest and the full
+// image reference (registry/repo/tag) must match so a certificate cannot
+// spoof its registry/tag metadata (e.g. for on-chain -callargs) while
+// reusing a real digest.
 func recheckImage(recorded, running string, anyImage bool) error {
-	if anyImage || (hasDigest(recorded) && digestOf(recorded) == digestOf(running)) {
+	if anyImage || (hasDigest(recorded) && recorded == running) {
 		return nil
 	}
 	return fmt.Errorf("IMAGE DIFFERS: certificate names %s, this run would use %s; pass -image or -image-carbon %s, or -recheck-any-image to compare anyway", recorded, running, recorded)
@@ -951,8 +1643,11 @@ func z3Label(z3dir string) string {
 // is AttestFields' parameter order: MsgCall builds only primitive
 // arguments, so a certificate reaches the chain as its fields.
 func printCallArgs(certPath, realmPath string) int {
-	fmt.Printf("gnokey maketx call -pkgpath %s -func AttestFields \\\n", realmPath)
-	for _, a := range callArgs(certPath) {
+	// Validate and build all arguments BEFORE printing anything to stdout so
+	// malformed/invalid-schema certs never emit a partial gnokey command.
+	args := callArgs(certPath)
+	fmt.Printf("gnokey maketx call -pkgpath %s -func AttestFields \\\n", shellQuote(realmPath))
+	for _, a := range args {
 		fmt.Printf("  -args %s \\\n", shellQuote(a))
 	}
 	fmt.Println("  -gas-fee 1000000ugnot -gas-wanted 20000000 -broadcast -chainid gnoland-1 <key>")

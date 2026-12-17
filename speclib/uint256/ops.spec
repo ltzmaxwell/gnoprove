@@ -4,81 +4,81 @@
 // Every clause is restated in oracle/uint256_ops and run on the real GnoVM.
 
 assume func uint256.Zero() *uint256.Uint
-  ensures result != nil
+  ensures result != nil && acc(result.arr)
 
 assume func uint256.NewUint(val uint64) *uint256.Uint
-  ensures result != nil && acc(result.arr, wildcard)
+  ensures result != nil && acc(result.arr)
 
 assume func uint256.FromDecimal(decimal string) (*uint256.Uint, error)
-  ensures result1 == nil ==> result0 != nil
+  ensures result1 == nil ==> result0 != nil && acc(result0.arr)
 
 assume func (z *uint256.Uint) Set(x *uint256.Uint) *uint256.Uint
-  requires z != nil && x != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) SetUint64(x uint64) *uint256.Uint
-  requires z != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr)
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) Clear() *uint256.Uint
-  requires z != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr)
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) Add(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
-  requires z != nil && x != nil && y != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil && y != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) Sub(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
-  requires z != nil && x != nil && y != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil && y != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) Mul(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
-  requires z != nil && x != nil && y != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil && y != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) Div(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
-  requires z != nil && x != nil && y != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil && y != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) DivMod(x *uint256.Uint, y *uint256.Uint, m *uint256.Uint) (*uint256.Uint, *uint256.Uint)
-  requires z != nil && x != nil && y != nil && m != nil
-  ensures  result0 == z && result1 == m
+  requires z != nil && acc(z.arr) && x != nil && y != nil && m != nil && (m != z ==> acc(m.arr))
+  ensures  acc(z.arr) && (m != z ==> acc(m.arr)) && result0 == z && result1 == m
 
 assume func (z *uint256.Uint) AddOverflow(x *uint256.Uint, y *uint256.Uint) (*uint256.Uint, bool)
-  requires z != nil && x != nil && y != nil
-  ensures  result0 == z
+  requires z != nil && acc(z.arr) && x != nil && y != nil
+  ensures  acc(z.arr) && result0 == z
 
 assume func (z *uint256.Uint) SubOverflow(x *uint256.Uint, y *uint256.Uint) (*uint256.Uint, bool)
-  requires z != nil && x != nil && y != nil
-  ensures  result0 == z
+  requires z != nil && acc(z.arr) && x != nil && y != nil
+  ensures  acc(z.arr) && result0 == z
 
 assume func (z *uint256.Uint) Neg(x *uint256.Uint) *uint256.Uint
-  requires z != nil && x != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) Not(x *uint256.Uint) *uint256.Uint
-  requires z != nil && x != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) And(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
-  requires z != nil && x != nil && y != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil && y != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) Or(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
-  requires z != nil && x != nil && y != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil && y != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) Xor(x *uint256.Uint, y *uint256.Uint) *uint256.Uint
-  requires z != nil && x != nil && y != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil && y != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) Rsh(x *uint256.Uint, n uint) *uint256.Uint
-  requires z != nil && x != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) Lsh(x *uint256.Uint, n uint) *uint256.Uint
-  requires z != nil && x != nil
-  ensures  result == z
+  requires z != nil && acc(z.arr) && x != nil
+  ensures  acc(z.arr) && result == z
 
 assume func (z *uint256.Uint) IsZero() bool
   requires z != nil

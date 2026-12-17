@@ -275,9 +275,6 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
-// Sized integers: the VM wraps on overflow, and so does this model.
-function inU64(a: Int): Bool { 0 <= a && a <= 18446744073709551615 }
-
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -342,8 +339,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -396,8 +393,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -437,10 +434,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -467,6 +464,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -591,14 +589,20 @@ function strLit_a92707104e2e96f4(): Seq[Int]
 domain OpqP {
   function opqP_opq_l25(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l25(sk, i) } opqP_opq_l25(sk, i) >= none }
-  function opqP_opq_l55(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l55(sk, i) } opqP_opq_l55(sk, i) >= none }
+  function opqP_opq_l41(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l41(sk, i) } opqP_opq_l41(sk, i) >= none }
+  function opqP_opq_l47(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l47(sk, i) } opqP_opq_l47(sk, i) >= none }
+  function opqP_opq_l74(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l74(sk, i) } opqP_opq_l74(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
 // sysparams_GetValsetEffective, declared in package params: no contract, so it promises nothing
 method sysparams_GetValsetEffective()
   returns (r0: Ref)
+// valoperCache, a package-level variable: any value of its type
+function glob_valoperCache(): Ref
 // a call through a package-level slot may re-enter: whatever an
 // exported function can reach is forgotten after it
 method slot_reentry()
@@ -776,150 +780,7 @@ method GetValidators() returns (res0: Ref)
   res0 := tmp19
 }
 
-method Render(a0: Seq[Int]) returns (res0: Seq[Int])
+// Render: not translated: its contract below is ASSUMED, not checked
+method Render(a0: Seq[Int])
+  returns (res0: Seq[Int])
   ensures |res0| > 0
-{
-  var sb_c: Ref
-  var tmp26: Ref
-  var tmp27: Int
-  var held28: Perm
-  var held29: Perm
-  var h: Int
-  var tmp30: Ref
-  var held31: Perm
-  var held32: Perm
-  var set_g: Ref
-  var tmp33: Seq[Int]
-  var tmp34: Int
-  var tmp35: Ref
-  var tmp36: Int
-  var tmp37: Ref
-  var tmp38: Ref
-  var tmp39: Int
-  var i: Int
-  var tmp40: Perm
-  var tmp41: Perm
-  var tmp42: Perm
-  var tmp43: Perm
-  var v: gno__X2Eland__p__sys__validators__v0_Validator_v
-  var tmp45: Seq[Int]
-  var tmp46: Int
-  var tmp47: Ref
-  var held48: Perm
-  var held49: Perm
-  var opqh50: Ref
-  var opqh51: Int
-  var opqh52: Int
-  var opqh53: Int
-  var opqg54: Bool
-  var opqs55: Ref
-  sb_c := new(strings_Builder_addr, strings_Builder_buf)
-  inhale typeOf(sb_c) == 1
-  sb_c.strings_Builder_addr := null
-  tmp26 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp26.slice_off := 0
-  tmp26.slice_len := 0
-  tmp26.slice_cap := 0
-  sb_c.strings_Builder_buf := tmp26
-  tmp27 := runtime_ChainHeight()
-  slot_reentry()
-  held28 := perm(sb_c.strings_Builder_addr)
-  exhale acc(sb_c.strings_Builder_addr, held28) // opaque call: only private locals keep their facts
-  inhale acc(sb_c.strings_Builder_addr, held28)
-  held29 := perm(sb_c.strings_Builder_buf)
-  exhale acc(sb_c.strings_Builder_buf, held29) // opaque call: only private locals keep their facts
-  inhale acc(sb_c.strings_Builder_buf, held29)
-  label opq_w4
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  h := tmp27
-  tmp30 := sysparams_GetValsetEffective()
-  slot_reentry()
-  held31 := perm(sb_c.strings_Builder_addr)
-  exhale acc(sb_c.strings_Builder_addr, held31) // opaque call: only private locals keep their facts
-  inhale acc(sb_c.strings_Builder_addr, held31)
-  held32 := perm(sb_c.strings_Builder_buf)
-  exhale acc(sb_c.strings_Builder_buf, held32) // opaque call: only private locals keep their facts
-  inhale acc(sb_c.strings_Builder_buf, held32)
-  label opq_w5
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w5](perm(ClosureEnv(opq_q0))))
-  set_g := tmp30
-  tmp33 := ufmt_Sprintf_2(strLit_23383058a07e7e89(), boxN_int64(h))
-  slot_reentry()
-  tmp34, tmp35 := strings_Builder_WriteString(sb_c, tmp33)
-  inhale 0 <= set_g.slice_len && set_g.slice_len <= 9223372036854775807
-  if ((set_g.slice_len == 0)) {
-    tmp36, tmp37 := strings_Builder_WriteString(sb_c, strLit_eb18da31a34eb329())
-    res0 := strings_Builder_String(sb_c)
-    goto ret_end
-  }
-  tmp38 := set_g
-  tmp39 := tmp38.slice_len
-  inhale 0 <= tmp39 && tmp39 <= 9223372036854775807
-  i := 0
-  tmp40 := perm(tmp38.slice_arr)
-  tmp41 := perm(tmp38.slice_off)
-  tmp42 := perm(tmp38.slice_len)
-  tmp43 := perm(tmp38.slice_cap)
-  while (i < tmp39)
-    invariant tmp40 >= none && acc(tmp38.slice_arr, tmp40)
-    invariant tmp41 >= none && acc(tmp38.slice_off, tmp41)
-    invariant tmp42 >= none && acc(tmp38.slice_len, tmp42)
-    invariant tmp43 >= none && acc(tmp38.slice_cap, tmp43)
-    invariant tmp38.slice_off >= 0 && 0 <= tmp38.slice_len && tmp38.slice_len <= tmp38.slice_cap
-    invariant forall q44: Int :: { aloc(tmp38.slice_arr, q44) } tmp38.slice_off <= q44 && q44 < tmp38.slice_off + tmp38.slice_cap ==> acc(aloc(tmp38.slice_arr, q44).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, tmp40)
-    invariant tmp39 == tmp38.slice_len
-    invariant 0 <= i
-  {
-    v := aloc(tmp38.slice_arr, tmp38.slice_off + i).elem_gno__X2Eland__p__sys__validators__v0_Validator_v
-    inhale 0 <= tmp39 && tmp39 <= 9223372036854775807
-    inhale inU64(v.gno__X2Eland__p__sys__validators__v0_Validator_v_VotingPower)
-    tmp45 := ufmt_Sprintf_4(strLit_a92707104e2e96f4(), boxInt(i), boxStr(gno0p9_address_String(v.gno__X2Eland__p__sys__validators__v0_Validator_v_Address)), boxN_uint64(v.gno__X2Eland__p__sys__validators__v0_Validator_v_VotingPower))
-    slot_reentry()
-    tmp46, tmp47 := strings_Builder_WriteString(sb_c, tmp45)
-    i := i + 1
-  }
-  held48 := perm(sb_c.strings_Builder_addr)
-  exhale acc(sb_c.strings_Builder_addr, held48) // opaque call in a loop: only private locals keep their facts
-  inhale acc(sb_c.strings_Builder_addr, held48)
-  held49 := perm(sb_c.strings_Builder_buf)
-  exhale acc(sb_c.strings_Builder_buf, held49) // opaque call in a loop: only private locals keep their facts
-  inhale acc(sb_c.strings_Builder_buf, held49)
-  if (set_g != null) {
-    if (perm(set_g.slice_arr) > none && perm(set_g.slice_off) > none && perm(set_g.slice_len) > none && perm(set_g.slice_cap) > none) {
-      opqg54 := true
-      opqh50 := set_g.slice_arr
-      opqh51 := set_g.slice_off
-      opqh52 := set_g.slice_len
-      opqh53 := set_g.slice_cap
-    } else {
-      opqg54 := false
-      opqh50 := null
-      opqh51 := 0
-      opqh52 := 0
-      opqh53 := 0
-    }
-  } else {
-    opqg54 := false
-    opqh50 := null
-    opqh51 := 0
-    opqh52 := 0
-    opqh53 := 0
-  }
-  opqs55 := new()
-  if (opqg54) {
-    inhale (set_g != null ==> (forall hq3: Int :: { aloc(opqh50, hq3) } opqh51 <= hq3 && hq3 < opqh51 + opqh53 ==> opqP_opq_l55(opqs55, hq3) == perm(aloc(opqh50, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
-    label opq_l55 // opaque call in a loop: only private locals keep their facts
-    exhale (set_g != null ==> (forall hq3: Int :: { aloc(opqh50, hq3) } opqh51 <= hq3 && hq3 < opqh51 + opqh53 ==> acc(aloc(opqh50, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l55(opqs55, hq3)))) // opaque call in a loop: only private locals keep their facts
-    inhale (set_g != null ==> (forall hq3: Int :: { aloc(opqh50, hq3) } opqh51 <= hq3 && hq3 < opqh51 + opqh53 ==> acc(aloc(opqh50, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v, opqP_opq_l55(opqs55, hq3))))
-  } else {
-    exhale (set_g != null ==> (forall hq3: Int :: { aloc(set_g.slice_arr, hq3) } set_g.slice_off <= hq3 && hq3 < set_g.slice_off + set_g.slice_cap ==> acc(aloc(set_g.slice_arr, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v))) // opaque call in a loop: only private locals keep their facts
-    inhale (set_g != null ==> (forall hq3: Int :: { aloc(set_g.slice_arr, hq3) } set_g.slice_off <= hq3 && hq3 < set_g.slice_off + set_g.slice_cap ==> acc(aloc(set_g.slice_arr, hq3).elem_gno__X2Eland__p__sys__validators__v0_Validator_v)))
-  }
-  label opq_w6
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  res0 := strings_Builder_String(sb_c)
-  label ret_end
-}

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // stubFor declares a function the file calls but does not declare -- one from
@@ -377,15 +378,16 @@ func declResults(decl string) []string {
 	return out
 }
 
-// shippedClauselessFor finds the shipped clause-less declaration for obj,
-// resolved through the type checker and bound by package path and Go name.
-func (t *translator) shippedClauselessFor(obj *types.Func) (string, bool) {
-	if obj == nil || obj.Pkg() == nil || t.ti == nil || t.ti.pkg == nil {
-		return "", false
-	}
-	if sig, ok := obj.Type().(*types.Signature); !ok || sig.Recv() != nil {
-		return "", false
-	}
+type shippedClauselessEntry struct {
+	pkgPath string
+	decl    string
+}
+
+// shippedClauselessByName indexes qualifying clause-less shipped `assume func`
+// declarations by Go function name once, avoiding rescanning embedded speclib
+// modules on every foreign call.
+var shippedClauselessByName = sync.OnceValue(func() map[string][]shippedClauselessEntry {
+	out := map[string][]shippedClauselessEntry{}
 	for _, m := range specModules() {
 		b, err := shippedSpecs.ReadFile("speclib/" + m + ".spec")
 		if err != nil {
@@ -403,24 +405,43 @@ func (t *translator) shippedClauselessFor(obj *types.Func) (string, bool) {
 				continue
 			}
 			dp, df, dotted := strings.Cut(strings.TrimSpace(bare), ".")
-			if !dotted || df != obj.Name() {
+			if !dotted || df == "" {
 				continue
 			}
-			var owner *types.Func
-			for _, imp := range t.ti.pkg.Imports() {
-				// Origin, not spelling: a user package may be named or pathed
-				// like a stdlib one, and only the shipped one is the premise.
-				if imp.Path() == dp && t.ti.stdlibPkg[imp.Path()] {
-					owner, _ = imp.Scope().Lookup(df).(*types.Func)
-				}
+			out[df] = append(out[df], shippedClauselessEntry{pkgPath: dp, decl: d})
+		}
+	}
+	return out
+})
+
+// shippedClauselessFor finds the shipped clause-less declaration for obj,
+// resolved through the type checker and bound by package path and Go name.
+func (t *translator) shippedClauselessFor(obj *types.Func) (string, bool) {
+	if obj == nil || obj.Pkg() == nil || t.ti == nil || t.ti.pkg == nil {
+		return "", false
+	}
+	if sig, ok := obj.Type().(*types.Signature); !ok || sig.Recv() != nil {
+		return "", false
+	}
+	entries := shippedClauselessByName()[obj.Name()]
+	if len(entries) == 0 {
+		return "", false
+	}
+	for _, e := range entries {
+		var owner *types.Func
+		for _, imp := range t.ti.pkg.Imports() {
+			// Origin, not spelling: a user package may be named or pathed
+			// like a stdlib one, and only the shipped one is the premise.
+			if imp.Path() == e.pkgPath && t.ti.stdlibPkg[imp.Path()] {
+				owner, _ = imp.Scope().Lookup(obj.Name()).(*types.Func)
 			}
-			if owner == nil || foreignObjKey(owner) != foreignObjKey(obj) {
-				continue
-			}
-			sig, _ := owner.Type().(*types.Signature)
-			if clauselessSignatureMatches(d, sig) {
-				return d, true
-			}
+		}
+		if owner == nil || foreignObjKey(owner) != foreignObjKey(obj) {
+			continue
+		}
+		sig, _ := owner.Type().(*types.Signature)
+		if clauselessSignatureMatches(e.decl, sig) {
+			return e.decl, true
 		}
 	}
 	return "", false
@@ -468,7 +489,7 @@ func (t *translator) adoptClauselessAssume(obj *types.Func) bool {
 // clauselessOracleRuns links a clause-less declaration to an oracle test by
 // its exact text: moduleContracts carries only clauses, so oracleRuns cannot.
 func clauselessOracleRuns(decl string) bool {
-	return oracleClauses()[normClause(decl)]
+	return oracleClausesCached()[normClause(decl)]
 }
 
 // bound names a quantifier's variable. Viper puts it in the method's

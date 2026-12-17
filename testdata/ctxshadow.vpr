@@ -346,42 +346,42 @@ function treeRank(t: Ref, key: Seq[Int]): Int
 method ObjectsIterCb_call(fval: Ref, t: Ref, start: Seq[Int], end: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_T(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_T(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(t, key)) == value && isT_T(value)
   requires (start == Seq[Int]() || !strLt(key, start)) && (end == Seq[Int]() || strLt(key, end))
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_T(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(t, key)) == value
 
 // a call through any function value bound to ObjectsIterCbOffset
 method ObjectsIterCbOffset_call(fval: Ref, t: Ref, offset: Int, count: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_T(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_T(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(t, key)) == value && isT_T(value)
   requires (offset < 0 ? 0 : offset) <= treeRank(t, key) && treeRank(t, key) < (offset < 0 ? 0 : offset) + count
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_T(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(t, key)) == value
 
 // p/nt/avl's descending walk keeps both bounds, so this one is inclusive.
 // a call through any function value bound to ObjectsReverseIterCb
 method ObjectsReverseIterCb_call(fval: Ref, t: Ref, start: Seq[Int], end: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_T(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_T(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(t, key)) == value && isT_T(value)
   requires (start == Seq[Int]() || !strLt(key, start)) && (end == Seq[Int]() || !strLt(end, key))
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_T(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(t, key)) == value
 
 // a call through any function value bound to ObjectsReverseIterCbOffset
 method ObjectsReverseIterCbOffset_call(fval: Ref, t: Ref, offset: Int, count: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_T(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_T(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(t, key)) == value && isT_T(value)
   requires (offset < 0 ? 0 : offset) <= size(t) - 1 - treeRank(t, key) && size(t) - 1 - treeRank(t, key) < (offset < 0 ? 0 : offset) + count
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_T(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(t, key)) == value
 
 // Everything below is ASSUMED, not checked: it is what a proof using this
 // module takes on trust about p/nt/avl. oracle/avl_objects runs each on the VM.
@@ -389,9 +389,9 @@ method avl_Tree_Set_T(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(TreeOf_T(t))
   requires value != null
   ensures acc(TreeOf_T(t))
-  ensures has(t, key) && obj(t, key) == value && keyOf(t, value) == key
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(t, key)) == value && keyOf(t, value) == key
   ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key ==> has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key && has(t, k) && obj(t, k) != value ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key && has(t, k) && (obj(t, k) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(t, k)) != value ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
   ensures res0 == old(has(t, key))
   ensures size(t) == old(size(t)) + (old(has(t, key)) ? 0 : 1)
 
@@ -400,7 +400,7 @@ method avl_Tree_Set_T(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
 method avl_Tree_Get_T(t: Ref, key: Seq[Int]) returns (res0: Ref)
   requires acc(TreeOf_T(t), 1/4)
   ensures acc(TreeOf_T(t), 1/4)
-  ensures res0 == obj(t, key)
+  ensures res0 == (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(t, key))
 
 method avl_Tree_Remove_T(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(TreeOf_T(t))
@@ -408,7 +408,7 @@ method avl_Tree_Remove_T(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: 
   ensures !(has(t, key))
   ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key ==> has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))))
   ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key && has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
-  ensures result1 == old(has(t, key)) && result0 == old(obj(t, key))
+  ensures result1 == old(has(t, key)) && result0 == (old(obj(t, key)) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : old(obj(t, key)))
   ensures size(t) == old(size(t)) - (old(has(t, key)) ? 1 : 0)
 
 method avl_Tree_Has_T(t: Ref, key: Seq[Int]) returns (res0: Bool)
@@ -430,7 +430,7 @@ method avl_Tree_Iterate_T(t: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) retur
   ensures acc(TreeOf_T(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 method avl_Tree_ReverseIterate_T(t: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) returns (res0: Bool)
   requires acc(TreeOf_T(t), 1/2)
@@ -439,7 +439,7 @@ method avl_Tree_ReverseIterate_T(t: Ref, start: Seq[Int], end: Seq[Int], cb: Ref
   ensures acc(TreeOf_T(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 method avl_Tree_IterateByOffset_T(t: Ref, offset: Int, count: Int, cb: Ref) returns (res0: Bool)
   requires acc(TreeOf_T(t), 1/2)
@@ -448,7 +448,7 @@ method avl_Tree_IterateByOffset_T(t: Ref, offset: Int, count: Int, cb: Ref) retu
   ensures acc(TreeOf_T(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 method avl_Tree_ReverseIterateByOffset_T(t: Ref, offset: Int, count: Int, cb: Ref) returns (res0: Bool)
   requires acc(TreeOf_T(t), 1/2)
@@ -457,7 +457,7 @@ method avl_Tree_ReverseIterateByOffset_T(t: Ref, offset: Int, count: Int, cb: Re
   ensures acc(TreeOf_T(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 // ---- std/address ----
 // What the model takes on trust about an address.
@@ -628,7 +628,7 @@ method avl_Tree_ReverseIterateByOffset(t: Ref, offset: Int, count: Int, cb: Ref)
   ensures (forall k: Seq[Int] :: {bal(t, k)} bal(t, k) == old(bal(t, k)))
 
 // a held object is a *T: what Get's result is asserted to be
-function isT_T(r: Ref): Bool { typeOf(r) == 1 }
+function isT_T(r: Ref): Bool { typeOf(r) == 2 }
 
 // avl_Tree, declared in another package
 adt avl_Tree_v {
@@ -642,15 +642,15 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- declared outside this package ----
+// a nil *struct T held by an interface: not nil, tagged apart from a live one
+domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET {
+  function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET(): Ref
+  axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET()) == 1 }
+}
 // a int64 seen as an interface: injective, and tagged int64 alone, not as its underlying type
 domain BoxNamed_int64 {
   function boxN_int64(v: Int): Ref
   axiom { forall v: Int :: {boxN_int64(v)} unboxInt(boxN_int64(v)) == v && typeOf(boxN_int64(v)) == -10 }
-}
-// a nil *struct T held by an interface: not nil, tagged apart from a live one
-domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET {
-  function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET(): Ref
-  axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET()) == 2 }
 }
 // start, a package-level variable: any value of its type
 function glob_start(): Seq[Int]
@@ -668,7 +668,7 @@ method Panic()
   var tmp5: Ref
   var tmp6: Bool
   tmp0 := new(T_n)
-  inhale typeOf(tmp0) == 1
+  inhale typeOf(tmp0) == 2
   tmp0.T_n := 0
   tmp1 := avl_Tree_Set_T(globals().glob_ts, Seq(97), (tmp0 == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : tmp0))
   s := Seq(97, 98)
@@ -692,21 +692,19 @@ method init()
 method lit1(fval: Ref, ctx2: Ref, ctx3: Seq[Int], ctx4: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval) && closureTag(fval) == 1
   requires acc(TreeOf_T(ctx2), 1/2)
-  requires has(ctx2, key) && obj(ctx2, key) == value && isT_T(value)
+  requires has(ctx2, key) && (obj(ctx2, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(ctx2, key)) == value && isT_T(value)
   requires (ctx3 == Seq[Int]() || !strLt(key, ctx3)) && (ctx4 == Seq[Int]() || strLt(key, ctx4))
-  requires acc(value.T_n)
   requires acc(globals().glob_ts, wildcard)
-  requires acc(TreeOf_T(globals().glob_ts)) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> obj(globals().glob_ts, k) != null && keyOf(globals().glob_ts, obj(globals().glob_ts, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> acc(obj(globals().glob_ts, k).T_n))
+  requires acc(TreeOf_T(globals().glob_ts), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> obj(globals().glob_ts, k) != null && keyOf(globals().glob_ts, obj(globals().glob_ts, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> acc(obj(globals().glob_ts, k).T_n, 1/2))
   requires (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} (has(globals().glob_ts, k) ==> obj(globals().glob_ts, k).T_n >= 0))
   requires ctx2 == globals().glob_ts
   requires ctx3 == Seq(97)
   requires ctx4 == Seq(98)
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_T(ctx2), 1/2)
-  ensures has(ctx2, key) && obj(ctx2, key) == value
-  ensures  acc(value.T_n)
+  ensures has(ctx2, key) && (obj(ctx2, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fctxshadow_X2ET() : obj(ctx2, key)) == value
   ensures  acc(globals().glob_ts, wildcard)
-  ensures  acc(TreeOf_T(globals().glob_ts)) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> obj(globals().glob_ts, k) != null && keyOf(globals().glob_ts, obj(globals().glob_ts, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> acc(obj(globals().glob_ts, k).T_n))
+  ensures  acc(TreeOf_T(globals().glob_ts), 1/2) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> obj(globals().glob_ts, k) != null && keyOf(globals().glob_ts, obj(globals().glob_ts, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} has(globals().glob_ts, k) ==> acc(obj(globals().glob_ts, k).T_n, 1/2))
   ensures  (forall k: Seq[Int] :: {obj(globals().glob_ts, k)} (has(globals().glob_ts, k) ==> obj(globals().glob_ts, k).T_n >= 0))
   ensures  ctx2 == globals().glob_ts
   ensures  ctx3 == Seq(97)

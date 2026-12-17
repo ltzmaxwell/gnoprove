@@ -29,19 +29,28 @@ their own checks let through.
   assertion, or inside the avl calls, whose `nopanic if t != nil` flags are
   tested on the VM) and no loop; running out of gas is outside the claim. The
   certificate lists the three under `"nopanic"`.
-- If `Deposit` returns, then it added the amount to what the escrow holds and
-  to that id's open deposit: `// @ ensures held == old(held) + amount`,
-  `// @ ensures bal(deposits, id) == old(bal(deposits, id)) + amount`.
-- If `Release` returns, then it paid exactly the open deposit and closed it:
+- If `Deposit` returns, then `amount` was positive and did not overflow,
+  it added `amount` to what the escrow holds and to that id's open deposit,
+  and left every other deposit unchanged:
+  `// @ ensures amount > 0 && amount <= 9223372036854775807 - old(held)`,
+  `// @ ensures held == old(held) + amount`,
+  `// @ ensures bal(deposits, id) == old(bal(deposits, id)) + amount`,
+  `// @ ensures for each k, b in deposits where k != id: b == old(b)`.
+- If `Release` returns, then it paid exactly the open deposit, closed it,
+  and left every other deposit unchanged:
   the returned amount is that deposit's old balance, what the escrow holds fell
   by it and the deposit is now zero:
   `// @ ensures held == old(held) - old(bal(deposits, id))`,
   `// @ ensures bal(deposits, id) == 0`,
+  `// @ ensures for each k, b in deposits where k != id: b == old(b)`,
   `// @ ensures result == old(bal(deposits, id))`.
-- If `Refund` returns, then it paid the smaller of the deposit and the request,
-  the returned amount is that smaller value, and the books moved by exactly it:
+- If `Refund` returns, then `requested` was positive, it paid the smaller of
+  the deposit and the request, the returned amount is that smaller value, the
+  books moved by exactly it, and every other deposit is unchanged:
+  `// @ ensures  requested > 0`,
   `// @ ensures  held == old(held) - ite(old(bal(deposits, id)) < requested, old(bal(deposits, id)), requested)`,
   `// @ ensures  bal(deposits, id) == old(bal(deposits, id)) - ite(old(bal(deposits, id)) < requested, old(bal(deposits, id)), requested)`,
+  `// @ ensures  for each k, b in deposits where k != id: b == old(b)`,
   `// @ ensures  result == ite(old(bal(deposits, id)) < requested, old(bal(deposits, id)), requested)`.
 - After every call that returns, the deposits tree exists and the books
   balance, stay non-negative and fit in an `int` (a call that panics returns
@@ -104,9 +113,10 @@ re-establishes for an arbitrary tree.
 - The tool still prints `NO TERMINATION PROOF (no decreases clause)` for
   `Deposit`, `Release` and `Refund`: that line is about measures, and none of
   them loops or recurses, which the nopanic proof checks.
-- The nopanic conditions are one-way: inside them the call returns. They do
-  not prove that a call outside them panics; the code's checks do that, and
-  the VM programs below show the panic on the values just outside.
+- The `nopanic if` conditions prove that calls inside them return, and the
+  `ensures amount > 0 && amount <= 9223372036854775807 - old(held)` and
+  `ensures requested > 0` postconditions prove that calls outside them never
+  return normally (so zero-amount deposits and refunds cannot pass silently).
 - Gas and the allocation limit are not modelled: a call inside its condition
   can still run out of gas.
 
@@ -221,10 +231,10 @@ an unknown id; `refund_outside` asks for 0.
 
 ```sh
 ./gnoprove -verify -vacuity -z3 ~/.gnoprove/z3/bin docs/golden/caught/caught.gno
-./gnoprove -verify -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_double_release.gno
-./gnoprove -verify -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_refund_amount.gno
-./gnoprove -verify -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_no_amount_check.gno
-./gnoprove -verify -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_panic_deposit.gno
+./gnoprove -verify -vacuity -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_double_release.gno
+./gnoprove -verify -vacuity -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_refund_amount.gno
+./gnoprove -verify -vacuity -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_no_amount_check.gno
+./gnoprove -verify -vacuity -counterexample -z3 ~/.gnoprove/z3/bin docs/golden/caught/broken_panic_deposit.gno
 ./gnoprove -cert docs/golden/caught/certificate.json \
     -pkgpath gno.land/r/gnoprove/golden/caught -excerpt \
     -z3 ~/.gnoprove/z3/bin docs/golden/caught/caught.gno

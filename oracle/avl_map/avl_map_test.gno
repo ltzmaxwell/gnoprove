@@ -103,7 +103,7 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 			// assume func (t *avl.Tree) Get(key string) any
 			//   requires acc(MapTree(t), 1/4)
 			//   ensures  acc(MapTree(t), 1/4)
-			//   ensures  result == stored(t, key)
+			//   ensures  same(result, stored(t, key))
 			if got := tr.Get(key); got != stored(tr, key) {
 				t.Errorf("Get(%q) = %v, stored %v", key, got, stored(tr, key))
 			}
@@ -123,9 +123,9 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 				//   requires acc(MapTree(t))
 				//   requires value != nil
 				//   ensures  acc(MapTree(t))
-				//   ensures  stored(t, key) == old(value)
-				//   ensures  forall k string :: {stored(t, k)} k != key ==> stored(t, k) == old(stored(t, k))
-				//   ensures  forall v any :: {countOf(t, v)} v != nil ==> countOf(t, v) == old(countOf(t, v)) - ite(old(stored(t, key)) == v, 1, 0) + ite(old(value) == v, 1, 0)
+				//   ensures  same(stored(t, key), old(value))
+				//   ensures  forall k string :: {stored(t, k)} k != key ==> same(stored(t, k), old(stored(t, k)))
+				//   ensures  forall v any :: {countOf(t, v)} v != nil ==> countOf(t, v) == old(countOf(t, v)) - ite(same(old(stored(t, key)), v), 1, 0) + ite(same(old(value), v), 1, 0)
 				//   ensures  result == (old(stored(t, key)) != nil)
 				if r := tr.Set(key, v); stored(tr, key) != v || !othersKept(tr, key, olds) || !counted(tr, oldVal, v, oldc) || r != (oldVal != nil) {
 					t.Errorf("Set(%q, %v) on a tree holding %v", key, v, oldVal)
@@ -139,9 +139,9 @@ func TestClausesHoldOnTheMachine(t *testing.T) {
 			//   requires acc(MapTree(t))
 			//   ensures  acc(MapTree(t))
 			//   ensures  stored(t, key) == nil
-			//   ensures  forall k string :: {stored(t, k)} k != key ==> stored(t, k) == old(stored(t, k))
-			//   ensures  forall v any :: {countOf(t, v)} v != nil ==> countOf(t, v) == old(countOf(t, v)) - ite(old(stored(t, key)) == v, 1, 0)
-			//   ensures  result0 == old(stored(t, key)) && result1 == (old(stored(t, key)) != nil)
+			//   ensures  forall k string :: {stored(t, k)} k != key ==> same(stored(t, k), old(stored(t, k)))
+			//   ensures  forall v any :: {countOf(t, v)} v != nil ==> countOf(t, v) == old(countOf(t, v)) - ite(same(old(stored(t, key)), v), 1, 0)
+			//   ensures  same(result0, old(stored(t, key))) && result1 == (old(stored(t, key)) != nil)
 			if r0, r1 := tr.Remove(key); stored(tr, key) != nil || !othersKept(tr, key, olds) || !counted(tr, oldVal, nil, oldc) || r0 != oldVal || r1 != (oldVal != nil) {
 				t.Errorf("Remove(%q) on a tree holding %v", key, oldVal)
 			}

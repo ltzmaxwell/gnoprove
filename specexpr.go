@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,6 +70,9 @@ func (s *specTrans) ident(x *ast.Ident) string {
 	if s.sc.bound[x.Name] {
 		return ident(x.Name)
 	}
+	if !s.inBody && s.sc.inRequires && s.sc.resultVars[x.Name] {
+		return s.fail("return value `%s` cannot be used in a precondition", x.Name)
+	}
 	if local, ok := s.t.loopNames[x.Name]; ok && s.inBody {
 		return ident(local)
 	}
@@ -120,33 +124,37 @@ func (s *specTrans) ident(x *ast.Ident) string {
 	}
 	// A package-level variable the package assigns to lives in a field,
 	// and the contract has to name the same location the body writes.
-	if _, written := s.t.globals[x.Name]; written {
-		return s.t.globalSlot(x.Name)
-	}
-	if s.sc.pkg != nil {
-		if obj := s.sc.pkg.Scope().Lookup(x.Name); obj != nil {
-			// One nothing assigns is the bodiless function the body calls.
-			if v, isVar := obj.(*types.Var); isVar {
-				return s.t.constGlobal(x.Name, v.Type())
-			}
-			// A package-level constant has no Viper declaration -- the code
-			// translator inlines its value -- so a specification naming one
-			// has to inline it too, or it reads as an undeclared variable.
-			if c, isConst := obj.(*types.Const); isConst {
-				if inexactVal(c.Val()) || s.t.ti != nil && s.t.ti.badConst[c] {
-					return s.fail("%s", inexactConstMsg)
+	// An external `assume func` contract belongs to an imported package and
+	// must never capture globals or package declarations of the importing package.
+	if !s.sc.externalAssume {
+		if _, written := s.t.globals[x.Name]; written {
+			return s.t.globalSlot(x.Name)
+		}
+		if s.sc.pkg != nil {
+			if obj := s.sc.pkg.Scope().Lookup(x.Name); obj != nil {
+				// One nothing assigns is the bodiless function the body calls.
+				if v, isVar := obj.(*types.Var); isVar {
+					return s.t.constGlobal(x.Name, v.Type())
 				}
-				if lit := constantText(c.Val()); lit != "" {
-					if c.Val().Kind() == constant.String {
-						s.t.nameString(c.Val().ExactString())
-						// The body names a long constant by its strLit_
-						// helper; so does the contract, or == compares bytes.
-						return s.t.specStringConst(c.Val().ExactString())
+				// A package-level constant has no Viper declaration -- the code
+				// translator inlines its value -- so a specification naming one
+				// has to inline it too, or it reads as an undeclared variable.
+				if c, isConst := obj.(*types.Const); isConst {
+					if inexactVal(c.Val()) || s.t.ti != nil && s.t.ti.badConst[c] {
+						return s.fail("%s", inexactConstMsg)
 					}
-					return lit
+					if lit := constantText(c.Val()); lit != "" {
+						if c.Val().Kind() == constant.String {
+							s.t.nameString(c.Val().ExactString())
+							// The body names a long constant by its strLit_
+							// helper; so does the contract, or == compares bytes.
+							return s.t.specStringConst(c.Val().ExactString())
+						}
+						return lit
+					}
 				}
+				return ident(x.Name)
 			}
-			return ident(x.Name)
 		}
 	}
 	if x.Name == "result" && s.sc.noResult != "" {
@@ -167,15 +175,97 @@ func (s *specTrans) literal(x *ast.BasicLit) string {
 		// 1.5 in a specification is 1.5 in the body.
 		return s.t.floatConst(x.Value)
 	case "CHAR":
-		if r, _, _, err := strconv.UnquoteChar(strings.Trim(x.Value, "'"), 0); err == nil {
+		if r, ok := unquoteRuneLit(x.Value); ok {
 			return strconv.Itoa(int(r))
 		}
+		return s.fail("unsupported rune literal %s in specification", x.Value)
+	case "IMAG":
+		return s.fail("imaginary literal %s is unsupported in specifications", x.Value)
 	}
-	// Viper reads decimal only, so 0xC2 and 1_000 have to be spelled out.
-	if n, err := strconv.ParseInt(strings.ReplaceAll(x.Value, "_", ""), 0, 64); err == nil {
+	// Viper reads decimal only, so 0xC2, 1_000, and uint64/big literals have to be spelled out.
+	clean := strings.ReplaceAll(x.Value, "_", "")
+	if n, err := strconv.ParseInt(clean, 0, 64); err == nil {
 		return strconv.FormatInt(n, 10)
 	}
-	return x.Value
+	if u, err := strconv.ParseUint(clean, 0, 64); err == nil {
+		return strconv.FormatUint(u, 10)
+	}
+	if bi, ok := new(big.Int).SetString(clean, 0); ok {
+		return bi.String()
+	}
+	return s.fail("unsupported literal %s in specification", x.Value)
+}
+
+// inferTopType returns the inferred Go type of a top-level specification
+// expression src, or nil when indeterminate.
+func (s *specTrans) inferTopType(src string) types.Type {
+	src = strings.TrimSpace(src)
+	if src == "" {
+		return nil
+	}
+	if _, ok := splitQuantifier(src); ok {
+		return types.Typ[types.Bool]
+	}
+	if rest, ok := strings.CutPrefix(src, "unfolding "); ok {
+		if at := indexTopLevel(rest, " in "); at >= 0 {
+			return s.inferTopType(rest[at+4:])
+		}
+	}
+	expr, err := parser.ParseExpr(implications(nestedUnfolding(nestedQuantifier(labelledOld(src)))))
+	if err != nil {
+		return nil
+	}
+	return s.typeOfSpec(expr)
+}
+
+// specTypesCompatible reports whether a specification expression of Go type got
+// can legally be used where Go type want is expected in Viper.
+func specTypesCompatible(t *translator, got, want types.Type) bool {
+	if got == nil || want == nil {
+		return true
+	}
+	if want == funcPlaceholder || types.IsInterface(nonNilRaw(want)) {
+		return true
+	}
+	gotV := t.viperOf(got)
+	wantV := t.viperOf(want)
+	if gotV == "" || wantV == "" || gotV == wantV {
+		return true
+	}
+	if got == types.Typ[types.UntypedNil] {
+		return wantV == "Ref" || strings.HasPrefix(wantV, "Seq[") || strings.HasPrefix(wantV, "Map[")
+	}
+	if b, ok := got.(*types.Basic); ok && (b.Info()&types.IsUntyped != 0) {
+		switch b.Kind() {
+		case types.UntypedInt, types.UntypedRune:
+			return wantV == "Int" || wantV == "Flt"
+		case types.UntypedFloat:
+			return wantV == "Flt"
+		case types.UntypedString:
+			return wantV == "Seq[Int]"
+		case types.UntypedBool:
+			return wantV == "Bool"
+		}
+	}
+	if (isSliceType(got) || isMapType(got)) && wantV == "Ref" {
+		return true
+	}
+	// Value-held structs that this encoding stores as a Ref (avl.Tree,
+	// bptree.Tree, addrset.Set, opaque object models, runtime.Realm, empty
+	// struct) are passed as Ref to ghost predicates/functions expecting *T/Ref.
+	if isStructValue(got) && wantV == "Ref" {
+		if isAvlTree(got) || isBPTree(got) || t.objModelAt(got) != nil ||
+			isEmptyStruct(got) || isRealmValueType(got) || (t.frameMode() && isRuntimeRealmType(got)) {
+			return true
+		}
+		// Any named struct whose pointer is used with a predicate/function
+		// expecting *ThatStruct (e.g. `ASet(s)` where `s` is `addrset.Set`
+		// and `ASet` takes `*addrset.Set`).
+		if wp, ok := nonNilRaw(want).(*types.Pointer); ok && types.Identical(nonNilRaw(got), nonNilRaw(wp.Elem())) {
+			return true
+		}
+	}
+	return false
 }
 
 // typeOfSpec gives the Go type of a spec expression, which is what decides
@@ -225,6 +315,9 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 	case *ast.ParenExpr:
 		return s.typeOfSpec(x.X)
 	case *ast.SelectorExpr:
+		if _, v := s.importedVar(x); v != nil {
+			return v.Type()
+		}
 		base := s.typeOfSpec(x.X)
 		if base == nil {
 			return nil
@@ -251,8 +344,13 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 				return rt
 			}
 			return lt
+		case "==", "!=", "<", "<=", ">", ">=", "&&", "||":
+			return types.Typ[types.Bool]
 		}
 	case *ast.UnaryExpr:
+		if x.Op == token.NOT {
+			return types.Typ[types.Bool]
+		}
 		return s.typeOfSpec(x.X)
 	case *ast.StarExpr:
 		if ptr, ok := nonNilType(s.typeOfSpec(x.X)).(*types.Pointer); ok {
@@ -300,6 +398,19 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 		if fn, ok := x.Fun.(*ast.Ident); ok && fn.Name == "__quant__" && len(x.Args) == 1 {
 			return types.Typ[types.Bool]
 		}
+		if fn, ok := x.Fun.(*ast.Ident); ok && !s.t.declared[fn.Name] {
+			switch fn.Name {
+			case "implies", "has", "owned", "same", "strLtIrreflF", "strLtTransF", "strLtTotalF":
+				return types.Typ[types.Bool]
+			case "ite":
+				if len(x.Args) == 3 {
+					if lt := s.typeOfSpec(x.Args[1]); lt != nil {
+						return lt
+					}
+					return s.typeOfSpec(x.Args[2])
+				}
+			}
+		}
 		// len and cap are int, so C of nopanic if wraps len(s) + k like the VM.
 		if fn, ok := x.Fun.(*ast.Ident); ok && (fn.Name == "len" || fn.Name == "cap") && len(x.Args) == 1 && s.builtinName(fn.Name) {
 			return types.Typ[types.Int]
@@ -313,8 +424,13 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 			}
 		}
 		// A ghost function declared in a /*@ ... @*/ block: its result type
-		// is not in go/types, so the block records it.
+		// is not in go/types, so the block records it. A predicate of the same
+		// name (e.g. raw `predicate originCaller()` shadowing std/realm) is an
+		// assertion, not a typed value.
 		if fn, ok := x.Fun.(*ast.Ident); ok {
+			if s.t.preds[ident(fn.Name)] {
+				return nil
+			}
 			if rt, known := s.t.ghostResult[fn.Name]; known {
 				return rt
 			}
@@ -371,6 +487,24 @@ func (s *specTrans) selector(x *ast.SelectorExpr) string {
 	span := noSpan
 	if s.fd != nil {
 		span = s.fd.GetSpan()
+	}
+	if name, v := s.importedVar(x); v != nil {
+		if s.t.extern[name] == "" && !s.t.declared[name] {
+			typ := s.t.viperOf(v.Type())
+			if typ == "" {
+				typ = "Ref"
+			}
+			s.t.declared[name] = true
+			pkgName := ""
+			if id, ok := x.X.(*ast.Ident); ok {
+				pkgName = id.Name
+			}
+			s.t.extern[name] = fmt.Sprintf(
+				"// %s.%s, declared in another package: any value of its type\nfunction %s(): %s\n",
+				pkgName, x.Sel.Name, name, typ)
+			s.t.externOrder = append(s.t.externOrder, name)
+		}
+		return name + "()"
 	}
 	base := s.typeOfSpec(x.X)
 	if base == nil {
@@ -468,22 +602,126 @@ func (s *specTrans) hasField(typ types.Type, name string) bool {
 	return false
 }
 
+// exprHasResource reports whether e contains a Viper permission/resource
+// assertion (acc/owns/reads/predicate call outside unfolding/perm), which
+// Viper rejects inside pure boolean operators (||, !, ==, !=, ==> LHS, ite cond).
+func (s *specTrans) exprHasResource(e ast.Expr) bool {
+	if e == nil {
+		return false
+	}
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return s.exprHasResource(x.X)
+	case *ast.UnaryExpr:
+		return s.exprHasResource(x.X)
+	case *ast.BinaryExpr:
+		return s.exprHasResource(x.X) || s.exprHasResource(x.Y)
+	case *ast.CallExpr:
+		if id, ok := x.Fun.(*ast.Ident); ok {
+			switch id.Name {
+			case "perm":
+				return false
+			case "unfolding":
+				if len(x.Args) == 2 {
+					return s.exprHasResource(x.Args[1])
+				}
+				return false
+			case "acc", "accAll", "owns", "reads", "ownsAll", "readsAll", "validTree", "readTree", "ClosureEnv":
+				return true
+			case "implies":
+				if len(x.Args) == 2 {
+					return s.exprHasResource(x.Args[0]) || s.exprHasResource(x.Args[1])
+				}
+			case "ite":
+				if len(x.Args) == 3 {
+					return s.exprHasResource(x.Args[0]) || s.exprHasResource(x.Args[1]) || s.exprHasResource(x.Args[2])
+				}
+			case "old":
+				if len(x.Args) == 1 {
+					return s.exprHasResource(x.Args[0])
+				}
+			default:
+				if s.t.preds[id.Name] || s.t.preds[ident(id.Name)] {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func (s *specTrans) unary(x *ast.UnaryExpr) string {
 	switch x.Op.String() {
 	case "!":
-		return "!(" + s.expr(x.X) + ")"
+		if s.exprHasResource(x.X) {
+			return s.fail("permission or predicate assertion is not allowed inside unary !")
+		}
+		out := s.expr(x.X)
+		if sv := s.knownSort(x.X); sv != "" && sv != "Bool" {
+			return s.fail("type mismatch in specification: unary ! expects Bool, got %s", sv)
+		}
+		return "!(" + out + ")"
 	case "-":
-		return s.wrapped(x.X, "-("+s.expr(x.X)+")")
+		out := s.expr(x.X)
+		sv := s.knownSort(x.X)
+		if sv != "" && sv != "Int" && sv != "Flt" {
+			return s.fail("type mismatch in specification: unary - expects numeric operand, got %s", sv)
+		}
+		if sv == "Flt" || isFloaty(s.typeOfSpec(x.X)) {
+			return fmt.Sprintf("fNeg(%s)", out)
+		}
+		return s.wrapped(x.X, "-("+out+")")
 	}
 	return s.fail("unary %s is not in the ghost language", x.Op)
+}
+
+// coerceToFloat converts an untyped integer operand (e.g. `1`, `-1`, `const N`)
+// participating in a floating-point spec expression into a Viper Flt term,
+// matching translate.go's floatConst / fRound32 encoding.
+func (s *specTrans) coerceToFloat(e ast.Expr, rendered, sv string, typ types.Type, f32 bool) string {
+	if sv == "Flt" || isFloaty(typ) {
+		return rendered
+	}
+	if lit, ok := e.(*ast.BasicLit); ok && lit.Kind == token.INT {
+		clean := strings.ReplaceAll(lit.Value, "_", "")
+		if bi, ok := new(big.Int).SetString(clean, 0); ok {
+			fv, _ := new(big.Float).SetInt(bi).Float64()
+			name := s.t.floatConst(strconv.FormatFloat(fv, 'g', -1, 64))
+			if f32 {
+				return "fRound32(" + name + ")"
+			}
+			return name
+		}
+	}
+	if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.SUB {
+		inner := s.coerceToFloat(u.X, s.expr(u.X), s.knownSort(u.X), s.typeOfSpec(u.X), f32)
+		return fmt.Sprintf("fNeg(%s)", inner)
+	}
+	if p, ok := e.(*ast.ParenExpr); ok {
+		return s.coerceToFloat(p.X, rendered, sv, typ, f32)
+	}
+	res := fmt.Sprintf("fFromInt(%s)", rendered)
+	if f32 {
+		return "fRound32(" + res + ")"
+	}
+	return res
 }
 
 func (s *specTrans) binary(x *ast.BinaryExpr) string {
 	op := x.Op.String()
 	// Short-circuit: the right side's tests are owed only where it is read.
 	if op == "&&" || op == "||" {
+		if op == "||" && (s.exprHasResource(x.X) || s.exprHasResource(x.Y)) {
+			return s.fail("permission or predicate assertion is not allowed inside || (use ==> or ite instead)")
+		}
 		left, dl := s.sub(x.X)
 		right, dr := s.sub(x.Y)
+		if ls := s.knownSort(x.X); ls != "" && ls != "Bool" {
+			return s.fail("type mismatch in specification: operator %s expects Bool, got %s", op, ls)
+		}
+		if rs := s.knownSort(x.Y); rs != "" && rs != "Bool" {
+			return s.fail("type mismatch in specification: operator %s expects Bool, got %s", op, rs)
+		}
 		s.owe(dl)
 		if dr != "" {
 			if op == "&&" && strings.Contains(left, "acc(") {
@@ -496,16 +734,54 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 		}
 		return fmt.Sprintf("%s %s %s", left, op, right)
 	}
+	if (op == "==" || op == "!=") && (s.exprHasResource(x.X) || s.exprHasResource(x.Y)) {
+		return s.fail("permission or predicate assertion is not allowed inside %s", op)
+	}
 	left, right := s.expr(x.X), s.expr(x.Y)
+	lt, rt := s.typeOfSpec(x.X), s.typeOfSpec(x.Y)
+	ls, rs := s.knownSort(x.X), s.knownSort(x.Y)
+	strOp := s.isStringOperand(x.X) || s.isStringOperand(x.Y)
+	fltOp := isFloaty(lt) || isFloaty(rt)
+	if fltOp && op != "&&" && op != "||" && op != "%" {
+		okF := func(sv string, typ types.Type) bool {
+			return sv == "" || sv == "Flt" || (sv == "Int" && isUntyped(typ))
+		}
+		if !okF(ls, lt) || !okF(rs, rt) {
+			return s.fail("type mismatch in specification: float operator %s expects numeric operands, got %s and %s", op, ls, rs)
+		}
+		f32 := isFloat32Type(lt) || isFloat32Type(rt)
+		left = s.coerceToFloat(x.X, left, ls, lt, f32)
+		right = s.coerceToFloat(x.Y, right, rs, rt, f32)
+	}
+	switch op {
+	case "+", "-", "*", "/", "%", "<", "<=", ">", ">=":
+		if strOp && (op == "+" || op == "<" || op == "<=" || op == ">" || op == ">=") {
+			if (ls != "" && ls != "Seq[Int]") || (rs != "" && rs != "Seq[Int]") {
+				return s.fail("type mismatch in specification: string operator %s expects string operands, got %s and %s", op, ls, rs)
+			}
+		} else if fltOp && op != "%" {
+			// Already type-checked and coerced above.
+		} else {
+			if ls != "" && ls != "Int" {
+				return s.fail("type mismatch in specification: operator %s expects Int, got %s", op, ls)
+			}
+			if rs != "" && rs != "Int" {
+				return s.fail("type mismatch in specification: operator %s expects Int, got %s", op, rs)
+			}
+		}
+	}
 	switch op {
 	case "&&", "||", "+", "-", "*", "==", "!=", "<=", ">=", "<", ">":
-		if s.t.specWrap && (op == "+" || op == "-" || op == "*") && !s.isStringOperand(x.X) && !s.isStringOperand(x.Y) &&
-			!isFloaty(s.typeOfSpec(x.X)) && !isFloaty(s.typeOfSpec(x.Y)) {
+		if s.t.specWrap && (op == "+" || op == "-" || op == "*") && !strOp && !fltOp {
 			return s.wrapped(x, fmt.Sprintf("(%s %s %s)", left, op, right))
 		}
 	case "/":
-		if isFloaty(s.typeOfSpec(x.X)) || isFloaty(s.typeOfSpec(x.Y)) {
-			return fmt.Sprintf("fDiv(%s, %s)", left, right)
+		if fltOp {
+			v := fmt.Sprintf("fDiv(%s, %s)", left, right)
+			if isFloat32Type(lt) || isFloat32Type(rt) {
+				return "fRound32(" + v + ")"
+			}
+			return v
 		}
 		if s.t.specWrap {
 			// MinInt / -1 wraps on the VM, as the body's division does.
@@ -521,11 +797,20 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 	}
 	// A float is an uninterpreted value, so an operator on one is the
 	// domain's function -- Viper would otherwise read `+` on it as
-	// permission arithmetic. Equality is Viper's own and means what it says.
-	if isFloaty(s.typeOfSpec(x.X)) || isFloaty(s.typeOfSpec(x.Y)) {
+	// permission arithmetic. Equality uses fEq (no reflexivity axiom, NaN != NaN).
+	if fltOp {
+		f32 := isFloat32Type(lt) || isFloat32Type(rt)
+		round := func(v string) string {
+			if f32 {
+				return "fRound32(" + v + ")"
+			}
+			return v
+		}
 		switch op {
-		case "==", "!=":
-			return fmt.Sprintf("%s %s %s", left, op, right)
+		case "==":
+			return fmt.Sprintf("fEq(%s, %s)", left, right)
+		case "!=":
+			return fmt.Sprintf("!fEq(%s, %s)", left, right)
 		case "<":
 			return fmt.Sprintf("fLt(%s, %s)", left, right)
 		case ">":
@@ -535,13 +820,81 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 		case ">=":
 			return fmt.Sprintf("fLe(%s, %s)", right, left)
 		case "+":
-			return fmt.Sprintf("fAdd(%s, %s)", left, right)
+			return round(fmt.Sprintf("fAdd(%s, %s)", left, right))
 		case "-":
-			return fmt.Sprintf("fSub(%s, %s)", left, right)
+			return round(fmt.Sprintf("fSub(%s, %s)", left, right))
 		case "*":
-			return fmt.Sprintf("fMul(%s, %s)", left, right)
+			return round(fmt.Sprintf("fMul(%s, %s)", left, right))
 		}
 		return s.fail("operator %s on a float is not in the ghost language", op)
+	}
+	// A struct or array holding a float or blank `_` field expands via floatEq
+	// (matching code translation in translate.go so specs and code agree).
+	// Interface equality/inequality in specs always matches Gno runtime ==
+	// via ifaceEq / ifaceRefEq so non-reflexive NaN (`a != a`) and blank-field
+	// structs agree between code and specification even when the package itself
+	// mentions no local float type.
+	if op == "==" || op == "!=" {
+		lt, rt := s.typeOfSpec(x.X), s.typeOfSpec(x.Y)
+		lNil := false
+		if id, ok := x.X.(*ast.Ident); ok && id.Name == "nil" {
+			lNil = true
+		}
+		rNil := false
+		if id, ok := x.Y.(*ast.Ident); ok && id.Name == "nil" {
+			rNil = true
+		}
+		if rNil && !lNil && ls != "" && ls != "Ref" {
+			return s.fail("type mismatch in specification: cannot compare %s with nil", ls)
+		}
+		if lNil && !rNil && rs != "" && rs != "Ref" {
+			return s.fail("type mismatch in specification: cannot compare nil with %s", rs)
+		}
+		if lt != nil && rt != nil && !lNil && !rNil && !isUntypedNil(lt) && !isUntypedNil(rt) {
+			li, ri := types.IsInterface(nonNil(lt)), types.IsInterface(nonNil(rt))
+			if li && !ri {
+				right = s.t.box(right, rt)
+			} else if ri && !li {
+				left = s.t.box(left, lt)
+			}
+			if li || ri {
+				var sp gnolang.Span
+				if s.fd != nil {
+					sp = s.fd.GetSpan()
+				}
+				if eq, handled := s.t.ifaceEq(lt, rt, left, right, sp); handled {
+					if op == "!=" {
+						return "!(" + eq + ")"
+					}
+					return eq
+				}
+			}
+			// Reject obvious Viper sort mismatches between two non-interface concrete
+			// types (e.g. `res0 == "hello"` on an int result) before emitting Viper.
+			if !li && !ri {
+				if lv, rv := s.viperSortOfSpec(x.X, lt), s.viperSortOfSpec(x.Y, rt); lv != "" && rv != "" && lv != rv {
+					return s.fail("type mismatch in specification: cannot compare %s (%s) with %s (%s)", lt, lv, rt, rv)
+				}
+			}
+		}
+		if (s.t.eqValue(lt) || s.t.eqValue(rt)) && lt != nil && rt != nil &&
+			!types.IsInterface(lt) && !types.IsInterface(rt) {
+			typ := lt
+			if !s.t.eqValue(typ) {
+				typ = rt
+			}
+			var sp gnolang.Span
+			if s.fd != nil {
+				sp = s.fd.GetSpan()
+			}
+			if eq, ok := s.t.floatEq(typ, left, right, sp); ok {
+				if op == "!=" {
+					return "!(" + eq + ")"
+				}
+				return eq
+			}
+			return s.fail("equality on a type holding a float or a blank field is unsupported: fEq cannot encode this shape")
+		}
 	}
 	// Comparing strings means comparing byte sequences, and Viper has no
 	// ordering on those: the prelude defines one. Joining them is ++, not
@@ -558,6 +911,32 @@ func (s *specTrans) binary(x *ast.BinaryExpr) string {
 			return fmt.Sprintf("!strLt(%s, %s)", right, left)
 		case ">=":
 			return fmt.Sprintf("!strLt(%s, %s)", left, right)
+		}
+	}
+	// A slice compared against nil in a contract uses isNilSlice so zero
+	// slice headers (`var s []T`, `[]T(nil)`, zero struct fields) compare == nil.
+	if op == "==" || op == "!=" {
+		lNil := false
+		if id, ok := x.X.(*ast.Ident); ok && id.Name == "nil" {
+			lNil = true
+		}
+		rNil := false
+		if id, ok := x.Y.(*ast.Ident); ok && id.Name == "nil" {
+			rNil = true
+		}
+		if rNil && isSliceType(s.typeOfSpec(x.X)) {
+			s.t.nilSliceHelper()
+			if op == "!=" {
+				return fmt.Sprintf("!isNilSlice(%s)", left)
+			}
+			return fmt.Sprintf("isNilSlice(%s)", left)
+		}
+		if lNil && isSliceType(s.typeOfSpec(x.Y)) {
+			s.t.nilSliceHelper()
+			if op == "!=" {
+				return fmt.Sprintf("!isNilSlice(%s)", right)
+			}
+			return fmt.Sprintf("isNilSlice(%s)", right)
 		}
 	}
 	return fmt.Sprintf("%s %s %s", left, op, right)
@@ -768,11 +1147,17 @@ func (s *specTrans) compositeLit(x *ast.CompositeLit) string {
 			if at < 0 {
 				return s.fail("a composite literal of `%s` in a specification: it has no field `%s`", exprText(x.Type), id.Name)
 			}
+			if ft := s.typeOfSpec(kv.Value); ft != nil && fields[at].goTyp != nil && !specTypesCompatible(s.t, ft, fields[at].goTyp) {
+				return s.fail("a composite literal of `%s`: field `%s` has type %s, expected %s", exprText(x.Type), id.Name, s.t.viperOf(ft), s.t.viperOf(fields[at].goTyp))
+			}
 			vals[at], done[at] = s.expr(kv.Value), true
 			continue
 		}
 		if i >= len(fields) {
 			return s.fail("a composite literal of `%s` in a specification: more values than fields", exprText(x.Type))
+		}
+		if ft := s.typeOfSpec(el); ft != nil && fields[i].goTyp != nil && !specTypesCompatible(s.t, ft, fields[i].goTyp) {
+			return s.fail("a composite literal of `%s`: field `%s` has type %s, expected %s", exprText(x.Type), fields[i].name, s.t.viperOf(ft), s.t.viperOf(fields[i].goTyp))
 		}
 		vals[i], done[i] = s.expr(el), true
 	}
@@ -798,6 +1183,23 @@ func (s *specTrans) importedFunc(sel *ast.SelectorExpr) (string, *types.Func) {
 		if imp.Name() == pkg.Name {
 			f, _ := imp.Scope().Lookup(sel.Sel.Name).(*types.Func)
 			return ident(pkg.Name + "_" + sel.Sel.Name), f
+		}
+	}
+	return "", nil
+}
+
+// importedVar resolves pkg.V, pkg an import rather than a name in scope, to
+// the Viper function name the body translator emits for an imported variable.
+func (s *specTrans) importedVar(sel *ast.SelectorExpr) (string, *types.Var) {
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok || s.sc.names[pkg.Name] != nil || s.t.ti == nil || s.t.ti.pkg == nil {
+		return "", nil
+	}
+	for _, imp := range s.t.ti.pkg.Imports() {
+		if imp.Name() == pkg.Name {
+			if v, ok := imp.Scope().Lookup(sel.Sel.Name).(*types.Var); ok {
+				return ident(pkg.Name + "_" + sel.Sel.Name), v
+			}
 		}
 	}
 	return "", nil
@@ -852,7 +1254,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if recv == nil {
 			return s.fail("cannot tell what `%s` is", exprText(sel.X))
 		}
-		if s.t.frameMode() && isRealmType(recv) {
+		if s.t.frameMode() && (isRealmType(recv) || isRuntimeRealmType(recv)) {
 			if out := s.realmFrameCall(sel.Sel.Name, s.expr(sel.X)); out != "" {
 				return out
 			}
@@ -885,12 +1287,14 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		// A promoted method's receiver is the embedded field. Naming the
 		// method after the type that declares it but passing the struct
 		// that embeds it states the contract about the wrong object.
+		projectedToADT := false
 		if path := embedFields(recv, idx); len(path) > 0 {
-			projected, _, _, ok := s.t.projectEmbedded(base, recv, s.t.viperOf(recv), path)
+			projected, _, penc, ok := s.t.projectEmbedded(base, recv, s.t.viperOf(recv), path)
 			if !ok {
 				return s.fail("`%s` is promoted through an embedded field this cannot read out", sel.Sel.Name)
 			}
 			base = projected
+			projectedToADT = penc != "Ref"
 		}
 		// A value-map tree has no method a specification may call: Viper
 		// takes a pure function as a term there, so Get reads treeStored
@@ -926,14 +1330,34 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 				return s.fail("`%s` %s, so a specification cannot call it", exprText(x.Fun), why)
 			}
 		}
-		if fn != nil && !isRealmType(recv) && !isRuntimeRealmType(recv) {
+		if isRealmType(recv) || isRuntimeRealmType(recv) {
+			if !s.t.pure[name] && !s.t.pureDecls[name] && !s.t.preds[name] {
+				return s.fail("`%s` has no pure contract (and requires the realm frame model `// PKGPATH:` or `gnomod.toml`), so a specification cannot call it", exprText(x.Fun))
+			}
+		} else if fn != nil {
 			if why := s.t.pureOwnedBy(name, fn); why != "" {
 				return s.fail("`%s` %s, so a specification cannot call it", exprText(x.Fun), why)
 			}
+			if (s.t.isLocalPkg(fn.Pkg()) || s.t.declared[name] || s.bodyCallsSel(sel.Sel.Name)) && !s.t.pure[name] && !s.t.pureDecls[name] && !s.t.preds[name] {
+				return s.fail("`%s` has no pure contract, so a specification cannot call it", exprText(x.Fun))
+			}
+		}
+		if fn != nil && !projectedToADT {
+			if sig, ok := fn.Type().(*types.Signature); ok && sig.Recv() != nil {
+				base = s.coerceValueStruct(sel.X, base, sig.Recv().Type(), exprText(x.Fun))
+			}
 		}
 		args := []string{base}
-		for _, a := range x.Args {
-			args = append(args, s.expr(a))
+		var paramSig *types.Signature
+		if fn != nil {
+			paramSig, _ = fn.Type().(*types.Signature)
+		}
+		for i, a := range x.Args {
+			argText := s.expr(a)
+			if paramSig != nil && i < paramSig.Params().Len() {
+				argText = s.coerceValueStruct(a, argText, paramSig.Params().At(i).Type(), exprText(x.Fun))
+			}
+			args = append(args, argText)
 		}
 		return fmt.Sprintf("%s(%s)", name, strings.Join(args, ", "))
 	}
@@ -1013,6 +1437,42 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		// Since T108, slice write checks stamp the slice header Ref directly
 		// (rlm(s) == ctx), matching every other Ref type.
 		return fmt.Sprintf("rlm(%s) == %s", args[0], s.t.ctxExpr())
+	case "same":
+		// same(a, b): mathematical / representation identity (Viper ==),
+		// valid even for floats (NaN) or opaque `any` values where Gno `==`
+		// is irreflexive or panics on uncomparable dynamic types.
+		if s.t.declared["same"] {
+			break // the package's own function named same
+		}
+		if len(args) != 2 {
+			return s.fail("same takes two arguments")
+		}
+		left, right := args[0], args[1]
+		lt, rt := s.typeOfSpec(x.Args[0]), s.typeOfSpec(x.Args[1])
+		ls, rs := s.knownSort(x.Args[0]), s.knownSort(x.Args[1])
+		lNil := false
+		if id, ok := x.Args[0].(*ast.Ident); ok && id.Name == "nil" {
+			lNil = true
+		}
+		rNil := false
+		if id, ok := x.Args[1].(*ast.Ident); ok && id.Name == "nil" {
+			rNil = true
+		}
+		if lt != nil && rt != nil && !lNil && !rNil && !isUntypedNil(lt) && !isUntypedNil(rt) {
+			li, ri := types.IsInterface(nonNil(lt)), types.IsInterface(nonNil(rt))
+			if li && !ri {
+				right = s.t.box(right, rt)
+			} else if ri && !li {
+				left = s.t.box(left, lt)
+			} else if !li && !ri {
+				if lv, rv := s.viperSortOfSpec(x.Args[0], lt), s.viperSortOfSpec(x.Args[1], rt); lv != "" && rv != "" && lv != rv {
+					return s.fail("type mismatch in specification: same cannot compare %s (%s) with %s (%s)", lt, lv, rt, rv)
+				}
+			}
+		} else if ls != "" && rs != "" && ls != rs {
+			return s.fail("type mismatch in specification: same cannot compare %s with %s", ls, rs)
+		}
+		return fmt.Sprintf("(%s == %s)", left, right)
 	case "implies":
 		if len(args) != 2 {
 			return s.fail("an implication needs both sides")
@@ -1021,6 +1481,18 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	case "old":
 		if len(args) != 1 {
 			return s.fail("old takes one argument")
+		}
+		if s.exprHasResource(x.Args[0]) || hasImpureResource(args[0], s.t.preds) {
+			return s.fail("old(...) cannot wrap permission or predicate assertions")
+		}
+		if !s.inBody && s.sc.inRequires {
+			return s.fail("old(...) is not allowed in preconditions")
+		}
+		if s.sc.inPure {
+			return s.fail("old(...) is not allowed in pure functions")
+		}
+		if s.sc.inPred {
+			return s.fail("old(...) is not allowed in predicate bodies")
 		}
 		return fmt.Sprintf("old(%s)", args[0])
 	case "strLtIrreflF":
@@ -1062,14 +1534,18 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		return s.length(x.Args[0], args[0])
 	case "cap":
 		// a slice's capacity is its header's: what its elements are held up to
-		if typ := s.typeOfSpec(x.Args[0]); len(args) == 1 && typ != nil && !isSequence(x.Args[0]) && isSliceType(typ) {
-			return args[0] + ".slice_cap"
+		if len(args) == 1 {
+			if typ := s.typeOfSpec(x.Args[0]); typ != nil && !isSequence(x.Args[0]) && isSliceType(typ) {
+				return args[0] + ".slice_cap"
+			}
 		}
 		return s.fail("cap takes one slice")
 	case "has":
 		// has(t, key) on a tree is avl/objects' own function, not this one.
-		if typ := s.typeOfSpec(x.Args[0]); len(args) == 2 && typ != nil && isAvlTree(typ) {
-			break
+		if len(args) == 2 {
+			if typ := s.typeOfSpec(x.Args[0]); typ != nil && isAvlTree(typ) {
+				break
+			}
 		}
 		// A map read gives the zero value for a key that is not there, so
 		// "the value is zero" and "the key is missing" are not the same
@@ -1085,7 +1561,11 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if field == "" {
 			return s.fail("a map with this key or value type is not in the ghost language")
 		}
-		k, ok := s.t.blankCanon(typ.Underlying().(*types.Map).Key(), args[1])
+		mapKeyType := typ.Underlying().(*types.Map).Key()
+		if kt := s.typeOfSpec(x.Args[1]); kt != nil && !specTypesCompatible(s.t, kt, mapKeyType) {
+			return s.fail("has: map key has type %s, expected %s", s.t.viperOf(kt), s.t.viperOf(mapKeyType))
+		}
+		k, ok := s.t.blankCanon(mapKeyType, args[1])
 		if !ok {
 			return s.fail("a map key holding a blank field is not in the ghost language here")
 		}
@@ -1157,8 +1637,89 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	if s.t.refusedGhosts[fn.Name] {
 		return s.fail("`%s` is a ghost declaration that could not be translated", fn.Name)
 	}
+	if s.sc != nil && s.sc.pkg != nil {
+		if obj := s.sc.pkg.Scope().Lookup(fn.Name); obj != nil {
+			if fobj, isFunc := obj.(*types.Func); isFunc {
+				vn := ident(fn.Name)
+				if !s.t.pure[vn] && !s.t.pureDecls[vn] && !s.t.preds[vn] && !s.t.ghostNames[fn.Name] && !s.t.pkgGhostNames[fn.Name] {
+					return s.fail("`%s` is not a pure function, so a specification cannot call it", fn.Name)
+				}
+				if sig, ok := fobj.Type().(*types.Signature); ok {
+					for i, a := range x.Args {
+						if i < sig.Params().Len() {
+							args[i] = s.coerceValueStruct(a, args[i], sig.Params().At(i).Type(), fn.Name)
+						}
+					}
+				}
+			}
+		}
+	}
+	if ptypes := s.t.ghostParams[fn.Name]; len(ptypes) == len(x.Args) {
+		for i, arg := range x.Args {
+			if argT := s.typeOfSpec(arg); argT != nil && ptypes[i] != nil && !specTypesCompatible(s.t, argT, ptypes[i]) {
+				return s.fail("argument %d of %s has type %s, expected %s",
+					i+1, fn.Name, s.t.viperOf(argT), s.t.viperOf(ptypes[i]))
+			}
+			if ptypes[i] != nil {
+				args[i] = s.coerceValueStruct(arg, args[i], ptypes[i], fn.Name)
+			}
+		}
+	}
 	s.t.noteSpecCall(ident(fn.Name))
 	return fmt.Sprintf("%s(%s)", ident(fn.Name), strings.Join(args, ", "))
+}
+
+// coerceValueStruct converts or refuses a heap-held Ref struct value (a struct
+// package global, a boxed struct local, a reference-held struct field, or an
+// auto-dereferenced pointer) passed to a pure function/method expecting an ADT
+// value struct. Empty structs reconstruct cleanly as `<adt>_mk()`; non-empty
+// heap-held structs are refused cleanly rather than emitting a Viper `Ref`
+// where an ADT is declared.
+func (s *specTrans) coerceValueStruct(e ast.Expr, rendered string, paramTyp types.Type, callee string) string {
+	if paramTyp == nil || !isStructValue(paramTyp) {
+		return rendered
+	}
+	adt := s.t.adtFor(paramTyp)
+	if adt == "" {
+		return rendered
+	}
+	isHeapRef := false
+	if et := s.typeOfSpec(e); et != nil {
+		if _, isPtr := types.Unalias(et).Underlying().(*types.Pointer); isPtr {
+			isHeapRef = true
+		}
+	}
+	if !isHeapRef {
+		switch x := e.(type) {
+		case *ast.Ident:
+			if s.t.globals[x.Name] == "Ref" {
+				if _, local := s.sc.names[x.Name]; !local {
+					isHeapRef = true
+				}
+			}
+			if !isHeapRef && s.inBody && !s.sc.bound[x.Name] {
+				gnoName := x.Name
+				if gno, ok := s.sc.renamed[x.Name]; ok {
+					gnoName = gno
+				}
+				if _, boxed := s.t.boxedStruct[gnoName]; boxed {
+					isHeapRef = true
+				}
+			}
+		case *ast.SelectorExpr:
+			if s.refStructOf(x) != "" {
+				isHeapRef = true
+			}
+		}
+	}
+	if !isHeapRef {
+		return rendered
+	}
+	if st, ok := types.Unalias(paramTyp).Underlying().(*types.Struct); ok && st.NumFields() == 0 {
+		s.t.heapOrAdt(paramTyp)
+		return adt + "_mk()"
+	}
+	return s.fail("passing heap-held struct `%s` by value to `%s` in a specification is unsupported", exprText(e), callee)
 }
 
 // realmWordBound reports whether the program binds name in this scope: a
@@ -1323,7 +1884,21 @@ func (s *specTrans) access(x *ast.CallExpr, args []string) string {
 	case *ast.SelectorExpr:
 		return s.accessSelector(arg, args[0], perm, true)
 	case *ast.CallExpr:
-		// acc(P(x)): permission to a ghost predicate.
+		// acc(P(x)): permission to a ghost predicate (or glob_X() field).
+		if !strings.HasPrefix(args[0], "globals().glob_") {
+			head := args[0]
+			if i := strings.IndexByte(head, '('); i > 0 {
+				head = strings.TrimSpace(head[:i])
+			} else {
+				return s.fail("acc(%s) requires a predicate or heap location", types.ExprString(arg))
+			}
+			if s.t.pure[head] {
+				return s.fail("acc(%s) requires a predicate, not pure function %s", types.ExprString(arg), head)
+			}
+			if !s.sc.inPred && !s.sc.inAssume && head != "ClosureEnv" && !s.t.preds[head] {
+				return s.fail("acc(%s) requires a declared predicate, not %s", types.ExprString(arg), head)
+			}
+		}
 	case *ast.IndexExpr:
 		// acc(s[i]): permission to one element of a slice.
 		loc := s.element(arg)
@@ -1477,8 +2052,9 @@ func (s *specTrans) structFieldsAccess(arg *ast.StarExpr, baseText string, elem 
 	if inner, ok := arg.X.(*ast.SelectorExpr); ok {
 		terms = append(terms, s.framingTerms(inner, perm)...)
 	}
-	for _, sf := range s.t.fields[sname] {
-		if sf.name == "_" {
+	st, _ := nonNil(elem).(*types.Struct)
+	for i, sf := range s.t.fields[sname] {
+		if sf.name == "_" || (st != nil && i < st.NumFields() && st.Field(i).Name() == "_") {
 			terms = append(terms, accTerm(baseText+"."+sname+"_"+sf.name, perm))
 			continue
 		}
@@ -1557,22 +2133,41 @@ func nonNilType(typ types.Type) types.Type {
 // Viper's own; a slice element lives behind a heap location, which v1 of the
 // ghost language does not say yet.
 func (s *specTrans) index(x *ast.IndexExpr) string {
+	checkIntIndex := func() bool {
+		if it := s.typeOfSpec(x.Index); it != nil && !specTypesCompatible(s.t, it, types.Typ[types.Int]) {
+			s.fail("index expression must be an integer, got %s", it.String())
+			return false
+		}
+		return true
+	}
 	if id, ok := x.X.(*ast.Ident); ok && s.inBody {
 		if _, boxed := s.t.boxedArr[id.Name]; boxed {
+			if !checkIntIndex() {
+				return ""
+			}
 			return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index)) // its view
 		}
 	}
 	if isSequence(x.X) {
+		if !checkIntIndex() {
+			return ""
+		}
 		return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index))
 	}
 	base := s.typeOfSpec(x.X)
 	if isStringy(base) {
+		if !checkIntIndex() {
+			return ""
+		}
 		return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index))
 	}
 	// An array field the package slices has its elements where a slice's
 	// are, so it is indexed the same way -- before the plain-array case,
 	// which Go's type still says this is.
 	if _, heap := s.heapArrayOf(x.X); heap {
+		if !checkIntIndex() {
+			return ""
+		}
 		if loc := s.element(x); loc != "" {
 			if s.inTrigger {
 				return loc
@@ -1582,6 +2177,9 @@ func (s *specTrans) index(x *ast.IndexExpr) string {
 	}
 	if base != nil {
 		if _, ok := base.Underlying().(*types.Array); ok {
+			if !checkIntIndex() {
+				return ""
+			}
 			return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index))
 		}
 	}
@@ -1589,16 +2187,23 @@ func (s *specTrans) index(x *ast.IndexExpr) string {
 	// says the same thing the code does rather than assuming the key.
 	if isMapType(base) {
 		field := s.t.mapField(base)
-		zero := s.t.zeroFor(s.t.viperOf(base.Underlying().(*types.Map).Elem()))
+		zero := s.t.zeroOfType(base.Underlying().(*types.Map).Elem())
 		if field == "" || zero == "" {
 			return s.fail("a map with this key or value type is not in the ghost language")
 		}
+		mapKeyType := base.Underlying().(*types.Map).Key()
+		if kt := s.typeOfSpec(x.Index); kt != nil && !specTypesCompatible(s.t, kt, mapKeyType) {
+			return s.fail("map index key has type %s, expected %s", s.t.viperOf(kt), s.t.viperOf(mapKeyType))
+		}
 		m, k := s.expr(x.X), s.expr(x.Index)
-		k, ok := s.t.blankCanon(base.Underlying().(*types.Map).Key(), k)
+		k, ok := s.t.blankCanon(mapKeyType, k)
 		if !ok {
 			return s.fail("a map key holding a blank field is not in the ghost language here")
 		}
 		return fmt.Sprintf("(%s in domain(%s.%s) ? %s.%s[%s] : %s)", k, m, field, m, field, k, zero)
+	}
+	if !checkIntIndex() {
+		return ""
 	}
 	if loc := s.element(x); loc != "" {
 		if s.inTrigger {
@@ -1757,7 +2362,13 @@ func (s *specTrans) length(arg ast.Expr, text string) string {
 			return fmt.Sprintf("|%s.%s|", text, field)
 		}
 	}
-	return fmt.Sprintf("|%s|", text)
+	if isStringy(typ) {
+		return fmt.Sprintf("|%s|", text)
+	}
+	if _, ok := typ.Underlying().(*types.Array); ok {
+		return fmt.Sprintf("|%s|", text)
+	}
+	return s.fail("len takes a string, slice, array, or map, not %s", typ.String())
 }
 
 // exprText renders a spec expression back for an error message.
@@ -1799,8 +2410,17 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 	}
 	switch {
 	case name == "implies" && len(args) == 2:
+		if s.exprHasResource(args[0]) {
+			return s.fail("permission or predicate assertion is not allowed on the left side of ==>")
+		}
 		a, da := s.sub(args[0])
 		b, db := s.sub(args[1])
+		if ls := s.knownSort(args[0]); ls != "" && ls != "Bool" {
+			return s.fail("type mismatch in specification: implication LHS expects Bool, got %s", ls)
+		}
+		if rs := s.knownSort(args[1]); rs != "" && rs != "Bool" {
+			return s.fail("type mismatch in specification: implication RHS expects Bool, got %s", rs)
+		}
 		s.owe(da)
 		if db != "" {
 			s.owe(fmt.Sprintf("(%s ==> %s)", a, db))
@@ -1818,6 +2438,9 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		return s.text(inner)
 	case name == "unfolding" && len(args) == 2:
 		p, dp := s.sub(args[0])
+		if s.err == "" && !s.t.validPredApp(p) {
+			return s.fail("unfolding target must be a predicate application, got `%s`", exprText(args[0]))
+		}
 		s.owe(dp)
 		b, db := s.sub(args[1])
 		if db != "" {
@@ -1825,26 +2448,51 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 		}
 		return fmt.Sprintf("(unfolding %s in %s)", p, b)
 	case name == "oldAt" && len(args) == 2:
+		if !s.inBody {
+			return s.fail("old[L](e) is only allowed inside a function body, not in a contract clause")
+		}
 		lit, ok := args[0].(*ast.BasicLit)
 		if !ok {
 			return s.fail("old[L](e) needs a label name")
 		}
-		l, _ := strconv.Unquote(lit.Value)
+		l, err := strconv.Unquote(lit.Value)
+		if err != nil || !token.IsIdentifier(l) {
+			return s.fail("old[L](e) needs a valid identifier label name")
+		}
+		vl := ident(l)
 		a, da := s.sub(args[1])
 		if da != "" {
-			s.owe(fmt.Sprintf("old[%s](%s)", l, da))
+			s.owe(fmt.Sprintf("old[%s](%s)", vl, da))
 		}
-		return fmt.Sprintf("old[%s](%s)", l, a)
+		return fmt.Sprintf("old[%s](%s)", vl, a)
 	case name == "old" && len(args) == 1:
+		if !s.inBody && s.sc.inRequires {
+			return s.fail("old(...) is not allowed in preconditions")
+		}
+		if s.sc.inPure {
+			return s.fail("old(...) is not allowed in pure functions")
+		}
+		if s.sc.inPred {
+			return s.fail("old(...) is not allowed in predicate bodies")
+		}
 		a, da := s.sub(args[0])
 		if da != "" {
 			s.owe(fmt.Sprintf("old(%s)", da))
 		}
 		return fmt.Sprintf("old(%s)", a)
 	case name == "ite" && len(args) == 3:
+		if s.exprHasResource(args[0]) {
+			return s.fail("permission or predicate assertion is not allowed as the condition of ite")
+		}
 		c, dc := s.sub(args[0])
 		a, da := s.sub(args[1])
 		b, db := s.sub(args[2])
+		if cs := s.knownSort(args[0]); cs != "" && cs != "Bool" {
+			return s.fail("type mismatch in specification: ite condition expects Bool, got %s", cs)
+		}
+		if ls, rs := s.knownSort(args[1]), s.knownSort(args[2]); ls != "" && rs != "" && ls != rs {
+			return s.fail("type mismatch in specification: ite branches have incompatible types %s and %s", ls, rs)
+		}
 		s.owe(dc)
 		if da != "" || db != "" {
 			s.owe(fmt.Sprintf("(%s ? %s : %s)", c, orTrue(da), orTrue(db)))
@@ -1854,6 +2502,27 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 	return ""
 }
 
+// bodyCallsSel reports whether the enclosing function's body calls a method
+// named sel (so a method stub will be emitted for it even if not yet declared).
+func (s *specTrans) bodyCallsSel(sel string) bool {
+	if s.fd == nil || len(s.fd.Body) == 0 {
+		return false
+	}
+	found := false
+	s.t.eachNode(gnolang.Body(s.fd.Body), func(_ []gnolang.Node, n gnolang.Node) {
+		if found {
+			return
+		}
+		if ce, ok := n.(*gnolang.CallExpr); ok {
+			if se, ok := ce.Func.(*gnolang.SelectorExpr); ok && string(se.Sel) == sel {
+				found = true
+			}
+		}
+	})
+	return found
+}
+
+// orTrue returns "true" when def is empty.
 func orTrue(def string) string {
 	if def == "" {
 		return "true"
@@ -1958,6 +2627,66 @@ func (s *specTrans) refStructOf(sel *ast.SelectorExpr) string {
 		return ""
 	}
 	return s.t.refStruct[owner+"_"+sel.Sel.Name]
+}
+
+// knownSort returns the Viper sort of spec expression e when determinable
+// (including `nil` -> "Ref"), or "" when e is an untyped ghost/permission form.
+func (s *specTrans) knownSort(e ast.Expr) string {
+	e = ast.Unparen(e)
+	if id, ok := e.(*ast.Ident); ok && id.Name == "nil" {
+		return "Ref"
+	}
+	typ := s.typeOfSpec(e)
+	if typ == nil {
+		return ""
+	}
+	return s.viperSortOfSpec(e, typ)
+}
+
+// viperSortOfSpec returns the emitted Viper sort of spec expression e whose
+// Go type is typ, accounting for struct values held on the heap as Ref
+// (addressed fields, struct globals, boxed locals).
+func (s *specTrans) viperSortOfSpec(e ast.Expr, typ types.Type) string {
+	for {
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+			continue
+		case *ast.CallExpr:
+			if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "old" || id.Name == "oldAt") && len(x.Args) > 0 {
+				e = x.Args[0]
+				continue
+			}
+		}
+		break
+	}
+	if sel, ok := e.(*ast.SelectorExpr); ok {
+		if s.refStructOf(sel) != "" {
+			return "Ref"
+		}
+		if base := s.typeOfSpec(sel.X); base != nil {
+			if m := s.t.objModelAt(base); m != nil && m.opaque {
+				return ""
+			}
+		}
+	}
+	if id, ok := e.(*ast.Ident); ok && isStructValue(typ) {
+		if s.t.globals[id.Name] == "Ref" {
+			if _, local := s.sc.names[id.Name]; !local {
+				return "Ref"
+			}
+		}
+		if s.inBody && !s.sc.bound[id.Name] {
+			gnoName := id.Name
+			if gno, ok := s.sc.renamed[id.Name]; ok {
+				gnoName = gno
+			}
+			if _, boxed := s.t.boxedStruct[gnoName]; boxed {
+				return "Ref"
+			}
+		}
+	}
+	return s.t.viperOf(typ)
 }
 
 // cellOf names the cell a selector's value sits in, mirroring the code
@@ -2116,6 +2845,8 @@ func triggerlessCall(x *ast.CallExpr) bool {
 	switch id.Name {
 	case "implies", "len", "cap", "acc", "accAll", "old", "oldAt", "view", "perm", "unfolding", "__quant__":
 		return true
+	case "same":
+		return len(x.Args) == 2
 	}
 	return false
 }

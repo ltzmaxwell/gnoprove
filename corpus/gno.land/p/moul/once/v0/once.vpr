@@ -292,6 +292,11 @@ predicate ClosureEnv(fval: Ref) {
   true
 }
 
+// ---- declared outside this package ----
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
+
 method Once_Do(o: Ref, fn: Ref)
   requires ClosureEnv(fn)
   requires acc(o.Once_done)
@@ -299,12 +304,21 @@ method Once_Do(o: Ref, fn: Ref)
   ensures acc(o.Once_done) && o.Once_done
 {
   var opq_d1: Bool
+  var held0: Perm
+  var held1: Perm
   opq_d1 := false
   if (o.Once_done) {
     goto ret_end
   }
   opq_d1 := true
   Work_call(fn)
+  slot_reentry()
+  held0 := perm(o.Once_done)
+  exhale acc(o.Once_done, held0) // a call through an interface can re-enter and change this
+  inhale acc(o.Once_done, held0)
+  held1 := perm(o.Once_paniced)
+  exhale acc(o.Once_paniced, held1) // a call through an interface can re-enter and change this
+  inhale acc(o.Once_paniced, held1)
   label ret_end
   // deferred from line 28
   if (opq_d1) {

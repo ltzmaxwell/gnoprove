@@ -19,10 +19,12 @@ func sameAsItself(p *P) bool { return p.w == p.w }
 // @ ensures  acc(p.w) && res0
 func sameOrNaN(p *P) bool { return p.w == p.w || p.w != p.w }
 
+// @ requires x == x
 // @ ensures res0 == x
 func pass(x float64) float64 { return x }
 
 // Arithmetic is a function of its arguments and nothing more.
+// @ requires (a + b) == (a + b)
 // @ ensures res0 == a + b
 func add(a float64, b float64) float64 { return a + b }
 

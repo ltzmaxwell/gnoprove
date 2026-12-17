@@ -221,7 +221,20 @@ func methodName(recv, method string) string {
 	if recv == "" {
 		return ident(method)
 	}
-	return recv + "_" + ident(method)
+	return mangleNonASCII(recv) + "_" + ident(method)
+}
+
+// structFieldName mangles non-ASCII field names and numbers duplicate blank
+// `_` fields (`_`, `_1`, `_2`, ...) so Viper never sees duplicate field names.
+func structFieldName(name string, blankCount *int) string {
+	if name == "_" {
+		*blankCount++
+		if *blankCount > 1 {
+			return fmt.Sprintf("_%d", *blankCount-1)
+		}
+		return "_"
+	}
+	return mangleNonASCII(name)
 }
 
 func (t *translator) structKeyOf(typ types.Type) string {
@@ -329,15 +342,17 @@ func (t *translator) adtFor(typ types.Type) string {
 	t.structType[key] = typ
 
 	var parts []string
+	blankCount := 0
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
+		fname := structFieldName(f.Name(), &blankCount)
 		ft := t.viperOf(f.Type())
 		if ft == "" {
 			ft = "Ref"
 		}
-		_, held, cell := t.boxing(bare+"_"+f.Name(), ft)
-		t.fields[key] = append(t.fields[key], structField{f.Name(), held, cell, f.Type()})
-		parts = append(parts, fmt.Sprintf("%s: %s", destructor(key, f.Name()), held))
+		_, held, cell := t.boxing(bare+"_"+fname, ft)
+		t.fields[key] = append(t.fields[key], structField{fname, held, cell, f.Type()})
+		parts = append(parts, fmt.Sprintf("%s: %s", destructor(key, fname), held))
 	}
 	where := "declared in another package"
 	if _, anon := types.Unalias(typ).(*types.Struct); anon {
@@ -410,9 +425,28 @@ func (t *translator) viperType(expr gnolang.Expr) string {
 			t.errorf(expr.GetSpan(), "unsupported struct value type")
 			return "Ref"
 		}
-		if _, isArr := typ.Underlying().(*types.Array); isArr && !t.valueRecv &&
-			t.refuseShared(expr.GetSpan(), typ) {
-			return "Ref"
+		if arr, isArr := typ.Underlying().(*types.Array); isArr {
+			if !t.valueRecv && t.refuseShared(expr.GetSpan(), typ) {
+				return "Ref"
+			}
+			for e := arr.Elem(); ; {
+				if isStructValue(e) {
+					if name := structNameOfGo(e); t.hasHeapArray(name) {
+						t.errorf(expr.GetSpan(),
+							"%s holds an array this package slices, so it cannot be used by value: a copy would share the buffer that Go copies", name)
+						return "Ref"
+					}
+					break
+				}
+				if sub, ok := e.Underlying().(*types.Array); ok {
+					e = sub.Elem()
+					continue
+				}
+				break
+			}
+			if v := t.viperOf(typ); v != "" {
+				return v
+			}
 		}
 		if v := viperTypeOfGo(typ); v != "" {
 			return v
@@ -637,7 +671,9 @@ func (t *translator) pointeeField(e gnolang.Expr) string {
 	}
 	// A struct behind the pointer IS its fields, so there is no cell. A
 	// pointer to a pointer is not that: **T has a cell holding the *T.
-	if isStructValue(ptr.Elem()) {
+	// An empty struct encoded as Ref (unitValue(), i.e. no ADT) uses a ptr_Ref
+	// cell just like new(struct{}) and var s struct{}; &s.
+	if isStructValue(ptr.Elem()) && !t.isUnitStruct(ptr.Elem()) {
 		return ""
 	}
 	return ptrField(t.viperOf(ptr.Elem()))
@@ -714,20 +750,45 @@ func (t *translator) heapFieldsFor(name string, typ types.Type, span gnolang.Spa
 	var b strings.Builder
 	var decls []string
 	fmt.Fprintf(&b, "// *%s, declared outside this file: its heap fields\n", name)
+	blankCount := 0
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
+		fname := structFieldName(f.Name(), &blankCount)
 		ft := t.viperOf(f.Type())
-		if _, sliced := t.heapArray[name+"_"+f.Name()]; ft == "" || sliced {
+		if _, sliced := t.heapArray[name+"_"+fname]; ft == "" || sliced {
 			ft = "Ref" // a sliced array field holds a header, as in decls.go
 		}
-		heap, held, _ := t.boxing(name+"_"+f.Name(), ft)
-		t.types[name+"_"+f.Name()] = held
-		fmt.Fprintf(&b, "field %s_%s: %s\n", name, f.Name(), heap)
-		decls = append(decls, f.Name()+": "+heap)
+		heap, held, _ := t.boxing(name+"_"+fname, ft)
+		t.types[name+"_"+fname] = held
+		fmt.Fprintf(&b, "field %s_%s: %s\n", name, fname, heap)
+		decls = append(decls, fname+": "+heap)
 	}
 	t.noteFieldShape(name, st, decls)
 	t.extern[key] = b.String()
 	t.externOrder = append(t.externOrder, key)
+}
+
+// isUnitStruct reports whether typ is an empty struct encoded as Viper Ref
+// (`unitValue()`) rather than a named ADT (`T_v`).
+func (t *translator) isUnitStruct(typ types.Type) bool {
+	return isEmptyStruct(typ) && t.adtFor(typ) == ""
+}
+
+// zeroOfType is Go's zero value for Go type typ: unitValue() for struct{},
+// arrayZero for [N]T held as a sequence, and zeroFor for everything else
+// (recursing into nested struct ADTs).
+func (t *translator) zeroOfType(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
+	if t.isUnitStruct(typ) {
+		return t.unitValue()
+	}
+	vt := t.viperOf(typ)
+	if arr, ok := nonNil(typ).Underlying().(*types.Array); ok && strings.HasPrefix(vt, "Seq[") {
+		return t.arrayZero(arr, vt)
+	}
+	return t.zeroFor(vt)
 }
 
 // zeroFor is Go's zero value. A nested struct value has no literal zero in
@@ -1113,20 +1174,40 @@ func hasPointerMethods(typ types.Type) bool {
 }
 
 // sharedField names a field of a struct that is held by value in Go but as
-// its own heap object here, because its type has pointer methods.
+// its own heap object here (because its type has pointer methods or its
+// address is taken), checking nested struct values recursively.
 func (t *translator) sharedField(typ types.Type) (field, ftype string) {
+	field, ftype, _ = t.sharedFieldRec(typ, map[types.Type]bool{})
+	return field, ftype
+}
+
+func (t *translator) sharedFieldRec(typ types.Type, seen map[types.Type]bool) (field, ftype string, ptrMethods bool) {
+	for {
+		arr, ok := nonNil(typ).Underlying().(*types.Array)
+		if !ok {
+			break
+		}
+		typ = arr.Elem()
+	}
+	if typ == nil || seen[typ] {
+		return "", "", false
+	}
+	seen[typ] = true
 	st, ok := nonNil(typ).(*types.Struct)
 	bare := structNameOfGo(typ)
 	if !ok || bare == "" {
-		return "", ""
+		return "", "", false
 	}
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
-		if t.refStruct[bare+"_"+f.Name()] != "" && hasPointerMethods(f.Type()) {
-			return f.Name(), types.TypeString(f.Type(), func(p *types.Package) string { return p.Name() })
+		if t.refStruct[bare+"_"+f.Name()] != "" {
+			return f.Name(), types.TypeString(f.Type(), func(p *types.Package) string { return p.Name() }), hasPointerMethods(f.Type())
+		}
+		if subField, subType, subPtr := t.sharedFieldRec(f.Type(), seen); subType != "" {
+			return f.Name() + "." + subField, subType, subPtr
 		}
 	}
-	return "", ""
+	return "", "", false
 }
 
 // refuseShared refuses a value use of a struct holding such a field: a copy
@@ -1139,12 +1220,17 @@ func (t *translator) refuseShared(span gnolang.Span, typ types.Type) bool {
 		}
 		typ = arr.Elem()
 	}
-	_, ftype := t.sharedField(typ)
+	_, ftype, ptrMethods := t.sharedFieldRec(typ, map[types.Type]bool{})
 	if ftype == "" {
 		return false
 	}
-	t.errorf(span, "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies",
-		structNameOfGo(typ), ftype, ftype)
+	if ptrMethods {
+		t.errorf(span, "%s holds %s by value, and %s has pointer methods, so it cannot be used by value: a copy would share the object Go copies",
+			structNameOfGo(typ), ftype, ftype)
+	} else {
+		t.errorf(span, "%s holds %s by value as a heap object, so it cannot be used by value: a copy would share the object Go copies",
+			structNameOfGo(typ), ftype)
+	}
 	return true
 }
 
@@ -1152,7 +1238,7 @@ func (t *translator) refuseShared(span gnolang.Span, typ types.Type) bool {
 // struct held as its own object because its type has pointer methods.
 func (t *translator) zeroObject(owner, field, indent string) ([]string, string) {
 	key := t.refStruct[owner+"_"+field]
-	if key == "" || t.fields[key] == nil || !hasPointerMethods(t.structType[key]) {
+	if key == "" {
 		return nil, ""
 	}
 	if isAvlTree(t.structType[key]) && t.assumedLib["avl_NewTree"] {
@@ -1164,6 +1250,9 @@ func (t *translator) zeroObject(owner, field, indent string) ([]string, string) 
 		}
 		lines = append(lines, t.stamp(obj, indent)...)
 		return lines, obj
+	}
+	if t.fields[key] == nil || !hasPointerMethods(t.structType[key]) {
+		return nil, ""
 	}
 	values := make([]string, len(t.fields[key]))
 	for j, g := range t.fields[key] {
@@ -1278,17 +1367,751 @@ func (t *translator) sizedValue(v string, typ types.Type) []string {
 				out = append(out, fmt.Sprintf("perm(%s) > none ==> in%s(%s)", loc, w, loc))
 			}
 		})
+		if st, ok := nonNilRaw(ptr.Elem()).Underlying().(*types.Struct); ok {
+			for _, f := range t.fields[owner] {
+				if f.cell != "" || f.viper == "Ref" {
+					continue
+				}
+				for i := 0; i < st.NumFields(); i++ {
+					if st.Field(i).Name() == f.name && isStructValue(st.Field(i).Type()) {
+						loc := fmt.Sprintf("%s.%s_%s", v, owner, f.name)
+						for _, sub := range t.sizedStructValue(loc, st.Field(i).Type(), 1) {
+							out = append(out, fmt.Sprintf("perm(%s) > none ==> %s", loc, sub))
+						}
+					}
+				}
+			}
+		}
 		return out
 	}
 	if isStructValue(typ) {
-		owner := t.ownerOfType(typ, adtName(""))
-		var out []string
-		t.eachSizedField(owner, typ, func(f structField, w string) {
-			out = append(out, fmt.Sprintf("in%s(%s.%s)", w, v, destructor(owner, f.name)))
+		return t.sizedStructValue(v, typ, 0)
+	}
+	return nil
+}
+
+// vacTypeFact holds a Go-type sized-integer bound statement emitted into entry
+// vacuity probes (vacuity.go) for a parameter, receiver, or package global.
+type vacTypeFact struct {
+	paramName  string   // identifier name in requires to gate emission ("" = always)
+	needFields []string // Viper heap fields that must be declared in vpr
+	needAloc   bool     // requires `function aloc(` in vpr
+	lines      []string // 2-space indented Viper statements
+}
+
+type vacTypeFactSet struct {
+	byMethod map[string][]vacTypeFact
+	globals  []vacTypeFact
+}
+
+// recordVacTypeFacts records Go-type sized-integer bounds (scalars, pointers,
+// value structs, slices, arrays, and maps) for method or pure function `name`
+// so entry vacuity probes cannot treat sized-int container elements (like
+// `[]uint8`) as unbounded Viper Ints.
+func (t *translator) recordVacTypeFacts(name string, fd *gnolang.FuncDecl) {
+	if fd == nil || t.ti == nil {
+		return
+	}
+	var facts []vacTypeFact
+	if fd.IsMethod {
+		rn := recvName(fd)
+		facts = append(facts, t.vacFactsForValue(rn, rn, t.ti.at(fd.Recv.Type.GetSpan()))...)
+	}
+	for i, p := range fd.Type.Params {
+		pn := string(p.Name)
+		if pn == "" || pn == "_" {
+			pn = fmt.Sprintf("a%d", i)
+		}
+		vname := ident(pn)
+		facts = append(facts, t.vacFactsForValue(vname, vname, t.ti.at(p.Type.GetSpan()))...)
+	}
+	if len(facts) == 0 {
+		return
+	}
+	if t.vacFacts == nil {
+		t.vacFacts = map[string][]vacTypeFact{}
+	}
+	t.vacFacts[name] = facts
+}
+
+func (t *translator) recordGhostVacTypeFacts(name, params string, ptypes []types.Type) {
+	if name == "" || len(ptypes) == 0 {
+		return
+	}
+	pDeclList := splitViperList(params)
+	if len(pDeclList) != len(ptypes) {
+		return
+	}
+	var facts []vacTypeFact
+	for i, pd := range pDeclList {
+		if vn, _, ok := strings.Cut(pd, ":"); ok {
+			vn = strings.TrimSpace(vn)
+			if vn != "" && ptypes[i] != nil {
+				facts = append(facts, t.vacFactsForValue(vn, vn, ptypes[i])...)
+			}
+		}
+	}
+	if len(facts) == 0 {
+		return
+	}
+	if t.vacFacts == nil {
+		t.vacFacts = map[string][]vacTypeFact{}
+	}
+	t.vacFacts[name] = facts
+}
+
+// vacTypeFacts builds the complete per-method and package-global sized-integer
+// bound table for vacuityProbeWithFacts.
+func (t *translator) vacTypeFacts() *vacTypeFactSet {
+	if t == nil {
+		return nil
+	}
+	set := &vacTypeFactSet{
+		byMethod: t.vacFacts,
+	}
+	if t.ti != nil && t.ti.pkg != nil {
+		scope := t.ti.pkg.Scope()
+		for _, gname := range scope.Names() {
+			v, ok := scope.Lookup(gname).(*types.Var)
+			if !ok {
+				continue
+			}
+			var expr string
+			var needField string
+			gfName := globalField(gname)
+			if _, ok := t.globals[gname]; ok {
+				if t.globalCell[gname] != "" {
+					continue
+				}
+				needField = gfName
+				expr = "globals()." + gfName
+			} else if t.extern[gfName] != "" {
+				expr = gfName + "()"
+			} else {
+				continue
+			}
+			if needField != "" {
+				vt := t.vacExistingViperOf(v.Type())
+				if vt != "" && intWidth(v.Type()) == "" {
+					const ph = "__vp_g_ph__"
+					gf := t.vacFactsForValue(gfName, ph, v.Type())
+					for _, f := range gf {
+						t.vacSeq++
+						gVar := fmt.Sprintf("vp_g_%d", t.vacSeq)
+						var wrapped []string
+						wrapped = append(wrapped, fmt.Sprintf("  if (perm(%s) > none) {", expr))
+						wrapped = append(wrapped, fmt.Sprintf("    var %s: %s", gVar, vt))
+						wrapped = append(wrapped, fmt.Sprintf("    %s := %s", gVar, expr))
+						for _, l := range f.lines {
+							wrapped = append(wrapped, "  "+strings.ReplaceAll(l, ph, gVar))
+						}
+						wrapped = append(wrapped, "  }")
+						f.lines = wrapped
+						f.needFields = append([]string{needField}, f.needFields...)
+						set.globals = append(set.globals, f)
+					}
+					continue
+				}
+			}
+			gf := t.vacFactsForValue(gfName, expr, v.Type())
+			for _, f := range gf {
+				if needField != "" {
+					// Guard heap-stored global reads by perm(globals().glob_g) > none.
+					var wrapped []string
+					wrapped = append(wrapped, fmt.Sprintf("  if (perm(%s) > none) {", expr))
+					for _, l := range f.lines {
+						wrapped = append(wrapped, "  "+l)
+					}
+					wrapped = append(wrapped, "  }")
+					f.lines = wrapped
+					f.needFields = append([]string{needField}, f.needFields...)
+				}
+				set.globals = append(set.globals, f)
+			}
+		}
+	}
+	if len(set.byMethod) == 0 && len(set.globals) == 0 {
+		return nil
+	}
+	return set
+}
+
+func (t *translator) vacFactsForValue(matchName, v string, typ types.Type) []vacTypeFact {
+	return t.vacFactsForValueRec(matchName, v, typ, map[string]int{}, 0)
+}
+
+func indentVacLines(lines []string, prefix string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = prefix + l
+	}
+	return out
+}
+
+func replaceIndentVacLines(lines []string, oldVar, newVar, prefix string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = prefix + strings.ReplaceAll(l, oldVar, newVar)
+	}
+	return out
+}
+
+// vacExistingADT returns the already-declared Viper ADT name for struct value
+// typ without triggering any side-effecting ADT/extern emission.
+func (t *translator) vacExistingADT(typ types.Type) string {
+	if typ == nil || !isStructValue(typ) {
+		return ""
+	}
+	owner := t.ownerOfType(typ, adtName(""))
+	if owner == "" {
+		return ""
+	}
+	name := adtName(owner)
+	if t.adts[owner] != "" || t.declared[name] || strings.Contains(t.extern[name], "adt "+name) {
+		return name
+	}
+	return ""
+}
+
+// vacExistingViperOf returns the Viper type string for typ without triggering
+// any side-effecting ADT, field, or extern declaration.
+func (t *translator) vacExistingViperOf(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
+	raw := nonNilRaw(typ)
+	switch u := raw.Underlying().(type) {
+	case *types.Basic:
+		info := u.Info()
+		switch {
+		case info&types.IsInteger != 0:
+			return "Int"
+		case info&types.IsBoolean != 0:
+			return "Bool"
+		case info&types.IsString != 0:
+			return "Seq[Int]"
+		case info&types.IsFloat != 0:
+			return "Flt"
+		}
+		return ""
+	case *types.Pointer, *types.Slice, *types.Map, *types.Signature, *types.Interface:
+		return "Ref"
+	case *types.Array:
+		ev := t.vacExistingViperOf(u.Elem())
+		if ev == "" {
+			return ""
+		}
+		return "Seq[" + ev + "]"
+	case *types.Struct:
+		return t.vacExistingADT(raw)
+	}
+	return ""
+}
+
+func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, seen map[string]int, depth int) []vacTypeFact {
+	if typ == nil || depth > 4 {
+		return nil
+	}
+	raw := nonNilRaw(typ)
+	if w := intWidth(raw); w != "" {
+		return []vacTypeFact{{
+			paramName: matchName,
+			lines:     []string{fmt.Sprintf("  inhale in%s(%s)", w, v)},
+		}}
+	}
+	switch u := raw.Underlying().(type) {
+	case *types.Pointer:
+		if w := intWidth(u.Elem()); w != "" {
+			loc := v + ".ptr_Int"
+			return []vacTypeFact{{
+				paramName:  matchName,
+				needFields: []string{"ptr_Int"},
+				lines:      []string{fmt.Sprintf("  if (%s != null && perm(%s) > none) { inhale in%s(%s) }", v, loc, w, loc)},
+			}}
+		}
+		if _, isPtr := nonNilRaw(u.Elem()).Underlying().(*types.Pointer); isPtr {
+			loc := v + ".ptr_Ref"
+			const ph = "__vp_r_ptr__"
+			subs := t.vacFactsForValueRec(matchName, ph, u.Elem(), seen, depth+1)
+			var out []vacTypeFact
+			for _, sf := range subs {
+				t.vacSeq++
+				rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
+				lines := []string{
+					fmt.Sprintf("  if (%s != null && perm(%s) > none) {", v, loc),
+					fmt.Sprintf("    var %s: Ref", rVar),
+					fmt.Sprintf("    %s := %s", rVar, loc),
+				}
+				lines = append(lines, replaceIndentVacLines(sf.lines, ph, rVar, "  ")...)
+				lines = append(lines, "  }")
+				nf := append([]string{"ptr_Ref"}, sf.needFields...)
+				out = append(out, vacTypeFact{paramName: matchName, needFields: nf, needAloc: sf.needAloc, lines: lines})
+			}
+			return out
+		}
+		if isSliceType(u.Elem()) || isMapType(u.Elem()) {
+			loc := v + ".ptr_Ref"
+			const ph = "__vp_r_cont__"
+			subs := t.vacFactsForValueRec(matchName, ph, u.Elem(), seen, depth+1)
+			var out []vacTypeFact
+			for _, sf := range subs {
+				t.vacSeq++
+				rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
+				lines := []string{
+					fmt.Sprintf("  if (%s != null && perm(%s) > none) {", v, loc),
+					fmt.Sprintf("    var %s: Ref", rVar),
+					fmt.Sprintf("    %s := %s", rVar, loc),
+				}
+				lines = append(lines, replaceIndentVacLines(sf.lines, ph, rVar, "  ")...)
+				lines = append(lines, "  }")
+				nf := append([]string{"ptr_Ref"}, sf.needFields...)
+				out = append(out, vacTypeFact{paramName: matchName, needFields: nf, needAloc: sf.needAloc, lines: lines})
+			}
+			return out
+		}
+		owner := t.typeNameOf(u.Elem())
+		if owner == "" || !t.structs[owner] || seen[owner] >= 2 {
+			return nil
+		}
+		seen[owner]++
+		defer func() { seen[owner]-- }()
+		var out []vacTypeFact
+		t.eachSizedField(owner, u.Elem(), func(f structField, w string) {
+			if f.cell == "" {
+				fn := owner + "_" + f.name
+				loc := fmt.Sprintf("%s.%s", v, fn)
+				out = append(out, vacTypeFact{
+					paramName:  matchName,
+					needFields: []string{fn},
+					lines:      []string{fmt.Sprintf("  if (%s != null && perm(%s) > none) { inhale in%s(%s) }", v, loc, w, loc)},
+				})
+			}
 		})
+		if st, ok := nonNilRaw(u.Elem()).Underlying().(*types.Struct); ok {
+			for _, f := range t.fields[owner] {
+				if f.cell != "" {
+					continue
+				}
+				var ft types.Type
+				for i := 0; i < st.NumFields(); i++ {
+					if st.Field(i).Name() == f.name {
+						ft = st.Field(i).Type()
+						break
+					}
+				}
+				if ft == nil || intWidth(ft) != "" {
+					continue
+				}
+				fn := owner + "_" + f.name
+				loc := fmt.Sprintf("%s.%s", v, fn)
+				if isStructValue(ft) && f.viper != "Ref" {
+					for _, sub := range t.sizedStructValue(loc, ft, 1) {
+						out = append(out, vacTypeFact{
+							paramName:  matchName,
+							needFields: []string{fn},
+							lines:      []string{fmt.Sprintf("  if (%s != null && perm(%s) > none) { inhale %s }", v, loc, sub)},
+						})
+					}
+					// Also recurse into reference/container fields inside a value-struct field.
+					if vst, ok := nonNilRaw(ft).Underlying().(*types.Struct); ok {
+						vOwner := t.ownerOfType(ft, adtName(""))
+						if vOwner != "" {
+							for _, vf := range t.fields[vOwner] {
+								var vft types.Type
+								for j := 0; j < vst.NumFields(); j++ {
+									if vst.Field(j).Name() == vf.name {
+										vft = vst.Field(j).Type()
+										break
+									}
+								}
+								if vft == nil || intWidth(vft) != "" || isStructValue(vft) || vf.viper == "" {
+									continue
+								}
+								const ph = "__vp_r_vf__"
+								vloc := fmt.Sprintf("%s.%s", loc, destructor(vOwner, vf.name))
+								for _, sf := range t.vacFactsForValueRec(matchName, ph, vft, seen, depth+1) {
+									t.vacSeq++
+									rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
+									lines := []string{
+										fmt.Sprintf("  if (%s != null && perm(%s) > none) {", v, loc),
+										fmt.Sprintf("    var %s: %s", rVar, vf.viper),
+										fmt.Sprintf("    %s := %s", rVar, vloc),
+									}
+									lines = append(lines, replaceIndentVacLines(sf.lines, ph, rVar, "  ")...)
+									lines = append(lines, "  }")
+									nf := append([]string{fn}, sf.needFields...)
+									out = append(out, vacTypeFact{paramName: matchName, needFields: nf, needAloc: sf.needAloc, lines: lines})
+								}
+							}
+						}
+					}
+					continue
+				}
+				// Recurse into nested pointer, slice, map, and array fields on `*Struct`.
+				if f.viper == "" {
+					continue
+				}
+				const ph = "__vp_r_fld__"
+				for _, sf := range t.vacFactsForValueRec(matchName, ph, ft, seen, depth+1) {
+					t.vacSeq++
+					rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
+					lines := []string{
+						fmt.Sprintf("  if (%s != null && perm(%s) > none) {", v, loc),
+						fmt.Sprintf("    var %s: %s", rVar, f.viper),
+						fmt.Sprintf("    %s := %s", rVar, loc),
+					}
+					lines = append(lines, replaceIndentVacLines(sf.lines, ph, rVar, "  ")...)
+					lines = append(lines, "  }")
+					nf := append([]string{fn}, sf.needFields...)
+					out = append(out, vacTypeFact{paramName: matchName, needFields: nf, needAloc: sf.needAloc, lines: lines})
+				}
+			}
+		}
+		return out
+	case *types.Slice:
+		elem := u.Elem()
+		if w := intWidth(elem); w != "" {
+			t.vacSeq++
+			id := t.vacSeq
+			arrVar := fmt.Sprintf("vp_arr_%d", id)
+			idxVar := fmt.Sprintf("vp_i_%d", id)
+			return []vacTypeFact{{
+				paramName:  matchName,
+				needFields: []string{"slice_arr", "elem_Int"},
+				needAloc:   true,
+				lines: []string{
+					fmt.Sprintf("  if (%s != null && perm(%s.slice_arr) > none) {", v, v),
+					fmt.Sprintf("    var %s: Ref", arrVar),
+					fmt.Sprintf("    %s := %s.slice_arr", arrVar, v),
+					fmt.Sprintf("    inhale forall %s: Int :: { aloc(%s, %s) } perm(aloc(%s, %s).elem_Int) > none ==> in%s(aloc(%s, %s).elem_Int)",
+						idxVar, arrVar, idxVar, arrVar, idxVar, w, arrVar, idxVar),
+					"  }",
+				},
+			}}
+		}
+		if isStructValue(elem) {
+			adt := t.vacExistingADT(elem)
+			if adt != "" {
+				ef := "elem_" + adt
+				t.vacSeq++
+				id := t.vacSeq
+				arrVar := fmt.Sprintf("vp_arr_%d", id)
+				idxVar := fmt.Sprintf("vp_i_%d", id)
+				subs := t.sizedStructValue(fmt.Sprintf("aloc(%s, %s).%s", arrVar, idxVar, ef), elem, 0)
+				if len(subs) > 0 {
+					return []vacTypeFact{{
+						paramName:  matchName,
+						needFields: []string{"slice_arr", ef},
+						needAloc:   true,
+						lines: []string{
+							fmt.Sprintf("  if (%s != null && perm(%s.slice_arr) > none) {", v, v),
+							fmt.Sprintf("    var %s: Ref", arrVar),
+							fmt.Sprintf("    %s := %s.slice_arr", arrVar, v),
+							fmt.Sprintf("    inhale forall %s: Int :: { aloc(%s, %s) } perm(aloc(%s, %s).%s) > none ==> (%s)",
+								idxVar, arrVar, idxVar, arrVar, idxVar, ef, strings.Join(subs, " && ")),
+							"  }",
+						},
+					}}
+				}
+			}
+		}
+		if pr, ok := nonNilRaw(elem).Underlying().(*types.Pointer); ok {
+			if w := intWidth(pr.Elem()); w != "" {
+				t.vacSeq++
+				id := t.vacSeq
+				arrVar := fmt.Sprintf("vp_arr_%d", id)
+				idxVar := fmt.Sprintf("vp_i_%d", id)
+				cell := fmt.Sprintf("aloc(%s, %s).elem_Ref", arrVar, idxVar)
+				return []vacTypeFact{{
+					paramName:  matchName,
+					needFields: []string{"slice_arr", "elem_Ref", "ptr_Int"},
+					needAloc:   true,
+					lines: []string{
+						fmt.Sprintf("  if (%s != null && perm(%s.slice_arr) > none) {", v, v),
+						fmt.Sprintf("    var %s: Ref", arrVar),
+						fmt.Sprintf("    %s := %s.slice_arr", arrVar, v),
+						fmt.Sprintf("    inhale forall %s: Int :: { aloc(%s, %s) } perm(%s) > none && %s != null && perm(%s.ptr_Int) > none ==> in%s(%s.ptr_Int)",
+							idxVar, arrVar, idxVar, cell, cell, cell, w, cell),
+						"  }",
+					},
+				}}
+			}
+			if owner := t.typeNameOf(pr.Elem()); owner != "" && t.structs[owner] {
+				var out []vacTypeFact
+				t.eachSizedField(owner, pr.Elem(), func(f structField, w string) {
+					if f.cell != "" {
+						return
+					}
+					fn := owner + "_" + f.name
+					t.vacSeq++
+					id := t.vacSeq
+					arrVar := fmt.Sprintf("vp_arr_%d", id)
+					idxVar := fmt.Sprintf("vp_i_%d", id)
+					cell := fmt.Sprintf("aloc(%s, %s).elem_Ref", arrVar, idxVar)
+					out = append(out, vacTypeFact{
+						paramName:  matchName,
+						needFields: []string{"slice_arr", "elem_Ref", fn},
+						needAloc:   true,
+						lines: []string{
+							fmt.Sprintf("  if (%s != null && perm(%s.slice_arr) > none) {", v, v),
+							fmt.Sprintf("    var %s: Ref", arrVar),
+							fmt.Sprintf("    %s := %s.slice_arr", arrVar, v),
+							fmt.Sprintf("    inhale forall %s: Int :: { aloc(%s, %s) } perm(%s) > none && %s != null && perm(%s.%s) > none ==> in%s(%s.%s)",
+								idxVar, arrVar, idxVar, cell, cell, cell, fn, w, cell, fn),
+							"  }",
+						},
+					})
+				})
+				if len(out) > 0 {
+					return out
+				}
+			}
+		}
+	case *types.Array:
+		vt := t.vacExistingViperOf(raw)
+		elem := u.Elem()
+		if vt == "Seq[Int]" {
+			if w := intWidth(elem); w != "" {
+				t.vacSeq++
+				idxVar := fmt.Sprintf("vp_i_%d", t.vacSeq)
+				return []vacTypeFact{{
+					paramName: matchName,
+					lines: []string{
+						fmt.Sprintf("  inhale forall %s: Int :: { %s[%s] } 0 <= %s && %s < |%s| ==> in%s(%s[%s])",
+							idxVar, v, idxVar, idxVar, idxVar, v, w, v, idxVar),
+					},
+				}}
+			}
+		} else if strings.HasPrefix(vt, "Seq[") && isStructValue(elem) {
+			t.vacSeq++
+			idxVar := fmt.Sprintf("vp_i_%d", t.vacSeq)
+			subs := t.sizedStructValue(fmt.Sprintf("%s[%s]", v, idxVar), elem, 0)
+			if len(subs) > 0 {
+				return []vacTypeFact{{
+					paramName: matchName,
+					lines: []string{
+						fmt.Sprintf("  inhale forall %s: Int :: { %s[%s] } 0 <= %s && %s < |%s| ==> (%s)",
+							idxVar, v, idxVar, idxVar, idxVar, v, strings.Join(subs, " && ")),
+					},
+				}}
+			}
+		} else if vt == "Seq[Ref]" {
+			if pr, ok := nonNilRaw(elem).Underlying().(*types.Pointer); ok {
+				if w := intWidth(pr.Elem()); w != "" {
+					t.vacSeq++
+					idxVar := fmt.Sprintf("vp_i_%d", t.vacSeq)
+					cell := fmt.Sprintf("%s[%s]", v, idxVar)
+					return []vacTypeFact{{
+						paramName:  matchName,
+						needFields: []string{"ptr_Int"},
+						lines: []string{
+							fmt.Sprintf("  inhale forall %s: Int :: { %s } 0 <= %s && %s < |%s| && %s != null && perm(%s.ptr_Int) > none ==> in%s(%s.ptr_Int)",
+								idxVar, cell, idxVar, idxVar, v, cell, cell, w, cell),
+						},
+					}}
+				}
+				if owner := t.typeNameOf(pr.Elem()); owner != "" && t.structs[owner] {
+					var out []vacTypeFact
+					t.eachSizedField(owner, pr.Elem(), func(f structField, w string) {
+						if f.cell != "" {
+							return
+						}
+						fn := owner + "_" + f.name
+						t.vacSeq++
+						idxVar := fmt.Sprintf("vp_i_%d", t.vacSeq)
+						cell := fmt.Sprintf("%s[%s]", v, idxVar)
+						out = append(out, vacTypeFact{
+							paramName:  matchName,
+							needFields: []string{fn},
+							lines: []string{
+								fmt.Sprintf("  inhale forall %s: Int :: { %s } 0 <= %s && %s < |%s| && %s != null && perm(%s.%s) > none ==> in%s(%s.%s)",
+									idxVar, cell, idxVar, idxVar, v, cell, cell, fn, w, cell, fn),
+							},
+						})
+					})
+					if len(out) > 0 {
+						return out
+					}
+				}
+			}
+		} else if vt == "Ref" {
+			if w := intWidth(elem); w != "" {
+				t.vacSeq++
+				idxVar := fmt.Sprintf("vp_i_%d", t.vacSeq)
+				return []vacTypeFact{{
+					paramName:  matchName,
+					needFields: []string{"elem_Int"},
+					needAloc:   true,
+					lines: []string{
+						fmt.Sprintf("  if (%s != null) {", v),
+						fmt.Sprintf("    inhale forall %s: Int :: { aloc(%s, %s) } perm(aloc(%s, %s).elem_Int) > none ==> in%s(aloc(%s, %s).elem_Int)",
+							idxVar, v, idxVar, v, idxVar, w, v, idxVar),
+						"  }",
+					},
+				}}
+			}
+		}
+	case *types.Map:
+		kv, vv := t.vacExistingViperOf(u.Key()), t.vacExistingViperOf(u.Elem())
+		if kv == "" || vv == "" {
+			return nil
+		}
+		mfield := "map_" + viperTag(kv) + "_" + viperTag(vv)
+		var out []vacTypeFact
+		if w := intWidth(u.Elem()); w != "" && vv == "Int" {
+			t.vacSeq++
+			id := t.vacSeq
+			mVar := fmt.Sprintf("vp_m_%d", id)
+			kVar := fmt.Sprintf("vp_k_%d", id)
+			out = append(out, vacTypeFact{
+				paramName:  matchName,
+				needFields: []string{mfield},
+				lines: []string{
+					fmt.Sprintf("  if (%s != null && perm(%s.%s) > none) {", v, v, mfield),
+					fmt.Sprintf("    var %s: Map[%s, %s]", mVar, kv, vv),
+					fmt.Sprintf("    %s := %s.%s", mVar, v, mfield),
+					fmt.Sprintf("    inhale forall %s: %s :: { %s[%s] } (%s in domain(%s)) ==> in%s(%s[%s])",
+						kVar, kv, mVar, kVar, kVar, mVar, w, mVar, kVar),
+					"  }",
+				},
+			})
+		} else if pr, ok := nonNilRaw(u.Elem()).Underlying().(*types.Pointer); ok && vv == "Ref" {
+			if w := intWidth(pr.Elem()); w != "" {
+				t.vacSeq++
+				id := t.vacSeq
+				mVar := fmt.Sprintf("vp_m_%d", id)
+				kVar := fmt.Sprintf("vp_k_%d", id)
+				valExpr := fmt.Sprintf("%s[%s]", mVar, kVar)
+				out = append(out, vacTypeFact{
+					paramName:  matchName,
+					needFields: []string{mfield, "ptr_Int"},
+					lines: []string{
+						fmt.Sprintf("  if (%s != null && perm(%s.%s) > none) {", v, v, mfield),
+						fmt.Sprintf("    var %s: Map[%s, %s]", mVar, kv, vv),
+						fmt.Sprintf("    %s := %s.%s", mVar, v, mfield),
+						fmt.Sprintf("    inhale forall %s: %s :: { %s } (%s in domain(%s)) && %s != null && perm(%s.ptr_Int) > none ==> in%s(%s.ptr_Int)",
+							kVar, kv, valExpr, kVar, mVar, valExpr, valExpr, w, valExpr),
+						"  }",
+					},
+				})
+			} else if owner := t.typeNameOf(pr.Elem()); owner != "" && t.structs[owner] {
+				t.eachSizedField(owner, pr.Elem(), func(f structField, w string) {
+					if f.cell != "" {
+						return
+					}
+					fn := owner + "_" + f.name
+					t.vacSeq++
+					id := t.vacSeq
+					mVar := fmt.Sprintf("vp_m_%d", id)
+					kVar := fmt.Sprintf("vp_k_%d", id)
+					valExpr := fmt.Sprintf("%s[%s]", mVar, kVar)
+					out = append(out, vacTypeFact{
+						paramName:  matchName,
+						needFields: []string{mfield, fn},
+						lines: []string{
+							fmt.Sprintf("  if (%s != null && perm(%s.%s) > none) {", v, v, mfield),
+							fmt.Sprintf("    var %s: Map[%s, %s]", mVar, kv, vv),
+							fmt.Sprintf("    %s := %s.%s", mVar, v, mfield),
+							fmt.Sprintf("    inhale forall %s: %s :: { %s } (%s in domain(%s)) && %s != null && perm(%s.%s) > none ==> in%s(%s.%s)",
+								kVar, kv, valExpr, kVar, mVar, valExpr, valExpr, fn, w, valExpr, fn),
+							"  }",
+						},
+					})
+				})
+			}
+		}
+		if w := intWidth(u.Key()); w != "" && kv == "Int" {
+			t.vacSeq++
+			id := t.vacSeq
+			mVar := fmt.Sprintf("vp_m_%d", id)
+			kVar := fmt.Sprintf("vp_k_%d", id)
+			out = append(out, vacTypeFact{
+				paramName:  matchName,
+				needFields: []string{mfield},
+				lines: []string{
+					fmt.Sprintf("  if (%s != null && perm(%s.%s) > none) {", v, v, mfield),
+					fmt.Sprintf("    var %s: Map[%s, %s]", mVar, kv, vv),
+					fmt.Sprintf("    %s := %s.%s", mVar, v, mfield),
+					fmt.Sprintf("    inhale forall %s: Int :: { %s in domain(%s) } (%s in domain(%s)) ==> in%s(%s)",
+						kVar, kVar, mVar, kVar, mVar, w, kVar),
+					"  }",
+				},
+			})
+		}
+		return out
+	}
+	if isStructValue(raw) {
+		var out []vacTypeFact
+		if subs := t.sizedStructValue(v, raw, 0); len(subs) > 0 {
+			lines := make([]string, len(subs))
+			for i, s := range subs {
+				lines[i] = "  inhale " + s
+			}
+			out = append(out, vacTypeFact{paramName: matchName, lines: lines})
+		}
+		if st, ok := raw.Underlying().(*types.Struct); ok {
+			vOwner := t.ownerOfType(raw, adtName(""))
+			if vOwner != "" {
+				for _, vf := range t.fields[vOwner] {
+					var vft types.Type
+					for j := 0; j < st.NumFields(); j++ {
+						if st.Field(j).Name() == vf.name {
+							vft = st.Field(j).Type()
+							break
+						}
+					}
+					if vft == nil || intWidth(vft) != "" || isStructValue(vft) || vf.viper == "" {
+						continue
+					}
+					const ph = "__vp_r_vs__"
+					vloc := fmt.Sprintf("%s.%s", v, destructor(vOwner, vf.name))
+					for _, sf := range t.vacFactsForValueRec(matchName, ph, vft, seen, depth+1) {
+						t.vacSeq++
+						rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
+						lines := []string{
+							fmt.Sprintf("  var %s: %s", rVar, vf.viper),
+							fmt.Sprintf("  %s := %s", rVar, vloc),
+						}
+						lines = append(lines, replaceIndentVacLines(sf.lines, ph, rVar, "")...)
+						out = append(out, vacTypeFact{paramName: matchName, needFields: sf.needFields, needAloc: sf.needAloc, lines: lines})
+					}
+				}
+			}
+		}
 		return out
 	}
 	return nil
+}
+
+// sizedStructValue recursively collects in<W>(...) range facts for every sized
+// integer field inside a value struct and any nested value-struct fields.
+func (t *translator) sizedStructValue(v string, typ types.Type, depth int) []string {
+	if typ == nil || depth > 6 || !isStructValue(typ) {
+		return nil
+	}
+	owner := t.ownerOfType(typ, adtName(""))
+	st, ok := nonNilRaw(typ).Underlying().(*types.Struct)
+	if owner == "" || !ok {
+		return nil
+	}
+	var out []string
+	for _, f := range t.fields[owner] {
+		for i := 0; i < st.NumFields(); i++ {
+			if st.Field(i).Name() != f.name {
+				continue
+			}
+			ft := st.Field(i).Type()
+			sub := fmt.Sprintf("%s.%s", v, destructor(owner, f.name))
+			if f.viper == "Int" {
+				if w := intWidth(ft); w != "" {
+					out = append(out, fmt.Sprintf("in%s(%s)", w, sub))
+				}
+			} else if f.viper != "Ref" && isStructValue(ft) {
+				out = append(out, t.sizedStructValue(sub, ft, depth+1)...)
+			}
+		}
+	}
+	return out
 }
 
 // eachSizedField calls fn on each declared field of owner whose type is sized.
@@ -1309,29 +2132,44 @@ func (t *translator) eachSizedField(owner string, typ types.Type, fn func(struct
 }
 
 // fieldZero is a field's Go zero value: an array field held as a sequence
-// is N zeroes of its element, not the empty sequence its sort alone gives.
+// is N zeroes of its element, struct{} is unitValue(), and nested ADTs build
+// recursively.
 func (t *translator) fieldZero(f structField) string {
-	if f.goTyp != nil && strings.HasPrefix(f.viper, "Seq[") {
-		if arr, ok := f.goTyp.Underlying().(*types.Array); ok {
-			return t.arrayZero(arr, f.viper)
+	if f.goTyp != nil {
+		if t.isUnitStruct(f.goTyp) {
+			return t.unitValue()
+		}
+		if strings.HasPrefix(f.viper, "Seq[") {
+			if arr, ok := f.goTyp.Underlying().(*types.Array); ok {
+				return t.arrayZero(arr, f.viper)
+			}
 		}
 	}
 	return t.zeroFor(f.viper)
 }
 
 // arrayZero is [N]T{} in the sequence sort seq: N zeroes of its element
-// sort (null for a Ref element), through arrayConst past longArray.
+// sort (null for a Ref element, unitValue() for struct{}), through arrayConst
+// past longArray.
 func (t *translator) arrayZero(arr *types.Array, seq string) string {
 	elem, ok := strings.CutPrefix(seq, "Seq[")
 	if !ok || !strings.HasSuffix(elem, "]") {
 		return ""
 	}
 	elem = strings.TrimSuffix(elem, "]")
-	zero := t.zeroFor(elem)
-	if inner, ok := arr.Elem().Underlying().(*types.Array); ok && strings.HasPrefix(elem, "Seq[") {
+	var zero string
+	if t.isUnitStruct(arr.Elem()) {
+		zero = t.unitValue()
+	} else if inner, ok := arr.Elem().Underlying().(*types.Array); ok && strings.HasPrefix(elem, "Seq[") {
 		zero = t.arrayZero(inner, elem)
+	} else {
+		zero = t.zeroFor(elem)
 	}
 	if zero == "" {
+		return ""
+	}
+	if arr.Len() < 0 || arr.Len() > maxLitArrayLen {
+		t.errorf(gnolang.Span{}, "array of length %d is unsupported (max %d)", arr.Len(), maxLitArrayLen)
 		return ""
 	}
 	n := int(arr.Len())

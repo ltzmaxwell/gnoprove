@@ -72,11 +72,20 @@ func (t *translator) autoFrameClauses(fd *gnolang.FuncDecl, author, existing []s
 	}
 
 	var out []string
+	recorded := map[string]bool{}
+	noteAutoFrame := func(pn string) {
+		if t.safety || recorded[pn] {
+			return
+		}
+		recorded[pn] = true
+		t.premises = append(t.premises, fmt.Sprintf("auto-frame: %s for %s", pn, gnoDisplayName(fd)))
+	}
 	for _, f := range formals {
 		pn := ident(string(f.Name))
 		if pn == "" {
 			continue
 		}
+		before := len(out)
 		// Case 1: pointer to a non-struct scalar/named type (e.g. *seqid.ID receiver).
 		if field := t.pointeeField(f.Type); field != "" {
 			loc := pn + "." + field
@@ -85,6 +94,7 @@ func (t *translator) autoFrameClauses(fd *gnolang.FuncDecl, author, existing []s
 					fmt.Sprintf("requires %s != null ==> acc(%s)", pn, loc),
 					fmt.Sprintf("ensures  %s != null ==> acc(%s)", pn, loc),
 				)
+				noteAutoFrame(pn)
 			}
 			continue
 		}
@@ -116,12 +126,16 @@ func (t *translator) autoFrameClauses(fd *gnolang.FuncDecl, author, existing []s
 					}
 				}
 			}
+			if len(out) > before {
+				noteAutoFrame(pn)
+			}
 			continue
 		}
 		// Case 3: slice parameter ([]T).
 		if isSliceType(gt) && !hasGrant(pn+".slice_arr") {
 			out = append(out, fmt.Sprintf("requires %s != null", pn))
 			out = append(out, sliceGrant(pn+" != null", pn, gt)...)
+			noteAutoFrame(pn)
 		}
 	}
 	return out

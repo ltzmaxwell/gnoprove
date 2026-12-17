@@ -311,10 +311,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -511,17 +511,23 @@ function originSend(): Ref
   ensures validCoins(result)
 
 // The coins an origin-send banker has already moved in this transaction,
-// per denom. NewBanker(BankerTypeOriginSend, rlm) starts it at zero, and
-// SendCoins advances it.
+// per denom. Crossing entries inhale originSpent(d) == 0 on user calls, and
+// SendCoins advances it under Bank().
 function originSpent(d: Seq[Int]): Int
+  requires acc(Bank(), wildcard)
   ensures result >= 0
+  decreases
 
 function unsafe_OriginSend(): Ref
   ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == chain_Coins_AmountOf(originSend(), d))
   ensures validCoins(result)
 
-// The banker's own fields, as far as a caller may name them: its type and
-// the realm that minted it (whose address is the only from SendCoins takes).
+// The banker's own fields, as far as a caller may name them: its type,
+// whether it is a canonical VM banker (returned by NewBanker or
+// NewReadonlyBanker, not an arbitrary user type implementing banker.Banker),
+// and the realm that minted it (whose address is the only from SendCoins takes).
+function canonicalBanker(b: Ref): Bool
+
 function btype(b: Ref): Int
 
 function bpkgaddr(b: Ref): Seq[Int]
@@ -530,18 +536,19 @@ function bpkgpath(b: Ref): Seq[Int]
 
 // NewBanker: Readonly (0) is refused, the type must be in range, an origin
 // send needs a user-call previous realm, and the result carries the type
-// and the realm that minted it. frameOf(rlm) == top is checked by the body
-// translator, not here: it needs the frame model (gnoprove-realms.md §2).
+// and the realm that minted it. frameOf(rlm) == top and sub-realm gating are
+// checked by the body translator, not here: they need the frame model.
 method banker_NewBanker(bt: Int, rlm: Ref) returns (res0: Ref)
   requires bt != 0
   requires bt < 4
   requires (bt == 1 ==> gno0p9_realm_IsUserCall(gno0p9_realm_Previous(rlm)))
+  ensures canonicalBanker(res0)
   ensures btype(res0) == bt
   ensures bpkgaddr(res0) == gno0p9_realm_Address(rlm)
   ensures bpkgpath(res0) == gno0p9_realm_PkgPath(rlm)
-  ensures (forall d: Seq[Int] :: {originSpent(d)} (bt == 1 ==> originSpent(d) == 0))
 
 method banker_NewReadonlyBanker() returns (res0: Ref)
+  ensures canonicalBanker(res0)
   ensures btype(res0) == 0
 
 // Every denom in `amt` moves at once: from loses amt.AmountOf(d), to gains
@@ -553,6 +560,7 @@ method banker_NewReadonlyBanker() returns (res0: Ref)
 // transaction's carried coins, and its spent ghost advances by amt.
 method banker_Banker_SendCoins(b: Ref, from: Seq[Int], to: Seq[Int], amt: Ref)
   requires acc(Bank()) && acc(amt.slice_arr, 1/2) && acc(amt.slice_off, 1/2) && acc(amt.slice_len, 1/2) && acc(amt.slice_cap, 1/2)
+  requires canonicalBanker(b)
   requires validCoins(amt)
   requires btype(b) != 0
   requires from == bpkgaddr(b)
@@ -565,9 +573,10 @@ method banker_Banker_SendCoins(b: Ref, from: Seq[Int], to: Seq[Int], amt: Ref)
 
 // Minting and burning one denom, only for the realm-issue banker. The
 // keeper's AddCoins/SubtractCoins (keeper.go:261,303) validate the single
-// coin, so amount must be positive.
+// coin, so amount must be positive and RemoveCoin requires sufficient balance.
 method banker_Banker_IssueCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: Int)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
   ensures acc(Bank())
@@ -578,26 +587,30 @@ method banker_Banker_IssueCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: 
 
 method banker_Banker_RemoveCoin(b: Ref, addr: Seq[Int], denom: Seq[Int], amount: Int)
   requires acc(Bank())
+  requires canonicalBanker(b)
   requires btype(b) == 3
   requires amount > 0
+  requires coinbal(addr, denom) >= amount
+  requires coinTotal(denom) >= amount
   ensures acc(Bank())
   ensures coinbal(addr, denom) == old(coinbal(addr, denom)) - amount
   ensures coinTotal(denom) == old(coinTotal(denom)) - amount
   ensures (forall a: Seq[Int] :: {coinbal(a, denom)} (a != addr ==> coinbal(a, denom) == old(coinbal(a, denom))))
   ensures (forall d: Seq[Int] :: {coinTotal(d)} (d != denom ==> coinTotal(d) == old(coinTotal(d))))
 
-// The reads: a balance, every balance, and the total.
+// The reads: a balance, every balance, and the total (guaranteed only for
+// canonical VM bankers, not arbitrary user types implementing banker.Banker).
 function banker_Banker_GetCoin(b: Ref, addr: Seq[Int], denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures result == coinbal(addr, denom)
+  ensures (canonicalBanker(b) ==> result == coinbal(addr, denom))
 
 function banker_Banker_GetCoins(b: Ref, addr: Seq[Int]): Ref
   requires acc(Bank(), wildcard)
-  ensures (forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d))
+  ensures (canonicalBanker(b) ==> ((forall d: Seq[Int] :: {chain_Coins_AmountOf(result, d)} chain_Coins_AmountOf(result, d) == coinbal(addr, d))))
 
 function banker_Banker_TotalCoin(b: Ref, denom: Seq[Int]): Int
   requires acc(Bank(), wildcard)
-  ensures result == coinTotal(denom)
+  ensures (canonicalBanker(b) ==> result == coinTotal(denom))
 
 // ---- std/errors ----
 // The standard errors package: errors.New allocates a fresh non-nil error
@@ -632,6 +645,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -719,8 +733,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -773,8 +787,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -868,6 +882,20 @@ function strLit_50972cf4a4489a2d(): Seq[Int]
   ensures result[3] == 110
   ensures result[4] == 115
 
+// A Go nil slice has length/capacity 0 (so it gets a zero header Ref) yet
+// compares == nil, whereas []T{} and make([]T, 0) compare != nil.
+domain NilSlice {
+  function isNilSlice(s: Ref): Bool
+  axiom nilSliceNull { isNilSlice(null) }
+}
+
+// A forget's held amounts, snapshotted per execution: the axiom makes
+// each one a non-negative permission, as a held one is.
+domain OpqP {
+  function opqP_opq_l29(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l29(sk, i) } opqP_opq_l29(sk, i) >= none }
+}
+
 // ---- declared outside this package ----
 // ErrSpoofedRealm, a package-level variable: any value of its type
 function glob_ErrSpoofedRealm(): Ref
@@ -928,6 +956,7 @@ method CoinsBanker_Balances(cb: Ref) returns (res0: Ref)
   tmp8.slice_cap := coins.slice_len
   inhale 0 <= tmp8.slice_len && tmp8.slice_len <= tmp8.slice_cap
   inhale forall q9: Int :: { aloc(tmp8.slice_arr, q9) } 0 <= q9 && q9 < coins.slice_len ==> acc(aloc(tmp8.slice_arr, q9).elem_Balance_v)
+  inhale !isNilSlice(tmp8)
   balances := tmp8
   tmp10 := coins
   tmp11 := tmp10.slice_len
@@ -975,55 +1004,95 @@ method coinsPayment_String(cp: coinsPayment_v) returns (res0: Seq[Int])
   ensures |res0| >= 4
 {
   var tmp19: Seq[Int]
-  tmp19 := (chain_Coins_String(cp.coinsPayment_v_coins) ++ Seq(32, 116, 111, 32))
-  res0 := (tmp19 ++ gno0p9_address_String(cp.coinsPayment_v_toAddress))
+  var tmp20: Seq[Int]
+  tmp19 := chain_Coins_String(cp.coinsPayment_v_coins)
+  tmp20 := (tmp19 ++ Seq(32, 116, 111, 32))
+  res0 := (tmp20 ++ gno0p9_address_String(cp.coinsPayment_v_toAddress))
 }
 
 method NewCoinsPayment(coins: Ref, toAddress: Seq[Int]) returns (res0: Ref)
   requires coins.slice_len >= 0 && coins.slice_off >= 0 && coins.slice_len <= coins.slice_cap
   ensures res0 != null
 {
-  var tmp20: Ref
-  var tmp22: Ref
-  var cz: Ref
+  var tmp21: Ref
   var tmp23: Ref
-  var tmp24: Int
+  var opqh24: Ref
+  var opqh25: Int
+  var opqh26: Int
+  var opqh27: Int
+  var opqg28: Bool
+  var opqs29: Ref
+  var cz: Ref
+  var tmp30: Ref
+  var tmp31: Int
   var i_range: Int
-  var tmp25: Perm
-  var tmp26: Perm
-  var tmp27: Perm
-  var tmp28: Perm
+  var tmp32: Perm
+  var tmp33: Perm
+  var tmp34: Perm
+  var tmp35: Perm
   var c: chain_Coin_v
-  tmp20 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp20.slice_off := 0
-  tmp20.slice_len := 0
-  tmp20.slice_cap := 0
-  inhale 0 <= tmp20.slice_len && tmp20.slice_len <= tmp20.slice_cap
-  inhale forall q21: Int :: { aloc(tmp20.slice_arr, q21) } 0 <= q21 && q21 < 0 ==> acc(aloc(tmp20.slice_arr, q21).elem_chain_Coin_v)
-  inhale validCoins(tmp20) // valid by the literal's denoms and amounts
-  tmp22 := chain_Coins_Add(tmp20, coins)
+  tmp21 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp21.slice_off := 0
+  tmp21.slice_len := 0
+  tmp21.slice_cap := 0
+  inhale 0 <= tmp21.slice_len && tmp21.slice_len <= tmp21.slice_cap
+  inhale forall q22: Int :: { aloc(tmp21.slice_arr, q22) } 0 <= q22 && q22 < 0 ==> acc(aloc(tmp21.slice_arr, q22).elem_chain_Coin_v)
+  inhale !isNilSlice(tmp21)
+  inhale validCoins(tmp21) // valid by the literal's denoms and amounts
+  tmp23 := chain_Coins_Add(tmp21, coins)
   slot_reentry()
-  cz := tmp22
-  tmp23 := cz
-  tmp24 := tmp23.slice_len
-  inhale 0 <= tmp24 && tmp24 <= 9223372036854775807
+  if (coins != null) {
+    if (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none) {
+      opqg28 := true
+      opqh24 := coins.slice_arr
+      opqh25 := coins.slice_off
+      opqh26 := coins.slice_len
+      opqh27 := coins.slice_cap
+    } else {
+      opqg28 := false
+      opqh24 := null
+      opqh25 := 0
+      opqh26 := 0
+      opqh27 := 0
+    }
+  } else {
+    opqg28 := false
+    opqh24 := null
+    opqh25 := 0
+    opqh26 := 0
+    opqh27 := 0
+  }
+  opqs29 := new()
+  if (opqg28) {
+    inhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh24, hq0) } opqh25 <= hq0 && hq0 < opqh25 + opqh27 ==> opqP_opq_l29(opqs29, hq0) == perm(aloc(opqh24, hq0).elem_chain_Coin_v))))
+    label opq_l29 // a call through an interface can re-enter and change this
+    exhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh24, hq0) } opqh25 <= hq0 && hq0 < opqh25 + opqh27 ==> acc(aloc(opqh24, hq0).elem_chain_Coin_v, opqP_opq_l29(opqs29, hq0))))) // a call through an interface can re-enter and change this
+    inhale (coins != null ==> ((forall hq0: Int :: { aloc(opqh24, hq0) } opqh25 <= hq0 && hq0 < opqh25 + opqh27 ==> acc(aloc(opqh24, hq0).elem_chain_Coin_v, opqP_opq_l29(opqs29, hq0)))))
+  } else {
+    exhale (coins != null ==> (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none ==> (forall hq0: Int :: { aloc(coins.slice_arr, hq0) } coins.slice_off <= hq0 && hq0 < coins.slice_off + coins.slice_cap ==> acc(aloc(coins.slice_arr, hq0).elem_chain_Coin_v)))) // a call through an interface can re-enter and change this
+    inhale (coins != null ==> (perm(coins.slice_arr) > none && perm(coins.slice_off) > none && perm(coins.slice_len) > none && perm(coins.slice_cap) > none ==> (forall hq0: Int :: { aloc(coins.slice_arr, hq0) } coins.slice_off <= hq0 && hq0 < coins.slice_off + coins.slice_cap ==> acc(aloc(coins.slice_arr, hq0).elem_chain_Coin_v))))
+  }
+  cz := tmp23
+  tmp30 := cz
+  tmp31 := tmp30.slice_len
+  inhale 0 <= tmp31 && tmp31 <= 9223372036854775807
   i_range := 0
-  tmp25 := perm(tmp23.slice_arr)
-  tmp26 := perm(tmp23.slice_off)
-  tmp27 := perm(tmp23.slice_len)
-  tmp28 := perm(tmp23.slice_cap)
-  while (i_range < tmp24)
-    invariant tmp25 >= none && acc(tmp23.slice_arr, tmp25)
-    invariant tmp26 >= none && acc(tmp23.slice_off, tmp26)
-    invariant tmp27 >= none && acc(tmp23.slice_len, tmp27)
-    invariant tmp28 >= none && acc(tmp23.slice_cap, tmp28)
-    invariant tmp23.slice_off >= 0 && 0 <= tmp23.slice_len && tmp23.slice_len <= tmp23.slice_cap
-    invariant forall q29: Int :: { aloc(tmp23.slice_arr, q29) } tmp23.slice_off <= q29 && q29 < tmp23.slice_off + tmp23.slice_cap ==> acc(aloc(tmp23.slice_arr, q29).elem_chain_Coin_v, tmp25)
-    invariant tmp24 == tmp23.slice_len
+  tmp32 := perm(tmp30.slice_arr)
+  tmp33 := perm(tmp30.slice_off)
+  tmp34 := perm(tmp30.slice_len)
+  tmp35 := perm(tmp30.slice_cap)
+  while (i_range < tmp31)
+    invariant tmp32 >= none && acc(tmp30.slice_arr, tmp32)
+    invariant tmp33 >= none && acc(tmp30.slice_off, tmp33)
+    invariant tmp34 >= none && acc(tmp30.slice_len, tmp34)
+    invariant tmp35 >= none && acc(tmp30.slice_cap, tmp35)
+    invariant tmp30.slice_off >= 0 && 0 <= tmp30.slice_len && tmp30.slice_len <= tmp30.slice_cap
+    invariant forall q36: Int :: { aloc(tmp30.slice_arr, q36) } tmp30.slice_off <= q36 && q36 < tmp30.slice_off + tmp30.slice_cap ==> acc(aloc(tmp30.slice_arr, q36).elem_chain_Coin_v, tmp32)
+    invariant tmp31 == tmp30.slice_len
     invariant 0 <= i_range
   {
-    c := aloc(tmp23.slice_arr, tmp23.slice_off + i_range).elem_chain_Coin_v
-    inhale 0 <= tmp24 && tmp24 <= 9223372036854775807
+    c := aloc(tmp30.slice_arr, tmp30.slice_off + i_range).elem_chain_Coin_v
+    inhale 0 <= tmp31 && tmp31 <= 9223372036854775807
     if ((!chain_Coin_IsPositive(c))) {
       assume false // panic
     }

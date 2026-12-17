@@ -346,8 +346,8 @@ method strings_Builder_WriteString(b: Ref, s: Seq[Int]) returns (result0: Int, r
 method strings_Builder_WriteRune(b: Ref, r: Int) returns (result0: Int, result1: Ref)
   ensures result0 >= 1 && result1 == null
 
-function strings_Builder_Len(b: Ref): Int
-  ensures result >= 0
+method strings_Builder_Len(b: Ref) returns (res0: Int)
+  ensures res0 >= 0
 
 function strings_Count(s: Seq[Int], substr: Seq[Int]): Int
   ensures result >= 0
@@ -400,8 +400,8 @@ method strings_SplitN(s: Seq[Int], sep: Seq[Int], n: Int) returns (res0: Ref)
 method strings_Fields(s: Seq[Int]) returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q2: Int :: { aloc(res0.slice_arr, q2) } res0.slice_off <= q2 && q2 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q2).elem_Str)) && res0.slice_len >= 0
 
-function strings_Builder_String(b: Ref): Seq[Int]
-  ensures |result| >= 0
+method strings_Builder_String(b: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
 method strings_Builder_WriteByte(b: Ref, c: Int) returns (res0: Ref)
   ensures res0 == null
@@ -427,6 +427,7 @@ method strconv_Atoi(s: Seq[Int]) returns (result0: Int, result1: Ref)
 
 // FormatUint in base 10: decimal digits, no leading zero, Itoa's text.
 function strconv_FormatUint(i: Int, base: Int): Seq[Int]
+  requires i >= 0
   ensures (base == 10 ==> |result| >= 1 && |result| <= 20 && (|result| == 1) == (i < 10))
   ensures (forall k: Int :: {result[k]} (base == 10 && 0 <= k && k < |result| ==> 48 <= result[k] && result[k] <= 57))
   ensures (base == 10 && i > 0 ==> |result| >= 1 && result[0] != 48)
@@ -488,6 +489,11 @@ adt IntChecker_v {
   IntChecker_v_mk(IntChecker_v_ctx: Context_v, IntChecker_v_value: Int)
 }
 
+// anon7e96934cee9596b4, an anonymous struct, keyed by its fields
+adt anon7e96934cee9596b4_v {
+  anon7e96934cee9596b4_v_mk(anon7e96934cee9596b4_v_ctx: Context_v, anon7e96934cee9596b4_v_value: Ref)
+}
+
 // testingT, declared in another package
 adt testingT_v {
   testingT_v_mk(testingT_v_buf: Ref)
@@ -526,11 +532,6 @@ adt anonc0f06959b1c17313_v {
 // anon588cd01ef0e0d52a, an anonymous struct, keyed by its fields
 adt anon588cd01ef0e0d52a_v {
   anon588cd01ef0e0d52a_v_mk(anon588cd01ef0e0d52a_v_ctx: Context_v, anon588cd01ef0e0d52a_v_msg: Seq[Int], anon588cd01ef0e0d52a_v_msgType: Seq[Int])
-}
-
-// anon7e96934cee9596b4, an anonymous struct, keyed by its fields
-adt anon7e96934cee9596b4_v {
-  anon7e96934cee9596b4_v_mk(anon7e96934cee9596b4_v_ctx: Context_v, anon7e96934cee9596b4_v_value: Ref)
 }
 
 // anonf7c9bc24d2f3c822, an anonymous struct, keyed by its fields
@@ -576,6 +577,24 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// Interface == on a dynamic type the file may not see (T296): Ref equality
+// is reflexive, the VM's == is not for a float inside, so it is left open.
+domain IfaceEqU {
+  function ifaceEqU(l: Ref, r: Ref): Bool
+  // a pointer or typed-nil tag: == is identity, never a NaN
+  function ptrKind(tag: Int): Bool
+  axiom ifaceEqUType {
+    forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
+  }
+  axiom ptrTags { ptrKind(24) }
+}
+
+function refEqTag(tag: Int): Bool
+{ (tag <= 0 && tag != -5 && tag != -6) || ptrKind(tag) }
+
+function ifaceRefEq(l: Ref, r: Ref): Bool
+{ refEqTag(typeOf(l)) || refEqTag(typeOf(r)) ? l == r : ifaceEqU(l, r) }
 
 // a 32-byte string constant
 function strLit_2a17fbe27c4baeb8(): Seq[Int]
@@ -1174,7 +1193,35 @@ function strLit_a8967d9e9aa19650(): Seq[Int]
   ensures result[39] == 37
   ensures result[40] == 84
 
+// A forget's held amounts, snapshotted per execution: the axiom makes
+// each one a non-negative permission, as a held one is.
+domain OpqP {
+  function opqP_opq_l10759(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l10759(sk, i) } opqP_opq_l10759(sk, i) >= none }
+}
+
 // ---- declared outside this package ----
+// anon7e96934cee9596b4 by value, seen as an interface: an injective bridge
+domain Box_anon7e96934cee9596b4 {
+  function box_anon7e96934cee9596b4(v: anon7e96934cee9596b4_v): Ref
+  function unbox_anon7e96934cee9596b4(r: Ref): anon7e96934cee9596b4_v
+  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} unbox_anon7e96934cee9596b4(box_anon7e96934cee9596b4(v)) == v }
+  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} typeOf(box_anon7e96934cee9596b4(v)) == 1 }
+}
+// ValueChecker by value, seen as an interface: an injective bridge
+domain Box_ValueChecker {
+  function box_ValueChecker(v: ValueChecker_v): Ref
+  function unbox_ValueChecker(r: Ref): ValueChecker_v
+  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} unbox_ValueChecker(box_ValueChecker(v)) == v }
+  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} typeOf(box_ValueChecker(v)) == 2 }
+}
+// FloatChecker by value, seen as an interface: an injective bridge
+domain Box_FloatChecker {
+  function box_FloatChecker(v: FloatChecker_v): Ref
+  function unbox_FloatChecker(r: Ref): FloatChecker_v
+  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} unbox_FloatChecker(box_FloatChecker(v)) == v }
+  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} typeOf(box_FloatChecker(v)) == 3 }
+}
 // NewContext, declared in a sibling file: no contract, so it promises nothing
 method NewContext(a0: Ref)
   returns (r0: Context_v)
@@ -1187,7 +1234,7 @@ domain Box_testingT {
   function box_testingT(v: testingT_v): Ref
   function unbox_testingT(r: Ref): testingT_v
   axiom { forall v: testingT_v :: {box_testingT(v)} unbox_testingT(box_testingT(v)) == v }
-  axiom { forall v: testingT_v :: {box_testingT(v)} typeOf(box_testingT(v)) == 1 }
+  axiom { forall v: testingT_v :: {box_testingT(v)} typeOf(box_testingT(v)) == 4 }
 }
 // *BooleanChecker, declared outside this file: its heap fields
 field BooleanChecker_ctx: Context_v
@@ -1235,105 +1282,84 @@ domain Box_BooleanChecker {
   function box_BooleanChecker(v: BooleanChecker_v): Ref
   function unbox_BooleanChecker(r: Ref): BooleanChecker_v
   axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} unbox_BooleanChecker(box_BooleanChecker(v)) == v }
-  axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} typeOf(box_BooleanChecker(v)) == 2 }
+  axiom { forall v: BooleanChecker_v :: {box_BooleanChecker(v)} typeOf(box_BooleanChecker(v)) == 5 }
 }
 // Context by value, seen as an interface: an injective bridge
 domain Box_Context {
   function box_Context(v: Context_v): Ref
   function unbox_Context(r: Ref): Context_v
   axiom { forall v: Context_v :: {box_Context(v)} unbox_Context(box_Context(v)) == v }
-  axiom { forall v: Context_v :: {box_Context(v)} typeOf(box_Context(v)) == 3 }
+  axiom { forall v: Context_v :: {box_Context(v)} typeOf(box_Context(v)) == 6 }
 }
 // ErrorChecker by value, seen as an interface: an injective bridge
 domain Box_ErrorChecker {
   function box_ErrorChecker(v: ErrorChecker_v): Ref
   function unbox_ErrorChecker(r: Ref): ErrorChecker_v
   axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} unbox_ErrorChecker(box_ErrorChecker(v)) == v }
-  axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} typeOf(box_ErrorChecker(v)) == 4 }
-}
-// FloatChecker by value, seen as an interface: an injective bridge
-domain Box_FloatChecker {
-  function box_FloatChecker(v: FloatChecker_v): Ref
-  function unbox_FloatChecker(r: Ref): FloatChecker_v
-  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} unbox_FloatChecker(box_FloatChecker(v)) == v }
-  axiom { forall v: FloatChecker_v :: {box_FloatChecker(v)} typeOf(box_FloatChecker(v)) == 5 }
+  axiom { forall v: ErrorChecker_v :: {box_ErrorChecker(v)} typeOf(box_ErrorChecker(v)) == 7 }
 }
 // FuncChecker by value, seen as an interface: an injective bridge
 domain Box_FuncChecker {
   function box_FuncChecker(v: FuncChecker_v): Ref
   function unbox_FuncChecker(r: Ref): FuncChecker_v
   axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} unbox_FuncChecker(box_FuncChecker(v)) == v }
-  axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} typeOf(box_FuncChecker(v)) == 6 }
+  axiom { forall v: FuncChecker_v :: {box_FuncChecker(v)} typeOf(box_FuncChecker(v)) == 8 }
 }
 // IntChecker by value, seen as an interface: an injective bridge
 domain Box_IntChecker {
   function box_IntChecker(v: IntChecker_v): Ref
   function unbox_IntChecker(r: Ref): IntChecker_v
   axiom { forall v: IntChecker_v :: {box_IntChecker(v)} unbox_IntChecker(box_IntChecker(v)) == v }
-  axiom { forall v: IntChecker_v :: {box_IntChecker(v)} typeOf(box_IntChecker(v)) == 7 }
+  axiom { forall v: IntChecker_v :: {box_IntChecker(v)} typeOf(box_IntChecker(v)) == 9 }
 }
 // MessageChecker by value, seen as an interface: an injective bridge
 domain Box_MessageChecker {
   function box_MessageChecker(v: MessageChecker_v): Ref
   function unbox_MessageChecker(r: Ref): MessageChecker_v
   axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} unbox_MessageChecker(box_MessageChecker(v)) == v }
-  axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} typeOf(box_MessageChecker(v)) == 8 }
+  axiom { forall v: MessageChecker_v :: {box_MessageChecker(v)} typeOf(box_MessageChecker(v)) == 10 }
 }
 // StringChecker by value, seen as an interface: an injective bridge
 domain Box_StringChecker {
   function box_StringChecker(v: StringChecker_v): Ref
   function unbox_StringChecker(r: Ref): StringChecker_v
   axiom { forall v: StringChecker_v :: {box_StringChecker(v)} unbox_StringChecker(box_StringChecker(v)) == v }
-  axiom { forall v: StringChecker_v :: {box_StringChecker(v)} typeOf(box_StringChecker(v)) == 9 }
+  axiom { forall v: StringChecker_v :: {box_StringChecker(v)} typeOf(box_StringChecker(v)) == 11 }
 }
 // UintChecker by value, seen as an interface: an injective bridge
 domain Box_UintChecker {
   function box_UintChecker(v: UintChecker_v): Ref
   function unbox_UintChecker(r: Ref): UintChecker_v
   axiom { forall v: UintChecker_v :: {box_UintChecker(v)} unbox_UintChecker(box_UintChecker(v)) == v }
-  axiom { forall v: UintChecker_v :: {box_UintChecker(v)} typeOf(box_UintChecker(v)) == 10 }
-}
-// ValueChecker by value, seen as an interface: an injective bridge
-domain Box_ValueChecker {
-  function box_ValueChecker(v: ValueChecker_v): Ref
-  function unbox_ValueChecker(r: Ref): ValueChecker_v
-  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} unbox_ValueChecker(box_ValueChecker(v)) == v }
-  axiom { forall v: ValueChecker_v :: {box_ValueChecker(v)} typeOf(box_ValueChecker(v)) == 11 }
+  axiom { forall v: UintChecker_v :: {box_UintChecker(v)} typeOf(box_UintChecker(v)) == 12 }
 }
 // anon1537772a482d2456 by value, seen as an interface: an injective bridge
 domain Box_anon1537772a482d2456 {
   function box_anon1537772a482d2456(v: anon1537772a482d2456_v): Ref
   function unbox_anon1537772a482d2456(r: Ref): anon1537772a482d2456_v
   axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} unbox_anon1537772a482d2456(box_anon1537772a482d2456(v)) == v }
-  axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} typeOf(box_anon1537772a482d2456(v)) == 12 }
+  axiom { forall v: anon1537772a482d2456_v :: {box_anon1537772a482d2456(v)} typeOf(box_anon1537772a482d2456(v)) == 13 }
 }
 // anon8e4b8c492171bc62 by value, seen as an interface: an injective bridge
 domain Box_anon8e4b8c492171bc62 {
   function box_anon8e4b8c492171bc62(v: anon8e4b8c492171bc62_v): Ref
   function unbox_anon8e4b8c492171bc62(r: Ref): anon8e4b8c492171bc62_v
   axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} unbox_anon8e4b8c492171bc62(box_anon8e4b8c492171bc62(v)) == v }
-  axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} typeOf(box_anon8e4b8c492171bc62(v)) == 13 }
+  axiom { forall v: anon8e4b8c492171bc62_v :: {box_anon8e4b8c492171bc62(v)} typeOf(box_anon8e4b8c492171bc62(v)) == 14 }
 }
 // anonc0f06959b1c17313 by value, seen as an interface: an injective bridge
 domain Box_anonc0f06959b1c17313 {
   function box_anonc0f06959b1c17313(v: anonc0f06959b1c17313_v): Ref
   function unbox_anonc0f06959b1c17313(r: Ref): anonc0f06959b1c17313_v
   axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} unbox_anonc0f06959b1c17313(box_anonc0f06959b1c17313(v)) == v }
-  axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} typeOf(box_anonc0f06959b1c17313(v)) == 14 }
+  axiom { forall v: anonc0f06959b1c17313_v :: {box_anonc0f06959b1c17313(v)} typeOf(box_anonc0f06959b1c17313(v)) == 15 }
 }
 // anon588cd01ef0e0d52a by value, seen as an interface: an injective bridge
 domain Box_anon588cd01ef0e0d52a {
   function box_anon588cd01ef0e0d52a(v: anon588cd01ef0e0d52a_v): Ref
   function unbox_anon588cd01ef0e0d52a(r: Ref): anon588cd01ef0e0d52a_v
   axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} unbox_anon588cd01ef0e0d52a(box_anon588cd01ef0e0d52a(v)) == v }
-  axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} typeOf(box_anon588cd01ef0e0d52a(v)) == 15 }
-}
-// anon7e96934cee9596b4 by value, seen as an interface: an injective bridge
-domain Box_anon7e96934cee9596b4 {
-  function box_anon7e96934cee9596b4(v: anon7e96934cee9596b4_v): Ref
-  function unbox_anon7e96934cee9596b4(r: Ref): anon7e96934cee9596b4_v
-  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} unbox_anon7e96934cee9596b4(box_anon7e96934cee9596b4(v)) == v }
-  axiom { forall v: anon7e96934cee9596b4_v :: {box_anon7e96934cee9596b4(v)} typeOf(box_anon7e96934cee9596b4(v)) == 16 }
+  axiom { forall v: anon588cd01ef0e0d52a_v :: {box_anon588cd01ef0e0d52a(v)} typeOf(box_anon588cd01ef0e0d52a(v)) == 16 }
 }
 // anonf7c9bc24d2f3c822 by value, seen as an interface: an injective bridge
 domain Box_anonf7c9bc24d2f3c822 {
@@ -1406,6 +1432,11 @@ method ufmt_Sprintf_3(a0: Seq[Int], a1: Ref, a2: Ref)
   returns (r0: Seq[Int])
 // StringChecker_ToEqual, declared in a sibling file: no contract, so it promises nothing
 method StringChecker_ToEqual(a0: StringChecker_v, a1: Seq[Int])
+// a nil =[]byte held by an interface: not nil, tagged apart from a live one
+domain NilBox__X5B_X5Dbyte {
+  function nilBox__X5B_X5Dbyte(): Ref
+  axiom { nilBox__X5B_X5Dbyte() != null && typeOf(nilBox__X5B_X5Dbyte()) == 24 }
+}
 // Stringer_String, declared in a sibling file: no contract, so it promises nothing
 method Stringer_String(a0: Ref)
   returns (r0: Seq[Int])
@@ -1461,7 +1492,7 @@ method ValueChecker_WithFailPrefix(c: ValueChecker_v, prefix: Seq[Int]) returns 
 }
 
 method ValueChecker_Not(c: ValueChecker_v) returns (res0: ValueChecker_v)
-  ensures res0.ValueChecker_v_value == c.ValueChecker_v_value
+  ensures (typeOf(res0.ValueChecker_v_value) == -6 && typeOf(c.ValueChecker_v_value) == -6 ? fEq(unboxFlt(res0.ValueChecker_v_value), unboxFlt(c.ValueChecker_v_value)) : (typeOf(res0.ValueChecker_v_value) == -5 && typeOf(c.ValueChecker_v_value) == -5 ? fEq(unboxFlt(res0.ValueChecker_v_value), unboxFlt(c.ValueChecker_v_value)) : (typeOf(res0.ValueChecker_v_value) == 3 && typeOf(c.ValueChecker_v_value) == 3 ? ((ifaceRefEq(unbox_FloatChecker(res0.ValueChecker_v_value).FloatChecker_v_ctx.Context_v_t, unbox_FloatChecker(c.ValueChecker_v_value).FloatChecker_v_ctx.Context_v_t) && (unbox_FloatChecker(res0.ValueChecker_v_value).FloatChecker_v_ctx.Context_v_negated == unbox_FloatChecker(c.ValueChecker_v_value).FloatChecker_v_ctx.Context_v_negated) && (unbox_FloatChecker(res0.ValueChecker_v_value).FloatChecker_v_ctx.Context_v_prefix == unbox_FloatChecker(c.ValueChecker_v_value).FloatChecker_v_ctx.Context_v_prefix)) && fEq(unbox_FloatChecker(res0.ValueChecker_v_value).FloatChecker_v_value, unbox_FloatChecker(c.ValueChecker_v_value).FloatChecker_v_value)) : (typeOf(res0.ValueChecker_v_value) == 2 && typeOf(c.ValueChecker_v_value) == 2 ? ((ifaceRefEq(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_ctx.Context_v_t, unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_ctx.Context_v_t) && (unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_ctx.Context_v_negated == unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_ctx.Context_v_negated) && (unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_ctx.Context_v_prefix == unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_ctx.Context_v_prefix)) && (typeOf(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value) == -6 && typeOf(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value) == -6 ? fEq(unboxFlt(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value), unboxFlt(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value)) : (typeOf(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value) == -5 && typeOf(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value) == -5 ? fEq(unboxFlt(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value), unboxFlt(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value)) : (typeOf(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value) == 3 && typeOf(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value) == 3 ? ((ifaceRefEq(unbox_FloatChecker(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_t, unbox_FloatChecker(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_t) && (unbox_FloatChecker(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_negated == unbox_FloatChecker(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_negated) && (unbox_FloatChecker(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_prefix == unbox_FloatChecker(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_prefix)) && fEq(unbox_FloatChecker(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_value, unbox_FloatChecker(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_value)) : (typeOf(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value) == 1 && typeOf(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value) == 1 ? ((ifaceRefEq(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_t, unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_t) && (unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_negated == unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_negated) && (unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_prefix == unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_prefix)) && (typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -6 && typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -6 ? fEq(unboxFlt(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value), unboxFlt(unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value)) : (typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -5 && typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -5 ? fEq(unboxFlt(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value), unboxFlt(unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value)) : (typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == 3 && typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == 3 ? ((ifaceRefEq(unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_t, unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_t) && (unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_negated == unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_negated) && (unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_prefix == unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_prefix)) && fEq(unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_value, unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_value)) : ifaceRefEq(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value, unbox_anon7e96934cee9596b4(unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value))))) : ifaceRefEq(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value, unbox_ValueChecker(c.ValueChecker_v_value).ValueChecker_v_value)))))) : (typeOf(res0.ValueChecker_v_value) == 1 && typeOf(c.ValueChecker_v_value) == 1 ? ((ifaceRefEq(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_t, unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_t) && (unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_negated == unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_negated) && (unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_prefix == unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_prefix)) && (typeOf(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -6 && typeOf(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -6 ? fEq(unboxFlt(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value), unboxFlt(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value)) : (typeOf(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -5 && typeOf(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -5 ? fEq(unboxFlt(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value), unboxFlt(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value)) : (typeOf(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == 3 && typeOf(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == 3 ? ((ifaceRefEq(unbox_FloatChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_t, unbox_FloatChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_t) && (unbox_FloatChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_negated == unbox_FloatChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_negated) && (unbox_FloatChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_prefix == unbox_FloatChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_prefix)) && fEq(unbox_FloatChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_value, unbox_FloatChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_value)) : (typeOf(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == 2 && typeOf(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == 2 ? ((ifaceRefEq(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_t, unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_t) && (unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_negated == unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_negated) && (unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_prefix == unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_prefix)) && (typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == -6 && typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == -6 ? fEq(unboxFlt(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value), unboxFlt(unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value)) : (typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == -5 && typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == -5 ? fEq(unboxFlt(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value), unboxFlt(unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value)) : (typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == 3 && typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == 3 ? ((ifaceRefEq(unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_t, unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_t) && (unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_negated == unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_negated) && (unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_prefix == unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_prefix)) && fEq(unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_value, unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_value)) : ifaceRefEq(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value, unbox_ValueChecker(unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value))))) : ifaceRefEq(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value, unbox_anon7e96934cee9596b4(c.ValueChecker_v_value).anon7e96934cee9596b4_v_value)))))) : ifaceRefEq(res0.ValueChecker_v_value, c.ValueChecker_v_value))))))
   ensures res0.ValueChecker_v_ctx.Context_v_negated != c.ValueChecker_v_ctx.Context_v_negated
 {
   var c_l: ValueChecker_v
@@ -1473,7 +1504,7 @@ method ValueChecker_Not(c: ValueChecker_v) returns (res0: ValueChecker_v)
 // Value: not translated: its contract below is ASSUMED, not checked
 method Value(t: Ref, value: Ref)
   returns (res0: ValueChecker_v)
-  ensures res0.ValueChecker_v_value == value
+  ensures (typeOf(res0.ValueChecker_v_value) == -6 && typeOf(value) == -6 ? fEq(unboxFlt(res0.ValueChecker_v_value), unboxFlt(value)) : (typeOf(res0.ValueChecker_v_value) == -5 && typeOf(value) == -5 ? fEq(unboxFlt(res0.ValueChecker_v_value), unboxFlt(value)) : (typeOf(res0.ValueChecker_v_value) == 3 && typeOf(value) == 3 ? ((ifaceRefEq(unbox_FloatChecker(res0.ValueChecker_v_value).FloatChecker_v_ctx.Context_v_t, unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_t) && (unbox_FloatChecker(res0.ValueChecker_v_value).FloatChecker_v_ctx.Context_v_negated == unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_negated) && (unbox_FloatChecker(res0.ValueChecker_v_value).FloatChecker_v_ctx.Context_v_prefix == unbox_FloatChecker(value).FloatChecker_v_ctx.Context_v_prefix)) && fEq(unbox_FloatChecker(res0.ValueChecker_v_value).FloatChecker_v_value, unbox_FloatChecker(value).FloatChecker_v_value)) : (typeOf(res0.ValueChecker_v_value) == 2 && typeOf(value) == 2 ? ((ifaceRefEq(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_ctx.Context_v_t, unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_t) && (unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_ctx.Context_v_negated == unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_negated) && (unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_ctx.Context_v_prefix == unbox_ValueChecker(value).ValueChecker_v_ctx.Context_v_prefix)) && (typeOf(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value) == -6 && typeOf(unbox_ValueChecker(value).ValueChecker_v_value) == -6 ? fEq(unboxFlt(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value), unboxFlt(unbox_ValueChecker(value).ValueChecker_v_value)) : (typeOf(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value) == -5 && typeOf(unbox_ValueChecker(value).ValueChecker_v_value) == -5 ? fEq(unboxFlt(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value), unboxFlt(unbox_ValueChecker(value).ValueChecker_v_value)) : (typeOf(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value) == 3 && typeOf(unbox_ValueChecker(value).ValueChecker_v_value) == 3 ? ((ifaceRefEq(unbox_FloatChecker(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_t, unbox_FloatChecker(unbox_ValueChecker(value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_t) && (unbox_FloatChecker(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_negated == unbox_FloatChecker(unbox_ValueChecker(value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_negated) && (unbox_FloatChecker(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_prefix == unbox_FloatChecker(unbox_ValueChecker(value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_prefix)) && fEq(unbox_FloatChecker(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).FloatChecker_v_value, unbox_FloatChecker(unbox_ValueChecker(value).ValueChecker_v_value).FloatChecker_v_value)) : (typeOf(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value) == 1 && typeOf(unbox_ValueChecker(value).ValueChecker_v_value) == 1 ? ((ifaceRefEq(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_t, unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_t) && (unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_negated == unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_negated) && (unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_prefix == unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_prefix)) && (typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -6 && typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -6 ? fEq(unboxFlt(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value), unboxFlt(unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_value)) : (typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -5 && typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -5 ? fEq(unboxFlt(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value), unboxFlt(unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_value)) : (typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == 3 && typeOf(unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_value) == 3 ? ((ifaceRefEq(unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_t, unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_t) && (unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_negated == unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_negated) && (unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_prefix == unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_prefix)) && fEq(unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_value, unbox_FloatChecker(unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_value)) : ifaceRefEq(unbox_anon7e96934cee9596b4(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value).anon7e96934cee9596b4_v_value, unbox_anon7e96934cee9596b4(unbox_ValueChecker(value).ValueChecker_v_value).anon7e96934cee9596b4_v_value))))) : ifaceRefEq(unbox_ValueChecker(res0.ValueChecker_v_value).ValueChecker_v_value, unbox_ValueChecker(value).ValueChecker_v_value)))))) : (typeOf(res0.ValueChecker_v_value) == 1 && typeOf(value) == 1 ? ((ifaceRefEq(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_t, unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_t) && (unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_negated == unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_negated) && (unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_ctx.Context_v_prefix == unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_ctx.Context_v_prefix)) && (typeOf(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -6 && typeOf(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value) == -6 ? fEq(unboxFlt(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value), unboxFlt(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value)) : (typeOf(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == -5 && typeOf(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value) == -5 ? fEq(unboxFlt(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value), unboxFlt(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value)) : (typeOf(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == 3 && typeOf(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value) == 3 ? ((ifaceRefEq(unbox_FloatChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_t, unbox_FloatChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_t) && (unbox_FloatChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_negated == unbox_FloatChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_negated) && (unbox_FloatChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_prefix == unbox_FloatChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).FloatChecker_v_ctx.Context_v_prefix)) && fEq(unbox_FloatChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).FloatChecker_v_value, unbox_FloatChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).FloatChecker_v_value)) : (typeOf(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value) == 2 && typeOf(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value) == 2 ? ((ifaceRefEq(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_t, unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_t) && (unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_negated == unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_negated) && (unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_prefix == unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_ctx.Context_v_prefix)) && (typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == -6 && typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == -6 ? fEq(unboxFlt(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value), unboxFlt(unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_value)) : (typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == -5 && typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == -5 ? fEq(unboxFlt(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value), unboxFlt(unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_value)) : (typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == 3 && typeOf(unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_value) == 3 ? ((ifaceRefEq(unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_t, unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_t) && (unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_negated == unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_negated) && (unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_prefix == unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_ctx.Context_v_prefix)) && fEq(unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_value, unbox_FloatChecker(unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_value).FloatChecker_v_value)) : ifaceRefEq(unbox_ValueChecker(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value).ValueChecker_v_value, unbox_ValueChecker(unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value).ValueChecker_v_value))))) : ifaceRefEq(unbox_anon7e96934cee9596b4(res0.ValueChecker_v_value).anon7e96934cee9596b4_v_value, unbox_anon7e96934cee9596b4(value).anon7e96934cee9596b4_v_value)))))) : ifaceRefEq(res0.ValueChecker_v_value, value))))))
 
 // ValueChecker_ToBeNil: not translated: its contract below is ASSUMED, not checked
 method ValueChecker_ToBeNil(c: ValueChecker_v)

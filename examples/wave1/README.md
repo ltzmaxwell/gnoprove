@@ -12,18 +12,18 @@ See [`REPORT.md`](./REPORT.md) for the exact markdown report emitted by `gnoprov
 
 | # | Upstream Package / Realm | Corpus | Functions | Overflow | Key Properties Proved (Strict-AI + Non-Vacuous) |
 |---|---|---|---:|:---:|---|
-| 1 | `p/nt/ownable/v0` | `p/` | 6 | yes | Ownership init, owner-only `TransferOwnership` & `DropOwnership`, `OwnedBy` / `AssertOwnedBy` exact equivalence, error-path frame preservation |
+| 1 | `p/nt/ownable/v0` | `p/` | 6 | yes | Ownership init, owner-only `TransferOwnership` & `DropOwnership` safety and error-path frame preservation (liveness not proved: `rlm.IsCurrent()` is uninterpreted in `p/` packages), `OwnedBy` / `AssertOwnedBy` exact equivalence |
 | 2 | `p/nt/ownable2step/v0` | `p/` | 8 | yes | Two-step ownership transfer (`TransferOwnership` sets pending owner without changing current owner; `AcceptOwnership` promotes only when caller == pending owner; `DropOwnership` clears both) |
-| 3 | `p/nt/pausable/v0` | `p/` | 5 | yes | Owner-gated `Pause` / `Unpause`, idempotence error paths (`ErrAlreadyPaused` / `ErrNotPaused`), `IsPaused` / `Owned` read frames |
-| 4 | `p/nt/ownable/exts/authorizable/v0` | `p/` | 10 | yes | Owner-gated `AddToAuthList` / `DeleteFromAuthList` (`caller == owner`), `IsAuthorized` & `AssertIsAuthorized` consistency, list frame preservation |
-| 5 | `p/nt/seqid/v0` | `p/` | 6 | yes | Monotonic `IDGenerator.Next()` (`id > old(id)`), `Last()`, `TryNext()`, `ID.Binary()` (8-byte buffer), `ID.String()` (compact base32 >= 7 bytes), `FromString` |
-| 6 | `p/moul/once/v0` | `p/` | 10 | yes | `Once` latch monotonicity (`once` flips false -> true and stays true), `Registry` idempotent registration & `Has` / `Register` / `Do` frames |
+| 3 | `p/nt/pausable/v0` | `p/` | 5 | yes | Owner-gated `Pause` / `Unpause` (`result == nil` implies caller == owner and `p.paused` is set to `true`/`false`; error paths preserve `p.paused`), `NewFromOwnable`, `IsPaused` / `Ownable` read frames |
+| 4 | `p/nt/ownable/exts/authorizable/v0` | `p/` | 10 | yes | Owner-gated `AddToAuthList` / `DeleteFromAuthList` (`caller == owner`, exact `bptree` key insertion/removal and other-key frame preservation), `OnAuthList` / `PreviousOnAuthList` / `onAuthList` / `AssertOnAuthList` / `AssertPreviousOnAuthList` membership equivalence |
+| 5 | `p/nt/seqid/v0` | `p/` | 6 | yes | Monotonic `ID.Next()` (`*i == old(*i) + 1`) and bounded `ID.TryNext()` (`old(*i) == maxID` returns `(0, false)`), `ID.String()` (`len(result) >= 7`), `FromBinary` (`len(b) == 8` validity check) |
+| 6 | `p/moul/once/v0` | `p/` | 10 | yes | `New`, `Do` / `DoErr` / `DoOrPanic` / `DoValue` / `DoValueErr` (sets `o.done == true`; `DoOrPanic` requires `!old(o.done)`), `Reset()` (clears `done`, `err`, `paniced`), `IsDone` / `Error` / `Value` read frames |
 | 7 | `p/moul/helplink/v0` | `p/` | 7 | — | Markdown & txlink URL formatting (`Func`, `FuncURL`, `Home`, `Realm.*`) with exact minimum output lengths and read-only `args` framing |
 | 8 | `r/demo/counter` | `r/` | 2 | yes | Exact state transition `Increment()` (`count == old(count) + 1`, bounded against `int64` overflow) and `Render` |
-| 9 | `r/gnoland/home` | `r/` | 8 | — | Official `gno.land` homepage realm: admin-only `AdminSetOverride`, `AdminTransferOwnership`, `AdminAcceptOwnership`, `AdminSetQuote` & `quoteOfTheBlock` bounds |
-| 10 | `r/gnoland/wugnot` | `r/` | 12 | — | Official Wrapped GNOT (`wugnot`) DeFi realm: **1-to-1 reserve conservation** (`ugnot(cur.Address()) - gsupply(adm)` preserved across `Deposit` and `Withdraw`), `OriginSend("ugnot") >= 1000` deposit guard, `TotalSupply`, `BalanceOf`, `Allowance`, `Render`, `Transfer`, `Approve`, `TransferFrom` — zero `raw`, zero `assume`, zero manual `unfold` |
+| 9 | `r/gnoland/home` | `r/` | 8 | — | Official `gno.land` homepage realm: admin-only `AdminSetOverride`, `AdminTransferOwnership`, and `quoteOfTheBlock` non-empty bound (`len(result) > 0`) |
+| 10 | `r/gnoland/wugnot` | `r/` | 12 | — | Official Wrapped GNOT (`wugnot`) DeFi realm: `Deposit` exact mint matching `sentUgnot() >= 1000` (assuming VM origin credit; `AssertOriginCall` uninterpreted), `Withdraw` **1-to-1 reserve conservation** (`ugnot(cur.Address()) - gsupply(adm)` preserved), exact caller delivery (`ugnot(callerOf(cur))` increases by `amount` and third-party `ugnot` untouched), `TotalSupply`, `BalanceOf`, `Allowance`, `Render` (`Transfer`/`Approve`/`TransferFrom` carry `ensures true` only) — zero `raw`, zero `assume`, zero manual `unfold` |
 
-**Total:** 10/10 targets (`p/` and `r/`), **74 functions verified**, **0 findings**, **0 vacuous contracts**, **0 dead bodies**.
+**Total:** 10/10 targets (`p/` and `r/`), **74 Viper methods checked** (`experimental_pass` under `-config -warm -report-md`), **0 findings**, **0 vacuous contracts**, **0 dead bodies**.
 
 ---
 

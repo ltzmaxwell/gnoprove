@@ -354,42 +354,42 @@ function treeRank(t: Ref, key: Seq[Int]): Int
 method ObjectsIterCb_call(fval: Ref, t: Ref, start: Seq[Int], end: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_instance(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_instance(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : obj(t, key)) == value && isT_instance(value)
   requires (start == Seq[Int]() || !strLt(key, start)) && (end == Seq[Int]() || strLt(key, end))
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_instance(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : obj(t, key)) == value
 
 // a call through any function value bound to ObjectsIterCbOffset
 method ObjectsIterCbOffset_call(fval: Ref, t: Ref, offset: Int, count: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_instance(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_instance(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : obj(t, key)) == value && isT_instance(value)
   requires (offset < 0 ? 0 : offset) <= treeRank(t, key) && treeRank(t, key) < (offset < 0 ? 0 : offset) + count
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_instance(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : obj(t, key)) == value
 
 // p/nt/avl's descending walk keeps both bounds, so this one is inclusive.
 // a call through any function value bound to ObjectsReverseIterCb
 method ObjectsReverseIterCb_call(fval: Ref, t: Ref, start: Seq[Int], end: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_instance(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_instance(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : obj(t, key)) == value && isT_instance(value)
   requires (start == Seq[Int]() || !strLt(key, start)) && (end == Seq[Int]() || !strLt(end, key))
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_instance(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : obj(t, key)) == value
 
 // a call through any function value bound to ObjectsReverseIterCbOffset
 method ObjectsReverseIterCbOffset_call(fval: Ref, t: Ref, offset: Int, count: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval)
   requires acc(TreeOf_instance(t), 1/2)
-  requires has(t, key) && obj(t, key) == value && isT_instance(value)
+  requires has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : obj(t, key)) == value && isT_instance(value)
   requires (offset < 0 ? 0 : offset) <= size(t) - 1 - treeRank(t, key) && size(t) - 1 - treeRank(t, key) < (offset < 0 ? 0 : offset) + count
   ensures  ClosureEnv(fval)
   ensures acc(TreeOf_instance(t), 1/2)
-  ensures has(t, key) && obj(t, key) == value
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : obj(t, key)) == value
 
 // Everything below is ASSUMED, not checked: it is what a proof using this
 // module takes on trust about p/nt/avl. oracle/avl_objects runs each on the VM.
@@ -397,9 +397,9 @@ method avl_Tree_Set_instance(t: Ref, key: Seq[Int], value: Ref) returns (res0: B
   requires acc(TreeOf_instance(t))
   requires value != null
   ensures acc(TreeOf_instance(t))
-  ensures has(t, key) && obj(t, key) == value && keyOf(t, value) == key
+  ensures has(t, key) && (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : obj(t, key)) == value && keyOf(t, value) == key
   ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key ==> has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key && has(t, k) && obj(t, k) != value ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key && has(t, k) && (obj(t, k) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : obj(t, k)) != value ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
   ensures res0 == old(has(t, key))
   ensures size(t) == old(size(t)) + (old(has(t, key)) ? 0 : 1)
 
@@ -408,7 +408,7 @@ method avl_Tree_Set_instance(t: Ref, key: Seq[Int], value: Ref) returns (res0: B
 method avl_Tree_Get_instance(t: Ref, key: Seq[Int]) returns (res0: Ref)
   requires acc(TreeOf_instance(t), 1/4)
   ensures acc(TreeOf_instance(t), 1/4)
-  ensures res0 == obj(t, key)
+  ensures res0 == (obj(t, key) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : obj(t, key))
 
 method avl_Tree_Remove_instance(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(TreeOf_instance(t))
@@ -416,7 +416,7 @@ method avl_Tree_Remove_instance(t: Ref, key: Seq[Int]) returns (result0: Ref, re
   ensures !(has(t, key))
   ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key ==> has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k))))
   ensures (forall k: Seq[Int] :: {obj(t, k)} (k != key && has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
-  ensures result1 == old(has(t, key)) && result0 == old(obj(t, key))
+  ensures result1 == old(has(t, key)) && result0 == (old(obj(t, key)) == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() : old(obj(t, key)))
   ensures size(t) == old(size(t)) - (old(has(t, key)) ? 1 : 0)
 
 method avl_Tree_Has_instance(t: Ref, key: Seq[Int]) returns (res0: Bool)
@@ -438,7 +438,7 @@ method avl_Tree_Iterate_instance(t: Ref, start: Seq[Int], end: Seq[Int], cb: Ref
   ensures acc(TreeOf_instance(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 method avl_Tree_ReverseIterate_instance(t: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) returns (res0: Bool)
   requires acc(TreeOf_instance(t), 1/2)
@@ -447,7 +447,7 @@ method avl_Tree_ReverseIterate_instance(t: Ref, start: Seq[Int], end: Seq[Int], 
   ensures acc(TreeOf_instance(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 method avl_Tree_IterateByOffset_instance(t: Ref, offset: Int, count: Int, cb: Ref) returns (res0: Bool)
   requires acc(TreeOf_instance(t), 1/2)
@@ -456,7 +456,7 @@ method avl_Tree_IterateByOffset_instance(t: Ref, offset: Int, count: Int, cb: Re
   ensures acc(TreeOf_instance(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 method avl_Tree_ReverseIterateByOffset_instance(t: Ref, offset: Int, count: Int, cb: Ref) returns (res0: Bool)
   requires acc(TreeOf_instance(t), 1/2)
@@ -465,7 +465,7 @@ method avl_Tree_ReverseIterateByOffset_instance(t: Ref, offset: Int, count: Int,
   ensures acc(TreeOf_instance(t), 1/2)
   ensures size(t) == old(size(t))
   ensures (forall k: Seq[Int] :: {obj(t, k)} has(t, k) == old(has(t, k)) && obj(t, k) == old(obj(t, k)))
-  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> obj(t, k) != null && keyOf(t, obj(t, k)) == k))
+  ensures (forall k: Seq[Int] :: {obj(t, k)} (has(t, k) ==> keyOf(t, obj(t, k)) == old(keyOf(t, obj(t, k)))))
 
 // ---- grc20/token ----
 // A p/nt/grc20 token's name and symbol, as a client sees them: NewToken sets
@@ -703,7 +703,7 @@ method avl_Tree_ReverseIterateByOffset(t: Ref, offset: Int, count: Int, cb: Ref)
   ensures (forall k: Seq[Int] :: {bal(t, k)} bal(t, k) == old(bal(t, k)))
 
 // a held object is a *instance: what Get's result is asserted to be
-function isT_instance(r: Ref): Bool { typeOf(r) == 1 }
+function isT_instance(r: Ref): Bool { typeOf(r) == 2 }
 
 // avl_Tree, declared in another package
 adt avl_Tree_v {
@@ -721,6 +721,11 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- declared outside this package ----
+// a nil *struct instance held by an interface: not nil, tagged apart from a live one
+domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance {
+  function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance(): Ref
+  axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance()) == 1 }
+}
 // *grc20_Token, declared outside this file: its heap fields
 field grc20_Token_id: Seq[Int]
 field grc20_Token_name: Seq[Int]
@@ -756,11 +761,6 @@ method grc20_PrivateLedger_Mint(a0: Ref, a1: Seq[Int], a2: Int)
 // ownable_NewWithAddress, declared in package ownable: no contract, so it promises nothing
 method ownable_NewWithAddress(a0: Seq[Int])
   returns (r0: Ref)
-// a nil *struct instance held by an interface: not nil, tagged apart from a live one
-domain NilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance {
-  function nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance(): Ref
-  axiom { nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() != null && typeOf(nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance()) == 2 }
-}
 // cross, declared in a sibling file: no contract, so it promises nothing
 method cross(a0: Ref)
   returns (r0: Ref)
@@ -918,7 +918,7 @@ method mustGetInstance(symbol: Seq[Int]) returns (res0: Ref)
   if ((t == null)) {
     assume false // panic
   }
-  assert (typeOf(t) == 1 || t == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance())
+  assert (typeOf(t) == 2 || t == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance())
   res0 := (t == nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fgrc20factory_X2Einstance() ? null : t)
 }
 

@@ -325,6 +325,7 @@ method capturesResult(b: Ref, limit: Int) returns (ok: Bool)
   var tmp1: Ref
   var tmp2: Bool
   var held3: Perm
+  var held4: Perm
   inhale perm(b.Box_n) > none ==> inI64(b.Box_n)
   inhale inI64(limit)
   result_g := wrapI64((limit + 1))
@@ -335,8 +336,11 @@ method capturesResult(b: Ref, limit: Int) returns (ok: Bool)
   tmp2 := call(b, tmp1)
   slot_reentry()
   held3 := perm(b.Box_n)
-  exhale acc(b.Box_n, held3) // opaque call: only private locals keep their facts
+  exhale acc(b.Box_n, held3) // a call through an interface can re-enter and change this
   inhale acc(b.Box_n, held3)
+  held4 := perm(b.Box_n)
+  exhale acc(b.Box_n, held4) // opaque call: only private locals keep their facts
+  inhale acc(b.Box_n, held4)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))

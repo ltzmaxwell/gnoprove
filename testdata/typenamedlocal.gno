@@ -36,8 +36,9 @@ func anyKey(m map[string]int) *string {
 	return nil
 }
 
-// Refused: the same name is an addressed struct in one scope and a
-// pointer in another, and the cell is keyed by name.
+// The inner addressed struct `release` and the outer `*release` local are
+// alpha-renamed apart (`release`/`release_c` vs `release_s`) so both scopes
+// translate cleanly without colliding on the cell name.
 func (c *changelog) Render(path string) string {
 	if path == "" {
 		for _, release := range c.releases {

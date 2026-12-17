@@ -332,24 +332,24 @@ method bptree_NewBPTree32() returns (res0: Ref)
 
 function bptree_BPTree_Get(t: Ref, key: Seq[Int]): Ref
   requires acc(BTree(t), wildcard)
-  ensures result == bstored(t, key)
+  ensures (result == bstored(t, key))
 
 method bptree_BPTree_Set_g(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(BTree(t))
   requires value != null
   ensures acc(BTree(t))
-  ensures bstored(t, key) == value && bkeyOf(t, value) == key
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
-  ensures (forall v: Ref :: {bkeyOf(t, v)} (v != value ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
+  ensures (bstored(t, key) == value) && bkeyOf(t, value) == key
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
+  ensures (forall v: Ref :: {bkeyOf(t, v)} (!((v == value)) ==> bkeyOf(t, v) == old(bkeyOf(t, v))))
   ensures res0 == (old(bstored(t, key)) != null)
 
 method bptree_BPTree_Remove(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(BTree(t))
   ensures acc(BTree(t))
   ensures bstored(t, key) == null
-  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> bstored(t, k) == old(bstored(t, k))))
+  ensures (forall k: Seq[Int] :: {bstored(t, k)} (k != key ==> (bstored(t, k) == old(bstored(t, k)))))
   ensures (forall v: Ref :: {bkeyOf(t, v)} bkeyOf(t, v) == old(bkeyOf(t, v)))
-  ensures result0 == old(bstored(t, key)) && result1 == (old(bstored(t, key)) != null)
+  ensures (result0 == old(bstored(t, key))) && result1 == (old(bstored(t, key)) != null)
 
 function bptree_BPTree_Has(t: Ref, key: Seq[Int]): Bool
   requires acc(BTree(t), wildcard)
@@ -419,6 +419,16 @@ adt time_Time_v {
   time_Time_v_mk(time_Time_v_sec: Int, time_Time_v_nsec: Int, time_Time_v_loc: Ref)
 }
 
+// anon3d80411dfc9310f2, an anonymous struct, keyed by its fields
+adt anon3d80411dfc9310f2_v {
+  anon3d80411dfc9310f2_v_mk(anon3d80411dfc9310f2_v_votes: bptree_BPTree_v, anon3d80411dfc9310f2_v_count: bptree_BPTree_v)
+}
+
+// anone1dd2c14d4faa59f, an anonymous struct, keyed by its fields
+adt anone1dd2c14d4faa59f_v {
+  anone1dd2c14d4faa59f_v_mk(anone1dd2c14d4faa59f_v_root: Ref, anone1dd2c14d4faa59f_v_size: Int, anone1dd2c14d4faa59f_v_fanout: Int)
+}
+
 // addrset_ReadonlySet, declared in another package
 adt addrset_ReadonlySet_v {
   addrset_ReadonlySet_v_mk(addrset_ReadonlySet_v_set: Ref)
@@ -438,6 +448,23 @@ predicate ClosureEnv(fval: Ref) {
 }
 
 // ---- Gno builtins, modelled ----
+
+// Interface == on a dynamic type the file may not see (T296): Ref equality
+// is reflexive, the VM's == is not for a float inside, so it is left open.
+domain IfaceEqU {
+  function ifaceEqU(l: Ref, r: Ref): Bool
+  // a pointer or typed-nil tag: == is identity, never a NaN
+  function ptrKind(tag: Int): Bool
+  axiom ifaceEqUType {
+    forall l: Ref, r: Ref :: { ifaceEqU(l, r) } typeOf(l) != typeOf(r) ==> !ifaceEqU(l, r)
+  }
+}
+
+function refEqTag(tag: Int): Bool
+{ (tag <= 0 && tag != -5 && tag != -6) || ptrKind(tag) }
+
+function ifaceRefEq(l: Ref, r: Ref): Bool
+{ refEqTag(typeOf(l)) || refEqTag(typeOf(r)) ? l == r : ifaceEqU(l, r) }
 
 // a 7-byte string constant
 function strLit_25fb65989d70782b(): Seq[Int]
@@ -534,8 +561,8 @@ method addrset_ReadonlySet_Size(a0: addrset_ReadonlySet_v)
   returns (r0: Int)
 
 method NewVote(addr: Seq[Int], choice: Seq[Int], reason: Seq[Int]) returns (res0: Vote_v, res1: Ref)
-  ensures (!(gno0p9_address_IsValid(addr)) ==> res1 == glob_ErrInvalidVoterAddress())
-  ensures (gno0p9_address_IsValid(addr) && choice != Seq(89, 69, 83) && choice != Seq(78, 79) && choice != strLit_25fb65989d70782b() ==> res1 == glob_ErrInvalidVoteChoice())
+  ensures (!(gno0p9_address_IsValid(addr)) ==> ifaceRefEq(res1, glob_ErrInvalidVoterAddress()))
+  ensures (gno0p9_address_IsValid(addr) && choice != Seq(89, 69, 83) && choice != Seq(78, 79) && choice != strLit_25fb65989d70782b() ==> ifaceRefEq(res1, glob_ErrInvalidVoteChoice()))
   ensures (res1 == null ==> res0.Vote_v_addr == addr && res0.Vote_v_choice == choice && res0.Vote_v_reason == reason)
 {
   if ((!gno0p9_address_IsValid(addr))) {
@@ -595,19 +622,19 @@ method ReadonlyVotingRecord_HasVoted(r: ReadonlyVotingRecord_v, user: Seq[Int]) 
   requires acc(BTree(r.ReadonlyVotingRecord_v_votes), wildcard)
   ensures res0 == (bstored(r.ReadonlyVotingRecord_v_votes, gno0p9_address_String(user)) != null)
 {
-  var tmp6: Ref
-  tmp6 := r.ReadonlyVotingRecord_v_votes
-  res0 := bptree_BPTree_Has(tmp6, gno0p9_address_String(user))
+  var tmp7: Ref
+  tmp7 := r.ReadonlyVotingRecord_v_votes
+  res0 := bptree_BPTree_Has(tmp7, gno0p9_address_String(user))
 }
 
 method ReadonlyVotingRecord_GetVote(r: ReadonlyVotingRecord_v, user: Seq[Int]) returns (res0: Vote_v, found: Bool)
   requires acc(BTree(r.ReadonlyVotingRecord_v_votes), wildcard)
   ensures found == (bstored(r.ReadonlyVotingRecord_v_votes, gno0p9_address_String(user)) != null)
 {
-  var tmp7: Ref
+  var tmp8: Ref
   var v: Ref
-  tmp7 := r.ReadonlyVotingRecord_v_votes
-  v := bptree_BPTree_Get(tmp7, gno0p9_address_String(user))
+  tmp8 := r.ReadonlyVotingRecord_v_votes
+  v := bptree_BPTree_Get(tmp8, gno0p9_address_String(user))
   if ((v != null)) {
     assert typeOf(v) == 1
     res0 := unbox_Vote(v)
@@ -624,111 +651,111 @@ method VotingRecord_AddVote(r: Ref, vote: Vote_v) returns (updated: Bool)
   ensures acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) && acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) && acc(r.VotingRecord_ReadonlyVotingRecord, wildcard) && acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes)) && acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count))
   ensures updated == (old(bstored(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, gno0p9_address_String(vote.Vote_v_addr))) != null)
 {
-  var tmp8: Ref
-  var v: Ref
   var tmp9: Ref
-  var tmp10: Bool
-  var held11: Perm
+  var v: Ref
+  var tmp10: Ref
+  var tmp11: Bool
   var held12: Perm
   var held13: Perm
   var held14: Perm
   var held15: Perm
+  var held16: Perm
   var prev: Vote_v
-  var tmp16: Ref
-  var tmp17: Seq[Int]
-  var tmp18: Int
-  var tmp19: Bool
-  var held20: Perm
+  var tmp17: Ref
+  var tmp18: Seq[Int]
+  var tmp19: Int
+  var tmp20: Bool
   var held21: Perm
   var held22: Perm
   var held23: Perm
   var held24: Perm
-  var tmp25: Ref
-  var tmp26: Seq[Int]
-  var tmp27: Int
-  var tmp28: Bool
-  var held29: Perm
+  var held25: Perm
+  var tmp26: Ref
+  var tmp27: Seq[Int]
+  var tmp28: Int
+  var tmp29: Bool
   var held30: Perm
   var held31: Perm
   var held32: Perm
   var held33: Perm
-  tmp8 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes
-  v := bptree_BPTree_Get(tmp8, gno0p9_address_String(vote.Vote_v_addr))
+  var held34: Perm
   tmp9 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes
-  tmp10 := bptree_BPTree_Set_g(tmp9, gno0p9_address_String(vote.Vote_v_addr), box_Vote(vote))
+  v := bptree_BPTree_Get(tmp9, gno0p9_address_String(vote.Vote_v_addr))
+  tmp10 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes
+  tmp11 := bptree_BPTree_Set_g(tmp10, gno0p9_address_String(vote.Vote_v_addr), box_Vote(vote))
   slot_reentry()
-  held11 := 1/1
-  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held11) // a call through an interface can re-enter and change this
   held12 := 1/1
-  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held12) // a call through an interface can re-enter and change this
-  held13 := perm(r.VotingRecord_ReadonlyVotingRecord)
-  held14 := (held13 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
-  held15 := (held13 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
-  if (held13 > none) {
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held15) // a call through an interface can re-enter and change this
+  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held12) // a call through an interface can re-enter and change this
+  held13 := 1/1
+  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held13) // a call through an interface can re-enter and change this
+  held14 := perm(r.VotingRecord_ReadonlyVotingRecord)
+  held15 := (held14 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
+  held16 := (held14 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
+  if (held14 > none) {
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held16) // a call through an interface can re-enter and change this
   }
-  if (held13 > none) {
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held14) // a call through an interface can re-enter and change this
+  if (held14 > none) {
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held15) // a call through an interface can re-enter and change this
   }
-  exhale acc(r.VotingRecord_ReadonlyVotingRecord, held13) // a call through an interface can re-enter and change this
-  inhale acc(r.VotingRecord_ReadonlyVotingRecord, held13)
-  if (held13 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held14) }
-  if (held13 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held15) }
-  if (held11 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held11) }
-  if (held12 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held12) }
-  updated := tmp10
+  exhale acc(r.VotingRecord_ReadonlyVotingRecord, held14) // a call through an interface can re-enter and change this
+  inhale acc(r.VotingRecord_ReadonlyVotingRecord, held14)
+  if (held14 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held15) }
+  if (held14 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held16) }
+  if (held12 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held12) }
+  if (held13 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held13) }
+  updated := tmp11
   if (updated) {
     assert typeOf(v) == 1
     prev := unbox_Vote(v)
-    tmp16 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count
-    tmp17 := prev.Vote_v_choice
-    tmp18 := ReadonlyVotingRecord_VoteCount(ReadonlyVotingRecord_v_mk(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), prev.Vote_v_choice)
-    tmp19 := bptree_BPTree_Set_g(tmp16, tmp17, boxInt(wrapI64((tmp18 - 1))))
+    tmp17 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count
+    tmp18 := prev.Vote_v_choice
+    tmp19 := ReadonlyVotingRecord_VoteCount(ReadonlyVotingRecord_v_mk(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), prev.Vote_v_choice)
+    tmp20 := bptree_BPTree_Set_g(tmp17, tmp18, boxInt(wrapI64((tmp19 - 1))))
     slot_reentry()
-    held20 := 1/1
-    exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held20) // a call through an interface can re-enter and change this
     held21 := 1/1
-    exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held21) // a call through an interface can re-enter and change this
-    held22 := perm(r.VotingRecord_ReadonlyVotingRecord)
-    held23 := (held22 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
-    held24 := (held22 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
-    if (held22 > none) {
-      exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held24) // a call through an interface can re-enter and change this
+    exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held21) // a call through an interface can re-enter and change this
+    held22 := 1/1
+    exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held22) // a call through an interface can re-enter and change this
+    held23 := perm(r.VotingRecord_ReadonlyVotingRecord)
+    held24 := (held23 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
+    held25 := (held23 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
+    if (held23 > none) {
+      exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held25) // a call through an interface can re-enter and change this
     }
-    if (held22 > none) {
-      exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held23) // a call through an interface can re-enter and change this
+    if (held23 > none) {
+      exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held24) // a call through an interface can re-enter and change this
     }
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord, held22) // a call through an interface can re-enter and change this
-    inhale acc(r.VotingRecord_ReadonlyVotingRecord, held22)
-    if (held22 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held23) }
-    if (held22 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held24) }
-    if (held20 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held20) }
-    if (held21 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held21) }
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord, held23) // a call through an interface can re-enter and change this
+    inhale acc(r.VotingRecord_ReadonlyVotingRecord, held23)
+    if (held23 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held24) }
+    if (held23 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held25) }
+    if (held21 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held21) }
+    if (held22 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held22) }
   }
-  tmp25 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count
-  tmp26 := vote.Vote_v_choice
-  tmp27 := ReadonlyVotingRecord_VoteCount(ReadonlyVotingRecord_v_mk(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), vote.Vote_v_choice)
-  tmp28 := bptree_BPTree_Set_g(tmp25, tmp26, boxInt(wrapI64((tmp27 + 1))))
+  tmp26 := r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count
+  tmp27 := vote.Vote_v_choice
+  tmp28 := ReadonlyVotingRecord_VoteCount(ReadonlyVotingRecord_v_mk(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), vote.Vote_v_choice)
+  tmp29 := bptree_BPTree_Set_g(tmp26, tmp27, boxInt(wrapI64((tmp28 + 1))))
   slot_reentry()
-  held29 := 1/1
-  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held29) // a call through an interface can re-enter and change this
   held30 := 1/1
-  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held30) // a call through an interface can re-enter and change this
-  held31 := perm(r.VotingRecord_ReadonlyVotingRecord)
-  held32 := (held31 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
-  held33 := (held31 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
-  if (held31 > none) {
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held33) // a call through an interface can re-enter and change this
+  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held30) // a call through an interface can re-enter and change this
+  held31 := 1/1
+  exhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held31) // a call through an interface can re-enter and change this
+  held32 := perm(r.VotingRecord_ReadonlyVotingRecord)
+  held33 := (held32 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count) : none)
+  held34 := (held32 > none ? perm(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes) : none)
+  if (held32 > none) {
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held34) // a call through an interface can re-enter and change this
   }
-  if (held31 > none) {
-    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held32) // a call through an interface can re-enter and change this
+  if (held32 > none) {
+    exhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held33) // a call through an interface can re-enter and change this
   }
-  exhale acc(r.VotingRecord_ReadonlyVotingRecord, held31) // a call through an interface can re-enter and change this
-  inhale acc(r.VotingRecord_ReadonlyVotingRecord, held31)
-  if (held31 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held32) }
-  if (held31 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held33) }
-  if (held29 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held29) }
-  if (held30 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held30) }
+  exhale acc(r.VotingRecord_ReadonlyVotingRecord, held32) // a call through an interface can re-enter and change this
+  inhale acc(r.VotingRecord_ReadonlyVotingRecord, held32)
+  if (held32 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count, held33) }
+  if (held32 > none) { inhale acc(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes, held34) }
+  if (held30 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_count), held30) }
+  if (held31 > none) { inhale acc(BTree(r.VotingRecord_ReadonlyVotingRecord.ReadonlyVotingRecord_votes), held31) }
 }
 
 // ReadonlyVotingRecord_Iterate: not translated: its contract below is ASSUMED, not checked

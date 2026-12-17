@@ -61,7 +61,7 @@ assume func (b *strings.Builder) WriteString(s string) (int, error)
 assume func (b *strings.Builder) WriteRune(r rune) (int, error)
   ensures result0 >= 1 && result1 == nil
 
-assume pure func (b *strings.Builder) Len() int
+assume func (b *strings.Builder) Len() int
   ensures result >= 0
 
 assume pure func strings.Count(s string, substr string) int
@@ -115,7 +115,7 @@ assume func strings.SplitN(s string, sep string, n int) []string
 assume func strings.Fields(s string) []string
   ensures ownsAll(result) && len(result) >= 0
 
-assume pure func (b *strings.Builder) String() string
+assume func (b *strings.Builder) String() string
   ensures len(result) >= 0
 
 assume func (b *strings.Builder) WriteByte(c byte) error

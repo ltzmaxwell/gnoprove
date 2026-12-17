@@ -482,7 +482,6 @@ domain RealmClass {
   axiom frameIsUserCallPath { forall r: Ref :: frameIsUserCall(r) == (frameRealmPath(r) == Seq[Int]()) }
   axiom frameIsCodePath { forall r: Ref :: frameIsCode(r) == (frameRealmPath(r) != Seq[Int]()) }
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
-  axiom userPrevNil { forall f: Int :: frameIsUser(framePrev(f)) ==> framePrev(frameOf(framePrev(f))) == null }
 }
 
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/gnoprove/realms/c104btwotreesv.
@@ -494,6 +493,8 @@ domain BoxNamed_int64 {
   function boxN_int64(v: Int): Ref
   axiom { forall v: Int :: {boxN_int64(v)} unboxInt(boxN_int64(v)) == v && typeOf(boxN_int64(v)) == -10 }
 }
+// *avl_Tree, declared outside this file: its heap fields
+field avl_Tree_node: Ref
 // tree2, a package-level variable: any value of its type
 function glob_tree2(): Ref
 
@@ -552,7 +553,7 @@ method init(top3: Int)
 {
   var tmp2: Ref
   tmp2 := avl_NewTree()
-  inhale rlm(tmp2) == 1 // a library allocation
+  inhale tmp2 != null ==> rlm(tmp2) == 1 // a library allocation
   globals().glob_tree := tmp2
   globals().glob_total := 0
 }

@@ -13,21 +13,21 @@ package foo20
 // @ requires privateLedger == nil
 // @ requires Ownable != nil && acc(Owned(Ownable), 1/2)
 // @ ensures  acc(Owned(Ownable), 1/2)
-// @ ensures  Token != nil && userTeller != nil
+// @ ensures  Token != nil && userTeller != nil && knownTeller(userTeller)
 // @ ensures  acc(Token.id, wildcard) && acc(Token.name, wildcard) && acc(Token.symbol, wildcard)
 // @ ensures  acc(Token.decimals, wildcard) && acc(Token.ledger, wildcard) && acc(Token.origRealm, wildcard)
 // @ ensures  Token.ledger == privateLedger
 func init(cur realm)
 
-// @ requires userTeller != nil
+// @ requires userTeller != nil && knownTeller(userTeller)
 // @ ensures  result >= 0
 func TotalSupply() int64
 
-// @ requires userTeller != nil
+// @ requires userTeller != nil && knownTeller(userTeller)
 // @ ensures  result >= 0
 func BalanceOf(owner address) int64
 
-// @ requires userTeller != nil
+// @ requires userTeller != nil && knownTeller(userTeller)
 // @ ensures  result >= 0
 func Allowance(owner, spender address) int64
 

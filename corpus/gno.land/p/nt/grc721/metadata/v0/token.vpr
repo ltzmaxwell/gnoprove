@@ -314,24 +314,24 @@ function countOf(t: Ref, v: Ref): Int
 method avl_Tree_Get_storage(t: Ref, key: Seq[Int]) returns (res0: Ref)
   requires acc(MapTree(t), 1/4)
   ensures acc(MapTree(t), 1/4)
-  ensures res0 == stored(t, key)
+  ensures (res0 == stored(t, key))
 
 method avl_Tree_Set_storage(t: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires acc(MapTree(t))
   requires value != null
   ensures acc(MapTree(t))
-  ensures stored(t, key) == old(value)
-  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> stored(t, k) == old(stored(t, k))))
-  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - (old(stored(t, key)) == v ? 1 : 0) + (old(value) == v ? 1 : 0)))
+  ensures (stored(t, key) == old(value))
+  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> (stored(t, k) == old(stored(t, k)))))
+  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - ((old(stored(t, key)) == v) ? 1 : 0) + ((old(value) == v) ? 1 : 0)))
   ensures res0 == (old(stored(t, key)) != null)
 
 method avl_Tree_Remove_storage(t: Ref, key: Seq[Int]) returns (result0: Ref, result1: Bool)
   requires acc(MapTree(t))
   ensures acc(MapTree(t))
   ensures stored(t, key) == null
-  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> stored(t, k) == old(stored(t, k))))
-  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - (old(stored(t, key)) == v ? 1 : 0)))
-  ensures result0 == old(stored(t, key)) && result1 == (old(stored(t, key)) != null)
+  ensures (forall k: Seq[Int] :: {stored(t, k)} (k != key ==> (stored(t, k) == old(stored(t, k)))))
+  ensures (forall v: Ref :: {countOf(t, v)} (v != null ==> countOf(t, v) == old(countOf(t, v)) - ((old(stored(t, key)) == v) ? 1 : 0)))
+  ensures (result0 == old(stored(t, key))) && result1 == (old(stored(t, key)) != null)
 
 method avl_Tree_Has_storage(t: Ref, key: Seq[Int]) returns (res0: Bool)
   requires acc(MapTree(t), 1/4)
@@ -451,10 +451,10 @@ function chain_Coin_IsZero(c: chain_Coin_v): Bool
 function chain_Coin_String(c: chain_Coin_v): Seq[Int]
   ensures |result| >= 0
 
-function chain_Coins_String(cz: Ref): Seq[Int]
-  ensures |result| >= 0
+method chain_Coins_String(cz: Ref) returns (res0: Seq[Int])
+  ensures |res0| >= 0
 
-function chain_Coins_IsZero(cz: Ref): Bool
+method chain_Coins_IsZero(cz: Ref) returns (res0: Bool)
   ensures true
 
 method chain_Coins_Add(cz: Ref, b: Ref) returns (res0: Ref)
@@ -753,16 +753,16 @@ function strLit_700db0256daaf281(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l50(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l50(sk, i) } opqP_opq_l50(sk, i) >= none }
-  function opqP_opq_l122(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l122(sk, i) } opqP_opq_l122(sk, i) >= none }
-  function opqP_opq_l136(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l136(sk, i) } opqP_opq_l136(sk, i) >= none }
-  function opqP_opq_l150(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l150(sk, i) } opqP_opq_l150(sk, i) >= none }
-  function opqP_opq_l163(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l163(sk, i) } opqP_opq_l163(sk, i) >= none }
+  function opqP_opq_l40(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l40(sk, i) } opqP_opq_l40(sk, i) >= none }
+  function opqP_opq_l95(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l95(sk, i) } opqP_opq_l95(sk, i) >= none }
+  function opqP_opq_l108(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l108(sk, i) } opqP_opq_l108(sk, i) >= none }
+  function opqP_opq_l121(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l121(sk, i) } opqP_opq_l121(sk, i) >= none }
+  function opqP_opq_l133(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l133(sk, i) } opqP_opq_l133(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -831,878 +831,6 @@ method Metadata_ExtensionKind(m: Ref) returns (res0: Seq[Int])
   res0 := strLit_28475f88f42fd020()
 }
 
-method Metadata_TokenID(m: Ref) returns (res0: Seq[Int])
-  requires acc(m.Ledger_core, 1/2)
-  ensures acc(m.Ledger_core, 1/2) && res0 == grc721_Token_ID(m.Ledger_core)
-{
-  var tmp18: Seq[Int]
-  var tmp19: Ref
-  var held20: Perm
-  var held21: Perm
-  var held22: Perm
-  var held23: Perm
-  var held24: Perm
-  var held25: Perm
-  tmp18 := grc721_Token_ID(m.Ledger_core)
-  if (perm(m.Ledger_st) > none) {
-    tmp19 := m.Ledger_st
-  } else {
-    tmp19 := null
-  }
-  slot_reentry()
-  held20 := perm(m.Ledger_core)
-  exhale acc(m.Ledger_core, held20) // a call through an interface can re-enter and change this
-  inhale acc(m.Ledger_core, held20)
-  held21 := perm(m.Ledger_core)
-  exhale acc(m.Ledger_core, held21) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_core, held21)
-  held22 := perm(m.Ledger_core)
-  exhale acc(m.Ledger_core, held22) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_core, held22)
-  held23 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held23) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_st, held23)
-  held24 := perm(tmp19.storage_uris)
-  exhale acc(tmp19.storage_uris, held24) // opaque call: only private locals keep their facts
-  inhale acc(tmp19.storage_uris, held24)
-  held25 := perm(tmp19.storage_data)
-  exhale acc(tmp19.storage_data, held25) // opaque call: only private locals keep their facts
-  inhale acc(tmp19.storage_data, held25)
-  label opq_w1
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w1](perm(MapTree(opq_q0))))
-  label opq_w2
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w2](perm(Tree(opq_q0))))
-  label opq_w3
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w3](perm(ClosureEnv(opq_q0))))
-  res0 := tmp18
-}
-
-method Metadata_TokenURI(m: Ref, tid: Seq[Int]) returns (res0: Seq[Int], res1: Ref)
-  requires acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_uris, 1/2)
-  ensures acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_uris, 1/2)
-  ensures (stored(m.Ledger_st.storage_uris, grc721_TokenID_String(tid)) == null ==> res0 == Seq[Int]() && res1 != null)
-  ensures (res1 == null ==> stored(m.Ledger_st.storage_uris, grc721_TokenID_String(tid)) == boxStr(res0))
-{
-  var tmp26: Ref
-  var tmp27: Seq[Int]
-  var tmp28: Ref
-  var tmp29: Ref
-  var held30: Perm
-  var held31: Perm
-  var held32: Perm
-  var held33: Perm
-  var held34: Perm
-  var held35: Perm
-  var held36: Perm
-  var held37: Perm
-  var tmp38: Ref
-  var v: Ref
-  tmp26 := m.Ledger_st.storage_uris
-  tmp27 := grc721_TokenID_String(tid)
-  if (perm(m.Ledger_st) > none) {
-    tmp28 := m.Ledger_st
-  } else {
-    tmp28 := null
-  }
-  if (perm(m.Ledger_st) > none) {
-    tmp29 := m.Ledger_st
-  } else {
-    tmp29 := null
-  }
-  slot_reentry()
-  held30 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held30) // a call through an interface can re-enter and change this
-  inhale acc(m.Ledger_st, held30)
-  held31 := perm(tmp29.storage_uris)
-  exhale acc(tmp29.storage_uris, held31) // a call through an interface can re-enter and change this
-  inhale acc(tmp29.storage_uris, held31)
-  held32 := perm(m.Ledger_core)
-  exhale acc(m.Ledger_core, held32) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_core, held32)
-  held33 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held33) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_st, held33)
-  held34 := perm(tmp28.storage_uris)
-  exhale acc(tmp28.storage_uris, held34) // opaque call: only private locals keep their facts
-  inhale acc(tmp28.storage_uris, held34)
-  held35 := perm(tmp28.storage_data)
-  exhale acc(tmp28.storage_data, held35) // opaque call: only private locals keep their facts
-  inhale acc(tmp28.storage_data, held35)
-  held36 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held36) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_st, held36)
-  held37 := perm(tmp29.storage_uris)
-  exhale acc(tmp29.storage_uris, held37) // opaque call: only private locals keep their facts
-  inhale acc(tmp29.storage_uris, held37)
-  label opq_w4
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w4](perm(MapTree(opq_q0))))
-  label opq_w5
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
-  label opq_w6
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  tmp38 := avl_Tree_Get_storage(tmp26, tmp27)
-  v := tmp38
-  if ((v == null)) {
-    res0 := Seq[Int]()
-    res1 := glob_ErrNoTokenURI()
-    goto ret_end
-  }
-  assert typeOf(v) == -3
-  res0 := unboxStr(v)
-  res1 := null
-  label ret_end
-}
-
-method Metadata_TokenMetadata(m: Ref, tid: Seq[Int]) returns (res0: Data_v, res1: Ref)
-  requires acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_data, 1/2)
-  ensures acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_data, 1/2)
-  ensures (stored(m.Ledger_st.storage_data, grc721_TokenID_String(tid)) == null ==> res1 != null)
-  ensures (res1 == null ==> stored(m.Ledger_st.storage_data, grc721_TokenID_String(tid)) == box_Data(res0))
-{
-  var tmp39: Ref
-  var tmp40: Seq[Int]
-  var tmp41: Ref
-  var tmp42: Ref
-  var held43: Perm
-  var held44: Perm
-  var opqh45: Ref
-  var opqh46: Int
-  var opqh47: Int
-  var opqh48: Int
-  var opqg49: Bool
-  var opqs50: Ref
-  var held51: Perm
-  var held52: Perm
-  var held53: Perm
-  var held54: Perm
-  var held55: Perm
-  var held56: Perm
-  var tmp57: Ref
-  var v: Ref
-  tmp39 := m.Ledger_st.storage_data
-  tmp40 := grc721_TokenID_String(tid)
-  if (perm(m.Ledger_st) > none) {
-    tmp41 := m.Ledger_st
-  } else {
-    tmp41 := null
-  }
-  if (perm(m.Ledger_st) > none) {
-    tmp42 := m.Ledger_st
-  } else {
-    tmp42 := null
-  }
-  slot_reentry()
-  held43 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held43) // a call through an interface can re-enter and change this
-  inhale acc(m.Ledger_st, held43)
-  held44 := perm(tmp42.storage_data)
-  exhale acc(tmp42.storage_data, held44) // a call through an interface can re-enter and change this
-  inhale acc(tmp42.storage_data, held44)
-  if (res0.Data_v_Attributes != null) {
-    if (perm(res0.Data_v_Attributes.slice_arr) > none && perm(res0.Data_v_Attributes.slice_off) > none && perm(res0.Data_v_Attributes.slice_len) > none && perm(res0.Data_v_Attributes.slice_cap) > none) {
-      opqg49 := true
-      opqh45 := res0.Data_v_Attributes.slice_arr
-      opqh46 := res0.Data_v_Attributes.slice_off
-      opqh47 := res0.Data_v_Attributes.slice_len
-      opqh48 := res0.Data_v_Attributes.slice_cap
-    } else {
-      opqg49 := false
-      opqh45 := null
-      opqh46 := 0
-      opqh47 := 0
-      opqh48 := 0
-    }
-  } else {
-    opqg49 := false
-    opqh45 := null
-    opqh46 := 0
-    opqh47 := 0
-    opqh48 := 0
-  }
-  opqs50 := new()
-  if (opqg49) {
-    inhale (opqh45 != null ==> (forall hq1: Int :: { aloc(opqh45, hq1) } opqh46 <= hq1 && hq1 < opqh46 + opqh48 ==> opqP_opq_l50(opqs50, hq1) == perm(aloc(opqh45, hq1).elem_Trait_v)))
-    label opq_l50 // opaque call: only private locals keep their facts
-    exhale (opqh45 != null ==> (forall hq1: Int :: { aloc(opqh45, hq1) } opqh46 <= hq1 && hq1 < opqh46 + opqh48 ==> acc(aloc(opqh45, hq1).elem_Trait_v, opqP_opq_l50(opqs50, hq1)))) // opaque call: only private locals keep their facts
-    inhale (opqh45 != null ==> (forall hq1: Int :: { aloc(opqh45, hq1) } opqh46 <= hq1 && hq1 < opqh46 + opqh48 ==> acc(aloc(opqh45, hq1).elem_Trait_v, opqP_opq_l50(opqs50, hq1))))
-  } else {
-    exhale (res0.Data_v_Attributes != null ==> (perm(res0.Data_v_Attributes.slice_arr) > none || perm(res0.Data_v_Attributes.slice_off) > none || perm(res0.Data_v_Attributes.slice_len) > none || perm(res0.Data_v_Attributes.slice_cap) > none) ==> (forall hq1: Int :: { aloc(res0.Data_v_Attributes.slice_arr, hq1) } res0.Data_v_Attributes.slice_off <= hq1 && hq1 < res0.Data_v_Attributes.slice_off + res0.Data_v_Attributes.slice_cap ==> acc(aloc(res0.Data_v_Attributes.slice_arr, hq1).elem_Trait_v))) // opaque call: only private locals keep their facts
-    inhale (res0.Data_v_Attributes != null ==> (perm(res0.Data_v_Attributes.slice_arr) > none || perm(res0.Data_v_Attributes.slice_off) > none || perm(res0.Data_v_Attributes.slice_len) > none || perm(res0.Data_v_Attributes.slice_cap) > none) ==> (forall hq1: Int :: { aloc(res0.Data_v_Attributes.slice_arr, hq1) } res0.Data_v_Attributes.slice_off <= hq1 && hq1 < res0.Data_v_Attributes.slice_off + res0.Data_v_Attributes.slice_cap ==> acc(aloc(res0.Data_v_Attributes.slice_arr, hq1).elem_Trait_v)))
-  }
-  held51 := perm(m.Ledger_core)
-  exhale acc(m.Ledger_core, held51) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_core, held51)
-  held52 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held52) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_st, held52)
-  held53 := perm(tmp41.storage_uris)
-  exhale acc(tmp41.storage_uris, held53) // opaque call: only private locals keep their facts
-  inhale acc(tmp41.storage_uris, held53)
-  held54 := perm(tmp41.storage_data)
-  exhale acc(tmp41.storage_data, held54) // opaque call: only private locals keep their facts
-  inhale acc(tmp41.storage_data, held54)
-  held55 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held55) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_st, held55)
-  held56 := perm(tmp42.storage_data)
-  exhale acc(tmp42.storage_data, held56) // opaque call: only private locals keep their facts
-  inhale acc(tmp42.storage_data, held56)
-  label opq_w7
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w7](perm(MapTree(opq_q0))))
-  label opq_w8
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w8](perm(Tree(opq_q0))))
-  label opq_w9
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w9](perm(ClosureEnv(opq_q0))))
-  tmp57 := avl_Tree_Get_storage(tmp39, tmp40)
-  v := tmp57
-  if ((v == null)) {
-    res0 := Data_v_mk(Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), Seq[Int](), null, Seq[Int](), Seq[Int](), Seq[Int]())
-    res1 := glob_ErrNoMetadata()
-    goto ret_end
-  }
-  assert typeOf(v) == 6
-  res0 := unbox_Data(v)
-  res1 := null
-  label ret_end
-}
-
-method Metadata_HasTokenURI(m: Ref, tid: Seq[Int]) returns (res0: Bool)
-  requires acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_uris, 1/2)
-  ensures acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_uris, 1/2)
-  ensures res0 == avl_Tree_Has(m.Ledger_st.storage_uris, grc721_TokenID_String(tid))
-{
-  var tmp58: Ref
-  var tmp59: Seq[Int]
-  var tmp60: Ref
-  var tmp61: Ref
-  var held62: Perm
-  var held63: Perm
-  var held64: Perm
-  var held65: Perm
-  var held66: Perm
-  var held67: Perm
-  var held68: Perm
-  var held69: Perm
-  var tmp70: Bool
-  tmp58 := m.Ledger_st.storage_uris
-  tmp59 := grc721_TokenID_String(tid)
-  if (perm(m.Ledger_st) > none) {
-    tmp60 := m.Ledger_st
-  } else {
-    tmp60 := null
-  }
-  if (perm(m.Ledger_st) > none) {
-    tmp61 := m.Ledger_st
-  } else {
-    tmp61 := null
-  }
-  slot_reentry()
-  held62 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held62) // a call through an interface can re-enter and change this
-  inhale acc(m.Ledger_st, held62)
-  held63 := perm(tmp61.storage_uris)
-  exhale acc(tmp61.storage_uris, held63) // a call through an interface can re-enter and change this
-  inhale acc(tmp61.storage_uris, held63)
-  held64 := perm(m.Ledger_core)
-  exhale acc(m.Ledger_core, held64) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_core, held64)
-  held65 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held65) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_st, held65)
-  held66 := perm(tmp60.storage_uris)
-  exhale acc(tmp60.storage_uris, held66) // opaque call: only private locals keep their facts
-  inhale acc(tmp60.storage_uris, held66)
-  held67 := perm(tmp60.storage_data)
-  exhale acc(tmp60.storage_data, held67) // opaque call: only private locals keep their facts
-  inhale acc(tmp60.storage_data, held67)
-  held68 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held68) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_st, held68)
-  held69 := perm(tmp61.storage_uris)
-  exhale acc(tmp61.storage_uris, held69) // opaque call: only private locals keep their facts
-  inhale acc(tmp61.storage_uris, held69)
-  label opq_w10
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w10](perm(MapTree(opq_q0))))
-  label opq_w11
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w11](perm(Tree(opq_q0))))
-  label opq_w12
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  tmp70 := avl_Tree_Has_storage(tmp58, tmp59)
-  res0 := tmp70
-}
-
-method Metadata_HasMetadata(m: Ref, tid: Seq[Int]) returns (res0: Bool)
-  requires acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_data, 1/2)
-  ensures acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_data, 1/2)
-  ensures res0 == avl_Tree_Has(m.Ledger_st.storage_data, grc721_TokenID_String(tid))
-{
-  var tmp71: Ref
-  var tmp72: Seq[Int]
-  var tmp73: Ref
-  var tmp74: Ref
-  var held75: Perm
-  var held76: Perm
-  var held77: Perm
-  var held78: Perm
-  var held79: Perm
-  var held80: Perm
-  var held81: Perm
-  var held82: Perm
-  var tmp83: Bool
-  tmp71 := m.Ledger_st.storage_data
-  tmp72 := grc721_TokenID_String(tid)
-  if (perm(m.Ledger_st) > none) {
-    tmp73 := m.Ledger_st
-  } else {
-    tmp73 := null
-  }
-  if (perm(m.Ledger_st) > none) {
-    tmp74 := m.Ledger_st
-  } else {
-    tmp74 := null
-  }
-  slot_reentry()
-  held75 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held75) // a call through an interface can re-enter and change this
-  inhale acc(m.Ledger_st, held75)
-  held76 := perm(tmp74.storage_data)
-  exhale acc(tmp74.storage_data, held76) // a call through an interface can re-enter and change this
-  inhale acc(tmp74.storage_data, held76)
-  held77 := perm(m.Ledger_core)
-  exhale acc(m.Ledger_core, held77) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_core, held77)
-  held78 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held78) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_st, held78)
-  held79 := perm(tmp73.storage_uris)
-  exhale acc(tmp73.storage_uris, held79) // opaque call: only private locals keep their facts
-  inhale acc(tmp73.storage_uris, held79)
-  held80 := perm(tmp73.storage_data)
-  exhale acc(tmp73.storage_data, held80) // opaque call: only private locals keep their facts
-  inhale acc(tmp73.storage_data, held80)
-  held81 := perm(m.Ledger_st)
-  exhale acc(m.Ledger_st, held81) // opaque call: only private locals keep their facts
-  inhale acc(m.Ledger_st, held81)
-  held82 := perm(tmp74.storage_data)
-  exhale acc(tmp74.storage_data, held82) // opaque call: only private locals keep their facts
-  inhale acc(tmp74.storage_data, held82)
-  label opq_w13
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w13](perm(MapTree(opq_q0))))
-  label opq_w14
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w14](perm(Tree(opq_q0))))
-  label opq_w15
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w15](perm(ClosureEnv(opq_q0))))
-  tmp83 := avl_Tree_Has_storage(tmp71, tmp72)
-  res0 := tmp83
-}
-
-method Ledger_SetTokenURI(led: Ref, tid: Seq[Int], uri: Seq[Int]) returns (res0: Ref)
-  requires acc(led.Ledger_st.storage_uris)
-  ensures acc(led.Ledger_st.storage_uris)
-  ensures (res0 == null ==> stored(led.Ledger_st.storage_uris, grc721_TokenID_String(tid)) == boxStr(uri))
-  ensures (res0 != null ==> led.Ledger_st.storage_uris == old(led.Ledger_st.storage_uris))
-{
-  var tmp84: Seq[Int]
-  var err: Ref
-  var tmp85: Ref
-  var held86: Perm
-  var held87: Perm
-  var held88: Perm
-  var held89: Perm
-  var held90: Perm
-  var tmp91: Ref
-  var tmp92: Seq[Int]
-  var tmp93: Ref
-  var held94: Perm
-  var held95: Perm
-  var held96: Perm
-  var held97: Perm
-  var held98: Perm
-  var tmp99: Bool
-  var tmp100: Seq[Int]
-  var tmp101: Ref
-  var held102: Perm
-  var held103: Perm
-  var held104: Perm
-  var held105: Perm
-  var held106: Perm
-  var tmp107: Seq[Int]
-  var tmp108: Ref
-  var held109: Perm
-  var held110: Perm
-  var held111: Perm
-  var held112: Perm
-  var held113: Perm
-  tmp84, err := grc721_Token_OwnerOf(led.Ledger_core, tid)
-  if (perm(led.Ledger_st) > none) {
-    tmp85 := led.Ledger_st
-  } else {
-    tmp85 := null
-  }
-  slot_reentry()
-  held86 := perm(tmp85.storage_uris)
-  exhale acc(tmp85.storage_uris, held86) // a call through an interface can re-enter and change this
-  inhale acc(tmp85.storage_uris, held86)
-  held87 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held87) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held87)
-  held88 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held88) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held88)
-  held89 := perm(tmp85.storage_uris)
-  exhale acc(tmp85.storage_uris, held89) // opaque call: only private locals keep their facts
-  inhale acc(tmp85.storage_uris, held89)
-  held90 := perm(tmp85.storage_data)
-  exhale acc(tmp85.storage_data, held90) // opaque call: only private locals keep their facts
-  inhale acc(tmp85.storage_data, held90)
-  label opq_w16
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w16](perm(MapTree(opq_q0))))
-  label opq_w17
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w17](perm(Tree(opq_q0))))
-  label opq_w18
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w18](perm(ClosureEnv(opq_q0))))
-  if ((err != null)) {
-    res0 := glob_ErrTokenNotMinted()
-    goto ret_end
-  }
-  tmp91 := led.Ledger_st.storage_uris
-  tmp92 := grc721_TokenID_String(tid)
-  if (perm(led.Ledger_st) > none) {
-    tmp93 := led.Ledger_st
-  } else {
-    tmp93 := null
-  }
-  slot_reentry()
-  held94 := perm(tmp93.storage_uris)
-  exhale acc(tmp93.storage_uris, held94) // a call through an interface can re-enter and change this
-  inhale acc(tmp93.storage_uris, held94)
-  held95 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held95) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held95)
-  held96 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held96) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held96)
-  held97 := perm(tmp93.storage_uris)
-  exhale acc(tmp93.storage_uris, held97) // opaque call: only private locals keep their facts
-  inhale acc(tmp93.storage_uris, held97)
-  held98 := perm(tmp93.storage_data)
-  exhale acc(tmp93.storage_data, held98) // opaque call: only private locals keep their facts
-  inhale acc(tmp93.storage_data, held98)
-  label opq_w19
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w19](perm(MapTree(opq_q0))))
-  label opq_w20
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w20](perm(Tree(opq_q0))))
-  label opq_w21
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w21](perm(ClosureEnv(opq_q0))))
-  tmp99 := avl_Tree_Set_storage(tmp91, tmp92, boxStr(uri))
-  tmp100 := grc721_Token_ID(led.Ledger_core)
-  if (perm(led.Ledger_st) > none) {
-    tmp101 := led.Ledger_st
-  } else {
-    tmp101 := null
-  }
-  slot_reentry()
-  held102 := perm(tmp101.storage_uris)
-  exhale acc(tmp101.storage_uris, held102) // a call through an interface can re-enter and change this
-  inhale acc(tmp101.storage_uris, held102)
-  held103 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held103) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held103)
-  held104 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held104) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held104)
-  held105 := perm(tmp101.storage_uris)
-  exhale acc(tmp101.storage_uris, held105) // opaque call: only private locals keep their facts
-  inhale acc(tmp101.storage_uris, held105)
-  held106 := perm(tmp101.storage_data)
-  exhale acc(tmp101.storage_data, held106) // opaque call: only private locals keep their facts
-  inhale acc(tmp101.storage_data, held106)
-  label opq_w22
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w22](perm(MapTree(opq_q0))))
-  label opq_w23
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w23](perm(Tree(opq_q0))))
-  label opq_w24
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w24](perm(ClosureEnv(opq_q0))))
-  tmp107 := grc721_TokenID_String(tid)
-  if (perm(led.Ledger_st) > none) {
-    tmp108 := led.Ledger_st
-  } else {
-    tmp108 := null
-  }
-  slot_reentry()
-  held109 := perm(tmp108.storage_uris)
-  exhale acc(tmp108.storage_uris, held109) // a call through an interface can re-enter and change this
-  inhale acc(tmp108.storage_uris, held109)
-  held110 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held110) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held110)
-  held111 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held111) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held111)
-  held112 := perm(tmp108.storage_uris)
-  exhale acc(tmp108.storage_uris, held112) // opaque call: only private locals keep their facts
-  inhale acc(tmp108.storage_uris, held112)
-  held113 := perm(tmp108.storage_data)
-  exhale acc(tmp108.storage_data, held113) // opaque call: only private locals keep their facts
-  inhale acc(tmp108.storage_data, held113)
-  label opq_w25
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w25](perm(MapTree(opq_q0))))
-  label opq_w26
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w26](perm(Tree(opq_q0))))
-  label opq_w27
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w27](perm(ClosureEnv(opq_q0))))
-  chain_Emit_7(strLit_5d683ba9fd6c9215(), strLit_26c4b17d50b3c152(), tmp100, strLit_e41e9308d33a41ff(), tmp107, Seq(117, 114, 105), uri)
-  res0 := null
-  label ret_end
-}
-
-method Ledger_SetTokenMetadata(led: Ref, tid: Seq[Int], data: Data_v) returns (res0: Ref)
-  requires acc(led.Ledger_st.storage_data)
-  ensures acc(led.Ledger_st.storage_data)
-  ensures (res0 == null ==> stored(led.Ledger_st.storage_data, grc721_TokenID_String(tid)) == box_Data(data))
-  ensures (res0 != null ==> led.Ledger_st.storage_data == old(led.Ledger_st.storage_data))
-{
-  var tmp114: Seq[Int]
-  var err: Ref
-  var tmp115: Ref
-  var held116: Perm
-  var opqh117: Ref
-  var opqh118: Int
-  var opqh119: Int
-  var opqh120: Int
-  var opqg121: Bool
-  var opqs122: Ref
-  var held123: Perm
-  var held124: Perm
-  var held125: Perm
-  var held126: Perm
-  var tmp127: Ref
-  var tmp128: Seq[Int]
-  var tmp129: Ref
-  var held130: Perm
-  var opqh131: Ref
-  var opqh132: Int
-  var opqh133: Int
-  var opqh134: Int
-  var opqg135: Bool
-  var opqs136: Ref
-  var held137: Perm
-  var held138: Perm
-  var held139: Perm
-  var held140: Perm
-  var tmp141: Bool
-  var tmp142: Seq[Int]
-  var tmp143: Ref
-  var held144: Perm
-  var opqh145: Ref
-  var opqh146: Int
-  var opqh147: Int
-  var opqh148: Int
-  var opqg149: Bool
-  var opqs150: Ref
-  var held151: Perm
-  var held152: Perm
-  var held153: Perm
-  var held154: Perm
-  var tmp155: Seq[Int]
-  var tmp156: Ref
-  var held157: Perm
-  var opqh158: Ref
-  var opqh159: Int
-  var opqh160: Int
-  var opqh161: Int
-  var opqg162: Bool
-  var opqs163: Ref
-  var held164: Perm
-  var held165: Perm
-  var held166: Perm
-  var held167: Perm
-  tmp114, err := grc721_Token_OwnerOf(led.Ledger_core, tid)
-  if (perm(led.Ledger_st) > none) {
-    tmp115 := led.Ledger_st
-  } else {
-    tmp115 := null
-  }
-  slot_reentry()
-  held116 := perm(tmp115.storage_data)
-  exhale acc(tmp115.storage_data, held116) // a call through an interface can re-enter and change this
-  inhale acc(tmp115.storage_data, held116)
-  if (data.Data_v_Attributes != null) {
-    if (perm(data.Data_v_Attributes.slice_arr) > none && perm(data.Data_v_Attributes.slice_off) > none && perm(data.Data_v_Attributes.slice_len) > none && perm(data.Data_v_Attributes.slice_cap) > none) {
-      opqg121 := true
-      opqh117 := data.Data_v_Attributes.slice_arr
-      opqh118 := data.Data_v_Attributes.slice_off
-      opqh119 := data.Data_v_Attributes.slice_len
-      opqh120 := data.Data_v_Attributes.slice_cap
-    } else {
-      opqg121 := false
-      opqh117 := null
-      opqh118 := 0
-      opqh119 := 0
-      opqh120 := 0
-    }
-  } else {
-    opqg121 := false
-    opqh117 := null
-    opqh118 := 0
-    opqh119 := 0
-    opqh120 := 0
-  }
-  opqs122 := new()
-  if (opqg121) {
-    inhale (opqh117 != null ==> (forall hq3: Int :: { aloc(opqh117, hq3) } opqh118 <= hq3 && hq3 < opqh118 + opqh120 ==> opqP_opq_l122(opqs122, hq3) == perm(aloc(opqh117, hq3).elem_Trait_v)))
-    label opq_l122 // opaque call: only private locals keep their facts
-    exhale (opqh117 != null ==> (forall hq3: Int :: { aloc(opqh117, hq3) } opqh118 <= hq3 && hq3 < opqh118 + opqh120 ==> acc(aloc(opqh117, hq3).elem_Trait_v, opqP_opq_l122(opqs122, hq3)))) // opaque call: only private locals keep their facts
-    inhale (opqh117 != null ==> (forall hq3: Int :: { aloc(opqh117, hq3) } opqh118 <= hq3 && hq3 < opqh118 + opqh120 ==> acc(aloc(opqh117, hq3).elem_Trait_v, opqP_opq_l122(opqs122, hq3))))
-  } else {
-    exhale (data.Data_v_Attributes != null ==> (perm(data.Data_v_Attributes.slice_arr) > none || perm(data.Data_v_Attributes.slice_off) > none || perm(data.Data_v_Attributes.slice_len) > none || perm(data.Data_v_Attributes.slice_cap) > none) ==> (forall hq3: Int :: { aloc(data.Data_v_Attributes.slice_arr, hq3) } data.Data_v_Attributes.slice_off <= hq3 && hq3 < data.Data_v_Attributes.slice_off + data.Data_v_Attributes.slice_cap ==> acc(aloc(data.Data_v_Attributes.slice_arr, hq3).elem_Trait_v))) // opaque call: only private locals keep their facts
-    inhale (data.Data_v_Attributes != null ==> (perm(data.Data_v_Attributes.slice_arr) > none || perm(data.Data_v_Attributes.slice_off) > none || perm(data.Data_v_Attributes.slice_len) > none || perm(data.Data_v_Attributes.slice_cap) > none) ==> (forall hq3: Int :: { aloc(data.Data_v_Attributes.slice_arr, hq3) } data.Data_v_Attributes.slice_off <= hq3 && hq3 < data.Data_v_Attributes.slice_off + data.Data_v_Attributes.slice_cap ==> acc(aloc(data.Data_v_Attributes.slice_arr, hq3).elem_Trait_v)))
-  }
-  held123 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held123) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held123)
-  held124 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held124) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held124)
-  held125 := perm(tmp115.storage_uris)
-  exhale acc(tmp115.storage_uris, held125) // opaque call: only private locals keep their facts
-  inhale acc(tmp115.storage_uris, held125)
-  held126 := perm(tmp115.storage_data)
-  exhale acc(tmp115.storage_data, held126) // opaque call: only private locals keep their facts
-  inhale acc(tmp115.storage_data, held126)
-  label opq_w28
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w28](perm(MapTree(opq_q0))))
-  label opq_w29
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w29](perm(Tree(opq_q0))))
-  label opq_w30
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w30](perm(ClosureEnv(opq_q0))))
-  if ((err != null)) {
-    res0 := glob_ErrTokenNotMinted()
-    goto ret_end
-  }
-  tmp127 := led.Ledger_st.storage_data
-  tmp128 := grc721_TokenID_String(tid)
-  if (perm(led.Ledger_st) > none) {
-    tmp129 := led.Ledger_st
-  } else {
-    tmp129 := null
-  }
-  slot_reentry()
-  held130 := perm(tmp129.storage_data)
-  exhale acc(tmp129.storage_data, held130) // a call through an interface can re-enter and change this
-  inhale acc(tmp129.storage_data, held130)
-  if (data.Data_v_Attributes != null) {
-    if (perm(data.Data_v_Attributes.slice_arr) > none && perm(data.Data_v_Attributes.slice_off) > none && perm(data.Data_v_Attributes.slice_len) > none && perm(data.Data_v_Attributes.slice_cap) > none) {
-      opqg135 := true
-      opqh131 := data.Data_v_Attributes.slice_arr
-      opqh132 := data.Data_v_Attributes.slice_off
-      opqh133 := data.Data_v_Attributes.slice_len
-      opqh134 := data.Data_v_Attributes.slice_cap
-    } else {
-      opqg135 := false
-      opqh131 := null
-      opqh132 := 0
-      opqh133 := 0
-      opqh134 := 0
-    }
-  } else {
-    opqg135 := false
-    opqh131 := null
-    opqh132 := 0
-    opqh133 := 0
-    opqh134 := 0
-  }
-  opqs136 := new()
-  if (opqg135) {
-    inhale (opqh131 != null ==> (forall hq5: Int :: { aloc(opqh131, hq5) } opqh132 <= hq5 && hq5 < opqh132 + opqh134 ==> opqP_opq_l136(opqs136, hq5) == perm(aloc(opqh131, hq5).elem_Trait_v)))
-    label opq_l136 // opaque call: only private locals keep their facts
-    exhale (opqh131 != null ==> (forall hq5: Int :: { aloc(opqh131, hq5) } opqh132 <= hq5 && hq5 < opqh132 + opqh134 ==> acc(aloc(opqh131, hq5).elem_Trait_v, opqP_opq_l136(opqs136, hq5)))) // opaque call: only private locals keep their facts
-    inhale (opqh131 != null ==> (forall hq5: Int :: { aloc(opqh131, hq5) } opqh132 <= hq5 && hq5 < opqh132 + opqh134 ==> acc(aloc(opqh131, hq5).elem_Trait_v, opqP_opq_l136(opqs136, hq5))))
-  } else {
-    exhale (data.Data_v_Attributes != null ==> (perm(data.Data_v_Attributes.slice_arr) > none || perm(data.Data_v_Attributes.slice_off) > none || perm(data.Data_v_Attributes.slice_len) > none || perm(data.Data_v_Attributes.slice_cap) > none) ==> (forall hq5: Int :: { aloc(data.Data_v_Attributes.slice_arr, hq5) } data.Data_v_Attributes.slice_off <= hq5 && hq5 < data.Data_v_Attributes.slice_off + data.Data_v_Attributes.slice_cap ==> acc(aloc(data.Data_v_Attributes.slice_arr, hq5).elem_Trait_v))) // opaque call: only private locals keep their facts
-    inhale (data.Data_v_Attributes != null ==> (perm(data.Data_v_Attributes.slice_arr) > none || perm(data.Data_v_Attributes.slice_off) > none || perm(data.Data_v_Attributes.slice_len) > none || perm(data.Data_v_Attributes.slice_cap) > none) ==> (forall hq5: Int :: { aloc(data.Data_v_Attributes.slice_arr, hq5) } data.Data_v_Attributes.slice_off <= hq5 && hq5 < data.Data_v_Attributes.slice_off + data.Data_v_Attributes.slice_cap ==> acc(aloc(data.Data_v_Attributes.slice_arr, hq5).elem_Trait_v)))
-  }
-  held137 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held137) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held137)
-  held138 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held138) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held138)
-  held139 := perm(tmp129.storage_uris)
-  exhale acc(tmp129.storage_uris, held139) // opaque call: only private locals keep their facts
-  inhale acc(tmp129.storage_uris, held139)
-  held140 := perm(tmp129.storage_data)
-  exhale acc(tmp129.storage_data, held140) // opaque call: only private locals keep their facts
-  inhale acc(tmp129.storage_data, held140)
-  label opq_w31
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w31](perm(MapTree(opq_q0))))
-  label opq_w32
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w32](perm(Tree(opq_q0))))
-  label opq_w33
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w33](perm(ClosureEnv(opq_q0))))
-  tmp141 := avl_Tree_Set_storage(tmp127, tmp128, box_Data(data))
-  tmp142 := grc721_Token_ID(led.Ledger_core)
-  if (perm(led.Ledger_st) > none) {
-    tmp143 := led.Ledger_st
-  } else {
-    tmp143 := null
-  }
-  slot_reentry()
-  held144 := perm(tmp143.storage_data)
-  exhale acc(tmp143.storage_data, held144) // a call through an interface can re-enter and change this
-  inhale acc(tmp143.storage_data, held144)
-  if (data.Data_v_Attributes != null) {
-    if (perm(data.Data_v_Attributes.slice_arr) > none && perm(data.Data_v_Attributes.slice_off) > none && perm(data.Data_v_Attributes.slice_len) > none && perm(data.Data_v_Attributes.slice_cap) > none) {
-      opqg149 := true
-      opqh145 := data.Data_v_Attributes.slice_arr
-      opqh146 := data.Data_v_Attributes.slice_off
-      opqh147 := data.Data_v_Attributes.slice_len
-      opqh148 := data.Data_v_Attributes.slice_cap
-    } else {
-      opqg149 := false
-      opqh145 := null
-      opqh146 := 0
-      opqh147 := 0
-      opqh148 := 0
-    }
-  } else {
-    opqg149 := false
-    opqh145 := null
-    opqh146 := 0
-    opqh147 := 0
-    opqh148 := 0
-  }
-  opqs150 := new()
-  if (opqg149) {
-    inhale (opqh145 != null ==> (forall hq7: Int :: { aloc(opqh145, hq7) } opqh146 <= hq7 && hq7 < opqh146 + opqh148 ==> opqP_opq_l150(opqs150, hq7) == perm(aloc(opqh145, hq7).elem_Trait_v)))
-    label opq_l150 // opaque call: only private locals keep their facts
-    exhale (opqh145 != null ==> (forall hq7: Int :: { aloc(opqh145, hq7) } opqh146 <= hq7 && hq7 < opqh146 + opqh148 ==> acc(aloc(opqh145, hq7).elem_Trait_v, opqP_opq_l150(opqs150, hq7)))) // opaque call: only private locals keep their facts
-    inhale (opqh145 != null ==> (forall hq7: Int :: { aloc(opqh145, hq7) } opqh146 <= hq7 && hq7 < opqh146 + opqh148 ==> acc(aloc(opqh145, hq7).elem_Trait_v, opqP_opq_l150(opqs150, hq7))))
-  } else {
-    exhale (data.Data_v_Attributes != null ==> (perm(data.Data_v_Attributes.slice_arr) > none || perm(data.Data_v_Attributes.slice_off) > none || perm(data.Data_v_Attributes.slice_len) > none || perm(data.Data_v_Attributes.slice_cap) > none) ==> (forall hq7: Int :: { aloc(data.Data_v_Attributes.slice_arr, hq7) } data.Data_v_Attributes.slice_off <= hq7 && hq7 < data.Data_v_Attributes.slice_off + data.Data_v_Attributes.slice_cap ==> acc(aloc(data.Data_v_Attributes.slice_arr, hq7).elem_Trait_v))) // opaque call: only private locals keep their facts
-    inhale (data.Data_v_Attributes != null ==> (perm(data.Data_v_Attributes.slice_arr) > none || perm(data.Data_v_Attributes.slice_off) > none || perm(data.Data_v_Attributes.slice_len) > none || perm(data.Data_v_Attributes.slice_cap) > none) ==> (forall hq7: Int :: { aloc(data.Data_v_Attributes.slice_arr, hq7) } data.Data_v_Attributes.slice_off <= hq7 && hq7 < data.Data_v_Attributes.slice_off + data.Data_v_Attributes.slice_cap ==> acc(aloc(data.Data_v_Attributes.slice_arr, hq7).elem_Trait_v)))
-  }
-  held151 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held151) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held151)
-  held152 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held152) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held152)
-  held153 := perm(tmp143.storage_uris)
-  exhale acc(tmp143.storage_uris, held153) // opaque call: only private locals keep their facts
-  inhale acc(tmp143.storage_uris, held153)
-  held154 := perm(tmp143.storage_data)
-  exhale acc(tmp143.storage_data, held154) // opaque call: only private locals keep their facts
-  inhale acc(tmp143.storage_data, held154)
-  label opq_w34
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w34](perm(MapTree(opq_q0))))
-  label opq_w35
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w35](perm(Tree(opq_q0))))
-  label opq_w36
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w36](perm(ClosureEnv(opq_q0))))
-  tmp155 := grc721_TokenID_String(tid)
-  if (perm(led.Ledger_st) > none) {
-    tmp156 := led.Ledger_st
-  } else {
-    tmp156 := null
-  }
-  slot_reentry()
-  held157 := perm(tmp156.storage_data)
-  exhale acc(tmp156.storage_data, held157) // a call through an interface can re-enter and change this
-  inhale acc(tmp156.storage_data, held157)
-  if (data.Data_v_Attributes != null) {
-    if (perm(data.Data_v_Attributes.slice_arr) > none && perm(data.Data_v_Attributes.slice_off) > none && perm(data.Data_v_Attributes.slice_len) > none && perm(data.Data_v_Attributes.slice_cap) > none) {
-      opqg162 := true
-      opqh158 := data.Data_v_Attributes.slice_arr
-      opqh159 := data.Data_v_Attributes.slice_off
-      opqh160 := data.Data_v_Attributes.slice_len
-      opqh161 := data.Data_v_Attributes.slice_cap
-    } else {
-      opqg162 := false
-      opqh158 := null
-      opqh159 := 0
-      opqh160 := 0
-      opqh161 := 0
-    }
-  } else {
-    opqg162 := false
-    opqh158 := null
-    opqh159 := 0
-    opqh160 := 0
-    opqh161 := 0
-  }
-  opqs163 := new()
-  if (opqg162) {
-    inhale (opqh158 != null ==> (forall hq9: Int :: { aloc(opqh158, hq9) } opqh159 <= hq9 && hq9 < opqh159 + opqh161 ==> opqP_opq_l163(opqs163, hq9) == perm(aloc(opqh158, hq9).elem_Trait_v)))
-    label opq_l163 // opaque call: only private locals keep their facts
-    exhale (opqh158 != null ==> (forall hq9: Int :: { aloc(opqh158, hq9) } opqh159 <= hq9 && hq9 < opqh159 + opqh161 ==> acc(aloc(opqh158, hq9).elem_Trait_v, opqP_opq_l163(opqs163, hq9)))) // opaque call: only private locals keep their facts
-    inhale (opqh158 != null ==> (forall hq9: Int :: { aloc(opqh158, hq9) } opqh159 <= hq9 && hq9 < opqh159 + opqh161 ==> acc(aloc(opqh158, hq9).elem_Trait_v, opqP_opq_l163(opqs163, hq9))))
-  } else {
-    exhale (data.Data_v_Attributes != null ==> (perm(data.Data_v_Attributes.slice_arr) > none || perm(data.Data_v_Attributes.slice_off) > none || perm(data.Data_v_Attributes.slice_len) > none || perm(data.Data_v_Attributes.slice_cap) > none) ==> (forall hq9: Int :: { aloc(data.Data_v_Attributes.slice_arr, hq9) } data.Data_v_Attributes.slice_off <= hq9 && hq9 < data.Data_v_Attributes.slice_off + data.Data_v_Attributes.slice_cap ==> acc(aloc(data.Data_v_Attributes.slice_arr, hq9).elem_Trait_v))) // opaque call: only private locals keep their facts
-    inhale (data.Data_v_Attributes != null ==> (perm(data.Data_v_Attributes.slice_arr) > none || perm(data.Data_v_Attributes.slice_off) > none || perm(data.Data_v_Attributes.slice_len) > none || perm(data.Data_v_Attributes.slice_cap) > none) ==> (forall hq9: Int :: { aloc(data.Data_v_Attributes.slice_arr, hq9) } data.Data_v_Attributes.slice_off <= hq9 && hq9 < data.Data_v_Attributes.slice_off + data.Data_v_Attributes.slice_cap ==> acc(aloc(data.Data_v_Attributes.slice_arr, hq9).elem_Trait_v)))
-  }
-  held164 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held164) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held164)
-  held165 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held165) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held165)
-  held166 := perm(tmp156.storage_uris)
-  exhale acc(tmp156.storage_uris, held166) // opaque call: only private locals keep their facts
-  inhale acc(tmp156.storage_uris, held166)
-  held167 := perm(tmp156.storage_data)
-  exhale acc(tmp156.storage_data, held167) // opaque call: only private locals keep their facts
-  inhale acc(tmp156.storage_data, held167)
-  label opq_w37
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w37](perm(MapTree(opq_q0))))
-  label opq_w38
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w38](perm(Tree(opq_q0))))
-  label opq_w39
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w39](perm(ClosureEnv(opq_q0))))
-  chain_Emit_5(strLit_700db0256daaf281(), strLit_26c4b17d50b3c152(), tmp142, strLit_e41e9308d33a41ff(), tmp155)
-  res0 := null
-  label ret_end
-}
-
 method Ledger_ExtensionKind(led: Ref) returns (res0: Seq[Int])
   ensures res0 == strLit_28475f88f42fd020()
 {
@@ -1719,66 +847,57 @@ method Ledger_OnTransfer(led: Ref, from: Seq[Int], to: Seq[Int], tid: Seq[Int])
 {
 }
 
-method Ledger_OnBurn(led: Ref, tid: Seq[Int])
-  requires acc(led.Ledger_st.storage_uris) && acc(led.Ledger_st.storage_data)
-  ensures acc(led.Ledger_st.storage_uris) && acc(led.Ledger_st.storage_data)
-  ensures stored(led.Ledger_st.storage_uris, grc721_TokenID_String(tid)) == null && stored(led.Ledger_st.storage_data, grc721_TokenID_String(tid)) == null
-{
-  var tmp168: Seq[Int]
-  var tmp169: Ref
-  var held170: Perm
-  var held171: Perm
-  var held172: Perm
-  var held173: Perm
-  var held174: Perm
-  var held175: Perm
-  var tidStr: Seq[Int]
-  var tmp176: Ref
-  var tmp177: Bool
-  var tmp178: Ref
-  var tmp179: Bool
-  tmp168 := grc721_TokenID_String(tid)
-  if (perm(led.Ledger_st) > none) {
-    tmp169 := led.Ledger_st
-  } else {
-    tmp169 := null
-  }
-  slot_reentry()
-  held170 := perm(tmp169.storage_data)
-  exhale acc(tmp169.storage_data, held170) // a call through an interface can re-enter and change this
-  inhale acc(tmp169.storage_data, held170)
-  held171 := perm(tmp169.storage_uris)
-  exhale acc(tmp169.storage_uris, held171) // a call through an interface can re-enter and change this
-  inhale acc(tmp169.storage_uris, held171)
-  held172 := perm(led.Ledger_core)
-  exhale acc(led.Ledger_core, held172) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_core, held172)
-  held173 := perm(led.Ledger_st)
-  exhale acc(led.Ledger_st, held173) // opaque call: only private locals keep their facts
-  inhale acc(led.Ledger_st, held173)
-  held174 := perm(tmp169.storage_uris)
-  exhale acc(tmp169.storage_uris, held174) // opaque call: only private locals keep their facts
-  inhale acc(tmp169.storage_uris, held174)
-  held175 := perm(tmp169.storage_data)
-  exhale acc(tmp169.storage_data, held175) // opaque call: only private locals keep their facts
-  inhale acc(tmp169.storage_data, held175)
-  label opq_w40
-  exhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), perm(MapTree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { MapTree(opq_q0) } acc(MapTree(opq_q0), old[opq_w40](perm(MapTree(opq_q0))))
-  label opq_w41
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w41](perm(Tree(opq_q0))))
-  label opq_w42
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w42](perm(ClosureEnv(opq_q0))))
-  tidStr := tmp168
-  tmp176, tmp177 := avl_Tree_Remove_storage(led.Ledger_st.storage_uris, tidStr)
-  tmp178, tmp179 := avl_Tree_Remove_storage(led.Ledger_st.storage_data, tidStr)
-}
-
 // NewMetadata: not translated: its contract below is ASSUMED, not checked
 method NewMetadata(coreLedger: Ref)
   returns (res0: Ref, res1: Ref)
   requires coreLedger != null
   ensures res0 != null && res1 != null
   ensures res0.Ledger_st == res1.Ledger_st && res0.Ledger_core == res1.Ledger_core
+
+// Metadata_TokenID: not translated: its contract below is ASSUMED, not checked
+method Metadata_TokenID(m: Ref)
+  returns (res0: Seq[Int])
+  requires acc(m.Ledger_core, 1/2)
+
+// Metadata_TokenURI: not translated: its contract below is ASSUMED, not checked
+method Metadata_TokenURI(m: Ref, tid: Seq[Int])
+  returns (res0: Seq[Int], res1: Ref)
+  requires acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_uris, 1/2)
+  ensures acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_uris, 1/2)
+
+// Metadata_TokenMetadata: not translated: its contract below is ASSUMED, not checked
+method Metadata_TokenMetadata(m: Ref, tid: Seq[Int])
+  returns (res0: Data_v, res1: Ref)
+  requires acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_data, 1/2)
+  ensures acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_data, 1/2)
+
+// Metadata_HasTokenURI: not translated: its contract below is ASSUMED, not checked
+method Metadata_HasTokenURI(m: Ref, tid: Seq[Int])
+  returns (res0: Bool)
+  requires acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_uris, 1/2)
+  ensures acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_uris, 1/2)
+
+// Metadata_HasMetadata: not translated: its contract below is ASSUMED, not checked
+method Metadata_HasMetadata(m: Ref, tid: Seq[Int])
+  returns (res0: Bool)
+  requires acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_data, 1/2)
+  ensures acc(m.Ledger_st, 1/2) && acc(m.Ledger_st.storage_data, 1/2)
+
+// Ledger_SetTokenURI: not translated: its contract below is ASSUMED, not checked
+method Ledger_SetTokenURI(led: Ref, tid: Seq[Int], uri: Seq[Int])
+  returns (res0: Ref)
+  requires acc(led.Ledger_st.storage_uris)
+  ensures acc(led.Ledger_st.storage_uris)
+  ensures (res0 != null ==> led.Ledger_st.storage_uris == old(led.Ledger_st.storage_uris))
+
+// Ledger_SetTokenMetadata: not translated: its contract below is ASSUMED, not checked
+method Ledger_SetTokenMetadata(led: Ref, tid: Seq[Int], data: Data_v)
+  returns (res0: Ref)
+  requires acc(led.Ledger_st.storage_data)
+  ensures acc(led.Ledger_st.storage_data)
+  ensures (res0 != null ==> led.Ledger_st.storage_data == old(led.Ledger_st.storage_data))
+
+// Ledger_OnBurn: not translated: its contract below is ASSUMED, not checked
+method Ledger_OnBurn(led: Ref, tid: Seq[Int])
+  requires acc(led.Ledger_st.storage_uris) && acc(led.Ledger_st.storage_data)
+  ensures acc(led.Ledger_st.storage_uris) && acc(led.Ledger_st.storage_data)

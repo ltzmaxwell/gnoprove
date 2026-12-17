@@ -27,24 +27,24 @@ assume func bptree.NewBPTree32() *bptree.BPTree
 
 assume pure func (t *bptree.BPTree) Get(key string) any
   requires acc(BTree(t), wildcard)
-  ensures  result == bstored(t, key)
+  ensures  same(result, bstored(t, key))
 
 assume func (t *bptree.BPTree) Set(key string, value any) bool
   requires acc(BTree(t))
   requires value != nil
   ensures  acc(BTree(t))
-  ensures  bstored(t, key) == value && bkeyOf(t, value) == key
-  ensures  forall k string :: {bstored(t, k)} k != key ==> bstored(t, k) == old(bstored(t, k))
-  ensures  forall v any :: {bkeyOf(t, v)} v != value ==> bkeyOf(t, v) == old(bkeyOf(t, v))
+  ensures  same(bstored(t, key), value) && bkeyOf(t, value) == key
+  ensures  forall k string :: {bstored(t, k)} k != key ==> same(bstored(t, k), old(bstored(t, k)))
+  ensures  forall v any :: {bkeyOf(t, v)} !same(v, value) ==> bkeyOf(t, v) == old(bkeyOf(t, v))
   ensures  result == (old(bstored(t, key)) != nil)
 
 assume func (t *bptree.BPTree) Remove(key string) (any, bool)
   requires acc(BTree(t))
   ensures  acc(BTree(t))
   ensures  bstored(t, key) == nil
-  ensures  forall k string :: {bstored(t, k)} k != key ==> bstored(t, k) == old(bstored(t, k))
+  ensures  forall k string :: {bstored(t, k)} k != key ==> same(bstored(t, k), old(bstored(t, k)))
   ensures  forall v any :: {bkeyOf(t, v)} bkeyOf(t, v) == old(bkeyOf(t, v))
-  ensures  result0 == old(bstored(t, key)) && result1 == (old(bstored(t, key)) != nil)
+  ensures  same(result0, old(bstored(t, key))) && result1 == (old(bstored(t, key)) != nil)
 
 assume pure func (t *bptree.BPTree) Has(key string) bool
   requires acc(BTree(t), wildcard)

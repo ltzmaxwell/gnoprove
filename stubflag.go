@@ -298,7 +298,8 @@ func (t *translator) generatedExempt() map[string]bool {
 	out := map[string]bool{}
 	for _, nf := range t.notNilFlat {
 		want := fmt.Sprintf("function %s(): Ref\n  ensures result != null\n", nf[1])
-		if strings.HasSuffix(t.extern[nf[1]], want) {
+		wantPtr := want + "  ensures ptrKind(typeOf(result))\n"
+		if strings.HasSuffix(t.extern[nf[1]], want) || strings.HasSuffix(t.extern[nf[1]], wantPtr) {
 			out[nf[1]] = true
 		}
 	}

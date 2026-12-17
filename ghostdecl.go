@@ -34,9 +34,26 @@ func (t *translator) resolveTypeName(name string) types.Type {
 		return nil
 	}
 	switch name {
-	case "int", "int8", "int16", "int32", "int64",
-		"uint", "uint8", "uint16", "uint32", "uint64", "byte", "rune":
+	case "int":
 		return types.Typ[types.Int]
+	case "int8":
+		return types.Typ[types.Int8]
+	case "int16":
+		return types.Typ[types.Int16]
+	case "int32", "rune":
+		return types.Typ[types.Int32]
+	case "int64":
+		return types.Typ[types.Int64]
+	case "uint":
+		return types.Typ[types.Uint]
+	case "uint8", "byte":
+		return types.Typ[types.Uint8]
+	case "uint16":
+		return types.Typ[types.Uint16]
+	case "uint32":
+		return types.Typ[types.Uint32]
+	case "uint64":
+		return types.Typ[types.Uint64]
 	case "bool":
 		return types.Typ[types.Bool]
 	case "string":
@@ -83,6 +100,8 @@ func (t *translator) resolveTypeName(name string) types.Type {
 // splitGhostDecls divides a /*@ ... @*/ block into its declarations, each
 // ending where its braces close.
 func splitGhostDecls(block string) []string {
+	block = strings.ReplaceAll(block, "\r\n", "\n")
+	block = strings.ReplaceAll(block, "\r", "\n")
 	if rest, ok := strings.CutPrefix(block, rawBlockMark); ok {
 		return []string{rawBlockMark + rest}
 	}
@@ -282,6 +301,7 @@ func (t *translator) noteRawDecls(text string) {
 // it does not recognise is passed through, so Viper stays available.
 func (t *translator) ghostDecl(src string) string {
 	if rest, ok := strings.CutPrefix(src, rawBlockMark); ok {
+		t.noteUserRawViper("raw block")
 		t.noteRawDecls(rest)
 		t.noteRawBlockPremise(rest)
 		return rest // verbatim Viper
@@ -330,8 +350,10 @@ func (t *translator) ghostDecl(src string) string {
 		return keep(t.ghostAssume(body, false))
 	}
 	// Passed through verbatim (a `function`/`predicate`/`domain` not in the ghost
-	// language): register the names it emits, so the model word never wins, and
-	// record any assumption-introducing keywords on PREMISES.
+	// language): register the names it emits, so the model word never wins,
+	// mark raw Viper usage for -strict-ai, and record any assumption-introducing
+	// keywords on PREMISES.
+	t.noteUserRawViper("raw block")
 	t.noteRawDecls(src)
 	t.noteRawBlockPremise(src)
 	return src
@@ -376,13 +398,48 @@ func matchParen(s string) int {
 	return -1
 }
 
+func isValidGhostDeclName(name string, allowDot bool) bool {
+	if name == "" || strings.ContainsAny(name, "\r\n;{}()/*:=") {
+		return false
+	}
+	if base, rest, hasBr := strings.Cut(name, "["); hasBr {
+		if !strings.HasSuffix(rest, "]") {
+			return false
+		}
+		name = strings.TrimSpace(base)
+	}
+	if strings.ContainsAny(name, " \t") {
+		return false
+	}
+	if allowDot {
+		if pkg, fn, dotted := strings.Cut(name, "."); dotted {
+			return token.IsIdentifier(pkg) && token.IsIdentifier(fn)
+		}
+	}
+	return token.IsIdentifier(name)
+}
+
 func (t *translator) signatureHead(head string) (name, params string, sc *specScope, err string) {
+	name, params, _, sc, err = t.signatureHeadTyped(head)
+	return name, params, sc, err
+}
+
+func (t *translator) signatureHeadTyped(head string) (name, params string, paramTypes []types.Type, sc *specScope, err string) {
+	if strings.ContainsAny(head, "\r\n") {
+		return "", "", nil, nil, "signature header must not contain newlines"
+	}
 	open := strings.Index(head, "(")
 	closeAt := strings.LastIndex(head, ")")
 	if open < 0 || closeAt < open {
-		return "", "", nil, "expected a parameter list"
+		return "", "", nil, nil, "expected a parameter list"
+	}
+	if strings.TrimSpace(head[closeAt+1:]) != "" {
+		return "", "", nil, nil, fmt.Sprintf("unexpected trailing text in signature %q", strings.TrimSpace(head[closeAt+1:]))
 	}
 	name = strings.TrimSpace(head[:open])
+	if !isValidGhostDeclName(name, true) {
+		return "", "", nil, nil, fmt.Sprintf("invalid ghost declaration name %q", name)
+	}
 	sc = &specScope{names: map[string]types.Type{}, renamed: map[string]string{}, pkg: t.ti.pkg}
 
 	var out []string
@@ -392,7 +449,10 @@ func (t *translator) signatureHead(head string) (name, params string, sc *specSc
 			pName, typeText, cut := strings.Cut(strings.TrimSpace(p), " ")
 			typeText = strings.TrimSpace(typeText)
 			if !cut || pName == "" || typeText == "" {
-				return "", "", nil, fmt.Sprintf("expected `name type`, got %q", strings.TrimSpace(p))
+				return "", "", nil, nil, fmt.Sprintf("expected `name type`, got %q", strings.TrimSpace(p))
+			}
+			if !token.IsIdentifier(pName) {
+				return "", "", nil, nil, fmt.Sprintf("invalid parameter name %q", pName)
 			}
 			vName := ident(pName)
 			if t.pkgFuncs[vName] {
@@ -402,56 +462,79 @@ func (t *translator) signatureHead(head string) (name, params string, sc *specSc
 			// A function-typed parameter is a callback: a reference here,
 			// with whatever contract `is` binds to it saying the rest.
 			if strings.HasPrefix(typeText, "func(") {
+				if strings.ContainsAny(typeText, "\r\n;") || strings.Contains(typeText, "//") || strings.Contains(typeText, "/*") {
+					return "", "", nil, nil, fmt.Sprintf("invalid function parameter type %q", typeText)
+				}
+				if expr, err := parser.ParseExpr(typeText); err != nil {
+					return "", "", nil, nil, fmt.Sprintf("invalid function parameter type %q", typeText)
+				} else if _, ok := expr.(*ast.FuncType); !ok {
+					return "", "", nil, nil, fmt.Sprintf("invalid function parameter type %q", typeText)
+				}
 				sc.names[pName] = funcPlaceholder
+				paramTypes = append(paramTypes, funcPlaceholder)
 				out = append(out, fmt.Sprintf("%s: Ref", vName))
 				continue
 			}
 			goType := t.resolveTypeName(typeText)
 			if goType == nil {
-				return "", "", nil, "unknown type " + typeText
+				return "", "", nil, nil, "unknown type " + typeText
 			}
 			viper := t.viperOf(goType)
 			if viper == "" {
-				return "", "", nil, "cannot use " + typeText + " in a ghost declaration"
+				return "", "", nil, nil, "cannot use " + typeText + " in a ghost declaration"
 			}
 			sc.names[pName] = goType
+			paramTypes = append(paramTypes, goType)
 			out = append(out, fmt.Sprintf("%s: %s", vName, viper))
 		}
 	}
-	return name, strings.Join(out, ", "), sc, ""
+	return name, strings.Join(out, ", "), paramTypes, sc, ""
 }
 
 // ghostPredicate translates `predicate P(x T) { body }`.
 func (t *translator) ghostPredicate(src string) string {
 	// No body: an abstract predicate, standing for state this proof does not
 	// look inside -- an imported structure's own invariant, say.
-	head, body, hasBody := splitBraces(src[len("predicate "):])
+	after := strings.TrimSpace(src[len("predicate"):])
+	head, body, hasBody := splitBraces(after)
 	if !hasBody {
-		head = src[len("predicate "):]
+		head = after
 	}
-	name, params, sc, err := t.signatureHead(head)
+	name, params, ptypes, sc, err := t.signatureHeadTyped(head)
 	if err != "" {
 		return t.ghostError(src, err)
+	}
+	if !isValidGhostDeclName(name, false) {
+		return t.ghostError(src, fmt.Sprintf("invalid predicate name %q", name))
 	}
 	// Emitted as a Viper predicate, so a call to it is the user's declaration
 	// and must never be read as the realm-context model (T199).
 	t.declared[name] = true
+	if t.ghostParams == nil {
+		t.ghostParams = map[string][]types.Type{}
+	}
+	t.ghostParams[name] = ptypes
 	if !hasBody {
 		return fmt.Sprintf("predicate %s(%s)", ident(name), params)
 	}
 	sc.inPred = true
-	out, err := t.specExpr(body, sc, nil)
+	sc.noResult = fmt.Sprintf("predicate %s has no return value, so result cannot be used here", name)
+	out, err := t.specBoolExpr(body, sc, nil)
 	if err != "" {
 		delete(t.declared, name)
+		delete(t.ghostParams, name)
 		t.refusedGhosts[name] = true
 		return t.ghostError(src, err)
 	}
+	// Record sized-integer bounds for predicate parameters so predicate vacuity
+	// probes catch unsatisfiable constraints like `predicate Bad(x uint8) { x > 300 }`.
+	t.recordGhostVacTypeFacts(ident(name)+"__vprobe_pred", params, ptypes)
 	return fmt.Sprintf("predicate %s(%s) {\n  %s\n}", ident(name), params, out)
 }
 
 // ghostFunction translates `pure func F(x T) R <clauses> { body }`.
 func (t *translator) ghostFunction(src string) string {
-	rest := src[len("pure func "):]
+	rest := strings.TrimSpace(src[len("pure func"):])
 	head, body, ok := splitFunctionBody(rest)
 	if !ok {
 		// No body: a definitional function, pinned only by its
@@ -462,12 +545,16 @@ func (t *translator) ghostFunction(src string) string {
 	if closeAt < 0 {
 		return t.ghostError(src, "expected a parameter list")
 	}
-	name, params, sc, err := t.signatureHead(head[:closeAt+1])
+	name, params, ptypes, sc, err := t.signatureHeadTyped(head[:closeAt+1])
 	if err != "" {
 		if name != "" {
 			t.refusedGhosts[name] = true
 		}
 		return t.ghostError(src, err)
+	}
+	if !isValidGhostDeclName(name, false) {
+		t.refusedGhosts[name] = true
+		return t.ghostError(src, fmt.Sprintf("invalid pure func name %q", name))
 	}
 
 	// After the parameters: the result type, then any clauses, one per line.
@@ -478,10 +565,26 @@ func (t *translator) ghostFunction(src string) string {
 		t.refusedGhosts[name] = true
 		return t.ghostError(src, "unknown result type "+strings.TrimSpace(lines[0]))
 	}
+	_, resultIsParam := sc.names["result"]
 	sc = sc.with("result", resultType)
+	sc.inPure = true
+	if !resultIsParam {
+		sc.markResultVar("result")
+	}
 	t.ghostResult[name] = resultType
+	if w := intWidth(resultType); w != "" {
+		if t.pureRetWidth == nil {
+			t.pureRetWidth = map[string]string{}
+		}
+		t.pureRetWidth[ident(name)] = w
+	}
+	if t.ghostParams == nil {
+		t.ghostParams = map[string][]types.Type{}
+	}
+	t.ghostParams[name] = ptypes
 
 	var clauses []string
+	var reqLines []string
 	if len(lines) == 2 {
 		for _, line := range strings.Split(lines[1], "\n") {
 			line = strings.TrimSpace(line)
@@ -492,7 +595,17 @@ func (t *translator) ghostFunction(src string) string {
 				clauses = append(clauses, line)
 				continue
 			}
-			clauses = appendSpecClause(clauses, line, t.specClause(line, sc, nil))
+			tr := t.specClause(line, sc, nil)
+			if strings.HasPrefix(tr, "ensures ") && hasImpureResource(tr, t.preds) {
+				delete(t.ghostResult, name)
+				delete(t.ghostParams, name)
+				t.refusedGhosts[name] = true
+				return t.ghostError(src, fmt.Sprintf("pure func %s: ensures clause cannot contain permission/acc(...) or predicate assertions (Viper functions must have pure postconditions)", name))
+			}
+			if strings.HasPrefix(tr, "requires ") {
+				reqLines = append(reqLines, tr)
+			}
+			clauses = appendSpecClause(clauses, line, tr)
 		}
 	}
 	// A bodiless pure func reads the heap only through the acc(...) its
@@ -534,11 +647,40 @@ func (t *translator) ghostFunction(src string) string {
 	}
 	var out string
 	if body != "" {
+		var bodyType types.Type
 		var err string
-		if out, err = t.specExpr(body, sc, nil); err != "" {
+		if out, bodyType, err = t.specExprWithType(body, sc, nil); err != "" {
 			delete(t.ghostResult, name)
+			delete(t.ghostParams, name)
 			t.refusedGhosts[name] = true
 			return t.ghostError(src, err)
+		}
+		if hasImpureResource(out, t.preds) {
+			delete(t.ghostResult, name)
+			delete(t.ghostParams, name)
+			t.refusedGhosts[name] = true
+			return t.ghostError(src, fmt.Sprintf("pure func %s: body cannot contain permission/acc(...) or predicate assertions (Viper functions must be pure)", name))
+		}
+		if bodyType != nil && !specTypesCompatible(t, bodyType, resultType) {
+			delete(t.ghostResult, name)
+			delete(t.ghostParams, name)
+			t.refusedGhosts[name] = true
+			return t.ghostError(src, fmt.Sprintf("pure func %s: body has type %s, expected %s",
+				name, t.viperOf(bodyType), t.viperOf(resultType)))
+		}
+		if !strings.Contains(out, "unfolding ") {
+			reqJoined := strings.Join(reqLines, "\n")
+			reGlob := regexp.MustCompile(`globals\(\)\.(glob_[A-Za-z0-9_$]+)`)
+			for _, gm := range reGlob.FindAllStringSubmatch(out, -1) {
+				gf := gm[1]
+				if !strings.Contains(reqJoined, "acc(globals()."+gf) {
+					delete(t.ghostResult, name)
+					delete(t.ghostParams, name)
+					t.refusedGhosts[name] = true
+					gname := strings.TrimPrefix(gf, "glob_")
+					return t.ghostError(src, fmt.Sprintf("pure func %s reads mutable package variable %s without permission (add `requires reads(%s, 1/2)`)", name, gname, gname))
+				}
+			}
 		}
 	}
 	// A realm-context model function is a clause word, not a Viper function:
@@ -553,7 +695,15 @@ func (t *translator) ghostFunction(src string) string {
 
 	// A bodiless function's postconditions are taken on trust: a premise,
 	// but only one the proof reaches (listed once every body is translated).
+	// A bodied ghost pure func must still be probed by vacuity so `requires false`
+	// cannot slip through.
+	if body != "" {
+		if !slices.Contains(t.ghostPure, ident(name)) {
+			t.ghostPure = append(t.ghostPure, ident(name))
+		}
+	}
 	if body == "" && slices.ContainsFunc(clauses, func(c string) bool { return strings.HasPrefix(c, "ensures") }) {
+		t.noteUserAssumedDecl("bodiless pure func " + name)
 		if pureOracleRuns(src) {
 			t.pureTested = append(t.pureTested, ident(name))
 		} else {
@@ -561,9 +711,11 @@ func (t *translator) ghostFunction(src string) string {
 		}
 	}
 
+	t.recordGhostVacTypeFacts(ident(name), params, ptypes)
+
 	var b strings.Builder
 	fmt.Fprintf(&b, "function %s(%s): %s\n", ident(name), params, t.viperOf(resultType))
-	for _, c := range clauses {
+	for _, c := range orderGhostClauses(clauses) {
 		fmt.Fprintf(&b, "  %s\n", c)
 	}
 	if body == "" {
@@ -681,9 +833,9 @@ func assumeDeclSigKey(decl string) string {
 }
 
 func (t *translator) ghostAssume(src string, pure bool) string {
-	kw := "assume func "
+	kw := "assume func"
 	if pure {
-		kw = "assume pure func "
+		kw = "assume pure func"
 	}
 	src, flag, flagged, ferr := cutStubFlag(src)
 	if ferr != "" {
@@ -702,6 +854,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 				t.assumedVariadic = map[string]bool{}
 			}
 			t.assumedVariadic[name] = true
+			t.noteUserAssumedDecl("assume func " + name)
 			if oracleRuns(src) {
 				t.oracleChecked = append(t.oracleChecked, name)
 			} else {
@@ -722,6 +875,9 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		if len(fields) != 2 {
 			return t.ghostError(src, "a receiver is a name and a type")
 		}
+		if !token.IsIdentifier(fields[0]) {
+			return t.ghostError(src, fmt.Sprintf("invalid receiver name %q", fields[0]))
+		}
 		recvName, recvType = fields[0], fields[1]
 		rest = strings.TrimSpace(rest[closeAt+1:])
 	}
@@ -741,11 +897,17 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	// The Go object the contract is written for: a contract must bind to it,
 	// never to the mangled Viper string alone (T235r2 B).
 	var fnObj *types.Func
+	var wantPaths []string
 	if pkgName, fn, dotted := strings.Cut(bare, "."); dotted {
 		name = ident(pkgName + "_" + fn)
+		wantPaths = t.moduleExpectedPkgPaths(pkgName)
 		if t.ti != nil && t.ti.pkg != nil {
 			for _, imp := range t.ti.pkg.Imports() {
-				if imp.Name() != pkgName {
+				if len(wantPaths) > 0 {
+					if !slices.Contains(wantPaths, imp.Path()) {
+						continue
+					}
+				} else if imp.Name() != pkgName {
 					continue
 				}
 				if f, isFunc := imp.Scope().Lookup(fn).(*types.Func); isFunc {
@@ -763,6 +925,11 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		if owner == nil {
 			return t.ghostError(src, "unknown receiver type "+recvType)
 		}
+		if rpkg, _, dotted := strings.Cut(strings.TrimPrefix(recvType, "*"), "."); dotted {
+			wantPaths = t.moduleExpectedPkgPaths(rpkg)
+		} else if t.composeModPath[t.specModule] != "" {
+			wantPaths = []string{t.composeModPath[t.specModule]}
+		}
 		// Named exactly as a call site names it, so the stub is replaced
 		// rather than duplicated. The method's own receiver decides that
 		// name, which is not always the type the author wrote: a promoted
@@ -770,7 +937,9 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		recv := t.typeNameOf(deref(owner))
 		if obj, _, _ := types.LookupFieldOrMethod(owner, true, t.ti.pkg, bare); obj != nil {
 			if f, isFunc := obj.(*types.Func); isFunc {
-				fnObj = f
+				if len(wantPaths) == 0 || f.Pkg() == nil || slices.Contains(wantPaths, f.Pkg().Path()) {
+					fnObj = f
+				}
 				if sig, isSig := f.Type().(*types.Signature); isSig && sig.Recv() != nil {
 					recv = t.typeNameOf(deref(sig.Recv().Type()))
 				}
@@ -822,17 +991,36 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 			rname := fmt.Sprintf("result%d", i)
 			switch {
 			case multi:
+				if _, collision := sc.names[rname]; collision {
+					return t.ghostError(src, fmt.Sprintf("assume func parameter name %q collides with return name %q; rename the parameter", rname, rname))
+				}
 				sc = sc.with(rname, rt)
+				sc.markResultVar(rname)
 			case pure:
 				// A Viper function's value really is `result`.
+				if _, collision := sc.names["result"]; collision {
+					return t.ghostError(src, "assume pure func parameter name \"result\" collides with return value; rename the parameter")
+				}
 				rname = "result"
 				sc = sc.with("result", rt)
+				sc.markResultVar("result")
+				if w := intWidth(rt); w != "" {
+					if t.pureRetWidth == nil {
+						t.pureRetWidth = map[string]string{}
+					}
+					t.pureRetWidth[name] = w
+				}
 			default:
 				// `result` is Viper's own keyword for a function's value, so
 				// a method cannot declare it: the author still writes it.
+				if _, collision := sc.names["result"]; collision {
+					return t.ghostError(src, "assume func parameter name \"result\" collides with return value; rename the parameter")
+				}
 				rname = "res0"
 				sc.resultAlias = rname
 				sc = sc.with("result", rt)
+				sc.markResultVar("result")
+				sc.markResultVar("res0")
 			}
 			outs = append(outs, fmt.Sprintf("%s: %s", rname, t.viperOf(rt)))
 			t.resultTypes[name] = append(t.resultTypes[name], t.viperOf(rt))
@@ -848,10 +1036,29 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 
 	var clauses []string
 	sc.inAssume = true
+	if pure {
+		sc.inPure = true
+	}
+	if strings.Contains(bare, ".") || strings.Contains(recvType, ".") || (fnObj != nil && fnObj.Pkg() != nil && !t.isLocalPkg(fnObj.Pkg())) {
+		sc.externalAssume = true
+	}
 	if len(lines) == 2 {
 		for _, line := range strings.Split(lines[1], "\n") {
 			if line = strings.TrimSpace(line); line != "" {
-				clauses = appendSpecClause(clauses, line, t.specClause(line, sc, nil))
+				if line == "mutates" {
+					if !pure {
+						if t.mutatesArgs == nil {
+							t.mutatesArgs = map[string]bool{}
+						}
+						t.mutatesArgs[name] = true
+					}
+					continue
+				}
+				tr := t.specClause(line, sc, nil)
+				if pure && strings.HasPrefix(tr, "ensures ") && hasImpureResource(tr, t.preds) {
+					return t.ghostError(src, fmt.Sprintf("assume pure func %s: ensures clause cannot contain permission/acc(...) or predicate assertions (Viper functions must have pure postconditions)", name))
+				}
+				clauses = appendSpecClause(clauses, line, tr)
 			}
 		}
 	}
@@ -895,6 +1102,12 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	// the verdict can say which assumed contracts an oracle tests on
 	// the VM and which nothing checks.
 	t.declared[name] = true
+	if len(wantPaths) > 0 {
+		if t.assumePkgPath == nil {
+			t.assumePkgPath = map[string][]string{}
+		}
+		t.assumePkgPath[name] = wantPaths
+	}
 	if fnObj != nil {
 		if t.assumeObj == nil {
 			t.assumeObj = map[string][]*types.Func{}
@@ -905,12 +1118,34 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		t.assumedLib = map[string]bool{}
 	}
 	t.assumedLib[name] = true
+	if recvName != "" && t.viperOf(sc.names[recvName]) == "Ref" {
+		if t.assumedRefRecv == nil {
+			t.assumedRefRecv = map[string]bool{}
+		}
+		t.assumedRefRecv[name] = true
+	}
 	// A same-package function may write any global, reach through any
 	// never-reassigned global pointer, or re-enter through stored handlers:
 	// no import cycle rules that out, so its call forgets everything an
 	// unassumed sibling forgets.
-	if !pure && fnObj != nil && fnObj.Pkg() == t.ti.pkg && !shimFuncs[fnObj.Name()] {
+	samePkgAssumed := !pure && fnObj != nil && fnObj.Pkg() == t.ti.pkg && !shimFuncs[fnObj.Name()]
+	if samePkgAssumed {
 		t.assumedSib[name], t.dynamic[name] = true, true
+	}
+	// A non-pure assumed method on a foreign interface (e.g. grc20.Teller) or
+	// taking a non-sealed method-bearing interface (e.g. sort.Interface) performs
+	// dynamic dispatch and may re-enter exported entries or mutate arg reach.
+	if !pure && assumeIsDynamicInterface(sc, recvName) {
+		t.dynamic[name] = true
+		if t.mutatesArgs == nil {
+			t.mutatesArgs = map[string]bool{}
+		}
+		t.mutatesArgs[name] = true
+	}
+	if pure {
+		t.noteUserAssumedDecl("assume pure func " + name)
+	} else {
+		t.noteUserAssumedDecl("assume func " + name)
 	}
 	switch {
 	case pure && len(clauses) == 0:
@@ -918,7 +1153,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 		if oracleReadRuns(src) {
 			t.readsChecked = append(t.readsChecked, name)
 		}
-	case oracleRuns(src):
+	case !samePkgAssumed && oracleRuns(src):
 		t.oracleChecked = append(t.oracleChecked, name)
 	default:
 		// A Lean manifest is an unchecked claim until Lean is actually run on
@@ -960,6 +1195,49 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
+func isVMSealedInterface(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	if isRealmType(typ) || isRuntimeRealmType(typ) {
+		return true
+	}
+	if named, ok := types.Unalias(typ).(*types.Named); ok {
+		if named.Obj().Name() == "error" && named.Obj().Pkg() == nil {
+			return true
+		}
+		if named.Obj().Pkg() != nil && strings.HasSuffix(named.Obj().Pkg().Path(), "chain/banker") && named.Obj().Name() == "Banker" {
+			return true
+		}
+	}
+	if iface, ok := types.Unalias(typ).Underlying().(*types.Interface); ok && iface.NumMethods() == 0 {
+		return true
+	}
+	return false
+}
+
+func assumeIsDynamicInterface(sc *specScope, recvName string) bool {
+	if sc == nil {
+		return false
+	}
+	if recvName != "" {
+		if rt := sc.names[recvName]; rt != nil {
+			if _, ok := types.Unalias(rt).Underlying().(*types.Interface); ok && !isVMSealedInterface(rt) {
+				return true
+			}
+		}
+	}
+	for pname, pt := range sc.names {
+		if pname == "result" || pname == recvName || pt == nil {
+			continue
+		}
+		if iface, ok := types.Unalias(pt).Underlying().(*types.Interface); ok && iface.NumMethods() > 0 && !isVMSealedInterface(pt) {
+			return true
+		}
+	}
+	return false
+}
+
 // ghostContract declares what any function value of a given shape promises.
 // Viper has no function values, so the contract becomes the method that a
 // call through one goes to. Two things follow from it: a call site must
@@ -970,7 +1248,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 //	  requires acc(Mem(n), 1/2)
 //	  ensures  acc(Mem(n), 1/2)
 func (t *translator) ghostContract(src string) string {
-	rest := strings.TrimSpace(src[len("contract "):])
+	rest := strings.TrimSpace(src[len("contract"):])
 	closeAt := matchParen(rest)
 	if closeAt < 0 {
 		return t.ghostError(src, "expected a parameter list")
@@ -978,6 +1256,9 @@ func (t *translator) ghostContract(src string) string {
 	name, params, sc, err := t.signatureHead(rest[:closeAt+1])
 	if err != "" {
 		return t.ghostError(src, err)
+	}
+	if !isValidGhostDeclName(name, false) {
+		return t.ghostError(src, fmt.Sprintf("invalid contract name %q", name))
 	}
 	// The Gno types of the parameters, so a lifted literal's ghost
 	// statements can name the context the walk supplies.
@@ -1085,22 +1366,10 @@ func (t *translator) ghostContract(src string) string {
 // shipped module's read that an oracle quotes above a stability test.
 func oracleReadRuns(src string) bool {
 	n := normClause(src)
-	if strings.Contains(n, "\n") || !oracleClauses()[n] {
+	if strings.Contains(n, "\n") || !oracleClausesCached()[n] {
 		return false
 	}
-	for _, m := range specModules() {
-		b, err := shippedSpecs.ReadFile("speclib/" + m + ".spec")
-		if err != nil {
-			continue
-		}
-		_, _, body := splitModule(string(b))
-		for _, d := range splitGhostDecls(strings.TrimSpace(body)) {
-			if normClause(d) == n {
-				return true
-			}
-		}
-	}
-	return false
+	return shippedDecl(n)
 }
 
 // pureOracleRuns says whether a bodiless pure function is, word for word, a
@@ -1488,16 +1757,37 @@ func reachesHeap(typ types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
+// orderGhostClauses puts requires before ensures while keeping each decreases
+// clause as its own indented line (preserving ghost pure func layout).
+func orderGhostClauses(clauses []string) []string {
+	var req, ens, rest []string
+	for _, c := range clauses {
+		t := strings.TrimSpace(c)
+		switch {
+		case strings.HasPrefix(t, "requires"):
+			req = append(req, c)
+		case strings.HasPrefix(t, "ensures"):
+			ens = append(ens, c)
+		default:
+			rest = append(rest, c)
+		}
+	}
+	return append(append(req, ens...), rest...)
+}
+
 // appendSpecClause appends the Viper clause(s) emitted by specClause,
-// splitting multi-line `preserves` output so orderContract keeps every
-// requires before every ensures.
+// splitting multi-line output (such as `preserves` with spaces or tabs, or
+// `cb is Contract`) so orderContract keeps every requires before every ensures.
 func appendSpecClause(clauses []string, raw, out string) []string {
-	if strings.HasPrefix(raw, "preserves ") {
+	if strings.Contains(out, "\n") {
 		for _, part := range strings.Split(out, "\n") {
 			if p := strings.TrimSpace(part); p != "" {
 				clauses = append(clauses, p)
 			}
 		}
+		return clauses
+	}
+	if strings.TrimSpace(out) == "" {
 		return clauses
 	}
 	return append(clauses, out)
