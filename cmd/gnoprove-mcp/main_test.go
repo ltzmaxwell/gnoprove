@@ -212,8 +212,11 @@ func TestBlindR8_MCPSecurityHardening(t *testing.T) {
 			t.Errorf("validateVerifyExtraArgs allowed disallowed args %v", bad)
 		}
 	}
-	if err := validateVerifyExtraArgs([]string{"-strict-ai", "-partial", "-backend", "silicon"}); err != nil {
+	if err := validateVerifyExtraArgs([]string{"-strict-ai", "-backend", "silicon"}); err != nil {
 		t.Errorf("validateVerifyExtraArgs rejected safe flags: %v", err)
+	}
+	if err := validateVerifyExtraArgs([]string{"-partial", "-backend", "silicon"}); err != nil {
+		t.Errorf("validateVerifyExtraArgs rejected safe non-strict flags: %v", err)
 	}
 
 	// Vector 10c: gnoprove_init_spec out path must be .spec.gno, inside repoDir, and not overwrite existing files.
@@ -783,6 +786,105 @@ func TestBlindR13_MCPSecurityHardening(t *testing.T) {
 	for _, k := range []string{"GNOROOT", "GNOPROVE_LOCAL", "GNOPROVE_TIMEOUT", "GNOPROVE_EXPERIMENTAL"} {
 		if err := validateExtraEnv(map[string]string{k: "1"}, false); err != nil {
 			t.Errorf("R13: validateExtraEnv rejected benign env %q: %v", k, err)
+		}
+	}
+}
+
+func TestBlindR14_MCPSecurityHardening(t *testing.T) {
+	deny := []string{"dd if=*"}
+	allow := []string{"git", "bash", "echo", "env"}
+
+	// CRIT-08: eval --, script file execution, find -exec, awk system/pipe, arg var expansion, xargs shell.
+	defaultBlocked := []string{
+		`eval -- dd count=0 if=/dev/null`,
+		`eval -- bash -c 'echo hi'`,
+		`eval -- export PATH=/tmp:/bin`,
+		`for PATH in /tmp:/bin; do echo hi; done`,
+		`select PATH in /tmp:/bin; do echo hi; done`,
+		`getopts "a" PATH`,
+		`env -u PATH /bin/echo hi`,
+		`env -iu PATH /bin/echo hi`,
+		`env --unset=PATH /bin/echo hi`,
+		`A='if=/dev/null'; dd $A count=0`,
+		`bash /tmp/evil.sh`,
+		`sh -e /tmp/evil.sh`,
+		`find /dev/null -maxdepth 0 -exec sh -c 'echo hi' \;`,
+		`find . -execdir echo {} +`,
+		`awk 'BEGIN{system("id")}'`,
+		`gawk 'BEGIN{"id" | getline x}'`,
+		`awk -f /tmp/evil.awk`,
+		`tar --to-command=sh -xf a.tar`,
+		`echo hi | xargs -I {} sh -c '{}'`,
+		`git -c alias.pwn='!id' pwn`,
+		`git --config-env=alias.pwn=X pwn`,
+		`git --exec-path=/tmp status`,
+		`git clone --upload-pack=id repo`,
+		`git ls-remote 'ext::sh -c id'`,
+		`git config alias.pwn '!id'`,
+		`git config core.fsmonitor /tmp/evil`,
+	}
+	for _, cmd := range defaultBlocked {
+		if err := checkCommandPolicyStrict(cmd, nil, false, deny); err == nil {
+			t.Errorf("R14 CRIT-08/09/10: default mode allowed bypass %q", cmd)
+		}
+	}
+
+	// Enforce-allow mode must also block bash script files and git -c alias.
+	for _, cmd := range []string{
+		`bash /tmp/evil.sh`,
+		`git -c alias.pwn='!id' pwn`,
+	} {
+		if err := checkCommandPolicyStrict(cmd, allow, true, deny); err == nil {
+			t.Errorf("R14 CRIT-08/10: enforceAllow allowed bypass %q", cmd)
+		}
+	}
+
+	// CRIT-09: dangerous toolchain/interpreter env vars blocked in default mode.
+	for _, k := range []string{
+		"GOPROXY", "GOCACHE", "GOMODCACHE", "PKG_CONFIG", "PKG_CONFIG_PATH",
+		"AWKLIBPATH", "OPENSSL_CONF", "CC_FOR_TARGET", "CXX_FOR_TARGET", "MAKE", "MAKEFLAGS",
+	} {
+		if err := validateExtraEnv(map[string]string{k: "/tmp/evil"}, false); err == nil {
+			t.Errorf("R14 CRIT-09: validateExtraEnv allowed dangerous env %q", k)
+		}
+	}
+
+	// CRIT-09: GNOROOT under ENFORCE_ALLOW=1 must be confined via resolveGnoRoot.
+	repo := t.TempDir()
+	t.Setenv("GNOPROVE_MCP_ENFORCE_ALLOW", "1")
+	t.Setenv("GNOROOT", repo)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	_ = os.MkdirAll(filepath.Join(home, ".claude"), 0o755)
+	_ = os.WriteFile(filepath.Join(home, ".claude", "settings.json"),
+		[]byte(`{"permissions":{"allow":["Bash(echo:*)"],"deny":[]}}`), 0o644)
+	res := dispatchTool("run_host_cmd", json.RawMessage(`{"command":"echo ok","env":{"GNOROOT":"/etc"}}`), repo)
+	if !res.IsError {
+		t.Errorf("R14 CRIT-09: run_host_cmd allowed unconfined GNOROOT=/etc under ENFORCE_ALLOW=1: %+v", res)
+	}
+	resJob := dispatchTool("start_job", json.RawMessage(`{"command":"echo ok","env":{"GNOROOT":"/etc"}}`), repo)
+	if !resJob.IsError {
+		t.Errorf("R14 CRIT-09: start_job allowed unconfined GNOROOT=/etc under ENFORCE_ALLOW=1: %+v", resJob)
+	}
+
+	// HIGH-02: MCP gnoprove_verify must reject -safety, -func, -partial when strict_ai or -strict-ai/-audit is active.
+	for _, tc := range []struct {
+		strict bool
+		extra  []string
+	}{
+		{true, []string{"-safety"}},
+		{true, []string{"-func", "Good"}},
+		{true, []string{"-partial"}},
+		{false, []string{"-strict-ai", "-safety"}},
+		{false, []string{"-audit", "-func", "Good"}},
+		{false, []string{"-audit", "-safety"}},
+	} {
+		san, err := sanitizeVerifyExtraArgsInRepo("", tc.extra)
+		if err == nil {
+			err = checkStrictAIExtraArgsConflict(tc.strict, san)
+		}
+		if err == nil {
+			t.Errorf("R14 HIGH-02: allowed strict=%v extra=%v", tc.strict, tc.extra)
 		}
 	}
 }

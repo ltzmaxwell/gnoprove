@@ -643,7 +643,18 @@ func unwrapSegmentCommand(words []string) (idx int, viaXargs bool, err error) {
 		if strings.Contains(w, "$") {
 			return 0, false, fmt.Errorf("blocked by host permission policy (variable expansion in command word %q)", w)
 		}
-		if shellPrefixKeywords[strings.ToLower(w)] {
+		if low := strings.ToLower(w); shellPrefixKeywords[low] {
+			if (low == "for" || low == "select") && idx+1 < len(words) {
+				next := words[idx+1]
+				if err := checkEnvVarNameAllowed(next); err != nil {
+					return 0, false, err
+				}
+				if strings.Contains(next, "=") {
+					if err := checkInlineEnvAssignment(next); err != nil {
+						return 0, false, err
+					}
+				}
+			}
 			idx++
 			continue
 		}
@@ -679,6 +690,40 @@ func unwrapSegmentCommand(words []string) (idx int, viaXargs bool, err error) {
 					consumes, ferr := parseWrapperFlag(base, fw)
 					if ferr != nil {
 						return 0, false, ferr
+					}
+					if base == "env" {
+						if fw == "--unset" {
+							if idx+1 < len(words) {
+								if err := checkEnvVarNameAllowed(words[idx+1]); err != nil {
+									return 0, false, err
+								}
+							}
+						} else if strings.HasPrefix(fw, "--unset=") {
+							if err := checkEnvVarNameAllowed(strings.TrimPrefix(fw, "--unset=")); err != nil {
+								return 0, false, err
+							}
+						} else if !strings.HasPrefix(fw, "--") {
+							cl := fw[1:]
+							for ci := 0; ci < len(cl); ci++ {
+								if cl[ci] == 'u' {
+									if ci == len(cl)-1 {
+										if idx+1 < len(words) {
+											if err := checkEnvVarNameAllowed(words[idx+1]); err != nil {
+												return 0, false, err
+											}
+										}
+									} else {
+										if err := checkEnvVarNameAllowed(cl[ci+1:]); err != nil {
+											return 0, false, err
+										}
+									}
+									break
+								}
+								if cl[ci] == 'C' {
+									break
+								}
+							}
+						}
 					}
 					idx++
 					if consumes && idx < len(words) {
@@ -717,14 +762,7 @@ func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar b
 		return nil, false, fmt.Errorf("blocked by host permission policy (%s disallowed; sourced files cannot be statically inspected)", cmd)
 	}
 	if cmd == "eval" {
-		joined := strings.Join(args, " ")
-		if strings.Contains(joined, "$") {
-			return nil, true, fmt.Errorf("blocked by host permission policy (variable expansion in %s disallowed)", cmd)
-		}
-		if strings.TrimSpace(joined) != "" {
-			scripts = append(scripts, joined)
-		}
-		return scripts, false, nil
+		return nil, false, fmt.Errorf("blocked by host permission policy (eval disallowed; dynamic command evaluation cannot be statically inspected)")
 	}
 	if !shellInterpreters[cmd] {
 		return nil, false, nil
@@ -804,6 +842,8 @@ func extractShellCScripts(cmd string, args []string) (scripts []string, hasVar b
 		scripts = append(scripts, sc)
 	} else if hasS {
 		return nil, false, fmt.Errorf("blocked by host permission policy (%s -s reads uninspected commands from stdin)", cmd)
+	} else if firstPosIdx >= 0 && firstPosIdx < len(args) {
+		return nil, false, fmt.Errorf("blocked by host permission policy (%s executing script file %q disallowed; script files cannot be statically inspected)", cmd, args[firstPosIdx])
 	}
 	return scripts, false, nil
 }
@@ -898,12 +938,51 @@ func checkSegmentSafety(words []string) error {
 				return fmt.Errorf("blocked by host permission policy (enable -f dynamic builtin loading disallowed)")
 			}
 		}
+	case cmd == "eval":
+		return fmt.Errorf("blocked by host permission policy (eval disallowed; dynamic command evaluation cannot be statically inspected)")
+	case cmd == "getopts":
+		if len(args) >= 2 {
+			if err := checkEnvVarNameAllowed(args[1]); err != nil {
+				return err
+			}
+		}
+	case cmd == "find":
+		for _, a := range args {
+			switch a {
+			case "-exec", "-execdir", "-ok", "-okdir":
+				return fmt.Errorf("blocked by host permission policy (find %s arbitrary command execution disallowed)", a)
+			}
+		}
+	case cmd == "awk" || cmd == "gawk" || cmd == "mawk" || cmd == "nawk":
+		joined := strings.ToLower(strings.Join(args, " "))
+		if strings.Contains(joined, "system") || strings.Contains(joined, "getline") || strings.Contains(joined, "|") {
+			return fmt.Errorf("blocked by host permission policy (%s command execution/piping disallowed)", cmd)
+		}
+		for _, a := range args {
+			if a == "-f" || a == "--file" || strings.HasPrefix(a, "-f") || strings.HasPrefix(a, "--file=") ||
+				a == "-i" || a == "--include" || strings.HasPrefix(a, "-i") || strings.HasPrefix(a, "--include=") ||
+				a == "-l" || a == "--load" || strings.HasPrefix(a, "-l") || strings.HasPrefix(a, "--load=") {
+				return fmt.Errorf("blocked by host permission policy (%s external script/library flag %q disallowed)", cmd, a)
+			}
+		}
+	case cmd == "tar":
+		for _, a := range args {
+			if a == "--to-command" || strings.HasPrefix(a, "--to-command=") ||
+				a == "--checkpoint-action" || strings.HasPrefix(a, "--checkpoint-action=") ||
+				a == "--use-compress-program" || strings.HasPrefix(a, "--use-compress-program=") ||
+				a == "-I" {
+				return fmt.Errorf("blocked by host permission policy (tar command execution flag %q disallowed)", a)
+			}
+		}
 	case cmd == "sudo" || cmd == "su" || cmd == "doas":
 		return fmt.Errorf("blocked by host permission policy (privileged command %q)", cmd)
 	case cmd == "mkfs" || strings.HasPrefix(cmd, "mkfs."):
 		return fmt.Errorf("blocked by host permission policy (filesystem formatter %q)", cmd)
 	case cmd == "dd":
 		for _, a := range args {
+			if strings.Contains(a, "$") {
+				return fmt.Errorf("blocked by host permission policy (variable expansion in dd argument %q disallowed)", a)
+			}
 			if strings.HasPrefix(strings.ToLower(a), "if=") {
 				return fmt.Errorf("blocked by host permission policy (dd if=)")
 			}
@@ -951,27 +1030,55 @@ func checkSegmentSafety(words []string) error {
 			}
 		}
 	case cmd == "git":
-		// Skip git global flags (`-C <dir>`, `-c <k=v>`, `--git-dir <d>`, etc.)
-		// to find the real subcommand.
+		// Skip git global flags (`-C <dir>`, `--git-dir <d>`, etc.) to find the
+		// real subcommand, blocking config/exec-path/pack-command injection flags
+		// (`-c`, `--config-env`, `--exec-path`, `--upload-pack`, `--receive-pack`).
 		gi := 0
 		for gi < len(args) {
 			ga := args[gi]
 			if !strings.HasPrefix(ga, "-") {
 				break
 			}
+			if ga == "-c" || (strings.HasPrefix(ga, "-c") && !strings.HasPrefix(ga, "--")) ||
+				ga == "--config-env" || strings.HasPrefix(ga, "--config-env=") ||
+				ga == "--exec-path" || strings.HasPrefix(ga, "--exec-path=") {
+				return fmt.Errorf("blocked by host permission policy (git %q config/exec override disallowed)", ga)
+			}
 			gi++
 			switch ga {
-			case "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path":
+			case "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix":
 				if gi < len(args) {
 					gi++
 				}
 			}
 		}
-		if gi < len(args) && strings.ToLower(args[gi]) == "push" {
-			for _, a := range args[gi+1:] {
-				if a == "--force" || a == "-f" || a == "--force-with-lease" || strings.HasPrefix(a, "--force-with-lease=") ||
-					(strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a[1:], 'f')) {
-					return fmt.Errorf("blocked by host permission policy (git push force)")
+		for _, a := range args[gi:] {
+			lowA := strings.ToLower(a)
+			if a == "--upload-pack" || strings.HasPrefix(a, "--upload-pack=") ||
+				a == "--receive-pack" || strings.HasPrefix(a, "--receive-pack=") ||
+				strings.HasPrefix(lowA, "ext::") ||
+				(a == "-u" && gi < len(args) && (strings.ToLower(args[gi]) == "clone" || strings.ToLower(args[gi]) == "fetch" || strings.ToLower(args[gi]) == "ls-remote")) {
+				return fmt.Errorf("blocked by host permission policy (git pack-exec/ext protocol %q disallowed)", a)
+			}
+		}
+		if gi < len(args) {
+			sub := strings.ToLower(args[gi])
+			if sub == "push" {
+				for _, a := range args[gi+1:] {
+					if a == "--force" || a == "-f" || a == "--force-with-lease" || strings.HasPrefix(a, "--force-with-lease=") ||
+						(strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a[1:], 'f')) {
+						return fmt.Errorf("blocked by host permission policy (git push force)")
+					}
+				}
+			} else if sub == "config" {
+				for _, a := range args[gi+1:] {
+					key, _, _ := strings.Cut(strings.ToLower(a), "=")
+					if strings.HasPrefix(key, "alias.") || strings.HasPrefix(key, "filter.") ||
+						key == "core.sshcommand" || key == "core.fsmonitor" || key == "core.pager" ||
+						key == "core.hookspath" || key == "core.editor" || key == "core.askpass" ||
+						key == "diff.external" || key == "credential.helper" {
+						return fmt.Errorf("blocked by host permission policy (git config %q disallowed)", a)
+					}
 				}
 			}
 		}
@@ -1007,16 +1114,37 @@ func checkCommandPolicyStrictDepth(command string, allowPatterns []string, enfor
 	var normParts []string
 	var nestedScripts []string
 	priorStdinRedir := false
+	denyBaseCmds := map[string]bool{}
+	for _, pat := range denyPatterns {
+		fields := strings.Fields(strings.ToLower(strings.TrimSpace(pat)))
+		if len(fields) > 0 {
+			denyBaseCmds[filepath.Base(fields[0])] = true
+		}
+	}
 	for si, dseg := range detailedSegs {
 		seg := dseg.words
 		if err := checkSegmentSafety(seg); err != nil {
 			return err
 		}
 		normParts = append(normParts, strings.ToLower(strings.Join(seg, " ")))
-		if idx, _, err := unwrapSegmentCommand(seg); err == nil && idx < len(seg) {
+		if idx, viaXargs, err := unwrapSegmentCommand(seg); err == nil && idx < len(seg) {
 			unwrapped := seg[idx:]
 			normParts = append(normParts, strings.ToLower(strings.Join(unwrapped, " ")))
 			cmd := strings.ToLower(filepath.Base(unwrapped[0]))
+			if viaXargs && shellInterpreters[cmd] {
+				return fmt.Errorf("blocked by host permission policy (xargs invoking shell interpreter %q disallowed)", cmd)
+			}
+			if denyBaseCmds[cmd] || cmd == "rm" || cmd == "git" || cmd == "dd" || cmd == "find" ||
+				cmd == "awk" || cmd == "gawk" || cmd == "mawk" || cmd == "nawk" ||
+				cmd == "export" || cmd == "declare" || cmd == "typeset" || cmd == "local" ||
+				cmd == "readonly" || cmd == "unset" || cmd == "printf" || cmd == "read" ||
+				cmd == "mapfile" || cmd == "readarray" || cmd == "getopts" {
+				for _, a := range unwrapped[1:] {
+					if strings.Contains(a, "$") {
+						return fmt.Errorf("blocked by host permission policy (variable expansion in arguments to %q disallowed)", cmd)
+					}
+				}
+			}
 			scripts, _, serr := extractShellCScripts(cmd, unwrapped[1:])
 			if serr != nil {
 				return serr
@@ -1090,16 +1218,27 @@ func validateExtraEnv(env map[string]string, enforceAllow bool) error {
 		"BASH_ENV": true, "ENV": true, "PROMPT_COMMAND": true, "PS4": true,
 		"IFS": true, "CDPATH": true, "SHELLOPTS": true, "BASHOPTS": true, "ZDOTDIR": true,
 		"EDITOR": true, "VISUAL": true, "PAGER": true, "MANPAGER": true, "BROWSER": true,
-		"LESSOPEN": true, "LESSCLOSE": true, "AWKPATH": true,
-		"SUDO_ASKPASS": true, "SSH_ASKPASS": true,
+		"LESSOPEN": true, "LESSCLOSE": true, "AWKPATH": true, "AWKLIBPATH": true,
+		"SUDO_ASKPASS": true, "SSH_ASKPASS": true, "SSH_AUTH_SOCK": true,
 		"CC": true, "CXX": true, "FC": true, "AR": true, "LD": true, "AS": true, "RANLIB": true,
-		"GOFLAGS": true, "GOENV": true, "GOCACHEPROG": true, "GOTOOLCHAIN": true, "GOROOT": true, "GOROOT_FINAL": true, "GOPATH": true,
+		"CC_FOR_TARGET": true, "CXX_FOR_TARGET": true,
+		"MAKE": true, "MAKEFLAGS": true, "GNUMAKEFLAGS": true, "MFLAGS": true,
+		"PKG_CONFIG": true, "PKG_CONFIG_PATH": true, "PKG_CONFIG_LIBDIR": true,
+		"OPENSSL_CONF": true, "OPENSSL_ENGINES": true, "OPENSSL_MODULES": true,
+		"GOFLAGS": true, "GOENV": true, "GOCACHEPROG": true, "GOTOOLCHAIN": true,
+		"GOROOT": true, "GOROOT_FINAL": true, "GOPATH": true, "GOBIN": true,
+		"GOPROXY": true, "GOCACHE": true, "GOMODCACHE": true,
+		"GONOSUMDB": true, "GONOPROXY": true, "GOPRIVATE": true,
+		"CARGO_HOME": true, "RUSTC_WRAPPER": true, "RUSTC_WORKSPACE_WRAPPER": true,
+		"NPM_CONFIG_SCRIPT_SHELL": true,
+		"GCONV_PATH": true, "LOCPATH": true, "HOSTALIASES": true, "RESOLV_HOST_CONF": true,
+		"CURL_HOME": true, "WGETRC": true, "NETRC": true,
 		"Z3": true, "GNOBIN": true, "DOCKER_HOST": true, "DOCKER_CONTEXT": true, "DOCKER_CONFIG": true,
 		"JAVA_TOOL_OPTIONS": true, "_JAVA_OPTIONS": true, "JDK_JAVA_OPTIONS": true, "CLASSPATH": true,
 		"MAVEN_OPTS": true, "GRADLE_OPTS": true,
 	}
 	blockedPrefixes := []string{
-		"BASH_FUNC_", "LD_", "DYLD_", "GIT_", "CGO_", "PYTHON", "NODE_", "RUBY", "PERL", "XDG_", "DOCKER_", "JAVA_", "JDK_",
+		"BASH_FUNC_", "LD_", "DYLD_", "GIT_", "CGO_", "PYTHON", "NODE_", "RUBY", "PERL", "XDG_", "DOCKER_", "JAVA_", "JDK_", "PKG_CONFIG_", "OPENSSL_",
 	}
 	allowedGnoproveEnv := map[string]bool{
 		"GNOPROVE_LOCAL":        true,
@@ -1248,7 +1387,37 @@ func sanitizeVerifyExtraArgsInRepo(repoDir string, extra []string) ([]string, er
 		}
 		return nil, fmt.Errorf("disallowed flag in extra_args: %q (mode-switching, file-writing, and gate-weakening flags are not permitted)", raw)
 	}
+	if err := checkStrictAIExtraArgsConflict(false, sanitized); err != nil {
+		return nil, err
+	}
 	return sanitized, nil
+}
+
+// checkStrictAIExtraArgsConflict rejects `-safety`, `-func`, and `-partial`
+// whenever strict-ai or audit mode is active (HIGH-02).
+func checkStrictAIExtraArgsConflict(strictAI bool, sanitized []string) error {
+	strictActive := strictAI
+	for _, tok := range sanitized {
+		fn, _, _ := strings.Cut(tok, "=")
+		if fn == "-strict-ai" || fn == "-audit" {
+			strictActive = true
+		}
+	}
+	if !strictActive {
+		return nil
+	}
+	for _, tok := range sanitized {
+		fn, eqVal, hasEq := strings.Cut(tok, "=")
+		if fn == "-safety" || fn == "-partial" {
+			if !hasEq || (eqVal != "false" && eqVal != "0" && eqVal != "f") {
+				return fmt.Errorf("disallowed flag %q under -strict-ai/-audit: full-package verification of all author contracts is required", tok)
+			}
+		}
+		if fn == "-func" {
+			return fmt.Errorf("disallowed flag %q under -strict-ai/-audit: function filtering skips contracts and is not permitted", tok)
+		}
+	}
+	return nil
 }
 
 // splitRawPathComponents splits p on path separators WITHOUT lexically
@@ -2128,6 +2297,9 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if err != nil {
 			return errResult(err.Error())
 		}
+		if err := checkStrictAIExtraArgsConflict(args.StrictAI, sanitizedExtra); err != nil {
+			return errResult(err.Error())
+		}
 		timeout := 600 * time.Second
 		if args.TimeoutSec > 0 {
 			timeout = time.Duration(args.TimeoutSec) * time.Second
@@ -2261,6 +2433,17 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		if err := validateExtraEnv(args.Env, enforceAllow); err != nil {
 			return errResult(err.Error())
 		}
+		if enforceAllow && args.Env != nil {
+			for k, v := range args.Env {
+				if strings.EqualFold(k, "GNOROOT") {
+					realGR, rerr := resolveGnoRoot(repoDir, v)
+					if rerr != nil {
+						return errResult("blocked by host permission policy: " + rerr.Error())
+					}
+					args.Env[k] = realGR
+				}
+			}
+		}
 		cwd := strings.TrimSpace(args.Cwd)
 		if cwd == "" {
 			cwd = repoDir
@@ -2298,6 +2481,17 @@ func dispatchTool(name string, raw json.RawMessage, repoDir string) toolResult {
 		}
 		if err := validateExtraEnv(args.Env, enforceAllow); err != nil {
 			return errResult(err.Error())
+		}
+		if enforceAllow && args.Env != nil {
+			for k, v := range args.Env {
+				if strings.EqualFold(k, "GNOROOT") {
+					realGR, rerr := resolveGnoRoot(repoDir, v)
+					if rerr != nil {
+						return errResult("blocked by host permission policy: " + rerr.Error())
+					}
+					args.Env[k] = realGR
+				}
+			}
 		}
 		cwd := strings.TrimSpace(args.Cwd)
 		if cwd == "" {
