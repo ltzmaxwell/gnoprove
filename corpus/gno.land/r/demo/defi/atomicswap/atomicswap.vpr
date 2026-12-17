@@ -1483,18 +1483,18 @@ function strLit_76947dcb4616e873(): Seq[Int]
 domain OpqP {
   function opqP_opq_l31(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l31(sk, i) } opqP_opq_l31(sk, i) >= none }
-  function opqP_opq_l91(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l91(sk, i) } opqP_opq_l91(sk, i) >= none }
-  function opqP_opq_l97(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l97(sk, i) } opqP_opq_l97(sk, i) >= none }
-  function opqP_opq_l136(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l136(sk, i) } opqP_opq_l136(sk, i) >= none }
-  function opqP_opq_l142(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l142(sk, i) } opqP_opq_l142(sk, i) >= none }
-  function opqP_opq_l175(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l175(sk, i) } opqP_opq_l175(sk, i) >= none }
-  function opqP_opq_l181(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l181(sk, i) } opqP_opq_l181(sk, i) >= none }
+  function opqP_opq_l107(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l107(sk, i) } opqP_opq_l107(sk, i) >= none }
+  function opqP_opq_l113(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l113(sk, i) } opqP_opq_l113(sk, i) >= none }
+  function opqP_opq_l152(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l152(sk, i) } opqP_opq_l152(sk, i) >= none }
+  function opqP_opq_l158(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l158(sk, i) } opqP_opq_l158(sk, i) >= none }
+  function opqP_opq_l207(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l207(sk, i) } opqP_opq_l207(sk, i) >= none }
+  function opqP_opq_l213(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l213(sk, i) } opqP_opq_l213(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1719,6 +1719,14 @@ method Claim(cur: Ref, id: Int, secret: Seq[Int])
 {
   var tmp44: Ref
   var swap: Ref
+  var tmp55: Perm
+  var tmp56: Perm
+  var tmp57: Perm
+  var tmp58: Perm
+  var tmp59: Perm
+  var tmp60: Perm
+  var tmp61: Perm
+  var tmp62: Perm
   var held45: Perm
   var held46: Perm
   var held47: Perm
@@ -1733,8 +1741,32 @@ method Claim(cur: Ref, id: Int, secret: Seq[Int])
   inhale inI64(id)
   tmp44 := mustGet(id)
   swap := tmp44
+  tmp55 := perm(swap.Swap_sender)
+  exhale acc(swap.Swap_sender, tmp55) // swap's address left the frame: a re-entry may write it
+  tmp56 := perm(swap.Swap_recipient)
+  exhale acc(swap.Swap_recipient, tmp56) // swap's address left the frame: a re-entry may write it
+  tmp57 := perm(swap.Swap_hashlock)
+  exhale acc(swap.Swap_hashlock, tmp57) // swap's address left the frame: a re-entry may write it
+  tmp58 := perm(swap.Swap_timelock)
+  exhale acc(swap.Swap_timelock, tmp58) // swap's address left the frame: a re-entry may write it
+  tmp59 := perm(swap.Swap_claimed)
+  exhale acc(swap.Swap_claimed, tmp59) // swap's address left the frame: a re-entry may write it
+  tmp60 := perm(swap.Swap_refunded)
+  exhale acc(swap.Swap_refunded, tmp60) // swap's address left the frame: a re-entry may write it
+  tmp61 := perm(swap.Swap_amountStr)
+  exhale acc(swap.Swap_amountStr, tmp61) // swap's address left the frame: a re-entry may write it
+  tmp62 := perm(swap.Swap_sendFn)
+  exhale acc(swap.Swap_sendFn, tmp62) // swap's address left the frame: a re-entry may write it
   assert (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} (has(globals().glob_swaps, k) ==> !((obj(globals().glob_swaps, k).Swap_claimed && obj(globals().glob_swaps, k).Swap_refunded)))) // a call that may re-enter owes the invariant
   Swap_Claim(swap, 0, cur, secret, (has(globals().glob_swaps, keyOf(globals().glob_swaps, swap)) && obj(globals().glob_swaps, keyOf(globals().glob_swaps, swap)) == swap))
+  inhale acc(swap.Swap_sender, tmp55)
+  inhale acc(swap.Swap_recipient, tmp56)
+  inhale acc(swap.Swap_hashlock, tmp57)
+  inhale acc(swap.Swap_timelock, tmp58)
+  inhale acc(swap.Swap_claimed, tmp59)
+  inhale acc(swap.Swap_refunded, tmp60)
+  inhale acc(swap.Swap_amountStr, tmp61)
+  inhale acc(swap.Swap_sendFn, tmp62)
   slot_reentry()
   havoc_swaps()
   held45 := perm(swap.Swap_sender)
@@ -1788,56 +1820,88 @@ method Refund(cur: Ref, id: Int)
   ensures acc(globals().glob_swaps, wildcard) && acc(TreeOf_Swap(globals().glob_swaps)) && (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} has(globals().glob_swaps, k) ==> obj(globals().glob_swaps, k) != null && keyOf(globals().glob_swaps, obj(globals().glob_swaps, k)) == k) && (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} has(globals().glob_swaps, k) ==> acc(obj(globals().glob_swaps, k).Swap_sender) && acc(obj(globals().glob_swaps, k).Swap_recipient) && acc(obj(globals().glob_swaps, k).Swap_hashlock) && acc(obj(globals().glob_swaps, k).Swap_timelock) && acc(obj(globals().glob_swaps, k).Swap_claimed) && acc(obj(globals().glob_swaps, k).Swap_refunded) && acc(obj(globals().glob_swaps, k).Swap_amountStr) && acc(obj(globals().glob_swaps, k).Swap_sendFn))
   ensures (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} (has(globals().glob_swaps, k) ==> !((obj(globals().glob_swaps, k).Swap_claimed && obj(globals().glob_swaps, k).Swap_refunded))))
 {
-  var tmp55: Ref
+  var tmp63: Ref
   var swap: Ref
-  var held56: Perm
-  var held57: Perm
-  var held58: Perm
-  var held59: Perm
-  var held60: Perm
-  var held61: Perm
-  var held62: Perm
-  var held63: Perm
+  var tmp74: Perm
+  var tmp75: Perm
+  var tmp76: Perm
+  var tmp77: Perm
+  var tmp78: Perm
+  var tmp79: Perm
+  var tmp80: Perm
+  var tmp81: Perm
   var held64: Perm
   var held65: Perm
+  var held66: Perm
+  var held67: Perm
+  var held68: Perm
+  var held69: Perm
+  var held70: Perm
+  var held71: Perm
+  var held72: Perm
+  var held73: Perm
   inhale !frameIsSub(cur) // a crossing entry runs on its realm, not a synthesized sub-realm
   inhale inI64(id)
-  tmp55 := mustGet(id)
-  swap := tmp55
+  tmp63 := mustGet(id)
+  swap := tmp63
+  tmp74 := perm(swap.Swap_sender)
+  exhale acc(swap.Swap_sender, tmp74) // swap's address left the frame: a re-entry may write it
+  tmp75 := perm(swap.Swap_recipient)
+  exhale acc(swap.Swap_recipient, tmp75) // swap's address left the frame: a re-entry may write it
+  tmp76 := perm(swap.Swap_hashlock)
+  exhale acc(swap.Swap_hashlock, tmp76) // swap's address left the frame: a re-entry may write it
+  tmp77 := perm(swap.Swap_timelock)
+  exhale acc(swap.Swap_timelock, tmp77) // swap's address left the frame: a re-entry may write it
+  tmp78 := perm(swap.Swap_claimed)
+  exhale acc(swap.Swap_claimed, tmp78) // swap's address left the frame: a re-entry may write it
+  tmp79 := perm(swap.Swap_refunded)
+  exhale acc(swap.Swap_refunded, tmp79) // swap's address left the frame: a re-entry may write it
+  tmp80 := perm(swap.Swap_amountStr)
+  exhale acc(swap.Swap_amountStr, tmp80) // swap's address left the frame: a re-entry may write it
+  tmp81 := perm(swap.Swap_sendFn)
+  exhale acc(swap.Swap_sendFn, tmp81) // swap's address left the frame: a re-entry may write it
   assert (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} (has(globals().glob_swaps, k) ==> !((obj(globals().glob_swaps, k).Swap_claimed && obj(globals().glob_swaps, k).Swap_refunded)))) // a call that may re-enter owes the invariant
   Swap_Refund(swap, 0, cur, (has(globals().glob_swaps, keyOf(globals().glob_swaps, swap)) && obj(globals().glob_swaps, keyOf(globals().glob_swaps, swap)) == swap))
+  inhale acc(swap.Swap_sender, tmp74)
+  inhale acc(swap.Swap_recipient, tmp75)
+  inhale acc(swap.Swap_hashlock, tmp76)
+  inhale acc(swap.Swap_timelock, tmp77)
+  inhale acc(swap.Swap_claimed, tmp78)
+  inhale acc(swap.Swap_refunded, tmp79)
+  inhale acc(swap.Swap_amountStr, tmp80)
+  inhale acc(swap.Swap_sendFn, tmp81)
   slot_reentry()
   havoc_swaps()
-  held56 := perm(swap.Swap_sender)
-  exhale acc(swap.Swap_sender, held56) // opaque call: only private locals keep their facts
-  inhale acc(swap.Swap_sender, held56)
-  held57 := perm(swap.Swap_recipient)
-  exhale acc(swap.Swap_recipient, held57) // opaque call: only private locals keep their facts
-  inhale acc(swap.Swap_recipient, held57)
-  held58 := perm(swap.Swap_hashlock)
-  exhale acc(swap.Swap_hashlock, held58) // opaque call: only private locals keep their facts
-  inhale acc(swap.Swap_hashlock, held58)
-  held59 := perm(swap.Swap_timelock)
-  exhale acc(swap.Swap_timelock, held59) // opaque call: only private locals keep their facts
-  inhale acc(swap.Swap_timelock, held59)
-  held60 := perm(swap.Swap_claimed)
-  exhale acc(swap.Swap_claimed, held60) // opaque call: only private locals keep their facts
-  inhale acc(swap.Swap_claimed, held60)
-  held61 := perm(swap.Swap_refunded)
-  exhale acc(swap.Swap_refunded, held61) // opaque call: only private locals keep their facts
-  inhale acc(swap.Swap_refunded, held61)
-  held62 := perm(swap.Swap_amountStr)
-  exhale acc(swap.Swap_amountStr, held62) // opaque call: only private locals keep their facts
-  inhale acc(swap.Swap_amountStr, held62)
-  held63 := perm(swap.Swap_sendFn)
-  exhale acc(swap.Swap_sendFn, held63) // opaque call: only private locals keep their facts
-  inhale acc(swap.Swap_sendFn, held63)
-  held64 := perm(globals().glob_swaps)
-  exhale acc(globals().glob_swaps, held64) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_swaps, held64)
-  held65 := perm(globals().glob_counter)
-  exhale acc(globals().glob_counter, held65) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_counter, held65)
+  held64 := perm(swap.Swap_sender)
+  exhale acc(swap.Swap_sender, held64) // opaque call: only private locals keep their facts
+  inhale acc(swap.Swap_sender, held64)
+  held65 := perm(swap.Swap_recipient)
+  exhale acc(swap.Swap_recipient, held65) // opaque call: only private locals keep their facts
+  inhale acc(swap.Swap_recipient, held65)
+  held66 := perm(swap.Swap_hashlock)
+  exhale acc(swap.Swap_hashlock, held66) // opaque call: only private locals keep their facts
+  inhale acc(swap.Swap_hashlock, held66)
+  held67 := perm(swap.Swap_timelock)
+  exhale acc(swap.Swap_timelock, held67) // opaque call: only private locals keep their facts
+  inhale acc(swap.Swap_timelock, held67)
+  held68 := perm(swap.Swap_claimed)
+  exhale acc(swap.Swap_claimed, held68) // opaque call: only private locals keep their facts
+  inhale acc(swap.Swap_claimed, held68)
+  held69 := perm(swap.Swap_refunded)
+  exhale acc(swap.Swap_refunded, held69) // opaque call: only private locals keep their facts
+  inhale acc(swap.Swap_refunded, held69)
+  held70 := perm(swap.Swap_amountStr)
+  exhale acc(swap.Swap_amountStr, held70) // opaque call: only private locals keep their facts
+  inhale acc(swap.Swap_amountStr, held70)
+  held71 := perm(swap.Swap_sendFn)
+  exhale acc(swap.Swap_sendFn, held71) // opaque call: only private locals keep their facts
+  inhale acc(swap.Swap_sendFn, held71)
+  held72 := perm(globals().glob_swaps)
+  exhale acc(globals().glob_swaps, held72) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_swaps, held72)
+  held73 := perm(globals().glob_counter)
+  exhale acc(globals().glob_counter, held73) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_counter, held73)
   label opq_w13
   exhale forall opq_q0: Ref :: { TreeOf_Swap(opq_q0) } acc(TreeOf_Swap(opq_q0), perm(TreeOf_Swap(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Swap(opq_q0) } acc(TreeOf_Swap(opq_q0), old[opq_w13](perm(TreeOf_Swap(opq_q0))))
@@ -1867,12 +1931,12 @@ method mustGet(id: Int) returns (res0: Ref)
   ensures has(globals().glob_swaps, strconv_Itoa(id)) && res0 == obj(globals().glob_swaps, strconv_Itoa(id))
 {
   var key: Seq[Int]
-  var tmp204: Ref
+  var tmp236: Ref
   var swap: Ref
   inhale inI64(id)
   key := strconv_Itoa(id)
-  tmp204 := avl_Tree_Get_Swap(globals().glob_swaps, key)
-  swap := tmp204
+  tmp236 := avl_Tree_Get_Swap(globals().glob_swaps, key)
+  swap := tmp236
   if ((swap == null)) {
     assume false // panic
   }
@@ -1885,24 +1949,24 @@ method newSwap(sender: Seq[Int], recipient: Seq[Int], hashlock: Seq[Int], timelo
   ensures acc(res0.Swap_claimed) && acc(res0.Swap_refunded) && acc(res0.Swap_amountStr) && acc(res0.Swap_sendFn)
   ensures !(res0.Swap_claimed) && !(res0.Swap_refunded)
 {
-  var tmp205: time_Time_v
-  var tmp206: Ref
+  var tmp237: time_Time_v
+  var tmp238: Ref
   inhale inI64(timelock.time_Time_v_sec)
   inhale inI32(timelock.time_Time_v_nsec)
-  tmp205 := time_Now()
-  require(time_Time_Before(tmp205, timelock), strLit_4bc51b828db5df9e())
+  tmp237 := time_Now()
+  require(time_Time_Before(tmp237, timelock), strLit_4bc51b828db5df9e())
   require((hashlock != Seq[Int]()), strLit_843d3425226eda92())
-  tmp206 := new(Swap_sender, Swap_recipient, Swap_hashlock, Swap_timelock, Swap_claimed, Swap_refunded, Swap_amountStr, Swap_sendFn)
-  inhale typeOf(tmp206) == 2
-  tmp206.Swap_sender := sender
-  tmp206.Swap_recipient := recipient
-  tmp206.Swap_hashlock := hashlock
-  tmp206.Swap_timelock := timelock
-  tmp206.Swap_claimed := false
-  tmp206.Swap_refunded := false
-  tmp206.Swap_amountStr := amountStr
-  tmp206.Swap_sendFn := sendFn
-  res0 := tmp206
+  tmp238 := new(Swap_sender, Swap_recipient, Swap_hashlock, Swap_timelock, Swap_claimed, Swap_refunded, Swap_amountStr, Swap_sendFn)
+  inhale typeOf(tmp238) == 2
+  tmp238.Swap_sender := sender
+  tmp238.Swap_recipient := recipient
+  tmp238.Swap_hashlock := hashlock
+  tmp238.Swap_timelock := timelock
+  tmp238.Swap_claimed := false
+  tmp238.Swap_refunded := false
+  tmp238.Swap_amountStr := amountStr
+  tmp238.Swap_sendFn := sendFn
+  res0 := tmp238
 }
 
 method Swap_Claim(s: Ref, a0: Int, rlm: Ref, preimage: Seq[Int], held_s: Bool)
@@ -1914,25 +1978,25 @@ method Swap_Claim(s: Ref, a0: Int, rlm: Ref, preimage: Seq[Int], held_s: Bool)
   ensures  !held_s && s != null && !(has(globals().glob_swaps, keyOf(globals().glob_swaps, s)) && obj(globals().glob_swaps, keyOf(globals().glob_swaps, s)) == s) ==> (acc(s.Swap_sender) && acc(s.Swap_recipient) && acc(s.Swap_hashlock) && acc(s.Swap_timelock) && acc(s.Swap_claimed) && acc(s.Swap_refunded) && acc(s.Swap_amountStr) && acc(s.Swap_sendFn))
   ensures (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} (has(globals().glob_swaps, k) ==> !((obj(globals().glob_swaps, k).Swap_claimed && obj(globals().glob_swaps, k).Swap_refunded))))
 {
-  var tmp207: Bool
-  var tmp208: Ref
-  var tmp209: Ref
-  var tmp210: Seq[Int]
-  var held211: Perm
-  var held212: Perm
-  var held213: Perm
-  var held214: Perm
-  var held215: Perm
-  var held216: Perm
-  var held217: Perm
-  var held218: Perm
-  var held219: Perm
-  var held220: Perm
+  var tmp239: Bool
+  var tmp240: Ref
+  var tmp241: Ref
+  var tmp242: Seq[Int]
+  var held243: Perm
+  var held244: Perm
+  var held245: Perm
+  var held246: Perm
+  var held247: Perm
+  var held248: Perm
+  var held249: Perm
+  var held250: Perm
+  var held251: Perm
+  var held252: Perm
   inhale perm(s.Swap_timelock) > none ==> inI64(s.Swap_timelock.time_Time_v_sec)
   inhale perm(s.Swap_timelock) > none ==> inI32(s.Swap_timelock.time_Time_v_nsec)
   inhale inI64(a0)
-  tmp207 := gno0p9_realm_IsCurrent(rlm)
-  require(tmp207, strLit_2c92a08be31a4153())
+  tmp239 := gno0p9_realm_IsCurrent(rlm)
+  require(tmp239, strLit_2c92a08be31a4153())
   if (s == null) { assume false }
   require((!s.Swap_claimed), strLit_fa64abd48d18903e())
   if (s == null) { assume false }
@@ -1942,43 +2006,43 @@ method Swap_Claim(s: Ref, a0: Int, rlm: Ref, preimage: Seq[Int], held_s: Bool)
   if (s == null) { assume false }
   s.Swap_claimed := true
   if (s == null) { assume false }
-  tmp208 := cross(rlm)
-  tmp209 := s.Swap_sendFn
-  tmp210 := s.Swap_recipient
+  tmp240 := cross(rlm)
+  tmp241 := s.Swap_sendFn
+  tmp242 := s.Swap_recipient
   assert (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} (has(globals().glob_swaps, k) ==> !((obj(globals().glob_swaps, k).Swap_claimed && obj(globals().glob_swaps, k).Swap_refunded)))) // a call that may re-enter owes the invariant
-  fnvalue_Ref_SeqInt_r(tmp209, tmp208, tmp210)
+  fnvalue_Ref_SeqInt_r(tmp241, tmp240, tmp242)
   slot_reentry()
   havoc_swaps_own1(s)
-  held211 := perm(s.Swap_sender)
-  exhale acc(s.Swap_sender, held211) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_sender, held211)
-  held212 := perm(s.Swap_recipient)
-  exhale acc(s.Swap_recipient, held212) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_recipient, held212)
-  held213 := perm(s.Swap_hashlock)
-  exhale acc(s.Swap_hashlock, held213) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_hashlock, held213)
-  held214 := perm(s.Swap_timelock)
-  exhale acc(s.Swap_timelock, held214) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_timelock, held214)
-  held215 := perm(s.Swap_claimed)
-  exhale acc(s.Swap_claimed, held215) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_claimed, held215)
-  held216 := perm(s.Swap_refunded)
-  exhale acc(s.Swap_refunded, held216) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_refunded, held216)
-  held217 := perm(s.Swap_amountStr)
-  exhale acc(s.Swap_amountStr, held217) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_amountStr, held217)
-  held218 := perm(s.Swap_sendFn)
-  exhale acc(s.Swap_sendFn, held218) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_sendFn, held218)
-  held219 := perm(globals().glob_swaps)
-  exhale acc(globals().glob_swaps, held219) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_swaps, held219)
-  held220 := perm(globals().glob_counter)
-  exhale acc(globals().glob_counter, held220) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_counter, held220)
+  held243 := perm(s.Swap_sender)
+  exhale acc(s.Swap_sender, held243) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_sender, held243)
+  held244 := perm(s.Swap_recipient)
+  exhale acc(s.Swap_recipient, held244) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_recipient, held244)
+  held245 := perm(s.Swap_hashlock)
+  exhale acc(s.Swap_hashlock, held245) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_hashlock, held245)
+  held246 := perm(s.Swap_timelock)
+  exhale acc(s.Swap_timelock, held246) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_timelock, held246)
+  held247 := perm(s.Swap_claimed)
+  exhale acc(s.Swap_claimed, held247) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_claimed, held247)
+  held248 := perm(s.Swap_refunded)
+  exhale acc(s.Swap_refunded, held248) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_refunded, held248)
+  held249 := perm(s.Swap_amountStr)
+  exhale acc(s.Swap_amountStr, held249) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_amountStr, held249)
+  held250 := perm(s.Swap_sendFn)
+  exhale acc(s.Swap_sendFn, held250) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_sendFn, held250)
+  held251 := perm(globals().glob_swaps)
+  exhale acc(globals().glob_swaps, held251) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_swaps, held251)
+  held252 := perm(globals().glob_counter)
+  exhale acc(globals().glob_counter, held252) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_counter, held252)
   label opq_w17
   exhale forall opq_q0: Ref :: { TreeOf_Swap(opq_q0) } acc(TreeOf_Swap(opq_q0), perm(TreeOf_Swap(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Swap(opq_q0) } acc(TreeOf_Swap(opq_q0), old[opq_w17](perm(TreeOf_Swap(opq_q0))))
@@ -2003,75 +2067,75 @@ method Swap_Refund(s: Ref, a0: Int, rlm: Ref, held_s: Bool)
   ensures  !held_s && s != null && !(has(globals().glob_swaps, keyOf(globals().glob_swaps, s)) && obj(globals().glob_swaps, keyOf(globals().glob_swaps, s)) == s) ==> (acc(s.Swap_sender) && acc(s.Swap_recipient) && acc(s.Swap_hashlock) && acc(s.Swap_timelock) && acc(s.Swap_claimed) && acc(s.Swap_refunded) && acc(s.Swap_amountStr) && acc(s.Swap_sendFn))
   ensures (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} (has(globals().glob_swaps, k) ==> !((obj(globals().glob_swaps, k).Swap_claimed && obj(globals().glob_swaps, k).Swap_refunded))))
 {
-  var tmp221: Bool
-  var tmp222: time_Time_v
-  var tmp223: Ref
-  var tmp224: Ref
-  var tmp225: Seq[Int]
-  var held226: Perm
-  var held227: Perm
-  var held228: Perm
-  var held229: Perm
-  var held230: Perm
-  var held231: Perm
-  var held232: Perm
-  var held233: Perm
-  var held234: Perm
-  var held235: Perm
+  var tmp253: Bool
+  var tmp254: time_Time_v
+  var tmp255: Ref
+  var tmp256: Ref
+  var tmp257: Seq[Int]
+  var held258: Perm
+  var held259: Perm
+  var held260: Perm
+  var held261: Perm
+  var held262: Perm
+  var held263: Perm
+  var held264: Perm
+  var held265: Perm
+  var held266: Perm
+  var held267: Perm
   inhale perm(s.Swap_timelock) > none ==> inI64(s.Swap_timelock.time_Time_v_sec)
   inhale perm(s.Swap_timelock) > none ==> inI32(s.Swap_timelock.time_Time_v_nsec)
   inhale inI64(a0)
-  tmp221 := gno0p9_realm_IsCurrent(rlm)
-  require(tmp221, strLit_2c92a08be31a4153())
+  tmp253 := gno0p9_realm_IsCurrent(rlm)
+  require(tmp253, strLit_2c92a08be31a4153())
   if (s == null) { assume false }
   require((!s.Swap_claimed), strLit_fa64abd48d18903e())
   if (s == null) { assume false }
   require((!s.Swap_refunded), strLit_6f88721343b5df0e())
   if (s == null) { assume false }
   require((gno0p9_realm_Address(gno0p9_realm_Previous(rlm)) == s.Swap_sender), strLit_06ddc1837d63b9f3())
-  tmp222 := time_Now()
+  tmp254 := time_Now()
   if (s == null) { assume false }
-  require(time_Time_After(tmp222, s.Swap_timelock), strLit_d16be53d75eb6b43())
+  require(time_Time_After(tmp254, s.Swap_timelock), strLit_d16be53d75eb6b43())
   if (s == null) { assume false }
   s.Swap_refunded := true
   if (s == null) { assume false }
-  tmp223 := cross(rlm)
-  tmp224 := s.Swap_sendFn
-  tmp225 := s.Swap_sender
+  tmp255 := cross(rlm)
+  tmp256 := s.Swap_sendFn
+  tmp257 := s.Swap_sender
   assert (forall k: Seq[Int] :: {obj(globals().glob_swaps, k)} (has(globals().glob_swaps, k) ==> !((obj(globals().glob_swaps, k).Swap_claimed && obj(globals().glob_swaps, k).Swap_refunded)))) // a call that may re-enter owes the invariant
-  fnvalue_Ref_SeqInt_r(tmp224, tmp223, tmp225)
+  fnvalue_Ref_SeqInt_r(tmp256, tmp255, tmp257)
   slot_reentry()
   havoc_swaps_own1(s)
-  held226 := perm(s.Swap_sender)
-  exhale acc(s.Swap_sender, held226) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_sender, held226)
-  held227 := perm(s.Swap_recipient)
-  exhale acc(s.Swap_recipient, held227) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_recipient, held227)
-  held228 := perm(s.Swap_hashlock)
-  exhale acc(s.Swap_hashlock, held228) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_hashlock, held228)
-  held229 := perm(s.Swap_timelock)
-  exhale acc(s.Swap_timelock, held229) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_timelock, held229)
-  held230 := perm(s.Swap_claimed)
-  exhale acc(s.Swap_claimed, held230) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_claimed, held230)
-  held231 := perm(s.Swap_refunded)
-  exhale acc(s.Swap_refunded, held231) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_refunded, held231)
-  held232 := perm(s.Swap_amountStr)
-  exhale acc(s.Swap_amountStr, held232) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_amountStr, held232)
-  held233 := perm(s.Swap_sendFn)
-  exhale acc(s.Swap_sendFn, held233) // opaque call: only private locals keep their facts
-  inhale acc(s.Swap_sendFn, held233)
-  held234 := perm(globals().glob_swaps)
-  exhale acc(globals().glob_swaps, held234) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_swaps, held234)
-  held235 := perm(globals().glob_counter)
-  exhale acc(globals().glob_counter, held235) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_counter, held235)
+  held258 := perm(s.Swap_sender)
+  exhale acc(s.Swap_sender, held258) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_sender, held258)
+  held259 := perm(s.Swap_recipient)
+  exhale acc(s.Swap_recipient, held259) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_recipient, held259)
+  held260 := perm(s.Swap_hashlock)
+  exhale acc(s.Swap_hashlock, held260) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_hashlock, held260)
+  held261 := perm(s.Swap_timelock)
+  exhale acc(s.Swap_timelock, held261) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_timelock, held261)
+  held262 := perm(s.Swap_claimed)
+  exhale acc(s.Swap_claimed, held262) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_claimed, held262)
+  held263 := perm(s.Swap_refunded)
+  exhale acc(s.Swap_refunded, held263) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_refunded, held263)
+  held264 := perm(s.Swap_amountStr)
+  exhale acc(s.Swap_amountStr, held264) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_amountStr, held264)
+  held265 := perm(s.Swap_sendFn)
+  exhale acc(s.Swap_sendFn, held265) // opaque call: only private locals keep their facts
+  inhale acc(s.Swap_sendFn, held265)
+  held266 := perm(globals().glob_swaps)
+  exhale acc(globals().glob_swaps, held266) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_swaps, held266)
+  held267 := perm(globals().glob_counter)
+  exhale acc(globals().glob_counter, held267) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_counter, held267)
   label opq_w21
   exhale forall opq_q0: Ref :: { TreeOf_Swap(opq_q0) } acc(TreeOf_Swap(opq_q0), perm(TreeOf_Swap(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { TreeOf_Swap(opq_q0) } acc(TreeOf_Swap(opq_q0), old[opq_w21](perm(TreeOf_Swap(opq_q0))))

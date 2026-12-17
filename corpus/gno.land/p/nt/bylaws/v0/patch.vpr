@@ -726,16 +726,16 @@ domain OpqP {
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l324(sk, i) } opqP_opq_l324(sk, i) >= none }
   function opqP_opq_l339(sk: Ref, i: Int): Perm
   axiom { forall sk: Ref, i: Int :: { opqP_opq_l339(sk, i) } opqP_opq_l339(sk, i) >= none }
-  function opqP_opq_l427(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l427(sk, i) } opqP_opq_l427(sk, i) >= none }
-  function opqP_opq_l434(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l434(sk, i) } opqP_opq_l434(sk, i) >= none }
-  function opqP_opq_l441(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l441(sk, i) } opqP_opq_l441(sk, i) >= none }
-  function opqP_opq_l456(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l456(sk, i) } opqP_opq_l456(sk, i) >= none }
-  function opqP_opq_l462(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l462(sk, i) } opqP_opq_l462(sk, i) >= none }
+  function opqP_opq_l439(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l439(sk, i) } opqP_opq_l439(sk, i) >= none }
+  function opqP_opq_l446(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l446(sk, i) } opqP_opq_l446(sk, i) >= none }
+  function opqP_opq_l453(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l453(sk, i) } opqP_opq_l453(sk, i) >= none }
+  function opqP_opq_l468(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l468(sk, i) } opqP_opq_l468(sk, i) >= none }
+  function opqP_opq_l474(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l474(sk, i) } opqP_opq_l474(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -1963,6 +1963,10 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
   ensures (forall k: Seq[Int] :: {bstored(b.Bylaws_docs, k)} (old(bstored(b.Bylaws_docs, k)) != null ==> (typeOf(bstored(b.Bylaws_docs, k)) == -6 && typeOf(old(bstored(b.Bylaws_docs, k))) == -6 ? fEq(unboxFlt(bstored(b.Bylaws_docs, k)), unboxFlt(old(bstored(b.Bylaws_docs, k)))) : (typeOf(bstored(b.Bylaws_docs, k)) == -5 && typeOf(old(bstored(b.Bylaws_docs, k))) == -5 ? fEq(unboxFlt(bstored(b.Bylaws_docs, k)), unboxFlt(old(bstored(b.Bylaws_docs, k)))) : ifaceRefEq(bstored(b.Bylaws_docs, k), old(bstored(b.Bylaws_docs, k))))) || res0 != null))
 {
   var tmp295: Bool
+  var tmp348: Perm
+  var held349: Perm
+  var held350: Perm
+  var held351: Perm
   var tmp296: Ref
   var held297: Perm
   var held298: Perm
@@ -1981,6 +1985,10 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
   var exists_g: Bool
   var tmp310: Ref
   var tmp311: Ref
+  var tmp352: Perm
+  var held353: Perm
+  var held354: Perm
+  var held355: Perm
   var tmp312: Ref
   var held313: Perm
   var held314: Perm
@@ -2001,6 +2009,10 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
   var held329: Perm
   var curHash: Seq[Int]
   var tmp330: Seq[Int]
+  var tmp356: Perm
+  var held357: Perm
+  var held358: Perm
+  var held359: Perm
   var tmp331: Ref
   var held332: Perm
   var held333: Perm
@@ -2020,7 +2032,19 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
   var tmp345: Ref
   var tmp346: Bool
   var tmp347: Bool
+  tmp348 := perm(b.Bylaws_docs)
+  exhale acc(b.Bylaws_docs, tmp348) // b's address left the frame: a re-entry may write it
   tmp295 := IsValidPath(p.Patch_v_Path)
+  inhale acc(b.Bylaws_docs, tmp348)
+  held349 := perm(b.Bylaws_docs.bptree_BPTree_root)
+  exhale acc(b.Bylaws_docs.bptree_BPTree_root, held349) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(b.Bylaws_docs.bptree_BPTree_root, held349)
+  held350 := perm(b.Bylaws_docs.bptree_BPTree_size)
+  exhale acc(b.Bylaws_docs.bptree_BPTree_size, held350) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(b.Bylaws_docs.bptree_BPTree_size, held350)
+  held351 := perm(b.Bylaws_docs.bptree_BPTree_fanout)
+  exhale acc(b.Bylaws_docs.bptree_BPTree_fanout, held351) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(b.Bylaws_docs.bptree_BPTree_fanout, held351)
   if (perm(b.Bylaws_docs) > none) {
     tmp296 := b.Bylaws_docs
   } else {
@@ -2056,13 +2080,13 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
   }
   opqs304 := new()
   if (opqg303) {
-    inhale (opqh299 != null ==> (forall hq63: Int :: { aloc(opqh299, hq63) } opqh300 <= hq63 && hq63 < opqh300 + opqh302 ==> opqP_opq_l304(opqs304, hq63) == perm(aloc(opqh299, hq63).elem_Op_v)))
+    inhale (opqh299 != null ==> (forall hq66: Int :: { aloc(opqh299, hq66) } opqh300 <= hq66 && hq66 < opqh300 + opqh302 ==> opqP_opq_l304(opqs304, hq66) == perm(aloc(opqh299, hq66).elem_Op_v)))
     label opq_l304 // opaque call: only private locals keep their facts
-    exhale (opqh299 != null ==> (forall hq63: Int :: { aloc(opqh299, hq63) } opqh300 <= hq63 && hq63 < opqh300 + opqh302 ==> acc(aloc(opqh299, hq63).elem_Op_v, opqP_opq_l304(opqs304, hq63)))) // opaque call: only private locals keep their facts
-    inhale (opqh299 != null ==> (forall hq63: Int :: { aloc(opqh299, hq63) } opqh300 <= hq63 && hq63 < opqh300 + opqh302 ==> acc(aloc(opqh299, hq63).elem_Op_v, opqP_opq_l304(opqs304, hq63))))
+    exhale (opqh299 != null ==> (forall hq66: Int :: { aloc(opqh299, hq66) } opqh300 <= hq66 && hq66 < opqh300 + opqh302 ==> acc(aloc(opqh299, hq66).elem_Op_v, opqP_opq_l304(opqs304, hq66)))) // opaque call: only private locals keep their facts
+    inhale (opqh299 != null ==> (forall hq66: Int :: { aloc(opqh299, hq66) } opqh300 <= hq66 && hq66 < opqh300 + opqh302 ==> acc(aloc(opqh299, hq66).elem_Op_v, opqP_opq_l304(opqs304, hq66))))
   } else {
-    exhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq63: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq63) } p.Patch_v_Ops.slice_off <= hq63 && hq63 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq63).elem_Op_v))) // opaque call: only private locals keep their facts
-    inhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq63: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq63) } p.Patch_v_Ops.slice_off <= hq63 && hq63 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq63).elem_Op_v)))
+    exhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq66: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq66) } p.Patch_v_Ops.slice_off <= hq66 && hq66 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq66).elem_Op_v))) // opaque call: only private locals keep their facts
+    inhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq66: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq66) } p.Patch_v_Ops.slice_off <= hq66 && hq66 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq66).elem_Op_v)))
   }
   held305 := perm(BTree(b.Bylaws_docs))
   exhale acc(BTree(b.Bylaws_docs), held305) // opaque call: only private locals keep their facts
@@ -2099,7 +2123,19 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
   } else {
     tmp311 := null
   }
+  tmp352 := perm(b.Bylaws_docs)
+  exhale acc(b.Bylaws_docs, tmp352) // b's address left the frame: a re-entry may write it
   cur, exists_g := Bylaws_Get(b, p.Patch_v_Path)
+  inhale acc(b.Bylaws_docs, tmp352)
+  held353 := perm(b.Bylaws_docs.bptree_BPTree_root)
+  exhale acc(b.Bylaws_docs.bptree_BPTree_root, held353) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(b.Bylaws_docs.bptree_BPTree_root, held353)
+  held354 := perm(b.Bylaws_docs.bptree_BPTree_size)
+  exhale acc(b.Bylaws_docs.bptree_BPTree_size, held354) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(b.Bylaws_docs.bptree_BPTree_size, held354)
+  held355 := perm(b.Bylaws_docs.bptree_BPTree_fanout)
+  exhale acc(b.Bylaws_docs.bptree_BPTree_fanout, held355) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(b.Bylaws_docs.bptree_BPTree_fanout, held355)
   if (perm(b.Bylaws_docs) > none) {
     tmp312 := b.Bylaws_docs
   } else {
@@ -2147,13 +2183,13 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
   }
   opqs324 := new()
   if (opqg323) {
-    inhale (opqh319 != null ==> (forall hq65: Int :: { aloc(opqh319, hq65) } opqh320 <= hq65 && hq65 < opqh320 + opqh322 ==> opqP_opq_l324(opqs324, hq65) == perm(aloc(opqh319, hq65).elem_Op_v)))
+    inhale (opqh319 != null ==> (forall hq68: Int :: { aloc(opqh319, hq68) } opqh320 <= hq68 && hq68 < opqh320 + opqh322 ==> opqP_opq_l324(opqs324, hq68) == perm(aloc(opqh319, hq68).elem_Op_v)))
     label opq_l324 // opaque call: only private locals keep their facts
-    exhale (opqh319 != null ==> (forall hq65: Int :: { aloc(opqh319, hq65) } opqh320 <= hq65 && hq65 < opqh320 + opqh322 ==> acc(aloc(opqh319, hq65).elem_Op_v, opqP_opq_l324(opqs324, hq65)))) // opaque call: only private locals keep their facts
-    inhale (opqh319 != null ==> (forall hq65: Int :: { aloc(opqh319, hq65) } opqh320 <= hq65 && hq65 < opqh320 + opqh322 ==> acc(aloc(opqh319, hq65).elem_Op_v, opqP_opq_l324(opqs324, hq65))))
+    exhale (opqh319 != null ==> (forall hq68: Int :: { aloc(opqh319, hq68) } opqh320 <= hq68 && hq68 < opqh320 + opqh322 ==> acc(aloc(opqh319, hq68).elem_Op_v, opqP_opq_l324(opqs324, hq68)))) // opaque call: only private locals keep their facts
+    inhale (opqh319 != null ==> (forall hq68: Int :: { aloc(opqh319, hq68) } opqh320 <= hq68 && hq68 < opqh320 + opqh322 ==> acc(aloc(opqh319, hq68).elem_Op_v, opqP_opq_l324(opqs324, hq68))))
   } else {
-    exhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq65: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq65) } p.Patch_v_Ops.slice_off <= hq65 && hq65 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq65).elem_Op_v))) // opaque call: only private locals keep their facts
-    inhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq65: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq65) } p.Patch_v_Ops.slice_off <= hq65 && hq65 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq65).elem_Op_v)))
+    exhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq68: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq68) } p.Patch_v_Ops.slice_off <= hq68 && hq68 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq68).elem_Op_v))) // opaque call: only private locals keep their facts
+    inhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq68: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq68) } p.Patch_v_Ops.slice_off <= hq68 && hq68 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq68).elem_Op_v)))
   }
   held325 := perm(BTree(b.Bylaws_docs))
   exhale acc(BTree(b.Bylaws_docs), held325) // opaque call: only private locals keep their facts
@@ -2178,7 +2214,19 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w22](perm(ClosureEnv(opq_q0))))
   curHash := Seq[Int]()
   if (exists_g) {
+    tmp356 := perm(b.Bylaws_docs)
+    exhale acc(b.Bylaws_docs, tmp356) // b's address left the frame: a re-entry may write it
     tmp330 := HashText(cur)
+    inhale acc(b.Bylaws_docs, tmp356)
+    held357 := perm(b.Bylaws_docs.bptree_BPTree_root)
+    exhale acc(b.Bylaws_docs.bptree_BPTree_root, held357) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale acc(b.Bylaws_docs.bptree_BPTree_root, held357)
+    held358 := perm(b.Bylaws_docs.bptree_BPTree_size)
+    exhale acc(b.Bylaws_docs.bptree_BPTree_size, held358) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale acc(b.Bylaws_docs.bptree_BPTree_size, held358)
+    held359 := perm(b.Bylaws_docs.bptree_BPTree_fanout)
+    exhale acc(b.Bylaws_docs.bptree_BPTree_fanout, held359) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale acc(b.Bylaws_docs.bptree_BPTree_fanout, held359)
     if (perm(b.Bylaws_docs) > none) {
       tmp331 := b.Bylaws_docs
     } else {
@@ -2214,13 +2262,13 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
     }
     opqs339 := new()
     if (opqg338) {
-      inhale (opqh334 != null ==> (forall hq67: Int :: { aloc(opqh334, hq67) } opqh335 <= hq67 && hq67 < opqh335 + opqh337 ==> opqP_opq_l339(opqs339, hq67) == perm(aloc(opqh334, hq67).elem_Op_v)))
+      inhale (opqh334 != null ==> (forall hq70: Int :: { aloc(opqh334, hq70) } opqh335 <= hq70 && hq70 < opqh335 + opqh337 ==> opqP_opq_l339(opqs339, hq70) == perm(aloc(opqh334, hq70).elem_Op_v)))
       label opq_l339 // opaque call: only private locals keep their facts
-      exhale (opqh334 != null ==> (forall hq67: Int :: { aloc(opqh334, hq67) } opqh335 <= hq67 && hq67 < opqh335 + opqh337 ==> acc(aloc(opqh334, hq67).elem_Op_v, opqP_opq_l339(opqs339, hq67)))) // opaque call: only private locals keep their facts
-      inhale (opqh334 != null ==> (forall hq67: Int :: { aloc(opqh334, hq67) } opqh335 <= hq67 && hq67 < opqh335 + opqh337 ==> acc(aloc(opqh334, hq67).elem_Op_v, opqP_opq_l339(opqs339, hq67))))
+      exhale (opqh334 != null ==> (forall hq70: Int :: { aloc(opqh334, hq70) } opqh335 <= hq70 && hq70 < opqh335 + opqh337 ==> acc(aloc(opqh334, hq70).elem_Op_v, opqP_opq_l339(opqs339, hq70)))) // opaque call: only private locals keep their facts
+      inhale (opqh334 != null ==> (forall hq70: Int :: { aloc(opqh334, hq70) } opqh335 <= hq70 && hq70 < opqh335 + opqh337 ==> acc(aloc(opqh334, hq70).elem_Op_v, opqP_opq_l339(opqs339, hq70))))
     } else {
-      exhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq67: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq67) } p.Patch_v_Ops.slice_off <= hq67 && hq67 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq67).elem_Op_v))) // opaque call: only private locals keep their facts
-      inhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq67: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq67) } p.Patch_v_Ops.slice_off <= hq67 && hq67 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq67).elem_Op_v)))
+      exhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq70: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq70) } p.Patch_v_Ops.slice_off <= hq70 && hq70 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq70).elem_Op_v))) // opaque call: only private locals keep their facts
+      inhale (p.Patch_v_Ops != null ==> (perm(p.Patch_v_Ops.slice_arr) > none || perm(p.Patch_v_Ops.slice_off) > none || perm(p.Patch_v_Ops.slice_len) > none || perm(p.Patch_v_Ops.slice_cap) > none) ==> (forall hq70: Int :: { aloc(p.Patch_v_Ops.slice_arr, hq70) } p.Patch_v_Ops.slice_off <= hq70 && hq70 < p.Patch_v_Ops.slice_off + p.Patch_v_Ops.slice_cap ==> acc(aloc(p.Patch_v_Ops.slice_arr, hq70).elem_Op_v)))
     }
     held340 := perm(BTree(b.Bylaws_docs))
     exhale acc(BTree(b.Bylaws_docs), held340) // opaque call: only private locals keep their facts
@@ -2272,67 +2320,67 @@ method Bylaws_Apply(b: Ref, p: Patch_v) returns (res0: Ref)
 method replay(base: Seq[Int], ops: Ref) returns (res0: Seq[Int], res1: Ref)
 {
   var opq_via: Bool
-  var tmp348: Ref
+  var tmp360: Ref
   var r: Ref
   var sb_c: Ref
-  var tmp350: Ref
+  var tmp362: Ref
   var i: Int
-  var tmp351: Ref
-  var tmp352: Int
-  var i_range: Int
-  var tmp353: Perm
-  var tmp354: Perm
-  var tmp355: Perm
-  var tmp356: Perm
-  var op: Op_v
-  var tmp358: Int
-  var tmp359: Ref
-  var tmp360: Int
-  var tmp361: Ref
-  var tmp362: Int
   var tmp363: Ref
-  var tmp364: Seq[Int]
+  var tmp364: Int
+  var i_range: Int
+  var tmp365: Perm
+  var tmp366: Perm
+  var tmp367: Perm
+  var tmp368: Perm
+  var op: Op_v
+  var tmp370: Int
+  var tmp371: Ref
+  var tmp372: Int
+  var tmp373: Ref
+  var tmp374: Int
+  var tmp375: Ref
+  var tmp376: Seq[Int]
   opq_via := false
-  tmp348 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp348.slice_off := 0
-  tmp348.slice_len := |runesOf(base)|
-  tmp348.slice_cap := |runesOf(base)|
-  inhale forall q349: Int :: { aloc(tmp348.slice_arr, q349) } 0 <= q349 && q349 < |runesOf(base)| ==> acc(aloc(tmp348.slice_arr, q349).elem_Int)
-  inhale forall q349: Int :: { aloc(tmp348.slice_arr, q349) } 0 <= q349 && q349 < |runesOf(base)| ==> aloc(tmp348.slice_arr, q349).elem_Int == runesOf(base)[q349]
-  r := tmp348
+  tmp360 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp360.slice_off := 0
+  tmp360.slice_len := |runesOf(base)|
+  tmp360.slice_cap := |runesOf(base)|
+  inhale forall q361: Int :: { aloc(tmp360.slice_arr, q361) } 0 <= q361 && q361 < |runesOf(base)| ==> acc(aloc(tmp360.slice_arr, q361).elem_Int)
+  inhale forall q361: Int :: { aloc(tmp360.slice_arr, q361) } 0 <= q361 && q361 < |runesOf(base)| ==> aloc(tmp360.slice_arr, q361).elem_Int == runesOf(base)[q361]
+  r := tmp360
   sb_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(sb_c) == 1
   sb_c.strings_Builder_addr := null
-  tmp350 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp350.slice_off := 0
-  tmp350.slice_len := 0
-  tmp350.slice_cap := 0
-  inhale isNilSlice(tmp350)
-  sb_c.strings_Builder_buf := tmp350
+  tmp362 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp362.slice_off := 0
+  tmp362.slice_len := 0
+  tmp362.slice_cap := 0
+  inhale isNilSlice(tmp362)
+  sb_c.strings_Builder_buf := tmp362
   i := 0
-  tmp351 := ops
-  tmp352 := tmp351.slice_len
-  inhale 0 <= tmp352 && tmp352 <= 9223372036854775807
+  tmp363 := ops
+  tmp364 := tmp363.slice_len
+  inhale 0 <= tmp364 && tmp364 <= 9223372036854775807
   i_range := 0
-  tmp353 := perm(tmp351.slice_arr)
-  tmp354 := perm(tmp351.slice_off)
-  tmp355 := perm(tmp351.slice_len)
-  tmp356 := perm(tmp351.slice_cap)
-  while (i_range < tmp352)
-    invariant tmp353 >= none && acc(tmp351.slice_arr, tmp353)
-    invariant tmp354 >= none && acc(tmp351.slice_off, tmp354)
-    invariant tmp355 >= none && acc(tmp351.slice_len, tmp355)
-    invariant tmp356 >= none && acc(tmp351.slice_cap, tmp356)
-    invariant tmp351.slice_off >= 0 && 0 <= tmp351.slice_len && tmp351.slice_len <= tmp351.slice_cap
-    invariant forall q357: Int :: { aloc(tmp351.slice_arr, q357) } tmp351.slice_off <= q357 && q357 < tmp351.slice_off + tmp351.slice_cap ==> acc(aloc(tmp351.slice_arr, q357).elem_Op_v, tmp353)
-    invariant tmp352 == tmp351.slice_len
+  tmp365 := perm(tmp363.slice_arr)
+  tmp366 := perm(tmp363.slice_off)
+  tmp367 := perm(tmp363.slice_len)
+  tmp368 := perm(tmp363.slice_cap)
+  while (i_range < tmp364)
+    invariant tmp365 >= none && acc(tmp363.slice_arr, tmp365)
+    invariant tmp366 >= none && acc(tmp363.slice_off, tmp366)
+    invariant tmp367 >= none && acc(tmp363.slice_len, tmp367)
+    invariant tmp368 >= none && acc(tmp363.slice_cap, tmp368)
+    invariant tmp363.slice_off >= 0 && 0 <= tmp363.slice_len && tmp363.slice_len <= tmp363.slice_cap
+    invariant forall q369: Int :: { aloc(tmp363.slice_arr, q369) } tmp363.slice_off <= q369 && q369 < tmp363.slice_off + tmp363.slice_cap ==> acc(aloc(tmp363.slice_arr, q369).elem_Op_v, tmp365)
+    invariant tmp364 == tmp363.slice_len
     invariant 0 <= i_range
   {
-    op := aloc(tmp351.slice_arr, tmp351.slice_off + i_range).elem_Op_v
-    inhale 0 <= tmp352 && tmp352 <= 9223372036854775807
+    op := aloc(tmp363.slice_arr, tmp363.slice_off + i_range).elem_Op_v
+    inhale 0 <= tmp364 && tmp364 <= 9223372036854775807
     inhale inU8(op.Op_v_Type)
-    tmp358 := op.Op_v_Type
-    if (tmp358 == 75) {
+    tmp370 := op.Op_v_Type
+    if (tmp370 == 75) {
       inhale inI64(op.Op_v_N)
       if (((op.Op_v_N <= 0) || (op.Op_v_N > wrapI64((r.slice_len - i))))) {
         opq_via := true
@@ -2341,17 +2389,17 @@ method replay(base: Seq[Int], ops: Ref) returns (res0: Seq[Int], res1: Ref)
         goto ret_end
       }
       inhale inI64(op.Op_v_N)
-      tmp359 := new(slice_arr, slice_off, slice_len, slice_cap)
-      tmp359.slice_arr := r.slice_arr
-      tmp359.slice_off := r.slice_off + i
-      tmp359.slice_len := wrapI64((i + op.Op_v_N)) - i
-      tmp359.slice_cap := r.slice_cap - i
-      inhale isNilSlice(tmp359) == isNilSlice(r)
-      tmp360, tmp361 := strings_Builder_WriteString(sb_c, encodeRunes(viewInt(tmp359)))
+      tmp371 := new(slice_arr, slice_off, slice_len, slice_cap)
+      tmp371.slice_arr := r.slice_arr
+      tmp371.slice_off := r.slice_off + i
+      tmp371.slice_len := wrapI64((i + op.Op_v_N)) - i
+      tmp371.slice_cap := r.slice_cap - i
+      inhale isNilSlice(tmp371) == isNilSlice(r)
+      tmp372, tmp373 := strings_Builder_WriteString(sb_c, encodeRunes(viewInt(tmp371)))
       inhale inI64(op.Op_v_N)
       i := wrapI64(i + (op.Op_v_N))
     } else {
-    if (tmp358 == 68) {
+    if (tmp370 == 68) {
       inhale inI64(op.Op_v_N)
       if (((op.Op_v_N <= 0) || (op.Op_v_N > wrapI64((r.slice_len - i))))) {
         opq_via := true
@@ -2362,14 +2410,14 @@ method replay(base: Seq[Int], ops: Ref) returns (res0: Seq[Int], res1: Ref)
       inhale inI64(op.Op_v_N)
       i := wrapI64(i + (op.Op_v_N))
     } else {
-    if (tmp358 == 73) {
+    if (tmp370 == 73) {
       if ((op.Op_v_Text == Seq[Int]())) {
         opq_via := true
         res0 := Seq[Int]()
         res1 := glob_ErrInvalidPatch()
         goto ret_end
       }
-      tmp362, tmp363 := strings_Builder_WriteString(sb_c, op.Op_v_Text)
+      tmp374, tmp375 := strings_Builder_WriteString(sb_c, op.Op_v_Text)
     } else {
             opq_via := true
             res0 := Seq[Int]()
@@ -2386,8 +2434,8 @@ method replay(base: Seq[Int], ops: Ref) returns (res0: Seq[Int], res1: Ref)
     res1 := glob_ErrInvalidPatch()
     goto ret_end
   }
-  tmp364 := strings_Builder_String(sb_c)
-  res0 := tmp364
+  tmp376 := strings_Builder_String(sb_c)
+  res0 := tmp376
   res1 := null
   label ret_end
 }
@@ -2396,65 +2444,65 @@ method Patch_Format(p: Patch_v, base: Seq[Int]) returns (res0: Seq[Int], res1: R
   ensures res1 != null || res0 == Seq[Int]()
 {
   var opq_via: Bool
-  var tmp365: Ref
+  var tmp377: Ref
   var r: Ref
   var sb_c: Ref
-  var tmp367: Ref
+  var tmp379: Ref
   var i: Int
-  var tmp368: Ref
-  var tmp369: Int
+  var tmp380: Ref
+  var tmp381: Int
   var i_range: Int
-  var tmp370: Perm
-  var tmp371: Perm
-  var tmp372: Perm
-  var tmp373: Perm
+  var tmp382: Perm
+  var tmp383: Perm
+  var tmp384: Perm
+  var tmp385: Perm
   var op: Op_v
-  var tmp375: Int
-  var tmp376: Int
-  var tmp377: Ref
-  var tmp378: Ref
-  var tmp379: Seq[Int]
+  var tmp387: Int
+  var tmp388: Int
+  var tmp389: Ref
+  var tmp390: Ref
+  var tmp391: Seq[Int]
   opq_via := false
-  tmp365 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp365.slice_off := 0
-  tmp365.slice_len := |runesOf(base)|
-  tmp365.slice_cap := |runesOf(base)|
-  inhale forall q366: Int :: { aloc(tmp365.slice_arr, q366) } 0 <= q366 && q366 < |runesOf(base)| ==> acc(aloc(tmp365.slice_arr, q366).elem_Int)
-  inhale forall q366: Int :: { aloc(tmp365.slice_arr, q366) } 0 <= q366 && q366 < |runesOf(base)| ==> aloc(tmp365.slice_arr, q366).elem_Int == runesOf(base)[q366]
-  r := tmp365
+  tmp377 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp377.slice_off := 0
+  tmp377.slice_len := |runesOf(base)|
+  tmp377.slice_cap := |runesOf(base)|
+  inhale forall q378: Int :: { aloc(tmp377.slice_arr, q378) } 0 <= q378 && q378 < |runesOf(base)| ==> acc(aloc(tmp377.slice_arr, q378).elem_Int)
+  inhale forall q378: Int :: { aloc(tmp377.slice_arr, q378) } 0 <= q378 && q378 < |runesOf(base)| ==> aloc(tmp377.slice_arr, q378).elem_Int == runesOf(base)[q378]
+  r := tmp377
   sb_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(sb_c) == 1
   sb_c.strings_Builder_addr := null
-  tmp367 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp367.slice_off := 0
-  tmp367.slice_len := 0
-  tmp367.slice_cap := 0
-  inhale isNilSlice(tmp367)
-  sb_c.strings_Builder_buf := tmp367
+  tmp379 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp379.slice_off := 0
+  tmp379.slice_len := 0
+  tmp379.slice_cap := 0
+  inhale isNilSlice(tmp379)
+  sb_c.strings_Builder_buf := tmp379
   i := 0
-  tmp368 := p.Patch_v_Ops
-  tmp369 := tmp368.slice_len
-  inhale 0 <= tmp369 && tmp369 <= 9223372036854775807
+  tmp380 := p.Patch_v_Ops
+  tmp381 := tmp380.slice_len
+  inhale 0 <= tmp381 && tmp381 <= 9223372036854775807
   i_range := 0
-  tmp370 := perm(tmp368.slice_arr)
-  tmp371 := perm(tmp368.slice_off)
-  tmp372 := perm(tmp368.slice_len)
-  tmp373 := perm(tmp368.slice_cap)
-  while (i_range < tmp369)
-    invariant tmp370 >= none && acc(tmp368.slice_arr, tmp370)
-    invariant tmp371 >= none && acc(tmp368.slice_off, tmp371)
-    invariant tmp372 >= none && acc(tmp368.slice_len, tmp372)
-    invariant tmp373 >= none && acc(tmp368.slice_cap, tmp373)
-    invariant tmp368.slice_off >= 0 && 0 <= tmp368.slice_len && tmp368.slice_len <= tmp368.slice_cap
-    invariant forall q374: Int :: { aloc(tmp368.slice_arr, q374) } tmp368.slice_off <= q374 && q374 < tmp368.slice_off + tmp368.slice_cap ==> acc(aloc(tmp368.slice_arr, q374).elem_Op_v, tmp370)
-    invariant tmp369 == tmp368.slice_len
+  tmp382 := perm(tmp380.slice_arr)
+  tmp383 := perm(tmp380.slice_off)
+  tmp384 := perm(tmp380.slice_len)
+  tmp385 := perm(tmp380.slice_cap)
+  while (i_range < tmp381)
+    invariant tmp382 >= none && acc(tmp380.slice_arr, tmp382)
+    invariant tmp383 >= none && acc(tmp380.slice_off, tmp383)
+    invariant tmp384 >= none && acc(tmp380.slice_len, tmp384)
+    invariant tmp385 >= none && acc(tmp380.slice_cap, tmp385)
+    invariant tmp380.slice_off >= 0 && 0 <= tmp380.slice_len && tmp380.slice_len <= tmp380.slice_cap
+    invariant forall q386: Int :: { aloc(tmp380.slice_arr, q386) } tmp380.slice_off <= q386 && q386 < tmp380.slice_off + tmp380.slice_cap ==> acc(aloc(tmp380.slice_arr, q386).elem_Op_v, tmp382)
+    invariant tmp381 == tmp380.slice_len
     invariant 0 <= i_range
   {
-    op := aloc(tmp368.slice_arr, tmp368.slice_off + i_range).elem_Op_v
-    inhale 0 <= tmp369 && tmp369 <= 9223372036854775807
+    op := aloc(tmp380.slice_arr, tmp380.slice_off + i_range).elem_Op_v
+    inhale 0 <= tmp381 && tmp381 <= 9223372036854775807
     inhale inU8(op.Op_v_Type)
-    tmp375 := op.Op_v_Type
-    if (tmp375 == 75) {
+    tmp387 := op.Op_v_Type
+    if (tmp387 == 75) {
       inhale inI64(op.Op_v_N)
       if (((op.Op_v_N <= 0) || (op.Op_v_N > wrapI64((r.slice_len - i))))) {
         opq_via := true
@@ -2463,11 +2511,11 @@ method Patch_Format(p: Patch_v, base: Seq[Int]) returns (res0: Seq[Int], res1: R
         goto ret_end
       }
       inhale inI64(op.Op_v_N)
-      tmp376, tmp377 := strings_Builder_WriteString(sb_c, ((Seq(61, 32) ++ strconv_Itoa(op.Op_v_N)) ++ strLit_2fbaf0d3cff02daa()))
+      tmp388, tmp389 := strings_Builder_WriteString(sb_c, ((Seq(61, 32) ++ strconv_Itoa(op.Op_v_N)) ++ strLit_2fbaf0d3cff02daa()))
       inhale inI64(op.Op_v_N)
       i := wrapI64(i + (op.Op_v_N))
     } else {
-    if (tmp375 == 68) {
+    if (tmp387 == 68) {
       inhale inI64(op.Op_v_N)
       if (((op.Op_v_N <= 0) || (op.Op_v_N > wrapI64((r.slice_len - i))))) {
         opq_via := true
@@ -2476,17 +2524,17 @@ method Patch_Format(p: Patch_v, base: Seq[Int]) returns (res0: Seq[Int], res1: R
         goto ret_end
       }
       inhale inI64(op.Op_v_N)
-      tmp378 := new(slice_arr, slice_off, slice_len, slice_cap)
-      tmp378.slice_arr := r.slice_arr
-      tmp378.slice_off := r.slice_off + i
-      tmp378.slice_len := wrapI64((i + op.Op_v_N)) - i
-      tmp378.slice_cap := r.slice_cap - i
-      inhale isNilSlice(tmp378) == isNilSlice(r)
-      writeMarked(sb_c, Seq(45, 32), encodeRunes(viewInt(tmp378)))
+      tmp390 := new(slice_arr, slice_off, slice_len, slice_cap)
+      tmp390.slice_arr := r.slice_arr
+      tmp390.slice_off := r.slice_off + i
+      tmp390.slice_len := wrapI64((i + op.Op_v_N)) - i
+      tmp390.slice_cap := r.slice_cap - i
+      inhale isNilSlice(tmp390) == isNilSlice(r)
+      writeMarked(sb_c, Seq(45, 32), encodeRunes(viewInt(tmp390)))
       inhale inI64(op.Op_v_N)
       i := wrapI64(i + (op.Op_v_N))
     } else {
-    if (tmp375 == 73) {
+    if (tmp387 == 73) {
       if ((op.Op_v_Text == Seq[Int]())) {
         opq_via := true
         res0 := Seq[Int]()
@@ -2510,52 +2558,52 @@ method Patch_Format(p: Patch_v, base: Seq[Int]) returns (res0: Seq[Int], res1: R
     res1 := glob_ErrInvalidPatch()
     goto ret_end
   }
-  tmp379 := strings_Builder_String(sb_c)
-  res0 := tmp379
+  tmp391 := strings_Builder_String(sb_c)
+  res0 := tmp391
   res1 := null
   label ret_end
 }
 
 method writeMarked(sb: Ref, marker: Seq[Int], text: Seq[Int])
 {
-  var tmp380: Ref
-  var tmp381: Ref
-  var tmp382: Int
-  var i_range: Int
-  var tmp383: Perm
-  var tmp384: Perm
-  var tmp385: Perm
-  var tmp386: Perm
-  var line: Seq[Int]
-  var tmp388: Int
-  var tmp389: Ref
-  var tmp390: Int
-  var tmp391: Ref
   var tmp392: Ref
-  tmp380 := strings_Split(text, Seq(10))
-  tmp381 := tmp380
-  tmp382 := tmp381.slice_len
-  inhale 0 <= tmp382 && tmp382 <= 9223372036854775807
+  var tmp393: Ref
+  var tmp394: Int
+  var i_range: Int
+  var tmp395: Perm
+  var tmp396: Perm
+  var tmp397: Perm
+  var tmp398: Perm
+  var line: Seq[Int]
+  var tmp400: Int
+  var tmp401: Ref
+  var tmp402: Int
+  var tmp403: Ref
+  var tmp404: Ref
+  tmp392 := strings_Split(text, Seq(10))
+  tmp393 := tmp392
+  tmp394 := tmp393.slice_len
+  inhale 0 <= tmp394 && tmp394 <= 9223372036854775807
   i_range := 0
-  tmp383 := perm(tmp381.slice_arr)
-  tmp384 := perm(tmp381.slice_off)
-  tmp385 := perm(tmp381.slice_len)
-  tmp386 := perm(tmp381.slice_cap)
-  while (i_range < tmp382)
-    invariant tmp383 >= none && acc(tmp381.slice_arr, tmp383)
-    invariant tmp384 >= none && acc(tmp381.slice_off, tmp384)
-    invariant tmp385 >= none && acc(tmp381.slice_len, tmp385)
-    invariant tmp386 >= none && acc(tmp381.slice_cap, tmp386)
-    invariant tmp381.slice_off >= 0 && 0 <= tmp381.slice_len && tmp381.slice_len <= tmp381.slice_cap
-    invariant forall q387: Int :: { aloc(tmp381.slice_arr, q387) } tmp381.slice_off <= q387 && q387 < tmp381.slice_off + tmp381.slice_cap ==> acc(aloc(tmp381.slice_arr, q387).elem_Str, tmp383)
-    invariant tmp382 == tmp381.slice_len
+  tmp395 := perm(tmp393.slice_arr)
+  tmp396 := perm(tmp393.slice_off)
+  tmp397 := perm(tmp393.slice_len)
+  tmp398 := perm(tmp393.slice_cap)
+  while (i_range < tmp394)
+    invariant tmp395 >= none && acc(tmp393.slice_arr, tmp395)
+    invariant tmp396 >= none && acc(tmp393.slice_off, tmp396)
+    invariant tmp397 >= none && acc(tmp393.slice_len, tmp397)
+    invariant tmp398 >= none && acc(tmp393.slice_cap, tmp398)
+    invariant tmp393.slice_off >= 0 && 0 <= tmp393.slice_len && tmp393.slice_len <= tmp393.slice_cap
+    invariant forall q399: Int :: { aloc(tmp393.slice_arr, q399) } tmp393.slice_off <= q399 && q399 < tmp393.slice_off + tmp393.slice_cap ==> acc(aloc(tmp393.slice_arr, q399).elem_Str, tmp395)
+    invariant tmp394 == tmp393.slice_len
     invariant 0 <= i_range
   {
-    line := aloc(tmp381.slice_arr, tmp381.slice_off + i_range).elem_Str
-    inhale 0 <= tmp382 && tmp382 <= 9223372036854775807
-    tmp388, tmp389 := strings_Builder_WriteString(sb, marker)
-    tmp390, tmp391 := strings_Builder_WriteString(sb, line)
-    tmp392 := strings_Builder_WriteByte(sb, 10)
+    line := aloc(tmp393.slice_arr, tmp393.slice_off + i_range).elem_Str
+    inhale 0 <= tmp394 && tmp394 <= 9223372036854775807
+    tmp400, tmp401 := strings_Builder_WriteString(sb, marker)
+    tmp402, tmp403 := strings_Builder_WriteString(sb, line)
+    tmp404 := strings_Builder_WriteByte(sb, 10)
     i_range := i_range + 1
   }
 }
@@ -2564,91 +2612,91 @@ method Patch_Encode(p: Patch_v) returns (res0: Seq[Int])
   (nothing is claimed of the payload: it is built through a string builder, which the model leaves uninterpreted, and DecodePatch is its inverse)
 {
   var sb_c: Ref
-  var tmp393: Ref
-  var tmp394: Int
-  var tmp395: Ref
-  var tmp396: Int
-  var tmp397: Ref
-  var tmp398: Ref
-  var tmp399: Int
-  var tmp400: Ref
-  var tmp401: Ref
-  var tmp402: Ref
-  var tmp403: Int
-  var i_range: Int
-  var tmp404: Perm
-  var tmp405: Perm
-  var tmp406: Perm
-  var tmp407: Perm
-  var op: Op_v
-  var tmp409: Int
+  var tmp405: Ref
+  var tmp406: Int
+  var tmp407: Ref
+  var tmp408: Int
+  var tmp409: Ref
   var tmp410: Ref
   var tmp411: Int
   var tmp412: Ref
   var tmp413: Ref
-  var tmp414: Int
-  var tmp415: Ref
-  var tmp416: Ref
-  var tmp417: Int
-  var tmp418: Ref
-  var tmp419: Ref
-  var tmp420: Seq[Int]
+  var tmp414: Ref
+  var tmp415: Int
+  var i_range: Int
+  var tmp416: Perm
+  var tmp417: Perm
+  var tmp418: Perm
+  var tmp419: Perm
+  var op: Op_v
+  var tmp421: Int
+  var tmp422: Ref
+  var tmp423: Int
+  var tmp424: Ref
+  var tmp425: Ref
+  var tmp426: Int
+  var tmp427: Ref
+  var tmp428: Ref
+  var tmp429: Int
+  var tmp430: Ref
+  var tmp431: Ref
+  var tmp432: Seq[Int]
   sb_c := new(strings_Builder_addr, strings_Builder_buf)
   inhale typeOf(sb_c) == 1
   sb_c.strings_Builder_addr := null
-  tmp393 := new(slice_arr, slice_off, slice_len, slice_cap)
-  tmp393.slice_off := 0
-  tmp393.slice_len := 0
-  tmp393.slice_cap := 0
-  inhale isNilSlice(tmp393)
-  sb_c.strings_Builder_buf := tmp393
-  tmp394, tmp395 := strings_Builder_WriteString(sb_c, Seq(118, 48, 58))
-  tmp396, tmp397 := strings_Builder_WriteString(sb_c, p.Patch_v_Path)
-  tmp398 := strings_Builder_WriteByte(sb_c, 58)
-  tmp399, tmp400 := strings_Builder_WriteString(sb_c, p.Patch_v_Base)
-  tmp401 := strings_Builder_WriteByte(sb_c, 58)
-  tmp402 := p.Patch_v_Ops
-  tmp403 := tmp402.slice_len
-  inhale 0 <= tmp403 && tmp403 <= 9223372036854775807
+  tmp405 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp405.slice_off := 0
+  tmp405.slice_len := 0
+  tmp405.slice_cap := 0
+  inhale isNilSlice(tmp405)
+  sb_c.strings_Builder_buf := tmp405
+  tmp406, tmp407 := strings_Builder_WriteString(sb_c, Seq(118, 48, 58))
+  tmp408, tmp409 := strings_Builder_WriteString(sb_c, p.Patch_v_Path)
+  tmp410 := strings_Builder_WriteByte(sb_c, 58)
+  tmp411, tmp412 := strings_Builder_WriteString(sb_c, p.Patch_v_Base)
+  tmp413 := strings_Builder_WriteByte(sb_c, 58)
+  tmp414 := p.Patch_v_Ops
+  tmp415 := tmp414.slice_len
+  inhale 0 <= tmp415 && tmp415 <= 9223372036854775807
   i_range := 0
-  tmp404 := perm(tmp402.slice_arr)
-  tmp405 := perm(tmp402.slice_off)
-  tmp406 := perm(tmp402.slice_len)
-  tmp407 := perm(tmp402.slice_cap)
-  while (i_range < tmp403)
-    invariant tmp404 >= none && acc(tmp402.slice_arr, tmp404)
-    invariant tmp405 >= none && acc(tmp402.slice_off, tmp405)
-    invariant tmp406 >= none && acc(tmp402.slice_len, tmp406)
-    invariant tmp407 >= none && acc(tmp402.slice_cap, tmp407)
-    invariant tmp402.slice_off >= 0 && 0 <= tmp402.slice_len && tmp402.slice_len <= tmp402.slice_cap
-    invariant forall q408: Int :: { aloc(tmp402.slice_arr, q408) } tmp402.slice_off <= q408 && q408 < tmp402.slice_off + tmp402.slice_cap ==> acc(aloc(tmp402.slice_arr, q408).elem_Op_v, tmp404)
-    invariant tmp403 == tmp402.slice_len
+  tmp416 := perm(tmp414.slice_arr)
+  tmp417 := perm(tmp414.slice_off)
+  tmp418 := perm(tmp414.slice_len)
+  tmp419 := perm(tmp414.slice_cap)
+  while (i_range < tmp415)
+    invariant tmp416 >= none && acc(tmp414.slice_arr, tmp416)
+    invariant tmp417 >= none && acc(tmp414.slice_off, tmp417)
+    invariant tmp418 >= none && acc(tmp414.slice_len, tmp418)
+    invariant tmp419 >= none && acc(tmp414.slice_cap, tmp419)
+    invariant tmp414.slice_off >= 0 && 0 <= tmp414.slice_len && tmp414.slice_len <= tmp414.slice_cap
+    invariant forall q420: Int :: { aloc(tmp414.slice_arr, q420) } tmp414.slice_off <= q420 && q420 < tmp414.slice_off + tmp414.slice_cap ==> acc(aloc(tmp414.slice_arr, q420).elem_Op_v, tmp416)
+    invariant tmp415 == tmp414.slice_len
     invariant 0 <= i_range
   {
-    op := aloc(tmp402.slice_arr, tmp402.slice_off + i_range).elem_Op_v
-    inhale 0 <= tmp403 && tmp403 <= 9223372036854775807
+    op := aloc(tmp414.slice_arr, tmp414.slice_off + i_range).elem_Op_v
+    inhale 0 <= tmp415 && tmp415 <= 9223372036854775807
     inhale inU8(op.Op_v_Type)
-    tmp409 := op.Op_v_Type
-    if (tmp409 == 75 || tmp409 == 68) {
+    tmp421 := op.Op_v_Type
+    if (tmp421 == 75 || tmp421 == 68) {
       inhale inU8(op.Op_v_Type)
-      tmp410 := strings_Builder_WriteByte(sb_c, op.Op_v_Type)
+      tmp422 := strings_Builder_WriteByte(sb_c, op.Op_v_Type)
       inhale inI64(op.Op_v_N)
-      tmp411, tmp412 := strings_Builder_WriteString(sb_c, strconv_Itoa(op.Op_v_N))
+      tmp423, tmp424 := strings_Builder_WriteString(sb_c, strconv_Itoa(op.Op_v_N))
     } else {
-    if (tmp409 == 73) {
-      tmp413 := strings_Builder_WriteByte(sb_c, 73)
+    if (tmp421 == 73) {
+      tmp425 := strings_Builder_WriteByte(sb_c, 73)
       inhale |op.Op_v_Text| <= 9223372036854775807
-      tmp414, tmp415 := strings_Builder_WriteString(sb_c, strconv_Itoa(|op.Op_v_Text|))
-      tmp416 := strings_Builder_WriteByte(sb_c, 58)
-      tmp417, tmp418 := strings_Builder_WriteString(sb_c, op.Op_v_Text)
+      tmp426, tmp427 := strings_Builder_WriteString(sb_c, strconv_Itoa(|op.Op_v_Text|))
+      tmp428 := strings_Builder_WriteByte(sb_c, 58)
+      tmp429, tmp430 := strings_Builder_WriteString(sb_c, op.Op_v_Text)
     } else {
     }
     }
-    tmp419 := strings_Builder_WriteByte(sb_c, 59)
+    tmp431 := strings_Builder_WriteByte(sb_c, 59)
     i_range := i_range + 1
   }
-  tmp420 := strings_Builder_String(sb_c)
-  res0 := tmp420
+  tmp432 := strings_Builder_String(sb_c)
+  res0 := tmp432
 }
 
 method parseCount(s: Seq[Int]) returns (res0: Int, res1: Bool)

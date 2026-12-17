@@ -530,6 +530,10 @@ method Request_String(r: Ref) returns (res0: Seq[Int])
   ensures r.Request_Realm != Seq[Int]()
 {
   var tmp18: runtime_Realm_v
+  var tmp67: Perm
+  var tmp68: Perm
+  var tmp69: Perm
+  var held70: Perm
   var tmp19: Ref
   var held20: Perm
   var held21: Perm
@@ -540,6 +544,10 @@ method Request_String(r: Ref) returns (res0: Seq[Int])
   var held31: Perm
   var held32: Perm
   var tmp33: Seq[Int]
+  var tmp71: Perm
+  var tmp72: Perm
+  var tmp73: Perm
+  var held74: Perm
   var tmp34: Ref
   var held35: Perm
   var held36: Perm
@@ -555,6 +563,10 @@ method Request_String(r: Ref) returns (res0: Seq[Int])
   var tmp50: Seq[Int]
   var reconstructedPath: Seq[Int]
   var tmp51: Seq[Int]
+  var tmp75: Perm
+  var tmp76: Perm
+  var tmp77: Perm
+  var held78: Perm
   var tmp52: Ref
   var held53: Perm
   var held54: Perm
@@ -567,7 +579,19 @@ method Request_String(r: Ref) returns (res0: Seq[Int])
   var held66: Perm
   var queryString: Seq[Int]
   if ((r.Request_Realm == Seq[Int]())) {
+    tmp67 := perm(r.Request_Path)
+    exhale acc(r.Request_Path, tmp67) // r's address left the frame: a re-entry may write it
+    tmp68 := perm(r.Request_Query)
+    exhale acc(r.Request_Query, tmp68) // r's address left the frame: a re-entry may write it
+    tmp69 := perm(r.Request_Realm)
+    exhale acc(r.Request_Realm, tmp69) // r's address left the frame: a re-entry may write it
     tmp18 := unsafe_CurrentRealm()
+    inhale acc(r.Request_Path, tmp67)
+    inhale acc(r.Request_Query, tmp68)
+    inhale acc(r.Request_Realm, tmp69)
+    held70 := perm(r.Request_Query.map_Str_Ref)
+    exhale acc(r.Request_Query.map_Str_Ref, held70) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale acc(r.Request_Query.map_Str_Ref, held70)
     if (perm(r.Request_Query) > none) {
       tmp19 := r.Request_Query
     } else {
@@ -616,7 +640,19 @@ method Request_String(r: Ref) returns (res0: Seq[Int])
     label opq_w2
     exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
     inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
+    tmp71 := perm(r.Request_Path)
+    exhale acc(r.Request_Path, tmp71) // r's address left the frame: a re-entry may write it
+    tmp72 := perm(r.Request_Query)
+    exhale acc(r.Request_Query, tmp72) // r's address left the frame: a re-entry may write it
+    tmp73 := perm(r.Request_Realm)
+    exhale acc(r.Request_Realm, tmp73) // r's address left the frame: a re-entry may write it
     tmp33 := runtime_Realm_PkgPath(tmp18)
+    inhale acc(r.Request_Path, tmp71)
+    inhale acc(r.Request_Query, tmp72)
+    inhale acc(r.Request_Realm, tmp73)
+    held74 := perm(r.Request_Query.map_Str_Ref)
+    exhale acc(r.Request_Query.map_Str_Ref, held74) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale acc(r.Request_Query.map_Str_Ref, held74)
     if (perm(r.Request_Query) > none) {
       tmp34 := r.Request_Query
     } else {
@@ -672,7 +708,19 @@ method Request_String(r: Ref) returns (res0: Seq[Int])
   tmp49 := Request_PathParts(r)
   tmp50 := strings_Join(tmp49, Seq(47))
   reconstructedPath := (tmp48 ++ tmp50)
+  tmp75 := perm(r.Request_Path)
+  exhale acc(r.Request_Path, tmp75) // r's address left the frame: a re-entry may write it
+  tmp76 := perm(r.Request_Query)
+  exhale acc(r.Request_Query, tmp76) // r's address left the frame: a re-entry may write it
+  tmp77 := perm(r.Request_Realm)
+  exhale acc(r.Request_Realm, tmp77) // r's address left the frame: a re-entry may write it
   tmp51 := url_Values_Encode(r.Request_Query)
+  inhale acc(r.Request_Path, tmp75)
+  inhale acc(r.Request_Query, tmp76)
+  inhale acc(r.Request_Realm, tmp77)
+  held78 := perm(r.Request_Query.map_Str_Ref)
+  exhale acc(r.Request_Query.map_Str_Ref, held78) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(r.Request_Query.map_Str_Ref, held78)
   if (perm(r.Request_Query) > none) {
     tmp52 := r.Request_Query
   } else {

@@ -577,6 +577,13 @@ method appendRef(s: Ref, x: Ref) returns (r: Ref)
              acc(aloc(r.slice_arr, k).elem_Ref)
   ensures  viewRef(r) == old(viewRef(s)) ++ Seq(x)
 
+// A forget's held amounts, snapshotted per execution: the axiom makes
+// each one a non-negative permission, as a held one is.
+domain OpqP {
+  function opqP_opq_l509(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l509(sk, i) } opqP_opq_l509(sk, i) >= none }
+}
+
 // ---- declared outside this package ----
 // ObjectNode, declared in a sibling file: no contract, so it promises nothing
 method ObjectNode(a0: Seq[Int], a1: Ref)

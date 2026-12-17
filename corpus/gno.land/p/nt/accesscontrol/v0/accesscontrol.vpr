@@ -801,6 +801,8 @@ function glob_ErrRoleNotFound(): Ref
 // ErrAccountNotRole, a package-level error: errors.New never returns nil
 function glob_ErrAccountNotRole(): Ref
   ensures result != null
+// *avl_Tree, declared outside this file: its heap fields
+field avl_Tree_node: Ref
 // chain_Emit_7, declared in package chain: an assumed clause-less contract, so it changes nothing
 method chain_Emit_7(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: Seq[Int], a5: Seq[Int], a6: Seq[Int])
 
@@ -848,58 +850,58 @@ method NewRole(name: Seq[Int], admin: Seq[Int]) returns (res0: Ref, res1: Ref)
 method Roles_CreateRole(rs: Ref, a0: Int, rlm: Ref, name: Seq[Int]) returns (res0: Ref, res1: Ref)
   requires acc(rs.Roles_Ownable, 1/2) && acc(Owned(rs.Roles_Ownable), 1/2)
   requires acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q4: Int :: { aloc(rs.Roles_Roles.slice_arr, q4) } rs.Roles_Roles.slice_off <= q4 && q4 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q4).elem_Ref)) && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap
-  requires (forall q5: Int :: { aloc(rs.Roles_Roles.slice_arr, q5) } rs.Roles_Roles.slice_off <= q5 && q5 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q5).elem_Ref, 1/4)) && (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i] != viewRef(rs.Roles_Roles)[j])))
-  requires (forall q6: Int :: { aloc(rs.Roles_Roles.slice_arr, q6) } rs.Roles_Roles.slice_off <= q6 && q6 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q6).elem_Ref, 1/4)) && (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> viewRef(rs.Roles_Roles)[k] != null && acc(viewRef(rs.Roles_Roles)[k].Role_Name, 1/2)))
-  ensures acc(rs.Roles_Ownable, 1/2) && acc(Owned(rs.Roles_Ownable), 1/2) && acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q7: Int :: { aloc(rs.Roles_Roles.slice_arr, q7) } rs.Roles_Roles.slice_off <= q7 && q7 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q7).elem_Ref))
+  requires (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i] != viewRef(rs.Roles_Roles)[j])))
+  requires (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> viewRef(rs.Roles_Roles)[k] != null && acc(viewRef(rs.Roles_Roles)[k].Role_Name, 1/2)))
+  ensures acc(rs.Roles_Ownable, 1/2) && acc(Owned(rs.Roles_Ownable), 1/2) && acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q5: Int :: { aloc(rs.Roles_Roles.slice_arr, q5) } rs.Roles_Roles.slice_off <= q5 && q5 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q5).elem_Ref))
   ensures (res1 == null ==> rs.Roles_Ownable != null && callerOf(rlm) == ownerOf(rs.Roles_Ownable) && res0 != null)
   ensures (res1 == null ==> acc(res0.Role_Ownable, 1/2) && acc(Owned(res0.Role_Ownable)) && ownerOf(res0.Role_Ownable) == ownerOf(rs.Roles_Ownable))
 {
   var opq_via: Bool
-  var tmp8: Ref
+  var tmp6: Ref
   var err: Ref
-  var tmp9: Bool
-  var tmp10: Bool
-  var tmp14: Ref
-  var tmp15: Int
+  var tmp7: Bool
+  var tmp8: Bool
+  var tmp10: Ref
+  var tmp11: Int
   var i_range: Int
   var role: Ref
-  var tmp16: Ref
+  var tmp12: Ref
   inhale inI64(a0)
   opq_via := false
-  tmp8 := validRoleName(name)
-  err := tmp8
+  tmp6 := validRoleName(name)
+  err := tmp6
   if ((err != null)) {
     res0 := null
     res1 := glob_ErrNameRole()
     goto ret_end
   }
-  tmp9 := gno0p9_realm_IsCurrent(rlm)
-  if ((!tmp9)) {
+  tmp7 := gno0p9_realm_IsCurrent(rlm)
+  if ((!tmp7)) {
     res0 := null
     res1 := glob_ErrNotOwner()
     goto ret_end
   }
-  tmp10 := ownable_Ownable_OwnedBy(rs.Roles_Ownable, gno0p9_realm_Address(gno0p9_realm_Previous(rlm)))
-  if ((!tmp10)) {
+  tmp8 := ownable_Ownable_OwnedBy(rs.Roles_Ownable, gno0p9_realm_Address(gno0p9_realm_Previous(rlm)))
+  if ((!tmp8)) {
     res0 := null
     res1 := glob_ErrNotOwner()
     goto ret_end
   }
-  tmp14 := rs.Roles_Roles
-  tmp15 := tmp14.slice_len
-  inhale 0 <= tmp15 && tmp15 <= 9223372036854775807
+  tmp10 := rs.Roles_Roles
+  tmp11 := tmp10.slice_len
+  inhale 0 <= tmp11 && tmp11 <= 9223372036854775807
   i_range := 0
-  while (i_range < tmp15)
+  while (i_range < tmp11)
     invariant acc(rs.Roles_Ownable, 1/2) && acc(Owned(rs.Roles_Ownable), 1/2) && rs.Roles_Ownable != null && callerOf(rlm) == ownerOf(rs.Roles_Ownable)
-    invariant acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q11: Int :: { aloc(rs.Roles_Roles.slice_arr, q11) } rs.Roles_Roles.slice_off <= q11 && q11 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q11).elem_Ref)) && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && rs.Roles_Roles == old(rs.Roles_Roles) && rs.Roles_Roles.slice_len == old(rs.Roles_Roles.slice_len)
-    invariant (forall q12: Int :: { aloc(rs.Roles_Roles.slice_arr, q12) } rs.Roles_Roles.slice_off <= q12 && q12 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q12).elem_Ref, 1/4)) && (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i] != viewRef(rs.Roles_Roles)[j])))
-    invariant (forall q13: Int :: { aloc(rs.Roles_Roles.slice_arr, q13) } rs.Roles_Roles.slice_off <= q13 && q13 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q13).elem_Ref, 1/4)) && (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> viewRef(rs.Roles_Roles)[k] != null && acc(viewRef(rs.Roles_Roles)[k].Role_Name, 1/2)))
+    invariant acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q9: Int :: { aloc(rs.Roles_Roles.slice_arr, q9) } rs.Roles_Roles.slice_off <= q9 && q9 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q9).elem_Ref)) && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && rs.Roles_Roles == old(rs.Roles_Roles) && rs.Roles_Roles.slice_len == old(rs.Roles_Roles.slice_len)
+    invariant (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i] != viewRef(rs.Roles_Roles)[j])))
+    invariant (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> viewRef(rs.Roles_Roles)[k] != null && acc(viewRef(rs.Roles_Roles)[k].Role_Name, 1/2)))
     invariant 0 <= i_range
-    invariant tmp14 == rs.Roles_Roles
-    invariant tmp15 == tmp14.slice_len
+    invariant tmp10 == rs.Roles_Roles
+    invariant tmp11 == tmp10.slice_len
   {
-    role := aloc(tmp14.slice_arr, tmp14.slice_off + i_range).elem_Ref
-    inhale 0 <= tmp15 && tmp15 <= 9223372036854775807
+    role := aloc(tmp10.slice_arr, tmp10.slice_off + i_range).elem_Ref
+    inhale 0 <= tmp11 && tmp11 <= 9223372036854775807
     assert role == viewRef(rs.Roles_Roles)[i_range]
     if ((role.Role_Name == name)) {
       opq_via := true
@@ -915,9 +917,9 @@ method Roles_CreateRole(rs: Ref, a0: Int, rlm: Ref, name: Seq[Int]) returns (res
     res1 := err
     goto ret_end
   }
-  tmp16 := appendRef(rs.Roles_Roles, role)
-  inhale !isNilSlice(tmp16)
-  rs.Roles_Roles := tmp16
+  tmp12 := appendRef(rs.Roles_Roles, role)
+  inhale !isNilSlice(tmp12)
+  rs.Roles_Roles := tmp12
   chain_Emit_5(strLit_db247136d7232eb7(), strLit_ae74478abc068772(), name, strLit_889e2518da4747a4(), gno0p9_address_String(ownable_Ownable_Owner(rs.Roles_Ownable)))
   res0 := role
   res1 := null
@@ -931,18 +933,18 @@ method Role_SetRoleAdmin(r: Ref, a0: Int, rlm: Ref, admin: Seq[Int]) returns (re
   ensures (res0 != null ==> ownerOf(r.Role_Ownable) == old(ownerOf(r.Role_Ownable)))
   ensures (res0 == null ==> ownerOf(r.Role_Ownable) == admin)
 {
-  var tmp17: Ref
+  var tmp13: Ref
   var err: Ref
-  var tmp18: Seq[Int]
+  var tmp14: Seq[Int]
   inhale inI64(a0)
-  tmp17 := ownable_Ownable_TransferOwnership(r.Role_Ownable, 0, rlm, admin)
-  err := tmp17
+  tmp13 := ownable_Ownable_TransferOwnership(r.Role_Ownable, 0, rlm, admin)
+  err := tmp13
   if ((err != null)) {
     res0 := err
     goto ret_end
   }
-  tmp18 := r.Role_Name
-  chain_Emit_5(strLit_fece179a0cc59fef(), strLit_ae74478abc068772(), tmp18, strLit_845160caf8b520a0(), gno0p9_address_String(ownable_Ownable_Owner(r.Role_Ownable)))
+  tmp14 := r.Role_Name
+  chain_Emit_5(strLit_fece179a0cc59fef(), strLit_ae74478abc068772(), tmp14, strLit_845160caf8b520a0(), gno0p9_address_String(ownable_Ownable_Owner(r.Role_Ownable)))
   res0 := null
   label ret_end
 }
@@ -951,45 +953,45 @@ method Role_HasAccount(r: Ref, account: Seq[Int]) returns (res0: Bool)
   requires acc(r.Role_Holders, wildcard) && acc(Tree(r.Role_Holders), 1/4)
   ensures acc(r.Role_Holders, wildcard) && acc(Tree(r.Role_Holders), 1/4)
 {
-  var tmp19: Ref
-  var tmp20: Bool
-  tmp19 := r.Role_Holders
-  tmp20 := avl_Tree_Has(tmp19, gno0p9_address_String(account))
-  res0 := tmp20
+  var tmp15: Ref
+  var tmp16: Bool
+  tmp15 := r.Role_Holders
+  tmp16 := avl_Tree_Has(tmp15, gno0p9_address_String(account))
+  res0 := tmp16
 }
 
 method Roles_FindRole(rs: Ref, name: Seq[Int]) returns (res0: Ref, res1: Ref)
-  requires acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q21: Int :: { aloc(rs.Roles_Roles.slice_arr, q21) } rs.Roles_Roles.slice_off <= q21 && q21 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q21).elem_Ref)) && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap
-  requires (forall q22: Int :: { aloc(rs.Roles_Roles.slice_arr, q22) } rs.Roles_Roles.slice_off <= q22 && q22 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q22).elem_Ref, 1/4)) && (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i] != viewRef(rs.Roles_Roles)[j])))
-  requires (forall q23: Int :: { aloc(rs.Roles_Roles.slice_arr, q23) } rs.Roles_Roles.slice_off <= q23 && q23 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q23).elem_Ref, 1/4)) && (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> viewRef(rs.Roles_Roles)[k] != null && acc(viewRef(rs.Roles_Roles)[k].Role_Name, 1/2) && acc(viewRef(rs.Roles_Roles)[k].Role_Holders, 1/2)))
-  requires (forall q24: Int :: { aloc(rs.Roles_Roles.slice_arr, q24) } rs.Roles_Roles.slice_off <= q24 && q24 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q24).elem_Ref, 1/4)) && (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i].Role_Holders != viewRef(rs.Roles_Roles)[j].Role_Holders)))
-  requires (forall q25: Int :: { aloc(rs.Roles_Roles.slice_arr, q25) } rs.Roles_Roles.slice_off <= q25 && q25 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q25).elem_Ref, 1/4)) && (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> acc(Tree(viewRef(rs.Roles_Roles)[k].Role_Holders))))
+  requires acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q17: Int :: { aloc(rs.Roles_Roles.slice_arr, q17) } rs.Roles_Roles.slice_off <= q17 && q17 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q17).elem_Ref)) && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap
+  requires (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i] != viewRef(rs.Roles_Roles)[j])))
+  requires (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> viewRef(rs.Roles_Roles)[k] != null && acc(viewRef(rs.Roles_Roles)[k].Role_Name, 1/2) && acc(viewRef(rs.Roles_Roles)[k].Role_Holders, 1/2)))
+  requires (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i].Role_Holders != viewRef(rs.Roles_Roles)[j].Role_Holders)))
+  requires (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> acc(Tree(viewRef(rs.Roles_Roles)[k].Role_Holders))))
   ensures (res1 == null ==> res0 != null && acc(res0.Role_Name, wildcard) && res0.Role_Name == name)
   ensures (res1 == null ==> acc(res0.Role_Holders, wildcard) && acc(Tree(res0.Role_Holders)))
-  ensures acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q26: Int :: { aloc(rs.Roles_Roles.slice_arr, q26) } rs.Roles_Roles.slice_off <= q26 && q26 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q26).elem_Ref)) && rs.Roles_Roles == old(rs.Roles_Roles)
+  ensures acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q18: Int :: { aloc(rs.Roles_Roles.slice_arr, q18) } rs.Roles_Roles.slice_off <= q18 && q18 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q18).elem_Ref)) && rs.Roles_Roles == old(rs.Roles_Roles)
 {
   var opq_via: Bool
-  var tmp32: Ref
-  var tmp33: Int
+  var tmp20: Ref
+  var tmp21: Int
   var i_range: Int
   var role: Ref
   opq_via := false
-  tmp32 := rs.Roles_Roles
-  tmp33 := tmp32.slice_len
-  inhale 0 <= tmp33 && tmp33 <= 9223372036854775807
+  tmp20 := rs.Roles_Roles
+  tmp21 := tmp20.slice_len
+  inhale 0 <= tmp21 && tmp21 <= 9223372036854775807
   i_range := 0
-  while (i_range < tmp33)
-    invariant acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q27: Int :: { aloc(rs.Roles_Roles.slice_arr, q27) } rs.Roles_Roles.slice_off <= q27 && q27 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q27).elem_Ref)) && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && rs.Roles_Roles == old(rs.Roles_Roles) && rs.Roles_Roles.slice_len == old(rs.Roles_Roles.slice_len)
-    invariant (forall q28: Int :: { aloc(rs.Roles_Roles.slice_arr, q28) } rs.Roles_Roles.slice_off <= q28 && q28 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q28).elem_Ref, 1/4)) && (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i] != viewRef(rs.Roles_Roles)[j])))
-    invariant (forall q29: Int :: { aloc(rs.Roles_Roles.slice_arr, q29) } rs.Roles_Roles.slice_off <= q29 && q29 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q29).elem_Ref, 1/4)) && (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> viewRef(rs.Roles_Roles)[k] != null && acc(viewRef(rs.Roles_Roles)[k].Role_Name, 1/2) && viewRef(rs.Roles_Roles)[k] == old(viewRef(rs.Roles_Roles))[k] && viewRef(rs.Roles_Roles)[k].Role_Name == old(viewRef(rs.Roles_Roles)[k].Role_Name) && acc(viewRef(rs.Roles_Roles)[k].Role_Holders, 1/2)))
-    invariant (forall q30: Int :: { aloc(rs.Roles_Roles.slice_arr, q30) } rs.Roles_Roles.slice_off <= q30 && q30 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q30).elem_Ref, 1/4)) && (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i].Role_Holders != viewRef(rs.Roles_Roles)[j].Role_Holders)))
-    invariant (forall q31: Int :: { aloc(rs.Roles_Roles.slice_arr, q31) } rs.Roles_Roles.slice_off <= q31 && q31 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q31).elem_Ref, 1/4)) && (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> acc(Tree(viewRef(rs.Roles_Roles)[k].Role_Holders))))
+  while (i_range < tmp21)
+    invariant acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q19: Int :: { aloc(rs.Roles_Roles.slice_arr, q19) } rs.Roles_Roles.slice_off <= q19 && q19 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q19).elem_Ref)) && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && rs.Roles_Roles == old(rs.Roles_Roles) && rs.Roles_Roles.slice_len == old(rs.Roles_Roles.slice_len)
+    invariant (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i] != viewRef(rs.Roles_Roles)[j])))
+    invariant (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> viewRef(rs.Roles_Roles)[k] != null && acc(viewRef(rs.Roles_Roles)[k].Role_Name, 1/2) && viewRef(rs.Roles_Roles)[k] == old(viewRef(rs.Roles_Roles))[k] && viewRef(rs.Roles_Roles)[k].Role_Name == old(viewRef(rs.Roles_Roles)[k].Role_Name) && acc(viewRef(rs.Roles_Roles)[k].Role_Holders, 1/2)))
+    invariant (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i].Role_Holders != viewRef(rs.Roles_Roles)[j].Role_Holders)))
+    invariant (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> acc(Tree(viewRef(rs.Roles_Roles)[k].Role_Holders))))
     invariant 0 <= i_range
-    invariant tmp32 == rs.Roles_Roles
-    invariant tmp33 == tmp32.slice_len
+    invariant tmp20 == rs.Roles_Roles
+    invariant tmp21 == tmp20.slice_len
   {
-    role := aloc(tmp32.slice_arr, tmp32.slice_off + i_range).elem_Ref
-    inhale 0 <= tmp33 && tmp33 <= 9223372036854775807
+    role := aloc(tmp20.slice_arr, tmp20.slice_off + i_range).elem_Ref
+    inhale 0 <= tmp21 && tmp21 <= 9223372036854775807
     assert role == viewRef(rs.Roles_Roles)[i_range]
     if ((role.Role_Name == name)) {
       opq_via := true
@@ -1005,44 +1007,44 @@ method Roles_FindRole(rs: Ref, name: Seq[Int]) returns (res0: Ref, res1: Ref)
 }
 
 method Roles_RenounceRole(rs: Ref, a0: Int, rlm: Ref, name: Seq[Int]) returns (res0: Ref)
-  requires acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q34: Int :: { aloc(rs.Roles_Roles.slice_arr, q34) } rs.Roles_Roles.slice_off <= q34 && q34 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q34).elem_Ref)) && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap
-  requires (forall q35: Int :: { aloc(rs.Roles_Roles.slice_arr, q35) } rs.Roles_Roles.slice_off <= q35 && q35 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q35).elem_Ref, 1/4)) && (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i] != viewRef(rs.Roles_Roles)[j])))
-  requires (forall q36: Int :: { aloc(rs.Roles_Roles.slice_arr, q36) } rs.Roles_Roles.slice_off <= q36 && q36 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q36).elem_Ref, 1/4)) && (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> viewRef(rs.Roles_Roles)[k] != null && acc(viewRef(rs.Roles_Roles)[k].Role_Name, 1/2) && acc(viewRef(rs.Roles_Roles)[k].Role_Holders, 1/2)))
-  requires (forall q37: Int :: { aloc(rs.Roles_Roles.slice_arr, q37) } rs.Roles_Roles.slice_off <= q37 && q37 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q37).elem_Ref, 1/4)) && (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i].Role_Holders != viewRef(rs.Roles_Roles)[j].Role_Holders)))
-  requires (forall q38: Int :: { aloc(rs.Roles_Roles.slice_arr, q38) } rs.Roles_Roles.slice_off <= q38 && q38 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_len ==> acc(aloc(rs.Roles_Roles.slice_arr, q38).elem_Ref, 1/4)) && (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> acc(Tree(viewRef(rs.Roles_Roles)[k].Role_Holders))))
+  requires acc(rs.Roles_Roles) && acc(rs.Roles_Roles.slice_arr) && acc(rs.Roles_Roles.slice_off) && acc(rs.Roles_Roles.slice_len) && acc(rs.Roles_Roles.slice_cap) && rs.Roles_Roles.slice_off >= 0 && 0 <= rs.Roles_Roles.slice_len && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap && (forall q22: Int :: { aloc(rs.Roles_Roles.slice_arr, q22) } rs.Roles_Roles.slice_off <= q22 && q22 < rs.Roles_Roles.slice_off + rs.Roles_Roles.slice_cap ==> acc(aloc(rs.Roles_Roles.slice_arr, q22).elem_Ref)) && rs.Roles_Roles.slice_len <= rs.Roles_Roles.slice_cap
+  requires (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i] != viewRef(rs.Roles_Roles)[j])))
+  requires (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> viewRef(rs.Roles_Roles)[k] != null && acc(viewRef(rs.Roles_Roles)[k].Role_Name, 1/2) && acc(viewRef(rs.Roles_Roles)[k].Role_Holders, 1/2)))
+  requires (forall i: Int, j: Int :: {viewRef(rs.Roles_Roles)[i], viewRef(rs.Roles_Roles)[j]} (0 <= i && i < |viewRef(rs.Roles_Roles)| ==> (0 <= j && j < |viewRef(rs.Roles_Roles)| && i < j ==> viewRef(rs.Roles_Roles)[i].Role_Holders != viewRef(rs.Roles_Roles)[j].Role_Holders)))
+  requires (forall k: Int :: {viewRef(rs.Roles_Roles)[k]} (0 <= k && k < |viewRef(rs.Roles_Roles)| ==> acc(Tree(viewRef(rs.Roles_Roles)[k].Role_Holders))))
 {
   var r: Ref
   var err: Ref
-  var tmp39: Bool
+  var tmp23: Bool
   var caller: Seq[Int]
-  var tmp40: Bool
-  var tmp41: Ref
-  var tmp42: Ref
-  var tmp43: Bool
-  var tmp44: Seq[Int]
-  var tmp45: Seq[Int]
+  var tmp24: Bool
+  var tmp25: Ref
+  var tmp26: Ref
+  var tmp27: Bool
+  var tmp28: Seq[Int]
+  var tmp29: Seq[Int]
   inhale inI64(a0)
   r, err := Roles_FindRole(rs, name)
   if ((err != null)) {
     res0 := glob_ErrRoleNotFound()
     goto ret_end
   }
-  tmp39 := gno0p9_realm_IsCurrent(rlm)
-  if ((!tmp39)) {
+  tmp23 := gno0p9_realm_IsCurrent(rlm)
+  if ((!tmp23)) {
     res0 := glob_ErrAccountNotRole()
     goto ret_end
   }
   caller := gno0p9_realm_Address(gno0p9_realm_Previous(rlm))
-  tmp40 := Role_HasAccount(r, caller)
-  if ((!tmp40)) {
+  tmp24 := Role_HasAccount(r, caller)
+  if ((!tmp24)) {
     res0 := glob_ErrAccountNotRole()
     goto ret_end
   }
-  tmp41 := r.Role_Holders
-  tmp42, tmp43 := avl_Tree_Remove(tmp41, gno0p9_address_String(caller))
-  tmp44 := r.Role_Name
-  tmp45 := gno0p9_address_String(caller)
-  chain_Emit_7(strLit_7b6488cd1fab88a4(), strLit_ae74478abc068772(), tmp44, strLit_a23fd2965dc429bc(), tmp45, strLit_889e2518da4747a4(), gno0p9_address_String(caller))
+  tmp25 := r.Role_Holders
+  tmp26, tmp27 := avl_Tree_Remove(tmp25, gno0p9_address_String(caller))
+  tmp28 := r.Role_Name
+  tmp29 := gno0p9_address_String(caller)
+  chain_Emit_7(strLit_7b6488cd1fab88a4(), strLit_ae74478abc068772(), tmp28, strLit_a23fd2965dc429bc(), tmp29, strLit_889e2518da4747a4(), gno0p9_address_String(caller))
   res0 := null
   label ret_end
 }

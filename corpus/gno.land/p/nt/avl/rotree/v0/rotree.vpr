@@ -573,6 +573,8 @@ method ReadOnlyTree_Get(roTree: Ref, key: Seq[Int]) returns (res0: Ref)
   var tmp3: Ref
   var value: Ref
   var tmp4: Ref
+  var tmp25: Perm
+  var tmp26: Perm
   var held5: Perm
   var held6: Perm
   var held7: Perm
@@ -599,7 +601,13 @@ method ReadOnlyTree_Get(roTree: Ref, key: Seq[Int]) returns (res0: Ref)
     res0 := null
     goto ret_end
   }
+  tmp25 := perm(roTree.ReadOnlyTree_tree)
+  exhale acc(roTree.ReadOnlyTree_tree, tmp25) // roTree's address left the frame: a re-entry may write it
+  tmp26 := perm(roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, tmp26) // roTree's address left the frame: a re-entry may write it
   tmp4 := ReadOnlyTree_getSafeValue(roTree, value)
+  inhale acc(roTree.ReadOnlyTree_tree, tmp25)
+  inhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, tmp26)
   slot_reentry()
   held5 := perm(roTree.ReadOnlyTree_makeEntrySafeFn)
   exhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, held5) // a call through an interface can re-enter and change this
@@ -678,9 +686,9 @@ method ReadOnlyTree_GetByIndex(roTree: Ref, index: Int) returns (res0: Seq[Int],
 {
   var key: Seq[Int]
   var value: Ref
-  var tmp25: Ref
-  var held26: Perm
-  var held27: Perm
+  var tmp27: Ref
+  var tmp48: Perm
+  var tmp49: Perm
   var held28: Perm
   var held29: Perm
   var held30: Perm
@@ -699,78 +707,86 @@ method ReadOnlyTree_GetByIndex(roTree: Ref, index: Int) returns (res0: Seq[Int],
   var held43: Perm
   var held44: Perm
   var held45: Perm
+  var held46: Perm
+  var held47: Perm
   inhale inI64(index)
   key, value := avl_Tree_GetByIndex(roTree.ReadOnlyTree_tree, index)
   res0 := key
-  tmp25 := ReadOnlyTree_getSafeValue(roTree, value)
+  tmp48 := perm(roTree.ReadOnlyTree_tree)
+  exhale acc(roTree.ReadOnlyTree_tree, tmp48) // roTree's address left the frame: a re-entry may write it
+  tmp49 := perm(roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, tmp49) // roTree's address left the frame: a re-entry may write it
+  tmp27 := ReadOnlyTree_getSafeValue(roTree, value)
+  inhale acc(roTree.ReadOnlyTree_tree, tmp48)
+  inhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, tmp49)
   slot_reentry()
-  held26 := perm(roTree.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, held26) // a call through an interface can re-enter and change this
-  inhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, held26)
-  held27 := perm(roTree.ReadOnlyTree_tree)
-  exhale acc(roTree.ReadOnlyTree_tree, held27) // a call through an interface can re-enter and change this
-  inhale acc(roTree.ReadOnlyTree_tree, held27)
-  held28 := perm(res1.ptr_Bool)
-  exhale acc(res1.ptr_Bool, held28) // opaque call: only private locals keep their facts
-  inhale acc(res1.ptr_Bool, held28)
-  held29 := perm(res1.ptr_Ref)
-  exhale acc(res1.ptr_Ref, held29) // opaque call: only private locals keep their facts
-  inhale acc(res1.ptr_Ref, held29)
-  held30 := perm(res1.ReadOnlyTree_tree)
-  exhale acc(res1.ReadOnlyTree_tree, held30) // opaque call: only private locals keep their facts
-  inhale acc(res1.ReadOnlyTree_tree, held30)
-  held31 := perm(res1.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(res1.ReadOnlyTree_makeEntrySafeFn, held31) // opaque call: only private locals keep their facts
-  inhale acc(res1.ReadOnlyTree_makeEntrySafeFn, held31)
-  held32 := perm(res1.ptr_Int)
-  exhale acc(res1.ptr_Int, held32) // opaque call: only private locals keep their facts
-  inhale acc(res1.ptr_Int, held32)
-  held33 := perm(res1.ptr_Str)
-  exhale acc(res1.ptr_Str, held33) // opaque call: only private locals keep their facts
-  inhale acc(res1.ptr_Str, held33)
-  held34 := perm(res1.ReadOnlyTree_tree)
-  exhale acc(res1.ReadOnlyTree_tree, held34) // opaque call: only private locals keep their facts
-  inhale acc(res1.ReadOnlyTree_tree, held34)
-  held35 := perm(res1.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(res1.ReadOnlyTree_makeEntrySafeFn, held35) // opaque call: only private locals keep their facts
-  inhale acc(res1.ReadOnlyTree_makeEntrySafeFn, held35)
-  held36 := perm(roTree.ReadOnlyTree_tree)
-  exhale acc(roTree.ReadOnlyTree_tree, held36) // opaque call: only private locals keep their facts
-  inhale acc(roTree.ReadOnlyTree_tree, held36)
-  held37 := perm(roTree.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, held37) // opaque call: only private locals keep their facts
-  inhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, held37)
-  held38 := perm(value.ptr_Bool)
-  exhale acc(value.ptr_Bool, held38) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Bool, held38)
-  held39 := perm(value.ptr_Ref)
-  exhale acc(value.ptr_Ref, held39) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Ref, held39)
-  held40 := perm(value.ReadOnlyTree_tree)
-  exhale acc(value.ReadOnlyTree_tree, held40) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_tree, held40)
-  held41 := perm(value.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held41) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held41)
-  held42 := perm(value.ptr_Int)
-  exhale acc(value.ptr_Int, held42) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Int, held42)
-  held43 := perm(value.ptr_Str)
-  exhale acc(value.ptr_Str, held43) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Str, held43)
-  held44 := perm(value.ReadOnlyTree_tree)
-  exhale acc(value.ReadOnlyTree_tree, held44) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_tree, held44)
-  held45 := perm(value.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held45) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held45)
+  held28 := perm(roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, held28) // a call through an interface can re-enter and change this
+  inhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, held28)
+  held29 := perm(roTree.ReadOnlyTree_tree)
+  exhale acc(roTree.ReadOnlyTree_tree, held29) // a call through an interface can re-enter and change this
+  inhale acc(roTree.ReadOnlyTree_tree, held29)
+  held30 := perm(res1.ptr_Bool)
+  exhale acc(res1.ptr_Bool, held30) // opaque call: only private locals keep their facts
+  inhale acc(res1.ptr_Bool, held30)
+  held31 := perm(res1.ptr_Ref)
+  exhale acc(res1.ptr_Ref, held31) // opaque call: only private locals keep their facts
+  inhale acc(res1.ptr_Ref, held31)
+  held32 := perm(res1.ReadOnlyTree_tree)
+  exhale acc(res1.ReadOnlyTree_tree, held32) // opaque call: only private locals keep their facts
+  inhale acc(res1.ReadOnlyTree_tree, held32)
+  held33 := perm(res1.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(res1.ReadOnlyTree_makeEntrySafeFn, held33) // opaque call: only private locals keep their facts
+  inhale acc(res1.ReadOnlyTree_makeEntrySafeFn, held33)
+  held34 := perm(res1.ptr_Int)
+  exhale acc(res1.ptr_Int, held34) // opaque call: only private locals keep their facts
+  inhale acc(res1.ptr_Int, held34)
+  held35 := perm(res1.ptr_Str)
+  exhale acc(res1.ptr_Str, held35) // opaque call: only private locals keep their facts
+  inhale acc(res1.ptr_Str, held35)
+  held36 := perm(res1.ReadOnlyTree_tree)
+  exhale acc(res1.ReadOnlyTree_tree, held36) // opaque call: only private locals keep their facts
+  inhale acc(res1.ReadOnlyTree_tree, held36)
+  held37 := perm(res1.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(res1.ReadOnlyTree_makeEntrySafeFn, held37) // opaque call: only private locals keep their facts
+  inhale acc(res1.ReadOnlyTree_makeEntrySafeFn, held37)
+  held38 := perm(roTree.ReadOnlyTree_tree)
+  exhale acc(roTree.ReadOnlyTree_tree, held38) // opaque call: only private locals keep their facts
+  inhale acc(roTree.ReadOnlyTree_tree, held38)
+  held39 := perm(roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, held39) // opaque call: only private locals keep their facts
+  inhale acc(roTree.ReadOnlyTree_makeEntrySafeFn, held39)
+  held40 := perm(value.ptr_Bool)
+  exhale acc(value.ptr_Bool, held40) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Bool, held40)
+  held41 := perm(value.ptr_Ref)
+  exhale acc(value.ptr_Ref, held41) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Ref, held41)
+  held42 := perm(value.ReadOnlyTree_tree)
+  exhale acc(value.ReadOnlyTree_tree, held42) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_tree, held42)
+  held43 := perm(value.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held43) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held43)
+  held44 := perm(value.ptr_Int)
+  exhale acc(value.ptr_Int, held44) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Int, held44)
+  held45 := perm(value.ptr_Str)
+  exhale acc(value.ptr_Str, held45) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Str, held45)
+  held46 := perm(value.ReadOnlyTree_tree)
+  exhale acc(value.ReadOnlyTree_tree, held46) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_tree, held46)
+  held47 := perm(value.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held47) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held47)
   label opq_w3
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w3](perm(Tree(opq_q0))))
   label opq_w4
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w4](perm(ClosureEnv(opq_q0))))
-  res1 := tmp25
+  res1 := tmp27
 }
 
 method ReadOnlyTree_Iterate(roTree: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) returns (res0: Bool)
@@ -780,18 +796,18 @@ method ReadOnlyTree_Iterate(roTree: Ref, start: Seq[Int], end: Seq[Int], cb: Ref
   ensures acc(roTree.ReadOnlyTree_tree, 1/2) && acc(roTree.ReadOnlyTree_makeEntrySafeFn, 1/2)
   ensures roTree.ReadOnlyTree_tree == old(roTree.ReadOnlyTree_tree) && roTree.ReadOnlyTree_makeEntrySafeFn == old(roTree.ReadOnlyTree_makeEntrySafeFn)
 {
-  var tmp46: Ref
-  var tmp67: Ref
-  var tmp68: Bool
-  tmp46 := roTree.ReadOnlyTree_tree
-  tmp67 := new(lit1_env_cb, lit1_env_roTree)
-  inhale closureTag(tmp67) == 1
-  tmp67.lit1_env_cb := cb
-  tmp67.lit1_env_roTree := roTree
-  fold ClosureEnv(tmp67)
-  tmp68 := avl_Tree_Iterate(tmp46, start, end, tmp67)
-  unfold ClosureEnv(tmp67)
-  res0 := tmp68
+  var tmp50: Ref
+  var tmp85: Ref
+  var tmp86: Bool
+  tmp50 := roTree.ReadOnlyTree_tree
+  tmp85 := new(lit1_env_cb, lit1_env_roTree)
+  inhale closureTag(tmp85) == 1
+  tmp85.lit1_env_cb := cb
+  tmp85.lit1_env_roTree := roTree
+  fold ClosureEnv(tmp85)
+  tmp86 := avl_Tree_Iterate(tmp50, start, end, tmp85)
+  unfold ClosureEnv(tmp85)
+  res0 := tmp86
 }
 
 method ReadOnlyTree_ReverseIterate(roTree: Ref, start: Seq[Int], end: Seq[Int], cb: Ref) returns (res0: Bool)
@@ -801,18 +817,18 @@ method ReadOnlyTree_ReverseIterate(roTree: Ref, start: Seq[Int], end: Seq[Int], 
   ensures acc(roTree.ReadOnlyTree_tree, 1/2) && acc(roTree.ReadOnlyTree_makeEntrySafeFn, 1/2)
   ensures roTree.ReadOnlyTree_tree == old(roTree.ReadOnlyTree_tree) && roTree.ReadOnlyTree_makeEntrySafeFn == old(roTree.ReadOnlyTree_makeEntrySafeFn)
 {
-  var tmp69: Ref
-  var tmp90: Ref
-  var tmp91: Bool
-  tmp69 := roTree.ReadOnlyTree_tree
-  tmp90 := new(lit2_env_cb, lit2_env_roTree)
-  inhale closureTag(tmp90) == 2
-  tmp90.lit2_env_cb := cb
-  tmp90.lit2_env_roTree := roTree
-  fold ClosureEnv(tmp90)
-  tmp91 := avl_Tree_ReverseIterate(tmp69, start, end, tmp90)
-  unfold ClosureEnv(tmp90)
-  res0 := tmp91
+  var tmp87: Ref
+  var tmp122: Ref
+  var tmp123: Bool
+  tmp87 := roTree.ReadOnlyTree_tree
+  tmp122 := new(lit2_env_cb, lit2_env_roTree)
+  inhale closureTag(tmp122) == 2
+  tmp122.lit2_env_cb := cb
+  tmp122.lit2_env_roTree := roTree
+  fold ClosureEnv(tmp122)
+  tmp123 := avl_Tree_ReverseIterate(tmp87, start, end, tmp122)
+  unfold ClosureEnv(tmp122)
+  res0 := tmp123
 }
 
 method ReadOnlyTree_IterateByOffset(roTree: Ref, offset: Int, count: Int, cb: Ref) returns (res0: Bool)
@@ -822,20 +838,20 @@ method ReadOnlyTree_IterateByOffset(roTree: Ref, offset: Int, count: Int, cb: Re
   ensures acc(roTree.ReadOnlyTree_tree, 1/2) && acc(roTree.ReadOnlyTree_makeEntrySafeFn, 1/2)
   ensures roTree.ReadOnlyTree_tree == old(roTree.ReadOnlyTree_tree) && roTree.ReadOnlyTree_makeEntrySafeFn == old(roTree.ReadOnlyTree_makeEntrySafeFn)
 {
-  var tmp92: Ref
-  var tmp113: Ref
-  var tmp114: Bool
+  var tmp124: Ref
+  var tmp159: Ref
+  var tmp160: Bool
   inhale inI64(offset)
   inhale inI64(count)
-  tmp92 := roTree.ReadOnlyTree_tree
-  tmp113 := new(lit3_env_cb, lit3_env_roTree)
-  inhale closureTag(tmp113) == 3
-  tmp113.lit3_env_cb := cb
-  tmp113.lit3_env_roTree := roTree
-  fold ClosureEnv(tmp113)
-  tmp114 := avl_Tree_IterateByOffset(tmp92, offset, count, tmp113)
-  unfold ClosureEnv(tmp113)
-  res0 := tmp114
+  tmp124 := roTree.ReadOnlyTree_tree
+  tmp159 := new(lit3_env_cb, lit3_env_roTree)
+  inhale closureTag(tmp159) == 3
+  tmp159.lit3_env_cb := cb
+  tmp159.lit3_env_roTree := roTree
+  fold ClosureEnv(tmp159)
+  tmp160 := avl_Tree_IterateByOffset(tmp124, offset, count, tmp159)
+  unfold ClosureEnv(tmp159)
+  res0 := tmp160
 }
 
 method ReadOnlyTree_ReverseIterateByOffset(roTree: Ref, offset: Int, count: Int, cb: Ref) returns (res0: Bool)
@@ -845,20 +861,20 @@ method ReadOnlyTree_ReverseIterateByOffset(roTree: Ref, offset: Int, count: Int,
   ensures acc(roTree.ReadOnlyTree_tree, 1/2) && acc(roTree.ReadOnlyTree_makeEntrySafeFn, 1/2)
   ensures roTree.ReadOnlyTree_tree == old(roTree.ReadOnlyTree_tree) && roTree.ReadOnlyTree_makeEntrySafeFn == old(roTree.ReadOnlyTree_makeEntrySafeFn)
 {
-  var tmp115: Ref
-  var tmp136: Ref
-  var tmp137: Bool
+  var tmp161: Ref
+  var tmp196: Ref
+  var tmp197: Bool
   inhale inI64(offset)
   inhale inI64(count)
-  tmp115 := roTree.ReadOnlyTree_tree
-  tmp136 := new(lit4_env_cb, lit4_env_roTree)
-  inhale closureTag(tmp136) == 4
-  tmp136.lit4_env_cb := cb
-  tmp136.lit4_env_roTree := roTree
-  fold ClosureEnv(tmp136)
-  tmp137 := avl_Tree_ReverseIterateByOffset(tmp115, offset, count, tmp136)
-  unfold ClosureEnv(tmp136)
-  res0 := tmp137
+  tmp161 := roTree.ReadOnlyTree_tree
+  tmp196 := new(lit4_env_cb, lit4_env_roTree)
+  inhale closureTag(tmp196) == 4
+  tmp196.lit4_env_cb := cb
+  tmp196.lit4_env_roTree := roTree
+  fold ClosureEnv(tmp196)
+  tmp197 := avl_Tree_ReverseIterateByOffset(tmp161, offset, count, tmp196)
+  unfold ClosureEnv(tmp196)
+  res0 := tmp197
 }
 
 method ReadOnlyTree_Set_g(roTree: Ref, key: Seq[Int], value: Ref) returns (res0: Bool)
@@ -884,22 +900,23 @@ method ReadOnlyTree_getSafeValue(roTree: Ref, value: Ref)
   ensures acc(roTree.ReadOnlyTree_makeEntrySafeFn, 1/2)
 
 // a function literal, checked against LedgerIterCb
-method lit1(fval: Ref, ctx47: Ref, ctx48: Seq[Int], ctx49: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
+method lit1(fval: Ref, ctx51: Ref, ctx52: Seq[Int], ctx53: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval) && closureTag(fval) == 1
-  requires acc(Tree(ctx47), wildcard)
-  requires (typeOf(value) == -10 && (bal(ctx47, key) == unboxInt(value)))
-  requires (ctx48 == Seq[Int]() || !strLt(key, ctx48)) && (ctx49 == Seq[Int]() || strLt(key, ctx49))
+  requires acc(Tree(ctx51), wildcard)
+  requires (typeOf(value) == -10 && (bal(ctx51, key) == unboxInt(value)))
+  requires (ctx52 == Seq[Int]() || !strLt(key, ctx52)) && (ctx53 == Seq[Int]() || strLt(key, ctx53))
   ensures  ClosureEnv(fval)
-  ensures acc(Tree(ctx47), wildcard)
-  ensures (typeOf(value) == -10 && (bal(ctx47, key) == unboxInt(value)))
+  ensures acc(Tree(ctx51), wildcard)
+  ensures (typeOf(value) == -10 && (bal(ctx51, key) == unboxInt(value)))
 {
-  var tmp50: Ref
-  var tmp51: Ref
-  var tmp52: Ref
-  var held53: Perm
-  var held54: Perm
-  var held55: Perm
-  var held56: Perm
+  var tmp54: Ref
+  var tmp55: Ref
+  var tmp75: Bool
+  var tmp76: Bool
+  var tmp77: Perm
+  var held78: Perm
+  var held79: Perm
+  var tmp56: Ref
   var held57: Perm
   var held58: Perm
   var held59: Perm
@@ -908,166 +925,157 @@ method lit1(fval: Ref, ctx47: Ref, ctx48: Seq[Int], ctx49: Seq[Int], key: Seq[In
   var held62: Perm
   var held63: Perm
   var held64: Perm
-  var tmp65: Bool
-  var tmp66: Ref
+  var held65: Perm
+  var held66: Perm
+  var held67: Perm
+  var held68: Perm
+  var tmp69: Bool
+  var tmp70: Ref
+  var tmp80: Bool
+  var tmp81: Bool
+  var tmp82: Perm
+  var held83: Perm
+  var held84: Perm
   unfold ClosureEnv(fval)
-  tmp51 := fval.lit1_env_roTree
-  tmp50 := ReadOnlyTree_getSafeValue(tmp51, value)
+  tmp55 := fval.lit1_env_roTree
+  tmp75 := perm(ClosureEnv(fval)) == none && perm(fval.lit1_env_cb) >= 1/2
+  if (tmp75) {
+    fold ClosureEnv(fval)
+  }
+  tmp76 := perm(ClosureEnv(fval)) > none
+  if (tmp76) {
+    exhale ClosureEnv(fval)
+  }
+  tmp77 := perm(fval.lit1_env_roTree)
+  exhale acc(fval.lit1_env_roTree, tmp77) // roTree's address left the frame: a re-entry may write it
+  tmp54 := ReadOnlyTree_getSafeValue(tmp55, value)
+  inhale acc(fval.lit1_env_roTree, tmp77)
+  held78 := perm(fval.lit1_env_roTree.ReadOnlyTree_tree)
+  exhale acc(fval.lit1_env_roTree.ReadOnlyTree_tree, held78) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit1_env_roTree.ReadOnlyTree_tree, held78)
+  held79 := perm(fval.lit1_env_roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(fval.lit1_env_roTree.ReadOnlyTree_makeEntrySafeFn, held79) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit1_env_roTree.ReadOnlyTree_makeEntrySafeFn, held79)
+  if (tmp76) {
+    inhale ClosureEnv(fval)
+  }
+  if (tmp75) {
+    unfold ClosureEnv(fval)
+  }
   if (perm(fval.lit1_env_roTree) > none) {
-    tmp52 := fval.lit1_env_roTree
+    tmp56 := fval.lit1_env_roTree
   } else {
-    tmp52 := null
+    tmp56 := null
   }
   slot_reentry()
-  held53 := perm(fval.lit1_env_cb)
-  exhale acc(fval.lit1_env_cb, held53) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_cb, held53)
-  held54 := perm(value.ptr_Bool)
-  exhale acc(value.ptr_Bool, held54) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Bool, held54)
-  held55 := perm(value.ptr_Ref)
-  exhale acc(value.ptr_Ref, held55) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Ref, held55)
-  held56 := perm(value.ReadOnlyTree_tree)
-  exhale acc(value.ReadOnlyTree_tree, held56) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_tree, held56)
-  held57 := perm(value.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held57) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held57)
-  held58 := perm(value.ptr_Int)
-  exhale acc(value.ptr_Int, held58) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Int, held58)
-  held59 := perm(value.ptr_Str)
-  exhale acc(value.ptr_Str, held59) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Str, held59)
+  held57 := perm(fval.lit1_env_cb)
+  exhale acc(fval.lit1_env_cb, held57) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_cb, held57)
+  held58 := perm(value.ptr_Bool)
+  exhale acc(value.ptr_Bool, held58) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Bool, held58)
+  held59 := perm(value.ptr_Ref)
+  exhale acc(value.ptr_Ref, held59) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Ref, held59)
   held60 := perm(value.ReadOnlyTree_tree)
   exhale acc(value.ReadOnlyTree_tree, held60) // opaque call: only private locals keep their facts
   inhale acc(value.ReadOnlyTree_tree, held60)
   held61 := perm(value.ReadOnlyTree_makeEntrySafeFn)
   exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held61) // opaque call: only private locals keep their facts
   inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held61)
-  held62 := perm(fval.lit1_env_roTree)
-  exhale acc(fval.lit1_env_roTree, held62) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit1_env_roTree, held62)
-  held63 := perm(tmp52.ReadOnlyTree_tree)
-  exhale acc(tmp52.ReadOnlyTree_tree, held63) // opaque call: only private locals keep their facts
-  inhale acc(tmp52.ReadOnlyTree_tree, held63)
-  held64 := perm(tmp52.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(tmp52.ReadOnlyTree_makeEntrySafeFn, held64) // opaque call: only private locals keep their facts
-  inhale acc(tmp52.ReadOnlyTree_makeEntrySafeFn, held64)
+  held62 := perm(value.ptr_Int)
+  exhale acc(value.ptr_Int, held62) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Int, held62)
+  held63 := perm(value.ptr_Str)
+  exhale acc(value.ptr_Str, held63) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Str, held63)
+  held64 := perm(value.ReadOnlyTree_tree)
+  exhale acc(value.ReadOnlyTree_tree, held64) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_tree, held64)
+  held65 := perm(value.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held65) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held65)
+  held66 := perm(fval.lit1_env_roTree)
+  exhale acc(fval.lit1_env_roTree, held66) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit1_env_roTree, held66)
+  held67 := perm(tmp56.ReadOnlyTree_tree)
+  exhale acc(tmp56.ReadOnlyTree_tree, held67) // opaque call: only private locals keep their facts
+  inhale acc(tmp56.ReadOnlyTree_tree, held67)
+  held68 := perm(tmp56.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(tmp56.ReadOnlyTree_makeEntrySafeFn, held68) // opaque call: only private locals keep their facts
+  inhale acc(tmp56.ReadOnlyTree_makeEntrySafeFn, held68)
   label opq_w5
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w5](perm(Tree(opq_q0))))
   label opq_w6
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w6](perm(ClosureEnv(opq_q0))))
-  tmp66 := fval.lit1_env_cb
-  tmp65 := SafeIterCb_call(tmp66, key, tmp50)
+  tmp70 := fval.lit1_env_cb
+  tmp80 := perm(ClosureEnv(fval)) == none && perm(fval.lit1_env_cb) >= 1/2
+  if (tmp80) {
+    fold ClosureEnv(fval)
+  }
+  tmp81 := perm(ClosureEnv(fval)) > none
+  if (tmp81) {
+    exhale ClosureEnv(fval)
+  }
+  tmp82 := perm(fval.lit1_env_roTree)
+  exhale acc(fval.lit1_env_roTree, tmp82) // roTree's address left the frame: a re-entry may write it
+  tmp69 := SafeIterCb_call(tmp70, key, tmp54)
+  inhale acc(fval.lit1_env_roTree, tmp82)
+  held83 := perm(fval.lit1_env_roTree.ReadOnlyTree_tree)
+  exhale acc(fval.lit1_env_roTree.ReadOnlyTree_tree, held83) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit1_env_roTree.ReadOnlyTree_tree, held83)
+  held84 := perm(fval.lit1_env_roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(fval.lit1_env_roTree.ReadOnlyTree_makeEntrySafeFn, held84) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit1_env_roTree.ReadOnlyTree_makeEntrySafeFn, held84)
+  if (tmp81) {
+    inhale ClosureEnv(fval)
+  }
+  if (tmp80) {
+    unfold ClosureEnv(fval)
+  }
   slot_reentry()
-  res0 := tmp65
+  label opq_f71
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, perm(hr0.ReadOnlyTree_makeEntrySafeFn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, old[opq_f71](perm(hr0.ReadOnlyTree_makeEntrySafeFn)))
+  label opq_f72
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, perm(hr0.ReadOnlyTree_tree)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, old[opq_f72](perm(hr0.ReadOnlyTree_tree)))
+  label opq_f73
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, perm(hr0.ReadOnlyTree_makeEntrySafeFn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, old[opq_f73](perm(hr0.ReadOnlyTree_makeEntrySafeFn)))
+  label opq_f74
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, perm(hr0.ReadOnlyTree_tree)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, old[opq_f74](perm(hr0.ReadOnlyTree_tree)))
+  res0 := tmp69
   label ret_end
   fold ClosureEnv(fval)
 }
 
 // a function literal, checked against LedgerReverseIterCb
-method lit2(fval: Ref, ctx70: Ref, ctx71: Seq[Int], ctx72: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
+method lit2(fval: Ref, ctx88: Ref, ctx89: Seq[Int], ctx90: Seq[Int], key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval) && closureTag(fval) == 2
-  requires acc(Tree(ctx70), wildcard)
-  requires (typeOf(value) == -10 && (bal(ctx70, key) == unboxInt(value)))
-  requires (ctx71 == Seq[Int]() || !strLt(key, ctx71)) && (ctx72 == Seq[Int]() || !strLt(ctx72, key))
+  requires acc(Tree(ctx88), wildcard)
+  requires (typeOf(value) == -10 && (bal(ctx88, key) == unboxInt(value)))
+  requires (ctx89 == Seq[Int]() || !strLt(key, ctx89)) && (ctx90 == Seq[Int]() || !strLt(ctx90, key))
   ensures  ClosureEnv(fval)
-  ensures acc(Tree(ctx70), wildcard)
-  ensures (typeOf(value) == -10 && (bal(ctx70, key) == unboxInt(value)))
+  ensures acc(Tree(ctx88), wildcard)
+  ensures (typeOf(value) == -10 && (bal(ctx88, key) == unboxInt(value)))
 {
-  var tmp73: Ref
-  var tmp74: Ref
-  var tmp75: Ref
-  var held76: Perm
-  var held77: Perm
-  var held78: Perm
-  var held79: Perm
-  var held80: Perm
-  var held81: Perm
-  var held82: Perm
-  var held83: Perm
-  var held84: Perm
-  var held85: Perm
-  var held86: Perm
-  var held87: Perm
-  var tmp88: Bool
-  var tmp89: Ref
-  unfold ClosureEnv(fval)
-  tmp74 := fval.lit2_env_roTree
-  tmp73 := ReadOnlyTree_getSafeValue(tmp74, value)
-  if (perm(fval.lit2_env_roTree) > none) {
-    tmp75 := fval.lit2_env_roTree
-  } else {
-    tmp75 := null
-  }
-  slot_reentry()
-  held76 := perm(fval.lit2_env_cb)
-  exhale acc(fval.lit2_env_cb, held76) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_cb, held76)
-  held77 := perm(value.ptr_Bool)
-  exhale acc(value.ptr_Bool, held77) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Bool, held77)
-  held78 := perm(value.ptr_Ref)
-  exhale acc(value.ptr_Ref, held78) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Ref, held78)
-  held79 := perm(value.ReadOnlyTree_tree)
-  exhale acc(value.ReadOnlyTree_tree, held79) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_tree, held79)
-  held80 := perm(value.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held80) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held80)
-  held81 := perm(value.ptr_Int)
-  exhale acc(value.ptr_Int, held81) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Int, held81)
-  held82 := perm(value.ptr_Str)
-  exhale acc(value.ptr_Str, held82) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Str, held82)
-  held83 := perm(value.ReadOnlyTree_tree)
-  exhale acc(value.ReadOnlyTree_tree, held83) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_tree, held83)
-  held84 := perm(value.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held84) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held84)
-  held85 := perm(fval.lit2_env_roTree)
-  exhale acc(fval.lit2_env_roTree, held85) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit2_env_roTree, held85)
-  held86 := perm(tmp75.ReadOnlyTree_tree)
-  exhale acc(tmp75.ReadOnlyTree_tree, held86) // opaque call: only private locals keep their facts
-  inhale acc(tmp75.ReadOnlyTree_tree, held86)
-  held87 := perm(tmp75.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(tmp75.ReadOnlyTree_makeEntrySafeFn, held87) // opaque call: only private locals keep their facts
-  inhale acc(tmp75.ReadOnlyTree_makeEntrySafeFn, held87)
-  label opq_w7
-  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w7](perm(Tree(opq_q0))))
-  label opq_w8
-  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
-  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
-  tmp89 := fval.lit2_env_cb
-  tmp88 := SafeIterCb_call(tmp89, key, tmp73)
-  slot_reentry()
-  res0 := tmp88
-  label ret_end
-  fold ClosureEnv(fval)
-}
-
-// a function literal, checked against LedgerIterCbOffset
-method lit3(fval: Ref, ctx93: Ref, ctx94: Int, ctx95: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
-  requires ClosureEnv(fval) && closureTag(fval) == 3
-  requires acc(Tree(ctx93), wildcard)
-  requires (typeOf(value) == -10 && (bal(ctx93, key) == unboxInt(value)))
-  requires (ctx94 < 0 ? 0 : ctx94) <= keyRank(ctx93, key) && keyRank(ctx93, key) < (ctx94 < 0 ? 0 : ctx94) + ctx95
-  ensures  ClosureEnv(fval)
-  ensures acc(Tree(ctx93), wildcard)
-  ensures (typeOf(value) == -10 && (bal(ctx93, key) == unboxInt(value)))
-{
-  var tmp96: Ref
-  var tmp97: Ref
-  var tmp98: Ref
+  var tmp91: Ref
+  var tmp92: Ref
+  var tmp112: Bool
+  var tmp113: Bool
+  var tmp114: Perm
+  var held115: Perm
+  var held116: Perm
+  var tmp93: Ref
+  var held94: Perm
+  var held95: Perm
+  var held96: Perm
+  var held97: Perm
+  var held98: Perm
   var held99: Perm
   var held100: Perm
   var held101: Perm
@@ -1075,154 +1083,434 @@ method lit3(fval: Ref, ctx93: Ref, ctx94: Int, ctx95: Int, key: Seq[Int], value:
   var held103: Perm
   var held104: Perm
   var held105: Perm
-  var held106: Perm
-  var held107: Perm
-  var held108: Perm
-  var held109: Perm
-  var held110: Perm
-  var tmp111: Bool
-  var tmp112: Ref
+  var tmp106: Bool
+  var tmp107: Ref
+  var tmp117: Bool
+  var tmp118: Bool
+  var tmp119: Perm
+  var held120: Perm
+  var held121: Perm
   unfold ClosureEnv(fval)
-  tmp97 := fval.lit3_env_roTree
-  tmp96 := ReadOnlyTree_getSafeValue(tmp97, value)
-  if (perm(fval.lit3_env_roTree) > none) {
-    tmp98 := fval.lit3_env_roTree
+  tmp92 := fval.lit2_env_roTree
+  tmp112 := perm(ClosureEnv(fval)) == none && perm(fval.lit2_env_cb) >= 1/2
+  if (tmp112) {
+    fold ClosureEnv(fval)
+  }
+  tmp113 := perm(ClosureEnv(fval)) > none
+  if (tmp113) {
+    exhale ClosureEnv(fval)
+  }
+  tmp114 := perm(fval.lit2_env_roTree)
+  exhale acc(fval.lit2_env_roTree, tmp114) // roTree's address left the frame: a re-entry may write it
+  tmp91 := ReadOnlyTree_getSafeValue(tmp92, value)
+  inhale acc(fval.lit2_env_roTree, tmp114)
+  held115 := perm(fval.lit2_env_roTree.ReadOnlyTree_tree)
+  exhale acc(fval.lit2_env_roTree.ReadOnlyTree_tree, held115) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit2_env_roTree.ReadOnlyTree_tree, held115)
+  held116 := perm(fval.lit2_env_roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(fval.lit2_env_roTree.ReadOnlyTree_makeEntrySafeFn, held116) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit2_env_roTree.ReadOnlyTree_makeEntrySafeFn, held116)
+  if (tmp113) {
+    inhale ClosureEnv(fval)
+  }
+  if (tmp112) {
+    unfold ClosureEnv(fval)
+  }
+  if (perm(fval.lit2_env_roTree) > none) {
+    tmp93 := fval.lit2_env_roTree
   } else {
-    tmp98 := null
+    tmp93 := null
   }
   slot_reentry()
-  held99 := perm(fval.lit3_env_cb)
-  exhale acc(fval.lit3_env_cb, held99) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit3_env_cb, held99)
-  held100 := perm(value.ptr_Bool)
-  exhale acc(value.ptr_Bool, held100) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Bool, held100)
-  held101 := perm(value.ptr_Ref)
-  exhale acc(value.ptr_Ref, held101) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Ref, held101)
-  held102 := perm(value.ReadOnlyTree_tree)
-  exhale acc(value.ReadOnlyTree_tree, held102) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_tree, held102)
-  held103 := perm(value.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held103) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held103)
-  held104 := perm(value.ptr_Int)
-  exhale acc(value.ptr_Int, held104) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Int, held104)
-  held105 := perm(value.ptr_Str)
-  exhale acc(value.ptr_Str, held105) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Str, held105)
-  held106 := perm(value.ReadOnlyTree_tree)
-  exhale acc(value.ReadOnlyTree_tree, held106) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_tree, held106)
-  held107 := perm(value.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held107) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held107)
-  held108 := perm(fval.lit3_env_roTree)
-  exhale acc(fval.lit3_env_roTree, held108) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit3_env_roTree, held108)
-  held109 := perm(tmp98.ReadOnlyTree_tree)
-  exhale acc(tmp98.ReadOnlyTree_tree, held109) // opaque call: only private locals keep their facts
-  inhale acc(tmp98.ReadOnlyTree_tree, held109)
-  held110 := perm(tmp98.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(tmp98.ReadOnlyTree_makeEntrySafeFn, held110) // opaque call: only private locals keep their facts
-  inhale acc(tmp98.ReadOnlyTree_makeEntrySafeFn, held110)
+  held94 := perm(fval.lit2_env_cb)
+  exhale acc(fval.lit2_env_cb, held94) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_cb, held94)
+  held95 := perm(value.ptr_Bool)
+  exhale acc(value.ptr_Bool, held95) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Bool, held95)
+  held96 := perm(value.ptr_Ref)
+  exhale acc(value.ptr_Ref, held96) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Ref, held96)
+  held97 := perm(value.ReadOnlyTree_tree)
+  exhale acc(value.ReadOnlyTree_tree, held97) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_tree, held97)
+  held98 := perm(value.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held98) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held98)
+  held99 := perm(value.ptr_Int)
+  exhale acc(value.ptr_Int, held99) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Int, held99)
+  held100 := perm(value.ptr_Str)
+  exhale acc(value.ptr_Str, held100) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Str, held100)
+  held101 := perm(value.ReadOnlyTree_tree)
+  exhale acc(value.ReadOnlyTree_tree, held101) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_tree, held101)
+  held102 := perm(value.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held102) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held102)
+  held103 := perm(fval.lit2_env_roTree)
+  exhale acc(fval.lit2_env_roTree, held103) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit2_env_roTree, held103)
+  held104 := perm(tmp93.ReadOnlyTree_tree)
+  exhale acc(tmp93.ReadOnlyTree_tree, held104) // opaque call: only private locals keep their facts
+  inhale acc(tmp93.ReadOnlyTree_tree, held104)
+  held105 := perm(tmp93.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(tmp93.ReadOnlyTree_makeEntrySafeFn, held105) // opaque call: only private locals keep their facts
+  inhale acc(tmp93.ReadOnlyTree_makeEntrySafeFn, held105)
+  label opq_w7
+  exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w7](perm(Tree(opq_q0))))
+  label opq_w8
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w8](perm(ClosureEnv(opq_q0))))
+  tmp107 := fval.lit2_env_cb
+  tmp117 := perm(ClosureEnv(fval)) == none && perm(fval.lit2_env_cb) >= 1/2
+  if (tmp117) {
+    fold ClosureEnv(fval)
+  }
+  tmp118 := perm(ClosureEnv(fval)) > none
+  if (tmp118) {
+    exhale ClosureEnv(fval)
+  }
+  tmp119 := perm(fval.lit2_env_roTree)
+  exhale acc(fval.lit2_env_roTree, tmp119) // roTree's address left the frame: a re-entry may write it
+  tmp106 := SafeIterCb_call(tmp107, key, tmp91)
+  inhale acc(fval.lit2_env_roTree, tmp119)
+  held120 := perm(fval.lit2_env_roTree.ReadOnlyTree_tree)
+  exhale acc(fval.lit2_env_roTree.ReadOnlyTree_tree, held120) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit2_env_roTree.ReadOnlyTree_tree, held120)
+  held121 := perm(fval.lit2_env_roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(fval.lit2_env_roTree.ReadOnlyTree_makeEntrySafeFn, held121) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit2_env_roTree.ReadOnlyTree_makeEntrySafeFn, held121)
+  if (tmp118) {
+    inhale ClosureEnv(fval)
+  }
+  if (tmp117) {
+    unfold ClosureEnv(fval)
+  }
+  slot_reentry()
+  label opq_f108
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, perm(hr0.ReadOnlyTree_makeEntrySafeFn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, old[opq_f108](perm(hr0.ReadOnlyTree_makeEntrySafeFn)))
+  label opq_f109
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, perm(hr0.ReadOnlyTree_tree)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, old[opq_f109](perm(hr0.ReadOnlyTree_tree)))
+  label opq_f110
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, perm(hr0.ReadOnlyTree_makeEntrySafeFn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, old[opq_f110](perm(hr0.ReadOnlyTree_makeEntrySafeFn)))
+  label opq_f111
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, perm(hr0.ReadOnlyTree_tree)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, old[opq_f111](perm(hr0.ReadOnlyTree_tree)))
+  res0 := tmp106
+  label ret_end
+  fold ClosureEnv(fval)
+}
+
+// a function literal, checked against LedgerIterCbOffset
+method lit3(fval: Ref, ctx125: Ref, ctx126: Int, ctx127: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
+  requires ClosureEnv(fval) && closureTag(fval) == 3
+  requires acc(Tree(ctx125), wildcard)
+  requires (typeOf(value) == -10 && (bal(ctx125, key) == unboxInt(value)))
+  requires (ctx126 < 0 ? 0 : ctx126) <= keyRank(ctx125, key) && keyRank(ctx125, key) < (ctx126 < 0 ? 0 : ctx126) + ctx127
+  ensures  ClosureEnv(fval)
+  ensures acc(Tree(ctx125), wildcard)
+  ensures (typeOf(value) == -10 && (bal(ctx125, key) == unboxInt(value)))
+{
+  var tmp128: Ref
+  var tmp129: Ref
+  var tmp149: Bool
+  var tmp150: Bool
+  var tmp151: Perm
+  var held152: Perm
+  var held153: Perm
+  var tmp130: Ref
+  var held131: Perm
+  var held132: Perm
+  var held133: Perm
+  var held134: Perm
+  var held135: Perm
+  var held136: Perm
+  var held137: Perm
+  var held138: Perm
+  var held139: Perm
+  var held140: Perm
+  var held141: Perm
+  var held142: Perm
+  var tmp143: Bool
+  var tmp144: Ref
+  var tmp154: Bool
+  var tmp155: Bool
+  var tmp156: Perm
+  var held157: Perm
+  var held158: Perm
+  unfold ClosureEnv(fval)
+  tmp129 := fval.lit3_env_roTree
+  tmp149 := perm(ClosureEnv(fval)) == none && perm(fval.lit3_env_cb) >= 1/2
+  if (tmp149) {
+    fold ClosureEnv(fval)
+  }
+  tmp150 := perm(ClosureEnv(fval)) > none
+  if (tmp150) {
+    exhale ClosureEnv(fval)
+  }
+  tmp151 := perm(fval.lit3_env_roTree)
+  exhale acc(fval.lit3_env_roTree, tmp151) // roTree's address left the frame: a re-entry may write it
+  tmp128 := ReadOnlyTree_getSafeValue(tmp129, value)
+  inhale acc(fval.lit3_env_roTree, tmp151)
+  held152 := perm(fval.lit3_env_roTree.ReadOnlyTree_tree)
+  exhale acc(fval.lit3_env_roTree.ReadOnlyTree_tree, held152) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit3_env_roTree.ReadOnlyTree_tree, held152)
+  held153 := perm(fval.lit3_env_roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(fval.lit3_env_roTree.ReadOnlyTree_makeEntrySafeFn, held153) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit3_env_roTree.ReadOnlyTree_makeEntrySafeFn, held153)
+  if (tmp150) {
+    inhale ClosureEnv(fval)
+  }
+  if (tmp149) {
+    unfold ClosureEnv(fval)
+  }
+  if (perm(fval.lit3_env_roTree) > none) {
+    tmp130 := fval.lit3_env_roTree
+  } else {
+    tmp130 := null
+  }
+  slot_reentry()
+  held131 := perm(fval.lit3_env_cb)
+  exhale acc(fval.lit3_env_cb, held131) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit3_env_cb, held131)
+  held132 := perm(value.ptr_Bool)
+  exhale acc(value.ptr_Bool, held132) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Bool, held132)
+  held133 := perm(value.ptr_Ref)
+  exhale acc(value.ptr_Ref, held133) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Ref, held133)
+  held134 := perm(value.ReadOnlyTree_tree)
+  exhale acc(value.ReadOnlyTree_tree, held134) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_tree, held134)
+  held135 := perm(value.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held135) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held135)
+  held136 := perm(value.ptr_Int)
+  exhale acc(value.ptr_Int, held136) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Int, held136)
+  held137 := perm(value.ptr_Str)
+  exhale acc(value.ptr_Str, held137) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Str, held137)
+  held138 := perm(value.ReadOnlyTree_tree)
+  exhale acc(value.ReadOnlyTree_tree, held138) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_tree, held138)
+  held139 := perm(value.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held139) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held139)
+  held140 := perm(fval.lit3_env_roTree)
+  exhale acc(fval.lit3_env_roTree, held140) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit3_env_roTree, held140)
+  held141 := perm(tmp130.ReadOnlyTree_tree)
+  exhale acc(tmp130.ReadOnlyTree_tree, held141) // opaque call: only private locals keep their facts
+  inhale acc(tmp130.ReadOnlyTree_tree, held141)
+  held142 := perm(tmp130.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(tmp130.ReadOnlyTree_makeEntrySafeFn, held142) // opaque call: only private locals keep their facts
+  inhale acc(tmp130.ReadOnlyTree_makeEntrySafeFn, held142)
   label opq_w9
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w9](perm(Tree(opq_q0))))
   label opq_w10
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w10](perm(ClosureEnv(opq_q0))))
-  tmp112 := fval.lit3_env_cb
-  tmp111 := SafeIterCb_call(tmp112, key, tmp96)
+  tmp144 := fval.lit3_env_cb
+  tmp154 := perm(ClosureEnv(fval)) == none && perm(fval.lit3_env_cb) >= 1/2
+  if (tmp154) {
+    fold ClosureEnv(fval)
+  }
+  tmp155 := perm(ClosureEnv(fval)) > none
+  if (tmp155) {
+    exhale ClosureEnv(fval)
+  }
+  tmp156 := perm(fval.lit3_env_roTree)
+  exhale acc(fval.lit3_env_roTree, tmp156) // roTree's address left the frame: a re-entry may write it
+  tmp143 := SafeIterCb_call(tmp144, key, tmp128)
+  inhale acc(fval.lit3_env_roTree, tmp156)
+  held157 := perm(fval.lit3_env_roTree.ReadOnlyTree_tree)
+  exhale acc(fval.lit3_env_roTree.ReadOnlyTree_tree, held157) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit3_env_roTree.ReadOnlyTree_tree, held157)
+  held158 := perm(fval.lit3_env_roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(fval.lit3_env_roTree.ReadOnlyTree_makeEntrySafeFn, held158) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit3_env_roTree.ReadOnlyTree_makeEntrySafeFn, held158)
+  if (tmp155) {
+    inhale ClosureEnv(fval)
+  }
+  if (tmp154) {
+    unfold ClosureEnv(fval)
+  }
   slot_reentry()
-  res0 := tmp111
+  label opq_f145
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, perm(hr0.ReadOnlyTree_makeEntrySafeFn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, old[opq_f145](perm(hr0.ReadOnlyTree_makeEntrySafeFn)))
+  label opq_f146
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, perm(hr0.ReadOnlyTree_tree)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, old[opq_f146](perm(hr0.ReadOnlyTree_tree)))
+  label opq_f147
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, perm(hr0.ReadOnlyTree_makeEntrySafeFn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, old[opq_f147](perm(hr0.ReadOnlyTree_makeEntrySafeFn)))
+  label opq_f148
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, perm(hr0.ReadOnlyTree_tree)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, old[opq_f148](perm(hr0.ReadOnlyTree_tree)))
+  res0 := tmp143
   label ret_end
   fold ClosureEnv(fval)
 }
 
 // a function literal, checked against LedgerReverseIterCbOffset
-method lit4(fval: Ref, ctx116: Ref, ctx117: Int, ctx118: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
+method lit4(fval: Ref, ctx162: Ref, ctx163: Int, ctx164: Int, key: Seq[Int], value: Ref) returns (res0: Bool)
   requires ClosureEnv(fval) && closureTag(fval) == 4
-  requires acc(Tree(ctx116), wildcard)
-  requires (typeOf(value) == -10 && (bal(ctx116, key) == unboxInt(value)))
-  requires (ctx117 < 0 ? 0 : ctx117) <= keyCount(ctx116) - 1 - keyRank(ctx116, key) && keyCount(ctx116) - 1 - keyRank(ctx116, key) < (ctx117 < 0 ? 0 : ctx117) + ctx118
+  requires acc(Tree(ctx162), wildcard)
+  requires (typeOf(value) == -10 && (bal(ctx162, key) == unboxInt(value)))
+  requires (ctx163 < 0 ? 0 : ctx163) <= keyCount(ctx162) - 1 - keyRank(ctx162, key) && keyCount(ctx162) - 1 - keyRank(ctx162, key) < (ctx163 < 0 ? 0 : ctx163) + ctx164
   ensures  ClosureEnv(fval)
-  ensures acc(Tree(ctx116), wildcard)
-  ensures (typeOf(value) == -10 && (bal(ctx116, key) == unboxInt(value)))
+  ensures acc(Tree(ctx162), wildcard)
+  ensures (typeOf(value) == -10 && (bal(ctx162, key) == unboxInt(value)))
 {
-  var tmp119: Ref
-  var tmp120: Ref
-  var tmp121: Ref
-  var held122: Perm
-  var held123: Perm
-  var held124: Perm
-  var held125: Perm
-  var held126: Perm
-  var held127: Perm
-  var held128: Perm
-  var held129: Perm
-  var held130: Perm
-  var held131: Perm
-  var held132: Perm
-  var held133: Perm
-  var tmp134: Bool
-  var tmp135: Ref
+  var tmp165: Ref
+  var tmp166: Ref
+  var tmp186: Bool
+  var tmp187: Bool
+  var tmp188: Perm
+  var held189: Perm
+  var held190: Perm
+  var tmp167: Ref
+  var held168: Perm
+  var held169: Perm
+  var held170: Perm
+  var held171: Perm
+  var held172: Perm
+  var held173: Perm
+  var held174: Perm
+  var held175: Perm
+  var held176: Perm
+  var held177: Perm
+  var held178: Perm
+  var held179: Perm
+  var tmp180: Bool
+  var tmp181: Ref
+  var tmp191: Bool
+  var tmp192: Bool
+  var tmp193: Perm
+  var held194: Perm
+  var held195: Perm
   unfold ClosureEnv(fval)
-  tmp120 := fval.lit4_env_roTree
-  tmp119 := ReadOnlyTree_getSafeValue(tmp120, value)
+  tmp166 := fval.lit4_env_roTree
+  tmp186 := perm(ClosureEnv(fval)) == none && perm(fval.lit4_env_cb) >= 1/2
+  if (tmp186) {
+    fold ClosureEnv(fval)
+  }
+  tmp187 := perm(ClosureEnv(fval)) > none
+  if (tmp187) {
+    exhale ClosureEnv(fval)
+  }
+  tmp188 := perm(fval.lit4_env_roTree)
+  exhale acc(fval.lit4_env_roTree, tmp188) // roTree's address left the frame: a re-entry may write it
+  tmp165 := ReadOnlyTree_getSafeValue(tmp166, value)
+  inhale acc(fval.lit4_env_roTree, tmp188)
+  held189 := perm(fval.lit4_env_roTree.ReadOnlyTree_tree)
+  exhale acc(fval.lit4_env_roTree.ReadOnlyTree_tree, held189) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit4_env_roTree.ReadOnlyTree_tree, held189)
+  held190 := perm(fval.lit4_env_roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(fval.lit4_env_roTree.ReadOnlyTree_makeEntrySafeFn, held190) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit4_env_roTree.ReadOnlyTree_makeEntrySafeFn, held190)
+  if (tmp187) {
+    inhale ClosureEnv(fval)
+  }
+  if (tmp186) {
+    unfold ClosureEnv(fval)
+  }
   if (perm(fval.lit4_env_roTree) > none) {
-    tmp121 := fval.lit4_env_roTree
+    tmp167 := fval.lit4_env_roTree
   } else {
-    tmp121 := null
+    tmp167 := null
   }
   slot_reentry()
-  held122 := perm(fval.lit4_env_cb)
-  exhale acc(fval.lit4_env_cb, held122) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit4_env_cb, held122)
-  held123 := perm(value.ptr_Bool)
-  exhale acc(value.ptr_Bool, held123) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Bool, held123)
-  held124 := perm(value.ptr_Ref)
-  exhale acc(value.ptr_Ref, held124) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Ref, held124)
-  held125 := perm(value.ReadOnlyTree_tree)
-  exhale acc(value.ReadOnlyTree_tree, held125) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_tree, held125)
-  held126 := perm(value.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held126) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held126)
-  held127 := perm(value.ptr_Int)
-  exhale acc(value.ptr_Int, held127) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Int, held127)
-  held128 := perm(value.ptr_Str)
-  exhale acc(value.ptr_Str, held128) // opaque call: only private locals keep their facts
-  inhale acc(value.ptr_Str, held128)
-  held129 := perm(value.ReadOnlyTree_tree)
-  exhale acc(value.ReadOnlyTree_tree, held129) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_tree, held129)
-  held130 := perm(value.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held130) // opaque call: only private locals keep their facts
-  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held130)
-  held131 := perm(fval.lit4_env_roTree)
-  exhale acc(fval.lit4_env_roTree, held131) // opaque call: only private locals keep their facts
-  inhale acc(fval.lit4_env_roTree, held131)
-  held132 := perm(tmp121.ReadOnlyTree_tree)
-  exhale acc(tmp121.ReadOnlyTree_tree, held132) // opaque call: only private locals keep their facts
-  inhale acc(tmp121.ReadOnlyTree_tree, held132)
-  held133 := perm(tmp121.ReadOnlyTree_makeEntrySafeFn)
-  exhale acc(tmp121.ReadOnlyTree_makeEntrySafeFn, held133) // opaque call: only private locals keep their facts
-  inhale acc(tmp121.ReadOnlyTree_makeEntrySafeFn, held133)
+  held168 := perm(fval.lit4_env_cb)
+  exhale acc(fval.lit4_env_cb, held168) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit4_env_cb, held168)
+  held169 := perm(value.ptr_Bool)
+  exhale acc(value.ptr_Bool, held169) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Bool, held169)
+  held170 := perm(value.ptr_Ref)
+  exhale acc(value.ptr_Ref, held170) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Ref, held170)
+  held171 := perm(value.ReadOnlyTree_tree)
+  exhale acc(value.ReadOnlyTree_tree, held171) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_tree, held171)
+  held172 := perm(value.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held172) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held172)
+  held173 := perm(value.ptr_Int)
+  exhale acc(value.ptr_Int, held173) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Int, held173)
+  held174 := perm(value.ptr_Str)
+  exhale acc(value.ptr_Str, held174) // opaque call: only private locals keep their facts
+  inhale acc(value.ptr_Str, held174)
+  held175 := perm(value.ReadOnlyTree_tree)
+  exhale acc(value.ReadOnlyTree_tree, held175) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_tree, held175)
+  held176 := perm(value.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(value.ReadOnlyTree_makeEntrySafeFn, held176) // opaque call: only private locals keep their facts
+  inhale acc(value.ReadOnlyTree_makeEntrySafeFn, held176)
+  held177 := perm(fval.lit4_env_roTree)
+  exhale acc(fval.lit4_env_roTree, held177) // opaque call: only private locals keep their facts
+  inhale acc(fval.lit4_env_roTree, held177)
+  held178 := perm(tmp167.ReadOnlyTree_tree)
+  exhale acc(tmp167.ReadOnlyTree_tree, held178) // opaque call: only private locals keep their facts
+  inhale acc(tmp167.ReadOnlyTree_tree, held178)
+  held179 := perm(tmp167.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(tmp167.ReadOnlyTree_makeEntrySafeFn, held179) // opaque call: only private locals keep their facts
+  inhale acc(tmp167.ReadOnlyTree_makeEntrySafeFn, held179)
   label opq_w11
   exhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), perm(Tree(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { Tree(opq_q0) } acc(Tree(opq_q0), old[opq_w11](perm(Tree(opq_q0))))
   label opq_w12
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w12](perm(ClosureEnv(opq_q0))))
-  tmp135 := fval.lit4_env_cb
-  tmp134 := SafeIterCb_call(tmp135, key, tmp119)
+  tmp181 := fval.lit4_env_cb
+  tmp191 := perm(ClosureEnv(fval)) == none && perm(fval.lit4_env_cb) >= 1/2
+  if (tmp191) {
+    fold ClosureEnv(fval)
+  }
+  tmp192 := perm(ClosureEnv(fval)) > none
+  if (tmp192) {
+    exhale ClosureEnv(fval)
+  }
+  tmp193 := perm(fval.lit4_env_roTree)
+  exhale acc(fval.lit4_env_roTree, tmp193) // roTree's address left the frame: a re-entry may write it
+  tmp180 := SafeIterCb_call(tmp181, key, tmp165)
+  inhale acc(fval.lit4_env_roTree, tmp193)
+  held194 := perm(fval.lit4_env_roTree.ReadOnlyTree_tree)
+  exhale acc(fval.lit4_env_roTree.ReadOnlyTree_tree, held194) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit4_env_roTree.ReadOnlyTree_tree, held194)
+  held195 := perm(fval.lit4_env_roTree.ReadOnlyTree_makeEntrySafeFn)
+  exhale acc(fval.lit4_env_roTree.ReadOnlyTree_makeEntrySafeFn, held195) // an escaped receiver or address left the frame: a re-entry may write it
+  inhale acc(fval.lit4_env_roTree.ReadOnlyTree_makeEntrySafeFn, held195)
+  if (tmp192) {
+    inhale ClosureEnv(fval)
+  }
+  if (tmp191) {
+    unfold ClosureEnv(fval)
+  }
   slot_reentry()
-  res0 := tmp134
+  label opq_f182
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, perm(hr0.ReadOnlyTree_makeEntrySafeFn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, old[opq_f182](perm(hr0.ReadOnlyTree_makeEntrySafeFn)))
+  label opq_f183
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, perm(hr0.ReadOnlyTree_tree)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, old[opq_f183](perm(hr0.ReadOnlyTree_tree)))
+  label opq_f184
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, perm(hr0.ReadOnlyTree_makeEntrySafeFn)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_makeEntrySafeFn } acc(hr0.ReadOnlyTree_makeEntrySafeFn, old[opq_f184](perm(hr0.ReadOnlyTree_makeEntrySafeFn)))
+  label opq_f185
+  exhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, perm(hr0.ReadOnlyTree_tree)) // a call through an interface can re-enter and change this
+  inhale forall hr0: Ref :: { hr0.ReadOnlyTree_tree } acc(hr0.ReadOnlyTree_tree, old[opq_f185](perm(hr0.ReadOnlyTree_tree)))
+  res0 := tmp180
   label ret_end
   fold ClosureEnv(fval)
 }

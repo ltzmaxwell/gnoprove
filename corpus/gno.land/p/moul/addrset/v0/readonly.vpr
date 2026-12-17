@@ -552,10 +552,16 @@ method ReadonlySet_Size(r: ReadonlySet_v) returns (res0: Int)
   ensures acc(r.ReadonlySet_v_set.Set_tree, 1/2) && r.ReadonlySet_v_set.Set_tree == old(r.ReadonlySet_v_set.Set_tree)
 {
   var tmp6: Int
+  var held10: Perm
   var held7: Perm
   var held8: Perm
   var held9: Perm
   tmp6 := Set_Size(r.ReadonlySet_v_set)
+  held10 := (r.ReadonlySet_v_set != null ? perm(r.ReadonlySet_v_set.Set_tree) : none)
+  if (r.ReadonlySet_v_set != null) {
+    exhale acc(r.ReadonlySet_v_set.Set_tree, held10) // an escaped receiver or address left the frame: a re-entry may write it
+  }
+  if (r.ReadonlySet_v_set != null) { inhale acc(r.ReadonlySet_v_set.Set_tree, held10) }
   slot_reentry()
   held7 := (r.ReadonlySet_v_set != null ? perm(r.ReadonlySet_v_set.Set_tree) : none)
   if (r.ReadonlySet_v_set != null) {

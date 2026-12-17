@@ -343,6 +343,7 @@ method main(cur: Ref)
   var s: Ref
   var tmp1: Int
   var tmp2: Ref
+  var tmp9: Perm
   var held3: Perm
   var held4: Perm
   var tmp5: Int
@@ -362,7 +363,10 @@ method main(cur: Ref)
   assert frameOf(cur) == top2 // cross: r must be the topmost crossing frame's cur
   inhale frameOf(tmp2) == tmp1
   inhale framePrev(tmp1) == cur // cross: tmp2's previous realm is r
+  tmp9 := perm(s.S_Tag)
+  exhale acc(s.S_Tag, tmp9) // s's address left the frame: a re-entry may write it
   crossrealm_SetObject(tmp2, (s == null ? nilBox__pgno_X2Eland_X2Fp_X2Ftranslated_X2Fdeferfixmixed_X2ES() : s))
+  inhale acc(s.S_Tag, tmp9)
   slot_reentry()
   held3 := perm(s.S_Tag)
   exhale acc(s.S_Tag, held3) // a call with no contract can change this
