@@ -270,6 +270,9 @@ Measure before and after; revert anything that only moves the cause.
   strings (`testcache_test.go`), and a run past 5GB ends itself
   (`GNOPROVE_TEST_MEM_GB`; 0 turns that off). Before a full run, look for
   another: `pgrep -fl gnoprove.test`.
+- **Issue a certificate from a binary built in a plain clone.** In a worktree
+  nested under another checkout, Go stamps the OUTER checkout's commit, so the
+  certificate names code that did not write it. Check `gnoprove -version`.
 - **A document that names a commit is written after that commit is final.**
   Amending moves the SHA and orphans the reference.
 

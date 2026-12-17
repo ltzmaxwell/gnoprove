@@ -18,8 +18,8 @@
   },
   "prover": {
     "name": "gnoprove",
-    "version": "0.0.0-dev",
-    "commit": "unknown",
+    "version": "v0.6.3-0.20261217065942-5381cd1bd7b7",
+    "commit": "5381cd1bd7b7",
     "args": [
       "-excerpt=true"
     ]
@@ -38,7 +38,7 @@
   },
   "result": {
     "verdict": "PARTIAL",
-    "summary": "10 of 10 functions proved on 6 premises assumed that nothing checks, 22 premises assumed and tested on the VM by an oracle (check-premises.sh), 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc20/v0, not the package",
+    "summary": "10 of 10 functions proved on 6 premises assumed that nothing checks, 23 premises assumed and tested on the VM by an oracle (check-premises.sh), 1 read assumed to be a function, 4 callback contracts bound; vacuity PASS/PASS; an excerpt of gno.land/p/nt/grc20/v0, not the package",
     "proved": [
       "(*PrivateLedger).Approve",
       "(*PrivateLedger).Burn",
@@ -80,6 +80,7 @@
       "avl_Tree_Set_g",
       "avl_Tree_Size",
       "bal",
+      "errors_New",
       "gno0p9_address_String",
       "overflow_Add64p",
       "overflow_Sub64p",
@@ -115,8 +116,10 @@
       "avl_Tree_ReverseIterateByOffset: no body, so nothing checks it terminates (an assumed or external stub)",
       "avl_Tree_Set_g: no body, so nothing checks it terminates (an assumed or external stub)",
       "avl_Tree_Size: no body, so nothing checks it terminates (an assumed or external stub)",
+      "errors_New: no body, so nothing checks it terminates (an assumed or external stub)",
       "gnoQuo: terminates (not recursive, no measure needed)",
       "gnoRem: terminates (not recursive, no measure needed)",
+      "inI64: terminates (not recursive, no measure needed)",
       "overflow_Add64p: no body, so nothing checks it terminates (an assumed or external stub)",
       "overflow_Sub64p: no body, so nothing checks it terminates (an assumed or external stub)",
       "strEmpty: (no measure: terminates in one step)",
@@ -126,15 +129,41 @@
       "strLtTotalF: |a|",
       "strLtTrans: |a|",
       "strLtTransF: |a|",
+      "typeInvZero_PrivateLedger: NO TERMINATION PROOF (no decreases clause; proved only if it returns)",
       "wrapI64: terminates (not recursive, no measure needed)",
-      "17 bodiless functions (uninterpreted, nothing runs)"
+      "16 bodiless functions (uninterpreted, nothing runs)"
     ],
     "invariants": [
       "PrivateLedger(led): led.totalSupply == sum(led.balances) -- over each PrivateLedger an exported entry receives or returns; not over an object held in a tree, shared with another realm, or orphaned",
       "PrivateLedger(led): forall k string :: {bal(led.balances, k)} bal(led.balances, k) \u003c= led.totalSupply -- over each PrivateLedger an exported entry receives or returns; not over an object held in a tree, shared with another realm, or orphaned",
       "PrivateLedger(led): forall k string :: {bal(led.balances, k)} bal(led.balances, k) \u003e= 0 -- over each PrivateLedger an exported entry receives or returns; not over an object held in a tree, shared with another realm, or orphaned"
     ],
-    "requires": [],
+    "requires": [
+      {
+        "func": "(*PrivateLedger).Approve",
+        "clause": "led != nil"
+      },
+      {
+        "func": "(*PrivateLedger).Burn",
+        "clause": "led != nil"
+      },
+      {
+        "func": "(*PrivateLedger).Mint",
+        "clause": "led != nil"
+      },
+      {
+        "func": "(*PrivateLedger).SpendAllowance",
+        "clause": "led != nil"
+      },
+      {
+        "func": "(*PrivateLedger).Transfer",
+        "clause": "led != nil"
+      },
+      {
+        "func": "(*PrivateLedger).TransferFrom",
+        "clause": "led != nil"
+      }
+    ],
     "nopanic": [],
     "callbacks": [
       "cb is LedgerIterCb(t, start, end)",
