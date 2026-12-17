@@ -2444,8 +2444,8 @@ func (t *translator) findInitEscapes(files []*gnolang.FileNode, srcs [][]string,
 					g := ""
 					switch x := n.(type) {
 					case *gnolang.FuncLitExpr:
-						if len(t.invariants) > 0 {
-							t.errorf(x.GetSpan(), "a function literal in a package-level variable initializer is unsupported under a package invariant: lift it into a named function or assign it in init()")
+						if len(t.invariants) > 0 || len(t.entryRules) > 0 || len(t.tinv.invs) > 0 {
+							t.errorf(x.GetSpan(), "a function literal in a package-level variable initializer is unsupported under a package invariant or rule: lift it into a named function or assign it in init()")
 							return n, gnolang.TRANS_SKIP
 						}
 					case *gnolang.NameExpr:
@@ -2464,7 +2464,7 @@ func (t *translator) findInitEscapes(files []*gnolang.FileNode, srcs [][]string,
 						return n, gnolang.TRANS_CONTINUE
 					}
 					for _, a := range ns {
-						if _, call := a.(*gnolang.CallExpr); call && len(t.invariants) > 0 {
+						if _, call := a.(*gnolang.CallExpr); call && (len(t.invariants) > 0 || len(t.entryRules) > 0 || len(t.tinv.invs) > 0) {
 							t.errorf(n.(gnolang.Expr).GetSpan(), "passing %s to a call in a package-level initializer is unsupported: "+
 								"the package invariant is not yet established, and the callee may call it", g)
 							return n, gnolang.TRANS_CONTINUE

@@ -1517,14 +1517,51 @@ type invSlot struct {
 	ptr, out       bool
 }
 
+// invTypeOf resolves typ (through Go type aliases and one optional pointer) to
+// a local type name in invTypes, reporting whether it was a pointer.
+func (t *translator) invTypeOf(typ types.Type, invTypes map[string]bool) (base string, ptr bool, ok bool) {
+	if typ == nil {
+		return "", false, false
+	}
+	u := types.Unalias(typ)
+	if p, isPtr := u.(*types.Pointer); isPtr {
+		ptr = true
+		u = types.Unalias(p.Elem())
+	}
+	if n, isNamed := u.(*types.Named); isNamed && n.Obj() != nil {
+		if t.ti == nil || t.ti.pkg == nil || n.Obj().Pkg() == nil || n.Obj().Pkg() == t.ti.pkg {
+			if invTypes[n.Obj().Name()] {
+				return n.Obj().Name(), ptr, true
+			}
+		}
+	}
+	return "", false, false
+}
+
 // invSlots lists fd's slots of the given invariant types.
 func (t *translator) invSlots(fd *gnolang.FuncDecl, invTypes map[string]bool) []invSlot {
 	var out []invSlot
-	add := func(name, ts string, result bool, i int) {
-		variadic := strings.HasPrefix(ts, "...")
-		ts = strings.TrimPrefix(ts, "...")
-		base, ptr := strings.TrimPrefix(ts, "*"), strings.HasPrefix(ts, "*")
-		if !invTypes[base] {
+	add := func(name, ts string, goTyp types.Type, variadic, result bool, i int) {
+		if strings.HasPrefix(ts, "...") {
+			variadic = true
+			ts = strings.TrimPrefix(ts, "...")
+		}
+		var base string
+		var ptr, matched bool
+		if goTyp != nil {
+			checkTyp := goTyp
+			if variadic {
+				if sl, isSl := types.Unalias(checkTyp).(*types.Slice); isSl {
+					checkTyp = sl.Elem()
+				}
+			}
+			base, ptr, matched = t.invTypeOf(checkTyp, invTypes)
+		}
+		if !matched {
+			base, ptr = strings.TrimPrefix(ts, "*"), strings.HasPrefix(ts, "*")
+			matched = invTypes[base]
+		}
+		if !matched {
 			return
 		}
 		s := invSlot{name: name, typ: base, ptr: ptr, out: result}
@@ -1538,19 +1575,35 @@ func (t *translator) invSlots(fd *gnolang.FuncDecl, invTypes map[string]bool) []
 		}
 		out = append(out, s)
 	}
-	if fd.IsMethod {
-		add(string(fd.Recv.Name), gnoTypeString(fd.Recv.Type), false, 0)
-	}
 	sig := t.signatureOf(fd)
+	if fd.IsMethod {
+		var recvTyp types.Type
+		if sig != nil && sig.Recv() != nil {
+			recvTyp = sig.Recv().Type()
+		}
+		add(string(fd.Recv.Name), gnoTypeString(fd.Recv.Type), recvTyp, false, false, 0)
+	}
 	for i, p := range fd.Type.Params {
 		ts := gnoTypeString(p.Type)
-		if sig != nil && sig.Variadic() && i == len(fd.Type.Params)-1 && !strings.HasPrefix(ts, "...") {
-			ts = "..." + strings.TrimPrefix(ts, "[]")
+		variadic := strings.HasPrefix(ts, "...")
+		if sig != nil && sig.Variadic() && i == len(fd.Type.Params)-1 {
+			variadic = true
+			if !strings.HasPrefix(ts, "...") {
+				ts = "..." + strings.TrimPrefix(ts, "[]")
+			}
 		}
-		add(string(p.Name), ts, false, 0)
+		var paramTyp types.Type
+		if sig != nil && i < sig.Params().Len() {
+			paramTyp = sig.Params().At(i).Type()
+		}
+		add(string(p.Name), ts, paramTyp, variadic, false, 0)
 	}
 	for i, r := range fd.Type.Results {
-		add(string(r.Name), gnoTypeString(r.Type), true, i)
+		var resTyp types.Type
+		if sig != nil && i < sig.Results().Len() {
+			resTyp = sig.Results().At(i).Type()
+		}
+		add(string(r.Name), gnoTypeString(r.Type), resTyp, false, true, i)
 	}
 	return out
 }
@@ -1593,8 +1646,16 @@ func (t *translator) findTreeWrites(files []*gnolang.FileNode, srcs [][]string, 
 			t.markObjectWrites(fd, name)
 			t.noteBound(fd, name)
 			t.tinv.fdOf[name] = fd
-			if fd.IsMethod && invTypes[strings.TrimPrefix(gnoTypeString(fd.Recv.Type), "*")] {
-				t.tinv.recvOf[name] = string(fd.Recv.Name)
+			if fd.IsMethod {
+				recvMatched := invTypes[strings.TrimPrefix(gnoTypeString(fd.Recv.Type), "*")]
+				if !recvMatched {
+					if sig := t.signatureOf(fd); sig != nil && sig.Recv() != nil {
+						_, _, recvMatched = t.invTypeOf(sig.Recv().Type(), invTypes)
+					}
+				}
+				if recvMatched {
+					t.tinv.recvOf[name] = string(fd.Recv.Name)
+				}
 			}
 			for _, s := range t.invSlots(fd, invTypes) {
 				if !s.out && s.bad == "" {
@@ -2741,18 +2802,58 @@ func (t *translator) pkgVarConstInit(name string, files []*gnolang.FileNode) str
 	return ""
 }
 
+// markExternallyConstructible records any local named struct type that an
+// external package can zero-construct through an exported alias or exported
+// value/array field of an exported struct.
+func markExternallyConstructible(typ types.Type, pkg *types.Package, out map[string]bool, seen map[types.Type]bool) {
+	if typ == nil || pkg == nil {
+		return
+	}
+	u := types.Unalias(typ)
+	if seen[u] {
+		return
+	}
+	seen[u] = true
+	if n, ok := u.(*types.Named); ok && n.Obj() != nil && n.Obj().Pkg() == pkg {
+		out[n.Obj().Name()] = true
+	}
+	switch uu := u.Underlying().(type) {
+	case *types.Struct:
+		for i := 0; i < uu.NumFields(); i++ {
+			f := uu.Field(i)
+			if f.Exported() {
+				markExternallyConstructible(f.Type(), pkg, out, seen)
+			}
+		}
+	case *types.Array:
+		markExternallyConstructible(uu.Elem(), pkg, out, seen)
+	}
+}
+
 // emitExportedTypeInvZeroChecks emits a synthetic Viper method
-// `typeInvZero_<T>()` for every exported struct T that carries placed type
-// invariants. Because external callers in Go/Gno can construct `&T{}` or
-// `var x T` directly without calling any constructor in this package, the
-// zero value of T must satisfy every type invariant on T.
+// `typeInvZero_<T>()` for every externally constructible struct T (exported
+// directly, re-exported via an exported type alias, or held in an exported
+// value/array field of an exported struct) that carries placed type invariants.
+// Because external callers in Go/Gno can construct `&T{}` or `var x T` directly
+// without calling any constructor in this package, the zero value of T must
+// satisfy every type invariant on T.
 func (t *translator) emitExportedTypeInvZeroChecks(files []*gnolang.FileNode) string {
 	if len(t.tinv.invs) == 0 || t.ti == nil || t.ti.pkg == nil {
 		return ""
 	}
+	extConstructible := map[string]bool{}
+	sc := t.ti.pkg.Scope()
+	for _, name := range sc.Names() {
+		if !token.IsExported(name) {
+			continue
+		}
+		if tn, ok := sc.Lookup(name).(*types.TypeName); ok {
+			markExternallyConstructible(tn.Type(), t.ti.pkg, extConstructible, map[types.Type]bool{})
+		}
+	}
 	byType := map[string][]typeInv{}
 	for _, inv := range t.tinv.invs {
-		if !inv.placed || !token.IsExported(inv.typ) {
+		if !inv.placed || (!token.IsExported(inv.typ) && !extConstructible[inv.typ]) {
 			continue
 		}
 		byType[inv.typ] = append(byType[inv.typ], inv)

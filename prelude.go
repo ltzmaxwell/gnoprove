@@ -888,7 +888,10 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 	// variable its body reads or writes, with the same shares. Emit these before
 	// entry rules so postconditions calling pure helpers over globals are framed.
 	lit = append(lit, t.globalClauses(name)...)
-	if (escaping || crossing) && len(t.entryRules) > 0 {
+	// Any escaping closure (even one matching a callback contract `h is Hook`)
+	// may be stored and invoked later as an external entry point, so it must
+	// still obey package-level // @ rule checks.
+	if (t.litEsc[x] != "" || crossing) && len(t.entryRules) > 0 {
 		var litCallees []string
 		litMut := t.stmtsMutateGlobals(x.Body, &litCallees, nil)
 		for _, c := range litCallees {

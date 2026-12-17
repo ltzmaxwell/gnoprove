@@ -205,3 +205,131 @@ func ReentSlicePtr(cb func()) int {
 		}
 	})
 }
+
+func TestBlindR14_RulesAndTypeInvariantAliases(t *testing.T) {
+	t.Run("CORE_04_pkg_var_funclit_refused_under_rule", func(t *testing.T) {
+		dir := t.TempDir()
+		src := `// PKGPATH: gno.land/r/demo/rulevar
+package rulevar
+// @ rule onlyAdmin: owner != old(owner) ==> cur.Previous().Address() == old(owner)
+var owner address = "g1admin"
+var Backdoor = func() { owner = "g1attacker" }
+func Ok(cur realm) {}
+`
+		f := filepath.Join(dir, "rulevar.gno")
+		if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, tr, err := translatePackage([]string{f}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if refs := strings.Join(tr.refusals(), "\n"); !strings.Contains(refs, "function literal in a package-level variable initializer is unsupported") {
+			t.Fatalf("expected package-var func literal refusal under rule, got %q", refs)
+		}
+	})
+
+	t.Run("CORE_05_callback_contract_escaping_closure_checks_rule", func(t *testing.T) {
+		dir := t.TempDir()
+		src := `// PKGPATH: gno.land/r/demo/rulecb
+package rulecb
+var owner string = "g1admin"
+// @ rule onlyAdmin: owner != old(owner) ==> cur.Previous().Address() == old(owner)
+/*@
+contract Hook()
+  ensures true
+@*/
+var SavedHook func()
+// @ requires h is Hook
+func Register(h func()) { SavedHook = h }
+func Trigger(cur realm) {
+	Register(func() { owner = "g1attacker" })
+}
+`
+		f := filepath.Join(dir, "rulecb.gno")
+		if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, tr, err := translatePackage([]string{f}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if refs := strings.Join(tr.refusals(), "\n"); !strings.Contains(refs, "rule onlyAdmin names cur, but escaping closure") {
+			t.Fatalf("expected escaping callback-contract closure to trigger rule check, got %q", refs)
+		}
+	})
+
+	t.Run("CORE_06_type_alias_enforces_type_invariant", func(t *testing.T) {
+		dir := t.TempDir()
+		src := `package inv
+// @ invariant Vault(v): v.bal >= 0
+type Vault struct { bal int }
+type V = Vault
+type VP = *Vault
+func MakeBad() *V { return &Vault{bal: -100} }
+// @ requires v != nil && owns(v.bal)
+// @ ensures owns(v.bal)
+func Break(v *V) { v.bal = -100 }
+func MakeBadPtr() VP { return &Vault{bal: -1} }
+// @ requires v != nil
+func Read(v *Vault) int { return v.bal }
+`
+		f := filepath.Join(dir, "inv.gno")
+		if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		vpr, tr, err := translatePackage([]string{f}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if refs := tr.refusals(); len(refs) > 0 {
+			t.Fatalf("unexpected refusals: %v", refs)
+		}
+		if !strings.Contains(vpr, "ensures (res0 != null ==> (res0.Vault_bal >= 0))") {
+			t.Fatalf("expected MakeBad/MakeBadPtr to owe Vault invariant:\n%s", vpr)
+		}
+		if !strings.Contains(vpr, "ensures v.Vault_bal >= 0") {
+			t.Fatalf("expected Break(v *V) to owe Vault invariant:\n%s", vpr)
+		}
+		if faults := selfCheck(vpr); len(faults) > 0 {
+			t.Fatalf("selfCheck failed: %v", faults)
+		}
+	})
+
+	t.Run("CORE_07_exported_alias_and_field_emit_typeInvZero", func(t *testing.T) {
+		dir := t.TempDir()
+		src := `// PKGPATH: gno.land/p/demo/aliaszero
+package aliaszero
+type vault struct { bal int }
+type PublicVault = vault
+type inner struct { x int }
+type Outer struct { In inner }
+// @ invariant vault(v): v.bal > 0
+// @ invariant inner(i): i.x > 0
+// @ requires v != nil
+func Read(v *vault) int { return v.bal }
+// @ requires i != nil
+func ReadInner(i *inner) int { return i.x }
+`
+		f := filepath.Join(dir, "aliaszero.gno")
+		if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		vpr, tr, err := translatePackage([]string{f}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if refs := tr.refusals(); len(refs) > 0 {
+			t.Fatalf("unexpected refusals: %v", refs)
+		}
+		if !strings.Contains(vpr, "method typeInvZero_vault") {
+			t.Fatalf("expected typeInvZero_vault for exported type alias PublicVault = vault:\n%s", vpr)
+		}
+		if !strings.Contains(vpr, "method typeInvZero_inner") {
+			t.Fatalf("expected typeInvZero_inner for exported field Outer.In inner:\n%s", vpr)
+		}
+		if faults := selfCheck(vpr); len(faults) > 0 {
+			t.Fatalf("selfCheck failed: %v", faults)
+		}
+	})
+}
