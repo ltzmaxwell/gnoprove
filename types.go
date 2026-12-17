@@ -2434,6 +2434,34 @@ func inexactConstSpans(gofs []*ast.File, fset *token.FileSet, info *types.Info, 
 	return out
 }
 
+// refuseBadLen refuses fd for an array length go/types rounds: one in fd, or
+// one no function holds, since that type can be used anywhere in the package.
+func (t *translator) refuseBadLen(fd *gnolang.FuncDecl, tis []*typeIndex) {
+	for i, ti := range tis {
+		for _, ln := range ti.badLenLines() {
+			switch declAtLine(t.pkgFiles[i], ln) {
+			case fd:
+				t.errs = append(t.errs, fmt.Sprintf("%d: array length: %s", ln, inexactConstMsg))
+			case nil:
+				t.errorf(fd.GetSpan(), "%s: the array length at %s:%d, which it may use, is not exact", fd.Name, filepath.Base(ti.self), ln)
+				return
+			}
+		}
+	}
+}
+
+// declAtLine is the function of file whose lines include ln, or nil.
+func declAtLine(file *gnolang.FileNode, ln int) *gnolang.FuncDecl {
+	for _, d := range file.Decls {
+		if fd, ok := d.(*gnolang.FuncDecl); ok {
+			if sp := fd.GetSpan(); sp.Pos.Line <= ln && ln <= sp.End.Line {
+				return fd
+			}
+		}
+	}
+	return nil
+}
+
 // badLenLines lists the lines of file self (every file when self is "") with
 // an array length built from a rounded value, or an import of a package that
 // declares one: go/types' length is not the VM's.
