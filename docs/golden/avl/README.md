@@ -367,9 +367,7 @@ contracts unchanged.
 `expect.txt` records the method and the assertion each must fail on;
 `want.frag` pins them for `run.sh`, and `gate.frag` pins the generated Viper
 line that must carry the blame. Every twin fails exactly its own method and
-only that method -- the excerpt itself verifies whole -- except
-`broken_recursion.gno`, whose non-terminating `Node_Has` also knocks out the
-`Node_Set_g` proof (see that section).
+only that method -- the excerpt itself verifies whole.
 
 **`broken_balance_norotate.gno` -- balance leaves the left-heavy tree
 alone.** The left-heavy branch `if balance > 1 {` becomes `if false {`, so a
@@ -410,14 +408,6 @@ reaches a leaf which does not hold the key calls itself on the same node.
 measure is. The prover's line:
 
     docs/golden/avl/broken_recursion.gno: in Node_Has: [0] Method might not terminate. Termination measure might not decrease or might not be bounded. (broken_recursion.vpr@1029.5--1029.32)
-
-The non-terminating `Node_Has` also makes the backend report `Node_Set_g`'s
-postcondition unproved, though `Set`'s body is unchanged and verifies in
-`avl.gno`:
-
-    docs/golden/avl/broken_recursion.gno: in Node_Set_g: [1] Postcondition of Node_Set_g might not hold. Assertion (forall k: Seq[Int] :: { valueAt(newSelf, k) } valueAt(newSelf, k) == (k == key ? value : old(valueAt(node, k)))) might not hold. (broken_recursion.vpr@1673.12--1673.121)
-
-That is a knock-on, not a second bug: `Node_Set_g` never calls `Node_Has`.
 
 On the VM (`vm/recursion/main.gno`), `Has(z)` on a tree without `z`:
 
