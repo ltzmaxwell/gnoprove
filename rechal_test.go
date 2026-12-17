@@ -131,9 +131,6 @@ func TestRechalFitMints(t *testing.T) {
 }
 
 func TestRechalAliasedImportName(t *testing.T) {
-	if os.Getenv("RECHAL_ALIAS") == "" {
-		t.Skip("pre-existing alias mis-binding, outside the T190 fix; RECHAL_ALIAS=1 shows it")
-	}
 	t.Setenv("GNOROOT", gnoRoot("."))
 	dir := reexamDir(t, map[string]string{
 		"gno.land/p/y/realname": "package realname\n\n/*@\nassume pure func F() int\n  ensures result == 0\n@*/\n\nfunc F() int { return 0 }\n",

@@ -315,7 +315,7 @@ func (s *specTrans) typeOfSpec(e ast.Expr) types.Type {
 	case *ast.ParenExpr:
 		return s.typeOfSpec(x.X)
 	case *ast.SelectorExpr:
-		if _, v := s.importedVar(x); v != nil {
+		if v := s.importedVar(x); v != nil {
 			return v.Type()
 		}
 		base := s.typeOfSpec(x.X)
@@ -488,23 +488,14 @@ func (s *specTrans) selector(x *ast.SelectorExpr) string {
 	if s.fd != nil {
 		span = s.fd.GetSpan()
 	}
-	if name, v := s.importedVar(x); v != nil {
-		if s.t.extern[name] == "" && !s.t.declared[name] {
-			typ := s.t.viperOf(v.Type())
-			if typ == "" {
-				typ = "Ref"
-			}
-			s.t.declared[name] = true
-			pkgName := ""
-			if id, ok := x.X.(*ast.Ident); ok {
-				pkgName = id.Name
-			}
-			s.t.extern[name] = fmt.Sprintf(
-				"// %s.%s, declared in another package: any value of its type\nfunction %s(): %s\n",
-				pkgName, x.Sel.Name, name, typ)
-			s.t.externOrder = append(s.t.externOrder, name)
+	if _, why := s.importedPkg(x.X); why != "" {
+		return s.fail("%s", why)
+	}
+	if v := s.importedVar(x); v != nil {
+		if !frozenPkg(v.Pkg()) {
+			return s.fail("`%s` is a variable of %s, which may change it at any call", exprText(x), v.Pkg().Path())
 		}
-		return name + "()"
+		return s.t.frozenImport(v)
 	}
 	base := s.typeOfSpec(x.X)
 	if base == nil {
@@ -1172,37 +1163,48 @@ func (s *specTrans) compositeLit(x *ast.CompositeLit) string {
 	return fmt.Sprintf("%s(%s)", ctorName(key), strings.Join(vals, ", "))
 }
 
+// importedPkg is the package a clause's qualifier names: clauses use package
+// names, so one this file gives to another package, or two share, is refused.
+func (s *specTrans) importedPkg(x ast.Expr) (p *types.Package, why string) {
+	id, ok := x.(*ast.Ident)
+	if !ok || s.sc.names[id.Name] != nil || s.t.ti == nil || s.t.ti.pkg == nil {
+		return nil, ""
+	}
+	for _, imp := range s.t.ti.pkg.Imports() {
+		if imp.Name() != id.Name {
+			continue
+		}
+		if p != nil && p != imp {
+			p = s.t.ti.fileImports[id.Name]
+			break
+		}
+		p = imp
+	}
+	if here := s.t.ti.fileImports[id.Name]; p != nil && here != nil && here != p {
+		return nil, fmt.Sprintf("`%s` is this file's name for %s, and also the name of %s: rename the import", id.Name, here.Path(), p.Path())
+	}
+	return p, ""
+}
+
 // importedFunc resolves pkg.F, pkg an import rather than a name in scope, to
 // the Viper name a call site in the body gets, and F's go/types object.
 func (s *specTrans) importedFunc(sel *ast.SelectorExpr) (string, *types.Func) {
-	pkg, ok := sel.X.(*ast.Ident)
-	if !ok || s.sc.names[pkg.Name] != nil || s.t.ti == nil || s.t.ti.pkg == nil {
+	p, _ := s.importedPkg(sel.X)
+	if p == nil {
 		return "", nil
 	}
-	for _, imp := range s.t.ti.pkg.Imports() {
-		if imp.Name() == pkg.Name {
-			f, _ := imp.Scope().Lookup(sel.Sel.Name).(*types.Func)
-			return ident(pkg.Name + "_" + sel.Sel.Name), f
-		}
-	}
-	return "", nil
+	f, _ := p.Scope().Lookup(sel.Sel.Name).(*types.Func)
+	return ident(p.Name() + "_" + sel.Sel.Name), f
 }
 
-// importedVar resolves pkg.V, pkg an import rather than a name in scope, to
-// the Viper function name the body translator emits for an imported variable.
-func (s *specTrans) importedVar(sel *ast.SelectorExpr) (string, *types.Var) {
-	pkg, ok := sel.X.(*ast.Ident)
-	if !ok || s.sc.names[pkg.Name] != nil || s.t.ti == nil || s.t.ti.pkg == nil {
-		return "", nil
+// importedVar resolves pkg.V, pkg an import rather than a name in scope.
+func (s *specTrans) importedVar(sel *ast.SelectorExpr) *types.Var {
+	p, _ := s.importedPkg(sel.X)
+	if p == nil {
+		return nil
 	}
-	for _, imp := range s.t.ti.pkg.Imports() {
-		if imp.Name() == pkg.Name {
-			if v, ok := imp.Scope().Lookup(sel.Sel.Name).(*types.Var); ok {
-				return ident(pkg.Name + "_" + sel.Sel.Name), v
-			}
-		}
-	}
-	return "", nil
+	v, _ := p.Scope().Lookup(sel.Sel.Name).(*types.Var)
+	return v
 }
 
 // pureOwnedBy refuses a pure name a foreign f's call resolves to when no
@@ -1222,6 +1224,9 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	// pkg.F(a): an imported function, named as the body names a call to it.
 	// Only a pure one (an `assume pure func`) is a Viper function.
 	if sel, isSel := x.Fun.(*ast.SelectorExpr); isSel {
+		if _, why := s.importedPkg(sel.X); why != "" {
+			return s.fail("%s", why)
+		}
 		if name, f := s.importedFunc(sel); name != "" {
 			if !s.t.pure[name] && s.t.useGnoSpec(f) {
 				if !s.t.declareGnoSpecCall(f, name) {

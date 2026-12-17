@@ -135,7 +135,6 @@ func TestCommondaoLatch(t *testing.T) {
 // TestCommondaoLatch pins the LATCH line on the commondao excerpt, and
 // that dropping Execute's `requires !executing` breaks the claim.
 func TestCommondaoLatch_T223(t *testing.T) {
-	t.Skip("T223: still skipped: unlatched: got [], want Execute at Funded.FundingDAOID: acc(globals().glob_executing)")
 	const src = "corpus/gno.land/r/nt/commondao/v0/commondao_latch.gno"
 	vpr, tr, err := translatePackage([]string{src}, false)
 	if err != nil {

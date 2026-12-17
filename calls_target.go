@@ -1299,10 +1299,38 @@ domain Box_%s {
 	return name
 }
 
-// importedValue names a package-level variable of another package and
-// declares it abstractly: we have no contract for it, so it stands for any
-// value of its type.
-func (t *translator) importedValue(x *gnolang.SelectorExpr) string {
+// frozenPkg: the VM keeps a deployed /p/ package's and the standard library's
+// variables as they were; any other package may assign its own at any call.
+func frozenPkg(pkg *types.Package) bool {
+	first, _, _ := strings.Cut(pkg.Path(), "/")
+	return strings.Contains(pkg.Path(), "/p/") || !strings.Contains(first, ".")
+}
+
+// importedVarName is the one Viper name of another package's variable, by
+// its package and not by what a file calls that package.
+func (t *translator) importedVarName(v *types.Var) (name, typ string) {
+	if typ = t.viperOf(v.Type()); typ == "" {
+		typ = "Ref"
+	}
+	return ident(strings.TrimSuffix(t.pkgQual(v.Pkg()), "_") + "_" + v.Name()), typ
+}
+
+// frozenImport is the value of a variable nothing assigns any more: the same
+// unknown everywhere.
+func (t *translator) frozenImport(v *types.Var) string {
+	name, typ := t.importedVarName(v)
+	if t.extern[name] == "" && !t.declared[name] {
+		t.declared[name] = true
+		t.extern[name] = fmt.Sprintf("// %s.%s, declared in another package: any value of its type\nfunction %s(): %s\n",
+			v.Pkg().Name(), v.Name(), name, typ)
+		t.externOrder = append(t.externOrder, name)
+	}
+	return name + "()"
+}
+
+// importedValue reads a package-level variable of another package. One its
+// package may still assign is a new unknown at every read.
+func (t *translator) importedValue(x *gnolang.SelectorExpr, pre *[]string, indent string) string {
 	pkg := ""
 	if n, ok := x.X.(*gnolang.NameExpr); ok {
 		pkg = string(n.Name)
@@ -1318,19 +1346,33 @@ func (t *translator) importedValue(x *gnolang.SelectorExpr) string {
 		t.errorf(x.GetSpan(), "import %s not found: there is no declaration of %s to read", path, x.Sel)
 		return "null"
 	}
-	name := ident(pkg + "_" + string(x.Sel))
+	pn, _ := t.ti.objectAt(x.X.GetSpan()).(*types.PkgName)
+	if pn == nil {
+		t.errorf(x.GetSpan(), "cannot tell which package `%s` is", pkg)
+		return "null"
+	}
+	v, _ := pn.Imported().Scope().Lookup(string(x.Sel)).(*types.Var)
+	if v == nil {
+		t.errorf(x.GetSpan(), "using %s.%s as a value is unsupported: it is not a variable", pkg, x.Sel)
+		return "null"
+	}
+	if frozenPkg(v.Pkg()) {
+		return t.frozenImport(v)
+	}
+	if pre == nil || t.pure[t.inMethod] {
+		t.errorf(x.GetSpan(), "reading %s.%s here is unsupported: %s may change it at any call", pkg, x.Sel, v.Pkg().Path())
+		return "null"
+	}
+	name, typ := t.importedVarName(v)
 	if t.extern[name] == "" && !t.declared[name] {
-		typ := t.viperOf(t.ti.at(x.GetSpan()))
-		if typ == "" {
-			typ = "Ref"
-		}
 		t.declared[name] = true
-		t.extern[name] = fmt.Sprintf(
-			"// %s.%s, declared in another package: any value of its type\nfunction %s(): %s\n",
-			pkg, x.Sel, name, typ)
+		t.extern[name] = fmt.Sprintf("// %s.%s, a variable %s may assign at any call: each read is a new unknown\nmethod %s() returns (r0: %s)\n",
+			v.Pkg().Name(), v.Name(), v.Pkg().Path(), name, typ)
 		t.externOrder = append(t.externOrder, name)
 	}
-	return name + "()"
+	tmp := t.fresh(typ)
+	*pre = append(*pre, fmt.Sprintf("%svar %s: %s", indent, tmp, typ), fmt.Sprintf("%s%s := %s()", indent, tmp, name))
+	return tmp
 }
 
 // globalValue names a package-level variable. Viper has no globals, so it

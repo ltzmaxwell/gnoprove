@@ -1366,7 +1366,7 @@ func (t *translator) expr(e gnolang.Expr, pre *[]string, indent string) string {
 			return lit
 		}
 		if t.ti.isPackage(x.X.GetSpan()) {
-			return t.importedValue(x)
+			return t.importedValue(x, pre, indent)
 		}
 		// A method VALUE -- x.M passed rather than called -- is a function
 		// value carrying a receiver. Read as a field it names a destructor

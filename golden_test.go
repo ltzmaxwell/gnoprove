@@ -571,6 +571,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm_tests0.gno":                            2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_testutils0.gno":                        2, // T234a: IsCurrent in a crossing function's contract is refused
 		"corpus/tests/zrealm_v2_foreign_mutate_unreal_bytes.gno":    2, // T234a: IsCurrent in a crossing function's contract is refused
+		"corpus/tests/zrealm_method_expr_unexported.gno":           1, // a method expression on another package's type; the VM rejects it too
 		// a function value with no static target handed to a contract-less call
 		"corpus/gno.land/p/leon/coinsort/v0/coinsort.gno":    1,
 		"corpus/tests/zrealm_launder_rdata_conv_funcptr.gno": 1,

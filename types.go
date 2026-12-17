@@ -118,6 +118,8 @@ type typeIndex struct {
 	stdlibPkg map[string]bool
 	// Package names whose import no root holds, by whole span, to the path.
 	missingPkg map[[4]int]string
+	// What this file's import names stand for: the alias, or the package's own.
+	fileImports map[string]*types.Package
 	// The signature of whatever is called at a position, so an argument can
 	// be coerced to the parameter type the callee declares.
 	sigAt map[[2]int]map[string]*types.Signature
@@ -528,9 +530,10 @@ func checkTypes(path string, src []byte) *typeIndex {
 	}
 
 	info := &types.Info{
-		Types: map[ast.Expr]types.TypeAndValue{},
-		Defs:  map[*ast.Ident]types.Object{},
-		Uses:  map[*ast.Ident]types.Object{},
+		Types:     map[ast.Expr]types.TypeAndValue{},
+		Defs:      map[*ast.Ident]types.Object{},
+		Implicits: map[ast.Node]types.Object{},
+		Uses:      map[*ast.Ident]types.Object{},
 		// x.M(): a method selection is recorded here rather than in Uses.
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
@@ -552,6 +555,7 @@ func checkTypes(path string, src []byte) *typeIndex {
 		constBySpan:   map[[4]int]constant.Value{},
 		pkgSpan:       map[[4]int]bool{},
 		missingPkg:    map[[4]int]string{},
+		fileImports:   map[string]*types.Package{},
 		shared:        map[[2]int]bool{},
 		seenEnd:       map[[2]int][2]int{},
 		entryEnd:      map[string][2]int{},
@@ -608,6 +612,17 @@ func checkTypes(path string, src []byte) *typeIndex {
 	sort.Slice(idx.candidates, func(i, j int) bool {
 		return identityTypeString(idx.candidates[i]) < identityTypeString(idx.candidates[j])
 	})
+	noteImport := func(n ast.Node, obj types.Object) {
+		if pn, ok := obj.(*types.PkgName); ok && filepath.Base(gofset.Position(n.Pos()).Filename) == self {
+			idx.fileImports[pn.Name()] = pn.Imported()
+		}
+	}
+	for id, obj := range info.Defs {
+		noteImport(id, obj)
+	}
+	for n, obj := range info.Implicits {
+		noteImport(n, obj)
+	}
 	for expr, tv := range info.Types {
 		p := gofset.Position(expr.Pos())
 		e := gofset.Position(expr.End())
