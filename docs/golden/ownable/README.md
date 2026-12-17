@@ -147,7 +147,7 @@ GNOPROVE_CACHE=off ./gnoprove -partial -verify -vacuity corpus/gno.land/p/nt/own
 ./gnoprove -verify -vacuity docs/golden/ownable/broken_always_panics.gno
 ./gnoprove -verify -vacuity docs/golden/ownable/broken_assert_panics.gno
 ./gnoprove -cert docs/golden/ownable/certificate.json -pkgpath gno.land/p/nt/ownable/v0 -excerpt docs/golden/ownable/ownable.gno
-./gnoprove -recheck docs/golden/ownable/certificate.json docs/golden/ownable/ownable.gno
+./gnoprove -recheck docs/golden/ownable/certificate.json -pkgpath gno.land/p/nt/ownable/v0 docs/golden/ownable/ownable.gno
 
 # VM: build the gno binary from the pinned checkout at ../gno (the same steps
 # the repository's premise script uses), then run each directory's test with

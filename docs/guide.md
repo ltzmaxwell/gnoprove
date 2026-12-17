@@ -304,7 +304,7 @@ rather than taken from the backend, and it is the weakest link -- an
 excerpt is never `PROVED`, nor is a run resting on a premise.
 
 ```sh
-$ ./gnoprove -recheck out.json testdata/real/ownable.gno
+$ ./gnoprove -recheck out.json -pkgpath gno.land/p/nt/ownable/v0 testdata/real/ownable.gno
 reproduced: PARTIAL
 ```
 
@@ -313,6 +313,10 @@ revision, the solver image by digest and the canonical source hash, so
 anyone with Docker can run it again and say the record is wrong; a
 difference in the source hash, the verdict or any of the lists exits
 non-zero and names what moved.
+
+Give `-pkgpath` when the source does not say which package it is (no
+`// PKGPATH:` line, no `gnomod.toml`, no on-chain twin `check-verbatim.sh`
+pairs it with): the certificate's own word for it is not taken.
 
 Two fields say what the proof is worth to a caller. `requires`, and a
 run's `REQUIRES` line, lists each entry's author-written preconditions

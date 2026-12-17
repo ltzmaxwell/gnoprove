@@ -238,7 +238,7 @@ an unknown id; `refund_outside` asks for 0.
 ./gnoprove -cert docs/golden/caught/certificate.json \
     -pkgpath gno.land/r/gnoprove/golden/caught -excerpt \
     -z3 ~/.gnoprove/z3/bin docs/golden/caught/caught.gno
-./gnoprove -recheck docs/golden/caught/certificate.json \
+./gnoprove -recheck docs/golden/caught/certificate.json -pkgpath gno.land/r/gnoprove/golden/caught \
     -z3 ~/.gnoprove/z3/bin docs/golden/caught/caught.gno
 cd docs/golden/caught/vm/oracle && GNOROOT=/path/to/gno /path/to/gno/bin/gno test .
 cd docs/golden/caught && GNOROOT=/path/to/gno /path/to/gno/bin/gno run vm/double_release/main.gno caught.gno

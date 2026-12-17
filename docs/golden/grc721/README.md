@@ -85,7 +85,7 @@ cache: 4 hits, 0 runs
 
 The transcript itself says `cache: verdict replayed`: the tool recognised the
 unchanged file and replayed the stored verdict, so this is not a fresh proof.
-`./gnoprove -no-cache -recheck docs/golden/grc721/certificate.json
+`./gnoprove -no-cache -recheck docs/golden/grc721/certificate.json -pkgpath gno.land/p/nt/grc721/v0
 docs/golden/grc721/grc721.gno` forces the backend to run again (the run is
 still stored); `GNOPROVE_CACHE=off` disables the cache for every command.
 
@@ -245,8 +245,8 @@ go build -o gnoprove .
 ./gnoprove -verify -vacuity docs/golden/grc721/broken_ownerof_panics.gno
 ./gnoprove -partial -verify -vacuity corpus/gno.land/p/nt/grc721/v0/ledger.gno
 ./gnoprove -cert docs/golden/grc721/certificate.json -pkgpath gno.land/p/nt/grc721/v0 -excerpt docs/golden/grc721/grc721.gno
-./gnoprove -recheck docs/golden/grc721/certificate.json docs/golden/grc721/grc721.gno
-./gnoprove -no-cache -recheck docs/golden/grc721/certificate.json docs/golden/grc721/grc721.gno
+./gnoprove -recheck docs/golden/grc721/certificate.json -pkgpath gno.land/p/nt/grc721/v0 docs/golden/grc721/grc721.gno
+./gnoprove -no-cache -recheck docs/golden/grc721/certificate.json -pkgpath gno.land/p/nt/grc721/v0 docs/golden/grc721/grc721.gno
 ./gnoprove -oracle -o docs/golden/grc721/vm/oracle_test.gno docs/golden/grc721/grc721.gno
 (cd docs/golden/grc721/vm && GNOROOT="$GNO" "$GNOBIN" test .)
 ```

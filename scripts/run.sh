@@ -135,7 +135,7 @@ provemsg -verify -vacuity $Z3FLAG docs/golden/grc20/broken_transfer_from_other_a
 provemsg -verify -vacuity $Z3FLAG docs/golden/grc20/broken_transfer_from_other_balance.gno 'bal(led.PrivateLedger_balances, owner) == old(bal(led.PrivateLedger_balances, owner)) - amount'
 provemsg -verify -vacuity $Z3FLAG docs/golden/grc20/broken_transfer_from_frame.gno 'k != owner && k != to ==> bal(led.PrivateLedger_balances, k) == old('
 provemsg -verify -vacuity $Z3FLAG docs/golden/grc20/broken_panicking_transfer.gno '// nopanic: panic'
-./gnoprove -recheck docs/golden/grc20/certificate.json $Z3FLAG docs/golden/grc20/grc20.gno
+./gnoprove -recheck docs/golden/grc20/certificate.json -pkgpath gno.land/p/nt/grc20/v0 $Z3FLAG docs/golden/grc20/grc20.gno
 # notproved_mint_always_error.gno verifies by design (see README: Not proved here)
 # notproved_burn_always_error.gno verifies by design (see README: Not proved here)
 # golden: grc721 (docs/golden/grc721/README.md)
@@ -151,7 +151,7 @@ provemsg -verify -vacuity $Z3FLAG docs/golden/ownable/broken_constructor.gno 're
 provemsg -verify -vacuity $Z3FLAG docs/golden/ownable/broken_nil_owner.gno 'o == null ==> res0 == false'
 provemsg -verify -vacuity $Z3FLAG docs/golden/ownable/broken_always_panics.gno '// nopanic: panic'
 provemsg -verify -vacuity $Z3FLAG docs/golden/ownable/broken_assert_panics.gno '// nopanic: panic'
-./gnoprove -recheck docs/golden/ownable/certificate.json $Z3FLAG docs/golden/ownable/ownable.gno
+./gnoprove -recheck docs/golden/ownable/certificate.json -pkgpath gno.land/p/nt/ownable/v0 $Z3FLAG docs/golden/ownable/ownable.gno
 # golden: avl
 prove -verify -vacuity $Z3FLAG docs/golden/avl/avl.gno
 provemsg -verify -vacuity $Z3FLAG docs/golden/avl/broken_balance_norotate.gno 'fold acc(Mem(node))'
@@ -183,7 +183,7 @@ provemsg -verify -vacuity -counterexample $Z3FLAG docs/golden/caught/broken_doub
 provemsg -verify -vacuity -counterexample $Z3FLAG docs/golden/caught/broken_refund_amount.gno 'ensures globals().glob_deposits != null && globals().glob_held == sum(globals().glob_deposits)'
 provemsg -verify -vacuity -counterexample $Z3FLAG docs/golden/caught/broken_no_amount_check.gno 'tmp1 := avl_Tree_Set_g(globals().glob_deposits, id, boxN_int64(wrapI64((prev + amount))))'
 provemsg -verify -vacuity -counterexample $Z3FLAG docs/golden/caught/broken_panic_deposit.gno '// nopanic: panic'
-./gnoprove -recheck docs/golden/caught/certificate.json $Z3FLAG docs/golden/caught/caught.gno
+./gnoprove -recheck docs/golden/caught/certificate.json -pkgpath gno.land/r/gnoprove/golden/caught $Z3FLAG docs/golden/caught/caught.gno
 echo "--- the rest of the prover gate:"
 prove -verify -vacuity $Z3FLAG testdata/avl.gno
 # avlcontents: the read path's answer on a concrete tree, and eight broken twins.
@@ -1212,11 +1212,11 @@ echo "--- certificates: re-run what testdata/certs claims, and compare"
 # difference here means the stored certificate is wrong, not the run.
 acquire
 # golden cases: each page's own certificate over its own file
-./gnoprove -recheck docs/golden/grc20/certificate.json $Z3FLAG docs/golden/grc20/grc20.gno
-./gnoprove -recheck docs/golden/grc721/certificate.json $Z3FLAG docs/golden/grc721/grc721.gno
-./gnoprove -recheck docs/golden/ownable/certificate.json $Z3FLAG docs/golden/ownable/ownable.gno
+./gnoprove -recheck docs/golden/grc20/certificate.json -pkgpath gno.land/p/nt/grc20/v0 $Z3FLAG docs/golden/grc20/grc20.gno
+./gnoprove -recheck docs/golden/grc721/certificate.json -pkgpath gno.land/p/nt/grc721/v0 $Z3FLAG docs/golden/grc721/grc721.gno
+./gnoprove -recheck docs/golden/ownable/certificate.json -pkgpath gno.land/p/nt/ownable/v0 $Z3FLAG docs/golden/ownable/ownable.gno
 ./gnoprove -recheck docs/golden/avl/certificate.json $Z3FLAG docs/golden/avl/avl.gno
-./gnoprove -recheck docs/golden/caught/certificate.json $Z3FLAG docs/golden/caught/caught.gno
+./gnoprove -recheck docs/golden/caught/certificate.json -pkgpath gno.land/r/gnoprove/golden/caught $Z3FLAG docs/golden/caught/caught.gno
 ./gnoprove -recheck testdata/certs/ownable.json $Z3FLAG corpus/gno.land/p/nt/ownable/v0/ownable_excerpt.gno
 ./gnoprove -recheck testdata/certs/grc20-ledger.json $Z3FLAG corpus/gno.land/p/nt/grc20/v0/ledger.gno
 ./gnoprove -recheck testdata/certs/grc20-token.json  $Z3FLAG corpus/gno.land/p/nt/grc20/v0/token.gno

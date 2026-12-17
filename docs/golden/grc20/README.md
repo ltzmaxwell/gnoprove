@@ -453,7 +453,7 @@ Set `<z3dir>` to a directory holding `z3` (the runs below used
 ./gnoprove -verify -vacuity -z3 <z3dir> docs/golden/grc20/notproved_burn_always_error.gno
 ./gnoprove -verify -vacuity -counterexample -z3 <z3dir> docs/golden/grc20/broken_transfer.gno
 ./gnoprove -no-cache -cert docs/golden/grc20/certificate.json -pkgpath gno.land/p/nt/grc20/v0 -excerpt -z3 <z3dir> docs/golden/grc20/grc20.gno
-./gnoprove -recheck docs/golden/grc20/certificate.json -z3 <z3dir> docs/golden/grc20/grc20.gno
+./gnoprove -recheck docs/golden/grc20/certificate.json -pkgpath gno.land/p/nt/grc20/v0 -z3 <z3dir> docs/golden/grc20/grc20.gno
 ```
 
 The VM tests are Gno tests, because `gno run` only resolves packages that are
