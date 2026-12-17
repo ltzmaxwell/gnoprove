@@ -1308,10 +1308,13 @@ func (t *translator) untranslatedWrites(tis []*typeIndex) {
 				t.globalMap[v.Name()] = false // its object may be replaced there
 			}
 		}
-		takes := takenTypes(ti, pkgName)
-		for o := range named {
-			if v, ok := o.(*types.Var); ok && v.Exported() && ti.pkg.Scope().Lookup(v.Name()) == v && addressTaken(v, takes) {
-				t.noteGlobal(v.Name(), t.viperOf(v.Type()))
+		if !t.library {
+			takes := takenTypes(ti, pkgName)
+			for _, name := range ti.pkg.Scope().Names() { // sorted: globals are numbered as met
+				v, ok := ti.pkg.Scope().Lookup(name).(*types.Var)
+				if ok && named[v] && v.Exported() && addressTaken(v, takes, ti.pointed) {
+					t.noteGlobal(v.Name(), t.viperOf(v.Type()))
+				}
 			}
 		}
 		sibDecl := map[types.Object]bool{}

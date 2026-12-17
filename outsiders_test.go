@@ -170,6 +170,22 @@ func TestExportedVarWrittenThroughItsAddress(t *testing.T) {
 	}
 }
 
+// TestLibraryVarIsFrozen: nothing can write a /p/ package's variable once it is
+// deployed, its own functions included.
+func TestLibraryVarIsFrozen(t *testing.T) {
+	const src = "// PKGPATH: gno.land/%s/me/q\npackage q\n\ntype Hook interface{ Ping() }\n\nvar X = 100\n\nfunc Zero(q *int) { *q = 7 }\n\n" +
+		"// @ ensures X == old(X)\nfunc Run(h Hook) { h.Ping() }\n"
+	for kind, want := range map[string]bool{"r": true, "p": false} {
+		vpr, errs := translateSrc(t, strings.Replace(src, "%s", kind, 1))
+		if len(errs) > 0 {
+			t.Errorf("%s: refused: %v", kind, errs)
+		}
+		if got := strings.Contains(vpr, "globals().glob_X"); got != want {
+			t.Errorf("%s: X is a location = %v, want %v", kind, got, want)
+		}
+	}
+}
+
 // TestBadArrayLengthCostsItsFunctions: -partial calls a function verified when
 // nothing refused it, so a length go/types rounds is charged to its readers.
 func TestBadArrayLengthCostsItsFunctions(t *testing.T) {

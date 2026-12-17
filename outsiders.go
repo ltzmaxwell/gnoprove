@@ -297,11 +297,25 @@ func keepsNothing(call *ast.CallExpr, ti *typeIndex) bool {
 	return ok && (f.Pkg() == nil || f.Pkg() == ti.pkg || !strings.Contains(f.Pkg().Path(), "/r/"))
 }
 
-// addressTaken reports whether a value of one of these types can hold the
-// address of the exported variable v, or of a part of it. Outside
-// code cannot write through &pkg.X itself, the VM stops it: only a function
-// of this package given that address can, or a library it passes it to.
-func addressTaken(v *types.Var, takes []types.Type) bool {
+// notePointed adds each pointer and slice type info has an expression of.
+func notePointed(info *types.Info, into map[string]bool) {
+	for _, tv := range info.Types {
+		if tv.Type != nil {
+			switch tv.Type.Underlying().(type) {
+			case *types.Pointer, *types.Slice:
+				into[typeKey(tv.Type.Underlying())] = true
+			}
+		}
+	}
+}
+
+// addressTaken reports whether a value of one of these types can bring the
+// address of the exported variable v, or of a part of it, to code that writes
+// through it. Outside code cannot write through &pkg.X itself, the VM stops
+// it: only a function of this package given that address can, or a library it
+// passes it to. Behind an interface it must first be read back as a pointer,
+// by that code or by a function handed in.
+func addressTaken(v *types.Var, takes []types.Type, pointed map[string]bool) bool {
 	var ptrs []types.Type
 	var part func(p types.Type)
 	part = func(p types.Type) {
@@ -317,48 +331,86 @@ func addressTaken(v *types.Var, takes []types.Type) bool {
 		}
 	}
 	part(v.Type())
+	readBack := slices.ContainsFunc(ptrs, func(p types.Type) bool { return pointed[typeKey(p)] })
+	fitsAny := func(fits func(h, p types.Type) bool) func(types.Type) bool {
+		return func(h types.Type) bool {
+			return slices.ContainsFunc(ptrs, func(p types.Type) bool { return fits(h, p) })
+		}
+	}
+	boxes := fitsAny(func(h, p types.Type) bool {
+		i, ok := h.Underlying().(*types.Interface)
+		return ok && types.Implements(p, i)
+	})
+	holds := fitsAny(func(h, p types.Type) bool { return types.Identical(h.Underlying(), p) }) // the VM refuses a converted address
+	return slices.ContainsFunc(takes, func(h types.Type) bool {
+		return typeReaches(h, v.Pkg(), func(h types.Type) bool {
+			return holds(h) || boxes(h) && readBack || calledWith(h, func(a types.Type) bool { return typeReaches(a, v.Pkg(), boxes) })
+		})
+	})
+}
+
+// calledWith: h is a function or interface value from outside, and a parameter
+// of it is of a type take accepts.
+func calledWith(h types.Type, take func(types.Type) bool) bool {
+	params := func(sig *types.Signature) bool {
+		for i := 0; i < sig.Params().Len(); i++ {
+			if take(sig.Params().At(i).Type()) {
+				return true
+			}
+		}
+		return false
+	}
+	switch u := h.Underlying().(type) {
+	case *types.Signature:
+		return params(u)
+	case *types.Interface:
+		for i := 0; i < u.NumMethods(); i++ {
+			if params(u.Method(i).Type().(*types.Signature)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// typeReaches: typ, or a type a value of typ holds, is one want accepts. Only pkg
+// fills its own unexported fields, so nothing from outside is in them.
+func typeReaches(typ types.Type, pkg *types.Package, want func(types.Type) bool) bool {
 	seen := map[types.Type]bool{}
-	var holds func(h types.Type) bool
-	holds = func(h types.Type) bool {
+	var in func(h types.Type) bool
+	in = func(h types.Type) bool {
 		if h == nil || seen[h] {
 			return false
 		}
 		seen[h] = true
-		for _, p := range ptrs {
-			if types.Identical(h.Underlying(), p) { // the VM refuses a converted address
-				return true
-			}
-			if i, ok := h.Underlying().(*types.Interface); ok && types.Implements(p, i) {
-				return true
-			}
+		if want(h) {
+			return true
 		}
 		switch u := h.Underlying().(type) {
 		case *types.Pointer:
-			return holds(u.Elem())
+			return in(u.Elem())
 		case *types.Slice:
-			return holds(u.Elem())
+			return in(u.Elem())
 		case *types.Array:
-			return holds(u.Elem())
+			return in(u.Elem())
 		case *types.Map:
-			return holds(u.Key()) || holds(u.Elem())
+			return in(u.Key()) || in(u.Elem())
 		case *types.Tuple:
 			for i := 0; i < u.Len(); i++ {
-				if holds(u.At(i).Type()) {
+				if in(u.At(i).Type()) {
 					return true
 				}
 			}
 		case *types.Struct:
 			for i := 0; i < u.NumFields(); i++ {
-				// only this package fills its own unexported fields
-				f := u.Field(i)
-				if (f.Exported() || f.Pkg() != v.Pkg()) && holds(f.Type()) {
+				if f := u.Field(i); (f.Exported() || f.Pkg() != pkg) && in(f.Type()) {
 					return true
 				}
 			}
 		}
 		return false
 	}
-	return slices.ContainsFunc(takes, holds)
+	return in(typ)
 }
 
 // topNames is every name f declares at the top level, init and _ aside.

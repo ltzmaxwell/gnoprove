@@ -206,6 +206,7 @@ type translator struct {
 	locals          map[string]bool       // names already declared in this function
 	out             *strings.Builder
 	dropped         []droppedFunc // functions we could not translate
+	library         bool          // a /p/ package: the VM freezes its variables once it is deployed
 	pkgRefused      bool          // some function of the package has a body we refused (F4)
 	emitted         []string      // Viper names of the functions we kept
 	assumed         []string      // dropped, but their contract is taken on trust

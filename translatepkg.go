@@ -115,10 +115,16 @@ func translatePackageDo(paths []string, safety bool) (string, *translator, error
 			pkgCollisions[n] = true
 		}
 	}
+	home := declaredPkgPath(paths)
+	if home == "" {
+		_, home = excerptOf(paths)
+	}
+	library := strings.Contains(home, "/p/")
 	mk := func() *translator {
 		n := newTranslator(string(first), tis[0])
 		n.pkg, n.safety, n.pkgImplied = packageName(first), safety, implied
 		n.pkgGhostNames, n.pkgCollisionNames = pkgGhosts, pkgCollisions
+		n.library = library
 		return n
 	}
 	havoc, need, writes, guardErrs, escapes, invReq, reContract, invKeep, contractNeed, invFree, reach, elemPaths, calleePaths, litTagCon, litShape, litEmitted, opaque, ownBodies, pkgRefused := analysePasses(mk, files, names, srcs, tis)

@@ -83,6 +83,9 @@ type typeIndex struct {
 	// Constant expressions whose go/types value may differ from the VM's.
 	inexact map[[4]int]bool
 	// badConst is every constant built from a rounded value, in any package;
+	// pointed is every pointer and slice type this package or an import has a
+	// value of, by name.
+	pointed map[string]bool
 	// badLen holds lines whose array length is built from one.
 	badConst map[*types.Const]bool
 	badLen   []int
@@ -834,6 +837,8 @@ func checkTypes(path string, src []byte) *typeIndex {
 	idx.inexact = inexactConstSpans(gofs, gofset, info, self, imp.badConst)
 	idx.badConst = imp.badConst
 	idx.badLen = badLenLines(gofs, gofset, info, self, imp)
+	notePointed(info, imp.pointed)
+	idx.pointed = imp.pointed
 	idx.localRename = buildLocalRenames(gofs, gofset, info, self)
 	return idx
 }
@@ -1326,6 +1331,8 @@ type gnoImporter struct {
 	badConst map[*types.Const]bool
 	// Packages declaring an array whose length is built from a rounded value.
 	badLenPkg map[string]bool
+	// Every pointer and slice type an import's code has a value of.
+	pointed map[string]bool
 }
 
 // detectDomainRoots infers local repository roots from a directory's gnomod.toml
@@ -1367,7 +1374,7 @@ func newGnoImporter(from string) *gnoImporter {
 	root := gnoRoot(from)
 	imp := &gnoImporter{cache: map[string]*types.Package{}, missing: map[string]bool{},
 		astFiles: map[string][]*ast.File{}, stdlib: map[string]bool{},
-		badConst: map[*types.Const]bool{}, badLenPkg: map[string]bool{}}
+		badConst: map[*types.Const]bool{}, badLenPkg: map[string]bool{}, pointed: map[string]bool{}}
 	if root != "" {
 		imp.stdlibRoot = filepath.Join(root, "gnovm", "stdlibs")
 		// The stdlib root comes first: find("chain") must reach
@@ -1471,6 +1478,7 @@ func (imp *gnoImporter) checkSource(path, name string, files []*std.MemFile) (*t
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
 	pkg, _ := conf.Check(path, gofset, gofs, info)
 	markInexactConsts(gofs, info, imp.badConst)
+	notePointed(info, imp.pointed)
 	if len(badLenLines(gofs, gofset, info, "", imp)) > 0 {
 		imp.badLenPkg[path] = true
 	}

@@ -44,7 +44,8 @@ type pointsTo struct {
 	loads  []ptLoad
 	stores []ptStore
 	exits  []ptExit
-	vars   []string // package variables, in order
+	vars   []string             // package variables, in order
+	unseen map[gnolang.Node]int // a number for each node with no source position
 	// solved: each exposed object with how it left and a witness path
 	exposed     map[string][2]string
 	storeFn     map[string]string // field cell -> the function that first stored into it
@@ -697,8 +698,19 @@ func (w *ptWalk) unknown(e gnolang.Expr) (c string) {
 }
 
 func (w *ptWalk) site(n gnolang.Node) string {
-	sp := n.GetSpan()
-	return fmt.Sprintf("%s:%d:%d%s", strings.ReplaceAll(w.t.ti.self, ".", "_"), sp.Pos.Line, sp.Pos.Column, w.ctx)
+	sp, file := n.GetSpan(), strings.ReplaceAll(w.t.ti.self, ".", "_")
+	if sp.Pos.Line == 0 { // a node we made: two of them are two objects
+		k, ok := w.p.unseen[n]
+		if !ok {
+			if w.p.unseen == nil {
+				w.p.unseen = map[gnolang.Node]int{}
+			}
+			k = len(w.p.unseen)
+			w.p.unseen[n] = k
+		}
+		return fmt.Sprintf("%s:0:0.%d%s", file, k, w.ctx)
+	}
+	return fmt.Sprintf("%s:%d:%d%s", file, sp.Pos.Line, sp.Pos.Column, w.ctx)
 }
 
 func (w *ptWalk) composite(x *gnolang.CompositeLitExpr) string {

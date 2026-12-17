@@ -275,6 +275,13 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+// The package's own state. Gno has package-level variables and
+// Viper has none, so they are fields of one object -- which gives
+// them a location, and so lets them be assigned to.
+function globals(): Ref
+
+field glob_RealmLink: Seq[Int]
+
 // ---- std/strings ----
 // The strings functions realm code calls most, over a string as its bytes.
 // Every clause is restated in oracle/strings and run on the VM. A clause
@@ -1126,8 +1133,6 @@ function strLit_913331cfc0decd63(): Seq[Int]
   ensures result[12] == 101
 
 // ---- declared outside this package ----
-// RealmLink, a package-level variable: any value of its type
-function glob_RealmLink(): Seq[Int]
 // *boards_Board, declared outside this file: its heap fields
 field boards_Board_ID: Int
 field boards_Board_Name: Seq[Int]
@@ -1203,8 +1208,6 @@ field ThreadMeta_AllReplies: Ref
 // *anonf144ff391f7a317b, declared outside this file: its heap fields
 field anonf144ff391f7a317b_realm: Bool
 field anonf144ff391f7a317b_realmMembers: Bool
-// The package's own state; see globals.go.
-function globals(): Ref
 // gBannedUsers, declared in another file of this package.
 field glob_gBannedUsers: Ref
 // gBoards, a package-level variable: any value of its type
