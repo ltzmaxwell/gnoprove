@@ -57,6 +57,9 @@ func cacheDir() string {
 // imageDigest is the digest that pins an image, or "" if unknown. A locally
 // built image may have no RepoDigests, so dockerDigest falls back to its Id.
 func imageDigest(ref string) string {
+	if strings.HasPrefix(ref, "local-jar:sha256:") {
+		return ref // -local: the host's jar, named by its content
+	}
 	if hasDigest(ref) {
 		return digestOf(ref)
 	}

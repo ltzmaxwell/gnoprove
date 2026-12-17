@@ -1616,6 +1616,10 @@ func recheckImage(recorded, running string, anyImage bool) error {
 // z3Version is the solver's version, if it can be determined at all. The
 // empty directory means the image's own Z3, which the image digest pins.
 func z3Version(z3dir string) (string, bool) {
+	if localSolver && backend == "silicon" { // the host's own Z3 runs, not z3dir's
+		d := localJarDigest(defaultHostZ3Exe(z3dir))
+		return strings.Replace(d, "local-jar:", "host z3 ", 1), d != ""
+	}
 	if z3dir == "" {
 		return "image default", true
 	}
