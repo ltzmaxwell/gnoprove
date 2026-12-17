@@ -1039,6 +1039,15 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	if len(lines) == 2 {
 		for _, line := range strings.Split(lines[1], "\n") {
 			if line = strings.TrimSpace(line); line != "" {
+				if line == "mutates" {
+					if !pure {
+						if t.mutatesArgs == nil {
+							t.mutatesArgs = map[string]bool{}
+						}
+						t.mutatesArgs[name] = true
+					}
+					continue
+				}
 				tr := t.specClause(line, sc, nil)
 				if pure && strings.HasPrefix(tr, "ensures ") && hasImpureAcc(tr) {
 					return t.ghostError(src, fmt.Sprintf("assume pure func %s: ensures clause cannot contain permission/acc(...) (Viper functions must have pure postconditions)", name))

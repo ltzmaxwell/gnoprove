@@ -86,6 +86,7 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 	pkgName := ""
 	pkgVars := map[string]bool{}
 	localTypes := map[string]bool{}
+	typeAliases := map[string]ast.Expr{}
 	localGhosts := map[string]bool{}
 	usedShipped := map[string]bool{}
 	typeInvTypes := map[string]bool{}
@@ -149,6 +150,9 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 				case *ast.TypeSpec:
 					if s.Name != nil {
 						localTypes[s.Name.Name] = true
+						if s.Assign.IsValid() && s.Type != nil {
+							typeAliases[s.Name.Name] = s.Type
+						}
 					}
 				}
 			}
@@ -297,42 +301,80 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 				}
 				reqs = append(reqs, req)
 			}
-			// Track pointer receiver/parameters so we export BOTH non-nil
-			// (`p != nil`) and pairwise separation (`a != b`) obligations
-			// assumed by upstream verification (via type invariants, inferred
-			// ownership, or permission linearity).
-			type composePtrParam struct {
+			prependReqUnique := func(req string) {
+				for _, existing := range reqs {
+					if existing == req {
+						return
+					}
+				}
+				reqs = append([]string{req}, reqs...)
+			}
+			addEnsUnique := func(ens string) {
+				for _, existing := range enss {
+					if existing == ens {
+						return
+					}
+				}
+				enss = append(enss, ens)
+			}
+			// Track pointer, slice, map, and general ref-carrying receiver/parameters
+			// so we export non-nil (`p != nil`), pairwise separation (`a != b` /
+			// `ownsAll(s)` / `owns(m)`), and mutation framing (`mutates`) obligations
+			// assumed by upstream verification.
+			type composeParam struct {
 				name       string // exported name (after paramRename)
 				rawName    string // original AST parameter name
-				elemType   string // normalized pointee type spelling
+				kind       string // "ptr", "slice", "map", "ref"
+				elemType   string // canonicalized pointee/elem/kv type key
 				hasTypeInv bool
 			}
-			var ptrParams []composePtrParam
-			recordPtrParam := func(rawName string, expr ast.Expr) {
-				st, ok := expr.(*ast.StarExpr)
-				if !ok {
-					return
-				}
-				et := astExprTypeKey(st.X)
-				if et == "" {
-					return
-				}
+			var ptrParams []composeParam
+			var sliceParams []composeParam
+			var mapParams []composeParam
+			var mutRefParams []composeParam
+			recordParam := func(rawName string, expr ast.Expr) {
+				resolved := resolveComposeTypeAlias(expr, typeAliases)
 				pname := rawName
 				if repl := paramRename[pname]; repl != "" {
 					pname = repl
 				}
-				hasInv := false
-				if id, ok := st.X.(*ast.Ident); ok && typeInvTypes[id.Name] {
-					hasInv = true
-				}
-				ptrParams = append(ptrParams, composePtrParam{
-					name:       pname,
-					rawName:    rawName,
-					elemType:   et,
-					hasTypeInv: hasInv,
-				})
-				if hasInv {
-					addReqUnique(pname + " != nil")
+				switch x := resolved.(type) {
+				case *ast.StarExpr:
+					et := astExprTypeKeyAlias(x.X, typeAliases)
+					if et == "" {
+						return
+					}
+					hasInv := false
+					if id, ok := resolveComposeTypeAlias(x.X, typeAliases).(*ast.Ident); ok && typeInvTypes[id.Name] {
+						hasInv = true
+					}
+					cp := composeParam{name: pname, rawName: rawName, kind: "ptr", elemType: et, hasTypeInv: hasInv}
+					ptrParams = append(ptrParams, cp)
+					mutRefParams = append(mutRefParams, cp)
+					if hasInv {
+						addReqUnique(pname + " != nil")
+					}
+				case *ast.ArrayType:
+					if x.Len == nil {
+						et := astExprTypeKeyAlias(x.Elt, typeAliases)
+						cp := composeParam{name: pname, rawName: rawName, kind: "slice", elemType: et}
+						sliceParams = append(sliceParams, cp)
+						mutRefParams = append(mutRefParams, cp)
+					} else if !isComposePrimitiveExpr(x.Elt, typeAliases) {
+						cp := composeParam{name: pname, rawName: rawName, kind: "ref", elemType: astExprTypeKeyAlias(x, typeAliases)}
+						mutRefParams = append(mutRefParams, cp)
+					}
+				case *ast.MapType:
+					kt := astExprTypeKeyAlias(x.Key, typeAliases)
+					vt := astExprTypeKeyAlias(x.Value, typeAliases)
+					cp := composeParam{name: pname, rawName: rawName, kind: "map", elemType: kt + "->" + vt}
+					mapParams = append(mapParams, cp)
+					mutRefParams = append(mutRefParams, cp)
+				default:
+					if !isComposePrimitiveExpr(resolved, typeAliases) {
+						cp := composeParam{name: pname, rawName: rawName, kind: "ref", elemType: astExprTypeKeyAlias(resolved, typeAliases)}
+						mutRefParams = append(mutRefParams, cp)
+					}
 				}
 			}
 			if fd.Recv != nil && len(fd.Recv.List) > 0 {
@@ -341,13 +383,13 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 				if len(fl.Names) > 0 && fl.Names[0].Name != "" && fl.Names[0].Name != "_" {
 					rname = fl.Names[0].Name
 				}
-				recordPtrParam(rname, fl.Type)
+				recordParam(rname, fl.Type)
 			}
 			if fd.Type.Params != nil {
 				argIdx := 0
 				for _, fl := range fd.Type.Params.List {
 					if len(fl.Names) == 0 {
-						recordPtrParam(fmt.Sprintf("a%d", argIdx), fl.Type)
+						recordParam(fmt.Sprintf("a%d", argIdx), fl.Type)
 						argIdx++
 						continue
 					}
@@ -356,19 +398,17 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 						if pname == "" || pname == "_" {
 							pname = fmt.Sprintf("a%d", argIdx)
 						}
-						recordPtrParam(pname, fl.Type)
+						recordParam(pname, fl.Type)
 						argIdx++
 					}
 				}
 			}
 
-			// Pairwise separation (`a != b`) for type-invariant pointer params
-			// of the same struct type, and for inferred pointer ownership where
-			// upstream writes through one param and accesses another of the same type.
-			ptrReads, ptrWrites, ptrNilChecked := composeBodyPtrAccess(fd.Body, ptrParams)
+			// Analyze body reads/writes/nil-checks/nested accesses over all mutable params.
+			accInfo := composeBodyAccess(fd.Body, mutRefParams)
 			for i := 0; i < len(ptrParams); i++ {
 				pi := ptrParams[i]
-				if !pi.hasTypeInv && (ptrReads[pi.rawName] || ptrWrites[pi.rawName]) && !ptrNilChecked[pi.rawName] {
+				if !pi.hasTypeInv && (accInfo.reads[pi.rawName] || accInfo.writes[pi.rawName]) && !accInfo.nilChecked[pi.rawName] {
 					addReqUnique(pi.name + " != nil")
 				}
 			}
@@ -380,8 +420,8 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 						continue
 					}
 					bothTypeInv := pi.hasTypeInv && pj.hasTypeInv
-					conflictAccess := (ptrWrites[pi.rawName] && (ptrReads[pj.rawName] || ptrWrites[pj.rawName])) ||
-						(ptrWrites[pj.rawName] && (ptrReads[pi.rawName] || ptrWrites[pi.rawName]))
+					conflictAccess := (accInfo.writes[pi.rawName] && (accInfo.reads[pj.rawName] || accInfo.writes[pj.rawName])) ||
+						(accInfo.writes[pj.rawName] && (accInfo.reads[pi.rawName] || accInfo.writes[pi.rawName]))
 					if bothTypeInv || conflictAccess {
 						addReqUnique(pi.name + " != " + pj.name)
 					}
@@ -389,7 +429,9 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 			}
 
 			droppedReq := false
-			// Apply verified upstream separation & inferred-ownership premises
+			autoFramedParams := map[string]bool{}
+			inferredOwnFn := false
+			// Apply verified upstream separation, auto-frame & inferred-ownership premises
 			// directly when available so no implicit linearity assumption is lost.
 			fnDisp := composeFuncDisplayName(fd)
 			touchesPkgVar := composeBodyMentionsAny(fd.Body, pkgVars, paramNames)
@@ -405,7 +447,13 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 					addReqUnique(a + " != " + b)
 					continue
 				}
+				if m := reComposeAutoFrame.FindStringSubmatch(prem); m != nil && m[2] == fnDisp {
+					autoFramedParams[m[1]] = true
+					inferredOwnFn = true
+					continue
+				}
 				if m := reComposeInferredOwn.FindStringSubmatch(prem); m != nil && m[2] == fnDisp {
+					inferredOwnFn = true
 					cl := m[1]
 					if !strings.Contains(cl, "==>") {
 						for _, pp := range ptrParams {
@@ -422,12 +470,12 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 					}
 				}
 			}
-			// Even without runtime premises, a function with pointer parameters
+			// Even without runtime premises, a function with ref-carrying parameters
 			// that dereferences/writes them AND touches package state relies on
-			// pointer/global disjointness that downstream callers cannot verify.
+			// pointer/slice/map/global disjointness that downstream callers cannot verify.
 			if touchesPkgVar {
-				for _, pp := range ptrParams {
-					if pp.hasTypeInv || ptrReads[pp.rawName] || ptrWrites[pp.rawName] {
+				for _, mp := range mutRefParams {
+					if mp.hasTypeInv || accInfo.reads[mp.rawName] || accInfo.writes[mp.rawName] {
 						droppedReq = true
 						break
 					}
@@ -435,6 +483,9 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 			}
 			for _, cl := range clauses {
 				cl = strings.TrimSpace(cl)
+				if cl == "" || cl == "pure" || cl == "nopanic" {
+					continue
+				}
 				if body, ok := cutSpecKW(cl, "requires"); ok {
 					rewritten, ok := rewriteExportedClause(body, false, nRes, retRename, paramRename, paramNames, pkgVars, localGhosts, usedShipped)
 					if !ok {
@@ -463,17 +514,104 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 					enss = append(enss, ensR)
 					continue
 				}
-				// Malformed `nopanic` with trailing tokens (not `nopanic` or
-				// `nopanic if ...`) must fail closed rather than silently
-				// dropping a continuation line.
-				if strings.HasPrefix(cl, "nopanic") && cl != "nopanic" {
-					cond, isIf := strings.CutPrefix(cl, "nopanic if")
-					if !isIf || (cond != "" && cond[0] != ' ' && cond[0] != '\t' && cond[0] != '(') {
-						droppedReq = true
+				if _, ok := cutSpecKW(cl, "decreases"); ok || cl == "decreases" {
+					continue
+				}
+				if body, ok := cutSpecKW(cl, "nopanic"); ok {
+					if _, isIf := cutSpecKW(body, "if"); isIf {
 						continue
+					}
+					droppedReq = true
+					continue
+				}
+				if body, ok := cutSpecKW(cl, "raw"); ok {
+					// Dropping a `raw ensures` only weakens the exported contract;
+					// any `raw requires`, `raw preserves`, or other raw clause may
+					// constrain entry and cannot be exported safely (CRIT-07).
+					if _, isEns := cutSpecKW(body, "ensures"); isEns {
+						continue
+					}
+					droppedReq = true
+					continue
+				}
+				// Any unrecognized clause fails closed so an unexportable precondition
+				// can never be silently dropped while keeping `ensures`.
+				droppedReq = true
+			}
+
+			// Enforce slice and map separation for conflicting same-type containers
+			// when upstream did not already require explicit ownsAll / owns (CRIT-06).
+			reqTextAll := strings.Join(reqs, "\n")
+			conflictSlices := map[string]bool{}
+			for i := 0; i < len(sliceParams); i++ {
+				si := sliceParams[i]
+				for j := i + 1; j < len(sliceParams); j++ {
+					sj := sliceParams[j]
+					if si.elemType != sj.elemType {
+						continue
+					}
+					bothAuto := autoFramedParams[si.rawName] && autoFramedParams[sj.rawName]
+					conflict := (accInfo.writes[si.rawName] && (accInfo.reads[sj.rawName] || accInfo.writes[sj.rawName])) ||
+						(accInfo.writes[sj.rawName] && (accInfo.reads[si.rawName] || accInfo.writes[si.rawName]))
+					if bothAuto || conflict {
+						conflictSlices[si.name] = true
+						conflictSlices[sj.name] = true
 					}
 				}
 			}
+			for _, sp := range sliceParams {
+				if !conflictSlices[sp.name] {
+					continue
+				}
+				if !composeReqCoversSlice(reqTextAll, sp.name) {
+					prependReqUnique("ownsAll(" + sp.name + ")")
+					if !droppedReq {
+						addEnsUnique("ownsAll(" + sp.name + ")")
+					}
+				}
+			}
+			conflictMaps := map[string]bool{}
+			for i := 0; i < len(mapParams); i++ {
+				mi := mapParams[i]
+				for j := i + 1; j < len(mapParams); j++ {
+					mj := mapParams[j]
+					if mi.elemType != mj.elemType {
+						continue
+					}
+					bothAuto := autoFramedParams[mi.rawName] && autoFramedParams[mj.rawName]
+					conflict := (accInfo.writes[mi.rawName] && (accInfo.reads[mj.rawName] || accInfo.writes[mj.rawName])) ||
+						(accInfo.writes[mj.rawName] && (accInfo.reads[mi.rawName] || accInfo.writes[mi.rawName]))
+					if bothAuto || conflict {
+						addReqUnique(mi.name + " != " + mj.name)
+						conflictMaps[mi.name] = true
+						conflictMaps[mj.name] = true
+					}
+				}
+			}
+			for _, mp := range mapParams {
+				if !conflictMaps[mp.name] {
+					continue
+				}
+				if !composeReqCoversMap(reqTextAll, mp.name) {
+					prependReqUnique(mp.name + " != nil ==> owns(" + mp.name + ")")
+					if !droppedReq {
+						addEnsUnique(mp.name + " != nil ==> owns(" + mp.name + ")")
+					}
+				}
+			}
+			// Multi-hop deref/index accesses (e.g. `h1.Buf[0]`, `o1.In.X`, `w1.B.X`)
+			// alongside another ref-carrying parameter rely on deep separation that
+			// `h1 != h2` alone cannot enforce unless author `requires` explicitly
+			// frames the nested ownership.
+			if len(mutRefParams) >= 2 {
+				for _, mp := range mutRefParams {
+					if accInfo.nested[mp.rawName] && !composeReqMentionsPermFor(reqTextAll, mp.name) {
+						droppedReq = true
+						break
+					}
+				}
+			}
+
 			// Never keep postconditions after dropping an unexportable
 			// precondition: weakening `requires` without weakening `ensures`
 			// produces an unsound assumed contract for callers.
@@ -484,6 +622,42 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 				enss = []string{"true"}
 			}
 
+			// Determine whether downstream callers must havoc mutable argument
+			// reachability after calling this assumed function (CRIT-05).
+			reqTextFinal := strings.Join(reqs, "\n")
+			needsMutates := false
+			for _, mp := range mutRefParams {
+				if !accInfo.writes[mp.rawName] && !(inferredOwnFn && accInfo.opaqueWrite[mp.rawName]) {
+					continue
+				}
+				switch mp.kind {
+				case "slice":
+					if !composeReqCoversSlice(reqTextFinal, mp.name) {
+						needsMutates = true
+					}
+				case "map":
+					if !composeReqCoversMap(reqTextFinal, mp.name) {
+						needsMutates = true
+					}
+				case "ptr":
+					if accInfo.opaqueWrite[mp.rawName] || accInfo.nested[mp.rawName] || len(accInfo.writtenFields[mp.rawName]) == 0 {
+						needsMutates = true
+					} else {
+						for fld := range accInfo.writtenFields[mp.rawName] {
+							if !composeReqCoversField(reqTextFinal, mp.name, fld) {
+								needsMutates = true
+								break
+							}
+						}
+					}
+				default:
+					needsMutates = true
+				}
+				if needsMutates {
+					break
+				}
+			}
+
 			sig := formatExportedAssumeSig(fset, pkgName, localTypes, paramRename, fd)
 			fmt.Fprintf(&b, "assume func %s\n", sig)
 			for _, r := range reqs {
@@ -491,6 +665,9 @@ func emitVerifiedSpecWithPremises(targetPath string, sidecarPaths []string, prem
 			}
 			for _, e := range enss {
 				fmt.Fprintf(&b, "  ensures  %s\n", e)
+			}
+			if needsMutates {
+				b.WriteString("  mutates\n")
 			}
 			b.WriteByte('\n')
 			emitted++
@@ -508,22 +685,74 @@ var (
 	reComposeGhostDecl   = regexp.MustCompile(`(?m)^\s*(?:assume\s+)?(?:pure\s+func|predicate|contract|function)\s+(?:\([^)]*\)\s*)?([A-Za-z_$][\w$]*)`)
 	reComposeSepPair     = regexp.MustCompile(`^separation:\s+([A-Za-z_]\w*)\s+!=\s+([A-Za-z_]\w*)\s+assumed by\s+([^\s(]+)`)
 	reComposeInferredOwn = regexp.MustCompile(`^inferred ownership:\s+(.+)\s+for\s+([^\s(]+)$`)
+	reComposeAutoFrame   = regexp.MustCompile(`^auto-frame:\s+([A-Za-z_]\w*)\s+for\s+([^\s(]+)$`)
 )
 
+func resolveComposeTypeAlias(e ast.Expr, aliases map[string]ast.Expr) ast.Expr {
+	for depth := 0; depth < 8 && e != nil; depth++ {
+		if pe, ok := e.(*ast.ParenExpr); ok {
+			e = pe.X
+			continue
+		}
+		if id, ok := e.(*ast.Ident); ok {
+			if target, found := aliases[id.Name]; found {
+				e = target
+				continue
+			}
+		}
+		break
+	}
+	return e
+}
+
+func isComposePrimitiveExpr(e ast.Expr, aliases map[string]ast.Expr) bool {
+	e = resolveComposeTypeAlias(e, aliases)
+	id, ok := e.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	switch id.Name {
+	case "bool", "string", "address", "realm",
+		"int", "int8", "int16", "int32", "int64",
+		"uint", "uint8", "uint16", "uint32", "uint64", "uintptr",
+		"byte", "rune", "float32", "float64":
+		return true
+	}
+	return false
+}
+
 func astExprTypeKey(e ast.Expr) string {
+	return astExprTypeKeyAlias(e, nil)
+}
+
+func astExprTypeKeyAlias(e ast.Expr, aliases map[string]ast.Expr) string {
+	e = resolveComposeTypeAlias(e, aliases)
 	switch x := e.(type) {
 	case *ast.Ident:
+		switch x.Name {
+		case "byte":
+			return "uint8"
+		case "rune":
+			return "int32"
+		}
 		return x.Name
 	case *ast.SelectorExpr:
 		if id, ok := x.X.(*ast.Ident); ok {
 			return id.Name + "." + x.Sel.Name
 		}
 	case *ast.StarExpr:
-		if inner := astExprTypeKey(x.X); inner != "" {
+		if inner := astExprTypeKeyAlias(x.X, aliases); inner != "" {
 			return "*" + inner
 		}
+	case *ast.ArrayType:
+		if x.Len == nil {
+			return "[]" + astExprTypeKeyAlias(x.Elt, aliases)
+		}
+		return "[N]" + astExprTypeKeyAlias(x.Elt, aliases)
+	case *ast.MapType:
+		return "map[" + astExprTypeKeyAlias(x.Key, aliases) + "]" + astExprTypeKeyAlias(x.Value, aliases)
 	case *ast.ParenExpr:
-		return astExprTypeKey(x.X)
+		return astExprTypeKeyAlias(x.X, aliases)
 	}
 	return ""
 }
@@ -541,19 +770,59 @@ func composeFuncDisplayName(fd *ast.FuncDecl) string {
 	return fd.Name.Name
 }
 
-func composeBodyPtrAccess[T interface{ ~struct{ name, rawName, elemType string; hasTypeInv bool } }](body *ast.BlockStmt, ptrs []T) (reads, writes, nilChecked map[string]bool) {
-	reads = map[string]bool{}
-	writes = map[string]bool{}
-	nilChecked = map[string]bool{}
-	if body == nil || len(ptrs) == 0 {
-		return reads, writes, nilChecked
+type composeAccessInfo struct {
+	reads         map[string]bool
+	writes        map[string]bool
+	nilChecked    map[string]bool
+	nested        map[string]bool
+	opaqueWrite   map[string]bool
+	writtenFields map[string]map[string]bool
+}
+
+func composeBodyAccess[T interface {
+	~struct {
+		name, rawName, kind, elemType string
+		hasTypeInv                    bool
+	}
+}](body *ast.BlockStmt, params []T) composeAccessInfo {
+	info := composeAccessInfo{
+		reads:         map[string]bool{},
+		writes:        map[string]bool{},
+		nilChecked:    map[string]bool{},
+		nested:        map[string]bool{},
+		opaqueWrite:   map[string]bool{},
+		writtenFields: map[string]map[string]bool{},
+	}
+	if body == nil || len(params) == 0 {
+		return info
 	}
 	tracked := map[string]bool{}
-	for _, p := range ptrs {
+	for _, p := range params {
 		tracked[struct {
-			name, rawName, elemType string
-			hasTypeInv              bool
+			name, rawName, kind, elemType string
+			hasTypeInv                    bool
 		}(p).rawName] = true
+	}
+	recordWriteLHS := func(l ast.Expr) {
+		if _, bare := l.(*ast.Ident); bare {
+			return
+		}
+		r := rootIdent(l)
+		if !tracked[r] {
+			return
+		}
+		info.writes[r] = true
+		if sel, ok := l.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == r {
+				if info.writtenFields[r] == nil {
+					info.writtenFields[r] = map[string]bool{}
+				}
+				info.writtenFields[r][sel.Sel.Name] = true
+				return
+			}
+			info.nested[r] = true
+		}
+		info.opaqueWrite[r] = true
 	}
 	ast.Inspect(body, func(n ast.Node) bool {
 		if n == nil {
@@ -564,54 +833,139 @@ func composeBodyPtrAccess[T interface{ ~struct{ name, rawName, elemType string; 
 			if x.Op == token.EQL || x.Op == token.NEQ {
 				if id, ok := x.X.(*ast.Ident); ok && tracked[id.Name] {
 					if r, ok := x.Y.(*ast.Ident); ok && r.Name == "nil" {
-						nilChecked[id.Name] = true
+						info.nilChecked[id.Name] = true
 					}
 				}
 				if id, ok := x.Y.(*ast.Ident); ok && tracked[id.Name] {
 					if l, ok := x.X.(*ast.Ident); ok && l.Name == "nil" {
-						nilChecked[id.Name] = true
+						info.nilChecked[id.Name] = true
 					}
 				}
 			}
 		case *ast.AssignStmt:
 			for _, l := range x.Lhs {
-				if _, bare := l.(*ast.Ident); !bare {
-					if r := rootIdent(l); tracked[r] {
-						writes[r] = true
-					}
-				}
+				recordWriteLHS(l)
 			}
 		case *ast.IncDecStmt:
-			if _, bare := x.X.(*ast.Ident); !bare {
-				if r := rootIdent(x.X); tracked[r] {
-					writes[r] = true
+			recordWriteLHS(x.X)
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				if _, bare := x.X.(*ast.Ident); !bare {
+					if r := rootIdent(x.X); tracked[r] {
+						info.writes[r] = true
+						info.opaqueWrite[r] = true
+					}
 				}
 			}
 		case *ast.SelectorExpr:
 			if r := rootIdent(x.X); tracked[r] {
-				reads[r] = true
+				info.reads[r] = true
+				if _, bare := x.X.(*ast.Ident); !bare {
+					info.nested[r] = true
+				}
+			}
+		case *ast.IndexExpr:
+			if r := rootIdent(x.X); tracked[r] {
+				info.reads[r] = true
+				if _, bare := x.X.(*ast.Ident); !bare {
+					info.nested[r] = true
+				}
+			}
+		case *ast.SliceExpr:
+			if r := rootIdent(x.X); tracked[r] {
+				info.reads[r] = true
+				if _, bare := x.X.(*ast.Ident); !bare {
+					info.nested[r] = true
+				}
 			}
 		case *ast.StarExpr:
 			if r := rootIdent(x.X); tracked[r] {
-				reads[r] = true
+				info.reads[r] = true
+				if _, bare := x.X.(*ast.Ident); !bare {
+					info.nested[r] = true
+				}
 			}
 		case *ast.CallExpr:
+			if id, ok := x.Fun.(*ast.Ident); ok {
+				switch id.Name {
+				case "len", "cap":
+					for _, a := range x.Args {
+						if r := rootIdent(a); tracked[r] {
+							info.reads[r] = true
+						}
+					}
+					return true
+				case "copy":
+					if len(x.Args) > 0 {
+						if r := rootIdent(x.Args[0]); tracked[r] {
+							info.reads[r] = true
+							info.writes[r] = true
+							info.opaqueWrite[r] = true
+						}
+					}
+					if len(x.Args) > 1 {
+						if r := rootIdent(x.Args[1]); tracked[r] {
+							info.reads[r] = true
+						}
+					}
+					return true
+				case "delete", "clear":
+					if len(x.Args) > 0 {
+						if r := rootIdent(x.Args[0]); tracked[r] {
+							info.reads[r] = true
+							info.writes[r] = true
+							info.opaqueWrite[r] = true
+						}
+					}
+					return true
+				}
+			}
 			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
 				if r := rootIdent(sel.X); tracked[r] {
-					reads[r] = true
-					writes[r] = true
+					info.reads[r] = true
+					info.writes[r] = true
+					info.opaqueWrite[r] = true
 				}
 			}
 			for _, a := range x.Args {
 				if r := rootIdent(a); tracked[r] {
-					reads[r] = true
-					writes[r] = true
+					info.reads[r] = true
+					info.writes[r] = true
+					info.opaqueWrite[r] = true
 				}
 			}
 		}
 		return true
 	})
-	return reads, writes, nilChecked
+	return info
+}
+
+func composeReqCoversSlice(reqText, pname string) bool {
+	return strings.Contains(reqText, "ownsAll("+pname+")") ||
+		strings.Contains(reqText, "accAll("+pname+")") ||
+		strings.Contains(reqText, "accAll("+pname+", write)")
+}
+
+func composeReqCoversMap(reqText, pname string) bool {
+	return strings.Contains(reqText, "owns("+pname+")") ||
+		strings.Contains(reqText, "acc("+pname+")") ||
+		strings.Contains(reqText, "acc("+pname+", write)")
+}
+
+func composeReqCoversField(reqText, pname, field string) bool {
+	target := pname + "." + field
+	return strings.Contains(reqText, "owns("+target+")") ||
+		strings.Contains(reqText, "acc("+target+")") ||
+		strings.Contains(reqText, "acc("+target+", write)")
+}
+
+func composeReqMentionsPermFor(reqText, pname string) bool {
+	for _, pref := range []string{"owns(", "ownsAll(", "acc(", "accAll(", "reads(", "readsAll("} {
+		if strings.Contains(reqText, pref+pname) {
+			return true
+		}
+	}
+	return false
 }
 
 func composeBodyMentionsAny(body *ast.BlockStmt, pkgVars, shadowed map[string]bool) bool {
