@@ -1158,12 +1158,124 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 				locs = append(locs, loc)
 			}
 		}
-		var walkLocalHeap func(expr string, typ types.Type, depth int, seen map[string]bool)
-		walkLocalHeap = func(expr string, typ types.Type, depth int, seen map[string]bool) {
-			if typ == nil || depth > 4 {
+		addWide := func(fk string) {
+			if fk == "" || t.immutableStructField("x."+fk) {
 				return
 			}
-			u := types.Unalias(nonNil(typ))
+			if t.widePending == nil {
+				t.widePending = map[string]bool{}
+			}
+			t.widePending[fk] = true
+		}
+		var markWideType func(typ types.Type, wseen map[string]bool)
+		markWideType = func(typ types.Type, wseen map[string]bool) {
+			if typ == nil {
+				return
+			}
+			u := types.Unalias(typ)
+			switch uu := u.Underlying().(type) {
+			case *types.Pointer:
+				if st, ok := uu.Elem().Underlying().(*types.Struct); ok {
+					owner := t.heapOwner(t.structKeyOf(uu.Elem()))
+					if owner == "" || wseen[owner] {
+						return
+					}
+					wseen[owner] = true
+					for idx, f := range t.fields[owner] {
+						fk := owner + "_" + f.name
+						if !t.immutableStructField("x."+fk) &&
+							(rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name)) {
+							t.heapFieldsFor(owner, st, noSpan)
+							addWide(fk)
+						}
+						ftyp := f.goTyp
+						if idx < st.NumFields() && st.Field(idx).Type() != nil {
+							ftyp = st.Field(idx).Type()
+						}
+						markWideType(ftyp, wseen)
+					}
+					return
+				}
+				if vt := t.viperOf(uu.Elem()); vt != "" {
+					if pf := ptrField(vt); pf != "" && t.cellFields[pf] != "" {
+						addWide(pf)
+					}
+				}
+				markWideType(uu.Elem(), wseen)
+			case *types.Struct:
+				for i := 0; i < uu.NumFields(); i++ {
+					if isRefCarrying(uu.Field(i).Type()) {
+						markWideType(uu.Field(i).Type(), wseen)
+					}
+				}
+			case *types.Array:
+				if isRefCarrying(uu.Elem()) {
+					markWideType(uu.Elem(), wseen)
+				}
+			case *types.Slice:
+				if ef := t.sliceElem(u); ef != "" && t.elemFields[ef] != "" {
+					addWide(ef)
+				}
+				if isRefCarrying(uu.Elem()) {
+					markWideType(uu.Elem(), wseen)
+				}
+			case *types.Map:
+				if mf := t.mapField(u); mf != "" && t.mapFields[mf] != "" {
+					addWide(mf)
+				}
+				if isRefCarrying(uu.Elem()) {
+					markWideType(uu.Elem(), wseen)
+				}
+			case *types.Interface:
+				for _, owner := range slices.Sorted(maps.Keys(t.fields)) {
+					stTyp := t.structType[owner]
+					if !uu.Empty() && stTyp != nil &&
+						!types.Implements(stTyp, uu) && !types.Implements(types.NewPointer(stTyp), uu) {
+						continue
+					}
+					var st *types.Struct
+					if stTyp != nil {
+						st, _ = stTyp.Underlying().(*types.Struct)
+					}
+					for _, f := range t.fields[owner] {
+						fk := owner + "_" + f.name
+						if !t.immutableStructField("x."+fk) &&
+							(rkSet["field "+fk] || shapeKeyReachable(st, f.name) || (stTyp != nil && t.externallyWritableStructField(stTyp, f.name))) {
+							if st != nil {
+								t.heapFieldsFor(owner, st, noSpan)
+							}
+							addWide(fk)
+						}
+					}
+					if stTyp != nil {
+						markWideType(types.NewPointer(stTyp), wseen)
+					}
+				}
+				if uu.Empty() {
+					for _, mf := range t.mapOrder {
+						addWide(mf)
+					}
+					for _, cf := range t.cellOrder {
+						if strings.HasPrefix(cf, "ptr_") {
+							addWide(cf)
+						}
+					}
+					for _, ef := range t.elemOrder {
+						addWide(ef)
+					}
+				}
+			}
+		}
+		var walkLocalHeap func(expr string, typ types.Type, depth int, seen map[string]bool)
+		walkLocalHeap = func(expr string, typ types.Type, depth int, seen map[string]bool) {
+			if typ == nil {
+				return
+			}
+			if depth > 32 {
+				t.errorf(t.havocSpan, "re-entry across deeply nested local heap value (>32 levels) is unsupported")
+				return
+			}
+			u := types.Unalias(typ)
 			switch uu := u.Underlying().(type) {
 			case *types.Pointer:
 				if st, ok := uu.Elem().Underlying().(*types.Struct); ok {
@@ -1175,17 +1287,7 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 						// Self-referential struct (e.g. `node.next *node`): havoc every
 						// mutable field of this owner type-wide so arbitrary depths
 						// (`a.next.V`, `a.next.next.V`, ...) cannot keep stale facts.
-						for _, f := range t.fields[owner] {
-							fk := owner + "_" + f.name
-							if !t.immutableStructField("x."+fk) &&
-								(rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name)) {
-								t.heapFieldsFor(owner, st, noSpan)
-								if t.widePending == nil {
-									t.widePending = map[string]bool{}
-								}
-								t.widePending[fk] = true
-							}
-						}
+						markWideType(uu, map[string]bool{})
 						return
 					}
 					seen[owner] = true
@@ -1216,6 +1318,8 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					if _, isPtr := uu.Elem().Underlying().(*types.Pointer); isPtr {
 						walkLocalHeap(loc, uu.Elem(), depth+1, seen)
 					} else if isSliceType(uu.Elem()) || isMapType(uu.Elem()) {
+						walkLocalHeap(loc, uu.Elem(), depth+1, seen)
+					} else if _, isIf := uu.Elem().Underlying().(*types.Interface); isIf {
 						walkLocalHeap(loc, uu.Elem(), depth+1, seen)
 					}
 				}
@@ -1270,29 +1374,32 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 						// so the else-arm exhale is well-formed when the parent is null
 						// or unframed.
 						if strings.Contains(expr, ".") {
-							parts := strings.Split(expr, ".")
+							parts := splitTopDot(expr)
 							var conds []string
-							cur := parts[0]
-							if cur != "globals()" {
-								conds = append(conds, cur+" != null")
+							seenC := map[string]bool{}
+							guardLocExpr(expr, isHeapFieldAccess(expr), false, &conds, seenC)
+							if len(conds) > 0 && len(parts) > 0 {
+								inner := strings.TrimPrefix(q, quantPrefix)
+								q = quantPrefix + "(" + strings.Join(conds, " && ") + " ==> " + inner + ")"
 							}
-							for i := 1; i < len(parts); i++ {
-								next := cur + "." + parts[i]
-								conds = append(conds, "perm("+next+") > none")
-								cur = next
-							}
-							inner := strings.TrimPrefix(q, quantPrefix)
-							q = quantPrefix + "(" + strings.Join(conds, " && ") + " ==> " + inner + ")"
 						}
 						if !slices.Contains(locs, q) {
 							locs = append(locs, q)
 						}
 					}
 				}
+				if isRefCarrying(uu.Elem()) {
+					markWideType(uu.Elem(), map[string]bool{})
+				}
 			case *types.Map:
 				if mf := t.mapField(u); mf != "" {
 					addLoc(expr + "." + mf)
 				}
+				if isRefCarrying(uu.Elem()) {
+					markWideType(uu.Elem(), map[string]bool{})
+				}
+			case *types.Interface:
+				markWideType(uu, map[string]bool{})
 			}
 		}
 		for _, n := range slices.Sorted(maps.Keys(t.localGo)) {

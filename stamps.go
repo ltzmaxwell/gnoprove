@@ -2224,11 +2224,15 @@ func (t *translator) checkTarget(w writeTarget, cond, indent string) []string {
 	}
 	var out []string
 	obj := ""
-	if w.obj != nil && !hasCall(w.obj) {
-		var pre []string
-		obj = t.expr(w.obj, &pre, indent)
-		if len(pre) > 0 {
-			obj = ""
+	if w.obj != nil {
+		if v, ok := t.snapped[w.obj]; ok && v != "" {
+			obj = v
+		} else if !hasCall(w.obj) {
+			var pre []string
+			obj = t.expr(w.obj, &pre, indent)
+			if len(pre) > 0 {
+				obj = ""
+			}
 		}
 	}
 	named := obj != "" && w.realm == ""

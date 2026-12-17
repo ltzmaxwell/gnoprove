@@ -314,7 +314,7 @@ func (t *translator) block(stmts []gnolang.Stmt, indent string, fd *gnolang.Func
 func (t *translator) targetOperands(l gnolang.Expr) []gnolang.Expr {
 	switch x := l.(type) {
 	case *gnolang.IndexExpr:
-		if t.inPlaceTarget(l) {
+		if t.inPlaceTarget(l) && t.isArrayExpr(x.X) {
 			return append(t.addressOperands(x.X), x.Index)
 		}
 		return []gnolang.Expr{x.X, x.Index}
@@ -596,6 +596,10 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 		if t.refuseStarField([]gnolang.Expr{x.X}) {
 			return ""
 		}
+		unsnap := t.snapLHS(t.targetOperands(x.X), false, &pre, indent)
+		defer unsnap()
+		writeAll(&b, pre)
+		pre = nil
 		b.WriteString(t.writeChecks([]gnolang.Expr{x.X}, indent))
 		// A map entry is updated in place: its key is fixed before the entry
 		// is read, so a call in the key runs once, where the VM runs it.

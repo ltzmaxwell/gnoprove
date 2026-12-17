@@ -65,6 +65,28 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 				if why != "" {
 					t.mvEsc[x] = why
 				}
+			} else if ftype == gnolang.TRANS_CALL_FUNC && !t.ti.isPackage(x.X.GetSpan()) {
+				// Method call `s.Expose()` / `p.Expose()`: when a pointer-receiver (or
+				// ref-carrying) method may escape its receiver (foreign or own escaping
+				// method), mark the local receiver as escaped even without an explicit `&`.
+				if _, isRef := x.X.(*gnolang.RefExpr); !isRef {
+					if m := t.ti.methodOf(x.GetSpan(), string(x.Sel)); m != nil {
+						sig, _ := m.Type().(*types.Signature)
+						if sig != nil && sig.Recv() != nil && (isPointer(sig.Recv().Type()) || isRefCarrying(sig.Recv().Type())) {
+							escapes := m.Pkg() != t.ti.pkg
+							if !escapes && len(ns) >= 1 {
+								if call, ok := ns[len(ns)-1].(*gnolang.CallExpr); ok && call.Func == x {
+									escapes = t.ownCalleeMayEscapePtr(call)
+								}
+							}
+							if escapes {
+								if root := refRootName(x.X); root != nil && !t.ti.isGlobal(root.GetSpan()) {
+									t.mvEsc[x] = "the receiver of " + callText(x)
+								}
+							}
+						}
+					}
+				}
 			}
 		}
 		return n, gnolang.TRANS_CONTINUE
@@ -140,7 +162,18 @@ func (t *translator) valueFlow(ns []gnolang.Node, ftype gnolang.TransField, idx 
 		}
 	case *gnolang.SelectorExpr:
 		if ptr && ftype == gnolang.TRANS_SELECTOR_X {
-			if m := t.ti.methodOf(p.GetSpan(), string(p.Sel)); m != nil && m.Pkg() != t.ti.pkg {
+			if m := t.ti.methodOf(p.GetSpan(), string(p.Sel)); m != nil {
+				if m.Pkg() != t.ti.pkg {
+					return "the receiver of " + callText(p)
+				}
+				if len(ns) >= 2 {
+					if call, ok := ns[len(ns)-2].(*gnolang.CallExpr); ok && call.Func == p {
+						if t.ownCalleeMayEscapePtr(call) {
+							return "the receiver of " + callText(p)
+						}
+						return ""
+					}
+				}
 				return "the receiver of " + callText(p)
 			}
 			return ""
@@ -691,12 +724,12 @@ func (t *translator) methodValueEscaped(x *gnolang.SelectorExpr) {
 			locs = append(locs, l)
 		}
 	}
-	var walkRecv func(base string, typ types.Type, depth int, seen map[string]bool)
-	walkRecv = func(base string, typ types.Type, depth int, seen map[string]bool) {
-		if base == "" || typ == nil || depth > 4 {
+	var walkRecv func(base string, typ types.Type, boxed bool, depth int, seen map[string]bool)
+	walkRecv = func(base string, typ types.Type, boxed bool, depth int, seen map[string]bool) {
+		if base == "" || typ == nil || depth > 32 {
 			return
 		}
-		u := types.Unalias(nonNil(typ))
+		u := types.Unalias(typ)
 		switch uu := u.Underlying().(type) {
 		case *types.Pointer:
 			if _, ok := uu.Elem().Underlying().(*types.Struct); ok {
@@ -707,11 +740,12 @@ func (t *translator) methodValueEscaped(x *gnolang.SelectorExpr) {
 				}
 				seen[owner] = true
 				defer delete(seen, owner)
+				t.heapFieldsFor(owner, t.structType[key], noSpan)
 				for _, f := range t.fields[owner] {
 					loc := base + "." + owner + "_" + f.name
 					addLoc(loc)
 					if f.goTyp != nil {
-						walkRecv(loc, f.goTyp, depth+1, seen)
+						walkRecv(loc, f.goTyp, false, depth+1, seen)
 					}
 				}
 				return
@@ -719,22 +753,38 @@ func (t *translator) methodValueEscaped(x *gnolang.SelectorExpr) {
 			if vt := t.viperOf(uu.Elem()); vt != "" {
 				loc := base + "." + ptrField(vt)
 				addLoc(loc)
-				walkRecv(loc, uu.Elem(), depth+1, seen)
+				walkRecv(loc, uu.Elem(), false, depth+1, seen)
 			}
 		case *types.Struct:
-			// Addressed struct local (boxedStruct): fields live on its cell.
 			key := t.structKeyOf(u)
-			owner := t.heapOwner(key)
-			if owner == "" || seen[owner] {
+			if boxed {
+				// Addressed struct local (boxedStruct): fields live on its cell.
+				owner := t.heapOwner(key)
+				if owner == "" || seen[owner] {
+					return
+				}
+				seen[owner] = true
+				defer delete(seen, owner)
+				t.heapFieldsFor(owner, t.structType[key], noSpan)
+				for _, f := range t.fields[owner] {
+					loc := base + "." + owner + "_" + f.name
+					addLoc(loc)
+					if f.goTyp != nil {
+						walkRecv(loc, f.goTyp, false, depth+1, seen)
+					}
+				}
 				return
 			}
-			seen[owner] = true
-			defer delete(seen, owner)
-			for _, f := range t.fields[owner] {
-				loc := base + "." + owner + "_" + f.name
-				addLoc(loc)
-				if f.goTyp != nil {
-					walkRecv(loc, f.goTyp, depth+1, seen)
+			// Value struct (ADT): project reference-carrying fields via ADT destructor.
+			if adt := t.adtFor(u); strings.HasSuffix(adt, "_v") {
+				adtKey := strings.TrimSuffix(adt, "_v")
+				for i := 0; i < uu.NumFields(); i++ {
+					fld := uu.Field(i)
+					if !isRefCarrying(fld.Type()) {
+						continue
+					}
+					proj := base + "." + destructor(adtKey, fld.Name())
+					walkRecv(proj, fld.Type(), false, depth+1, seen)
 				}
 			}
 		case *types.Slice:
@@ -757,16 +807,16 @@ func (t *translator) methodValueEscaped(x *gnolang.SelectorExpr) {
 			if loc, ok := t.boxCell[string(nm.Name)]; ok {
 				base = loc
 			}
-			walkRecv(base, recvTyp, 0, map[string]bool{})
+			walkRecv(base, recvTyp, true, 0, map[string]bool{})
 		} else {
 			var scratch []string
 			base := t.expr(nm, &scratch, "")
-			walkRecv(base, recvTyp, 0, map[string]bool{})
+			walkRecv(base, recvTyp, false, 0, map[string]bool{})
 		}
 	} else {
 		var scratch []string
 		base := t.expr(recv, &scratch, "")
-		walkRecv(base, t.ti.at(recv.GetSpan()), 0, map[string]bool{})
+		walkRecv(base, t.ti.at(recv.GetSpan()), false, 0, map[string]bool{})
 	}
 	for _, l := range locs {
 		if !slices.ContainsFunc(t.escCells, func(c escCell) bool { return c.loc == l }) {

@@ -45,6 +45,11 @@ func (t *translator) callTarget(call *gnolang.CallExpr, pre *[]string, indent st
 	if ok && t.refusePersistCallArgs(call) {
 		return "", nil, false
 	}
+	if ok {
+		if sel, isSel := call.Func.(*gnolang.SelectorExpr); isSel && t.mvEsc[sel] != "" {
+			t.methodValueEscaped(sel)
+		}
+	}
 	return name, args, ok
 }
 
