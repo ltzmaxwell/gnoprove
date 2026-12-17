@@ -235,13 +235,22 @@ func selfCheck(vpr string) []string {
 		out = append(out, "pure function recurses via its precondition: "+strings.Join(got, ", "))
 	}
 	if got := impureFunctionEnsures(vpr); len(got) > 0 {
-		out = append(out, "pure function ensures clause contains permission/acc(...) (must be pure Bool): "+strings.Join(got, ", "))
+		out = append(out, "pure function ensures clause contains permission/acc(...) or impure body/predicate (must be pure Bool): "+strings.Join(got, ", "))
+	}
+	if got := impureOld(vpr); len(got) > 0 {
+		out = append(out, "old(...) wraps permission or predicate assertion (must be pure): "+strings.Join(got, ", "))
+	}
+	if got := impureExists(vpr); len(got) > 0 {
+		out = append(out, "exists quantifier contains permission or predicate assertion (must be pure Bool): "+strings.Join(got, ", "))
 	}
 	if got := unframedGlobalReadsInFunctions(vpr); len(got) > 0 {
 		out = append(out, "pure function reads mutable package global without permission: "+strings.Join(got, ", "))
 	}
 	if got := badTriggerTernary(vpr); len(got) > 0 {
 		out = append(out, "quantifier trigger contains a conditional (? :), which Viper rejects: "+strings.Join(got, ", "))
+	}
+	if got := badQuantifierTriggers(vpr); len(got) > 0 {
+		out = append(out, "quantifier trigger is not valid in Viper: "+strings.Join(got, ", "))
 	}
 	if got := badResourceInOr(vpr); len(got) > 0 {
 		out = append(out, "permission or predicate assertion inside || (Viper requires pure Bool): "+strings.Join(got, ", "))
@@ -1503,6 +1512,74 @@ var reUntypedDecl = regexp.MustCompile(`(?m)^\s*var\s+([A-Za-z_$][\w$]*):\s*$`)
 // badTriggerTernary catches Viper quantifier triggers `{ ... }` after `::`
 // containing a conditional ternary `? :` expression, which Silicon rejects as
 // an invalid trigger. Scans all consecutive trigger groups `{ t1 } { t2 }`.
+// invalidViperTriggerTerm reports whether a single Viper trigger term is
+// structurally illegal in Viper (ternary, bare variable/literal, arithmetic,
+// comparison, or boolean operator at top level; sequence concat `++`, `in`,
+// function applications, and sequence/map indexing are permitted).
+func invalidViperTriggerTerm(term string) bool {
+	t := strings.TrimSpace(term)
+	for strings.HasPrefix(t, "(") {
+		if end, ok := closeParenOK(t, 1); ok && end == len(t) {
+			t = strings.TrimSpace(t[1 : len(t)-1])
+			continue
+		}
+		break
+	}
+	if t == "" {
+		return true
+	}
+	if strings.Contains(t, "?") {
+		return true
+	}
+	// Sequence/set/map cardinality `|expr|` is a legal Viper trigger.
+	if len(t) >= 3 && t[0] == '|' && t[len(t)-1] == '|' && !strings.Contains(t, "||") {
+		return false
+	}
+	// Bare identifier or number literal (no '(', '[', '++', or ' in ').
+	allWord := true
+	for i := 0; i < len(t); i++ {
+		if !isWordByte(t[i]) {
+			allWord = false
+			break
+		}
+	}
+	if allWord {
+		return true
+	}
+	// Reject top-level arithmetic, comparison, or logical operators (allowing `++`, `|...|`, and ` in `).
+	depth := 0
+	for i := 0; i < len(t); i++ {
+		switch t[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		}
+		if depth != 0 {
+			continue
+		}
+		c := t[i]
+		if c == '+' {
+			if i+1 < len(t) && t[i+1] == '+' {
+				i++
+				continue
+			}
+			return true
+		}
+		if c == '|' {
+			if i+1 < len(t) && t[i+1] == '|' {
+				return true
+			}
+			continue
+		}
+		switch c {
+		case '-', '*', '/', '%', '=', '<', '>', '!', '&':
+			return true
+		}
+	}
+	return false
+}
+
 func badTriggerTernary(vpr string) []string {
 	src := reComment.ReplaceAllString(vpr, "")
 	var out []string
@@ -1535,6 +1612,55 @@ func badTriggerTernary(vpr string) []string {
 			}
 			trig := strings.TrimSpace(src[p+1 : q-1])
 			if strings.Contains(trig, "?") && !seen[trig] {
+				seen[trig] = true
+				out = append(out, trig)
+			}
+			p = q
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func badQuantifierTriggers(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	var out []string
+	seen := map[string]bool{}
+	for i := 0; i+1 < len(src); i++ {
+		if src[i] != ':' || src[i+1] != ':' {
+			continue
+		}
+		p := i + 2
+		for {
+			for p < len(src) && (src[p] == ' ' || src[p] == '\t' || src[p] == '\n' || src[p] == '\r') {
+				p++
+			}
+			if p >= len(src) || src[p] != '{' {
+				break
+			}
+			depth := 1
+			q := p + 1
+			for q < len(src) && depth > 0 {
+				switch src[q] {
+				case '{':
+					depth++
+				case '}':
+					depth--
+				}
+				q++
+			}
+			if depth != 0 {
+				break
+			}
+			trig := strings.TrimSpace(src[p+1 : q-1])
+			bad := false
+			for _, term := range splitViperList(trig) {
+				if invalidViperTriggerTerm(term) {
+					bad = true
+					break
+				}
+			}
+			if bad && !seen[trig] {
 				seen[trig] = true
 				out = append(out, trig)
 			}
@@ -1818,38 +1944,173 @@ func hasImpureAcc(expr string) bool {
 	return false
 }
 
+// hasImpureResource reports whether expr contains an `acc(...)` permission or a
+// bare call to any predicate in preds outside `unfolding ... in` / `perm(...)`.
+func hasImpureResource(expr string, preds map[string]bool) bool {
+	if hasImpureAcc(expr) {
+		return true
+	}
+	if len(preds) == 0 {
+		return false
+	}
+	s := reComment.ReplaceAllString(expr, "")
+	for _, m := range reCall.FindAllStringSubmatchIndex(s, -1) {
+		if m[2] > 0 && (s[m[2]-1] == '.' || isWordByte(s[m[2]-1])) {
+			continue
+		}
+		name := s[m[2]:m[3]]
+		if !preds[name] {
+			continue
+		}
+		prefix := strings.TrimRight(s[:m[2]], " \t(")
+		if strings.HasSuffix(prefix, "unfolding") && (len(prefix) == len("unfolding") || !isWordByte(prefix[len(prefix)-len("unfolding")-1])) {
+			continue
+		}
+		if strings.HasSuffix(prefix, "perm") && (len(prefix) == len("perm") || !isWordByte(prefix[len(prefix)-len("perm")-1])) {
+			continue
+		}
+		if strings.HasSuffix(prefix, "acc") && (len(prefix) == len("acc") || !isWordByte(prefix[len(prefix)-len("acc")-1])) {
+			// `acc(P(...))` inside `unfolding acc(P(...))` is already checked by hasImpureAcc.
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func declaredPredicatesSet(src string) map[string]bool {
+	preds := map[string]bool{}
+	for _, m := range rePredOnly.FindAllStringSubmatch(src, -1) {
+		preds[m[1]] = true
+	}
+	return preds
+}
+
 // impureFunctionEnsures catches Viper `function` declarations whose `ensures`
-// clause contains an impure permission predicate (`acc(...)`), which Silicon
-// rejects with "found incompatible type '<impure>', expected 'Bool'".
+// clause OR body contains an impure permission (`acc(...)`) or predicate call,
+// which Silicon rejects with "found incompatible type '<impure>'".
 func impureFunctionEnsures(vpr string) []string {
 	src := reComment.ReplaceAllString(vpr, "")
+	preds := declaredPredicatesSet(src)
 	lines := strings.Split(src, "\n")
 	reFunc := regexp.MustCompile(`^function\s+([A-Za-z_$][\w$]*)\s*\(`)
 	var out []string
 	seen := map[string]bool{}
+	mark := func(fn string) {
+		if !seen[fn] {
+			seen[fn] = true
+			out = append(out, fn)
+		}
+	}
 	for i := 0; i < len(lines); i++ {
 		m := reFunc.FindStringSubmatch(lines[i])
 		if m == nil {
 			continue
 		}
 		fn := m[1]
+		inBody := false
+		depth := 0
 		for j := i + 1; j < len(lines); j++ {
 			tr := strings.TrimSpace(lines[j])
 			if tr == "" {
 				continue
 			}
-			if strings.HasPrefix(tr, "{") {
-				break
+			if !inBody {
+				if strings.HasPrefix(tr, "{") {
+					inBody = true
+					for _, ch := range tr {
+						if ch == '{' {
+							depth++
+						} else if ch == '}' {
+							depth--
+						}
+					}
+					if hasImpureResource(tr, preds) {
+						mark(fn)
+					}
+					if depth <= 0 {
+						break
+					}
+					continue
+				}
+				if len(lines[j]) > 0 && lines[j][0] != ' ' && lines[j][0] != '\t' {
+					break
+				}
+				if strings.HasPrefix(tr, "ensures ") && hasImpureResource(tr, preds) {
+					mark(fn)
+				}
+				continue
 			}
-			if len(lines[j]) > 0 && lines[j][0] != ' ' && lines[j][0] != '\t' {
-				break
+			if hasImpureResource(tr, preds) {
+				mark(fn)
 			}
-			if strings.HasPrefix(tr, "ensures ") && hasImpureAcc(tr) {
-				if !seen[fn] {
-					seen[fn] = true
-					out = append(out, fn)
+			for _, ch := range tr {
+				if ch == '{' {
+					depth++
+				} else if ch == '}' {
+					depth--
 				}
 			}
+			if depth <= 0 {
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// impureOld catches `old(...)` wrapping `acc(...)` or a predicate application.
+func impureOld(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	preds := declaredPredicatesSet(src)
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range reOldCallUse.FindAllStringIndex(src, -1) {
+		open := m[1] - 1
+		end, ok := closeParenOK(src, open+1)
+		if !ok || end <= open+1 {
+			continue
+		}
+		inner := strings.TrimSpace(src[open+1 : end-1])
+		if hasImpureResource(inner, preds) && !seen[inner] {
+			seen[inner] = true
+			out = append(out, "old("+inner+")")
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// impureExists catches `exists ... :: ...` containing `acc(...)` or predicates.
+func impureExists(vpr string) []string {
+	src := reComment.ReplaceAllString(vpr, "")
+	preds := declaredPredicatesSet(src)
+	reEx := regexp.MustCompile(`\bexists\s+[^:\n]+::`)
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range reEx.FindAllStringIndex(src, -1) {
+		// Scan to the end of the enclosing paren or line.
+		p := m[1]
+		depth := 0
+		for p < len(src) {
+			if src[p] == '\n' && depth == 0 {
+				break
+			}
+			if src[p] == '(' {
+				depth++
+			} else if src[p] == ')' {
+				if depth == 0 {
+					break
+				}
+				depth--
+			}
+			p++
+		}
+		body := strings.TrimSpace(src[m[1]:p])
+		if hasImpureResource(body, preds) && !seen[body] {
+			seen[body] = true
+			out = append(out, body)
 		}
 	}
 	sort.Strings(out)

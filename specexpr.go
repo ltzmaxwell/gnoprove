@@ -1146,11 +1146,17 @@ func (s *specTrans) compositeLit(x *ast.CompositeLit) string {
 			if at < 0 {
 				return s.fail("a composite literal of `%s` in a specification: it has no field `%s`", exprText(x.Type), id.Name)
 			}
+			if ft := s.typeOfSpec(kv.Value); ft != nil && fields[at].goTyp != nil && !specTypesCompatible(s.t, ft, fields[at].goTyp) {
+				return s.fail("a composite literal of `%s`: field `%s` has type %s, expected %s", exprText(x.Type), id.Name, s.t.viperOf(ft), s.t.viperOf(fields[at].goTyp))
+			}
 			vals[at], done[at] = s.expr(kv.Value), true
 			continue
 		}
 		if i >= len(fields) {
 			return s.fail("a composite literal of `%s` in a specification: more values than fields", exprText(x.Type))
+		}
+		if ft := s.typeOfSpec(el); ft != nil && fields[i].goTyp != nil && !specTypesCompatible(s.t, ft, fields[i].goTyp) {
+			return s.fail("a composite literal of `%s`: field `%s` has type %s, expected %s", exprText(x.Type), fields[i].name, s.t.viperOf(ft), s.t.viperOf(fields[i].goTyp))
 		}
 		vals[i], done[i] = s.expr(el), true
 	}
@@ -1469,6 +1475,9 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if len(args) != 1 {
 			return s.fail("old takes one argument")
 		}
+		if s.exprHasResource(x.Args[0]) || hasImpureResource(args[0], s.t.preds) {
+			return s.fail("old(...) cannot wrap permission or predicate assertions")
+		}
 		if !s.inBody && s.sc.inRequires {
 			return s.fail("old(...) is not allowed in preconditions")
 		}
@@ -1545,7 +1554,11 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 		if field == "" {
 			return s.fail("a map with this key or value type is not in the ghost language")
 		}
-		k, ok := s.t.blankCanon(typ.Underlying().(*types.Map).Key(), args[1])
+		mapKeyType := typ.Underlying().(*types.Map).Key()
+		if kt := s.typeOfSpec(x.Args[1]); kt != nil && !specTypesCompatible(s.t, kt, mapKeyType) {
+			return s.fail("has: map key has type %s, expected %s", s.t.viperOf(kt), s.t.viperOf(mapKeyType))
+		}
+		k, ok := s.t.blankCanon(mapKeyType, args[1])
 		if !ok {
 			return s.fail("a map key holding a blank field is not in the ghost language here")
 		}
@@ -2082,22 +2095,41 @@ func nonNilType(typ types.Type) types.Type {
 // Viper's own; a slice element lives behind a heap location, which v1 of the
 // ghost language does not say yet.
 func (s *specTrans) index(x *ast.IndexExpr) string {
+	checkIntIndex := func() bool {
+		if it := s.typeOfSpec(x.Index); it != nil && !specTypesCompatible(s.t, it, types.Typ[types.Int]) {
+			s.fail("index expression must be an integer, got %s", it.String())
+			return false
+		}
+		return true
+	}
 	if id, ok := x.X.(*ast.Ident); ok && s.inBody {
 		if _, boxed := s.t.boxedArr[id.Name]; boxed {
+			if !checkIntIndex() {
+				return ""
+			}
 			return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index)) // its view
 		}
 	}
 	if isSequence(x.X) {
+		if !checkIntIndex() {
+			return ""
+		}
 		return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index))
 	}
 	base := s.typeOfSpec(x.X)
 	if isStringy(base) {
+		if !checkIntIndex() {
+			return ""
+		}
 		return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index))
 	}
 	// An array field the package slices has its elements where a slice's
 	// are, so it is indexed the same way -- before the plain-array case,
 	// which Go's type still says this is.
 	if _, heap := s.heapArrayOf(x.X); heap {
+		if !checkIntIndex() {
+			return ""
+		}
 		if loc := s.element(x); loc != "" {
 			if s.inTrigger {
 				return loc
@@ -2107,6 +2139,9 @@ func (s *specTrans) index(x *ast.IndexExpr) string {
 	}
 	if base != nil {
 		if _, ok := base.Underlying().(*types.Array); ok {
+			if !checkIntIndex() {
+				return ""
+			}
 			return fmt.Sprintf("%s[%s]", s.expr(x.X), s.expr(x.Index))
 		}
 	}
@@ -2118,12 +2153,19 @@ func (s *specTrans) index(x *ast.IndexExpr) string {
 		if field == "" || zero == "" {
 			return s.fail("a map with this key or value type is not in the ghost language")
 		}
+		mapKeyType := base.Underlying().(*types.Map).Key()
+		if kt := s.typeOfSpec(x.Index); kt != nil && !specTypesCompatible(s.t, kt, mapKeyType) {
+			return s.fail("map index key has type %s, expected %s", s.t.viperOf(kt), s.t.viperOf(mapKeyType))
+		}
 		m, k := s.expr(x.X), s.expr(x.Index)
-		k, ok := s.t.blankCanon(base.Underlying().(*types.Map).Key(), k)
+		k, ok := s.t.blankCanon(mapKeyType, k)
 		if !ok {
 			return s.fail("a map key holding a blank field is not in the ghost language here")
 		}
 		return fmt.Sprintf("(%s in domain(%s.%s) ? %s.%s[%s] : %s)", k, m, field, m, field, k, zero)
+	}
+	if !checkIntIndex() {
+		return ""
 	}
 	if loc := s.element(x); loc != "" {
 		if s.inTrigger {
@@ -2282,7 +2324,13 @@ func (s *specTrans) length(arg ast.Expr, text string) string {
 			return fmt.Sprintf("|%s.%s|", text, field)
 		}
 	}
-	return fmt.Sprintf("|%s|", text)
+	if isStringy(typ) {
+		return fmt.Sprintf("|%s|", text)
+	}
+	if _, ok := typ.Underlying().(*types.Array); ok {
+		return fmt.Sprintf("|%s|", text)
+	}
+	return s.fail("len takes a string, slice, array, or map, not %s", typ.String())
 }
 
 // exprText renders a spec expression back for an error message.

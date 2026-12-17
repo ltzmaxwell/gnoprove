@@ -293,6 +293,9 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 	// runSilicon's blocked rule: a successful verdict or a positioned line
 	// is a report; a timeout, crash or unattributed failure is not (N4).
 	blocked := !(verified || backendReported(proof)) || exceptionLine(proof) != "" || unattributedFailure(proof, vpr)
+	// Mark vacuous nopanic-if conditions before r.Nopanic and the body gate so
+	// t.nopanicVacuous is populated before r.Nopanic is computed (LOW-02).
+	npifVac, _, npifWhy := npifVacuity(t, target, z3dir, vpr)
 	r.Nopanic = t.nopanicNames(failedMethods(proof, vpr), blocked)
 	r.NopanicPremises = t.nopanicStubPremises(failedMethods(proof, vpr), blocked)
 	if len(r.Nopanic) > 0 && t.nopanicSmokeVerified(target, z3dir, vpr) {
@@ -305,9 +308,6 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 		// arguments -recheck uses.
 		c.Result.Counterexamples = counterexamples(backendOutput(target, z3dir, cxArgs...), vpr, cxScopeOf(cxPaths))
 	}
-	// Mark vacuous nopanic-if conditions before the body gate: a vacuous
-	// clause must not discharge an always-panicking body (T269 fix2).
-	npifVac, _, npifWhy := npifVacuity(t, target, z3dir, vpr)
 	c.Result.Vacuity = runVacuityProbes(t, target, z3dir, vpr)
 	// A `nopanic if C` whose C cannot hold is an empty promise: marked as a
 	// vacuous contract is, under its listed entry.
@@ -967,12 +967,21 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	if certArgsHasExperimental(want.Prover.Args) {
 		recheckExperimental = true
 	}
-	if want.Prover.Name != "gnoprove" || !validCertProverVersion(want.Prover.Version) || !validCertProverCommit(want.Prover.Commit) {
-		fmt.Printf("PROVER DIFFERS: certificate records invalid prover metadata (%q %q %q)\n",
-			want.Prover.Name, want.Prover.Version, want.Prover.Commit)
+	if err := validCertProverMeta(want.Prover, want.Schema); err != nil {
+		fmt.Printf("PROVER DIFFERS: %v\n", err)
 		return 1
 	}
 	wantStrictAI := certBoolFlag(want.Prover.Args, "strict-ai") || certBoolFlag(want.Prover.Args, "audit")
+	if wantStrictAI {
+		if certBoolFlag(want.Prover.Args, "safety") || certBoolFlag(want.Prover.Args, "partial") {
+			fmt.Println("PROVER DIFFERS: certificate claims -strict-ai/-audit alongside -safety or -partial")
+			return 1
+		}
+		if _, hasFunc := certArgValue(want.Prover.Args, "func"); hasFunc {
+			fmt.Println("PROVER DIFFERS: certificate claims -strict-ai/-audit alongside -func")
+			return 1
+		}
+	}
 	if want.Schema != certSchema && wantStrictAI {
 		fmt.Printf("SCHEMA DIFFERS: %s predates -strict-ai/-audit and cannot claim strict-ai\n", want.Schema)
 		return 1
@@ -1107,8 +1116,13 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 	defer os.RemoveAll(dir)
 	target := filepath.Join(dir, "recheck.vpr")
 	check(os.WriteFile(target, []byte(vpr), 0o644))
+	prevCxPaths := cxPaths
+	if len(want.Result.Counterexamples) > 0 {
+		cxPaths = paths
+	}
 	got := emitCert(backend, input, target, z3dir, want.Package.Path,
 		wantExcerpt, wantSafety, paths, t, vpr, want.Prover.Args)
+	cxPaths = prevCxPaths
 
 	diffs := compareResults(want.Result, got.Result, skip)
 	if !anyImage && !carbonCrossCheck && rec.Z3 != got.Backend.Z3 {
@@ -1191,6 +1205,11 @@ func recheckCert(certPath, input, z3dir string, partial, anyImage bool) int {
 		for _, p := range got.Result.PremisesTested {
 			if !slices.Contains(want.Result.Premises, p) {
 				diffs = append(diffs, fmt.Sprintf("premises (v1 missing tested premise): %q", p))
+			}
+		}
+		for _, p := range want.Result.Premises {
+			if !slices.Contains(got.Result.Premises, p) && !slices.Contains(got.Result.PremisesTested, p) {
+				diffs = append(diffs, fmt.Sprintf("premises (v1 unexpected claim): %q", p))
 			}
 		}
 		if want.Result.Requires == nil && len(got.Result.Requires) > 0 {
@@ -1339,7 +1358,7 @@ func compareResults(want, got certResult, skip []string) []string {
 }
 
 var (
-	reCertProverVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$`)
+	reCertProverVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-(?:dev|rc\.[0-9]+|0\.[0-9]{14}-([0-9a-f]{12})))?(?:\+dirty)?$`)
 	reCertProverCommit  = regexp.MustCompile(`^[0-9a-f]{7,40}(?:[+-]dirty)?$`)
 )
 
@@ -1349,6 +1368,48 @@ func validCertProverVersion(v string) bool {
 
 func validCertProverCommit(c string) bool {
 	return c == "unknown" || reCertProverCommit.MatchString(c)
+}
+
+var validCertProverArgNames = map[string]bool{
+	"audit": true, "auto-fold": true, "auto-frame": true, "backend": true,
+	"check-overflow": true, "excerpt": true, "func": true, "gate": true,
+	"image": true, "image-carbon": true, "incremental": true, "isolate-methods": true,
+	"local": true, "no-cache": true, "no-stamps": true, "partial": true,
+	"repro": true, "safety": true, "spec": true, "speclib": true,
+	"strict-ai": true, "timeout": true, "vacuity": true, "verify": true, "warm": true,
+}
+
+func validCertProverMeta(p certProver, schema string) error {
+	if p.Name != "gnoprove" || !validCertProverVersion(p.Version) || !validCertProverCommit(p.Commit) {
+		return fmt.Errorf("certificate records invalid prover metadata (%q %q %q)", p.Name, p.Version, p.Commit)
+	}
+	if m := reCertProverVersion.FindStringSubmatch(p.Version); len(m) > 1 && m[1] != "" {
+		bareCommit := strings.TrimSuffix(strings.TrimSuffix(p.Commit, "+dirty"), "-dirty")
+		if bareCommit != m[1] && !strings.HasPrefix(bareCommit, m[1]) {
+			return fmt.Errorf("certificate prover.version %q commit disagrees with prover.commit %q", p.Version, p.Commit)
+		}
+	}
+	seenArg := map[string]bool{}
+	for _, a := range p.Args {
+		if !strings.HasPrefix(a, "-") || a == "-" || a == "--" || strings.HasPrefix(a, "---") {
+			return fmt.Errorf("certificate prover.args contains invalid flag %q", a)
+		}
+		flagPart, _, hasEq := strings.Cut(a, "=")
+		name := strings.TrimLeft(flagPart, "-")
+		if !validCertProverArgNames[name] {
+			return fmt.Errorf("certificate prover.args contains unrecognized or non-claim flag %q", a)
+		}
+		if schema == certSchema {
+			if !hasEq {
+				return fmt.Errorf("certificate prover.args contains non-canonical flag %q (expected -%s=<value>)", a, name)
+			}
+			if seenArg[name] {
+				return fmt.Errorf("certificate prover.args repeats flag %q", name)
+			}
+		}
+		seenArg[name] = true
+	}
+	return nil
 }
 
 func validV1MeasureAlias(wantRHS, gotRHS string) bool {

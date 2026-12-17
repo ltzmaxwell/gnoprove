@@ -305,7 +305,18 @@ func (t *translator) specClause(line string, sc *specScope, fd *gnolang.FuncDecl
 		}
 		var out, err string
 		if kw == "decreases" {
-			out, err = t.specExpr(strings.TrimSpace(rest), &clauseSC, fd)
+			trimmedRest := strings.TrimSpace(rest)
+			if trimmedRest == "*" || trimmedRest == "_" {
+				out = trimmedRest
+			} else {
+				var decType types.Type
+				out, decType, err = t.specExprWithType(trimmedRest, &clauseSC, fd)
+				if err == "" && decType != nil {
+					if vt := t.viperOf(decType); vt != "" && vt != "Int" && vt != "Ref" {
+						err = fmt.Sprintf("decreases measure must have integer type, got %s", decType.String())
+					}
+				}
+			}
 		} else {
 			out, err = t.specBoolExpr(strings.TrimSpace(rest), &clauseSC, fd)
 		}
@@ -718,6 +729,9 @@ func (s *specTrans) quantifier(q quantified) string {
 	out := inner.text(body)
 	if inner.err != "" && s.err == "" {
 		s.err = inner.err
+	}
+	if s.err == "" && q.kind == "exists" && hasImpureResource(out, s.t.preds) {
+		s.err = "exists quantifier cannot contain permission/acc(...) or predicate assertions"
 	}
 	trigger := ""
 	if len(parts) > 0 {

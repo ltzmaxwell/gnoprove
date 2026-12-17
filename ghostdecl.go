@@ -596,11 +596,11 @@ func (t *translator) ghostFunction(src string) string {
 				continue
 			}
 			tr := t.specClause(line, sc, nil)
-			if strings.HasPrefix(tr, "ensures ") && hasImpureAcc(tr) {
+			if strings.HasPrefix(tr, "ensures ") && hasImpureResource(tr, t.preds) {
 				delete(t.ghostResult, name)
 				delete(t.ghostParams, name)
 				t.refusedGhosts[name] = true
-				return t.ghostError(src, fmt.Sprintf("pure func %s: ensures clause cannot contain permission/acc(...) (Viper functions must have pure postconditions)", name))
+				return t.ghostError(src, fmt.Sprintf("pure func %s: ensures clause cannot contain permission/acc(...) or predicate assertions (Viper functions must have pure postconditions)", name))
 			}
 			if strings.HasPrefix(tr, "requires ") {
 				reqLines = append(reqLines, tr)
@@ -654,6 +654,12 @@ func (t *translator) ghostFunction(src string) string {
 			delete(t.ghostParams, name)
 			t.refusedGhosts[name] = true
 			return t.ghostError(src, err)
+		}
+		if hasImpureResource(out, t.preds) {
+			delete(t.ghostResult, name)
+			delete(t.ghostParams, name)
+			t.refusedGhosts[name] = true
+			return t.ghostError(src, fmt.Sprintf("pure func %s: body cannot contain permission/acc(...) or predicate assertions (Viper functions must be pure)", name))
 		}
 		if bodyType != nil && !specTypesCompatible(t, bodyType, resultType) {
 			delete(t.ghostResult, name)
@@ -1049,8 +1055,8 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 					continue
 				}
 				tr := t.specClause(line, sc, nil)
-				if pure && strings.HasPrefix(tr, "ensures ") && hasImpureAcc(tr) {
-					return t.ghostError(src, fmt.Sprintf("assume pure func %s: ensures clause cannot contain permission/acc(...) (Viper functions must have pure postconditions)", name))
+				if pure && strings.HasPrefix(tr, "ensures ") && hasImpureResource(tr, t.preds) {
+					return t.ghostError(src, fmt.Sprintf("assume pure func %s: ensures clause cannot contain permission/acc(...) or predicate assertions (Viper functions must have pure postconditions)", name))
 				}
 				clauses = appendSpecClause(clauses, line, tr)
 			}

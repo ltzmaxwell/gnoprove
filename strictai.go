@@ -42,6 +42,22 @@ func checkStrictAI(paths []string, t *translator, partial bool) []strictViolatio
 			Hint:    "Fix all translation refusals instead of passing -partial.",
 		})
 	}
+	if t != nil && t.safety {
+		out = append(out, strictViolation{
+			File:    primary,
+			Rule:    "no_safety",
+			Message: "-safety is disallowed under -strict-ai/-audit: every author contract must be verified",
+			Hint:    "Remove -safety so all requires/ensures contracts are checked.",
+		})
+	}
+	if strings.TrimSpace(funcFilterFlag) != "" {
+		out = append(out, strictViolation{
+			File:    primary,
+			Rule:    "no_func_filter",
+			Message: fmt.Sprintf("-func=%s is disallowed under -strict-ai/-audit: filtering skips functions and contracts in the package", funcFilterFlag),
+			Hint:    "Remove -func so the full package is verified.",
+		})
+	}
 	for _, p := range paths {
 		b, err := os.ReadFile(p)
 		if err != nil {
@@ -237,52 +253,57 @@ func scanStrictAISource(path, src string) []strictViolation {
 			}
 		}
 
-		// Check single-line // @raw and // @ ... directives.
-		norm := trimmed
-		if strings.HasPrefix(norm, "//@") {
-			norm = "// @" + norm[len("//@"):]
-		}
-		if strings.HasPrefix(norm, "// @raw") && (len(norm) == len("// @raw") || norm[len("// @raw")] == ' ' || norm[len("// @raw")] == '\t') {
-			out = append(out, strictViolation{
-				File:    path,
-				Line:    lineNo,
-				Rule:    "no_raw_viper",
-				Message: "`// @raw` raw Viper directive is disallowed under -strict-ai",
-				Hint:    "Rewrite using Gno specification syntax (`owns`, `reads`, `for each`, `unchanged`, `requires`, `ensures`).",
-			})
-			continue
-		}
-
-		if rest, ok := strings.CutPrefix(norm, "// @"); ok {
-			clause := strings.TrimSpace(rest)
-			if _, isRaw := cutSpecKW(clause, "raw"); isRaw {
+		// Check single-line // @raw and // @ ... directives (only outside /* ... */ block comments).
+		if !st.inBlock {
+			norm := trimmed
+			if strings.HasPrefix(norm, "//@") {
+				norm = "// @" + norm[len("//@"):]
+			}
+			if strings.HasPrefix(norm, "// @raw") && (len(norm) == len("// @raw") || norm[len("// @raw")] == ' ' || norm[len("// @raw")] == '\t') {
 				out = append(out, strictViolation{
 					File:    path,
 					Line:    lineNo,
 					Rule:    "no_raw_viper",
-					Message: "`// @ raw` raw Viper directive is disallowed under -strict-ai",
+					Message: "`// @raw` raw Viper directive is disallowed under -strict-ai",
 					Hint:    "Rewrite using Gno specification syntax (`owns`, `reads`, `for each`, `unchanged`, `requires`, `ensures`).",
 				})
+				advanceLex(st, line, 0)
 				continue
 			}
-			// Check body-level assume / inhale (including `after assume ...`, space or tab).
-			bodyClause := clause
-			if after, ok := cutSpecKW(bodyClause, "after"); ok {
-				bodyClause = after
-			}
-			for _, kw := range []string{"assume", "inhale"} {
-				if _, ok := cutSpecKW(bodyClause, kw); ok {
+
+			if rest, ok := strings.CutPrefix(norm, "// @"); ok {
+				clause := strings.TrimSpace(rest)
+				if _, isRaw := cutSpecKW(clause, "raw"); isRaw {
 					out = append(out, strictViolation{
 						File:    path,
 						Line:    lineNo,
-						Rule:    "no_body_assume",
-						Message: fmt.Sprintf("`// @ %s ...` is disallowed under -strict-ai", kw),
-						Hint:    "Remove the unverified assumption; strengthen preconditions (`// @ requires`), loop invariants, or package invariants instead.",
+						Rule:    "no_raw_viper",
+						Message: "`// @ raw` raw Viper directive is disallowed under -strict-ai",
+						Hint:    "Rewrite using Gno specification syntax (`owns`, `reads`, `for each`, `unchanged`, `requires`, `ensures`).",
 					})
-					break
+					advanceLex(st, line, 0)
+					continue
+				}
+				// Check body-level assume / inhale (including `after assume ...`, space or tab).
+				bodyClause := clause
+				if after, ok := cutSpecKW(bodyClause, "after"); ok {
+					bodyClause = after
+				}
+				for _, kw := range []string{"assume", "inhale"} {
+					if _, ok := cutSpecKW(bodyClause, kw); ok {
+						out = append(out, strictViolation{
+							File:    path,
+							Line:    lineNo,
+							Rule:    "no_body_assume",
+							Message: fmt.Sprintf("`// @ %s ...` is disallowed under -strict-ai", kw),
+							Hint:    "Remove the unverified assumption; strengthen preconditions (`// @ requires`), loop invariants, or package invariants instead.",
+						})
+						break
+					}
 				}
 			}
 		}
+		advanceLex(st, line, 0)
 	}
 	return out
 }

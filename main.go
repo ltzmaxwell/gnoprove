@@ -1296,7 +1296,7 @@ func certArgs() []string {
 	var out []string
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
-		case "cert", "pkgpath", "o", "report", "errors", "counterexample", "z3", "output-json":
+		case "cert", "pkgpath", "o", "report", "errors", "counterexample", "z3", "output-json", "quiet":
 			return // where output and tools live says nothing about the claim
 		}
 		out = append(out, "-"+f.Name+"="+f.Value.String())

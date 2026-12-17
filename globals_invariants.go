@@ -321,6 +321,7 @@ func measuresOf(vpr string) []string {
 	var out []string
 	bodies := map[string]string{}
 	unprovedFn := map[string]bool{}
+	emptyDecFns := map[string]bool{}
 	var bare []string // bodied functions with no clause; verdict waits on the call graph
 	bodiless := 0
 	for idx, st := range starts {
@@ -393,6 +394,8 @@ func measuresOf(vpr string) []string {
 			if isFunc {
 				unprovedFn[name] = true
 			}
+		case verdict == oneStep && isFunc:
+			emptyDecFns[name] = true
 		case verdict != "":
 			out = append(out, name+": "+verdict)
 		case isFunc:
@@ -412,6 +415,18 @@ func measuresOf(vpr string) []string {
 	for _, f := range bare {
 		if reaches(calls, f) {
 			unprovedFn[f] = true
+		}
+	}
+	for f := range emptyDecFns {
+		if reaches(calls, f) {
+			unprovedFn[f] = true
+		}
+	}
+	for f := range emptyDecFns {
+		if reachesAny(calls, f, unprovedFn) {
+			out = append(out, f+": "+fnRecursive)
+		} else {
+			out = append(out, f+": "+oneStep)
 		}
 	}
 	for _, f := range bare {
