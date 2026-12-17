@@ -487,7 +487,7 @@ func (t *translator) outsideBreaker(clause, typ, binder string) (read, who strin
 func (t *translator) refuseOutsideInvariants() {
 	for _, inv := range t.invariants {
 		if read, who := t.outsideBreaker(inv, "", ""); read != "" {
-			t.errs = append(t.errs, fmt.Sprintf("0: unsupported: the invariant `%s`, because %s writes %s and is not checked in this run: give the package's directory instead of one file", inv, who, read))
+			t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because %s writes %s and is not checked in this run: give the package's directory instead of one file", inv, who, read))
 		}
 	}
 }

@@ -1507,7 +1507,7 @@ const genesisAttr gnolang.GnoAttribute = "gnoprove:genesis"
 // head of the only init (synthesized when there is none), whose exit owes it.
 // Anything not modelled here starts unknown: more than one init, an
 // initializer calling package code, a global declared in another file.
-func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
+func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex, drop map[string]bool) {
 	if len(files) == 0 || files[0].HasAttribute(genesisAttr) {
 		return
 	}
@@ -1529,6 +1529,9 @@ func initGenesis(files []*gnolang.FileNode, srcs [][]string, tis []*typeIndex) {
 		}
 	}
 	for _, clause := range sidecarInvariants() {
+		if drop[clause] {
+			continue
+		}
 		invs = append(invs, clause)
 		if invAt < 0 {
 			invAt = 0

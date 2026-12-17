@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -52,6 +53,29 @@ func translatePackage(paths []string, safety bool) (vpr string, t *translator, e
 
 // translatePackageDo is the translatePackage body, without the timeout.
 func translatePackageDo(paths []string, safety bool) (string, *translator, error) {
+	drop, dropped := map[string]bool{}, []string(nil)
+	for {
+		vpr, t, err := translateWithout(paths, safety, drop)
+		if err != nil {
+			return vpr, t, err
+		}
+		before := len(drop)
+		for _, k := range slices.Sorted(maps.Keys(t.refusedInvs)) {
+			if !drop[k] {
+				drop[k] = true
+				dropped = append(dropped, t.refusedInvs[k])
+			}
+		}
+		if len(drop) == before {
+			t.errs = append(dropped, t.errs...)
+			return vpr, t, nil
+		}
+	}
+}
+
+// translateWithout translates the package as if the invariants in drop, which
+// an earlier translation refused, were not written.
+func translateWithout(paths []string, safety bool, drop map[string]bool) (string, *translator, error) {
 	var files []*gnolang.FileNode
 	var names []string
 	var srcs [][]string
@@ -92,6 +116,7 @@ func translatePackageDo(paths []string, safety bool) (string, *translator, error
 		return "", nil, fmt.Errorf("no .gno files")
 	}
 	desugarSources(files, srcs, tis)
+	blankInvariants(srcs, drop)
 	first = []byte(strings.Join(srcs[0], "\n"))
 
 	// A module an import implies covers the whole package, as in -report.
@@ -124,7 +149,7 @@ func translatePackageDo(paths []string, safety bool) (string, *translator, error
 		n := newTranslator(string(first), tis[0])
 		n.pkg, n.safety, n.pkgImplied = packageName(first), safety, implied
 		n.pkgGhostNames, n.pkgCollisionNames = pkgGhosts, pkgCollisions
-		n.library = library
+		n.library, n.dropInvs = library, drop
 		return n
 	}
 	havoc, need, writes, guardErrs, escapes, invReq, reContract, invKeep, contractNeed, invFree, reach, elemPaths, calleePaths, litTagCon, litShape, litEmitted, opaque, ownBodies, pkgRefused := analysePasses(mk, files, names, srcs, tis)
@@ -152,6 +177,30 @@ func translatePackageDo(paths []string, safety bool) (string, *translator, error
 	t.vprMeasures = measuresOf(vpr)
 	t.errs = append(t.errs, guardErrs...)
 	return vpr, t, nil
+}
+
+// blankInvariants empties the line of each file-level invariant in drop, so no
+// pass reads it and every other line keeps its number.
+func blankInvariants(srcs [][]string, drop map[string]bool) {
+	for _, lines := range srcs {
+		for i, line := range lines {
+			rest, ok := strings.CutPrefix(line, "// @")
+			if !ok {
+				continue
+			}
+			clause, ok := strings.CutPrefix(strings.TrimSpace(rest), "invariant ")
+			if !ok {
+				continue
+			}
+			key := strings.TrimSpace(clause)
+			if m := typeInvRe.FindStringSubmatch(key); m != nil {
+				key = typeInv{typ: m[1], binder: m[2], clause: m[3]}.key()
+			}
+			if drop[key] {
+				lines[i] = ""
+			}
+		}
+	}
 }
 
 // refusals is what the translator would print: one line per construct it

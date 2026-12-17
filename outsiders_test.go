@@ -218,3 +218,28 @@ func TestBadArrayLengthCostsItsFunctions(t *testing.T) {
 		}
 	}
 }
+
+// TestRefusedInvariantIsNotAssumed: -partial proves the functions that remain,
+// so an invariant this refuses must not be one of their premises.
+func TestRefusedInvariantIsNotAssumed(t *testing.T) {
+	for name, src := range map[string]string{
+		"read here":               "package p\n\n// @ invariant X == 100\nvar X = 100\n\n// @ ensures res0 == 100\nfunc Get() int { return X }\n",
+		"through a pure":          "package p\n\n// @ invariant x() == 100\nvar X = 100\n\n// @ pure\nfunc x() int { return X }\n\n// @ ensures res0 == 100\nfunc Get() int { return X }\n",
+		"over a value init makes": "package p\n\n// @ invariant acc(G.X) && G.X == 100\nvar G = &T{X: 100}\n\ntype T struct{ X int }\n\n// @ requires true\nfunc Get() int { return 1 }\n",
+		"of a type": "package p\n\nvar X = 100\n\ntype T struct{ n int }\n\n// @ pure\nfunc x() int { return X }\n\n// @ invariant T(t): t.n == x()\n\n" +
+			"// @ ensures res0 == 100\nfunc (t *T) Get() int { return t.n }\n",
+	} {
+		vpr, errs := translateSrc(t, src)
+		if !strings.Contains(strings.Join(errs, "\n"), "invariant") {
+			t.Errorf("%s: the invariant is not refused: %v", name, errs)
+		}
+		if bad := selfCheck(vpr); len(bad) > 0 {
+			t.Errorf("%s: the file without it is broken: %v", name, bad)
+		}
+		for _, line := range strings.Split(vpr, "\n") {
+			if l := strings.TrimSpace(line); strings.HasPrefix(l, "requires ") && (strings.Contains(l, "== 100") || strings.Contains(l, "== x()")) {
+				t.Errorf("%s: still assumed: %s", name, l)
+			}
+		}
+	}
+}

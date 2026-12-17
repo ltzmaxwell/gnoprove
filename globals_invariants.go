@@ -1351,7 +1351,9 @@ func (t *translator) noteTypeInv(typ, binder, clause string, line int) {
 		refuse("%s", badMsg)
 		return
 	}
-	t.tinv.invs = append(t.tinv.invs, typeInv{typ: typ, binder: binder, clause: clause, line: line})
+	if inv := (typeInv{typ: typ, binder: binder, clause: clause, line: line}); !t.dropInvs[inv.key()] {
+		t.tinv.invs = append(t.tinv.invs, inv)
+	}
 }
 
 // walkSpecExprAST parses a Gno specification clause (peeling quantifiers and
@@ -2006,6 +2008,19 @@ func (t *translator) typeInvAtCall(fd *gnolang.FuncDecl, scope *specScope) []str
 	return out
 }
 
+// key names inv among the package's invariants.
+func (inv typeInv) key() string { return inv.typ + "(" + inv.binder + "): " + inv.clause }
+
+// refuseInv refuses an invariant every entry would otherwise assume: the
+// package is translated again without it, or -partial would believe it.
+func (t *translator) refuseInv(key, msg string) {
+	t.errs = append(t.errs, msg)
+	if t.refusedInvs == nil {
+		t.refusedInvs = map[string]string{}
+	}
+	t.refusedInvs[key] = msg
+}
+
 // refuseUnplacedInvariants refuses an invariant nothing owes: one no
 // exported entry carries is a claim nobody checks.
 func (t *translator) refuseUnplacedInvariants() {
@@ -2530,7 +2545,7 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 			body := fnBodies[callee]
 			for _, ef := range expFields {
 				if containsIdentSuffix(body, ef.heapPat) || containsIdentSuffix(body, ef.adtPat) {
-					t.errs = append(t.errs, fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads the exported field %s (via %s), which code outside the package may write at any time",
+					t.refuseInv(inv.key(), fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads the exported field %s (via %s), which code outside the package may write at any time",
 						inv.line, inv.typ, inv.binder, inv.clause, ef.goName, callee))
 					reported = true
 					break
@@ -2567,7 +2582,7 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 				for _, g := range expGlobals {
 					gf := globalField(g)
 					if containsIdentSuffix(body, "globals()."+gf) || strings.Contains(body, gf+"(") {
-						t.errs = append(t.errs, fmt.Sprintf("0: unsupported: the invariant `%s`, because it transitively reads the exported package variable %s (via %s), which code outside the package may write at any time",
+						t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because it transitively reads the exported package variable %s (via %s), which code outside the package may write at any time",
 							inv, g, callee))
 						reported = true
 						break
@@ -2607,20 +2622,20 @@ func (t *translator) refuseTransitiveExportedInvReads(vpr string) {
 						continue
 					}
 					if token.IsExported(g) {
-						t.errs = append(t.errs, fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads the exported package variable %s (via %s), which code outside the package may write at any time",
+						t.refuseInv(inv.key(), fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads the exported package variable %s (via %s), which code outside the package may write at any time",
 							inv.line, inv.typ, inv.binder, inv.clause, g, callee))
 						reported = true
 						break
 					}
 					if t.globalAddressed[g] || t.globalCell[g] != "" || !t.unaliasedGlobal(g) {
-						t.errs = append(t.errs, fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads the addressed or aliased package variable %s (via %s), which may be written indirectly while owing nothing on a %s",
+						t.refuseInv(inv.key(), fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads the addressed or aliased package variable %s (via %s), which may be written indirectly while owing nothing on a %s",
 							inv.line, inv.typ, inv.binder, inv.clause, g, callee, inv.typ))
 						reported = true
 						break
 					}
 					for _, m := range slices.Sorted(maps.Keys(exportedNoInv)) {
 						if t.globalWrit[m][g] || t.globalWrite[m][g] || t.globalMut[m][g] || t.globalWrit[m][treeKey(g)] {
-							t.errs = append(t.errs, fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads %s (via %s), which %s writes while owing nothing on a %s",
+							t.refuseInv(inv.key(), fmt.Sprintf("%d: unsupported: the type invariant `%s(%s): %s`, because it transitively reads %s (via %s), which %s writes while owing nothing on a %s",
 								inv.line, inv.typ, inv.binder, inv.clause, g, callee, exportedNoInv[m], inv.typ))
 							reported = true
 							break
@@ -2717,7 +2732,7 @@ func (t *translator) refuseExportedGlobalInvariants() {
 		names, _ := bareNames(inv)
 		for _, n := range slices.Sorted(maps.Keys(names)) {
 			if _, isVar := t.ti.pkg.Scope().Lookup(n).(*types.Var); isVar && token.IsExported(n) {
-				t.errs = append(t.errs, fmt.Sprintf("0: unsupported: the invariant `%s`, because it reads the exported package variable %s, which code outside the package may write at any time", inv, n))
+				t.refuseInv(inv, fmt.Sprintf("0: unsupported: the invariant `%s`, because it reads the exported package variable %s, which code outside the package may write at any time", inv, n))
 				break
 			}
 		}

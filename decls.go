@@ -312,7 +312,7 @@ func analysePasses(mk func() *translator, files []*gnolang.FileNode, names []str
 	need map[string][]string, writes map[string]map[string]bool, guardErrs []string, escapes, invReq, reContract, invKeep map[string]bool, contractNeed map[string][]string, invFree map[string]bool, reach map[string]bool, paths, calleePaths map[string]map[string][]pathTerm, litTagCon map[int]string, litShape map[int]string, litEmitted map[int]bool,
 	opaque map[string]string, ownBodies map[string]bool, pkgRefused bool) {
 
-	initGenesis(files, srcs, tis)
+	initGenesis(files, srcs, tis, mk().dropInvs)
 	discover := mk()
 	discover.fieldSel = fieldSelectedTypes(tis)
 	discover.Package(files, names, srcs, tis)
@@ -585,6 +585,7 @@ func (t *translator) Package(files []*gnolang.FileNode, names []string, srcs [][
 		t.guards = append(t.guards, t.reentryGuards()...)
 	}
 	t.attachSidecarSpecs(files, srcs)
+	t.invariants = slices.DeleteFunc(t.invariants, func(inv string) bool { return t.dropInvs[inv] })
 	t.findInitEscapes(files, srcs, tis)
 	t.noteElsewhere(tis)
 	t.findObjectTrees(files, srcs, tis)
