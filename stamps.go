@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gnolang/gno/gnovm/pkg/gnolang"
@@ -1645,7 +1646,7 @@ func (t *translator) refusePersistRange(x *gnolang.RangeStmt) bool {
 // parameter of a call that may persist it into package state (e.g. save(cur)
 // where func save(r any) { saved = r } or otherRealm.Store(cross(cur), cur)).
 func (t *translator) refusePersistCallArgs(call *gnolang.CallExpr) bool {
-	if t.ti == nil || len(call.Args) == 0 {
+	if t.ti == nil {
 		return false
 	}
 	if nm, ok := call.Func.(*gnolang.NameExpr); ok {
@@ -1655,53 +1656,75 @@ func (t *translator) refusePersistCallArgs(call *gnolang.CallExpr) bool {
 		}
 	}
 	sig, ok := nonNilRaw(t.ti.at(call.Func.GetSpan())).Underlying().(*types.Signature)
-	if !ok || sig.Params().Len() == 0 {
+	var recvExpr gnolang.Expr
+	if sel, isSel := call.Func.(*gnolang.SelectorExpr); isSel && !t.ti.isPackage(sel.X.GetSpan()) && !t.ti.denotesType(sel.X.GetSpan()) {
+		recvExpr = sel.X
+	}
+	if len(call.Args) == 0 && recvExpr == nil {
 		return false
 	}
-	// Find any realm-tainted argument bound to a non-realm parameter.
+	// Find any realm-tainted receiver or argument bound to a non-realm slot.
 	var badArg gnolang.Expr
-	for i, arg := range call.Args {
-		v := t.realmValueIn(arg)
-		if v == nil {
-			continue
-		}
-		pi := i
-		if sig.Variadic() && pi >= sig.Params().Len()-1 {
-			pi = sig.Params().Len() - 1
-		}
-		if pi >= sig.Params().Len() {
-			continue
-		}
-		pt := sig.Params().At(pi).Type()
-		if sig.Variadic() && pi == sig.Params().Len()-1 && !call.Varg {
-			if sl, ok := pt.Underlying().(*types.Slice); ok {
-				pt = sl.Elem()
+	if recvExpr != nil {
+		if v := t.realmValueIn(recvExpr); v != nil {
+			var recvTyp types.Type
+			if ok && sig.Recv() != nil {
+				recvTyp = sig.Recv().Type()
+			} else {
+				recvTyp = t.ti.at(recvExpr.GetSpan())
+			}
+			if !isRealmValueType(recvTyp) {
+				badArg = v
 			}
 		}
-		if isRealmValueType(pt) {
-			continue
+	}
+	if badArg == nil && ok && sig.Params().Len() > 0 {
+		for i, arg := range call.Args {
+			v := t.realmValueIn(arg)
+			if v == nil {
+				continue
+			}
+			pi := i
+			if sig.Variadic() && pi >= sig.Params().Len()-1 {
+				pi = sig.Params().Len() - 1
+			}
+			if pi >= sig.Params().Len() {
+				continue
+			}
+			pt := sig.Params().At(pi).Type()
+			if sig.Variadic() && pi == sig.Params().Len()-1 && !call.Varg {
+				if sl, ok := pt.Underlying().(*types.Slice); ok {
+					pt = sl.Elem()
+				}
+			}
+			if isRealmValueType(pt) {
+				continue
+			}
+			badArg = v
+			break
 		}
-		badArg = v
-		break
 	}
 	if badArg == nil {
 		return false
 	}
-	// Helper: does any argument carry a mutable reference to persisting storage?
+	// Helper: does the receiver or any argument carry a mutable reference to persisting storage?
 	hasPersistRefArg := false
-	for _, a := range call.Args {
-		if a == badArg {
-			continue
+	checkRefArg := func(a gnolang.Expr) {
+		if hasPersistRefArg || a == nil || a == badArg {
+			return
 		}
 		at := t.ti.at(a.GetSpan())
 		if isRealmValueType(at) {
-			continue
+			return
 		}
 		_, isRef := a.(*gnolang.RefExpr)
 		if (isRef || (at != nil && reachesHeap(at, map[types.Type]bool{}))) && t.persistsRef(a) {
 			hasPersistRefArg = true
-			break
 		}
+	}
+	checkRefArg(recvExpr)
+	for _, a := range call.Args {
+		checkRefArg(a)
 	}
 	// /p/ and stdlib receiver-less functions have no mutable package state;
 	// their return values are tracked by callResultMayHoldRealm instead.
@@ -1712,9 +1735,9 @@ func (t *translator) refusePersistCallArgs(call *gnolang.CallExpr) bool {
 		}
 		return false
 	}
-	// A local package function that writes no persisting location and makes
-	// no non-lib call (e.g. a pure identity/wrapper) cannot persist the arg;
-	// its return value is tracked by callResultMayHoldRealm.
+	// A local package function or method that writes no persisting location and
+	// makes no non-lib call (e.g. a pure identity/wrapper) cannot persist the
+	// realm value; its return value is tracked by callResultMayHoldRealm.
 	if fd := t.localCalleeDecl(call); fd != nil && !t.fnMayPersist(fd, hasPersistRefArg, map[fnPersistKey]bool{}) {
 		return false
 	}
@@ -1727,13 +1750,22 @@ type fnPersistKey struct {
 	writeRef bool
 }
 
-// localCalleeDecl resolves a static call to a FuncDecl in this package, or nil.
+// localCalleeDecl resolves a static call to a FuncDecl (function or method) in this package, or nil.
 func (t *translator) localCalleeDecl(call *gnolang.CallExpr) *gnolang.FuncDecl {
 	if t.ptFuncs == nil {
 		return nil
 	}
-	if nm, ok := call.Func.(*gnolang.NameExpr); ok && !t.ti.isLocalVar(nm.GetSpan()) && !t.ti.isGlobal(nm.GetSpan()) {
-		return t.ptFuncs[ident(string(nm.Name))]
+	switch fn := call.Func.(type) {
+	case *gnolang.NameExpr:
+		if !t.ti.isLocalVar(fn.GetSpan()) && !t.ti.isGlobal(fn.GetSpan()) {
+			return t.ptFuncs[ident(string(fn.Name))]
+		}
+	case *gnolang.SelectorExpr:
+		if !t.ti.isPackage(fn.X.GetSpan()) {
+			if m := t.ti.methodOf(fn.GetSpan(), string(fn.Sel)); m != nil && t.ti != nil && m.Pkg() == t.ti.pkg {
+				return t.ptFuncs[t.methodCallee(fn)]
+			}
+		}
 	}
 	return nil
 }
@@ -2631,50 +2663,70 @@ func (t *translator) foreignWriteCall(call *gnolang.CallExpr, args []string, pre
 	for i := 0; i < sig.Params().Len(); i++ {
 		params = append(params, sig.Params().At(i).Type())
 	}
+	unboxed := t.argExprs[call]
+	hasDotRecv := sig.Recv() != nil && len(exprs) == len(call.Args)+1
+	checkArg := func(i int, p types.Type, argExpr gnolang.Expr, argViper string) {
+		if p == nil || argExpr == nil || argViper == "" {
+			return
+		}
+		if isRealmValueType(p) || (t.frameMode() && isRuntimeRealmType(p)) {
+			return
+		}
+		effTyp := p
+		if _, isIface := types.Unalias(nonNilRaw(p)).Underlying().(*types.Interface); isIface {
+			argIdx := i
+			if hasDotRecv {
+				argIdx = i - 1
+			}
+			if argIdx >= 0 && argIdx < len(unboxed) && unboxed[argIdx] != "" {
+				if at := t.ti.at(argExpr.GetSpan()); at != nil {
+					effTyp = at
+					argViper = unboxed[argIdx]
+				}
+			}
+		}
+		if !writableArgType(effTyp) && !structHasWritable(effTyp, 0) {
+			return
+		}
+		if !t.foreignWritesThrough(fn, i) {
+			return
+		}
+		// Pointer to callee realm's own type (*R.T): keep inlineInV check so
+		// pointers returned by R itself (not allocated inline in V) stay accepted.
+		if pr, ok := types.Unalias(nonNilRaw(effTyp)).Underlying().(*types.Pointer); ok {
+			if elem := namedType(pr.Elem()); elem != nil && elem.Obj().Pkg() != nil && elem.Obj().Pkg().Path() == r {
+				if !t.inlineInV(argExpr, r) {
+					return
+				}
+				t.declareRlm()
+				*pre = append(*pre, fmt.Sprintf("%sassert rlm(%s) == %d // inferred: owned(%s) of %s, which this call may run",
+					indent, argViper, t.rlmTag(r), elem.Obj().Name(), fn.Name()))
+				return
+			}
+		}
+		// Any other writable argument (/p/ pointer, caller realm pointer, slice,
+		// map, or container holding one) that the foreign realm callee writes
+		// through must belong to the callee realm `r`, or GnoVM panics on write.
+		targetRealm := strconv.Itoa(t.rlmTag(r))
+		t.launderCheckValue(argViper, effTyp, nil, argExpr, fn.Name(), exprSrc(argExpr), targetRealm, true, false, true, pre, indent, 0)
+	}
 	if sig.Variadic() {
-		// Check every non-variadic prefix parameter (1-to-1 with args/exprs),
-		// plus the variadic parameter if its element type is *R.T.
 		prefixLen := len(params) - 1
 		if prefixLen < 0 || prefixLen > len(args) {
 			return
 		}
 		for i := 0; i < prefixLen && i < len(exprs); i++ {
-			pr, ok := types.Unalias(nonNilRaw(params[i])).Underlying().(*types.Pointer)
-			if !ok {
-				continue
-			}
-			elem := namedType(pr.Elem())
-			if elem == nil || elem.Obj().Pkg() == nil || elem.Obj().Pkg().Path() != r {
-				continue
-			}
-			if !t.inlineInV(exprs[i], r) || !t.foreignWritesThrough(fn, i) {
-				continue
-			}
-			t.declareRlm()
-			*pre = append(*pre, fmt.Sprintf("%sassert rlm(%s) == %d // inferred: owned(%s) of %s, which this call may run",
-				indent, args[i], t.rlmTag(r), elem.Obj().Name(), fn.Name()))
+			checkArg(i, params[i], exprs[i], args[i])
 		}
-		if sl, ok := types.Unalias(nonNilRaw(params[prefixLen])).Underlying().(*types.Slice); ok {
-			if pr, ok := types.Unalias(nonNilRaw(sl.Elem())).Underlying().(*types.Pointer); ok {
-				if elem := namedType(pr.Elem()); elem != nil && elem.Obj().Pkg() != nil && elem.Obj().Pkg().Path() == r && t.foreignWritesThrough(fn, prefixLen) {
-					if call.Varg {
-						if prefixLen < len(args) {
-							t.declareRlm()
-							k := t.bound()
-							s := args[prefixLen]
-							*pre = append(*pre, fmt.Sprintf("%sassert (forall %s: Int :: 0 <= %s && %s < %s.slice_len ==> (aloc(%s.slice_arr, %s.slice_off + %s).elem_Ref != null ==> rlm(aloc(%s.slice_arr, %s.slice_off + %s).elem_Ref) == %d)) // inferred: owned(%s) of %s, which this call may run",
-								indent, k, k, k, s, s, s, k, s, s, k, t.rlmTag(r), elem.Obj().Name(), fn.Name()))
-						}
-					} else {
-						for j := prefixLen; j < len(exprs) && j < len(args); j++ {
-							if !t.inlineInV(exprs[j], r) {
-								continue
-							}
-							t.declareRlm()
-							*pre = append(*pre, fmt.Sprintf("%sassert rlm(%s) == %d // inferred: owned(%s) of %s, which this call may run",
-								indent, args[j], t.rlmTag(r), elem.Obj().Name(), fn.Name()))
-						}
-					}
+		if sl, ok := types.Unalias(nonNilRaw(params[prefixLen])).Underlying().(*types.Slice); ok && t.foreignWritesThrough(fn, prefixLen) {
+			if call.Varg {
+				if prefixLen < len(args) {
+					targetRealm := strconv.Itoa(t.rlmTag(r))
+					t.launderCheckValue(args[prefixLen], params[prefixLen], nil, exprs[prefixLen], fn.Name(), exprSrc(exprs[prefixLen]), targetRealm, true, false, true, pre, indent, 0)
+				}
+			} else {
+				for j := prefixLen; j < len(exprs) && j < len(args); j++ {
+					checkArg(prefixLen, sl.Elem(), exprs[j], args[j])
 				}
 			}
 		}
@@ -2683,36 +2735,8 @@ func (t *translator) foreignWriteCall(call *gnolang.CallExpr, args []string, pre
 	if len(exprs) != len(args) || len(params) != len(args) {
 		return
 	}
-	unboxed := t.argExprs[call]
-	hasDotRecv := sig.Recv() != nil && len(exprs) == len(call.Args)+1
 	for i, p := range params {
-		var elem *types.Named
-		argViper := args[i]
-		if pr, ok := types.Unalias(nonNilRaw(p)).Underlying().(*types.Pointer); ok {
-			elem = namedType(pr.Elem())
-		} else if _, isIface := types.Unalias(nonNilRaw(p)).Underlying().(*types.Interface); isIface {
-			if pr, ok := types.Unalias(nonNilRaw(t.ti.at(exprs[i].GetSpan()))).Underlying().(*types.Pointer); ok {
-				elem = namedType(pr.Elem())
-				argIdx := i
-				if hasDotRecv {
-					argIdx = i - 1
-				}
-				if argIdx >= 0 && argIdx < len(unboxed) && unboxed[argIdx] != "" {
-					argViper = unboxed[argIdx]
-				} else {
-					elem = nil
-				}
-			}
-		}
-		if elem == nil || elem.Obj().Pkg() == nil || elem.Obj().Pkg().Path() != r {
-			continue
-		}
-		if !t.inlineInV(exprs[i], r) || !t.foreignWritesThrough(fn, i) {
-			continue
-		}
-		t.declareRlm()
-		*pre = append(*pre, fmt.Sprintf("%sassert rlm(%s) == %d // inferred: owned(%s) of %s, which this call may run",
-			indent, argViper, t.rlmTag(r), elem.Obj().Name(), fn.Name()))
+		checkArg(i, p, exprs[i], args[i])
 	}
 }
 

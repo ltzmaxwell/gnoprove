@@ -208,32 +208,294 @@ func (t *translator) launderCall(call *gnolang.CallExpr, name string, args []str
 	}
 }
 
+// launderMayReachForeign reports whether objs (or any nested field/element
+// reachable from objs within typ) may point to a foreign object.
+func (t *translator) launderMayReachForeign(objs []string, typ types.Type, depth int) bool {
+	if typ == nil || depth > 5 {
+		return false
+	}
+	if mayBeForeign(objs) {
+		return true
+	}
+	if len(objs) == 0 {
+		return false
+	}
+	u := nonNilRaw(typ).Underlying()
+	switch uu := u.(type) {
+	case *types.Pointer:
+		if st, ok := nonNilRaw(uu.Elem()).Underlying().(*types.Struct); ok {
+			for i := 0; i < st.NumFields(); i++ {
+				gf := st.Field(i)
+				if !writableArgType(gf.Type()) && !isIfaceType(gf.Type()) && !structHasWritable(gf.Type(), 0) {
+					continue
+				}
+				if t.launderMayReachForeign(t.launderFieldObjects(objs, gf.Name()), gf.Type(), depth+1) {
+					return true
+				}
+			}
+			return false
+		}
+		return t.launderMayReachForeign(t.launderFieldObjects(objs, "[*]"), uu.Elem(), depth+1)
+	case *types.Struct:
+		for i := 0; i < uu.NumFields(); i++ {
+			gf := uu.Field(i)
+			if !writableArgType(gf.Type()) && !isIfaceType(gf.Type()) && !structHasWritable(gf.Type(), 0) {
+				continue
+			}
+			if t.launderMayReachForeign(t.launderFieldObjects(objs, gf.Name()), gf.Type(), depth+1) {
+				return true
+			}
+		}
+	case *types.Slice:
+		return t.launderMayReachForeign(t.launderFieldObjects(objs, "[*]"), uu.Elem(), depth+1)
+	case *types.Array:
+		return t.launderMayReachForeign(t.launderFieldObjects(objs, "[*]"), uu.Elem(), depth+1)
+	case *types.Map:
+		return t.launderMayReachForeign(t.launderFieldObjects(objs, "[*]"), uu.Elem(), depth+1)
+	}
+	return false
+}
+
+func isIfaceType(typ types.Type) bool {
+	if typ == nil {
+		return false
+	}
+	_, ok := nonNilRaw(typ).Underlying().(*types.Interface)
+	return ok
+}
+
 // launderCheckValue emits the write-laundering stamp check for a Ref-held
-// argument (pointer, slice, map, interface), or recursively for writable fields
-// inside a struct value or elements inside an array value.
+// argument (pointer, slice, map, interface), and recursively for any nested
+// foreign-reachable writable fields/elements inside pointers-to-structs,
+// slices, maps, struct values, or array values.
 func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []string, expr gnolang.Expr, callee, what, expectedRealm string, forceCheck, isClosure, guardNull bool, pre *[]string, indent string, depth int) {
+	t.launderCheckValueGuarded(argExpr, "", typ, objs, expr, callee, what, expectedRealm, forceCheck, isClosure, guardNull, pre, indent, depth)
+}
+
+func (t *translator) launderCheckValueGuarded(argExpr, pathGuard string, typ types.Type, objs []string, expr gnolang.Expr, callee, what, expectedRealm string, forceCheck, isClosure, guardNull bool, pre *[]string, indent string, depth int) {
 	if typ == nil || depth > 6 {
 		return
 	}
 	u := nonNilRaw(typ).Underlying()
 	_, isIface := u.(*types.Interface)
-	if writableArgType(typ) || isIface {
-		if !forceCheck && !mayBeForeign(objs) {
-			return
+	emitCheck := func(pred, label string) {
+		t.declareRlm()
+		if pathGuard != "" {
+			pred = fmt.Sprintf("(%s ==> %s)", pathGuard, pred)
 		}
+		verb := "assert"
+		if t.stampMode() == "p" {
+			verb = "assume"
+		}
+		msg := fmt.Sprintf("write check: a /p/ call may write its argument %s: the VM rejects a write to another realm's object", label)
+		if isClosure {
+			msg = fmt.Sprintf("write check: the closure returned by %s may write its argument %s with this realm's authority: the VM rejects a write to another realm's object", callee, label)
+		}
+		*pre = append(*pre, fmt.Sprintf("%s%s %s // %s", indent, verb, pred, msg))
+		t.launderWrites = append(t.launderWrites, callee+": "+label)
+	}
+	resolveRealm := func() string {
+		if expectedRealm != "" {
+			return expectedRealm
+		}
+		return t.ctxExpr()
+	}
+	joinGuard := func(a, b string) string {
+		if a == "" {
+			return b
+		}
+		if b == "" {
+			return a
+		}
+		return a + " && " + b
+	}
+	if writableArgType(typ) || isIface {
 		vtype := ""
 		if expr != nil {
 			vtype = t.viperTypeAt(expr)
 		} else {
 			vtype = t.viperOf(typ)
 		}
-		if !isSliceType(typ) && vtype != "Ref" {
+		if forceCheck || mayBeForeign(objs) {
+			if isSliceType(typ) || vtype == "Ref" {
+				if pathGuard == "" {
+					if isClosure {
+						t.launderClosureCheckRealm(argExpr, expectedRealm, guardNull, callee, what, pre, indent)
+					} else {
+						t.launderCheckRealm(argExpr, expectedRealm, false, guardNull, callee, what, pre, indent)
+					}
+				} else {
+					t.declareRlm()
+					realmExpr := resolveRealm()
+					pred := fmt.Sprintf("rlm(%s) == %s", argExpr, realmExpr)
+					if guardNull {
+						pred = fmt.Sprintf("(%s != null ==> %s)", argExpr, pred)
+					}
+					emitCheck(pred, what)
+				}
+			}
+		}
+		// Recurse into caller-allocated containers (`*Struct`, `[]T`, `map[K]V`)
+		// whose fields/elements may hold foreign-realm references even when the
+		// outer container itself is caller-owned (`!mayBeForeign(objs)`).
+		if vtype != "Ref" && !isSliceType(typ) {
 			return
 		}
-		if isClosure {
-			t.launderClosureCheckRealm(argExpr, expectedRealm, guardNull, callee, what, pre, indent)
-		} else {
-			t.launderCheckRealm(argExpr, expectedRealm, false, guardNull, callee, what, pre, indent)
+		switch uu := u.(type) {
+		case *types.Pointer:
+			if st, ok := nonNilRaw(uu.Elem()).Underlying().(*types.Struct); ok {
+				if isRealmValueType(uu.Elem()) || (t.frameMode() && isRuntimeRealmType(uu.Elem())) || !structHasWritable(uu.Elem(), 0) {
+					return
+				}
+				key := t.structKeyOf(uu.Elem())
+				owner := t.heapOwner(key)
+				if owner == "" {
+					return
+				}
+				sfs := t.fields[owner]
+				if len(sfs) != st.NumFields() {
+					t.heapFieldsFor(owner, st, noSpan)
+					sfs = t.fields[owner]
+				}
+				if len(sfs) != st.NumFields() {
+					return
+				}
+				for i := 0; i < st.NumFields(); i++ {
+					gf := st.Field(i)
+					if !writableArgType(gf.Type()) && !isIfaceType(gf.Type()) && !structHasWritable(gf.Type(), 0) {
+						continue
+					}
+					fobjs := t.launderFieldObjects(objs, gf.Name())
+					if len(fobjs) == 0 && mayBeForeign(objs) {
+						fobjs = []string{extObj}
+					}
+					if !forceCheck && !t.launderMayReachForeign(fobjs, gf.Type(), 0) {
+						continue
+					}
+					t.heapFieldsFor(owner, st, noSpan)
+					fldExpr := fmt.Sprintf("%s.%s_%s", argExpr, owner, sfs[i].name)
+					subGuard := joinGuard(pathGuard, fmt.Sprintf("%s != null && perm(%s) > none", argExpr, fldExpr))
+					t.launderCheckValueGuarded(fldExpr, subGuard, gf.Type(), fobjs, nil, callee, what+"."+gf.Name(), expectedRealm, forceCheck, isClosure, true, pre, indent, depth+1)
+				}
+			}
+		case *types.Slice:
+			elemTyp := uu.Elem()
+			if !writableArgType(elemTyp) && !isIfaceType(elemTyp) && !structHasWritable(elemTyp, 0) {
+				return
+			}
+			elemObjs := t.launderFieldObjects(objs, "[*]")
+			if len(elemObjs) == 0 && mayBeForeign(objs) {
+				elemObjs = []string{extObj}
+			}
+			if !forceCheck && !t.launderMayReachForeign(elemObjs, elemTyp, 0) {
+				return
+			}
+			ef := t.sliceElem(typ)
+			if ef == "" {
+				return
+			}
+			t.declareRlm()
+			realmExpr := resolveRealm()
+			k := t.bound()
+			loc := fmt.Sprintf("aloc(%s.slice_arr, %s)", argExpr, k)
+			elemExpr := loc + "." + ef
+			hdrGuard := fmt.Sprintf("%s != null && perm(%s.slice_arr) > none && perm(%s.slice_off) > none && perm(%s.slice_len) > none", argExpr, argExpr, argExpr, argExpr)
+			var innerPreds []string
+			if (writableArgType(elemTyp) || isIfaceType(elemTyp)) && ef == "elem_Ref" {
+				if forceCheck || mayBeForeign(elemObjs) {
+					innerPreds = append(innerPreds, fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", elemExpr, elemExpr, realmExpr))
+				}
+				// Also check one level of nested pointer fields (e.g. `[]*Holder` holding foreign `*Box`).
+				if ep, ok := nonNilRaw(elemTyp).Underlying().(*types.Pointer); ok {
+					if st, ok := nonNilRaw(ep.Elem()).Underlying().(*types.Struct); ok && structHasWritable(ep.Elem(), 0) {
+						owner := t.heapOwner(t.structKeyOf(ep.Elem()))
+						if owner != "" {
+							t.heapFieldsFor(owner, st, noSpan)
+							sfs := t.fields[owner]
+							if len(sfs) == st.NumFields() {
+								for i := 0; i < st.NumFields(); i++ {
+									gf := st.Field(i)
+									if !writableArgType(gf.Type()) && !isIfaceType(gf.Type()) {
+										continue
+									}
+									fobjs := t.launderFieldObjects(elemObjs, gf.Name())
+									if !forceCheck && !mayBeForeign(fobjs) {
+										continue
+									}
+									fExpr := fmt.Sprintf("%s.%s_%s", elemExpr, owner, sfs[i].name)
+									innerPreds = append(innerPreds, fmt.Sprintf("(%s != null && perm(%s) > none ==> (%s != null ==> rlm(%s) == %s))", elemExpr, fExpr, fExpr, fExpr, realmExpr))
+								}
+							}
+						}
+					}
+				}
+			} else if structHasWritable(elemTyp, 0) {
+				innerPreds = append(innerPreds, t.launderElemPreds(elemExpr, elemTyp, elemObjs, realmExpr, forceCheck, depth+1)...)
+			}
+			for _, ip := range innerPreds {
+				pred := fmt.Sprintf("(%s ==> (forall %s: Int :: { %s } %s.slice_off <= %s && %s < %s.slice_off + %s.slice_len && perm(%s) > none ==> %s))",
+					hdrGuard, k, loc, argExpr, k, k, argExpr, argExpr, elemExpr, ip)
+				emitCheck(pred, what+"[*]")
+			}
+		case *types.Map:
+			valTyp := uu.Elem()
+			if !writableArgType(valTyp) && !isIfaceType(valTyp) && !structHasWritable(valTyp, 0) {
+				return
+			}
+			valObjs := t.launderFieldObjects(objs, "[*]")
+			if len(valObjs) == 0 && mayBeForeign(objs) {
+				valObjs = []string{extObj}
+			}
+			if !forceCheck && !t.launderMayReachForeign(valObjs, valTyp, 0) {
+				return
+			}
+			mf := t.mapField(typ)
+			kv := t.viperOf(uu.Key())
+			if mf == "" || kv == "" {
+				return
+			}
+			t.declareRlm()
+			realmExpr := resolveRealm()
+			k := t.bound()
+			mExpr := argExpr + "." + mf
+			valExpr := fmt.Sprintf("%s[%s]", mExpr, k)
+			hdrGuard := fmt.Sprintf("%s != null && perm(%s) > none", argExpr, mExpr)
+			var innerPreds []string
+			if (writableArgType(valTyp) || isIfaceType(valTyp)) && t.viperOf(valTyp) == "Ref" {
+				if forceCheck || mayBeForeign(valObjs) {
+					innerPreds = append(innerPreds, fmt.Sprintf("(%s != null ==> rlm(%s) == %s)", valExpr, valExpr, realmExpr))
+				}
+				if vp, ok := nonNilRaw(valTyp).Underlying().(*types.Pointer); ok {
+					if st, ok := nonNilRaw(vp.Elem()).Underlying().(*types.Struct); ok && structHasWritable(vp.Elem(), 0) {
+						owner := t.heapOwner(t.structKeyOf(vp.Elem()))
+						if owner != "" {
+							t.heapFieldsFor(owner, st, noSpan)
+							sfs := t.fields[owner]
+							if len(sfs) == st.NumFields() {
+								for i := 0; i < st.NumFields(); i++ {
+									gf := st.Field(i)
+									if !writableArgType(gf.Type()) && !isIfaceType(gf.Type()) {
+										continue
+									}
+									fobjs := t.launderFieldObjects(valObjs, gf.Name())
+									if !forceCheck && !mayBeForeign(fobjs) {
+										continue
+									}
+									fExpr := fmt.Sprintf("%s.%s_%s", valExpr, owner, sfs[i].name)
+									innerPreds = append(innerPreds, fmt.Sprintf("(%s != null && perm(%s) > none ==> (%s != null ==> rlm(%s) == %s))", valExpr, fExpr, fExpr, fExpr, realmExpr))
+								}
+							}
+						}
+					}
+				}
+			} else if structHasWritable(valTyp, 0) {
+				innerPreds = append(innerPreds, t.launderElemPreds(valExpr, valTyp, valObjs, realmExpr, forceCheck, depth+1)...)
+			}
+			for _, ip := range innerPreds {
+				pred := fmt.Sprintf("(%s ==> (forall %s: %s :: { %s } (%s in domain(%s)) ==> %s))",
+					hdrGuard, k, kv, valExpr, k, mExpr, ip)
+				emitCheck(pred, what+"[*]")
+			}
 		}
 		return
 	}
@@ -256,11 +518,11 @@ func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []st
 			}
 			gf := st.Field(i)
 			fobjs := t.launderFieldObjects(objs, gf.Name())
-			if !forceCheck && len(fobjs) == 0 {
+			if !forceCheck && !t.launderMayReachForeign(fobjs, gf.Type(), 0) {
 				continue
 			}
 			subExpr := fmt.Sprintf("%s.%s", argExpr, destructor(key, sf.name))
-			t.launderCheckValue(subExpr, gf.Type(), fobjs, nil, callee, what+"."+gf.Name(), expectedRealm, forceCheck, isClosure, true, pre, indent, depth+1)
+			t.launderCheckValueGuarded(subExpr, pathGuard, gf.Type(), fobjs, nil, callee, what+"."+gf.Name(), expectedRealm, forceCheck, isClosure, true, pre, indent, depth+1)
 		}
 		return
 	}
@@ -275,20 +537,11 @@ func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []st
 				return
 			}
 			t.declareRlm()
-			realmExpr := expectedRealm
-			if realmExpr == "" {
-				realmExpr = t.ctxExpr()
-			}
+			realmExpr := resolveRealm()
 			k := t.bound()
-			verb := "assert"
-			if t.stampMode() == "p" {
-				verb = "assume"
-			}
 			check := fmt.Sprintf("(forall %s: Int :: 0 <= %s && %s < |%s| ==> (%s[%s] != null ==> rlm(%s[%s]) == %s))",
 				k, k, k, argExpr, argExpr, k, argExpr, k, realmExpr)
-			msg := fmt.Sprintf("write check: a /p/ call may write an element of %s: the VM rejects a write to another realm's object", what)
-			*pre = append(*pre, fmt.Sprintf("%s%s %s // %s", indent, verb, check, msg))
-			t.launderWrites = append(t.launderWrites, callee+": "+what)
+			emitCheck(check, what)
 			return
 		}
 		// Nested arrays (`[M][N]*Box`) and arrays of structs holding writable
@@ -296,16 +549,9 @@ func (t *translator) launderCheckValue(argExpr string, typ types.Type, objs []st
 		if structHasWritable(arr.Elem(), 0) {
 			preds := t.launderArrPreds(argExpr, arr, elemObjs, expectedRealm, forceCheck, depth+1)
 			if len(preds) > 0 {
-				t.declareRlm()
-				verb := "assert"
-				if t.stampMode() == "p" {
-					verb = "assume"
-				}
-				msg := fmt.Sprintf("write check: a /p/ call may write an element of %s: the VM rejects a write to another realm's object", what)
 				for _, p := range preds {
-					*pre = append(*pre, fmt.Sprintf("%s%s %s // %s", indent, verb, p, msg))
+					emitCheck(p, what)
 				}
-				t.launderWrites = append(t.launderWrites, callee+": "+what)
 			}
 		}
 	}

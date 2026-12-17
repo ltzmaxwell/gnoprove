@@ -258,6 +258,14 @@ func (t *translator) exprFromPState(e gnolang.Expr) bool {
 		return t.exprFromPState(x.X)
 	case *gnolang.TypeAssertExpr:
 		return t.exprFromPState(x.X)
+	case *gnolang.CompositeLitExpr:
+		for i := range x.Elts {
+			if t.exprFromPState(x.Elts[i].Key) || t.exprFromPState(x.Elts[i].Value) {
+				return true
+			}
+		}
+	case *gnolang.KeyValueExpr:
+		return t.exprFromPState(x.Key) || t.exprFromPState(x.Value)
 	case *gnolang.CallExpr:
 		if fn := t.calleeFunc(x); fn != nil && fn.Pkg() != nil {
 			p := fn.Pkg().Path()
@@ -691,9 +699,9 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 	reaches := func(e ast.Expr) bool {
 		return (len(directVars) > 0 && rootedAt(e, directVars, true)) || rootedAt(e, aliases, true)
 	}
-	// Collect function literals defined inside body so indirect invocations
-	// (local closure variable, struct-held closure, etc.) passing a tracked arg
-	// are checked against the literal's parameter writes.
+	// Collect function literals defined inside body and package-level var
+	// initializers so indirect invocations (local or package-var closure,
+	// struct-held closure, etc.) passing a tracked arg are checked.
 	var bodyLits []*ast.FuncLit
 	ast.Inspect(body, func(n ast.Node) bool {
 		if fl, ok := n.(*ast.FuncLit); ok {
@@ -701,6 +709,10 @@ func (t *translator) blockWritesThrough(pkg *types.Package, body *ast.BlockStmt,
 		}
 		return true
 	})
+	if t.ti != nil && pkg != nil {
+		_, _, pkgLits := pkgVarFuncLits(t.ti.impAST[pkg.Path()])
+		bodyLits = append(bodyLits, pkgLits...)
+	}
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if found || n == nil {
@@ -885,6 +897,73 @@ func subtractMap(src, drop map[string]bool) map[string]bool {
 		}
 	}
 	return out
+}
+
+// pkgVarFuncLits collects function literals (and named function references)
+// assigned to package-level variables in var declarations or init() bodies.
+func pkgVarFuncLits(files []*ast.File) (map[string][]*ast.FuncLit, map[string][]string, []*ast.FuncLit) {
+	byVar := map[string][]*ast.FuncLit{}
+	fnRefs := map[string][]string{}
+	var all []*ast.FuncLit
+	collectExpr := func(varName string, e ast.Expr) {
+		if e == nil {
+			return
+		}
+		ast.Inspect(e, func(n ast.Node) bool {
+			if fl, ok := n.(*ast.FuncLit); ok {
+				if varName != "" {
+					byVar[varName] = append(byVar[varName], fl)
+				}
+				all = append(all, fl)
+				return false
+			}
+			return true
+		})
+		if varName != "" {
+			if id, ok := e.(*ast.Ident); ok {
+				fnRefs[varName] = append(fnRefs[varName], id.Name)
+			}
+		}
+	}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			switch decl := d.(type) {
+			case *ast.GenDecl:
+				if decl.Tok != token.VAR {
+					continue
+				}
+				for _, sp := range decl.Specs {
+					vs, ok := sp.(*ast.ValueSpec)
+					if !ok {
+						continue
+					}
+					for i, val := range vs.Values {
+						name := ""
+						if i < len(vs.Names) {
+							name = vs.Names[i].Name
+						}
+						collectExpr(name, val)
+					}
+				}
+			case *ast.FuncDecl:
+				if decl.Recv == nil && decl.Name.Name == "init" && decl.Body != nil {
+					ast.Inspect(decl.Body, func(n ast.Node) bool {
+						if as, ok := n.(*ast.AssignStmt); ok && len(as.Lhs) == len(as.Rhs) {
+							for i, r := range as.Rhs {
+								name := ""
+								if id, ok := as.Lhs[i].(*ast.Ident); ok {
+									name = id.Name
+								}
+								collectExpr(name, r)
+							}
+						}
+						return true
+					})
+				}
+			}
+		}
+	}
+	return byVar, fnRefs, all
 }
 
 // astFuncs indexes one package's declarations: top-level functions by name,
@@ -1125,6 +1204,48 @@ func (t *translator) bodyWritesCross(fd *ast.FuncDecl, pkg *types.Package, vars 
 				if callee != nil && !seen[callee] {
 					seen[callee] = true
 					if callee.Body != nil && t.bodyWritesCross(callee, pkg, vars, funcs, methods, impMap, seen, seenPkgFn) {
+						found = true
+						return false
+					}
+				}
+			}
+			// Indirect calls through package-level function variables or container
+			// fields holding package-level closures (e.g. `var mut = func() { Count++ }; func Bump() { mut() }`).
+			if t.ti != nil && pkg != nil {
+				varLits, fnRefs, allPkgLits := pkgVarFuncLits(t.ti.impAST[pkg.Path()])
+				checkLits := func(lits []*ast.FuncLit) bool {
+					for _, fl := range lits {
+						if fl == nil || fl.Body == nil {
+							continue
+						}
+						synth := &ast.FuncDecl{Type: fl.Type, Body: fl.Body}
+						if t.bodyWritesCross(synth, pkg, vars, funcs, methods, impMap, seen, seenPkgFn) {
+							return true
+						}
+					}
+					return false
+				}
+				if id, ok := x.Fun.(*ast.Ident); ok && !sh[id.Name] && funcs[id.Name] == nil && vars[id.Name] {
+					if checkLits(varLits[id.Name]) {
+						found = true
+						return false
+					}
+					for _, fnName := range fnRefs[id.Name] {
+						if callee := funcs[fnName]; callee != nil && !seen[callee] {
+							seen[callee] = true
+							if callee.Body != nil && t.bodyWritesCross(callee, pkg, vars, funcs, methods, impMap, seen, seenPkgFn) {
+								found = true
+								return false
+							}
+						}
+					}
+				} else if _, isSel := x.Fun.(*ast.SelectorExpr); isSel && reachesLocal(x.Fun) {
+					if checkLits(allPkgLits) {
+						found = true
+						return false
+					}
+				} else if _, isIdx := x.Fun.(*ast.IndexExpr); isIdx && reachesLocal(x.Fun) {
+					if checkLits(allPkgLits) {
 						found = true
 						return false
 					}
