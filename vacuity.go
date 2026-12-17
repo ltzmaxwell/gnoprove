@@ -62,6 +62,25 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 			return nil
 		}
 		reqText := strings.Join(reqLines, "\n")
+		expanded := reqText
+		if len(predByName) > 0 {
+			queue := []string{reqText}
+			seenPred := map[string]bool{}
+			for len(queue) > 0 {
+				cur := queue[0]
+				queue = queue[1:]
+				for pName, pd := range predByName {
+					if seenPred[pName] {
+						continue
+					}
+					if strings.Contains(cur, pName+"(") {
+						seenPred[pName] = true
+						expanded += "\n" + pd.body
+						queue = append(queue, pd.body)
+					}
+				}
+			}
+		}
 		var res []string
 		apply := func(fs []vacTypeFact) {
 			for _, f := range fs {
@@ -79,9 +98,9 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 					continue
 				}
 				if f.paramName != "" &&
-					!exprMentionsAny(reqText, map[string]bool{f.paramName: true}) &&
-					!strings.Contains(reqText, f.paramName+"(") &&
-					!strings.Contains(reqText, "."+f.paramName) {
+					!exprMentionsAny(expanded, map[string]bool{f.paramName: true}) &&
+					!strings.Contains(expanded, f.paramName+"(") &&
+					!strings.Contains(expanded, "."+f.paramName) {
 					continue
 				}
 				res = append(res, f.lines...)
@@ -291,6 +310,9 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 			out = append(out, "  "+call)
 		}
 		out = append(out, emitEnsUnfolds(am.ensures, rets, retVars)...)
+		if tf := emitTypeFacts("", am.ensures); len(tf) > 0 {
+			out = append(out, tf...)
+		}
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: am.name + " (assume)", start: start, assert: len(out) - 1})
 	}
@@ -336,6 +358,9 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 			out = append(out, "  "+call)
 		}
 		out = append(out, emitEnsUnfolds(bm.ensures, rets, retVars)...)
+		if tf := emitTypeFacts("", bm.ensures); len(tf) > 0 {
+			out = append(out, tf...)
+		}
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: bm.name + " (ensures)", start: start, assert: len(out) - 1})
 	}
@@ -408,6 +433,9 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 			initBranch = 1
 		}
 		out = append(out, nestedPredUnfolds(pd.body, predByName, visits, seenCalls, &budget, &vwCounter, initBranch, "  ", "", nil, nil)...)
+		if tf := emitTypeFacts(pd.name+"__vprobe_pred", []string{pd.body}); len(tf) > 0 {
+			out = append(out, tf...)
+		}
 		out = append(out, "  assert false", "}")
 		probes = append(probes, probe{name: pd.name + " (predicate)", start: start, assert: len(out) - 1})
 	}
@@ -440,6 +468,9 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 				vwCounter := 0
 				out = append(out, nestedPredUnfolds(baseBody, nonSCCPreds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "  ", "", nil, nil)...)
 			}
+			if tf := emitTypeFacts(pd.name+"__vprobe_pred", []string{baseBody}); len(tf) > 0 {
+				out = append(out, tf...)
+			}
 			out = append(out, "  assert false", "}")
 			probes = append(probes, probe{name: pd.name + " (well-founded base case)", start: start, assert: len(out) - 1})
 			continue
@@ -464,15 +495,24 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 				freshNames = append(freshNames, fn)
 				out = append(out, fmt.Sprintf("    var %s: %s", fn, pt[1]))
 			}
-			baseBody := replaceSCCPredCallsWithFalse(pd.body, sccSet)
+			rawBase := replaceSCCPredCallsWithFalse(pd.body, sccSet)
+			baseBody := rawBase
 			if len(freshNames) == len(pd.paramNames) && len(freshNames) > 0 {
-				baseBody = substViperVars(baseBody, pd.paramNames, freshNames)
+				baseBody = substViperVars(rawBase, pd.paramNames, freshNames)
 			}
 			out = append(out, "    inhale "+baseBody)
 			if len(nonSCCPreds) > 0 {
 				budget := vacUnfoldBudget
 				vwCounter := 0
 				out = append(out, nestedPredUnfolds(baseBody, nonSCCPreds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "    ", "", nil, nil)...)
+			}
+			if tf := emitTypeFacts(pd.name+"__vprobe_pred", []string{rawBase}); len(tf) > 0 {
+				for _, l := range tf {
+					if len(freshNames) == len(pd.paramNames) && len(freshNames) > 0 {
+						l = substViperVars(l, pd.paramNames, freshNames)
+					}
+					out = append(out, "  "+l)
+				}
 			}
 		}
 		out = append(out, "  } else {", "    assume false", "  }")
@@ -557,8 +597,45 @@ func clausePredUnfoldsWithDepth(lines []string, kw string, preds map[string]bodi
 	}
 	flush()
 	var out []string
+	vwCounter := 0
+	constEnv := extractConstScalarEnv(exprs)
+	effExtra := map[string]int{}
+	for k, v := range extraDepth {
+		effExtra[k] = v
+	}
+	if len(exprs) > 0 && len(preds) > 0 {
+		joined := strings.Join(exprs, " && ")
+		for _, m := range reCall.FindAllStringSubmatchIndex(joined, -1) {
+			if m[2] > 0 && (joined[m[2]-1] == '.' || isWordByte(joined[m[2]-1])) {
+				continue
+			}
+			pName := joined[m[2]:m[3]]
+			pd, ok := preds[pName]
+			if !ok || predIsBranching(pd, preds) {
+				continue
+			}
+			openIdx := m[1] - 1
+			closeIdx := parenClose(joined, openIdx)
+			if closeIdx <= openIdx {
+				continue
+			}
+			args := splitViperList(joined[openIdx+1 : closeIdx])
+			for _, a := range args {
+				sub := stripOuterViperParens(substConstEnv(a, constEnv))
+				if n, err := strconv.Atoi(sub); err == nil && n > vacMaxLinearDepth {
+					want := n + 2
+					if want > 64 {
+						want = 64
+					}
+					if want > effExtra[pName] {
+						effExtra[pName] = want
+					}
+				}
+			}
+		}
+	}
 	budget := vacUnfoldBudget
-	for _, d := range extraDepth {
+	for _, d := range effExtra {
 		if d > vacMaxLinearDepth {
 			if d > 64 {
 				d = 64
@@ -569,11 +646,9 @@ func clausePredUnfoldsWithDepth(lines []string, kw string, preds map[string]bodi
 	if budget > 128 {
 		budget = 128
 	}
-	vwCounter := 0
-	constEnv := extractConstScalarEnv(exprs)
 	if len(exprs) > 0 {
 		joined := strings.Join(exprs, " && ")
-		out = append(out, nestedPredUnfolds(joined, preds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "  ", "", extraDepth, constEnv)...)
+		out = append(out, nestedPredUnfolds(joined, preds, map[string]int{}, map[string]bool{}, &budget, &vwCounter, 0, "  ", "", effExtra, constEnv)...)
 	}
 	return out
 }
@@ -2327,8 +2402,23 @@ func bodyProbe(vpr string) (string, []probe) {
 	// ensures clause so we can also probe call-site reachability right after
 	// each callback invocation (catches existentially satisfiable but
 	// call-site-unsatisfiable callback contracts like `ensures x != 0` called
-	// with `cb(0)`).
+	// with `cb(0)`). Also identify methods and pure functions with `ensures`
+	// whose `requires` consumes a recursive predicate (catches helper-based
+	// unfolding of unsatisfiable deep predicates like `Deep(N)` for any N).
 	cbMethods := bodilessCallbackMethods(vpr)
+	bodiedPreds := bodiedPredicateDecls(vpr)
+	predByName := map[string]bodiedPred{}
+	for _, pd := range bodiedPreds {
+		predByName[pd.name] = pd
+	}
+	recPreds := map[string]bool{}
+	for _, scc := range recursivePredSCCs(bodiedPreds, predByName) {
+		for _, pn := range scc {
+			recPreds[pn] = true
+		}
+	}
+	recMethods := methodsUsingPredsWithEnsures(vpr, recPreds)
+	recPureFns := pureFnsUsingPredsWithEnsures(vpr, recPreds)
 
 	var out []string
 	var probes []probe
@@ -2341,7 +2431,7 @@ func bodyProbe(vpr string) (string, []probe) {
 		reqLines   []string
 		decLines   []string
 		bodyLines  []string
-		cbName     string
+		label      string
 		callIdx    int // index in bodyLines right after which `assert false` is inserted
 	}
 	var cbProbes []cbProbeSpec
@@ -2393,17 +2483,69 @@ func bodyProbe(vpr string) (string, []probe) {
 			out = append(out, "  assert false")
 			probes = append(probes, probe{name: name, start: start, assert: len(out)})
 			out = append(out, line)
-			if len(cbMethods) > 0 {
+			if len(cbMethods) > 0 || len(recMethods) > 0 || len(recPureFns) > 0 || len(recPreds) > 0 {
+				addedIdx := map[int]bool{}
+				recAdded := 0
 				for idx, bl := range curBody {
 					if cb := calledCallbackOnLine(bl, cbMethods); cb != "" {
+						addedIdx[idx] = true
 						cbProbes = append(cbProbes, cbProbeSpec{
 							methodName: name,
 							sigLine:    curSig,
 							reqLines:   append([]string(nil), curReqs...),
 							decLines:   append([]string(nil), curDecs...),
 							bodyLines:  append([]string(nil), curBody...),
-							cbName:     cb,
+							label:      fmt.Sprintf("%s (after callback %s)", name, cb),
 							callIdx:    idx,
+						})
+						continue
+					}
+					if recAdded >= 16 {
+						continue
+					}
+					if rm := calledNamedMethodOnLine(bl, recMethods); rm != "" && rm != name && !addedIdx[idx] {
+						addedIdx[idx] = true
+						recAdded++
+						cbProbes = append(cbProbes, cbProbeSpec{
+							methodName: name,
+							sigLine:    curSig,
+							reqLines:   append([]string(nil), curReqs...),
+							decLines:   append([]string(nil), curDecs...),
+							bodyLines:  append([]string(nil), curBody...),
+							label:      fmt.Sprintf("%s (after call %s)", name, rm),
+							callIdx:    idx,
+						})
+						continue
+					}
+					if rf := calledPureFnOnStmtLine(bl, recPureFns); rf != "" && !addedIdx[idx] {
+						addedIdx[idx] = true
+						recAdded++
+						cbProbes = append(cbProbes, cbProbeSpec{
+							methodName: name,
+							sigLine:    curSig,
+							reqLines:   append([]string(nil), curReqs...),
+							decLines:   append([]string(nil), curDecs...),
+							bodyLines:  append([]string(nil), curBody...),
+							label:      fmt.Sprintf("%s (after call %s)", name, rf),
+							callIdx:    idx,
+						})
+					}
+				}
+				if len(recPreds) > 0 {
+					for _, endIdx := range recPredLoopExitIndices(curBody, recPreds) {
+						if addedIdx[endIdx] || recAdded >= 16 {
+							continue
+						}
+						addedIdx[endIdx] = true
+						recAdded++
+						cbProbes = append(cbProbes, cbProbeSpec{
+							methodName: name,
+							sigLine:    curSig,
+							reqLines:   append([]string(nil), curReqs...),
+							decLines:   append([]string(nil), curDecs...),
+							bodyLines:  append([]string(nil), curBody...),
+							label:      fmt.Sprintf("%s (after loop)", name),
+							callIdx:    endIdx,
 						})
 					}
 				}
@@ -2436,7 +2578,7 @@ func bodyProbe(vpr string) (string, []probe) {
 		out = append(out, "}")
 		if assertLine > 0 {
 			probes = append(probes, probe{
-				name:   fmt.Sprintf("%s (after callback %s)", sp.methodName, sp.cbName),
+				name:   sp.label,
 				start:  pStart,
 				assert: assertLine,
 			})
@@ -2450,6 +2592,218 @@ func bodyProbe(vpr string) (string, []probe) {
 		}
 	}
 	return text, probes
+}
+
+func textMentionsAnyPred(text string, preds map[string]bool) bool {
+	for pn := range preds {
+		if strings.Contains(text, pn+"(") {
+			return true
+		}
+	}
+	return false
+}
+
+// methodsUsingPredsWithEnsures returns methods (bodied or bodiless) that carry
+// at least one `ensures` clause and whose `requires` mentions a predicate in preds.
+func methodsUsingPredsWithEnsures(vpr string, preds map[string]bool) map[string]bool {
+	if len(preds) == 0 {
+		return nil
+	}
+	out := map[string]bool{}
+	inMethod := ""
+	hasEns := false
+	hasPred := false
+	clause := ""
+	flush := func() {
+		if inMethod != "" && hasEns && hasPred {
+			out[inMethod] = true
+		}
+		inMethod, hasEns, hasPred, clause = "", false, false, ""
+	}
+	for _, line := range strings.Split(vpr, "\n") {
+		if strings.HasPrefix(line, "method ") {
+			flush()
+			inMethod = probeMethodName(line)
+			continue
+		}
+		if inMethod == "" {
+			continue
+		}
+		if line == "{" {
+			flush()
+			continue
+		}
+		switch {
+		case clauseStarts(line, "requires"):
+			clause = "requires"
+			if textMentionsAnyPred(line, preds) {
+				hasPred = true
+			}
+		case clauseStarts(line, "ensures"):
+			clause = "ensures"
+			hasEns = true
+		case clauseStarts(line, "decreases"), clauseStarts(line, "returns"):
+			clause = ""
+		case !startsDeclaration(line):
+			if clause == "requires" && textMentionsAnyPred(line, preds) {
+				hasPred = true
+			}
+		default:
+			flush()
+		}
+	}
+	flush()
+	return out
+}
+
+// pureFnsUsingPredsWithEnsures returns Viper `function` declarations that carry
+// at least one `ensures` clause and whose `requires` mentions a predicate in preds.
+func pureFnsUsingPredsWithEnsures(vpr string, preds map[string]bool) map[string]bool {
+	if len(preds) == 0 {
+		return nil
+	}
+	out := map[string]bool{}
+	inFn := ""
+	hasEns := false
+	hasPred := false
+	clause := ""
+	flush := func() {
+		if inFn != "" && hasEns && hasPred {
+			out[inFn] = true
+		}
+		inFn, hasEns, hasPred, clause = "", false, false, ""
+	}
+	for _, line := range strings.Split(vpr, "\n") {
+		if strings.HasPrefix(line, "function ") {
+			flush()
+			inFn = probeMethodName("method " + strings.TrimPrefix(line, "function "))
+			continue
+		}
+		if inFn == "" {
+			continue
+		}
+		if strings.HasPrefix(strings.TrimSpace(line), "{") {
+			flush()
+			continue
+		}
+		switch {
+		case clauseStarts(line, "requires"):
+			clause = "requires"
+			if textMentionsAnyPred(line, preds) {
+				hasPred = true
+			}
+		case clauseStarts(line, "ensures"):
+			clause = "ensures"
+			hasEns = true
+		case clauseStarts(line, "decreases"):
+			clause = ""
+		case !startsDeclaration(line):
+			if clause == "requires" && textMentionsAnyPred(line, preds) {
+				hasPred = true
+			}
+		default:
+			flush()
+		}
+	}
+	flush()
+	return out
+}
+
+var reNamedMethodStmt = regexp.MustCompile(`^\s*(?:[A-Za-z_$][\w$, ]*:=\s*)?([A-Za-z_$][\w$]*)\(`)
+
+func calledNamedMethodOnLine(line string, methods map[string]bool) string {
+	if len(methods) == 0 {
+		return ""
+	}
+	m := reNamedMethodStmt.FindStringSubmatch(line)
+	if m != nil && methods[m[1]] {
+		return m[1]
+	}
+	return ""
+}
+
+func calledPureFnOnStmtLine(line string, fns map[string]bool) string {
+	if len(fns) == 0 {
+		return ""
+	}
+	t := strings.TrimSpace(line)
+	if t == "" || strings.HasPrefix(t, "//") || strings.HasPrefix(t, "if ") || strings.HasPrefix(t, "if(") ||
+		strings.HasPrefix(t, "while ") || strings.HasPrefix(t, "while(") || strings.HasPrefix(t, "}") ||
+		strings.HasPrefix(t, "invariant ") || strings.HasPrefix(t, "label ") || strings.HasPrefix(t, "goto ") ||
+		strings.HasSuffix(t, "{") {
+		return ""
+	}
+	if idx := strings.Index(t, "//"); idx >= 0 {
+		t = strings.TrimSpace(t[:idx])
+	}
+	for _, m := range reCall.FindAllStringSubmatchIndex(t, -1) {
+		if m[2] > 0 && (t[m[2]-1] == '.' || isWordByte(t[m[2]-1])) {
+			continue
+		}
+		fn := t[m[2]:m[3]]
+		if fns[fn] {
+			return fn
+		}
+	}
+	return ""
+}
+
+// recPredLoopExitIndices returns the closing-brace line index of every
+// non-`while (true)` loop in bodyLines whose invariants mention a recursive
+// predicate and whose loop body contains no `goto`.
+func recPredLoopExitIndices(bodyLines []string, recPreds map[string]bool) []int {
+	var out []int
+	for i := 0; i < len(bodyLines); i++ {
+		t := strings.TrimSpace(bodyLines[i])
+		if !strings.HasPrefix(t, "while ") && !strings.HasPrefix(t, "while(") {
+			continue
+		}
+		openP := strings.IndexByte(t, '(')
+		if openP < 0 {
+			continue
+		}
+		closeP := parenClose(t, openP)
+		if closeP <= openP {
+			continue
+		}
+		cond := stripOuterViperParens(t[openP+1 : closeP])
+		if cond == "true" {
+			continue
+		}
+		hasRecInv := false
+		bodyStart := -1
+		for j := i + 1; j < len(bodyLines); j++ {
+			jt := strings.TrimSpace(bodyLines[j])
+			if jt == "{" {
+				bodyStart = j
+				break
+			}
+			if strings.HasPrefix(jt, "invariant ") && textMentionsAnyPred(jt, recPreds) {
+				hasRecInv = true
+			}
+		}
+		if !hasRecInv || bodyStart < 0 {
+			continue
+		}
+		depth := 1
+		inComment := false
+		hasGoto := false
+		endIdx := -1
+		for j := bodyStart + 1; j < len(bodyLines); j++ {
+			clean := stripComment(bodyLines[j], &inComment)
+			if strings.Contains(clean, "goto ") {
+				hasGoto = true
+			}
+			if scanBraces(clean, &depth) {
+				endIdx = j
+				break
+			}
+		}
+		if endIdx > bodyStart && !hasGoto {
+			out = append(out, endIdx)
+		}
+	}
+	return out
 }
 
 // bodilessCallbackMethods returns the names of bodiless Viper methods ending

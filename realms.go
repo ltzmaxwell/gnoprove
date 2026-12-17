@@ -472,7 +472,7 @@ func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safet
 			vr.BodiesProbe = probePass
 			// The same gate as -verify -vacuity, per realm file: a vacuous
 			// nopanic if must not discharge an always-panicking body (T269).
-			probeText, probes := vacuityProbe(vpr, t.pureEmitted())
+			probeText, probes := vacuityProbeWithFacts(vpr, t.pureEmitted(), t.vacTypeFacts())
 			probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 			check(os.WriteFile(probePath, []byte(probeText), 0o644))
 			if cRC := reportVacuity(backendOutput(probePath, z3), probes, preKind, nil); cRC != 0 {

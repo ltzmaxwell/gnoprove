@@ -543,7 +543,7 @@ func counterexamples(text, vpr string, sc *cxScope) []certCounterexample {
 func runVacuityProbes(t *translator, target, z3dir, vpr string) certVacuity {
 	v := certVacuity{Vacuous: []string{}, Unread: []string{}}
 
-	probeText, probes := vacuityProbe(vpr, t.pureEmitted())
+	probeText, probes := vacuityProbeWithFacts(vpr, t.pureEmitted(), t.vacTypeFacts())
 	probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 	if err := os.WriteFile(probePath, []byte(probeText), 0o644); err != nil {
 		return certVacuity{Contracts: "INCONCLUSIVE", Bodies: "INCONCLUSIVE"}

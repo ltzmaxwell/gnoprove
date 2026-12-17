@@ -34,9 +34,26 @@ func (t *translator) resolveTypeName(name string) types.Type {
 		return nil
 	}
 	switch name {
-	case "int", "int8", "int16", "int32", "int64",
-		"uint", "uint8", "uint16", "uint32", "uint64", "byte", "rune":
+	case "int":
 		return types.Typ[types.Int]
+	case "int8":
+		return types.Typ[types.Int8]
+	case "int16":
+		return types.Typ[types.Int16]
+	case "int32", "rune":
+		return types.Typ[types.Int32]
+	case "int64":
+		return types.Typ[types.Int64]
+	case "uint":
+		return types.Typ[types.Uint]
+	case "uint8", "byte":
+		return types.Typ[types.Uint8]
+	case "uint16":
+		return types.Typ[types.Uint16]
+	case "uint32":
+		return types.Typ[types.Uint32]
+	case "uint64":
+		return types.Typ[types.Uint64]
 	case "bool":
 		return types.Typ[types.Bool]
 	case "string":
@@ -509,6 +526,9 @@ func (t *translator) ghostPredicate(src string) string {
 		t.refusedGhosts[name] = true
 		return t.ghostError(src, err)
 	}
+	// Record sized-integer bounds for predicate parameters so predicate vacuity
+	// probes catch unsatisfiable constraints like `predicate Bad(x uint8) { x > 300 }`.
+	t.recordGhostVacTypeFacts(ident(name)+"__vprobe_pred", params, ptypes)
 	return fmt.Sprintf("predicate %s(%s) {\n  %s\n}", ident(name), params, out)
 }
 
@@ -684,6 +704,8 @@ func (t *translator) ghostFunction(src string) string {
 			t.pureAssumed = append(t.pureAssumed, ident(name))
 		}
 	}
+
+	t.recordGhostVacTypeFacts(ident(name), params, ptypes)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "function %s(%s): %s\n", ident(name), params, t.viperOf(resultType))
