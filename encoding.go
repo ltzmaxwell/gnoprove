@@ -1491,18 +1491,19 @@ func (t *translator) vacTypeFacts() *vacTypeFactSet {
 				continue
 			}
 			if needField != "" {
-				vt := t.viperOf(v.Type())
+				vt := t.vacExistingViperOf(v.Type())
 				if vt != "" && intWidth(v.Type()) == "" {
-					t.vacSeq++
-					gVar := fmt.Sprintf("vp_g_%d", t.vacSeq)
-					gf := t.vacFactsForValue(gfName, gVar, v.Type())
+					const ph = "__vp_g_ph__"
+					gf := t.vacFactsForValue(gfName, ph, v.Type())
 					for _, f := range gf {
+						t.vacSeq++
+						gVar := fmt.Sprintf("vp_g_%d", t.vacSeq)
 						var wrapped []string
 						wrapped = append(wrapped, fmt.Sprintf("  if (perm(%s) > none) {", expr))
 						wrapped = append(wrapped, fmt.Sprintf("    var %s: %s", gVar, vt))
 						wrapped = append(wrapped, fmt.Sprintf("    %s := %s", gVar, expr))
 						for _, l := range f.lines {
-							wrapped = append(wrapped, "  "+l)
+							wrapped = append(wrapped, "  "+strings.ReplaceAll(l, ph, gVar))
 						}
 						wrapped = append(wrapped, "  }")
 						f.lines = wrapped
@@ -1547,6 +1548,66 @@ func indentVacLines(lines []string, prefix string) []string {
 	return out
 }
 
+func replaceIndentVacLines(lines []string, oldVar, newVar, prefix string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = prefix + strings.ReplaceAll(l, oldVar, newVar)
+	}
+	return out
+}
+
+// vacExistingADT returns the already-declared Viper ADT name for struct value
+// typ without triggering any side-effecting ADT/extern emission.
+func (t *translator) vacExistingADT(typ types.Type) string {
+	if typ == nil || !isStructValue(typ) {
+		return ""
+	}
+	owner := t.ownerOfType(typ, adtName(""))
+	if owner == "" {
+		return ""
+	}
+	name := adtName(owner)
+	if t.adts[owner] != "" || t.declared[name] || strings.Contains(t.extern[name], "adt "+name) {
+		return name
+	}
+	return ""
+}
+
+// vacExistingViperOf returns the Viper type string for typ without triggering
+// any side-effecting ADT, field, or extern declaration.
+func (t *translator) vacExistingViperOf(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
+	raw := nonNilRaw(typ)
+	switch u := raw.Underlying().(type) {
+	case *types.Basic:
+		info := u.Info()
+		switch {
+		case info&types.IsInteger != 0:
+			return "Int"
+		case info&types.IsBoolean != 0:
+			return "Bool"
+		case info&types.IsString != 0:
+			return "Seq[Int]"
+		case info&types.IsFloat != 0:
+			return "Flt"
+		}
+		return ""
+	case *types.Pointer, *types.Slice, *types.Map, *types.Signature, *types.Interface:
+		return "Ref"
+	case *types.Array:
+		ev := t.vacExistingViperOf(u.Elem())
+		if ev == "" {
+			return ""
+		}
+		return "Seq[" + ev + "]"
+	case *types.Struct:
+		return t.vacExistingADT(raw)
+	}
+	return ""
+}
+
 func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, seen map[string]int, depth int) []vacTypeFact {
 	if typ == nil || depth > 4 {
 		return nil
@@ -1570,17 +1631,18 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 		}
 		if _, isPtr := nonNilRaw(u.Elem()).Underlying().(*types.Pointer); isPtr {
 			loc := v + ".ptr_Ref"
-			t.vacSeq++
-			rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
-			subs := t.vacFactsForValueRec(matchName, rVar, u.Elem(), seen, depth+1)
+			const ph = "__vp_r_ptr__"
+			subs := t.vacFactsForValueRec(matchName, ph, u.Elem(), seen, depth+1)
 			var out []vacTypeFact
 			for _, sf := range subs {
+				t.vacSeq++
+				rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
 				lines := []string{
 					fmt.Sprintf("  if (%s != null && perm(%s) > none) {", v, loc),
 					fmt.Sprintf("    var %s: Ref", rVar),
 					fmt.Sprintf("    %s := %s", rVar, loc),
 				}
-				lines = append(lines, indentVacLines(sf.lines, "  ")...)
+				lines = append(lines, replaceIndentVacLines(sf.lines, ph, rVar, "  ")...)
 				lines = append(lines, "  }")
 				nf := append([]string{"ptr_Ref"}, sf.needFields...)
 				out = append(out, vacTypeFact{paramName: matchName, needFields: nf, needAloc: sf.needAloc, lines: lines})
@@ -1589,17 +1651,18 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 		}
 		if isSliceType(u.Elem()) || isMapType(u.Elem()) {
 			loc := v + ".ptr_Ref"
-			t.vacSeq++
-			rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
-			subs := t.vacFactsForValueRec(matchName, rVar, u.Elem(), seen, depth+1)
+			const ph = "__vp_r_cont__"
+			subs := t.vacFactsForValueRec(matchName, ph, u.Elem(), seen, depth+1)
 			var out []vacTypeFact
 			for _, sf := range subs {
+				t.vacSeq++
+				rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
 				lines := []string{
 					fmt.Sprintf("  if (%s != null && perm(%s) > none) {", v, loc),
 					fmt.Sprintf("    var %s: Ref", rVar),
 					fmt.Sprintf("    %s := %s", rVar, loc),
 				}
-				lines = append(lines, indentVacLines(sf.lines, "  ")...)
+				lines = append(lines, replaceIndentVacLines(sf.lines, ph, rVar, "  ")...)
 				lines = append(lines, "  }")
 				nf := append([]string{"ptr_Ref"}, sf.needFields...)
 				out = append(out, vacTypeFact{paramName: matchName, needFields: nf, needAloc: sf.needAloc, lines: lines})
@@ -1664,16 +1727,17 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 								if vft == nil || intWidth(vft) != "" || isStructValue(vft) || vf.viper == "" {
 									continue
 								}
-								t.vacSeq++
-								rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
+								const ph = "__vp_r_vf__"
 								vloc := fmt.Sprintf("%s.%s", loc, destructor(vOwner, vf.name))
-								for _, sf := range t.vacFactsForValueRec(matchName, rVar, vft, seen, depth+1) {
+								for _, sf := range t.vacFactsForValueRec(matchName, ph, vft, seen, depth+1) {
+									t.vacSeq++
+									rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
 									lines := []string{
 										fmt.Sprintf("  if (%s != null && perm(%s) > none) {", v, loc),
 										fmt.Sprintf("    var %s: %s", rVar, vf.viper),
 										fmt.Sprintf("    %s := %s", rVar, vloc),
 									}
-									lines = append(lines, indentVacLines(sf.lines, "  ")...)
+									lines = append(lines, replaceIndentVacLines(sf.lines, ph, rVar, "  ")...)
 									lines = append(lines, "  }")
 									nf := append([]string{fn}, sf.needFields...)
 									out = append(out, vacTypeFact{paramName: matchName, needFields: nf, needAloc: sf.needAloc, lines: lines})
@@ -1687,15 +1751,16 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 				if f.viper == "" {
 					continue
 				}
-				t.vacSeq++
-				rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
-				for _, sf := range t.vacFactsForValueRec(matchName, rVar, ft, seen, depth+1) {
+				const ph = "__vp_r_fld__"
+				for _, sf := range t.vacFactsForValueRec(matchName, ph, ft, seen, depth+1) {
+					t.vacSeq++
+					rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
 					lines := []string{
 						fmt.Sprintf("  if (%s != null && perm(%s) > none) {", v, loc),
 						fmt.Sprintf("    var %s: %s", rVar, f.viper),
 						fmt.Sprintf("    %s := %s", rVar, loc),
 					}
-					lines = append(lines, indentVacLines(sf.lines, "  ")...)
+					lines = append(lines, replaceIndentVacLines(sf.lines, ph, rVar, "  ")...)
 					lines = append(lines, "  }")
 					nf := append([]string{fn}, sf.needFields...)
 					out = append(out, vacTypeFact{paramName: matchName, needFields: nf, needAloc: sf.needAloc, lines: lines})
@@ -1725,7 +1790,7 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 			}}
 		}
 		if isStructValue(elem) {
-			adt := t.adtFor(elem)
+			adt := t.vacExistingADT(elem)
 			if adt != "" {
 				ef := "elem_" + adt
 				t.vacSeq++
@@ -1803,7 +1868,7 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 			}
 		}
 	case *types.Array:
-		vt := t.viperOf(raw)
+		vt := t.vacExistingViperOf(raw)
 		elem := u.Elem()
 		if vt == "Seq[Int]" {
 			if w := intWidth(elem); w != "" {
@@ -1887,7 +1952,7 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 			}
 		}
 	case *types.Map:
-		kv, vv := t.viperOf(u.Key()), t.viperOf(u.Elem())
+		kv, vv := t.vacExistingViperOf(u.Key()), t.vacExistingViperOf(u.Elem())
 		if kv == "" || vv == "" {
 			return nil
 		}
@@ -1998,15 +2063,16 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 					if vft == nil || intWidth(vft) != "" || isStructValue(vft) || vf.viper == "" {
 						continue
 					}
-					t.vacSeq++
-					rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
+					const ph = "__vp_r_vs__"
 					vloc := fmt.Sprintf("%s.%s", v, destructor(vOwner, vf.name))
-					for _, sf := range t.vacFactsForValueRec(matchName, rVar, vft, seen, depth+1) {
+					for _, sf := range t.vacFactsForValueRec(matchName, ph, vft, seen, depth+1) {
+						t.vacSeq++
+						rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
 						lines := []string{
 							fmt.Sprintf("  var %s: %s", rVar, vf.viper),
 							fmt.Sprintf("  %s := %s", rVar, vloc),
 						}
-						lines = append(lines, sf.lines...)
+						lines = append(lines, replaceIndentVacLines(sf.lines, ph, rVar, "")...)
 						out = append(out, vacTypeFact{paramName: matchName, needFields: sf.needFields, needAloc: sf.needAloc, lines: lines})
 					}
 				}

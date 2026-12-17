@@ -66,15 +66,17 @@ func (t *translator) escapeScan(fd *gnolang.FuncDecl) {
 					t.mvEsc[x] = why
 				}
 			} else if ftype == gnolang.TRANS_CALL_FUNC && !t.ti.isPackage(x.X.GetSpan()) {
-				// Method call `s.Expose()` / `p.Expose()`: when a pointer-receiver (or
-				// ref-carrying) method may escape its receiver (foreign or own escaping
-				// method), mark the local receiver as escaped even without an explicit `&`.
+				// Method call `s.Expose()` / `p.Expose()`: when a pointer-receiver method
+				// may escape its receiver (an implicit `&s` passed to a foreign method, or
+				// any local/pointer receiver passed to an own escaping method), mark it as
+				// escaped even without an explicit `&` at the call site.
 				if _, isRef := x.X.(*gnolang.RefExpr); !isRef {
 					if m := t.ti.methodOf(x.GetSpan(), string(x.Sel)); m != nil {
 						sig, _ := m.Type().(*types.Signature)
 						if sig != nil && sig.Recv() != nil && (isPointer(sig.Recv().Type()) || isRefCarrying(sig.Recv().Type())) {
-							escapes := m.Pkg() != t.ti.pkg
-							if !escapes && len(ns) >= 1 {
+							implicitAddr := !isPointer(t.ti.at(x.X.GetSpan())) && isPointer(sig.Recv().Type())
+							escapes := m.Pkg() != t.ti.pkg && implicitAddr
+							if m.Pkg() == t.ti.pkg && len(ns) >= 1 {
 								if call, ok := ns[len(ns)-1].(*gnolang.CallExpr); ok && call.Func == x {
 									escapes = t.ownCalleeMayEscapePtr(call)
 								}
@@ -274,10 +276,6 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 			switch x := n.(type) {
 			case *gnolang.FuncLitExpr:
 				escapes = true
-			case *gnolang.ReturnStmt:
-				if len(x.Results) > 0 || len(fd.Type.Results) > 0 {
-					escapes = true
-				}
 			case *gnolang.AssignStmt:
 				for _, l := range x.Lhs {
 					switch lh := l.(type) {
@@ -286,7 +284,9 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 							escapes = true
 						}
 					case *gnolang.SelectorExpr, *gnolang.IndexExpr, *gnolang.StarExpr:
-						escapes = true
+						if lt := t.ti.at(lh.GetSpan()); lt == nil || isRefCarrying(lt) {
+							escapes = true
+						}
 					}
 				}
 			case *gnolang.CallExpr:

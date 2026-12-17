@@ -275,6 +275,9 @@ domain Arr {
                     alocArr(aloc(a, i)) == a && alocIdx(aloc(a, i)) == i }
 }
 
+function qtag(i: Int): Int
+{ i }
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -360,7 +363,7 @@ method StrParen(xs: Ref, zs: Ref, tag: Seq[Int])
 
 method StrQuant(xs: Ref, zs: Ref)
   requires acc(zs.slice_arr) && acc(zs.slice_off) && acc(zs.slice_len) && acc(zs.slice_cap) && (forall q15: Int :: { aloc(zs.slice_arr, q15) } zs.slice_off <= q15 && q15 < zs.slice_off + zs.slice_cap ==> acc(aloc(zs.slice_arr, q15).elem_Int))
-  requires (forall i: Int :: {i} i == i && acc(xs.slice_arr) && acc(xs.slice_off) && acc(xs.slice_len) && acc(xs.slice_cap) && (forall q16: Int :: { aloc(xs.slice_arr, q16) } xs.slice_off <= q16 && q16 < xs.slice_off + xs.slice_cap ==> acc(aloc(xs.slice_arr, q16).elem_Int)))
+  requires (forall i: Int :: {qtag(i)} qtag(i) == qtag(i) && acc(xs.slice_arr) && acc(xs.slice_off) && acc(xs.slice_len) && acc(xs.slice_cap) && (forall q16: Int :: { aloc(xs.slice_arr, q16) } xs.slice_off <= q16 && q16 < xs.slice_off + xs.slice_cap ==> acc(aloc(xs.slice_arr, q16).elem_Int)))
   requires xs.slice_len >= 0 && xs.slice_off >= 0 && xs.slice_len <= xs.slice_cap
   requires zs.slice_len >= 0 && zs.slice_off >= 0 && zs.slice_len <= zs.slice_cap
   ensures true

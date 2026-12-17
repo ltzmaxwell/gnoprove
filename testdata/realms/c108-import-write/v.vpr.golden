@@ -289,6 +289,7 @@ predicate ClosureEnv(fval: Ref) {
 
 // rlm(o): the realm o was allocated under (gnoprove-realms.md §1); 1 is gno.land/r/c108/importv.
 function rlm(o: Ref): Int
+// realm tags: 2 = gno.land/r/c108/importr
 
 // ---- declared outside this package ----
 // The package's own state; see globals.go.
@@ -331,6 +332,7 @@ method main(top: Int)
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
   inhale rlm(globals().glob_b) == 1 // an own package var
+  assert (globals().glob_b != null ==> rlm(globals().glob_b) == 2) // write check: a /p/ call may write its argument a value: the VM rejects a write to another realm's object
   r_Set(globals().glob_b, Seq(120))
   slot_reentry()
   held3 := perm(globals().glob_b.tests_TestRealmObject2_Field)

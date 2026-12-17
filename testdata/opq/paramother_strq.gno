@@ -11,9 +11,13 @@ func StrParen(xs, zs []int, tag string) {
 	}
 }
 
+/*@
+pure func qtag(i int) int { i }
+@*/
+
 // A forall whose body ignores i guards nothing: the grant earns a premise.
 // @ requires ownsAll(zs)
-// @ requires forall i int :: {i} i == i && ownsAll(xs)
+// @ requires forall i int :: {qtag(i)} qtag(i) == qtag(i) && ownsAll(xs)
 // @ ensures true
 func StrQuant(xs, zs []int) {
 	for _, z := range zs {

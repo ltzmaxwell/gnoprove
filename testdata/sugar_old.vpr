@@ -708,6 +708,9 @@ adt avl_Tree_v {
   avl_Tree_v_mk(avl_Tree_v_node: Ref)
 }
 
+// Elements of a slice of struct values: a value, so not a Ref.
+field elem_Entry_v: Entry_v
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -793,6 +796,8 @@ function glob_ErrMintOverflow(): Ref
 // ErrNegativeAmount, a package-level error: errors.New never returns nil
 function glob_ErrNegativeAmount(): Ref
   ensures result != null
+// *avl_Tree, declared outside this file: its heap fields
+field avl_Tree_node: Ref
 // ErrInsufficientBalance, a package-level error: errors.New never returns nil
 function glob_ErrInsufficientBalance(): Ref
   ensures result != null
