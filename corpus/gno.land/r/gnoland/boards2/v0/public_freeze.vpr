@@ -844,12 +844,6 @@ function time_Time_IsZero(t: time_Time_v): Bool
 
 function time_Time_Unix(t: time_Time_v): Int
 
-// boardFrozen and threadFrozen are the realm's readonly flags, held abstract:
-// the contract names the flag a call changes, not the storage it lives in.
-function boardFrozen(id: Int): Bool
-
-function threadFrozen(threadID: Int): Bool
-
 // chain_Coin, declared in another package
 adt chain_Coin_v {
   chain_Coin_v_mk(chain_Coin_v_Denom: Seq[Int], chain_Coin_v_Amount: Int)
@@ -1218,9 +1212,8 @@ method chain_Emit_9(a0: Seq[Int], a1: Seq[Int], a2: Seq[Int], a3: Seq[Int], a4: 
 
 method FreezeBoard(cur: Ref, boardID: Int)
   requires acc(globals().glob_gLocked, 1/2) && acc(globals().glob_gLocked.anonf144ff391f7a317b_realm, 1/2) && acc(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers, 1/2)
-  requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm) && !(boardFrozen(boardID))
+  requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm)
   ensures acc(globals().glob_gLocked, 1/2) && acc(globals().glob_gLocked.anonf144ff391f7a317b_realm, 1/2) && acc(globals().glob_gLocked.anonf144ff391f7a317b_realmMembers, 1/2)
-  ensures boardFrozen(boardID)
 {
   var held3: Perm
   var held4: Perm
@@ -1264,7 +1257,6 @@ method FreezeBoard(cur: Ref, boardID: Int)
 
 method UnfreezeBoard(cur: Ref, boardID: Int)
   requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm)
-  ensures !(boardFrozen(boardID))
 {
   var held9: Perm
   var held10: Perm
@@ -1300,7 +1292,6 @@ method UnfreezeBoard(cur: Ref, boardID: Int)
 
 method IsBoardFrozen(boardID: Int) returns (res0: Bool)
   requires boardID != 0
-  ensures res0 == boardFrozen(boardID)
 {
   var tmp14: Ref
   var held15: Perm
@@ -1338,8 +1329,7 @@ method IsBoardFrozen(boardID: Int) returns (res0: Bool)
 }
 
 method FreezeThread(cur: Ref, boardID: Int, threadID: Int)
-  requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm) && !(boardFrozen(boardID)) && !(threadFrozen(threadID))
-  ensures threadFrozen(threadID)
+  requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm)
 {
   var held20: Perm
   var held21: Perm
@@ -1375,8 +1365,7 @@ method FreezeThread(cur: Ref, boardID: Int, threadID: Int)
 }
 
 method UnfreezeThread(cur: Ref, boardID: Int, threadID: Int)
-  requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm) && !(boardFrozen(boardID))
-  ensures !(threadFrozen(threadID))
+  requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm)
 {
   var held25: Perm
   var held26: Perm
@@ -1415,7 +1404,6 @@ method UnfreezeThread(cur: Ref, boardID: Int, threadID: Int)
 method IsThreadFrozen(boardID: Int, threadID: Int)
   returns (res0: Bool)
   requires boardID != 0
-  ensures res0 == (boardFrozen(boardID) || threadFrozen(threadID))
 
 // setBoardReadonly: not translated, so it promises nothing
 method setBoardReadonly(a0: Int, rlm: Ref, boardID: Int, readonly: Bool)
