@@ -135,6 +135,14 @@ provemsg() {
 # realms <dir> [method [message]]: prove each .gno of <dir> as one realm. With
 # no method the run must exit 0; with method (and an optional message the
 # failing line must contain) the run must fail in exactly that method.
+# refuses captures first: `| grep -q` can exit early and kill the writer (141).
+refuses() {
+	out=$(./gnoprove "$1" 2>&1 || true)
+	printf '%s\n' "$out" | grep -F -- "${2:-self-referring type}" > /dev/null ||
+		{ bad "$1: no refusal (${2:-self-referring type})"; return 0; }
+	echo "run.sh: $1: refused"
+}
+
 realms() {
 	d=$1; shift
 	method=${1:-}; message=${2:-}
@@ -444,13 +452,6 @@ prove -verify -vacuity $Z3FLAG testdata/sibl/a.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/rangemapsel.gno
 # cyc*: an own self-referring type is forgotten type-wide (T246), so its false
 # claim fails; a sibling-file call still refuses.
-# refuses captures first: `| grep -q` can exit early and kill the writer (141).
-refuses() {
-	out=$(./gnoprove "$1" 2>&1 || true)
-	printf '%s\n' "$out" | grep -F -- "${2:-self-referring type}" > /dev/null ||
-		{ bad "$1: no refusal (${2:-self-referring type})"; return 0; }
-	echo "run.sh: $1: refused"
-}
 
 # nopanicmsg <file> <text>: the NOPANIC line must hold <text> (N7).
 nopanicmsg() {
