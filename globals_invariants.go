@@ -1852,7 +1852,12 @@ func (t *translator) typeInvGrants(method string, fd *gnolang.FuncDecl, s invSlo
 		if !mentionedInInv && !mentionedInContract && !touchedInBody {
 			continue
 		}
-		fieldAuthored := authored(regexp.MustCompile(`acc\(\s*`+loc+`\b`), "acc("+s.name+"."+f+")")
+		// The author may spell the grant owns/reads, and the result `result`.
+		at := loc
+		if s.out && s.name == "res0" {
+			at = "(?:" + loc + "|result\\." + regexp.QuoteMeta(f) + ")"
+		}
+		fieldAuthored := authored(regexp.MustCompile(`\b(?:acc|owns|reads)\(\s*`+at+`\b`), "acc("+s.name+"."+f+")")
 		if s.ptr && !fieldAuthored {
 			grants = append(grants, "acc("+s.name+"."+f+share(f)+")")
 			if share(f) != "" && !reentered {
@@ -1865,7 +1870,7 @@ func (t *translator) typeInvGrants(method string, fd *gnolang.FuncDecl, s invSlo
 		}
 		if (t.tinv.treePred || pred == "MapTree") && isAvlTree(st.Field(i).Type()) &&
 			(mentionedInInv || touchedInBody || !fieldAuthored) &&
-			!authored(regexp.MustCompile(`\b`+pred+`\(\s*`+loc+`\s*\)`), pred+"("+s.name+"."+f+")") {
+			!authored(regexp.MustCompile(`\b`+pred+`\(\s*`+at+`\s*\)`), pred+"("+s.name+"."+f+")") {
 			grants = append(grants, "acc("+pred+"("+s.name+"."+f+")"+share(treeKey(f))+")")
 		}
 	}

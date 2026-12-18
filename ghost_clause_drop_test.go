@@ -132,3 +132,33 @@ func Stub(add []int) {
 		t.Fatalf("stub lacks len <= cap before its view of add:\n%s", stub)
 	}
 }
+
+// A type invariant's grant is left to an author who spells it owns(result.f):
+// granting it again made NewWithAddress's promise impossible (two whole tickets).
+func TestTypeInvGrantRespectsOwnsResult(t *testing.T) {
+	got, _ := translateSrc(t, `package o
+
+// @ invariant Pair(o): o.b == "" || o.b != "x"
+type Pair struct {
+	a string
+	b string
+}
+
+// @ ensures result != nil && owns(result.a)
+// @ ensures result.a == s && result.b == ""
+func New(s string) *Pair {
+	return &Pair{a: s, b: ""}
+}
+`)
+	i := strings.Index(got, "method New(")
+	if i < 0 {
+		t.Fatalf("no New:\n%s", got)
+	}
+	m := got[i:]
+	if j := strings.Index(m, "\n{"); j > 0 {
+		m = m[:j]
+	}
+	if n := strings.Count(m, "acc(res0.Pair_a"); n != 1 {
+		t.Fatalf("acc(res0.Pair_a) granted %d times:\n%s", n, m)
+	}
+}
