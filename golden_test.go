@@ -186,9 +186,8 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/tests/zrealm5.gno":                                              3,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm6.gno":                                              4,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm7.gno":                                              5,    // a contract-less call may write through an interface/any argument
-		"corpus/tests/zrealm_avl0.gno":                                          49,   // non-pure node.Size in spec + F4 pkgRefused forget (R9-3 F-11B)
-		"corpus/tests/zrealm_avl1.gno":                                          54,   // non-pure node.Size in spec + F4 pkgRefused forget (R9-3 F-11B)
-		"corpus/tests/zrealm_avl2.gno":                                          33,   // a contract-less call may write through an interface/any argument
+		"corpus/tests/zrealm_avl0.gno":                                          16,   // non-pure node.Size in spec + F4 pkgRefused forget (R9-3 F-11B)
+		"corpus/tests/zrealm_avl1.gno":                                          21,   // non-pure node.Size in spec + F4 pkgRefused forget (R9-3 F-11B)
 		"corpus/tests/zrealm_b64_encode_dst.gno":                                1,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_borrow0.gno":                                       2,    // a contract-less call may write through an interface/any argument
 		"corpus/tests/zrealm_borrow0a.gno":                                      3,    // a contract-less call may write through an interface/any argument

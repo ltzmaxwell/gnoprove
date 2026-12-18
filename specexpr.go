@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"go/types"
 	"math/big"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1618,7 +1619,7 @@ func (s *specTrans) call(x *ast.CallExpr) string {
 	}
 	// T(e) between string, bool, int and int64 kinds keeps the value: the
 	// encoding is the same, and no narrowing happens.
-	if len(args) == 1 && fn.Name != "any" && s.t.ghostResult[fn.Name] == nil {
+	if len(args) == 1 && fn.Name != "any" && s.t.ghostResult[fn.Name] == nil && !s.t.preds[fn.Name] {
 		if _, isVar := s.sc.names[fn.Name]; !isVar {
 			if tt, ok := s.lookupTypeName(fn.Name); ok {
 				if !sameKindConv(tt, s.typeOfSpec(x.Args[0])) {
@@ -2481,6 +2482,9 @@ func (s *specTrans) guardedCall(name string, args []ast.Expr) string {
 			return s.fail("old(...) is not allowed in predicate bodies")
 		}
 		a, da := s.sub(args[0])
+		if s.t.readsNoState(a) {
+			return s.fail("old(%s) reads no state, so it is the same as %s: a clause saying it changed cannot hold", a, a)
+		}
 		if da != "" {
 			s.owe(fmt.Sprintf("old(%s)", da))
 		}
@@ -2984,4 +2988,24 @@ func (t *translator) localGoType(fd *gnolang.FuncDecl, name string) types.Type {
 		}
 	}
 	return only
+}
+
+var callRe = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_]*)\(`)
+
+// readsNoState reports whether e calls only ghost functions that read no
+// state: no field, no global, no other call. Then old(e) is e.
+func (t *translator) readsNoState(e string) bool {
+	if strings.ContainsAny(e, ".[") {
+		return false
+	}
+	calls := callRe.FindAllStringSubmatch(e, -1)
+	if len(calls) == 0 {
+		return false // a bare local or parameter: old() of it is harmless and common
+	}
+	for _, c := range calls {
+		if !t.stateFree[c[1]] {
+			return false
+		}
+	}
+	return true
 }

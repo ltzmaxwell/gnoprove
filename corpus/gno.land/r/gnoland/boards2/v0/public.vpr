@@ -871,7 +871,7 @@ function banker_Banker_TotalCoin(b: Ref, denom: Seq[Int]): Int
 
 // boardIDByName, boardCount, threadCount and replyCount are the realm's
 // directory of boards and posts; isRealmMember and hasRole its permissions,
-// all held abstract: each contract names the entry it changes.
+// all held abstract. They read no state, so no contract can say one changed.
 function boardIDByName(name: Seq[Int]): Int
 
 function boardCount(): Int
@@ -2389,51 +2389,44 @@ method CreateBoard(cur: Ref, name: Seq[Int], listed: Bool, open: Bool)
   returns (res0: Int)
   requires |name| >= 3 && |name| <= 50
   ensures res0 != 0 && boardIDByName(name) == res0
-  ensures boardCount() == old(boardCount()) + 1
 
 // RenameBoard: not translated: its contract below is ASSUMED, not checked
 method RenameBoard(cur: Ref, name: Seq[Int], newName: Seq[Int])
   requires |newName| >= 3 && |newName| <= 50
-  ensures boardIDByName(newName) == old(boardIDByName(name))
-  ensures boardIDByName(name) == old(boardIDByName(name))
 
 // CreateThread: not translated: its contract below is ASSUMED, not checked
 method CreateThread(cur: Ref, boardID: Int, title: Seq[Int], body: Seq[Int])
   returns (res0: Int)
   requires |title| > 0 && |title| <= 100 && |body| <= 40000
-  ensures res0 != 0 && threadCount(boardID) == old(threadCount(boardID)) + 1
+  ensures res0 != 0
 
 // CreateReply: not translated: its contract below is ASSUMED, not checked
 method CreateReply(cur: Ref, boardID: Int, threadID: Int, replyID: Int, body: Seq[Int])
   returns (res0: Int)
   requires |body| > 0 && |body| <= 10000
-  ensures res0 != 0 && replyCount(threadID) == old(replyCount(threadID)) + 1
+  ensures res0 != 0
 
 // CreateRepost: not translated: its contract below is ASSUMED, not checked
 method CreateRepost(cur: Ref, boardID: Int, threadID: Int, destinationBoardID: Int, title: Seq[Int], body: Seq[Int])
   returns (res0: Int)
   requires |title| > 0 && |title| <= 100
-  ensures res0 != 0 && threadCount(destinationBoardID) == old(threadCount(destinationBoardID)) + 1
+  ensures res0 != 0
 
 // DeleteThread: not translated: its contract below is ASSUMED, not checked
 method DeleteThread(cur: Ref, boardID: Int, threadID: Int)
   requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm)
-  ensures threadCount(boardID) == old(threadCount(boardID)) - 1
 
 // DeleteReply: not translated: its contract below is ASSUMED, not checked
 method DeleteReply(cur: Ref, boardID: Int, threadID: Int, replyID: Int)
   requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm)
-  ensures replyCount(threadID) <= old(replyCount(threadID))
 
 // EditThread: not translated: its contract below is ASSUMED, not checked
 method EditThread(cur: Ref, boardID: Int, threadID: Int, title: Seq[Int], body: Seq[Int])
   requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm) && |title| > 0 && |title| <= 100
-  ensures threadCount(boardID) == old(threadCount(boardID))
 
 // EditReply: not translated: its contract below is ASSUMED, not checked
 method EditReply(cur: Ref, boardID: Int, threadID: Int, replyID: Int, body: Seq[Int])
   requires !(globals().glob_gLocked.anonf144ff391f7a317b_realm) && |body| > 0 && |body| <= 10000
-  ensures replyCount(threadID) == old(replyCount(threadID))
 
 // RemoveMember: not translated: its contract below is ASSUMED, not checked
 method RemoveMember(cur: Ref, boardID: Int, member: Seq[Int])

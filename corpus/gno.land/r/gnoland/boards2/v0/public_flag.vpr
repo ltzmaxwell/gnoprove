@@ -854,7 +854,7 @@ function time_Time_IsZero(t: time_Time_v): Bool
 function time_Time_Unix(t: time_Time_v): Int
 
 // flagThreshold is a board's hide-on-flag threshold; the counts are a
-// post's, held abstract.
+// post's, held abstract: they read no state, so no contract can say one changed.
 function flagThreshold(id: Int): Int
 
 function threadFlagCount(threadID: Int): Int
@@ -1412,10 +1412,8 @@ method SetFlaggingThreshold(cur: Ref, boardID: Int, threshold: Int)
   requires threshold >= 1 && !(globals().glob_gLocked.anonf144ff391f7a317b_realm)
   ensures flagThreshold(boardID) == threshold
 
-// FlagThread: not translated: its contract below is ASSUMED, not checked
+// FlagThread: not translated, so it promises nothing
 method FlagThread(cur: Ref, boardID: Int, threadID: Int, reason: Seq[Int])
-  ensures threadFlagCount(threadID) == old(threadFlagCount(threadID)) + 1
 
-// FlagReply: not translated: its contract below is ASSUMED, not checked
+// FlagReply: not translated, so it promises nothing
 method FlagReply(cur: Ref, boardID: Int, threadID: Int, replyID: Int, reason: Seq[Int])
-  ensures replyFlagCount(replyID) == old(replyFlagCount(replyID)) + 1

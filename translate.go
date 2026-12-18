@@ -84,6 +84,7 @@ type translator struct {
 	slotFrom        map[string]string                // a defined type's slot field -> the one it copies
 	ghostResult     map[string]types.Type            // ghost function -> its Gno result type
 	refusedGhosts   map[string]bool                  // ghost predicates/functions refused during declaration
+	stateFree       map[string]bool                  // ghost functions with no requires: they read no state
 	resultTypes     map[string][]string              // function -> the Viper type of each result
 	adtOrder        []string                         // declaration order, for a stable output
 	lifting         int                              // how many function literals deep we are

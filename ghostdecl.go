@@ -585,6 +585,7 @@ func (t *translator) ghostFunction(src string) string {
 
 	var clauses []string
 	var reqLines []string
+	errsBefore := len(t.errs)
 	if len(lines) == 2 {
 		for _, line := range strings.Split(lines[1], "\n") {
 			line = strings.TrimSpace(line)
@@ -607,6 +608,12 @@ func (t *translator) ghostFunction(src string) string {
 			}
 			clauses = appendSpecClause(clauses, line, tr)
 		}
+	}
+	if len(t.errs) > errsBefore {
+		delete(t.ghostResult, name)
+		delete(t.ghostParams, name)
+		t.refusedGhosts[name] = true
+		return t.ghostError(src, clauseDropped)
 	}
 	// A bodiless pure func reads the heap only through the acc(...) its
 	// preconditions name, so in Viper it ignores in-place mutation of anything
@@ -711,6 +718,12 @@ func (t *translator) ghostFunction(src string) string {
 		}
 	}
 
+	if !slices.ContainsFunc(clauses, func(c string) bool { return strings.HasPrefix(c, "requires") }) {
+		if t.stateFree == nil {
+			t.stateFree = map[string]bool{}
+		}
+		t.stateFree[ident(name)] = true // no tickets, so no heap read
+	}
 	t.recordGhostVacTypeFacts(ident(name), params, ptypes)
 
 	var b strings.Builder
@@ -774,6 +787,10 @@ func splitFunctionBody(src string) (head, body string, ok bool) {
 	}
 	return "", "", false
 }
+
+// clauseDropped: a declaration missing one clause is a weaker contract, and a
+// missing ticket clause makes the model believe more than the VM guarantees.
+const clauseDropped = "a clause above did not translate, so the whole declaration is refused rather than kept without it"
 
 func (t *translator) ghostError(src, err string) string {
 	first := strings.SplitN(strings.TrimSpace(src), "\n", 2)[0]
@@ -1035,6 +1052,7 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 	}
 
 	var clauses []string
+	errsBefore := len(t.errs)
 	sc.inAssume = true
 	if pure {
 		sc.inPure = true
@@ -1061,6 +1079,9 @@ func (t *translator) ghostAssume(src string, pure bool) string {
 				clauses = appendSpecClause(clauses, line, tr)
 			}
 		}
+	}
+	if len(t.errs) > errsBefore {
+		return t.ghostError(src, clauseDropped)
 	}
 	clauses, drift := t.addAssumedTreeFieldReads(clauses)
 	if len(drift) > 0 {
@@ -1313,12 +1334,16 @@ func (t *translator) ghostContract(src string) string {
 	}
 
 	var clauses []string
+	errsBefore := len(t.errs)
 	if len(lines) == 2 {
 		for _, line := range strings.Split(lines[1], "\n") {
 			if line = strings.TrimSpace(line); line != "" {
 				clauses = appendSpecClause(clauses, line, t.specClause(line, sc, nil))
 			}
 		}
+	}
+	if len(t.errs) > errsBefore {
+		return t.ghostError(src, clauseDropped)
 	}
 
 	t.contracts[name] = true
