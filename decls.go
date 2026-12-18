@@ -2927,15 +2927,17 @@ func (t *translator) fitDecl(f fitReq) string {
 		ptypes = append(ptypes, "Int")
 	}
 	clauses = append(clauses, t.globalClauses(g)...)
-	if len(t.invariants) > 0 && t.methodCarriesInvariant(g) {
+	// The caller assumes the invariant once the call returns (invAfter), so
+	// the fit owes it always; it may assume it only where C's requires says so.
+	if len(t.invariants) > 0 {
 		var pkg *types.Package
 		if t.ti != nil {
 			pkg = t.ti.pkg
 		}
 		sc := &specScope{names: map[string]types.Type{}, pkg: pkg}
 		for _, inv := range t.invariants {
-			if req := t.specClause("requires "+inv, sc, nil); strings.TrimSpace(req) != "" {
-				clauses = append(clauses, req, t.specClause("ensures "+inv, sc, nil))
+			if ens := t.specClause("ensures "+inv, sc, nil); strings.TrimSpace(ens) != "" {
+				clauses = append(clauses, ens)
 			}
 		}
 	}
@@ -2951,8 +2953,11 @@ func (t *translator) fitDecl(f fitReq) string {
 	if len(results) > 0 {
 		fmt.Fprintf(&b, " returns (%s)", strings.Join(results, ", "))
 	}
-	for _, cl := range orderContract(t.addTreeFieldReads(append(clauses, t.contractClauses[c]...))) {
-		if strings.TrimSpace(cl) != "" && !strings.Contains(cl, selfMark) {
+	// g's globals and C's re-entry globals name one location: ask for it once.
+	seen := map[string]bool{}
+	for _, cl := range dedupAccLocations(orderContract(t.addTreeFieldReads(append(clauses, t.contractClauses[c]...)))) {
+		if k := strings.Join(strings.Fields(cl), " "); !seen[k] && strings.TrimSpace(cl) != "" && !strings.Contains(cl, selfMark) {
+			seen[k] = true
 			fmt.Fprintf(&b, "\n  %s", cl)
 		}
 	}

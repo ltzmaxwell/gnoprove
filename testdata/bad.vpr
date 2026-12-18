@@ -9452,6 +9452,7 @@ method lit38(fval: Ref)
 // fitWrongFn checked against Above: a value of fitWrongFn entered a slot bound to Above
 method fit_Above_fitWrongFn(a: Int) returns (res0: Int)
   requires a >= 0 && a < 100
+  ensures globals().glob_escN >= 0
   ensures res0 > a
 {
   res0 := fitWrongFn(a)
@@ -9460,6 +9461,7 @@ method fit_Above_fitWrongFn(a: Int) returns (res0: Int)
 // fitWrongPre checked against Above: a value of fitWrongPre entered a slot bound to Above
 method fit_Above_fitWrongPre(a: Int) returns (res0: Int)
   requires a >= 0 && a < 100
+  ensures globals().glob_escN >= 0
   ensures res0 > a
 {
   res0 := fitWrongPre(a)
@@ -9468,6 +9470,7 @@ method fit_Above_fitWrongPre(a: Int) returns (res0: Int)
 // fitPlainWrong checked against Bracket: a value of fitPlainWrong entered a slot bound to Bracket
 method fit_Bracket_fitPlainWrong(s: Seq[Int]) returns (res0: Seq[Int])
   requires true
+  ensures globals().glob_escN >= 0
   ensures |res0| == |s| + 2
 {
   res0 := (s ++ Seq(62))
@@ -9476,6 +9479,7 @@ method fit_Bracket_fitPlainWrong(s: Seq[Int]) returns (res0: Seq[Int])
 // aliasWrong checked against Above: a value of aliasWrong entered a slot bound to Above
 method fit_Above_aliasWrong(a: Int) returns (res0: Int)
   requires a >= 0 && a < 100
+  ensures globals().glob_escN >= 0
   ensures res0 > a
 {
   res0 := aliasWrong(a)
@@ -9485,6 +9489,7 @@ method fit_Above_aliasWrong(a: Int) returns (res0: Int)
 method fit_ReadHalf_Half_fitMethodPerm(self: Ref, d: Int) returns (res0: Int)
   requires acc(self.Guarded_n, 1/2)
   ensures  acc(self.Guarded_n, 1/2)
+  ensures globals().glob_escN >= 0
 {
   res0 := Half_fitMethodPerm(self, d)
 }
@@ -9492,6 +9497,7 @@ method fit_ReadHalf_Half_fitMethodPerm(self: Ref, d: Int) returns (res0: Int)
 // slotWrongAssign checked against Above: a value of slotWrongAssign entered a slot bound to Above
 method fit_Above_slotWrongAssign(a: Int) returns (res0: Int)
   requires a >= 0 && a < 100
+  ensures globals().glob_escN >= 0
   ensures res0 > a
 {
   res0 := slotWrongAssign(a)
@@ -9500,6 +9506,7 @@ method fit_Above_slotWrongAssign(a: Int) returns (res0: Int)
 // slotWrongLit checked against Above: a value of slotWrongLit entered a slot bound to Above
 method fit_Above_slotWrongLit(a: Int) returns (res0: Int)
   requires a >= 0 && a < 100
+  ensures globals().glob_escN >= 0
   ensures res0 > a
 {
   res0 := slotWrongLit(a)
@@ -9508,6 +9515,7 @@ method fit_Above_slotWrongLit(a: Int) returns (res0: Int)
 // slotWrongVar checked against Above: a value of slotWrongVar entered a slot bound to Above
 method fit_Above_slotWrongVar(a: Int) returns (res0: Int)
   requires a >= 0 && a < 100
+  ensures globals().glob_escN >= 0
   ensures res0 > a
 {
   res0 := slotWrongVar(a)
@@ -9516,6 +9524,7 @@ method fit_Above_slotWrongVar(a: Int) returns (res0: Int)
 // noResultContractWrong checked against Nudge: a value of noResultContractWrong entered a slot bound to Nudge
 method fit_Nudge_noResultContractWrong(d: Int)
   requires d >= 0
+  ensures globals().glob_escN >= 0
   ensures d > 0
 {
   inhale inI64(d)
@@ -9525,11 +9534,7 @@ method fit_Nudge_noResultContractWrong(d: Int)
 method fit_EscInner_escInnerHandler()
   requires acc(globals().glob_escHandlers, 1/2) && acc(globals().glob_escHandlers.map_Str_Ref, 1/2) && acc(globals().glob_escN, 1/2)
   requires globals().glob_escN >= 0
-  requires acc(globals().glob_escHandlers, 1/2) && acc(globals().glob_escHandlers.map_Str_Ref, 1/2) && acc(globals().glob_escN, 1/2)
-  requires globals().glob_escN >= 0
   ensures acc(globals().glob_escHandlers, 1/2) && acc(globals().glob_escHandlers.map_Str_Ref, 1/2) && acc(globals().glob_escN, 1/2)
-  ensures globals().glob_escN >= 0
-  ensures  acc(globals().glob_escHandlers, 1/2) && acc(globals().glob_escHandlers.map_Str_Ref, 1/2) && acc(globals().glob_escN, 1/2)
   ensures globals().glob_escN >= 0
 {
   escInnerHandler()
