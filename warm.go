@@ -67,7 +67,7 @@ public class WarmSilicon {
             try (OutputStream os = ex.getResponseBody()) { os.write(ok); }
         });
         srv.createContext("/verify", WarmSilicon::handleVerify);
-        srv.setExecutor(null);
+        srv.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(4)); // /health answers while a proof runs
         srv.start();
         console.println("WarmSilicon listening on " + bind + ":" + port);
         console.flush();
@@ -111,9 +111,13 @@ public class WarmSilicon {
                 // with it: text lost on the way cannot turn a failure into a pass.
                 code = scala.Console$.MODULE$.withOut(POUT, () -> scala.Console$.MODULE$.withErr(PERR, () -> {
                     var fe = new SiliconFrontend(StdIOReporter.apply("silicon", true), SiliconRunner$.MODULE$.logger());
-                    fe.execute(scala.Predef$.MODULE$.wrapRefArray(sArgs).toSeq(), scala.Option$.MODULE$.empty());
-                    fe.specifyAppExitCode();
-                    return fe.appExitCode();
+                    try {
+                        fe.execute(scala.Predef$.MODULE$.wrapRefArray(sArgs).toSeq(), scala.Option$.MODULE$.empty());
+                        fe.specifyAppExitCode();
+                        return fe.appExitCode();
+                    } finally {
+                        if (fe.verifier() != null) fe.verifier().stop(); // its Z3 processes, as an exit would
+                    }
                 }));
                 POUT.flush();
                 PERR.flush();
