@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -41,9 +42,25 @@ public class WarmSilicon {
     private static final Object LOCK = new Object();
     private static final AtomicLong SEQ = new AtomicLong(0);
 
+    // One stream for the JVM's life, pointed at the current request's buffer:
+    // Silicon's worker threads keep the stream they first saw, so a stream
+    // per request would send later requests' errors to a closed one.
+    static final class Switch extends OutputStream {
+        volatile OutputStream to = OutputStream.nullOutputStream();
+        public void write(int b) throws IOException { to.write(b); }
+        public void write(byte[] b, int o, int n) throws IOException { to.write(b, o, n); }
+    }
+    private static final Switch OUT = new Switch(), ERR = new Switch();
+    private static final PrintStream POUT = new PrintStream(OUT, true, StandardCharsets.UTF_8);
+    private static final PrintStream PERR = new PrintStream(ERR, true, StandardCharsets.UTF_8);
+
     public static void main(String[] args) throws Exception {
         int port = Integer.parseInt(args.length > 0 ? args[0] : "18765");
-        HttpServer srv = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 32);
+        String bind = args.length > 1 ? args[1] : "0.0.0.0";
+        PrintStream console = System.out;
+        System.setOut(POUT);
+        System.setErr(PERR);
+        HttpServer srv = HttpServer.create(new InetSocketAddress(bind, port), 32);
         srv.createContext("/health", ex -> {
             byte[] ok = "ok\n".getBytes(StandardCharsets.UTF_8);
             ex.sendResponseHeaders(200, ok.length);
@@ -52,8 +69,8 @@ public class WarmSilicon {
         srv.createContext("/verify", WarmSilicon::handleVerify);
         srv.setExecutor(null);
         srv.start();
-        System.out.println("WarmSilicon listening on 0.0.0.0:" + port);
-        System.out.flush();
+        console.println("WarmSilicon listening on " + bind + ":" + port);
+        console.flush();
     }
 
     private static void handleVerify(HttpExchange ex) throws IOException {
@@ -78,7 +95,7 @@ public class WarmSilicon {
         }
 
         long id = SEQ.incrementAndGet();
-        Path tmp = Paths.get("/tmp/warm_" + id + ".vpr");
+        Path tmp = Files.createTempFile("warm_" + id + "_", ".vpr");
         Files.writeString(tmp, vpr, StandardCharsets.UTF_8);
         argList.add(tmp.toString());
         String[] sArgs = argList.toArray(new String[0]);
@@ -87,25 +104,25 @@ public class WarmSilicon {
         ByteArrayOutputStream errBuf = new ByteArrayOutputStream();
         int code = 0;
         synchronized (LOCK) {
-            PrintStream origOut = System.out;
-            PrintStream origErr = System.err;
-            try (PrintStream psOut = new PrintStream(outBuf, true, StandardCharsets.UTF_8);
-                 PrintStream psErr = new PrintStream(errBuf, true, StandardCharsets.UTF_8)) {
-                System.setOut(psOut);
-                System.setErr(psErr);
-                scala.Console$.MODULE$.withOut(psOut, () -> scala.Console$.MODULE$.withErr(psErr, () -> {
+            OUT.to = outBuf;
+            ERR.to = errBuf;
+            try {
+                // The code is Silicon's own verdict, as the command line exits
+                // with it: text lost on the way cannot turn a failure into a pass.
+                code = scala.Console$.MODULE$.withOut(POUT, () -> scala.Console$.MODULE$.withErr(PERR, () -> {
                     var fe = new SiliconFrontend(StdIOReporter.apply("silicon", true), SiliconRunner$.MODULE$.logger());
                     fe.execute(scala.Predef$.MODULE$.wrapRefArray(sArgs).toSeq(), scala.Option$.MODULE$.empty());
-                    return null;
+                    fe.specifyAppExitCode();
+                    return fe.appExitCode();
                 }));
-                psOut.flush();
-                psErr.flush();
+                POUT.flush();
+                PERR.flush();
             } catch (Throwable t) {
                 code = 1;
                 t.printStackTrace(new PrintStream(errBuf, true, StandardCharsets.UTF_8));
             } finally {
-                System.setOut(origOut);
-                System.setErr(origErr);
+                OUT.to = OutputStream.nullOutputStream();
+                ERR.to = OutputStream.nullOutputStream();
                 try { Files.deleteIfExists(tmp); } catch (IOException ignored) {}
             }
         }
@@ -322,29 +339,12 @@ func runWarmSilicon(vprPath string, vpr []byte, z3dir string, extra ...string) s
 	return siliconResult{code: -1, stderr: lastErr.Error(), text: lastErr.Error(), z3: z3dir}
 }
 
+// warmTempRe is the server's temporary file, with any folder before it.
+var warmTempRe = regexp.MustCompile(`(?:[^\s()]*/)?\bwarm_\d+(?:_\d+)?\.vpr`)
+
+// rewriteWarmTempName names the caller's file where the server named its copy.
 func rewriteWarmTempName(s, base string) string {
-	// Replace warm_<digits>.vpr (with or without /tmp/ prefix) with base.
-	out := s
-	for {
-		idx := strings.Index(out, "warm_")
-		if idx < 0 {
-			break
-		}
-		end := idx + len("warm_")
-		for end < len(out) && out[end] >= '0' && out[end] <= '9' {
-			end++
-		}
-		if end > idx+len("warm_") && strings.HasPrefix(out[end:], ".vpr") {
-			start := idx
-			if start >= 5 && out[start-5:start] == "/tmp/" {
-				start -= 5
-			}
-			out = out[:start] + base + out[end+4:]
-			continue
-		}
-		break
-	}
-	return out
+	return warmTempRe.ReplaceAllLiteralString(s, base)
 }
 
 func stopWarmContainers() (int, error) {
