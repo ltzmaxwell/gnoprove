@@ -41,6 +41,28 @@ So the whole argument rests on two claims, each with a test before use:
 - **Contained.** Every declaration of the slice occurs verbatim in `F'`.
   Checked at replay, not assumed from the slicer.
 
+## Found by the blind challenge (checked on Silicon)
+
+- **Termination is not monotone.** A call is checked to decrease only
+  inside its recursive group, computed over the whole file. Cut a callee
+  to its header and the cycle vanishes: lemmas `lemA`/`lemB` with
+  `ensures false; decreases n` calling each other fail whole (2 errors)
+  and every slice passes, so a caller proves anything. Fix: a slice keeps
+  the bodies of every method in its group (whole-file call graph), and
+  those bodies are in the key. Same hole in today's `-incremental`,
+  `-isolate-methods` and `-func`; fix them first.
+- **Checks after typechecking.** Plugin rewriting reports errors
+  ("function decreasing is required") a slice can miss: F' gets Viper's
+  full front-end, plugins included, every round.
+- **A failure is never replayed from a slice.** A slice only shows a
+  pass; vacuity probes, `bad.gno`, `broken_*` and run.want's expected
+  errors are confirmed on the whole file (or a probe's slice contains
+  the slice of the check it guards).
+- **Counting and certificates.** A bodied function in many slices is
+  counted once; a certificate names slice digests, never claims a
+  whole-file run.
+- Not yet argued: magic wands, `refute`, a function failing its own check.
+
 ## Steps
 
 1. Slicer over emitted Viper (reuse `parseMethodBodies`, the selfcheck's
