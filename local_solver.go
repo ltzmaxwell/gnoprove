@@ -131,16 +131,23 @@ func execLocalJava(args []string) siliconResult {
 			code: -1,
 		}
 	}
-	limit := siliconLimit()
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	return runGroup(javaBin, args)
+}
+
+// runGroup runs bin under siliconLimit and, however it ends, kills what it
+// left behind: a JVM killed on the deadline leaves its Z3 children running.
+func runGroup(bin string, args []string) siliconResult {
+	ctx, cancel := context.WithTimeout(context.Background(), siliconLimit())
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, javaBin, args...)
+	cmd := exec.CommandContext(ctx, bin, args...)
+	ownGroup(cmd)
 	cmd.WaitDelay = 5 * time.Second
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
-	err = cmd.Run()
+	err := cmd.Run()
+	killGroup(cmd)
 	if ctx.Err() == context.DeadlineExceeded {
 		return siliconResult{text: buf.String(), code: -1, timedOut: true}
 	}
