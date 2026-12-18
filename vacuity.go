@@ -528,7 +528,7 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 			text += fmt.Sprintf("\nfunction in%s(a: Int): Bool { %s <= a && a <= %s }\n", w, lo, hi)
 		}
 	}
-	return text, probes
+	return text, withOtherMembers(text, probes)
 }
 
 const (
@@ -2594,7 +2594,7 @@ func bodyProbe(vpr string) (string, []probe) {
 			text += fmt.Sprintf("\nfunction in%s(a: Int): Bool { %s <= a && a <= %s }\n", w, lo, hi)
 		}
 	}
-	return text, probes
+	return text, withOtherMembers(text, probes)
 }
 
 func textMentionsAnyPred(text string, preds map[string]bool) bool {
@@ -3011,6 +3011,11 @@ func accountedFor(line int, probes []probe) bool {
 		if line >= p.start && line <= max(p.assert, p.end) {
 			return true
 		}
+		for _, o := range p.others {
+			if line >= o[0] && line <= o[1] {
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -3142,6 +3147,51 @@ type probe struct {
 	// end is the method's last line when its body goes on past the assert:
 	// a failure there is the copied body's own, on a path the assert is not on.
 	end int
+	// others are the spans of the file's other methods and functions: the
+	// backend checks each alone, so an error there leaves this probe readable.
+	others [][2]int
+}
+
+// withOtherMembers records on every probe the spans of the methods, functions
+// and predicates that are no probe's. Accepting an error there can only leave
+// a probe silent (read as vacuous), never make a vacuous one look reached.
+func withOtherMembers(text string, probes []probe) []probe {
+	lines := strings.Split(text, "\n")
+	isDecl := func(l string) bool {
+		for _, k := range []string{"method ", "function ", "predicate ", "domain ", "field ", "adt ", "define ", "import "} {
+			if strings.HasPrefix(l, k) {
+				return true
+			}
+		}
+		return false
+	}
+	var spans [][2]int
+	for i := 0; i < len(lines); i++ {
+		l := lines[i]
+		if !(strings.HasPrefix(l, "method ") || strings.HasPrefix(l, "function ") || strings.HasPrefix(l, "predicate ")) {
+			continue
+		}
+		j := i + 1
+		for j < len(lines) && !isDecl(lines[j]) {
+			j++
+		}
+		s, e := i+1, j // 1-based, inclusive
+		inProbe := false
+		for _, p := range probes {
+			if s <= max(p.assert, p.end) && p.start <= e {
+				inProbe = true
+				break
+			}
+		}
+		if !inProbe {
+			spans = append(spans, [2]int{s, e})
+		}
+		i = j - 1
+	}
+	for i := range probes {
+		probes[i].others = spans
+	}
+	return probes
 }
 
 // rejected reports whether the backend complained about this method's
@@ -3250,7 +3300,7 @@ func npifProbeWithFacts(vpr string, conds map[string]string, globals []string, e
 			text += fmt.Sprintf("\nfunction in%s(a: Int): Bool { %s <= a && a <= %s }\n", w, lo, hi)
 		}
 	}
-	return text, probes
+	return text, withOtherMembers(text, probes)
 }
 
 var npifFactRe = regexp.MustCompile(`^\s*inhale (?:perm\([^)]+\) > none ==> )?(in[A-Z]\w*)\((.*)\)\s*$`)

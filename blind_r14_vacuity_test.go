@@ -432,3 +432,19 @@ func TestCbProbeOwnsLinesPastItsAssert(t *testing.T) {
 		t.Fatal("the assert's own failure is the answer, not a rejection")
 	}
 }
+
+// An error inside another method is that method's own: the backend checks each
+// alone, so the probes stay readable. One outside every method does not.
+func TestVacErrorInOtherMethodIsReadable(t *testing.T) {
+	text := "method P()\n{\n  assert false\n}\nmethod Q(s: Seq[Int])\n  ensures s[0] == 1\n\ndomain D {\n  axiom { true }\n}\n"
+	probes := withOtherMembers(text, []probe{{name: "P", start: 1, assert: 3}})
+	out := "Silicon found 2 errors:\n  [0] Assert might fail. Assertion false might not hold. (f.vpr@3.3--3.15)\n" +
+		"  [1] Contract might not be well-formed. Index 0 into s might exceed sequence length. (f.vpr@6.11--6.20)\n"
+	if vac, _, why := vacuityVerdict(out, probes, nil); why != "" || len(vac) != 0 {
+		t.Fatalf("error in Q made P unreadable: vac=%v why=%q", vac, why)
+	}
+	out = strings.Replace(out, "f.vpr@6.11", "f.vpr@9.3", 1)
+	if _, _, why := vacuityVerdict(out, probes, nil); why == "" {
+		t.Fatal("an error inside a domain must leave the file unread")
+	}
+}
