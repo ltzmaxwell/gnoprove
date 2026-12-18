@@ -103,3 +103,32 @@ func Use() int { return Pos(-1) }
 		t.Fatalf("stub keeps a promise without its precondition:\n%s", stub)
 	}
 }
+
+// A trusted stub gets the slice bounds a translated contract gets; without
+// len <= cap, viewStr(add) in commondao's UpdateCouncil was ill-formed.
+func TestAssumedStubGetsSliceBounds(t *testing.T) {
+	got, _ := translateSrc(t, `package s
+
+import "x/q"
+
+// @ requires readsAll(add)
+// @ ensures  readsAll(add)
+// @ ensures  for each k, x in add: x > 0
+func Stub(add []int) {
+	p := &q.T{}
+	h := &q.ArrH{A: [2]*q.T{p, nil}}
+	q.SetArrFieldPtr(h)
+}
+`)
+	i := strings.Index(got, "method Stub(")
+	if i < 0 || !strings.Contains(got[:i], "its contract below is ASSUMED") {
+		t.Fatalf("Stub is not a trusted stub:\n%s", got)
+	}
+	stub := got[i:]
+	if j := strings.Index(stub, "\n\n"); j > 0 {
+		stub = stub[:j]
+	}
+	if !strings.Contains(stub, "ensures add.slice_len >= 0 && add.slice_off >= 0 && add.slice_len <= add.slice_cap") {
+		t.Fatalf("stub lacks len <= cap before its view of add:\n%s", stub)
+	}
+}

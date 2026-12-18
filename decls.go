@@ -1772,6 +1772,11 @@ func (t *translator) abstractDecl(fd *gnolang.FuncDecl) {
 	if len(fresh) > 0 {
 		contract = nil // a clause failed: kept without it, the rest would be a weaker, false premise
 	}
+	if len(contract) > 0 {
+		// As a translated body's contract gets them, but only where a ticket is
+		// granted: an unreadable fact would make the trusted stub ill-formed.
+		contract = placeSliceFacts(contract, t.sliceParamFacts(fd), false)
+	}
 	contract, drift := t.addAssumedTreeFieldReads(contract)
 	if len(drift) > 0 {
 		// Nothing checks the contract, so it cannot hand back a read below a
@@ -2389,13 +2394,9 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 				fmt.Sprintf("ensures  |%s| == %d", rn, n))
 		}
 	}
+	sliceFacts = t.sliceParamFacts(fd)
 	for _, p := range fd.Type.Params {
 		pn := ident(string(p.Name))
-		if isSliceType(t.ti.at(p.Type.GetSpan())) {
-			sliceFacts = append(sliceFacts,
-				fmt.Sprintf("requires %s.slice_len >= 0 && %s.slice_off >= 0 && %s.slice_len <= %s.slice_cap",
-					pn, pn, pn, pn))
-		}
 		if n := t.arrayLenOfExpr(p.Type); n >= 0 {
 			arrayFacts = append(arrayFacts,
 				fmt.Sprintf("requires |%s| == %d", pn, n),
@@ -2647,7 +2648,7 @@ func (t *translator) funcDecl(fd *gnolang.FuncDecl) {
 	// A slice header's bounds can only be stated once something grants the
 	// permission to read them, so an unannotated function gets no such facts.
 	if len(author) > 0 {
-		contract = placeSliceFacts(contract, sliceFacts)
+		contract = placeSliceFacts(contract, sliceFacts, true)
 	}
 	// -safety asks what holds with NO annotation, so the author's contract
 	// is dropped rather than assumed. A function needing permission then
@@ -3051,7 +3052,22 @@ var viewArgRe = regexp.MustCompile(`\bview(?:Int|Bool|Str|Ref)\(([A-Za-z_]\w*)\)
 // placeSliceFacts adds each slice parameter's bounds to the contract: last, or
 // straight after the clause that grants its header when a later clause reads
 // the contents, which is not well-formed until len <= cap is known.
-func placeSliceFacts(contract, facts []string) []string {
+// sliceParamFacts: a slice parameter's header bounds, true of every Gno slice.
+func (t *translator) sliceParamFacts(fd *gnolang.FuncDecl) []string {
+	var facts []string
+	for _, p := range fd.Type.Params {
+		if p.Name == "" || p.Name == "_" {
+			continue
+		}
+		if pn := ident(string(p.Name)); isSliceType(t.ti.at(p.Type.GetSpan())) {
+			facts = append(facts, fmt.Sprintf("requires %s.slice_len >= 0 && %s.slice_off >= 0 && %s.slice_len <= %s.slice_cap",
+				pn, pn, pn, pn))
+		}
+	}
+	return facts
+}
+
+func placeSliceFacts(contract, facts []string, appendUnplaced bool) []string {
 	for _, fact := range facts {
 		name, _, _ := strings.Cut(strings.TrimPrefix(fact, "requires "), ".")
 		placed := false
@@ -3075,7 +3091,7 @@ func placeSliceFacts(contract, facts []string) []string {
 				break
 			}
 		}
-		if !placed {
+		if !placed && appendUnplaced {
 			contract = append(contract, fact)
 		}
 	}

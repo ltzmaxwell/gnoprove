@@ -576,4 +576,5 @@ method Init(cur: Ref)
 method InitWithUsers(cur: Ref, addrs: Ref)
   requires runtime_ChainID() == Seq(100, 101, 118) || runtime_ChainID() == Seq(116, 101, 110, 100, 101, 114, 109, 105, 110, 116, 95, 116, 101, 115, 116)
   requires acc(addrs.slice_arr, 1/2) && acc(addrs.slice_off, 1/2) && acc(addrs.slice_len, 1/2) && acc(addrs.slice_cap, 1/2)
+  requires addrs.slice_len >= 0 && addrs.slice_off >= 0 && addrs.slice_len <= addrs.slice_cap
   requires (forall i: Int :: {viewStr(addrs)[i]} (0 <= i && i < |viewStr(addrs)| ==> gno0p9_address_IsValid(viewStr(addrs)[i])))
