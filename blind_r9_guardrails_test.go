@@ -361,6 +361,11 @@ func GetErr() error { return errBad }
 		if why == "" || len(vac) > 0 {
 			t.Errorf("11C: Silicon type/consistency error must be INCONCLUSIVE, not VACUOUS: vac=%v why=%q", vac, why)
 		}
+		// A type error in a wording no list names still means nothing ran.
+		vac, _, why = vacuityVerdict("Silicon found 1 errors in 0.87s:\n  [0] found incompatible receiver type `Ref` when destructing adt field `Pt_v_n`, expected an adt (f.vpr@3.18--3.31)\n", []probe{{name: "P", start: 1, assert: 5}, {name: "Q", start: 6, assert: 9}}, nil)
+		if why == "" || len(vac) > 0 {
+			t.Errorf("11C: an unlisted type error must be INCONCLUSIVE, not VACUOUS: vac=%v why=%q", vac, why)
+		}
 		// 11D: old[L] in contract + cross-method label in selfcheck
 		if _, tr, _ := translatePackage([]string{writeTempGno(t, "package p\nfunc A() {\n// @ label L\n}\n// @ ensures old[L](x) == x\nfunc B(x int) {}\n")}, false); !strings.Contains(strings.Join(tr.errs, "\n"), "only allowed inside a function body") {
 			t.Errorf("11D: expected old[L] in contract refusal, got %v", tr.errs)

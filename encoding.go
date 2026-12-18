@@ -1751,6 +1751,11 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 				if f.viper == "" {
 					continue
 				}
+				// A struct value whose address is taken is held as an object:
+				// read its fields as one, not through the value's destructors.
+				if f.viper == "Ref" && isStructValue(ft) {
+					ft = types.NewPointer(ft)
+				}
 				const ph = "__vp_r_fld__"
 				for _, sf := range t.vacFactsForValueRec(matchName, ph, ft, seen, depth+1) {
 					t.vacSeq++

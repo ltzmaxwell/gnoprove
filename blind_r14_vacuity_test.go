@@ -277,3 +277,31 @@ func BadMapPtr(m map[string]*Inner, flag bool) int {
 		})
 	}
 }
+
+// A struct-valued field whose address is taken is held as an object, so the
+// probe's range fact reads it as one; the value's destructor on a Ref is a
+// type error that silenced the whole probe file (agree.gno: 54 "VACUOUS").
+func TestVacFactBoxedStructField(t *testing.T) {
+	src := `package p
+
+type Pt struct{ n int }
+
+type Holder struct{ byRef Pt }
+
+// @ requires acc(p.n)
+// @ ensures  acc(p.n)
+func (p *Pt) touch() { p.n = p.n }
+
+// @ requires acc(h.byRef) && acc(h.byRef.n)
+// @ ensures  acc(h.byRef) && acc(h.byRef.n)
+func bump(h *Holder) { h.byRef.touch() }
+`
+	tr, vpr := translateForVacTest(t, src)
+	probeVpr, _ := vacuityProbeWithFacts(vpr, tr.pureEmitted(), tr.vacTypeFacts())
+	if strings.Contains(probeVpr, ".Pt_v_n") {
+		t.Fatalf("boxed field read through the value's destructor:\n%s", probeVpr)
+	}
+	if !strings.Contains(probeVpr, ".Pt_n)") {
+		t.Fatalf("no range fact on the boxed field:\n%s", probeVpr)
+	}
+}

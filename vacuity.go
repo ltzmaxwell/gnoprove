@@ -3058,6 +3058,11 @@ func vacuityVerdict(output string, probes []probe, skip map[string]bool) (vacuou
 			continue
 		}
 		if m := posRe.FindStringSubmatch(line); m != nil {
+			// Every proof failure says "might"; anything else at a position
+			// (a type or parse error, in any wording) means nothing was proved.
+			if !strings.Contains(line, " might ") {
+				return nil, nil, "the backend rejected the probe file before proving anything, so nothing can be read from it"
+			}
 			if n, err := strconv.Atoi(m[1]); err == nil {
 				failed[n] = true
 			}
