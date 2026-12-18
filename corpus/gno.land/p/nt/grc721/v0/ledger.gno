@@ -264,7 +264,7 @@ func (led *PrivateLedger) SetApprovalForAll(owner, operator address, approved bo
 // @ (spender == from || old(stored(led.tokenApprovals, string(tid))) == any(spender) ||
 // @ old(stored(led.operatorApprovals, operatorKey(from, spender))) == any(true))
 // @ ensures  result == nil && old(len(led.extensions)) == 0 ==> stored(led.owners, string(tid)) == any(to) && stored(led.tokenApprovals, string(tid)) == nil
-// @ ensures  for each k, b in led.operatorApprovals where old(len(led.extensions)) == 0: b == old(b)
+// @ ensures  for each k, b in led.operatorApprovals where old(len(led.extensions)) == 0: same(b, old(b))
 func (led *PrivateLedger) TransferFrom(spender, from, to address, tid TokenID) error {
 	if !led.isApprovedOrOwner(spender, tid) {
 		return ErrCallerIsNotOwnerOrApproved
@@ -293,7 +293,7 @@ func (led *PrivateLedger) TransferFrom(spender, from, to address, tid TokenID) e
 // @ ensures  for each k, b in led.operatorApprovals: b == nil || b == any(true)
 // @ ensures  result == nil ==> old(stored(led.owners, string(tid))) == any(from) && from != to && to.IsValid()
 // @ ensures  result == nil && old(len(led.extensions)) == 0 ==> stored(led.owners, string(tid)) == any(to) && stored(led.tokenApprovals, string(tid)) == nil
-// @ ensures  for each k, b in led.operatorApprovals where old(len(led.extensions)) == 0: b == old(b)
+// @ ensures  for each k, b in led.operatorApprovals where old(len(led.extensions)) == 0: same(b, old(b))
 func (led *PrivateLedger) transfer(from, to address, tid TokenID) error {
 	if !from.IsValid() || !to.IsValid() {
 		return ErrInvalidAddress
@@ -326,7 +326,7 @@ func (led *PrivateLedger) transfer(from, to address, tid TokenID) error {
 	// @ invariant for each k, a in led.tokenApprovals: a == nil || (a == any(a.(address)) && stored(led.owners, k) != nil)
 	// @ invariant for each k, b in led.operatorApprovals: b == nil || b == any(true)
 	// @ invariant old(len(led.extensions)) == 0 ==> len(led.extensions) == 0 && stored(led.owners, string(tid)) == any(to) && stored(led.tokenApprovals, string(tid)) == nil
-	// @ invariant for each k, b in led.operatorApprovals where old(len(led.extensions)) == 0: b == old(b)
+	// @ invariant for each k, b in led.operatorApprovals where old(len(led.extensions)) == 0: same(b, old(b))
 	for _, ext := range led.extensions {
 		ext.OnTransfer(from, to, tid)
 	}
@@ -374,7 +374,7 @@ func (led *PrivateLedger) balanceOf(addr address) int64 {
 // @ ensures  reads(led.balances, 1/8) && owns(MapTree(led.balances))
 // @ ensures  balance == 0 ==> stored(led.balances, string(addr)) == nil
 // @ ensures  balance != 0 ==> stored(led.balances, string(addr)) == any(balance)
-// @ ensures  for each k, b in led.balances where k != string(addr): b == old(b)
+// @ ensures  for each k, b in led.balances where k != string(addr): same(b, old(b))
 func (led *PrivateLedger) setBalance(addr address, balance int64) {
 	if balance == 0 {
 		led.balances.Remove(addr.String())

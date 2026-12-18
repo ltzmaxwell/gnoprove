@@ -1752,7 +1752,7 @@ method PrivateLedger_setBalance(led: Ref, addr: Seq[Int], balance: Int)
   ensures acc(led.PrivateLedger_balances, 1/8) && acc(MapTree(led.PrivateLedger_balances))
   ensures (balance == 0 ==> stored(led.PrivateLedger_balances, addr) == null)
   ensures (balance != 0 ==> stored(led.PrivateLedger_balances, addr) == boxN_int64(balance))
-  ensures (forall k: Seq[Int] :: {stored(led.PrivateLedger_balances, k)} (k != addr ==> (typeOf(stored(led.PrivateLedger_balances, k)) == -6 && typeOf(old(stored(led.PrivateLedger_balances, k))) == -6 ? fEq(unboxFlt(stored(led.PrivateLedger_balances, k)), unboxFlt(old(stored(led.PrivateLedger_balances, k)))) : (typeOf(stored(led.PrivateLedger_balances, k)) == -5 && typeOf(old(stored(led.PrivateLedger_balances, k))) == -5 ? fEq(unboxFlt(stored(led.PrivateLedger_balances, k)), unboxFlt(old(stored(led.PrivateLedger_balances, k)))) : ifaceRefEq(stored(led.PrivateLedger_balances, k), old(stored(led.PrivateLedger_balances, k)))))))
+  ensures (forall k: Seq[Int] :: {stored(led.PrivateLedger_balances, k)} (k != addr ==> (stored(led.PrivateLedger_balances, k) == old(stored(led.PrivateLedger_balances, k)))))
 {
   var tmp651: Ref
   var tmp652: Ref
@@ -4235,7 +4235,7 @@ method fnTeller_SetApprovalForAll(ft: Ref, a0: Int, rlm: Ref, operator: Seq[Int]
   ensures acc(ft.fnTeller_Token.Token_ledger.PrivateLedger_token, 1/2) && acc(ft.fnTeller_Token.Token_ledger.PrivateLedger_token.Token_id, 1/2)
   ensures acc(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, 1/2) && acc(MapTree(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals))
   ensures (old(ft.fnTeller_accountFn) == null ==> ifaceRefEq(res0, glob_ErrReadonly()))
-  ensures (forall k: Seq[Int] :: {stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k)} (old(ft.fnTeller_accountFn) == null ==> (typeOf(stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k)) == -6 && typeOf(old(stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k))) == -6 ? fEq(unboxFlt(stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k)), unboxFlt(old(stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k)))) : (typeOf(stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k)) == -5 && typeOf(old(stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k))) == -5 ? fEq(unboxFlt(stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k)), unboxFlt(old(stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k)))) : ifaceRefEq(stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k), old(stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k)))))))
+  ensures (forall k: Seq[Int] :: {stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k)} (old(ft.fnTeller_accountFn) == null ==> (stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k) == old(stored(ft.fnTeller_Token.Token_ledger.PrivateLedger_operatorApprovals, k)))))
 {
   var tmp1196: Bool
   var tmp1331: Perm
