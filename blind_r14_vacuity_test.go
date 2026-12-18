@@ -387,3 +387,30 @@ func TestVacEnsuresSpecLineBelongsToProbe(t *testing.T) {
 		t.Fatalf("want F (ensures) unread, got unread=%v why=%q", unread, why)
 	}
 }
+
+// A one-line literal takes no ghost lines from above its line: they are the
+// enclosing function's contract, and a body holding `ensures` is not Viper.
+func TestOneLineLitTakesNoContractLines(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "onelit.gno")
+	src := "package onelit\n\nvar hits int\n\nfunc run(f func()) { f() }\n\n" +
+		"// @ ensures hits == 7\nfunc Do() { run(func() { hits = 7 }) }\n"
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, _, err := translatePackage([]string{p}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := strings.Index(vpr, "\nmethod lit1(")
+	if i < 0 {
+		t.Fatalf("no lit1:\n%s", vpr)
+	}
+	body := vpr[i:]
+	body = body[strings.Index(body, "{"):strings.Index(body, "\n}")]
+	if strings.Contains(body, "ensures") {
+		t.Fatalf("contract line inside the literal's body:\n%s", body)
+	}
+	if f := selfCheck(vpr); len(f) > 0 {
+		t.Fatalf("selfcheck: %v", f)
+	}
+}

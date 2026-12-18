@@ -604,6 +604,9 @@ func (t *translator) liftFuncLit(x *gnolang.FuncLitExpr, pre *[]string, indent s
 		ftype.Results = rs
 	}
 	fd := &gnolang.FuncDecl{Type: ftype}
+	// Spanned as the literal, so a body on its opening line takes no ghost
+	// lines from above it: those belong to the enclosing declaration.
+	fd.SetSpan(x.GetSpan())
 	fd.Body = x.Body
 	prevFD := t.curFD
 	t.curFD = fd
