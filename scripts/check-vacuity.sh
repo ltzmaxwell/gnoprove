@@ -9,8 +9,10 @@ Z3FLAG=""
 [ -n "$Z3" ] && Z3FLAG="-z3 $Z3"
 bad=0
 unchecked=0
-FILES=$(find corpus/gno.land -name '*.gno' | grep -v -e 'corpus/gno.land/r/gnoland/blog/blog.gno' -e 'corpus/gno.land/r/gnoland/blog/gnoblog.gno' -e 'corpus/gno.land/r/gnoland/blog/util.gno' -e 'corpus/gno.land/r/gnoland/wugnot/wugnot.gno' -e 'corpus/gno.land/r/gov/dao/dao.gno' -e 'corpus/gno.land/r/gov/dao/types.gno' | sort)
-for f in testdata/*.gno $FILES; do
+# A whole/ directory is one package of several files: checked as one below.
+FILES=$(find corpus/gno.land -name '*.gno' | grep -v -e '/whole/' -e 'corpus/gno.land/r/gnoland/blog/blog.gno' -e 'corpus/gno.land/r/gnoland/blog/gnoblog.gno' -e 'corpus/gno.land/r/gnoland/blog/util.gno' -e 'corpus/gno.land/r/gnoland/wugnot/wugnot.gno' -e 'corpus/gno.land/r/gov/dao/dao.gno' -e 'corpus/gno.land/r/gov/dao/types.gno' | sort)
+WHOLE=$(find corpus/gno.land -type d -name whole | sort)
+for f in testdata/*.gno $FILES $WHOLE; do
   # bad.gno is a file of deliberate failures -- its contracts are meant not
   # to hold, so asking whether they are satisfiable is the wrong question.
   # loops-raw and loops-view are the ones run.sh leaves out because they do

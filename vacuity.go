@@ -2583,6 +2583,7 @@ func bodyProbe(vpr string) (string, []probe) {
 				name:   sp.label,
 				start:  pStart,
 				assert: assertLine,
+				end:    len(out),
 			})
 		}
 	}
@@ -3007,7 +3008,7 @@ func probeMethodName(line string) string {
 // its assert, or the method whose contract leads to it.
 func accountedFor(line int, probes []probe) bool {
 	for _, p := range probes {
-		if line >= p.start && line <= p.assert {
+		if line >= p.start && line <= max(p.assert, p.end) {
 			return true
 		}
 	}
@@ -3138,13 +3139,17 @@ func (k probeKind) ok() string {
 type probe struct {
 	name          string
 	start, assert int // 1-based lines of the signature and of `assert false`
+	// end is the method's last line when its body goes on past the assert:
+	// a failure there is the copied body's own, on a path the assert is not on.
+	end int
 }
 
 // rejected reports whether the backend complained about this method's
-// contract rather than about its body, which leaves the question open.
+// contract rather than about its body, which leaves the question open. A
+// failure past the assert does too: the backend may stop at the first one.
 func (p probe) rejected(failed map[int]bool) bool {
-	for line := p.start; line < p.assert; line++ {
-		if failed[line] {
+	for line := p.start; line <= max(p.assert, p.end); line++ {
+		if line != p.assert && failed[line] {
 			return true
 		}
 	}

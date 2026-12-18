@@ -414,3 +414,21 @@ func TestOneLineLitTakesNoContractLines(t *testing.T) {
 		t.Fatalf("selfcheck: %v", f)
 	}
 }
+
+// A callback probe copies the whole body: a failure past its assert is in the
+// probe, and leaves that probe unread rather than the whole file or a verdict.
+func TestCbProbeOwnsLinesPastItsAssert(t *testing.T) {
+	p := probe{name: "F (after call g)", start: 10, assert: 20, end: 40}
+	if !accountedFor(30, []probe{p}) {
+		t.Fatal("line 30 is inside the probe method")
+	}
+	if accountedFor(41, []probe{p}) {
+		t.Fatal("line 41 is past the probe method")
+	}
+	if !p.rejected(map[int]bool{30: true}) {
+		t.Fatal("a failure past the assert must leave the probe unread")
+	}
+	if p.rejected(map[int]bool{20: true}) {
+		t.Fatal("the assert's own failure is the answer, not a rejection")
+	}
+}
