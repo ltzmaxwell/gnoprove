@@ -76,3 +76,30 @@ func Bump(id int) {}
 		t.Fatalf("old() of a state-free call accepted; refusals:\n%s", strings.Join(refs, "\n"))
 	}
 }
+
+// An untranslated function whose contract has a failing clause promises
+// nothing: keeping `ensures result > 0` without `requires x > 0` proved
+// Pos(-1) > 0.
+func TestAssumedContractWithFailedClausePromisesNothing(t *testing.T) {
+	got, _ := translateSrc(t, `package d
+
+// @ requires x > 0 && bool("x")
+// @ ensures result > 0
+func Pos(x int) int {
+	return x
+}
+
+func Use() int { return Pos(-1) }
+`)
+	i := strings.Index(got, "method Pos(")
+	if i < 0 {
+		t.Fatalf("no Pos stub:\n%s", got)
+	}
+	stub := got[i:]
+	if j := strings.Index(stub, "\n\n"); j > 0 {
+		stub = stub[:j]
+	}
+	if strings.Contains(stub, "ensures") {
+		t.Fatalf("stub keeps a promise without its precondition:\n%s", stub)
+	}
+}

@@ -1857,11 +1857,9 @@ method Permissions_SetUserRoles(ps: Ref, user: Seq[Int], roles: Ref)
   ensures acc(ps.Permissions_group, 1/2) && acc(ps.Permissions_singleUserRole, 1/2)
   ensures (roles.slice_len > 1 && ps.Permissions_singleUserRole ==> false)
 
-// Permissions_RemoveUser: not translated: its contract below is ASSUMED, not checked
+// Permissions_RemoveUser: not translated, so it promises nothing
 method Permissions_RemoveUser(ps: Ref, user: Seq[Int])
   returns (res0: Bool)
-  requires acc(ps.Permissions_group, 1/2)
-  ensures acc(ps.Permissions_group, 1/2)
 
 // Permissions_HasUser: not translated, so it promises nothing
 method Permissions_HasUser(ps: Permissions_v, user: Seq[Int])
@@ -1875,7 +1873,5 @@ method Permissions_UsersCount(ps: Permissions_v)
 method Permissions_IterateUsers(ps: Permissions_v, start: Int, count: Int, fn: Ref)
   returns (stopped: Bool)
 
-// Permissions_WithPermission: not translated: its contract below is ASSUMED, not checked
+// Permissions_WithPermission: not translated, so it promises nothing
 method Permissions_WithPermission(ps: Ref, user: Seq[Int], p: Int, args: Ref, cb: Ref)
-  requires acc(ps.Permissions_validators, 1/2)
-  ensures acc(ps.Permissions_validators, 1/2)

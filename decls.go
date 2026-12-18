@@ -1769,6 +1769,9 @@ func (t *translator) abstractDecl(fd *gnolang.FuncDecl) {
 			t.errs = append(t.errs, e)
 		}
 	}
+	if len(fresh) > 0 {
+		contract = nil // a clause failed: kept without it, the rest would be a weaker, false premise
+	}
 	contract, drift := t.addAssumedTreeFieldReads(contract)
 	if len(drift) > 0 {
 		// Nothing checks the contract, so it cannot hand back a read below a

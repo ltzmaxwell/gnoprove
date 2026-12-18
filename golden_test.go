@@ -153,7 +153,7 @@ func TestRefusalsAreStable(t *testing.T) {
 		"corpus/gno.land/p/samcrew/piechart/v0/piechart.gno":                    43,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/tablesort/v0/render.gno":                     10,   // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/p/samcrew/urlfilter/v0/urlfilter.gno":                  6,    // a contract-less call may write through an interface/any argument
-		"corpus/gno.land/r/archive/boards/board.gno":                            7,    // opaque + non-pure methods in specs (R9-3 F-11B)
+		"corpus/gno.land/r/archive/boards/board.gno":                            6,    // opaque + non-pure methods in specs (R9-3 F-11B)
 		"corpus/gno.land/r/archive/boards/post.gno":                             1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/archive/boards/public.gno":                           1,    // a contract-less call may write through an interface/any argument
 		"corpus/gno.land/r/archive/boards/render.gno":                           0,    // a contract-less call may write through an interface/any argument

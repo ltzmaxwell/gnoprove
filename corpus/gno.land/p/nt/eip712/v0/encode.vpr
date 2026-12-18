@@ -859,48 +859,26 @@ method EncodeInt64(v: Int)
   returns (res0: Ref)
   ensures acc(res0.slice_arr) && acc(res0.slice_off) && acc(res0.slice_len) && acc(res0.slice_cap) && res0.slice_off >= 0 && 0 <= res0.slice_len && res0.slice_len <= res0.slice_cap && (forall q242: Int :: { aloc(res0.slice_arr, q242) } res0.slice_off <= q242 && q242 < res0.slice_off + res0.slice_cap ==> acc(aloc(res0.slice_arr, q242).elem_Int)) && res0.slice_len == 32
 
-// EncodeWord: not translated: its contract below is ASSUMED, not checked
+// EncodeWord: not translated, so it promises nothing
 method EncodeWord(b: Ref)
   returns (res0: Ref, res1: Ref)
-  requires acc(b.slice_arr) && acc(b.slice_off) && acc(b.slice_len) && acc(b.slice_cap) && (forall q243: Int :: { aloc(b.slice_arr, q243) } b.slice_off <= q243 && q243 < b.slice_off + b.slice_cap ==> acc(aloc(b.slice_arr, q243).elem_Int))
-  ensures acc(b.slice_arr) && acc(b.slice_off) && acc(b.slice_len) && acc(b.slice_cap) && (forall q244: Int :: { aloc(b.slice_arr, q244) } b.slice_off <= q244 && q244 < b.slice_off + b.slice_cap ==> acc(aloc(b.slice_arr, q244).elem_Int))
-  ensures b.slice_len == 32 || (isNilSlice(res0) && res1 != null)
 
-// EncodeBytesN: not translated: its contract below is ASSUMED, not checked
+// EncodeBytesN: not translated, so it promises nothing
 method EncodeBytesN(b: Ref)
   returns (res0: Ref, res1: Ref)
-  requires acc(b.slice_arr) && acc(b.slice_off) && acc(b.slice_len) && acc(b.slice_cap) && (forall q245: Int :: { aloc(b.slice_arr, q245) } b.slice_off <= q245 && q245 < b.slice_off + b.slice_cap ==> acc(aloc(b.slice_arr, q245).elem_Int))
-  ensures acc(b.slice_arr) && acc(b.slice_off) && acc(b.slice_len) && acc(b.slice_cap) && (forall q246: Int :: { aloc(b.slice_arr, q246) } b.slice_off <= q246 && q246 < b.slice_off + b.slice_cap ==> acc(aloc(b.slice_arr, q246).elem_Int))
-  ensures (b.slice_len != 0 && b.slice_len <= 32) || (isNilSlice(res0) && res1 != null)
 
-// EncodeAddress: not translated: its contract below is ASSUMED, not checked
+// EncodeAddress: not translated, so it promises nothing
 method EncodeAddress(addr: Seq[Int])
   returns (res0: Ref, res1: Ref)
-  ensures res1 == null || isNilSlice(res0)
-  ensures res1 == null || |addr| == 40 || |addr| == 42
 
-// EncodeArray: not translated: its contract below is ASSUMED, not checked
+// EncodeArray: not translated, so it promises nothing
 method EncodeArray(members: Ref)
   returns (res0: Ref, res1: Ref)
-  requires acc(members.slice_arr) && acc(members.slice_off) && acc(members.slice_len) && acc(members.slice_cap) && (forall q247: Int :: { aloc(members.slice_arr, q247) } members.slice_off <= q247 && q247 < members.slice_off + members.slice_cap ==> acc(aloc(members.slice_arr, q247).elem_Ref))
-  requires (forall k: Int :: {viewRef(members)[k]} (0 <= k && k < |viewRef(members)| ==> acc(aloc(viewRef(members).slice_arr, viewRef(members).slice_off + k).elem_Ref) && (let q249 == (viewRef(members)[k]) in (acc(q249.slice_arr) && acc(q249.slice_off) && acc(q249.slice_len) && acc(q249.slice_cap) && q249.slice_off >= 0 && 0 <= q249.slice_len && q249.slice_len <= q249.slice_cap && (forall q248: Int :: { aloc(q249.slice_arr, q248) } q249.slice_off <= q248 && q248 < q249.slice_off + q249.slice_cap ==> acc(aloc(q249.slice_arr, q248).elem_Int))))))
-  ensures acc(members.slice_arr) && acc(members.slice_off) && acc(members.slice_len) && acc(members.slice_cap) && (forall q250: Int :: { aloc(members.slice_arr, q250) } members.slice_off <= q250 && q250 < members.slice_off + members.slice_cap ==> acc(aloc(members.slice_arr, q250).elem_Ref))
-  ensures (forall k: Int :: {viewRef(members)[k]} (0 <= k && k < |viewRef(members)| ==> acc(aloc(viewRef(members).slice_arr, viewRef(members).slice_off + k).elem_Ref) && (let q252 == (viewRef(members)[k]) in (acc(q252.slice_arr) && acc(q252.slice_off) && acc(q252.slice_len) && acc(q252.slice_cap) && q252.slice_off >= 0 && 0 <= q252.slice_len && q252.slice_len <= q252.slice_cap && (forall q251: Int :: { aloc(q252.slice_arr, q251) } q252.slice_off <= q251 && q251 < q252.slice_off + q252.slice_cap ==> acc(aloc(q252.slice_arr, q251).elem_Int))))))
-  ensures res1 == null || isNilSlice(res0)
 
-// HashStruct: not translated: its contract below is ASSUMED, not checked
+// HashStruct: not translated, so it promises nothing
 method HashStruct(typeHash: Ref, fields: Ref)
   returns (res0: Ref, res1: Ref)
-  requires acc(typeHash.slice_arr) && acc(typeHash.slice_off) && acc(typeHash.slice_len) && acc(typeHash.slice_cap) && (forall q253: Int :: { aloc(typeHash.slice_arr, q253) } typeHash.slice_off <= q253 && q253 < typeHash.slice_off + typeHash.slice_cap ==> acc(aloc(typeHash.slice_arr, q253).elem_Int)) && acc(fields.slice_arr) && acc(fields.slice_off) && acc(fields.slice_len) && acc(fields.slice_cap) && (forall q254: Int :: { aloc(fields.slice_arr, q254) } fields.slice_off <= q254 && q254 < fields.slice_off + fields.slice_cap ==> acc(aloc(fields.slice_arr, q254).elem_Ref))
-  requires (forall k: Int :: {viewRef(fields)[k]} (0 <= k && k < |viewRef(fields)| ==> acc(aloc(viewRef(fields).slice_arr, viewRef(fields).slice_off + k).elem_Ref) && (let q256 == (viewRef(fields)[k]) in (acc(q256.slice_arr) && acc(q256.slice_off) && acc(q256.slice_len) && acc(q256.slice_cap) && q256.slice_off >= 0 && 0 <= q256.slice_len && q256.slice_len <= q256.slice_cap && (forall q255: Int :: { aloc(q256.slice_arr, q255) } q256.slice_off <= q255 && q255 < q256.slice_off + q256.slice_cap ==> acc(aloc(q256.slice_arr, q255).elem_Int))))))
-  ensures acc(typeHash.slice_arr) && acc(typeHash.slice_off) && acc(typeHash.slice_len) && acc(typeHash.slice_cap) && (forall q257: Int :: { aloc(typeHash.slice_arr, q257) } typeHash.slice_off <= q257 && q257 < typeHash.slice_off + typeHash.slice_cap ==> acc(aloc(typeHash.slice_arr, q257).elem_Int)) && acc(fields.slice_arr) && acc(fields.slice_off) && acc(fields.slice_len) && acc(fields.slice_cap) && (forall q258: Int :: { aloc(fields.slice_arr, q258) } fields.slice_off <= q258 && q258 < fields.slice_off + fields.slice_cap ==> acc(aloc(fields.slice_arr, q258).elem_Ref))
-  ensures (forall k: Int :: {viewRef(fields)[k]} (0 <= k && k < |viewRef(fields)| ==> acc(aloc(viewRef(fields).slice_arr, viewRef(fields).slice_off + k).elem_Ref) && (let q260 == (viewRef(fields)[k]) in (acc(q260.slice_arr) && acc(q260.slice_off) && acc(q260.slice_len) && acc(q260.slice_cap) && q260.slice_off >= 0 && 0 <= q260.slice_len && q260.slice_len <= q260.slice_cap && (forall q259: Int :: { aloc(q260.slice_arr, q259) } q260.slice_off <= q259 && q259 < q260.slice_off + q260.slice_cap ==> acc(aloc(q260.slice_arr, q259).elem_Int))))))
-  ensures res1 == null || isNilSlice(res0)
 
-// Digest: not translated: its contract below is ASSUMED, not checked
+// Digest: not translated, so it promises nothing
 method Digest(domainSeparator: Ref, structHash: Ref)
   returns (res0: Ref, res1: Ref)
-  requires acc(domainSeparator.slice_arr) && acc(domainSeparator.slice_off) && acc(domainSeparator.slice_len) && acc(domainSeparator.slice_cap) && (forall q261: Int :: { aloc(domainSeparator.slice_arr, q261) } domainSeparator.slice_off <= q261 && q261 < domainSeparator.slice_off + domainSeparator.slice_cap ==> acc(aloc(domainSeparator.slice_arr, q261).elem_Int)) && acc(structHash.slice_arr) && acc(structHash.slice_off) && acc(structHash.slice_len) && acc(structHash.slice_cap) && (forall q262: Int :: { aloc(structHash.slice_arr, q262) } structHash.slice_off <= q262 && q262 < structHash.slice_off + structHash.slice_cap ==> acc(aloc(structHash.slice_arr, q262).elem_Int))
-  ensures acc(domainSeparator.slice_arr) && acc(domainSeparator.slice_off) && acc(domainSeparator.slice_len) && acc(domainSeparator.slice_cap) && (forall q263: Int :: { aloc(domainSeparator.slice_arr, q263) } domainSeparator.slice_off <= q263 && q263 < domainSeparator.slice_off + domainSeparator.slice_cap ==> acc(aloc(domainSeparator.slice_arr, q263).elem_Int)) && acc(structHash.slice_arr) && acc(structHash.slice_off) && acc(structHash.slice_len) && acc(structHash.slice_cap) && (forall q264: Int :: { aloc(structHash.slice_arr, q264) } structHash.slice_off <= q264 && q264 < structHash.slice_off + structHash.slice_cap ==> acc(aloc(structHash.slice_arr, q264).elem_Int))
-  ensures res1 == null || isNilSlice(res0)
-  ensures res1 == null || domainSeparator.slice_len != 32 || structHash.slice_len != 32
