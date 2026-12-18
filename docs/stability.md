@@ -94,3 +94,5 @@ This table is pinned against `main.go` by `TestP22StabilitySurfacePinned`.
 | `-typestats` | experimental | Print `go/types` lookup statistics |
 | `-warm` | experimental | Persistent warm Silicon JVM container |
 | `-warm-stop` | experimental | Stop and remove warm Silicon containers |
+| `-prefetch` | experimental | Replay recorded calls in parallel to fill the verdict cache |
+| `-j` | experimental | With `-prefetch`: calls at a time |
