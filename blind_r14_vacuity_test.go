@@ -305,3 +305,26 @@ func bump(h *Holder) { h.byRef.touch() }
 		t.Fatalf("no range fact on the boxed field:\n%s", probeVpr)
 	}
 }
+
+// An array field the package slices is a slice header on the heap; its
+// range fact must index the buffer, not the Ref as a sequence.
+func TestVacFactHeapArrayField(t *testing.T) {
+	src := `package p
+
+type Buf struct{ arr [4]uint64 }
+
+// @ requires accAll(b.arr) && len(b.arr) == 4
+// @ ensures  accAll(b.arr) && len(b.arr) == 4
+func writeThrough(b *Buf) {
+	s := b.arr[:]
+	s[0] = 7
+}
+`
+	tr, vpr := translateForVacTest(t, src)
+	probeVpr, _ := vacuityProbeWithFacts(vpr, tr.pureEmitted(), tr.vacTypeFacts())
+	for _, l := range strings.Split(probeVpr, "\n") {
+		if strings.Contains(l, "inU64(vp_r_") && strings.Contains(l, "|vp_r_") {
+			t.Fatalf("heap array read as a sequence: %s", l)
+		}
+	}
+}

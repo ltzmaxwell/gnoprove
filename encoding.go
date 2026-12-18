@@ -1729,7 +1729,7 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 								}
 								const ph = "__vp_r_vf__"
 								vloc := fmt.Sprintf("%s.%s", loc, destructor(vOwner, vf.name))
-								for _, sf := range t.vacFactsForValueRec(matchName, ph, vft, seen, depth+1) {
+								for _, sf := range t.vacFactsForValueRec(matchName, ph, heldAs(vft, vf.viper), seen, depth+1) {
 									t.vacSeq++
 									rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
 									lines := []string{
@@ -1751,13 +1751,8 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 				if f.viper == "" {
 					continue
 				}
-				// A struct value whose address is taken is held as an object:
-				// read its fields as one, not through the value's destructors.
-				if f.viper == "Ref" && isStructValue(ft) {
-					ft = types.NewPointer(ft)
-				}
 				const ph = "__vp_r_fld__"
-				for _, sf := range t.vacFactsForValueRec(matchName, ph, ft, seen, depth+1) {
+				for _, sf := range t.vacFactsForValueRec(matchName, ph, heldAs(ft, f.viper), seen, depth+1) {
 					t.vacSeq++
 					rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
 					lines := []string{
@@ -2070,7 +2065,7 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 					}
 					const ph = "__vp_r_vs__"
 					vloc := fmt.Sprintf("%s.%s", v, destructor(vOwner, vf.name))
-					for _, sf := range t.vacFactsForValueRec(matchName, ph, vft, seen, depth+1) {
+					for _, sf := range t.vacFactsForValueRec(matchName, ph, heldAs(vft, vf.viper), seen, depth+1) {
 						t.vacSeq++
 						rVar := fmt.Sprintf("vp_r_%d", t.vacSeq)
 						lines := []string{
@@ -2086,6 +2081,22 @@ func (t *translator) vacFactsForValueRec(matchName, v string, typ types.Type, se
 		return out
 	}
 	return nil
+}
+
+// heldAs is the type a field's facts must be read at: a struct value whose
+// address is taken is held as an object, and an array the package slices
+// as a slice header (field viper "Ref"), not as the value Go declares.
+func heldAs(ft types.Type, viper string) types.Type {
+	if viper != "Ref" {
+		return ft
+	}
+	if isStructValue(ft) {
+		return types.NewPointer(ft)
+	}
+	if a, ok := nonNilRaw(ft).Underlying().(*types.Array); ok {
+		return types.NewSlice(a.Elem())
+	}
+	return ft
 }
 
 // sizedStructValue recursively collects in<W>(...) range facts for every sized
