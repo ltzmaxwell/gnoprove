@@ -29,9 +29,3 @@ func TestProverSlotsAreExclusive(t *testing.T) {
 	}
 	rb()
 }
-
-func TestHostMemoryIsRead(t *testing.T) {
-	if m := hostMemBytes(); m < 1<<30 {
-		t.Fatalf("host memory %d bytes", m)
-	}
-}

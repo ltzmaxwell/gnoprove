@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"time"
 )
@@ -13,18 +12,14 @@ import (
 // provers than the machine holds. A slot is a file lock: a process that dies
 // gives its slot back.
 
-// proverSlots is the slot count for this run's backend: Docker's VM holds one
-// Silicon; the host holds GNOPROVE_SLOTS, by default 2 where there is room
-// (one per 8 GB above 8 GB): a machine's other work owns the rest.
+// proverSlots is the slot count: 1 unless GNOPROVE_SLOTS says more. One
+// Silicon already runs a Z3 per core, so a second one only shares the CPU
+// (measured: a cold run.sh filled the cache no faster with 2).
 func proverSlots() int {
 	if v, err := strconv.Atoi(os.Getenv("GNOPROVE_SLOTS")); err == nil && v > 0 {
 		return v
 	}
-	if !localSolver {
-		return 1
-	}
-	n := (int(hostMemBytes()>>30) - 8) / 8
-	return max(1, min(n, runtime.NumCPU()/2, 2))
+	return 1
 }
 
 // slotPool names the lock files: host and Docker provers do not share memory.
