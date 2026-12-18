@@ -47,7 +47,7 @@ func warmLocalHeap() string {
 	if v := os.Getenv("GNOPROVE_JVM_HEAP"); v != "" {
 		return v
 	}
-	return "5g"
+	return "4g"
 }
 
 func warmLocalSig(jar, z3Exe string) string {

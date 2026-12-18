@@ -14,7 +14,8 @@ import (
 // gives its slot back.
 
 // proverSlots is the slot count for this run's backend: Docker's VM holds one
-// Silicon; the host holds GNOPROVE_SLOTS, by default one per 6 GB above 6 GB.
+// Silicon; the host holds GNOPROVE_SLOTS, by default 2 where there is room
+// (one per 8 GB above 8 GB): a machine's other work owns the rest.
 func proverSlots() int {
 	if v, err := strconv.Atoi(os.Getenv("GNOPROVE_SLOTS")); err == nil && v > 0 {
 		return v
@@ -22,8 +23,8 @@ func proverSlots() int {
 	if !localSolver {
 		return 1
 	}
-	n := int((hostMemBytes()>>30)-6) / 6
-	return max(1, min(n, runtime.NumCPU()/2, 4))
+	n := (int(hostMemBytes()>>30) - 8) / 8
+	return max(1, min(n, runtime.NumCPU()/2, 2))
 }
 
 // slotPool names the lock files: host and Docker provers do not share memory.
