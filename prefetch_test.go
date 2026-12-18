@@ -76,3 +76,28 @@ func TestWarmTempNameRewrite(t *testing.T) {
 		}
 	}
 }
+
+// Within a round a timeout is waited for once, and stays a timeout; with
+// no round, or another time limit, the prover runs again.
+func TestRoundTimeoutIsWaitedForOnce(t *testing.T) {
+	_, calls, set := cacheHarness(t)
+	path := cacheFixture(t)
+	set(siliconResult{text: "Interaction with prover timed out after 1s\n", code: 1, timedOut: true})
+	t.Setenv("GNOPROVE_ROUND", t.TempDir())
+	if r := backendRun(path, ""); !r.timedOut {
+		t.Fatal("first run did not time out")
+	}
+	if r := backendRun(path, ""); !r.timedOut || definiteResult(r) {
+		t.Fatalf("remembered timeout came back as %+v", r)
+	}
+	if *calls != 1 {
+		t.Fatalf("%d prover calls in one round, want 1", *calls)
+	}
+	t.Setenv("GNOPROVE_TIMEOUT", "2s")
+	backendRun(path, "")
+	t.Setenv("GNOPROVE_ROUND", "")
+	backendRun(path, "")
+	if *calls != 3 {
+		t.Fatalf("%d prover calls, want 3: a new limit and no round both run again", *calls)
+	}
+}

@@ -25,6 +25,8 @@ Z3FLAG=""
 [ "${LOCAL:-}" = 1 ] && export GNOPROVE_LOCAL=1 GNOPROVE_WARM="${GNOPROVE_WARM:-1}"
 
 fails=$(mktemp)
+# A timeout is waited for once a round (the prefetch's), never cached.
+GNOPROVE_ROUND=$(mktemp -d); export GNOPROVE_ROUND
 bad() { echo "run.sh: FAIL: $*"; printf '%s\n' "$*" >> "$fails"; }
 # ask <gnoprove arguments>: sets out and rc. The native prover is marked
 # experimental and never says "verified"; here its wording is read as that.
@@ -67,7 +69,7 @@ sh scripts/check-clauses.sh || bad "check-clauses.sh: expectations that can neve
 # One Silicon at a time on a shared machine: wait for /tmp/prover-free.
 held=0
 release() { if [ "$held" = 1 ]; then touch /tmp/prover-free; held=0; fi; }
-trap 'release; rm -f "$fails"' EXIT
+trap 'release; rm -rf "$fails" "$GNOPROVE_ROUND"' EXIT
 trap 'release; exit 130' INT TERM
 acquire() {
 	until [ -e /tmp/prover-free ] && { [ "${LOCAL:-}" = 1 ] ||

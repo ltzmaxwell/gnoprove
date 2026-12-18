@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,7 +31,37 @@ type recordedCall struct {
 // run's own values hold, or a replay would fill another run's cache.
 var runSettings = map[string]bool{
 	"GNOPROVE_RECORD": true, "GNOPROVE_CACHE": true, "GNOPROVE_SLOTS": true, "GNOPROVE_SLOT_DIR": true,
-	"GNOPROVE_WARM": true, "GNOPROVE_WARM_DIR": true, "GNOPROVE_JVM_HEAP": true,
+	"GNOPROVE_WARM": true, "GNOPROVE_WARM_DIR": true, "GNOPROVE_JVM_HEAP": true, "GNOPROVE_ROUND": true,
+}
+
+// A timeout is never a cached verdict: a later run may have the time. Within
+// one round of a script (GNOPROVE_ROUND, a folder the script owns) it is
+// remembered, so the in-order pass does not wait again for what its prefetch
+// just waited for. A remembered timeout is still a timeout: never a pass.
+func roundTimeoutPath(key string) string {
+	dir := os.Getenv("GNOPROVE_ROUND")
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, key[:32]+"-"+strconv.FormatInt(int64(siliconLimit()), 36)+".timeout")
+}
+
+func roundTimeout(key string) (siliconResult, bool) {
+	p := roundTimeoutPath(key)
+	if p == "" {
+		return siliconResult{}, false
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return siliconResult{}, false
+	}
+	return siliconResult{code: -1, timedOut: true, text: string(b)}, true
+}
+
+func noteRoundTimeout(key string, r siliconResult) {
+	if p := roundTimeoutPath(key); p != "" {
+		_ = os.WriteFile(p, []byte(r.text), 0o644)
+	}
 }
 
 // recordCall appends this invocation to $GNOPROVE_RECORD, if it is set.

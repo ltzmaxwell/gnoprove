@@ -1203,6 +1203,12 @@ func backendRunKeyed(in verdictInputs, cacheable bool, base string, vpr []byte, 
 		}
 	}
 
+	if cacheable && !noCache {
+		if r, ok := roundTimeout(in.key); ok {
+			r.z3 = z3dir
+			return r, false
+		}
+	}
 	// The prover gets a private copy of the very bytes the cache key hashes:
 	// a link beside the input names another file inside the container.
 	dir, err := os.MkdirTemp("", "gnoprove-run")
@@ -1230,6 +1236,9 @@ func backendRunKeyed(in verdictInputs, cacheable bool, base string, vpr []byte, 
 	}
 	cacheRuns.Add(1)
 	r.z3 = z3dir
+	if cacheable && r.timedOut {
+		noteRoundTimeout(in.key, r)
+	}
 	if cacheable && definiteResult(r) {
 		storeVerdict(in, r)
 	}
