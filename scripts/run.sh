@@ -537,7 +537,7 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/emit2.gno
 # F3: a caller holding arr/off/len but not cap boxes a slice into an opaque
 # call and reads an element; the direct unguarded forget must fail on the
 # unheld cap, so `res0 == 7` is not verified (fails closed, VM answer is 5).
-provemsg -verify -vacuity $Z3FLAG testdata/f3witness.gno 'opaque call: only private locals keep their facts'
+provemsg -verify -vacuity $Z3FLAG testdata/f3witness.gno 'a call through an interface can re-enter and change this'
 # T246: an own self-referring type is forgotten type-wide; the deep write fails.
 prove -verify -vacuity $Z3FLAG testdata/opq/sr_list.gno
 prove -verify -vacuity $Z3FLAG testdata/opq/sr_tree.gno
@@ -596,6 +596,8 @@ refuses testdata/opq/tp_loop.gno 'an opaque call inside a loop with a quantified
 refuses testdata/opq/tp_range.gno 'an opaque call inside a loop with a quantified invariant'
 # T222 r5: the binder fixtures now translate, and a sliced global saved into an
 # argument before Swap() keeps its own forget term (A90).
+# bind_q's Call fails: the forget drops g1's header, and nothing gives the
+# realm invariant back after the call (precision, not soundness).
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/bind_q.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/bind_hq0.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/bind_hk0.gno
