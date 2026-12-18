@@ -22,12 +22,12 @@ func treeWitness() {
 	// @ fold owns(TreeMem(t))
 	t.Set("a", one)
 	// @ assert treeSorted(t)
-	// @ assert treeValueAt(t, "a") == one
+	// @ assert same(treeValueAt(t, "a"), one)
 	t.Set("b", two)
 	// @ assert treeSorted(t)
 	t.Set("c", three)
 	// @ assert treeSorted(t)
-	// @ assert treeValueAt(t, "b") == two
+	// @ assert same(treeValueAt(t, "b"), two)
 	vb := t.Get("b")
 	// @ assert vb == two
 	vz := t.Get("z")

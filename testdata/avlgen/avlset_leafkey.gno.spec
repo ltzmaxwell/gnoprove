@@ -23,16 +23,16 @@ func setCaller() {
 	// @ fold owns(Mem(node))
 	// @ unfold owns(Mem(node))
 	// @ assert inTree(left, "a")
-	// @ assert valueAt(left, "a") == va
+	// @ assert same(valueAt(left, "a"), va)
 	// @ assert inTree(right, "b")
-	// @ assert valueAt(right, "b") == vb
+	// @ assert same(valueAt(right, "b"), vb)
 	// @ assert !inTree(left, "c")
 	// @ assert !inTree(right, "c")
 	// @ fold owns(Mem(node))
 	// @ assert sorted(node)
 	// @ assert inTree(node, "a")
 	// @ assert inTree(node, "b")
-	// @ assert valueAt(node, "a") == va
+	// @ assert same(valueAt(node, "a"), va)
 	// @ assert !inTree(node, "c")
 	// @ label preNew
 	first, updated := node.Set("c", vc)
@@ -40,14 +40,14 @@ func setCaller() {
 	// @ assert sorted(first)
 	// @ assert inTree(first, "a")
 	// @ assert inTree(first, "c")
-	// @ assert valueAt(first, "a") == va
-	// @ assert valueAt(first, "c") == vc
+	// @ assert same(valueAt(first, "a"), va)
+	// @ assert same(valueAt(first, "c"), vc)
 	// @ assert inTree(first, "b")
-	// @ assert valueAt(first, "b") == vb
+	// @ assert same(valueAt(first, "b"), vb)
 	second, dupd := first.Set("b", vb2)
 	// @ assert dupd
 	// @ assert sorted(second)
 	// @ assert inTree(second, "a")
-	// @ assert valueAt(second, "a") == va
-	// @ assert valueAt(second, "b") == vb2
+	// @ assert same(valueAt(second, "a"), va)
+	// @ assert same(valueAt(second, "b"), vb2)
 }
