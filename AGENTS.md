@@ -52,7 +52,8 @@ go test -short ./...                    # ~45s fast unit gate, no Docker -- run 
 go test ./...                           # ~3m unit + testdata/realms goldens & probes, no Docker
 go test -tags corpus -timeout 30m ./... # full ~480-file upstream corpus sweep (what CI runs)
 go test -tags prover ./...              # live Docker/Silicon soundness & regression tests
-sh run.sh                               # the backend over all of testdata; ~45 minutes, needs Docker
+LOCAL=1 sh scripts/run.sh               # daily: native Java 17 + Z3 (sh get-solver.sh); ~40 min, no certificates
+sh scripts/run.sh                       # before a release: Docker, rechecks certificates; longer
 # The corpus measure, BOTH halves -- p/ is the libraries, r/ is the
 # realms, and a number that names neither covers neither.
 GNO=../gno
