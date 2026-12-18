@@ -25,6 +25,13 @@ type recordedCall struct {
 	Args []string `json:"args"`
 }
 
+// runSettings say where and how a run proves, never what: the replaying
+// run's own values hold, or a replay would fill another run's cache.
+var runSettings = map[string]bool{
+	"GNOPROVE_RECORD": true, "GNOPROVE_CACHE": true, "GNOPROVE_SLOTS": true, "GNOPROVE_SLOT_DIR": true,
+	"GNOPROVE_WARM": true, "GNOPROVE_WARM_DIR": true, "GNOPROVE_JVM_HEAP": true,
+}
+
 // recordCall appends this invocation to $GNOPROVE_RECORD, if it is set.
 func recordCall() {
 	path := os.Getenv("GNOPROVE_RECORD")
@@ -35,7 +42,7 @@ func recordCall() {
 	c := recordedCall{Dir: dir, Args: os.Args[1:]}
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if (strings.HasPrefix(k, "GNOPROVE_") && k != "GNOPROVE_RECORD") || k == "Z3" || k == "GNOROOT" {
+		if (strings.HasPrefix(k, "GNOPROVE_") && !runSettings[k]) || k == "Z3" || k == "GNOROOT" {
 			c.Env = append(c.Env, kv)
 		}
 	}
@@ -146,14 +153,22 @@ func skipPrefetch(args []string) bool {
 }
 
 // prefetchEnv is this environment with the recorded GNOPROVE_*, Z3 and
-// GNOROOT values in place of ours, and no recording.
+// GNOROOT values in place of ours, but our run settings, and no recording.
 func prefetchEnv(rec []string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if !strings.HasPrefix(k, "GNOPROVE_") && k != "Z3" && k != "GNOROOT" {
+		if k == "GNOPROVE_RECORD" {
+			continue
+		}
+		if runSettings[k] || (!strings.HasPrefix(k, "GNOPROVE_") && k != "Z3" && k != "GNOROOT") {
 			env = append(env, kv)
 		}
 	}
-	return append(env, rec...)
+	for _, kv := range rec {
+		if k, _, _ := strings.Cut(kv, "="); !runSettings[k] {
+			env = append(env, kv) // an old record may still hold one
+		}
+	}
+	return env
 }

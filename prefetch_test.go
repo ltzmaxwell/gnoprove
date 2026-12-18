@@ -37,6 +37,25 @@ func TestRecordCallKeepsWhatDecidesTheVerdict(t *testing.T) {
 	}
 }
 
+// A replay proves what was recorded, where this run says: a record from a
+// run with its own cache must not send the replay's verdicts there.
+func TestPrefetchUsesThisRunsSettings(t *testing.T) {
+	t.Setenv("GNOPROVE_CACHE", "/mine")
+	t.Setenv("GNOPROVE_RECORD", "/rec")
+	t.Setenv("GNOPROVE_TIMEOUT", "1s")
+	env := strings.Join(prefetchEnv([]string{"GNOPROVE_CACHE=/theirs", "GNOPROVE_TIMEOUT=9s"}), " ")
+	if !strings.Contains(env, "GNOPROVE_CACHE=/mine") || strings.Contains(env, "/theirs") ||
+		!strings.Contains(env, "GNOPROVE_TIMEOUT=9s") || strings.Contains(env, "TIMEOUT=1s") || strings.Contains(env, "GNOPROVE_RECORD") {
+		t.Fatalf("replay env: %s", env)
+	}
+	rec := filepath.Join(t.TempDir(), "calls")
+	t.Setenv("GNOPROVE_RECORD", rec)
+	recordCall()
+	if b, _ := os.ReadFile(rec); strings.Contains(string(b), "GNOPROVE_CACHE") {
+		t.Fatalf("a run setting was recorded: %s", b)
+	}
+}
+
 func TestPrefetchSkipsCallsThatChangeFiles(t *testing.T) {
 	if !skipPrefetch([]string{"-update", "x.gno"}) || skipPrefetch([]string{"-verify", "-o", "u.vpr", "x.gno"}) {
 		t.Fatal("wrong skip decision")
