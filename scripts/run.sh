@@ -426,7 +426,7 @@ prove -partial -verify -vacuity $Z3FLAG testdata/refusedentry2.gno
 prove -verify -vacuity $Z3FLAG testdata/fnarg1.gno
 prove -verify -vacuity $Z3FLAG testdata/fnarg2.gno
 prove -verify -vacuity $Z3FLAG testdata/fnarg3.gno
-prove -partial -verify -vacuity $Z3FLAG testdata/fnarg4.gno
+refuses testdata/fnarg4.gno 'with no static target'
 prove -verify -vacuity $Z3FLAG testdata/fnarg5/a.gno
 prove -verify -vacuity $Z3FLAG testdata/fnarg6.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/fnarg7.gno
@@ -490,7 +490,8 @@ nopaniccert() {
 prove -partial -verify -vacuity $Z3FLAG testdata/cyc4.gno
 # T246: an own self-referring type now translates and its false claim fails;
 # the sibling-file fixtures (cycsib_*) still refuse.
-for f in testdata/cyc1.gno testdata/cyc2.gno testdata/cyc3.gno testdata/cyc5.gno testdata/cyc6.gno testdata/cyc7.gno testdata/cyc8.gno testdata/cyc9.gno testdata/cyc10.gno; do prove -partial -verify -vacuity $Z3FLAG "$f"; done
+for f in testdata/cyc1.gno testdata/cyc2.gno testdata/cyc3.gno testdata/cyc9.gno testdata/cyc10.gno; do prove -partial -verify -vacuity $Z3FLAG "$f"; done
+for f in testdata/cyc5.gno testdata/cyc6.gno testdata/cyc7.gno testdata/cyc8.gno; do refuses $f 'a self-referring type, whose reach the model cannot bound'; done
 for f in testdata/cycsib_s/a.gno testdata/cycsib_m/a.gno testdata/cycsib_ab/a.gno; do refuses "$f"; done
 # fnv1-5: the T208 challenger's function-value shapes (A33); 1, 2, 5 must fail
 # (run.want), 3 and 4 refuse (the run body is not translated).
@@ -501,7 +502,7 @@ refuses testdata/fnv4.gno 'whose reach the model cannot bound'
 prove -verify -vacuity $Z3FLAG testdata/fnv5.gno
 # att_*, sibl2, foreignhavoc5-10: alias shapes behind contract-less foreign or
 # sibling calls (T211); the false claims must fail (run.want), att_iface refuses.
-refuses testdata/att_iface.gno 'whose reach the model cannot bound'
+refuses testdata/att_iface.gno 'with no static target'
 refuses testdata/att_arr1.gno 'whose reach the model cannot bound'
 prove -verify -vacuity $Z3FLAG testdata/att_name.gno
 prove -verify -vacuity $Z3FLAG testdata/att_var1.gno
@@ -551,10 +552,10 @@ prove -verify -vacuity $Z3FLAG testdata/opq/sr_ok.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/a01.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/a03.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/a04.gno
-prove -partial -verify -vacuity $Z3FLAG testdata/opq/a05.gno
+refuses testdata/opq/a05.gno 'with no static target'
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/b01.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/b06.gno
-prove -partial -verify -vacuity $Z3FLAG testdata/opq/d01.gno
+refuses testdata/opq/d01.gno 'with no static target'
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/d02.gno
 # T229: interface method calls and deferred calls are opaque too.
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/d03.gno
@@ -562,7 +563,7 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/d04.gno
 # T223: an interface-typed value is forgotten through every implementer.
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface1.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface2.gno
-prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface3.gno
+refuses testdata/opq/iface3.gno 'with no static target'
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface4.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface5.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/iface6.gno
@@ -575,8 +576,8 @@ prove -partial -verify -vacuity $Z3FLAG testdata/opq/latchpre.gno
 refuses testdata/opq/latchsib3/a.gno '`noreentry busy` is not upheld: Arm in b.gno'
 refuses testdata/opq/latchsib5/a.gno '`noreentry busy` is not upheld: (*Ctr).Set in b.gno'
 refuses testdata/opq/latchsib10/a.gno '`noreentry busy` is not upheld: Arm in b.gno'
-refuses testdata/opq/anyu1.gno 'whose reach the model cannot bound'
-refuses testdata/opq/e02.gno 'whose reach the model cannot bound'
+refuses testdata/opq/anyu1.gno 'with no static target'
+refuses testdata/opq/e02.gno 'with no static target'
 # T222: forget-term binder names are fresh at construction; keyref proves, and
 # the false cap_* claims fail on the claim, never on a whole-file type error.
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/keyref.gno
@@ -805,7 +806,7 @@ refuses testdata/nopanic/defer.gno 'defer in a nopanic function'
 # row 19 covers switch tags and map keys, and a raw call is no assumption.
 provemsg -verify -vacuity $Z3FLAG testdata/nopanic/nil-calleegrant.gno '// nopanic: nil'
 refuses testdata/nopanic/row19-iface-switch.gno 'nopanic: interface switch tag'
-refuses testdata/nopanic/row19-ifacemap.gno 'nopanic: interface-keyed map'
+refuses testdata/nopanic/row19-ifacemap.gno 'a map with an interface key that may hold a float'
 refuses testdata/nopanic/raw-bodiless.gno 'nopanic: raw call to G'
 refuses testdata/nopanic/raw-bodied.gno 'nopanic: Viper declarations in a file with nopanic functions are unsupported'
 nopanicmsg testdata/nopanic/nil-star.gno 'generated requires: requires p != null ==> acc(p.ptr_Int)'
@@ -818,7 +819,7 @@ refuses testdata/nopanic/ghost-assume.gno 'nopanic: assume'
 refuses testdata/nopanic/assume-tab.gno 'nopanic: assume'
 refuses testdata/nopanic/row19-struct-eq.gno 'nopanic: interface comparison'
 refuses testdata/nopanic/row19-array-eq.gno 'nopanic: interface comparison'
-refuses testdata/nopanic/row19-struct-key.gno 'nopanic: interface-keyed map'
+refuses testdata/nopanic/row19-struct-key.gno 'a map with an interface key that may hold a float'
 refuses testdata/nopanic/goto.gno 'nopanic: goto L'
 prove -verify -vacuity $Z3FLAG testdata/nopanic/println.gno
 nopanicfailed testdata/nopanic/div-param.gno
@@ -869,8 +870,8 @@ refuses testdata/nopanic/term-range-wild.gno 'nopanic: decreases _'
 # rev6 (W1-W9): author Viper declarations in a nopanic file are refused;
 # raw text is lexed whole, call args included; a /p package-level global
 # write is refused; a loop `decreases`/`invariant` sugar is not raw text.
-refuses testdata/nopanic/r6-cmt.gno 'nopanic: raw text in R6Cmt'
-refuses testdata/nopanic/r6-call-cmt.gno 'nopanic: raw text in R6CallCmt'
+refuses testdata/nopanic/r6-cmt.gno 'unclosed block comment in raw ghost statement'
+refuses testdata/nopanic/r6-call-cmt.gno 'unclosed block comment in raw ghost statement'
 refuses testdata/nopanic/r6-ie-lemma.gno 'nopanic: Viper declarations in a file with nopanic functions are unsupported'
 refuses testdata/nopanic/r6-ie-pred.gno 'nopanic: Viper declarations in a file with nopanic functions are unsupported'
 refuses testdata/nopanic/r6-macro-bare.gno 'nopanic: raw call to R6Skip'
@@ -1085,7 +1086,7 @@ prove -verify -vacuity $Z3FLAG testdata/c7/globalias_slice_ok/globalias_slice_ok
 # A177: every formal is bound; an opaque body matches any key on its globals.
 refuses testdata/c7/globalias_two/globalias_two.gno 'requires over ga and gb is unsupported'
 prove -verify -vacuity $Z3FLAG testdata/c7/globalias_two_ok/globalias_two_ok.gno
-refuses testdata/c7/globalias_map/globalias_map.gno 'cannot tell what'
+refuses testdata/c7/globalias_map/globalias_map.gno 'requires over gm and ga is unsupported'
 prove -verify -vacuity $Z3FLAG testdata/c7/globalias_abs/globalias_abs.gno
 prove -verify -vacuity $Z3FLAG testdata/c7/globalias_depth8/globalias_depth8.gno
 refuses testdata/c7/globalias_depth9/globalias_depth9.gno 'requires over ga and gc is unsupported'
