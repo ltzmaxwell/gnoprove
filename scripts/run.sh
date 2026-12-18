@@ -481,6 +481,7 @@ nopanicfailedp() {
 
 # nopaniccert <file>: certificate.json records the nopanic functions (M2).
 nopaniccert() {
+	if [ "${LOCAL:-}" = 1 ]; then echo "run.sh: $1: certificate not checked (LOCAL=1)"; return 0; fi
 	tmp=$(mktemp -d)
 	./gnoprove -cert "$tmp/cert.json" $Z3FLAG "$1" > /dev/null 2>&1 || true
 	grep -q '"nopanic"' "$tmp/cert.json" 2>/dev/null ||
@@ -900,9 +901,11 @@ refuses testdata/nopanic/h1-shmax.gno 'which is not nopanic'
 refuses testdata/nopanic/h1-shclear.gno 'which is not nopanic'
 refuses testdata/nopanic/h2-pkgdecl 'Viper declarations in a file with nopanic functions are unsupported'
 outh3=$(./gnoprove -speclib testdata/nopanic/h3-uslib/lib testdata/nopanic/h3-uslib 2>&1 || true)
-printf '%s\n' "$outh3" | grep -F -- 'nopanic: speclib module my/lie is not part of the tool' > /dev/null ||
-	{ bad "testdata/nopanic/h3-uslib: user speclib module not refused"; :; }
-echo "run.sh: testdata/nopanic/h3-uslib: refused user speclib module"
+if printf '%s\n' "$outh3" | grep -F -- 'nopanic: speclib module my/lie is not part of the tool' > /dev/null; then
+	echo "run.sh: testdata/nopanic/h3-uslib: refused user speclib module"
+else
+	bad "testdata/nopanic/h3-uslib: user speclib module not refused"
+fi
 # rev8 (N1-N5): builtin-ness is go/types'; raw text is refused package-wide;
 # a contradictory encoding is smoke-tested; float32 and narrow-int float
 # conversions are refused; a blocked certificate records no nopanic function.
@@ -918,24 +921,36 @@ refuses testdata/fltnarrow/u64.gno 'nopanic: float conversion to uint64 in F is 
 refuses testdata/fltnarrow/u64n.gno 'float conversion to uint64 in G is unsupported'
 refuses testdata/fltnarrow/u8.gno 'float conversion to uint8 in F is unsupported'
 refuses testdata/fltnarrow/f32_i16.gno 'float conversion to int16 in F is unsupported'
-./gnoprove testdata/fltnarrow/const_ok.gno > /dev/null ||
-	{ bad "testdata/fltnarrow/const_ok.gno: a constant float conversion was refused"; :; }
-echo "run.sh: testdata/fltnarrow/const_ok.gno: translated"
+if ./gnoprove testdata/fltnarrow/const_ok.gno > /dev/null; then
+	echo "run.sh: testdata/fltnarrow/const_ok.gno: translated"
+else
+	bad "testdata/fltnarrow/const_ok.gno: a constant float conversion was refused"
+fi
 smokedir=$(mktemp -d)
 acquire
 smokeout=$(./gnoprove -partial -verify -vacuity $Z3FLAG -o "$smokedir/rawsib.vpr" testdata/nopanic/n2-rawsib.gno 2>&1 || true)
 release
-printf '%s\n' "$smokeout" | grep -F -- 'NOPANIC: none (encoding proves false)' > /dev/null ||
-	{ bad "testdata/nopanic/n2-rawsib.gno: the smoke backstop did not fire"; rm -rf "$smokedir"; :; }
-echo "run.sh: testdata/nopanic/n2-rawsib.gno: smoke backstop fired"
-certdir=$(mktemp -d)
-acquire
-GNOPROVE_TIMEOUT=1ms ./gnoprove -cert "$certdir/c.json" $Z3FLAG -o "$certdir/n4.vpr" testdata/nopanic/n4-cert-blocked.gno >/dev/null 2>&1 || true
-release
-grep -q '"nopanic": \[\]' "$certdir/c.json" 2>/dev/null ||
-	{ bad "testdata/nopanic/n4-cert-blocked.gno: a blocked certificate still lists nopanic"; rm -rf "$certdir" "$smokedir"; :; }
-rm -rf "$certdir" "$smokedir"
-echo "run.sh: testdata/nopanic/n4-cert-blocked.gno: blocked certificate lists no nopanic function"
+if printf '%s\n' "$smokeout" | grep -F -- 'NOPANIC: none (encoding proves false)' > /dev/null; then
+	echo "run.sh: testdata/nopanic/n2-rawsib.gno: smoke backstop fired"
+else
+	bad "testdata/nopanic/n2-rawsib.gno: the smoke backstop did not fire"
+fi
+rm -rf "$smokedir"
+# -cert needs the Docker image's digest, so LOCAL=1 cannot write one.
+if [ "${LOCAL:-}" = 1 ]; then
+	echo "run.sh: testdata/nopanic/n4-cert-blocked.gno: certificate not checked (LOCAL=1)"
+else
+	certdir=$(mktemp -d)
+	acquire
+	GNOPROVE_TIMEOUT=1ms ./gnoprove -cert "$certdir/c.json" $Z3FLAG -o "$certdir/n4.vpr" testdata/nopanic/n4-cert-blocked.gno >/dev/null 2>&1 || true
+	release
+	if grep -q '"nopanic": \[\]' "$certdir/c.json" 2>/dev/null; then
+		echo "run.sh: testdata/nopanic/n4-cert-blocked.gno: blocked certificate lists no nopanic function"
+	else
+		bad "testdata/nopanic/n4-cert-blocked.gno: a blocked certificate still lists nopanic"
+	fi
+	rm -rf "$certdir"
+fi
 # rev9 (C7-1..C7-6): range re-reads are refused in nopanic bodies; T292b
 # made blank fields, tag collisions and pointer conversions translate.
 # T292c models a range subject once in every mode, so its length cannot move.
@@ -969,9 +984,11 @@ refuses testdata/c7/bigconst/bigconst.gno 'constant too large to evaluate exactl
 refuses testdata/c7/bigints/bigints.gno 'constant too large to evaluate exactly'
 # A rounded constant imported from another realm is refused where it is used.
 out=$(./gnoprove -realms testdata/c7/bigimport -o "$(mktemp -d)" 2>&1 || true)
-printf '%s\n' "$out" | grep -F -- 'use.gno:8: constant too large to evaluate exactly' > /dev/null ||
-	{ bad "testdata/c7/bigimport: no refusal"; :; }
-echo "run.sh: testdata/c7/bigimport: refused"
+if printf '%s\n' "$out" | grep -F -- 'use.gno:8: constant too large to evaluate exactly' > /dev/null; then
+	echo "run.sh: testdata/c7/bigimport: refused"
+else
+	bad "testdata/c7/bigimport: no refusal"
+fi
 refuses testdata/c7/bigspec/bigspec.gno 'in `ensures res0 != N`: constant too large to evaluate exactly'
 refuses testdata/c7/bigarr/bigarr.gno 'array length: constant too large to evaluate exactly'
 # T295 (A159): interface ==/!= on a boxed float or float struct is fEq.
