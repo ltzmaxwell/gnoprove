@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -353,5 +355,35 @@ func Bump(p *A) int {
 	}
 	if strings.Contains(probeVpr, ".A_v_n") {
 		t.Fatalf("boxed global read through the value's destructor:\n%s", probeVpr)
+	}
+}
+
+// A contract rejected on the ensures probe's spec method is that probe's
+// rejection; it must not make the whole file unreadable.
+func TestVacEnsuresSpecLineBelongsToProbe(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "specline.gno")
+	src := "package specline\n\n// @ requires x > 0\n// @ ensures res0 > 0\nfunc F(x int) int { return x }\n"
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vpr, tr, err := translatePackage([]string{p}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probeVpr, probes := vacuityProbe(vpr, tr.pureEmitted())
+	lines := strings.Split(probeVpr, "\n")
+	spec := 0
+	for i, l := range lines {
+		if strings.HasPrefix(l, "method F__vprobe_spec(") {
+			spec = i + 2 // its first contract line, 1-based
+		}
+	}
+	if spec == 0 {
+		t.Fatalf("no spec method:\n%s", probeVpr)
+	}
+	out := fmt.Sprintf("[0] Contract might not be well-formed. (specline.vpr@%d.3)\nVerification failed\n", spec)
+	_, unread, why := vacuityVerdict(out, probes, nil)
+	if why != "" || !slices.Contains(unread, "F (ensures)") {
+		t.Fatalf("want F (ensures) unread, got unread=%v why=%q", unread, why)
 	}
 }

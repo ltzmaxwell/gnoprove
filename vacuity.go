@@ -329,11 +329,13 @@ func vacuityProbeWithFacts(vpr string, pure []string, facts *vacTypeFactSet) (st
 		if specSig == bm.sigLine {
 			continue
 		}
+		// The probe starts at the spec method: a contract the backend rejects
+		// there is this probe's, not a line belonging to no probe.
+		start = len(out) + 1
 		out = append(out, specSig)
 		out = append(out, bm.requires...)
 		out = append(out, bm.ensures...)
 
-		start = len(out) + 1
 		out = append(out, "method "+bm.name+"__vprobe_post"+paramsRaw)
 		out = append(out, bm.requires...)
 		out = append(out, "{")
