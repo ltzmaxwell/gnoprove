@@ -328,3 +328,30 @@ func writeThrough(b *Buf) {
 		}
 	}
 }
+
+// A struct-valued global held as an object (the A180 fixture) gets the
+// same conversion as a field.
+func TestVacFactBoxedStructGlobal(t *testing.T) {
+	src := `package p
+
+type A struct{ n int }
+
+var gs A
+
+// @ requires owns(p.n)
+// @ ensures owns(p.n) && res0 == 0
+func Bump(p *A) int {
+	p.n = 0
+	gs.n = 5
+	return p.n
+}
+`
+	tr, vpr := translateForVacTest(t, src)
+	probeVpr, _ := vacuityProbeWithFacts(vpr, tr.pureEmitted(), tr.vacTypeFacts())
+	if !strings.Contains(vpr, "field glob_gs: Ref") {
+		t.Skip("gs is no longer held as an object")
+	}
+	if strings.Contains(probeVpr, ".A_v_n") {
+		t.Fatalf("boxed global read through the value's destructor:\n%s", probeVpr)
+	}
+}

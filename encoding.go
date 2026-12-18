@@ -1478,23 +1478,25 @@ func (t *translator) vacTypeFacts() *vacTypeFactSet {
 			}
 			var expr string
 			var needField string
+			gtyp := v.Type()
 			gfName := globalField(gname)
-			if _, ok := t.globals[gname]; ok {
+			if gv, ok := t.globals[gname]; ok {
 				if t.globalCell[gname] != "" {
 					continue
 				}
 				needField = gfName
 				expr = "globals()." + gfName
+				gtyp = heldAs(gtyp, gv)
 			} else if t.extern[gfName] != "" {
 				expr = gfName + "()"
 			} else {
 				continue
 			}
 			if needField != "" {
-				vt := t.vacExistingViperOf(v.Type())
-				if vt != "" && intWidth(v.Type()) == "" {
+				vt := t.vacExistingViperOf(gtyp)
+				if vt != "" && intWidth(gtyp) == "" {
 					const ph = "__vp_g_ph__"
-					gf := t.vacFactsForValue(gfName, ph, v.Type())
+					gf := t.vacFactsForValue(gfName, ph, gtyp)
 					for _, f := range gf {
 						t.vacSeq++
 						gVar := fmt.Sprintf("vp_g_%d", t.vacSeq)
@@ -1513,7 +1515,7 @@ func (t *translator) vacTypeFacts() *vacTypeFactSet {
 					continue
 				}
 			}
-			gf := t.vacFactsForValue(gfName, expr, v.Type())
+			gf := t.vacFactsForValue(gfName, expr, gtyp)
 			for _, f := range gf {
 				if needField != "" {
 					// Guard heap-stored global reads by perm(globals().glob_g) > none.
