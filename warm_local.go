@@ -89,7 +89,7 @@ func ensureWarmLocal(slot int, jar, z3Exe string) (int, error) {
 	statePath := filepath.Join(dir, "slot-"+strconv.Itoa(slot)+".json")
 	sig := warmLocalSig(jar, z3Exe)
 	if st, ok := readWarmLocalState(statePath); ok {
-		if st.Sig == sig && pidAlive(st.Pid) && warmHealthOK(st.Port) {
+		if st.Sig == sig && pidAlive(st.Pid) && warmLocalHealthy(st.Port) {
 			return st.Port, nil
 		}
 		stopWarmLocal(statePath)
@@ -211,4 +211,16 @@ func stopAllWarmLocal() int {
 		stopWarmLocal(p)
 	}
 	return len(paths)
+}
+
+// warmLocalHealthy gives a live JVM a few seconds: one stalled by a GC or a
+// swapping machine is worth more than a cold start.
+func warmLocalHealthy(port int) bool {
+	for i := 0; i < 5; i++ {
+		if warmHealthOK(port) {
+			return true
+		}
+		time.Sleep(time.Second)
+	}
+	return false
 }
