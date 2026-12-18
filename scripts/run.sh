@@ -489,16 +489,16 @@ nopaniccert() {
 }
 prove -partial -verify -vacuity $Z3FLAG testdata/cyc4.gno
 # T246: an own self-referring type now translates and its false claim fails;
-# the sibling-file fixtures (cycsib_*) still refuse.
+# the sibling-file fixtures (cycsib_*) translate too, and their false claim fails.
 for f in testdata/cyc1.gno testdata/cyc2.gno testdata/cyc3.gno testdata/cyc9.gno testdata/cyc10.gno; do prove -partial -verify -vacuity $Z3FLAG "$f"; done
 for f in testdata/cyc5.gno testdata/cyc6.gno testdata/cyc7.gno testdata/cyc8.gno; do refuses $f 'a self-referring type, whose reach the model cannot bound'; done
-for f in testdata/cycsib_s/a.gno testdata/cycsib_m/a.gno testdata/cycsib_ab/a.gno; do refuses "$f"; done
-# fnv1-5: the T208 challenger's function-value shapes (A33); 1, 2, 5 must fail
+for f in testdata/cycsib_s/a.gno testdata/cycsib_m/a.gno testdata/cycsib_ab/a.gno; do prove -partial -verify -vacuity $Z3FLAG "$f"; done
+# fnv1-5: the T208 challenger's function-value shapes (A33); 1, 2, 4, 5 must fail
 # (run.want), 3 and 4 refuse (the run body is not translated).
 prove -verify -vacuity $Z3FLAG testdata/fnv1.gno
 prove -verify -vacuity $Z3FLAG testdata/fnv2.gno
 refuses testdata/fnv3.gno 'whose reach the model cannot bound'
-refuses testdata/fnv4.gno 'whose reach the model cannot bound'
+prove -partial -verify -vacuity $Z3FLAG testdata/fnv4.gno
 prove -verify -vacuity $Z3FLAG testdata/fnv5.gno
 # att_*, sibl2, foreignhavoc5-10: alias shapes behind contract-less foreign or
 # sibling calls (T211); the false claims must fail (run.want), att_iface refuses.
@@ -657,7 +657,7 @@ prove -verify -vacuity $Z3FLAG testdata/opq/predok.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal1.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal2.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal3.gno
-refuses testdata/opq/seal4.gno 'whose reach the model cannot bound'
+prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal4.gno
 refuses testdata/opq/seal5.gno 'self-referring type'
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal6.gno
 prove -partial -verify -vacuity $Z3FLAG testdata/opq/seal7.gno
@@ -1104,7 +1104,7 @@ refuses testdata/c7/globalias_dup_pred/globalias_dup_pred.gno 'requires grants g
 prove -verify -vacuity $Z3FLAG testdata/c7/globalias_dup_ok/globalias_dup_ok.gno
 refuses testdata/c7/globalias_param_any/globalias_param_any.gno 'requires over x and ga is unsupported'
 refuses testdata/c7/globalias_param_slice/globalias_param_slice.gno 'requires over s and ga is unsupported'
-refuses testdata/c7/globalias_param_val/globalias_param_val.gno 'requires over p and gs is unsupported'
+prove -verify -vacuity $Z3FLAG testdata/c7/globalias_param_val/globalias_param_val.gno
 refuses testdata/c7/globalias_dup_part/globalias_dup_part.gno 'requires grants ga.n more than whole'
 refuses testdata/c7/globalias_dup_three/globalias_dup_three.gno 'requires grants ga.n more than whole'
 refuses testdata/c7/globalias_over_one/globalias_over_one.gno 'requires grants ga.n more than whole'
@@ -1275,7 +1275,7 @@ must sh scripts/check-vacuity.sh
 must sh scripts/check-avlgen.sh
 echo "--- negative tests (expected to report an error):"
 acquire
-mustfail -verify -vacuity $Z3FLAG testdata/bad.gno
+mustfail -partial -verify -vacuity $Z3FLAG testdata/bad.gno
 mustfail -verify -vacuity $Z3FLAG testdata/badlatchalias.gno
 mustfail -verify -vacuity $Z3FLAG testdata/badinvariant.gno
 release
