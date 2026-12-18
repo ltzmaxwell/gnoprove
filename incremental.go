@@ -174,6 +174,7 @@ func stripMethodBodies(vpr string, spans []methodBodySpan, stripNames map[string
 	if len(stripNames) == 0 {
 		return vpr
 	}
+	stripNames = keepRecursionGroups(spans, stripNames)
 	lines := strings.Split(vpr, "\n")
 	for _, sp := range spans {
 		if !stripNames[sp.Name] {
@@ -194,6 +195,115 @@ func stripMethodBodies(vpr string, spans []methodBodySpan, stripNames map[string
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// recursionGroups maps each bodied method in a call cycle of two or more to
+// its cycle's members, sorted. Silicon checks a call to decrease only inside
+// such a group, so a member cut to its header hides the cycle: lemmas with
+// `ensures false; decreases n` calling each other then each verify.
+func recursionGroups(spans []methodBodySpan) map[string][]string {
+	calls := make(map[string][]string, len(spans))
+	for _, a := range spans {
+		for _, b := range spans {
+			if callsName(a.BodyText, b.Name) {
+				calls[a.Name] = append(calls[a.Name], b.Name)
+			}
+		}
+	}
+	reach := func(from string) map[string]bool {
+		seen := map[string]bool{}
+		todo := []string{from}
+		for len(todo) > 0 {
+			n := todo[len(todo)-1]
+			todo = todo[:len(todo)-1]
+			for _, c := range calls[n] {
+				if !seen[c] {
+					seen[c] = true
+					todo = append(todo, c)
+				}
+			}
+		}
+		return seen
+	}
+	reached := make(map[string]map[string]bool, len(spans))
+	for _, sp := range spans {
+		reached[sp.Name] = reach(sp.Name)
+	}
+	groups := map[string][]string{}
+	for _, a := range spans {
+		var g []string
+		for _, b := range spans {
+			if a.Name == b.Name || (reached[a.Name][b.Name] && reached[b.Name][a.Name]) {
+				g = append(g, b.Name)
+			}
+		}
+		if len(g) > 1 {
+			sort.Strings(g)
+			groups[a.Name] = g
+		}
+	}
+	return groups
+}
+
+// callsName over-approximates "body calls name": any `name(` not preceded by
+// an identifier character. A spurious edge only keeps more bodies.
+func callsName(body, name string) bool {
+	for i := 0; ; {
+		j := strings.Index(body[i:], name+"(")
+		if j < 0 {
+			return false
+		}
+		j += i
+		if j == 0 || !isViperIdentByte(body[j-1]) {
+			return true
+		}
+		i = j + 1
+	}
+}
+
+func isViperIdentByte(c byte) bool {
+	return c == '_' || c == '$' || c == '\'' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+// keepRecursionGroups returns strip minus every method whose recursion group
+// has a member that keeps its body, so a verified body always sees its cycle.
+func keepRecursionGroups(spans []methodBodySpan, strip map[string]bool) map[string]bool {
+	groups := recursionGroups(spans)
+	if len(groups) == 0 {
+		return strip
+	}
+	out := make(map[string]bool, len(strip))
+	for n, v := range strip {
+		out[n] = v
+	}
+	for _, sp := range spans {
+		if strip[sp.Name] {
+			continue
+		}
+		for _, m := range groups[sp.Name] {
+			delete(out, m)
+		}
+	}
+	return out
+}
+
+// groupBodyText is what a method's cache key covers: its body, or for a
+// member of a recursion group every member's body, since all were checked.
+func groupBodyText(sp methodBodySpan, spans []methodBodySpan, groups map[string][]string) string {
+	g := groups[sp.Name]
+	if len(g) == 0 {
+		return sp.BodyText
+	}
+	by := make(map[string]string, len(spans))
+	for _, o := range spans {
+		by[o.Name] = o.BodyText
+	}
+	var b strings.Builder
+	b.WriteString("recursion-group/v1\n")
+	for _, n := range g {
+		fmt.Fprintf(&b, "%s\x00%s\x00", n, by[n])
+	}
+	return b.String()
 }
 
 // interfaceSkeleton returns a canonical signature/contract skeleton of the
@@ -346,9 +456,10 @@ func runBackendIncremental(vprPath, vpr, z3dir string, extra ...string) siliconR
 	keys := make(map[string]string, len(spans))
 	cached := make(map[string]bool)
 	var uncached []string
+	groups := recursionGroups(spans)
 
 	for _, sp := range spans {
-		k, ok := methodVerdictKey(backend, imgRef, z3dir, extra, skelDigest, sp.Name, sp.BodyText)
+		k, ok := methodVerdictKey(backend, imgRef, z3dir, extra, skelDigest, sp.Name, groupBodyText(sp, spans, groups))
 		if !ok {
 			// Cannot pin image or Z3; fall back cleanly to normal full run.
 			return backendRun(vprPath, z3dir, extra...)
@@ -451,9 +562,10 @@ func runBackendIsolated(vprPath, vpr, z3dir string, extra ...string) siliconResu
 	var errorLines []string
 	var errCount int
 	var cachedCount, passedCount, failedCount, timeoutCount int
+	groups := recursionGroups(spans)
 
 	for _, sp := range spans {
-		key, keyOK := methodVerdictKey(backend, imgRef, z3dir, extra, skelDigest, sp.Name, sp.BodyText)
+		key, keyOK := methodVerdictKey(backend, imgRef, z3dir, extra, skelDigest, sp.Name, groupBodyText(sp, spans, groups))
 		if keyOK && hasMethodCacheHit(key) {
 			cachedCount++
 			stats = append(stats, methodIsolationStat{Name: sp.Name, Status: "cached"})
@@ -682,12 +794,16 @@ func filterViperMethods(vpr string, filter map[string]bool, includeAux bool) (st
 		}
 	}
 	strip := make(map[string]bool, len(spans))
+	for _, sp := range spans {
+		if !keep[sp.Name] {
+			strip[sp.Name] = true
+		}
+	}
+	strip = keepRecursionGroups(spans, strip)
 	var kept []string
 	for _, sp := range spans {
-		if keep[sp.Name] {
+		if !strip[sp.Name] {
 			kept = append(kept, sp.Name)
-		} else {
-			strip[sp.Name] = true
 		}
 	}
 	if len(strip) == 0 {
