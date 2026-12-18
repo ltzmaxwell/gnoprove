@@ -2256,7 +2256,17 @@ func (t *translator) havocNested(locs []string, arrLen map[string]int64, covered
 // call (value, interface, callback) may run one once sibling code can be
 // reached indirectly: a value, a method, or any exported function (T256).
 func (t *translator) noInvBack(callee string) bool {
-	return t.sibling[callee] || t.assumedSib[callee] || t.sibFuncs
+	return t.sibling[callee] || t.assumedSib[callee] || t.sibFuncs || t.ownKeepsNoInv(callee)
+}
+
+// ownKeepsNoInv: an own private body that does not promise the invariant
+// back may have broken it itself, so nothing gives it back after the call.
+func (t *translator) ownKeepsNoInv(callee string) bool {
+	fd := t.ptFuncs[callee]
+	if fd == nil || t.isEntryDecl(fd) {
+		return false
+	}
+	return !(t.invReq[callee] && t.invKeep[callee])
 }
 
 // invCovered is what invAfter's inhale of the invariant will grant after a

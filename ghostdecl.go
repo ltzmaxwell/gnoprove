@@ -1339,6 +1339,10 @@ func (t *translator) ghostContract(src string) string {
 		for _, inv := range t.invariants {
 			clauses = append(clauses, t.specClause("requires "+inv, sc, nil), t.specClause("ensures  "+inv, sc, nil))
 		}
+	} else if all := t.globalTermsFor(t.contractNeed[name], name+"_call"); all != "" {
+		// A body fitted here writes what it needs while the call runs: the
+		// call takes those globals, or its caller would keep them framed.
+		clauses = append(clauses, "requires "+all, "ensures  "+all)
 	}
 	t.contractClauses[name] = clauses
 	t.contractSig[name] = rest[:closeAt+1] + " " + strings.TrimSpace(lines[0])
@@ -1353,7 +1357,7 @@ func (t *translator) ghostContract(src string) string {
 	// A contract a fitted body re-enters through already carries that body's
 	// globals unconditionally (above); the per-tag guarded clauses would ask
 	// for them twice.
-	if !t.reContract[name] {
+	if !t.reContract[name] && len(t.contractNeed[name]) == 0 {
 		all = append(all, t.litGlobalClauses(name, "")...)
 	}
 	for _, c := range dedupAccLocations(orderContract(t.addTreeFieldReads(all))) {

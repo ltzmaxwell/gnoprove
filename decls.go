@@ -2926,21 +2926,8 @@ func (t *translator) fitDecl(f fitReq) string {
 		pnames = append(pnames, topName)
 		ptypes = append(ptypes, "Int")
 	}
-	clauses = append(clauses, t.globalClauses(g)...)
-	// The caller assumes the invariant once the call returns (invAfter), so
-	// the fit owes it always; it may assume it only where C's requires says so.
-	if len(t.invariants) > 0 {
-		var pkg *types.Package
-		if t.ti != nil {
-			pkg = t.ti.pkg
-		}
-		sc := &specScope{names: map[string]types.Type{}, pkg: pkg}
-		for _, inv := range t.invariants {
-			if ens := t.specClause("ensures "+inv, sc, nil); strings.TrimSpace(ens) != "" {
-				clauses = append(clauses, ens)
-			}
-		}
-	}
+	// g is checked under C's clauses alone: C_call carries every global a
+	// fitted body needs, so a body needing more fails here, not the frame.
 	for i := range pnames {
 		params = append(params, pnames[i]+": "+ptypes[i])
 	}

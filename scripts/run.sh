@@ -541,6 +541,8 @@ provemsg -verify -vacuity $Z3FLAG testdata/f3witness.gno 'a call through an inte
 # A body fitted to a contract owes the invariant its caller assumes back.
 prove -verify -vacuity $Z3FLAG testdata/escfitwrite.gno
 provemsg -verify -vacuity $Z3FLAG testdata/escfitbreak.gno 'ensures globals().glob_hits >= 0'
+provemsg -verify -vacuity $Z3FLAG testdata/fitframe.gno 'ensures globals().glob_hits == old(globals().glob_hits)'
+provemsg -verify -vacuity $Z3FLAG testdata/fitrunbreak.gno 'ensures globals().glob_hits >= 0'
 # T246: an own self-referring type is forgotten type-wide; the deep write fails.
 prove -verify -vacuity $Z3FLAG testdata/opq/sr_list.gno
 prove -verify -vacuity $Z3FLAG testdata/opq/sr_tree.gno

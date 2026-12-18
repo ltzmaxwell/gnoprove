@@ -293,7 +293,9 @@ field glob_handlers: Ref
 // a call through any function value bound to C
 method C_call(fval: Ref)
   requires ClosureEnv(fval)
+  requires acc(globals().glob_handlers, 1/2) && acc(globals().glob_handlers.map_Str_Ref, 1/2) && acc(globals().glob_hits)
   ensures  ClosureEnv(fval)
+  ensures  acc(globals().glob_handlers, 1/2) && acc(globals().glob_handlers.map_Str_Ref, 1/2) && acc(globals().glob_hits)
 
 // A Gno map is a reference, so its contents sit in an object.
 field map_Str_Ref: Map[Seq[Int], Ref]
@@ -427,7 +429,6 @@ method Do()
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
-  inhale globals().glob_hits >= 0 && globals().glob_hits <= 1000 // every entry re-establishes it
 }
 
 method init()
@@ -441,8 +442,7 @@ method init()
 // bump checked against C: a value of bump entered a slot bound to C
 method fit_C_bump()
   requires acc(globals().glob_handlers, 1/2) && acc(globals().glob_handlers.map_Str_Ref, 1/2) && acc(globals().glob_hits)
-  ensures acc(globals().glob_handlers, 1/2) && acc(globals().glob_handlers.map_Str_Ref, 1/2) && acc(globals().glob_hits)
-  ensures globals().glob_hits >= 0 && globals().glob_hits <= 1000
+  ensures  acc(globals().glob_handlers, 1/2) && acc(globals().glob_handlers.map_Str_Ref, 1/2) && acc(globals().glob_hits)
 {
   bump()
 }

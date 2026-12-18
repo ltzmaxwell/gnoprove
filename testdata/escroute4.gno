@@ -1,6 +1,8 @@
 // fix reaches mux through this package's own helper, not as a direct argument: mux holds a
 // function value of this package all the same, so router.Render may run it
 // and owes the invariant (assert, havoc, assume in the .vpr).
+// reg is private and promises no invariant back, so Route cannot assume it
+// before Render: a needless failure, kept until the call path is one.
 // @ invariant a == b
 package escroute4
 

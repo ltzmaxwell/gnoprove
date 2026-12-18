@@ -1,6 +1,6 @@
 // escfitwrite's twin: bump breaks the invariant and calls nothing, so C
-// carries no invariant. Do assumes it after runC, so fit_C_bump must owe it;
-// it did not, and Do verified with hits = 5000.
+// carries no invariant, and private runC does not promise it back. Do
+// assumed it after runC anyway, and verified with hits = 5000.
 // @ invariant hits >= 0 && hits <= 1000
 package escfitbreak
 

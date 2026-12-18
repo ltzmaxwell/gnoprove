@@ -328,6 +328,7 @@ func (t *translator) globalClosure() (need map[string][]string, writes map[strin
 		for c, callees := range t.litCallees {
 			for callee := range callees {
 				seed(c, callee)
+				seedWrt(c, wrt[callee]) // a helper's write is the literal's
 			}
 		}
 		for c, gs := range t.litUse {
