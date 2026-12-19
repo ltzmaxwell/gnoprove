@@ -136,8 +136,8 @@ func (b *Bylaws) Iterate(prefix string, fn func(path, text string) bool) bool {
 }
 
 // HashText returns the hex sha256 of a text.
-// @ (nothing is claimed of the digest: the hash and the hex encoder are
-// @ uninterpreted stubs, so the text of the result is out of reach)
+// (nothing is claimed of the digest: the hash and the hex encoder are
+// uninterpreted stubs, so the text of the result is out of reach)
 func HashText(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])
