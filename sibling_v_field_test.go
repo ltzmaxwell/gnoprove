@@ -100,7 +100,9 @@ func TestSiblingVFieldUses(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			exit, out := t337Run(t, bin, cache, c.box, c.use)
-			verified := strings.Contains(out, "verified ")
+			// A native run (GNOPROVE_LOCAL=1) is experimental, so its full pass
+			// is worded "experimental check passed", not "verified".
+			verified := strings.Contains(out, "verified ") || strings.Contains(out, "experimental check passed: ")
 			if mustCollide[c.name] {
 				if exit != 1 || !strings.Contains(out, "collides with the") {
 					t.Fatalf("exit %d, want the collision refusal:\n%s", exit, out)
