@@ -1696,19 +1696,29 @@ func (t *translator) freezeQuant(pre *[]string, indent, term string) (snap, ex, 
 	g = t.freshNamed("opqg", "Bool")
 	baseGuard := base + " != null"
 	if strings.Contains(base, ".") {
+		// A step read out of a struct value (an ADT destructor) holds no
+		// ticket, and the value it is read from is never null.
 		parts := strings.Split(base, ".")
 		var conds []string
 		cur := parts[0]
-		if cur != "globals()" {
+		value := func(i int) bool { return i+1 < len(parts) && t.adtDestructor(strings.Join(parts[:i+2], ".")) }
+		if cur != "globals()" && !value(0) {
 			conds = append(conds, cur+" != null")
 		}
 		for i := 1; i < len(parts); i++ {
 			next := cur + "." + parts[i]
-			conds = append(conds, "perm("+next+") > none")
-			conds = append(conds, next+" != null")
+			if !t.adtDestructor(next) {
+				conds = append(conds, "perm("+next+") > none")
+			}
+			if !value(i) {
+				conds = append(conds, next+" != null")
+			}
 			cur = next
 		}
 		baseGuard = strings.Join(conds, " && ")
+		if baseGuard == "" {
+			baseGuard = "true"
+		}
 	}
 	*pre = append(*pre,
 		indent+"var "+a+": Ref",
