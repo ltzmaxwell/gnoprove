@@ -24,7 +24,7 @@ provemsg() {
 	n=$((n+1))
 	vprof $flags "$1" || { gone "$1: no translation"; return 0; }
 	grep -F -- "$2" "$tmp/x.vpr" > /dev/null || gone "$1: no line holds [$2]"
-	for m in $(awk -v f="$1" '$1 == f { $1 = ""; print }' run.want); do
+	for m in $(awk -v f="$1" '$1 == f { $1 = ""; gsub(/\?/, ""); print }' run.want); do
 		grep -E "^(method|function|predicate) $m\\b" "$tmp/x.vpr" > /dev/null || gone "$1: no method $m"
 	done
 }
