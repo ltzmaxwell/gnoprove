@@ -100,7 +100,11 @@ prove() {
 	ask "$@"
 	release
 	printf '%s\n' "$out"
-	want=$(awk -v f="$f" '$1 == f { $1 = ""; print }' run.want | tr ' ' '\n' | sed '/^$/d' | sort -u | tr '\n' ' ')
+	# `name?` in run.want: a solver that is unstable on that method may fail it
+	# or not; the file's other names are still exact.
+	listed=$(awk -v f="$f" '$1 == f { $1 = ""; print }' run.want | tr ' ' '\n' | sed '/^$/d' | sort -u)
+	opt=" $(printf '%s\n' "$listed" | sed -n 's/?$//p' | tr '\n' ' ') "
+	want=$(printf '%s\n' "$listed" | grep -v '?$' | tr '\n' ' ')
 	vpr=$(printf '%s\n' "$out" | sed -n "s|^$f -> \(.*\) ([0-9]* lines)\$|\1|p" | tail -1)
 	got=
 	if [ -n "$vpr" ] && [ -f "$vpr" ]; then
@@ -113,7 +117,8 @@ prove() {
 					{ split(name[$1], a, " "); print (a[2] == "" ? "line" $1 : a[2]) }' | sort -u | tr '\n' ' ')
 		fi
 	fi
-	if [ -z "$want" ]; then
+	got=$(for g in $got; do printf '%s\n' "$opt" | grep -qF -- " $g " || printf '%s ' "$g"; done)
+	if [ -z "$listed" ]; then
 		printf '%s\n' "$out" | grep -E -- "$ok" > /dev/null && [ "$rc" = 0 ] ||
 			{ bad "$f: no \"verified N functions\" (failing: ${got:-none mapped})"; return 0; }
 	elif [ "$got" != "$want" ] || [ "$rc" = 0 ]; then
