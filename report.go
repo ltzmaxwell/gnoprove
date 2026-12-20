@@ -359,7 +359,7 @@ func report(root string, check bool, z3dir, errorLog string, sweep, safety bool)
 		// and the backend would report it as a type error among others.
 		// Named and counted separately, and not sent to the backend: there
 		// is nothing to learn from asking.
-		if faults := selfCheck(vpr); len(faults) > 0 {
+		if faults := selfCheckWithTranslator(vpr, t); len(faults) > 0 {
 			for _, f := range faults {
 				backend[f]++
 			}

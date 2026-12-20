@@ -11,6 +11,7 @@ type transResult struct {
 	vpr            string
 	refusals, errs []string
 	pure           []string // pureEmitted
+	soundFaults    []string // checkEmittedSoundness(vpr, tr)
 	err            error
 	facts          *vacTypeFactSet
 }
@@ -44,6 +45,7 @@ func sweepTranslate(realmDir, path string) (*translator, transResult) {
 	}
 	if res.err == nil {
 		res.refusals, res.errs, res.pure, res.facts = tr.refusals(), tr.errs, tr.pureEmitted(), tr.vacTypeFacts()
+		res.soundFaults = checkEmittedSoundness(res.vpr, tr)
 	}
 	testTransCache[cachedTransKey{realmDir, path}] = res
 	return tr, res

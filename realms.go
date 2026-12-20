@@ -419,7 +419,7 @@ func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safet
 			worst = max(worst, 1)
 			continue
 		}
-		if faults := selfCheck(vpr); len(faults) > 0 {
+		if faults := selfCheckWithTranslator(vpr, t); len(faults) > 0 {
 			for _, fault := range faults {
 				fmt.Fprintf(os.Stderr, "INTERNAL: the generated file %s\n", fault)
 			}
