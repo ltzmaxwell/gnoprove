@@ -4,8 +4,9 @@ package main
 //
 // Unlike selfCheck (which only inspects Viper syntax/types from text), these
 // checks use the translator's own semantic tables (t.dynamic, t.localIface,
-// t.globals, t.globalCell, t.globalNeed, t.reentrantHavoc) to verify that the
-// emitted Viper actually obeys the forget-by-default and global-cell rules.
+// t.sibling, t.assumedSib, t.opaqueSet, t.globals, t.globalCell, t.globalNeed,
+// t.reentrantHavoc) to verify that the emitted Viper actually obeys the
+// forget-by-default and global-cell rules.
 //
 // Why translator knowledge is required: in emitted Viper text, an addressed
 // scalar global (`var X int; _ = &X`) and a pointer global (`var P *int`) both
@@ -32,36 +33,46 @@ func selfCheckWithTranslator(vpr string, t *translator) []string {
 
 // checkEmittedSoundness checks emitted Viper method bodies against the
 // translator's dynamic-call and global-cell tables:
-//  1. Every emitted call to a dynamic callee (`t.dynamic`, `t.localIface`, or
-//     `fnvalue_*`) must be followed by `slot_reentry()` in the same block.
-//  2. No forget in any method body may exhale an addressed global's immutable
-//     cell pointer (`globals().glob_<g>` when `t.globalCell[g] != ""`).
+//  1. Every emitted call to a dynamic/opaque callee (`t.dynamic`, `t.localIface`,
+//     `fnvalue_*`, `t.sibling`, `t.assumedSib`, or `t.opaqueSet`) must be
+//     followed at depth 0 (before the next non-forget call or block exit) by
+//     `slot_reentry()`.
+//  2. No forget in any dynamic call's forget window (nor any forget-tagged
+//     exhale) may exhale an addressed global's immutable cell pointer
+//     (`globals().glob_<g>` when `t.globalCell[g] != ""`).
 //  3. After every dynamic call in a method that holds permission to a mutable
-//     global `g` (`g ∈ t.globalNeed[m]`, `g ∈ t.globals`), the forget window
-//     must exhale `g`'s exact mutable location:
+//     global `g` (`g ∈ t.globalNeed[m]`, `g ∈ t.globals`), the call's depth-0
+//     forget window must unconditionally exhale the full held permission of
+//     `g`'s exact mutable location:
 //       - `globals().glob_<g>.<cell>` when `t.globalCell[g] != ""`
+//       - every field of `t.globalStructFields(g, "")` (or whole `loc`) for struct globals
+//       - `havoc_<ident(g)>` / `havoc_<ident(g)>_*` or whole `loc` for objects trees
 //       - `globals().glob_<g>` otherwise (including pointer globals `var P *T`)
-//     unless `g` is protected by an upheld `noreentry` latch, is an objects
-//     tree forgotten via `havoc_`, or is a struct-value global whose fields
-//     are forgotten individually.
+//     unless an upheld `noreentry` latch assert guards the call.
 func checkEmittedSoundness(vpr string, t *translator) []string {
 	if t == nil || vpr == "" {
 		return nil
 	}
-	methods := scanViperMethodBodies(vpr)
+	methods, methodDecls := scanViperMethodBodies(vpr)
 	if len(methods) == 0 {
 		return nil
 	}
 
-	// Dynamic callees known to the translator (excluding slot_reentry itself).
+	// Dynamic/opaque callees known to the translator (excluding slot_reentry itself).
+	// A callee declared as a Viper `method` is never hidden by a same-named `t.pure`.
 	isDynamicCallee := func(callee string) bool {
 		if callee == "" || callee == slotReentry {
 			return false
 		}
-		if t.pure[callee] {
+		if t.pure[callee] && !methodDecls[callee] {
 			return false
 		}
-		return t.dynamic[callee] || t.localIface[callee] || strings.HasPrefix(callee, "fnvalue_")
+		if t.dynamic[callee] || t.localIface[callee] || strings.HasPrefix(callee, "fnvalue_") ||
+			t.sibling[callee] || t.assumedSib[callee] {
+			return true
+		}
+		_, inOpaque := t.opaqueSet[callee]
+		return inOpaque
 	}
 
 	// Addressed globals whose cell pointer field must never be forgotten.
@@ -81,50 +92,58 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 		}
 	}
 
+	checkCellPtrNotForgotten := func(methodName, line string) {
+		for loc, g := range cellPtrLocs {
+			if exhalesAnyExactLoc(line, loc) {
+				addFault(fmt.Sprintf("method %s forgets addressed global %s's cell pointer (%s) instead of its value cell (%s.%s)",
+					methodName, g, loc, loc, t.globalCell[g]))
+			}
+		}
+	}
+
 	for _, mb := range methods {
-		if strings.HasPrefix(mb.name, "__vprobe_") {
+		if strings.HasPrefix(mb.name, "__vprobe_") || (strings.HasPrefix(mb.name, "fit_") && t.gnoNames[mb.name] == "") {
 			continue
 		}
-		// Rule 2: never exhale an addressed global's cell pointer field as part
-		// of a forget/re-entry havoc.
-		for _, line := range mb.bodyLines {
-			if len(cellPtrLocs) == 0 {
-				break
-			}
-			if !isForgetExhaleLine(line) {
-				continue
-			}
-			for loc, g := range cellPtrLocs {
-				if exhalesExactLoc(line, loc) {
-					addFault(fmt.Sprintf("method %s forgets addressed global %s's cell pointer (%s) instead of its value cell (%s.%s)",
-						mb.name, g, loc, loc, t.globalCell[g]))
+		// Rule 2 (global scan over tagged forget exhales, in addition to the
+		// comment-free per-call forget window scan below).
+		if len(cellPtrLocs) > 0 {
+			for _, line := range mb.bodyLines {
+				if isForgetExhaleLine(line) {
+					checkCellPtrNotForgotten(mb.name, line)
 				}
 			}
 		}
 
-		// Collect mutable globals this method requires in its Viper header.
 		needGlobals := t.globalNeed[mb.name]
+		latchGlobals := t.reentrantHavoc[latchKey(mb.name)]
 		latched := map[string]bool{}
-		if len(t.reentrantHavoc[latchKey(mb.name)]) > 0 {
-			// A method with an upheld noreentry latch may keep latched globals;
-			// determine which globals are not in reentrantHavoc[mb.name].
-			for _, g := range t.reentrantHavoc[latchKey(mb.name)] {
-				latched[g] = true
-			}
+		for _, g := range latchGlobals {
+			latched[g] = true
 		}
 
-		// Scan statements in mb.bodyLines for dynamic calls.
+		// Scan statements in mb.bodyLines for dynamic/opaque calls.
 		for i, rawLine := range mb.bodyLines {
 			callee := callStmtTarget(rawLine)
 			if !isDynamicCallee(callee) {
 				continue
 			}
 
-			// Collect the statements in the same block following this call
-			// (before the block closes).
-			window := sameBlockAfter(mb.bodyLines, i+1)
+			// Collect ONLY this call's own depth-0 forget window: stop at the
+			// closing brace of the enclosing block OR at the next depth-0 call
+			// statement that is not slot_reentry / havoc_*.
+			window := callForgetWindow(mb.bodyLines, i+1)
 
-			// Rule 1: every dynamic call must be followed by slot_reentry().
+			// Rule 2 (comment-independent): no exhale in this call's forget
+			// window may exhale an addressed global's immutable cell pointer.
+			if len(cellPtrLocs) > 0 {
+				for _, wl := range window {
+					checkCellPtrNotForgotten(mb.name, wl)
+				}
+			}
+
+			// Rule 1: every dynamic/opaque call must be followed at depth 0
+			// (before the next non-forget call or block exit) by slot_reentry().
 			hasReentry := false
 			for _, wl := range window {
 				if callStmtTarget(wl) == slotReentry {
@@ -139,13 +158,15 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 			}
 
 			// Rule 3: every mutable global held by this method's requires must
-			// be forgotten in the window after the dynamic call.
-			if len(needGlobals) == 0 || mb.name == "init" || strings.HasPrefix(mb.name, "init_") {
+			// be unconditionally forgotten (full held share) in this call's window.
+			if len(needGlobals) == 0 || isInitMethodName(mb.name) {
 				continue
 			}
-			// If an upheld noreentry latch is asserted right before this call,
-			// the latch proves re-entry is blocked for its protected globals.
-			if hasLatchAssertBefore(mb.bodyLines, i) {
+			// An upheld noreentry latch asserted right before this call blocks
+			// re-entry for the latch's guarded globals (checked via actual assert
+			// statement, not a comment, and not applicable to same-package fnvalue_
+			// calls which can still run closures without re-entering the realm).
+			if !strings.HasPrefix(callee, "fnvalue_") && hasLatchAssertBefore(mb.bodyLines, i, latchGlobals) {
 				continue
 			}
 			for _, g := range needGlobals {
@@ -154,13 +175,13 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 				}
 				loc := globalLoc(g)
 				// Only require forgetting globals whose permission appears in
-				// this method's own requires header.
-				if !strings.Contains(mb.header, loc) {
+				// this method's own requires header (exact token boundary).
+				if !headerMentionsLoc(mb.header, loc) {
 					continue
 				}
-				// Objects trees are forgotten via havoc_<tree>(...) or acc(loc).
+				// Objects trees must be forgotten via havoc_<ident(g)> or whole loc.
 				if t.tinv.objTrees[g] != nil {
-					if windowForgetsTree(window, loc) {
+					if windowForgetsTree(window, g, loc) {
 						continue
 					}
 					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting objects-tree global %s (%s)",
@@ -170,17 +191,17 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 				// Addressed global cell: must forget loc.<cell>, NOT loc.
 				if cell := t.globalCell[g]; cell != "" {
 					want := loc + "." + cell
-					if windowExhalesLoc(window, want) {
+					if windowExhalesFullLoc(window, want) {
 						continue
 					}
 					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting addressed global %s's cell (%s)",
 						mb.name, callee, g, want))
 					continue
 				}
-				// Struct-value global held as individual fields: accept either
-				// exhaling loc itself or any of its fields loc.<field>.
-				if len(t.globalStructFields(g, "")) > 0 {
-					if windowExhalesLoc(window, loc) || windowExhalesPrefix(window, loc+".") {
+				// Struct-value global held as individual fields: every field
+				// must be forgotten (or whole loc).
+				if sf := t.globalStructFields(g, ""); len(sf) > 0 {
+					if windowExhalesFullLoc(window, loc) || windowExhalesAllStructFields(window, sf) {
 						continue
 					}
 					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting struct global %s (%s)",
@@ -188,8 +209,8 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 					continue
 				}
 				// Regular mutable global (including pointer globals var P *T):
-				// must exhale loc itself.
-				if windowExhalesLoc(window, loc) {
+				// must unconditionally exhale full held permission on loc itself.
+				if windowExhalesFullLoc(window, loc) {
 					continue
 				}
 				addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting mutable global %s (%s)",
@@ -208,11 +229,31 @@ type viperMethodBody struct {
 	bodyLines []string
 }
 
+// isInitMethodName reports whether name is a Viper init method (`init` or
+// `init_<digits>`), never matching user functions like `init_cache`.
+func isInitMethodName(name string) bool {
+	if name == "init" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(name, "init_")
+	if !ok || rest == "" {
+		return false
+	}
+	for i := 0; i < len(rest); i++ {
+		if rest[i] < '0' || rest[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // scanViperMethodBodies extracts every top-level Viper `method` with a `{ ... }`
-// body, preserving header text (including requires/ensures) and body lines.
-func scanViperMethodBodies(vpr string) []viperMethodBody {
+// body and returns both the list of method bodies and the set of all declared
+// Viper method names (including bodiless stubs).
+func scanViperMethodBodies(vpr string) ([]viperMethodBody, map[string]bool) {
 	lines := strings.Split(vpr, "\n")
 	var out []viperMethodBody
+	declared := map[string]bool{}
 	for i := 0; i < len(lines); i++ {
 		trimmed := strings.TrimSpace(stripViperComment(lines[i]))
 		if !strings.HasPrefix(trimmed, "method ") {
@@ -227,9 +268,12 @@ func scanViperMethodBodies(vpr string) []viperMethodBody {
 		if name == "" || strings.ContainsAny(name, " \t") {
 			continue
 		}
+		declared[name] = true
 
-		// Walk forward until either a `{` opens the method body, or a new
-		// top-level declaration starts (meaning this method is a bodiless stub).
+		// Walk forward until either a `{` opens the method body (an unclosed
+		// brace on that line, never a balanced quantifier trigger `{ f(x) }`
+		// on a multi-line requires/ensures continuation), or a new top-level
+		// declaration starts (meaning this method is a bodiless stub).
 		hdrStart := i
 		bodyOpen := -1
 		for j := i; j < len(lines); j++ {
@@ -238,12 +282,9 @@ func scanViperMethodBodies(vpr string) []viperMethodBody {
 				i = j - 1
 				break
 			}
-			if strings.Contains(code, "{") {
-				// Ignore `{` inside a quantifier trigger on a requires/ensures line.
-				if !strings.HasPrefix(code, "requires ") && !strings.HasPrefix(code, "ensures ") {
-					bodyOpen = j
-					break
-				}
+			if lineOpensMethodBody(code) {
+				bodyOpen = j
+				break
 			}
 		}
 		if bodyOpen < 0 {
@@ -289,7 +330,30 @@ func scanViperMethodBodies(vpr string) []viperMethodBody {
 		})
 		i = bodyClose
 	}
-	return out
+	return out, declared
+}
+
+// lineOpensMethodBody reports whether code opens a Viper method body (`{` on
+// its own line, or a line whose `{` count exceeds its `}` count and is not a
+// requires/ensures clause). Balanced trigger braces like `{ f(x) }` on a
+// multi-line requires continuation have delta 0 and return false.
+func lineOpensMethodBody(code string) bool {
+	if code == "{" {
+		return true
+	}
+	if strings.HasPrefix(code, "requires ") || strings.HasPrefix(code, "ensures ") {
+		return false
+	}
+	delta := 0
+	for i := 0; i < len(code); i++ {
+		switch code[i] {
+		case '{':
+			delta++
+		case '}':
+			delta--
+		}
+	}
+	return delta > 0
 }
 
 func stripViperComment(line string) string {
@@ -315,7 +379,7 @@ func callStmtTarget(line string) string {
 	if code == "" {
 		return ""
 	}
-	// Statements that are never method calls.
+	// Strip a leading block brace if a call sits on the same line (e.g. `if (c) { f() }`).
 	for _, kw := range []string{
 		"var ", "assert ", "assume ", "exhale ", "inhale ", "fold ", "unfold ",
 		"if ", "if(", "else", "while ", "while(", "label ", "goto ", "invariant ",
@@ -333,8 +397,6 @@ func callStmtTarget(line string) string {
 	if open <= 0 || !strings.HasSuffix(rhs, ")") {
 		return ""
 	}
-	// Ensure the matching ')' of rhs[open] is the final character of rhs,
-	// so `f(x) + g(y)` or `(a ? f() : g())` is not mistaken for a call statement.
 	end, ok := closeParenOK(rhs, open+1)
 	if !ok || end != len(rhs) {
 		return ""
@@ -351,27 +413,49 @@ func callStmtTarget(line string) string {
 	return callee
 }
 
-// sameBlockAfter returns the lines from start up to (but not past) the closing
-// brace of the block enclosing lines[start-1]. Nested sub-blocks (e.g. `if (g) { exhale ... }`)
-// are included as part of the forget sequence.
-func sameBlockAfter(lines []string, start int) []string {
+// callForgetWindow returns ONLY the depth-0 statements in the same block
+// immediately following a dynamic/opaque call, stopping at:
+//   - the closing `}` of the enclosing block, OR
+//   - the next depth-0 method call statement that is neither `slot_reentry`
+//     nor a `havoc_*` forget stub (so a second call's forget can never satisfy
+//     an earlier call whose forget was dropped).
+//
+// Lines inside nested `{ ... }` sub-blocks (e.g., `if (c) { ... }`) are NOT
+// returned, so a branch-only forget cannot satisfy an unconditional forget.
+func callForgetWindow(lines []string, start int) []string {
 	var out []string
 	depth := 0
 	for i := start; i < len(lines); i++ {
 		code := stripViperComment(lines[i])
-		// Check if a closing brace closes our enclosing block before anything else.
+		trimmed := strings.TrimSpace(code)
+
+		// At depth 0, stop before the next non-forget call statement.
+		if depth == 0 {
+			if c := callStmtTarget(lines[i]); c != "" && c != slotReentry && !strings.HasPrefix(c, "havoc_") {
+				return out
+			}
+		}
+
+		lineDepthBefore := depth
+		hasBrace := false
 		for k := 0; k < len(code); k++ {
 			switch code[k] {
 			case '{':
 				depth++
+				hasBrace = true
 			case '}':
 				depth--
+				hasBrace = true
 				if depth < 0 {
 					return out
 				}
 			}
 		}
-		out = append(out, lines[i])
+		// Keep only unconditional depth-0 lines (exclude nested branches like
+		// `if (c) { exhale ... }` and any lines inside them).
+		if lineDepthBefore == 0 && depth == 0 && !hasBrace && trimmed != "" {
+			out = append(out, lines[i])
+		}
 	}
 	return out
 }
@@ -387,10 +471,26 @@ func isForgetExhaleLine(line string) bool {
 		strings.Contains(line, "// a call with no contract")
 }
 
-// exhalesExactLoc reports whether an exhale line exhales `acc(<loc>, ...)` or
-// `acc(<loc>)`, matching the exact location (so `globals().glob_X` does NOT
-// match `globals().glob_X.ptr_Int`).
-func exhalesExactLoc(line, loc string) bool {
+// headerMentionsLoc reports whether a method's header mentions loc on a token
+// boundary (preventing `globals().glob_x` from matching `globals().glob_xy`).
+func headerMentionsLoc(header, loc string) bool {
+	for idx := 0; ; {
+		pos := strings.Index(header[idx:], loc)
+		if pos < 0 {
+			return false
+		}
+		after := idx + pos + len(loc)
+		if after >= len(header) || !isWordByte(header[after]) {
+			return true
+		}
+		idx = after
+	}
+}
+
+// exhalesAnyExactLoc reports whether line exhales `acc(<loc>...)` at exact
+// location loc (used for Rule 2: any exhale of an addressed global's cell
+// pointer is a fault, regardless of permission amount).
+func exhalesAnyExactLoc(line, loc string) bool {
 	code := stripViperComment(line)
 	if !strings.Contains(code, "exhale ") {
 		return false
@@ -409,47 +509,167 @@ func exhalesExactLoc(line, loc string) bool {
 	}
 }
 
-func windowExhalesLoc(window []string, loc string) bool {
+// exhalesFullExactLoc reports whether line unconditionally exhales the full
+// held permission on exact location loc (`exhale acc(loc)`, `exhale acc(loc, write)`,
+// or `exhale acc(loc, heldN)` / `perm(loc)`). Rejects conditional exhales (`==>`)
+// and literal partial shares (`1/2`, `1/4`, `wildcard`, `none`).
+func exhalesFullExactLoc(line, loc string) bool {
+	code := strings.TrimSpace(stripViperComment(line))
+	if !strings.HasPrefix(code, "exhale ") {
+		return false
+	}
+	if strings.Contains(code, "==>") {
+		return false
+	}
+	needle := "acc(" + loc
+	for idx := 0; ; {
+		pos := strings.Index(code[idx:], needle)
+		if pos < 0 {
+			return false
+		}
+		after := idx + pos + len(needle)
+		if after >= len(code) {
+			return false
+		}
+		if code[after] == ')' {
+			return true // acc(loc) = full write
+		}
+		if code[after] == ',' || code[after] == ' ' {
+			end, ok := closeParenOK(code, idx+pos+len("acc("))
+			if !ok {
+				return false
+			}
+			rest := strings.TrimSpace(code[after : end-1])
+			if rest == "" {
+				return true
+			}
+			if !strings.HasPrefix(rest, ",") {
+				idx = after
+				continue
+			}
+			permExpr := strings.TrimSpace(rest[1:])
+			if isPartialLiteralPerm(permExpr) {
+				return false
+			}
+			return permExpr != ""
+		}
+		idx = after
+	}
+}
+
+// isPartialLiteralPerm rejects constant fractional/read-only permission
+// expressions that leave permission behind and fail to forget the value.
+func isPartialLiteralPerm(permExpr string) bool {
+	p := strings.TrimSpace(permExpr)
+	if p == "none" || p == "wildcard" {
+		return true
+	}
+	// Fractions like 1/2, 1/4, 3/4 (anything with '/' that isn't a held variable).
+	if strings.Contains(p, "/") {
+		return true
+	}
+	return false
+}
+
+func windowExhalesFullLoc(window []string, loc string) bool {
 	for _, line := range window {
-		if exhalesExactLoc(line, loc) {
+		if exhalesFullExactLoc(line, loc) {
 			return true
 		}
 	}
 	return false
 }
 
-func windowExhalesPrefix(window []string, prefix string) bool {
-	needle := "acc(" + prefix
+// windowExhalesAllStructFields requires every field permission term emitted by
+// t.globalStructFields(g, "") to be unconditionally forgotten in window.
+func windowExhalesAllStructFields(window []string, fieldTerms []string) bool {
+	var locs []string
+	for _, term := range fieldTerms {
+		s := strings.TrimSpace(term)
+		if !strings.HasPrefix(s, "acc(") {
+			continue
+		}
+		end, ok := closeParenOK(s, len("acc("))
+		if !ok || end <= len("acc(") {
+			continue
+		}
+		inner := s[len("acc(") : end-1]
+		depth := 0
+		comma := -1
+		for i := 0; i < len(inner); i++ {
+			switch inner[i] {
+			case '(', '[', '{':
+				depth++
+			case ')', ']', '}':
+				depth--
+			case ',':
+				if depth == 0 {
+					comma = i
+				}
+			}
+			if comma >= 0 {
+				break
+			}
+		}
+		loc := inner
+		if comma >= 0 {
+			loc = inner[:comma]
+		}
+		loc = strings.TrimSpace(loc)
+		if loc != "" {
+			locs = append(locs, loc)
+		}
+	}
+	if len(locs) == 0 {
+		return false
+	}
+	for _, fl := range locs {
+		if !windowExhalesFullLoc(window, fl) {
+			return false
+		}
+	}
+	return true
+}
+
+// windowForgetsTree requires either an unconditional full exhale of loc or an
+// exact call to g's own objects-tree havoc stub (`havoc_<ident(g)>` or
+// `havoc_<ident(g)>_*`).
+func windowForgetsTree(window []string, g, loc string) bool {
+	want := "havoc_" + ident(g)
 	for _, line := range window {
-		code := stripViperComment(line)
-		if strings.Contains(code, "exhale ") && strings.Contains(code, needle) {
+		if exhalesFullExactLoc(line, loc) {
+			return true
+		}
+		if c := callStmtTarget(line); c == want || strings.HasPrefix(c, want+"_") {
 			return true
 		}
 	}
 	return false
 }
 
-func windowForgetsTree(window []string, loc string) bool {
-	for _, line := range window {
-		if exhalesExactLoc(line, loc) {
-			return true
-		}
-		if c := callStmtTarget(line); strings.HasPrefix(c, "havoc_") {
-			return true
-		}
+// hasLatchAssertBefore checks for an actual `assert globals().glob_<latch>`
+// statement (not a comment) immediately preceding the call, stopping at any
+// brace (`{` or `}`, including `} else {`) or previous call statement.
+func hasLatchAssertBefore(lines []string, callIdx int, latchGlobals []string) bool {
+	if len(latchGlobals) == 0 {
+		return false
 	}
-	return false
-}
-
-func hasLatchAssertBefore(lines []string, callIdx int) bool {
+	wantAsserts := make([]string, 0, len(latchGlobals))
+	for _, g := range latchGlobals {
+		wantAsserts = append(wantAsserts, "assert "+globalLoc(g))
+	}
 	for i := callIdx - 1; i >= 0 && i >= callIdx-10; i-- {
-		if strings.Contains(lines[i], "// noreentry latch must be held across dynamic call") {
-			return true
-		}
-		// Stop looking back past a previous block boundary or call.
 		code := strings.TrimSpace(stripViperComment(lines[i]))
-		if code == "}" || callStmtTarget(lines[i]) != "" {
+		if code == "" {
+			continue
+		}
+		if strings.ContainsAny(code, "{}") || callStmtTarget(lines[i]) != "" {
 			break
+		}
+		for _, want := range wantAsserts {
+			if code == want || strings.HasPrefix(code, want+" ") || strings.HasPrefix(code, want+")") {
+				return true
+			}
 		}
 	}
 	return false
