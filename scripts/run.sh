@@ -1277,11 +1277,14 @@ provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/val_bad/val_bad.gno 'asse
 prove -verify -vacuity $Z3FLAG testdata/reentry_arg/val_ok/val_ok.gno
 provemsg -verify -vacuity $Z3FLAG testdata/reentry_arg/box_bad/box_bad.gno 'assert b.Box_L.Ledger_v_total >= 0'
 prove -verify -vacuity $Z3FLAG testdata/reentry_arg/box_ok/box_ok.gno
-# drifted <cert> <file> <text>: the file is refused today, for this reason;
+# drifted <cert> <file> <text>: the certificate no longer rechecks, and the
+# file translated today is refused for this reason (asked of a translation,
+# not of the recheck, which stops first if the source moved since);
 # testdata/certs/certs-drift.md says why the old certificate is kept.
 drifted() {
 	if [ "${LOCAL:-}" = 1 ]; then echo "run.sh: $1: not rechecked (LOCAL=1)"; return 0; fi
-	out=$(./gnoprove -recheck "$1" $Z3FLAG "$2" 2>&1) && { bad "$1 rechecks again: take it off certs-drift.md"; return 0; }
+	./gnoprove -recheck "$1" $Z3FLAG "$2" > /dev/null 2>&1 && { bad "$1 rechecks again: take it off certs-drift.md"; return 0; }
+	out=$(./gnoprove -o "$fails.drift.vpr" "$2" 2>&1); rm -f "$fails.drift.vpr"
 	case "$out" in *"$3"*) echo "$1: refused as certs-drift.md says" ;; *) printf '%s\n' "$out"; bad "$1: refused for another reason" ;; esac
 }
 echo "--- certificates: re-run what testdata/certs claims, and compare"
