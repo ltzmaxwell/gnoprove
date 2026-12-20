@@ -465,6 +465,7 @@ func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safet
 		check(writeVpr(target, []byte(vpr)))
 		fmt.Printf("%s -> %s (%d lines)\n", p, target, strings.Count(vpr, "\n"))
 		vr := newVerdictRecord(t, funcFilterFlag, safety, gateMode, false)
+		vr.withEmittedViper(t, vpr)
 		vacGate := 0
 		if vacuity {
 			vr.ProbesRun = true
@@ -508,6 +509,9 @@ func runRealmsModeStrict(dir, outDir, z3 string, verify, vacuity, partial, safet
 				}
 			} else {
 				vr.Backend = backendStatusFailed
+			}
+			if gl := vr.gradeLine(); gl != "" {
+				fmt.Println(gl)
 			}
 			if line := vr.textLine(); line != "" {
 				fmt.Println(line)

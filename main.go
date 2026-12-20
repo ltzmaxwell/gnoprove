@@ -595,6 +595,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 	if opts.strictAI {
 		if viols := checkStrictAI(paths, t, opts.partial); len(viols) > 0 {
 			vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+			vr.withEmittedViper(t, vpr)
 			vr.Backend = backendStatusStrictAI
 			rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
 			vr.applyToJSONReport(&rep)
@@ -638,6 +639,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 	}
 	if len(t.errs) > 0 && !opts.partial {
 		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.withEmittedViper(t, vpr)
 		vr.Backend = backendStatusRefused
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
 		vr.applyToJSONReport(&rep)
@@ -702,6 +704,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 	}
 	if faults := selfCheckWithTranslator(vpr, t); len(faults) > 0 {
 		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.withEmittedViper(t, vpr)
 		vr.Backend = backendStatusSelfCheck
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
 		vr.applyToJSONReport(&rep)
@@ -720,6 +723,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 			fmt.Fprintf(os.Stderr, "gnoprove: %v\n", err)
 		}
 		vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+		vr.withEmittedViper(t, vpr)
 		vr.Backend = backendStatusError
 		rep := jsonReport{Version: proverVersion(), Input: input, Diagnostics: []jsonDiagnostic{{File: input, Kind: "fault", Message: err.Error()}}}
 		vr.applyToJSONReport(&rep)
@@ -746,6 +750,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 	}
 
 	vr := newVerdictRecord(t, funcFilterFlag, opts.safety, opts.gate, opts.excerpt)
+	vr.withEmittedViper(t, vpr)
 	if !opts.verify && !opts.vacuity {
 		rep := buildJSONReport(input, target, vpr, t, paths, opts.strictAI, autoFold)
 		vr.applyToJSONReport(&rep)
@@ -862,6 +867,9 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 			vr.Backend = backendStatusFailed
 		}
 		if !opts.structured {
+			if gl := vr.gradeLine(); gl != "" {
+				fmt.Println(gl)
+			}
 			if line := vr.textLine(); line != "" {
 				fmt.Println(line)
 			}

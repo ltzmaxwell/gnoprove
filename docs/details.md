@@ -17,6 +17,7 @@ The short overview is in [README.md](../README.md).
 - [docs/language.md](language.md) — generated clause, module, and refusal reference
 - [docs/design.md](design.md) — translation pipeline, Viper encoding, and soundness rules
 - [docs/trust.md](trust.md) — written trust statement (TCB, assumptions, output lines, and pinning tests)
+- [docs/vm-core.md](vm-core.md) — GnoVM core subset rules and graded verdicts (`proved` vs `conditional`)
 - [docs/stability.md](stability.md) — core vs experimental CLI flags and verdict rules
 - [docs/benchmarks.md](benchmarks.md) — speed and container peak-RAM baseline on standard `ubuntu-24.04` CI runners
 - [SECURITY.md](../SECURITY.md) — reporting wrong proofs, advisories, version bumps, and void certificates

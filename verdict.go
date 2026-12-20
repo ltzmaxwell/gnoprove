@@ -170,15 +170,18 @@ type verdictRecord struct {
 	Backend          backendStatus `json:"backend_status"`
 
 	// Premise & coverage accounting shared with certificates and JSON output.
-	AssumedCount    int      `json:"assumed_count,omitempty"`
-	Premises        []string `json:"premises,omitempty"`
-	PremisesTested  []string `json:"premises_tested,omitempty"`
-	PremisesLean    []string `json:"premises_lean,omitempty"`
-	ReentrancyCount int      `json:"reentrancy_count,omitempty"`
-	ReadsCount      int      `json:"reads_count,omitempty"`
-	CallbacksCount  int      `json:"callbacks_count,omitempty"`
-	RefusedCount    int      `json:"refused_count,omitempty"`
-	Measures        []string `json:"measures,omitempty"`
+	AssumedCount       int      `json:"assumed_count,omitempty"`
+	Premises           []string `json:"premises,omitempty"`
+	PremisesTested     []string `json:"premises_tested,omitempty"`
+	PremisesLean       []string `json:"premises_lean,omitempty"`
+	ReentrancyCount    int      `json:"reentrancy_count,omitempty"`
+	WritesThroughCount int      `json:"writes_through_count,omitempty"`
+	ReadsCount         int      `json:"reads_count,omitempty"`
+	CallbacksCount     int      `json:"callbacks_count,omitempty"`
+	RefusedCount       int      `json:"refused_count,omitempty"`
+	Measures           []string `json:"measures,omitempty"`
+	UsesFloats         bool     `json:"uses_floats,omitempty"`
+	UsesBits           bool     `json:"uses_bits,omitempty"`
 }
 
 // newVerdictRecord initializes a verdictRecord from a completed translation
@@ -247,28 +250,31 @@ func verdictRecordFromCert(c *cert, verified bool) verdictRecord {
 		scope = "filtered: -safety"
 	}
 	return verdictRecord{
-		FunctionsSeen:    total,
-		FunctionsChecked: len(r.Proved),
-		FunctionsDropped: len(r.NotCovered),
-		Filter:           scope,
-		SafetyOnly:       safety,
-		Excerpt:          excerpt,
-		Experimental:     isExperimentalRun(),
-		PkgPath:          c.Package.Path,
-		ProbesRun:        true,
-		ContractsProbe:   probeOutcome(r.Vacuity.Contracts),
-		BodiesProbe:      probeOutcome(r.Vacuity.Bodies),
-		VacuousNames:     append([]string{}, r.Vacuity.Vacuous...),
-		Backend:          be,
-		AssumedCount:     len(r.Assumed),
-		Premises:         append([]string{}, r.Premises...),
-		PremisesTested:   append([]string{}, r.PremisesTested...),
-		PremisesLean:     append([]string{}, r.PremisesLean...),
-		ReentrancyCount:  len(r.Reentrancy),
-		ReadsCount:       len(r.Reads),
-		CallbacksCount:   len(r.Callbacks),
-		RefusedCount:     len(r.Refused),
-		Measures:         append([]string{}, r.Measures...),
+		FunctionsSeen:      total,
+		FunctionsChecked:   len(r.Proved),
+		FunctionsDropped:   len(r.NotCovered),
+		Filter:             scope,
+		SafetyOnly:         safety,
+		Excerpt:            excerpt,
+		Experimental:       isExperimentalRun(),
+		PkgPath:            c.Package.Path,
+		ProbesRun:          true,
+		ContractsProbe:     probeOutcome(r.Vacuity.Contracts),
+		BodiesProbe:        probeOutcome(r.Vacuity.Bodies),
+		VacuousNames:       append([]string{}, r.Vacuity.Vacuous...),
+		Backend:            be,
+		AssumedCount:       len(r.Assumed),
+		Premises:           append([]string{}, r.Premises...),
+		PremisesTested:     append([]string{}, r.PremisesTested...),
+		PremisesLean:       append([]string{}, r.PremisesLean...),
+		ReentrancyCount:    len(r.Reentrancy),
+		WritesThroughCount: len(r.WritesThrough),
+		ReadsCount:         len(r.Reads),
+		CallbacksCount:     len(r.Callbacks),
+		RefusedCount:       len(r.Refused),
+		Measures:           append([]string{}, r.Measures...),
+		UsesFloats:         r.UsesFloats,
+		UsesBits:           r.UsesBits,
 	}
 }
 
@@ -406,6 +412,12 @@ func (v verdictRecord) certVerdict() (string, string) {
 	}
 
 	var costs []string
+	if v.UsesFloats {
+		costs = append(costs, "uninterpreted floating-point domain (Flt)")
+	}
+	if v.UsesBits {
+		costs = append(costs, "uninterpreted bitwise operations domain (Bits)")
+	}
 	if v.SafetyOnly {
 		costs = append(costs, "safety-only mode: author contracts were not checked")
 	}
@@ -414,6 +426,9 @@ func (v verdictRecord) certVerdict() (string, string) {
 	}
 	if n := len(v.Premises); n > 0 {
 		costs = append(costs, fmt.Sprintf("%d %s assumed that nothing checks", n, plural(n, "premise")))
+	}
+	if n := len(v.PremisesLean); n > 0 {
+		costs = append(costs, fmt.Sprintf("%d %s claimed in Lean, not re-checked by gnoprove", n, plural(n, "premise")))
 	}
 	if n := len(v.PremisesTested); n > 0 {
 		costs = append(costs, fmt.Sprintf("%d %s assumed and tested on the VM by an oracle (check-premises.sh)", n, plural(n, "premise")))
@@ -424,6 +439,9 @@ func (v verdictRecord) certVerdict() (string, string) {
 			word = "place where a dynamic call made the model forget state"
 		}
 		costs = append(costs, fmt.Sprintf("%d %s", n, word))
+	}
+	if n := v.WritesThroughCount; n > 0 {
+		costs = append(costs, fmt.Sprintf("%d inter-realm writes-through %s", n, plural(n, "assertion")))
 	}
 	if n := v.ReadsCount; n > 0 {
 		word := "reads assumed to be functions"
@@ -465,6 +483,9 @@ func (v verdictRecord) applyToJSONReport(rep *jsonReport) {
 	vr := v
 	rep.Record = &vr
 	rep.Verdict = v.jsonVerdict()
+	g, assumptions := v.grade()
+	rep.Grade = string(g)
+	rep.UncheckedAssumptions = assumptions
 	rep.Scope = v.Filter
 	rep.Covered = v.FunctionsChecked
 	rep.Dropped = v.FunctionsDropped

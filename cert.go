@@ -114,11 +114,15 @@ type certBackend struct {
 // certResult is the claim and, in every other field, its price. Verdict is
 // the weakest link, never the headline.
 type certResult struct {
-	Verdict    string   `json:"verdict"`
-	Summary    string   `json:"summary"`
-	Proved     []string `json:"proved"`
-	Assumed    []string `json:"assumed"`
-	NotCovered []string `json:"notCovered"`
+	Verdict              string   `json:"verdict"`
+	Grade                string   `json:"grade,omitempty"`
+	UncheckedAssumptions []string `json:"uncheckedAssumptions,omitempty"`
+	Summary              string   `json:"summary"`
+	UsesFloats           bool     `json:"usesFloats,omitempty"`
+	UsesBits             bool     `json:"usesBits,omitempty"`
+	Proved               []string `json:"proved"`
+	Assumed              []string `json:"assumed"`
+	NotCovered           []string `json:"notCovered"`
 	// Premises nothing checks; PremisesTested, those whose shipped clause
 	// an oracle (check-premises.sh) runs on the VM; PremisesLean, those
 	// listed in a -lean-manifest JSON (claimed in Lean, not re-checked by
@@ -263,6 +267,7 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 	r.Proved = gnoNamesOf(t, t.emitted)
 	r.Assumed = gnoNamesOf(t, t.assumed)
 	r.NotCovered = gnoNamesOf(t, t.notCovered)
+	r.UsesFloats, r.UsesBits = detectCoreDomains(vpr)
 	r.Premises, r.PremisesTested = splitPremises(t.premises, t.oracleChecked)
 	r.PremisesLean = append([]string{}, t.leanChecked...)
 	r.Reads = append([]string{}, t.reads...)
@@ -322,7 +327,12 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 		sort.Strings(c.Result.Vacuity.Vacuous)
 		c.Result.Vacuity.Contracts = "VACUOUS"
 	}
-	c.Result.Verdict, c.Result.Summary = verdictOf(c, verified)
+	vr := verdictRecordFromCert(c, verified)
+	c.Result.Verdict, c.Result.Summary = vr.certVerdict()
+	if g, assumptions := vr.grade(); g != gradeNone {
+		c.Result.Grade = string(g)
+		c.Result.UncheckedAssumptions = assumptions
+	}
 	return c
 }
 
@@ -1300,6 +1310,9 @@ func compareResults(want, got certResult, skip []string) []string {
 	var out []string
 	if want.Verdict != got.Verdict {
 		out = append(out, fmt.Sprintf("verdict: %s -> %s", want.Verdict, got.Verdict))
+	}
+	if want.Grade != "" && want.Grade != got.Grade {
+		out = append(out, fmt.Sprintf("grade: %s -> %s", want.Grade, got.Grade))
 	}
 	for _, f := range []struct {
 		name      string
