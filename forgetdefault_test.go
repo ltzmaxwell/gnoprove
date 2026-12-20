@@ -33,7 +33,7 @@ func Read() int {
 	}
 	if !strings.Contains(body[call:], "exhale acc(globals().glob_price, ") ||
 		!strings.Contains(body[call:], "opaque call: only private locals keep their facts") {
-		t.Errorf("price is kept across a call that may come back in:\n%s", body)
+		t.Errorf("the call through error skips the full forget; only the exported-reach one ran:\n%s", body)
 	}
 }
 

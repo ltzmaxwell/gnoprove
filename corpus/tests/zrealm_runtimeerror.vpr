@@ -284,6 +284,24 @@ field glob_saved: Ref
 
 field glob_saved2: Ref
 
+// A, declared in another package
+adt A_v {
+  A_v_mk(A_v_A: Seq[Int])
+}
+
+// B, declared in another package
+adt B_v {
+  B_v_mk(B_v_A: Ref, B_v_B: Seq[Int])
+}
+
+// S, declared in another package
+adt S_v {
+  S_v_mk(S_v_S: Seq[Int])
+}
+
+// A Gno map is a reference, so its contents sit in an object.
+field map_Str_Int: Map[Seq[Int], Int]
+
 // What a function value captured, and who may open it.
 predicate ClosureEnv(fval: Ref) {
   true
@@ -310,22 +328,55 @@ domain RealmClass {
   axiom frameIsUserDef { forall r: Ref :: frameIsUser(r) == (frameIsUserCall(r) || frameIsUserRun(r)) }
 }
 
+// A forget's held amounts, snapshotted per execution: the axiom makes
+// each one a non-negative permission, as a held one is.
+domain OpqP {
+  function opqP_opq_l9(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l9(sk, i) } opqP_opq_l9(sk, i) >= none }
+}
+
 // ---- declared outside this package ----
 // error_Error, declared in a sibling file: no contract, so it promises nothing
 method error_Error(a0: Ref)
   returns (r0: Seq[Int])
-
-method main(cur: Ref)
-  requires acc(globals().glob_saved, 1/2) && acc(globals().glob_saved2)
-  ensures acc(globals().glob_saved, 1/2) && acc(globals().glob_saved2)
-{
-  var top1: Int
-  var tmp1: Seq[Int]
-  inhale frameOf(cur) == top1
-  inhale frameRealmPath(cur) == Seq(103, 110, 111, 46, 108, 97, 110, 100, 47, 114, 47, 116, 101, 115, 116) // the crossing entry runs in its own realm
-  tmp1 := error_Error(globals().glob_saved)
-  globals().glob_saved2 := globals().glob_saved
-}
+// G, a package-level variable: any value of its type
+function glob_G(): Ref
+// a, a package-level variable: any value of its type
+function glob_a(): Ref
+// *A, declared outside this file: its heap fields
+field A_A: Seq[Int]
+// a2, a package-level variable: any value of its type
+function glob_a2(): Ref
+// b, a package-level variable: any value of its type
+function glob_b(): Seq[Ref]
+  ensures |result| == 2
+// *B, declared outside this file: its heap fields
+field B_A: Ref
+field B_B: Seq[Int]
+// bs, a package-level variable: any value of its type
+function glob_bs(): Ref
+// i, a package-level variable: any value of its type
+function glob_i(): Ref
+// m, a package-level variable: any value of its type
+function glob_m(): Ref
+// node, a package-level variable: any value of its type
+function glob_node(): Ref
+// ref, a package-level variable: any value of its type
+function glob_ref(): Ref
+// root, a package-level variable: any value of its type
+function glob_root(): Ref
+// s, a package-level variable: any value of its type
+function glob_s(): Ref
+// *S, declared outside this file: its heap fields
+field S_S: Seq[Int]
+// tree, a package-level variable: any value of its type
+function glob_tree(): Ref
+// a call through a package-level slot may re-enter: whatever an
+// exported function can reach is forgotten after it
+method slot_reentry()
 
 // init: not translated, so it promises nothing
 method init(top: Int)
+
+// main: not translated, so it promises nothing
+method main(cur: Ref)
