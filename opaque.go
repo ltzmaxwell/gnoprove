@@ -1388,7 +1388,7 @@ func (t *translator) isPrimitiveUfmtCall(callee string, call *gnolang.CallExpr) 
 
 func (t *translator) opaqueCall(callee string) bool {
 	if t.noContract[callee] || t.sibling[callee] || t.assumedSib[callee] || strings.HasPrefix(callee, "fnvalue_") ||
-		t.localIface[callee] {
+		t.localIface[callee] || t.dynamic[callee] {
 		return true
 	}
 	_, own := t.opaqueSet[callee]
@@ -1443,7 +1443,7 @@ func (t *translator) opaqueForgetExtra(span gnolang.Span, callee string, pre []s
 	seen := map[string]bool{}
 	add := func(ls ...string) {
 		for _, l := range ls {
-			if l == "" {
+			if l == "" || t.globalCellRef(l) {
 				continue
 			}
 			// A reach built twice carries different bound-variable names; it is

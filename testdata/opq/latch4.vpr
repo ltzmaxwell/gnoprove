@@ -323,11 +323,9 @@ method Payout() returns (res0: Int)
   var held0: Perm
   var held1: Perm
   var held2: Perm
-  var held3: Perm
   var v: Int
+  var held3: Perm
   var held4: Perm
-  var held5: Perm
-  var held6: Perm
   assert globals().glob_busy // noreentry latch must be held across dynamic call
   lib_KeepI(globals().glob_total)
   slot_reentry()
@@ -337,12 +335,9 @@ method Payout() returns (res0: Int)
   held1 := perm(globals().glob_busy)
   exhale acc(globals().glob_busy, held1) // opaque call: only private locals keep their facts
   inhale acc(globals().glob_busy, held1)
-  held2 := perm(globals().glob_total)
-  exhale acc(globals().glob_total, held2) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_total, held2)
-  held3 := perm(globals().glob_total.ptr_Int)
-  exhale acc(globals().glob_total.ptr_Int, held3) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_total.ptr_Int, held3)
+  held2 := perm(globals().glob_total.ptr_Int)
+  exhale acc(globals().glob_total.ptr_Int, held2) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_total.ptr_Int, held2)
   label opq_w1
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
@@ -352,15 +347,12 @@ method Payout() returns (res0: Int)
   assert globals().glob_busy // noreentry latch must be held across dynamic call
   lib_Fire()
   slot_reentry()
-  held4 := perm(globals().glob_busy)
-  exhale acc(globals().glob_busy, held4) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_busy, held4)
-  held5 := perm(globals().glob_total)
-  exhale acc(globals().glob_total, held5) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_total, held5)
-  held6 := perm(globals().glob_total.ptr_Int)
-  exhale acc(globals().glob_total.ptr_Int, held6) // opaque call: only private locals keep their facts
-  inhale acc(globals().glob_total.ptr_Int, held6)
+  held3 := perm(globals().glob_busy)
+  exhale acc(globals().glob_busy, held3) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_busy, held3)
+  held4 := perm(globals().glob_total.ptr_Int)
+  exhale acc(globals().glob_total.ptr_Int, held4) // opaque call: only private locals keep their facts
+  inhale acc(globals().glob_total.ptr_Int, held4)
   label opq_w2
   exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
   inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w2](perm(ClosureEnv(opq_q0))))
