@@ -280,7 +280,7 @@ func verdictRecordFromCert(c *cert, verified bool) verdictRecord {
 		Measures:             append([]string{}, r.Measures...),
 		UsesFloats:           r.UsesFloats,
 		UsesBits:             r.UsesBits,
-		ViperScanned:         true,
+		ViperScanned:         r.ViperScanned,
 	}
 }
 

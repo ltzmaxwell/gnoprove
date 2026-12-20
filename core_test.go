@@ -81,6 +81,19 @@ domain Flt { function fAdd(a: Flt, b: Flt): Flt } field f: Flt
 			t.Errorf("trailing code after domain closing brace missed: flt=%v bits=%v", flt, bits)
 		}
 	})
+
+	t.Run("block_comment_and_post_prelude_domain_caught", func(t *testing.T) {
+		vpr := `method User() {}
+domain Bits {
+  /* } */
+  axiom a { forall x: Int :: bAnd(x, 1) >= 0 }
+}
+`
+		_, bits := detectCoreDomains(vpr)
+		if !bits {
+			t.Errorf("post-prelude domain Bits with block comment was skipped")
+		}
+	})
 }
 
 func TestGradedVerdicts(t *testing.T) {
@@ -299,11 +312,32 @@ func TestGradedVerdicts(t *testing.T) {
 		if !strings.Contains(joinedF, "usesFloats: false -> true") || !strings.Contains(joinedF, "usesBits: false -> true") {
 			t.Errorf("tampered usesFloats/usesBits not caught: %v", diffsF)
 		}
-		// Pre-grade certificate (want.Grade == "" and nil assumptions, no domain drift) still rechecks cleanly.
-		legacy := certResult{Verdict: verdictProved}
-		fresh := certResult{Verdict: verdictProved, Grade: "proved"}
-		if diffs := compareResults(legacy, fresh, nil); len(diffs) != 0 {
-			t.Errorf("pre-grade cert failed recheck: %v", diffs)
+		// Omitting grade, uncheckedAssumptions, or viperScanned from a cert must ALWAYS fail recheck.
+		omitted := certResult{Verdict: verdictPartial}
+		fresh := certResult{
+			Verdict:              verdictPartial,
+			Grade:                "conditional",
+			UncheckedAssumptions: []string{"1 nopanic stub premise"},
+			ViperScanned:         true,
+		}
+		diffsO := compareResults(omitted, fresh, nil)
+		joinedO := strings.Join(diffsO, "\n")
+		if !strings.Contains(joinedO, "grade:  -> conditional") ||
+			!strings.Contains(joinedO, "uncheckedAssumptions") ||
+			!strings.Contains(joinedO, "viperScanned: false -> true") {
+			t.Errorf("omitted cert grade/assumptions/viperScanned not caught: %v", diffsO)
+		}
+		// verdictRecordFromCert must NOT hard-code ViperScanned=true when cert lacks it.
+		unscannedCert := &cert{
+			Result: certResult{
+				Verdict: verdictProved,
+				Proved:  []string{"Inc"},
+				Vacuity: certVacuity{Contracts: "PASS", Bodies: "PASS"},
+			},
+		}
+		g, assumptions := verdictRecordFromCert(unscannedCert, true).grade()
+		if g != gradeConditional || len(assumptions) == 0 || !strings.Contains(assumptions[0], "not scanned") {
+			t.Errorf("verdictRecordFromCert without ViperScanned did not fail closed: grade=%q assumptions=%v", g, assumptions)
 		}
 	})
 

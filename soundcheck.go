@@ -102,7 +102,7 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 	}
 
 	for _, mb := range methods {
-		if strings.HasPrefix(mb.name, "__vprobe_") || (strings.HasPrefix(mb.name, "fit_") && t.gnoNames[mb.name] == "") {
+		if (strings.HasPrefix(mb.name, "__vprobe_") || strings.HasPrefix(mb.name, "fit_")) && t.gnoNames[mb.name] == "" {
 			continue
 		}
 		// Rule 2 (global scan over tagged forget exhales, in addition to the
@@ -159,16 +159,17 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 
 			// Rule 3: every mutable global held by this method's requires must
 			// be unconditionally forgotten (full held share) in this call's window.
-			if len(needGlobals) == 0 || isInitMethodName(mb.name) {
+			if len(needGlobals) == 0 || isInitMethodName(mb.name, t.gnoNames[mb.name]) {
 				continue
 			}
 			// An upheld noreentry latch asserted right before this call blocks
-			// re-entry for the latch's guarded globals (checked via actual assert
-			// statement, not a comment, and not applicable to same-package fnvalue_
-			// calls which can still run closures without re-entering the realm).
+			// re-entry for the latch's guarded globals (checked via exact assert
+			// statements immediately preceding the call, and not applicable to
+			// same-package fnvalue_ calls which can still run closures).
 			if !strings.HasPrefix(callee, "fnvalue_") && hasLatchAssertBefore(mb.bodyLines, i, latchGlobals) {
 				continue
 			}
+			heldVars := collectHeldPermVars(window)
 			for _, g := range needGlobals {
 				if t.globals[g] == "" || latched[g] {
 					continue
@@ -179,9 +180,9 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 				if !headerMentionsLoc(mb.header, loc) {
 					continue
 				}
-				// Objects trees must be forgotten via havoc_<ident(g)> or whole loc.
+				// Objects trees must be forgotten via havoc_<ident(g)> / havoc_<ident(g)>_own or whole loc.
 				if t.tinv.objTrees[g] != nil {
-					if windowForgetsTree(window, g, loc) {
+					if windowForgetsTree(window, g, loc, heldVars) {
 						continue
 					}
 					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting objects-tree global %s (%s)",
@@ -191,7 +192,7 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 				// Addressed global cell: must forget loc.<cell>, NOT loc.
 				if cell := t.globalCell[g]; cell != "" {
 					want := loc + "." + cell
-					if windowExhalesFullLoc(window, want) {
+					if windowExhalesFullLoc(window, want, heldVars) {
 						continue
 					}
 					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting addressed global %s's cell (%s)",
@@ -201,7 +202,7 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 				// Struct-value global held as individual fields: every field
 				// must be forgotten (or whole loc).
 				if sf := t.globalStructFields(g, ""); len(sf) > 0 {
-					if windowExhalesFullLoc(window, loc) || windowExhalesAllStructFields(window, sf) {
+					if windowExhalesFullLoc(window, loc, heldVars) || windowExhalesAllStructFields(window, sf, heldVars) {
 						continue
 					}
 					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting struct global %s (%s)",
@@ -210,7 +211,7 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 				}
 				// Regular mutable global (including pointer globals var P *T):
 				// must unconditionally exhale full held permission on loc itself.
-				if windowExhalesFullLoc(window, loc) {
+				if windowExhalesFullLoc(window, loc, heldVars) {
 					continue
 				}
 				addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting mutable global %s (%s)",
@@ -229,11 +230,15 @@ type viperMethodBody struct {
 	bodyLines []string
 }
 
-// isInitMethodName reports whether name is a Viper init method (`init` or
-// `init_<digits>`), never matching user functions like `init_cache`.
-func isInitMethodName(name string) bool {
+// isInitMethodName reports whether name is a Viper package-init method (`init`
+// or synthetic `init_<digits>` whose Gno name is "init" or unset), never
+// matching user functions like `init_cache` or `func init_1()`.
+func isInitMethodName(name, gnoName string) bool {
 	if name == "init" {
 		return true
+	}
+	if gnoName != "" && gnoName != "init" {
+		return false
 	}
 	rest, ok := strings.CutPrefix(name, "init_")
 	if !ok || rest == "" {
@@ -429,8 +434,11 @@ func callForgetWindow(lines []string, start int) []string {
 		code := stripViperComment(lines[i])
 		trimmed := strings.TrimSpace(code)
 
-		// At depth 0, stop before the next non-forget call statement.
+		// At depth 0, stop before the next non-forget call statement or control-flow jump/label.
 		if depth == 0 {
+			if strings.HasPrefix(trimmed, "goto ") || strings.HasPrefix(trimmed, "label ") {
+				return out
+			}
 			if c := callStmtTarget(lines[i]); c != "" && c != slotReentry && !strings.HasPrefix(c, "havoc_") {
 				return out
 			}
@@ -509,16 +517,47 @@ func exhalesAnyExactLoc(line, loc string) bool {
 	}
 }
 
+// collectHeldPermVars maps each local Perm variable assigned `v := perm(<loc>)`
+// at depth 0 inside window to its exact `<loc>`, invalidating the binding if v
+// is subsequently overwritten with anything else.
+func collectHeldPermVars(window []string) map[string]string {
+	held := map[string]string{}
+	for _, line := range window {
+		code := strings.TrimSpace(stripViperComment(line))
+		lhs, rhs, ok := strings.Cut(code, ":=")
+		if !ok {
+			continue
+		}
+		v := strings.TrimSpace(lhs)
+		if v == "" || strings.ContainsAny(v, " \t,()") {
+			continue
+		}
+		rhs = strings.TrimSpace(rhs)
+		if inner, ok := strings.CutPrefix(rhs, "perm("); ok && strings.HasSuffix(inner, ")") {
+			loc := strings.TrimSpace(inner[:len(inner)-1])
+			if loc != "" {
+				held[v] = loc
+				continue
+			}
+		}
+		delete(held, v)
+	}
+	return held
+}
+
 // exhalesFullExactLoc reports whether line unconditionally exhales the full
-// held permission on exact location loc (`exhale acc(loc)`, `exhale acc(loc, write)`,
-// or `exhale acc(loc, heldN)` / `perm(loc)`). Rejects conditional exhales (`==>`)
-// and literal partial shares (`1/2`, `1/4`, `wildcard`, `none`).
-func exhalesFullExactLoc(line, loc string) bool {
+// held permission on exact location loc. Uses a strict allowlist:
+//   - `exhale acc(loc)`
+//   - `exhale acc(loc, write)` or `exhale acc(loc, 1/1)`
+//   - `exhale acc(loc, perm(loc))`
+//   - `exhale acc(loc, v)` where v was bound unconditionally to `perm(loc)` in window
+// Rejects any conditional exhale (`==>` or `?`) and any other permission term.
+func exhalesFullExactLoc(line, loc string, heldVars map[string]string) bool {
 	code := strings.TrimSpace(stripViperComment(line))
 	if !strings.HasPrefix(code, "exhale ") {
 		return false
 	}
-	if strings.Contains(code, "==>") {
+	if strings.Contains(code, "==>") || strings.Contains(code, "?") {
 		return false
 	}
 	needle := "acc(" + loc
@@ -548,32 +587,21 @@ func exhalesFullExactLoc(line, loc string) bool {
 				continue
 			}
 			permExpr := strings.TrimSpace(rest[1:])
-			if isPartialLiteralPerm(permExpr) {
-				return false
+			if permExpr == "write" || permExpr == "1/1" || permExpr == "perm("+loc+")" {
+				return true
 			}
-			return permExpr != ""
+			if heldVars != nil && heldVars[permExpr] == loc {
+				return true
+			}
+			return false
 		}
 		idx = after
 	}
 }
 
-// isPartialLiteralPerm rejects constant fractional/read-only permission
-// expressions that leave permission behind and fail to forget the value.
-func isPartialLiteralPerm(permExpr string) bool {
-	p := strings.TrimSpace(permExpr)
-	if p == "none" || p == "wildcard" {
-		return true
-	}
-	// Fractions like 1/2, 1/4, 3/4 (anything with '/' that isn't a held variable).
-	if strings.Contains(p, "/") {
-		return true
-	}
-	return false
-}
-
-func windowExhalesFullLoc(window []string, loc string) bool {
+func windowExhalesFullLoc(window []string, loc string, heldVars map[string]string) bool {
 	for _, line := range window {
-		if exhalesFullExactLoc(line, loc) {
+		if exhalesFullExactLoc(line, loc, heldVars) {
 			return true
 		}
 	}
@@ -581,17 +609,21 @@ func windowExhalesFullLoc(window []string, loc string) bool {
 }
 
 // windowExhalesAllStructFields requires every field permission term emitted by
-// t.globalStructFields(g, "") to be unconditionally forgotten in window.
-func windowExhalesAllStructFields(window []string, fieldTerms []string) bool {
+// t.globalStructFields(g, "") to parse as `acc(<loc>...)` and be unconditionally
+// forgotten in window. Fails closed if any term does not parse as `acc(...)`.
+func windowExhalesAllStructFields(window []string, fieldTerms []string, heldVars map[string]string) bool {
+	if len(fieldTerms) == 0 {
+		return false
+	}
 	var locs []string
 	for _, term := range fieldTerms {
 		s := strings.TrimSpace(term)
 		if !strings.HasPrefix(s, "acc(") {
-			continue
+			return false
 		}
 		end, ok := closeParenOK(s, len("acc("))
 		if !ok || end <= len("acc(") {
-			continue
+			return false
 		}
 		inner := s[len("acc(") : end-1]
 		depth := 0
@@ -616,15 +648,13 @@ func windowExhalesAllStructFields(window []string, fieldTerms []string) bool {
 			loc = inner[:comma]
 		}
 		loc = strings.TrimSpace(loc)
-		if loc != "" {
-			locs = append(locs, loc)
+		if loc == "" {
+			return false
 		}
-	}
-	if len(locs) == 0 {
-		return false
+		locs = append(locs, loc)
 	}
 	for _, fl := range locs {
-		if !windowExhalesFullLoc(window, fl) {
+		if !windowExhalesFullLoc(window, fl, heldVars) {
 			return false
 		}
 	}
@@ -633,44 +663,45 @@ func windowExhalesAllStructFields(window []string, fieldTerms []string) bool {
 
 // windowForgetsTree requires either an unconditional full exhale of loc or an
 // exact call to g's own objects-tree havoc stub (`havoc_<ident(g)>` or
-// `havoc_<ident(g)>_*`).
-func windowForgetsTree(window []string, g, loc string) bool {
+// `havoc_<ident(g)>_own`, never an unrelated `havoc_<ident(g)>_other`).
+func windowForgetsTree(window []string, g, loc string, heldVars map[string]string) bool {
 	want := "havoc_" + ident(g)
+	wantOwn := want + "_own"
 	for _, line := range window {
-		if exhalesFullExactLoc(line, loc) {
+		if exhalesFullExactLoc(line, loc, heldVars) {
 			return true
 		}
-		if c := callStmtTarget(line); c == want || strings.HasPrefix(c, want+"_") {
+		if c := callStmtTarget(line); c == want || c == wantOwn {
 			return true
 		}
 	}
 	return false
 }
 
-// hasLatchAssertBefore checks for an actual `assert globals().glob_<latch>`
-// statement (not a comment) immediately preceding the call, stopping at any
-// brace (`{` or `}`, including `} else {`) or previous call statement.
+// hasLatchAssertBefore requires an exact `assert globals().glob_<latch>`
+// statement for EVERY latch global in latchGlobals immediately preceding the
+// call (stopping at any non-assert statement so a latch write between the
+// assert and the call invalidates it).
 func hasLatchAssertBefore(lines []string, callIdx int, latchGlobals []string) bool {
 	if len(latchGlobals) == 0 {
 		return false
 	}
-	wantAsserts := make([]string, 0, len(latchGlobals))
+	wantExact := make(map[string]bool, len(latchGlobals))
 	for _, g := range latchGlobals {
-		wantAsserts = append(wantAsserts, "assert "+globalLoc(g))
+		wantExact["assert "+globalLoc(g)] = true
 	}
+	seen := map[string]bool{}
 	for i := callIdx - 1; i >= 0 && i >= callIdx-10; i-- {
 		code := strings.TrimSpace(stripViperComment(lines[i]))
 		if code == "" {
 			continue
 		}
-		if strings.ContainsAny(code, "{}") || callStmtTarget(lines[i]) != "" {
+		if !strings.HasPrefix(code, "assert ") {
 			break
 		}
-		for _, want := range wantAsserts {
-			if code == want || strings.HasPrefix(code, want+" ") || strings.HasPrefix(code, want+")") {
-				return true
-			}
+		if wantExact[code] {
+			seen[code] = true
 		}
 	}
-	return false
+	return len(seen) == len(wantExact)
 }

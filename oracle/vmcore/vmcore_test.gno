@@ -109,6 +109,22 @@ func TestVMCoreStringsUTF8(t *testing.T) {
 	if badCount != 1 {
 		t.Errorf("range over invalid UTF-8 iterations = %d, want 1", badCount)
 	}
+	// Truncated multi-byte UTF-8 sequence ("\xe2\x82"): len == 2, range yields
+	// two U+FFFD runes advancing 1 byte each (indices 0 and 1).
+	trunc := "\xe2\x82"
+	if len(trunc) != 2 {
+		t.Errorf("len(truncated UTF-8) = %d, want 2", len(trunc))
+	}
+	var gotIdx []int
+	for i, r := range trunc {
+		if r != '\uFFFD' {
+			t.Errorf("range over truncated UTF-8 at %d: got %x, want fffd", i, r)
+		}
+		gotIdx = append(gotIdx, i)
+	}
+	if len(gotIdx) != 2 || gotIdx[0] != 0 || gotIdx[1] != 1 {
+		t.Errorf("range over truncated UTF-8 indices = %v, want [0 1]", gotIdx)
+	}
 }
 
 // Written GnoVM rule (docs/vm-core.md): fixed-size arrays copy and detach on

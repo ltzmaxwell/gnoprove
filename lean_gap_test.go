@@ -387,6 +387,10 @@ func TestCrossRealmOutsideCallOnRealGnoVM(t *testing.T) {
 
 type Box struct{ N int }
 
+func (b *Box) Set(n int) {
+	b.N = n
+}
+
 var (
 	hidden  = 100
 	Public  = 100
@@ -462,6 +466,28 @@ func ArmHanded(cur realm) {
 		}
 	})
 }
+
+// ArmMethodHandedWrite mutates the handed-out *ours.Box via its non-crossing
+// method b.Set(42) directly from peer's code (GnoVM borrow rule: methods on a
+// foreign object may mutate it even without crossing back into ours).
+func ArmMethodHandedWrite(cur realm) {
+	ours.SetHook(cross(cur), func(cur realm, b *ours.Box, _ func(int)) {
+		if b != nil {
+			b.Set(42)
+		}
+	})
+}
+
+// ArmDirectHandedWrite attempts to directly assign b.N = 42 on a handed-out
+// *ours.Box in peer's own code (without a method or crossing function); GnoVM
+// aborts with a readonly-tainted-object panic.
+func ArmDirectHandedWrite(cur realm) {
+	ours.SetHook(cross(cur), func(cur realm, b *ours.Box, _ func(int)) {
+		if b != nil {
+			b.N = 42
+		}
+	})
+}
 `)
 
 	// Realm 3: peerbad attempts to directly mutate ours.Public without crossing
@@ -504,11 +530,30 @@ func main(cur realm) {
 	peer.ArmHanded(cross(cur))
 	hb := ours.RunHanded(cross(cur))
 
-	println("keeps", bn, hid, "exported", pub, "closure", wr, "handed", hb)
+	peer.ArmMethodHandedWrite(cross(cur))
+	mhb := ours.RunHanded(cross(cur))
+
+	println("keeps", bn, hid, "exported", pub, "closure", wr, "handed", hb, "handedmethod", mhb)
 }
 
 // Output:
-// keeps 100 100 exported 7 closure 7 handed 7
+// keeps 100 100 exported 7 closure 7 handed 7 handedmethod 42
+`)
+	write("run/z_direct_handed_panic_filetest.gno", `// PKGPATH: gno.land/r/test/run/directhanded
+package directhanded
+
+import (
+	"gno.land/r/test/ours"
+	"gno.land/r/test/peer"
+)
+
+func main(cur realm) {
+	peer.ArmDirectHandedWrite(cross(cur))
+	_ = ours.RunHanded(cross(cur))
+}
+
+// Error:
+// cannot directly modify readonly tainted object (use a method or crossing function): b<VPBlock(2,1)>.N
 `)
 
 	cmd := exec.Command(bin, "test", ".")

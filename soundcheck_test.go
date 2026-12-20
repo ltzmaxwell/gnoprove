@@ -336,6 +336,115 @@ method init_cache(h: Ref, c: Bool)
 			t.Errorf("M2: latch assert in prior if-branch leaked across '} else {': %v", faults)
 		}
 	})
+
+	// Round-2 audit hardening: H3 prefix collision, M1 perm allowlist, M2 exact
+	// latch + write invalidation + multi-latch, H2 non-acc fail-closed, goto,
+	// and user function named init_1.
+	t.Run("r2_h3_prefix_m1_allowlist_m2_latch_h2_nonacc_goto_init1", func(t *testing.T) {
+		// H3: havoc_foo_bar() must NOT satisfy tree global foo.
+		trTree := &translator{
+			dynamic:    map[string]bool{"Hook_Ping": true},
+			globals:    map[string]string{"foo": "Ref"},
+			globalNeed: map[string][]string{"F": {"foo"}},
+			tinv:       treeInvState{objTrees: map[string]*objModel{"foo": {}}},
+		}
+		badTreePrefix := `
+method Hook_Ping(h: Ref)
+method havoc_foo_bar()
+method slot_reentry()
+method F(h: Ref)
+  requires acc(globals().glob_foo)
+{
+  Hook_Ping(h)
+  havoc_foo_bar()
+  slot_reentry()
+}
+`
+		if faults := checkEmittedSoundness(badTreePrefix, trTree); len(faults) == 0 {
+			t.Errorf("H3: havoc_foo_bar() erroneously satisfied objects tree global foo")
+		}
+
+		// M1: ternary exhale, ternary perm, (none), and unbound local perm must ALL fail.
+		trBasic := &translator{
+			dynamic:    map[string]bool{"Hook_Ping": true},
+			globals:    map[string]string{"x": "Int"},
+			globalNeed: map[string][]string{"F": {"x"}},
+		}
+		for name, exhaleStmt := range map[string]string{
+			"ternary_outer": "exhale c ? acc(globals().glob_x) : true",
+			"ternary_perm":  "exhale acc(globals().glob_x, c ? write : none)",
+			"paren_none":    "exhale acc(globals().glob_x, (none))",
+			"unbound_local": "exhale acc(globals().glob_x, p)",
+		} {
+			vpr := "\nmethod Hook_Ping(h: Ref)\nmethod slot_reentry()\nmethod F(h: Ref, c: Bool, p: Perm)\n  requires acc(globals().glob_x)\n{\n  Hook_Ping(h)\n  " + exhaleStmt + "\n  slot_reentry()\n}\n"
+			if faults := checkEmittedSoundness(vpr, trBasic); len(faults) == 0 {
+				t.Errorf("M1 (%s): %q erroneously accepted as full exhale", name, exhaleStmt)
+			}
+		}
+
+		// M2: assert G.busy == false, intervening write G.busy := false, and missing 2nd latch.
+		trLatch := &translator{
+			dynamic:        map[string]bool{"Hook_Ping": true},
+			globals:        map[string]string{"x": "Int", "busy1": "Bool", "busy2": "Bool"},
+			globalNeed:     map[string][]string{"F": {"x", "busy1", "busy2"}},
+			reentrantHavoc: map[string][]string{latchKey("F"): {"busy1", "busy2"}},
+		}
+		for name, preCall := range map[string]string{
+			"eq_false":    "assert globals().glob_busy1 == false\n  assert globals().glob_busy2",
+			"intervening": "assert globals().glob_busy1\n  assert globals().glob_busy2\n  globals().glob_busy1 := false",
+			"only_one":    "assert globals().glob_busy1",
+		} {
+			vpr := "\nmethod Hook_Ping(h: Ref)\nmethod slot_reentry()\nmethod F(h: Ref)\n  requires acc(globals().glob_x) && acc(globals().glob_busy1) && acc(globals().glob_busy2)\n{\n  " + preCall + "\n  Hook_Ping(h)\n  slot_reentry()\n}\n"
+			if faults := checkEmittedSoundness(vpr, trLatch); len(faults) == 0 {
+				t.Errorf("M2 (%s): invalid latch sequence erroneously bypassed forget check", name)
+			}
+		}
+
+		// H2: non-acc term in globalStructFields must fail closed.
+		win := []string{"  exhale acc(globals().glob_s.S_A)"}
+		if windowExhalesAllStructFields(win, []string{"acc(globals().glob_s.S_A)", "Inner(globals().glob_s.S_B)"}, nil) {
+			t.Errorf("H2: non-acc term in fieldTerms silently succeeded")
+		}
+
+		// Low: goto between dynamic call and forget must fail.
+		gotoVpr := `
+method Hook_Ping(h: Ref)
+method slot_reentry()
+method F(h: Ref)
+  requires acc(globals().glob_x)
+{
+  Hook_Ping(h)
+  goto skip
+  exhale acc(globals().glob_x)
+  slot_reentry()
+  label skip
+}
+`
+		if faults := checkEmittedSoundness(gotoVpr, trBasic); len(faults) == 0 {
+			t.Errorf("Low: goto before forget was not caught")
+		}
+
+		// Low: user Gno function named init_1 (present in gnoNames) must NOT be skipped.
+		trInit1 := &translator{
+			dynamic:    map[string]bool{"Hook_Ping": true},
+			globals:    map[string]string{"x": "Int"},
+			globalNeed: map[string][]string{"init_1": {"x"}},
+			gnoNames:   map[string]string{"init_1": "init_1"},
+		}
+		init1Vpr := `
+method Hook_Ping(h: Ref)
+method slot_reentry()
+method init_1(h: Ref)
+  requires acc(globals().glob_x)
+{
+  Hook_Ping(h)
+  slot_reentry()
+}
+`
+		if faults := checkEmittedSoundness(init1Vpr, trInit1); len(faults) == 0 {
+			t.Errorf("Low: user Gno function init_1 was erroneously skipped as package init")
+		}
+	})
 }
 
 // Every fixture that passes selfCheck must also pass checkEmittedSoundness.

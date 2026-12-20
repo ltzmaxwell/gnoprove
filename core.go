@@ -30,17 +30,20 @@ var (
 )
 
 // detectCoreDomains reports whether emitted code in vpr actually uses the
-// uninterpreted Flt (floating-point) or Bits (bitwise) domains. Only the
-// prelude's single declaration blocks for `domain GnoDyn`, `domain Flt`, and
-// `domain Bits` are skipped; any helper domain, method, function, predicate,
-// field, or ADT referencing Flt or Bits is scanned (including code on the same
-// line after a skipped domain's closing brace).
+// uninterpreted Flt (floating-point) or Bits (bitwise) domains. Multi-line and
+// line comments are stripped first. Only the prelude's single declaration
+// blocks for `domain GnoDyn`, `domain Flt`, and `domain Bits` appearing before
+// any user `method`, `predicate`, or `adt` declaration are skipped; every other
+// domain, method, function, predicate, field, or ADT referencing Flt or Bits
+// is scanned (including code on the same line after a skipped domain's `}`).
 func detectCoreDomains(vpr string) (usesFloats, usesBits bool) {
 	if vpr == "" {
 		return false, false
 	}
-	lines := strings.Split(vpr, "\n")
+	cleaned := stripViperComments(vpr)
+	lines := strings.Split(cleaned, "\n")
 	inSkippedDomain := false
+	pastPrelude := false
 	skipped := map[string]bool{}
 	depth := 0
 	scan := func(s string) {
@@ -51,14 +54,22 @@ func detectCoreDomains(vpr string) (usesFloats, usesBits bool) {
 			usesBits = true
 		}
 	}
-	for _, raw := range lines {
-		code := stripViperComment(raw)
+	for _, code := range lines {
 		trimmed := strings.TrimSpace(code)
 		if !inSkippedDomain {
-			if name := preludeCoreDomainName(trimmed); name != "" && !skipped[name] {
-				skipped[name] = true
-				inSkippedDomain = true
-				depth = 0
+			if (strings.HasPrefix(trimmed, "method ") &&
+				!strings.HasPrefix(trimmed, "method strLtTrans(") &&
+				!strings.HasPrefix(trimmed, "method strLtTotal(")) ||
+				strings.HasPrefix(trimmed, "predicate ") ||
+				strings.HasPrefix(trimmed, "adt ") {
+				pastPrelude = true
+			}
+			if !pastPrelude {
+				if name := preludeCoreDomainName(trimmed); name != "" && !skipped[name] {
+					skipped[name] = true
+					inSkippedDomain = true
+					depth = 0
+				}
 			}
 		}
 		if inSkippedDomain {

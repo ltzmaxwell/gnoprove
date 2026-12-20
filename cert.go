@@ -120,6 +120,7 @@ type certResult struct {
 	Summary              string   `json:"summary"`
 	UsesFloats           bool     `json:"usesFloats,omitempty"`
 	UsesBits             bool     `json:"usesBits,omitempty"`
+	ViperScanned         bool     `json:"viperScanned,omitempty"`
 	Proved               []string `json:"proved"`
 	Assumed              []string `json:"assumed"`
 	NotCovered           []string `json:"notCovered"`
@@ -268,6 +269,7 @@ func emitCert(engine, input, target, z3dir, pkgPath string, excerpt, safety bool
 	r.Assumed = gnoNamesOf(t, t.assumed)
 	r.NotCovered = gnoNamesOf(t, t.notCovered)
 	r.UsesFloats, r.UsesBits = detectCoreDomains(vpr)
+	r.ViperScanned = vpr != "" && t != nil
 	r.Premises, r.PremisesTested = splitPremises(t.premises, t.oracleChecked)
 	r.PremisesLean = append([]string{}, t.leanChecked...)
 	r.Reads = append([]string{}, t.reads...)
@@ -1317,7 +1319,10 @@ func compareResults(want, got certResult, skip []string) []string {
 	if want.UsesBits != got.UsesBits {
 		out = append(out, fmt.Sprintf("usesBits: %v -> %v", want.UsesBits, got.UsesBits))
 	}
-	if want.Grade != "" || want.UncheckedAssumptions != nil {
+	if !slices.Contains(skip, "grade") {
+		if want.ViperScanned != got.ViperScanned {
+			out = append(out, fmt.Sprintf("viperScanned: %v -> %v", want.ViperScanned, got.ViperScanned))
+		}
 		if want.Grade != got.Grade {
 			out = append(out, fmt.Sprintf("grade: %s -> %s", want.Grade, got.Grade))
 		}
