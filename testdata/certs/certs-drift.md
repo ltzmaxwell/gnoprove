@@ -18,6 +18,7 @@ grc20factory translation PARTIAL (10 proved) → TRANSLATION FAILED — current 
 grc20reg translation PARTIAL (8 proved) → TRANSLATION FAILED — current translator refuses an opaque call through a foreign object model *gno.land/p/nt/grc20/v0.Token (line 44); the cert predates that refusal.
 grc721-ledger translation PARTIAL (15 proved) → TRANSLATION FAILED — current translator refuses an opaque call inside a loop with a quantified invariant, and a contract that grants led.extensions more than whole; the cert predates both refusals.
 grc721-tellers translation PARTIAL (35 proved) → TRANSLATION FAILED — current translator refuses an opaque call inside a loop with a quantified invariant (line 350); the cert predates that refusal.
+grc721-ledger, grc721-tellers (2026-12-18, `554098c`): the corpus source also moved (frame clauses use same()), so -recheck now stops at SOURCE DIFFERS; run.sh asks the refusal of a fresh translation.
 names-namereg translation PARTIAL (12 proved) → TRANSLATION FAILED — current translator refuses an opaque call through reservedSet, a struct struct{} with no encoding (line 82); the cert predates that refusal.
 names-preregister verdict PARTIAL → FAILED — reentrancy now records the reach of init's realm re-entry and vacuity PASS/PASS → PASS/NOT-CHECKED.
 names-verifier verdict PARTIAL → FAILED — reentrancy now records what calls into gno.land/r/sys/users may reach; a proof that held under the old model no longer does.
