@@ -454,11 +454,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 				slots[li].update = fmt.Sprintf("%s%s := %s\n", indent, slots[li].target, tmp)
 			}
 		}
-		t.lendEnv(call, name, args, &pre, indent) // as emitCall: a function value may run a literal
-		t.invBefore(name, call, args, &pre, indent)
-		t.foreignWriteCall(call, args, &pre, indent)
-		t.ownVarStamp(call, &pre, indent)
-		t.npifCallAssert(call, name, args, &pre, indent)
+		t.beforeCall(call, name, args, &pre, indent)
 		writeAll(&b, pre)
 		fmt.Fprintf(&b, "%s%s := %s(%s)\n", indent,
 			strings.Join(targets, ", "), name, strings.Join(args, ", "))
@@ -467,11 +463,7 @@ func (t *translator) assign(x *gnolang.AssignStmt, indent string) string {
 		// believed, and left a closure to be reopened by the next call --
 		// in a sibling branch, where it was never folded.
 		var post []string
-		post = append(post, t.libStamps(call, targets, indent)...)
-		post = append(post, t.ownedAfterCall(name, targets, indent)...)
-		t.takeEnvBack(call, &post, indent)
-		t.havocAfter(name, call, &post, indent)
-		t.reopenClosures(&post, indent)
+		t.afterCall(call, name, targets, &post, indent)
 		writeAll(&b, post)
 		for _, s := range slots {
 			if s.update != "" {
