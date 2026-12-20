@@ -566,22 +566,22 @@ function strLit_2f2ec0474f1c4fe4(): Seq[Int]
 // A forget's held amounts, snapshotted per execution: the axiom makes
 // each one a non-negative permission, as a held one is.
 domain OpqP {
-  function opqP_opq_l16(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l16(sk, i) } opqP_opq_l16(sk, i) >= none }
-  function opqP_opq_l36(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l36(sk, i) } opqP_opq_l36(sk, i) >= none }
-  function opqP_opq_l49(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l49(sk, i) } opqP_opq_l49(sk, i) >= none }
-  function opqP_opq_l59(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l59(sk, i) } opqP_opq_l59(sk, i) >= none }
-  function opqP_opq_l72(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l72(sk, i) } opqP_opq_l72(sk, i) >= none }
-  function opqP_opq_l167(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l167(sk, i) } opqP_opq_l167(sk, i) >= none }
-  function opqP_opq_l180(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l180(sk, i) } opqP_opq_l180(sk, i) >= none }
-  function opqP_opq_l194(sk: Ref, i: Int): Perm
-  axiom { forall sk: Ref, i: Int :: { opqP_opq_l194(sk, i) } opqP_opq_l194(sk, i) >= none }
+  function opqP_opq_l17(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l17(sk, i) } opqP_opq_l17(sk, i) >= none }
+  function opqP_opq_l37(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l37(sk, i) } opqP_opq_l37(sk, i) >= none }
+  function opqP_opq_l50(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l50(sk, i) } opqP_opq_l50(sk, i) >= none }
+  function opqP_opq_l60(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l60(sk, i) } opqP_opq_l60(sk, i) >= none }
+  function opqP_opq_l73(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l73(sk, i) } opqP_opq_l73(sk, i) >= none }
+  function opqP_opq_l168(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l168(sk, i) } opqP_opq_l168(sk, i) >= none }
+  function opqP_opq_l181(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l181(sk, i) } opqP_opq_l181(sk, i) >= none }
+  function opqP_opq_l195(sk: Ref, i: Int): Perm
+  axiom { forall sk: Ref, i: Int :: { opqP_opq_l195(sk, i) } opqP_opq_l195(sk, i) >= none }
 }
 
 // ---- declared outside this package ----
@@ -621,80 +621,290 @@ method fnvalue_SeqInt_Int_r_Ref(fval: Ref, a0: Seq[Int], a1: Int)
 // sort_Strings, declared in package sort: no contract, so it promises nothing
 method sort_Strings(a0: Ref)
 
+method EncodeType(types: Ref, primary: Seq[Int]) returns (res0: Seq[Int], res1: Ref)
+  requires acc(types.map_Str_Ref, 1/2)
+  ensures res1 == null || res0 == Seq[Int]()
+  ensures res1 == null || ifaceRefEq(res1, glob_ErrNoSuchStruct()) || ifaceRefEq(res1, glob_ErrCircularType()) || ifaceRefEq(res1, glob_ErrEmptyFieldName()) || ifaceRefEq(res1, glob_ErrUnknownType())
+{
+  var opq_via: Bool
+  var tmp3: Ref
+  var ok: Bool
+  var deps: Ref
+  var err: Ref
+  var tmp30: Perm
+  var tmp31: Perm
+  var opqh32: Ref
+  var opqh33: Int
+  var opqh34: Int
+  var opqh35: Int
+  var opqg36: Bool
+  var opqs37: Ref
+  var held4: Perm
+  var opqh12: Ref
+  var opqh13: Int
+  var opqh14: Int
+  var opqh15: Int
+  var opqg16: Bool
+  var opqs17: Ref
+  var held18: Perm
+  var b_c: Ref
+  var tmp19: Ref
+  var tmp20: Ref
+  var err_s: Ref
+  var tmp21: Ref
+  var tmp22: Int
+  var i_range: Int
+  var tmp23: Perm
+  var tmp24: Perm
+  var tmp25: Perm
+  var tmp26: Perm
+  var name: Seq[Int]
+  var tmp28: Ref
+  var err_s2: Ref
+  var tmp29: Seq[Int]
+  opq_via := false
+  ok := (primary in domain(types.map_Str_Ref))
+  tmp3 := (ok ? types.map_Str_Ref[primary] : null)
+  if ((!ok)) {
+    res0 := Seq[Int]()
+    res1 := glob_ErrNoSuchStruct()
+    goto ret_end
+  }
+  tmp30 := perm(b_c.strings_Builder_addr)
+  exhale acc(b_c.strings_Builder_addr, tmp30) // b's address left the frame: a re-entry may write it
+  tmp31 := perm(b_c.strings_Builder_buf)
+  exhale acc(b_c.strings_Builder_buf, tmp31) // b's address left the frame: a re-entry may write it
+  deps, err := dependencies(types, primary)
+  inhale acc(b_c.strings_Builder_addr, tmp30)
+  inhale acc(b_c.strings_Builder_buf, tmp31)
+  if (b_c != null && perm(b_c.strings_Builder_buf) > none && b_c.strings_Builder_buf != null) {
+    if (perm(b_c.strings_Builder_buf.slice_arr) > none && perm(b_c.strings_Builder_buf.slice_off) > none && perm(b_c.strings_Builder_buf.slice_len) > none && perm(b_c.strings_Builder_buf.slice_cap) > none) {
+      opqg36 := true
+      opqh32 := b_c.strings_Builder_buf.slice_arr
+      opqh33 := b_c.strings_Builder_buf.slice_off
+      opqh34 := b_c.strings_Builder_buf.slice_len
+      opqh35 := b_c.strings_Builder_buf.slice_cap
+    } else {
+      opqg36 := false
+      opqh32 := null
+      opqh33 := 0
+      opqh34 := 0
+      opqh35 := 0
+    }
+  } else {
+    opqg36 := false
+    opqh32 := null
+    opqh33 := 0
+    opqh34 := 0
+    opqh35 := 0
+  }
+  opqs37 := new()
+  if (opqg36) {
+    inhale (opqh32 != null ==> ((forall hq4: Int :: { aloc(opqh32, hq4) } opqh33 <= hq4 && hq4 < opqh33 + opqh35 ==> opqP_opq_l37(opqs37, hq4) == perm(aloc(opqh32, hq4).elem_Int))))
+    label opq_l37 // an escaped receiver or address left the frame: a re-entry may write it
+    exhale (opqh32 != null ==> ((forall hq4: Int :: { aloc(opqh32, hq4) } opqh33 <= hq4 && hq4 < opqh33 + opqh35 ==> acc(aloc(opqh32, hq4).elem_Int, opqP_opq_l37(opqs37, hq4))))) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale (opqh32 != null ==> ((forall hq4: Int :: { aloc(opqh32, hq4) } opqh33 <= hq4 && hq4 < opqh33 + opqh35 ==> acc(aloc(opqh32, hq4).elem_Int, opqP_opq_l37(opqs37, hq4)))))
+  } else {
+    exhale (b_c.strings_Builder_buf != null ==> (perm(b_c.strings_Builder_buf.slice_arr) > none && perm(b_c.strings_Builder_buf.slice_off) > none && perm(b_c.strings_Builder_buf.slice_len) > none && perm(b_c.strings_Builder_buf.slice_cap) > none ==> (forall hq4: Int :: { aloc(b_c.strings_Builder_buf.slice_arr, hq4) } b_c.strings_Builder_buf.slice_off <= hq4 && hq4 < b_c.strings_Builder_buf.slice_off + b_c.strings_Builder_buf.slice_cap ==> acc(aloc(b_c.strings_Builder_buf.slice_arr, hq4).elem_Int)))) // an escaped receiver or address left the frame: a re-entry may write it
+    inhale (b_c.strings_Builder_buf != null ==> (perm(b_c.strings_Builder_buf.slice_arr) > none && perm(b_c.strings_Builder_buf.slice_off) > none && perm(b_c.strings_Builder_buf.slice_len) > none && perm(b_c.strings_Builder_buf.slice_cap) > none ==> (forall hq4: Int :: { aloc(b_c.strings_Builder_buf.slice_arr, hq4) } b_c.strings_Builder_buf.slice_off <= hq4 && hq4 < b_c.strings_Builder_buf.slice_off + b_c.strings_Builder_buf.slice_cap ==> acc(aloc(b_c.strings_Builder_buf.slice_arr, hq4).elem_Int))))
+  }
+  slot_reentry()
+  held4 := perm(types.map_Str_Ref)
+  exhale acc(types.map_Str_Ref, held4) // a call through an interface can re-enter and change this
+  inhale acc(types.map_Str_Ref, held4)
+  label opq_f5
+  exhale forall hr0: Ref :: { hr0.Field_Name } acc(hr0.Field_Name, perm(hr0.Field_Name)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Field_Name } acc(hr0.Field_Name, old[opq_f5](perm(hr0.Field_Name)))
+  label opq_f6
+  exhale forall hr0: Ref :: { hr0.Field_Type } acc(hr0.Field_Type, perm(hr0.Field_Type)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.Field_Type } acc(hr0.Field_Type, old[opq_f6](perm(hr0.Field_Type)))
+  label opq_f7
+  exhale forall hr0: Ref :: { hr0.elem_Field_v } acc(hr0.elem_Field_v, perm(hr0.elem_Field_v)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.elem_Field_v } acc(hr0.elem_Field_v, old[opq_f7](perm(hr0.elem_Field_v)))
+  label opq_f8
+  exhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, perm(hr0.slice_arr)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_arr } acc(hr0.slice_arr, old[opq_f8](perm(hr0.slice_arr)))
+  label opq_f9
+  exhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, perm(hr0.slice_cap)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_cap } acc(hr0.slice_cap, old[opq_f9](perm(hr0.slice_cap)))
+  label opq_f10
+  exhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, perm(hr0.slice_len)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_len } acc(hr0.slice_len, old[opq_f10](perm(hr0.slice_len)))
+  label opq_f11
+  exhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, perm(hr0.slice_off)) // opaque call: only private locals keep their facts
+  inhale forall hr0: Ref :: { hr0.slice_off } acc(hr0.slice_off, old[opq_f11](perm(hr0.slice_off)))
+  if (deps != null) {
+    if (perm(deps.slice_arr) > none && perm(deps.slice_off) > none && perm(deps.slice_len) > none && perm(deps.slice_cap) > none) {
+      opqg16 := true
+      opqh12 := deps.slice_arr
+      opqh13 := deps.slice_off
+      opqh14 := deps.slice_len
+      opqh15 := deps.slice_cap
+    } else {
+      opqg16 := false
+      opqh12 := null
+      opqh13 := 0
+      opqh14 := 0
+      opqh15 := 0
+    }
+  } else {
+    opqg16 := false
+    opqh12 := null
+    opqh13 := 0
+    opqh14 := 0
+    opqh15 := 0
+  }
+  opqs17 := new()
+  if (opqg16) {
+    inhale (deps != null ==> (forall hq1: Int :: { aloc(opqh12, hq1) } opqh13 <= hq1 && hq1 < opqh13 + opqh15 ==> opqP_opq_l17(opqs17, hq1) == perm(aloc(opqh12, hq1).elem_Str)))
+    label opq_l17 // opaque call: only private locals keep their facts
+    exhale (deps != null ==> (forall hq1: Int :: { aloc(opqh12, hq1) } opqh13 <= hq1 && hq1 < opqh13 + opqh15 ==> acc(aloc(opqh12, hq1).elem_Str, opqP_opq_l17(opqs17, hq1)))) // opaque call: only private locals keep their facts
+    inhale (deps != null ==> (forall hq1: Int :: { aloc(opqh12, hq1) } opqh13 <= hq1 && hq1 < opqh13 + opqh15 ==> acc(aloc(opqh12, hq1).elem_Str, opqP_opq_l17(opqs17, hq1))))
+  } else {
+    exhale (deps != null ==> (forall hq1: Int :: { aloc(deps.slice_arr, hq1) } deps.slice_off <= hq1 && hq1 < deps.slice_off + deps.slice_cap ==> acc(aloc(deps.slice_arr, hq1).elem_Str))) // opaque call: only private locals keep their facts
+    inhale (deps != null ==> (forall hq1: Int :: { aloc(deps.slice_arr, hq1) } deps.slice_off <= hq1 && hq1 < deps.slice_off + deps.slice_cap ==> acc(aloc(deps.slice_arr, hq1).elem_Str)))
+  }
+  held18 := perm(types.map_Str_Ref)
+  exhale acc(types.map_Str_Ref, held18) // opaque call: only private locals keep their facts
+  inhale acc(types.map_Str_Ref, held18)
+  label opq_w1
+  exhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), perm(ClosureEnv(opq_q0))) // opaque call: only private locals keep their facts
+  inhale forall opq_q0: Ref :: { ClosureEnv(opq_q0) } acc(ClosureEnv(opq_q0), old[opq_w1](perm(ClosureEnv(opq_q0))))
+  if ((err != null)) {
+    res0 := Seq[Int]()
+    res1 := err
+    goto ret_end
+  }
+  b_c := new(strings_Builder_addr, strings_Builder_buf)
+  inhale typeOf(b_c) == 1
+  b_c.strings_Builder_addr := null
+  tmp19 := new(slice_arr, slice_off, slice_len, slice_cap)
+  tmp19.slice_off := 0
+  tmp19.slice_len := 0
+  tmp19.slice_cap := 0
+  inhale isNilSlice(tmp19)
+  b_c.strings_Builder_buf := tmp19
+  tmp20 := writeStruct(b_c, types, primary)
+  err_s := tmp20
+  if ((err_s != null)) {
+    res0 := Seq[Int]()
+    res1 := err_s
+    goto ret_end
+  }
+  tmp21 := deps
+  tmp22 := tmp21.slice_len
+  inhale 0 <= tmp22 && tmp22 <= 9223372036854775807
+  i_range := 0
+  tmp23 := perm(tmp21.slice_arr)
+  tmp24 := perm(tmp21.slice_off)
+  tmp25 := perm(tmp21.slice_len)
+  tmp26 := perm(tmp21.slice_cap)
+  while (i_range < tmp22)
+    invariant tmp23 >= none && acc(tmp21.slice_arr, tmp23)
+    invariant tmp24 >= none && acc(tmp21.slice_off, tmp24)
+    invariant tmp25 >= none && acc(tmp21.slice_len, tmp25)
+    invariant tmp26 >= none && acc(tmp21.slice_cap, tmp26)
+    invariant tmp21.slice_off >= 0 && 0 <= tmp21.slice_len && tmp21.slice_len <= tmp21.slice_cap
+    invariant forall q27: Int :: { aloc(tmp21.slice_arr, q27) } tmp21.slice_off <= q27 && q27 < tmp21.slice_off + tmp21.slice_cap ==> acc(aloc(tmp21.slice_arr, q27).elem_Str, tmp23)
+    invariant tmp22 == tmp21.slice_len
+    invariant 0 <= i_range
+  {
+    name := aloc(tmp21.slice_arr, tmp21.slice_off + i_range).elem_Str
+    inhale 0 <= tmp22 && tmp22 <= 9223372036854775807
+    if ((name == primary)) {
+      goto cont1
+    }
+    tmp28 := writeStruct(b_c, types, name)
+    err_s2 := tmp28
+    if ((err_s2 != null)) {
+      opq_via := true
+      res0 := Seq[Int]()
+      res1 := err_s2
+      goto ret_end
+    }
+    label cont1
+    i_range := i_range + 1
+  }
+  tmp29 := strings_Builder_String(b_c)
+  res0 := tmp29
+  res1 := null
+  label ret_end
+}
+
 method writeStruct(b: Ref, types: Ref, name: Seq[Int]) returns (res0: Ref)
   requires acc(types.map_Str_Ref, 1/2)
   ensures acc(types.map_Str_Ref, 1/2)
   ensures res0 == null || ifaceRefEq(res0, glob_ErrEmptyFieldName()) || ifaceRefEq(res0, glob_ErrUnknownType())
 {
   var opq_via: Bool
-  var tmp77: Int
-  var tmp78: Ref
-  var tmp79: Int
-  var tmp80: Ref
+  var tmp78: Int
+  var tmp79: Ref
+  var tmp80: Int
   var tmp81: Ref
-  var tmp82: Int
+  var tmp82: Ref
+  var tmp83: Int
   var i: Int
-  var tmp83: Perm
   var tmp84: Perm
   var tmp85: Perm
   var tmp86: Perm
+  var tmp87: Perm
   var f: Field_v
-  var tmp88: Ref
+  var tmp89: Ref
   var err: Ref
-  var tmp89: Int
-  var tmp90: Ref
-  var tmp91: Int
-  var tmp92: Ref
-  var tmp93: Int
-  var tmp94: Ref
-  var tmp95: Int
-  var tmp96: Ref
-  var tmp97: Int
-  var tmp98: Ref
+  var tmp90: Int
+  var tmp91: Ref
+  var tmp92: Int
+  var tmp93: Ref
+  var tmp94: Int
+  var tmp95: Ref
+  var tmp96: Int
+  var tmp97: Ref
+  var tmp98: Int
+  var tmp99: Ref
   opq_via := false
-  tmp77, tmp78 := strings_Builder_WriteString(b, name)
-  tmp79, tmp80 := strings_Builder_WriteString(b, Seq(40))
-  tmp81 := (name in domain(types.map_Str_Ref) ? types.map_Str_Ref[name] : null)
-  tmp82 := tmp81.slice_len
-  inhale 0 <= tmp82 && tmp82 <= 9223372036854775807
+  tmp78, tmp79 := strings_Builder_WriteString(b, name)
+  tmp80, tmp81 := strings_Builder_WriteString(b, Seq(40))
+  tmp82 := (name in domain(types.map_Str_Ref) ? types.map_Str_Ref[name] : null)
+  tmp83 := tmp82.slice_len
+  inhale 0 <= tmp83 && tmp83 <= 9223372036854775807
   i := 0
-  tmp83 := perm(tmp81.slice_arr)
-  tmp84 := perm(tmp81.slice_off)
-  tmp85 := perm(tmp81.slice_len)
-  tmp86 := perm(tmp81.slice_cap)
-  while (i < tmp82)
-    invariant tmp83 >= none && acc(tmp81.slice_arr, tmp83)
-    invariant tmp84 >= none && acc(tmp81.slice_off, tmp84)
-    invariant tmp85 >= none && acc(tmp81.slice_len, tmp85)
-    invariant tmp86 >= none && acc(tmp81.slice_cap, tmp86)
-    invariant tmp81.slice_off >= 0 && 0 <= tmp81.slice_len && tmp81.slice_len <= tmp81.slice_cap
-    invariant forall q87: Int :: { aloc(tmp81.slice_arr, q87) } tmp81.slice_off <= q87 && q87 < tmp81.slice_off + tmp81.slice_cap ==> acc(aloc(tmp81.slice_arr, q87).elem_Field_v, tmp83)
-    invariant tmp82 == tmp81.slice_len
+  tmp84 := perm(tmp82.slice_arr)
+  tmp85 := perm(tmp82.slice_off)
+  tmp86 := perm(tmp82.slice_len)
+  tmp87 := perm(tmp82.slice_cap)
+  while (i < tmp83)
+    invariant tmp84 >= none && acc(tmp82.slice_arr, tmp84)
+    invariant tmp85 >= none && acc(tmp82.slice_off, tmp85)
+    invariant tmp86 >= none && acc(tmp82.slice_len, tmp86)
+    invariant tmp87 >= none && acc(tmp82.slice_cap, tmp87)
+    invariant tmp82.slice_off >= 0 && 0 <= tmp82.slice_len && tmp82.slice_len <= tmp82.slice_cap
+    invariant forall q88: Int :: { aloc(tmp82.slice_arr, q88) } tmp82.slice_off <= q88 && q88 < tmp82.slice_off + tmp82.slice_cap ==> acc(aloc(tmp82.slice_arr, q88).elem_Field_v, tmp84)
+    invariant tmp83 == tmp82.slice_len
     invariant 0 <= i
   {
-    f := aloc(tmp81.slice_arr, tmp81.slice_off + i).elem_Field_v
-    inhale 0 <= tmp82 && tmp82 <= 9223372036854775807
+    f := aloc(tmp82.slice_arr, tmp82.slice_off + i).elem_Field_v
+    inhale 0 <= tmp83 && tmp83 <= 9223372036854775807
     if ((f.Field_v_Name == Seq[Int]())) {
       opq_via := true
       res0 := glob_ErrEmptyFieldName()
       goto ret_end
     }
-    tmp88 := checkType(types, f.Field_v_Type)
-    err := tmp88
+    tmp89 := checkType(types, f.Field_v_Type)
+    err := tmp89
     if ((err != null)) {
       opq_via := true
       res0 := err
       goto ret_end
     }
     if ((i > 0)) {
-      tmp89, tmp90 := strings_Builder_WriteString(b, Seq(44))
+      tmp90, tmp91 := strings_Builder_WriteString(b, Seq(44))
     }
-    tmp91, tmp92 := strings_Builder_WriteString(b, f.Field_v_Type)
-    tmp93, tmp94 := strings_Builder_WriteString(b, Seq(32))
-    tmp95, tmp96 := strings_Builder_WriteString(b, f.Field_v_Name)
+    tmp92, tmp93 := strings_Builder_WriteString(b, f.Field_v_Type)
+    tmp94, tmp95 := strings_Builder_WriteString(b, Seq(32))
+    tmp96, tmp97 := strings_Builder_WriteString(b, f.Field_v_Name)
     i := i + 1
   }
-  tmp97, tmp98 := strings_Builder_WriteString(b, Seq(41))
+  tmp98, tmp99 := strings_Builder_WriteString(b, Seq(41))
   res0 := null
   label ret_end
 }
@@ -717,27 +927,27 @@ method checkType(types: Ref, t: Seq[Int]) returns (res0: Ref)
   ensures res0 == null || ifaceRefEq(res0, glob_ErrUnknownType())
 {
   var opq_via: Bool
-  var tmp197: Seq[Int]
+  var tmp198: Seq[Int]
   var base: Seq[Int]
-  var tmp198: Ref
+  var tmp199: Ref
   var ok: Bool
-  var tmp199: Bool
+  var tmp200: Bool
   var rest: Seq[Int]
   var end: Int
   var inner: Seq[Int]
   var n: Int
   var err: Ref
   opq_via := false
-  tmp197 := baseType(t)
-  base := tmp197
+  tmp198 := baseType(t)
+  base := tmp198
   ok := (base in domain(types.map_Str_Ref))
-  tmp198 := (ok ? types.map_Str_Ref[base] : null)
+  tmp199 := (ok ? types.map_Str_Ref[base] : null)
   if (ok) {
     res0 := null
     goto ret_end
   }
-  tmp199 := isAtomic(base)
-  if ((!tmp199)) {
+  tmp200 := isAtomic(base)
+  if ((!tmp200)) {
     res0 := glob_ErrUnknownType()
     goto ret_end
   }
@@ -774,11 +984,11 @@ method checkType(types: Ref, t: Seq[Int]) returns (res0: Ref)
 
 method isAtomic(t: Seq[Int]) returns (res0: Bool)
 {
-  var tmp200: Seq[Int]
+  var tmp201: Seq[Int]
   var n: Int
   var ok: Bool
-  tmp200 := t
-  if (tmp200 == strLit_1737f69e334c12b3() || tmp200 == Seq(98, 111, 111, 108) || tmp200 == strLit_704be0d8faaffc58() || tmp200 == strLit_2f2ec0474f1c4fe4()) {
+  tmp201 := t
+  if (tmp201 == strLit_1737f69e334c12b3() || tmp201 == Seq(98, 111, 111, 108) || tmp201 == strLit_704be0d8faaffc58() || tmp201 == strLit_2f2ec0474f1c4fe4()) {
     res0 := true
     goto ret_end
   } else {
@@ -829,13 +1039,6 @@ method suffixSize(t: Seq[Int], prefix: Seq[Int]) returns (res0: Int, res1: Bool)
   res1 := true
   label ret_end
 }
-
-// EncodeType: not translated: its contract below is ASSUMED, not checked
-method EncodeType(types: Ref, primary: Seq[Int])
-  returns (res0: Seq[Int], res1: Ref)
-  requires acc(types.map_Str_Ref, 1/2)
-  ensures res1 == null || res0 == Seq[Int]()
-  ensures res1 == null || ifaceRefEq(res1, glob_ErrNoSuchStruct()) || ifaceRefEq(res1, glob_ErrCircularType()) || ifaceRefEq(res1, glob_ErrEmptyFieldName()) || ifaceRefEq(res1, glob_ErrUnknownType())
 
 // TypeHash: not translated, so it promises nothing
 method TypeHash(types: Ref, primary: Seq[Int])
