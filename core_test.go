@@ -51,6 +51,36 @@ func Mask(x uint64) uint64 { return x & 0xff }
 			t.Errorf("bitwise code domain detection wrong: flt=%v bits=%v", flt, bits)
 		}
 	})
+
+	t.Run("helper_domain_referencing_bits_or_flt_is_caught", func(t *testing.T) {
+		vpr := `domain Flt {
+  function fAdd(a: Flt, b: Flt): Flt
+}
+domain Bits {
+  function bAnd(a: Int, b: Int): Int
+}
+domain UserHelper {
+  axiom a1 { forall x: Int :: bAnd(x, 1) >= 0 }
+}
+domain FloatHelper {
+  function box(x: Flt): Int
+}
+`
+		flt, bits := detectCoreDomains(vpr)
+		if !flt || !bits {
+			t.Errorf("helper domain references missed: flt=%v bits=%v", flt, bits)
+		}
+	})
+
+	t.Run("trailing_code_after_skipped_domain_brace_is_caught", func(t *testing.T) {
+		vpr := `domain Bits { function bAnd(a: Int, b: Int): Int } method M() { var x: Int := bAnd(1, 2) }
+domain Flt { function fAdd(a: Flt, b: Flt): Flt } field f: Flt
+`
+		flt, bits := detectCoreDomains(vpr)
+		if !flt || !bits {
+			t.Errorf("trailing code after domain closing brace missed: flt=%v bits=%v", flt, bits)
+		}
+	})
 }
 
 func TestGradedVerdicts(t *testing.T) {
@@ -63,6 +93,7 @@ func TestGradedVerdicts(t *testing.T) {
 			ContractsProbe:   probePass,
 			BodiesProbe:      probePass,
 			Backend:          backendStatusVerified,
+			ViperScanned:     true,
 		}
 	}
 
@@ -92,6 +123,12 @@ func TestGradedVerdicts(t *testing.T) {
 		wantCert  string
 	}{
 		{
+			name:      "unscanned_viper_fails_closed",
+			mutate:    func(v *verdictRecord) { v.ViperScanned = false },
+			wantFirst: "emitted Viper not scanned for non-core domains/re-entry",
+			wantCert:  verdictProved, // cert records come from scanned runs; grade() fails closed
+		},
+		{
 			name:      "floats_outside_core",
 			mutate:    func(v *verdictRecord) { v.UsesFloats = true },
 			wantFirst: "uninterpreted floating-point domain (Flt)",
@@ -111,6 +148,18 @@ func TestGradedVerdicts(t *testing.T) {
 				v.Excerpt = true
 			},
 			wantFirst: "1 unchecked premise (F: raw assume)",
+			wantCert:  verdictPartial,
+		},
+		{
+			name:      "nopanic_stub_premise_is_conditional",
+			mutate:    func(v *verdictRecord) { v.NopanicPremisesCount = 1 },
+			wantFirst: "1 nopanic stub premise",
+			wantCert:  verdictPartial,
+		},
+		{
+			name:      "inferred_ownership_is_conditional",
+			mutate:    func(v *verdictRecord) { v.InferredCount = 1 },
+			wantFirst: "1 inferred ownership clause",
 			wantCert:  verdictPartial,
 		},
 		{
@@ -203,14 +252,54 @@ func TestGradedVerdicts(t *testing.T) {
 		}
 	})
 
-	t.Run("cert_recheck_catches_tampered_grade", func(t *testing.T) {
+	t.Run("withEmittedViper_nil_translator_fails_closed_and_refreshes_measures", func(t *testing.T) {
+		vr := base()
+		vr.ViperScanned = false
+		vr.Measures = []string{"stale"}
+		vr.withEmittedViper(nil, "function Rec(n: Int): Int { n <= 0 ? 0 : Rec(n - 1) }\n")
+		if vr.ViperScanned {
+			t.Errorf("withEmittedViper(nil, vpr) should not mark ViperScanned=true")
+		}
+		if len(vr.Measures) != 1 || !strings.Contains(vr.Measures[0], fnRecursive) {
+			t.Errorf("withEmittedViper(nil, vpr) did not refresh Measures: %v", vr.Measures)
+		}
+		g, assumptions := vr.grade()
+		if g != gradeConditional || len(assumptions) == 0 || !strings.Contains(assumptions[0], "not scanned") {
+			t.Errorf("nil-translator record did not fail closed: grade=%q assumptions=%v", g, assumptions)
+		}
+	})
+
+	t.Run("cert_recheck_catches_tampered_grade_and_assumptions", func(t *testing.T) {
 		want := certResult{Verdict: verdictPartial, Grade: "proved"}
 		got := certResult{Verdict: verdictPartial, Grade: "conditional"}
 		diffs := compareResults(want, got, nil)
 		if !strings.Contains(strings.Join(diffs, "\n"), "grade: proved -> conditional") {
 			t.Errorf("tampered cert grade not caught: %v", diffs)
 		}
-		// Pre-grade certificate (want.Grade == "") still rechecks cleanly.
+		// Tampered uncheckedAssumptions under the same conditional grade must fail recheck.
+		wantA := certResult{
+			Verdict:              verdictPartial,
+			Grade:                "conditional",
+			UncheckedAssumptions: []string{"1 unchecked premise (A)"},
+		}
+		gotA := certResult{
+			Verdict:              verdictPartial,
+			Grade:                "conditional",
+			UncheckedAssumptions: []string{"1 unchecked premise (B)"},
+		}
+		diffsA := compareResults(wantA, gotA, nil)
+		if !strings.Contains(strings.Join(diffsA, "\n"), "uncheckedAssumptions") {
+			t.Errorf("tampered uncheckedAssumptions not caught: %v", diffsA)
+		}
+		// Stripped usesFloats/usesBits must fail recheck even when Grade == "".
+		wantF := certResult{Verdict: verdictPartial, UsesFloats: false, UsesBits: false}
+		gotF := certResult{Verdict: verdictPartial, UsesFloats: true, UsesBits: true}
+		diffsF := compareResults(wantF, gotF, nil)
+		joinedF := strings.Join(diffsF, "\n")
+		if !strings.Contains(joinedF, "usesFloats: false -> true") || !strings.Contains(joinedF, "usesBits: false -> true") {
+			t.Errorf("tampered usesFloats/usesBits not caught: %v", diffsF)
+		}
+		// Pre-grade certificate (want.Grade == "" and nil assumptions, no domain drift) still rechecks cleanly.
 		legacy := certResult{Verdict: verdictProved}
 		fresh := certResult{Verdict: verdictProved, Grade: "proved"}
 		if diffs := compareResults(legacy, fresh, nil); len(diffs) != 0 {

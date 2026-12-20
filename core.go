@@ -29,27 +29,40 @@ var (
 	reBitsUse = regexp.MustCompile(`\b(?:bAnd|bOr|bXor|bShl|bShr|bAndNot|bNot)\b`)
 )
 
-// detectCoreDomains reports whether the emitted user declarations in vpr
-// actually use the uninterpreted Flt (floating-point) or Bits (bitwise)
-// domains. The prelude always declares both domains, so domain blocks and
-// comments are excluded before scanning.
+// detectCoreDomains reports whether emitted code in vpr actually uses the
+// uninterpreted Flt (floating-point) or Bits (bitwise) domains. Only the
+// prelude's single declaration blocks for `domain GnoDyn`, `domain Flt`, and
+// `domain Bits` are skipped; any helper domain, method, function, predicate,
+// field, or ADT referencing Flt or Bits is scanned (including code on the same
+// line after a skipped domain's closing brace).
 func detectCoreDomains(vpr string) (usesFloats, usesBits bool) {
 	if vpr == "" {
 		return false, false
 	}
-	// Strip the prelude domain declarations (`domain Bits { ... }`, `domain Flt { ... }`)
-	// by scanning only emitted methods, functions, predicates, fields, and ADTs.
 	lines := strings.Split(vpr, "\n")
-	inDomain := false
+	inSkippedDomain := false
+	skipped := map[string]bool{}
 	depth := 0
+	scan := func(s string) {
+		if !usesFloats && reFltUse.MatchString(s) {
+			usesFloats = true
+		}
+		if !usesBits && reBitsUse.MatchString(s) {
+			usesBits = true
+		}
+	}
 	for _, raw := range lines {
 		code := stripViperComment(raw)
 		trimmed := strings.TrimSpace(code)
-		if !inDomain && strings.HasPrefix(trimmed, "domain ") {
-			inDomain = true
-			depth = 0
+		if !inSkippedDomain {
+			if name := preludeCoreDomainName(trimmed); name != "" && !skipped[name] {
+				skipped[name] = true
+				inSkippedDomain = true
+				depth = 0
+			}
 		}
-		if inDomain {
+		if inSkippedDomain {
+			tailStart := -1
 			for i := 0; i < len(code); i++ {
 				switch code[i] {
 				case '{':
@@ -57,17 +70,19 @@ func detectCoreDomains(vpr string) (usesFloats, usesBits bool) {
 				case '}':
 					depth--
 					if depth <= 0 {
-						inDomain = false
+						inSkippedDomain = false
+						tailStart = i + 1
 					}
 				}
+				if !inSkippedDomain {
+					break
+				}
 			}
-			continue
-		}
-		if !usesFloats && reFltUse.MatchString(code) {
-			usesFloats = true
-		}
-		if !usesBits && reBitsUse.MatchString(code) {
-			usesBits = true
+			if tailStart >= 0 && tailStart < len(code) {
+				scan(code[tailStart:])
+			}
+		} else {
+			scan(code)
 		}
 		if usesFloats && usesBits {
 			return true, true
@@ -76,18 +91,31 @@ func detectCoreDomains(vpr string) (usesFloats, usesBits bool) {
 	return usesFloats, usesBits
 }
 
-// withEmittedViper populates emitted-Viper core-subset signals (uninterpreted
-// float/bit domains, dynamic re-entry count, and writes-through count) on vr.
-func (v *verdictRecord) withEmittedViper(t *translator, vpr string) {
-	if vpr != "" {
-		v.UsesFloats, v.UsesBits = detectCoreDomains(vpr)
-		if t != nil {
-			v.ReentrancyCount = len(t.dynamicHavocs(vpr))
-			v.WritesThroughCount = len(t.launderWrites)
-			if len(v.Measures) == 0 {
-				v.Measures = measuresOf(vpr)
-			}
+func preludeCoreDomainName(trimmed string) string {
+	for _, name := range []string{"GnoDyn", "Flt", "Bits"} {
+		prefix := "domain " + name
+		if trimmed == prefix || strings.HasPrefix(trimmed, prefix+" ") || strings.HasPrefix(trimmed, prefix+"{") {
+			return name
 		}
+	}
+	return ""
+}
+
+// withEmittedViper populates emitted-Viper core-subset signals (uninterpreted
+// float/bit domains, measures, dynamic re-entry count, writes-through count,
+// and inferred ownership count) on vr. Only when both vpr and t are present
+// is ViperScanned set to true; otherwise grade() fails closed to conditional.
+func (v *verdictRecord) withEmittedViper(t *translator, vpr string) {
+	if vpr == "" {
+		return
+	}
+	v.UsesFloats, v.UsesBits = detectCoreDomains(vpr)
+	v.Measures = measuresOf(vpr)
+	if t != nil {
+		v.ReentrancyCount = len(t.dynamicHavocs(vpr))
+		v.WritesThroughCount = len(t.launderWrites)
+		v.InferredCount = len(t.inferredClauses())
+		v.ViperScanned = true
 	}
 }
 
@@ -100,6 +128,11 @@ func (v verdictRecord) grade() (verdictGrade, []string) {
 	}
 
 	var assumptions []string
+
+	// 0. Fail closed when emitted Viper/translator signals were not scanned.
+	if !v.ViperScanned {
+		assumptions = append(assumptions, "emitted Viper not scanned for non-core domains/re-entry")
+	}
 
 	// 1. Uninterpreted value domains (outside GnoVM core subset).
 	if v.UsesFloats {
@@ -121,6 +154,14 @@ func (v verdictRecord) grade() (verdictGrade, []string) {
 	if n := v.AssumedCount; n > 0 {
 		assumptions = append(assumptions, fmt.Sprintf("%d assumed %s (body not translated)",
 			n, plural(n, "contract")))
+	}
+	if n := v.NopanicPremisesCount; n > 0 {
+		assumptions = append(assumptions, fmt.Sprintf("%d nopanic stub %s",
+			n, plural(n, "premise")))
+	}
+	if n := v.InferredCount; n > 0 {
+		assumptions = append(assumptions, fmt.Sprintf("%d inferred ownership %s",
+			n, plural(n, "clause")))
 	}
 	if n := len(v.PremisesTested); n > 0 {
 		assumptions = append(assumptions, fmt.Sprintf("%d oracle-tested %s (VM-sampled, not formally proved)",

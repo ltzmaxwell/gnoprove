@@ -866,6 +866,7 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		} else {
 			vr.Backend = backendStatusFailed
 		}
+		vr.NopanicPremisesCount = len(t.nopanicStubPremises(failed, blocked))
 		if !opts.structured {
 			if gl := vr.gradeLine(); gl != "" {
 				fmt.Println(gl)

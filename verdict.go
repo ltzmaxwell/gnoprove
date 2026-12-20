@@ -174,14 +174,17 @@ type verdictRecord struct {
 	Premises           []string `json:"premises,omitempty"`
 	PremisesTested     []string `json:"premises_tested,omitempty"`
 	PremisesLean       []string `json:"premises_lean,omitempty"`
-	ReentrancyCount    int      `json:"reentrancy_count,omitempty"`
-	WritesThroughCount int      `json:"writes_through_count,omitempty"`
-	ReadsCount         int      `json:"reads_count,omitempty"`
-	CallbacksCount     int      `json:"callbacks_count,omitempty"`
-	RefusedCount       int      `json:"refused_count,omitempty"`
-	Measures           []string `json:"measures,omitempty"`
-	UsesFloats         bool     `json:"uses_floats,omitempty"`
-	UsesBits           bool     `json:"uses_bits,omitempty"`
+	ReentrancyCount      int      `json:"reentrancy_count,omitempty"`
+	WritesThroughCount   int      `json:"writes_through_count,omitempty"`
+	NopanicPremisesCount int      `json:"nopanic_premises_count,omitempty"`
+	InferredCount        int      `json:"inferred_count,omitempty"`
+	ReadsCount           int      `json:"reads_count,omitempty"`
+	CallbacksCount       int      `json:"callbacks_count,omitempty"`
+	RefusedCount         int      `json:"refused_count,omitempty"`
+	Measures             []string `json:"measures,omitempty"`
+	UsesFloats           bool     `json:"uses_floats,omitempty"`
+	UsesBits             bool     `json:"uses_bits,omitempty"`
+	ViperScanned         bool     `json:"viper_scanned,omitempty"`
 }
 
 // newVerdictRecord initializes a verdictRecord from a completed translation
@@ -265,16 +268,19 @@ func verdictRecordFromCert(c *cert, verified bool) verdictRecord {
 		Backend:            be,
 		AssumedCount:       len(r.Assumed),
 		Premises:           append([]string{}, r.Premises...),
-		PremisesTested:     append([]string{}, r.PremisesTested...),
-		PremisesLean:       append([]string{}, r.PremisesLean...),
-		ReentrancyCount:    len(r.Reentrancy),
-		WritesThroughCount: len(r.WritesThrough),
-		ReadsCount:         len(r.Reads),
-		CallbacksCount:     len(r.Callbacks),
-		RefusedCount:       len(r.Refused),
-		Measures:           append([]string{}, r.Measures...),
-		UsesFloats:         r.UsesFloats,
-		UsesBits:           r.UsesBits,
+		PremisesTested:       append([]string{}, r.PremisesTested...),
+		PremisesLean:         append([]string{}, r.PremisesLean...),
+		ReentrancyCount:      len(r.Reentrancy),
+		WritesThroughCount:   len(r.WritesThrough),
+		NopanicPremisesCount: len(r.NopanicPremises),
+		InferredCount:        len(r.Inferred),
+		ReadsCount:           len(r.Reads),
+		CallbacksCount:       len(r.Callbacks),
+		RefusedCount:         len(r.Refused),
+		Measures:             append([]string{}, r.Measures...),
+		UsesFloats:           r.UsesFloats,
+		UsesBits:             r.UsesBits,
+		ViperScanned:         true,
 	}
 }
 
@@ -442,6 +448,12 @@ func (v verdictRecord) certVerdict() (string, string) {
 	}
 	if n := v.WritesThroughCount; n > 0 {
 		costs = append(costs, fmt.Sprintf("%d inter-realm writes-through %s", n, plural(n, "assertion")))
+	}
+	if n := v.NopanicPremisesCount; n > 0 {
+		costs = append(costs, fmt.Sprintf("%d nopanic stub %s", n, plural(n, "premise")))
+	}
+	if n := v.InferredCount; n > 0 {
+		costs = append(costs, fmt.Sprintf("%d inferred ownership %s", n, plural(n, "clause")))
 	}
 	if n := v.ReadsCount; n > 0 {
 		word := "reads assumed to be functions"

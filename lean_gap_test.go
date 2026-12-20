@@ -309,9 +309,8 @@ func ArrayDetach() int {
 	}
 }
 
-// TestOracleVMCoreRunsOnGnoVM verifies that oracle/vmcore passes directly on
-// the real GnoVM when a gno binary is available (GNOBIN or repo bin/gno).
-func TestOracleVMCoreRunsOnGnoVM(t *testing.T) {
+func findGnoBin(t *testing.T) (string, string) {
+	t.Helper()
 	bin := os.Getenv("GNOBIN")
 	if bin == "" {
 		if abs, err := filepath.Abs("bin/gno"); err == nil {
@@ -332,17 +331,204 @@ func TestOracleVMCoreRunsOnGnoVM(t *testing.T) {
 		}
 	}
 	if bin == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatalf("CI=true but no gno binary found (set GNOBIN or build bin/gno)")
+		}
 		t.Skip("no local gno binary (set GNOBIN or build bin/gno); check-premises.sh runs oracle/vmcore")
 	}
 	gnoRoot := os.Getenv("GNOROOT")
 	if gnoRoot == "" {
 		gnoRoot = "../gno"
 	}
+	return bin, gnoRoot
+}
+
+// TestOracleVMCoreRunsOnGnoVM verifies that oracle/vmcore passes directly on
+// the real GnoVM when a gno binary is available (GNOBIN or repo bin/gno).
+func TestOracleVMCoreRunsOnGnoVM(t *testing.T) {
+	bin, gnoRoot := findGnoBin(t)
 	cmd := exec.Command(bin, "test", ".")
 	cmd.Dir = "oracle/vmcore"
 	cmd.Env = append(os.Environ(), "GNOROOT="+gnoRoot)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("oracle/vmcore failed on real GnoVM:\n%s\nerr: %v", string(out), err)
+	}
+}
+
+// TestCrossRealmOutsideCallOnRealGnoVM runs a two-realm program on the real
+// GnoVM (gno.land/r/test/ours calling into gno.land/r/test/peer across a real
+// cross(cur) boundary) to validate the OutsideCall rules from docs/vm-core.md:
+//   - private object & frozen unexported global survive the cross-realm call,
+//   - peer calling back into ours.Zero(&ours.Public) mutates Public,
+//   - peer calling a closure from ours mutates ours's unexported global,
+//   - peer calling ours.Zero(&b.N) on a handed-out Box mutates b.N,
+//   - peer attempting to mutate ours.Public directly without crossing into ours
+//     is rejected by GnoVM's cross-realm write-ownership check.
+func TestCrossRealmOutsideCallOnRealGnoVM(t *testing.T) {
+	bin, gnoRoot := findGnoBin(t)
+	ws := t.TempDir()
+	write := func(rel, content string) {
+		t.Helper()
+		p := filepath.Join(ws, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write("gnowork.toml", "")
+
+	// Realm 1: ours (holds private/frozen/exported/closure-written state)
+	write("ours/gnomod.toml", "module = \"gno.land/r/test/ours\"\n\ngno = \"0.9\"\n")
+	write("ours/ours.gno", `package ours
+
+type Box struct{ N int }
+
+var (
+	hidden  = 100
+	Public  = 100
+	written = 100
+	hook    func(cur realm, b *Box, f func(int))
+)
+
+func SetHook(cur realm, h func(cur realm, b *Box, f func(int))) {
+	hook = h
+}
+
+func Zero(cur realm, p *int) {
+	*p = 7
+}
+
+func RunKeeps(cur realm) (int, int) {
+	b := &Box{N: 100}
+	if hook != nil {
+		hook(cross(cur), nil, nil)
+	}
+	return b.N, hidden
+}
+
+func RunExported(cur realm) int {
+	Public = 100
+	if hook != nil {
+		hook(cross(cur), nil, nil)
+	}
+	return Public
+}
+
+func RunClosure(cur realm) int {
+	written = 100
+	if hook != nil {
+		hook(cross(cur), nil, func(n int) { written = n })
+	}
+	return written
+}
+
+func RunHanded(cur realm) int {
+	b := &Box{N: 100}
+	if hook != nil {
+		hook(cross(cur), b, nil)
+	}
+	return b.N
+}
+`)
+
+	// Realm 2: peer (distinct realm that calls back into ours across realm boundary)
+	write("peer/gnomod.toml", "module = \"gno.land/r/test/peer\"\n\ngno = \"0.9\"\n")
+	write("peer/peer.gno", `package peer
+
+import "gno.land/r/test/ours"
+
+func ArmExported(cur realm) {
+	ours.SetHook(cross(cur), func(cur realm, _ *ours.Box, _ func(int)) {
+		ours.Zero(cross(cur), &ours.Public)
+	})
+}
+
+func ArmClosure(cur realm) {
+	ours.SetHook(cross(cur), func(cur realm, _ *ours.Box, f func(int)) {
+		if f != nil {
+			f(7)
+		}
+	})
+}
+
+func ArmHanded(cur realm) {
+	ours.SetHook(cross(cur), func(cur realm, b *ours.Box, _ func(int)) {
+		if b != nil {
+			ours.Zero(cross(cur), &b.N)
+		}
+	})
+}
+`)
+
+	// Realm 3: peerbad attempts to directly mutate ours.Public without crossing
+	// into ours; GnoVM rejects this at preprocess time.
+	write("peerbad/gnomod.toml", "module = \"gno.land/r/test/peerbad\"\n\ngno = \"0.9\"\n")
+	write("peerbad/peerbad.gno", `package peerbad
+
+import "gno.land/r/test/ours"
+
+func DirectWriteForeign(cur realm) {
+	ours.Public = 99
+}
+`)
+	write("peerbad/peerbad_test.gno", `package peerbad
+
+import "testing"
+
+func TestDirectWrite(t *testing.T) {}
+`)
+
+	// Runner package with filetest verifying all four cross-realm behaviors.
+	write("run/gnomod.toml", "module = \"gno.land/r/test/run\"\n\ngno = \"0.9\"\n")
+	write("run/run.gno", "package run\n")
+	write("run/z_cross_filetest.gno", `// PKGPATH: gno.land/r/test/run/exec
+package exec
+
+import (
+	"gno.land/r/test/ours"
+	"gno.land/r/test/peer"
+)
+
+func main(cur realm) {
+	peer.ArmExported(cross(cur))
+	bn, hid := ours.RunKeeps(cross(cur))
+	pub := ours.RunExported(cross(cur))
+
+	peer.ArmClosure(cross(cur))
+	wr := ours.RunClosure(cross(cur))
+
+	peer.ArmHanded(cross(cur))
+	hb := ours.RunHanded(cross(cur))
+
+	println("keeps", bn, hid, "exported", pub, "closure", wr, "handed", hb)
+}
+
+// Output:
+// keeps 100 100 exported 7 closure 7 handed 7
+`)
+
+	cmd := exec.Command(bin, "test", ".")
+	cmd.Dir = filepath.Join(ws, "run")
+	cmd.Env = append(os.Environ(), "GNOROOT="+gnoRoot)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("two-realm OutsideCall test failed on real GnoVM:\n%s\nerr: %v", string(out), err)
+	}
+
+	// Verify that direct mutation of a foreign realm's exported global is
+	// rejected by GnoVM itself.
+	badCmd := exec.Command(bin, "test", ".")
+	badCmd.Dir = filepath.Join(ws, "peerbad")
+	badCmd.Env = append(os.Environ(), "GNOROOT="+gnoRoot)
+	badOut, badErr := badCmd.CombinedOutput()
+	if badErr == nil {
+		t.Fatalf("expected GnoVM to reject direct foreign-realm global mutation, but it succeeded:\n%s", string(badOut))
+	}
+	if !strings.Contains(string(badOut), "cannot directly mutate gno.land/r/test/ours.Public from gno.land/r/test/peerbad") {
+		t.Fatalf("unexpected GnoVM rejection for direct foreign-realm mutation:\n%s", string(badOut))
 	}
 }

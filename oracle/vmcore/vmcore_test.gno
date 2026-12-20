@@ -33,7 +33,7 @@ func TestVMCoreIntegerWrapping(t *testing.T) {
 	if u8-1 != 255 {
 		t.Errorf("uint8 wrap: got %d, want 255", u8-1)
 	}
-	// Signed MinInt64 / -1 wraps to MinInt64 in GnoVM (does not panic);
+	// Signed MinInt / -1 wraps to MinInt in GnoVM for every signed width;
 	// division by zero panics.
 	negOne := int64(-1)
 	if minI64/negOne != minI64 {
@@ -41,6 +41,14 @@ func TestVMCoreIntegerWrapping(t *testing.T) {
 	}
 	if minI64%negOne != 0 {
 		t.Errorf("minI64 %% -1: got %d, want 0", minI64%negOne)
+	}
+	minI8 := int8(-128)
+	negOne8 := int8(-1)
+	if minI8/negOne8 != minI8 {
+		t.Errorf("int8(-128) / -1: got %d, want %d", minI8/negOne8, minI8)
+	}
+	if minI8%negOne8 != 0 {
+		t.Errorf("int8(-128) %% -1: got %d, want 0", minI8%negOne8)
 	}
 	zero := int64(0)
 	if !panics(func() { _ = minI64 / zero }) {
@@ -85,6 +93,22 @@ func TestVMCoreStringsUTF8(t *testing.T) {
 	if runes != 3 {
 		t.Errorf("rune count of %q = %d, want 3", s, runes)
 	}
+	// Invalid UTF-8 byte sequence: len counts raw bytes (1), range decodes
+	// U+FFFD (0xFFFD) advancing 1 byte.
+	bad := "\xff"
+	if len(bad) != 1 || bad[0] != 0xff {
+		t.Errorf("invalid UTF-8 raw bytes: len=%d byte=%x, want 1/ff", len(bad), bad[0])
+	}
+	badCount := 0
+	for i, r := range bad {
+		if i != 0 || r != '\uFFFD' {
+			t.Errorf("range over invalid UTF-8: i=%d r=%x, want 0/fffd", i, r)
+		}
+		badCount++
+	}
+	if badCount != 1 {
+		t.Errorf("range over invalid UTF-8 iterations = %d, want 1", badCount)
+	}
 }
 
 // Written GnoVM rule (docs/vm-core.md): fixed-size arrays copy and detach on
@@ -107,6 +131,9 @@ func TestVMCoreArraysVsSlices(t *testing.T) {
 // Written OutsideCall.lean rule (docs/vm-core.md): private object + frozen
 // unexported global survive an outside callback; closure-written global,
 // handed-out object, and exported global mutated via pointer helper change.
+// Note: this test exercises same-realm callbacks; cross-realm call boundaries
+// and realm write-ownership panics are verified separately in
+// TestCrossRealmOutsideCallOnRealGnoVM (lean_gap_test.go).
 func TestVMCoreOutsideCallRule(t *testing.T) {
 	bn, hid := RunKeeps(func(b *Box, f func(int)) {
 		Zero(&Public)

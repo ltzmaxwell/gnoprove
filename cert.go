@@ -1311,8 +1311,19 @@ func compareResults(want, got certResult, skip []string) []string {
 	if want.Verdict != got.Verdict {
 		out = append(out, fmt.Sprintf("verdict: %s -> %s", want.Verdict, got.Verdict))
 	}
-	if want.Grade != "" && want.Grade != got.Grade {
-		out = append(out, fmt.Sprintf("grade: %s -> %s", want.Grade, got.Grade))
+	if want.UsesFloats != got.UsesFloats {
+		out = append(out, fmt.Sprintf("usesFloats: %v -> %v", want.UsesFloats, got.UsesFloats))
+	}
+	if want.UsesBits != got.UsesBits {
+		out = append(out, fmt.Sprintf("usesBits: %v -> %v", want.UsesBits, got.UsesBits))
+	}
+	if want.Grade != "" || want.UncheckedAssumptions != nil {
+		if want.Grade != got.Grade {
+			out = append(out, fmt.Sprintf("grade: %s -> %s", want.Grade, got.Grade))
+		}
+		if !reflect.DeepEqual(orEmpty(want.UncheckedAssumptions), orEmpty(got.UncheckedAssumptions)) {
+			out = append(out, fmt.Sprintf("uncheckedAssumptions: %v -> %v", want.UncheckedAssumptions, got.UncheckedAssumptions))
+		}
 	}
 	for _, f := range []struct {
 		name      string
