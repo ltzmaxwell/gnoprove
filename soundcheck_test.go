@@ -402,8 +402,29 @@ method F(h: Ref)
 
 		// H2: non-acc term in globalStructFields must fail closed.
 		win := []string{"  exhale acc(globals().glob_s.S_A)"}
-		if windowExhalesAllStructFields(win, []string{"acc(globals().glob_s.S_A)", "Inner(globals().glob_s.S_B)"}, nil) {
+		if windowExhalesAllStructFields(win, []string{"acc(globals().glob_s.S_A)", "Inner(globals().glob_s.S_B)"}) {
 			t.Errorf("H2: non-acc term in fieldTerms silently succeeded")
+		}
+
+		// M1 flow-sensitive heldVars: branch-only perm binding, multi-target
+		// overwrite (`w, v := ...`), intervening inhale, and perm-after-exhale must ALL fail.
+		for name, body := range map[string]string{
+			"branch_perm":      "if (c) { v := perm(globals().glob_x) }\n  exhale acc(globals().glob_x, v)",
+			"multitarget_clob": "v := perm(globals().glob_x)\n  w, v := Pair()\n  exhale acc(globals().glob_x, v)",
+			"intervening_inh":  "v := perm(globals().glob_x)\n  inhale acc(globals().glob_x, 1/2)\n  exhale acc(globals().glob_x, v)",
+			"perm_after":       "exhale acc(globals().glob_x, v)\n  v := perm(globals().glob_x)",
+		} {
+			vpr := "\nmethod Hook_Ping(h: Ref)\nmethod Pair() returns (a: Int, b: Perm)\nmethod slot_reentry()\nmethod F(h: Ref, c: Bool)\n  requires acc(globals().glob_x)\n{\n  var v: Perm\n  var w: Int\n  Hook_Ping(h)\n  " + body + "\n  slot_reentry()\n}\n"
+			if faults := checkEmittedSoundness(vpr, trBasic); len(faults) == 0 {
+				t.Errorf("M1 (%s): stale/branch/post-inhale held perm binding erroneously accepted", name)
+			}
+		}
+		if windowExhalesFullLoc([]string{
+			"  v := perm(globals().glob_x)",
+			"  w, v := Pair()",
+			"  exhale acc(globals().glob_x, v)",
+		}, "globals().glob_x") {
+			t.Errorf("M1 (direct windowExhalesFullLoc): multi-target assignment failed to invalidate v")
 		}
 
 		// Low: goto between dynamic call and forget must fail.

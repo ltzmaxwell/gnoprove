@@ -169,7 +169,6 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 			if !strings.HasPrefix(callee, "fnvalue_") && hasLatchAssertBefore(mb.bodyLines, i, latchGlobals) {
 				continue
 			}
-			heldVars := collectHeldPermVars(window)
 			for _, g := range needGlobals {
 				if t.globals[g] == "" || latched[g] {
 					continue
@@ -182,7 +181,7 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 				}
 				// Objects trees must be forgotten via havoc_<ident(g)> / havoc_<ident(g)>_own or whole loc.
 				if t.tinv.objTrees[g] != nil {
-					if windowForgetsTree(window, g, loc, heldVars) {
+					if windowForgetsTree(window, g, loc) {
 						continue
 					}
 					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting objects-tree global %s (%s)",
@@ -192,7 +191,7 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 				// Addressed global cell: must forget loc.<cell>, NOT loc.
 				if cell := t.globalCell[g]; cell != "" {
 					want := loc + "." + cell
-					if windowExhalesFullLoc(window, want, heldVars) {
+					if windowExhalesFullLoc(window, want) {
 						continue
 					}
 					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting addressed global %s's cell (%s)",
@@ -202,7 +201,7 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 				// Struct-value global held as individual fields: every field
 				// must be forgotten (or whole loc).
 				if sf := t.globalStructFields(g, ""); len(sf) > 0 {
-					if windowExhalesFullLoc(window, loc, heldVars) || windowExhalesAllStructFields(window, sf, heldVars) {
+					if windowExhalesFullLoc(window, loc) || windowExhalesAllStructFields(window, sf) {
 						continue
 					}
 					addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting struct global %s (%s)",
@@ -211,7 +210,7 @@ func checkEmittedSoundness(vpr string, t *translator) []string {
 				}
 				// Regular mutable global (including pointer globals var P *T):
 				// must unconditionally exhale full held permission on loc itself.
-				if windowExhalesFullLoc(window, loc, heldVars) {
+				if windowExhalesFullLoc(window, loc) {
 					continue
 				}
 				addFault(fmt.Sprintf("method %s calls dynamic callee %s without forgetting mutable global %s (%s)",
@@ -517,32 +516,49 @@ func exhalesAnyExactLoc(line, loc string) bool {
 	}
 }
 
-// collectHeldPermVars maps each local Perm variable assigned `v := perm(<loc>)`
-// at depth 0 inside window to its exact `<loc>`, invalidating the binding if v
-// is subsequently overwritten with anything else.
-func collectHeldPermVars(window []string) map[string]string {
-	held := map[string]string{}
-	for _, line := range window {
-		code := strings.TrimSpace(stripViperComment(line))
-		lhs, rhs, ok := strings.Cut(code, ":=")
-		if !ok {
-			continue
-		}
-		v := strings.TrimSpace(lhs)
-		if v == "" || strings.ContainsAny(v, " \t,()") {
-			continue
-		}
-		rhs = strings.TrimSpace(rhs)
-		if inner, ok := strings.CutPrefix(rhs, "perm("); ok && strings.HasSuffix(inner, ")") {
-			loc := strings.TrimSpace(inner[:len(inner)-1])
-			if loc != "" {
-				held[v] = loc
-				continue
-			}
-		}
-		delete(held, v)
+// stepHeldPermVars updates live `v -> loc` bindings (from `v := perm(loc)`) as
+// windowExhalesFullLoc walks depth-0 lines in order:
+//   - any inhale, unfold, fold, or call clears all live perm bindings (new
+//     permission may have arrived since perm(loc) was sampled),
+//   - any single- or multi-target assignment deletes every assigned LHS name
+//     before recording a fresh `v := perm(loc)` binding,
+//   - an assignment inside braces is already excluded by callForgetWindow, and
+//     any brace encountered here defensively clears live bindings as well.
+func stepHeldPermVars(held map[string]string, line string) {
+	code := strings.TrimSpace(stripViperComment(line))
+	if code == "" {
+		return
 	}
-	return held
+	if strings.ContainsAny(code, "{}") ||
+		strings.HasPrefix(code, "inhale ") ||
+		strings.HasPrefix(code, "unfold ") ||
+		strings.HasPrefix(code, "fold ") ||
+		callStmtTarget(line) != "" {
+		clear(held)
+		return
+	}
+	lhs, rhs, ok := strings.Cut(code, ":=")
+	if !ok {
+		return
+	}
+	targets := strings.Split(lhs, ",")
+	for _, t := range targets {
+		delete(held, strings.TrimSpace(t))
+	}
+	if len(targets) != 1 {
+		return
+	}
+	v := strings.TrimSpace(targets[0])
+	if v == "" || strings.ContainsAny(v, " \t()") {
+		return
+	}
+	rhs = strings.TrimSpace(rhs)
+	if inner, ok := strings.CutPrefix(rhs, "perm("); ok && strings.HasSuffix(inner, ")") {
+		loc := strings.TrimSpace(inner[:len(inner)-1])
+		if loc != "" {
+			held[v] = loc
+		}
+	}
 }
 
 // exhalesFullExactLoc reports whether line unconditionally exhales the full
@@ -550,7 +566,8 @@ func collectHeldPermVars(window []string) map[string]string {
 //   - `exhale acc(loc)`
 //   - `exhale acc(loc, write)` or `exhale acc(loc, 1/1)`
 //   - `exhale acc(loc, perm(loc))`
-//   - `exhale acc(loc, v)` where v was bound unconditionally to `perm(loc)` in window
+//   - `exhale acc(loc, v)` where v is currently live-bound to `perm(loc)` with
+//     no intervening inhale, unfold, fold, call, or overwrite of v
 // Rejects any conditional exhale (`==>` or `?`) and any other permission term.
 func exhalesFullExactLoc(line, loc string, heldVars map[string]string) bool {
 	code := strings.TrimSpace(stripViperComment(line))
@@ -599,11 +616,13 @@ func exhalesFullExactLoc(line, loc string, heldVars map[string]string) bool {
 	}
 }
 
-func windowExhalesFullLoc(window []string, loc string, heldVars map[string]string) bool {
+func windowExhalesFullLoc(window []string, loc string) bool {
+	held := map[string]string{}
 	for _, line := range window {
-		if exhalesFullExactLoc(line, loc, heldVars) {
+		if exhalesFullExactLoc(line, loc, held) {
 			return true
 		}
+		stepHeldPermVars(held, line)
 	}
 	return false
 }
@@ -611,7 +630,7 @@ func windowExhalesFullLoc(window []string, loc string, heldVars map[string]strin
 // windowExhalesAllStructFields requires every field permission term emitted by
 // t.globalStructFields(g, "") to parse as `acc(<loc>...)` and be unconditionally
 // forgotten in window. Fails closed if any term does not parse as `acc(...)`.
-func windowExhalesAllStructFields(window []string, fieldTerms []string, heldVars map[string]string) bool {
+func windowExhalesAllStructFields(window []string, fieldTerms []string) bool {
 	if len(fieldTerms) == 0 {
 		return false
 	}
@@ -654,7 +673,7 @@ func windowExhalesAllStructFields(window []string, fieldTerms []string, heldVars
 		locs = append(locs, loc)
 	}
 	for _, fl := range locs {
-		if !windowExhalesFullLoc(window, fl, heldVars) {
+		if !windowExhalesFullLoc(window, fl) {
 			return false
 		}
 	}
@@ -664,13 +683,13 @@ func windowExhalesAllStructFields(window []string, fieldTerms []string, heldVars
 // windowForgetsTree requires either an unconditional full exhale of loc or an
 // exact call to g's own objects-tree havoc stub (`havoc_<ident(g)>` or
 // `havoc_<ident(g)>_own`, never an unrelated `havoc_<ident(g)>_other`).
-func windowForgetsTree(window []string, g, loc string, heldVars map[string]string) bool {
+func windowForgetsTree(window []string, g, loc string) bool {
+	if windowExhalesFullLoc(window, loc) {
+		return true
+	}
 	want := "havoc_" + ident(g)
 	wantOwn := want + "_own"
 	for _, line := range window {
-		if exhalesFullExactLoc(line, loc, heldVars) {
-			return true
-		}
 		if c := callStmtTarget(line); c == want || c == wantOwn {
 			return true
 		}
