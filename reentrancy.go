@@ -944,10 +944,33 @@ func (t *translator) externallyAddressableStruct(name string) bool {
 	return false
 }
 
+// sameShapeStructNames returns all named struct types in this package that have
+// the same underlying Go struct shape as st (so a pointer conversion (*B)(pa)
+// can alias their heap fields).
+func (t *translator) sameShapeStructNames(st *types.Struct) []string {
+	if st == nil || t.ti == nil || t.ti.pkg == nil {
+		return nil
+	}
+	want := identityTypeString(st)
+	var out []string
+	sc := t.ti.pkg.Scope()
+	for _, name := range sc.Names() {
+		tn, ok := sc.Lookup(name).(*types.TypeName)
+		if !ok {
+			continue
+		}
+		if ost, ok := tn.Type().Underlying().(*types.Struct); ok && identityTypeString(ost) == want {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // externallyWritableStructField reports whether external code can mutate
 // fieldName on a heap object of struct type elemTyp without calling an
 // exported method of this package (either because the field is exported, the
-// struct is anonymous/imported, or the struct can be whole-overwritten externally).
+// struct is anonymous/imported, or the struct — or any same-shape sibling —
+// can be whole-overwritten externally).
 func (t *translator) externallyWritableStructField(elemTyp types.Type, fieldName string) bool {
 	if token.IsExported(fieldName) || elemTyp == nil {
 		return true
@@ -960,7 +983,17 @@ func (t *translator) externallyWritableStructField(elemTyp types.Type, fieldName
 	if n.Obj() == nil || !t.isLocalPkg(n.Obj().Pkg()) {
 		return true // imported struct: external package can write its fields
 	}
-	return t.externallyAddressableStruct(n.Obj().Name())
+	if t.externallyAddressableStruct(n.Obj().Name()) {
+		return true
+	}
+	if st, ok := n.Underlying().(*types.Struct); ok {
+		for _, sib := range t.sameShapeStructNames(st) {
+			if t.externallyAddressableStruct(sib) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // externallyWritableStructLoc reports whether a Viper field location `x.Owner_f`
@@ -989,7 +1022,17 @@ func (t *translator) externallyWritableStructLoc(loc string) bool {
 			}
 			if t.ti != nil && t.ti.pkg != nil {
 				if obj, ok := t.ti.pkg.Scope().Lookup(k).(*types.TypeName); ok {
-					return t.externallyAddressableStruct(obj.Name())
+					if t.externallyAddressableStruct(obj.Name()) {
+						return true
+					}
+					if st, ok := obj.Type().Underlying().(*types.Struct); ok {
+						for _, sib := range t.sameShapeStructNames(st) {
+							if t.externallyAddressableStruct(sib) {
+								return true
+							}
+						}
+					}
+					return false
 				}
 			}
 			return true
@@ -1034,12 +1077,21 @@ func (t *translator) immutableStructField(loc string) bool {
 			continue
 		}
 		shape := identityTypeString(st)
+		sibs := t.sameShapeStructNames(st)
 		for _, f := range fs {
 			if k+"_"+f.name != seg {
 				continue
 			}
 			if t.externallyAddressableStruct(k) {
 				return false
+			}
+			for _, sib := range sibs {
+				if t.externallyAddressableStruct(sib) {
+					return false
+				}
+				if t.outsidersHold(sib) && !t.initOnlyObject(loc[:dot]) {
+					return false
+				}
 			}
 			if t.writtenShapes[shape+"\x00"+f.name] {
 				return false

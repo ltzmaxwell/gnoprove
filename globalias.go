@@ -29,6 +29,7 @@ type globalGrant struct {
 	rec             string   // the recursive predicate instance this grant unfolds from
 	cond            bool     // under a guard the caller picks: it still earns a premise
 	guard           string   // the guarded clause, read for a stated `a != b`
+	quant           bool     // receiver references a forall-bound variable (e.g. ownsAll)
 }
 
 // refuseAliasedGlobalGrants refuses an entry whose requires holds two grants
@@ -136,7 +137,7 @@ func (t *translator) unaliasedGlobal(name string) bool {
 	}
 	switch v.Type().Underlying().(type) {
 	case *types.Pointer, *types.Map, *types.Slice, *types.Interface, *types.Chan, *types.Signature:
-		return !t.globalShare[name]
+		return !v.Exported() && !t.globalShare[name]
 	}
 	return true
 }
@@ -360,6 +361,24 @@ func (t *translator) paramReadOnlyConfined(fnName string, argIdx int) bool {
 // predicate whose body this is (nil when not a constant).
 func (t *translator) globalGrants(clause string, depth int, scale *big.Rat) []globalGrant {
 	var out []globalGrant
+	var qvars map[string]bool
+	if ms := forallVarRe.FindAllStringSubmatch(clause, -1); len(ms) > 0 {
+		qvars = map[string]bool{}
+		for _, m := range ms {
+			qvars[m[1]] = true
+		}
+	}
+	usesQuantVar := func(s string) bool {
+		if len(qvars) == 0 {
+			return false
+		}
+		for _, w := range identRe.FindAllStringIndex(s, -1) {
+			if (w[0] == 0 || s[w[0]-1] != '.') && qvars[s[w[0]:w[1]]] {
+				return true
+			}
+		}
+		return false
+	}
 	for i := 0; i < len(clause); i++ {
 		// `unfolding P(x) in e` opens an already-held predicate to read e; it
 		// does not grant a second share of P(x).
@@ -403,12 +422,14 @@ func (t *translator) globalGrants(clause string, depth int, scale *big.Rat) []gl
 			if pe < 0 {
 				continue
 			}
+			g.quant = usesQuantVar(arg[len(h[0]):pe])
 			out = append(out, t.predFootprint(h[1], arg[len(h[0]):pe], g, depth, mulShare(scale, grantAmount(as)))...)
 			i = end
 			continue
 		}
 		if m[1] != "acc" {
 			if t.preds[m[1]] {
+				g.quant = usesQuantVar(clause[open+1:end])
 				out = append(out, t.predFootprint(m[1], clause[open+1:end], g, depth, scale)...)
 				i = end
 			}
@@ -420,6 +441,7 @@ func (t *translator) globalGrants(clause string, depth int, scale *big.Rat) []gl
 		}
 		g.amt = mulShare(scale, grantAmount(as))
 		g.recv, g.key, g.vkey = arg[:dot], t.grantField(arg[dot+1:]), t.viperFieldKey(arg[dot+1:])
+		g.quant = usesQuantVar(g.recv)
 		if t.rootGrant(&g) {
 			out = append(out, g)
 		}
@@ -511,6 +533,11 @@ func (t *translator) predFootprint(p, args string, g globalGrant, depth int, sca
 	re := regexp.MustCompile(`\b(?:` + strings.Join(names, "|") + `)\b`)
 	body := re.ReplaceAllStringFunc(pa.body, func(f string) string { return sub[f] })
 	out := t.globalGrants(body, depth+1, scale)
+	if g.quant {
+		for k := range out {
+			out[k].quant = true
+		}
+	}
 	if first && t.grantRecHit[p] {
 		// grants one recursive instance unfolds to: their separation is the
 		// predicate's own (no cycle), printed once by paramAliasPremises
@@ -656,7 +683,7 @@ func (t *translator) paramAliasPremises(fd *gnolang.FuncDecl, gs []globalGrant, 
 		switch {
 		case !g.param || strings.HasSuffix(g.key, "()"):
 			continue // a bodiless predicate holds no field
-		case quantRe.MatchString(g.recv):
+		case g.quant:
 			continue // an ownsAll element: the slices' own premise covers it
 		case g.opaque && g.rec != "":
 			continue // a recursion cut off: its fields are the ones already unfolded
@@ -827,8 +854,8 @@ func (t *translator) notePremise(p string) {
 }
 
 var (
-	quantRe   = regexp.MustCompile(`\bq\d+\b`)
-	nilBoxRe  = regexp.MustCompile(`\(([A-Za-z_]\w*) == nilBox\(\) \? null : ([A-Za-z_]\w*)\)`)
+	forallVarRe = regexp.MustCompile(`\bforall\s+([A-Za-z_]\w*)\s*:`)
+	nilBoxRe    = regexp.MustCompile(`\(([A-Za-z_]\w*) == nilBox\(\) \? null : ([A-Za-z_]\w*)\)`)
 	alocRe    = regexp.MustCompile(`aloc\(([A-Za-z_][\w.]*)\.slice_arr, (?:([A-Za-z_][\w.]*)\.slice_off \+ )?([^()]*)\)\.elem_\w+`)
 	globTxtRe = regexp.MustCompile(`globals\(\)\.glob_(\w+)|glob_(\w+)\(\)`)
 	fieldTxRe = regexp.MustCompile(`\.([A-Za-z_]\w*)`)

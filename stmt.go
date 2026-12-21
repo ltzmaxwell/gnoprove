@@ -2452,6 +2452,9 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 		b.WriteString(t.block(eff[i], indent+"  ", fd, x.GetSpan().End.Line))
 		if f.brkUsed {
 			fmt.Fprintf(&b, "%s  label %s\n", indent, f.brk)
+			// A break may exit before later reassignments in this clause, so
+			// no must-alias established inside the clause holds at the merge.
+			t.refAlias = map[string]string{}
 		}
 		t.popFrame()
 		if swVar != "" {
@@ -2478,6 +2481,8 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 		b.WriteString(t.block(defaultBody, inner, fd, x.GetSpan().End.Line))
 		if f.brkUsed {
 			fmt.Fprintf(&b, "%slabel %s\n", inner, f.brk)
+			// A break may exit before later reassignments in this clause.
+			t.refAlias = map[string]string{}
 		}
 		t.popFrame()
 		if swVar != "" {
@@ -2778,6 +2783,9 @@ func isConstArg(a string) bool {
 
 // runDefers emits the deferred work at the function's exit, innermost first.
 func (t *translator) runDefers(fd *gnolang.FuncDecl, indent string) string {
+	// Defers run at ret_end, reachable from any early return in fd.Body, so
+	// no must-alias active at the textual end of fd.Body can be assumed here.
+	t.refAlias = map[string]string{}
 	var b strings.Builder
 	resultExtra := t.exitForgetExtra(fd)
 	for i := len(t.defers) - 1; i >= 0; i-- {

@@ -1842,7 +1842,7 @@ func effectFree(e gnolang.Expr, pkgFuncs map[gnolang.Name]bool, ti *typeIndex, s
 			}
 			// A package function returning one effect-free expression that
 			// calls no package code is inlined at genesis (geninline.go).
-			if fn := inl.fns[f.Name]; fn != nil && pkgFuncs[f.Name] && len(x.Args) == len(fn.params) && !x.Varg {
+			if fn := inl.fns[f.Name]; fn != nil && pkgFuncs[f.Name] && fn.safeForArgs(x.Args) && !x.Varg {
 				return effectFree(fn.ret, pkgFuncs, fn.ti, stateFree, inlineSet{}) && args(false)
 			}
 		case *gnolang.SelectorExpr:
