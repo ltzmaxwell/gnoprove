@@ -1,5 +1,7 @@
 # gnoprove
 
+> **Attribution & License:** `gnoprove` is built on [**gno.land**](https://gno.land) (`gnolang/gno`) and licensed under the **GNO Network General Public License (GNGL v6)**, including the **gno.land Strong Attribution** terms — see [`LICENSE.md`](LICENSE.md) and [`NOTICE`](NOTICE).
+
 ## TL;DR — Install, Run & Integrate
 
 ![gnoprove AI Realm Verification Loop](docs/assets/ai-workflow-demo.gif)
@@ -234,3 +236,7 @@ More: [docs/ai-workflow.md](docs/ai-workflow.md) (end-to-end AI realm coding + o
 [examples/verified/](examples/verified/) (verified realm templates + CI workflow in [docs/ci-audit.yml](docs/ci-audit.yml)),
 [docs/details.md](docs/details.md) (status, contents, limits, where it stands),
 and [docs/guide.md](docs/guide.md) (install and use).
+
+## License
+
+Licensed under the **GNO Network General Public License (GNGL), Version 6 (or later)**, including the **gno.land Strong Attribution** clause — see [`LICENSE.md`](LICENSE.md) and [`NOTICE`](NOTICE). Built on [gno.land](https://gno.land).

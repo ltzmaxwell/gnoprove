@@ -52,7 +52,8 @@ go test -short ./...                    # ~45s fast unit gate, no Docker -- run 
 go test ./...                           # ~3m unit + testdata/realms goldens & probes, no Docker
 go test -tags corpus -timeout 30m ./... # full ~480-file upstream corpus sweep (what CI runs)
 go test -tags prover ./...              # live Docker/Silicon soundness & regression tests
-LOCAL=1 sh scripts/run.sh               # daily: native Java 17 + Z3 (sh get-solver.sh); ~40 min, no certificates
+LOCAL=1 sh scripts/run.sh               # daily: native Java 17 + Z3 (sh get-solver.sh), warm JVMs, no certificates;
+                                        # ~35 min on a filled cache, ~1h45 on an empty one (CPU-bound)
 sh scripts/run.sh                       # before a release: Docker, rechecks certificates; longer
 # The corpus measure, BOTH halves -- p/ is the libraries, r/ is the
 # realms, and a number that names neither covers neither.
@@ -265,6 +266,14 @@ Measure before and after; revert anything that only moves the cause.
   once you have seen the first finish.
 - **One prover at a time.** Silicon takes up to 6GB of this machine's
   7.75GB. Two is not twice as fast, it is two sets of wrong numbers.
+  gnoprove now holds a slot lock (`~/.gnoprove/slots`) around every prover
+  run, so its own processes cannot break this; `GNOPROVE_SLOTS` raises it.
+  Measured: two slots filled a cold cache no faster, since one Silicon
+  already runs a Z3 per core.
+- **A cached round is as slow as what cannot be cached.** run.sh records
+  its calls and replays them first (`-prefetch`); a timeout is never
+  cached, only reused within the round. `testdata/longstring.gno`'s two
+  vacuity timeouts are 20 of a cached round's ~35 minutes.
 - **One full test run at a time, and a sweep keeps no translator.** Each
   holds its file's syntax trees and type index; caching one per corpus file
   took a run past 20GB, and two runs took a 24GB laptop down. Sweeps share

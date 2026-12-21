@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -143,7 +144,13 @@ func main() {
 	needsFlag := flag.Bool("needs", false, "fast zero-Docker readiness report: ready functions, refusals (flagging Lean 4 candidates), unmodeled stubs, and premise tiers")
 	scanFlag := flag.Bool("scan", false, "run fast advisory zero-spec AST heuristic scanner (not formal proofs; capped below HIGH) with CLI/JSON/SARIF output")
 	lspFlag := flag.Bool("lsp", false, "start a JSON-RPC 2.0 Language Server over stdio (live diagnostics, // @ hover docs, per-function verify CodeLenses for VS Code / Neovim / Zed)")
+	prefetchFile := flag.String("prefetch", "", "replay the calls recorded in this file (by GNOPROVE_RECORD) in parallel, to fill the verdict cache; prints a summary only")
+	prefetchJobs := flag.Int("j", 0, "with -prefetch: calls at a time (default: twice the prover slots)")
 	flag.Parse()
+	if *prefetchFile != "" {
+		os.Exit(runPrefetch(*prefetchFile, cmp.Or(*prefetchJobs, 2*proverSlots())))
+	}
+	recordCall()
 	explicitFlags := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicitFlags[f.Name] = true })
 	if *z3 == "none" {
@@ -175,6 +182,7 @@ func main() {
 		return
 	}
 	if *warmStop {
+		fmt.Printf("stopped %d native warm Silicon JVM(s)\n", stopAllWarmLocal())
 		n, err := stopWarmContainers()
 		if err != nil {
 			fatal("warm-stop: %v", err)
@@ -783,6 +791,19 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 		probeText, probes := vacuityProbeWithFacts(probeVpr, t.pureEmitted(), t.vacTypeFacts())
 		probePath := strings.TrimSuffix(target, ".vpr") + ".vac.vpr"
 		check(writeVpr(probePath, []byte(probeText)))
+		bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
+		// The probes and the proof are independent: start them together.
+		// Each file is on disk first, as a later in-order run leaves it.
+		pre := [][2]string{{filepath.Base(probePath), probeText}}
+		if bt, _ := bodyProbe(probeVpr); bt != "" {
+			check(writeVpr(bodyPath, []byte(bt)))
+			pre = append(pre, [2]string{filepath.Base(bodyPath), bt})
+		}
+		if opts.verify && !profileMode && funcFilterFlag == "" && !isolateMode && !incrementalMode {
+			pre = append(pre, [2]string{filepath.Base(target), vpr})
+		}
+		cleanupPrewarm := prewarmBackend(opts.z3dir, pre...)
+		defer cleanupPrewarm() // no prover or memo entry outlives this run
 		if cRC := reportVacuity(backendOutput(probePath, opts.z3dir), probes, preKind, nil); cRC != 0 {
 			worst = max(worst, cRC)
 			vr.ContractsProbe = probeVacuous
@@ -790,7 +811,6 @@ func runSingleTarget(opts singleTargetOpts) (jsonReport, int) {
 
 		npifVac, npifN, npifWhy := npifVacuity(t, target, opts.z3dir, probeVpr)
 		npifReport = func() int { return reportNopanicIf(t, npifVac, npifN, npifWhy) }
-		bodyPath := strings.TrimSuffix(target, ".vpr") + ".body.vpr"
 		body = bodyVacuity(probeVpr, func(text string) string {
 			check(writeVpr(bodyPath, []byte(text)))
 			return backendOutput(bodyPath, opts.z3dir)
@@ -1110,20 +1130,102 @@ func writeVpr(path string, data []byte) error {
 // everything it said. The verifier stays a black box; we only generate for
 // it and read its answers.
 func backendRun(vprPath, z3dir string, extra ...string) siliconResult {
+	vpr, err := os.ReadFile(vprPath)
+	check(err)
+	r, hit, key := backendRunText(filepath.Base(vprPath), vpr, z3dir, extra...)
+	if hit {
+		fmt.Fprintf(cacheOut, "cache: verdict replayed (%s)\n", key[:12])
+	}
+	return r
+}
+
+// memoRun is a backend run in flight, or a prewarmed one not yet claimed:
+// a request for the same key waits for it instead of starting another.
+type memoRun struct {
+	done chan struct{}
+	r    siliconResult
+	hit  bool
+}
+
+var runMemo sync.Map // verdict key -> *memoRun
+
+// prewarmBackend starts runs this process will ask for later, so they
+// overlap; each is a file's basename and text. Entries are registered in
+// runMemo synchronously before returning so callers never race ahead of the
+// background goroutines, and the returned cleanup function waits for those
+// goroutines and removes any unclaimed entries so nothing leaks across runs.
+func prewarmBackend(z3dir string, files ...[2]string) func() {
+	var wg sync.WaitGroup
+	type entry struct {
+		key string
+		m   *memoRun
+	}
+	var owned []entry
+	for _, f := range files {
+		base, vpr := f[0], []byte(f[1])
+		var extra []string
+		if backend == "silicon" {
+			extra = []string{"--exhaleMode", "1"}
+		}
+		in, cacheable := verdictKeyFor(backend, backendImage(), vpr, z3dir, extra)
+		if !cacheable {
+			continue
+		}
+		k := in.key + "\x00" + base
+		m := &memoRun{done: make(chan struct{})}
+		if _, loaded := runMemo.LoadOrStore(k, m); loaded {
+			continue
+		}
+		owned = append(owned, entry{key: k, m: m})
+		wg.Add(1)
+		go func(in verdictInputs, base string, vpr []byte, extra []string, m *memoRun) {
+			defer wg.Done()
+			defer close(m.done)
+			m.r, m.hit = backendRunKeyed(in, true, base, vpr, z3dir, extra...)
+		}(in, base, vpr, extra, m)
+	}
+	return func() {
+		wg.Wait()
+		for _, e := range owned {
+			runMemo.CompareAndDelete(e.key, e.m)
+		}
+	}
+}
+
+// backendRunText runs the backend over vpr, named base, and says whether the
+// verdict was replayed from the cache and under which key. If a prewarmed or
+// in-flight run for the same key is in runMemo, this waits for and claims it.
+func backendRunText(base string, vpr []byte, z3dir string, extra ...string) (siliconResult, bool, string) {
 	// Silicon needs the more complete exhale to split a share held over
 	// possibly-equal cells; Carbon has no such option. cxArgs already has it.
 	if backend == "silicon" && !hasArg(extra, "--exhaleMode") {
 		extra = append([]string{"--exhaleMode", "1"}, extra...)
 	}
-	vpr, err := os.ReadFile(vprPath)
-	check(err)
 	in, cacheable := verdictKeyFor(backend, backendImage(), vpr, z3dir, extra)
+	if cacheable {
+		k := in.key + "\x00" + base
+		m := &memoRun{done: make(chan struct{})}
+		if prev, loaded := runMemo.LoadOrStore(k, m); loaded {
+			p := prev.(*memoRun)
+			<-p.done
+			runMemo.CompareAndDelete(k, p)
+			return p.r, p.hit, in.key
+		}
+		defer close(m.done)
+		m.r, m.hit = backendRunKeyed(in, cacheable, base, vpr, z3dir, extra...)
+		runMemo.CompareAndDelete(k, m)
+		return m.r, m.hit, in.key
+	}
+	r, hit := backendRunKeyed(in, cacheable, base, vpr, z3dir, extra...)
+	return r, hit, in.key
+}
+
+func backendRunKeyed(in verdictInputs, cacheable bool, base string, vpr []byte, z3dir string, extra ...string) (siliconResult, bool) {
 	if cacheable && !noCache {
 		if r, hit := loadVerdict(in); hit {
 			cacheHits.Add(1)
-			fmt.Fprintf(cacheOut, "cache: verdict replayed (%s)\n", in.key[:12])
 			r.z3 = z3dir
-			return r
+			return r, true
 		}
 		if cacheOnly {
 			// The nightly's gate: an uncached verdict is not paid for here.
@@ -1132,16 +1234,26 @@ func backendRun(vprPath, z3dir string, extra ...string) siliconResult {
 		}
 	}
 
+	if cacheable && !noCache {
+		if r, ok := roundTimeout(in.key); ok {
+			r.z3 = z3dir
+			return r, false
+		}
+	}
 	// The prover gets a private copy of the very bytes the cache key hashes:
 	// a link beside the input names another file inside the container.
 	dir, err := os.MkdirTemp("", "gnoprove-run")
 	check(err)
 	defer os.RemoveAll(dir)
-	vprPath = filepath.Join(dir, filepath.Base(vprPath))
+	vprPath := filepath.Join(dir, base)
 	check(os.WriteFile(vprPath, vpr, 0o644))
 
+	slot, release := acquireProverSlot()
+	defer release()
 	var r siliconResult
-	if localSolver && backend == "silicon" {
+	if localSolver && warmMode && backend == "silicon" {
+		r = runLocalWarm(slot, vprPath, vpr, z3dir, extra...)
+	} else if localSolver && backend == "silicon" {
 		r = runLocalSilicon(vprPath, z3dir, extra...)
 	} else if warmMode && backend == "silicon" {
 		r = runWarmSilicon(vprPath, vpr, z3dir, extra...)
@@ -1155,10 +1267,13 @@ func backendRun(vprPath, z3dir string, extra ...string) siliconResult {
 	}
 	cacheRuns.Add(1)
 	r.z3 = z3dir
+	if cacheable && r.timedOut {
+		noteRoundTimeout(in.key, r)
+	}
 	if cacheable && definiteResult(r) {
 		storeVerdict(in, r)
 	}
-	return r
+	return r, false
 }
 
 // backendOutput is everything the backend said, for callers that only read it.

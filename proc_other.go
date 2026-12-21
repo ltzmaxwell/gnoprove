@@ -11,3 +11,7 @@ func killGroup(cmd *exec.Cmd) {
 		_ = cmd.Process.Kill()
 	}
 }
+
+func pidAlive(pid int) bool { return false }
+
+func killPidGroup(pid int) {}
