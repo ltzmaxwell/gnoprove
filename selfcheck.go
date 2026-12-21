@@ -2232,7 +2232,7 @@ func badStmtPrefixes(vpr string) []string {
 				}
 			}
 			if inBody {
-				if _, ok := cutSpecKW(tr, "after"); ok {
+				if rest, ok := cutSpecKW(tr, "after"); ok && !strings.HasPrefix(rest, ":=") {
 					tag := mname + ": " + tr
 					if !seen[tag] {
 						seen[tag] = true
