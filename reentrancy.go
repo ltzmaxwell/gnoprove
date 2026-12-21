@@ -1313,13 +1313,24 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					for idx, f := range t.fields[owner] {
 						fk := owner + "_" + f.name
 						loc := expr + "." + fk
-						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name) {
-							t.heapFieldsFor(owner, st, noSpan)
-							addLoc(loc)
-						}
 						ftyp := f.goTyp
 						if idx < st.NumFields() && st.Field(idx).Type() != nil {
 							ftyp = st.Field(idx).Type()
+						}
+						if f.cell != "" {
+							// Field whose address is taken lives in its heap cell
+							// (`loc.<cell>`), not in the immutable cell-pointer field `loc`.
+							t.heapFieldsFor(owner, st, noSpan)
+							cellLoc := loc + "." + f.cell
+							addLoc(cellLoc)
+							if ftyp != nil {
+								walkLocalHeap(cellLoc, ftyp, depth+1, seen)
+							}
+							continue
+						}
+						if rkSet["field "+fk] || shapeKeyReachable(st, f.name) || t.externallyWritableStructField(uu.Elem(), f.name) {
+							t.heapFieldsFor(owner, st, noSpan)
+							addLoc(loc)
 						}
 						if ftyp != nil {
 							walkLocalHeap(loc, ftyp, depth+1, seen)
@@ -1450,6 +1461,20 @@ func (t *translator) havocReachable(callee, orig string, extra []string, pre *[]
 					addLoc(cellLoc)
 					for _, typ := range t.localGo[n] {
 						walkLocalHeap(cellLoc, typ, 0, map[string]bool{})
+					}
+				}
+				continue
+			}
+			if _, ok := t.boxedArr[n]; ok {
+				hdr := t.cellName(n)
+				if loc, captured := t.arrCell[n]; captured {
+					hdr = loc
+				}
+				if t.locals[hdr] || strings.Contains(hdr, ".") {
+					for _, typ := range t.localGo[n] {
+						if arr, ok := nonNil(typ).Underlying().(*types.Array); ok {
+							walkLocalHeap(hdr, types.NewSlice(arr.Elem()), 0, map[string]bool{})
+						}
 					}
 				}
 				continue

@@ -496,6 +496,12 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				if i < len(vd.Values) {
 					t.noteBoxAlias(&name, vd.Values[i])
 					t.noteRefAlias(&name, vd.Values[i])
+				} else {
+					// Zero-initialized `var p *T` is a fresh binding: clear any
+					// stale alias from an earlier sibling block sharing the name.
+					delete(t.refAlias, string(name.Name))
+					delete(t.refAliasGlobal, string(name.Name))
+					delete(t.boxAlias, string(name.Name))
 				}
 				if i < len(vd.Values) {
 					t.noteRealmTaint(string(name.Name), vd.Values[i])
@@ -522,9 +528,14 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 				}
 				// Where the zero value is written: a variable whose address
 				// is taken lives in a cell, and writing the bare name would
-				// assign something that was never declared.
+				// assign something that was never declared. Mark t.writeAt so
+				// a refAlias (`p := &g`) never redirects this declaration write
+				// onto the aliased global location.
 				var slot []string
+				prevWrite := t.writeAt
+				t.writeAt = &name
 				target := t.expr(&name, &slot, indent)
+				t.writeAt = prevWrite
 				writeAll(&b, slot)
 				var vdGo types.Type
 				if vd.Type != nil {
@@ -586,7 +597,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 					}
 					writeAll(&b, pre)
 					pre = nil
-					fmt.Fprintf(&b, "%s%s := %s\n", indent, t.expr(&name, &pre, indent), value)
+					fmt.Fprintf(&b, "%s%s := %s\n", indent, target, value)
 				}
 			}
 		}
@@ -650,6 +661,7 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 		writeAll(&b, pre)
 		pending := append([]string(nil), t.closeAfter...)
 		beforeA, beforeG, beforeBox := cloneStrMap(t.refAlias), cloneSetMap(t.refAliasGlobal), cloneStrMap(t.boxAlias)
+		beforeLocals := maps.Clone(t.locals)
 		fmt.Fprintf(&b, "%sif (%s) {\n", indent, cond)
 		b.WriteString(t.block(x.Then.Body, indent+"  ", fd, x.Then.GetSpan().End.Line))
 		thenA, thenG, thenBox := t.refAlias, t.refAliasGlobal, t.boxAlias
@@ -662,6 +674,17 @@ func (t *translator) stmt(s gnolang.Stmt, indent string, fd *gnolang.FuncDecl) s
 		}
 		fmt.Fprintf(&b, "%s}\n", indent)
 		t.refAlias = intersectStrMap(thenA, t.refAlias)
+		// A variable declared inside then/else is out of scope after the if:
+		// never leak its refAlias into subsequent sibling blocks.
+		for k := range t.refAlias {
+			v := ident(k)
+			if r, ok := t.rename[k]; ok {
+				v = r
+			}
+			if !beforeLocals[v] && !beforeLocals[t.cellName(k)] && beforeA[k] == "" {
+				delete(t.refAlias, k)
+			}
+		}
 		t.refAliasGlobal = unionSetMap(thenG, t.refAliasGlobal)
 		t.boxAlias = unionStrMap(thenBox, t.boxAlias)
 		b.WriteString(t.reopenOnEveryPath(pending, indent))
@@ -2278,6 +2301,7 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 	}
 
 	beforeA, beforeG, beforeBox := cloneStrMap(t.refAlias), cloneSetMap(t.refAliasGlobal), cloneStrMap(t.boxAlias)
+	beforeLocals := maps.Clone(t.locals)
 	var mergedA map[string]string
 	hasMerged := false
 	unionG := cloneSetMap(beforeG)
@@ -2320,26 +2344,59 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 				tests = append(tests, test)
 				continue
 			}
-			if !lazy {
+			if !lazy && k == 0 {
+				var test string
 				if subject == "" {
-					tests = append(tests, t.expr(c, &pre2, indent))
+					test = t.expr(c, &pre2, indent)
 				} else {
-					tests = append(tests, t.switchEq(t.ti.at(x.X.GetSpan()), t.ti.at(c.GetSpan()), subject, t.expr(c, &pre2, indent), c.GetSpan()))
+					test = t.switchEq(t.ti.at(x.X.GetSpan()), t.ti.at(c.GetSpan()), subject, t.expr(c, &pre2, indent), c.GetSpan())
 				}
 				writeAll(&b, pre2)
+				tests = append(tests, test)
+				guards = append(guards, fmt.Sprintf("!(%s)", test))
 				continue
 			}
-			// Case expressions are tested in order and lazily: expression k's
-			// calls run only when 1..k-1 did not match (T241 R2).
+			// Case expressions are tested in order and short-circuit on the
+			// first match: for k > 0, ALL prelude statements (calls, make,
+			// allocations, nil-guards, inhales/assumes) must execute only when
+			// 0..k-1 did not match.
 			guard := ""
-			savedG, savedC := t.guarded, t.guardConds
+			savedG, savedC, savedD := t.guarded, t.guardConds, t.guardDepth
+			evalIndent := indent
 			if k > 0 {
 				guard = strings.Join(guards, " && ")
 				t.guarded++
 				t.guardConds = append(append([]string{}, t.guardConds...), guards...)
+				t.guardDepth = len(t.guardConds)
+				evalIndent = indent + "  "
 			}
-			v := t.expr(c, &pre2, indent)
-			t.guarded, t.guardConds = savedG, savedC
+			v := t.expr(c, &pre2, evalIndent)
+			t.guarded, t.guardConds, t.guardDepth = savedG, savedC, savedD
+			if !lazy && k > 0 && len(pre2) == 0 {
+				test := v
+				if subject != "" {
+					test = t.switchEq(t.ti.at(x.X.GetSpan()), t.ti.at(c.GetSpan()), subject, v, c.GetSpan())
+				}
+				tests = append(tests, test)
+				guards = append(guards, fmt.Sprintf("!(%s)", test))
+				continue
+			}
+			if k > 0 {
+				testExpr := v
+				if subject != "" {
+					testExpr = t.switchEq(t.ti.at(x.X.GetSpan()), t.ti.at(c.GetSpan()), subject, v, c.GetSpan())
+				}
+				tmp := t.fresh("Bool")
+				fmt.Fprintf(&b, "%svar %s: Bool\n", indent, tmp)
+				fmt.Fprintf(&b, "%s%s := false\n", indent, tmp)
+				fmt.Fprintf(&b, "%sif (%s) {\n", indent, guard)
+				writeAll(&b, pre2)
+				fmt.Fprintf(&b, "%s  %s := %s\n", indent, tmp, testExpr)
+				fmt.Fprintf(&b, "%s}\n", indent)
+				tests = append(tests, tmp)
+				guards = append(guards, fmt.Sprintf("!(%s)", tmp))
+				continue
+			}
 			typ := "Bool"
 			if subject != "" {
 				typ = t.viperTypeAt(c)
@@ -2351,11 +2408,7 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 			}
 			tmp := t.fresh(typ)
 			pre2 = append(pre2, fmt.Sprintf("%svar %s: %s", indent, tmp, typ))
-			if k > 0 {
-				pre2 = append(pre2, fmt.Sprintf("%sif (%s) { %s := %s }", indent, guard, tmp, v))
-			} else {
-				pre2 = append(pre2, fmt.Sprintf("%s%s := %s", indent, tmp, v))
-			}
+			pre2 = append(pre2, fmt.Sprintf("%s%s := %s", indent, tmp, v))
 			writeAll(&b, pre2)
 			test := tmp
 			if subject != "" {
@@ -2424,6 +2477,15 @@ func (t *translator) switchStmt(x *gnolang.SwitchStmt, indent string, fd *gnolan
 	}
 	if mergedA == nil {
 		mergedA = map[string]string{}
+	}
+	for k := range mergedA {
+		v := ident(k)
+		if r, ok := t.rename[k]; ok {
+			v = r
+		}
+		if !beforeLocals[v] && !beforeLocals[t.cellName(k)] && beforeA[k] == "" {
+			delete(mergedA, k)
+		}
 	}
 	t.refAlias, t.refAliasGlobal, t.boxAlias = mergedA, unionG, unionBox
 	for i := depth; i > 0; i-- {

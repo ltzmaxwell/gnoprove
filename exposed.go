@@ -289,6 +289,21 @@ func (t *translator) ownCalleeMayEscapePtr(call *gnolang.CallExpr) bool {
 						}
 					}
 				}
+			case *gnolang.ReturnStmt:
+				for _, r := range x.Results {
+					if rt := t.ti.at(r.GetSpan()); rt == nil || isRefCarrying(rt) {
+						escapes = true
+						return n, gnolang.TRANS_CONTINUE
+					}
+				}
+				if len(x.Results) == 0 && fd.Type.Results != nil {
+					for _, res := range fd.Type.Results {
+						if rt := t.ti.at(res.GetSpan()); rt == nil || isRefCarrying(rt) {
+							escapes = true
+							return n, gnolang.TRANS_CONTINUE
+						}
+					}
+				}
 			case *gnolang.CallExpr:
 				if nm, ok := x.Func.(*gnolang.NameExpr); ok && (nm.Name == "len" || nm.Name == "cap" || nm.Name == "panic" || nm.Name == "min" || nm.Name == "max") {
 					return n, gnolang.TRANS_CONTINUE
